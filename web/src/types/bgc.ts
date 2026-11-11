@@ -380,6 +380,26 @@ export interface SelfResistanceAnnotation {
  * searched the gene (listed with no row: searched, no hit; not listed: not run). `integrity` is null when the
  * catalytic-integrity annotator did not run on the gene. `method` is `funsuite-heuristic:annotation-reconcile`.
  */
+/** T782: one source that records a gene the genome shares with a characterized gene of the same species (Swiss-Prot Fungi or a FunBGCs gene an S1 curated match pairs with it). */
+export interface CharacterizedReference {
+  source: 'swissprot_fungi' | 'funbgcs';
+  accession: string;
+  entry?: string | null;
+  curated_record?: string | null;
+  release?: string | null;
+  organism?: string | null;
+  identity?: number | null;
+  q_coverage?: number | null;
+  t_coverage?: number | null;
+  taxon_relation?: string | null;
+  symbol?: string | null;
+  product?: string | null;
+  name?: string | null;
+  reference_locus_tags: string[];
+  evidence_ids: string[];
+  inference?: string | null;
+}
+
 export interface GeneAnnotation {
   locus_tag: string;
   protein_id: string | null;
@@ -442,6 +462,16 @@ export interface GeneAnnotation {
   predicted_product_evidence_ids?: string[];
   predicted_product_rule_version?: string | null;
   predicted_product_inferences?: string[];
+  /**
+   * T782 (policy P18 rung N0b): a gene that is the same protein as a characterized gene of the same species takes the symbol Swiss-Prot Fungi (`GN Name=`) or FunBGCs (curated label) records:
+   * `gene_symbol`, its source (`swissprot_fungi:<accession>` or `funbgcs:<PROT id>`), the rows it rests on and the INSDC `/inference` values that cite them; `characterized_references` records every
+   * source that qualifies with its own symbol and product. A property beside `gene_name` (the input's), never evidence. Absent (not recorded) in a dataset written before the card.
+   */
+  gene_symbol?: string | null;
+  gene_symbol_source?: string | null;
+  gene_symbol_evidence_ids?: string[];
+  gene_symbol_inferences?: string[];
+  characterized_references?: CharacterizedReference[];
   /** T686 (policy P19): the virulence axis, a property beside the role; absent or `null` in a dataset written before the card, and for a gene no virulence annotator or cargo row reached. */
   virulence?: VirulenceAnnotation | null;
   /** T694 (policy P6): the resistance track's record of the gene, a property beside the role; absent or `null` in a dataset written before the card, and for a gene the resistance annotators wrote no row for. */

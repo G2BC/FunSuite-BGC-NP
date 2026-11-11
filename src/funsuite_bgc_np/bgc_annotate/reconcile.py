@@ -172,6 +172,9 @@ THRESHOLD_KEYS = (
     "product_enzyme_max_ecs",
     "product_max_inferences",
     "syntenic_min_pair_identity",
+    "characterized_min_identity",
+    "characterized_min_coverage",
+    "characterized_relations",
 )
 #: The secretion class's method (T481) and the hint its class carries: a FunSuite rule over DeepLoc's and SignalP's answers, E4,
 #: never a role or a level.
@@ -3619,6 +3622,7 @@ def reconcile(
             input_gene_name=gene.gene_name,
             table=res.uninformative,
             predicted=naming.predict_product(call, gene, res, values, syntenic_by_locus.get(gene.locus_tag, ())),
+            characterization=pn.characterization_of(call, res, values, syntenic_by_locus.get(gene.locus_tag, ())),  # T782: the gene symbol and the references of a characterized gene, beside the product
         )
         decisions[gene.locus_tag] = decision
         if decision.product_source == naming.PRODUCT_SOURCE_NONE:  # T778: a gene that ends 'hypothetical protein' says whether it carries a protein signature that could have named it
@@ -4365,11 +4369,16 @@ def _product_summary(
     by_source: dict[str, int] = {}
     reasons: dict[str, int] = {}
     listed: dict[str, int] = {}
-    with_gene_name = predicted = 0
+    with_gene_name = predicted = characterized = 0
+    symbol_by_source: dict[str, int] = {}
     for gene in genes:
         by_source[naming.source_kind(gene.product_source)] = by_source.get(naming.source_kind(gene.product_source), 0) + 1
         with_gene_name += 1 if gene.gene_name else 0
         predicted += 1 if gene.predicted_product else 0
+        characterized += 1 if gene.characterized_references else 0  # T782
+        if gene.gene_symbol_source:
+            kind = gene.gene_symbol_source.partition(":")[0]
+            symbol_by_source[kind] = symbol_by_source.get(kind, 0) + 1
         decision = decisions.get(gene.locus_tag)
         if decision is None:
             continue
@@ -4404,6 +4413,10 @@ def _product_summary(
             for name, version, digest, status in res.product_names.tables()
         },
         "genes_with_input_gene_name": with_gene_name,
+        # T782: the genes that are the same protein as a characterized gene of the same species (rung N0b, policy P18) and the symbols they took, by source
+        "genes_with_characterized_reference": characterized,
+        "genes_with_gene_symbol": sum(symbol_by_source.values()),
+        "gene_symbol_by_source": dict(sorted(symbol_by_source.items())),
         "signatures": _signature_summary(res, decisions, signature_audits or {}),
         "note": (
             "an input product that is not on the list is kept verbatim; FunSuite names only the rest: the first rung of policy P18 "

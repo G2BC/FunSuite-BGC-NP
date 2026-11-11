@@ -1,0 +1,683 @@
+{
+ "genes": {
+  "afumA": {
+   "annotation": {
+    "bgc_ids": [
+     "BGC_001_NC_TEST.1"
+    ],
+    "characterized_references": [
+     {
+      "accession": "B0Y565",
+      "curated_record": null,
+      "entry": "AFUMA_ASPFC",
+      "evidence_ids": [
+       "0124c546ff7592ee45e0"
+      ],
+      "identity": 0.988,
+      "inference": "similar to AA sequence (same species):UniProtKB:B0Y565",
+      "name": "Squalene hopane cyclase afumA",
+      "organism": "Aspergillus fumigatus (strain CBS 144.89 / FGSC A1163 / CEA10) (Neosartorya fumigata)",
+      "product": "Squalene hopane cyclase afumA",
+      "q_coverage": 0.938,
+      "reference_locus_tags": [],
+      "release": "2026_03",
+      "source": "swissprot_fungi",
+      "symbol": "afumA",
+      "t_coverage": 0.905,
+      "taxon_relation": "R2"
+     },
+     {
+      "accession": "PROT003686",
+      "curated_record": "BGC0002173+FBGC00466",
+      "entry": "FBGC00466",
+      "evidence_ids": [
+       "50565f7ced11e6adc35c"
+      ],
+      "identity": 1.0,
+      "inference": "similar to AA sequence (same species):FunBGCs:PROT003686",
+      "name": "oxidosqualene cyclase AfumA",
+      "organism": "Aspergillus fumigatus A1163",
+      "product": "oxidosqualene cyclase AfumA",
+      "q_coverage": 1.0,
+      "reference_locus_tags": [],
+      "release": "2026-10-02+654b43f",
+      "source": "funbgcs",
+      "symbol": "afumA",
+      "t_coverage": 1.0,
+      "taxon_relation": "R2"
+     }
+    ],
+    "conflicts": [],
+    "ec": [],
+    "ec_rule_version": "2",
+    "ec_votes": [],
+    "evidence_ids": [
+     "0124c546ff7592ee45e0"
+    ],
+    "flags": [
+     {
+      "evidence_ids": [
+       "0124c546ff7592ee45e0"
+      ],
+      "flag": "e1_without_integrity_check",
+      "reason": "no catalytic-integrity residue check read the gene (integrity not_assessed: no residue rule covers its domains), so E1 rests on the characterized reference alone (P16)"
+     }
+    ],
+    "function_withheld": null,
+    "gene_name": null,
+    "gene_symbol": "afumA",
+    "gene_symbol_evidence_ids": [
+     "0124c546ff7592ee45e0"
+    ],
+    "gene_symbol_inferences": [
+     "similar to AA sequence (same species):UniProtKB:B0Y565"
+    ],
+    "gene_symbol_source": "swissprot_fungi:B0Y565",
+    "gpi_proxy": null,
+    "integrity": "not_assessed",
+    "integrity_checked": false,
+    "level": "E1",
+    "level_independent": "E5",
+    "localization": null,
+    "localization_fraction_read": null,
+    "localization_partial_sequence": null,
+    "localization_set": null,
+    "localization_top": null,
+    "locus_tag": "SSB002279.1_g00160",
+    "method": "funsuite-heuristic:annotation-reconcile",
+    "predicted_product": "Squalene hopane cyclase afumA",
+    "predicted_product_evidence_ids": [
+     "0124c546ff7592ee45e0"
+    ],
+    "predicted_product_inferences": [
+     "similar to AA sequence (same species):UniProtKB:B0Y565"
+    ],
+    "predicted_product_rule_version": "6",
+    "predicted_product_source": "funsuite:N0b_characterized_gene",
+    "product": "Squalene hopane cyclase afumA",
+    "product_source": "funsuite:N0b_characterized_gene",
+    "protein_class": null,
+    "protein_id": null,
+    "reaction_class": null,
+    "role": "unknown_conserved",
+    "secretion_class": null,
+    "secretion_reasons": [],
+    "self_resistance": null,
+    "subclass": null,
+    "summary": "Unknown, conserved (E1). Role from no role-giving class: family, orthology or support evidence only. Level E1 from the characterized reference swissprot_fungi:B0Y565 (Squalene hopane cyclase afumA) (Swiss-Prot Fungi, identity 0.99). 3 support item(s) in 3 informative row(s) from 17 annotator(s). Integrity not_assessed. Flags: e1_without_integrity_check.",
+    "tm_count": 0,
+    "tools_run": [
+     "antismash_harvest",
+     "catalytic_integrity",
+     "context_ingest",
+     "contp",
+     "cupp",
+     "curated_match",
+     "dbcan",
+     "ec_predictor_hitec",
+     "eggnog_mapper",
+     "interproscan_ingest",
+     "kofamscan",
+     "localization",
+     "merops",
+     "p450",
+     "reference_homology",
+     "tcdb",
+     "transcription_factors"
+    ],
+    "virulence": null
+   },
+   "end": 1300,
+   "gene_name": null,
+   "locus_tag": "SSB002279.1_g00160",
+   "product": null,
+   "start": 100,
+   "strand": 1
+  },
+  "afumA_with_input_gene_name": {
+   "annotation": {
+    "bgc_ids": [
+     "BGC_001_NC_TEST.1"
+    ],
+    "characterized_references": [
+     {
+      "accession": "B0Y565",
+      "curated_record": null,
+      "entry": "AFUMA_ASPFC",
+      "evidence_ids": [
+       "0124c546ff7592ee45e0"
+      ],
+      "identity": 0.988,
+      "inference": "similar to AA sequence (same species):UniProtKB:B0Y565",
+      "name": "Squalene hopane cyclase afumA",
+      "organism": "Aspergillus fumigatus (strain CBS 144.89 / FGSC A1163 / CEA10) (Neosartorya fumigata)",
+      "product": "Squalene hopane cyclase afumA",
+      "q_coverage": 0.938,
+      "reference_locus_tags": [],
+      "release": "2026_03",
+      "source": "swissprot_fungi",
+      "symbol": "afumA",
+      "t_coverage": 0.905,
+      "taxon_relation": "R2"
+     },
+     {
+      "accession": "PROT003686",
+      "curated_record": "BGC0002173+FBGC00466",
+      "entry": "FBGC00466",
+      "evidence_ids": [
+       "50565f7ced11e6adc35c"
+      ],
+      "identity": 1.0,
+      "inference": "similar to AA sequence (same species):FunBGCs:PROT003686",
+      "name": "oxidosqualene cyclase AfumA",
+      "organism": "Aspergillus fumigatus A1163",
+      "product": "oxidosqualene cyclase AfumA",
+      "q_coverage": 1.0,
+      "reference_locus_tags": [],
+      "release": "2026-10-02+654b43f",
+      "source": "funbgcs",
+      "symbol": "afumA",
+      "t_coverage": 1.0,
+      "taxon_relation": "R2"
+     }
+    ],
+    "conflicts": [],
+    "ec": [],
+    "ec_rule_version": "2",
+    "ec_votes": [],
+    "evidence_ids": [
+     "0124c546ff7592ee45e0"
+    ],
+    "flags": [
+     {
+      "evidence_ids": [
+       "0124c546ff7592ee45e0"
+      ],
+      "flag": "e1_without_integrity_check",
+      "reason": "no catalytic-integrity residue check read the gene (integrity not_assessed: no residue rule covers its domains), so E1 rests on the characterized reference alone (P16)"
+     }
+    ],
+    "function_withheld": null,
+    "gene_name": "hopA",
+    "gene_symbol": "afumA",
+    "gene_symbol_evidence_ids": [
+     "0124c546ff7592ee45e0"
+    ],
+    "gene_symbol_inferences": [
+     "similar to AA sequence (same species):UniProtKB:B0Y565"
+    ],
+    "gene_symbol_source": "swissprot_fungi:B0Y565",
+    "gpi_proxy": null,
+    "integrity": "not_assessed",
+    "integrity_checked": false,
+    "level": "E1",
+    "level_independent": "E5",
+    "localization": null,
+    "localization_fraction_read": null,
+    "localization_partial_sequence": null,
+    "localization_set": null,
+    "localization_top": null,
+    "locus_tag": "SSB002279.1_g00160",
+    "method": "funsuite-heuristic:annotation-reconcile",
+    "predicted_product": "Squalene hopane cyclase afumA",
+    "predicted_product_evidence_ids": [
+     "0124c546ff7592ee45e0"
+    ],
+    "predicted_product_inferences": [
+     "similar to AA sequence (same species):UniProtKB:B0Y565"
+    ],
+    "predicted_product_rule_version": "6",
+    "predicted_product_source": "funsuite:N0b_characterized_gene",
+    "product": "Squalene hopane cyclase afumA",
+    "product_source": "funsuite:N0b_characterized_gene",
+    "protein_class": null,
+    "protein_id": null,
+    "reaction_class": null,
+    "role": "unknown_conserved",
+    "secretion_class": null,
+    "secretion_reasons": [],
+    "self_resistance": null,
+    "subclass": null,
+    "summary": "Unknown, conserved (E1). Role from no role-giving class: family, orthology or support evidence only. Level E1 from the characterized reference swissprot_fungi:B0Y565 (Squalene hopane cyclase afumA) (Swiss-Prot Fungi, identity 0.99). 3 support item(s) in 3 informative row(s) from 17 annotator(s). Integrity not_assessed. Flags: e1_without_integrity_check.",
+    "tm_count": 0,
+    "tools_run": [
+     "antismash_harvest",
+     "catalytic_integrity",
+     "context_ingest",
+     "contp",
+     "cupp",
+     "curated_match",
+     "dbcan",
+     "ec_predictor_hitec",
+     "eggnog_mapper",
+     "interproscan_ingest",
+     "kofamscan",
+     "localization",
+     "merops",
+     "p450",
+     "reference_homology",
+     "tcdb",
+     "transcription_factors"
+    ],
+    "virulence": null
+   },
+   "end": 1300,
+   "gene_name": "hopA",
+   "locus_tag": "SSB002279.1_g00160",
+   "product": null,
+   "start": 100,
+   "strand": 1
+  },
+  "bas1": {
+   "annotation": {
+    "bgc_ids": [
+     "BGC_001_NC_TEST.1"
+    ],
+    "characterized_references": [
+     {
+      "accession": "G5EHI7",
+      "curated_record": null,
+      "entry": "BAS1_PYRO7",
+      "evidence_ids": [
+       "6056a09d524a63b9ab34"
+      ],
+      "identity": 1.0,
+      "inference": "similar to AA sequence (same species):UniProtKB:G5EHI7",
+      "name": "Biotrophy-associated secreted protein 1",
+      "organism": "Pyricularia oryzae (strain 70-15 / ATCC MYA-4617 / FGSC 8958) (Rice blast fungus) (Magnaporthe oryzae)",
+      "product": "Biotrophy-associated secreted protein 1",
+      "q_coverage": 1.0,
+      "reference_locus_tags": [],
+      "release": "2026_03",
+      "source": "swissprot_fungi",
+      "symbol": "BAS1",
+      "t_coverage": 1.0,
+      "taxon_relation": "R2"
+     }
+    ],
+    "conflicts": [],
+    "ec": [],
+    "ec_rule_version": "2",
+    "ec_votes": [],
+    "evidence_ids": [
+     "6056a09d524a63b9ab34"
+    ],
+    "flags": [
+     {
+      "evidence_ids": [
+       "6056a09d524a63b9ab34"
+      ],
+      "flag": "e1_without_integrity_check",
+      "reason": "no catalytic-integrity residue check read the gene (integrity not_assessed: no residue rule covers its domains), so E1 rests on the characterized reference alone (P16)"
+     }
+    ],
+    "function_withheld": "the reference shows no activity",
+    "gene_name": null,
+    "gene_symbol": "BAS1",
+    "gene_symbol_evidence_ids": [
+     "6056a09d524a63b9ab34"
+    ],
+    "gene_symbol_inferences": [
+     "similar to AA sequence (same species):UniProtKB:G5EHI7"
+    ],
+    "gene_symbol_source": "swissprot_fungi:G5EHI7",
+    "gpi_proxy": null,
+    "integrity": "not_assessed",
+    "integrity_checked": false,
+    "level": "E1",
+    "level_independent": "E5",
+    "localization": null,
+    "localization_fraction_read": null,
+    "localization_partial_sequence": null,
+    "localization_set": null,
+    "localization_top": null,
+    "locus_tag": "SSB0005223.1_g00030",
+    "method": "funsuite-heuristic:annotation-reconcile",
+    "predicted_product": "Biotrophy-associated secreted protein 1",
+    "predicted_product_evidence_ids": [
+     "6056a09d524a63b9ab34"
+    ],
+    "predicted_product_inferences": [
+     "similar to AA sequence (same species):UniProtKB:G5EHI7"
+    ],
+    "predicted_product_rule_version": "6",
+    "predicted_product_source": "funsuite:N0b_characterized_gene",
+    "product": "Biotrophy-associated secreted protein 1",
+    "product_source": "funsuite:N0b_characterized_gene",
+    "protein_class": null,
+    "protein_id": null,
+    "reaction_class": null,
+    "role": "unknown_conserved",
+    "secretion_class": null,
+    "secretion_reasons": [],
+    "self_resistance": null,
+    "subclass": null,
+    "summary": "Unknown, conserved (E1). Role from no role-giving class: family, orthology or support evidence only. Level E1 from the characterized reference swissprot_fungi:G5EHI7 (Biotrophy-associated secreted protein 1) (Swiss-Prot Fungi, identity 1.00). 1 support item(s) in 1 informative row(s) from 17 annotator(s). Integrity not_assessed. Characterized reference swissprot_fungi:G5EHI7 (Biotrophy-associated secreted protein 1) gives the level E1 and transfers no function: the reference shows no activity, so no reaction class, EC number or reference name is transferred from it (P1). Flags: e1_without_integrity_check.",
+    "tm_count": 0,
+    "tools_run": [
+     "antismash_harvest",
+     "catalytic_integrity",
+     "context_ingest",
+     "contp",
+     "cupp",
+     "curated_match",
+     "dbcan",
+     "ec_predictor_hitec",
+     "eggnog_mapper",
+     "interproscan_ingest",
+     "kofamscan",
+     "localization",
+     "merops",
+     "p450",
+     "reference_homology",
+     "tcdb",
+     "transcription_factors"
+    ],
+    "virulence": null
+   },
+   "end": 1300,
+   "gene_name": null,
+   "locus_tag": "SSB0005223.1_g00030",
+   "product": null,
+   "start": 100,
+   "strand": 1
+  },
+  "hrma_no_symbol": {
+   "annotation": {
+    "bgc_ids": [
+     "BGC_001_NC_TEST.1"
+    ],
+    "characterized_references": [
+     {
+      "accession": "Q4WWA0",
+      "curated_record": null,
+      "entry": "HAC6_ASPFU",
+      "evidence_ids": [
+       "79fe119727c497f8ec63"
+      ],
+      "identity": 0.959,
+      "inference": "similar to AA sequence (same species):UniProtKB:Q4WWA0",
+      "name": "Subtelomeric hrmA-associated cluster protein",
+      "organism": "Aspergillus fumigatus (strain ATCC MYA-4609 / CBS 101355 / FGSC A1100 / Af293) (Neosartorya fumigata)",
+      "product": "Subtelomeric hrmA-associated cluster protein AFUA_5G14930",
+      "q_coverage": 1.0,
+      "reference_locus_tags": [
+       "AFUA_5G14930"
+      ],
+      "release": "2026_03",
+      "source": "swissprot_fungi",
+      "symbol": null,
+      "t_coverage": 1.0,
+      "taxon_relation": "R1"
+     }
+    ],
+    "conflicts": [],
+    "ec": [],
+    "ec_rule_version": "2",
+    "ec_votes": [],
+    "evidence_ids": [
+     "79fe119727c497f8ec63",
+     "c2258ee93a3ec8c654f4"
+    ],
+    "flags": [
+     {
+      "evidence_ids": [
+       "79fe119727c497f8ec63",
+       "c2258ee93a3ec8c654f4"
+      ],
+      "flag": "e1_without_integrity_check",
+      "reason": "no catalytic-integrity residue check read the gene (integrity not_assessed: no residue rule covers its domains), so E1 rests on the characterized reference alone (P16)"
+     }
+    ],
+    "function_withheld": "the reference shows no activity",
+    "gene_name": null,
+    "gene_symbol": null,
+    "gene_symbol_evidence_ids": [],
+    "gene_symbol_inferences": [],
+    "gene_symbol_source": null,
+    "gpi_proxy": null,
+    "integrity": "not_assessed",
+    "integrity_checked": false,
+    "level": "E1",
+    "level_independent": "E5",
+    "localization": null,
+    "localization_fraction_read": null,
+    "localization_partial_sequence": null,
+    "localization_set": null,
+    "localization_top": null,
+    "locus_tag": "SSB000034.1_g00190",
+    "method": "funsuite-heuristic:annotation-reconcile",
+    "predicted_product": "Subtelomeric hrmA-associated cluster protein",
+    "predicted_product_evidence_ids": [
+     "79fe119727c497f8ec63"
+    ],
+    "predicted_product_inferences": [
+     "similar to AA sequence (same species):UniProtKB:Q4WWA0"
+    ],
+    "predicted_product_rule_version": "6",
+    "predicted_product_source": "funsuite:N0b_characterized_gene",
+    "product": "Subtelomeric hrmA-associated cluster protein",
+    "product_source": "funsuite:N0b_characterized_gene",
+    "protein_class": null,
+    "protein_id": null,
+    "reaction_class": null,
+    "role": "unknown_conserved",
+    "secretion_class": null,
+    "secretion_reasons": [],
+    "self_resistance": null,
+    "subclass": null,
+    "summary": "Unknown, conserved (E1). Role from no role-giving class: family, orthology or support evidence only. Level E1 from the characterized reference swissprot_fungi:B0Y8Z0 (Subtelomeric hrmA-associated cluster protein AFUB_079040) (Swiss-Prot Fungi, identity 0.96). 2 support item(s) in 2 informative row(s) from 17 annotator(s). Integrity not_assessed. Characterized references swissprot_fungi:B0Y8Z0 (Subtelomeric hrmA-associated cluster protein AFUB_079040), swissprot_fungi:Q4WWA0 (Subtelomeric hrmA-associated cluster protein AFUA_5G14930) give the level E1 and transfer no function: the reference shows no activity, so no reaction class, EC number or reference name is transferred from them (P1). Flags: e1_without_integrity_check.",
+    "tm_count": 0,
+    "tools_run": [
+     "antismash_harvest",
+     "catalytic_integrity",
+     "context_ingest",
+     "contp",
+     "cupp",
+     "curated_match",
+     "dbcan",
+     "ec_predictor_hitec",
+     "eggnog_mapper",
+     "interproscan_ingest",
+     "kofamscan",
+     "localization",
+     "merops",
+     "p450",
+     "reference_homology",
+     "tcdb",
+     "transcription_factors"
+    ],
+    "virulence": null
+   },
+   "end": 1300,
+   "gene_name": null,
+   "locus_tag": "SSB000034.1_g00190",
+   "product": null,
+   "start": 100,
+   "strand": 1
+  },
+  "pgab_r4": {
+   "annotation": {
+    "bgc_ids": [
+     "BGC_001_NC_TEST.1"
+    ],
+    "characterized_references": [],
+    "conflicts": [],
+    "ec": [],
+    "ec_rule_version": "2",
+    "ec_votes": [],
+    "evidence_ids": [
+     "1b8437b16af7f98d946b",
+     "9d6d44ae06c6be551d43",
+     "f3a1a85eee822cfffdd0"
+    ],
+    "flags": [],
+    "function_withheld": null,
+    "gene_name": null,
+    "gene_symbol": null,
+    "gene_symbol_evidence_ids": [],
+    "gene_symbol_inferences": [],
+    "gene_symbol_source": null,
+    "gpi_proxy": null,
+    "integrity": "not_assessed",
+    "integrity_checked": null,
+    "level": "E3",
+    "level_independent": "E3",
+    "localization": null,
+    "localization_fraction_read": null,
+    "localization_partial_sequence": null,
+    "localization_set": null,
+    "localization_top": null,
+    "locus_tag": "SSB000654.1_g00270",
+    "method": "funsuite-heuristic:annotation-reconcile",
+    "predicted_product": null,
+    "predicted_product_evidence_ids": [],
+    "predicted_product_inferences": [],
+    "predicted_product_rule_version": null,
+    "predicted_product_source": null,
+    "product": "hypothetical protein",
+    "product_source": "none",
+    "protein_class": null,
+    "protein_id": null,
+    "reaction_class": null,
+    "role": "unknown_conserved",
+    "secretion_class": null,
+    "secretion_reasons": [],
+    "self_resistance": null,
+    "subclass": null,
+    "summary": "Unknown, conserved (E3). Role from no role-giving class: family, orthology or support evidence only. 3 support item(s) in 3 informative row(s) from 17 annotator(s). Integrity not_assessed.",
+    "tm_count": 0,
+    "tools_run": [
+     "antismash_harvest",
+     "catalytic_integrity",
+     "context_ingest",
+     "contp",
+     "cupp",
+     "curated_match",
+     "dbcan",
+     "ec_predictor_hitec",
+     "eggnog_mapper",
+     "interproscan_ingest",
+     "kofamscan",
+     "localization",
+     "merops",
+     "p450",
+     "reference_homology",
+     "tcdb",
+     "transcription_factors"
+    ],
+    "virulence": null
+   },
+   "end": 1300,
+   "gene_name": null,
+   "locus_tag": "SSB000654.1_g00270",
+   "product": null,
+   "start": 100,
+   "strand": 1
+  },
+  "starship_myb_n0": {
+   "annotation": {
+    "bgc_ids": [
+     "BGC_001_NC_TEST.1"
+    ],
+    "characterized_references": [
+     {
+      "accession": "A4D9H4",
+      "curated_record": null,
+      "entry": "HAC1_ASPFU",
+      "evidence_ids": [
+       "14d6b3c18d803916ed36"
+      ],
+      "identity": 0.962,
+      "inference": "similar to AA sequence (same species):UniProtKB:A4D9H4",
+      "name": "Subtelomeric hrmA-associated cluster protein",
+      "organism": "Aspergillus fumigatus (strain ATCC MYA-4609 / CBS 101355 / FGSC A1100 / Af293) (Neosartorya fumigata)",
+      "product": "Subtelomeric hrmA-associated cluster protein AFUA_5G14865",
+      "q_coverage": 1.0,
+      "reference_locus_tags": [
+       "AFUA_5G14865"
+      ],
+      "release": "2026_03",
+      "source": "swissprot_fungi",
+      "symbol": null,
+      "t_coverage": 0.817,
+      "taxon_relation": "R2"
+     }
+    ],
+    "conflicts": [],
+    "ec": [],
+    "ec_rule_version": "2",
+    "ec_votes": [],
+    "evidence_ids": [
+     "0ca0de7bee19afbaae13",
+     "426873922d07ab299e30"
+    ],
+    "flags": [],
+    "function_withheld": "the reference shows no activity",
+    "gene_name": null,
+    "gene_symbol": null,
+    "gene_symbol_evidence_ids": [],
+    "gene_symbol_inferences": [],
+    "gene_symbol_source": null,
+    "gpi_proxy": null,
+    "integrity": "not_applicable",
+    "integrity_checked": null,
+    "level": "E1",
+    "level_independent": "E3",
+    "localization": null,
+    "localization_fraction_read": null,
+    "localization_partial_sequence": null,
+    "localization_set": null,
+    "localization_top": null,
+    "locus_tag": "SSB000395.1_g00130",
+    "method": "funsuite-heuristic:annotation-reconcile",
+    "predicted_product": "Starship MYB (Myb DNA-binding protein)",
+    "predicted_product_evidence_ids": [
+     "0ca0de7bee19afbaae13"
+    ],
+    "predicted_product_inferences": [],
+    "predicted_product_rule_version": "6",
+    "predicted_product_source": "funsuite:N0_starship_component",
+    "product": "Starship MYB (Myb DNA-binding protein)",
+    "product_source": "funsuite:N0_starship_component",
+    "protein_class": "starship_family_component",
+    "protein_id": null,
+    "reaction_class": null,
+    "role": "starship_machinery",
+    "secretion_class": null,
+    "secretion_reasons": [],
+    "self_resistance": null,
+    "subclass": null,
+    "summary": "Starship machinery (starfish family) (E1). Class: Starship component (starfish gene family). Role from the Starship family-gene row myb:starfish (P5). Level E1 from the characterized reference swissprot_fungi:B0Y8Y3 (Subtelomeric hrmA-associated cluster protein AFUB_078970) (Swiss-Prot Fungi, identity 0.96). 3 support item(s) in 3 informative row(s) from 17 annotator(s). Integrity not_applicable. Characterized references swissprot_fungi:A4D9H4 (Subtelomeric hrmA-associated cluster protein AFUA_5G14865), swissprot_fungi:B0Y8Y3 (Subtelomeric hrmA-associated cluster protein AFUB_078970) give the level E1 and transfer no function: the reference shows no activity, so no reaction class, EC number or reference name is transferred from them (P1). Starship component myb (no id) is truncated.",
+    "tm_count": 0,
+    "tools_run": [
+     "antismash_harvest",
+     "catalytic_integrity",
+     "context_ingest",
+     "contp",
+     "cupp",
+     "curated_match",
+     "dbcan",
+     "ec_predictor_hitec",
+     "eggnog_mapper",
+     "interproscan_ingest",
+     "kofamscan",
+     "localization",
+     "merops",
+     "p450",
+     "reference_homology",
+     "tcdb",
+     "transcription_factors"
+    ],
+    "virulence": null
+   },
+   "end": 1300,
+   "gene_name": null,
+   "locus_tag": "SSB000395.1_g00130",
+   "product": null,
+   "start": 100,
+   "strand": 1
+  }
+ },
+ "source": "GeneAnnotation of the real cut-down cases of tests/test_characterized_gene.py (rows of the kept 368-Starship batch), reconciled by funsuite_bgc_np.bgc_annotate.reconcile; generated by a scratch script (see the card T782)"
+}

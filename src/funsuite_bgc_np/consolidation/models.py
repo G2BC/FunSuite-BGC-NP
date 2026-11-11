@@ -945,6 +945,62 @@ class SelfResistanceAnnotation(BaseModel):
         return self
 
 
+# ---------------------------------------------------------------------------
+# A characterized gene takes its gene symbol and product from the source that records it (T782; policy P18 rung N0b_characterized_gene,
+# docs/bgc_annotate.md §29 item 16, docs/data_dictionary.md §8.B5). A gene that is the same protein as a characterized gene of the same
+# species is that gene (or an allele of it): its name and symbol are its identity, not a function inferred from homology.
+# ---------------------------------------------------------------------------
+
+#: The sources a characterized gene's symbol and product come from, in the order they are taken (decision of 2026-11-11, D2): Swiss-Prot Fungi first (reviewed, a pinned release), then FunBGCs (the authors' curated protein name).
+CharacterizedSource = Literal["swissprot_fungi", "funbgcs"]
+CHARACTERIZED_SOURCES: tuple[str, ...] = get_args(CharacterizedSource)
+#: ``GeneAnnotation.gene_symbol_source``: the source and the accession of the entry the symbol was taken from (``swissprot_fungi:B0Y565``, ``funbgcs:PROT003686``).
+GENE_SYMBOL_SOURCE_PATTERN = re.compile(rf"^(?:{'|'.join(CHARACTERIZED_SOURCES)}):[A-Za-z0-9][A-Za-z0-9_.\-]*$")
+
+
+class CharacterizedReference(BaseModel):
+    """One source that records a gene the genome shares with a characterized gene of the same species (T782).
+
+    ``source`` and ``accession`` name the entry (a UniProt accession of Swiss-Prot Fungi, a ``PROT######`` id of FunBGCs, whose ``entry`` is the ``FBGC#####`` cluster and ``curated_record`` the S1 record that
+    pairs the gene); ``release`` is the database release the row was read from. ``identity`` and the two coverages are the hit's and ``taxon_relation`` its relation to the genome (R0 to R2 for a reference
+    that counts). ``symbol`` is the gene symbol the source records (Swiss-Prot's ``GN Name=``, FunBGCs' curated label: never an ORF name, never made up); ``product`` is the protein name the source records,
+    verbatim; ``name`` is that name with the reference genome's locus tag removed (``reference_locus_tags``) and ``None`` when nothing informative is left. ``evidence_ids`` are the rows it rests on and
+    ``inference`` the INSDC ``/inference`` value that cites it. Nothing here is read by a role, class, level, flag or conflict."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source: CharacterizedSource
+    accession: str
+    entry: str | None = None
+    curated_record: str | None = None
+    release: str | None = None
+    organism: str | None = None
+    identity: float | None = Field(default=None, ge=0, le=1)
+    q_coverage: float | None = Field(default=None, ge=0, le=1)
+    t_coverage: float | None = Field(default=None, ge=0, le=1)
+    taxon_relation: str | None = None
+    symbol: str | None = None
+    product: str | None = None
+    name: str | None = None
+    reference_locus_tags: list[str] = Field(default_factory=list)
+    evidence_ids: list[str] = Field(default_factory=list)
+    inference: str | None = None
+
+    @model_validator(mode="after")
+    def _check_reference(self) -> CharacterizedReference:
+        if not self.accession.strip():
+            raise ValueError("a characterized reference names its accession")
+        for where, value in (("symbol", self.symbol), ("product", self.product), ("name", self.name)):
+            if value is not None and not value.strip():
+                raise ValueError(f"a characterized reference's {where} is a text or null, never blank")
+        if self.name is not None and self.product is None:
+            raise ValueError("a characterized reference's name is made from its product")
+        _require_ids(self.evidence_ids, "evidence_ids", EVIDENCE_ID_PATTERN)
+        if self.inference is not None and not INFERENCE_PATTERN.match(self.inference):
+            raise ValueError(f"inference: {self.inference!r} is not an INSDC /inference value (type:basis)")
+        return self
+
+
 class GeneAnnotation(BaseModel):
     """The summary of one gene that reconciliation (T279) decided: ``GeneFeature.annotation`` (spec §2.2).
 
@@ -1034,6 +1090,17 @@ class GeneAnnotation(BaseModel):
     predicted_product_evidence_ids: list[str] = Field(default_factory=list)
     predicted_product_rule_version: str | None = None
     predicted_product_inferences: list[str] = Field(default_factory=list)
+    #: T782 (policies 1.47.0, the user's decision of 2026-11-11, D1-D5): a gene that is the SAME PROTEIN as a characterized gene of the SAME SPECIES (a Swiss-Prot Fungi hit at an identity of at least
+    #: ``characterized_min_identity`` with both coverages of at least ``characterized_min_coverage`` and a taxon relation of R0 to R2, or a FunBGCs gene that an S1 curated match pairs with it) takes the gene
+    #: symbol the source records: ``gene_symbol``, from Swiss-Prot's ``GN Name=`` first, then FunBGCs' curated label (never an ORF name, never made up), with ``gene_symbol_source`` (``swissprot_fungi:<accession>``
+    #: or ``funbgcs:<protein id>``), the rows it rests on and the INSDC ``/inference`` values that cite them. It is FunSuite's and it sits BESIDE ``gene_name``, which stays the input's; the exports write it as the
+    #: gene's name only where the input gave none. ``characterized_references`` records every source that qualifies with its own symbol and product, whatever rung named the gene (an N0 Starship component keeps
+    #: its N0 name and the reference's values are recorded beside it). No role, class, level, flag or conflict reads any of it. ``null`` / ``[]`` in a report written before the card: "not recorded", never inferred.
+    gene_symbol: str | None = None
+    gene_symbol_source: str | None = None
+    gene_symbol_evidence_ids: list[str] = Field(default_factory=list)
+    gene_symbol_inferences: list[str] = Field(default_factory=list)
+    characterized_references: list[CharacterizedReference] = Field(default_factory=list)
     #: T686 (policies 1.36.0, decision 79, T677 D1 = A): the virulence axis, a recorded property BESIDE the role that changes no role, class, reaction class, EC or level of the gene
     #: (:class:`VirulenceAnnotation`, policy P19). ``null`` in a report written before the card ("not recorded", never inferred) and for a gene no virulence annotator or cargo row
     #: reached; a block whose ``association`` is ``null`` records the gene's Starship cargo position alone.
@@ -1091,7 +1158,26 @@ class GeneAnnotation(BaseModel):
             bad = [value for value in self.predicted_product_inferences if not INFERENCE_PATTERN.match(value)]
             if bad:
                 raise ValueError(f"predicted_product_inferences: {bad[0]!r} is not an INSDC /inference value (type:basis)")
+        self._check_gene_symbol()
         return self
+
+    def _check_gene_symbol(self) -> None:
+        """The gene symbol of a characterized gene (T782): the symbol, its source and its evidence come together, and the source is one of the gene's characterized references."""
+        if self.gene_symbol is None:
+            if self.gene_symbol_source is not None or self.gene_symbol_evidence_ids or self.gene_symbol_inferences:
+                raise ValueError("gene_symbol_* values come with a gene_symbol (T782)")
+            return
+        if not self.gene_symbol.strip():
+            raise ValueError("a gene_symbol is never blank")
+        if self.gene_symbol_source is None or not GENE_SYMBOL_SOURCE_PATTERN.match(self.gene_symbol_source):
+            raise ValueError("a gene_symbol comes with its source, 'swissprot_fungi:<accession>' or 'funbgcs:<protein id>' (T782)")
+        source, _, accession = self.gene_symbol_source.partition(":")
+        if not any(ref.source == source and ref.accession == accession and ref.symbol == self.gene_symbol for ref in self.characterized_references):
+            raise ValueError("a gene_symbol is the symbol of one of the gene's characterized_references (T782)")
+        _require_ids(self.gene_symbol_evidence_ids, "gene_symbol_evidence_ids", EVIDENCE_ID_PATTERN)
+        bad = [value for value in self.gene_symbol_inferences if not INFERENCE_PATTERN.match(value)]
+        if bad:
+            raise ValueError(f"gene_symbol_inferences: {bad[0]!r} is not an INSDC /inference value (type:basis)")
 
     @model_validator(mode="after")
     def _check_gene(self) -> GeneAnnotation:
@@ -3044,6 +3130,66 @@ def gene_product_export_facts(annotation: GeneAnnotation | None) -> dict[str, st
     if annotation is None or annotation.product is None or annotation.product_source is None:
         return {}
     return {"product": annotation.product, "product_source": annotation.product_source}
+
+
+#: The names of a characterized gene's symbol in the annotated GFF3 (``CDS`` line, T782): the INSDC and NCBI GFF3 name for the gene symbol, and where FunSuite took it from. The GenBank carries it as ``/gene``,
+#: ``/inference`` and ``/note``, and the final GFF3 as the ``Name`` of the ``gene`` line.
+GENE_SYMBOL_EXPORT_FIELDS = ("gene", "gene_source")
+#: What starts the ``/note`` that says where a transferred gene symbol comes from.
+GENE_SYMBOL_NOTE_PREFIX = "gene symbol: FunSuite took it from "
+#: The tag of the source in the note and in the final output's ``gene_name_source`` column.
+SOURCE_WORDS = {"swissprot_fungi": "Swiss-Prot Fungi", "funbgcs": "FunBGCs"}
+
+
+def exported_gene_symbol(annotation: GeneAnnotation | None) -> str | None:
+    """The gene symbol FunSuite transferred (T782) when the exports write it as the gene's name: only where the INPUT gave the gene none and the gene has a summary of a characterized gene
+    (``None`` otherwise, for a summary written before the card included)."""
+    if annotation is None or annotation.gene_symbol is None or annotation.gene_name:
+        return None
+    return annotation.gene_symbol
+
+
+def gene_name_and_source(annotation: GeneAnnotation | None, input_gene_name: str | None = None) -> tuple[str | None, str | None]:
+    """A gene's name and where it comes from, for the tables (T782): the input's gene name (``input_annotation``) when the input gave one, else the transferred symbol with its source
+    (``swissprot_fungi:<accession>`` or ``funbgcs:<protein id>``), else ``(None, None)``."""
+    name = (annotation.gene_name if annotation is not None else None) or input_gene_name
+    if name:
+        return name, PRODUCT_SOURCE_INPUT
+    if annotation is not None and annotation.gene_symbol:
+        return annotation.gene_symbol, annotation.gene_symbol_source
+    return None, None
+
+
+def gene_symbol_export_facts(annotation: GeneAnnotation | None) -> dict[str, str]:
+    """The ``gene`` and ``gene_source`` attributes of a characterized gene's ``CDS`` line in the annotated GFF3 (:data:`GENE_SYMBOL_EXPORT_FIELDS`), only where the input gave the gene no name."""
+    symbol = exported_gene_symbol(annotation)
+    if symbol is None or annotation is None or annotation.gene_symbol_source is None:
+        return {}
+    return {"gene": symbol, "gene_source": annotation.gene_symbol_source}
+
+
+def gene_symbol_notes(annotation: GeneAnnotation) -> list[str]:
+    """The ``/note`` a transferred gene symbol adds to its CDS in the GenBank (T782): the source, its release, the entry, the identity, the coverages and the taxon relation, as recorded."""
+    if exported_gene_symbol(annotation) is None or annotation.gene_symbol_source is None:
+        return []
+    source, _, accession = annotation.gene_symbol_source.partition(":")
+    reference = next((ref for ref in annotation.characterized_references if ref.source == source and ref.accession == accession), None)
+    if reference is None:
+        return []
+    facts = [f"entry {accession}" + (f" ({reference.entry})" if reference.entry else "")]
+    if reference.identity is not None:
+        facts.append(f"identity {reference.identity * 100:.1f} %")
+    if reference.q_coverage is not None and reference.t_coverage is not None:
+        facts.append(f"coverage {reference.q_coverage * 100:.1f} % / {reference.t_coverage * 100:.1f} %")
+    if reference.taxon_relation:
+        facts.append(f"taxon relation {reference.taxon_relation}")
+    release = f" {reference.release}" if reference.release else ""
+    return [f"{GENE_SYMBOL_NOTE_PREFIX}{SOURCE_WORDS[source]}{release}: {', '.join(facts)}"]
+
+
+def gene_symbol_inferences(annotation: GeneAnnotation) -> list[str]:
+    """The ``/inference`` values that cite a transferred gene symbol (T782); ``[]`` where the exports write no symbol."""
+    return list(annotation.gene_symbol_inferences) if exported_gene_symbol(annotation) is not None else []
 
 
 def gene_product_notes(annotation: GeneAnnotation) -> list[str]:

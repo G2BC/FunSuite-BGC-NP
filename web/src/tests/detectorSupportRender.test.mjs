@@ -65,7 +65,8 @@ describe('The gene\'s evidence drawer names the BGC Mining detectors behind it, 
     assert.strictEqual(view.state, 'annotated');
     return render('components/annotation/AnnotationEvidenceDrawer.tsx', 'AnnotationEvidenceDrawer', {
       gene: view.gene,
-      name: null,
+      symbol: null,
+      references: [],
       place: '19,996–20,978 (+, 983 bp)',
       productView: record.geneProduct(g90),
       detectorSupport,

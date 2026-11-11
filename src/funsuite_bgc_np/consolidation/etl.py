@@ -112,6 +112,7 @@ from .models import (
     gene_annotation_export_facts,
     gene_annotation_note,
     gene_product_export_facts,
+    gene_symbol_export_facts,
 )
 from .ontology import standardize_scaffold_name
 from .parsers import (
@@ -626,6 +627,8 @@ def _gene_gff3_lines(
             summary.append(f"protein_id={gff3_attribute_value(gene.annotation.protein_id)}")
         # the product (T475): the input's verbatim when it annotated the gene, else FunSuite's name or none
         summary.extend(f"{name}={gff3_attribute_value(value)}" for name, value in gene_product_export_facts(gene.annotation).items())
+        # the gene symbol of a characterized gene (T782), where the input gave the gene no name
+        summary.extend(f"{name}={gff3_attribute_value(value)}" for name, value in gene_symbol_export_facts(gene.annotation).items())
         summary.extend(f"{name}={gff3_attribute_value(value)}" for name, value in gene_annotation_export_facts(gene.annotation).items())
         summary.append(f"Note={gff3_attribute_value(gene_annotation_note(gene.annotation))}")
     identity = ([f"Parent={parent}"] if parent else []) + [

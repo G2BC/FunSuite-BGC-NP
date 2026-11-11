@@ -91,7 +91,7 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.strictEqual(view.state, 'annotated');
     const evidence = record.geneEvidenceFromResponse(REAL.samples[sample].evidence_responses[bgc.consolidated_id], bgc.consolidated_id);
     return render('components/annotation/AnnotationEvidenceDrawer.tsx', 'AnnotationEvidenceDrawer', {
-      gene: view.gene, name: null, place: '1–30 (+, 30 bp)', productView: record.geneProduct(geneRaw(bgc, tag)), evidence, states: states(sample), secretion: record.secretionRecord(REAL.samples[sample].metadata), onRetryEvidence: () => {}, id: 'drawer', onClose: () => {},
+      gene: view.gene, symbol: null, references: [], place: '1–30 (+, 30 bp)', productView: record.geneProduct(geneRaw(bgc, tag)), evidence, states: states(sample), secretion: record.secretionRecord(REAL.samples[sample].metadata), onRetryEvidence: () => {}, id: 'drawer', onClose: () => {},
     }, null);
   };
 
@@ -194,7 +194,7 @@ export const BgcDataProvider = ({ children }) => children;`;
     const bgc = bgcOf('SYN_AFUM', 'BGC_A');
     const view = record.geneAnnotation(geneRaw(bgc, SYN_A), bgc);
     const html = await render('components/annotation/AnnotationEvidenceDrawer.tsx', 'AnnotationEvidenceDrawer', {
-      gene: view.gene, name: null, place: '1–30 (+, 30 bp)', productView: record.geneProduct(geneRaw(bgc, SYN_A)), evidence: record.GENE_EVIDENCE_LOADING_VIEW, states: states('SYN_AFUM'), secretion: record.secretionRecord(REAL.samples.SYN_AFUM.metadata), onRetryEvidence: () => {}, id: 'drawer', onClose: () => {},
+      gene: view.gene, symbol: null, references: [], place: '1–30 (+, 30 bp)', productView: record.geneProduct(geneRaw(bgc, SYN_A)), evidence: record.GENE_EVIDENCE_LOADING_VIEW, states: states('SYN_AFUM'), secretion: record.secretionRecord(REAL.samples.SYN_AFUM.metadata), onRetryEvidence: () => {}, id: 'drawer', onClose: () => {},
     }, null);
     const section = html.slice(html.indexOf('data-testid="annotation-gene-virulence-evidence"'));
     assert.match(section, /930bd8aea39141b48dd3/);

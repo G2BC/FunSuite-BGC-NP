@@ -1131,7 +1131,7 @@ ingested at all since T370).
   measurement needs no new field (T441 is not built; the card T507 holds what remains).
 
 - **P18 Predicted product names: a ranked ladder, ENZYME names first.** *(Card T476, the annotation pack of 2026-10-28, board decision 58 U3,
-  comparison rows A15, A12 and B19; policies 1.19.0, rule version 1 (2 since T605: rung N1b; 3 since T628: rung N0; 4 since T778: rungs N6a, N6b, N6c), `method` `funsuite-heuristic:product-name`; `bgc_annotate/product_names.py`,
+  comparison rows A15, A12 and B19; policies 1.19.0, rule version 1 (2 since T605: rung N1b; 3 since T628: rung N0; 4 since T778: rungs N6a, N6b, N6c; 6 since T782: rung N0b), `method` `funsuite-heuristic:product-name`; `bgc_annotate/product_names.py`,
   §29, §23 item 15.)* Every gene gets a **predicted product name** (`GeneAnnotation.predicted_product`, with `predicted_product_source`
   `funsuite:<rung>`, its evidence ids and its INSDC `/inference` values). It becomes the gene's `product` only where the input product is
   uninformative (T475, §29), and **no role, class, level, flag or conflict reads a name**. The first rung that yields a name that passes the cleaning
@@ -1141,6 +1141,7 @@ ingested at all since T370).
   | Rung (`funsuite:<id>`) | The name | Reads |
   |---|---|---|
   | `N0_starship_component` | **T628, board decision 72 (D4 to D6; the top rung, rule version 3).** A gene that carries a Starship component row names itself by its family, in the pattern the user decided (`resources/naming/starship_component_names.yaml`, never typed in code, `curation_status: decided`): a **starfish YR call** (a `starship_captain` row whose `captain_source` is `starfish`) is `Starship captain <captain family> (tyrosine recombinase)`, e.g. `Starship captain prometheusFam (tyrosine recombinase)` (the family as starfish's YR family search writes it; with no family hit `Starship captain (tyrosine recombinase)`: decided by the user on 2026-11-01, T634, board decision 74), and a gene of another family (a `starship_family_gene` row) is `Starship <FAMILY> (<function>)`: `Starship DUF3723 (DUF3723 domain protein)`, `Starship FRE (ferric reductase)`, `Starship MYB (Myb DNA-binding protein)`, `Starship NLR (NACHT/HET domain protein)`, `Starship PLP (patatin-like phospholipase)`. A Pfam-only captain-family gene (no starfish YR call) is no captain call and takes no N0 name; **a disrupted or truncated component keeps its name** (INSDC product names carry no status words: the state is in the gene's summary, hence the exports' `/note` and `Note`, and in the components table). | the `starship_captain` and `starship_family_gene` rows (`context_ingest`) |
+  | `N0b_characterized_gene` | **T782, the user's decision of 2026-11-11 (D1 to D5; rule version 6).** A gene that is the **same protein as a characterized gene of the same species** takes the source's protein name **verbatim**, symbol included, and the gene symbol the source records (§29 item 16, rule BA-42): a Swiss-Prot Fungi hit of the gene at an identity of at least `characterized_min_identity` (0.95) with both coverages of at least `characterized_min_coverage` (0.80) and a taxon relation in `characterized_relations` (R0, R1, R2), else a FunBGCs gene an **S1** curated match pairs with it at the same numbers (an S2 pair, another species, a relation not assessed and MIBiG take nothing). It is the gene's identity, not a function inferred from homology, so it needs no shown activity. Only a locus tag of the reference genome is removed; a name left with nothing informative gives the next rung. It sits directly below N0 and above every other rung, and still below an informative input product. | the gene's `ref_hit` rows of `swissprot_fungi` (`name`, `source_details.gene_names`, `taxon_relation`) and of `funbgcs` that are S1 pairs (`syntenic_ortholog`) |
   | `N1_enzyme_name` | one accepted **complete** consensus EC (P17) gives ENZYME's accepted name as written (`EcVote.enzyme_name`: the pinned release through `ec_nomenclature`, never typed); two give `bifunctional <name 1>/<name 2>` in the order of the votes' first positions on the protein, else in EC order; more than `product_enzyme_max_ecs` (2) give no N1 name (the ECs stay in `ec`). **Refused** when the name is not ASCII, when it begins with ENZYME's drafting marker `TEMPLATE:` (T751: EC 1.2.8.2 in the release of 04-Nov-2026 is written `TEMPLATE: aldehyde dehydrogenase (FAD-independent)`; the next rung names the gene), when the name carries a compound's name (the stems of `mibig_compound_stems.yaml`) or its EC is listed by the definition of a KEGG ortholog the KO specificity table flags (`n1_specific_ecs`: 970 ECs of 1,770 flagged orthologs; a pathway-specific EC), unless the scaffold rule below is met. **Scaffold-forming classes** (`scaffold_classes`: PKS, type III PKS, NRPS, NRPS-like, terpene cyclase, DMATS, isocyanide synthase; serial ECs named after one product, 2.3.1.161 lovastatin nonaketide synthase) take an N1 name **only when the REF family proposed the complete EC at four fields**, which decision 56's table gives a close reference alone (since T437 a hit to the genome's own record, R0, at identity 0.98 or more; a hit whose relation is not assessed takes the R4 row, which gives three) | the vote of P17 |
   | `N1b_syntenic_curated_name` | **T605, board decision 68.** The gene is a **syntenic ortholog**: an S1 or S2 curated cluster match (§31) pairs it, one to one, with a gene of its reference entry, and MIBiG or FunBGCs curates a protein name for that gene (`facts.gene_functions[].product`). The name is cleaned like any name (`name_rules.yaml`, the gene symbol removed) and kept even when it is pathway-specific, because the pair is the gene's own place in the locus the entry describes. It needs a pair at an identity of at least `syntenic_min_pair_identity` (0.30, provisional until T607), prefers a name with function evidence (MIBiG) to one without, then MIBiG to FunBGCs, then the higher identity. It sits **below an informative input product** (T475: the input still wins and the name stays beside it as `predicted_product`) and **below N1** (ENZYME's name wins where the EC consensus holds), above N2; a gene with **no pair is never named by it**. Reads no tool | the gene's pairs (`syntenic_ortholog.syntenic_genes`) and the `ref_hit` rows that are those pairs |
   | `N2_core_architecture_name` | a scaffold class and the antiSMASH domains the harvest called (`antismash_nrps_pks_domain` feature ids) give a reviewed name: highly reducing PKS, non-reducing PKS, PKS-NRPS hybrid, NRPS, NRPS-like protein, terpene cyclase, UbiA family prenyltransferase, DMAT-family prenyltransferase, isocyanide synthase, type III PKS (`core_architecture_names.yaml`, first matching rule). No new detection | the classes reached at `class_level` (E3) and the domain rows |
@@ -6618,8 +6619,8 @@ uninformative input that no rung names stays `hypothetical protein`.
    class, a level, a flag or a conflict, and are never parsed for what the protein does. The only test applied to an input product is the
    whole-name match of item 2, which decides **preservation**, not function ("polyketide synthase" as an input product does not make a
    gene one; a P450 whose input product says "transcription factor" stays a P450). `tests/test_product_names.py` changes every input product
-   and checks that no role, class, level, flag, conflict, EC, evidence id or summary moves. FunSuite never assigns a gene symbol:
-   `gene_name` is the input's, or `null`.
+   and checks that no role, class, level, flag, conflict, EC, evidence id or summary moves. `gene_name` is the input's, or `null`; FunSuite assigns a gene
+   symbol only to a **characterized gene of the same species**, beside `gene_name` and by one rule (item 16, T782).
 2. **The rule** (`bgc_annotate/naming.py`, data `resources/naming/uninformative_products.yaml`, `method`
    `funsuite-heuristic:uninformative-product`). An input product is **uninformative** when it is missing or blank, when it is the gene's own
    locus tag or protein id (with or without the protein id's version), or when the **whole** of it is a name of the list. It is compared after
@@ -6666,8 +6667,8 @@ uninformative input that no rung names stays `hypothetical protein`.
    name; data dictionary §8.I).
 6. **The ladder** (policy P18, §6.2; card T476, board decision 58 U3, the user's answer: enzyme names come from a specialised enzyme database and the
    other products from a ranked scientific method). `naming.predict_product(call, gene, res, values, syntenic)` delegates to `bgc_annotate/product_names.py`, which
-   returns a `naming.PredictedProduct` (`name`, `source` `funsuite:<rung>`, `evidence_ids`, `rule_version` `"5"` since T780 (`"4"` since T778, `"3"` since T628, `"2"` since T605), `inferences`, and, for a name made from an identifier, the `signature` and its release) from the first of the rungs
-   `N0_starship_component` (T628, board decision 72: the name of a Starship component), `N1_enzyme_name`, `N1b_syntenic_curated_name` (T605), `N2_core_architecture_name`, `N3_reference_name`, `N4_family_name`, `N5_ko_definition`, `N6_interpro_name`, `N6a_signed_member_name`, `N6b_superfamily_name` and `N6c_signature_identifier` (the last four are item 15) that gives a name that
+   returns a `naming.PredictedProduct` (`name`, `source` `funsuite:<rung>`, `evidence_ids`, `rule_version` `"6"` since T782 (`"5"` since T780, `"4"` since T778, `"3"` since T628, `"2"` since T605), `inferences`, and, for a name made from an identifier, the `signature` and its release) from the first of the rungs
+   `N0_starship_component` (T628, board decision 72: the name of a Starship component), `N0b_characterized_gene` (T782: the name of a characterized gene of the same species), `N1_enzyme_name`, `N1b_syntenic_curated_name` (T605), `N2_core_architecture_name`, `N3_reference_name`, `N4_family_name`, `N5_ko_definition`, `N6_interpro_name`, `N6a_signed_member_name`, `N6b_superfamily_name` and `N6c_signature_identifier` (the last four are item 15) that gives a name that
    passes the cleaning rules; none is N7, `hypothetical protein`. Everything downstream (`product`, the five predicted fields, the gene table, the GFF3, the
    GenBank `/note` and `/inference`, the run summary) reads it as T475 built it; the `/note` of a FunSuite-named CDS reads `product name: FunSuite
    N4_family_name (1)`. The rungs and their conditions are the table of §6.2 P18; what follows is what is not in it.
@@ -6693,7 +6694,7 @@ uninformative input that no rung names stays `hypothetical protein`.
    reconciliation tool run's databases.
 8. **The cleaning rules follow the Guidelines** (EMBL-EBI, NCBI, PIR, SIB; INSDC recommends them since 2018; github.com/ncbi/International-Protein-Nomenclature-Guidelines,
    `internatprot_nomenguide.md`, last updated 07-AUG-2025, sha256 `581d9417...f1e80`, read 2026-10-29): section 2.A American spelling, no diacritics; 2.B
-   symbols (a name carries no gene symbol: the card's rule, stricter than the Guidelines, which let a eukaryotic name carry one); 2.C punctuation (no
+   symbols (a name carries no gene symbol: the card's rule, stricter than the Guidelines, which let a eukaryotic name carry one; the rule does not apply to the name of a characterized gene, rung N0b, item 16); 2.C punctuation (no
    colon, semicolon or comma except in a chemical name or an enzyme name, brackets balanced); 2.E lower case except acronyms, Greek letters in full, no
    "protein" after an enzyme name, **identifier types to avoid** (EC numbers, COG, GO, locus tags), no kingdom, species or location; 2.F phrases and
    terms to avoid (the Guidelines' lists verbatim); 3.A sources (ENZYME names "strong preference", expert override allowed for names ending in a
@@ -6706,7 +6707,7 @@ uninformative input that no rung names stays `hypothetical protein`.
    [cytochrome], mitochondrial" becomes "D-lactate dehydrogenase (cytochrome)"; "Smr domain-containing protein C11H11.03c" loses the ORF name; "Zinc finger,
    C2H2-type" becomes "C2H2-type zinc finger"; "Protein RTA1" and "Uncharacterized X" are refused. The *R. edulis* failures (Table S-F2) are the tests'
    cases: symbol-keyed names, KO names tied to one pathway (N5 refuses the flagged KOs, N1 the ECs they list), location suffixes and invented `_N` symbols (a
-   trailing symbol is removed, never made up: FunSuite assigns no symbol).
+   trailing symbol is removed, never made up: the cleaning rules assign no symbol; only item 16 transfers one, from a source).
 10. **Measured on Af293** (`GCF_000002655.1`, 1,066 genes of 53 BGCs; the tree of T474 reconciled on its caches by `round14-tip` `65db8384` (base) and by this
     branch; CUPP is not run (its cache is a rows version behind), DeepLoc ran for the one protein whose digest changed; no other tool searched).
     **No field of any of the 1,066 gene summaries or 53 BGC summaries outside the seven product fields differs from the base**; `reconciliation_version` is the
@@ -6852,6 +6853,54 @@ uninformative input that no rung names stays `hypothetical protein`.
       `PF06140 domain-containing protein` 11, `nucleotide-binding leucine-rich repeat (NLR)-like domain-containing protein` 10, `PF08843 domain-containing protein` 10 (80 distinct N6 names of 239 genes,
       the rest identifiers). One name carries a locus-tag-like token InterPro's own entry name has (`OTT_1508`, IPR027796, 20 genes); the word test of a Family name does not look for locus tags
       (the Guidelines' 2.E discourages them outside the `family` qualifier), a decision for the user.
+
+16. **A characterized gene takes its gene symbol and product from the source that records it (T782, the user's request and decisions of 2026-11-11, D1 to D5; policy P18 rule version
+    6, policies 1.47.0; `bgc_annotate/characterized_gene.py`, rule BA-42 of `docs/features_and_rules.md`).** The user's example, SSB002279.1: "4 characterized genes were found in
+    mibig/funBGCs and probably in Swiss-prot also: g00160 -> afumA (italic); ... When characterized genes are found, gene code and gene product must be retrieved from the source."
+    A gene that is the same protein as a characterized gene of the same species is that gene (or an allele of it), so its name and symbol are its identity, not a function inferred from
+    homology; that is why the rule is separate from rung N3 (a function transferred from a shown activity at the identity a taxon relation allows) and needs no shown activity.
+    - **D1, which genes.** A Swiss-Prot Fungi `ref_hit` of the gene (the best qualifying one: highest identity, then the closest taxon relation, then the bit score) whose identity is at
+      least `characterized_min_identity` (0.95, S1's mean-identity floor and the benchmark's neighbour rule), both coverages at least `characterized_min_coverage` (0.80) and whose
+      `taxon_relation` is in `characterized_relations` (R0, R1, R2: the genome's own record, strain or species); or a FunBGCs gene that an **S1** curated match pairs with the gene (a
+      `syntenic_ortholog` pair of the record AND of its FunBGCs source record: `SyntenicGene.source_label`, T782) at the same numbers, read from the pair's `ref_hit` row. An S2 pair,
+      another species (R3 and beyond), a relation that is not assessed and MIBiG (the curated tables keep no MIBiG gene names: MIBiG 5.0rc1 has no `genes` block for most entries) take
+      nothing.
+    - **D2, the order.** Swiss-Prot Fungi first (reviewed, its evidence recorded per claim, a pinned release), then FunBGCs (the authors' curated protein name); each field comes from the
+      first source that has it, so the symbol may come from FunBGCs when Swiss-Prot records none. For g00160 the product is Swiss-Prot's "Squalene hopane cyclase afumA", not FunBGCs'
+      "oxidosqualene cyclase AfumA". **Every source that qualifies is kept** in `GeneAnnotation.characterized_references` (`CharacterizedReference`, data dictionary §8.B5) with its
+      accession, entry, release, identity, coverages, taxon relation, symbol, product as recorded, name, the reference's locus tags and the INSDC `/inference`: the other source is never lost.
+    - **D3, the product text.** The source's name verbatim, gene symbol included: the cleaning rules (item 8, the Guidelines' 2.B) do not apply. Only a locus tag of the reference genome is
+      removed: a token the cleaning rules' `identifier_patterns` match (`AFUB_079040`), kept apart as `reference_locus_tags`, with the whitespace and empty brackets it leaves collapsed
+      ("Subtelomeric hrmA-associated cluster protein AFUB_079040" -> "Subtelomeric hrmA-associated cluster protein"). A name left with nothing informative (blank, a name of
+      `uninformative_products.yaml`, the gene's own identifier) gives no name and the ladder goes on. The name is the rung `N0b_characterized_gene`; the INSDC `/inference` is
+      `similar to AA sequence (same species):UniProtKB:<accession>` (FunBGCs: `similar to AA sequence (same species):FunBGCs:<protein id>`).
+    - **D4, the ladder.** Directly below N0 (a Starship component keeps its N0 name: the HrmA cluster's MYB, A4D9H4, on SSB000395.1_g00130 and SSB000597.1_g00130, with the reference's values
+      recorded beside it) and above every other rung. It stays below an informative input product and the input's gene name (identity labels, decisions 34 and 38): the symbol and the name are
+      recorded beside them, not instead.
+    - **D5, the symbol.** Swiss-Prot's `GN Name=` (`source_details.gene_names`) or FunBGCs' curated label, and nothing else: never an ORF name (a candidate the identifier patterns match is
+      refused), an ordered locus name, the entry-name mnemonic (`AFUMA_ASPFC`) or a word of a product name, and never made up. `GeneAnnotation.gene_symbol`, `gene_symbol_source`
+      (`swissprot_fungi:<accession>` or `funbgcs:<protein id>`), `gene_symbol_evidence_ids` and `gene_symbol_inferences` (data dictionary §8.B); `gene_name` stays the input's. **Exports:** the
+      GenBank CDS gets `/gene` (only where it had none and the input gave none; the `gene` feature of the locus gets it too, which is the `Name` of the final GFF3's `gene` line), the
+      `/inference` above and a `/note` ("gene symbol: FunSuite took it from Swiss-Prot Fungi 2026_03: entry B0Y565 (AFUMA_ASPFC), identity 98.8 %, coverage 93.8 % / 90.5 %, taxon relation
+      R2"); the annotated GFF3's first `CDS` line gets `gene=` and `gene_source=`; the annotated gene table and the final `genes.tsv` have `gene_name` (the input's, else the symbol) with a
+      new `gene_name_source` column (`input_annotation`, `swissprot_fungi:<accession>` or `funbgcs:<protein id>`). The web writes a gene name in italics (the fungal convention), with its source
+      under the locus tag in the gene table and the sources in the evidence drawer (`utils/annotationRecord.ts` `geneSymbol`, `geneCharacterizedReferences`).
+    - **Nothing reads it.** No role, class, level, flag, conflict, EC or summary reads a symbol or the text of a name (`tests/test_characterized_gene.py` rewrites the name and the symbol of the
+      rows and compares every other field). `metadata.reconciliation.product_names` counts `genes_with_characterized_reference`, `genes_with_gene_symbol` and `gene_symbol_by_source`.
+    - **Measured** on the 368-Starship batch (25,294 genes; kept trees of the EBC run of 2026-11-05; `reconcile()` re-run on the kept evidence tables with the input labels the batch has, none:
+      the base commit, T780's, reproduces role, level and class of 25,294 of 25,294 genes and every name T780 produced; `reconciliation` replayed on one CPU for each code version). **70 genes have a
+      characterized reference** (62 Swiss-Prot Fungi alone, 8 Swiss-Prot Fungi and FunBGCs: the afumA to afumD genes of SSB001884.1 and SSB002279.1; the 72 genes whose best Swiss-Prot hit is at
+      95 % lose pgaB, whose every hit is of another family (R4), and one whose relation is not assessed). **68 take a name from rung N0b** (`hypothetical protein` 8, an InterPro name 22, a signature
+      identifier 14, ENZYME's `non-specific serine/threonine protein kinase` 8 -> Swiss-Prot's `Serine/threonine protein kinase`, a TCDB, CDF or TF family name 8, the curated afumA to afumD names 8
+      -> Swiss-Prot's `Squalene hopane cyclase afumA`, `Cytochrome P450 monooxygenase afumB`, `Glycosyltransferase afumC`, `Zn(2)-C6 fungal-type transcription factor afumD`); 15 distinct names, the most
+      frequent `Subtelomeric hrmA-associated cluster protein` 24 (the reference strain's locus tag removed), `Hypoxia responsive morphology factor B` 9, `Serine/threonine protein kinase` 8 and
+      `Biotrophy-associated secreted protein 1` 7. **28 genes take a symbol, all from Swiss-Prot Fungi** (`hrmB` 9, `BAS1` 7, `afumA` to `afumD` 2 each, `SPOK3`, `PWL2`, `Vd6LysM`, `NLP3`; 21 samples;
+      FunBGCs records the same symbol for the 8 afum genes); the other 42 genes with a reference record Swiss-Prot's ORF names only (the HrmA cluster proteins, the fgn cluster) and take no symbol.
+      **The 2 Starship MYB genes (A4D9H4: SSB000395.1_g00130, SSB000597.1_g00130) keep `Starship MYB (Myb DNA-binding protein)`** with the reference recorded beside it. **0 of 25,294 genes
+      differ in role, level, protein class, subclass, integrity, EC, flags, conflicts or reaction class.** Genes named `hypothetical protein`: 15,191 (60.06 %) -> 15,183 (60.03 %); `tests/benchmark/product_name_audit.py` reads the signature rungs alone and is the same under both commits (15,191 as built, 14,255 if every proposed row were signed).
+    - **Tests** (`tests/test_characterized_gene.py`, real cut-down rows of the batch in `tests/fixtures/annotation/characterized_gene/rows.json`): the four genes of SSB002279.1 (`afumA` to
+      `afumD`: Swiss-Prot first, FunBGCs beside it), `BAS1` (Swiss-Prot only), an HrmA cluster protein (no symbol, locus tag removed), `pgaB` (every hit R4: nothing), a Starship MYB (N0 kept), an S2
+      pair (derived from the afumA pair: nothing), each floor and the source order attacked by a mutant of the module.
 
 ## 30. The transporter annotator (`contp`, T540)
 

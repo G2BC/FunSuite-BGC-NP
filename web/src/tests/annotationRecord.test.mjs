@@ -1238,8 +1238,9 @@ const PRODUCT_MIRRORS = [
   ['the rungs of the naming ladder and their labels are policy P18\'s, in its order', (m) => {
     const p18 = policiesText.slice(policiesText.indexOf('\n  P18:'));
     const rungs = [...p18.slice(p18.indexOf('    rungs:\n'), p18.indexOf('    # The INSDC /inference')).matchAll(/^ {6}- \{id: (\w+), label: ([^}]+)\}$/gm)].map((x) => [x[1], x[2].trim()]);
-    assert.strictEqual(rungs.length, 11, 'P18 lists eleven rungs (N0 is the Starship component rung of T628; N6a, N6b and N6c the protein-signature rungs of T778; N7 is no name)');
+    assert.strictEqual(rungs.length, 12, 'P18 lists twelve rungs (N0 is the Starship component rung of T628, N0b the characterized-gene rung of T782; N6a, N6b and N6c the protein-signature rungs of T778; N7 is no name)');
     assert.strictEqual(rungs[0][0], 'N0_starship_component', 'the Starship component rung is the top one (T628, D4-D6)');
+    assert.strictEqual(rungs[1][0], 'N0b_characterized_gene', 'the characterized-gene rung is directly below it (T782, D4)');
     assert.deepStrictEqual(Object.entries(m.PRODUCT_RUNG_LABELS), rungs);
     // the spec names the same rungs in §29
     for (const [id] of rungs) assert.ok(spec.includes(id), `the spec names ${id}`);
@@ -2236,7 +2237,92 @@ const GENE_IDENTITY = [
   }],
 ];
 
-const ALL = [...MIRRORS, ...SENTENCES, ...REAL, ...EDGES, ...OVERVIEW, ...CELLS, ...SAMPLE, ...LOCALIZATION, ...PRODUCT_MIRRORS, ...PRODUCT_REAL, ...PRODUCT_EDGES, ...GENE_IDENTITY, ...VIRULENCE, ...RESISTANCE];
+// T782 (the user's decision of 2026-11-11, D1-D5; rule BA-42): a gene that is the same protein as a characterized gene of the same species takes the symbol Swiss-Prot Fungi or FunBGCs records. The
+// reader gives the gene's name (the input's, else that symbol) with its source, and the sources behind it. The records are the GeneAnnotation that reconciliation wrote for the real cut-down cases of
+// tests/test_characterized_gene.py (rows of the kept 368-Starship batch: SSB002279.1's afumA, BAS1, an HrmA cluster protein, pgaB with every hit of another family, a Starship MYB named by rung N0).
+const CHARACTERIZED_FIXTURE = JSON.parse(fs.readFileSync(path.join(here, 'characterizedGene.records.json'), 'utf-8'));
+const characterized = (name) => clone(CHARACTERIZED_FIXTURE.genes[name]);
+const CHARACTERIZED = [
+  ['the sources, their words and the rung are the producer\'s', (m) => {
+    const sources = modelsText.match(/CharacterizedSource = Literal\[([^\]]*)\]/);
+    assert.ok(sources, 'models.py defines CharacterizedSource');
+    assert.deepStrictEqual([...sources[1].matchAll(/"(\w+)"/g)].map((x) => x[1]), Object.keys(m.CHARACTERIZED_SOURCE_WORDS));
+    assert.deepStrictEqual(Object.values(m.CHARACTERIZED_SOURCE_WORDS), ['Swiss-Prot Fungi', 'FunBGCs']);
+    assert.ok(modelsText.includes(`SOURCE_WORDS = {"swissprot_fungi": "${m.CHARACTERIZED_SOURCE_WORDS.swissprot_fungi}", "funbgcs": "${m.CHARACTERIZED_SOURCE_WORDS.funbgcs}"}`), 'models.py words the sources as the web does');
+    assert.strictEqual(m.PRODUCT_RUNG_CHARACTERIZED, 'N0b_characterized_gene');
+    assert.ok(policiesText.includes(`{id: ${m.PRODUCT_RUNG_CHARACTERIZED}, label: ${m.PRODUCT_RUNG_LABELS[m.PRODUCT_RUNG_CHARACTERIZED]}}`), 'policy P18 lists the rung with the web\'s label');
+  }],
+  ['a gene that took a symbol is named by it, with the entry it came from, and the locus tag beside it', (m) => {
+    const gene = characterized('afumA');
+    assert.deepStrictEqual(m.geneSymbol(gene), { name: 'afumA', kind: 'swissprot_fungi', transferred: true, sourceWords: 'Swiss-Prot Fungi B0Y565' });
+    assert.deepStrictEqual(m.geneIdentity(gene), { name: 'afumA', locusTagBeside: gene.locus_tag, nameWithLocusTag: `afumA, ${gene.locus_tag}` });
+    const product = m.geneProduct(gene);
+    assert.strictEqual(product.state, 'recorded');
+    assert.strictEqual(product.name, 'Squalene hopane cyclase afumA');
+    assert.strictEqual(product.predicted?.rung, 'N0b_characterized_gene');
+    assert.strictEqual(product.predicted?.rungWords, 'name of a characterized gene of the same species');
+  }],
+  ['the input\'s own gene name is shown as it is, and FunSuite\'s symbol is not put in its place', (m) => {
+    const gene = characterized('afumA_with_input_gene_name');
+    assert.deepStrictEqual(m.geneSymbol(gene), { name: 'hopA', kind: 'input_annotation', transferred: false, sourceWords: null });
+    assert.strictEqual(m.geneIdentity(gene).name, 'hopA');
+    // the symbol is still recorded beside it, for the references table
+    assert.strictEqual(m.geneCharacterizedReferences(gene).filter((r) => r.givesSymbol).length, 1);
+    // a "name" that is the locus tag is no name: the symbol is not written as the gene's name there either (the exports write it only where the input gave none)
+    const same = characterized('afumA');
+    same.gene_name = same.locus_tag;
+    assert.strictEqual(m.geneSymbol(same), null);
+    assert.strictEqual(m.geneIdentity(same).locusTagBeside, null);
+  }],
+  ['a gene with no recorded symbol, a gene of another family, a gene with no summary and an older report have no symbol and no references', (m) => {
+    for (const name of ['hrma_no_symbol', 'pgab_r4']) {
+      const gene = characterized(name);
+      assert.strictEqual(m.geneSymbol(gene), null, name);
+      assert.deepStrictEqual(m.geneIdentity(gene), { name: gene.locus_tag, locusTagBeside: null, nameWithLocusTag: gene.locus_tag }, name);
+    }
+    assert.deepStrictEqual(m.geneCharacterizedReferences(characterized('pgab_r4')), []);
+    const old = characterized('afumA');
+    for (const key of ['gene_symbol', 'gene_symbol_source', 'gene_symbol_evidence_ids', 'gene_symbol_inferences', 'characterized_references']) delete old.annotation[key];
+    assert.strictEqual(m.geneSymbol(old), null);
+    assert.deepStrictEqual(m.geneCharacterizedReferences(old), []);
+    assert.strictEqual(m.geneSymbol({ locus_tag: 'X_1' }), null);
+    assert.deepStrictEqual(m.geneCharacterizedReferences({}), []);
+  }],
+  ['the sources behind a symbol are listed Swiss-Prot first with their release, identity, coverages and relation, and say which gave the symbol and the product', (m) => {
+    const views = m.geneCharacterizedReferences(characterized('afumA'));
+    assert.deepStrictEqual(views.map((v) => [v.source, v.sourceWords, v.accession, v.symbol, v.productAsRecorded, v.givesSymbol, v.givesProduct]), [
+      ['swissprot_fungi', 'Swiss-Prot Fungi', 'B0Y565', 'afumA', 'Squalene hopane cyclase afumA', true, true],
+      ['funbgcs', 'FunBGCs', 'PROT003686', 'afumA', 'oxidosqualene cyclase AfumA', false, false],
+    ]);
+    const [swissprot, funbgcs] = views;
+    assert.deepStrictEqual([swissprot.entry, swissprot.release, swissprot.identity, swissprot.coverage, swissprot.relation], ['AFUMA_ASPFC', '2026_03', '98.8 %', '93.8 % / 90.5 %', 'R2']);
+    assert.deepStrictEqual([funbgcs.entry, funbgcs.identity, funbgcs.coverage, funbgcs.relation], ['FBGC00466', '100.0 %', '100.0 % / 100.0 %', 'R2']);
+  }],
+  ['the reference genome\'s locus tag is named beside the product as recorded, and the name is the product without it', (m) => {
+    const [view] = m.geneCharacterizedReferences(characterized('hrma_no_symbol'));
+    assert.strictEqual(view.referenceLocusTags.length, 1);
+    assert.ok(view.productAsRecorded.endsWith(view.referenceLocusTags[0]), 'the product is as the source records it, with the locus tag');
+    assert.strictEqual(view.name, 'Subtelomeric hrmA-associated cluster protein');
+    assert.strictEqual(view.symbol, null);
+    assert.strictEqual(view.givesProduct, true);
+    assert.strictEqual(view.givesSymbol, false);
+  }],
+  ['a Starship component keeps its N0 name and the reference is listed beside it, giving neither the symbol nor the product', (m) => {
+    const gene = characterized('starship_myb_n0');
+    assert.strictEqual(m.geneProduct(gene).name, 'Starship MYB (Myb DNA-binding protein)');
+    const [view] = m.geneCharacterizedReferences(gene);
+    assert.strictEqual(view.accession, 'A4D9H4');
+    assert.deepStrictEqual([view.givesSymbol, view.givesProduct], [false, false]);
+  }],
+  ['the search finds a gene by the symbol FunSuite took', (m) => {
+    // BAS1's product ("Biotrophy-associated secreted protein 1") does not hold its symbol: only the symbol finds it by "bas1"
+    assert.strictEqual(m.geneProductMatches(characterized('bas1'), 'BAS1'), true);
+    assert.strictEqual(m.geneProductMatches(characterized('bas1'), 'biotrophy-associated'), true);
+    assert.strictEqual(m.geneProductMatches(characterized('pgab_r4'), 'bas1'), false);
+  }],
+];
+
+const ALL = [...MIRRORS, ...SENTENCES, ...REAL, ...EDGES, ...OVERVIEW, ...CELLS, ...SAMPLE, ...LOCALIZATION, ...PRODUCT_MIRRORS, ...PRODUCT_REAL, ...PRODUCT_EDGES, ...GENE_IDENTITY, ...CHARACTERIZED, ...VIRULENCE, ...RESISTANCE];
 
 /** The checks a module fails, by name (an empty list for a module that keeps every rule). */
 function battery(m) {
@@ -2254,6 +2340,10 @@ function battery(m) {
 describe('BGC Annotate\'s words are the producer\'s (T281)', () => {
   for (const [name, check] of MIRRORS) it(name, () => check(record));
   for (const [name, check] of SENTENCES) it(name, () => check(record));
+});
+
+describe('The gene symbol of a characterized gene of the same species and the sources behind it (T782)', () => {
+  for (const [name, check] of CHARACTERIZED) it(name, () => check(record));
 });
 
 describe('A gene\'s product, where it comes from and the name FunSuite predicts beside it (T509)', () => {
@@ -2363,7 +2453,14 @@ describe('The battery can fail: mutated copies of utils/annotationRecord.ts disa
   const MUTANTS = [
     ['a named gene loses its locus tag', "return { name: given, locusTagBeside: gene.locus_tag, nameWithLocusTag: `${given}, ${gene.locus_tag}` };", "return { name: given, locusTagBeside: null, nameWithLocusTag: given };"],
     ['an unnamed gene gets a locus tag beside its own', "if (given === null || given === gene.locus_tag) return { name: gene.locus_tag, locusTagBeside: null, nameWithLocusTag: gene.locus_tag };", "if (given === null) return { name: gene.locus_tag, locusTagBeside: gene.locus_tag, nameWithLocusTag: `${gene.locus_tag}, ${gene.locus_tag}` };"],
-    ['a blank name counts as a name', "const given = text(gene.gene_name);\n  if (given === null ||", "const given = gene.gene_name ?? null;\n  if (given === null ||"],
+    ['a blank name counts as a name', "const given = text(gene.gene_name);\n  if (given !== null && given !==", "const given = gene.gene_name ?? null;\n  if (given !== null && given !=="],
+    ['a transferred symbol is written although the input gave a name', "  if (given !== null) return null;\n  const symbol = transferredSymbol(gene.annotation);", "  const symbol = transferredSymbol(gene.annotation);"],
+    ['the symbol replaces the input\'s gene name', "if (given !== null && given !== gene.locus_tag) return { name: given, kind: 'input_annotation', transferred: false, sourceWords: null };", "if (given !== null && given !== gene.locus_tag && transferredSymbol(gene.annotation) === null) return { name: given, kind: 'input_annotation', transferred: false, sourceWords: null };"],
+    ['the entry a symbol came from is not said', "sourceWords: accession ? `${words} ${accession}` : words };", "sourceWords: null };"],
+    ['the product is said to come from every reference', "const givesProduct: boolean = named && !productTaken && name !== null && name === product;", "const givesProduct: boolean = named;"],
+    ['the symbol is said to come from every reference', "givesSymbol: symbolSource === `${source}:${accession}`,", "givesSymbol: symbolSource !== null,"],
+    ['the search ignores the symbol FunSuite took', "  texts.push(transferredSymbol(gene.annotation)?.name ?? null); // T782: the symbol FunSuite took from a characterized gene of the same species is found too\n", ""],
+    ['the coverages of one side are shown as both', "coverage: q !== null && t !== null ? `${q} / ${t}` : null,", "coverage: q !== null ? `${q} / ${q}` : null,"],
     ['a role is worded otherwise than the summaries', "unknown_conserved: 'Unknown, conserved',", "unknown_conserved: 'Unknown (conserved)',"],
     ['a level is named otherwise', "E5: 'Nothing informative',", "E5: 'No evidence',"],
     ['a role means something else', "transport: 'moves the product or an intermediate',", "transport: 'a transporter',"],

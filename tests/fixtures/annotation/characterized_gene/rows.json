@@ -1,0 +1,854 @@
+{
+ "genes": {
+  "afum_cluster_ssb002279": {
+   "loci": {
+    "SSB002279.1_g00160": {
+     "pairs": [
+      {
+       "abs_tau": 1.0,
+       "accession": "FBGC00466",
+       "identity": 1.0,
+       "label": "S1",
+       "label_name": "same_cluster",
+       "product": "oxidosqualene cyclase AfumA",
+       "record_id": "BGC0002173+FBGC00466",
+       "reference": "PROT003686",
+       "source": "funbgcs",
+       "symbol": "afumA"
+      }
+     ],
+     "rows": [
+      {
+       "annotator": "reference_homology",
+       "db_name": "funbgcs",
+       "db_version": "2026-10-02+654b43f",
+       "feature_id": "funbgcs:PROT003686",
+       "feature_type": "ref_hit",
+       "identity": "1.0",
+       "level_hint": "E3",
+       "q_coverage": "1.0",
+       "qualifiers": {
+        "accession": "PROT003686",
+        "database": "FunBGCs",
+        "e1_candidate": false,
+        "experimental": false,
+        "experimental_activity": false,
+        "mibig_accession": null,
+        "name": "oxidosqualene cyclase AfumA",
+        "non_independent": true,
+        "organism": "Aspergillus fumigatus A1163",
+        "reference_id": "PROT003686",
+        "source_details": {},
+        "syntenic_ortholog": {
+         "abs_tau": 1.0,
+         "accession": "FBGC00466",
+         "bgc_id": "BGC_001_SSB002279.1",
+         "identity": 1.0,
+         "label": "S1",
+         "label_name": "same_cluster",
+         "locus_tags": [
+          "SSB002279.1_g00160"
+         ],
+         "method": "funsuite-heuristic:syntenic-ortholog",
+         "non_independent": true,
+         "record_id": "BGC0002173+FBGC00466",
+         "reference": "PROT003686",
+         "rule_version": "1",
+         "source": "funbgcs",
+         "taxon_relation": "R2"
+        },
+        "taxon_relation": "R2"
+       },
+       "score": "1476.0",
+       "t_coverage": "1.0"
+      },
+      {
+       "annotator": "reference_homology",
+       "db_name": "mibig",
+       "db_version": "5.0rc1 (pre-release)",
+       "feature_id": "mibig:BGC0002173:EDP50814.1",
+       "feature_type": "ref_hit",
+       "identity": "0.988",
+       "level_hint": "E3",
+       "q_coverage": "0.938",
+       "qualifiers": {
+        "accession": "EDP50814.1",
+        "database": "MIBiG",
+        "e1_candidate": false,
+        "experimental": false,
+        "experimental_activity": false,
+        "mibig_accession": "BGC0002173",
+        "name": "squalene-hopene-cyclase, putative",
+        "non_independent": true,
+        "organism": "Aspergillus fumigatus A1163",
+        "reference_id": "BGC0002173:EDP50814.1",
+        "source_details": {},
+        "syntenic_ortholog": {
+         "abs_tau": 1.0,
+         "accession": "BGC0002173",
+         "bgc_id": "BGC_001_SSB002279.1",
+         "identity": 0.988,
+         "label": "S1",
+         "label_name": "same_cluster",
+         "locus_tags": [
+          "SSB002279.1_g00160"
+         ],
+         "method": "funsuite-heuristic:syntenic-ortholog",
+         "non_independent": true,
+         "record_id": "BGC0002173+FBGC00466",
+         "reference": "BGC0002173:EDP50814.1",
+         "rule_version": "1",
+         "source": "mibig",
+         "taxon_relation": "R2"
+        },
+        "taxon_relation": "R2"
+       },
+       "score": "1370.0",
+       "t_coverage": "0.905"
+      },
+      {
+       "annotator": "reference_homology",
+       "db_name": "swissprot_fungi",
+       "db_version": "2026_03",
+       "feature_id": "swissprot_fungi:B0Y565",
+       "feature_type": "ref_hit",
+       "identity": "0.988",
+       "level_hint": "E1",
+       "q_coverage": "0.938",
+       "qualifiers": {
+        "accession": "B0Y565",
+        "database": "Swiss-Prot Fungi",
+        "e1_candidate": true,
+        "experimental": true,
+        "experimental_activity": true,
+        "mibig_accession": null,
+        "name": "Squalene hopane cyclase afumA",
+        "non_independent": true,
+        "organism": "Aspergillus fumigatus (strain CBS 144.89 / FGSC A1163 / CEA10) (Neosartorya fumigata)",
+        "reference_id": "B0Y565",
+        "source_details": {
+         "entry_name": "AFUMA_ASPFC",
+         "gene_names": [
+          "afumA"
+         ]
+        },
+        "taxon_relation": "R2"
+       },
+       "score": "1370.0",
+       "t_coverage": "0.905"
+      }
+     ]
+    },
+    "SSB002279.1_g00170": {
+     "pairs": [
+      {
+       "abs_tau": 1.0,
+       "accession": "FBGC00466",
+       "identity": 0.988,
+       "label": "S1",
+       "label_name": "same_cluster",
+       "product": "cytochrome P450 monooxygenase AfumB",
+       "record_id": "BGC0002173+FBGC00466",
+       "reference": "PROT003687",
+       "source": "funbgcs",
+       "symbol": "afumB"
+      }
+     ],
+     "rows": [
+      {
+       "annotator": "reference_homology",
+       "db_name": "funbgcs",
+       "db_version": "2026-10-02+654b43f",
+       "feature_id": "funbgcs:PROT003687",
+       "feature_type": "ref_hit",
+       "identity": "0.988",
+       "level_hint": "E3",
+       "q_coverage": "1.0",
+       "qualifiers": {
+        "accession": "PROT003687",
+        "database": "FunBGCs",
+        "e1_candidate": false,
+        "experimental": false,
+        "experimental_activity": false,
+        "mibig_accession": null,
+        "name": "cytochrome P450 monooxygenase AfumB",
+        "non_independent": true,
+        "organism": "Aspergillus fumigatus A1163",
+        "reference_id": "PROT003687",
+        "source_details": {},
+        "syntenic_ortholog": {
+         "abs_tau": 1.0,
+         "accession": "FBGC00466",
+         "bgc_id": "BGC_001_SSB002279.1",
+         "identity": 0.988,
+         "label": "S1",
+         "label_name": "same_cluster",
+         "locus_tags": [
+          "SSB002279.1_g00170"
+         ],
+         "method": "funsuite-heuristic:syntenic-ortholog",
+         "non_independent": true,
+         "record_id": "BGC0002173+FBGC00466",
+         "reference": "PROT003687",
+         "rule_version": "1",
+         "source": "funbgcs",
+         "taxon_relation": "R2"
+        },
+        "taxon_relation": "R2"
+       },
+       "score": "993.0",
+       "t_coverage": "1.0"
+      },
+      {
+       "annotator": "reference_homology",
+       "db_name": "mibig",
+       "db_version": "5.0rc1 (pre-release)",
+       "feature_id": "mibig:BGC0002173:EDP50815.1",
+       "feature_type": "ref_hit",
+       "identity": "0.988",
+       "level_hint": "E3",
+       "q_coverage": "1.0",
+       "qualifiers": {
+        "accession": "EDP50815.1",
+        "database": "MIBiG",
+        "e1_candidate": false,
+        "experimental": false,
+        "experimental_activity": false,
+        "mibig_accession": "BGC0002173",
+        "name": "cytochrome P450 oxidoreductase/alkane hydroxylase, putative",
+        "non_independent": true,
+        "organism": "Aspergillus fumigatus A1163",
+        "reference_id": "BGC0002173:EDP50815.1",
+        "source_details": {},
+        "syntenic_ortholog": {
+         "abs_tau": 1.0,
+         "accession": "BGC0002173",
+         "bgc_id": "BGC_001_SSB002279.1",
+         "identity": 0.988,
+         "label": "S1",
+         "label_name": "same_cluster",
+         "locus_tags": [
+          "SSB002279.1_g00170"
+         ],
+         "method": "funsuite-heuristic:syntenic-ortholog",
+         "non_independent": true,
+         "record_id": "BGC0002173+FBGC00466",
+         "reference": "BGC0002173:EDP50815.1",
+         "rule_version": "1",
+         "source": "mibig",
+         "taxon_relation": "R2"
+        },
+        "taxon_relation": "R2"
+       },
+       "score": "993.0",
+       "t_coverage": "1.0"
+      },
+      {
+       "annotator": "reference_homology",
+       "db_name": "swissprot_fungi",
+       "db_version": "2026_03",
+       "feature_id": "swissprot_fungi:B0Y566",
+       "feature_type": "ref_hit",
+       "identity": "0.988",
+       "level_hint": "E1",
+       "q_coverage": "1.0",
+       "qualifiers": {
+        "accession": "B0Y566",
+        "database": "Swiss-Prot Fungi",
+        "e1_candidate": true,
+        "experimental": true,
+        "experimental_activity": false,
+        "mibig_accession": null,
+        "name": "Cytochrome P450 monooxygenase afumB",
+        "non_independent": true,
+        "organism": "Aspergillus fumigatus (strain CBS 144.89 / FGSC A1163 / CEA10) (Neosartorya fumigata)",
+        "reference_id": "B0Y566",
+        "source_details": {
+         "entry_name": "AFUMB_ASPFC",
+         "gene_names": [
+          "afumB"
+         ]
+        },
+        "taxon_relation": "R2"
+       },
+       "score": "993.0",
+       "t_coverage": "1.0"
+      }
+     ]
+    },
+    "SSB002279.1_g00180": {
+     "pairs": [
+      {
+       "abs_tau": 1.0,
+       "accession": "FBGC00466",
+       "identity": 1.0,
+       "label": "S1",
+       "label_name": "same_cluster",
+       "product": "glycosyltransferase AfumC",
+       "record_id": "BGC0002173+FBGC00466",
+       "reference": "PROT003688",
+       "source": "funbgcs",
+       "symbol": "afumC"
+      }
+     ],
+     "rows": [
+      {
+       "annotator": "reference_homology",
+       "db_name": "funbgcs",
+       "db_version": "2026-10-02+654b43f",
+       "feature_id": "funbgcs:PROT003688",
+       "feature_type": "ref_hit",
+       "identity": "1.0",
+       "level_hint": "E3",
+       "q_coverage": "1.0",
+       "qualifiers": {
+        "accession": "PROT003688",
+        "database": "FunBGCs",
+        "e1_candidate": false,
+        "experimental": false,
+        "experimental_activity": false,
+        "mibig_accession": null,
+        "name": "glycosyltransferase AfumC",
+        "non_independent": true,
+        "organism": "Aspergillus fumigatus A1163",
+        "reference_id": "PROT003688",
+        "source_details": {},
+        "syntenic_ortholog": {
+         "abs_tau": 1.0,
+         "accession": "FBGC00466",
+         "bgc_id": "BGC_001_SSB002279.1",
+         "identity": 1.0,
+         "label": "S1",
+         "label_name": "same_cluster",
+         "locus_tags": [
+          "SSB002279.1_g00180"
+         ],
+         "method": "funsuite-heuristic:syntenic-ortholog",
+         "non_independent": true,
+         "record_id": "BGC0002173+FBGC00466",
+         "reference": "PROT003688",
+         "rule_version": "1",
+         "source": "funbgcs",
+         "taxon_relation": "R2"
+        },
+        "taxon_relation": "R2"
+       },
+       "score": "814.0",
+       "t_coverage": "1.0"
+      },
+      {
+       "annotator": "reference_homology",
+       "db_name": "mibig",
+       "db_version": "5.0rc1 (pre-release)",
+       "feature_id": "mibig:BGC0002173:EDP50816.1",
+       "feature_type": "ref_hit",
+       "identity": "1.0",
+       "level_hint": "E3",
+       "q_coverage": "1.0",
+       "qualifiers": {
+        "accession": "EDP50816.1",
+        "database": "MIBiG",
+        "e1_candidate": false,
+        "experimental": false,
+        "experimental_activity": false,
+        "mibig_accession": "BGC0002173",
+        "name": "capsule polysaccharide biosynthesis protein, putative",
+        "non_independent": true,
+        "organism": "Aspergillus fumigatus A1163",
+        "reference_id": "BGC0002173:EDP50816.1",
+        "source_details": {},
+        "syntenic_ortholog": {
+         "abs_tau": 1.0,
+         "accession": "BGC0002173",
+         "bgc_id": "BGC_001_SSB002279.1",
+         "identity": 1.0,
+         "label": "S1",
+         "label_name": "same_cluster",
+         "locus_tags": [
+          "SSB002279.1_g00180"
+         ],
+         "method": "funsuite-heuristic:syntenic-ortholog",
+         "non_independent": true,
+         "record_id": "BGC0002173+FBGC00466",
+         "reference": "BGC0002173:EDP50816.1",
+         "rule_version": "1",
+         "source": "mibig",
+         "taxon_relation": "R2"
+        },
+        "taxon_relation": "R2"
+       },
+       "score": "814.0",
+       "t_coverage": "1.0"
+      },
+      {
+       "annotator": "reference_homology",
+       "db_name": "swissprot_fungi",
+       "db_version": "2026_03",
+       "feature_id": "swissprot_fungi:B0Y567",
+       "feature_type": "ref_hit",
+       "identity": "1.0",
+       "level_hint": "E1",
+       "q_coverage": "1.0",
+       "qualifiers": {
+        "accession": "B0Y567",
+        "database": "Swiss-Prot Fungi",
+        "e1_candidate": true,
+        "experimental": true,
+        "experimental_activity": true,
+        "mibig_accession": null,
+        "name": "Glycosyltransferase afumC",
+        "non_independent": true,
+        "organism": "Aspergillus fumigatus (strain CBS 144.89 / FGSC A1163 / CEA10) (Neosartorya fumigata)",
+        "reference_id": "B0Y567",
+        "source_details": {
+         "entry_name": "AFUMC_ASPFC",
+         "gene_names": [
+          "afumC"
+         ]
+        },
+        "taxon_relation": "R2"
+       },
+       "score": "814.0",
+       "t_coverage": "1.0"
+      }
+     ]
+    },
+    "SSB002279.1_g00190": {
+     "pairs": [
+      {
+       "abs_tau": 1.0,
+       "accession": "FBGC00466",
+       "identity": 1.0,
+       "label": "S1",
+       "label_name": "same_cluster",
+       "product": "transcription factor AfumD",
+       "record_id": "BGC0002173+FBGC00466",
+       "reference": "PROT003689",
+       "source": "funbgcs",
+       "symbol": "afumD"
+      }
+     ],
+     "rows": [
+      {
+       "annotator": "reference_homology",
+       "db_name": "funbgcs",
+       "db_version": "2026-10-02+654b43f",
+       "feature_id": "funbgcs:PROT003689",
+       "feature_type": "ref_hit",
+       "identity": "1.0",
+       "level_hint": "E3",
+       "q_coverage": "0.855",
+       "qualifiers": {
+        "accession": "PROT003689",
+        "database": "FunBGCs",
+        "e1_candidate": false,
+        "experimental": false,
+        "experimental_activity": false,
+        "mibig_accession": null,
+        "name": "transcription factor AfumD",
+        "non_independent": true,
+        "organism": "Aspergillus fumigatus A1163",
+        "reference_id": "PROT003689",
+        "source_details": {},
+        "syntenic_ortholog": {
+         "abs_tau": 1.0,
+         "accession": "FBGC00466",
+         "bgc_id": "BGC_001_SSB002279.1",
+         "identity": 1.0,
+         "label": "S1",
+         "label_name": "same_cluster",
+         "locus_tags": [
+          "SSB002279.1_g00190"
+         ],
+         "method": "funsuite-heuristic:syntenic-ortholog",
+         "non_independent": true,
+         "record_id": "BGC0002173+FBGC00466",
+         "reference": "PROT003689",
+         "rule_version": "1",
+         "source": "funbgcs",
+         "taxon_relation": "R2"
+        },
+        "taxon_relation": "R2"
+       },
+       "score": "711.0",
+       "t_coverage": "0.946"
+      },
+      {
+       "annotator": "reference_homology",
+       "db_name": "mibig",
+       "db_version": "5.0rc1 (pre-release)",
+       "feature_id": "mibig:BGC0002173:EDP50817.1",
+       "feature_type": "ref_hit",
+       "identity": "1.0",
+       "level_hint": "E3",
+       "q_coverage": "0.855",
+       "qualifiers": {
+        "accession": "EDP50817.1",
+        "database": "MIBiG",
+        "e1_candidate": false,
+        "experimental": false,
+        "experimental_activity": false,
+        "mibig_accession": "BGC0002173",
+        "name": "hypothetical protein",
+        "non_independent": true,
+        "organism": "Aspergillus fumigatus A1163",
+        "reference_id": "BGC0002173:EDP50817.1",
+        "source_details": {},
+        "syntenic_ortholog": {
+         "abs_tau": 1.0,
+         "accession": "BGC0002173",
+         "bgc_id": "BGC_001_SSB002279.1",
+         "identity": 1.0,
+         "label": "S1",
+         "label_name": "same_cluster",
+         "locus_tags": [
+          "SSB002279.1_g00190"
+         ],
+         "method": "funsuite-heuristic:syntenic-ortholog",
+         "non_independent": true,
+         "record_id": "BGC0002173+FBGC00466",
+         "reference": "BGC0002173:EDP50817.1",
+         "rule_version": "1",
+         "source": "mibig",
+         "taxon_relation": "R2"
+        },
+        "taxon_relation": "R2"
+       },
+       "score": "711.0",
+       "t_coverage": "0.946"
+      },
+      {
+       "annotator": "reference_homology",
+       "db_name": "swissprot_fungi",
+       "db_version": "2026_03",
+       "feature_id": "swissprot_fungi:B0Y568",
+       "feature_type": "ref_hit",
+       "identity": "1.0",
+       "level_hint": "E1",
+       "q_coverage": "0.855",
+       "qualifiers": {
+        "accession": "B0Y568",
+        "database": "Swiss-Prot Fungi",
+        "e1_candidate": true,
+        "experimental": true,
+        "experimental_activity": false,
+        "mibig_accession": null,
+        "name": "Zn(2)-C6 fungal-type transcription factor afumD",
+        "non_independent": true,
+        "organism": "Aspergillus fumigatus (strain CBS 144.89 / FGSC A1163 / CEA10) (Neosartorya fumigata)",
+        "reference_id": "B0Y568",
+        "source_details": {
+         "entry_name": "AFUMD_ASPFC",
+         "gene_names": [
+          "afumD"
+         ]
+        },
+        "taxon_relation": "R2"
+       },
+       "score": "711.0",
+       "t_coverage": "0.946"
+      }
+     ]
+    }
+   },
+   "sample": "SSB002279.1"
+  },
+  "bas1_swissprot_only": {
+   "loci": {
+    "SSB0005223.1_g00030": {
+     "pairs": [],
+     "rows": [
+      {
+       "annotator": "reference_homology",
+       "db_name": "swissprot_fungi",
+       "db_version": "2026_03",
+       "feature_id": "swissprot_fungi:G5EHI7",
+       "feature_type": "ref_hit",
+       "identity": "1.0",
+       "level_hint": "E1",
+       "q_coverage": "1.0",
+       "qualifiers": {
+        "accession": "G5EHI7",
+        "database": "Swiss-Prot Fungi",
+        "e1_candidate": true,
+        "experimental": true,
+        "experimental_activity": false,
+        "mibig_accession": null,
+        "name": "Biotrophy-associated secreted protein 1",
+        "non_independent": true,
+        "organism": "Pyricularia oryzae (strain 70-15 / ATCC MYA-4617 / FGSC 8958) (Rice blast fungus) (Magnaporthe oryzae)",
+        "reference_id": "G5EHI7",
+        "source_details": {
+         "entry_name": "BAS1_PYRO7",
+         "gene_names": [
+          "BAS1"
+         ]
+        },
+        "taxon_relation": "R2"
+       },
+       "score": "228.0",
+       "t_coverage": "1.0"
+      }
+     ]
+    }
+   },
+   "sample": "SSB0005223.1"
+  },
+  "hrma_cluster_protein_no_symbol": {
+   "loci": {
+    "SSB000034.1_g00190": {
+     "pairs": [],
+     "rows": [
+      {
+       "annotator": "reference_homology",
+       "db_name": "swissprot_fungi",
+       "db_version": "2026_03",
+       "feature_id": "swissprot_fungi:B0Y8Z0",
+       "feature_type": "ref_hit",
+       "identity": "0.959",
+       "level_hint": "E1",
+       "q_coverage": "1.0",
+       "qualifiers": {
+        "accession": "B0Y8Z0",
+        "database": "Swiss-Prot Fungi",
+        "e1_candidate": true,
+        "experimental": true,
+        "experimental_activity": false,
+        "mibig_accession": null,
+        "name": "Subtelomeric hrmA-associated cluster protein AFUB_079040",
+        "non_independent": true,
+        "organism": "Aspergillus fumigatus (strain CBS 144.89 / FGSC A1163 / CEA10) (Neosartorya fumigata)",
+        "reference_id": "B0Y8Z0",
+        "source_details": {
+         "entry_name": "HAC6_ASPFC",
+         "gene_names": []
+        },
+        "taxon_relation": "R2"
+       },
+       "score": "627.0",
+       "t_coverage": "1.0"
+      },
+      {
+       "annotator": "reference_homology",
+       "db_name": "swissprot_fungi",
+       "db_version": "2026_03",
+       "feature_id": "swissprot_fungi:Q4WWA0",
+       "feature_type": "ref_hit",
+       "identity": "0.959",
+       "level_hint": "E1",
+       "q_coverage": "1.0",
+       "qualifiers": {
+        "accession": "Q4WWA0",
+        "database": "Swiss-Prot Fungi",
+        "e1_candidate": true,
+        "experimental": true,
+        "experimental_activity": false,
+        "mibig_accession": null,
+        "name": "Subtelomeric hrmA-associated cluster protein AFUA_5G14930",
+        "non_independent": true,
+        "organism": "Aspergillus fumigatus (strain ATCC MYA-4609 / CBS 101355 / FGSC A1100 / Af293) (Neosartorya fumigata)",
+        "reference_id": "Q4WWA0",
+        "source_details": {
+         "entry_name": "HAC6_ASPFU",
+         "gene_names": []
+        },
+        "taxon_relation": "R1"
+       },
+       "score": "627.0",
+       "t_coverage": "1.0"
+      }
+     ]
+    }
+   },
+   "sample": "SSB000034.1"
+  },
+  "pgab_other_family_r4": {
+   "loci": {
+    "SSB000654.1_g00270": {
+     "pairs": [],
+     "rows": [
+      {
+       "annotator": "reference_homology",
+       "db_name": "swissprot_fungi",
+       "db_version": "2026_03",
+       "feature_id": "swissprot_fungi:A1DAQ2",
+       "feature_type": "ref_hit",
+       "identity": "0.964",
+       "level_hint": "E3",
+       "q_coverage": "1.0",
+       "qualifiers": {
+        "accession": "A1DAQ2",
+        "database": "Swiss-Prot Fungi",
+        "e1_candidate": false,
+        "experimental": false,
+        "experimental_activity": false,
+        "mibig_accession": null,
+        "name": "Probable endopolygalacturonase B",
+        "non_independent": false,
+        "organism": "Aspergillus fischeri (strain ATCC 1020 / DSM 3700 / CBS 544.65 / FGSC A1164 / JCM 1740 / NRRL 181 / WB 181) (Neosartorya fischeri)",
+        "reference_id": "A1DAQ2",
+        "source_details": {
+         "entry_name": "PGLRB_ASPF1",
+         "gene_names": [
+          "pgaB"
+         ]
+        },
+        "taxon_relation": "R4"
+       },
+       "score": "689.0",
+       "t_coverage": "1.0"
+      },
+      {
+       "annotator": "reference_homology",
+       "db_name": "swissprot_fungi",
+       "db_version": "2026_03",
+       "feature_id": "swissprot_fungi:B0YAH0",
+       "feature_type": "ref_hit",
+       "identity": "1.0",
+       "level_hint": "E3",
+       "q_coverage": "1.0",
+       "qualifiers": {
+        "accession": "B0YAH0",
+        "database": "Swiss-Prot Fungi",
+        "e1_candidate": false,
+        "experimental": false,
+        "experimental_activity": false,
+        "mibig_accession": null,
+        "name": "Probable endopolygalacturonase B",
+        "non_independent": false,
+        "organism": "Aspergillus fumigatus (strain CBS 144.89 / FGSC A1163 / CEA10) (Neosartorya fumigata)",
+        "reference_id": "B0YAH0",
+        "source_details": {
+         "entry_name": "PGLRB_ASPFC",
+         "gene_names": [
+          "pgaB"
+         ]
+        },
+        "taxon_relation": "R4"
+       },
+       "score": "709.0",
+       "t_coverage": "1.0"
+      },
+      {
+       "annotator": "reference_homology",
+       "db_name": "swissprot_fungi",
+       "db_version": "2026_03",
+       "feature_id": "swissprot_fungi:Q4WBE1",
+       "feature_type": "ref_hit",
+       "identity": "0.997",
+       "level_hint": "E3",
+       "q_coverage": "1.0",
+       "qualifiers": {
+        "accession": "Q4WBE1",
+        "database": "Swiss-Prot Fungi",
+        "e1_candidate": false,
+        "experimental": false,
+        "experimental_activity": false,
+        "mibig_accession": null,
+        "name": "Probable endopolygalacturonase B",
+        "non_independent": false,
+        "organism": "Aspergillus fumigatus (strain ATCC MYA-4609 / CBS 101355 / FGSC A1100 / Af293) (Neosartorya fumigata)",
+        "reference_id": "Q4WBE1",
+        "source_details": {
+         "entry_name": "PGLRB_ASPFU",
+         "gene_names": [
+          "pgaB"
+         ]
+        },
+        "taxon_relation": "R4"
+       },
+       "score": "707.0",
+       "t_coverage": "1.0"
+      }
+     ]
+    }
+   },
+   "sample": "SSB000654.1"
+  },
+  "starship_myb_with_n0_name": {
+   "loci": {
+    "SSB000395.1_g00130": {
+     "pairs": [],
+     "rows": [
+      {
+       "annotator": "reference_homology",
+       "db_name": "swissprot_fungi",
+       "db_version": "2026_03",
+       "feature_id": "swissprot_fungi:A4D9H4",
+       "feature_type": "ref_hit",
+       "identity": "0.962",
+       "level_hint": "E1",
+       "q_coverage": "1.0",
+       "qualifiers": {
+        "accession": "A4D9H4",
+        "database": "Swiss-Prot Fungi",
+        "e1_candidate": true,
+        "experimental": true,
+        "experimental_activity": false,
+        "mibig_accession": null,
+        "name": "Subtelomeric hrmA-associated cluster protein AFUA_5G14865",
+        "non_independent": true,
+        "organism": "Aspergillus fumigatus (strain ATCC MYA-4609 / CBS 101355 / FGSC A1100 / Af293) (Neosartorya fumigata)",
+        "reference_id": "A4D9H4",
+        "source_details": {
+         "entry_name": "HAC1_ASPFU",
+         "gene_names": []
+        },
+        "taxon_relation": "R2"
+       },
+       "score": "555.0",
+       "t_coverage": "0.817"
+      },
+      {
+       "annotator": "reference_homology",
+       "db_name": "swissprot_fungi",
+       "db_version": "2026_03",
+       "feature_id": "swissprot_fungi:B0Y8Y3",
+       "feature_type": "ref_hit",
+       "identity": "0.962",
+       "level_hint": "E1",
+       "q_coverage": "1.0",
+       "qualifiers": {
+        "accession": "B0Y8Y3",
+        "database": "Swiss-Prot Fungi",
+        "e1_candidate": true,
+        "experimental": true,
+        "experimental_activity": false,
+        "mibig_accession": null,
+        "name": "Subtelomeric hrmA-associated cluster protein AFUB_078970",
+        "non_independent": true,
+        "organism": "Aspergillus fumigatus (strain CBS 144.89 / FGSC A1163 / CEA10) (Neosartorya fumigata)",
+        "reference_id": "B0Y8Y3",
+        "source_details": {
+         "entry_name": "HAC1_ASPFC",
+         "gene_names": []
+        },
+        "taxon_relation": "R2"
+       },
+       "score": "555.0",
+       "t_coverage": "0.817"
+      },
+      {
+       "annotator": "context_ingest",
+       "db_name": "myb.hmm",
+       "db_version": "starfish-1.1.0",
+       "feature_id": "myb:starfish",
+       "feature_type": "starship_family_gene",
+       "identity": "",
+       "level_hint": "E3",
+       "q_coverage": "",
+       "qualifiers": {
+        "component_family": "myb",
+        "component_state": "truncated"
+       },
+       "score": "6.2",
+       "t_coverage": ""
+      }
+     ]
+    }
+   },
+   "sample": "SSB000395.1"
+  }
+ },
+ "source": "the kept 368-Starship batch starbase-curated-ebc-v0.2 (read-only), reference_homology.tsv and context_ingest.tsv rows with identity >= 0.9, qualifiers cut to the keys the rule reads"
+}

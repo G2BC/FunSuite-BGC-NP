@@ -5,11 +5,13 @@ import {
   corefinderCell,
   corefinderHeading,
   geneAnnotation,
+  geneCharacterizedReferences,
   geneColumns,
   geneProduct,
   geneProductMatches,
   geneSecretion,
   geneSelfResistance,
+  geneSymbol,
   geneVirulence,
   TM_NOT_ASSESSED_CAPTION,
   type AnnotateStatesView,
@@ -220,17 +222,23 @@ export const GeneRoleTable: React.FC<{
               const view = geneAnnotation(gene, bgc, captain);
               const isOpen = openTag === gene.locus_tag;
               const product = geneProduct(gene);
+              const symbol = geneSymbol(gene);
               const mining = view.state === 'annotated' ? null : geneRole(gene, bgc);
               return (
                 <tr key={gene.locus_tag} data-testid="gene-role-row">
                   <th
                     scope="row"
-                    className={`py-2.5 pr-3 pl-2 text-left font-normal min-w-[10rem] ${
+                    className={`py-2.5 pr-3 pl-2 text-left font-normal min-w-[11.5rem] ${
                       isOpen ? 'shadow-[inset_4px_0_0_0_theme(colors.cyan.700)] dark:shadow-[inset_4px_0_0_0_theme(colors.cyan.500)]' : ''
                     }`}
                   >
                     <div className="font-mono font-bold text-cyan-800 dark:text-cyan-300 break-all">{gene.locus_tag}</div>
-                    {gene.gene_name && <div className="text-caption text-slate-600 dark:text-slate-400 break-all">{gene.gene_name}</div>}
+                    {symbol && (
+                      <div className="text-caption text-slate-600 dark:text-slate-400 break-all">
+                        <i data-testid="gene-name">{symbol.name}</i>
+                        {symbol.sourceWords && <span data-testid="gene-name-source" className="block break-normal">{symbol.sourceWords}</span>}
+                      </div>
+                    )}
                     <div data-testid="gene-coordinates" className="font-mono text-caption text-slate-600 dark:text-slate-400 whitespace-nowrap">
                       {gene.start.toLocaleString()}–{gene.end.toLocaleString()} ({strandMark(gene.strand)})
                     </div>
@@ -337,7 +345,8 @@ export const GeneRoleTable: React.FC<{
           ref={drawerRef}
           id={drawerId}
           gene={openView.gene}
-          name={openGene.gene_name ?? null}
+          symbol={geneSymbol(openGene)}
+          references={geneCharacterizedReferences(openGene)}
           place={`${openGene.start.toLocaleString()}–${openGene.end.toLocaleString()} (${strandMark(openGene.strand)}, ${(openGene.end - openGene.start + 1).toLocaleString()} bp)`}
           productView={geneProduct(openGene)}
           detectorSupport={geneDetectorSupport(openGene)}

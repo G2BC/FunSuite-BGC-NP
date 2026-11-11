@@ -2086,9 +2086,13 @@ export const PRODUCT_SOURCE_FUNSUITE_PREFIX = 'funsuite:';
 /** The rung that names a gene after the curated protein name of its syntenic ortholog in a curated match (rule BA-37); a name from any other rung has no such link. */
 export const PRODUCT_RUNG_SYNTENIC = 'N1b_syntenic_curated_name';
 
+/** The rung that names a gene after a characterized gene of the same species (rule BA-42): the name and the gene symbol the source records. */
+export const PRODUCT_RUNG_CHARACTERIZED = 'N0b_characterized_gene';
+
 /** The rungs of the naming ladder, in order, with the labels of policy P18 (`rungs` of `resources/annotation_policies.yaml`). */
 export const PRODUCT_RUNG_LABELS: Readonly<Record<string, string>> = {
   N0_starship_component: 'Starship component name (starfish family)',
+  N0b_characterized_gene: 'name of a characterized gene of the same species',
   N1_enzyme_name: 'ENZYME accepted name of the consensus EC',
   N1b_syntenic_curated_name: 'curated name of the syntenic ortholog',
   N2_core_architecture_name: 'core-enzyme architecture name',
@@ -2261,10 +2265,119 @@ export interface GeneIdentityView {
   nameWithLocusTag: string;
 }
 
-export function geneIdentity(gene: Pick<GeneFeature, 'gene_name' | 'locus_tag'>): GeneIdentityView {
-  const given = text(gene.gene_name);
+export function geneIdentity(gene: Pick<GeneFeature, 'gene_name' | 'locus_tag'> & Partial<Pick<GeneFeature, 'annotation'>>): GeneIdentityView {
+  const given = geneSymbol(gene)?.name ?? null;
   if (given === null || given === gene.locus_tag) return { name: gene.locus_tag, locusTagBeside: null, nameWithLocusTag: gene.locus_tag };
   return { name: given, locusTagBeside: gene.locus_tag, nameWithLocusTag: `${given}, ${gene.locus_tag}` };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The gene symbol of a characterized gene and the sources behind it (T782; rule BA-42, spec section 29 item 16, data dictionary 8.B5)
+// ---------------------------------------------------------------------------------------------------------------------
+
+export type GeneSymbolKind = 'input_annotation' | 'swissprot_fungi' | 'funbgcs';
+
+/** The two sources a characterized gene's symbol and product come from, in the words the report's `source` is shown in. */
+export const CHARACTERIZED_SOURCE_WORDS: Readonly<Record<string, string>> = { swissprot_fungi: 'Swiss-Prot Fungi', funbgcs: 'FunBGCs' };
+
+/**
+ * The name a gene is shown by, written in italics (the fungal convention for a gene symbol): the input file's gene name, else the symbol FunSuite took from a
+ * characterized gene of the same species. `transferred` says FunSuite took it; `sourceWords` names the entry (`Swiss-Prot Fungi B0Y565`) and is null for the
+ * input's own name. A gene whose name is its locus tag has none.
+ */
+export interface GeneSymbolView {
+  name: string;
+  kind: GeneSymbolKind;
+  transferred: boolean;
+  sourceWords: string | null;
+}
+
+/** The symbol of a characterized gene as the summary records it (`gene_symbol` with its source), or null. */
+function transferredSymbol(annotation: unknown): GeneSymbolView | null {
+  if (!isObject(annotation)) return null;
+  const name = text(annotation.gene_symbol);
+  const source = text(annotation.gene_symbol_source);
+  if (name === null || source === null) return null;
+  const at = source.indexOf(':');
+  const kind = at > 0 ? source.slice(0, at) : source;
+  const accession = at > 0 ? source.slice(at + 1) : '';
+  const words = Object.prototype.hasOwnProperty.call(CHARACTERIZED_SOURCE_WORDS, kind) ? CHARACTERIZED_SOURCE_WORDS[kind] : kind;
+  return { name, kind: kind === 'funbgcs' ? 'funbgcs' : 'swissprot_fungi', transferred: true, sourceWords: accession ? `${words} ${accession}` : words };
+}
+
+export function geneSymbol(gene: Pick<GeneFeature, 'gene_name' | 'locus_tag'> & Partial<Pick<GeneFeature, 'annotation'>>): GeneSymbolView | null {
+  const given = text(gene.gene_name);
+  if (given !== null && given !== gene.locus_tag) return { name: given, kind: 'input_annotation', transferred: false, sourceWords: null };
+  // only where the input gave the gene no name (the exports write the symbol as the gene's name only then)
+  if (given !== null) return null;
+  const symbol = transferredSymbol(gene.annotation);
+  return symbol !== null && symbol.name !== gene.locus_tag ? symbol : null;
+}
+
+/**
+ * One source that records the gene as a characterized gene of the same species, with its own symbol and product: Swiss-Prot Fungi first, then FunBGCs. The values are the
+ * report's, as recorded (`product` verbatim; `name` it without the reference genome's locus tag; the identity and coverages as percentages).
+ */
+export interface CharacterizedReferenceView {
+  source: string;
+  sourceWords: string;
+  accession: string;
+  /** Swiss-Prot's entry name or the FunBGCs cluster. */
+  entry: string | null;
+  release: string | null;
+  symbol: string | null;
+  productAsRecorded: string | null;
+  name: string | null;
+  referenceLocusTags: string[];
+  identity: string | null;
+  coverage: string | null;
+  relation: string | null;
+  /** This is the entry the gene's symbol was taken from. */
+  givesSymbol: boolean;
+  /** This is the entry the gene's product was taken from (rung N0b named the gene). */
+  givesProduct: boolean;
+}
+
+function percentOf(value: unknown): string | null {
+  return typeof value === 'number' && Number.isFinite(value) ? `${(value * 100).toFixed(1)} %` : null;
+}
+
+export function geneCharacterizedReferences(gene: Pick<GeneFeature, 'annotation'>): CharacterizedReferenceView[] {
+  const raw: unknown = gene.annotation;
+  if (!isObject(raw) || !Array.isArray(raw.characterized_references)) return [];
+  const symbolSource = text(raw.gene_symbol_source);
+  const named = text(raw.product_source) === `${PRODUCT_SOURCE_FUNSUITE_PREFIX}${PRODUCT_RUNG_CHARACTERIZED}`;
+  const product = text(raw.product);
+  let productTaken = false;
+  const views: CharacterizedReferenceView[] = [];
+  for (const item of raw.characterized_references as unknown[]) {
+    if (!isObject(item)) continue;
+    const source = text(item.source);
+    const accession = text(item.accession);
+    if (source === null || accession === null) continue;
+    const name = text(item.name);
+    const givesProduct: boolean = named && !productTaken && name !== null && name === product;
+    productTaken = productTaken || givesProduct;
+    const q = percentOf(item.q_coverage);
+    const t = percentOf(item.t_coverage);
+    views.push({
+      source,
+      sourceWords: Object.prototype.hasOwnProperty.call(CHARACTERIZED_SOURCE_WORDS, source) ? CHARACTERIZED_SOURCE_WORDS[source] : source,
+      accession,
+      entry: text(item.entry),
+      release: text(item.release),
+      symbol: text(item.symbol),
+      productAsRecorded: text(item.product),
+      name,
+      referenceLocusTags: strings(item.reference_locus_tags),
+      identity: percentOf(item.identity),
+      coverage: q !== null && t !== null ? `${q} / ${t}` : null,
+      relation: text(item.taxon_relation),
+      givesSymbol: symbolSource === `${source}:${accession}`,
+      givesProduct,
+    });
+  }
+  return views;
 }
 
 /** Does the person's search (any case) match the gene's product: the final one, the predicted name or the input file's label? */
@@ -2274,6 +2387,7 @@ export function geneProductMatches(gene: Pick<GeneFeature, 'product' | 'annotati
   const view = geneProduct(gene);
   const input = text(gene.product);
   const texts = view.state === 'recorded' ? [view.name, view.predicted?.name ?? null, input] : [input];
+  texts.push(transferredSymbol(gene.annotation)?.name ?? null); // T782: the symbol FunSuite took from a characterized gene of the same species is found too
   return texts.some((value) => value !== null && value.toLowerCase().includes(needle));
 }
 
