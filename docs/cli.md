@@ -422,7 +422,7 @@ funsuite funvfpred --fasta proteins.faa --output results/proteins_funvfpred --cp
 funsuite funvfpred --fasta gold.faa --output results/gold_funvfpred --cpus 3 --training-overlap all
 # the same annotator inside BGC Annotate, for an animal- or human-pathogen genome (E5 rows beside the role; nothing here is a role):
 funsuite bgc-annotate results/NC_007199.1 --host-context animal --annotators funvfpred --cpus 3
-# Baktfold alone (the structure search, no pipeline step runs it yet; needs `funsuite setup --tools baktfold` once, 17 GB: the database of Zenodo record 23966802 and the ProstT5 weights, or
+# Baktfold alone (the structure search, no pipeline step runs it yet; a plain `funsuite setup` does NOT install it, so it needs `funsuite setup --tools baktfold` once, 17 GB: the database of Zenodo record 23966802 and the ProstT5 weights, or
 # `funsuite setup --tools baktfold --baktfold-from-dir DIR` to register a copy you already have): ProstT5 predicts each protein's 3Di structural alphabet on the CPU (always; there is no GPU option,
 # about 7 ms a residue on 8 threads) and Foldseek searches it against the Swiss-Prot AlphaFold models, AFDBClusters, the PDB and CATH, offline. Writes baktfold.tsv (one line per protein with its hit
 # counts), baktfold_hits_{swissprot,afdbclusters,pdb,cath}.tsv (every hit at E <= 1e-3, up to 1000 a query and database: query, target, bits, fident, evalue, qstart, qend, qlen, tstart, tend, tlen),

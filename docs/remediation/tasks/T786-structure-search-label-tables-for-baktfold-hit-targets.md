@@ -1,12 +1,20 @@
 # T786 · Structure search: the label tables that turn a Baktfold hit's target into family, superfamily and fold identifiers
 
-**Status:** todo (needs a decision of the user on the sourcing; nothing is built; opened by T287 split (a), 2026-11-12)
+**Status:** todo (the user decided option B on 2026-11-12; nothing is built, it starts with T287's split (b); opened by T287 split (a), 2026-11-12)
 
 **Feature:** BGC Annotate · structure search (T287 split (b) needs it)
 
 Python · effort M · depends on: T287 split (a) (the pinned Baktfold database and `funsuite baktfold`, which keeps the hit tables) · spec: the "Phases 2 to 4" and "G4" sections of `docs/remediation/tasks/T287-*.md`
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md` and the sections of the T287 card it names.
+
+## Decided (the user, 2026-11-12)
+
+- **Option B.** The label tables are built from InterPro's `protein2ipr.dat.gz` (one dated file, streamed and filtered at setup), as the option below states it, with the check
+  of the recommendation (the study's 64.0 % coverage of the AFDBClusters targets seen and its labels of the chosen setting within a stated tolerance; A is the fallback if B loses
+  coverage the study had). The user's words: "follow recommendations".
+- **Its setup step is explicit-only too**, like Baktfold's (`SetupStep.explicit_only`, T287 split (a)): a plain `funsuite setup` and a plain `--check-only` leave it out, and
+  `funsuite setup --tools baktfold_labels` installs it, until split (b) exists; the default is decided again with split (b). Do not build this card before split (b).
 
 ## Why this card exists
 

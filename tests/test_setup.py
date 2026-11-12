@@ -30,8 +30,11 @@ from funsuite_bgc_np.setup_tools import (
     SETUP_STEPS,
     SetupStep,
     check_tool_health,
+    explicit_only_tools,
     ensure_tools_ready_with,
     raichu_env_hint,
+    required_tools_for_consolidation,
+    required_tools_for_step,
     setup_all_tools,
     setup_plan,
     chemical_structure_python,
@@ -81,8 +84,11 @@ def test_every_setup_step_is_a_known_tool_with_known_dependencies() -> None:
 
 def test_default_plan_installs_every_tool_after_what_it_depends_on() -> None:
     plan = [step.tool for step in setup_plan()]
-    assert sorted(plan) == sorted(SETUP_STEP_BY_TOOL)
+    # every tool but the explicit-only ones (Baktfold: installed only when named, the user's decision of 2026-11-12)
+    assert sorted(plan) == sorted(step.tool for step in SETUP_STEPS if not step.explicit_only)
     for step in SETUP_STEPS:
+        if step.explicit_only:
+            continue
         for dep in (*step.requires, *step.after):
             assert plan.index(dep) < plan.index(step.tool), f"{dep} must come before {step.tool}"
     # The reported case: icsbgc runs cassis.pl, so CASSIS is installed first.
@@ -375,8 +381,9 @@ def test_install_runs_envs_then_assets_then_rule_envs_then_verification(phases) 
     assert {t for t, o in report.outcomes.items() if o.state == OPTIONAL} == {"signalp6", "phobius", "deeploc2", "targetp"}
     assert [t for k, t in calls if k == "install"] == plan
     assert [t for k, t in calls if k == "verify"] == plan
+    left_out_envs = {key for step in SETUP_STEPS if step.explicit_only for key in (step.env, *step.helpers) if key}
     assert [t for k, t in calls if k == "env"] == [
-        k for k, spec in TOOL_ENVS.items() if not spec.licensed and not spec.native_only
+        k for k, spec in TOOL_ENVS.items() if not spec.licensed and not spec.native_only and k not in left_out_envs
     ]
     rule_envs = [t for k, t in calls if k == "rule_env"]
     assert len(rule_envs) == len(set(rule_envs)) == len({e for s in SETUP_STEPS for e in s.rule_envs})
@@ -395,7 +402,6 @@ def test_install_runs_envs_then_assets_then_rule_envs_then_verification(phases) 
         "FUNSUITE_CONTP_ENV": "/envs/funsuite-contp",
         "FUNSUITE_EFFECTORP_ENV": "/envs/funsuite-effectorp",
         "FUNSUITE_FUNVFPRED_ENV": "/envs/funsuite-funvfpred",
-        "FUNSUITE_BAKTFOLD_ENV": "/envs/funsuite-baktfold",
         "FUNSUITE_GENEML_ENV": "/envs/funsuite-geneml",
         "FUNSUITE_TIBERIUS_ENV": "/envs/funsuite-tiberius",
         "FUNSUITE_VIPSANIA_ENV": "/envs/funsuite-vipsania",
@@ -577,6 +583,66 @@ def test_check_only_installs_nothing_and_verifies_every_tool(phases, capsys) -> 
     assert report.ok
     assert {kind for kind, _ in calls} == {"verify"}
     assert "Pre-flight audit passed" in capsys.readouterr().out
+
+
+class TestExplicitOnlyTools:
+    """Baktfold (17 GB, run by no pipeline step yet) is installed and audited only when named (the user, 2026-11-12); the default is decided again with the annotator."""
+
+    def test_baktfold_is_the_one_tool_a_plain_setup_leaves_out(self) -> None:
+        assert explicit_only_tools() == ["baktfold"]
+        assert [s.tool for s in SETUP_STEPS if s.explicit_only] == ["baktfold"]
+        assert "baktfold" not in [s.tool for s in setup_plan()] and "baktfold" not in [s.tool for s in setup_plan(None)]
+
+    def test_naming_it_plans_it_alone_with_its_helper_env(self) -> None:
+        assert [s.tool for s in setup_plan(["baktfold"])] == ["baktfold"]
+        assert sorted(s.tool for s in setup_plan(["BAKTFOLD", "taxdump"])) == ["baktfold", "taxdump"]
+        assert SETUP_STEP_BY_TOOL["baktfold"].requires == () and SETUP_STEP_BY_TOOL["baktfold"].after == ()
+
+    def test_no_default_tool_needs_it(self) -> None:
+        explicit = set(explicit_only_tools())
+        for step in SETUP_STEPS:
+            if not step.explicit_only:
+                assert not explicit & {*step.requires, *step.after}, step.tool
+        # a tool another named tool requires is still planned, so a requirement on an explicit-only tool would bring it in: none exists
+        for name in ("chemical_structure", "chemical_classification", "bioactivity_properties"):
+            assert not explicit & {s.tool for s in setup_plan([name])}
+
+    def test_no_pipeline_step_lists_it_in_its_pre_flight(self) -> None:
+        # the five steps and opt-in Gene Prediction, every option on (BGC Mining's tools are required_tools_for_consolidation)
+        for step_id in ("gene_prediction", "bgc_annotate", "chemical_structure", "chemical_classification", "bioactivity_properties"):
+            for options in ({}, {"bgc_mac": True, "chamois": True, "deeppk": True, "paras": True, "host_models": True}):
+                assert "baktfold" not in required_tools_for_step(step_id, **options), step_id
+        assert "baktfold" not in required_tools_for_consolidation()
+
+    def test_a_plain_setup_installs_and_audits_nothing_of_it_and_says_so(self, phases, capsys) -> None:
+        calls, mocks = phases
+        assert setup_all_tools(licensed=["none"]).ok
+        out = capsys.readouterr().out
+        assert "baktfold" not in {t for _, t in calls} and "baktfold" not in {k for k, _ in calls if k == "env"}
+        assert "FUNSUITE_BAKTFOLD_ENV" not in mocks.store.call_args.args[0]
+        assert "Left out unless named, skipped: baktfold (not installed by a plain run; 'funsuite setup --tools baktfold' installs it)" in out
+
+    def test_a_plain_check_only_does_not_audit_it_and_says_so(self, phases, capsys) -> None:
+        calls, _ = phases
+        assert setup_all_tools(check_only=True).ok
+        out = capsys.readouterr().out
+        assert "baktfold" not in {t for _, t in calls}
+        assert "Left out unless named, skipped: baktfold (not audited by a plain run; 'funsuite setup --tools baktfold' audits it)" in out
+
+    def test_naming_it_installs_its_env_and_assets_and_prints_no_line(self, phases, capsys) -> None:
+        calls, mocks = phases
+        assert setup_all_tools(tools=["baktfold"]).ok
+        assert [t for k, t in calls if k == "env"] == ["baktfold"] and [t for k, t in calls if k == "install"] == ["baktfold"]
+        assert [t for k, t in calls if k == "rule_env"] == []
+        assert mocks.store.call_args.args[0] == {"FUNSUITE_BAKTFOLD_ENV": "/envs/funsuite-baktfold"}
+        assert "Left out unless named" not in capsys.readouterr().out
+        calls.clear()
+        assert setup_all_tools(tools=["baktfold"], check_only=True).ok
+        assert [t for _, t in calls] == ["baktfold"]
+
+    def test_another_named_tool_does_not_mention_it(self, phases, capsys) -> None:
+        assert setup_all_tools(tools=["eggnog"]).ok
+        assert "Left out unless named" not in capsys.readouterr().out
 
 
 def test_a_ready_tool_prints_the_program_versions_its_check_verified(capsys) -> None:

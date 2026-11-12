@@ -271,6 +271,8 @@ class SetupStep:
     ``licensed``: a tool installed only from the user's own licensed copy (decision 40,
     :mod:`~funsuite_bgc_np.licensed_tools`) and only when the user chose it at ``funsuite setup`` (T668, decision 77); one the user did not
     choose is "not chosen at setup", which no run needs, and its environment and assets are not set up.
+    ``explicit_only`` (T287, the user's decision of 2026-11-12): a tool that a plain ``funsuite setup`` (and a plain ``--check-only``) leaves out: it is planned, installed and audited
+    only when ``--tools`` names it, or when a tool that is named ``requires`` it. For a tool no pipeline step needs yet (:func:`explicit_only_tools`).
     """
 
     tool: str
@@ -280,6 +282,7 @@ class SetupStep:
     helpers: tuple[str, ...] = ()
     rule_envs: tuple[str, ...] = ()
     licensed: bool = False
+    explicit_only: bool = False
 
 
 #: Every tool ``funsuite setup`` installs. Where ``requires`` / ``after`` leave the order free,
@@ -460,7 +463,9 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # (FUNSUITE_BAKTFOLD_ENV: python 3.13, CPU PyTorch 2.14.1, transformers 5.22.2), and exactly two pinned downloads, never `baktfold install`: the database tarball of Zenodo record 23966802 (8.7 GB, md5 on the
     # stream, streamed through tarfile and never stored: 52 files, 11.5 GB, each pinned by size and sha256) and ProstT5's pytorch_model.bin (5.6 GB, sha256) with its five small files, in a
     # Hugging Face cache layout inside the one asset root third_party/baktfold (FUNSUITE_BAKTFOLD_DIR), manifest last. `--baktfold-from-dir` registers an existing copy. ProstT5 runs on the CPU only.
-    SetupStep("baktfold", helpers=("baktfold",)),
+    # EXPLICIT ONLY (the user, 2026-11-12): a plain `funsuite setup` and a plain `--check-only` leave it out (17 GB for a tool no pipeline step runs yet); `funsuite setup --tools baktfold`,
+    # `funsuite bootstrap-baktfold` and `--baktfold-from-dir` install it. Whether the default includes it is decided again with split (b), the BGC Annotate annotator.
+    SetupStep("baktfold", helpers=("baktfold",), explicit_only=True),
     # BGC Annotate's catalytic-integrity annotator (T277): the Pfam models its cited residue rules are written on
     # (resources/catalytic_rules.yaml), copied byte for byte from the installed InterProScan's Pfam release
     # (data/pfam/<release>/pfam_a.hmm; nothing is downloaded) and checked against the pinned sha256 of each model, into
@@ -2563,16 +2568,21 @@ def _forced_tools(tools: Iterable[str] | None) -> frozenset[str]:
     return FORCEABLE_TOOLS & named
 
 
+def explicit_only_tools() -> list[str]:
+    """The tools a plain ``funsuite setup`` leaves out (``SetupStep.explicit_only``), in installation order: installed only when ``--tools`` names them."""
+    return [step.tool for step in SETUP_STEPS if step.explicit_only]
+
+
 def setup_plan(tools: Iterable[str] | None = None) -> list[SetupStep]:
     """The selected tools and every tool they require, in installation order.
 
-    ``None`` selects every tool of :data:`SETUP_STEPS`. The order satisfies every ``requires``
+    ``None`` selects every tool of :data:`SETUP_STEPS` but the ``explicit_only`` ones (:func:`explicit_only_tools`), which ``--tools`` names (or a named tool requires) to be planned. The order satisfies every ``requires``
     and, among the selected tools, every ``after``; elsewhere it keeps the order of
     :data:`SETUP_STEPS`. Raises ``ValueError`` for an unknown name.
     """
     selected: set[str] = set()
     if tools is None:
-        selected.update(SETUP_STEP_BY_TOOL)
+        selected.update(step.tool for step in SETUP_STEPS if not step.explicit_only)
     else:
         unknown: list[str] = []
         for raw in tools:
@@ -3459,6 +3469,13 @@ def setup_all_tools(
         print(f"{NOT_CHOSEN.capitalize()}, skipped: {', '.join(skipped)}")
     if opted_out:
         print(f"Opted out, skipped: {', '.join(sorted(opted_out))}")
+    if tools is None and explicit_only_tools():
+        left_out = explicit_only_tools()
+        print(
+            f"Left out unless named, skipped: {', '.join(left_out)} "
+            f"({'not audited' if check_only else 'not installed'} by a plain run; "
+            f"'funsuite setup --tools {','.join(left_out)}' {'audits' if check_only else 'installs'} {'it' if len(left_out) == 1 else 'them'})"
+        )
     if not check_only:
         _phase("1/4", "tool environments (workflow/envs/, created with conda)")
         # the execution of the InterProScan install decides only the native environments (T656): the call of every other setup is what it was
