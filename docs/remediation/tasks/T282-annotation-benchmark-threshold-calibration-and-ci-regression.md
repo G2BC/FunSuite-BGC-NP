@@ -55,6 +55,14 @@ Done when: the benchmark report exists with the antiSMASH-only baseline, thresho
 
 Commit: `test(annotation): benchmark the functional annotation step and lock regressions in CI`
 
+## Cases handed in by other cards
+
+- **T784 (the user, 2026-11-12, option A).** Three transcription-factor calls that rest on one CDD `cd14686` (bZIP) hit alone, which
+  rpsbproc called `SPECIFIC`, on the kept 368-Starship batch: `SSB000430.1_g00420` (an ankyrin-repeat protein, PANTHER PTHR46680; the
+  hit at residues 31-66, E 1.1e-3, bit score 34.8; P17's class-prefix veto then removes its EC:2.3.2.-), and `SSB002313.1_g00600` /
+  `SSB002320.1_g00590` (one 151-residue disordered protein with a coiled coil at 25-52; the hit at 22-54, E 7.5e-3). The benchmark may
+  propose a floor for a TF call that rests on CDD alone if it measures one; until then CDD's own threshold decides.
+
 ## Outcome
 
 (empty until the card is run)
