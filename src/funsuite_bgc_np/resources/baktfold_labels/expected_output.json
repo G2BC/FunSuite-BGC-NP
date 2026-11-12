@@ -1,0 +1,22 @@
+{
+  "accessions": {
+    "count": 3662024,
+    "sha256": "f1e1526a68406bdfe70a15f501a6c0ec316a0d663236981c5bff4773b5c0624d"
+  },
+  "pinned": true,
+  "protein2ipr": {
+    "lines": 904908849,
+    "lines_of_wanted_accessions": 11835052,
+    "uncompressed_bytes": 65002011904
+  },
+  "target_units": {
+    "content_bytes": 164194395,
+    "content_sha256": "65da09aba0dd5d69ed8868ce5de5d6e45dba1e12ffd1b61a9752f44fb85fee23",
+    "rows": 1804619
+  },
+  "units": {
+    "content_bytes": 4350460,
+    "content_sha256": "bbf34fa2b9b8b1e5810683ad5dc63b6f0a6f91ce4eb30edb8a902e6e47a5dc44",
+    "rows": 81939
+  }
+}

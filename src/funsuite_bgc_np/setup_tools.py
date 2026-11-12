@@ -115,6 +115,8 @@ from .licensed_tools import (
 from .maspr import bootstrap_maspr, check_maspr_health
 from .npclassifier import bootstrap_npclassifier, check_npclassifier_health
 from .baktfold import baktfold_deep_problems, bootstrap_baktfold, check_baktfold_health
+from .baktfold_labels import bootstrap_baktfold_labels, check_baktfold_labels_health
+from .baktfold_labels import deep_problems as baktfold_labels_deep_problems
 from .hitec import bootstrap_hitec, check_hitec_health
 from .effectorp import bootstrap_effectorp, check_effectorp_health, effectorp_deep_problems
 from .funvfpred import bootstrap_funvfpred, check_funvfpred_health, funvfpred_deep_problems
@@ -466,6 +468,12 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # EXPLICIT ONLY (the user, 2026-11-12): a plain `funsuite setup` and a plain `--check-only` leave it out (17 GB for a tool no pipeline step runs yet); `funsuite setup --tools baktfold`,
     # `funsuite bootstrap-baktfold` and `--baktfold-from-dir` install it. Whether the default includes it is decided again with split (b), the BGC Annotate annotator.
     SetupStep("baktfold", helpers=("baktfold",), explicit_only=True),
+    # The label tables for the hits of that structure search (T786, split of T287; the BGC Annotate annotator that reads them is split (b)): the Pfam, InterPro, CATH and SCOP identifiers (family and
+    # superfamily units) of each target of Baktfold's four databases, built from InterPro 110.0's protein2ipr.dat.gz (13.3 GB, md5 pinned, CC0), which is streamed once in ranges over 8 connections
+    # and filtered to the 3.66 million UniProt accessions the installed Baktfold database names, never stored; with InterPro 110.0's entry.list and Pfam 38.2's Pfam-A.clans.tsv.gz (3.5 MB, sha256
+    # pinned), in the one asset root third_party/baktfold_labels (FUNSUITE_BAKTFOLD_LABELS_DIR), manifest last, the result checked against resources/baktfold_labels/expected_output.json. It requires
+    # `baktfold` (it reads baktfold.db) and no environment of its own. EXPLICIT ONLY like baktfold (the user, 2026-11-12): a plain `funsuite setup` and a plain `--check-only` leave it out until split (b).
+    SetupStep("baktfold_labels", requires=("baktfold",), explicit_only=True),
     # BGC Annotate's catalytic-integrity annotator (T277): the Pfam models its cited residue rules are written on
     # (resources/catalytic_rules.yaml), copied byte for byte from the installed InterProScan's Pfam release
     # (data/pfam/<release>/pfam_a.hmm; nothing is downloaded) and checked against the pinned sha256 of each model, into
@@ -656,6 +664,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "effectorp",
         "funvfpred",
         "baktfold",
+        "baktfold_labels",
         "taxdump",
         "enzyme",
         "go",
@@ -1608,6 +1617,11 @@ def check_tool_health(
         # and the versions of Baktfold, pholdlib, PyTorch, transformers and Foldseek (read from the packages' metadata); nothing runs and nothing is downloaded.
         return check_baktfold_health()
 
+    elif name == "baktfold_labels":
+        # The label tables for Baktfold's hits (T786): the manifest written by this package's builder (the pinned InterPro and Pfam inputs, the rule version, the Baktfold database it was made from and
+        # the pinned expected result) and the two tables at the sizes it records (setup and --check-only add their content hashes); nothing runs and nothing is downloaded.
+        return check_baktfold_labels_health()
+
     elif name == "hitec":
         # HIT-EC of BGC Annotate's ec_predictor_hitec annotator (T471): the pinned checkpoint and code files (size and sha256),
         # the helper environment's interpreter, packages and pinned versions (probed in its interpreter); nothing runs.
@@ -2184,6 +2198,9 @@ def bootstrap_tool(
     elif name == "baktfold":
         bootstrap_baktfold(reporter=reporter, from_dir=baktfold_from_dir)
         return True
+    elif name == "baktfold_labels":
+        bootstrap_baktfold_labels(reporter=reporter)
+        return True
     elif name == "contp":
         bootstrap_contp(reporter=reporter)
         return True
@@ -2671,6 +2688,7 @@ DEEP_SHA256_CHECKS: dict[str, Callable[[], list[str]]] = {
     "effectorp": effectorp_deep_problems,
     "funvfpred": funvfpred_deep_problems,
     "baktfold": baktfold_deep_problems,
+    "baktfold_labels": baktfold_labels_deep_problems,
     "interproscan": interproscan_deep_problems,
     "busco_lineages": busco_lineages_deep_problems,
 }
