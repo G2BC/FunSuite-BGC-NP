@@ -33,6 +33,12 @@ CASES = {
     "starship_captain": ("SSB0005256.1", "SSB0005256.1_g00100", "a Starship captain (a starfish tyrosine recombinase call) that carries the CENP-B family: starship_machinery before and after T776"),
     "chromo_only": ("SSB000063.1", "SSB000063.1_g00500", "a chromo domain alone (IPR000953): ambiguous, excluded by the user's decision"),
     "brct_only": ("SSB0005306.1", "SSB0005306.1_g01570", "a BRCT domain alone (PF00533): ambiguous, excluded by the user's decision"),
+    # T788 (the user, 2026-11-12: "include these two CCHC knuckle and RNase H signatures in TE classes"): the four signatures moved from excluded to te_specific
+    "cchc_knuckle": ("SSB0005208.1", "SSB0005208.1_g00180", "the CCHC zinc knuckle alone (PF00098, IPR001878; the PROSITE profile PS50158, the SMART domain SM00343): unknown_conserved before T788"),
+    "rnase_h_domain": ("SSB0005238.1", "SSB0005238.1_g00340", "the RNase H domain (PF00075, IPR002156) with PANTHER's RIBONUCLEASE H1 family PTHR10642 and the broad RNase H-like superfamily: unknown_conserved before T788"),
+    "rnase_h_like_superfamily_only": ("SSB000322.1", "SSB000322.1_g00460", "the broad RNase H-like superfamily alone (IPR012337, IPR036397, SSF53098: an exonuclease 3'-5' domain-containing protein), no RNase H domain: stays what it was"),
+    "rnase_hi_assigned_ko": ("SSB000536.1", "SSB000536.1_g01630", "the RNase H domain (PF00075, IPR002156) of a protein KofamScan assigns the KO K03469, ribonuclease HI: the cost of the T788 decision, a cellular-looking RNase H takes the class"),
+    "abc_transporter_with_rnase_h_fragment": ("SSB0005255.1", "SSB0005255.1_g00190", "an ABC transporter (ABC_tran PF00005, ABC_membrane PF00664, TCDB 3.A.1) whose gene model also carries an RNase H domain (PF00075, IPR002156): the cost of the T788 decision, the TE class is listed before the transporter class"),
 }
 #: case -> {annotator: feature types to keep (None: all of them)}
 EXTRA = {
@@ -40,6 +46,8 @@ EXTRA = {
     "hat_zbed_like": {"transcription_factors": None},
     "peptidase_a11": {"merops": None},
     "starship_captain": {"context_ingest": ("starship_captain", "starship_family_gene")},
+    "rnase_hi_assigned_ko": {"kofamscan": ("kegg_ko",)},
+    "abc_transporter_with_rnase_h_fragment": {"tcdb": None},
 }
 
 

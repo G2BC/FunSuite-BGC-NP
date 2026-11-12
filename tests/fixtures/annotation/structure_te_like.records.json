@@ -1,5 +1,5 @@
 {
- "_about": "Real structure_hit rows (the qualifiers structure_search.hit_rows writes: Baktfold 0.4.0, label tables of InterPro 110.0 and Pfam 38.2, target names of Baktfold's baktfold.db) of ten proteins of the T287 study (set A: dark representatives of the 368-Starship batch; set D: starfish captains), cut down to the rows of one protein each. Made by replaying the study's kept Foldseek tables through the package's own functions (T785).",
+ "_about": "Real structure_hit rows (the qualifiers structure_search.hit_rows writes: Baktfold 0.4.0, label tables of InterPro 110.0 and Pfam 38.2, target names of Baktfold's baktfold.db) of ten proteins of the T287 study (set A: dark representatives of the 368-Starship batch; set D: starfish captains), cut down to the rows of one protein each. Made by replaying the study's kept Foldseek tables through the package's own functions (T785). T788 (the user, 2026-11-12): cchc_knuckle and rnase_h_domain_protein carry expected_flag true since the CCHC zinc knuckle and RNase H domain signatures (ipf:IPR001878, pf:PF00098, ipf:IPR002156, pf:PF00075) joined the TE classes; the rows are unchanged.",
  "cases": {
   "captain_tyrosine_recombinase_fold": {
    "expected_flag": false,
@@ -223,7 +223,7 @@
    "study_set": "D"
   },
   "cchc_knuckle": {
-   "expected_flag": false,
+   "expected_flag": true,
    "protein": "SSB0005216.1_g01790",
    "role_in_the_kept_batch": "unknown_conserved",
    "rows": [
@@ -457,7 +457,7 @@
    "study_set": "A"
   },
   "rnase_h_domain_protein": {
-   "expected_flag": false,
+   "expected_flag": true,
    "protein": "SSB002306.1_g00630",
    "role_in_the_kept_batch": "unknown_conserved",
    "rows": [

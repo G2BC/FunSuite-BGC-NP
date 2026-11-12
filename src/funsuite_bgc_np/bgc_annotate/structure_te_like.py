@@ -9,16 +9,20 @@ carries ``structure_te_like``. **The flag changes no role, class, level, reactio
 protein") is the name it would have without the flag (the user, 2026-11-12: "names are important even for transposon proteins").
 
 **The list** is ``resources/structure_search/te_like_units.tsv`` (``curation_status: proposed``, the principal investigator signs it) plus the transposon Pfam families and InterPro entries
-that were already signed for the TE classes (``resources/tf/te_domains.tsv``, ``te_signatures_added.tsv``, kind ``te_specific``), read through :func:`parse_rules`. Three kinds of row:
+that were already signed for the TE classes (``resources/tf/te_domains.tsv``, ``te_signatures_added.tsv``, kind ``te_specific`` or ``te_fallback``), read through :func:`parse_rules`. Three kinds of row:
 
 * ``te_specific``: the unit (``pf:``, ``ipf:``, ``isf:``, ``clan:``, ``cath:``, ``ssf:``) or the target-name pattern (a regular expression, case-insensitive) is specific to transposons and retroelements.
   **Only these fire.** An unsigned row fires too: the flag is a review aid that changes nothing, and unlike a naming table an unsigned row of this list is not inert (the table says so in its header);
-* ``excluded``: judged and left out, matches nothing (the broad folds: RNase H-like, DNA/RNA polymerase, endonuclease/exonuclease/phosphatase, the CCHC knuckle; **the tyrosine-recombinase units,
+* ``excluded``: judged and left out, matches nothing (the broad folds: RNase H-like, DNA/RNA polymerase, endonuclease/exonuclease/phosphatase, the CCHC superfamily and clan; **the tyrosine-recombinase units,
   the fold of the Starship captain**, which belong to ``starship_machinery``). An ``excluded`` unit also removes a ``te_specific`` unit that an imported table lists (the 18 phage-integrase Pfam families
   of ``te_domains.tsv``);
 * ``veto``: a unit or a target name that is a *host* gene (telomerase reverse transcriptase): a hit whose target carries a vetoed unit or name fires nothing, by unit or by name.
 
 A unit is read from the winning hit's whole target, not from the aligned region, so a unit is listed only when the whole protein that carries it is a transposon protein; a broad fold is not listed.
+Since T788 (the user, 2026-11-12: "include these two CCHC knuckle and RNase H signatures in TE classes") the CCHC zinc knuckle (``pf:PF00098``, ``ipf:IPR001878``) and the RNase H domain (``pf:PF00075``, ``ipf:IPR002156``)
+are ``te_fallback`` rows of ``te_signatures_added.tsv`` (they give the TE class only to a gene with no other class, a ranking that does not matter to a flag on a dark gene) and so units that fire here, with no row of the package table naming them; the broad superfamilies of the same folds and the bare words 'CCHC' and 'RNase H' in a
+target's name stay ``excluded``. When two sources disagree about a unit the rule is one: an own ``excluded`` row removes a unit that a signed TE table lists (:attr:`TeLikeRules.overridden`), and an own ``te_specific`` row of
+a unit that a TE table excludes is refused (:class:`TeLikeError`).
 Pure: nothing here reads a row, a file or the network except :func:`load_rules` (the package's own two tables).
 """
 
@@ -165,7 +169,7 @@ def _imported_units(te_domains_text: str, te_signatures_text: str) -> dict[str, 
             unit = f"pf:{row['accession']}"
             found[unit] = Entry("unit", unit, row.get("description", ""), "te_specific", BASIS_TE_DOMAINS, "confirmed", "a Pfam family signed as a transposon, integrase or reverse-transcriptase family")
     for row in csv.DictReader(io.StringIO(te_signatures_text), delimiter="\t"):
-        if row.get("kind") != "te_specific" or row.get("curation_status") != "confirmed":
+        if row.get("kind") not in ("te_specific", "te_fallback") or row.get("curation_status") != "confirmed":  # te_fallback (T788): ranks below a functional class, a transposon signature all the same
             continue
         accession = row["accession"]
         if row.get("db") == "Pfam":

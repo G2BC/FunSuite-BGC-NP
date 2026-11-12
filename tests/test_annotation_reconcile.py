@@ -4215,7 +4215,7 @@ FIXTURES = REPO / "tests" / "fixtures" / "annotation" / "te_signatures"
 
 @functools.cache
 def te_signature_rows() -> dict[str, Any]:
-    """The real rows of eleven genes of the kept EBC Starship batch (``tests/fixtures/annotation/te_signatures/``): ``{case: {kept, rows}}``."""
+    """The real rows of sixteen genes of the kept EBC Starship batch (``tests/fixtures/annotation/te_signatures/``): ``{case: {kept, rows}}``."""
     document = json.loads((FIXTURES / "rows.json").read_text(encoding="utf-8"))
     cases = {}
     for name, case in document["cases"].items():
@@ -4247,22 +4247,40 @@ def class_map_before_t776() -> rc.Resources:
     text = text[:start] + text[end:]
     line = "        signature_table: {file: tf/te_signatures_added.tsv, kind: te_specific}\n"
     assert text.count(line) == 1
-    return resources_with(class_map=text.replace(line, ""))
+    return resources_with(class_map=without_fallback(text.replace(line, "")))
+
+
+def without_fallback(class_map_text: str) -> str:
+    """The class map without T788's ``fallback`` block of ``transposable_element`` (the four signatures give no class)."""
+    block = "      fallback:\n        signature_table: {file: tf/te_signatures_added.tsv, kind: te_fallback}\n"
+    assert class_map_text.count(block) == 1
+    comment = next(line for line in class_map_text.splitlines(keepends=True) if line.lstrip().startswith("# T788 (the user, 2026-11-12, \"Rank below functional\""))
+    return class_map_text.replace(comment, "").replace(block, "")
 
 
 class TestTransposableElementSignatures:
     """T776 (the user's decisions of 2026-11-11, "follow recommendations"): the TE class reads the transposable-element signatures its Pfam table
     missed, from ``resources/tf/te_signatures_added.tsv`` (kept apart from the TF annotator's ``te_domains.tsv``). Q1: the nine Pfam families and
-    three InterPro entries under "not in the table" and IPR001584 are TE-specific and join ``transposable_element``; the twelve ambiguous
-    signatures stay out. Q2: a domesticated-transposase family (CENP-B) takes ``te_derived`` and its class label says so. The cases are the real
-    rows of eleven genes of the kept EBC batch, cut down to the rows that decide them; each ``kept`` is what the batch recorded before T776."""
+    three InterPro entries under "not in the table" and IPR001878 are TE-specific and join ``transposable_element``; the twelve ambiguous
+    signatures stayed out. Q2: a domesticated-transposase family (CENP-B) takes ``te_derived`` and its class label says so.
+
+    T788 (the user, 2026-11-12: "include these two CCHC knuckle and RNase H signatures in TE classes") reverses four of the twelve: the CCHC zinc knuckle
+    (PF00098, IPR001878) and the RNase H domain (PF00075, IPR002156) are ``te_fallback`` now (the user's answer, "Rank below functional": they give
+    ``transposable_element`` only for a gene with NO other class), so eight signatures stay ``excluded`` (chromo and chromo shadow,
+    BRCT, the two ZBED1 RNase-like domains, the PIF1-like helicase, Piwi) and the broad structural superfamilies (the RNase H-like IPR012337 / IPR036397, the
+    CCHC superfamily IPR036875) are in no table and match no class. The cases are the real rows of sixteen genes of the kept EBC batch, cut down to the rows
+    that decide them; each ``kept`` is what the batch recorded before T776."""
 
     PFAM = ("PF03184", "PF13358", "PF05699", "PF14214", "PF25597", "PF22936", "PF30863", "PF30901", "PF16297")
     INTERPRO = ("IPR038717", "IPR047655", "IPR001584")
     DOMESTICATED = ("IPR050863",)
-    EXCLUDED = (
-        "IPR000953", "IPR023780", "PF00385", "IPR001878", "PF00098", "IPR002156", "PF00075", "PF00533", "PF27041", "PF27039", "PF05970", "PF02171",
-    )  # fmt: skip
+    #: T788: the four signatures the user moved from ``excluded`` to ``te_fallback`` on 2026-11-12 (CCHC zinc knuckle, RNase H domain).
+    MOVED = ("PF00098", "IPR001878", "PF00075", "IPR002156")
+    MOVED_PFAM, MOVED_INTERPRO = ("PF00098", "PF00075"), ("IPR001878", "IPR002156")
+    #: The eight that stay out (T776's twelve less the four above).
+    EXCLUDED = ("IPR000953", "IPR023780", "PF00385", "PF00533", "PF27041", "PF27039", "PF05970", "PF02171")
+    #: The broad structural superfamilies of the same folds: in no table, so they match no class.
+    BROAD_FOLDS = ("IPR012337", "IPR036397", "IPR036875", "IPR043502")
 
     @staticmethod
     def table() -> list[dict[str, str]]:
@@ -4281,14 +4299,19 @@ class TestTransposableElementSignatures:
         )
 
     # ------------------------------------------------------------------------------------------------ the signed table
-    def test_the_table_holds_the_decisions_of_q1_and_q2_and_nothing_else(self):
+    def test_the_table_holds_the_decisions_of_q1_and_q2_and_t788_and_nothing_else(self):
         rows = self.table()
         by_kind = {kind: sorted(r["accession"] for r in rows if r["kind"] == kind) for kind in rc.TE_SIGNATURE_KINDS}
         assert by_kind["te_specific"] == sorted((*self.PFAM, *self.INTERPRO))
+        assert by_kind["te_fallback"] == sorted(self.MOVED)
         assert by_kind["domesticated"] == sorted(self.DOMESTICATED)
         assert by_kind["excluded"] == sorted(self.EXCLUDED)
         assert {r["curation_status"] for r in rows} == {"confirmed"}
-        assert all("2026-11-11" in r["reason"] and "T776" in r["reason"] for r in rows)
+        assert all("2026-11-11" in r["reason"] and "T776" in r["reason"] for r in rows)  # the history of a moved row stays in its reason
+        moved = [r for r in rows if r["accession"] in self.MOVED]
+        assert len(moved) == 4 and all("2026-11-12" in r["reason"] and "T788" in r["reason"] and r["kind"] == "te_fallback" and "Rank below functional" in r["reason"] for r in moved)
+        assert not any("T788" in r["reason"] for r in rows if r["accession"] not in self.MOVED)
+        assert {r["accession"] for r in rows if r["kind"] == "excluded"} == set(self.EXCLUDED) and len(self.EXCLUDED) == 8
         assert [r["db"] for r in rows if r["accession"] in self.INTERPRO or r["accession"] in self.DOMESTICATED] == ["InterPro"] * 4
         assert {r["interpro_release"] for r in rows} == {"110.0"} and {r["pfam_release"] for r in rows if r["db"] == "Pfam"} == {"38.2"}
 
@@ -4308,11 +4331,15 @@ class TestTransposableElementSignatures:
     def test_the_classes_match_the_kinds_and_nothing_matches_an_excluded_signature(self):
         res = rc.load_resources()
         te, domesticated = res.klass("transposable_element"), res.klass("domesticated_transposase")
-        assert set(self.PFAM) <= te.any.pfam and set(self.INTERPRO) == te.any.interpro and not set(self.DOMESTICATED) & te.any.interpro
+        assert set(self.PFAM) <= te.any.pfam and not set(self.MOVED_PFAM) & te.any.pfam  # T788: the four are not among the class's top-ranked identifiers ...
+        assert set(self.INTERPRO) == te.any.interpro and not set(self.DOMESTICATED) & te.any.interpro
+        assert te.fallback is not None and te.fallback.pfam == set(self.MOVED_PFAM) and te.fallback.interpro == set(self.MOVED_INTERPRO)  # ... but its fallback ones
+        assert [k.id for k in res.classes if k.fallback is not None] == ["transposable_element"]
         assert set(self.DOMESTICATED) == domesticated.any.interpro and not domesticated.any.pfam
         for klass in res.classes:
-            for matcher in (klass.any, *klass.all, *([klass.none] if klass.none else [])):
+            for matcher in (klass.any, *klass.all, *([klass.none] if klass.none else []), *([klass.fallback] if klass.fallback else [])):
                 assert not set(self.EXCLUDED) & (matcher.pfam | matcher.interpro), klass.id
+                assert not set(self.BROAD_FOLDS) & (matcher.pfam | matcher.interpro), klass.id
         assert (te.role, domesticated.role) == ("te_derived", "te_derived")
         ids = [k.id for k in res.classes]
         assert ids.index("starship_captain") < ids.index("domesticated_transposase") < ids.index("transposable_element") < ids.index("transcription_factor")
@@ -4488,6 +4515,236 @@ class TestTransposableElementSignatures:
         gene = run_real(case["rows"])
         assert (gene.role, gene.protein_class) == (case["kept"]["role"], case["kept"]["protein_class"]) == ("unknown_conserved", None)
         assert any(row.feature_id in self.EXCLUDED or row.qualifiers.get("interpro") in self.EXCLUDED for row in case["rows"])
+
+    # ------------------------------------------------------------------------------------------------ T788: the CCHC knuckle and the RNase H domain
+    @pytest.mark.parametrize(
+        ("name", "signatures"),
+        [("cchc_knuckle", ("PF00098", "IPR001878")), ("rnase_h_domain", ("PF00075", "IPR002156"))],
+    )
+    def test_t788_the_cchc_knuckle_and_the_rnase_h_domain_give_the_te_class_to_a_gene_with_no_other_class(self, name, signatures):
+        """The user (2026-11-12): "include these two CCHC knuckle and RNase H signatures in TE classes", ranked below every functional class. A real gene of the kept batch that carried one of
+        them and nothing else that gives a class was ``unknown_conserved``; it is ``transposable_element`` / ``te_derived`` now, at E3 (the table's row is an E3 domain row), and keeps the name
+        its InterPro entry gave it."""
+        case = self.case(name)
+        assert (case["kept"]["role"], case["kept"]["protein_class"]) == ("unknown_conserved", None)
+        assert set(signatures) <= {row.feature_id for row in case["rows"]} | {row.qualifiers.get("interpro") for row in case["rows"]}
+        gene = run_real(case["rows"])
+        assert (gene.role, gene.protein_class, gene.level) == ("te_derived", "transposable_element", "E3")
+        assert gene.summary.startswith("Transposable-element-derived (E3). Class: transposable-element-derived protein (")
+        assert "outranked" not in gene.summary
+        assert gene.predicted_product == case["kept"]["predicted_product"] and gene.predicted_product != "hypothetical protein"  # the naming ladder is unchanged: no name is lost
+        # before the card (the class map without the fallback: the four signatures in no class) the same rows give the class nothing
+        before = run_real(case["rows"], resources_with(class_map=without_fallback((RESOURCES / rc.CLASS_MAP_FILE).read_text())))
+        assert (before.role, before.protein_class) == ("unknown_conserved", None)
+
+    @pytest.mark.parametrize("signature", MOVED)
+    def test_t788_each_of_the_four_signatures_alone_gives_the_class(self, signature):
+        """Each of the four, as the one signature of a gene (a Pfam family as the domain row of its own, an InterPro entry through the row of ANY member integrated in it)."""
+        gene = gene_of(run(self.signature_rows(signature)))
+        assert (gene.role, gene.protein_class) == ("te_derived", "transposable_element"), signature
+
+    @staticmethod
+    def signature_rows(signature: str) -> list[AnnotationEvidence]:
+        if signature.startswith("PF"):
+            return [pfam(signature)]
+        return [ev("interproscan_ingest", "domain", "PS50158" if signature == "IPR001878" else "PS50879", "G1", qualifiers={"member": "PROSITE profiles", "interpro": signature})]
+
+    def test_t788_the_broad_rnase_h_like_superfamily_alone_is_no_te_call(self):
+        """The RNase H-like superfamily (IPR012337, IPR036397, SSF53098) is in no table: an exonuclease keeps what it was. The user moved the RNase H DOMAIN signatures, not the fold."""
+        case = self.case("rnase_h_like_superfamily_only")
+        ids = {row.feature_id for row in case["rows"]} | {row.qualifiers.get("interpro") for row in case["rows"]}
+        assert {"IPR012337", "IPR036397"} <= ids and not ids & set(self.MOVED)
+        gene = run_real(case["rows"])
+        assert (gene.role, gene.protein_class) == ("unknown_conserved", None) == (case["kept"]["role"], case["kept"]["protein_class"])
+        assert gene.predicted_product == "3'-5' exonuclease domain-containing protein"  # the InterPro name of its domain row (the batch's name came from rows the case leaves out)
+
+    def test_t788_the_bare_broad_fold_rows_give_nothing_the_signature_row_adds_the_class(self):
+        """A/B on one real gene: with its two RNase H domain signatures taken out of the rows the gene keeps its broad-fold rows and is not a TE protein; with them it is."""
+        rows = self.case("rnase_h_domain")["rows"]
+        broad_only = [row for row in rows if row.feature_id not in ("PF00075",) and row.qualifiers.get("interpro") != "IPR002156"]
+        assert {"IPR012337", "IPR036397"} <= {row.qualifiers.get("interpro") for row in broad_only} | {row.feature_id for row in broad_only}
+        assert run_real(broad_only).protein_class != "transposable_element"
+        assert run_real(rows).protein_class == "transposable_element"
+
+    # ------------------------------------------------------------------------------------------------ T788: "Rank below functional"
+    @staticmethod
+    def e1_methyltransferase_reference() -> AnnotationEvidence:
+        """A confirmed E1 reference whose EC 2.1.1.- lies in the group that defines the class ``methyltransferase`` (P1, T534): the class of an E1 reference."""
+        row = ref("G1", accession="P00001", ec=["2.1.1.-"])
+        return row.model_copy(update={"qualifiers": {**row.qualifiers, "accession": "P00001"}})
+
+    @pytest.mark.parametrize("signature", MOVED)
+    @pytest.mark.parametrize(
+        ("label", "other_rows", "klass", "role"),
+        [
+            ("a TF call at E3", [("tf",)], "transcription_factor", "regulation"),
+            ("a functional domain family (P450, PF00067)", [("pfam", "PF00067")], "cytochrome_p450", "tailoring"),
+            ("the class of an E1 reference (EC 2.1.1.-, T534)", [("pfam", "PF99999"), ("e1",)], "methyltransferase", "tailoring"),
+        ],
+    )
+    def test_t788_the_four_signatures_rank_below_a_functional_class(self, signature, label, other_rows, klass, role):
+        """The user's answer of 2026-11-12, "Rank below functional": the CCHC zinc knuckle and the RNase H domain give ``transposable_element`` only when the gene has no other class (a functional
+        family, a TF call, an E1 reference's class). With another class the gene keeps its class and role, no conflict is raised, and the summary says the signature was outranked."""
+        rows = list(self.signature_rows(signature))
+        for spec in other_rows:
+            if spec[0] == "tf":
+                rows.append(ev("transcription_factors", "tf_candidate", "tf", "G1", heuristic=True))
+            elif spec[0] == "pfam":
+                rows.append(pfam(spec[1]))
+            else:
+                rows.append(self.e1_methyltransferase_reference())
+        gene = gene_of(run(rows))
+        assert (gene.protein_class, gene.role) == (klass, role), label
+        assert not gene.conflicts, label
+        label_te = rc.load_resources().klass("transposable_element").label
+        assert f"The signature {signature} of the class {label_te} ranks below a functional class and is outranked by the class " in gene.summary, label
+        assert "(§6.1 rule 3, card T788)" in gene.summary
+        assert "Other classes in its evidence" not in gene.summary  # the outranked signature is not listed as a class of the gene
+        assert all(row.evidence_id in gene.evidence_ids for row in self.signature_rows(signature))  # the signature's own row is cited as evidence of the gene
+
+    def test_t788_without_the_other_class_the_same_signature_gives_the_te_class(self):
+        """The A/B of the test above: the same signature row, nothing else, gives the class (and the same row with the table as T776 left it gives none)."""
+        for signature in self.MOVED:
+            assert gene_of(run(self.signature_rows(signature))).protein_class == "transposable_element", signature
+
+    def test_t788_the_other_te_signatures_keep_their_top_rank(self):
+        """Every other signature of the class keeps its place in the class map's order: with a TF call at E3 the class is still ``transposable_element`` (the Pfam table's PF00078 and the
+        T776 additions PF14214, IPR001584); the CENP-B family (``domesticated_transposase``) too. A gene that carries one of them AND a fallback signature has the class by the top-ranked one,
+        and the summary says nothing of an outranked signature."""
+        tf = ev("transcription_factors", "tf_candidate", "tf", "G1", heuristic=True)
+        for top in ("PF00078", "PF14214", "PF03184"):
+            gene = gene_of(run([pfam(top), tf]))
+            assert (gene.role, gene.protein_class) == ("te_derived", "transposable_element"), top
+            both = gene_of(run([pfam(top), pfam("PF00098")]))
+            assert both.protein_class == "transposable_element" and "outranked" not in both.summary, top
+        domesticated = gene_of(run([ev("interproscan_ingest", "domain", "PTHR46888", "G1", qualifiers={"member": "PANTHER", "interpro": "IPR050863"}), tf]))
+        assert (domesticated.role, domesticated.protein_class) == ("te_derived", "domesticated_transposase")
+
+    # ------------------------------------------------------------------------------------------------ T788: "Also an E1 reference"
+    @staticmethod
+    def e1_reference(accession: str = "P40009", ec: list[str] | None = None, **fields: Any) -> AnnotationEvidence:
+        """A confirmed E1 Swiss-Prot Fungi reference (``ec``: its EC numbers; EC 3.1.26.4 is RNase H1, which no class of the class map is defined by)."""
+        row = ref("G1", accession=accession, ec=ec or [], **fields)
+        return row.model_copy(update={"qualifiers": {**row.qualifiers, "accession": accession}})
+
+    @pytest.mark.parametrize(
+        ("label", "signature", "reference_fields"),
+        [
+            ("an RNase H domain protein with an RNH1 reference (EC 3.1.26.4)", "PF00075", {"ec": ["3.1.26.4"]}),
+            ("the RNase H domain, InterPro entry only", "IPR002156", {"ec": ["3.1.26.4"]}),
+            ("a Gis2/CNBP-like CCHC protein with a characterized reference and no EC", "PF00098", {}),
+            ("the CCHC knuckle, InterPro entry only", "IPR001878", {}),
+            ("a reference with no shown activity (it still gives the level E1)", "PF00098", {"activity": False}),
+        ],
+    )
+    def test_t788_the_four_signatures_yield_to_a_confirmed_e1_reference_whatever_its_function(self, label, signature, reference_fields):
+        """The user's answer of 2026-11-12, "Also an E1 reference": the four signatures apply only when the gene has no other class AND no confirmed E1 reference (reconciliation's own ``e1_rows``: the
+        reference P1, T534 and T468 count as a characterized reference giving E1, whether or not it maps to a class). The gene gets what it would get without them: the role, class, level, reaction class and every
+        other field of the same gene without the signature row, but the summary and the evidence ids (the sentence and the signature's row). No conflict is raised."""
+        reference = self.e1_reference(**reference_fields)
+        gene = gene_of(run([*self.signature_rows(signature), reference]))
+        without = gene_of(run([pfam("PF99999"), reference]))  # the same gene before T788: the reference and a Pfam domain no class names
+        assert (gene.role, gene.protein_class, gene.level) == (without.role, without.protein_class, without.level) == ("unknown_conserved", None, "E1"), label
+        assert not gene.conflicts, label
+        a, b = gene.model_dump(mode="json"), without.model_dump(mode="json")
+        assert {key for key in a if a[key] != b[key]} <= {"summary", "evidence_ids", "support_items", "informative_rows"}, label
+        label_te = rc.load_resources().klass("transposable_element").label
+        assert f"The signature {signature} of the class {label_te} ranks below a characterized (E1) reference and is outranked by the characterized reference Swiss-Prot Fungi:P40009 (reference P40009) (§6.1 rule 3, card T788)." in gene.summary
+        assert all(row.evidence_id in gene.evidence_ids for row in self.signature_rows(signature)) and reference.evidence_id in gene.evidence_ids
+
+    def test_t788_an_e3_reference_a_kofamscan_ko_or_a_class_less_family_does_not_outrank(self):
+        """Weaker evidence still moves ("Weaker evidence (e.g. the KofamScan ribonuclease HI at E3) still moves"): a reference at E3 (an E1 candidate under the thresholds, or a hit at identity 0.5), a
+        KofamScan-assigned KO (the K03469 case, a real gene below) and a domain no class names do not keep the signature from giving its class."""
+        for weak in (
+            ref("G1", accession="P2", e1=False, identity=0.5),
+            ref("G1", accession="P3", e1=False, identity=0.95),
+            ev("kofamscan", "kegg_ko", "K03469", "G1", level_hint="E3", feature_label="ribonuclease HI [EC:3.1.26.4]"),
+            pfam("PF99999"),
+        ):
+            gene = gene_of(run([pfam("PF00075"), weak]))
+            assert (gene.role, gene.protein_class) == ("te_derived", "transposable_element"), weak.feature_id
+            assert "outranked" not in gene.summary
+
+    def test_t788_the_other_te_signatures_still_beat_an_e1_reference(self):
+        """As before the card: a top-ranked TE signature (the Pfam table's PF00078, the T776 additions PF14214 and IPR001584, the CENP-B family) names the class whatever the reference is; the E1 reference
+        gives the level and the reaction class."""
+        reference = self.e1_reference(ec=["3.1.26.4"])
+        for top in ("PF00078", "PF14214", "PF03184"):
+            gene = gene_of(run([pfam(top), reference]))
+            assert (gene.role, gene.protein_class, gene.level) == ("te_derived", "transposable_element", "E1"), top
+            assert "outranked" not in gene.summary
+        both = gene_of(run([pfam("PF00078"), pfam("PF00075"), reference]))  # the fallback signature beside a top-ranked one: the class by the top-ranked one, nothing said of an outranked signature
+        assert (both.role, both.protein_class) == ("te_derived", "transposable_element") and "outranked" not in both.summary
+        domesticated = gene_of(run([ev("interproscan_ingest", "domain", "PTHR46888", "G1", qualifiers={"member": "PANTHER", "interpro": "IPR050863"}), reference]))
+        assert (domesticated.role, domesticated.protein_class) == ("te_derived", "domesticated_transposase")
+
+    def test_t788_an_e1_candidate_that_p1_does_not_confirm_does_not_outrank(self):
+        """The reference must be CONFIRMED (reconciliation's ``e1_rows``): an E1 candidate that P1 does not confirm counts as family evidence, not E1. Here a degraded catalytic domain (P16, T438) blocks the
+        candidate ("not E1: integrity degraded"), so the gene has no confirmed reference and the signature gives its class; with the domain competent the reference is E1 and outranks it."""
+        blocked = gene_of(run([pfam("PF00075"), self.e1_reference(ec=["3.1.26.4"]), pfam("PF99998"), integrity("PF99998", "degraded")]))
+        assert (blocked.role, blocked.protein_class) == ("te_derived", "transposable_element") and blocked.level != "E1"
+        assert "not E1: integrity degraded (PF99998" in blocked.summary and "outranked" not in blocked.summary
+        confirmed = gene_of(run([pfam("PF00075"), self.e1_reference(ec=["3.1.26.4"]), pfam("PF99998"), integrity("PF99998", "competent")]))
+        assert (confirmed.role, confirmed.protein_class, confirmed.level) == ("unknown_conserved", None, "E1") and "outranked by the characterized reference" in confirmed.summary
+
+    def test_t788_any_other_class_outranks_at_any_level_and_a_class_that_is_dropped_does_not(self):
+        """Any other class outranks, at any level (the user's words: "only when the gene has no other protein class"): a P450 domain row at E4 names the class and the gene has no role, the E3 signature
+        does not take it back. A class that reconciliation drops (a TC family on a protein with no transmembrane segment, P7) or never names (a MEROPS family under T340's floor, T477) is no class
+        found, so the signature gives its class."""
+        weak = ev("interproscan_ingest", "domain", "PF00067", "G1", q_start=10, q_end=200, level_hint="E4", qualifiers={"member": "Pfam"})
+        gene = gene_of(run([pfam("PF00098"), weak]))
+        assert (gene.protein_class, gene.role) == ("cytochrome_p450", "unknown_conserved") and "ranks below a functional class" in gene.summary
+        dropped = gene_of(run([pfam("PF00098"), tc("2.A.1", level="family", tc_class="2", family="2.A.1")]))
+        assert (dropped.protein_class, dropped.role) == ("transposable_element", "te_derived") and "outranked" not in dropped.summary
+        capped = gene_of(run([pfam("PF00098"), merops_row("S09", identity=0.371, q_coverage=0.073, t_coverage=0.229)]))
+        assert (capped.protein_class, capped.role) == ("transposable_element", "te_derived")
+
+    def test_t788_an_abc_transporter_with_an_rnase_h_fragment_keeps_its_class_and_its_name(self):
+        """The one gene of the kept batch where the first form of T788 (the TE class first) took a functional class: SSB0005255.1_g00190, an ABC transporter (TCDB 3.A.1, the ABC_tran domain competent)
+        whose gene model also carries an RNase H domain. With "Rank below functional" it is what it was before the decision: ``abc_transporter``, the role withheld (no transmembrane source), the name
+        "ABC transporter"; the RNase H signature is named as outranked."""
+        abc = self.case("abc_transporter_with_rnase_h_fragment")
+        assert (abc["kept"]["role"], abc["kept"]["protein_class"], abc["kept"]["predicted_product"]) == ("unknown_conserved", "abc_transporter", "ABC transporter")
+        assert {"PF00075", "IPR002156"} & ({row.feature_id for row in abc["rows"]} | {row.qualifiers.get("interpro") for row in abc["rows"]})
+        gene = run_real(abc["rows"])
+        assert (gene.role, gene.protein_class, gene.subclass, gene.predicted_product) == ("unknown_conserved", "abc_transporter", "3.A.1", "ABC transporter")
+        assert "The signatures IPR002156 and PF00075 of the class" in gene.summary and "rank below a functional class and are outranked by the class ABC transporter" in gene.summary
+        assert "transport_role_withheld" in {flag.flag for flag in gene.flags}
+
+    def test_t788_an_rnase_hi_with_an_assigned_ko_has_no_class_to_outrank_the_signature(self):
+        """What the rank does not change, pinned so a later change is deliberate: SSB000536.1_g01630, the RNase H domain protein KofamScan assigns K03469 (ribonuclease HI) to, has no CLASS in the
+        class map (a KO is not a class, and the class map has no RNase H class), so the signature gives it ``transposable_element`` / ``te_derived``. A cellular RNH1 is kept by a class, a TF call
+        or an E1 reference's class, not by a KO."""
+        ko = self.case("rnase_hi_assigned_ko")
+        gene = run_real(ko["rows"])
+        assert any(row.feature_type == "kegg_ko" and row.feature_id == "K03469" for row in ko["rows"])
+        assert (gene.role, gene.protein_class) == ("te_derived", "transposable_element") and gene.predicted_product not in ("", "hypothetical protein")
+        assert (ko["kept"]["role"], ko["kept"]["protein_class"], ko["kept"]["predicted_product"]) == ("unknown_conserved", None, "ribonuclease")
+
+    @pytest.mark.parametrize(
+        ("edit", "message"),
+        [
+            (lambda t: t.replace("kind: te_fallback}", "kind: excluded}", 1), "signature_table kind 'excluded'"),
+            (lambda t: t.replace("kind: te_fallback}", "kind: other}", 1), "signature_table kind 'other'"),
+            (lambda t: t.replace("      fallback:\n        signature_table: {file: tf/te_signatures_added.tsv, kind: te_fallback}\n", "      fallback: {pfam: []}\n"), "fallback matches nothing"),
+            (lambda t: t.replace("      fallback:\n", "      fallbak:\n", 1), "match keys are any, all, none and fallback"),
+        ],
+    )
+    def test_t788_the_class_map_reads_a_fallback_strictly(self, edit, message):
+        text = (RESOURCES / rc.CLASS_MAP_FILE).read_text()
+        changed = edit(text)
+        assert changed != text
+        with pytest.raises(rc.ReconciliationResourceError, match=re.escape(message)):
+            resources_with(class_map=changed)
+
+    def test_t788_the_class_map_version_moved_and_a_fallback_signature_is_in_the_reconciliation_version(self):
+        res = rc.load_resources()
+        assert tuple(int(part) for part in res.versions["class_map"].split(".")) >= (1, 13, 0)
+        text = (RESOURCES / "tf" / "te_signatures_added.tsv").read_text()
+        row = next(line for line in text.splitlines() if line.startswith("PF00098\t"))
+        changed = self.with_table(text.replace(row, row.replace("\tte_fallback\t", "\tte_specific\t")))
+        values = rc.thresholds()
+        assert rc.reconciliation_version(changed, values) != rc.reconciliation_version(res, values)
 
     def test_class_precedence_puts_the_te_classes_before_the_transcription_factor_class(self):
         # the same TE signature and a tf call at E3 on one gene (what a TF-list change such as T779's adds more of): the TE class is first
