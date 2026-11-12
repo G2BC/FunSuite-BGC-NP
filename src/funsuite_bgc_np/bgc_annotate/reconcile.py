@@ -338,8 +338,8 @@ class ProteinClass:
     #: genome), or ``None`` when the class is spoken of in one word for every input. :meth:`Resources.for_input` swaps it in; ``captain_words`` decides which input.
     label_step_0: str | None = None
     #: Identifiers that give this class only for a gene that has NO other class (card T788, the user's decision of 2026-11-12, "Rank below functional": the CCHC zinc knuckle and the
-    #: RNase H domain signatures give ``transposable_element`` below every functional class, a TF call and an E1 reference's class). They are matched last, by :func:`fallback_matches`, after
-    #: the classes of the rows, the class of an E1 reference and before the structural neighbour's; ``None``: the class has none.
+    #: RNase H domain signatures give ``transposable_element`` below every functional class, a TF call and an E1 reference's class, and only to a gene with no confirmed E1 reference at all). They are
+    #: matched last, by :func:`fallback_matches`, after the classes of the rows, the class of an E1 reference and before the structural neighbour's; ``None``: the class has none.
     fallback: Matcher | None = None
 
 
@@ -2340,17 +2340,17 @@ def call_protein(
         else:
             class_gap_references = tuple(_by_identity(e1_rows))
 
-    # T788 (the user's decision of 2026-11-12, "Rank below functional"): the identifiers a class lists as its ``fallback`` (the CCHC zinc knuckle and the RNase H domain signatures, rows of kind
-    # te_fallback) give the class only for a gene with NO other class: none from a domain, a family, a TF call or the reference above, at any level. A gene that has one keeps it, and the summary
-    # says the signature was outranked; the other signatures of the class keep their rank in the class map's order.
+    # T788 (the user's decisions of 2026-11-12, "Rank below functional" and "Also an E1 reference"): the identifiers a class lists as its ``fallback`` (the CCHC zinc knuckle and the RNase H domain
+    # signatures, rows of kind te_fallback) give the class only for a gene with NO other class (none from a domain, a family, a TF call or the class of a reference above, at any level) AND no
+    # confirmed E1 reference (``e1_rows`` above: the reference P1, T534 and T468 count as a characterized reference, whatever its function and whether or not it maps to a class). A gene that has
+    # either keeps what it would have without them, and the summary says the signature was outranked; the other signatures of the class keep their rank in the class map's order.
     fallback_found = fallback_matches(class_input, res, ignored_members)
     if fallback_found:
-        if not matches:
+        if not matches and not e1_rows:
             matches.extend(fallback_found)
         else:
             outranked = [m for m in fallback_found if all(m.klass.id != found.klass.id for found in matches)]
             if outranked:
-                first = min(matches, key=lambda m: (_rank(m.level), m.klass.precedence))
                 signatures = sorted(
                     {
                         row.feature_id if row.feature_id in (m.klass.fallback.pfam if m.klass.fallback else ()) else str(row.qualifiers.get("interpro") or row.feature_id)
@@ -2358,18 +2358,29 @@ def call_protein(
                         for row in m.rows
                     }
                 )
+                many = len(signatures) > 1
+                if matches:
+                    first = min(matches, key=lambda m: (_rank(m.level), m.klass.precedence))
+                    by = f"the class {first.klass.label}"
+                    below = "a functional class"
+                else:
+                    shown = sorted({_row_name(row) for row in e1_rows})
+                    by = f"the characterized reference{'s' if len(shown) > 1 else ''} " + ", ".join(shown[:3]) + (f" and {len(shown) - 3} more" if len(shown) > 3 else "")
+                    below = "a characterized (E1) reference"
                 notes.append(
-                    f"The signature{'s' if len(signatures) > 1 else ''} {_and(signatures)} of the class {outranked[0].klass.label} rank{'' if len(signatures) > 1 else 's'} below a functional class and "
-                    f"{'are' if len(signatures) > 1 else 'is'} outranked by the class {first.klass.label} (§6.1 rule 3, card T788)."
+                    f"The signature{'s' if many else ''} {_and(signatures)} of the class {outranked[0].klass.label} rank{'' if many else 's'} below {below} and "
+                    f"{'are' if many else 'is'} outranked by {by} (§6.1 rule 3, card T788)."
                 )
                 evidence.update(row.evidence_id for m in outranked for row in m.rows)
+                if not matches:
+                    evidence.update(row.evidence_id for row in e1_rows)
 
     # T287 split (b), P2 (gate G4, the user's decision of 2026-11-12): a structural neighbour (a structure_hit row, E4 at most) names a class only through the class map's own Pfam and InterPro identifiers
     # applied to the FAMILY units of its label, and only for a gene that has no sequence class at all (none from a domain, a family, a reference or the class of an E1 reference above). It never gives a role
-    # (a role needs a class at E3 or better, and the row counts at E4), a reaction class or an EC number. A unit among the class map's ``fallback`` identifiers (T788) counts when no other class is found.
+    # (a role needs a class at E3 or better, and the row counts at E4), a reaction class or an EC number. A unit among the class map's ``fallback`` identifiers (T788) counts when no other class is found and no E1 reference is confirmed.
     if not matches:
         structure_rows = [(row, level) for row, level in leveled_informing if row.feature_type == STRUCTURE_HIT]
-        structure_found = class_matches(structure_rows, res, ignored_members) or fallback_matches(structure_rows, res, ignored_members)
+        structure_found = class_matches(structure_rows, res, ignored_members) or (fallback_matches(structure_rows, res, ignored_members) if not e1_rows else [])  # T788: a fallback unit yields to an E1 reference too
         if structure_found:
             matches.extend(structure_found)
             first = structure_found[0]

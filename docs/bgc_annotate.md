@@ -606,7 +606,7 @@ Rules:
    IPR038717, IPR047655 and IPR001584, an InterPro entry matching a domain row of ANY member integrated in it, so the integrase catalytic core
    is reached through a PROSITE profile as well as through Pfam `rve`; and, since the user's decisions of 2026-11-12, "include these two CCHC knuckle
    and RNase H signatures in TE classes" and "Rank below functional", the CCHC zinc knuckle PF00098 / IPR001878 and the RNase H domain PF00075 / IPR002156,
-   rows of kind `te_fallback`, which the class map lists under `match.fallback`: they give the class only to a gene with NO other class, see below); `domesticated_transposase` (listed first, so it names the gene's
+   rows of kind `te_fallback`, which the class map lists under `match.fallback`: they give the class only to a gene with NO other class and no confirmed E1 reference, see below); `domesticated_transposase` (listed first, so it names the gene's
    class where it applies) matches the kind `domesticated` (IPR050863, "Centromere and Transposable Element-Derived Protein", the CENP-B
    family) and has the same role: the role names an origin, and the label says "transposable-element-derived protein of a domesticated-transposase
    family (CENP-B-like)". The table's eight ambiguous signatures (chromo and chromo shadow IPR000953, IPR023780, PF00385; BRCT PF00533; the ZBED1
@@ -616,16 +616,21 @@ Rules:
    `transposable_element` / `te_derived` now (the reason of each of the four rows keeps the exclusion as history). **They rank below every functional class**
    (the user's answer of 2026-11-12, "Rank below functional": "These four signatures give the transposon class only when the gene has no other protein class (a
    functional family, a TF call, an E1 reference's class). The 135 genes with no class still become te_derived; the ABC transporter keeps its class; a cellular
-   RNH1 or Gis2 on a genome keeps its function. The other TE signatures keep their top rank."): reconciliation finds the classes of the rows, the class of an E1
-   reference (P1, T534) and then, only if there is none, the `fallback` classes (`reconcile.fallback_matches`), before the structural neighbour's class (P2). Any
+   RNH1 or Gis2 on a genome keeps its function. The other TE signatures keep their top rank." and, the same day, "Also an E1 reference": "The four signatures apply
+   only when the gene has no other class AND no experimentally characterized (E1) reference ... On a genome, a characterized RNH1 or Gis2 homolog keeps its function.
+   Weaker evidence (e.g. the KofamScan ribonuclease HI at E3) still moves."): reconciliation finds the classes of the rows, the class of an E1
+   reference (P1, T534) and then, only if there is no class AND no confirmed E1 reference (its own `e1_rows`: the reference P1, T534 and T468 count as a characterized
+   reference giving E1, whatever its function and whether or not it maps to a class), the `fallback` classes (`reconcile.fallback_matches`), before the structural neighbour's class (P2, which
+   also yields to an E1 reference for these units). A gene with an E1 reference gets what it would get without the four signatures (its class, if any, its role, level and reaction class); an
+   E3 reference, a KofamScan KO and a domain no class names do not outrank, and the other TE signatures still beat an E1 reference. Any
    other class outranks, at any level (an E4 class too, which gives no role), and a class that reconciliation drops (a TC family on a protein with no
    transmembrane segment, P7) or never names (a MEROPS family under T340's floor) is none. The class and the role that come out are the same `transposable_element` /
    `te_derived`; when a gene has another class the summary says "The signature(s) ... of the class ... rank(s) below a functional class and is/are outranked by the class
-   ... (§6.1 rule 3, card T788)" and cites the signature's row, and no conflict is raised. **What it costs** (measured on the 368 kept
+   ... (§6.1 rule 3, card T788)", or, for an E1 reference, "... rank(s) below a characterized (E1) reference and is/are outranked by the characterized reference ...", cites the signature's row, and no conflict is raised. **What it costs** (measured on the 368 kept
    Starships, 25,294 genes, the reconciliation replayed on the kept evidence): 387 genes carry one of the four; 249 were `te_derived` already through another
    signature, 2 are Starship machinery and stay so, one is an ABC transporter that keeps its class, its role (withheld) and its name "ABC transporter" (its summary
    gains the outranked sentence), and **135 move from `unknown_conserved` and no class to `te_derived`** (the CCHC knuckle and the RNase H domain are the only
-   class they have), at E3, keeping the name they had (none loses a name). The broad structural
+   class they have, and none has an E1 reference), at E3, keeping the name they had (none loses a name); the E1 rule changes none of the 135. The broad structural
    superfamilies of the same folds (the RNase H-like superfamily IPR012337 / IPR036397 / SSF53098, the CCHC superfamily IPR036875, the DNA/RNA polymerase
    superfamily) are in no table, so a protein that carries only one of them (an exonuclease, an Argonaute) is not a TE protein. Every row names the InterPro 110.0 / Pfam 38.2 entry as installed
    with InterProScan 6.0.3.0 (a test reads them) and the decision that signed it; both tables are in the class map's checksum and so in the
@@ -8172,8 +8177,8 @@ proteins, 13.8 %. The user decided that this is shown as a **flag and nothing el
   the CCHC zinc knuckle (`pf:PF00098`, `ipf:IPR001878`) and the RNase H domain (`pf:PF00075`, `ipf:IPR002156`) are `te_fallback` in `tf/te_signatures_added.tsv` (they rank below a functional class in the TE class, which means nothing for a flag on a dark gene) and so fire here too, with no row of this list naming them (list 1.1.0).** When two
   sources disagree about one unit the rule is one: an own `excluded` row of this list removes a unit the signed TE tables list (it wins over an imported `te_specific`), and an own `te_specific` row of a unit a TE table excludes is refused.
   The broad folds of the same domains and the bare words 'CCHC' and 'RNase H' in a target's name stay `excluded`. A structural neighbour also names a class through the class map's own identifiers (P2): a dark gene whose label carries one of
-  the four has the class `transposable_element` at E4 (no role), with the list on or off, **only when no other class is found** (a unit of a functional family in the same label names that class, and a sequence signature of the four
-  is a sequence class, so it names the class first).
+  the four has the class `transposable_element` at E4 (no role), with the list on or off, **only when no other class is found and no E1 reference is confirmed** (a unit of a functional family in the same label names that class, a sequence signature of the four
+  is a sequence class, so it names the class first, and a gene with a confirmed E1 reference gets no class from these units; a top-ranked TE unit still names it).
 - **The target's name** is read offline from Baktfold's own pinned database (`baktfold.db`: the `product` column of the AlphaFold model's UniProt accession, of the PDB chain or entry, or of the CATH domain; `baktfold_labels.target_names`)
   and recorded on each `structure_hit` row as `target_name` (rows version 2). The kept hit tables are read again to write it: a run served from an older cache re-reads the chunks (the rows version is in the reading key) and runs neither
   ProstT5 nor Foldseek. A row written before has no `target_name`: the name test is skipped for it and the units decide.

@@ -21,7 +21,7 @@ from funsuite_bgc_np import baktfold_labels as bl
 from funsuite_bgc_np.bgc_annotate import reconcile as rc
 from funsuite_bgc_np.bgc_annotate import structure_te_like as ste
 from funsuite_bgc_np.consolidation.models import AnnotationEvidence
-from test_annotation_reconcile import ALL_DONE, RESOURCES, done, ev, gene_of, pfam, run
+from test_annotation_reconcile import ALL_DONE, RESOURCES, done, ev, gene_of, pfam, ref, run
 
 FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "annotation" / "structure_te_like.records.json").read_text(encoding="utf-8"))["cases"]
 SOURCE = Path(ste.__file__).parent
@@ -443,6 +443,19 @@ class TestTheClassOfAStructuralNeighbour:
         assert (gene.protein_class, gene.role, gene.level) == ("transposable_element", "te_derived", "E3")  # the sequence's class (a fallback one) comes first
         functional = gene_of(run([pfam("PF00067"), pfam("PF00098"), synthetic_row(family=("ipf:IPR001878",))], tool_runs=RUNS))
         assert functional.protein_class == "cytochrome_p450" and "outranked" in functional.summary
+
+    def test_a_structural_fallback_unit_yields_to_a_confirmed_e1_reference_too(self):
+        """T788, "Also an E1 reference": the four units name the class from a structural label only for a gene with no confirmed E1 reference either. A gene with one is not dark in the pipeline (the search
+        reads proteins with no informative reference), but the rule is stated and holds for the rows reconciliation is given: the structural label of a CCHC knuckle names no class beside an E1 reference, and
+        the gene is what it is without the label; a top-ranked unit of the label (the Pfam table's reverse transcriptase family) still names the class, as before the card."""
+        reference = ref("G1", accession="P40009", ec=["3.1.26.4"])
+        reference = reference.model_copy(update={"qualifiers": {**reference.qualifiers, "accession": "P40009"}})
+        for unit in ("pf:PF00098", "ipf:IPR001878", "pf:PF00075", "ipf:IPR002156"):
+            with_label = gene_of(run([reference, synthetic_row(family=(unit,))], tool_runs=RUNS))
+            without = gene_of(run([reference], tool_runs=RUNS))
+            assert (with_label.protein_class, with_label.role, with_label.level) == (without.protein_class, without.role, without.level) == (None, "unknown_conserved", "E1"), unit
+        top = gene_of(run([reference, synthetic_row(family=("pf:PF00078",))], tool_runs=RUNS))  # the reverse transcriptase family of the Pfam table
+        assert top.protein_class == "transposable_element" and top.level == "E1" and top.role == "unknown_conserved"
 
     def test_the_flag_is_set_only_on_a_dark_gene_whatever_the_rank(self):
         dark = gene_of(run([synthetic_row(family=("pf:PF00098",))], tool_runs=RUNS))
