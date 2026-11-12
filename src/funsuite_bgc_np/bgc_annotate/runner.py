@@ -91,6 +91,7 @@ from ..defaults import TOOL_DEFAULTS
 from ..step_status import annotate_status
 from ..results_layout import FOLDERS, ResultsLayout, work_dir
 from ..run_record import WEB_SOURCE
+from ..weak_gene_model import WEAK_GENE_MODEL_FLAG
 from ..step_reports import (
     BGC_ANNOTATE_CACHE_DIR,
     BGC_ANNOTATE_EVIDENCE_DIR,
@@ -197,6 +198,9 @@ class GeneInScope:
     #: The strand the consolidation recorded (``1``, ``-1``, ``0`` or ``None`` for a gene it did not record): reconciliation's
     #: P12 ``possible_split_tf`` compares the strands of adjacent genes (card T484).
     strand: int | None = None
+    #: The flags Gene Prediction recorded on the gene, as the consolidated report carries them (``GeneFeature.gene_prediction_flags``, T783); ``None``: not recorded (the input did not
+    #: come from Gene Prediction, or the report was written before them). Read, never recomputed; no role, level, class, flag or name of reconciliation reads it.
+    gene_prediction_flags: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -249,6 +253,10 @@ class AnnotationScope:
             else:
                 record["genes_outside_bgcs"] = None
                 record["genes_outside_bgcs_reason"] = GENES_OUTSIDE_BGCS_NOT_RECORDED
+            # T783: the genes Gene Prediction flagged ``weak_gene_model`` (one predictor, no intact protein alignment, no host-genome model), counted apart; absent when no gene records its flags
+            recorded = [gene for gene in self.genes.values() if gene.gene_prediction_flags is not None]
+            if recorded:
+                record["genes_weak_gene_model"] = sum(1 for gene in recorded if WEAK_GENE_MODEL_FLAG in (gene.gene_prediction_flags or ()))
         return record
 
 
@@ -307,6 +315,7 @@ def load_scope(consolidated_json: Path) -> AnnotationScope:
     bgc_ids: dict[str, set[str]] = {}
     labels: dict[str, tuple[str | None, str | None]] = {}
     strands: dict[str, int | None] = {}
+    gp_flags: dict[str, tuple[str, ...]] = {}
     bgcs: list[BgcInput] = []
     for bgc in report.bgcs:
         tags: list[str] = []
@@ -317,6 +326,8 @@ def load_scope(consolidated_json: Path) -> AnnotationScope:
             labels[gene.locus_tag] = (first_name or gene.gene_name, first_product or gene.product)
             bgc_ids.setdefault(gene.locus_tag, set()).add(bgc.consolidated_id)
             strands.setdefault(gene.locus_tag, gene.strand)
+            if gene.gene_prediction_flags is not None:
+                gp_flags.setdefault(gene.locus_tag, tuple(gene.gene_prediction_flags))
             if gene.locus_tag not in tags:
                 tags.append(gene.locus_tag)
         core_extent = (
@@ -356,6 +367,8 @@ def load_scope(consolidated_json: Path) -> AnnotationScope:
         where[gene.locus_tag] = (gene.scaffold, gene.start, gene.end)
         labels[gene.locus_tag] = (gene.gene_name, gene.product)
         strands[gene.locus_tag] = gene.strand
+        if gene.gene_prediction_flags is not None:
+            gp_flags[gene.locus_tag] = tuple(gene.gene_prediction_flags)
 
     # The consolidation writes fungi_bgc_consolidated.gbk beside fungi_bgc_consolidated.json (BGC_MINING_GENBANK).
     genbank = path.with_suffix(BGC_MINING_GENBANK.suffix)
@@ -381,7 +394,7 @@ def load_scope(consolidated_json: Path) -> AnnotationScope:
             reason = None
         except NoUsableTranslation as exc:
             key, reason = None, why or str(exc)
-        genes[tag] = GeneInScope(tag, protein_id, tuple(sorted(bgc_ids.get(tag, ()))), key, reason, *labels[tag], strand=strands.get(tag))
+        genes[tag] = GeneInScope(tag, protein_id, tuple(sorted(bgc_ids.get(tag, ()))), key, reason, *labels[tag], strand=strands.get(tag), gene_prediction_flags=gp_flags.get(tag))
         if key is not None:
             tags_by_key.setdefault(key, []).append(tag)
             translation_by_key[key] = normalize_translation(translation or "")

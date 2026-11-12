@@ -36,17 +36,19 @@ def annotation(tag: str, bgc_ids: list[str]) -> GeneAnnotation:
 
 def report(
     *, outside: bool = True, drop_annotation: str | None = None, drop_label: str | None = None, corefinder: dict[str, Any] | None = None, step0: bool = True,
-    detectors: tuple[str, ...] = (), evidence: tuple[str, ...] = (),
+    detectors: tuple[str, ...] = (), evidence: tuple[str, ...] = (), gp_flags: dict[str, list[str]] | None = None,
 ) -> dict[str, Any]:
     """The merged report (as a dict) of the tiny sample: ``S_g1`` in ``BGC_001``, the others in ``genes_outside_bgcs``; ``drop_*`` leave one gene's summary or CoreFinder label out;
-    ``detectors`` / ``evidence`` name the tools whose prediction ``BGC_001`` carries (T644: a detector, or an annotator such as CoreFinder)."""
+    ``detectors`` / ``evidence`` name the tools whose prediction ``BGC_001`` carries (T644: a detector, or an annotator such as CoreFinder); ``gp_flags`` are the flags Gene Prediction
+    recorded on each gene (T783: ``GeneFeature.gene_prediction_flags``, by locus tag; ``None`` = not recorded)."""
 
     def labels(tag: str) -> dict[str, Any]:
         return {} if tag == drop_label else {"corefinder_function": LABELS[tag]}
 
     def feature(tag: str) -> dict[str, Any]:
         start, end = SPANS[tag]
-        return {"locus_tag": tag, "start": start, "end": end, "strand": 1, "annotations": labels(tag), "annotation": None if tag == drop_annotation else annotation(tag, [] if tag != "S_g1" else ["BGC_001"])}
+        flags = {} if gp_flags is None or tag not in gp_flags else {"gene_prediction_flags": gp_flags[tag]}
+        return {"locus_tag": tag, "start": start, "end": end, "strand": 1, "annotations": labels(tag), "annotation": None if tag == drop_annotation else annotation(tag, [] if tag != "S_g1" else ["BGC_001"]), **flags}
 
     bgc = ConsolidatedBGC(
         consolidated_id="BGC_001", scaffold="S", consensus_class="Terpene", consensus_tier="Low", max_start=1, max_end=30, mobilome=MobilomeContext(),

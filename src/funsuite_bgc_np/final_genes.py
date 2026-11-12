@@ -13,6 +13,11 @@ from typing import Any
 
 from .results_layout import ResultsLayout
 from .consolidation.models import COREFINDER_WINDOW_SCOPE
+from .weak_gene_model import (
+    WEAK_GENE_MODEL_COUNT_COLUMN,
+    WEAK_GENE_MODEL_FLAG,
+    flagged_gene_tags,
+)
 from .step_reports import GENE_PREDICTION_REPORT
 
 #: The gene label CoreFinder recorded (``etl.apply_corefinder_labels``).
@@ -66,6 +71,24 @@ def corefinder_facts(data: dict[str, Any]) -> dict[str, dict[str, str]]:
     return facts
 
 
+def weak_gene_model_cell(gene: dict[str, Any]) -> str:
+    """The ``weak_gene_model`` cell of ``genes.tsv`` for a gene record of the merged report (T783): ``yes`` when Gene Prediction flagged the gene (one predictor proposed its model and neither an intact
+    protein alignment nor a host-genome model supports it), ``no`` when the report records the gene's Gene Prediction flags and it is not among them, empty when it records none (a genome input, or a report written before
+    the flags: not recorded, never ``no``)."""
+    flags = gene.get("gene_prediction_flags")
+    if not isinstance(flags, list):
+        return ""
+    return "yes" if WEAK_GENE_MODEL_FLAG in flags else "no"
+
+
+def weak_gene_model_cells(data: dict[str, Any]) -> dict[str, Any]:
+    """The ``genes_weak_gene_model`` cell of the two summaries (T783): how many distinct genes of the report (the genes of the BGCs and ``genes_outside_bgcs``) Gene Prediction flagged
+    ``weak_gene_model``; empty when no gene records its Gene Prediction flags."""
+    genes = [*(g for bgc in data.get("bgcs") or [] for g in bgc.get("genes") or []), *(data.get("genes_outside_bgcs") or [])]
+    recorded, flagged = flagged_gene_tags(genes)
+    return {WEAK_GENE_MODEL_COUNT_COLUMN: len(flagged) if recorded else None}
+
+
 def readme_lines(data: dict[str, Any]) -> list[str]:
     """The lines of ``README.txt`` about the genes: which genes the final output lists, what the CoreFinder columns and the ``fs_corefinder_label`` qualifier are, and, for a report that
     records no genes outside the BGCs, that it exports the genes of the BGCs alone (T636)."""
@@ -74,6 +97,8 @@ def readme_lines(data: dict[str, Any]) -> list[str]:
         "corefinder_label is BGC-Finder's label of the gene (biosynthetic, biosynthetic-additional, other, regulatory or transport), empty when CoreFinder gave the gene none; "
         "corefinder_status is 'labelled' or '<state>: <reason>' (not_run, failed, skipped, not_labelled); corefinder_scope is what CoreFinder's input was: 'sequence' (the whole Gene Prediction sequence), "
         "'window' (one of the non-overlapping windows of a Gene Prediction sequence of more than 127 CDS) or 'bgc' (one input per BGC), empty without a label.",
+        "weak_gene_model (genes.tsv; genes_weak_gene_model in genome_summary and starship_summary): 'yes' for a gene Gene Prediction flagged weak_gene_model, a weak gene model: one predictor proposed it "
+        "and neither an intact protein alignment nor a host-genome model supports it; 'no' for a gene it recorded without the flag; empty when the report records no Gene Prediction flags for the gene. The flag removes no gene and changes no role, level, class or name.",
         f"GenBank and GFF3: every annotated gene, in a BGC or not, carries BGC Annotate's fs_* qualifiers and attributes (fs_role, fs_class, fs_level, fs_integrity, fs_method ...), its product and, "
         f"when CoreFinder labelled it, {COREFINDER_QUALIFIER}; bgc=<ids> only on a gene of a BGC.",
     ]

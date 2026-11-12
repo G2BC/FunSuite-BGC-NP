@@ -136,6 +136,7 @@ export const GENE_FLAG_WORDS: Readonly<Record<string, string>> = {
   possible_truncation_at_lesion: 'possibly truncated at a lesion',
   lesion_in_intron: 'a called lesion lies in one of its introns',
   single_source: 'the only predictor with a model here (no other predictor overlaps it)',
+  weak_gene_model: 'weakly supported (one predictor, no intact protein alignment, no host-genome model)',
 };
 
 const BP = (n: number): string => `${n.toLocaleString('en-US')} bp`;
