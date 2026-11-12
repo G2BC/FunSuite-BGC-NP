@@ -532,6 +532,7 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "contp.yaml": set(),  # helper env of ConTP 1.0.0, run by the batch driver of the contp annotator (T540)
     "effectorp.yaml": set(),  # helper env of EffectorP 3.0 (python and OpenJDK 17), run as its own process by the effector_predict annotator (T682)
     "funvfpred.yaml": set(),  # helper env of FunVFPred, whose batch driver the funvfpred annotator runs by path (T683)
+    "baktfold.yaml": set(),  # helper env of Baktfold 0.4.0, whose baktfold program `funsuite baktfold` runs as two processes (T287)
     "geneml.yaml": set(),  # helper env of geneML 1.3.2, whose `geneml` command Gene Prediction runs as its own process (T548)
     "tiberius.yaml": set(),  # helper env of Tiberius v2.0.9, run as its own process by Gene Prediction (T548)
     "vipsania.yaml": set(),  # helper env of Vipsania 1.1.0, run as its own process by Gene Prediction (T555)
@@ -622,6 +623,7 @@ HELPER_ENVS = {
     "contp.yaml",
     "effectorp.yaml",
     "funvfpred.yaml",
+    "baktfold.yaml",
     "geneml.yaml",
     "tiberius.yaml",
     "vipsania.yaml",
@@ -4338,6 +4340,7 @@ _TIMEOUT_COMMANDS = {
     "phibase": "phibase",
     "effectorp": "effectorp",
     "funvfpred": "funvfpred",
+    "baktfold": "baktfold",
     "gene-prediction": "gene_prediction",
     "geneml": "geneml",
     "tiberius": "tiberius",
@@ -4380,6 +4383,7 @@ _TIMEOUT_ADAPTERS = {
     "phibase": ({}, "phibase"),
     "effectorp": ({}, "effectorp"),
     "funvfpred": ({}, "funvfpred"),
+    "baktfold": ({}, "baktfold"),
     "geneml": ({}, "geneml"),
     "tiberius": ({}, "tiberius"),
     "vipsania": ({}, "vipsania"),

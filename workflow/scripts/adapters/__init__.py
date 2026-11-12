@@ -5,6 +5,7 @@ from __future__ import annotations
 from .admet_ai import AdmetAiAdapter
 from .antismash import AntiSmashAdapter
 from .base import ToolAdapter
+from .baktfold import BaktfoldAdapter
 from .bgc_mac_map import BgcMacMapAdapter
 from .bigscape import BigScapeAdapter
 from .cassis import CassisAdapter
@@ -47,6 +48,7 @@ __all__ = [
     "ToolAdapter",
     "AdmetAiAdapter",
     "AntiSmashAdapter",
+    "BaktfoldAdapter",
     "BgcMacMapAdapter",
     "BigScapeAdapter",
     "CassisAdapter",

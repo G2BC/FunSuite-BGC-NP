@@ -35,6 +35,7 @@ try:
         ContpAdapter,
         EffectorpAdapter,
         FunvfpredAdapter,
+        BaktfoldAdapter,
         HitecAdapter,
         IcsBgcAdapter,
         InterProScanAdapter,
@@ -100,6 +101,7 @@ except (ImportError, ValueError):
         ContpAdapter,
         EffectorpAdapter,
         FunvfpredAdapter,
+        BaktfoldAdapter,
         HitecAdapter,
         IcsBgcAdapter,
         InterProScanAdapter,
@@ -257,6 +259,10 @@ class ToolAdapterFactory:
         # on a sample's BGC proteins or a protein FASTA: an animal / human-track virulence classifier, E5 until locally calibrated. Standalone, with no host gate: the bgc_annotate rule
         # runs the same program as its funvfpred annotator, gated to host_context animal or both.
         "funvfpred": FunvfpredAdapter,
+        # Baktfold (T287 split (a)): `funsuite baktfold`, `baktfold proteins-predict --cpu` (ProstT5 3Di strings) and `baktfold proteins-compare` (Foldseek against the Swiss-Prot AlphaFold models, AFDBClusters,
+        # the PDB and CATH) in funsuite-baktfold, on the database and weights `funsuite setup --tools baktfold` installs, on a sample's BGC proteins or a protein FASTA. Standalone: it transfers no
+        # label and no pipeline step runs it yet.
+        "baktfold": BaktfoldAdapter,
         # No "raichu" adapter: Chemical Structure is a pipeline stage, not an external CLI tool, so
         # it is a Strategy (``_structure_strategies`` below) that shells out to
         # ``funsuite chemical-structure``. A second, never-instantiated adapter duplicating it

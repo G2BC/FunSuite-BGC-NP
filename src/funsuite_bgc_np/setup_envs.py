@@ -77,6 +77,7 @@ from .cassis import (
     SMIPS_ENV_NAME,
     SMIPS_ENV_VAR,
 )
+from .baktfold import BAKTFOLD_ENV_FILE, BAKTFOLD_ENV_NAME, BAKTFOLD_ENV_VAR
 from .chamois import CHAMOIS_ENV_FILE, CHAMOIS_ENV_NAME, CHAMOIS_ENV_VAR
 from .corefinder import COREFINDER_ENV_FILE, COREFINDER_ENV_NAME, COREFINDER_ENV_VAR
 from .defaults import HEALTH_CHECK_TIMEOUT_S, PROBE_TIMEOUT_S
@@ -356,6 +357,16 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         FUNVFPRED_ENV_NAME,
         carries_funsuite=False,
         variable=FUNVFPRED_ENV_VAR,
+    ),
+    # The runtime of the Baktfold wrapper (T287 split (a)): Baktfold 0.4.0 with pholdlib 0.1.2 (ProstT5), Foldseek 10.941cd33, CPU PyTorch 2.14.1 and transformers 5.22.2 on python 3.13, all from
+    # bioconda and conda-forge (no pip, so the explicit list is pinned). `funsuite baktfold` runs `baktfold proteins-predict --cpu` and `baktfold proteins-compare` as their own processes from
+    # any funsuite environment, offline, on the database and weights `funsuite setup --tools baktfold` installs. Every package has a native osx-arm64 build, so no Rosetta.
+    CondaEnvSpec(
+        "baktfold",
+        BAKTFOLD_ENV_FILE,
+        BAKTFOLD_ENV_NAME,
+        carries_funsuite=False,
+        variable=BAKTFOLD_ENV_VAR,
     ),
     # The runtime of the geneML wrapper (T548, Gene Prediction): geneML 1.3.2 (GPL-3.0, run only as its own process) on conda-forge's
     # TensorFlow 2.21.0 CPU build, python 3.13; its wheel and trained model are installed hash-checked by geneml.post-deploy.sh. Gene Prediction's

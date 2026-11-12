@@ -718,6 +718,18 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
             "max_target_seqs": 5,
         },
     },
+    # The Baktfold structure search (T287 split (a), spec in the card): the options of every `funsuite baktfold` run, upstream's defaults of Baktfold 0.4.0 written out (a run passes them
+    # explicitly, so a later default of Baktfold cannot change what was measured): `proteins-predict --cpu --batch-size 1 --mask-threshold 25` (ProstT5 on the CPU, one protein a batch,
+    # the 3Di residues under a ProstT5 confidence of 25 masked for the search) and `proteins-compare -e 1e-3 -s 9.5 --max-seqs 1000 --keep-tmp-files` (Foldseek's E-value limit, its
+    # sensitivity and the hits a query may pass the prefilter with; every hit is kept in foldseek_results_*.tsv). Foldseek's `--max-seqs 25` loses the top hit of about half the
+    # queries, which is why 1000 stays. A constant of the code (see FIXED_SECTIONS): the device is always the CPU and has no option.
+    "baktfold": {
+        "evalue": 1e-3,
+        "sensitivity": 9.5,
+        "max_seqs": 1000,
+        "batch_size": 1,
+        "mask_threshold": 25,
+    },
     # The curated BGC reference tables of `funsuite setup --tools curated_bgc` (T596, board decision 68, `docs/data_dictionary.md` section 15), a constant of
     # the code (see FIXED_SECTIONS): the crosswalk between FunBGCs entries and MIBiG entries. A FunBGCs protein is searched with DIAMOND against the MIBiG
     # proteins (every hit: `--max-target-seqs 0`) and a hit counts at `crosswalk_min_identity` percent identity or more with both coverages
@@ -1120,6 +1132,7 @@ FIXED_SECTIONS: frozenset[str] = frozenset(
         "phibase",
         "effectorp",
         "funvfpred",
+        "baktfold",
         "curated_bgc",
         "curated_match",
         "curated_join",
@@ -1222,6 +1235,9 @@ TOOL_TIMEOUTS_MIN: dict[str, int] = {
     # `funsuite funvfpred` (T683): FunVFPred's random forest and TAPE's UniRep embedding on a sample's BGC proteins or a FASTA (about 7 ms a residue on one CPU); inside `funsuite bgc-annotate`
     # (the funvfpred annotator) it runs under bgc_annotate.
     "funvfpred": 1440,
+    # `funsuite baktfold` (T287 split (a)): ProstT5 on the CPU (7.1 ms a residue on 8 threads) and Foldseek against the four structure databases (0.46 s a query) on a sample's BGC proteins or a
+    # FASTA; both processes share the limit. The dark proteins of the 368 Starships (4,997 representatives, 1.15 M residues) were projected at 2.3 to 2.5 h with two jobs of four threads; the study's 9,523 proteins took 4.2 h of ProstT5 and 36 min of search.
+    "baktfold": 1440,
     # Gene Prediction (T549, board decision 65): `gene_prediction` bounds each predictor run of `funsuite gene-prediction`
     # (geneML 14 s on a 60 kb fragment here, 23 s on 6 kb: the limit is a hang guard); `geneml` and `tiberius` bound the standalone `funsuite geneml` and `funsuite tiberius` (Tiberius takes 10-40 s on 6-60 kb here).
     "gene_prediction": 1440,
