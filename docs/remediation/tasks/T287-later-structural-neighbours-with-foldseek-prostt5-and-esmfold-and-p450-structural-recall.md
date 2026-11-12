@@ -1,6 +1,6 @@
 # T287 · LATER: structural neighbours with Foldseek (ProstT5) and ESMFold, and P450 structural recall
 
-**Status:** Phases 2 to 4 of the read-only study (census, full search, calibration) are DONE on 2026-11-12, CPU only; **gate G4 awaits the user** (the choices are under "Phases 2 to 4" below). Phase 1 (environment and 500-protein pilot) was done on 2026-11-11 and its G1 items are answered. Phases 5 and 6 have not started. Earlier status: todo (later: starts after T776, T778, T779 and T780 have merged, the user's decision of 2026-11-11; a read-only batch study before any build, weak-model genes searched and flagged; D4 decided: a structure hit gives a role only through the three mechanisms below, applied after the study's calibration)
+**Status:** gate G4 decided by the user on 2026-11-12 (setting S1 with an identity guard, hits of any identity, all four databases, a superfamily claim plus family ids at E4 and never a role, weak models searched and flagged, the 100 aa floor kept); **the build is approved and starts with split (a); nothing of it has started** (the user: "record my decisions and wait"). See "G4" below. Phases 1 to 4 of the read-only study were done on 2026-11-11 and 12, CPU only; the plan's Phases 5 and 6 have not started. Earlier status: todo (later: starts after T776, T778, T779 and T780 have merged, the user's decision of 2026-11-11; a read-only batch study before any build, weak-model genes searched and flagged; D4 decided: a structure hit gives a role only through the three mechanisms below, applied after the study's calibration)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -149,6 +149,60 @@ Read-only study, CPU only ("Apple GPU - no gpu available"); the kept batch and `
 **For the user at G4** (recommendations in brackets): (1) which setting (S3: >= 300 bits, coverage >= 0.5, E <= 1e-3; S1 is the rule literally, S4 the conservative one); (2) all four databases (yes: AFDBClusters gives 481 of S3's 525 dark labels at the price of 8 GB, 69 % of the search time and a cross-reference table a build must make); (3) hits of any identity at the same thresholds (yes); (4) the superfamily claim and the family ids both at E4, never a role (D4 stands); (5) weak-model genes stay searched and flagged (D3); (6) keep the 100 aa floor; (7) whether to build splits (a) and (b) on these numbers, and whether to open a card for the TE proteins the structure screen found (about 100 dark representatives).
 
 **Not done or open.** The full 7,601-protein truth set; 4 parallel ProstT5 jobs; `--ultra-sensitive`; MPS (by instruction); a newer Foldseek; ESMFold or 3D confirmation (Phase 6). The scripts and reports are outside the repository.
+
+## G4 (decided by the user, 2026-11-12)
+
+The user's answers, in the user's words: "T287 S1B / 2 Keep all / 3 any / 4 A / 5 keep searching / 6 keep the floor / 7a A / 7b,c follow
+recommendations".
+
+1. **Setting: S1 with a guard (1B).** All four databases, E <= 1e-3, bit score >= 150, coverage >= 0.3 (query coverage; target coverage
+   for CATH), the units of the best informative hit; **a hit whose identity is below 0.15 needs 250 bits or more.** Why the guard: in S1's
+   own records 16 of its 19 decoy labels had identity below 0.15, and 10 of them sat in the cell "identity below 0.15 and under 250 bits",
+   which held 84 dark representatives (200 genes) and 5 truth proteins (not assessed at this depth). The cut was chosen after looking at
+   this data, so T441's held-out benchmark checks it again.
+2. **Databases: all four** (Swiss-Prot, AFDBClusters, PDB, CATH). At S1 the three without AFDBClusters label 486 dark representatives;
+   AFDBClusters adds 352.
+3. **Identity: any.** The plan's window (identity below 0.30) was a calibration device; the close hits had no decoy.
+
+**The chosen setting, measured as one** (`~/funsuite-batch/a11-study/phase4/G4_strata.txt`, made by `scripts/p4_g4_runs.sh`; the guard
+filters a hit before the best informative hit is picked, as a build would, and a rerun of plain S1 with the edited engine equals
+`S1_strata.txt` byte for byte):
+
+| | Chosen setting (S1, guard, any identity) | S1 as listed at G4 |
+|---|---|---|
+| Truth precision, superfamily level | 0.991 [0.986-0.994] (n = 2,265) | 0.989 [0.984-0.993] (n = 2,219) |
+| Truth recall | 0.903 | 0.883 |
+| Decoys labelled | 11 of 2,000 = 0.55 % [0.31-0.98 %] | 19 = 0.95 % |
+| Decoy-based bound on the false share of the dark labels | 3.3 % (5.9 % at the upper Wilson limit) | 5.7 % |
+| Dark representatives labelled | 828 of 4,997 (16.6 %) | 838 |
+| Dark genes labelled | 1,526 of 8,897 searchable (17.2 %; 11.9 % of all 12,801 dark genes) | 1,600 |
+| Of which weak models | 239 (15.7 %); weak-model genes labelled 8.9 %, supported 20.7 % | 242 |
+| Labelled representatives on 3 or more Starships | 130 | 138 |
+| Captains labelled (fixture of 40) | 37 | 37 |
+
+The winning hit of the 828 labels: identity 0.30 or more 256, 0.15-0.29 381, below 0.15 191 (the truth set has 28 labels below 0.15: not
+assessed at this depth); AFDBClusters 743, Swiss-Prot 47, CATH 21, PDB 17. Truth precision is 0.975 [0.947-0.989] (n = 242) for weak models
+and 0.990 [0.966-0.997] (n = 208) for ProstT5 confidence 40-49. A correction to the morning's reply: the guard was first measured by dropping
+the labels whose winning hit failed it (754 representatives, 9 decoys at the plan's identity window); filtering the hit lets the next hit win,
+which gives 779 and 11 (`S1B_remote_strata.txt`).
+
+4. **A: what a label claims.** The superfamily (Pfam clan, CATH, SCOP superfamily, InterPro homologous superfamily; precision 0.991) and
+   the family ids (Pfam, InterPro family, domain or repeat) where the hit has them (the family-level twin of the chosen setting: precision
+   0.978 [0.972-0.984], n = 2,270, 784 dark representatives, 10 decoys; `G4_family_strata.txt`), both at E4: a class and a name only, never
+   a role. D4 stands; which of its mechanisms (A), (B) and (C) to build stays a later decision.
+5. **Weak models: searched and flagged** (D3). The flag is T783's pipeline flag (the user chose T783's option A the same day), so the study's
+   working definition and the pipeline's are one.
+6. **The 100 aa floor is kept.** A number measured after the answer: at the chosen setting (any identity) the 77 truth proteins under 100 aa
+   give 49 labels at precision 1.000 [0.927-1.000] (n = 49). The 2,429 dark representatives under 100 aa were never searched, so their yield
+   is unknown; lowering the floor would need them searched first.
+7. **7a: build, split (a) first, then split (b).** Not started. Split (a) carries G1 4 = A (MIT for the ProstT5 weights, the CC BY 4.0 credit
+   of the Baktfold bundle in `NOTICE`), G1 6 = A (the two pinned files) and the AFDBClusters cross-reference table, made at setup (the study
+   used UniProt's reviewed cross-references and its accessions endpoint; 30.5 % of the AFDBClusters targets seen had no UniProt row). ProstT5
+   runs on the CPU (this Mac's GPU is not used: "Apple GPU - no gpu available"), about 7 ms per residue on 8 threads (Phase 1). Split (b)
+   carries the setting above as constants with this calibration kept as a record a unit test holds equal to them (the T538 pattern), the
+   weak-model flag, and the rule that turns a label's ids into a product name, to be decided in (b).
+   **7b:** card T785 is opened for the dark proteins whose label is a transposon fold (114 of the chosen setting's 828 labels, 13.8 %).
+   **7c:** the two study branches are pushed and go to `main` in one pull request.
 
 ## Protocol
 
