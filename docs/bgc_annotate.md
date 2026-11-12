@@ -529,8 +529,9 @@ Flags set by reconciliation (each policy of §6 names the ones it sets): `no_usa
 full-length topology and no other transmembrane source answered, so its transmembrane count is not assessed) and
 `transport_role_withheld` (P7, T522, T540: a class or a reference would give the transport role and the vote (a TCDB call, a ConTP call or a Pfam transporter family) or the transmembrane segment
 it needs is missing; the class stays, the reason names the missing half), `e1_without_integrity_check`
-and `e1_truncated_integrity` (P16, T438: an E1 gene no residue rule read, and one whose truncated catalytic domain still reaches its essential sites); the
-four of T484 and the two of T438 are review flags that change no role, level or class. A
+and `e1_truncated_integrity` (P16, T438: an E1 gene no residue rule read, and one whose truncated catalytic domain still reaches its essential sites) and
+`structure_te_like` (P2, T785: a dark gene, one whose final role is unknown or unknown_conserved, whose structural neighbour is a listed transposon unit or a target named as a transposon protein, §34); the
+four of T484, the two of T438 and the one of T785 are review flags that change no role, level or class (this last changes no name either). A
 conflict is recorded as `{policy, evidence_ids, note}` and never resolved by overriding a source silently.
 
 ## 5. Evidence levels
@@ -691,7 +692,9 @@ ingested at all since T370).
   class at E3 or better. A `structure_hit` row gives a **protein class only** through the class map's own Pfam and InterPro identifiers matched against the **family** units of its label (`family_units`: `pf:` and `ipf:`; the superfamily
   units name no class), and only for a gene that has no sequence class at all (a class from any other row, or from a characterized reference, wins); the gene is then `unknown_conserved` at E4 with that class and its summary says so ("The class rests on a
   structural neighbour alone"). The old probability floor (`min_probability` 0.9) is gone: Foldseek's hits carry no probability, and the label rule of §34 (E-value, bit score, coverage, the identity guard) is the floor. A name from the
-  label is the bottom rung of P18, `N6d_structure_label_name`.
+  label is the bottom rung of P18, `N6d_structure_label_name`. **Review flag (T785, policies 1.49.0, the user's decision of 2026-11-12, option A):** a gene whose **final** role is `unknown` or `unknown_conserved` and that has a
+  `structure_hit` row whose label carries a transposon-specific unit, or whose target's name (`target_name`) matches a transposon-specific pattern, carries `structure_te_like` (§34). The flag **changes no role, class, level, reaction
+  class, EC, conflict or name**; a gene of any other role never carries it.
 - **P3 ML-only evidence never sets a role alone** (CoreFinder, ConTP, EC predictors); its level stays ≤ E4. Localization rows
   never set a role either (§5).
 - **P4 Primary-metabolism filter (fixed).** A gene whose eggNOG or KofamScan KEGG ortholog (T271, T492 `kegg_ko`; KofamScan's hits below
@@ -8115,7 +8118,7 @@ nothing.
 
 **Rows.** One `structure_hit` row (vocabulary 1.25.0, evidence class `structural_similarity`, **level hint E4**, in no `never_informs_level`) for each distinct winning hit of a labelled protein (the superfamily pick and the family pick
 are one row when they are the same hit), on every gene of the protein. `feature_id` is `<database>:<target>`, `db_name` `baktfold_<database>`, `score` the bit score; `feature_label` the first three unit names.
-Qualifiers (data dictionary §8.J9): the database and target, `target_accession`, `label_levels`, `superfamily_units` and `family_units` (`pf:`, `clan:`, `ipf:`, `isf:`, `cath:`, `ssf:` ids), `unit_names`, `unit_kinds` (the InterPro entry type),
+Qualifiers (data dictionary §8.J9): the database and target, `target_accession`, `target_name` (T785: the name Baktfold's database gives the target; rows version 2), `label_levels`, `superfamily_units` and `family_units` (`pf:`, `clan:`, `ipf:`, `isf:`, `cath:`, `ssf:` ids), `unit_names`, `unit_kinds` (the InterPro entry type),
 the query and target lengths and the target's span, the guard's verdict, ProstT5's mean confidence, `weak_gene_model`, `label_rule` and `label_rule_version`, and `label_units_method`. A protein with no hit that passes has no row.
 
 **Reconciliation.** P2 (§6.2) rewritten: a `structure_hit` row never gives a role, a reaction class or an EC; it gives a **protein class** only through the class map's own Pfam and InterPro identifiers matched against the **family**
@@ -8129,6 +8132,36 @@ the vocabulary version. A new setting, a new release of the label tables or a ch
 
 **Weak gene models (T783).** The annotator reads each gene's `weak_gene_model` flag from the scope (`GeneInScope.gene_prediction_flags`, `AnnotatorContext.gene_prediction_flags`; `null` = not recorded) and searches a flagged gene like any other.
 Every row carries `weak_gene_model` (`true`, `false`, `null`) and, when a protein is shared by genes, `genes_weak_gene_model`; the summary counts the searched and the labelled genes with the flag, without it and with it not recorded.
+
+**The transposon review flag (T785, vocabulary 1.26.0, policies 1.49.0, the user's decision of 2026-11-12, option A: "a review flag, no role").** Many of the labelled dark proteins of a Starship are retroelement proteins whose
+sequence carries no transposon signature (reverse transcriptase, the integrase catalytic core, Gag, Helitron helicase-like domains): in the study that chose the setting 114 of the 828 labelled dark representatives looked like transposon
+proteins, 13.8 %. The user decided that this is shown as a **flag and nothing else**:
+
+- **What carries it.** A gene whose FINAL role (after P4) is `unknown` or `unknown_conserved` and that has a `structure_hit` row where (a) the label carries a unit that the list calls transposon-specific, or (b) the target's name
+  matches a transposon-specific pattern of the list, carries `structure_te_like`, set by reconciliation (P2) after the role and the product name are decided. A gene of any other role (a tailoring enzyme, a regulator, a Starship captain)
+  never carries it, whatever its structural neighbour. The flag's `reason` names the structural neighbour, the units with their names or the pattern with the target's name, the list's version and its `curation_status`; its `evidence_ids`
+  are the `structure_hit` rows that fire it. It reaches the annotated gene table, the GFF3 and GenBank exports and `genes.tsv` through their existing `flags` columns, and the summary's "Flags:" sentence.
+- **Nothing else moves.** No role, class, level, reaction class, EC, conflict or name changes, and **the flag changes no name**: a transposon protein keeps the product name its structural label gives it (rung `N6d`, for example
+  "reverse transcriptase domain-containing protein"), exactly as without the flag. The naming code (`product_names.py`, `naming.py`, `signature_names.py`) does not read the flag or the list (a test scans their source), and the gene's product is
+  decided before the flag is (the user, 2026-11-12: "names are important even for transposon proteins").
+- **The list** is `resources/structure_search/te_like_units.tsv` (`curation_status: proposed`: the principal investigator signs it) plus the transposon Pfam families (`tf/te_domains.tsv`) and InterPro entries
+  (`tf/te_signatures_added.tsv`) already signed as transposon-specific for the transposable-element classes. A row is a unit (`pf:`, `ipf:`, `isf:`, `clan:`, `cath:`, `ssf:`) or a case-insensitive pattern on the target's name, of kind
+  `te_specific` (fires), `excluded` (judged and left out, matches nothing, and removes an imported unit) or `veto` (a host gene: telomerase). **Unlike a naming table, an unsigned row of this list is not inert**: it fires the flag,
+  because the flag is a review aid that changes nothing; the table's header says so. **The tyrosine-recombinase units are not on the list** (InterPro IPR013762, IPR011010 and IPR002104, CATH 1.10.443.10, SCOP SSF56349 and the 18 phage-integrase
+  Pfam families that `te_domains.tsv` lists): they are the fold of the Starship captain itself, which gives the Starship machinery role (P5). The broad folds are `excluded` too (RNase H-like, DNA/RNA polymerase,
+  endonuclease/exonuclease/phosphatase, the CCHC knuckle, the homing endonuclease), because a unit is read from the WHOLE target, not from the aligned region, so a fold shared with host enzymes fires on a kinase or a polymerase
+  (measured: a non-specific serine/threonine protein kinase and a DNA polymerase kappa carry the RNase H-like and polymerase superfamily units).
+- **The target's name** is read offline from Baktfold's own pinned database (`baktfold.db`: the `product` column of the AlphaFold model's UniProt accession, of the PDB chain or entry, or of the CATH domain; `baktfold_labels.target_names`)
+  and recorded on each `structure_hit` row as `target_name` (rows version 2). The kept hit tables are read again to write it: a run served from an older cache re-reads the chunks (the rows version is in the reading key) and runs neither
+  ProstT5 nor Foldseek. A row written before has no `target_name`: the name test is skipped for it and the units decide.
+- **Measured** (T785, read-only, the package's own functions over the study's kept Foldseek tables of the 4,997 dark representatives, the label tables of InterPro 110.0 and Pfam 38.2, the target names read from `baktfold.db`). 834 representatives
+  have a label at either level; **77 are flagged** (129 genes through the study's cluster members; 69 by a unit, 51 by a name, 43 by both; 18 rest on the LINE endonuclease-reverse transcriptase family `pf:PF14529` alone, the one unit the principal
+  investigator should look at first). The study's own rule (the 13 units and the broad words of its screen, on the superfamily pick) flagged 115 of them: 71 are flagged here too and 44 are not, every one for the reason the list gives
+  (16 CCHC knuckle proteins, 13 RNase H or RNase H-like-fold proteins, 6 DNA polymerase kappa, 5 "Pol-like protein", 3 "chromo" of which 2 were the word inside "Chromosome ...", 2 homing or CRESS-DNA Rep endonucleases, 1 protein kinase whose target
+  carries the RNase H-like superfamily), and 6 are flagged here that the study did not (a family-level pick, or a target named `AC transposase`). **None of the 115 rested on the tyrosine-recombinase fold alone**, but 34 of the 37 labelled
+  starfish captains of the study's fixture carry it and none of those is flagged by the list (two others, whose labels carry the DDE superfamily endonuclease unit, would be, and a captain never carries the flag by its role). A reconciliation replay on the kept trees of the 238 samples that hold a labelled representative
+  (20,935 genes; the structure rows injected on the 834 representatives) with the list on and off: the 78 flagged genes differ in `flags`, `summary` (the flag's "Flags:" sentence) and, for 12, `evidence_ids` (the structure rows the flag cites), and in no
+  other field: role, level, protein class, subclass, reaction class, EC, conflicts, product, product source and every other name field are equal, and every flagged gene keeps its name (77 rung N6d, 1 rung N6).
 
 **The summary** (`metadata.annotator_summaries.structure_search`): `scope`; `proteins` (`in_scope`, `searched`, `not_searched` by reason, `min_length`); `genes` (the same by gene); `labelled` (proteins, genes, superfamily-level and family-level proteins, the winning
 database); `weak_gene_model` (`searched_genes` and `labelled_genes`: flagged, not flagged, not recorded); `level_hint`; `rows`. The job record's `metadata.parameters.bgc_annotate.structure_search` is `{requested}` or, asked, the scope, the Baktfold release, the device

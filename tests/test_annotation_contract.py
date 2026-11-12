@@ -195,6 +195,7 @@ class TestTheVocabularyIsTheSpec:
             "transport_role_withheld": "P7",  # T522
             "e1_without_integrity_check": "P16",  # T438
             "e1_truncated_integrity": "P16",
+            "structure_te_like": "P2",  # T785
         }
 
     @pytest.mark.parametrize(

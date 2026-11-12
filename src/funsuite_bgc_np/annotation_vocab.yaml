@@ -70,7 +70,9 @@
 # 1.25.0 (T287 split (b), gate G4, the user's decision of 2026-11-12): the opt-in annotator `structure_search` (Baktfold 0.4.0: ProstT5 on the CPU and Foldseek against Swiss-Prot, AFDBClusters, PDB and CATH) writes the
 # feature type `structure_hit` (structural_similarity, E4 at most: P2), a class through the class map's own Pfam and InterPro identifiers (only for a gene with no sequence class) and a name (P18 rung N6d), never a role,
 # a reaction class or an EC number. ESMFold and the TM-align recall of the P450s are not built.
-version: "1.25.0"
+# 1.26.0 (T785, the user's decision of 2026-11-12, option A): the review flag `structure_te_like` (P2): a dark gene (final role unknown or unknown_conserved) whose structural neighbour is a listed
+# transposon unit or a target named as a transposon protein. It changes no role, class, level, reaction class, EC, conflict or name (the user: names are important even for transposon proteins).
+version: "1.26.0"
 
 # §5. Only reconciliation (T279) assigns a gene's level; an annotator writes `level_hint`.
 levels:
@@ -745,3 +747,5 @@ flags:
     set_by: P16
   e1_truncated_integrity:
     set_by: P16
+  structure_te_like:
+    set_by: P2

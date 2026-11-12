@@ -2213,7 +2213,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Also run the opt-in structure_search annotator (T287 split (b), off by default; bgc_annotate.structure_search.enabled in config/config.yaml, the launcher's box): "
         f"Baktfold {BAKTFOLD_VERSION} predicts the 3Di structure string of each protein of 100 residues or more with ProstT5 ON THE CPU and searches it with Foldseek in Swiss-Prot, "
         "AFDBClusters, PDB and CATH, offline; a protein whose best informative hit has a family or superfamily label gets a structure_hit row (evidence E4: a class and a name, never a "
-        "role). Needs 'funsuite setup --tools baktfold_labels' (which also installs baktfold: 17 GB, explicit-only) and about 8 GB of memory; one chunk loads the databases in about "
+        "role; a dark gene whose structural neighbour is a transposon protein also carries the review flag structure_te_like, which changes no role, class or name). Needs 'funsuite setup --tools baktfold_labels' (which also installs baktfold: 17 GB, explicit-only) and about 8 GB of memory; one chunk loads the databases in about "
         "50 s and ProstT5 takes about 7 ms a residue on 8 threads. Added to the default annotators, or to --annotators.",
     )
     annotate_parser.add_argument(

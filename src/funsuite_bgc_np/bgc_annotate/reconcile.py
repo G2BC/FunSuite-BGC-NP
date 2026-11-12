@@ -107,6 +107,7 @@ from . import ec_consensus as ec_con
 from . import ko_evidence as ko_ev
 from . import naming
 from . import product_names as pn
+from . import structure_te_like as ste
 from . import tcdb_transport as tcdb_tr
 from . import reference_class as refclass
 from . import resistance_block as rb
@@ -428,6 +429,10 @@ class Resources:
     virulence: vax.VirulenceRule | None = None
     #: P6's resistance-candidate block (card T694, decisions 79 and 80): the rule as data and the guarantee that no row of the resistance track can give a role, checked at load.
     resistance: rb.ResistanceRule | None = None
+    #: P2's review flag ``structure_te_like`` (T785, the user's decision of 2026-11-12, option A): the units and target names that make a dark gene's structural neighbour a transposon protein
+    #: (``resources/structure_search/te_like_units.tsv``, ``curation_status: proposed``, with the signed rows of the two TE tables). The flag changes no role, class, level or name; the naming code
+    #: never reads this list.
+    structure_te: ste.TeLikeRules = field(default_factory=ste.load_rules)
 
     #: How the run's input words a starfish YR call (T634): ``candidate captain`` for a whole genome, ``captain`` for a Starship sequence
     #: (:meth:`for_input`); the one place the reconciliation's sentences take that word from (``captain_words.captain_words`` decides which).
@@ -630,12 +635,14 @@ def parse_resources(
     tc_calls_text: str | bytes | None = None,
     reference_class_text: str | bytes | None = None,
     te_signatures_text: str | bytes | None = None,
+    structure_te_text: str | bytes | None = None,
 ) -> Resources:
     """The resources (the policies, the class map, P4's KO list, the TE table the class map names and, since T776, the signed
     signatures added to it (``te_signatures_text``, the package's own when not given), the KO specificity
     table and the naming resource, the package's own when ``naming_text`` is not given, and the four naming tables of P18, the
     package's own unless ``product_name_files`` replaces some of them by resource path, and the table of reference entries and their class
-    (T534), the package's own when ``reference_class_text`` is not given), checked against the vocabulary and each other."""
+    (T534), the package's own when ``reference_class_text`` is not given, and the list of transposon units of P2's review flag (T785), the package's own when ``structure_te_text``
+    is not given), checked against the vocabulary and each other."""
     import yaml  # PyYAML is a base dependency; imported here so importing the module reads nothing
 
     def text(value: str | bytes) -> str:
@@ -889,6 +896,23 @@ def parse_resources(
         _require(review.get(key) in vocab.feature_types, f"P12 review {key} is no feature type")
     for key in ("candidate_id", "basis_qualifier", "non_dbd_basis", "zn2cys6_only_qualifier", "spacing_qualifier", "canonical_key", "fungal_specific_qualifier", "zn2cys6_integrity_pfam"):
         _require(isinstance(review.get(key), str) and bool(review[key]), f"P12 review {key} is a non-empty string")
+    # T785 (the user's decision of 2026-11-12, option A): P2's review flag for a dark gene whose structural neighbour is a transposon protein. It names a flag, the final roles it applies to, the
+    # feature type it reads and the package table that lists the units; it changes no role, class, level or name.
+    p2 = policies["policies"]["P2"]
+    te_like = p2.get("te_like")
+    _require(isinstance(te_like, Mapping), "P2 te_like is a mapping (T785)")
+    _require(te_like.get("flag") == ste.FLAG and ste.FLAG in vocab.flags, f"P2 te_like flag is {ste.FLAG}, a flag of the vocabulary")
+    _require(bool(te_like.get("roles")) and set(te_like["roles"]) <= {"unknown", "unknown_conserved"}, "P2 te_like roles are unknown and/or unknown_conserved: the flag is for a dark gene")
+    _require(te_like.get("feature_type") == STRUCTURE_HIT and STRUCTURE_HIT in vocab.feature_types, "P2 te_like reads the structure_hit rows")
+    _require(te_like.get("table") == ste.TABLE_NAME, f"P2 te_like table is {ste.TABLE_NAME}")
+    try:
+        structure_te = ste.parse_rules(
+            text(structure_te_text) if structure_te_text is not None else ste.package_text(*ste.TABLE_PATH),
+            text(te_table_text),
+            te_signatures_source,
+        )
+    except ste.TeLikeError as exc:
+        raise ReconciliationResourceError(f"{ste.TABLE_NAME}: {exc}") from exc
     # T484 (comparison row B21): the fused-gene-model flag, its classes' roles and the domains of the cited natural fusions.
     fused = policies.get("fused_gene_models")
     _require(isinstance(fused, Mapping), "fused_gene_models is a mapping (T484)")
@@ -1103,6 +1127,7 @@ def parse_resources(
         reference_names=reference_names,
         virulence=virulence,
         resistance=resistance,
+        structure_te=structure_te,
     )
 
 
@@ -1137,6 +1162,7 @@ def policies_sha256(res: Resources, values: Mapping[str, Any]) -> str:
         "product_names": res.product_names.sha256,  # T476: the four tables that decide the predicted names
         "tc_transport_calls": res.tc_calls.sha256,  # T539: which TCDB calls count as transport (the list, the subclasses)
         "reference_names": res.reference_names.sha256,  # T534: the PI's table of reference entries and their class decides a gene's class
+        "structure_te_like": res.structure_te.sha256,  # T785: the list that decides P2's review flag (it changes no role, class, level or name)
     }
     if res.gpi_calibration is not None:  # T481: the GPI proxy's measurement decides whether the proxy is used
         payload["gpi_proxy_calibration"] = res.gpi_calibration.sha256
@@ -1173,6 +1199,8 @@ def resource_databases(res: Resources) -> list[AnnotationDatabase]:
         ),
     ]
     databases.append(AnnotationDatabase(name=TC_CALLS_NAME, version=res.tc_calls.version, sha256=res.tc_calls.sha256, version_source="live"))  # T539
+    if res.structure_te.version:  # T785: a list that fires nothing (the flag switched off in a test) is not a database
+        databases.append(AnnotationDatabase(name=ste.TABLE_NAME, version=res.structure_te.version, sha256=res.structure_te.sha256, version_source="live"))
     if res.gpi_calibration is not None:
         databases.append(
             AnnotationDatabase(
@@ -3768,6 +3796,14 @@ def reconcile(
                     [*hydrolase_rows, *partners[0][1].rows],
                     f"a degraded alpha/beta-hydrolase in a BGC with the multicopper oxidase {partners[0][0]} (P9)",
                 )
+        # P2 (T785, option A): a dark gene (its FINAL role is unknown or unknown_conserved) whose structural neighbour is a listed transposon unit or target name carries a review flag. It is set here, after the
+        # role and the product name are decided, and changes neither: no role, class, level, reaction class, EC or name reads it (the user, 2026-11-12: names are important even for transposon proteins).
+        te_like = res.policy("P2")["te_like"]
+        if role in te_like["roles"]:
+            hit_rows = [row for row in rows if row.feature_type == te_like["feature_type"]]
+            te_call = ste.assess_gene(res.structure_te, [row.qualifiers for row in hit_rows]) if hit_rows else None
+            if te_call:
+                flags[ste.FLAG] = _flag(ste.FLAG, [hit_rows[index] for index, _ in te_call.rows], ste.reason(te_call, [row.feature_id for row in hit_rows], res.structure_te))
         flag_list = [flags[name] for name in res.policies["flags"] if name in flags]
         evidence_ids = set(call.evidence_ids)
         for flag in flag_list:
@@ -4542,6 +4578,11 @@ def _run_summary(
             },
             NAMING_FILE: {"version": res.uninformative.version, "sha256": res.uninformative.sha256, "curation_status": res.uninformative.curation_status},
             TC_CALLS_NAME: {"version": res.tc_calls.version, "sha256": res.tc_calls.sha256, "curation_status": res.tc_calls.curation_status},
+            **(
+                {ste.TABLE_NAME: {"version": res.structure_te.version, "sha256": res.structure_te.sha256, "curation_status": res.structure_te.curation_status}}
+                if res.structure_te.version
+                else {}
+            ),
             refclass.TABLE_NAME: {"version": res.reference_names.version, "sha256": res.reference_names.sha256, "curation_status": res.reference_names.curation_status},
             **{
                 name: {"version": version, "sha256": digest, "curation_status": status}
