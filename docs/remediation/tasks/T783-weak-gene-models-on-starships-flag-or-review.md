@@ -1,6 +1,6 @@
 # T783 · Gene Prediction: genes whose every model is weak and that occur on one Starship only
 
-**Status:** todo (decision needed: what FunSuite does with these genes; see "Decision needed")
+**Status:** todo (decided by the user on 2026-11-12: option A, flag and count, drop nothing; ready to build as "Task card (option A)" below)
 
 **Feature:** Gene Prediction · found by the read-only study of card T287 (Phase 0, 2026-11-11), which proposed this card
 
@@ -51,6 +51,12 @@ the pipeline.
 
 Recommendation: **A.** It applies T287's D3 ("search and flag") to the pipeline, it is cheap, and it removes nothing. B needs a measured
 floor, so it could follow A once the held-out benchmark (T441) exists.
+
+## Decided (the user, 2026-11-12)
+
+**A.** Gene Prediction flags a gene model with no intact protein alignment and one predictor, the final output and BGC Annotate count the
+flagged genes apart, and nothing is removed or renamed. B and C are not built. T287's build (its G4 item 5, the same day: weak-model genes
+are searched and flagged) reuses this flag for its weak-model rows, so the study's working definition and the pipeline's flag are one.
 
 ## Task card (option A)
 

@@ -1,6 +1,6 @@
 # T735 · Compound stems: a pinned second source for the pathway intermediates the curated tables do not name
 
-**Status:** todo (both sources measured on 2026-11-11, nothing built; decision needed: which source, or none; see "Decision needed")
+**Status:** todo (decided by the user on 2026-11-12: options A and B, both sources; A can be built now, B only once the NPAtlas curators have confirmed that v2024_03 is under CC BY 4.0; see "Decided")
 
 **Feature:** BGC Annotate · naming · split off T512 part 2 (2026-11-07)
 
@@ -63,3 +63,23 @@ Findings that change the task:
 Recommendation: **A.** The cost is one maintainer script run and one more KEGG file under a review that is already open. It closes a gap
 that genome inputs with these clusters can hit, even though this batch does not. C is the choice if no further KEGG-derived file is wanted
 before decision 13 is settled.
+
+## Decided (the user, 2026-11-12)
+
+**A and B: both sources.**
+
+- **A, KEGG COMPOUND narrowed, as measured:** compounds of the 52 secondary-metabolite maps only, first name only, and `amino`, `amine`,
+  `hydroxyurea`, `methylmalonyl` added to `GENERIC`. Pinned as T493 pins `ko_specificity.tsv` (the sha256 of each REST answer and the
+  release line of `relnote.html`), recorded in `NOTICE` and `docs/third_party_licenses.md`, and flagged for decision 13 like the other KEGG
+  files. It can be built now.
+- **B, NPAtlas v2024_03** (Zenodo 10.5281/zenodo.8144459, TSV of 33,253,716 bytes, pinned by DOI and sha256): built only after the NPAtlas
+  curators confirm that this release is under CC BY 4.0, which its Zenodo record says and the site's terms do not mention. FunSuite asks no
+  one: the question is put to the curators by the maintainers, and the answer is recorded in this card and in
+  `docs/third_party_licenses.md`. Without it, A is built alone.
+- **What B's build must handle, from the measurement above:** `peptide` would fail the test that no name a table writes carries a stem, and
+  `structure`, `orotidine`, `ceramide` and `resorcinol` are not compound stems, so all five go to `GENERIC`. That also prevents the one
+  harmful batch change ("orotidine-5'-phosphate decarboxylase" becoming "uridine monophosphate synthetase").
+- **The two sources were measured one at a time, never together.** The build replays the product-name ladder on the kept 368-Starship batch
+  with both, by the method of `~/funsuite-batch/t735-study/`, and reports every changed name. It flips the versiconal assertion of
+  `tests/test_product_name_rungs.py` (A covers versiconal; B does not).
+

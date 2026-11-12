@@ -1,6 +1,6 @@
 # T784 · BGC Annotate: transcription-factor calls that rest on one short CDD hit
 
-**Status:** todo (decision needed: does a CDD "specific" hit alone give the TF class? see "Decision needed")
+**Status:** closed (decided by the user on 2026-11-12: option A, CDD's own specific-hit threshold decides; nothing is built, and the three genes are listed as benchmark cases in T282)
 
 **Feature:** BGC Annotate / the transcription-factor annotator · found by the combined replay of T776-T782 on the kept batch (2026-11-11)
 
@@ -41,7 +41,13 @@ disordered region, is enough for the class. The `sites` of these matches are emp
 Recommendation: **A**, with the three genes listed as benchmark cases. FunSuite takes every member database's own threshold as the rule, and
 a floor of its own would be an uncalibrated number. If you want such calls visible before T282, C costs little.
 
-## Files (B or C)
+## Decided (the user, 2026-11-12)
+
+**A. Keep it as it is.** A CDD hit that rpsbproc calls `SPECIFIC` counts like any other member's hit, and FunSuite adds no floor of its own.
+The EC of `SSB000430.1_g00420` stays vetoed. `SSB000430.1_g00420`, `SSB002313.1_g00600` and `SSB002320.1_g00590` are listed in T282's card
+("Cases handed in by other cards") as cases for the held-out benchmark, which may reopen the question with a measured floor.
+
+## Files (B or C; not built)
 
 `src/funsuite_bgc_np/bgc_annotate/tf.py` (`rule_rows`), `src/funsuite_bgc_np/resources/annotation_policies.yaml` (P12),
 `src/funsuite_bgc_np/annotation_vocab.yaml` (a new flag, for C), `tests/test_annotation_tf.py` and `tests/test_annotation_reconcile.py` (the
