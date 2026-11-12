@@ -134,8 +134,10 @@ TE_DOMAINS_TABLE = "tf/te_domains.tsv"
 TE_SIGNATURES_TABLE = "tf/te_signatures_added.tsv"
 #: The kinds of a row of ``te_signatures_added.tsv``: ``te_specific`` and ``domesticated`` are matched by a class, ``excluded`` records the
 #: ambiguous signatures the user decided to keep out of the class (they match nothing).
-TE_SIGNATURE_KINDS = ("te_specific", "domesticated", "excluded")
-TE_SIGNATURE_MATCHED_KINDS = ("te_specific", "domesticated")
+#: ``te_fallback`` (card T788, the user's decision of 2026-11-12, "Rank below functional"): a transposable-element signature that gives the class only for a gene with no
+#: other protein class (a class map ``fallback`` identifier, below). ``excluded`` stays the last kind (the error message names it).
+TE_SIGNATURE_KINDS = ("te_specific", "te_fallback", "domesticated", "excluded")
+TE_SIGNATURE_MATCHED_KINDS = ("te_specific", "te_fallback", "domesticated")
 KO_FILE = "primary_metabolism_kos.yaml"
 #: The KO specificity table (card T493), under ``resources/``; its name in the tool run's databases is this path.
 KO_SPECIFICITY_FILE = "kegg/ko_specificity.tsv"
@@ -335,6 +337,10 @@ class ProteinClass:
     #: The label on a Starship sequence, the output of Gene Prediction (T634, board decision 74: a starfish YR call is a captain there and a candidate captain on a whole
     #: genome), or ``None`` when the class is spoken of in one word for every input. :meth:`Resources.for_input` swaps it in; ``captain_words`` decides which input.
     label_step_0: str | None = None
+    #: Identifiers that give this class only for a gene that has NO other class (card T788, the user's decision of 2026-11-12, "Rank below functional": the CCHC zinc knuckle and the
+    #: RNase H domain signatures give ``transposable_element`` below every functional class, a TF call and an E1 reference's class). They are matched last, by :func:`fallback_matches`, after
+    #: the classes of the rows, the class of an E1 reference and before the structural neighbour's; ``None``: the class has none.
+    fallback: Matcher | None = None
 
 
 @dataclass(frozen=True)
@@ -821,7 +827,10 @@ def parse_resources(
             _matcher(group, f"{where} all[{n}]", pfam_tables, signature_tables) for n, group in enumerate(match.get("all") or ())
         )
         none_matcher = _matcher(match["none"], f"{where} none", pfam_tables, signature_tables) if match.get("none") else None
-        _require(not any_matcher.empty or bool(all_matchers), f"{where}: matches nothing")
+        _require(set(match) <= {"any", "all", "none", "fallback"}, f"{where}: match keys are any, all, none and fallback, not {sorted(set(match) - {'any', 'all', 'none', 'fallback'})}")
+        fallback_matcher = _matcher(match["fallback"], f"{where} fallback", pfam_tables, signature_tables) if match.get("fallback") else None
+        _require(fallback_matcher is None or not fallback_matcher.empty, f"{where}: fallback matches nothing")
+        _require(not any_matcher.empty or bool(all_matchers) or fallback_matcher is not None, f"{where}: matches nothing")
         subclass_from = raw.get("subclass_from")
         _require(subclass_from is None or subclass_from in vocab.feature_types, f"{where}: subclass_from {subclass_from}")
         subclass_qualifier = raw.get("subclass_qualifier") or {}
@@ -861,6 +870,7 @@ def parse_resources(
                 product_name=product_name,
                 ec_defines=tuple(str(prefix) for prefix in raw.get("ec_defines") or ()),
                 label_step_0=str(raw["label_step_0"]) if raw.get("label_step_0") else None,
+                fallback=fallback_matcher,
             )
         )
     ids = [entry.id for entry in classes]
@@ -1334,7 +1344,7 @@ def _class_feature_types(classes: Iterable[ProteinClass]) -> frozenset[str]:
     """Every evidence feature type a class of the class map names through a ``feature`` identifier (P6 asks that none of the resistance track's is among them)."""
     found: set[str] = set()
     for entry in classes:
-        for matcher in (entry.any, *entry.all, *([entry.none] if entry.none is not None else [])):
+        for matcher in (entry.any, *entry.all, *([entry.none] if entry.none is not None else []), *([entry.fallback] if entry.fallback is not None else [])):
             found.update(match.type for match in matcher.features)
         if entry.subclass_from:
             found.add(entry.subclass_from)
@@ -1587,6 +1597,22 @@ def class_matches(
             level = _stronger(*(level_of[r.evidence_id] for r in matched))
         matches.append(ClassMatch(klass, level, sorted(matched, key=lambda r: r.evidence_id)))
     return matches
+
+
+def fallback_matches(rows_with_levels: Sequence[tuple[Row, str]], res: Resources, ignored_members: frozenset[str]) -> list[ClassMatch]:
+    """The classes whose ``fallback`` identifiers (card T788) the rows match (rows at E4 or better), with the level they reach: the classes a gene takes only when it has no other class.
+    Not called for a gene that has one: the caller decides, :func:`class_matches` never reads a ``fallback``."""
+    usable = [(row, level) for row, level in rows_with_levels if _rank(level) <= _rank("E4")]
+    rows = [row for row, _ in usable]
+    level_of = {row.evidence_id: level for row, level in usable}
+    found: list[ClassMatch] = []
+    for klass in res.classes:
+        if klass.fallback is None or (klass.none is not None and _rows_matching(rows, klass.none, ignored_members)):
+            continue
+        matched = _rows_matching(rows, klass.fallback, ignored_members)
+        if matched:
+            found.append(ClassMatch(klass, _stronger(*(level_of[r.evidence_id] for r in matched)), sorted(matched, key=lambda r: r.evidence_id)))
+    return found
 
 
 def _choose_class(matches: Sequence[ClassMatch]) -> ClassMatch | None:
@@ -2314,11 +2340,36 @@ def call_protein(
         else:
             class_gap_references = tuple(_by_identity(e1_rows))
 
+    # T788 (the user's decision of 2026-11-12, "Rank below functional"): the identifiers a class lists as its ``fallback`` (the CCHC zinc knuckle and the RNase H domain signatures, rows of kind
+    # te_fallback) give the class only for a gene with NO other class: none from a domain, a family, a TF call or the reference above, at any level. A gene that has one keeps it, and the summary
+    # says the signature was outranked; the other signatures of the class keep their rank in the class map's order.
+    fallback_found = fallback_matches(class_input, res, ignored_members)
+    if fallback_found:
+        if not matches:
+            matches.extend(fallback_found)
+        else:
+            outranked = [m for m in fallback_found if all(m.klass.id != found.klass.id for found in matches)]
+            if outranked:
+                first = min(matches, key=lambda m: (_rank(m.level), m.klass.precedence))
+                signatures = sorted(
+                    {
+                        row.feature_id if row.feature_id in (m.klass.fallback.pfam if m.klass.fallback else ()) else str(row.qualifiers.get("interpro") or row.feature_id)
+                        for m in outranked
+                        for row in m.rows
+                    }
+                )
+                notes.append(
+                    f"The signature{'s' if len(signatures) > 1 else ''} {_and(signatures)} of the class {outranked[0].klass.label} rank{'' if len(signatures) > 1 else 's'} below a functional class and "
+                    f"{'are' if len(signatures) > 1 else 'is'} outranked by the class {first.klass.label} (§6.1 rule 3, card T788)."
+                )
+                evidence.update(row.evidence_id for m in outranked for row in m.rows)
+
     # T287 split (b), P2 (gate G4, the user's decision of 2026-11-12): a structural neighbour (a structure_hit row, E4 at most) names a class only through the class map's own Pfam and InterPro identifiers
     # applied to the FAMILY units of its label, and only for a gene that has no sequence class at all (none from a domain, a family, a reference or the class of an E1 reference above). It never gives a role
-    # (a role needs a class at E3 or better, and the row counts at E4), a reaction class or an EC number.
+    # (a role needs a class at E3 or better, and the row counts at E4), a reaction class or an EC number. A unit among the class map's ``fallback`` identifiers (T788) counts when no other class is found.
     if not matches:
-        structure_found = class_matches([(row, level) for row, level in leveled_informing if row.feature_type == STRUCTURE_HIT], res, ignored_members)
+        structure_rows = [(row, level) for row, level in leveled_informing if row.feature_type == STRUCTURE_HIT]
+        structure_found = class_matches(structure_rows, res, ignored_members) or fallback_matches(structure_rows, res, ignored_members)
         if structure_found:
             matches.extend(structure_found)
             first = structure_found[0]

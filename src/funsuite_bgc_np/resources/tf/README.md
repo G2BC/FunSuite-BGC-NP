@@ -65,10 +65,10 @@ discount, and this one only reconciliation's TE classes read, so the TF annotato
 accession: `accession`, `db` (`Pfam` or `InterPro`), `name`, `description`, `entry_type`, `integrated_in` (the InterPro entry a Pfam
 family is in), all read from the installed InterProScan 6.0.3.0 (`data/interpro/110.0/entries.json`, InterPro 110.0 and Pfam 38.2; an
 `integration` test compares them with it), `kind`, `kind_basis`, the releases, `curation_status` (`confirmed`) and `reason` (the decision).
-`kind` is `te_specific` (16 rows: PF03184, PF13358, PF05699, PF14214, PF25597, PF22936, PF30863, PF30901, PF16297, IPR038717, IPR047655 and
-IPR001584, the last so that a gene that reaches the integrase catalytic core through a member other than Pfam `rve`, PF00665, is covered; and, since the
-user's decision of 2026-11-12, the CCHC zinc knuckle PF00098 / IPR001878 and the RNase H domain PF00075 / IPR002156, whose reason keeps the exclusion of
-2026-11-11 as history),
+`kind` is `te_specific` (12 rows: PF03184, PF13358, PF05699, PF14214, PF25597, PF22936, PF30863, PF30901, PF16297, IPR038717, IPR047655 and
+IPR001584, the last so that a gene that reaches the integrase catalytic core through a member other than Pfam `rve`, PF00665, is covered),
+`te_fallback` (4 rows, the user's decisions of 2026-11-12: the CCHC zinc knuckle PF00098 / IPR001878 and the RNase H domain PF00075 / IPR002156, whose reason keeps the
+exclusion of 2026-11-11 as history; they give the TE class only to a gene that has no other class: the class map's `match.fallback`),
 `domesticated` (1 row: IPR050863, "Centromere and Transposable Element-Derived Protein", the CENP-B family; `kind_basis` quotes
 InterPro's words) or `excluded` (8 ambiguous signatures that host proteins share: chromo and chromo shadow, BRCT, the ZBED1 RNase-like domains, the
 PIF1-like helicase, Piwi; they match nothing and are recorded so the decision is data; the broad RNase H-like, CCHC and polymerase superfamilies are in no table). A new

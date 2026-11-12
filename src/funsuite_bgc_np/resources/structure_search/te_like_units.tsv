@@ -10,7 +10,7 @@
 #   searched in the target's name. A unit is read from the whole target, not from the aligned region, so a fold shared with host enzymes is never listed as te_specific.
 # Imported besides these rows (signed elsewhere, confirmed): the `te_specific` Pfam families of resources/tf/te_domains.tsv and the `te_specific` rows of resources/tf/te_signatures_added.tsv; the excluded rows of the latter
 #   stay excluded (8 of them: chromo and chromo shadow, BRCT, the two ZBED1 RNase-like domains, the PIF1-like helicase, Piwi). Since 1.1.0 (T788, the user, 2026-11-12: "include these two CCHC knuckle and RNase H signatures in TE classes")
-#   the four signatures the user moved into the TE classes fire here too, through that table: pf:PF00098 and ipf:IPR001878 (CCHC zinc knuckle), pf:PF00075 and ipf:IPR002156 (RNase H domain). The broad structural units of the same
+#   the four signatures the user moved into the TE classes (kind te_fallback there: they rank below a functional class, which means nothing to a flag on a dark gene) fire here too, through that table: pf:PF00098 and ipf:IPR001878 (CCHC zinc knuckle), pf:PF00075 and ipf:IPR002156 (RNase H domain). The broad structural units of the same
 #   folds (the RNase H-like superfamily, the CCHC superfamily and clan, the polymerase superfamily) and the bare words 'CCHC' and 'RNase H' in a target's name are not those signatures and stay excluded below. The tyrosine-recombinase units are NOT on the list (the Starship captain's own fold; they give starship_machinery).
 # version: 1.1.0
 match	key	name	kind	basis	curation_status	reason

@@ -110,7 +110,7 @@ class TestTheList:
 
     def test_the_rows_already_signed_for_the_te_classes_are_read_and_the_ambiguous_ones_stay_out(self):
         signed = [line.split("\t") for line in (RESOURCES / "tf" / "te_signatures_added.tsv").read_text(encoding="utf-8").splitlines()[1:]]
-        specific = {(cells[0], cells[1]) for cells in signed if cells[6] == "te_specific"}
+        specific = {(cells[0], cells[1]) for cells in signed if cells[6] in ("te_specific", "te_fallback")}  # a fallback signature (T788) is a transposon signature all the same
         assert specific and all((f"pf:{acc}" if db == "Pfam" else f"ipf:{acc}") in RULES.units for acc, db in specific)
         ambiguous = {cells[0] for cells in signed if cells[6] == "excluded"}
         assert ambiguous == {"IPR000953", "IPR023780", "PF00385", "PF00533", "PF27041", "PF27039", "PF05970", "PF02171"}  # eight since T788 moved the CCHC knuckle and the RNase H domain
@@ -119,8 +119,9 @@ class TestTheList:
 
     @pytest.mark.parametrize("unit", ["pf:PF00098", "ipf:IPR001878", "pf:PF00075", "ipf:IPR002156"])
     def test_t788_the_cchc_knuckle_and_the_rnase_h_domain_are_on_the_list_through_the_te_signatures_table(self, unit: str):
-        """The user (2026-11-12): "include these two CCHC knuckle and RNase H signatures in TE classes". The four rows of ``te_signatures_added.tsv`` are ``te_specific`` now, so the list reads them as
-        units that fire; no row of ``te_like_units.tsv`` names them (one table signs a signature, and a second row would be a second decision)."""
+        """The user (2026-11-12): "include these two CCHC knuckle and RNase H signatures in TE classes". The four rows of ``te_signatures_added.tsv`` are ``te_fallback`` now (they rank below a functional class
+        in the TE class, the user's answer "Rank below functional"), and the list reads them as units that fire: the ranking is the class map's and means nothing to a flag on a dark gene; no row of
+        ``te_like_units.tsv`` names them (one table signs a signature, and a second row would be a second decision)."""
         assert unit in RULES.units and unit not in RULES.excluded_units
         assert RULES.units[unit].basis == ste.BASIS_TE_SIGNATURES and RULES.units[unit].kind == "te_specific" and "T788" in RULES.units[unit].reason
         assert not any(entry.key == unit for entry in RULES.entries)
@@ -206,7 +207,7 @@ class TestTheListIsReadStrictly:
         signed = self.SIGNED
         for accession in ("PF00098", "IPR001878", "PF00075", "IPR002156"):
             row = next(line for line in signed.splitlines() if line.startswith(f"{accession}\t"))
-            signed = signed.replace(row, row.replace("\tte_specific\t", "\texcluded\t"))
+            signed = signed.replace(row, row.replace("\tte_fallback\t", "\texcluded\t"))
         before = ste.parse_rules(self.TABLE, self.DOMAINS, signed)
         assert not {"pf:PF00098", "ipf:IPR001878", "pf:PF00075", "ipf:IPR002156"} & set(before.units)
         assert {"pf:PF00098", "ipf:IPR001878", "pf:PF00075", "ipf:IPR002156"} <= set(before.excluded_units)
@@ -419,6 +420,35 @@ class TestReconciliation:
             for r in rows
         ]
         assert flags_of(gene_of(run(stripped, tool_runs=RUNS))) == ["structure_te_like"]
+
+
+class TestTheClassOfAStructuralNeighbour:
+    """T788 ("Rank below functional"): the four CCHC knuckle and RNase H domain signatures give ``transposable_element`` only for a gene with no other class. P2 already names a class from a
+    structural neighbour only for a gene with no sequence class; the four units count in that step when no other class is found, after the rows' own classes (also the fallback ones)."""
+
+    def test_a_structural_label_of_one_of_the_four_units_names_the_te_class_for_a_gene_with_no_class(self):
+        for unit in ("pf:PF00098", "ipf:IPR001878", "pf:PF00075", "ipf:IPR002156"):
+            gene = gene_of(run([synthetic_row(family=(unit,))], tool_runs=RUNS))
+            assert (gene.protein_class, gene.role, gene.level) == ("transposable_element", "unknown_conserved", "E4"), unit
+            assert "rests on a structural neighbour alone" in gene.summary
+
+    def test_a_structural_label_with_a_functional_family_unit_names_that_class_and_not_the_te_one(self):
+        gene = gene_of(run([synthetic_row(family=("ipf:IPR001878", "pf:PF00067"))], tool_runs=RUNS))
+        assert (gene.protein_class, gene.role, gene.level) == ("cytochrome_p450", "unknown_conserved", "E4")
+        assert gene_of(run([synthetic_row(family=("ipf:IPR001878", "ipf:IPR000477"))], tool_runs=RUNS)).protein_class == "transposable_element"  # a top-ranked TE unit: the class by its own rank
+
+    def test_a_sequence_signature_of_the_four_names_the_class_before_a_structural_neighbour_does(self):
+        rows = [pfam("PF00098"), synthetic_row(family=("pf:PF00067",))]
+        gene = gene_of(run(rows, tool_runs=RUNS))
+        assert (gene.protein_class, gene.role, gene.level) == ("transposable_element", "te_derived", "E3")  # the sequence's class (a fallback one) comes first
+        functional = gene_of(run([pfam("PF00067"), pfam("PF00098"), synthetic_row(family=("ipf:IPR001878",))], tool_runs=RUNS))
+        assert functional.protein_class == "cytochrome_p450" and "outranked" in functional.summary
+
+    def test_the_flag_is_set_only_on_a_dark_gene_whatever_the_rank(self):
+        dark = gene_of(run([synthetic_row(family=("pf:PF00098",))], tool_runs=RUNS))
+        assert flags_of(dark) == ["structure_te_like"] and dark.role == "unknown_conserved"
+        with_sequence = gene_of(run([pfam("PF00098"), synthetic_row(family=("pf:PF00098",))], tool_runs=RUNS))
+        assert with_sequence.role == "te_derived" and flags_of(with_sequence) == []
 
 
 class TestTheNamingCodeNeverReadsTheFlagOrTheList:
