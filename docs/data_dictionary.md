@@ -4882,3 +4882,26 @@ Written last by `funsuite setup --tools baktfold` in `third_party/baktfold` (`FU
 * `baktfold.tsv`: one line per protein, in input order: `query`, `locus_tags` and `bgc_ids` (`;`-joined; empty for a FASTA), `length`, `hits_swissprot`, `hits_afdbclusters`, `hits_pdb`, `hits_cath` (the number of hits).
 * `baktfold_hits_<database>.tsv`: a header line and every hit of that database, sorted by the query's place in the input, then decreasing bit score, target and row text. Columns `query`, `target`, `bits`, `fident` (fraction identical), `evalue`, `qstart`, `qend`, `qlen`, `tstart`, `tend`, `tlen`: Foldseek's `convertalis` fields in Baktfold's order, as written (1-based coordinates). Every hit at E <= 1e-3 is kept, up to 1000 per query and database. A ProstT5 query has no homology probability and no TM-score (`--report-prob` fails on it).
 * `raw/`: Baktfold's own output directories (`predict/`: `baktfold_3di.fasta`, the per-residue confidences; `compare/`: its tables, `foldseek_results_*.tsv`, the Foldseek databases and logs), the two console logs and `input.faa`.
+
+### 19.D The label tables for the targets of the hits (T786)
+
+`funsuite setup --tools baktfold_labels` (`src/funsuite_bgc_np/baktfold_labels.py`) writes, in `third_party/baktfold_labels` (`FUNSUITE_BAKTFOLD_LABELS_DIR`), the units of each UniProt accession that the installed Baktfold database names (the cluster representatives of AFDBClusters, the Swiss-Prot models, and the UniProt entry of every PDB chain), from InterPro 110.0 and Pfam 38.2. A **unit** is `tag:value`: `pf:PF00155` (a Pfam family) and `ipf:IPR004839` (an InterPro entry of type Family, Domain or Repeat) at the family level; `cath:3.40.640.10` (a CATH-Gene3D superfamily), `ssf:SSF53383` (a SUPERFAMILY superfamily) and `isf:IPR015424` (an InterPro entry of type Homologous_superfamily) at the superfamily level; the Pfam clan (`clan:CL0061`) is derived from `pf` when the units are read (a family with no clan is its own clan, `clan:PF00155`). `method` `funsuite-heuristic:baktfold-target-units`, rule version `1`.
+
+* `target_units.tsv.gz`: gzip (header time 0), a header `accession<TAB>units` and one line per accession with at least one unit, sorted by accession; `units` is the comma-joined, sorted stored units (`cath:`, `ipf:`, `isf:`, `pf:`, `ssf:`). No coordinates, no signature other than those units. An accession absent from the table has none.
+* `units.tsv`: `unit`, `name`, `short_name`, `clan` for every stored unit and every clan of those families, sorted by unit: a Pfam family has its description, its Pfam id and its clan accession; a clan its name (Pfam-A.clans.tsv); an InterPro entry its name (`entry.list`); a CATH superfamily the name of its first domain in `baktfold.db`; a SUPERFAMILY superfamily none.
+* `inputs/entry.list` and `inputs/Pfam-A.clans.tsv.gz`: the two small inputs, kept (pinned by size and sha256). `protein2ipr.dat.gz` is never stored.
+* `funsuite_baktfold_labels_manifest.json`, written last, read by the pre-flight and the toolchain record (`interpro_release`, `pfam_release`):
+
+| field | meaning |
+| --- | --- |
+| `tool`, `rule_version`, `method`, `licence` | the table's name, `1`, `funsuite-heuristic:baktfold-target-units` and the CC0 statement |
+| `interpro_release`, `pfam_release`, `inputs` | `110.0`, `38.2` and, by file name, `{name, url, bytes, md5 or sha256}` of the three inputs |
+| `installed_via` | `download`, or `file:<name>` when a local copy of `protein2ipr.dat.gz` was read |
+| `baktfold` | `{database_version, files_table_sha256, baktfold_db_sha256, accessions}` of the Baktfold installation the tables were made from; `accessions` is `{afdbclusters, swissprot, pdb, all, sha256}` (the counts of the three sources, the distinct total and the sha256 of the sorted list) |
+| `stream` | `{lines, uncompressed_bytes, lines_of_wanted_accessions}` of the file read |
+| `counts` | `accessions_wanted`, `accessions_with_matches` (at least one line), `accessions_without_matches` (in no line: removed from UniProt, or without a match), `accessions_with_units`, `accessions_with_matches_and_no_unit` (only sites, conserved sites or signatures with no unit), `units`, `units_by_tag`, `ipr_entries_not_in_entry_list`, `pf_not_in_pfam_clans`, `ipr_not_in_entry_list`, `cath_without_name` |
+| `outputs` | by file: `{content_sha256, content_bytes, rows, file_bytes}`; the hash is of the content, not of the gzip bytes |
+| `expected_output_sha256`, `seconds` | the sha256 of `resources/baktfold_labels/expected_output.json`, the pinned result the build had to equal, and the build's time |
+
+The reader `label_targets([(database, target), ...])` gives `TargetLabel(units, status)` for each target: `ok`, or `no_label_source` with no unit (an accession the table lacks, a PDB chain with no UniProt entry, a CATH id the database lacks, a name that is not that database's). Nothing is requested.
+

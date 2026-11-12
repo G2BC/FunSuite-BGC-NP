@@ -84,7 +84,7 @@ def test_every_setup_step_is_a_known_tool_with_known_dependencies() -> None:
 
 def test_default_plan_installs_every_tool_after_what_it_depends_on() -> None:
     plan = [step.tool for step in setup_plan()]
-    # every tool but the explicit-only ones (Baktfold: installed only when named, the user's decision of 2026-11-12)
+    # every tool but the explicit-only ones (Baktfold and its label tables: installed only when named, the user's decision of 2026-11-12)
     assert sorted(plan) == sorted(step.tool for step in SETUP_STEPS if not step.explicit_only)
     for step in SETUP_STEPS:
         if step.explicit_only:
@@ -586,17 +586,24 @@ def test_check_only_installs_nothing_and_verifies_every_tool(phases, capsys) -> 
 
 
 class TestExplicitOnlyTools:
-    """Baktfold (17 GB, run by no pipeline step yet) is installed and audited only when named (the user, 2026-11-12); the default is decided again with the annotator."""
+    """Baktfold (17 GB, run by no pipeline step yet) and the label tables read from its hits (T786) are installed and audited only when named (the user, 2026-11-12); the default is decided
+    again with the annotator."""
 
-    def test_baktfold_is_the_one_tool_a_plain_setup_leaves_out(self) -> None:
-        assert explicit_only_tools() == ["baktfold"]
-        assert [s.tool for s in SETUP_STEPS if s.explicit_only] == ["baktfold"]
-        assert "baktfold" not in [s.tool for s in setup_plan()] and "baktfold" not in [s.tool for s in setup_plan(None)]
+    LEFT_OUT = ["baktfold", "baktfold_labels"]
 
-    def test_naming_it_plans_it_alone_with_its_helper_env(self) -> None:
+    def test_baktfold_and_its_label_tables_are_the_tools_a_plain_setup_leaves_out(self) -> None:
+        assert explicit_only_tools() == self.LEFT_OUT
+        assert [s.tool for s in SETUP_STEPS if s.explicit_only] == self.LEFT_OUT
+        for name in self.LEFT_OUT:
+            assert name not in [s.tool for s in setup_plan()] and name not in [s.tool for s in setup_plan(None)]
+
+    def test_naming_it_plans_it_with_what_it_requires_and_its_helper_env(self) -> None:
         assert [s.tool for s in setup_plan(["baktfold"])] == ["baktfold"]
         assert sorted(s.tool for s in setup_plan(["BAKTFOLD", "taxdump"])) == ["baktfold", "taxdump"]
         assert SETUP_STEP_BY_TOOL["baktfold"].requires == () and SETUP_STEP_BY_TOOL["baktfold"].after == ()
+        # the label tables read baktfold.db, so naming them plans Baktfold first and nothing else; they have no environment of their own
+        assert [s.tool for s in setup_plan(["baktfold_labels"])] == ["baktfold", "baktfold_labels"]
+        assert SETUP_STEP_BY_TOOL["baktfold_labels"].requires == ("baktfold",) and SETUP_STEP_BY_TOOL["baktfold_labels"].helpers == ()
 
     def test_no_default_tool_needs_it(self) -> None:
         explicit = set(explicit_only_tools())
@@ -611,23 +618,29 @@ class TestExplicitOnlyTools:
         # the five steps and opt-in Gene Prediction, every option on (BGC Mining's tools are required_tools_for_consolidation)
         for step_id in ("gene_prediction", "bgc_annotate", "chemical_structure", "chemical_classification", "bioactivity_properties"):
             for options in ({}, {"bgc_mac": True, "chamois": True, "deeppk": True, "paras": True, "host_models": True}):
-                assert "baktfold" not in required_tools_for_step(step_id, **options), step_id
-        assert "baktfold" not in required_tools_for_consolidation()
+                for name in self.LEFT_OUT:
+                    assert name not in required_tools_for_step(step_id, **options), (step_id, name)
+        for name in self.LEFT_OUT:
+            assert name not in required_tools_for_consolidation()
 
     def test_a_plain_setup_installs_and_audits_nothing_of_it_and_says_so(self, phases, capsys) -> None:
         calls, mocks = phases
         assert setup_all_tools(licensed=["none"]).ok
         out = capsys.readouterr().out
-        assert "baktfold" not in {t for _, t in calls} and "baktfold" not in {k for k, _ in calls if k == "env"}
+        assert not set(self.LEFT_OUT) & {t for _, t in calls} and "baktfold" not in {k for k, _ in calls if k == "env"}
         assert "FUNSUITE_BAKTFOLD_ENV" not in mocks.store.call_args.args[0]
-        assert "Left out unless named, skipped: baktfold (not installed by a plain run; 'funsuite setup --tools baktfold' installs it)" in out
+        assert (
+            "Left out unless named, skipped: baktfold, baktfold_labels (not installed by a plain run; 'funsuite setup --tools baktfold,baktfold_labels' installs them)" in out
+        )
 
     def test_a_plain_check_only_does_not_audit_it_and_says_so(self, phases, capsys) -> None:
         calls, _ = phases
         assert setup_all_tools(check_only=True).ok
         out = capsys.readouterr().out
-        assert "baktfold" not in {t for _, t in calls}
-        assert "Left out unless named, skipped: baktfold (not audited by a plain run; 'funsuite setup --tools baktfold' audits it)" in out
+        assert not set(self.LEFT_OUT) & {t for _, t in calls}
+        assert (
+            "Left out unless named, skipped: baktfold, baktfold_labels (not audited by a plain run; 'funsuite setup --tools baktfold,baktfold_labels' audits them)" in out
+        )
 
     def test_naming_it_installs_its_env_and_assets_and_prints_no_line(self, phases, capsys) -> None:
         calls, mocks = phases
@@ -639,6 +652,17 @@ class TestExplicitOnlyTools:
         calls.clear()
         assert setup_all_tools(tools=["baktfold"], check_only=True).ok
         assert [t for _, t in calls] == ["baktfold"]
+
+    def test_naming_the_label_tables_installs_baktfold_first_and_audits_both(self, phases, capsys) -> None:
+        calls, mocks = phases
+        assert setup_all_tools(tools=["baktfold_labels"]).ok
+        assert [t for k, t in calls if k == "install"] == ["baktfold", "baktfold_labels"]
+        assert [t for k, t in calls if k == "env"] == ["baktfold"]  # the label tables have no environment
+        assert [t for k, t in calls if k == "verify"] == ["baktfold", "baktfold_labels"]
+        assert "Left out unless named" not in capsys.readouterr().out
+        calls.clear()
+        assert setup_all_tools(tools=["baktfold_labels"], check_only=True).ok
+        assert [t for _, t in calls] == ["baktfold", "baktfold_labels"]
 
     def test_another_named_tool_does_not_mention_it(self, phases, capsys) -> None:
         assert setup_all_tools(tools=["eggnog"]).ok

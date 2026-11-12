@@ -1608,6 +1608,7 @@ ASSET_ROOTS = [
     ("FUNSUITE_BUSCO_LINEAGES_DIR", "busco_lineages:busco_lineages_root", "third_party", "busco_lineages"),
     ("FUNSUITE_PFAM_DIR", "pfam_db:pfam_root", "third_party", "pfam"),
     ("FUNSUITE_CURATED_BGC_DIR", "curated_bgc:curated_bgc_root", "third_party", "curated_bgc"),
+    ("FUNSUITE_BAKTFOLD_LABELS_DIR", "baktfold_labels:labels_root", "third_party", "baktfold_labels"),
 ]
 
 

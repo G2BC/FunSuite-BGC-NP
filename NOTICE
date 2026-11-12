@@ -442,6 +442,14 @@ licences. FunSuite's licence does not change any of these terms.
   `funsuite setup --tools baktfold` streams the database tarball (8.7 GB, never stored) and downloads the ProstT5 weights into
   third_party/baktfold, each file pinned by size and sha256, and never redistributes them with FunSuite. Flagged for the AGPL-3.0
   public-release review (board decision 13, still open).
+- InterPro 110.0 and Pfam 38.2 label tables for Baktfold's hits (card T786): `funsuite setup --tools baktfold_labels` streams InterPro's protein2ipr.dat.gz of
+  release 110.0 (https://ftp.ebi.ac.uk/pub/databases/interpro/releases/110.0/, 13.3 GB, md5 pinned, never stored) and keeps, for the UniProt accessions the
+  Baktfold database names, the Pfam, InterPro, CATH-Gene3D and SUPERFAMILY identifiers InterPro integrated for them, with InterPro's entry.list and Pfam 38.2's
+  Pfam-A.clans.tsv.gz. InterPro and Pfam data are dedicated to the public domain under CC0 1.0 (InterPro documentation, "License": "All of the InterPro, Pfam, PRINTS and SFLD
+  downloadable data provided on the InterPro website is freely available"; "The included scanning tools and signature collections may be under different license terms").
+  The table holds identifiers only (no sequence, model or match position); the SUPERFAMILY and CATH-Gene3D identifiers in it are flagged for the AGPL-3.0
+  public-release review (board decision 13, still open). Cite: Paysan-Lafosse et al., Nucleic Acids Research 51:D418, 2023 (InterPro); Mistry et al., Nucleic Acids
+  Research 49:D412, 2021 (Pfam).
 
 - HIT-EC 2.0.0, the hierarchical interpretable transformer for Enzyme Commission number prediction
   (T471; https://github.com/datax-lab/HIT-EC, tag v2.0.0 = c4779b6cbd88b90c92f1c4aeaafeee5c16d95645;
