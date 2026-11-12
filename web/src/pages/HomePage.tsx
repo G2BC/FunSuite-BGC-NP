@@ -39,6 +39,7 @@ import {
 import { NETWORK_NOTE, ONE_SEQUENCE_SENTENCE, OPT_IN_SENTENCE } from '../utils/genePrediction';
 import { CANDIDATE_CAPTAIN_WORDS, CAPTAIN_WORDS } from '../utils/captainOrientation';
 import { DEFAULT_HOST_CONTEXT, HOST_CONTEXTS, HOST_CONTEXT_WORDS, readHostContext, type HostContext } from '../utils/hostContext';
+import { DEFAULT_STRUCTURE_SEARCH_SCOPE, STRUCTURE_SEARCH_SCOPES, STRUCTURE_SEARCH_SCOPE_WORDS, type StructureSearchScope } from '../utils/structureSearchScope';
 import {
   BIGSCAPE_WITH_STEP_0_NOTE,
   COREFINDER_WITH_STEP_0_NOTE,
@@ -279,6 +280,11 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   // CUPP (T394, decision 42): BGC Annotate's opt-in CAZyme annotator, local (nothing is sent anywhere): the box starts unticked for
   // every job and the Defaults button and a replaced genome untick it. It loads a 1.8 GB library whole (about 11 GB of memory).
   const [cupp, setCupp] = useState<boolean>(false);
+  // The structure search (T287 split (b), the user's decision of 2026-11-12): BGC Annotate's opt-in structural-neighbour annotator, local (nothing is sent anywhere): Baktfold predicts each
+  // protein's 3Di string with ProstT5 on the CPU and Foldseek searches four structure databases. The box starts UNTICKED for every job and the Defaults button and a replaced genome
+  // untick it; ticked, its scope list appears (`all`, the default and not sent, or `dark`) and the job is sent `structure_search: true` (and `structure_search_scope` when it is `dark`).
+  const [structureSearch, setStructureSearch] = useState<boolean>(false);
+  const [structureSearchScope, setStructureSearchScope] = useState<StructureSearchScope>(DEFAULT_STRUCTURE_SEARCH_SCOPE);
   // eggNOG-mapper's opt-in sensitive search (T594, the user's decision of 2026-10-30): BGC Annotate always searches the Fungi-only DIAMOND database,
   // by default at DIAMOND's default sensitivity; ticked, the job is sent `eggnog_sensitive: true` (the sensitive sensitivity with --iterate, slower).
   // The box starts unticked for every job and the Defaults button and a replaced genome untick it. There is no box for the whole eggNOG database.
@@ -457,6 +463,10 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
     if (cupp && availability && !availability.cupp.ready) {
       return `CUPP: this server cannot run it: ${availability.cupp.errors[0] ?? 'its pre-flight failed.'} Untick "Add CUPP groups for the CAZymes" or run 'funsuite setup --tools cupp' on the server.`;
     }
+    // The structure search: ticked, it must pass the server's local pre-flight (the job would fail before BGC Mining).
+    if (structureSearch && availability && !availability.structure_search.ready) {
+      return `Structure search: this server cannot run it: ${availability.structure_search.errors[0] ?? 'its pre-flight failed.'} Untick "Search structural neighbours with Baktfold" or run 'funsuite setup --tools baktfold_labels' on the server.`;
+    }
     // CHAMOIS: ticked, it must pass the server's local pre-flight (the job would fail before BGC Mining).
     if (chamois && availability && !availability.chamois.ready) {
       return `CHAMOIS: this server cannot run it: ${availability.chamois.errors[0] ?? 'its pre-flight failed.'} Untick "Predict ChemOnt classes from the BGC sequence with CHAMOIS" or run 'funsuite setup --tools chamois' on the server.`;
@@ -558,6 +568,11 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
       if (chamois) options.chamois = true;
       options.paras = paras;
       if (cupp) options.cupp = true;
+      // The structure search is opt-in too (T287 split (b)): sent only when ticked, with its scope only when it is not the default `all`.
+      if (structureSearch) {
+        options.structure_search = true;
+        if (structureSearchScope !== DEFAULT_STRUCTURE_SEARCH_SCOPE) options.structure_search_scope = structureSearchScope;
+      }
       // eggNOG-mapper's sensitive search is opt-in too (T594): sent only when ticked.
       if (eggnogSensitive) options.eggnog_sensitive = true;
       // HIT-EC is on by default on the server too (T497): only an unticked box is sent.
@@ -789,6 +804,8 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     setEggnogSensitive(false);
                     setDeeptmhmm2(true);
                     setHostContext(DEFAULT_HOST_CONTEXT);
+                    setStructureSearch(false);
+                    setStructureSearchScope(DEFAULT_STRUCTURE_SEARCH_SCOPE);
                     resetGenePrediction();
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-100 text-slate-700 hover:text-rose-700 border border-slate-300 hover:border-rose-400 dark:bg-dark-800 dark:hover:bg-rose-950/40 dark:text-slate-300 dark:hover:text-rose-300 dark:border-slate-700 dark:hover:border-rose-800 text-xs font-semibold transition cursor-pointer self-start sm:self-center focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
@@ -1014,6 +1031,8 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                         setEggnogSensitive(false);
                         setDeeptmhmm2(true);
                         setHostContext(DEFAULT_HOST_CONTEXT);
+                        setStructureSearch(false);
+                        setStructureSearchScope(DEFAULT_STRUCTURE_SEARCH_SCOPE);
                         resetGenePrediction();
                       }}
                       className="text-caption font-mono font-semibold text-cyan-700 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none rounded px-1"
@@ -1356,6 +1375,65 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     ) : (
                       <p className="text-rose-700 dark:text-rose-300">
                         Not ready on this server: {availability.cupp.errors[0] ?? 'CUPP pre-flight failed.'}
+                      </p>
+                    )}
+                  </div>
+                </section>
+
+                {/* BGC Annotate option (T287 split (b)): the structure search finds structural neighbours of the proteins, locally; optional, so opt-in. Its scope list is shown with the box. */}
+                <section
+                  aria-labelledby="structure-search-option-heading"
+                  className="space-y-2 p-3.5 rounded-2xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800"
+                >
+                  <h4 id="structure-search-option-heading" className="text-xs font-bold text-slate-900 dark:text-white">
+                    {stepLabel(BGC_ANNOTATE)} &mdash; optional structure search
+                  </h4>
+                  <label htmlFor="structure-search-opt-in" className="flex items-start gap-2 min-h-6 py-0.5 text-xs text-slate-800 dark:text-slate-200 cursor-pointer">
+                    <input
+                      id="structure-search-opt-in"
+                      type="checkbox"
+                      checked={structureSearch}
+                      onChange={(e) => setStructureSearch(e.target.checked)}
+                      aria-describedby="structure-search-status"
+                      className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+                    />
+                    <span>Search structural neighbours with Baktfold (ProstT5 on the CPU and Foldseek, runs locally, sends nothing anywhere; about 8 GB of memory)</span>
+                  </label>
+                  {structureSearch && (
+                    <fieldset className="pl-6 space-y-1">
+                      <legend className="text-xs font-semibold text-slate-900 dark:text-white">Proteins to search</legend>
+                      {STRUCTURE_SEARCH_SCOPES.map((scope) => (
+                        <label
+                          key={scope}
+                          htmlFor={`structure-search-scope-${scope}`}
+                          className="flex items-start gap-2 min-h-6 py-0.5 text-xs text-slate-800 dark:text-slate-200 cursor-pointer"
+                        >
+                          <input
+                            id={`structure-search-scope-${scope}`}
+                            type="radio"
+                            name="structure-search-scope"
+                            value={scope}
+                            checked={structureSearchScope === scope}
+                            onChange={() => setStructureSearchScope(scope)}
+                            className="mt-0.5 w-4 h-4 shrink-0 border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+                          />
+                          <span>{STRUCTURE_SEARCH_SCOPE_WORDS[scope]}</span>
+                        </label>
+                      ))}
+                    </fieldset>
+                  )}
+                  <div id="structure-search-status" role="status" className="pl-6 space-y-1 text-caption leading-snug break-words">
+                    {availabilityError ? (
+                      <p className="text-slate-600 dark:text-slate-400">
+                        Could not check this server&apos;s structure search installation; the job&apos;s pre-flight still verifies it.
+                      </p>
+                    ) : !availability ? (
+                      <p className="text-slate-600 dark:text-slate-400">Checking whether the structure search can run on this server…</p>
+                    ) : availability.structure_search.ready ? (
+                      <p className="text-emerald-800 dark:text-emerald-300">Ready on this server.</p>
+                    ) : (
+                      <p className="text-rose-700 dark:text-rose-300">
+                        Not ready on this server: {availability.structure_search.errors[0] ?? 'the structure search pre-flight failed.'}
                       </p>
                     )}
                   </div>

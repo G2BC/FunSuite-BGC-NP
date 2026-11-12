@@ -228,7 +228,7 @@ export const EVIDENCE_CLASS_ECO: Readonly<Record<EvidenceClass, { id: string; la
 
 /**
  * The annotators of `annotation_vocab.yaml` that write evidence, in its order (reconciliation, the last entry, writes none).
- * `cupp` (T339) is opt-in: a run that did not ask for it lists it among the annotators not run. `ec_predictor_hitec` (T471) is
+ * `cupp` (T339) and `structure_search` (T287 split (b)) are opt-in: a run that did not ask for one lists it among the annotators not run. `ec_predictor_hitec` (T471) is
  * a default annotator a run can turn off (`--no-hitec`): a report written before it lists it among the annotators not recorded. `contp` (T540)
  * is the same (`--no-contp`). `curated_match` (T600) is a default annotator with no switch: a report written before it lists it among the annotators not recorded.
  * `virulence_families` (T680) is the same (no switch; host-gated for its plant track, which it records as a tool run).
@@ -257,6 +257,7 @@ export const ANNOTATORS: readonly string[] = [
   'effector_predict',
   'funvfpred',
   'self_resistance',
+  'structure_search',
   'curated_match',
 ];
 
@@ -2103,6 +2104,7 @@ export const PRODUCT_RUNG_LABELS: Readonly<Record<string, string>> = {
   N6a_signed_member_name: 'signed CDD or PANTHER signature name',
   N6b_superfamily_name: 'signed homologous-superfamily name',
   N6c_signature_identifier: 'signature identifier',
+  N6d_structure_label_name: 'structural-neighbour label name',
 };
 
 /** The source of a product in a few words (the caption under it in a table), by the kind of source. */
@@ -2411,7 +2413,7 @@ export function geneProductMatches(gene: Pick<GeneFeature, 'product' | 'annotati
  */
 
 /** The annotators of `annotation_vocab.yaml` a run has to ask for (`default: false`): `annotationRecord.test.mjs` compares it with the file. */
-export const OPT_IN_ANNOTATORS: readonly string[] = ['cupp'];
+export const OPT_IN_ANNOTATORS: readonly string[] = ['cupp', 'structure_search'];
 
 /**
  * The annotators that write BGC-level evidence rows (`bgc_rows = True` or `derives_bgc_rows = True` in `bgc_annotate/`; `reference_homology` since

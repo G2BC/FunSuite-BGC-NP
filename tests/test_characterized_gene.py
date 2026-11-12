@@ -149,7 +149,7 @@ class TestTheFumihopasideCluster:
         # D2 and D3: Swiss-Prot's name verbatim (the symbol stays in it) and it is the gene's product
         assert (gene.predicted_product, gene.predicted_product_source) == (swissprot_name, "funsuite:N0b_characterized_gene")
         assert (gene.product, gene.product_source) == (swissprot_name, "funsuite:N0b_characterized_gene")
-        assert gene.predicted_product_rule_version == "6"
+        assert gene.predicted_product_rule_version == "7"
         # D2: every source is kept beside the chosen one, Swiss-Prot Fungi first
         assert [r.source for r in gene.characterized_references] == ["swissprot_fungi", "funbgcs"]
         sp, fb = gene.characterized_references
@@ -387,7 +387,7 @@ class TestTheExports:
         assert q["gene"] == ["afumA"] and q["product"] == ["Squalene hopane cyclase afumA"]
         assert q["inference"] == ["similar to AA sequence (same species):UniProtKB:B0Y565"]
         notes = q["note"]
-        assert any(n.startswith("product name: FunSuite N0b_characterized_gene (6)") for n in notes)
+        assert any(n.startswith("product name: FunSuite N0b_characterized_gene (7)") for n in notes)
         assert "gene symbol: FunSuite took it from Swiss-Prot Fungi 2026_03: entry B0Y565 (AFUMA_ASPFC), identity 98.8 %, coverage 93.8 % / 90.5 %, taxon relation R2" in notes
 
     def test_the_inputs_own_gene_name_is_never_replaced(self):

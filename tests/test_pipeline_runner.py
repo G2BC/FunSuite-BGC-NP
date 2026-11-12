@@ -3051,7 +3051,7 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
     )
     # The thresholds record names what BGC Annotate ran with (decision 21).
     record = json.loads((sample_dir / CONSOLIDATED).read_text())["metadata"]["parameters"]
-    assert {key: value for key, value in record["bgc_annotate"].items() if key not in ("interproscan", "smips", "eggnog_mapper", "kofamscan", "dbcan", "cupp", "ec_predictor_hitec", "contp", "phibase", "effector_predict", "funvfpred", "curated_match", "merops", "tcdb", "p450")} == {
+    assert {key: value for key, value in record["bgc_annotate"].items() if key not in ("interproscan", "smips", "eggnog_mapper", "kofamscan", "dbcan", "cupp", "ec_predictor_hitec", "contp", "phibase", "effector_predict", "funvfpred", "curated_match", "merops", "tcdb", "p450", "structure_search")} == {
         "annotators": [
             "antismash_harvest",
             "interproscan_ingest",
@@ -3645,7 +3645,7 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
     from funsuite_bgc_np.defaults import TOOL_DEFAULTS
 
     record = _parameters(cpus=3)["bgc_annotate"]
-    assert {key: record[key] for key in record if key not in ("interproscan", "smips", "eggnog_mapper", "kofamscan", "dbcan", "cupp", "ec_predictor_hitec", "contp", "phibase", "effector_predict", "funvfpred", "curated_match", "merops", "tcdb", "p450")} == {
+    assert {key: record[key] for key in record if key not in ("interproscan", "smips", "eggnog_mapper", "kofamscan", "dbcan", "cupp", "ec_predictor_hitec", "contp", "phibase", "effector_predict", "funvfpred", "curated_match", "merops", "tcdb", "p450", "structure_search")} == {
         "annotators": [
             "antismash_harvest",
             "interproscan_ingest",

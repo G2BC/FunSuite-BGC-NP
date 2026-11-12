@@ -16,6 +16,7 @@ import pytest
 import yaml
 
 from funsuite_bgc_np import setup_envs, tool_envs
+from funsuite_bgc_np.bgc_annotate import default_annotator_names
 from funsuite_bgc_np.defaults import HEALTH_CHECK_TIMEOUT_S
 from funsuite_bgc_np.reporting import TimeLimit, ToolTimeoutError
 from funsuite_bgc_np.setup_envs import REPO_ROOT, TOOL_ENVS, CondaEnvSpec
@@ -586,8 +587,8 @@ def test_check_only_installs_nothing_and_verifies_every_tool(phases, capsys) -> 
 
 
 class TestExplicitOnlyTools:
-    """Baktfold (17 GB, run by no pipeline step yet) and the label tables read from its hits (T786) are installed and audited only when named (the user, 2026-11-12); the default is decided
-    again with the annotator."""
+    """Baktfold (17 GB, run only by the opt-in structure_search annotator of BGC Annotate, T287 split (b)) and the label tables read from its hits (T786) are installed and audited only when named
+    (the user, 2026-11-12, and again with the annotator); a run that asks for the annotator verifies both."""
 
     LEFT_OUT = ["baktfold", "baktfold_labels"]
 
@@ -614,14 +615,19 @@ class TestExplicitOnlyTools:
         for name in ("chemical_structure", "chemical_classification", "bioactivity_properties"):
             assert not explicit & {s.tool for s in setup_plan([name])}
 
-    def test_no_pipeline_step_lists_it_in_its_pre_flight(self) -> None:
-        # the five steps and opt-in Gene Prediction, every option on (BGC Mining's tools are required_tools_for_consolidation)
+    def test_a_pipeline_step_lists_it_in_its_pre_flight_only_when_the_structure_search_is_asked_for(self) -> None:
+        # the five steps and opt-in Gene Prediction, every option on and the default annotators (BGC Mining's tools are required_tools_for_consolidation)
         for step_id in ("gene_prediction", "bgc_annotate", "chemical_structure", "chemical_classification", "bioactivity_properties"):
             for options in ({}, {"bgc_mac": True, "chamois": True, "deeppk": True, "paras": True, "host_models": True}):
                 for name in self.LEFT_OUT:
                     assert name not in required_tools_for_step(step_id, **options), (step_id, name)
         for name in self.LEFT_OUT:
             assert name not in required_tools_for_consolidation()
+        # BGC Annotate lists both, and nothing else of the setup's explicit-only tools, when the opt-in annotator is in the run (on every path: the CLI, the web job and the Snakemake gate call this function)
+        asked = required_tools_for_step("bgc_annotate", annotators=["structure_search"])
+        assert asked == self.LEFT_OUT
+        with_defaults = required_tools_for_step("bgc_annotate", annotators=[*default_annotator_names(), "structure_search"])
+        assert [name for name in with_defaults if name in self.LEFT_OUT] == self.LEFT_OUT
 
     def test_a_plain_setup_installs_and_audits_nothing_of_it_and_says_so(self, phases, capsys) -> None:
         calls, mocks = phases

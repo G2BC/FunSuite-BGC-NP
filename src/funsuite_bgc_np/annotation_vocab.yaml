@@ -67,7 +67,10 @@
 # RETIRED by T689: FunARTS is not wrapped (its known-resistance set is bacterial Resfams, `docs/bgc_annotate.md` §9), no annotator ever wrote one, and `self_resistance_candidate` and
 # `bgc_colocation` are the types that replace it. Level rules (D3 = B): a classifier row starts at its cap, `effector_prediction` E4 and `virulence_prediction` E5, and may rise only to the level
 # T688's measured constants give; none of the new types sets a role (D1, T689 D1 and D3), and the policies list them all in `never_informs_level`.
-version: "1.24.0"
+# 1.25.0 (T287 split (b), gate G4, the user's decision of 2026-11-12): the opt-in annotator `structure_search` (Baktfold 0.4.0: ProstT5 on the CPU and Foldseek against Swiss-Prot, AFDBClusters, PDB and CATH) writes the
+# feature type `structure_hit` (structural_similarity, E4 at most: P2), a class through the class map's own Pfam and InterPro identifiers (only for a gene with no sequence class) and a name (P18 rung N6d), never a role,
+# a reaction class or an EC number. ESMFold and the TM-align recall of the P450s are not built.
+version: "1.25.0"
 
 # §5. Only reconciliation (T279) assigns a gene's level; an annotator writes `level_hint`.
 levels:
@@ -188,6 +191,10 @@ annotators:
   self_resistance:
     card: T692
     default: true
+  # Built by T287 split (b) (gate G4, the user's decision of 2026-11-12): Baktfold (ProstT5 on the CPU, Foldseek) against Swiss-Prot, AFDBClusters, PDB and CATH; opt-in; `bgc_annotate/structure_search.py`, docs/bgc_annotate.md §34.
+  structure_search:
+    card: T287
+    default: false
   curated_match:
     card: T600
     default: true
@@ -574,9 +581,9 @@ feature_types:
       - {card: T284, annotator: null, evidence_class: rule_based_inference}
   structure_hit:
     scope: [gene]
-    source: Foldseek / ESMFold (opt-in)
+    source: the best informative Foldseek hit of a protein's ProstT5 3Di string in Baktfold's Swiss-Prot, AFDBClusters, PDB and CATH databases, with the family and superfamily units of its target (opt-in; ESMFold is not built); a class and a name at E4 at most, never a role (P2)
     emitters:
-      - {card: T287, annotator: null, evidence_class: structural_similarity}
+      - {card: T287, annotator: structure_search, evidence_class: structural_similarity}
   resistance_candidate:
     scope: [gene]
     source: FunARTS (opt-in); retired in 1.24.0 by T689 (decision 79), FunARTS being no wrapped tool (its known-resistance set is bacterial Resfams, docs/bgc_annotate.md §9) and self_resistance_candidate and bgc_colocation being the types that replace it; no annotator ever wrote one

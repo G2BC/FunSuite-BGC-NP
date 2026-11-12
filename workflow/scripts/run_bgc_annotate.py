@@ -44,13 +44,16 @@ def run_bgc_annotate_job(
     host_context: str = "unknown",
     holdout: str = "none",
     exclude_reference_taxon: Sequence[int] = (),
+    structure_search_scope: str = "all",
 ) -> Path:
     """Run the configured BGC Annotate strategy on one sample and return the report path. ``host_context`` (T677 D2,
     ``bgc_annotate.host_context``: plant, animal, both or unknown) is the sample's host (``funsuite bgc-annotate --host-context``). ``eggnog_sensitive`` (T594,
     ``bgc_annotate.eggnog_mapper.sensitive``) asks for eggNOG-mapper's sensitive search (``funsuite bgc-annotate --eggnog-sensitive``);
     ``deeptmhmm2`` false (T655, ``bgc_annotate.deeptmhmm2.enabled: false``) leaves DeepTMHMM2 out of the InterProScan run
     (``funsuite bgc-annotate --no-deeptmhmm2``). ``holdout`` and ``exclude_reference_taxon`` (T441 part (a), ``bgc_annotate.holdout`` and
-    ``bgc_annotate.exclude_reference_taxon``) hold references out of ``reference_homology`` (``funsuite bgc-annotate --holdout`` and ``--exclude-reference-taxon``)."""
+    ``bgc_annotate.exclude_reference_taxon``) hold references out of ``reference_homology`` (``funsuite bgc-annotate --holdout`` and ``--exclude-reference-taxon``).
+    ``structure_search_scope`` (T287 split (b), ``bgc_annotate.structure_search.scope``: ``all`` or ``dark``) is the scope of the opt-in structure search
+    (``funsuite bgc-annotate --structure-search-scope``); the annotator itself is in ``annotators`` when ``bgc_annotate.structure_search.enabled`` is true."""
     chosen = StrategyFactory.get_annotate_strategy(strategy)
     logger.info(
         f"Executing BGC Annotate with strategy: {chosen.name}; annotators: {', '.join(annotators) or 'none'}"
@@ -66,6 +69,7 @@ def run_bgc_annotate_job(
             "host_context": str(host_context),
             "holdout": str(holdout),
             "exclude_reference_taxon": [int(taxid) for taxid in exclude_reference_taxon],
+            "structure_search_scope": str(structure_search_scope),
         },
         log_file=log_file,
         threads=threads,
@@ -87,6 +91,7 @@ def main_snakemake(smk: object) -> None:
         host_context=str(_param(params, "host_context", "unknown")),
         holdout=str(_param(params, "holdout", "none")),
         exclude_reference_taxon=[int(taxid) for taxid in (_param(params, "exclude_reference_taxon", []) or [])],
+        structure_search_scope=str(_param(params, "structure_search_scope", "all")),
     )
 
 
@@ -135,6 +140,12 @@ def main_cli() -> None:
         default=[],
         help="An NCBI taxid whose references are left out, repeatable (bgc_annotate.exclude_reference_taxon; funsuite bgc-annotate --exclude-reference-taxon)",
     )
+    parser.add_argument(
+        "--structure-search-scope",
+        default="all",
+        choices=("all", "dark"),
+        help="Scope of the opt-in structure search (bgc_annotate.structure_search.scope; funsuite bgc-annotate --structure-search-scope)",
+    )
     parser.add_argument("--log", type=Path, default=None, help="Log file")
     parser.add_argument("--threads", type=int, default=None, help="CPUs (funsuite bgc-annotate --cpus; default: every available CPU)")
     parser.add_argument(
@@ -157,6 +168,7 @@ def main_cli() -> None:
         host_context=args.host_context,
         holdout=args.holdout,
         exclude_reference_taxon=args.exclude_reference_taxon,
+        structure_search_scope=args.structure_search_scope,
     )
 
 

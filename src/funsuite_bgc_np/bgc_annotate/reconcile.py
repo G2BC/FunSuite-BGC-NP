@@ -290,6 +290,11 @@ class Matcher:
             return True
         elif row.feature_type in ANTISMASH_NAMED_TYPES and row.feature_id in self.antismash:
             return True
+        elif row.feature_type == STRUCTURE_HIT:
+            # T287 split (b): a structural neighbour's FAMILY units (`pf:PF...`, `ipf:IPR...`) are Pfam and InterPro identifiers, matched by the class map's own lists; its superfamily units are none
+            units = [str(unit) for unit in row.qualifiers.get("family_units") or ()]
+            if any(unit.startswith("pf:") and unit[3:] in self.pfam or unit.startswith("ipf:") and unit[4:] in self.interpro for unit in units):
+                return True
         return any(feature.matches(row) for feature in self.features)
 
     @property
@@ -1184,6 +1189,10 @@ def resource_databases(res: Resources) -> list[AnnotationDatabase]:
 
 
 _LEVELS = ("E1", "E2", "E3", "E4", "E5")
+
+
+#: The feature type of the opt-in structure search (T287 split (b)): E4 evidence of a class and a name, never of a role (policy P2).
+STRUCTURE_HIT = "structure_hit"
 
 
 def _rank(level: str) -> int:
@@ -2092,7 +2101,7 @@ def call_protein(
     notes.extend(_go_notes(rows, res))
 
     leveled_informing = [(row, levels[row.evidence_id]) for row in informing]
-    class_input = [(row, level) for row, level in leveled_informing if row.evidence_id not in capped_ids]
+    class_input = [(row, level) for row, level in leveled_informing if row.evidence_id not in capped_ids and row.feature_type != STRUCTURE_HIT]
     matches = class_matches(class_input, res, ignored_members)
     # The CAZy consensus (P8, decision 45, card T395): a family at least two of dbCAN, CUPP and eggNOG-mapper name gives
     # its class. It adds classes and removes none (dbCAN's own row still matches by its feature identifier), and a class
@@ -2276,6 +2285,19 @@ def call_protein(
             matches.append(ClassMatch(res.klass(reference_class.class_id), "E1", [reference_class.reference]))
         else:
             class_gap_references = tuple(_by_identity(e1_rows))
+
+    # T287 split (b), P2 (gate G4, the user's decision of 2026-11-12): a structural neighbour (a structure_hit row, E4 at most) names a class only through the class map's own Pfam and InterPro identifiers
+    # applied to the FAMILY units of its label, and only for a gene that has no sequence class at all (none from a domain, a family, a reference or the class of an E1 reference above). It never gives a role
+    # (a role needs a class at E3 or better, and the row counts at E4), a reaction class or an EC number.
+    if not matches:
+        structure_found = class_matches([(row, level) for row, level in leveled_informing if row.feature_type == STRUCTURE_HIT], res, ignored_members)
+        if structure_found:
+            matches.extend(structure_found)
+            first = structure_found[0]
+            named = _and(sorted({str(unit) for row in first.rows for unit in row.qualifiers.get("family_units") or ()}))
+            notes.append(
+                f"The class {first.klass.label} rests on a structural neighbour alone ({_and(sorted({_row_name(row) for row in first.rows}))}; family {named}): it counts at most E4 and gives no role (P2, card T287)."
+            )
 
     # E2 (§5, P16): a specialized classifier's family whose domain, and the gene, are competent.
     e2_rows: list[Row] = []

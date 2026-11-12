@@ -533,6 +533,7 @@ class TestEverySectionKnowsItsKeys(unittest.TestCase):
         self.assertEqual(keys["bgc_annotate"], namespace["BGC_ANNOTATE_CONFIG_KEYS"])
         self.assertEqual(keys["chemical_structure.paras"], namespace["CHEMICAL_STRUCTURE_PARAS_KEYS"])
         self.assertEqual(keys["bgc_annotate.cupp"], namespace["BGC_ANNOTATE_CUPP_KEYS"])
+        self.assertEqual(keys["bgc_annotate.structure_search"], namespace["BGC_ANNOTATE_STRUCTURE_SEARCH_KEYS"])
         self.assertEqual(keys["bgc_annotate.hitec"], namespace["BGC_ANNOTATE_HITEC_KEYS"])
         self.assertEqual(keys["bgc_annotate.contp"], namespace["BGC_ANNOTATE_CONTP_KEYS"])
         self.assertEqual(keys["bgc_annotate.eggnog_mapper"], namespace["BGC_ANNOTATE_EGGNOG_MAPPER_KEYS"])
@@ -778,8 +779,9 @@ class TestAnUnknownSectionKeyStopsTheParse(unittest.TestCase):
             ({"antismash": "full"}, "'antismash' must be a mapping of annotation_profile, extra_args, threads, mem_mb, time_min; got 'full'"),
             ({"tools": ["antismash"]}, "'tools' must be a mapping of bgc_mining, bgc_annotate"),
             ({"chemical_structure": {"paras": True}}, "'chemical_structure.paras' must be a mapping of enabled, model; got True"),
-            ({"bgc_annotate": "ensemble"}, "'bgc_annotate' must be a mapping of strategy, cupp, hitec, contp, eggnog_mapper, deeptmhmm2, host_context, holdout, exclude_reference_taxon, threads, mem_mb, time_min; got 'ensemble'"),
+            ({"bgc_annotate": "ensemble"}, "'bgc_annotate' must be a mapping of strategy, cupp, structure_search, hitec, contp, eggnog_mapper, deeptmhmm2, host_context, holdout, exclude_reference_taxon, threads, mem_mb, time_min; got 'ensemble'"),
             ({"bgc_annotate": {"cupp": True}}, "'bgc_annotate.cupp' must be a mapping of enabled; got True"),
+            ({"bgc_annotate": {"structure_search": True}}, "'bgc_annotate.structure_search' must be a mapping of enabled, scope; got True"),
             ({"bgc_annotate": {"hitec": False}}, "'bgc_annotate.hitec' must be a mapping of enabled; got False"),
             ({"bgc_annotate": {"contp": False}}, "'bgc_annotate.contp' must be a mapping of enabled; got False"),
             ({"bgc_annotate": {"eggnog_mapper": True}}, "'bgc_annotate.eggnog_mapper' must be a mapping of sensitive; got True"),
@@ -818,6 +820,36 @@ class TestAnUnknownSectionKeyStopsTheParse(unittest.TestCase):
 OLD_DIRS_SECTION = {"genomes": "data/genomes", "results": "results", "logs": "logs", "tmp": "tmp"}
 #: Where a source reads the `dirs` key of a mapping (`config.get("dirs"`, `config["dirs"]`, `.get('dirs'`).
 R_DIRS_READ = re.compile(r"""(?:\.get\(\s*|\[\s*)["']dirs["']""")
+
+
+class TestTheStructureSearchSection(unittest.TestCase):
+    """T287 split (b): `bgc_annotate.structure_search` is the opt-in switch (`enabled`) and the scope of the structure search; the numbers of its rule are a constant of the code."""
+
+    def test_enabled_adds_the_opt_in_annotator_and_the_default_scope_is_all(self):
+        from funsuite_bgc_np.bgc_annotate import structure_search
+
+        namespace = _parse_common({"bgc_annotate": {"structure_search": {"enabled": True}}})
+        self.assertIn("structure_search", namespace["_bgc_annotate_annotators"]())
+        self.assertEqual(namespace["_structure_search_scope"](), "all")
+        self.assertNotIn("structure_search", _parse_common({})["_bgc_annotate_annotators"]())
+        self.assertEqual(tuple(namespace["BGC_ANNOTATE_STRUCTURE_SEARCH_SCOPES"]), structure_search.SCOPES)
+        self.assertEqual(tuple(namespace["BGC_ANNOTATE_STRUCTURE_SEARCH_SCOPES"])[0], structure_search.DEFAULT_SCOPE)
+
+    def test_the_scope_dark_needs_the_interproscan_annotator(self):
+        parsed = _parse_common({"bgc_annotate": {"structure_search": {"enabled": True, "scope": "dark"}}})
+        self.assertEqual(parsed["_structure_search_scope"](), "dark")
+        refused = _refusal({"tools": {"bgc_annotate": ["structure_search"]}, "bgc_annotate": {"structure_search": {"scope": "dark"}}})
+        self.assertIn("structure_search.scope' is 'dark'", refused)
+        self.assertIn("interproscan_ingest", refused)
+
+    def test_an_unknown_scope_or_a_scope_without_the_annotator_is_refused_naming_the_key(self):
+        self.assertIn("Unknown structure search scope 'both'", _refusal({"bgc_annotate": {"structure_search": {"enabled": True, "scope": "both"}}}))
+        refused = _refusal({"bgc_annotate": {"structure_search": {"scope": "dark"}}})
+        self.assertIn("'bgc_annotate.structure_search.scope' is set but the structure_search annotator is not in this run", refused)
+
+    def test_the_annotator_named_in_the_list_runs_without_the_switch(self):
+        parsed = _parse_common({"tools": {"bgc_annotate": ["interproscan_ingest", "structure_search"]}})
+        self.assertEqual(parsed["_bgc_annotate_annotators"](), ["interproscan_ingest", "structure_search"])
 
 
 class TestTheDirsSectionIsRemoved(unittest.TestCase):

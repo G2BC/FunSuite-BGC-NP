@@ -561,7 +561,7 @@ def test_the_families_are_compared_with_dbcans_gene_by_gene():
 class TestOptIn:
     def test_cupp_is_built_and_opt_in(self):
         assert ANNOTATOR in ANNOTATORS and ANNOTATOR not in default_annotator_names()
-        assert opt_in_annotator_names() == [ANNOTATOR]
+        assert opt_in_annotator_names() == [ANNOTATOR, "structure_search"]
         assert with_opt_in(None, []) is None and with_opt_in(["dbcan"], []) == ["dbcan"]
         assert with_opt_in(["merops", "dbcan"], ["cupp"]) == ["dbcan", "cupp", "merops"]
         assert with_opt_in(["cupp"], ["cupp"]) == ["cupp"]

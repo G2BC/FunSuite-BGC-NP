@@ -190,7 +190,7 @@ class TestTheTables:
         assert tuple(int(p) for p in res.versions["policies"].split(".")) >= (1, 19, 0)
         assert tuple(int(p) for p in res.versions["class_map"].split(".")) >= (1, 4, 0)
         policy = res.product_policy
-        assert policy is not None and policy.method == "funsuite-heuristic:product-name" and policy.rule_version == "6"
+        assert policy is not None and policy.method == "funsuite-heuristic:product-name" and policy.rule_version == "7"
         assert [rung for rung, _label in policy.rungs] == list(product_names.RUNGS)
 
     def test_every_name_a_table_writes_passes_the_qc_it_holds_a_cleaned_name_to(self):
@@ -656,7 +656,7 @@ class TestN1TheEnzymeName:
         assert gene.ec == ["EC:3.2.1.15"]
         assert (gene.predicted_product, gene.predicted_product_source) == ("endo-polygalacturonase", "funsuite:N1_enzyme_name")
         assert gene.product == "endo-polygalacturonase" if gene.product_source != "input_annotation" else True
-        assert gene.predicted_product_rule_version == "6"
+        assert gene.predicted_product_rule_version == "7"
         # the evidence the name rests on is the vote's rows, all of them among the gene's evidence ids
         assert set(gene.predicted_product_evidence_ids) == {s.evidence_id for v in gene.ec_votes if v.status == "accepted" for s in v.sources}
         assert set(gene.predicted_product_evidence_ids) <= set(gene.evidence_ids)

@@ -243,6 +243,10 @@ class AnnotatorContext:
     #: resolves to give each reference hit its taxon relation. Empty: nothing is recorded (an annotator that does not read it ignores it).
     sample_taxon: Mapping[str, Any] = field(default_factory=dict)
     options: Mapping[str, Any] = field(default_factory=dict)
+    #: The flags Gene Prediction recorded on each gene of the scope, by locus tag, as the consolidated report carries them (``GeneFeature.gene_prediction_flags``, T783: ``weak_gene_model``); a gene
+    #: whose flags are not recorded (the input did not come from Gene Prediction, or the report was written before them) is ``None``. Read by ``structure_search`` (T287 split (b): every row carries the
+    #: flag, D3) and by no other annotator; never recomputed.
+    gene_prediction_flags: Mapping[str, tuple[str, ...] | None] = field(default_factory=dict, hash=False, compare=False)
     #: ``metadata.input_from_step`` of the consolidated report (``gene_prediction`` for a Gene Prediction input), ``None`` for any other input or a report that records none (T692:
     #: ``self_resistance`` is not assessable on a single Gene Prediction sequence, which holds no second allele).
     input_from_step: str | None = None

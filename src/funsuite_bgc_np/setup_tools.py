@@ -461,18 +461,18 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # files TAPE would download at run time), each checked by size and sha256, in third_party/funvfpred (FUNSUITE_FUNVFPRED_DIR), and its helper environment funsuite-funvfpred
     # (FUNSUITE_FUNVFPRED_ENV: python 3.12, PyTorch 2.7.0 CPU, scikit-learn 1.6.1, numpy 2.0.2, tape-proteins 0.5). Run only as FunSuite's own driver process.
     SetupStep("funvfpred", helpers=("funvfpred",)),
-    # The structure search (T287 split (a); the BGC Annotate annotator is split (b)): Baktfold 0.4.0 with pholdlib 0.1.2 (ProstT5) and Foldseek 10.941cd33 in its helper environment funsuite-baktfold
+    # The structure search (T287 split (a); run by BGC Annotate's opt-in structure_search annotator, split (b)): Baktfold 0.4.0 with pholdlib 0.1.2 (ProstT5) and Foldseek 10.941cd33 in its helper environment funsuite-baktfold
     # (FUNSUITE_BAKTFOLD_ENV: python 3.13, CPU PyTorch 2.14.1, transformers 5.22.2), and exactly two pinned downloads, never `baktfold install`: the database tarball of Zenodo record 23966802 (8.7 GB, md5 on the
     # stream, streamed through tarfile and never stored: 52 files, 11.5 GB, each pinned by size and sha256) and ProstT5's pytorch_model.bin (5.6 GB, sha256) with its five small files, in a
     # Hugging Face cache layout inside the one asset root third_party/baktfold (FUNSUITE_BAKTFOLD_DIR), manifest last. `--baktfold-from-dir` registers an existing copy. ProstT5 runs on the CPU only.
-    # EXPLICIT ONLY (the user, 2026-11-12): a plain `funsuite setup` and a plain `--check-only` leave it out (17 GB for a tool no pipeline step runs yet); `funsuite setup --tools baktfold`,
-    # `funsuite bootstrap-baktfold` and `--baktfold-from-dir` install it. Whether the default includes it is decided again with split (b), the BGC Annotate annotator.
+    # EXPLICIT ONLY (the user, 2026-11-12): a plain `funsuite setup` and a plain `--check-only` leave it out (17 GB for a tool only the opt-in structure_search annotator runs); `funsuite setup --tools baktfold`,
+    # `funsuite bootstrap-baktfold` and `--baktfold-from-dir` install it. It STAYS explicit-only now that the annotator exists (the user, 2026-11-12): a run that asks for the annotator verifies it and fails naming the setup command.
     SetupStep("baktfold", helpers=("baktfold",), explicit_only=True),
-    # The label tables for the hits of that structure search (T786, split of T287; the BGC Annotate annotator that reads them is split (b)): the Pfam, InterPro, CATH and SCOP identifiers (family and
+    # The label tables for the hits of that structure search (T786, split of T287; read by BGC Annotate's opt-in structure_search annotator, split (b)): the Pfam, InterPro, CATH and SCOP identifiers (family and
     # superfamily units) of each target of Baktfold's four databases, built from InterPro 110.0's protein2ipr.dat.gz (13.3 GB, md5 pinned, CC0), which is streamed once in ranges over 8 connections
     # and filtered to the 3.66 million UniProt accessions the installed Baktfold database names, never stored; with InterPro 110.0's entry.list and Pfam 38.2's Pfam-A.clans.tsv.gz (3.5 MB, sha256
     # pinned), in the one asset root third_party/baktfold_labels (FUNSUITE_BAKTFOLD_LABELS_DIR), manifest last, the result checked against resources/baktfold_labels/expected_output.json. It requires
-    # `baktfold` (it reads baktfold.db) and no environment of its own. EXPLICIT ONLY like baktfold (the user, 2026-11-12): a plain `funsuite setup` and a plain `--check-only` leave it out until split (b).
+    # `baktfold` (it reads baktfold.db) and no environment of its own. EXPLICIT ONLY like baktfold (the user, 2026-11-12): a plain `funsuite setup` and a plain `--check-only` leave it out, and so does a run that does not ask for the annotator.
     SetupStep("baktfold_labels", requires=("baktfold",), explicit_only=True),
     # BGC Annotate's catalytic-integrity annotator (T277): the Pfam models its cited residue rules are written on
     # (resources/catalytic_rules.yaml), copied byte for byte from the installed InterProScan's Pfam release

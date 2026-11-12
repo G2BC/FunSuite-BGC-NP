@@ -1,0 +1,458 @@
+{
+ "calibration_min_n": 30,
+ "commands": [
+  "scripts/p4_strata.py phase4/main/hits.pkl phase3/inputs/sets.tsv phase2/triage.tsv phase2/query_labels.tsv '{\"level\":\"SF\",\"dbs\":\"all4\",\"e\":0.001,\"bits\":150,\"cov\":0.3,\"cons\":0,\"idr\":\"any\",\"guard\":[0.15,250]}' phase4/G4_records.tsv",
+  "the same with \"level\":\"FAM\" -> phase4/G4_family_records.tsv",
+  "the T786 re-measure: scripts/p4_hits_t786.py then the same two p4_strata.py calls -> phase4/G4_records_t786.tsv, phase4/G4_family_records_t786.tsv"
+ ],
+ "decided": {
+  "by": "the user",
+  "gate": "G4 of docs/remediation/tasks/T287-later-structural-neighbours-with-foldseek-prostt5-and-esmfold-and-p450-structural-recall.md",
+  "on": "2026-11-12",
+  "words": "T287 S1B / 2 Keep all / 3 any / 4 A / 5 keep searching / 6 keep the floor / 7a A / 7b,c follow recommendations"
+ },
+ "files": [
+  "~/funsuite-batch/a11-study/phase4/G4_strata.txt",
+  "~/funsuite-batch/a11-study/phase4/G4_family_strata.txt",
+  "~/funsuite-batch/a11-study/phase4/G4_records.tsv",
+  "~/funsuite-batch/a11-study/phase4/G4_family_records.tsv",
+  "the T786 re-measure: G4_strata_t786.txt, G4_family_strata_t786.txt, G4_records_t786.tsv, G4_family_records_t786.tsv (scratch copy of the study)",
+  "~/funsuite-batch/a11-study/PHASE2_4_REPORT.md"
+ ],
+ "format": "1",
+ "limits": [
+  "No dark-protein truth exists: the truth set is easier than the dark pool and thin where the dark labels sit (96 % of the truth labels are at 350 bits or more, 57 % of the dark labels are below 500).",
+  "The guard's cut (identity 0.15, 250 bits) was chosen after looking at this data, so the held-out benchmark (T441) checks it again.",
+  "A cell under 30 items is 'not assessed at this depth': 28 truth labels have a winning identity under 0.15.",
+  "The 2,429 dark representatives under 100 aa were never searched: their yield is unknown (the floor stays at 100 aa)."
+ ],
+ "measured_on": "2026-11-12",
+ "measurements": {
+  "with_the_studys_label_tables": {
+   "family": {
+    "captains_labelled": {
+     "k": 36,
+     "n": 40,
+     "value": 0.9,
+     "wilson95": [
+      0.7695,
+      0.9604
+     ]
+    },
+    "dark_genes_labelled": {
+     "k": 1436,
+     "n": 8897,
+     "value": 0.1614,
+     "wilson95": [
+      0.1539,
+      0.1692
+     ]
+    },
+    "dark_labelled_genes_with_weak_gene_model": {
+     "k": 223,
+     "n": 1436,
+     "value": 0.1553,
+     "wilson95": [
+      0.1375,
+      0.1749
+     ]
+    },
+    "dark_labels_by_winning_database": {
+     "afdbclusters": 703,
+     "pdb": 25,
+     "swissprot": 56
+    },
+    "dark_representatives_labelled": {
+     "k": 784,
+     "n": 4997,
+     "value": 0.1569,
+     "wilson95": [
+      0.1471,
+      0.1672
+     ]
+    },
+    "decoys_labelled": {
+     "k": 10,
+     "n": 2000,
+     "value": 0.005,
+     "wilson95": [
+      0.0027,
+      0.0092
+     ]
+    },
+    "supported_model_genes_labelled": {
+     "k": 1213,
+     "n": 6215,
+     "value": 0.1952,
+     "wilson95": [
+      0.1855,
+      0.2052
+     ]
+    },
+    "truth_assessable": 2270,
+    "truth_labelled": 2270,
+    "truth_precision": {
+     "k": 2221,
+     "n": 2270,
+     "value": 0.9784,
+     "wilson95": [
+      0.9716,
+      0.9836
+     ]
+    },
+    "truth_proteins": 2486,
+    "truth_recall": {
+     "k": 2221,
+     "n": 2486,
+     "value": 0.8934,
+     "wilson95": [
+      0.8807,
+      0.9049
+     ]
+    },
+    "weak_gene_model_genes_labelled": {
+     "k": 223,
+     "n": 2682,
+     "value": 0.0831,
+     "wilson95": [
+      0.0733,
+      0.0942
+     ]
+    }
+   },
+   "label_tables": "UniProt cross-references of the target's accession (reviewed set and the accessions endpoint), SIFTS chains, baktfold.db CATH codes (the study's own, T287 Phase 4)",
+   "superfamily": {
+    "captains_labelled": {
+     "k": 37,
+     "n": 40,
+     "value": 0.925,
+     "wilson95": [
+      0.8014,
+      0.9742
+     ]
+    },
+    "dark_genes_labelled": {
+     "k": 1526,
+     "n": 8897,
+     "value": 0.1715,
+     "wilson95": [
+      0.1638,
+      0.1795
+     ]
+    },
+    "dark_labelled_genes_with_weak_gene_model": {
+     "k": 239,
+     "n": 1526,
+     "value": 0.1566,
+     "wilson95": [
+      0.1392,
+      0.1757
+     ]
+    },
+    "dark_labels_by_winning_database": {
+     "afdbclusters": 743,
+     "cath": 21,
+     "pdb": 17,
+     "swissprot": 47
+    },
+    "dark_representatives_labelled": {
+     "k": 828,
+     "n": 4997,
+     "value": 0.1657,
+     "wilson95": [
+      0.1556,
+      0.1763
+     ]
+    },
+    "decoys_labelled": {
+     "k": 11,
+     "n": 2000,
+     "value": 0.0055,
+     "wilson95": [
+      0.0031,
+      0.0098
+     ]
+    },
+    "supported_model_genes_labelled": {
+     "k": 1287,
+     "n": 6215,
+     "value": 0.2071,
+     "wilson95": [
+      0.1972,
+      0.2173
+     ]
+    },
+    "truth_assessable": 2265,
+    "truth_labelled": 2269,
+    "truth_precision": {
+     "k": 2244,
+     "n": 2265,
+     "value": 0.9907,
+     "wilson95": [
+      0.9859,
+      0.9939
+     ]
+    },
+    "truth_proteins": 2486,
+    "truth_recall": {
+     "k": 2244,
+     "n": 2486,
+     "value": 0.9027,
+     "wilson95": [
+      0.8904,
+      0.9137
+     ]
+    },
+    "weak_gene_model_genes_labelled": {
+     "k": 239,
+     "n": 2682,
+     "value": 0.0891,
+     "wilson95": [
+      0.0789,
+      0.1005
+     ]
+    }
+   }
+  },
+  "with_this_packages_label_tables": {
+   "family": {
+    "captains_labelled": {
+     "k": 36,
+     "n": 40,
+     "value": 0.9,
+     "wilson95": [
+      0.7695,
+      0.9604
+     ]
+    },
+    "dark_genes_labelled": {
+     "k": 1436,
+     "n": 8897,
+     "value": 0.1614,
+     "wilson95": [
+      0.1539,
+      0.1692
+     ]
+    },
+    "dark_labelled_genes_with_weak_gene_model": {
+     "k": 223,
+     "n": 1436,
+     "value": 0.1553,
+     "wilson95": [
+      0.1375,
+      0.1749
+     ]
+    },
+    "dark_labels_by_winning_database": {
+     "afdbclusters": 703,
+     "pdb": 26,
+     "swissprot": 55
+    },
+    "dark_representatives_labelled": {
+     "k": 784,
+     "n": 4997,
+     "value": 0.1569,
+     "wilson95": [
+      0.1471,
+      0.1672
+     ]
+    },
+    "decoys_labelled": {
+     "k": 10,
+     "n": 2000,
+     "value": 0.005,
+     "wilson95": [
+      0.0027,
+      0.0092
+     ]
+    },
+    "supported_model_genes_labelled": {
+     "k": 1213,
+     "n": 6215,
+     "value": 0.1952,
+     "wilson95": [
+      0.1855,
+      0.2052
+     ]
+    },
+    "truth_assessable": 2270,
+    "truth_labelled": 2270,
+    "truth_precision": {
+     "k": 2219,
+     "n": 2270,
+     "value": 0.9775,
+     "wilson95": [
+      0.9706,
+      0.9829
+     ]
+    },
+    "truth_proteins": 2486,
+    "truth_recall": {
+     "k": 2219,
+     "n": 2486,
+     "value": 0.8926,
+     "wilson95": [
+      0.8798,
+      0.9042
+     ]
+    },
+    "weak_gene_model_genes_labelled": {
+     "k": 223,
+     "n": 2682,
+     "value": 0.0831,
+     "wilson95": [
+      0.0733,
+      0.0942
+     ]
+    }
+   },
+   "label_tables": "funsuite setup --tools baktfold_labels: InterPro 110.0 protein2ipr.dat.gz filtered to the targets of the Baktfold database, Pfam 38.2 clans (T786)",
+   "superfamily": {
+    "captains_labelled": {
+     "k": 37,
+     "n": 40,
+     "value": 0.925,
+     "wilson95": [
+      0.8014,
+      0.9742
+     ]
+    },
+    "dark_genes_labelled": {
+     "k": 1509,
+     "n": 8897,
+     "value": 0.1696,
+     "wilson95": [
+      0.162,
+      0.1775
+     ]
+    },
+    "dark_labelled_genes_with_weak_gene_model": {
+     "k": 230,
+     "n": 1509,
+     "value": 0.1524,
+     "wilson95": [
+      0.1352,
+      0.1714
+     ]
+    },
+    "dark_labels_by_winning_database": {
+     "afdbclusters": 727,
+     "cath": 21,
+     "pdb": 19,
+     "swissprot": 50
+    },
+    "dark_representatives_labelled": {
+     "k": 817,
+     "n": 4997,
+     "value": 0.1635,
+     "wilson95": [
+      0.1535,
+      0.174
+     ]
+    },
+    "decoys_labelled": {
+     "k": 10,
+     "n": 2000,
+     "value": 0.005,
+     "wilson95": [
+      0.0027,
+      0.0092
+     ]
+    },
+    "supported_model_genes_labelled": {
+     "k": 1279,
+     "n": 6215,
+     "value": 0.2058,
+     "wilson95": [
+      0.1959,
+      0.216
+     ]
+    },
+    "truth_assessable": 2266,
+    "truth_labelled": 2269,
+    "truth_precision": {
+     "k": 2244,
+     "n": 2266,
+     "value": 0.9903,
+     "wilson95": [
+      0.9853,
+      0.9936
+     ]
+    },
+    "truth_proteins": 2486,
+    "truth_recall": {
+     "k": 2244,
+     "n": 2486,
+     "value": 0.9027,
+     "wilson95": [
+      0.8904,
+      0.9137
+     ]
+    },
+    "weak_gene_model_genes_labelled": {
+     "k": 230,
+     "n": 2682,
+     "value": 0.0858,
+     "wilson95": [
+      0.0757,
+      0.097
+     ]
+    }
+   }
+  }
+ },
+ "method": "funsuite-heuristic:structure-label",
+ "replay": {
+  "cause_of_every_difference": "an exact tie in the bit score between two hits that both pass: the study kept the order of Foldseek's file (which depends on its threads), this package breaks the tie by database order, then a close hit before a remote one, then the target's name; the differing hits have equal bit scores in 17 of 17 (superfamily) and 14 of 14 (family) proteins, none changes whether a protein is labelled",
+  "dark_representatives_labelled": 817,
+  "decoys_labelled": 10,
+  "family": {
+   "different": 14,
+   "identical_label_and_winning_hit": 9509,
+   "labelled_in_both": 3100,
+   "same_labelled_ness_and_unit_set": 9513
+  },
+  "proteins": 9523,
+  "script": "scratchpad t287b-work/replay.py (maintainer script, not shipped)",
+  "superfamily": {
+   "different": 17,
+   "identical_label_and_winning_hit": 9506,
+   "labelled_in_both": 3133,
+   "same_labelled_ness_and_unit_set": 9516
+  },
+  "the_study_s_top_100_per_regime_device": "removing it (hits_per_regime = 10**9) gives the identical 9,523 results",
+  "what": "this package's rule (bgc_annotate/structure_label.py) over the study's kept phase-3 hit tables, the targets labelled by baktfold_labels.label_targets and the installed label tables, against the T786 re-measure's per-protein labels"
+ },
+ "rule": "the label is the informative units of the best (highest bit score) hit that passes: its database is one of the four, E <= evalue, bit score >= min_bits, query coverage >= min_coverage (target coverage for CATH), and a hit under guard_identity needs guard_bits (the guard filters a hit before the best is picked); informative = the unit's name does not say the family is unknown; superfamily units are clan, cath, ssf, isf and family units pf, ipf, each level picked on its own (the two twins were measured apart)",
+ "setting": {
+  "databases": [
+   "swissprot",
+   "afdbclusters",
+   "pdb",
+   "cath"
+  ],
+  "evalue": 0.001,
+  "guard_bits": 250.0,
+  "guard_identity": 0.15,
+  "hits_per_regime": 100,
+  "level_hint": "E4",
+  "min_bits": 150.0,
+  "min_coverage": 0.3,
+  "min_protein_length": 100,
+  "regime_identity": 0.3
+ },
+ "setting_in_the_study": {
+  "bits": 150,
+  "cons": 0,
+  "cov": 0.3,
+  "dbs": "all4",
+  "e": 0.001,
+  "guard": [
+   0.15,
+   250
+  ],
+  "idr": "any",
+  "level": "SF or FAM"
+ },
+ "truth_set": "2,486 annotated proteins of 1,000 aa or less, one per 0.9/0.8 cluster, a confident InterPro family, at most 35 per primary family; 2,000 reversed dark representatives (decoys); 4,997 dark representatives of 100 aa or more (8,897 genes); 40 Starship captains (fixture)"
+}

@@ -259,8 +259,8 @@ class TestNoAnnotator:
             "self_resistance",
             "curated_match",
         ]
-        assert set(ANNOTATORS) == {*built, "cupp"} and default_annotator_names() == built
-        assert opt_in_annotator_names() == ["cupp"]
+        assert set(ANNOTATORS) == {*built, "cupp", "structure_search"} and default_annotator_names() == built
+        assert opt_in_annotator_names() == ["cupp", "structure_search"]
         assert [annotator.name for annotator in resolve_annotators(None)] == built
         assert [annotator.name for annotator in resolve_annotators(with_opt_in(None, ["cupp"]))] == [*built[:7], "cupp", *built[7:]]
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["cupp"]) == ["cupp", "enzyme"]

@@ -42,6 +42,9 @@ The rungs (``source`` is ``funsuite:<rung id>``):
   domain) takes the identifier forms of the Guidelines (2.D, 2.E): the locus tag the entry names or the identifier of its Pfam (or other HMM) signature, qualified as a
   "family protein" or a "domain-containing protein" (an entry that covers under the floor takes the "domain-containing protein" form and never a locus tag, which only
   the "family" qualifier may carry).
+* ``N6d_structure_label_name`` (T287 split (b), the user's decision of 2026-11-12), the bottom rung, below every sequence rung: the label of the gene's structural neighbour (the opt-in ``structure_search``
+  annotator's ``structure_hit`` rows) names it, "<name> domain-containing protein" from a family unit (the InterPro entry's name before the Pfam family's) or "<name> superfamily protein" from a superfamily
+  unit alone (the InterPro homologous-superfamily entry's name before the Pfam clan's); a CATH or SUPERFAMILY unit names nothing (:func:`_structure_label_name`).
 * N7 is no name: the gene's product is ``hypothetical protein`` (``product_source`` ``none``, decided by :mod:`.naming`). A gene whose rows hold a protein signature
   that names it is never N7 (:func:`signature_audit` counts the genes that are, with the rule that refused each).
 
@@ -89,7 +92,7 @@ SIGNATURE_NAME_METHOD = heuristic_method("signature-name")
 #: The member databases the signed table of rung N6a covers (InterPro integrates every other signature into an entry or the PI gives it no name).
 MEMBER_DATABASES = ("CDD", "PANTHER")
 
-N0, N0B, N1, N1B, N2, N3, N4, N5, N6, N6A, N6B, N6C = (
+N0, N0B, N1, N1B, N2, N3, N4, N5, N6, N6A, N6B, N6C, N6D = (
     "N0_starship_component",
     "N0b_characterized_gene",
     "N1_enzyme_name",
@@ -102,8 +105,9 @@ N0, N0B, N1, N1B, N2, N3, N4, N5, N6, N6A, N6B, N6C = (
     "N6a_signed_member_name",
     "N6b_superfamily_name",
     "N6c_signature_identifier",
+    "N6d_structure_label_name",
 )
-RUNGS = (N0, N0B, N1, N1B, N2, N3, N4, N5, N6, N6A, N6B, N6C)
+RUNGS = (N0, N0B, N1, N1B, N2, N3, N4, N5, N6, N6A, N6B, N6C, N6D)
 _LEVELS = ("E1", "E2", "E3", "E4", "E5")
 SWISSPROT_DATABASE = "swissprot_fungi"
 
@@ -1725,6 +1729,55 @@ def _starship_component_name(ctx: _Context) -> PredictedProduct | None:
     return None
 
 
+def _structure_label_name(ctx: _Context) -> PredictedProduct | None:
+    """N6d (T287 split (b), the user's decision of 2026-11-12), the bottom rung: a name from the label of the gene's structural neighbour (its ``structure_hit`` rows).
+
+    A label with a FAMILY unit gives "<name> domain-containing protein" ("<name> repeat-containing protein" for an InterPro Repeat entry, the Guidelines' form, as rung N6 writes it); one with only
+    SUPERFAMILY units gives "<name> superfamily protein" ("superfamily" is never doubled). The name is the unit's own in the installed label tables (``unit_names`` of the row): the InterPro entry's
+    before the Pfam family's, and for a superfamily the InterPro homologous-superfamily entry's before the Pfam clan's; a CATH or SUPERFAMILY unit names nothing. The candidates are tried in a fixed
+    order (:func:`.structure_label.naming_candidates`: the family level before the superfamily level, an InterPro entry before a Pfam unit, then the lowest accession) and the first whose name passes
+    gives the name; a name that passes none gives none. The tests are rung N6's: an InterPro Family entry (``unit_kinds``) must pass the toxin, cluster, organism and founding-member tests of a Family
+    name, which is "<name> domain-containing protein" here as N6 writes it under its coverage floor; any other unit the pathway and compound test, and every name the stem, cleaning and quality rules.
+    Nothing here reads a role, a level or a class, and nothing is requested: the names are in the row."""
+    from . import structure_label as sl
+
+    rows = sorted((r for r in ctx.call.rows if r.feature_type == "structure_hit"), key=lambda r: (-(r.score or 0.0), r.evidence_id))
+    if not rows:
+        return None
+    nr, stems = ctx.rules.name_rules, ctx.rules.compounds.stems
+    for level in ("family", "superfamily"):
+        found: dict[sl.Unit, Any] = {}
+        names: dict[str, str] = {}
+        kinds: dict[str, str] = {}
+        for row in rows:
+            for text in row.qualifiers.get(f"{level}_units") or ():
+                found.setdefault(sl.parse_unit(str(text)), row)
+            names.update({str(k): str(v) for k, v in (row.qualifiers.get("unit_names") or {}).items()})
+            kinds.update({str(k): str(v) for k, v in (row.qualifiers.get("unit_kinds") or {}).items()})
+        for unit in sl.naming_candidates(level, found):
+            name = names.get(sl.unit_text(unit))
+            if not name:
+                continue
+            if unit[0] == "clan":
+                name = name.replace("_", " ")  # a Pfam clan's name is an identifier ("AB_hydrolase", "P-loop_NTPase")
+            kind = kinds.get(sl.unit_text(unit))
+            if (nr.family_reason(name, stems) if kind == "Family" else nr.pathway_reason(name, stems)):
+                continue
+            if level == "family":
+                item, _code = _entry_item(nr, _Signature(unit[1], kind if kind in _INTERPRO_KINDS else "Domain", name), as_part=kind == "Family")
+                text = item.text if item is not None else None
+            else:
+                stem = nr.entry_stem(name, SUPERFAMILY_KIND)
+                text = None
+                if stem.name is not None:
+                    base = re.sub(r"\s+superfamily$", "", stem.name, flags=re.IGNORECASE).strip()
+                    candidate = f"{base} superfamily protein" if base else ""
+                    text = candidate if candidate and not nr.qc(candidate) else None
+            if text:
+                return ctx.product(N6D, text, [found[unit]])
+    return None
+
+
 _RUNG_FUNCTIONS = (
     (N0, _starship_component_name),
     (N0B, _characterized_gene_name),
@@ -1738,6 +1791,7 @@ _RUNG_FUNCTIONS = (
     (N6A, _member_signature_name),
     (N6B, _superfamily_name),
     (N6C, _signature_identifier_name),
+    (N6D, _structure_label_name),
 )
 
 

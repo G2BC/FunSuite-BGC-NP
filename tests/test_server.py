@@ -1236,6 +1236,33 @@ class TestAnchorToolsLauncher:
             assert status == 400 and "cupp must be true or false" in data["error"], value
         assert len(launched) == count
 
+    def test_pipeline_start_forwards_the_structure_search_options_only_as_json(self, server, launched):
+        """T287 split (b): BGC Annotate's opt-in structure search is off unless the request sends true, its scope is the JSON string 'all' or 'dark' and means something
+        only with the box; nothing else is coerced, and no path, database or setting is taken from the client."""
+        base_url, upload_dir, _, _ = server
+        (upload_dir / "S1").mkdir()
+        start = f"{base_url}/api/pipeline/start"
+        base = {"sample_name": "S1", "input_folder": str(upload_dir / "S1"), "tools": "antismash"}
+
+        assert _request(start, payload=base)[0] == 200
+        assert launched[-1]["structure_search"] is False and launched[-1]["structure_search_scope"] == "all"
+        assert _request(start, payload={**base, "structure_search": True, "baktfold_dir": "/tmp/x", "structure_search_settings": {"min_bits": 1}})[0] == 200
+        assert launched[-1]["structure_search"] is True and launched[-1]["structure_search_scope"] == "all"
+        assert "baktfold_dir" not in launched[-1] and "structure_search_settings" not in launched[-1]
+        assert _request(start, payload={**base, "structure_search": True, "structure_search_scope": "dark"})[0] == 200
+        assert launched[-1]["structure_search"] is True and launched[-1]["structure_search_scope"] == "dark"
+
+        count = len(launched)
+        for value in ("true", 1, 0, None, "yes", [True], {}):
+            status, data = _request(start, payload={**base, "structure_search": value})
+            assert status == 400 and "structure_search must be true or false" in data["error"], value
+        for value in ("everything", "", "DARK", 1, None, ["dark"]):
+            status, data = _request(start, payload={**base, "structure_search": True, "structure_search_scope": value})
+            assert status == 400 and "structure_search_scope" in data["error"], value
+        status, data = _request(start, payload={**base, "structure_search_scope": "dark"})  # a scope without the box
+        assert status == 400 and "send structure_search: true" in data["error"]
+        assert len(launched) == count
+
     def test_pipeline_start_forwards_the_eggnog_sensitive_option_only_as_a_json_boolean(self, server, launched):
         """T594: eggNOG-mapper's opt-in sensitive search is off unless the request sends true; nothing else is coerced, and no
         database or path is taken from the client (the search is always of the Fungi-only database)."""
@@ -1397,6 +1424,8 @@ def test_launcher_availability_comes_from_the_preflight_checks(monkeypatch) -> N
         "cupp": {"ready": False, "errors": ["CUPP is not installed in third_party/cupp. Run 'funsuite setup --tools cupp'."]},
         "hitec": {"ready": False, "errors": ["HIT-EC checkpoint missing or truncated: model.ckpt. Run 'funsuite setup --tools hitec'."]},
         "contp": {"ready": False, "errors": ["ConTP file missing or changed: x. Run 'funsuite setup --tools contp'."]},
+        "baktfold": {"ready": False, "errors": ["Baktfold database missing. Run 'funsuite setup --tools baktfold'."]},
+        "baktfold_labels": {"ready": False, "errors": ["The Baktfold label tables are not built. Run 'funsuite setup --tools baktfold_labels'."]},
         "geneml": {"ready": False, "errors": ["geneML helper environment not configured"]},
         "tiberius": {"ready": True, "errors": []},
         "minimap2": {"ready": False, "errors": ["The minimap2 environment is not configured"]},
@@ -1439,6 +1468,11 @@ def test_launcher_availability_comes_from_the_preflight_checks(monkeypatch) -> N
         "paras": {"ready": False, "errors": ["PARAS file missing or truncated: model.paras.gz"]},
         # CUPP (T394, BGC Annotate's opt-in annotator): its installation and this platform's binary, the pre-flight's own check.
         "cupp": {"ready": False, "errors": ["CUPP is not installed in third_party/cupp. Run 'funsuite setup --tools cupp'."]},
+        # The structure search (T287 split (b), BGC Annotate's opt-in annotator): Baktfold's database and the label tables of its hits, each error once, both the pre-flight's own check.
+        "structure_search": {
+            "ready": False,
+            "errors": ["Baktfold database missing. Run 'funsuite setup --tools baktfold'.", "The Baktfold label tables are not built. Run 'funsuite setup --tools baktfold_labels'."],
+        },
         # HIT-EC (T471, BGC Annotate's default-on EC predictor): its checkpoint, code and helper environment, the pre-flight's own check.
         "hitec": {"ready": False, "errors": ["HIT-EC checkpoint missing or truncated: model.ckpt. Run 'funsuite setup --tools hitec'."]},
         # ConTP (T540, BGC Annotate's default-on transporter annotator): its files, ESM-2 650M and helper environment, the pre-flight's own check.
@@ -1452,7 +1486,7 @@ def test_launcher_availability_comes_from_the_preflight_checks(monkeypatch) -> N
         },
     }
     assert scan_only == [True]
-    assert {"deeppk", "chamois", "paras", "cupp", "hitec", "contp", "interproscan", "smips", "geneml", "tiberius", "minimap2", "tsebra", "evm", "metaeuk", "miniprot"} <= set(asked)
+    assert {"deeppk", "chamois", "paras", "cupp", "baktfold", "baktfold_labels", "hitec", "contp", "interproscan", "smips", "geneml", "tiberius", "minimap2", "tsebra", "evm", "metaeuk", "miniprot"} <= set(asked)
     health["interproscan"] = {"ready": True, "errors": []}
     health["smips"] = {"ready": True, "errors": []}
     assert pipeline_runner.launcher_tool_availability()["bgc_annotate"] == {"ready": True, "errors": []}

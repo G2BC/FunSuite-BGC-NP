@@ -356,6 +356,8 @@ funsuite bgc-annotate results/NC_007199.1                     # writes results/N
 funsuite bgc-annotate results/NC_007199.1 --annotators ""     # name the annotators (empty: none); default: the built default ones
 funsuite bgc-annotate results/NC_007199.1 --cpus 8 --timeout-min 600 --log-dir logs/bgc_annotate
 funsuite bgc-annotate results/NC_007199.1 --cupp                # add the opt-in cupp annotator to the default ones
+funsuite bgc-annotate results/NC_007199.1 --structure-search    # add the opt-in structure_search annotator: Baktfold (ProstT5 3Di strings on the CPU, Foldseek against Swiss-Prot, AFDBClusters, the PDB and CATH); needs `funsuite setup --tools baktfold_labels` once (17 GB) and about 8 GB of memory; adds E4 classes and names, never a role
+funsuite bgc-annotate results/NC_007199.1 --structure-search --structure-search-scope dark   # only the proteins the InterProScan rows of the same run leave unnamed (default: --structure-search-scope all, every protein of 100 residues or more)
 funsuite bgc-annotate results/NC_007199.1 --no-hitec            # leave the default-on HIT-EC EC predictor out
 funsuite bgc-annotate results/NC_007199.1 --eggnog-sensitive   # eggNOG-mapper at DIAMOND's sensitive setting (opt-in, slower), still on the Fungi-only database
 funsuite bgc-annotate results/NC_007199.1 --no-contp           # leave the default-on ConTP transporter annotator (a NON-COMMERCIAL licence) out
@@ -422,7 +424,7 @@ funsuite funvfpred --fasta proteins.faa --output results/proteins_funvfpred --cp
 funsuite funvfpred --fasta gold.faa --output results/gold_funvfpred --cpus 3 --training-overlap all
 # the same annotator inside BGC Annotate, for an animal- or human-pathogen genome (E5 rows beside the role; nothing here is a role):
 funsuite bgc-annotate results/NC_007199.1 --host-context animal --annotators funvfpred --cpus 3
-# Baktfold alone (the structure search, no pipeline step runs it yet; a plain `funsuite setup` does NOT install it, so it needs `funsuite setup --tools baktfold` once, 17 GB: the database of Zenodo record 23966802 and the ProstT5 weights, or
+# Baktfold alone (the structure search; BGC Annotate runs it on the proteins of the BGCs only with the opt-in `funsuite bgc-annotate --structure-search`, below; a plain `funsuite setup` does NOT install it, so it needs `funsuite setup --tools baktfold` once, 17 GB: the database of Zenodo record 23966802 and the ProstT5 weights, or
 # `funsuite setup --tools baktfold --baktfold-from-dir DIR` to register a copy you already have): ProstT5 predicts each protein's 3Di structural alphabet on the CPU (always; there is no GPU option,
 # about 7 ms a residue on 8 threads) and Foldseek searches it against the Swiss-Prot AlphaFold models, AFDBClusters, the PDB and CATH, offline. Writes baktfold.tsv (one line per protein with its hit
 # counts), baktfold_hits_{swissprot,afdbclusters,pdb,cath}.tsv (every hit at E <= 1e-3, up to 1000 a query and database: query, target, bits, fident, evalue, qstart, qend, qlen, tstart, tend, tlen),

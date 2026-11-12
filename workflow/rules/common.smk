@@ -518,6 +518,7 @@ CONSOLIDATION_CONFIG_KEYS = (
 BGC_ANNOTATE_CONFIG_KEYS = (
     "strategy",
     "cupp",
+    "structure_search",
     "hitec",
     "contp",
     "eggnog_mapper",
@@ -531,6 +532,12 @@ BGC_ANNOTATE_CONFIG_KEYS = (
 )
 #: Keys of the `bgc_annotate.cupp:` section: the opt-in switch (T339).
 BGC_ANNOTATE_CUPP_KEYS = ("enabled",)
+#: Keys of the `bgc_annotate.structure_search:` section (T287 split (b)): the opt-in switch of the structure search (`funsuite bgc-annotate --structure-search`) and its scope
+#: (`--structure-search-scope`): `all` (every protein of 100 residues or more, the default) or `dark` (only the proteins the InterProScan rows of the same job leave unnamed).
+#: The numbers of the label rule are no key (a constant of the code, `TOOL_DEFAULTS["structure_search"]`).
+BGC_ANNOTATE_STRUCTURE_SEARCH_KEYS = ("enabled", "scope")
+#: The values of `bgc_annotate.structure_search.scope`, the default first. Kept equal to `funsuite_bgc_np.bgc_annotate.structure_search.SCOPES` by a test.
+BGC_ANNOTATE_STRUCTURE_SEARCH_SCOPES = ("all", "dark")
 #: Keys of the `bgc_annotate.hitec:` section: the switch of the default-on EC predictor (T471).
 BGC_ANNOTATE_HITEC_KEYS = ("enabled",)
 #: Keys of the `bgc_annotate.contp:` section: the switch of the default-on transporter annotator (T540).
@@ -602,6 +609,7 @@ CONFIG_SECTION_KEYS = {
     "consolidation": CONSOLIDATION_CONFIG_KEYS,
     "bgc_annotate": BGC_ANNOTATE_CONFIG_KEYS,
     "bgc_annotate.cupp": BGC_ANNOTATE_CUPP_KEYS,
+    "bgc_annotate.structure_search": BGC_ANNOTATE_STRUCTURE_SEARCH_KEYS,
     "bgc_annotate.hitec": BGC_ANNOTATE_HITEC_KEYS,
     "bgc_annotate.contp": BGC_ANNOTATE_CONTP_KEYS,
     "bgc_annotate.eggnog_mapper": BGC_ANNOTATE_EGGNOG_MAPPER_KEYS,
@@ -1008,6 +1016,7 @@ BGC_ANNOTATE_ANNOTATORS = (
     "effector_predict",
     "funvfpred",
     "self_resistance",
+    "structure_search",
     "curated_match",
 )
 #: The built annotators the specification runs by default (`bgc_annotate.default_annotator_names()`; a
@@ -1064,8 +1073,8 @@ BGC_ANNOTATE_READS_BGC_MINING = {
 }
 #: The opt-in annotators (`bgc_annotate.opt_in_annotator_names()`, kept equal by a test; decision 38, following
 #: decision 15): none runs unless `bgc_annotate.<name>.enabled` is true (or `tools.bgc_annotate` names it), and
-#: the onstart gate then verifies its tools. T339: cupp (CUPP 4.0.0 with its 2023.1 library on the BGC proteins).
-BGC_ANNOTATE_OPT_IN_ANNOTATORS = ("cupp",)
+#: the onstart gate then verifies its tools. T339: cupp (CUPP 4.0.0 with its 2023.1 library on the BGC proteins). T287 split (b): structure_search (Baktfold: ProstT5 on the CPU and Foldseek against Swiss-Prot, AFDBClusters, PDB and CATH; the gate then verifies Baktfold and its label tables).
+BGC_ANNOTATE_OPT_IN_ANNOTATORS = ("cupp", "structure_search")
 
 
 def _switched_off(value):
@@ -1153,6 +1162,15 @@ def _eggnog_sensitive():
     section = config.get("bgc_annotate") or {}
     eggnog = section.get("eggnog_mapper") if isinstance(section, dict) else None
     return isinstance(eggnog, dict) and _opt_in_enabled(eggnog.get("sensitive"))
+
+
+def _structure_search_scope():
+    """The scope of the structure search, `bgc_annotate.structure_search.scope` (T287 split (b)): `all` when the key is absent; a value that is not one of
+    `BGC_ANNOTATE_STRUCTURE_SEARCH_SCOPES` stopped the parse (`_check_bgc_annotate`)."""
+    section = config.get("bgc_annotate") or {}
+    search = section.get("structure_search") if isinstance(section, dict) else None
+    value = search.get("scope") if isinstance(search, dict) else None
+    return BGC_ANNOTATE_STRUCTURE_SEARCH_SCOPES[0] if value is None else value
 
 
 def _opt_in_enabled(value):
@@ -1270,6 +1288,25 @@ def _check_bgc_annotate():
         raise WorkflowError(
             "'bgc_annotate.eggnog_mapper.sensitive' is true but 'tools.bgc_annotate' does not list eggnog_mapper: "
             "list it or drop the setting (config/README.md)."
+        )
+    scope = _structure_search_scope()
+    if not isinstance(scope, str) or scope not in BGC_ANNOTATE_STRUCTURE_SEARCH_SCOPES:
+        raise WorkflowError(
+            f"Unknown structure search scope {scope!r} (config key 'bgc_annotate.structure_search.scope'). "
+            f"Valid choices: [{', '.join(BGC_ANNOTATE_STRUCTURE_SEARCH_SCOPES)}] (config/README.md)."
+        )
+    if (
+        scope != BGC_ANNOTATE_STRUCTURE_SEARCH_SCOPES[0]
+        and "structure_search" not in annotators
+    ):
+        raise WorkflowError(
+            "'bgc_annotate.structure_search.scope' is set but the structure_search annotator is not in this run: set 'bgc_annotate.structure_search.enabled' "
+            "to true (or list structure_search in 'tools.bgc_annotate') or drop the setting (config/README.md)."
+        )
+    if scope == "dark" and "interproscan_ingest" not in annotators:
+        raise WorkflowError(
+            "'bgc_annotate.structure_search.scope' is 'dark', which reads the InterProScan rows of the same job to know which proteins are dark, but "
+            "'tools.bgc_annotate' does not list interproscan_ingest: list it or use the scope 'all' (config/README.md)."
         )
     if _deeptmhmm2_switched_off() and "interproscan_ingest" not in annotators:
         raise WorkflowError(

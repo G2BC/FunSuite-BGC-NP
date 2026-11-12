@@ -1359,6 +1359,7 @@ def run_bgc_annotate(
         step_dir=output_dir,
         sample_taxon=scope.sample_taxon,
         input_from_step=scope.input_from_step,
+        gene_prediction_flags={tag: gene.gene_prediction_flags for tag, gene in scope.genes.items()},
     )
     order = {name: index for index, name in enumerate(vocabulary().annotators)}
     # The runs the annotators of this step run made for the ones after them (T316), by name, and the rows of the ones a

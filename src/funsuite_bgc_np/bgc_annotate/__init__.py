@@ -51,6 +51,7 @@ from . import virulence_families  # noqa: E402,F401  (T680)
 from . import effector_predict  # noqa: E402,F401  (T682)
 from . import funvfpred  # noqa: E402,F401  (T683)
 from . import self_resistance  # noqa: E402,F401  (T692)
+from . import structure_search  # noqa: E402,F401  (T287 split (b), opt-in)
 from . import curated_match_annotator  # noqa: E402,F401  (T600)
 
 __all__ = [

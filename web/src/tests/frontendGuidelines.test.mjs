@@ -148,7 +148,7 @@ function findOpeningTags(code, tagName) {
 // holds it at every width. A tool card is a whole-card label whose `p-3.5` alone makes it 28 px and more (91 px measured).
 // The Navbar's declaration of its step tabs (T553: opt-in Gene Prediction's tab only for a dataset that records it), as the mutants below anchor on it.
 const STEP_ITEMS_DECLARATION = 'const dashboardItems = stepsWithPages()\n    .filter((step) => step.id !== GENE_PREDICTION || hasStepZero)\n    .map(';
-const LAUNCHER_CHECKBOXES = ['(tool card)', 'icsbgc-anchor-scan-only', 'gene-prediction-opt-in', 'hitec-opt-in', 'contp-opt-in', 'deeptmhmm2-opt-in', 'cupp-opt-in', 'eggnog-sensitive-opt-in', 'paras-opt-in', 'chamois-opt-in', 'deeppk-opt-in'];
+const LAUNCHER_CHECKBOXES = ['(tool card)', 'icsbgc-anchor-scan-only', 'gene-prediction-opt-in', 'hitec-opt-in', 'contp-opt-in', 'deeptmhmm2-opt-in', 'cupp-opt-in', 'structure-search-opt-in', 'eggnog-sensitive-opt-in', 'paras-opt-in', 'chamois-opt-in', 'deeppk-opt-in'];
 function launcherCheckboxId(tag) {
   return tag.attributes.match(/\bid="([^"]+)"/)?.[1] ?? '(tool card)';
 }
@@ -1314,7 +1314,7 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Chemical Cl
     // T243: the PARAS box is reset in the same two places, after CHAMOIS's
     // T394: and the CUPP box after PARAS's
     // T497: and the HIT-EC box (on by default, so ticked again) after CUPP's, T541: and the ConTP box (on by default too) after HIT-EC's
-    assert.match(home, /setDeeppk\(false\);\n\s*setChamois\(false\);\n\s*(?:setParas\(true\);\n\s*)?(?:setCupp\(false\);\n\s*)?(?:setHitec\(true\);\n\s*)?(?:setContp\(true\);\n\s*)?(?:setEggnogSensitive\(false\);\n\s*)?(?:setDeeptmhmm2\(true\);\n\s*)?(?:setHostContext\(DEFAULT_HOST_CONTEXT\);\n\s*)?(?:resetGenePrediction\(\);\n\s*)?\}\}/);
+    assert.match(home, /setDeeppk\(false\);\n\s*setChamois\(false\);\n\s*(?:setParas\(true\);\n\s*)?(?:setCupp\(false\);\n\s*)?(?:setHitec\(true\);\n\s*)?(?:setContp\(true\);\n\s*)?(?:setEggnogSensitive\(false\);\n\s*)?(?:setDeeptmhmm2\(true\);\n\s*)?(?:setHostContext\(DEFAULT_HOST_CONTEXT\);\n\s*)?(?:setStructureSearch\(false\);\n\s*setStructureSearchScope\(DEFAULT_STRUCTURE_SEARCH_SCOPE\);\n\s*)?(?:resetGenePrediction\(\);\n\s*)?\}\}/);
     assert.strictEqual((home.match(/setChamois\(false\)/g) || []).length, 2);
     assert.match(home, /if \(chamois\) options\.chamois = true;/);
     assert.match(api, /chamois\?: boolean;/);
@@ -1837,6 +1837,143 @@ describe('CUPP is opt-in in the launcher: its box, its readiness from the server
       return rest.slice(0, at) + sec + rest.slice(at);
     })();
     some({ ...sources, home: misplaced }, 'between the BGC Annotate status and the Chemical Structure option');
+  });
+});
+
+describe('The structure search is opt-in in the launcher: its box and scope list, its readiness from the server and the request it sends (T287 split (b))', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const repoRoot = path.resolve(webDir, '..');
+  const sources = {
+    home: read('pages/HomePage.tsx'),
+    api: read('services/api.ts'),
+    reasons: read('utils/availabilityReasons.ts'),
+    scope: read('utils/structureSearchScope.ts'),
+    runner: fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/server/pipeline_runner.py'), 'utf-8'),
+    app: fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/server/app.py'), 'utf-8'),
+  };
+  const RING = 'focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none';
+  const LABEL = 'Search structural neighbours with Baktfold (ProstT5 on the CPU and Foldseek, runs locally, sends nothing anywhere; about 8 GB of memory)';
+
+  /** Every rule of the structure-search launcher box, as problems found in `src` (empty when all hold). */
+  const scan = (src) => {
+    const found = [];
+    const { home, api, reasons, scope, runner, app } = src;
+    // the box: a labelled, focusable checkbox, unticked by default, with its status, inside its own titled section
+    if (!/const \[structureSearch, setStructureSearch\] = useState<boolean>\(false\)/.test(home)) found.push('unticked by default');
+    if (!/const \[structureSearchScope, setStructureSearchScope\] = useState<StructureSearchScope>\(DEFAULT_STRUCTURE_SEARCH_SCOPE\)/.test(home)) found.push('the scope starts at the default');
+    const box = findOpeningTags(home, 'input').find((t) => t.attributes.includes('id="structure-search-opt-in"'));
+    if (!box) found.push('the launcher renders the structure-search checkbox');
+    else {
+      if (!/type="checkbox"/.test(box.attributes) || !/checked=\{structureSearch\}/.test(box.attributes)) found.push('a checkbox bound to structureSearch');
+      if (!/onChange=\{\(e\) => setStructureSearch\(e\.target\.checked\)\}/.test(box.attributes)) found.push('a checkbox bound to structureSearch');
+      if (!box.attributes.includes(RING)) found.push('the focus ring pair');
+      if (!/accent-cyan-700 dark:accent-cyan-500/.test(box.attributes)) found.push('the checked state at 3:1 in both themes');
+      if (!/w-4 h-4 shrink-0/.test(box.attributes)) found.push('the box keeps its 16px beside a long label');
+      if (!/aria-describedby="structure-search-status"/.test(box.attributes)) found.push('described by its status');
+    }
+    if (!/<label htmlFor="structure-search-opt-in" className="flex items-start gap-2 min-h-6 py-0\.5 text-xs text-slate-800 dark:text-slate-200 /.test(home)) found.push('the label is the 24px click target, its text paired in both themes');
+    if (!home.includes(`<span>${LABEL}</span>`)) found.push('the label says what it does, that nothing leaves the machine and what it costs');
+    if (!/id="structure-search-status" role="status" className="pl-6 space-y-1 text-caption /.test(home)) found.push('the status is announced and no smaller than 12.33px');
+    if (!/<section\s+aria-labelledby="structure-search-option-heading"/.test(home) || !/<h4 id="structure-search-option-heading" className="text-xs font-bold text-slate-900 dark:text-white">/.test(home)) found.push('its own titled section');
+    const start = home.indexOf('id="structure-search-option-heading"');
+    const end = home.indexOf('id="eggnog-option-heading"');
+    const section = start < 0 || end < start ? '' : home.slice(start, end);
+    if (!section) found.push('the section sits between the CUPP option and the eggNOG option, inside BGC Annotate\'s options');
+    for (const pair of ['text-emerald-800 dark:text-emerald-300', 'text-rose-700 dark:text-rose-300', 'text-slate-600 dark:text-slate-400']) {
+      if (!section.includes(pair)) found.push(`the status colours are paired: ${pair}`);
+    }
+    if (/text-\[(?:[0-9]|1[01])px\]|text-slate-[45]00(?! dark)/.test(section.replace(/dark:text-slate-[45]00/g, ''))) found.push('no text under 12.33px and no bare slate-400/500');
+    for (const text of ['availability.structure_search.ready', 'availability.structure_search.errors[0]', 'Checking whether the structure search can run on this server', "Could not check this server&apos;s structure search installation"]) {
+      if (!section.includes(text)) found.push(`the status shows ${text}`);
+    }
+    // the scope list: a real fieldset with a legend, drawn only while the box is ticked, one labelled radio for each scope of the helper
+    if (!/\{structureSearch && \(\s*<fieldset className="pl-6 space-y-1">\s*<legend className="text-xs font-semibold text-slate-900 dark:text-white">Proteins to search<\/legend>/.test(section)) found.push('the scope list is a fieldset with a legend, drawn only while ticked');
+    if (!section.includes('STRUCTURE_SEARCH_SCOPES.map((scope) => (')) found.push('one radio for each scope of the helper');
+    const radio = findOpeningTags(section, 'input').find((t) => /type="radio"/.test(t.attributes));
+    if (!radio) found.push('the scope is a radio');
+    else {
+      if (!/id=\{`structure-search-scope-\$\{scope\}`\}/.test(radio.attributes) || !/name="structure-search-scope"/.test(radio.attributes)) found.push('a radio named and labelled by its scope');
+      if (!/checked=\{structureSearchScope === scope\}/.test(radio.attributes) || !/onChange=\{\(\) => setStructureSearchScope\(scope\)\}/.test(radio.attributes)) found.push('a radio bound to the scope');
+      if (!radio.attributes.includes(RING)) found.push('the radio keeps the focus ring pair');
+      if (!/accent-cyan-700 dark:accent-cyan-500/.test(radio.attributes) || !/w-4 h-4 shrink-0/.test(radio.attributes)) found.push('the radio keeps its 16px and its checked state at 3:1');
+    }
+    if (!section.includes('htmlFor={`structure-search-scope-${scope}`}') || !/min-h-6 py-0\.5/.test(section.slice(section.indexOf('htmlFor={`structure-search-scope-'), section.indexOf('htmlFor={`structure-search-scope-') + 260))) found.push('the radio label is the 24px click target');
+    if (!section.includes('{STRUCTURE_SEARCH_SCOPE_WORDS[scope]}')) found.push('the words of a scope come from the helper');
+    // the helper: the two scopes of the Python annotator, the default first
+    if (!/STRUCTURE_SEARCH_SCOPES: readonly StructureSearchScope\[\] = \['all', 'dark'\]/.test(scope) || !/DEFAULT_STRUCTURE_SEARCH_SCOPE: StructureSearchScope = 'all'/.test(scope)) found.push('the helper holds the two scopes, all first');
+    // the browser infers nothing about the host
+    if (/navigator\.(?:platform|userAgent)|process\.platform/i.test(section)) found.push('readiness is the server\'s, never inferred in the browser');
+    // reset with the other opt-in boxes, sent only when ticked, as a boolean, and never a location or a setting
+    if ((home.match(/setStructureSearch\(false\);/g) || []).length !== 2 || (home.match(/setStructureSearchScope\(DEFAULT_STRUCTURE_SEARCH_SCOPE\);/g) || []).length !== 2) found.push('unticked and back to the default scope on Defaults and on a replaced genome');
+    if (/setStructureSearch\(true\)/.test(home)) found.push('nothing ticks it but the user');
+    if (!/if \(structureSearch\) \{\s*options\.structure_search = true;\s*if \(structureSearchScope !== DEFAULT_STRUCTURE_SEARCH_SCOPE\) options\.structure_search_scope = structureSearchScope;\s*\}/.test(home)) found.push('sent only when ticked, the scope only when it is not the default');
+    if (!/structure_search\?: boolean;/.test(api) || !/structure_search_scope\?: 'all' \| 'dark';/.test(api)) found.push('the request fields are a boolean and the two scopes');
+    if (/structure_search_(?:env|dir|path|db|database|settings|min|evalue|bits)|baktfold_(?:env|dir)|FUNSUITE_BAKTFOLD/i.test(home + api)) found.push('no location or setting from the client');
+    // readiness from the server (its own record, shortened like the others' when the banner explains the server), and a ticked box that would fail its pre-flight blocks the launch
+    if (!/structure_search: \{ ready: boolean; errors: string\[\] \};/.test(api)) found.push('the server says whether the structure search can run');
+    if (!reasons.includes('structure_search: { ...availability.structure_search, errors: brief(availability.structure_search.errors) },')) found.push('the first sentence of its error when the banner explains the server');
+    if (!/structureSearch && availability && !availability\.structure_search\.ready/.test(home) || !home.includes("run 'funsuite setup --tools baktfold_labels' on the server")) found.push('a ticked box that cannot run blocks the launch, naming the setup command');
+    if (!/"structure_search": \{\s*"ready": bool\(baktfold\["ready"\]\) and bool\(baktfold_labels\["ready"\]\),/.test(runner) || !/baktfold = check_tool_health\("baktfold"\)/.test(runner) || !/baktfold_labels = check_tool_health\("baktfold_labels"\)/.test(runner)) found.push('the server answers with the job pre-flight\'s own checks of both tools');
+    if (!/if not isinstance\(structure_search, bool\):/.test(app) || !/structure_search must be true or false/.test(app)) found.push('the server refuses anything but a JSON boolean');
+    if (!/structure_search_scope applies to the structure search/.test(app) || !/structure_search_scope_problem\(structure_search_scope, None\)/.test(app)) found.push('the server refuses an unknown scope and a scope without the box');
+    return found;
+  };
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(scan(sources), []);
+  });
+
+  it('fails each rule on a mutated source', () => {
+    const mutated = (key, from, to) => {
+      assert.ok(sources[key].includes(from), `the mutation target is in ${key}: ${from.slice(0, 60)}`);
+      return { ...sources, [key]: sources[key].replace(from, to) };
+    };
+    const some = (src, words) => {
+      const found = scan(src);
+      assert.ok(found.some((f) => f.includes(words)), `expected a finding with "${words}", got ${JSON.stringify(found)}`);
+    };
+    const boxClass = `aria-describedby="structure-search-status"\n                      className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 ${RING}"`;
+    const radioClass = `onChange={() => setStructureSearchScope(scope)}\n                            className="mt-0.5 w-4 h-4 shrink-0 border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 ${RING}"`;
+    some(mutated('home', 'const [structureSearch, setStructureSearch] = useState<boolean>(false)', 'const [structureSearch, setStructureSearch] = useState<boolean>(true)'), 'unticked by default');
+    some(mutated('home', 'useState<StructureSearchScope>(DEFAULT_STRUCTURE_SEARCH_SCOPE)', "useState<StructureSearchScope>('dark')"), 'default');
+    some(mutated('home', 'id="structure-search-opt-in"\n', 'id="structure-search-box"\n'), 'renders the structure-search checkbox');
+    some(mutated('home', 'checked={structureSearch}', 'checked={true}'), 'bound to structureSearch');
+    some(mutated('home', 'onChange={(e) => setStructureSearch(e.target.checked)}', 'onChange={() => setStructureSearch(true)}'), 'bound to structureSearch');
+    some(mutated('home', boxClass, boxClass.replace(` ${RING}`, '')), 'focus ring pair');
+    some(mutated('home', boxClass, boxClass.replace(' dark:accent-cyan-500', '')), 'checked state');
+    some(mutated('home', boxClass, boxClass.replace(' shrink-0', '')), 'keeps its 16px');
+    some(mutated('home', 'aria-describedby="structure-search-status"', 'aria-describedby="x"'), 'described by its status');
+    some(mutated('home', '<label htmlFor="structure-search-opt-in" className="flex items-start gap-2 min-h-6 py-0.5', '<label htmlFor="structure-search-opt-in" className="flex items-start gap-2 py-0.5'), '24px click target');
+    some(mutated('home', LABEL, 'Search structural neighbours with Baktfold'), 'what it costs');
+    some(mutated('home', 'id="structure-search-status" role="status" className="pl-6 space-y-1 text-caption ', 'id="structure-search-status" role="status" className="pl-6 space-y-1 text-[10px] '), '12.33px');
+    some(mutated('home', 'id="structure-search-status" role="status"', 'id="structure-search-status"'), 'announced');
+    some(mutated('home', 'Checking whether the structure search can run on this server…</p>', 'Checking whether the structure search can run on this server…</p><p className="text-slate-400">x</p>'), 'bare slate-400/500');
+    some(mutated('home', "availability.structure_search.errors[0] ?? 'the structure search pre-flight failed.'", "'the structure search pre-flight failed.'"), 'availability.structure_search.errors[0]');
+    some(mutated('home', 'availability.structure_search.ready ? (', "navigator.platform === 'MacIntel' ? ("), 'availability.structure_search.ready');
+    some(mutated('home', '{structureSearch && (\n                    <fieldset className="pl-6 space-y-1">', '<fieldset className="pl-6 space-y-1">'), 'drawn only while ticked');
+    some(mutated('home', '<legend className="text-xs font-semibold text-slate-900 dark:text-white">Proteins to search</legend>', ''), 'fieldset with a legend');
+    some(mutated('home', 'STRUCTURE_SEARCH_SCOPES.map((scope) => (', "['all'].map((scope) => ("), 'one radio for each scope');
+    some(mutated('home', 'name="structure-search-scope"', 'name="x"'), 'named and labelled');
+    some(mutated('home', 'checked={structureSearchScope === scope}', 'checked={scope === "all"}'), 'bound to the scope');
+    some(mutated('home', radioClass, radioClass.replace(` ${RING}`, '')), 'radio keeps the focus ring');
+    some(mutated('home', radioClass, radioClass.replace(' shrink-0', '')), 'radio keeps its 16px');
+    some(mutated('home', '{STRUCTURE_SEARCH_SCOPE_WORDS[scope]}', '{scope}'), 'from the helper');
+    some(mutated('scope', "= ['all', 'dark']", "= ['dark', 'all']"), 'all first');
+    some(mutated('home', '                    setStructureSearch(false);\n                    setStructureSearchScope(DEFAULT_STRUCTURE_SEARCH_SCOPE);\n', ''), 'replaced genome');
+    some(mutated('home', '                        setStructureSearch(false);\n                        setStructureSearchScope(DEFAULT_STRUCTURE_SEARCH_SCOPE);\n', ''), 'Defaults');
+    some(mutated('home', 'options.structure_search = true;', 'options.structure_search = structureSearch; setStructureSearch(true);'), 'only when ticked');
+    some(mutated('home', 'if (structureSearchScope !== DEFAULT_STRUCTURE_SEARCH_SCOPE) options.structure_search_scope = structureSearchScope;', 'options.structure_search_scope = structureSearchScope;'), 'only when it is not the default');
+    some(mutated('api', '  structure_search?: boolean;\n', '  structure_search?: boolean;\n  baktfold_dir?: string;\n'), 'no location');
+    some(mutated('api', '  structure_search: { ready: boolean; errors: string[] };\n', ''), 'says whether the structure search can run');
+    some(mutated('reasons', 'structure_search: { ...availability.structure_search, errors: brief(availability.structure_search.errors) },', 'structure_search: availability.structure_search,'), 'first sentence');
+    some(mutated('home', 'structureSearch && availability && !availability.structure_search.ready', 'false'), 'blocks the launch');
+    some(mutated('home', "run 'funsuite setup --tools baktfold_labels' on the server", 'run funsuite setup on the server'), 'naming the setup command');
+    some(mutated('runner', 'baktfold_labels = check_tool_health("baktfold_labels")', 'baktfold_labels = {"ready": True, "errors": []}'), 'pre-flight\'s own checks');
+    some(mutated('app', 'if not isinstance(structure_search, bool):', 'if False:'), 'JSON boolean');
+    some(mutated('app', 'structure_search_scope applies to the structure search', 'scope'), 'a scope without the box');
+    // the section sits between CUPP's option and eggNOG's, in pipeline order inside BGC Annotate's options
+    const moved = sources.home.replace('id="structure-search-option-heading"', 'id="structure-search-option-heading-x"');
+    some({ ...sources, home: moved }, 'its own titled section');
   });
 });
 
@@ -2368,6 +2505,7 @@ describe('tool cards keep their own first sentence when the banner explains the 
     chamois: { ready: false, errors: [long] },
     paras: { ready: false, errors: [long] },
     cupp: { ready: false, errors: [long] },
+    structure_search: { ready: false, errors: [long] },
     hitec: { ready: false, errors: [long] },
     contp: { ready: false, errors: [long] },
   };
@@ -2387,6 +2525,7 @@ describe('tool cards keep their own first sentence when the banner explains the 
     assert.deepStrictEqual(out.chamois.errors, [brief]);
     assert.deepStrictEqual(out.paras.errors, [brief]);
     assert.deepStrictEqual(out.cupp.errors, [brief]);
+    assert.deepStrictEqual(out.structure_search.errors, [brief]);
     assert.deepStrictEqual(out.hitec.errors, [brief]);
     assert.deepStrictEqual(out.contp.errors, [brief]);
     assert.deepStrictEqual(out.deeppk.errors, [], 'a ready tool has no error to shorten');
