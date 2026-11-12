@@ -1781,8 +1781,8 @@ class GeneFeature(BaseModel):
     # ``fungi_bgc_consolidated.json``); the server's merge puts it here from ``bgc_annotate/bgc_annotate.json``.
     annotation: GeneAnnotation | None = None
     # The flags Gene Prediction recorded on the gene (T783; ``PredictedGene.flags``: ``boundary_partial``, ``ambiguous_residues``, ``possible_truncation_at_lesion``, ``single_source``, ``lesion_in_intron``,
-    # ``single_source_model``), carried by the consolidation for every gene of a Gene Prediction input, in a BGC or not, from ``gene_prediction.json`` (a report written before ``single_source_model``
-    # gets it derived from the support counts it records, ``funsuite_bgc_np.single_source_model``). ``[]`` = recorded, no flag; ``None`` = not recorded (an input that did not come from Gene
+    # ``weak_gene_model``), carried by the consolidation for every gene of a Gene Prediction input, in a BGC or not, from ``gene_prediction.json`` (a report written before ``weak_gene_model``
+    # gets it derived from the support counts it records, ``funsuite_bgc_np.weak_gene_model``). ``[]`` = recorded, no flag; ``None`` = not recorded (an input that did not come from Gene
     # Prediction, a report written before it, or a gene Gene Prediction's report does not list), never "no flag". The key is left out of every dump when ``None``, so such a report's JSON keeps its bytes.
     gene_prediction_flags: list[GenePredictionGeneFlag] | None = None
 
@@ -6298,14 +6298,14 @@ GenePredictionInputFormat = Literal["genbank", "fasta"]
 #: (T559, the strategies ``combined`` and ``combined_evm``: exactly one predictor has a model there, no other predictor's model overlaps it; the user's relaxed rule of 2026-10-29, spec §5a).
 #: T628 (board decision 72) adds ``lesion_in_intron``: the model holds a *called* frameshift or in-frame stop inside one of its own introns (the predictor spliced around the lesion). No model is
 #: dropped for it (decision 65, D6 and D7); the flag is set on every kept gene, not only on a Starship component.
-#: T783 adds ``single_source_model``: no intact protein alignment supports the model (``support.protein_alignments_intact`` is 0) and exactly one predictor proposed it
-#: (``support.predictors_agreeing`` is 1), both counts recorded; derived from those two counts by ``funsuite_bgc_np.single_source_model`` and nothing else. It is not ``single_source`` (the relaxed rescue's
+#: T783 adds ``weak_gene_model``: no intact protein alignment supports the model (``support.protein_alignments_intact`` is 0), exactly one predictor proposed it
+#: (``support.predictors_agreeing`` is 1), both counts recorded, and no host-genome model backs the gene (``curation``); derived by ``funsuite_bgc_np.weak_gene_model`` and nothing else. It is not ``single_source`` (the relaxed rescue's
 #: flag: no other predictor's model overlaps the model).
 GENE_PREDICTION_GENE_FLAGS: tuple[str, ...] = (
-    "boundary_partial", "ambiguous_residues", "possible_truncation_at_lesion", "single_source", "lesion_in_intron", "single_source_model"
+    "boundary_partial", "ambiguous_residues", "possible_truncation_at_lesion", "single_source", "lesion_in_intron", "weak_gene_model"
 )
 GenePredictionGeneFlag = Literal[
-    "boundary_partial", "ambiguous_residues", "possible_truncation_at_lesion", "single_source", "lesion_in_intron", "single_source_model"
+    "boundary_partial", "ambiguous_residues", "possible_truncation_at_lesion", "single_source", "lesion_in_intron", "weak_gene_model"
 ]
 
 #: The flag of a report with zero kept genes that is a result, not a failure (spec §7).

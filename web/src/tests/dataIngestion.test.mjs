@@ -519,7 +519,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.match(section, /\| `product` \| `string \\\| null` \| No \| [^|]*identity label[^|]*never evidence/);
     assert.match(section, /\| `annotations` \| [^\n]*CoreFinder[^\n]*nothing of the input file/);
     // T783: the flags Gene Prediction recorded on the gene, `null` = not recorded (never "no flag"), the key left out of a dump when `null`; the flag words are `GenePredictionGeneFlag`'s
-    assert.match(section, /\| `gene_prediction_flags` \| `list\[string\] \\\| null` \| No \| [^\n]*single_source_model[^\n]*null[^\n]*not recorded[^\n]*never "no flag"/);
+    assert.match(section, /\| `gene_prediction_flags` \| `list\[string\] \\\| null` \| No \| [^\n]*weak_gene_model[^\n]*null[^\n]*not recorded[^\n]*never "no flag"/);
     assert.match(types, /gene_prediction_flags\?: GenePredictionGeneFlag\[\] \| null;/);
   });
 

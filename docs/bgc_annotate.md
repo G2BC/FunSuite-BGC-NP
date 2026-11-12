@@ -32,8 +32,7 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    the command that records them (`GENES_OUTSIDE_BGCS_NOT_RECORDED`), and re-running `funsuite bgc-mining --from-gene-prediction`
    on the sample annotates the rest. **Each gene of such a scope carries the flags Gene Prediction recorded on its model** (T783,
    `GeneFeature.gene_prediction_flags`, read by `load_scope` into `GeneInScope.gene_prediction_flags`, never recomputed; `null` = not
-   recorded): `metadata.scope.genes_single_source_model` counts the genes flagged `single_source_model` (a model one predictor proposed
-   that no intact protein alignment supports, rule GP-18; present only when a gene records its flags). No annotator, role, level, class,
+   recorded): `metadata.scope.genes_weak_gene_model` counts the genes flagged `weak_gene_model` (a model one predictor proposed that neither an intact protein alignment nor a host-genome model supports, rule GP-18; present only when a gene records its flags). No annotator, role, level, class,
    flag, conflict or name reads it; a later annotator that weighs weak gene models reads the same field.
 2. **No flank genes** (decision 38). Nothing outside `[max_start, max_end]` is annotated, however close, **for a genome**: a gene
    outside every BGC is not annotated. The BGC's borders are BGC Mining's (consolidation, CASSIS); BGC Annotate never moves them. With Gene Prediction

@@ -75,7 +75,7 @@ from .corefinder_evidence import (
     evidence_only_reason,
 )
 from .corefinder_windows import WINDOW_RULE, WINDOW_RULE_VERSION, SequenceWindow, window_cds_max
-from ..single_source_model import flags_by_locus_tag
+from ..weak_gene_model import flags_by_locus_tag
 from ..starship import candidate_records as starship_candidate_records
 from ..starship import component_records as starship_component_records
 from .fbgm_evidence import (
@@ -786,7 +786,7 @@ def mibig_blast_record(diagnostics: Mapping[str, Any], ranked: int) -> dict[str,
 
 
 def attach_gene_prediction_flags(report: ConsolidatedSampleReport, flags: Mapping[str, Sequence[str]] | None) -> int:
-    """Put Gene Prediction's flags (``gene_prediction.json`` ``genes[].flags``, T783; :func:`~funsuite_bgc_np.single_source_model.flags_by_locus_tag`) on every gene of a Gene Prediction input:
+    """Put Gene Prediction's flags (``gene_prediction.json`` ``genes[].flags``, T783; :func:`~funsuite_bgc_np.weak_gene_model.flags_by_locus_tag`) on every gene of a Gene Prediction input:
     the genes of the BGCs and ``genes_outside_bgcs``. A gene the report lists with no flag gets ``[]`` (recorded, none); a gene it does not list, and every gene when Gene Prediction's report is
     not in the tree (``flags`` ``None``), keeps ``None`` (not recorded, never "no flag"). Returns how many gene records were given a list."""
     if flags is None:

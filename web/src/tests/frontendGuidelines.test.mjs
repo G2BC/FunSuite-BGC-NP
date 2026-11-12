@@ -20518,7 +20518,7 @@ describe('The gene\'s evidence drawer names the BGC Mining detectors that put th
   });
 });
 
-describe('The gene\'s evidence drawer names a single-source gene model in one line, read through one reader, and explains nothing (T783, rule GP-18)', () => {
+describe('The gene\'s evidence drawer names a weak gene model in one line, read through one reader, and explains nothing (T783, rule GP-18)', () => {
   // The user's decision of 2026-11-12: Gene Prediction flags a model one predictor proposed that no intact protein alignment supports; the consolidation carries the flags to every gene
   // (`GeneFeature.gene_prediction_flags`); the drawer names the flag as data: the term with its rule link and the words, nothing when there is none (decision 73), no sentence about the rule.
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
@@ -20545,12 +20545,12 @@ describe('The gene\'s evidence drawer names a single-source gene model in one li
     if (/predictor|protein alignment|supports|proposed/i.test(line.replace(/\{modelFlag\.[a-z]+\}/g, ''))) found.push('the line explains the rule: it is data, the rule is a link (decision 73)');
     if (/gene_prediction_flags/.test(drawerCode) || /gene_prediction_flags/.test(stripped(table))) found.push('the drawer and the table read the record themselves: geneModelFlag does');
     if (!/modelFlag=\{geneModelFlag\(openGene\)\}/.test(table) || !/import \{ geneDetectorSupport, geneModelFlag \} from '\.\.\/\.\.\/utils\/sequenceGenes';/.test(table)) found.push('the gene table hands the drawer geneModelFlag(openGene)');
-    if (/>\s*Single-source model\s*<|>\s*Gene model\s*</.test(stripped(table))) found.push('no column of it in the gene table (the line is the drawer\'s)');
-    if (!/if \(!Array\.isArray\(flags\) \|\| !flags\.includes\(SINGLE_SOURCE_MODEL_FLAG\)\) return null;/.test(reader)) found.push('the reader draws nothing for a gene that is not flagged or whose flags are not recorded');
-    if (!/export const SINGLE_SOURCE_MODEL_FLAG = 'single_source_model';/.test(reader)) found.push('the flag is the word Python writes');
-    if (!/single_source_model: '/.test(words)) found.push('the Gene Prediction page words the flag');
+    if (/>\s*Weak gene model\s*<|>\s*Gene model\s*</.test(stripped(table))) found.push('no column of it in the gene table (the line is the drawer\'s)');
+    if (!/if \(!Array\.isArray\(flags\) \|\| !flags\.includes\(WEAK_GENE_MODEL_FLAG\)\) return null;/.test(reader)) found.push('the reader draws nothing for a gene that is not flagged or whose flags are not recorded');
+    if (!/export const WEAK_GENE_MODEL_FLAG = 'weak_gene_model';/.test(reader)) found.push('the flag is the word Python writes');
+    if (!/weak_gene_model: '/.test(words)) found.push('the Gene Prediction page words the flag');
     if (!/gene_prediction_flags\?: GenePredictionGeneFlag\[\] \| null;/.test(types)) found.push('the contract types the field (null / absent = not recorded)');
-    const readers = others.filter((f) => /gene_prediction_flags|SINGLE_SOURCE_MODEL_FLAG/.test(stripped(f.code))).map((f) => f.file);
+    const readers = others.filter((f) => /gene_prediction_flags|WEAK_GENE_MODEL_FLAG/.test(stripped(f.code))).map((f) => f.file);
     if (readers.length > 0) found.push(`${readers.join(', ')} read the flag themselves: sequenceGenes.ts geneModelFlag is the one reader`);
     return found;
   }
@@ -20576,12 +20576,12 @@ describe('The gene\'s evidence drawer names a single-source gene model in one li
       ['a sentence that explains the rule', mutate('drawer', '{modelFlag.word}\n              </span>', '{modelFlag.word}\n              </span>\n              <span> A model one predictor proposed that no protein alignment supports.</span>'), 'explains the rule'],
       ['the drawer reads the record', mutate('drawer', 'data-testid="annotation-gene-model-flag"', 'data-testid="annotation-gene-model-flag" data-n={gene.gene_prediction_flags?.length}'), 'read the record themselves'],
       ['the table does not hand it', mutate('table', 'modelFlag={geneModelFlag(openGene)}', 'modelFlag={null}'), 'hands the drawer'],
-      ['a column of it', mutate('table', 'export const GeneRoleTable', 'const Extra = () => <th scope="col">Single-source model</th>;\nexport const GeneRoleTable'), 'no column'],
-      ['the reader draws it for every gene', mutate('reader', "if (!Array.isArray(flags) || !flags.includes(SINGLE_SOURCE_MODEL_FLAG)) return null;", 'if (!Array.isArray(flags)) return null;'), 'not flagged'],
-      ['another word', mutate('reader', "export const SINGLE_SOURCE_MODEL_FLAG = 'single_source_model';", "export const SINGLE_SOURCE_MODEL_FLAG = 'weak_model';"), 'word Python writes'],
-      ['no words on the page', mutate('words', "  single_source_model: '", "  single_source_modelx: '"), 'words the flag'],
+      ['a column of it', mutate('table', 'export const GeneRoleTable', 'const Extra = () => <th scope="col">Weak gene model</th>;\nexport const GeneRoleTable'), 'no column'],
+      ['the reader draws it for every gene', mutate('reader', "if (!Array.isArray(flags) || !flags.includes(WEAK_GENE_MODEL_FLAG)) return null;", 'if (!Array.isArray(flags)) return null;'), 'not flagged'],
+      ['another word', mutate('reader', "export const WEAK_GENE_MODEL_FLAG = 'weak_gene_model';", "export const WEAK_GENE_MODEL_FLAG = 'weak_model';"), 'word Python writes'],
+      ['no words on the page', mutate('words', "  weak_gene_model: '", "  weak_gene_modelx: '"), 'words the flag'],
       ['a required field', mutate('types', 'gene_prediction_flags?: GenePredictionGeneFlag[] | null;', 'gene_prediction_flags: GenePredictionGeneFlag[];'), 'types the field'],
-      ['a second reader', { ...base, others: [...base.others, { file: 'components/annotation/Extra.tsx', code: "export const f = (g) => g.gene_prediction_flags?.includes('single_source_model');" }] }, 'one reader'],
+      ['a second reader', { ...base, others: [...base.others, { file: 'components/annotation/Extra.tsx', code: "export const f = (g) => g.gene_prediction_flags?.includes('weak_gene_model');" }] }, 'one reader'],
     ];
     for (const [name, files, words] of mutants) {
       const got = findings(files);

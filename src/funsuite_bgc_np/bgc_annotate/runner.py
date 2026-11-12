@@ -91,7 +91,7 @@ from ..defaults import TOOL_DEFAULTS
 from ..step_status import annotate_status
 from ..results_layout import FOLDERS, ResultsLayout, work_dir
 from ..run_record import WEB_SOURCE
-from ..single_source_model import SINGLE_SOURCE_MODEL_FLAG
+from ..weak_gene_model import WEAK_GENE_MODEL_FLAG
 from ..step_reports import (
     BGC_ANNOTATE_CACHE_DIR,
     BGC_ANNOTATE_EVIDENCE_DIR,
@@ -253,10 +253,10 @@ class AnnotationScope:
             else:
                 record["genes_outside_bgcs"] = None
                 record["genes_outside_bgcs_reason"] = GENES_OUTSIDE_BGCS_NOT_RECORDED
-            # T783: the genes Gene Prediction flagged ``single_source_model`` (one predictor, no intact protein alignment), counted apart; absent when no gene records its flags
+            # T783: the genes Gene Prediction flagged ``weak_gene_model`` (one predictor, no intact protein alignment, no host-genome model), counted apart; absent when no gene records its flags
             recorded = [gene for gene in self.genes.values() if gene.gene_prediction_flags is not None]
             if recorded:
-                record["genes_single_source_model"] = sum(1 for gene in recorded if SINGLE_SOURCE_MODEL_FLAG in (gene.gene_prediction_flags or ()))
+                record["genes_weak_gene_model"] = sum(1 for gene in recorded if WEAK_GENE_MODEL_FLAG in (gene.gene_prediction_flags or ()))
         return record
 
 

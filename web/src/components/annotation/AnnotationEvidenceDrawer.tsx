@@ -126,8 +126,8 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
      */
     detectorSupport: GeneDetectorSupportView | null;
     /**
-     * The flag Gene Prediction recorded on the gene's model (T783, `geneModelFlag()` of `utils/sequenceGenes.ts`, the one reader of `gene_prediction_flags`): `single_source_model`, a model one
-     * predictor proposed that no intact protein alignment supports; `null` draws nothing (the report records no flag for the gene, or none at all: decision 73).
+     * The flag Gene Prediction recorded on the gene's model (T783, `geneModelFlag()` of `utils/sequenceGenes.ts`, the one reader of `gene_prediction_flags`): `weak_gene_model`, a model one
+     * predictor proposed that neither an intact protein alignment nor a host-genome model supports (a weak gene model); `null` draws nothing (the report records no flag for the gene, or none at all: decision 73).
      */
     modelFlag: GeneModelFlagView | null;
     evidence: GeneEvidenceRowsView;
