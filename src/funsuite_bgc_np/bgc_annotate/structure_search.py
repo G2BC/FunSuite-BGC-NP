@@ -7,7 +7,9 @@ Baktfold's four databases (Swiss-Prot, AFDBClusters, PDB, CATH), through the fun
 
 **What a label claims, and what it does not.** A row is ``structural_similarity`` evidence at level ``E4`` (policy P2 caps it there): the superfamily units (Pfam clan, CATH, SCOP, InterPro
 homologous superfamily) and the family units (Pfam family, InterPro Family, Domain or Repeat entry) of the best informative hit. It gives a protein class (only through the class map's own
-Pfam and InterPro identifiers, and only for a gene that has no sequence class) and a name (rung ``N6d`` of policy P18), **never a role, a reaction class or an EC number**. The numbers were chosen
+Pfam and InterPro identifiers, and only for a gene that has no sequence class) and a name (rung ``N6d`` of policy P18), **never a role, a reaction class or an EC number**. Since T785 the row also
+carries ``target_name``, the name Baktfold's own pinned database (``baktfold.db``) gives the target, read offline: reconciliation's review flag ``structure_te_like`` (:mod:`.structure_te_like`) reads it, and
+nothing else does (the name rung reads the units). The numbers were chosen
 and measured by the study that gate G4 rests on (``resources/structure_search/label_calibration.json``; a test keeps the record equal to ``TOOL_DEFAULTS["structure_search"]``).
 
 **What is cached and what is read again.** The hits Foldseek wrote (``compare/foldseek_results_*.tsv`` at E <= 1e-3, every hit up to 1000 per query) and the 3Di confidences are kept in
@@ -54,7 +56,7 @@ ANNOTATOR = "structure_search"
 STRUCTURE_HIT = "structure_hit"
 TOOL = _baktfold.BAKTFOLD_TOOL
 #: The version of the row rules below: in the reading key, so a change makes the runner read every cached chunk's hit tables again.
-ROWS_VERSION = "1"
+ROWS_VERSION = "2"  # 2 (T785): each row also carries `target_name`, the name Baktfold's own database gives the winning hit's target (read offline from baktfold.db)
 LEVEL_HINT = "E4"
 LABEL_METHOD = heuristic_method(sl.LABEL_METHOD_NAME)
 TARGET_UNITS_METHOD = _labels.METHOD
@@ -212,6 +214,11 @@ def load_labels(targets: set[tuple[str, str]]) -> tuple[dict[tuple[str, str], fr
     return {key: label.units for key, label in labelled.items()}, _labels.load_unit_info(), _labels.load_entry_types()
 
 
+def load_target_names(targets: set[tuple[str, str]]) -> dict[tuple[str, str], str]:
+    """The name Baktfold's database (``baktfold.db``, pinned) gives each target of the winning hits, offline (a test replaces this). A target the database has no name for is absent."""
+    return _labels.target_names(targets)
+
+
 def picks_of(
     hits: Mapping[str, Sequence[sl.Hit]],
     keys: Sequence[str],
@@ -241,9 +248,10 @@ def hit_rows(
     weak: bool | None,
     weak_genes: Sequence[str],
     rules: sl.Settings,
+    target_names: Mapping[tuple[str, str], str] | None = None,
 ) -> list[dict[str, Any]]:
     """The ``structure_hit`` rows of one protein: one for each distinct winning hit of the two picks (the superfamily pick's and the family pick's hit are one row when they are the same hit). A row
-    carries the units its pick(s) transferred, with their names, and the numbers of the hit."""
+    carries the units its pick(s) transferred, with their names, the name of the target (``target_names``, T785) and the numbers of the hit."""
     by_hit: dict[tuple[str, str], list[sl.Pick]] = {}
     for level in sl.LEVELS:
         found = picks.get(level)
@@ -268,6 +276,7 @@ def hit_rows(
             "database": database,
             "target": target,
             "target_accession": target_accession(database, target),
+            "target_name": (target_names or {}).get((database, target)),
             "label_levels": [level for level in sl.LEVELS if level in levels],
             "superfamily_units": [sl.unit_text(unit) for unit in superfamilies],
             "family_units": [sl.unit_text(unit) for unit in families],
@@ -327,6 +336,8 @@ def label_table_record() -> dict[str, Any]:
         "pfam": manifest.get("pfam_release"),
         "target_units_sha256": (outputs.get(_labels.TARGET_UNITS_FILE) or {}).get("content_sha256"),
         "units_sha256": (outputs.get(_labels.UNITS_FILE) or {}).get("content_sha256"),
+        #: the pinned baktfold.db the target names are read from (T785)
+        "target_names_source_sha256": _labels.baktfold_db_pin().sha256,
     }
 
 
@@ -480,11 +491,13 @@ class StructureSearch(Annotator):
         targets = {(h.database, h.target) for found in hits.values() for h in found}
         labels, info, entry_types = load_labels(targets)
         picks = picks_of(hits, keys, rules, labels, info)
+        won = {(pick.hit.database, pick.hit.target) for per_level in picks.values() for pick in per_level.values() if pick is not None}
+        target_names = load_target_names(won)
         confidence = read_confidences(raw_dir)
         by_key = {p.seq_key: p for p in proteins}
         for key in keys:
             weak, weak_genes = weak_state(by_key[key].locus_tags, flags)
-            rows[key] = hit_rows(picks[key], info, entry_types, version=version, confidence=confidence.get(key), weak=weak, weak_genes=weak_genes, rules=rules)
+            rows[key] = hit_rows(picks[key], info, entry_types, version=version, confidence=confidence.get(key), weak=weak, weak_genes=weak_genes, rules=rules, target_names=target_names)
         return rows
 
     # ---- the account of the run

@@ -1,0 +1,895 @@
+{
+ "_about": "Real structure_hit rows (the qualifiers structure_search.hit_rows writes: Baktfold 0.4.0, label tables of InterPro 110.0 and Pfam 38.2, target names of Baktfold's baktfold.db) of ten proteins of the T287 study (set A: dark representatives of the 368-Starship batch; set D: starfish captains), cut down to the rows of one protein each. Made by replaying the study's kept Foldseek tables through the package's own functions (T785).",
+ "cases": {
+  "captain_tyrosine_recombinase_fold": {
+   "expected_flag": false,
+   "protein": "SSB000155.1_g00010",
+   "role_in_the_kept_batch": "starship_machinery",
+   "rows": [
+    {
+     "db_name": "baktfold_afdbclusters",
+     "db_version": "0.2.0",
+     "evalue": 7.31e-32,
+     "evidence_class": "structural_similarity",
+     "feature_id": "afdbclusters:AF-A0AAD6IT21-F1-model_v6",
+     "feature_label": "Intergrase catalytic core; DNA-mend; Integrase-like, catalytic domain superfamily",
+     "feature_type": "structure_hit",
+     "identity": 0.191,
+     "level_hint": "E4",
+     "method": "upstream:baktfold@0.4.0",
+     "q_coverage": 0.993842,
+     "q_end": 812,
+     "q_start": 6,
+     "qualifiers": {
+      "database": "afdbclusters",
+      "family_units": [],
+      "identity_guard": {
+       "applies": false,
+       "bits_floor": 250.0,
+       "identity_floor": 0.15,
+       "passed": true
+      },
+      "label_levels": [
+       "superfamily"
+      ],
+      "label_rule": "funsuite-heuristic:structure-label",
+      "label_rule_version": "1",
+      "label_units_method": "funsuite-heuristic:baktfold-target-units",
+      "prostt5_mean_confidence": null,
+      "query_length": 812,
+      "superfamily_units": [
+       "cath:1.10.443.10",
+       "clan:CL0382",
+       "isf:IPR013762"
+      ],
+      "target": "AF-A0AAD6IT21-F1-model_v6",
+      "target_accession": "A0AAD6IT21",
+      "target_end": 759,
+      "target_length": 861,
+      "target_name": "Tyr recombinase domain-containing protein",
+      "target_start": 1,
+      "unit_kinds": {
+       "isf:IPR013762": "Homologous_superfamily"
+      },
+      "unit_names": {
+       "cath:1.10.443.10": "Intergrase catalytic core",
+       "clan:CL0382": "DNA-mend",
+       "isf:IPR013762": "Integrase-like, catalytic domain superfamily"
+      },
+      "weak_gene_model": null
+     },
+     "score": 1599.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.881533,
+     "tool": "Baktfold",
+     "tool_version": "0.4.0"
+    },
+    {
+     "db_name": "baktfold_afdbclusters",
+     "db_version": "0.2.0",
+     "evalue": 3.315e-30,
+     "evidence_class": "structural_similarity",
+     "feature_id": "afdbclusters:AF-A0A9P9XC42-F1-model_v6",
+     "feature_label": "Heterokaryon incompatibility; Heterokaryon incompatibility protein (HET)",
+     "feature_type": "structure_hit",
+     "identity": 0.213,
+     "level_hint": "E4",
+     "method": "upstream:baktfold@0.4.0",
+     "q_coverage": 0.902709,
+     "q_end": 733,
+     "q_start": 1,
+     "qualifiers": {
+      "database": "afdbclusters",
+      "family_units": [
+       "ipf:IPR010730",
+       "pf:PF06985"
+      ],
+      "identity_guard": {
+       "applies": false,
+       "bits_floor": 250.0,
+       "identity_floor": 0.15,
+       "passed": true
+      },
+      "label_levels": [
+       "family"
+      ],
+      "label_rule": "funsuite-heuristic:structure-label",
+      "label_rule_version": "1",
+      "label_units_method": "funsuite-heuristic:baktfold-target-units",
+      "prostt5_mean_confidence": null,
+      "query_length": 812,
+      "superfamily_units": [],
+      "target": "AF-A0A9P9XC42-F1-model_v6",
+      "target_accession": "A0A9P9XC42",
+      "target_end": 755,
+      "target_length": 1272,
+      "target_name": "FluG domain-containing protein",
+      "target_start": 1,
+      "unit_kinds": {
+       "ipf:IPR010730": "Domain"
+      },
+      "unit_names": {
+       "ipf:IPR010730": "Heterokaryon incompatibility",
+       "pf:PF06985": "Heterokaryon incompatibility protein (HET)"
+      },
+      "weak_gene_model": null
+     },
+     "score": 1521.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.593553,
+     "tool": "Baktfold",
+     "tool_version": "0.4.0"
+    }
+   ],
+   "study_set": "D"
+  },
+  "captain_with_transposase_label": {
+   "expected_flag": true,
+   "protein": "SSB0005231.1_g00060",
+   "role_in_the_kept_batch": "starship_machinery",
+   "rows": [
+    {
+     "db_name": "baktfold_afdbclusters",
+     "db_version": "0.2.0",
+     "evalue": 3.127e-50,
+     "evidence_class": "structural_similarity",
+     "feature_id": "afdbclusters:AF-A0AAV9SYQ7-F1-model_v6",
+     "feature_label": "DDE superfamily endonuclease domain; HTH CenpB-type DNA-binding domain; Xylanolytic transcriptional activator-like, regulatory domain",
+     "feature_type": "structure_hit",
+     "identity": 0.47,
+     "level_hint": "E4",
+     "method": "upstream:baktfold@0.4.0",
+     "q_coverage": 1.0,
+     "q_end": 535,
+     "q_start": 1,
+     "qualifiers": {
+      "database": "afdbclusters",
+      "family_units": [
+       "ipf:IPR004875",
+       "ipf:IPR006600",
+       "ipf:IPR007219",
+       "ipf:IPR007889",
+       "ipf:IPR050863",
+       "pf:PF03184",
+       "pf:PF03221",
+       "pf:PF04082",
+       "pf:PF05225"
+      ],
+      "identity_guard": {
+       "applies": false,
+       "bits_floor": 250.0,
+       "identity_floor": 0.15,
+       "passed": true
+      },
+      "label_levels": [
+       "superfamily",
+       "family"
+      ],
+      "label_rule": "funsuite-heuristic:structure-label",
+      "label_rule_version": "1",
+      "label_units_method": "funsuite-heuristic:baktfold-target-units",
+      "prostt5_mean_confidence": null,
+      "query_length": 535,
+      "superfamily_units": [
+       "cath:3.30.420.10",
+       "clan:CL0123",
+       "clan:CL0219",
+       "clan:CL0507",
+       "isf:IPR009057",
+       "isf:IPR036397",
+       "ssf:SSF46689"
+      ],
+      "target": "AF-A0AAV9SYQ7-F1-model_v6",
+      "target_accession": "A0AAV9SYQ7",
+      "target_end": 540,
+      "target_length": 1164,
+      "target_name": "Transposase",
+      "target_start": 1,
+      "unit_kinds": {
+       "ipf:IPR004875": "Domain",
+       "ipf:IPR006600": "Domain",
+       "ipf:IPR007219": "Domain",
+       "ipf:IPR007889": "Domain",
+       "ipf:IPR050863": "Family",
+       "isf:IPR009057": "Homologous_superfamily",
+       "isf:IPR036397": "Homologous_superfamily"
+      },
+      "unit_names": {
+       "cath:3.30.420.10": "Ribonuclease H-like superfamily/Ribonuclease H",
+       "clan:CL0123": "HTH",
+       "clan:CL0219": "RNase_H",
+       "clan:CL0507": "Fungal_trans",
+       "ipf:IPR004875": "DDE superfamily endonuclease domain",
+       "ipf:IPR006600": "HTH CenpB-type DNA-binding domain",
+       "ipf:IPR007219": "Xylanolytic transcriptional activator-like, regulatory domain",
+       "ipf:IPR007889": "DNA binding HTH domain, Psq-type",
+       "ipf:IPR050863": "Centromere and Transposable Element-Derived Protein",
+       "isf:IPR009057": "Homeodomain-like superfamily",
+       "isf:IPR036397": "Ribonuclease H superfamily",
+       "pf:PF03184": "DDE superfamily endonuclease",
+       "pf:PF03221": "Tc5 transposase DNA-binding domain",
+       "pf:PF04082": "Fungal specific transcription factor domain ",
+       "pf:PF05225": "helix-turn-helix, Psq domain"
+      },
+      "weak_gene_model": null
+     },
+     "score": 2295.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.463918,
+     "tool": "Baktfold",
+     "tool_version": "0.4.0"
+    }
+   ],
+   "study_set": "D"
+  },
+  "cchc_knuckle": {
+   "expected_flag": false,
+   "protein": "SSB0005216.1_g01790",
+   "role_in_the_kept_batch": "unknown_conserved",
+   "rows": [
+    {
+     "db_name": "baktfold_afdbclusters",
+     "db_version": "0.2.0",
+     "evalue": 3.717e-06,
+     "evidence_class": "structural_similarity",
+     "feature_id": "afdbclusters:AF-M1VW58-F1-model_v6",
+     "feature_label": "Zinc finger, CCHC-type; Zinc finger, CCHC-type superfamily",
+     "feature_type": "structure_hit",
+     "identity": 0.238,
+     "level_hint": "E4",
+     "method": "upstream:baktfold@0.4.0",
+     "q_coverage": 0.935294,
+     "q_end": 161,
+     "q_start": 3,
+     "qualifiers": {
+      "database": "afdbclusters",
+      "family_units": [
+       "ipf:IPR001878"
+      ],
+      "identity_guard": {
+       "applies": false,
+       "bits_floor": 250.0,
+       "identity_floor": 0.15,
+       "passed": true
+      },
+      "label_levels": [
+       "superfamily",
+       "family"
+      ],
+      "label_rule": "funsuite-heuristic:structure-label",
+      "label_rule_version": "1",
+      "label_units_method": "funsuite-heuristic:baktfold-target-units",
+      "prostt5_mean_confidence": null,
+      "query_length": 170,
+      "superfamily_units": [
+       "isf:IPR036875",
+       "ssf:SSF57756"
+      ],
+      "target": "AF-M1VW58-F1-model_v6",
+      "target_accession": "M1VW58",
+      "target_end": 402,
+      "target_length": 462,
+      "target_name": "CCHC-type domain-containing protein",
+      "target_start": 208,
+      "unit_kinds": {
+       "ipf:IPR001878": "Domain",
+       "isf:IPR036875": "Homologous_superfamily"
+      },
+      "unit_names": {
+       "ipf:IPR001878": "Zinc finger, CCHC-type",
+       "isf:IPR036875": "Zinc finger, CCHC-type superfamily"
+      },
+      "weak_gene_model": null
+     },
+     "score": 322.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.422078,
+     "tool": "Baktfold",
+     "tool_version": "0.4.0"
+    }
+   ],
+   "study_set": "A"
+  },
+  "dna_polymerase_fold": {
+   "expected_flag": false,
+   "protein": "SSB000008.1_g00040",
+   "role_in_the_kept_batch": "unknown_conserved",
+   "rows": [
+    {
+     "db_name": "baktfold_afdbclusters",
+     "db_version": "0.2.0",
+     "evalue": 3.119e-24,
+     "evidence_class": "structural_similarity",
+     "feature_id": "afdbclusters:AF-M7U0Q9-F1-model_v6",
+     "feature_label": "UmuC domain; DNA polymerase, Y-family, little finger domain; DNA polymerase IV",
+     "feature_type": "structure_hit",
+     "identity": 0.441,
+     "level_hint": "E4",
+     "method": "upstream:baktfold@0.4.0",
+     "q_coverage": 0.947891,
+     "q_end": 382,
+     "q_start": 1,
+     "qualifiers": {
+      "database": "afdbclusters",
+      "family_units": [
+       "ipf:IPR001126",
+       "ipf:IPR017961",
+       "ipf:IPR022880",
+       "ipf:IPR050116",
+       "pf:PF00817",
+       "pf:PF11799"
+      ],
+      "identity_guard": {
+       "applies": false,
+       "bits_floor": 250.0,
+       "identity_floor": 0.15,
+       "passed": true
+      },
+      "label_levels": [
+       "superfamily",
+       "family"
+      ],
+      "label_rule": "funsuite-heuristic:structure-label",
+      "label_rule_version": "1",
+      "label_units_method": "funsuite-heuristic:baktfold-target-units",
+      "prostt5_mean_confidence": null,
+      "query_length": 403,
+      "superfamily_units": [
+       "cath:3.30.1490.100",
+       "cath:3.30.70.270",
+       "clan:PF00817",
+       "clan:PF11799",
+       "isf:IPR036775",
+       "isf:IPR043128",
+       "isf:IPR043502",
+       "ssf:SSF100879",
+       "ssf:SSF56672"
+      ],
+      "target": "AF-M7U0Q9-F1-model_v6",
+      "target_accession": "M7U0Q9",
+      "target_end": 384,
+      "target_length": 1040,
+      "target_name": "DNA polymerase kappa",
+      "target_start": 1,
+      "unit_kinds": {
+       "ipf:IPR001126": "Domain",
+       "ipf:IPR017961": "Domain",
+       "ipf:IPR022880": "Family",
+       "ipf:IPR050116": "Family",
+       "isf:IPR036775": "Homologous_superfamily",
+       "isf:IPR043128": "Homologous_superfamily",
+       "isf:IPR043502": "Homologous_superfamily"
+      },
+      "unit_names": {
+       "cath:3.30.1490.100": "DNA polymerase, Y-family, little finger domain",
+       "cath:3.30.70.270": "Reverse transcriptase/Diguanylate cyclase domain",
+       "ipf:IPR001126": "UmuC domain",
+       "ipf:IPR017961": "DNA polymerase, Y-family, little finger domain",
+       "ipf:IPR022880": "DNA polymerase IV",
+       "ipf:IPR050116": "DNA polymerase type-Y",
+       "isf:IPR036775": "DNA polymerase, Y-family, little finger domain superfamily",
+       "isf:IPR043128": "Reverse transcriptase/Diguanylate cyclase domain",
+       "isf:IPR043502": "DNA/RNA polymerase superfamily",
+       "pf:PF00817": "impB/mucB/samB family",
+       "pf:PF11799": "impB/mucB/samB family C-terminal domain"
+      },
+      "weak_gene_model": null
+     },
+     "score": 1151.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.369231,
+     "tool": "Baktfold",
+     "tool_version": "0.4.0"
+    }
+   ],
+   "study_set": "A"
+  },
+  "kinase_with_rnase_h_like_fold": {
+   "expected_flag": false,
+   "protein": "SSB000075.1_g00370",
+   "role_in_the_kept_batch": "unknown_conserved",
+   "rows": [
+    {
+     "db_name": "baktfold_afdbclusters",
+     "db_version": "0.2.0",
+     "evalue": 2.46e-27,
+     "evidence_class": "structural_similarity",
+     "feature_id": "afdbclusters:AF-X0BB85-F1-model_v6",
+     "feature_label": "Zinc finger BED domain-containing; Protein kinase-like domain superfamily; Ribonuclease H-like superfamily",
+     "feature_type": "structure_hit",
+     "identity": 0.654,
+     "level_hint": "E4",
+     "method": "upstream:baktfold@0.4.0",
+     "q_coverage": 0.847222,
+     "q_end": 338,
+     "q_start": 34,
+     "qualifiers": {
+      "database": "afdbclusters",
+      "family_units": [
+       "ipf:IPR052035"
+      ],
+      "identity_guard": {
+       "applies": false,
+       "bits_floor": 250.0,
+       "identity_floor": 0.15,
+       "passed": true
+      },
+      "label_levels": [
+       "superfamily",
+       "family"
+      ],
+      "label_rule": "funsuite-heuristic:structure-label",
+      "label_rule_version": "1",
+      "label_units_method": "funsuite-heuristic:baktfold-target-units",
+      "prostt5_mean_confidence": null,
+      "query_length": 360,
+      "superfamily_units": [
+       "isf:IPR011009",
+       "isf:IPR012337",
+       "ssf:SSF53098",
+       "ssf:SSF56112"
+      ],
+      "target": "AF-X0BB85-F1-model_v6",
+      "target_accession": "X0BB85",
+      "target_end": 308,
+      "target_length": 568,
+      "target_name": "non-specific serine/threonine protein kinase",
+      "target_start": 3,
+      "unit_kinds": {
+       "ipf:IPR052035": "Family",
+       "isf:IPR011009": "Homologous_superfamily",
+       "isf:IPR012337": "Homologous_superfamily"
+      },
+      "unit_names": {
+       "ipf:IPR052035": "Zinc finger BED domain-containing",
+       "isf:IPR011009": "Protein kinase-like domain superfamily",
+       "isf:IPR012337": "Ribonuclease H-like superfamily"
+      },
+      "weak_gene_model": null
+     },
+     "score": 1115.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.538732,
+     "tool": "Baktfold",
+     "tool_version": "0.4.0"
+    }
+   ],
+   "study_set": "A"
+  },
+  "rnase_h_domain_protein": {
+   "expected_flag": false,
+   "protein": "SSB002306.1_g00630",
+   "role_in_the_kept_batch": "unknown_conserved",
+   "rows": [
+    {
+     "db_name": "baktfold_afdbclusters",
+     "db_version": "0.2.0",
+     "evalue": 0.0002201,
+     "evidence_class": "structural_similarity",
+     "feature_id": "afdbclusters:AF-A0A9P8N351-F1-model_v6",
+     "feature_label": "Ribonuclease H domain; Ribonuclease H; RNase H",
+     "feature_type": "structure_hit",
+     "identity": 0.154,
+     "level_hint": "E4",
+     "method": "upstream:baktfold@0.4.0",
+     "q_coverage": 0.779605,
+     "q_end": 244,
+     "q_start": 8,
+     "qualifiers": {
+      "database": "afdbclusters",
+      "family_units": [
+       "ipf:IPR002156",
+       "ipf:IPR050092",
+       "pf:PF00075"
+      ],
+      "identity_guard": {
+       "applies": false,
+       "bits_floor": 250.0,
+       "identity_floor": 0.15,
+       "passed": true
+      },
+      "label_levels": [
+       "superfamily",
+       "family"
+      ],
+      "label_rule": "funsuite-heuristic:structure-label",
+      "label_rule_version": "1",
+      "label_units_method": "funsuite-heuristic:baktfold-target-units",
+      "prostt5_mean_confidence": null,
+      "query_length": 304,
+      "superfamily_units": [
+       "cath:3.30.420.10",
+       "clan:CL0219",
+       "isf:IPR012337",
+       "isf:IPR036397",
+       "ssf:SSF53098"
+      ],
+      "target": "AF-A0A9P8N351-F1-model_v6",
+      "target_accession": "A0A9P8N351",
+      "target_end": 349,
+      "target_length": 356,
+      "target_name": "RNase H domain-containing protein",
+      "target_start": 2,
+      "unit_kinds": {
+       "ipf:IPR002156": "Domain",
+       "ipf:IPR050092": "Family",
+       "isf:IPR012337": "Homologous_superfamily",
+       "isf:IPR036397": "Homologous_superfamily"
+      },
+      "unit_names": {
+       "cath:3.30.420.10": "Ribonuclease H-like superfamily/Ribonuclease H",
+       "clan:CL0219": "RNase_H",
+       "ipf:IPR002156": "Ribonuclease H domain",
+       "ipf:IPR050092": "Ribonuclease H",
+       "isf:IPR012337": "Ribonuclease H-like superfamily",
+       "isf:IPR036397": "Ribonuclease H superfamily",
+       "pf:PF00075": "RNase H"
+      },
+      "weak_gene_model": null
+     },
+     "score": 270.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.977528,
+     "tool": "Baktfold",
+     "tool_version": "0.4.0"
+    }
+   ],
+   "study_set": "A"
+  },
+  "transposase_name_only": {
+   "expected_flag": true,
+   "protein": "SSB0005323.1_g01120",
+   "role_in_the_kept_batch": "unknown_conserved",
+   "rows": [
+    {
+     "db_name": "baktfold_afdbclusters",
+     "db_version": "0.2.0",
+     "evalue": 0.0003977,
+     "evidence_class": "structural_similarity",
+     "feature_id": "afdbclusters:AF-A0AB34FA07-F1-model_v6",
+     "feature_label": "Zinc finger BED domain-containing; Ribonuclease H-like superfamily",
+     "feature_type": "structure_hit",
+     "identity": 0.144,
+     "level_hint": "E4",
+     "method": "upstream:baktfold@0.4.0",
+     "q_coverage": 0.973913,
+     "q_end": 115,
+     "q_start": 4,
+     "qualifiers": {
+      "database": "afdbclusters",
+      "family_units": [
+       "ipf:IPR052035"
+      ],
+      "identity_guard": {
+       "applies": true,
+       "bits_floor": 250.0,
+       "identity_floor": 0.15,
+       "passed": true
+      },
+      "label_levels": [
+       "superfamily",
+       "family"
+      ],
+      "label_rule": "funsuite-heuristic:structure-label",
+      "label_rule_version": "1",
+      "label_units_method": "funsuite-heuristic:baktfold-target-units",
+      "prostt5_mean_confidence": null,
+      "query_length": 115,
+      "superfamily_units": [
+       "isf:IPR012337",
+       "ssf:SSF53098"
+      ],
+      "target": "AF-A0AB34FA07-F1-model_v6",
+      "target_accession": "A0AB34FA07",
+      "target_end": 106,
+      "target_length": 373,
+      "target_name": "AC transposase",
+      "target_start": 3,
+      "unit_kinds": {
+       "ipf:IPR052035": "Family",
+       "isf:IPR012337": "Homologous_superfamily"
+      },
+      "unit_names": {
+       "ipf:IPR052035": "Zinc finger BED domain-containing",
+       "isf:IPR012337": "Ribonuclease H-like superfamily"
+      },
+      "weak_gene_model": null
+     },
+     "score": 265.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.27882,
+     "tool": "Baktfold",
+     "tool_version": "0.4.0"
+    }
+   ],
+   "study_set": "A"
+  },
+  "transposon_fold_unit_and_name": {
+   "expected_flag": true,
+   "protein": "SSB000405.1_g00320",
+   "role_in_the_kept_batch": "unknown_conserved",
+   "rows": [
+    {
+     "db_name": "baktfold_afdbclusters",
+     "db_version": "0.2.0",
+     "evalue": 6.424e-15,
+     "evidence_class": "structural_similarity",
+     "feature_id": "afdbclusters:AF-A0A9W9LF95-F1-model_v6",
+     "feature_label": "Reverse transcriptase domain; Endonuclease/exonuclease/phosphatase; Reverse transcriptase (RNA-dependent DNA polymerase)",
+     "feature_type": "structure_hit",
+     "identity": 0.773,
+     "level_hint": "E4",
+     "method": "upstream:baktfold@0.4.0",
+     "q_coverage": 0.974026,
+     "q_end": 154,
+     "q_start": 5,
+     "qualifiers": {
+      "database": "afdbclusters",
+      "family_units": [
+       "ipf:IPR000477",
+       "ipf:IPR005135",
+       "pf:PF00078",
+       "pf:PF14529"
+      ],
+      "identity_guard": {
+       "applies": false,
+       "bits_floor": 250.0,
+       "identity_floor": 0.15,
+       "passed": true
+      },
+      "label_levels": [
+       "superfamily",
+       "family"
+      ],
+      "label_rule": "funsuite-heuristic:structure-label",
+      "label_rule_version": "1",
+      "label_units_method": "funsuite-heuristic:baktfold-target-units",
+      "prostt5_mean_confidence": null,
+      "query_length": 154,
+      "superfamily_units": [
+       "cath:3.60.10.10",
+       "clan:CL0027",
+       "clan:CL0530",
+       "isf:IPR036691",
+       "isf:IPR043502",
+       "ssf:SSF56219",
+       "ssf:SSF56672"
+      ],
+      "target": "AF-A0A9W9LF95-F1-model_v6",
+      "target_accession": "A0A9W9LF95",
+      "target_end": 1108,
+      "target_length": 1108,
+      "target_name": "Reverse transcriptase domain-containing protein",
+      "target_start": 959,
+      "unit_kinds": {
+       "ipf:IPR000477": "Domain",
+       "ipf:IPR005135": "Domain",
+       "isf:IPR036691": "Homologous_superfamily",
+       "isf:IPR043502": "Homologous_superfamily"
+      },
+      "unit_names": {
+       "cath:3.60.10.10": "Endonuclease/exonuclease/phosphatase",
+       "clan:CL0027": "RdRP",
+       "clan:CL0530": "DNase_I-like",
+       "ipf:IPR000477": "Reverse transcriptase domain",
+       "ipf:IPR005135": "Endonuclease/exonuclease/phosphatase",
+       "isf:IPR036691": "Endonuclease/exonuclease/phosphatase superfamily",
+       "isf:IPR043502": "DNA/RNA polymerase superfamily",
+       "pf:PF00078": "Reverse transcriptase (RNA-dependent DNA polymerase)",
+       "pf:PF14529": "Endonuclease-reverse transcriptase "
+      },
+      "weak_gene_model": null
+     },
+     "score": 743.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.135379,
+     "tool": "Baktfold",
+     "tool_version": "0.4.0"
+    }
+   ],
+   "study_set": "A"
+  },
+  "transposon_name_only": {
+   "expected_flag": true,
+   "protein": "SSB000115.1_g00740",
+   "role_in_the_kept_batch": "unknown_conserved",
+   "rows": [
+    {
+     "db_name": "baktfold_afdbclusters",
+     "db_version": "0.2.0",
+     "evalue": 2.09e-11,
+     "evidence_class": "structural_similarity",
+     "feature_id": "afdbclusters:AF-A0AAD6C3P1-F1-model_v6",
+     "feature_label": "Ribonuclease H-like superfamily/Ribonuclease H; Ribonuclease H superfamily",
+     "feature_type": "structure_hit",
+     "identity": 0.622,
+     "level_hint": "E4",
+     "method": "upstream:baktfold@0.4.0",
+     "q_coverage": 0.635556,
+     "q_end": 190,
+     "q_start": 48,
+     "qualifiers": {
+      "database": "afdbclusters",
+      "family_units": [],
+      "identity_guard": {
+       "applies": false,
+       "bits_floor": 250.0,
+       "identity_floor": 0.15,
+       "passed": true
+      },
+      "label_levels": [
+       "superfamily"
+      ],
+      "label_rule": "funsuite-heuristic:structure-label",
+      "label_rule_version": "1",
+      "label_units_method": "funsuite-heuristic:baktfold-target-units",
+      "prostt5_mean_confidence": null,
+      "query_length": 225,
+      "superfamily_units": [
+       "cath:3.30.420.10",
+       "isf:IPR036397"
+      ],
+      "target": "AF-A0AAD6C3P1-F1-model_v6",
+      "target_accession": "A0AAD6C3P1",
+      "target_end": 366,
+      "target_length": 392,
+      "target_name": "Reverse transcriptase",
+      "target_start": 229,
+      "unit_kinds": {
+       "isf:IPR036397": "Homologous_superfamily"
+      },
+      "unit_names": {
+       "cath:3.30.420.10": "Ribonuclease H-like superfamily/Ribonuclease H",
+       "isf:IPR036397": "Ribonuclease H superfamily"
+      },
+      "weak_gene_model": null
+     },
+     "score": 470.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.352041,
+     "tool": "Baktfold",
+     "tool_version": "0.4.0"
+    },
+    {
+     "db_name": "baktfold_afdbclusters",
+     "db_version": "0.2.0",
+     "evalue": 8.951e-11,
+     "evidence_class": "structural_similarity",
+     "feature_id": "afdbclusters:AF-A0A9W9LF95-F1-model_v6",
+     "feature_label": "Reverse transcriptase domain; Endonuclease/exonuclease/phosphatase; Reverse transcriptase (RNA-dependent DNA polymerase)",
+     "feature_type": "structure_hit",
+     "identity": 0.631,
+     "level_hint": "E4",
+     "method": "upstream:baktfold@0.4.0",
+     "q_coverage": 0.626667,
+     "q_end": 188,
+     "q_start": 48,
+     "qualifiers": {
+      "database": "afdbclusters",
+      "family_units": [
+       "ipf:IPR000477",
+       "ipf:IPR005135",
+       "pf:PF00078",
+       "pf:PF14529"
+      ],
+      "identity_guard": {
+       "applies": false,
+       "bits_floor": 250.0,
+       "identity_floor": 0.15,
+       "passed": true
+      },
+      "label_levels": [
+       "family"
+      ],
+      "label_rule": "funsuite-heuristic:structure-label",
+      "label_rule_version": "1",
+      "label_units_method": "funsuite-heuristic:baktfold-target-units",
+      "prostt5_mean_confidence": null,
+      "query_length": 225,
+      "superfamily_units": [],
+      "target": "AF-A0A9W9LF95-F1-model_v6",
+      "target_accession": "A0A9W9LF95",
+      "target_end": 981,
+      "target_length": 1108,
+      "target_name": "Reverse transcriptase domain-containing protein",
+      "target_start": 846,
+      "unit_kinds": {
+       "ipf:IPR000477": "Domain",
+       "ipf:IPR005135": "Domain"
+      },
+      "unit_names": {
+       "ipf:IPR000477": "Reverse transcriptase domain",
+       "ipf:IPR005135": "Endonuclease/exonuclease/phosphatase",
+       "pf:PF00078": "Reverse transcriptase (RNA-dependent DNA polymerase)",
+       "pf:PF14529": "Endonuclease-reverse transcriptase "
+      },
+      "weak_gene_model": null
+     },
+     "score": 448.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.122744,
+     "tool": "Baktfold",
+     "tool_version": "0.4.0"
+    }
+   ],
+   "study_set": "A"
+  },
+  "transposon_unit_only_broad_name": {
+   "expected_flag": true,
+   "protein": "SSB0005244.1_g00180",
+   "role_in_the_kept_batch": "unknown_conserved",
+   "rows": [
+    {
+     "db_name": "baktfold_afdbclusters",
+     "db_version": "0.2.0",
+     "evalue": 0.0005611,
+     "evidence_class": "structural_similarity",
+     "feature_id": "afdbclusters:AF-A0A167T374-F1-model_v6",
+     "feature_label": "Endonuclease/exonuclease/phosphatase; RNA-directed DNA polymerase, mobile element; Endonuclease-reverse transcriptase ",
+     "feature_type": "structure_hit",
+     "identity": 0.16,
+     "level_hint": "E4",
+     "method": "upstream:baktfold@0.4.0",
+     "q_coverage": 0.990566,
+     "q_end": 317,
+     "q_start": 3,
+     "qualifiers": {
+      "database": "afdbclusters",
+      "family_units": [
+       "ipf:IPR005135",
+       "ipf:IPR052560",
+       "pf:PF14529"
+      ],
+      "identity_guard": {
+       "applies": false,
+       "bits_floor": 250.0,
+       "identity_floor": 0.15,
+       "passed": true
+      },
+      "label_levels": [
+       "superfamily",
+       "family"
+      ],
+      "label_rule": "funsuite-heuristic:structure-label",
+      "label_rule_version": "1",
+      "label_units_method": "funsuite-heuristic:baktfold-target-units",
+      "prostt5_mean_confidence": null,
+      "query_length": 318,
+      "superfamily_units": [
+       "cath:3.60.10.10",
+       "clan:CL0530",
+       "isf:IPR036691",
+       "ssf:SSF56219"
+      ],
+      "target": "AF-A0A167T374-F1-model_v6",
+      "target_accession": "A0A167T374",
+      "target_end": 371,
+      "target_length": 1191,
+      "target_name": "Endonuclease/exonuclease/phosphatase",
+      "target_start": 35,
+      "unit_kinds": {
+       "ipf:IPR005135": "Domain",
+       "ipf:IPR052560": "Family",
+       "isf:IPR036691": "Homologous_superfamily"
+      },
+      "unit_names": {
+       "cath:3.60.10.10": "Endonuclease/exonuclease/phosphatase",
+       "clan:CL0530": "DNase_I-like",
+       "ipf:IPR005135": "Endonuclease/exonuclease/phosphatase",
+       "ipf:IPR052560": "RNA-directed DNA polymerase, mobile element",
+       "isf:IPR036691": "Endonuclease/exonuclease/phosphatase superfamily",
+       "pf:PF14529": "Endonuclease-reverse transcriptase "
+      },
+      "weak_gene_model": null
+     },
+     "score": 211.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.282955,
+     "tool": "Baktfold",
+     "tool_version": "0.4.0"
+    }
+   ],
+   "study_set": "A"
+  }
+ }
+}

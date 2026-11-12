@@ -356,7 +356,7 @@ funsuite bgc-annotate results/NC_007199.1                     # writes results/N
 funsuite bgc-annotate results/NC_007199.1 --annotators ""     # name the annotators (empty: none); default: the built default ones
 funsuite bgc-annotate results/NC_007199.1 --cpus 8 --timeout-min 600 --log-dir logs/bgc_annotate
 funsuite bgc-annotate results/NC_007199.1 --cupp                # add the opt-in cupp annotator to the default ones
-funsuite bgc-annotate results/NC_007199.1 --structure-search    # add the opt-in structure_search annotator: Baktfold (ProstT5 3Di strings on the CPU, Foldseek against Swiss-Prot, AFDBClusters, the PDB and CATH); needs `funsuite setup --tools baktfold_labels` once (17 GB) and about 8 GB of memory; adds E4 classes and names, never a role
+funsuite bgc-annotate results/NC_007199.1 --structure-search    # add the opt-in structure_search annotator: Baktfold (ProstT5 3Di strings on the CPU, Foldseek against Swiss-Prot, AFDBClusters, the PDB and CATH); needs `funsuite setup --tools baktfold_labels` once (17 GB) and about 8 GB of memory; adds E4 classes and names, never a role, and the review flag `structure_te_like` on a dark gene whose structural neighbour is a transposon protein (no role, class or name changes)
 funsuite bgc-annotate results/NC_007199.1 --structure-search --structure-search-scope dark   # only the proteins the InterProScan rows of the same run leave unnamed (default: --structure-search-scope all, every protein of 100 residues or more)
 funsuite bgc-annotate results/NC_007199.1 --no-hitec            # leave the default-on HIT-EC EC predictor out
 funsuite bgc-annotate results/NC_007199.1 --eggnog-sensitive   # eggNOG-mapper at DIAMOND's sensitive setting (opt-in, slower), still on the Fungi-only database

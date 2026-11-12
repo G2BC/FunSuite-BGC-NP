@@ -101,7 +101,8 @@ export type AnnotationFlagName =
   | 'tm_topology_not_assessed'
   | 'transport_role_withheld'
   | 'e1_without_integrity_check'
-  | 'e1_truncated_integrity';
+  | 'e1_truncated_integrity'
+  | 'structure_te_like';
 
 /**
  * The classical-secretion class of a gene (T481, `funsuite-heuristic:classical-secretion`, hint E4: it sets no role and no level),

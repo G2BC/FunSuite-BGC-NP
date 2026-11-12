@@ -719,6 +719,7 @@ class TestReconciliationInTheRunner:
             "naming/superfamily_names.tsv",  # T778: the PI's signed tables of the protein-signature rungs N6a and N6b
             "naming/cdd_panther_names.tsv",
             "tcdb/transport_calls.yaml",  # T539: which TCDB calls count as transport, part of the reconciliation version
+            "structure_search/te_like_units.tsv",  # T785: the list of P2's review flag structure_te_like, part of the reconciliation version
             "localization/gpi_proxy_calibration.json",  # T481: the GPI proxy's measurement, part of the reconciliation version
         ]
         assert report.reconciliation_version == report.metadata["reconciliation"]["version"]

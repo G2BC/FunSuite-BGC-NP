@@ -203,6 +203,10 @@ TARGET_UNITS: dict[tuple[str, str], frozenset[sl.Unit]] = {
 }
 
 
+#: the names the stand-in `baktfold.db` gives the targets (T785): the target of the family hit is a P450, the superfamily hit's has none
+TARGET_NAMES: dict[tuple[str, str], str] = {("afdbclusters", "AF-FAM-F1-model_v6"): "Cytochrome P450 monooxygenase"}
+
+
 def hit_line(query: str, target: str, bits: float, identity: float, q_end: int, q_length: int, t_end: int = 140, t_length: int = 150, evalue: float = 1e-10) -> str:
     return "\t".join(str(v) for v in (query, target, bits, identity, evalue, 1, q_end, q_length, 1, t_end, t_length))
 
@@ -268,6 +272,7 @@ def stand_in(monkeypatch: pytest.MonkeyPatch) -> FakeBaktfold:
         lambda root: {"rule_version": bl.RULE_VERSION, "interpro_release": "110.0", "pfam_release": "38.2", "outputs": {bl.TARGET_UNITS_FILE: {"content_sha256": "b" * 64}, bl.UNITS_FILE: {"content_sha256": "c" * 64}}},
     )
     monkeypatch.setattr(ss, "load_labels", lambda targets: ({key: TARGET_UNITS.get(key, frozenset()) for key in targets}, INFO, ENTRY_TYPES))
+    monkeypatch.setattr(ss, "load_target_names", lambda targets: {key: TARGET_NAMES[key] for key in targets if key in TARGET_NAMES})
     return fake
 
 
@@ -373,8 +378,10 @@ class TestTheRun:
         assert qualifiers["prostt5_mean_confidence"] is not None and qualifiers["unit_names"]["ipf:IPR001128"] == "Cytochrome P450"
         assert qualifiers["identity_guard"] == {"identity_floor": 0.15, "bits_floor": 250.0, "applies": False, "passed": True}
         assert qualifiers["label_rule"] == "funsuite-heuristic:structure-label"
+        assert qualifiers["target_name"] == "Cytochrome P450 monooxygenase"  # T785: the target's name from Baktfold's database, for the review flag structure_te_like
         second = json.loads(next(row for row in rows if row["locus_tag"] == "TST_0002")["qualifiers"])
         assert second["label_levels"] == ["superfamily"] and second["family_units"] == [] and second["weak_gene_model"] is False  # the pdb hit under the guard never wins
+        assert second["target_name"] is None  # the database has no name for this target: null, never a made-up one
 
     def test_proteins_are_searched_in_one_chunk_with_every_cpu_and_below_the_floor_never(self, tmp_path: Path, stand_in: FakeBaktfold):
         sample = _tree(tmp_path)
@@ -438,6 +445,8 @@ class TestTheRun:
         assert description.reading_parameters["label_tables"]["target_units_sha256"] == "b" * 64
         assert "label_tables" not in json.dumps(description.parameters)
         assert description.parameters["device"] == "cpu"
+        assert description.reading_parameters["rows_version"] == ss.ROWS_VERSION == "2"  # 2: the rows carry the target's name (T785): a cache of rows version 1 is read again, no tool runs
+        assert description.reading_parameters["label_tables"]["target_names_source_sha256"] == bl.baktfold_db_pin().sha256  # the pinned baktfold.db the names are read from
         assert set(description.reading_parameters["settings"]) == set(TOOL_DEFAULTS["structure_search"]) - {"scope", "scopes", "min_protein_length"}
 
     def test_it_fails_loudly_when_baktfold_or_its_labels_are_not_installed(self, tmp_path: Path, stand_in: FakeBaktfold, monkeypatch: pytest.MonkeyPatch):

@@ -193,6 +193,7 @@ export const FLAG_NAMES: readonly AnnotationFlagName[] = [
   'transport_role_withheld',
   'e1_without_integrity_check',
   'e1_truncated_integrity',
+  'structure_te_like',
 ];
 
 /** The rule that sets each flag: `flags.<flag>.set_by` of `annotation_vocab.yaml`. */
@@ -212,6 +213,7 @@ export const FLAG_SET_BY: Readonly<Record<AnnotationFlagName, string>> = {
   transport_role_withheld: 'P7',
   e1_without_integrity_check: 'P16',
   e1_truncated_integrity: 'P16',
+  structure_te_like: 'P2',
 };
 
 /** Each evidence class with its ECO term (`evidence_classes` of `annotation_vocab.yaml`, ECO release 2026-07-10). */

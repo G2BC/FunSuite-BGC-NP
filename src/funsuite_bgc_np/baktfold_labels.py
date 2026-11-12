@@ -1120,6 +1120,69 @@ def label_targets(
     return labels
 
 
+def target_names(
+    targets: Iterable[tuple[str, str]],
+    baktfold_root: Path | None = None,
+) -> dict[tuple[str, str], str]:
+    """The name Baktfold's own database gives each target ``(database, target)`` of a hit table, offline (``{}``-valued names are left out).
+
+    The ``product`` column of ``baktfold.db`` (the pinned file that :func:`baktfold_problems` checks): an AlphaFold target (``swissprot``, ``afdbclusters``) takes the product of its UniProt
+    accession in the table of its own database; a PDB chain the product of its chain (``pdb_chain``), else the one of the entry (``pdb``); a CATH domain the name of the domain (``cath``).
+    Nothing is downloaded and no label table is read. One query per 500 identifiers of a table.
+    """
+    baktfold_root = baktfold_root or _baktfold.baktfold_root()
+    unique = sorted(set(targets))
+    for database, _ in unique:
+        if database not in BAKTFOLD_DATABASES:
+            raise BaktfoldLabelsError(f"{database!r} is not one of Baktfold's databases {BAKTFOLD_DATABASES}.")
+    wanted: dict[str, dict[str, list[tuple[str, str]]]] = {"swissprot": {}, "afdbclusters": {}, "pdb_chain": {}, "pdb": {}, "cath": {}}
+    for key in unique:
+        database, target = key
+        if database in ("swissprot", "afdbclusters"):
+            accession = target_accession(database, target)
+            if accession:
+                wanted[database].setdefault(accession, []).append(key)
+        elif database == "pdb":
+            match = PDB_TARGET.match(target)
+            if match:
+                wanted["pdb_chain"].setdefault(f"{match.group(1)}_{match.group(2)}", []).append(key)
+        else:
+            wanted["cath"].setdefault(target, []).append(key)
+    names: dict[tuple[str, str], str] = {}
+    if not any(wanted.values()):
+        return names
+    connection = open_baktfold_db(baktfold_root)
+    try:
+
+        def lookup(table: str, ids: list[str]) -> Iterator[tuple[str, str]]:
+            for start in range(0, len(ids), 500):
+                part = ids[start : start + 500]
+                query = f"SELECT id, product FROM {table} WHERE id IN ({','.join('?' * len(part))})"
+                for found, product in connection.execute(query, part):
+                    if product:
+                        yield found, str(product).strip()
+
+        for table in ("swissprot", "afdbclusters", "cath"):
+            for found, product in lookup(table, sorted(wanted[table])):
+                for key in wanted[table][found]:
+                    names[key] = product
+        missing_chain: dict[str, list[tuple[str, str]]] = {}
+        chain_names = dict(lookup("pdb_chain", sorted(wanted["pdb_chain"])))
+        for chain, keys in wanted["pdb_chain"].items():
+            if chain in chain_names:
+                for key in keys:
+                    names[key] = chain_names[chain]
+            else:
+                for key in keys:
+                    missing_chain.setdefault(chain.split("_", 1)[0], []).append(key)
+        for entry, product in lookup("pdb", sorted(missing_chain)):
+            for key in missing_chain[entry]:
+                names[key] = product
+    finally:
+        connection.close()
+    return names
+
+
 __all__ = [
     "BaktfoldLabelsError",
     "DownloadError",
@@ -1140,5 +1203,6 @@ __all__ = [
     "load_unit_info",
     "read_accession_units",
     "target_accession",
+    "target_names",
     "unit_level",
 ]
