@@ -70,6 +70,14 @@ report's own fields: geneML 34, Tiberius 23, Vipsania 25, Helixer 37, ANNEVO 23,
 `tests/test_gene_prediction_genes_per_tool.py` compares the rule's counts to. No sequence and no path. `web/src/tests/genePrediction.ssb000429.summary.json` is the summary the
 dataset carries for the same report (the script's third argument, which needs the package).
 
+## `real/host_curation_genes.json` (T783)
+
+Nine real genes of the kept 368-Starship EBC batch (the Gene Prediction reports of the v0.2.0 run, read-only), cut to the fields the gene flag `weak_gene_model` reads: sample, locus
+tag, `curation`, `host_source`, stored `flags` and `support`. One or two genes of each host curation the batch holds: `host_confirmed` (1 predictor and no intact alignment, and 1 and
+1), `host_recovered` and `host_corrected` (1 and 0, and 0 and 0) and `host_model_conflict` (the only shape the batch has: an intact alignment, because the prediction stays only when the
+protein evidence favours it), and two `family_domain_choice` genes with no `host_source` and no alignment count. `tests/test_weak_gene_model.py` runs the rule over them; the cases the
+batch does not hold (a conflict gene with no alignment, a family choice with a `host_source`) are derived from these records in the test, which says so. No sequence and no path.
+
 ## `starships/` (T554)
 
 Three real **Starbase** Starships, exported unchanged by the user's Starbase export profile `starbase-genbank-funsuite-step0 1` (Starbase 0.4.0-pre, 2026-10-29): one

@@ -183,6 +183,28 @@ export function geneDetectorSupport(gene: Pick<GeneFeature, 'detector_support'>)
   return { types, unclassified };
 }
 
+/** The flag Gene Prediction records on a weak gene model: one predictor proposed it and neither an intact protein alignment nor a host-genome model supports it (T783; `GenePredictionGeneFlag`, rule GP-18). */
+export const WEAK_GENE_MODEL_FLAG = 'weak_gene_model';
+/** What the evidence drawer's "Gene model" line says of it. */
+export const WEAK_GENE_MODEL_WORD = 'Weak';
+
+/** The Gene Prediction flag a gene's evidence drawer draws (T783): the code as recorded and the words. */
+export interface GeneModelFlagView {
+  code: typeof WEAK_GENE_MODEL_FLAG;
+  word: typeof WEAK_GENE_MODEL_WORD;
+}
+
+/**
+ * The gene model flag of a gene (`GeneFeature.gene_prediction_flags`, T783, the one reader): the view when Gene Prediction flagged the gene `weak_gene_model`, `null` otherwise, so
+ * the drawer draws a line only where there is something to name (decision 73). A gene whose flags the report does not record (`null` or absent: a genome input, or a report written before
+ * the flags) and a gene it records with no flag are both `null`; the flag is derived by Gene Prediction from the support counts it records, and the browser derives nothing.
+ */
+export function geneModelFlag(gene: Pick<GeneFeature, 'gene_prediction_flags'>): GeneModelFlagView | null {
+  const flags = gene.gene_prediction_flags;
+  if (!Array.isArray(flags) || !flags.includes(WEAK_GENE_MODEL_FLAG)) return null;
+  return { code: WEAK_GENE_MODEL_FLAG, word: WEAK_GENE_MODEL_WORD };
+}
+
 function marksByGene(report: SequenceReport, words: CaptainWords): Map<string, SequenceMark[]> {
   const marks = new Map<string, SequenceMark[]>();
   const add = (locusTag: string, mark: SequenceMark) => marks.set(locusTag, [...(marks.get(locusTag) ?? []), mark]);

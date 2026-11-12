@@ -1451,6 +1451,11 @@ export interface GeneFeature {
   detector_support?: GeneSupport | null;
   /** BGC Annotate's summary of the gene (T263); null in the consolidated report, set by the server's merge. */
   annotation?: GeneAnnotation | null;
+  /**
+   * The flags Gene Prediction recorded on the gene (T783; `PredictedGene.flags`), for every gene of a Gene Prediction input, in a BGC or not. `[]` is "recorded, no flag"; absent or `null` is
+   * "not recorded" (an input that did not come from Gene Prediction, or a report written before it), never "no flag". `weak_gene_model` is the flag the web draws (`utils/sequenceGenes.ts` `geneModelFlag`, the one reader).
+   */
+  gene_prediction_flags?: GenePredictionGeneFlag[] | null;
 }
 
 /**
@@ -3385,7 +3390,7 @@ export type StepToolchainRecord = Partial<Record<'gene_prediction' | 'bgc_mining
 export type GenePredictionRole = 'predictor' | 'protein_evidence' | 'consensus' | 'host_curation' | 'projection' | 'domain_scan' | 'family_finder';
 export type GenePredictorState = 'answered' | 'failed' | 'not_requested';
 export type GenePredictionInputFormat = 'genbank' | 'fasta';
-export type GenePredictionGeneFlag = 'boundary_partial' | 'ambiguous_residues' | 'possible_truncation_at_lesion' | 'single_source' | 'lesion_in_intron';
+export type GenePredictionGeneFlag = 'boundary_partial' | 'ambiguous_residues' | 'possible_truncation_at_lesion' | 'single_source' | 'lesion_in_intron' | 'weak_gene_model';
 export type GenePredictionReportFlag = 'no_gene_predicted';
 export type HostModelsSource = 'ncbi' | 'file' | 'none';
 export type HostModelsStatus = 'used' | 'not_requested' | 'no_host' | 'no_annotation' | 'unavailable' | 'placement_failed';

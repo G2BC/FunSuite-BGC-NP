@@ -16,7 +16,7 @@ import {
   type GeneSummaryView,
   type SecretionRecordView,
 } from '../../utils/annotationRecord';
-import type { GeneDetectorSupportView } from '../../utils/sequenceGenes';
+import type { GeneDetectorSupportView, GeneModelFlagView } from '../../utils/sequenceGenes';
 import { RuleLink } from '../common/RuleLink';
 import { AnnotationRoleChip, EvidenceLevelBadge } from './AnnotationBadges';
 import { CharacterizedReferences } from './CharacterizedReferences';
@@ -125,6 +125,11 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
      * the gene's `detector_support`); `null` draws nothing: the report records no support for the gene, or no detector predicted it (decision 73).
      */
     detectorSupport: GeneDetectorSupportView | null;
+    /**
+     * The flag Gene Prediction recorded on the gene's model (T783, `geneModelFlag()` of `utils/sequenceGenes.ts`, the one reader of `gene_prediction_flags`): `weak_gene_model`, a model one
+     * predictor proposed that neither an intact protein alignment nor a host-genome model supports (a weak gene model); `null` draws nothing (the report records no flag for the gene, or none at all: decision 73).
+     */
+    modelFlag: GeneModelFlagView | null;
     evidence: GeneEvidenceRowsView;
     states: AnnotateStatesView;
     /** The run's record of the secretion calibration (`metadata.reconciliation.secretion`). */
@@ -133,7 +138,7 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
     id: string;
     onClose: () => void;
   }
->(({ gene, symbol, references, place, productView, detectorSupport, evidence, states, secretion, onRetryEvidence, id, onClose }, ref) => {
+>(({ gene, symbol, references, place, productView, detectorSupport, modelFlag, evidence, states, secretion, onRetryEvidence, id, onClose }, ref) => {
   const headingId = `${id}-heading`;
   // a report written before the values (T481) has only the call the table prints: the drawer draws a localization block for a call with its values (T769: no "Not recorded")
   const locView = gene.localization.state === 'value' ? geneLocalization(gene, states) : null;
@@ -227,6 +232,17 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
                   </li>
                 )}
               </ul>
+            </Value>
+          </div>
+        )}
+        {modelFlag && (
+          <div className="space-y-1 sm:col-span-2" data-testid="annotation-gene-model-flag">
+            <Term rule={<RuleLink id="GP-18" />}>Gene model</Term>
+            <Value>
+              <span className="font-semibold" title={modelFlag.code}>
+                {modelFlag.word}
+              </span>
+              <span className="sr-only"> ({modelFlag.code})</span>
             </Value>
           </div>
         )}

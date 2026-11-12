@@ -75,6 +75,7 @@ from .corefinder_evidence import (
     evidence_only_reason,
 )
 from .corefinder_windows import WINDOW_RULE, WINDOW_RULE_VERSION, SequenceWindow, window_cds_max
+from ..weak_gene_model import flags_by_locus_tag
 from ..starship import candidate_records as starship_candidate_records
 from ..starship import component_records as starship_component_records
 from .fbgm_evidence import (
@@ -784,6 +785,21 @@ def mibig_blast_record(diagnostics: Mapping[str, Any], ranked: int) -> dict[str,
     }
 
 
+def attach_gene_prediction_flags(report: ConsolidatedSampleReport, flags: Mapping[str, Sequence[str]] | None) -> int:
+    """Put Gene Prediction's flags (``gene_prediction.json`` ``genes[].flags``, T783; :func:`~funsuite_bgc_np.weak_gene_model.flags_by_locus_tag`) on every gene of a Gene Prediction input:
+    the genes of the BGCs and ``genes_outside_bgcs``. A gene the report lists with no flag gets ``[]`` (recorded, none); a gene it does not list, and every gene when Gene Prediction's report is
+    not in the tree (``flags`` ``None``), keeps ``None`` (not recorded, never "no flag"). Returns how many gene records were given a list."""
+    if flags is None:
+        return 0
+    given = 0
+    for gene in [*(gene for bgc in report.bgcs for gene in bgc.genes), *(report.genes_outside_bgcs or [])]:
+        found = flags.get(gene.locus_tag)
+        if found is not None:
+            gene.gene_prediction_flags = list(found)  # type: ignore[assignment]
+            given += 1
+    return given
+
+
 class ConsolidationEngine:
     """End-to-end BGC Data Consolidation Engine for FungiBGC-View."""
 
@@ -1229,6 +1245,8 @@ class ConsolidationEngine:
             self.merger.split_decisions, self.merger.split_parameters
         ).model_dump(mode="json")
 
+        if step_0:  # Gene Prediction's flags on every gene of the input, in a BGC or not (T783); a genome input's genes keep ``None``
+            attach_gene_prediction_flags(report, flags_by_locus_tag(sample_dir))
         if reporter and report.genes_outside_bgcs is not None:
             listed = sum(len(bgc.genes) for bgc in report.bgcs)
             reporter.progress(

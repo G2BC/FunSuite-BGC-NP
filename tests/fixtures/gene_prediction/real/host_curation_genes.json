@@ -1,0 +1,133 @@
+{
+ "source": "Nine genes of the kept 368-Starship EBC batch (~/funsuite-batch/starbase-curated-ebc-v0.2, the Gene Prediction reports b_step0_gene_prediction/gene_prediction.json of the v0.2.0 run), cut to the fields the weak_gene_model rule reads: sample, locus tag, curation, host_source, stored flags and support. No sequence, no path. The batch holds no host_model_conflict gene without an intact protein alignment (the prediction stays only when the protein evidence favours it) and no family_domain_choice gene with a host_source: the test derives those from these records and says so.",
+ "genes": [
+  {
+   "sample": "SSB000028.1",
+   "locus_tag": "SSB000028.1_g00160",
+   "curation": "host_confirmed",
+   "host_source": "refseq",
+   "flags": [],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 0,
+    "protein_alignments_lesion": 0
+   }
+  },
+  {
+   "sample": "SSB000003.1",
+   "locus_tag": "SSB000003.1_g00080",
+   "curation": "host_confirmed",
+   "host_source": "refseq",
+   "flags": [
+    "possible_truncation_at_lesion",
+    "lesion_in_intron",
+    "single_source"
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 1,
+    "protein_alignments_lesion": 38
+   }
+  },
+  {
+   "sample": "SSB000174.1",
+   "locus_tag": "SSB000174.1_g00020",
+   "curation": "host_recovered",
+   "host_source": "genbank",
+   "flags": [],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 0,
+    "protein_alignments_lesion": 0
+   }
+  },
+  {
+   "sample": "SSB000003.1",
+   "locus_tag": "SSB000003.1_g00100",
+   "curation": "host_recovered",
+   "host_source": "refseq",
+   "flags": [],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 0,
+    "protein_alignments_intact": 0,
+    "protein_alignments_lesion": 0
+   }
+  },
+  {
+   "sample": "SSB000190.1",
+   "locus_tag": "SSB000190.1_g00580",
+   "curation": "host_corrected",
+   "host_source": "genbank",
+   "flags": [],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 0,
+    "protein_alignments_lesion": 0
+   }
+  },
+  {
+   "sample": "SSB000068.1",
+   "locus_tag": "SSB000068.1_g00120",
+   "curation": "host_corrected",
+   "host_source": "genbank",
+   "flags": [
+    "lesion_in_intron"
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 0,
+    "protein_alignments_intact": 0,
+    "protein_alignments_lesion": 2
+   }
+  },
+  {
+   "sample": "SSB000013.1",
+   "locus_tag": "SSB000013.1_g00140",
+   "curation": "host_model_conflict",
+   "host_source": "genbank",
+   "flags": [
+    "possible_truncation_at_lesion"
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 3,
+    "protein_alignments_lesion": 203
+   }
+  },
+  {
+   "sample": "SSB000013.1",
+   "locus_tag": "SSB000013.1_g00010",
+   "curation": "family_domain_choice",
+   "host_source": null,
+   "flags": [
+    "possible_truncation_at_lesion",
+    "lesion_in_intron"
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 0,
+    "protein_alignments_intact": null,
+    "protein_alignments_lesion": null
+   }
+  },
+  {
+   "sample": "SSB000035.1",
+   "locus_tag": "SSB000035.1_g00480",
+   "curation": "family_domain_choice",
+   "host_source": null,
+   "flags": [],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": null,
+    "protein_alignments_lesion": null
+   }
+  }
+ ]
+}

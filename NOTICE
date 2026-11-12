@@ -73,7 +73,7 @@ General Public License, as section 13 of the AGPL-3.0 provides.
   records of the entries 4.0 does not cover (NCBI places no restriction on its data; the submitters
   of the original data may claim rights) and builds a DIAMOND database of the active fungal entries'
   proteins in third_party/refhits; FunSuite does not redistribute it. The database is not shipped, but the trivial compound names of the
-  entries and of FunBGCs' entries (828 first words, e.g. gliotoxin; the FunBGCs names are from ydmatsd/funbgcex-data, MIT) are: src/funsuite_bgc_np/resources/naming/mibig_compound_stems.yaml (T476, T512) lists them (names only, CC BY 4.0 for the MIBiG ones). src/funsuite_bgc_np/resources/chemical_structure/fungal_a_domain_substrates.tsv (T469) lists the substrate names MIBiG 5.0rc1 records for the adenylation domains of its active entries, with how many entries and domains name each and, for fungal entries, their accessions (names, counts and accessions only, CC BY 4.0). src/funsuite_bgc_np/resources/chemical_structure/antismash_substrate_names.tsv (T733) copies the 282 SubstrateName(long, short, norine) entries of antiSMASH 8.0.4's antismash/modules/nrps_pks/name_mappings.py (AGPL-3.0-or-later, the antiSMASH development team; names only), read with ast and never imported. The content manifest
+  entries and of FunBGCs' entries (828 first words, e.g. gliotoxin; the FunBGCs names are from ydmatsd/funbgcex-data, MIT) are: src/funsuite_bgc_np/resources/naming/mibig_compound_stems.yaml (T476, T512, T735) lists them (names only, CC BY 4.0 for the MIBiG ones; since T735 it also lists KEGG COMPOUND names, see the KEGG entry below). src/funsuite_bgc_np/resources/chemical_structure/fungal_a_domain_substrates.tsv (T469) lists the substrate names MIBiG 5.0rc1 records for the adenylation domains of its active entries, with how many entries and domains name each and, for fungal entries, their accessions (names, counts and accessions only, CC BY 4.0). src/funsuite_bgc_np/resources/chemical_structure/antismash_substrate_names.tsv (T733) copies the 282 SubstrateName(long, short, norine) entries of antiSMASH 8.0.4's antismash/modules/nrps_pks/name_mappings.py (AGPL-3.0-or-later, the antiSMASH development team; names only), read with ast and never imported. The content manifest
   src/funsuite_bgc_np/resources/refhits/mibig_5.0rc1_fungi.tsv lists, per entry, its accession,
   version, loci and the sha256 of its protein sequences (no sequence). tests/fixtures/refhits/ copies
   six entries of the MIBiG 5.0rc1 archive and three NCBI records (AY838877.1, PV026309.1 and
@@ -614,8 +614,8 @@ licences. FunSuite's licence does not change any of these terms.
   holds 23 interaction records of the release file, 13 records of the FASTA and the UniProt entries read for
   four proteins, unchanged, reused under CC BY 4.0 with this attribution.
 
-- KEGG (Kanehisa Laboratories; https://www.kegg.jp/). Three package files copy KEGG identifiers, as
-  KEGG's REST API answered the queries each file lists on 2026-10-21 and 2026-10-28; nothing else of KEGG is copied.
+- KEGG (Kanehisa Laboratories; https://www.kegg.jp/). Four package files copy KEGG identifiers or names, as
+  KEGG's REST API answered the queries each file lists on 2026-10-21, 2026-10-28 and 2026-11-11; nothing else of KEGG is copied.
   src/funsuite_bgc_np/resources/p450/housekeeping.yaml (T278) records six KEGG Orthology identifiers
   with their one-line definitions (K05917, K09831 and four others its name searches returned).
   src/funsuite_bgc_np/resources/primary_metabolism_kos.yaml (card T346, board decision 42) records the
@@ -625,15 +625,20 @@ licences. FunSuite's licence does not change any of these terms.
   1,770 KEGG Orthology identifiers of KEGG Release 120.0 that are specific to a secondary-metabolite map,
   module or BRITE hierarchy or whose definition names a compound, the identifier, KEGG's definition and
   the four flags, as its build_ko_specificity.py wrote them; BGC Annotate's reconciliation reads it.
+  src/funsuite_bgc_np/resources/naming/mibig_compound_stems.yaml (card T735, the user's decision of 2026-11-12) lists, among
+  its 1,576 stems, the first words of the first names of 2,328 KEGG COMPOUND entries of KEGG Release 120.0 that sit only on
+  KEGG's secondary-metabolite maps (the file counts them under `kegg:list/compound` in `source.by_source`, and records the answers' sha256, size
+  and lines and the day, 2026-11-11, under `source.kegg`), as its build_compound_stems.py wrote them; BGC Annotate's product names read it
+  to refuse a name that carries a compound's name (rule P18).
   KEGG's terms, read 2026-10-21: "KEGG is an original database product, copyright Kanehisa
   Laboratories." (https://www.kegg.jp/kegg/legal.html); academic users may use the website freely,
   academic service providers are asked for an academic service provider licence, and "Non-academic
   use of KEGG requires a commercial license"; the page says nothing about copying or redistributing
   KEGG data or identifiers; and "KEGG API at rest.kegg.jp is made available only for academic use by
   academic users" (https://www.kegg.jp/kegg/rest/). The user chose to commit the KO list all the same
-  (board decision 42, accepting the terms' silence), and the specificity table on the same terms;
-  FunSuite queries KEGG neither at setup nor at run time. All three files are flagged for the AGPL-3.0
-  public-release review (board decision 13).
+  (board decision 42, accepting the terms' silence), the specificity table and the compound-name list on the same terms
+  (KEGG's terms read again on 2026-11-11, unchanged); FunSuite queries KEGG neither at setup nor at run time. All four files are
+  flagged for the AGPL-3.0 public-release review (board decision 13).
 
 The programs `funsuite setup` installs in their own environments keep their own licences; several
 are copyleft (antiSMASH, BiG-SCAPE, starfish, PARAS/PARASECT and eggNOG-mapper AGPL; DIAMOND, run_dbcan, CASSIS, SMIPS,

@@ -1,6 +1,6 @@
 # T386 · BGC Annotate: CDD's fungal TF middle homology region (cd12148) is not read as the PI's PF04082 (decision card)
 
-**Status:** todo (decision needed: should the TF annotator count CDD's `cd12148` as the PI's `PF04082`? see "The question")
+**Status:** done (closed 2026-11-11 by card T779: the user decided on 2026-11-11 that CDD's `cd12148` counts as TF evidence like `PF04082` / `PF11951`; nothing left to build here)
 
 **Feature:** BGC Annotate (Step 2) / the transcription-factor annotator (T276, T331)
 
@@ -52,7 +52,17 @@ matched to the list), `tests/test_annotation_tf.py`, `docs/bgc_annotate.md` §15
 
 ## Outcome
 
-(empty until the card is run)
+Closed on 2026-11-11 without a build of its own. The question was answered by the user in card T779 (the TF list reads CDD and PANTHER
+transcription-factor signatures), which is merged on `main` (PR #528):
+
+- `cd12148` is its own row of `resources/tf/tf_domains.tsv` (`tf_role` `dbd`, flag `tf_specific_non_dbd`, `curation_status` `confirmed`,
+  rationale "counts as TF evidence like PF04082 / PF11951"), not an alias in the `match_accessions` of `PF04082`. The effect is option A's.
+- `PTHR47785`, the PANTHER family `AFUA_6G11930` also carries, is a row of the same list (T779).
+- `bgc_annotate/tf.py` counts `cd12148` as the fungal-specific domain of the Zn(2)Cys(6) `tf_subtype`, as `PF04082` and `PF11951`
+  (`FUNGAL_SPECIFIC_SIGNATURES`).
+
+So by T779's rule `AFUA_6G11930` gets a `tf_candidate` row and P12 gives it `regulation`. This was not replayed on Af293: no Af293
+results tree with BGC Annotate's evidence is kept on this Mac. T779's tests and its replay on the kept 368-Starship batch verify the rule.
 
 ## Board review (2026-11-04)
 

@@ -47,10 +47,13 @@ from .final_genes import (
     gene_coverage,
     is_step0_input,
     readme_lines,
+    weak_gene_model_cell,
+    weak_gene_model_cells,
     step0_kept_genes,
 )
 from .final_gff3 import gene_lines, read_antismash_domains, read_interproscan_matches
 from .genbank_writer import write_genbank
+from .weak_gene_model import WEAK_GENE_MODEL_COUNT_COLUMN, WEAK_GENE_MODEL_GENE_COLUMN
 from .results_layout import FOLDERS, ResultsLayout, refresh_manifest
 from .starship import COMPONENT_COLUMNS as STARSHIP_COMPONENT_COLUMNS
 from .starship import SUMMARY_COLUMNS as STARSHIP_BASE_COLUMNS
@@ -76,7 +79,7 @@ BGC_SUMMARY_COLUMNS = (
 COMPOUND_COLUMNS = ("sample", "bgc_id", "basis", "name", "key", "smiles", "inchikey", "formula", "mass", "origin", "curated_label", "record_id")
 GENE_COLUMNS = (
     "sample", "bgc_id", "locus_tag", "gene_name", "gene_name_source", "product", "product_source", "start", "end", "strand", "role", "level", "level_independent", "protein_class",
-    "ec", "localization", "secretion_class", "virulence_association", "virulence_level", "virulence_evidence_kinds", "effector_candidate", "predicted_virulence_role", "self_resistance_candidate", "busco_model", "target_family", "integrity", "flags", "origins", "in_bgc", "corefinder_label", "corefinder_status", "corefinder_scope",
+    "ec", "localization", "secretion_class", "virulence_association", "virulence_level", "virulence_evidence_kinds", "effector_candidate", "predicted_virulence_role", "self_resistance_candidate", "busco_model", "target_family", "integrity", "flags", WEAK_GENE_MODEL_GENE_COLUMN, "origins", "in_bgc", "corefinder_label", "corefinder_status", "corefinder_scope",
 )
 GENOME_COLUMNS = (
     "sample", "organism", "strain", "tax_id", "assembly_id", "bgcs", "tier_multi_evidence", "tier_single_evidence", "tier_anchor_only", "tier_no_detector", "classes",
@@ -87,9 +90,10 @@ GENOME_COLUMNS = (
 STARSHIP_COVERAGE_COLUMNS = tuple(c for c in GENE_COVERAGE_COLUMNS if c not in STARSHIP_BASE_COLUMNS)
 # The written column order of the two summaries, in one place: the original columns, the gene coverage (T638), the detected BGCs
 # with the no-BGC flag first (T644), and LAST the FunSuite code that made the output (T645; `funsuite_version` is the genome summary's own)
-GENOME_SUMMARY_COLUMNS = (*GENOME_COLUMNS, *GENE_COVERAGE_COLUMNS, *DETECTION_COLUMNS, *provenance.PROVENANCE_COLUMNS)
+# T783 puts `genes_weak_gene_model` in front of the coverage columns, so those and the detection ones stay one run at the end
+GENOME_SUMMARY_COLUMNS = (*GENOME_COLUMNS, WEAK_GENE_MODEL_COUNT_COLUMN, *GENE_COVERAGE_COLUMNS, *DETECTION_COLUMNS, *provenance.PROVENANCE_COLUMNS)
 STARSHIP_SUMMARY_COLUMNS = (
-    *STARSHIP_BASE_COLUMNS, *STARSHIP_COVERAGE_COLUMNS, *STARSHIP_DETECTION_COLUMNS, "funsuite_version", *provenance.PROVENANCE_COLUMNS
+    *STARSHIP_BASE_COLUMNS, WEAK_GENE_MODEL_COUNT_COLUMN, *STARSHIP_COVERAGE_COLUMNS, *STARSHIP_DETECTION_COLUMNS, "funsuite_version", *provenance.PROVENANCE_COLUMNS
 )
 
 ROLES = {
@@ -386,6 +390,7 @@ def gene_rows(data: dict[str, Any]) -> list[dict[str, Any]]:
             "self_resistance_candidate": _self_resistance_cell(resistant), "busco_model": resistant.get("busco_model"), "target_family": resistant.get("target_family"),
             "integrity": ann.get("integrity"),
             "flags": _join([f.get("flag") for f in ann.get("flags") or []]),
+            WEAK_GENE_MODEL_GENE_COLUMN: weak_gene_model_cell(gene),  # T783: Gene Prediction's flag, apart from BGC Annotate's flags
             "origins": _join(sorted({o.get("tool") for o in gene.get("origins") or [] if isinstance(o, dict) and o.get("tool")})),
             "in_bgc": "yes" if bgc_id else "no", "corefinder_label": cf.get("label"), "corefinder_status": cf.get("status"), "corefinder_scope": cf.get("scope"),
         }
@@ -501,7 +506,7 @@ def export_final_output(sample_dir: Path | str) -> dict[str, Any]:
     name = f"{sample}.genome_summary.tsv"
     detection = detection_cells(data)  # T644: what a detector found, apart from the whole-sequence BGC the older columns include
     _write_tsv(
-        out / name, GENOME_SUMMARY_COLUMNS, [{**genome_row(data, curated, layout.version, block), **code.columns(), **coverage_cells(coverage), **detection}]
+        out / name, GENOME_SUMMARY_COLUMNS, [{**genome_row(data, curated, layout.version, block), **code.columns(), **coverage_cells(coverage), **weak_gene_model_cells(data), **detection}]
     )
     written.append({"name": name, "role": "genome_summary", "bytes": (out / name).stat().st_size, "sha256": _sha256(out / name), "rows": 1})
     if block is not None:
@@ -510,7 +515,7 @@ def export_final_output(sample_dir: Path | str) -> dict[str, Any]:
             out / name, STARSHIP_SUMMARY_COLUMNS,
             [{
                 **summary_row(sample, block, versions.get("Status-bgc-mining", "")), **code.columns(),
-                **{k: v for k, v in coverage_cells(coverage).items() if k in STARSHIP_COVERAGE_COLUMNS}, **detection,
+                **{k: v for k, v in coverage_cells(coverage).items() if k in STARSHIP_COVERAGE_COLUMNS}, **weak_gene_model_cells(data), **detection,
             }],
         )
         written.append({"name": name, "role": "starship_summary", "bytes": (out / name).stat().st_size, "sha256": _sha256(out / name), "rows": 1})
