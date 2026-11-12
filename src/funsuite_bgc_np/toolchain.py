@@ -103,6 +103,7 @@ DATABASE_SOURCES: dict[str, tuple[DatabaseSource, ...]] = {
     "contp": (_source("ConTP", "contp", "contp_root", "CONTP_MANIFEST", "version", "tag"),),
     "effectorp": (_source("EffectorP", "effectorp", "effectorp_root", "EFFECTORP_MANIFEST", "version", "release_tag"),),
     "funvfpred": (_source("FunVFPred", "funvfpred", "funvfpred_root", "FUNVFPRED_MANIFEST", "version"),),
+    "baktfold": (_source("Baktfold database and ProstT5", "baktfold", "baktfold_root", "BAKTFOLD_MANIFEST", "database_version", "baktfold_version"),),
     "phibase": (_source("PHI-base", "phibase_db", "phibase_root", "MANIFEST_FILE", "release", "release_tag"),),
     "pfam": (_source("Pfam", "pfam_db", "pfam_root", "MANIFEST_FILE", "release"),),
     "busco_lineages": (_source("BUSCO lineages", "busco_lineages", "busco_lineages_root", "MANIFEST_FILE", "release"),),

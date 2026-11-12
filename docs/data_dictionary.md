@@ -4834,3 +4834,48 @@ Body `{"id": "<folder id>"}`. Answer `200` `{"removed": true, "id"}` or `404`. O
 ### 18.F What the file endpoints read
 
 A sample of an opened folder is read exactly as one of the server's own: by the same endpoints, with the same allow-lists, `tree_file` and `inside_tree` checks (a file is read only inside the sample's tree; a step folder that is itself a link out of the tree serves nothing, `403`). A sample whose listing says `loadable: false` is refused by every endpoint with `409` and its reason; nothing of it is read.
+
+---
+
+## 19. Structure search: the outputs of `funsuite baktfold` (T287)
+
+`funsuite baktfold` (`src/funsuite_bgc_np/baktfold.py`; `docs/tool_notes.md`) searches the structures of proteins with Baktfold 0.4.0: ProstT5 predicts each protein's 3Di structural alphabet on the CPU and Foldseek searches it against the Swiss-Prot AlphaFold models, AFDBClusters, the PDB and CATH of the Baktfold database 0.2.0. **It transfers no label**: the files hold what Foldseek reported, and nothing here names a gene, sets a class or an evidence level. No step reads these files yet, so none of them is part of the consolidated report.
+
+### 19.A The asset root: `funsuite_baktfold_manifest.json`
+
+Written last by `funsuite setup --tools baktfold` in `third_party/baktfold` (`FUNSUITE_BAKTFOLD_DIR`), read by the pre-flight and the toolchain record (`database_version`, `baktfold_version`).
+
+| field | meaning |
+| --- | --- |
+| `tool`, `baktfold_version`, `pholdlib_version`, `foldseek_version`, `repository` | the pinned program versions (`0.4.0`, `0.1.2`, `10.941cd33`) |
+| `database_version`, `database` | the Baktfold database release (`0.2.0`) and `{zenodo_record, doi, licence, tarball, tarball_url, tarball_bytes, tarball_md5}` |
+| `prostt5` | `{model: "Rostlab/ProstT5_fp16", commit, licence, device: "cpu"}` |
+| `installed_via` | `download`, or `registered` with `registered_from` (the directory `--baktfold-from-dir` named); `null` stream facts for a registration |
+| `stream` | for a download: `{installed, ignored_members, tarball_bytes, tarball_md5}` of the tarball that was streamed (never stored) |
+| `files_table_sha256` | the sha256 of `resources/baktfold/baktfold_files.tsv`, which the pre-flight compares with the table the package carries |
+| `files` | `{path: {bytes, sha256, source}}` for the 52 database files (`source` `tarball`), the six ProstT5 blobs (`huggingface`) and `refs/main` (`derived`) |
+
+`resources/baktfold/baktfold_files.tsv` has the columns `path`, `bytes`, `sha256`, `source`, `upstream_name` (the name of the file in the tarball or in the model repository).
+
+### 19.B The run record: `baktfold.json`
+
+| field | meaning |
+| --- | --- |
+| `tool`, `tool_version`, `method` | `Baktfold`, `0.4.0`, `upstream:baktfold@0.4.0` |
+| `versions` | the versions found in the helper environment: `baktfold`, `pholdlib`, `torch`, `transformers`, `foldseek` (`null` for one that could not be read) |
+| `database` | `{release, zenodo_record, doi, licence, tarball_md5, files_table_sha256, installed_via}` |
+| `prostt5` | `{model, commit, device, precision}`; `device` is `cpu` (a run whose log names another device fails) and `precision` `fp32 (full precision on the CPU)` |
+| `options`, `threads` | `TOOL_DEFAULTS["baktfold"]` (`evalue`, `sensitivity`, `max_seqs`, `batch_size`, `mask_threshold`) and the thread count |
+| `databases`, `hit_columns` | `["swissprot", "afdbclusters", "pdb", "cath"]` and the eleven columns of a hit |
+| `hit_tables` | by database: `{file, baktfold_file, rows, queries_with_hit}`, `file` being `baktfold_hits_<database>.tsv` and `baktfold_file` Baktfold's own `raw/compare/foldseek_results_*.tsv` |
+| `queries`, `residues`, `queries_with_a_hit` | the proteins run, their residues, and how many have a hit in at least one database |
+| `commands` | the two command lines run (`proteins-predict`, `proteins-compare`) |
+| `wall_time_s` | `{"proteins-predict", "proteins-compare", "total"}` in seconds |
+| `network`, `label_transfer`, `level_hint` | the sentences `none: ...` for both and `null` (no level is set) |
+| `table` | `baktfold.tsv` |
+
+### 19.C The tables
+
+* `baktfold.tsv`: one line per protein, in input order: `query`, `locus_tags` and `bgc_ids` (`;`-joined; empty for a FASTA), `length`, `hits_swissprot`, `hits_afdbclusters`, `hits_pdb`, `hits_cath` (the number of hits).
+* `baktfold_hits_<database>.tsv`: a header line and every hit of that database, sorted by the query's place in the input, then decreasing bit score, target and row text. Columns `query`, `target`, `bits`, `fident` (fraction identical), `evalue`, `qstart`, `qend`, `qlen`, `tstart`, `tend`, `tlen`: Foldseek's `convertalis` fields in Baktfold's order, as written (1-based coordinates). Every hit at E <= 1e-3 is kept, up to 1000 per query and database. A ProstT5 query has no homology probability and no TM-score (`--report-prob` fails on it).
+* `raw/`: Baktfold's own output directories (`predict/`: `baktfold_3di.fasta`, the per-residue confidences; `compare/`: its tables, `foldseek_results_*.tsv`, the Foldseek databases and logs), the two console logs and `input.faa`.

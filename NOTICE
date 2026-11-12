@@ -428,6 +428,21 @@ licences. FunSuite's licence does not change any of these terms.
   virulence factors and evaluated outside that genus on one species; its output is a prediction at E5 until it is measured on
   the Pezizomycotina, and never a role.
 
+- Baktfold 0.4.0 (https://github.com/gbouras13/baktfold, MIT, Copyright (c) 2025 George Bouras; Bouras and Schwengers, "Baktfold: rapid
+  and standardized annotation of bacterial genomes using protein structural information") with pholdlib 0.1.2 (MIT, per its bioconda
+  recipe), the ProstT5 protein language model (Heinzinger et al., NAR Genomics and Bioinformatics 6(4):lqae150, 2024, DOI
+  10.1093/nargab/lqae150; code MIT, Copyright (c) 2023 Michael Heinzinger; the weights Rostlab/ProstT5_fp16 state "license: mit" on
+  their Hugging Face model card and no further terms) and Foldseek 10.941cd33 (van Kempen et al., Nature Biotechnology 42:243-246,
+  2024, DOI 10.1038/s41587-023-01773-0; GPL-3.0, run only as a separate process), run by `funsuite baktfold` in the helper environment
+  `funsuite-baktfold`. **The Baktfold database v0.2.0** (Bouras and Schwengers, Zenodo, DOI 10.5281/zenodo.23966802, published
+  2026-11-05) is licensed under the Creative Commons Attribution 4.0 International licence (CC BY 4.0): you are free to share and adapt
+  it, with attribution (this notice and the citation above). It bundles the AlphaFold Protein Structure Database models (CC BY 4.0;
+  Jumper et al., Nature 596:583, 2021; Varadi et al., Nucleic Acids Research 52:D368, 2024), the Protein Data Bank (CC0 1.0), CATH
+  (CC BY 4.0) and the UniProt names of Swiss-Prot (CC BY 4.0); the record does not state the origin of the other tables of baktfold.db.
+  `funsuite setup --tools baktfold` streams the database tarball (8.7 GB, never stored) and downloads the ProstT5 weights into
+  third_party/baktfold, each file pinned by size and sha256, and never redistributes them with FunSuite. Flagged for the AGPL-3.0
+  public-release review (board decision 13, still open).
+
 - HIT-EC 2.0.0, the hierarchical interpretable transformer for Enzyme Commission number prediction
   (T471; https://github.com/datax-lab/HIT-EC, tag v2.0.0 = c4779b6cbd88b90c92f1c4aeaafeee5c16d95645;
   Dumontet et al., Nature Communications 17:1146, 2026, DOI 10.1038/s41467-026-68727-3), run by

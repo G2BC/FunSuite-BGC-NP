@@ -238,6 +238,7 @@ timeouts:
   phibase: 1440 # standalone `funsuite phibase` (DIAMOND against the PHI-base host-track partitions, T679); inside `funsuite bgc-annotate` (the phibase annotator) it runs under bgc_annotate
   effectorp: 1440 # standalone `funsuite effectorp` (EffectorP 3.0 with WEKA 3.8.4, T682); inside `funsuite bgc-annotate` (the effector_predict annotator) it runs under bgc_annotate
   funvfpred: 1440 # standalone `funsuite funvfpred` (FunVFPred, T683); inside `funsuite bgc-annotate` (the funvfpred annotator) it runs under bgc_annotate
+  baktfold: 1440 # standalone `funsuite baktfold` (Baktfold 0.4.0: ProstT5 on the CPU and Foldseek against the four structure databases, T287); no pipeline step runs it yet
   deeploc2: 1440 # standalone `funsuite deeploc2` (DeepLoc 2.1 driver, licensed, T293); inside `funsuite bgc-annotate` (the localization annotator, T275) it runs under bgc_annotate
   gene_prediction: 1440 # each predictor run of `funsuite gene-prediction` (Gene Prediction, opt-in; T549, the rule `gene_prediction`, T552)
   geneml: 1440 # standalone `funsuite geneml` (geneML 1.3.2, T549)

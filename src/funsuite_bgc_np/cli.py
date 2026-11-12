@@ -49,6 +49,15 @@ from .bgc_annotate.eggnog import run_eggnog
 from .bgc_annotate.kofamscan import run_kofamscan
 from .bgc_annotate.merops import run_merops
 from .bgc_annotate.phibase import run_phibase
+from .baktfold import (
+    BAKTFOLD_VERSION,
+    BaktfoldError,
+    DATABASE_VERSION as BAKTFOLD_DATABASE_VERSION,
+    PROSTT5_COMMIT,
+    SAMPLE_DIR as BAKTFOLD_SAMPLE_DIR,
+    bootstrap_baktfold,
+    run_baktfold_command,
+)
 from .bgc_annotate.effector_predict import run_effectorp_command
 from .bgc_annotate.funvfpred import run_funvfpred_command
 from .bgc_annotate.tcdb import run_tcdb
@@ -542,6 +551,8 @@ LOGS_BESIDE_TCDB_INPUT = LOGS_BESIDE_REFHITS_INPUT
 LOGS_BESIDE_PHIBASE_INPUT = LOGS_BESIDE_REFHITS_INPUT
 #: ``effectorp`` (T682) takes the same input too.
 LOGS_BESIDE_EFFECTORP_INPUT = LOGS_BESIDE_REFHITS_INPUT
+#: ``baktfold`` (T287) takes the same input too.
+LOGS_BESIDE_BAKTFOLD_INPUT = LOGS_BESIDE_REFHITS_INPUT
 #: ``funvfpred`` (T683) takes the same input too.
 LOGS_BESIDE_FUNVFPRED_INPUT = LOGS_BESIDE_REFHITS_INPUT
 
@@ -2970,6 +2981,54 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_log_dir_option(bootstrap_effectorp_parser, LOGS_IN_CWD)
 
+    # Baktfold (T287 split (a)): the structure search, standalone; split (b), BGC Annotate's annotator, is not built.
+    baktfold_parser = subparsers.add_parser(
+        "baktfold",
+        help=f"Search the structures of proteins with Baktfold {BAKTFOLD_VERSION} (Bouras et al.): ProstT5 predicts each protein's 3Di structural alphabet on the CPU and Foldseek searches it against "
+        f"the Baktfold database {BAKTFOLD_DATABASE_VERSION} (the AlphaFold models of Swiss-Prot, AFDBClusters, the PDB and CATH), offline, with the files and the helper environment `funsuite setup "
+        f"--tools baktfold` installs. Given a sample directory (or its fungi_bgc_consolidated.json) it runs on the proteins of the consolidated BGCs and writes {BAKTFOLD_SAMPLE_DIR}/ in the sample; given "
+        "--fasta, on the proteins of the FASTA (identifiers of letters, digits and . _ : - only). It keeps every hit at E <= 1e-3 (up to 1000 a query and database) and transfers no label: a hit is a "
+        "similar fold, not an annotation, and no threshold, class or level is applied. ProstT5 always runs on the CPU (about 7 ms a residue on 8 threads, 6 GB resident; the four searches 0.46 s a "
+        "query, 7 GB). Writes baktfold.tsv (one line a protein with its hit counts), baktfold_hits_{swissprot,afdbclusters,pdb,cath}.tsv (every hit, sorted), baktfold.json (versions, database, "
+        "options, commands, times) and Baktfold's own files (raw/).",
+    )
+    baktfold_parser.add_argument(
+        "sample_dir_or_json",
+        nargs="?",
+        default=None,
+        help="A sample results directory (e.g. results/NC_007199.1) or its consolidated JSON: its BGC proteins are searched.",
+    )
+    baktfold_parser.add_argument(
+        "--fasta",
+        "-f",
+        default=None,
+        help="A protein FASTA to search instead of a sample (the first word of each header is the identifier); needs --output.",
+    )
+    baktfold_parser.add_argument(
+        "--output",
+        "-o",
+        dest="output_dir",
+        default=None,
+        help=f"Output directory (created). Default for a sample: <sample>/{BAKTFOLD_SAMPLE_DIR}/.",
+    )
+    _add_log_dir_option(baktfold_parser, LOGS_BESIDE_BAKTFOLD_INPUT)
+
+    bootstrap_baktfold_parser = subparsers.add_parser(
+        "bootstrap-baktfold",
+        help=f"Install the Baktfold database {BAKTFOLD_DATABASE_VERSION} (the Zenodo tarball, 8.7 GB, streamed and never stored: 52 files, 11.5 GB) and ProstT5's weights (Rostlab/ProstT5_fp16 at "
+        f"{PROSTT5_COMMIT[:10]}, 5.6 GB) into third_party/baktfold, each file verified against its pinned size and sha256 (installation only; never `baktfold install`; the environment comes from "
+        "`funsuite setup --tools baktfold`). --from-dir registers an existing copy instead and downloads nothing.",
+    )
+    bootstrap_baktfold_parser.add_argument(
+        "--from-dir",
+        dest="baktfold_from_dir",
+        default=None,
+        metavar="DIR",
+        help="Register an existing Baktfold database directory (the one `baktfold install` made, or another asset root) after every file matches its pinned size and sha256; nothing is downloaded. "
+        "Files are hard-linked when on the same disk, else copied.",
+    )
+    _add_log_dir_option(bootstrap_baktfold_parser, LOGS_IN_CWD)
+
     # FunVFPred (T683, board decision 79): the animal / human-track virulence classifier, standalone; BGC Annotate's funvfpred annotator runs it on every protein of the scope
     # under --host-context animal or both.
     funvfpred_parser = subparsers.add_parser(
@@ -3853,6 +3912,17 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     setup_parser.add_argument(
+        "--baktfold-from-dir",
+        dest="baktfold_from_dir",
+        default=None,
+        metavar="DIR",
+        help=(
+            "Register an existing Baktfold database directory (the one `baktfold install` made, or another asset root; tool 'baktfold', T287) instead of downloading "
+            "the 8.7 GB database tarball and the 5.6 GB ProstT5 weights: every file must match its pinned size and sha256; nothing is downloaded. Files are "
+            "hard-linked into third_party/baktfold (FUNSUITE_BAKTFOLD_DIR) when on the same disk, else copied."
+        ),
+    )
+    setup_parser.add_argument(
         "--keep-source",
         action="store_true",
         help=(
@@ -3908,6 +3978,7 @@ def build_parser() -> argparse.ArgumentParser:
         (phibase_parser, "phibase", "the DIAMOND searches"),
         (effectorp_parser, "effectorp", "the EffectorP run"),
         (funvfpred_parser, "funvfpred", "the FunVFPred driver run"),
+        (baktfold_parser, "baktfold", "the Baktfold run (ProstT5 and the Foldseek searches together)"),
     ):
         _add_timeout_option(command_parser, key, what)
 
@@ -3943,6 +4014,7 @@ def build_parser() -> argparse.ArgumentParser:
         (tcdb_parser, "for DIAMOND's --threads"),
         (phibase_parser, "for DIAMOND's --threads"),
         (funvfpred_parser, "for the FunVFPred driver's torch pools (the UniRep recurrence is sequential: 3 threads run 1.7 times as fast as 1)"),
+        (baktfold_parser, "for ProstT5's torch pools and Foldseek's --threads (Baktfold's -t; two jobs of 4 threads run 1.3 times as fast as one of 8)"),
     ):
         _add_cpus_option(command_parser, what)
     _add_cpus_option(deeploc2_parser, "for the DeepLoc 2.1 driver's torch pools", "--threads", "--cpus", dest="threads")
@@ -5154,6 +5226,7 @@ def _main(argv: list[str] | None = None) -> int:
                 keep_source=args.keep_source,
                 interproscan_engine=args.interproscan_engine,
                 licensed=[t.strip() for t in args.licensed.split(",") if t.strip()] if args.licensed else None,
+                baktfold_from_dir=args.baktfold_from_dir,
             )
         except ValueError as exc:
             parser.error(str(exc))
@@ -7260,6 +7333,83 @@ def _main(argv: list[str] | None = None) -> int:
         bootstrap_funvfpred(reporter=reporter)
         reporter.progress("FunVFPred verified and ready (the retrained forest is installed).", log_file=log)
         reporter.complete_tool(None, 1, 1, "Bootstrap FunVFPred Assets")
+        reporter.close()
+
+    elif args.command == "baktfold":
+        if bool(args.sample_dir_or_json) == bool(args.fasta):
+            parser.error("give a sample directory (or its fungi_bgc_consolidated.json) or --fasta, one of the two")
+        baktfold_identities: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] | None = None
+        baktfold_skipped: list[str] = []
+        if args.fasta:
+            if not args.output_dir:
+                parser.error("--fasta needs --output (the directory the results are written to)")
+            try:
+                baktfold_proteins, baktfold_skipped = read_query_fasta(Path(args.fasta).expanduser().resolve())
+            except (OSError, ValueError) as exc:
+                parser.error(str(exc))
+            out_dir = Path(args.output_dir).expanduser().resolve()
+            what = f"{len(baktfold_proteins)} protein(s) of {args.fasta}"
+        else:
+            consolidated_json, baktfold_dir = _resolve_consolidated_input(parser, args.sample_dir_or_json, Path(BAKTFOLD_SAMPLE_DIR))
+            try:
+                scope = load_scope(consolidated_json)
+            except ReportInputError as exc:
+                parser.error(str(exc))
+            baktfold_proteins = [(key, protein.translation) for key, protein in scope.proteins.items()]
+            baktfold_identities = {
+                key: (
+                    protein.locus_tags,
+                    tuple(sorted({bgc for tag in protein.locus_tags for bgc in scope.genes[tag].bgc_ids})),
+                )
+                for key, protein in scope.proteins.items()
+            }
+            out_dir = Path(args.output_dir).expanduser().resolve() if args.output_dir else baktfold_dir
+            what = f"{len(baktfold_proteins)} distinct protein(s) of the {len(scope.bgcs)} consolidated BGC(s) of {scope.sample_id}"
+        reporter = _reporter(args)
+        ensure_tool_ready("baktfold", reporter=reporter, auto_download=False)
+        reporter.complete_initialization()
+        name = f"Baktfold {BAKTFOLD_VERSION}"
+        log = reporter.start_tool(BGC_ANNOTATE, 1, 1, name)
+        reporter.progress(
+            f"Searching the structures of {what} (ProstT5 on the CPU, about 7 ms a residue on 8 threads, then Foldseek against the four Baktfold databases; no label is transferred)...",
+            log_file=log,
+        )
+        for line in baktfold_skipped:
+            reporter.progress(f"Skipped {line}", log_file=log)
+        try:
+            record = run_baktfold_command(
+                baktfold_proteins,
+                out_dir,
+                TimeLimit.start("baktfold", args.timeout_min, tool="Baktfold (funsuite baktfold)"),
+                threads=args.cpus,
+                identities=baktfold_identities,
+            )
+        except BaktfoldError as exc:
+            parser.error(str(exc))
+        tables = record["hit_tables"]
+        print(
+            f"baktfold: {record['queries_with_a_hit']} of {record['queries']} protein(s) have a hit ("
+            + ", ".join(f"{database} {tables[database]['rows']} hit(s) for {tables[database]['queries_with_hit']}" for database in record["databases"])
+            + f"; Baktfold {record['tool_version']}, database {record['database']['release']}, ProstT5 on the {record['prostt5']['device']}; no label transferred)"
+        )
+        reporter.progress(f"Saved the Baktfold hits to: {out_dir}", log_file=log)
+        reporter.complete_tool(BGC_ANNOTATE, 1, 1, name, details=f"{record['queries_with_a_hit']} protein(s) with a hit, {record['wall_time_s']['total']} s")
+        reporter.close()
+
+    elif args.command == "bootstrap-baktfold":
+        reporter = _reporter(args, stage="Installation")
+        reporter.complete_initialization()
+        log = reporter.start_tool(None, 1, 1, "Bootstrap Baktfold Assets")
+        reporter.progress(
+            "Installing the Baktfold database (streamed from its Zenodo tarball) and ProstT5's weights at their pinned checksums, or registering an existing copy...",
+            log_file=log,
+        )
+        try:
+            bootstrap_baktfold(reporter=reporter, from_dir=args.baktfold_from_dir)
+        except BaktfoldError as exc:
+            parser.error(str(exc))
+        reporter.progress("Baktfold verified and ready.", log_file=log)
+        reporter.complete_tool(None, 1, 1, "Bootstrap Baktfold Assets")
         reporter.close()
 
     elif args.command == "bootstrap-effectorp":

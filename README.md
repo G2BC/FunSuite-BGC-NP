@@ -40,6 +40,7 @@ funsuite setup --check-only                  # audit at any time: downloads noth
 - `funsuite setup` first asks which **licensed tools** to use (SignalP 6, DeepLoc 2.1, Phobius, TargetP 2.0). They are never downloaded: you give the files of your own licensed copy. Without a terminal, name them: `funsuite setup --licensed none` or `--licensed signalp6,deeploc2,phobius,targetp`.
 - ANNEVO and ConTP have non-commercial licences, printed before their download (`funsuite setup --skip annevo` opts out of ANNEVO).
 - Install only some tools: `funsuite setup --tools antismash,bigscape`.
+- The structure search `funsuite baktfold` (ProstT5 and Foldseek, on the CPU) needs 17 GB: `funsuite setup --tools baktfold` streams its database and downloads its weights, or `funsuite setup --tools baktfold --baktfold-from-dir DIR` registers a copy you already have. No pipeline step runs it yet.
 - On a Linux host without root and with a full home disk, follow [`docs/linux_host.md`](docs/linux_host.md).
 
 The full description of the setup (phases, readiness checks, platform notes, environment variables) is in [`docs/installation.md`](docs/installation.md).

@@ -114,6 +114,7 @@ from .licensed_tools import (
 )
 from .maspr import bootstrap_maspr, check_maspr_health
 from .npclassifier import bootstrap_npclassifier, check_npclassifier_health
+from .baktfold import baktfold_deep_problems, bootstrap_baktfold, check_baktfold_health
 from .hitec import bootstrap_hitec, check_hitec_health
 from .effectorp import bootstrap_effectorp, check_effectorp_health, effectorp_deep_problems
 from .funvfpred import bootstrap_funvfpred, check_funvfpred_health, funvfpred_deep_problems
@@ -455,6 +456,11 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # files TAPE would download at run time), each checked by size and sha256, in third_party/funvfpred (FUNSUITE_FUNVFPRED_DIR), and its helper environment funsuite-funvfpred
     # (FUNSUITE_FUNVFPRED_ENV: python 3.12, PyTorch 2.7.0 CPU, scikit-learn 1.6.1, numpy 2.0.2, tape-proteins 0.5). Run only as FunSuite's own driver process.
     SetupStep("funvfpred", helpers=("funvfpred",)),
+    # The structure search (T287 split (a); the BGC Annotate annotator is split (b)): Baktfold 0.4.0 with pholdlib 0.1.2 (ProstT5) and Foldseek 10.941cd33 in its helper environment funsuite-baktfold
+    # (FUNSUITE_BAKTFOLD_ENV: python 3.13, CPU PyTorch 2.14.1, transformers 5.22.2), and exactly two pinned downloads, never `baktfold install`: the database tarball of Zenodo record 23966802 (8.7 GB, md5 on the
+    # stream, streamed through tarfile and never stored: 52 files, 11.5 GB, each pinned by size and sha256) and ProstT5's pytorch_model.bin (5.6 GB, sha256) with its five small files, in a
+    # Hugging Face cache layout inside the one asset root third_party/baktfold (FUNSUITE_BAKTFOLD_DIR), manifest last. `--baktfold-from-dir` registers an existing copy. ProstT5 runs on the CPU only.
+    SetupStep("baktfold", helpers=("baktfold",)),
     # BGC Annotate's catalytic-integrity annotator (T277): the Pfam models its cited residue rules are written on
     # (resources/catalytic_rules.yaml), copied byte for byte from the installed InterProScan's Pfam release
     # (data/pfam/<release>/pfam_a.hmm; nothing is downloaded) and checked against the pinned sha256 of each model, into
@@ -644,6 +650,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "phibase",
         "effectorp",
         "funvfpred",
+        "baktfold",
         "taxdump",
         "enzyme",
         "go",
@@ -1591,6 +1598,11 @@ def check_tool_health(
         # environment's interpreter, its packages at their pinned versions and the requirements of tape-proteins; nothing runs and nothing is downloaded.
         return check_funvfpred_health()
 
+    elif name == "baktfold":
+        # Baktfold of the structure search (T287): the 52 database files and the ProstT5 cache layout (size; sha256 in setup and --check-only), the helper environment's baktfold and foldseek programs
+        # and the versions of Baktfold, pholdlib, PyTorch, transformers and Foldseek (read from the packages' metadata); nothing runs and nothing is downloaded.
+        return check_baktfold_health()
+
     elif name == "hitec":
         # HIT-EC of BGC Annotate's ec_predictor_hitec annotator (T471): the pinned checkpoint and code files (size and sha256),
         # the helper environment's interpreter, packages and pinned versions (probed in its interpreter); nothing runs.
@@ -2069,6 +2081,7 @@ def bootstrap_tool(
     orthodb_from_file: str | Path | None = None,
     keep_source: bool = False,
     interproscan_engine: str | None = None,
+    baktfold_from_dir: str | Path | None = None,
 ) -> bool:
     """Bootstrap assets and databases for a tool during installation.
 
@@ -2081,6 +2094,9 @@ def bootstrap_tool(
 
     ``orthodb_from_file`` and ``keep_source`` are read by ``orthodb_pezizomycotina`` only (T562): ``--from-file`` registers an existing
     partition after its md5 check and downloads nothing; ``--keep-source`` stores the 39.2 GB archive (resumable) instead of streaming it.
+
+    ``baktfold_from_dir`` is read by ``baktfold`` only (T287): ``--baktfold-from-dir`` registers an existing Baktfold database directory (a ``baktfold install`` directory or another asset
+    root) after every file matches its pinned size and sha256, and downloads nothing.
     """
     name = tool_name.lower().strip().replace("-", "_")
     if reporter:
@@ -2159,6 +2175,9 @@ def bootstrap_tool(
         return True
     elif name == "funvfpred":
         bootstrap_funvfpred(reporter=reporter)
+        return True
+    elif name == "baktfold":
+        bootstrap_baktfold(reporter=reporter, from_dir=baktfold_from_dir)
         return True
     elif name == "contp":
         bootstrap_contp(reporter=reporter)
@@ -2641,6 +2660,7 @@ DEEP_SHA256_CHECKS: dict[str, Callable[[], list[str]]] = {
     "phibase": phibase_deep_problems,
     "effectorp": effectorp_deep_problems,
     "funvfpred": funvfpred_deep_problems,
+    "baktfold": baktfold_deep_problems,
     "interproscan": interproscan_deep_problems,
     "busco_lineages": busco_lineages_deep_problems,
 }
@@ -2822,12 +2842,13 @@ def _install_assets(
     packages: Mapping[str, Path] | None = None,
     orthodb: Mapping[str, Any] | None = None,
     interproscan_engine: str | None = None,
+    baktfold_from_dir: str | Path | None = None,
 ) -> None:
     """Phase 2: every tool's assets in plan order. A failure is recorded and blocks the tools
     that require the failed one; the others go on. A tool of ``forced`` (the ``FORCEABLE_TOOLS``
     that ``--tools`` names) is installed even when its assets are complete; a licensed tool of
     ``packages`` is installed from the user's copy that names (T293); ``orthodb`` (``from_file``,
-    ``keep_source``) is what the OrthoDB partition's installation reads (T562)."""
+    ``keep_source``) is what the OrthoDB partition's installation reads (T562); ``baktfold_from_dir`` registers an existing Baktfold directory (T287)."""
     for step in plan:
         outcome = report.outcomes[step.tool]
         print(f"\n[Install: {step.tool}]")
@@ -2853,6 +2874,8 @@ def _install_assets(
                 )
             elif step.tool == "interproscan" and interproscan_engine:
                 bootstrap_tool(step.tool, reporter=reporter, interproscan_engine=interproscan_engine)
+            elif step.tool == "baktfold" and baktfold_from_dir:
+                bootstrap_tool(step.tool, reporter=reporter, baktfold_from_dir=baktfold_from_dir)
             else:
                 bootstrap_tool(step.tool, reporter=reporter)
         except Exception as exc:  # noqa: BLE001  (reported per tool; setup fails at the end)
@@ -3316,6 +3339,7 @@ def setup_all_tools(
     interproscan_engine: str | None = None,
     licensed: Sequence[str] | None = None,
     ask: Callable[[str], str] | None = None,
+    baktfold_from_dir: str | Path | None = None,
 ) -> SetupReport:
     """Install (or, with ``check_only``, only verify) the selected tools and their requirements.
 
@@ -3362,6 +3386,8 @@ def setup_all_tools(
     ``orthodb_from_file`` (``--from-file``) registers an existing OrthoDB Pezizomycotina partition after its md5 check, downloading
     nothing; ``keep_source`` (``--keep-source``) stores the 39.2 GB OrthoDB archive instead of streaming it (T562). Both are read by the
     ``orthodb_pezizomycotina`` step only, and both are a ``ValueError`` with ``check_only``.
+    ``baktfold_from_dir`` (``--baktfold-from-dir``, T287) registers an existing Baktfold database directory after every file matches its pinned size and sha256, downloading
+    nothing; read by the ``baktfold`` step only, a ``ValueError`` with ``check_only`` and when ``--tools`` does not select it.
     """
     plan = setup_plan(tools)
     if check_only and interproscan_engine:
@@ -3390,6 +3416,10 @@ def setup_all_tools(
         raise ValueError("--from-file and --keep-source belong to the 'orthodb_pezizomycotina' tool, which --tools does not select")
     if orthodb_from_file and keep_source:
         raise ValueError("--from-file downloads nothing, so --keep-source has nothing to keep: use one of them")
+    if check_only and baktfold_from_dir:
+        raise ValueError("--baktfold-from-dir installs the Baktfold database: it cannot be combined with --check-only")
+    if baktfold_from_dir and "baktfold" not in {step.tool for step in plan}:
+        raise ValueError("--baktfold-from-dir belongs to the 'baktfold' tool, which --tools does not select")
     choices = LicensedChoices()
     if not check_only:
         # Asked before anything is installed (T668): the answers, the files of each tool chosen, and the stop when a tool chosen has none. Every
@@ -3443,6 +3473,7 @@ def setup_all_tools(
             packages=sources,
             orthodb={"from_file": orthodb_from_file, "keep_source": keep_source},
             interproscan_engine=interproscan_engine,
+            baktfold_from_dir=baktfold_from_dir,
         )
         if snakemake_envs:
             _phase("3/4", "Snakemake rule environments (<repo>/.snakemake/conda)")

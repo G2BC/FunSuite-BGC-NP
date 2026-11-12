@@ -1,6 +1,6 @@
 # T287 · LATER: structural neighbours with Foldseek (ProstT5) and ESMFold, and P450 structural recall
 
-**Status:** gate G4 decided by the user on 2026-11-12 (setting S1 with an identity guard, hits of any identity, all four databases, a superfamily claim plus family ids at E4 and never a role, weak models searched and flagged, the 100 aa floor kept); **the build is approved and starts with split (a); nothing of it has started** (the user: "record my decisions and wait"). See "G4" below. Phases 1 to 4 of the read-only study were done on 2026-11-11 and 12, CPU only; the plan's Phases 5 and 6 have not started. Earlier status: todo (later: starts after T776, T778, T779 and T780 have merged, the user's decision of 2026-11-11; a read-only batch study before any build, weak-model genes searched and flagged; D4 decided: a structure hit gives a role only through the three mechanisms below, applied after the study's calibration)
+**Status:** gate G4 decided by the user on 2026-11-12 (setting S1 with an identity guard, hits of any identity, all four databases, a superfamily claim plus family ids at E4 and never a role, weak models searched and flagged, the 100 aa floor kept). **Split (a) is done on branch `t287a-baktfold-env-setup-and-command` (2026-11-12): the helper environment `funsuite-baktfold` (`workflow/envs/baktfold.yaml` and its osx-arm64 pin), `funsuite setup --tools baktfold` with exactly the two pinned downloads (the database tarball streamed, never stored; ProstT5's weights) and `--baktfold-from-dir`, the pre-flight, the licence record and the standalone `funsuite baktfold` (CPU only, offline); verified live on 7 proteins against the study's own results (identical 3Di strings and hit lists), and the unit tier; the real download path is unverified live (a synthetic tarball in the unit tests). Split (b), the BGC Annotate annotator, has NOT started; the label tables it needs are card T786, which waits for a decision of the user.** See "G4" and "Outcome" below. Phases 1 to 4 of the read-only study were done on 2026-11-11 and 12, CPU only; the plan's Phases 5 and 6 have not started. Earlier status: todo (later: starts after T776, T778, T779 and T780 have merged, the user's decision of 2026-11-11; a read-only batch study before any build, weak-model genes searched and flagged; D4 decided: a structure hit gives a role only through the three mechanisms below, applied after the study's calibration)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -219,7 +219,7 @@ Structure search places DUFs, Diels–Alderases and divergent proteins that sequ
 
 **T287 · Add ProstT5/Foldseek search for all proteins and ESMFold for reconciliation candidates** — L · spec `docs/bgc_annotate.md` (written by T262) §8–9 —
 
-Files: `workflow/envs/structure_search.yaml`, `src/funsuite_bgc_np/bgc_annotate/structure_search.py`, setup (Foldseek databases, ProstT5 weights), adapters + factory, `tests/test_annotation_structure_search.py`.
+Files: `workflow/envs/baktfold.yaml` (+ `baktfold.osx-arm64.pin.txt`), `src/funsuite_bgc_np/baktfold.py` and `resources/baktfold/baktfold_files.tsv` (split (a): setup, pre-flight, the run), `src/funsuite_bgc_np/bgc_annotate/structure_search.py` (split (b)), setup (the Baktfold database and the ProstT5 weights), adapters + factory (`BaktfoldAdapter`), `tests/test_baktfold.py` (split (a)), `tests/test_annotation_structure_search.py` (split (b)).
 
 **Split.** (a) env, `funsuite setup` assets with pinned sha256, licence record and a standalone `funsuite <tool>` command (the T232 pattern); (b) the Step 2 annotator, adapter, factory entry and web runner (the T243 pattern).
 
@@ -241,7 +241,44 @@ Commit: `feat(annotation): add structural neighbours with Foldseek and ESMFold`
 
 ## Outcome
 
-(empty until the card is run)
+### Split (a), 2026-11-12: the environment, the setup assets, the pre-flight and `funsuite baktfold` (branch `t287a-baktfold-env-setup-and-command`)
+
+**What was built** (names follow the wrapped program, as `paras`, `hitec` and `contp` do): the env spec `workflow/envs/baktfold.yaml` (named env `funsuite-baktfold`, `FUNSUITE_BAKTFOLD_ENV`; baktfold 0.4.0, pholdlib
+0.1.2, foldseek 10.941cd33, pytorch 2.14.1 `cpu*`, transformers 5.22.2 on python 3.13.18; no pip section, so `baktfold.osx-arm64.pin.txt` locks it: the explicit list of a scratch environment built
+from the spec, which `conda create --offline --file` rebuilt); the asset root `FUNSUITE_BAKTFOLD_DIR` (default `third_party/baktfold`), which is the `-d` directory Baktfold reads; the setup tool `baktfold`
+(`baktfold.py`: `bootstrap_baktfold`, `funsuite bootstrap-baktfold`, `funsuite setup --tools baktfold`, `--baktfold-from-dir`); the pre-flight `check_baktfold_health` (sizes at every run, sha256 in setup and
+`--check-only`); the command `funsuite baktfold` (sample or `--fasta`; `--output`, `--cpus`, `--timeout-min`, `--log-dir`), `TOOL_DEFAULTS["baktfold"]` (a `FIXED_SECTIONS` constant), `timeouts.baktfold`,
+`BaktfoldAdapter` and its factory entry, the toolchain record, and the documentation (`docs/setup_assets.md`, `tools.md`, `cli.md`, `installation.md`, `tool_notes.md`, `third_party_licenses.md`, `NOTICE`,
+`features_and_rules.md` rule X-15, `CLAUDE.md`, `config/README.md`, `CHANGELOG.md`).
+
+**G1 6 = A, kept to the letter.** Setup downloads exactly two pinned files and never runs `baktfold install`: (1) the Zenodo record 23966802 tarball (8,733,619,674 bytes), **streamed through `tarfile` and never
+stored**: only the regular files `baktfold_db/<name>` whose name is one of the 52 pinned ones are written, to `.incoming/`, each checked for size and sha256 as it is written; after the stream's end the whole
+tarball's size and md5 (`350c4d2158ecbb8f411c2ec9519491fa`, the record's own and Baktfold's) and the presence of all 52 are checked, and only then do the files replace anything; a broken stream, a wrong md5, a wrong
+member or a missing one installs nothing; (2) `pytorch_model.bin` (5,637,876,077 bytes, sha256 `b1a9ffce...`, resumable with a `Range` request) and the five small files of `Rostlab/ProstT5_fp16` at commit
+`07a6547d51de603f1be84fd9f2db4680ee535a86` (the repository's head since 2023-08-07; the Hugging Face API's `lfs.sha256` for the two LFS files is the pinned one), written in the Hugging Face cache layout Baktfold's
+own md5 check reads (`models--Rostlab--ProstT5_fp16/blobs/<six names>`, `refs/main`, `snapshots/<commit>/<name>` as relative links). The pins are the study's copy hashed read-only: 52 database files
+(11,472,102,273 bytes) + 6 ProstT5 blobs + `refs/main`, in `resources/baktfold/baktfold_files.tsv`; the 52 are exactly Baktfold's `BAKTFOLD_DB_NAMES` (49) plus the three `.version` files the tarball holds
+(`.tarball.md5`, `CACHEDIR.TAG`, `blobs/`, `.locks/` and `refs/refs/pr/1` of the study's directory were made by `baktfold install` or Hugging Face, are not in the tarball and are not pinned). The second 5.3 GB
+`model.safetensors` that transformers 5.22 fetched online is never pinned or fetched. The Zenodo API confirmed the record (one file, the size and the md5, `cc-by-4.0`).
+
+**Live check** (the only run: the study's own files through a scratch asset root of symlinks, no copy, nothing written into the study folder, the environment or the root, checked by `find -newer`; the env built from
+the spec in a scratch prefix, never a `funsuite-*` name; CPU, 3 threads; under `sandbox-exec` with outbound network denied): `check_baktfold_health(deep=True)` ready (17 GB hashed in 7.6 s cached; every pin matches the
+study's files); `funsuite baktfold --fasta` on 7 proteins (4 dark representatives, 2 annotated, 1 Starship captain of 601 aa; 1,636 residues): **3Di strings identical for 7 of 7, ProstT5 mean confidences identical, every hit of
+all four databases identical to the study's** (610, 1,288, 463 and 439 hits); a second run wrote byte-identical tables, and `funsuite baktfold --fasta ... --cpus 3` through the real parser, pre-flight and reporter gave the same results in 77.5 s (exit 0, network denied). Log: `Beginning ProstT5 predictions on device(s): ['cpu']`, `Using models in full-precision`.
+Times on 3 threads (Apple M5, 32 GB; nothing else heavy running): `proteins-predict` 26.6 s and `proteins-compare` 63.8 s for the 7 proteins (a second run 38.9 s and 60.6 s while the unit tests ran); **for ONE protein of 162 aa `proteins-predict` 10.9 s
+(the model load is about 7 s) and `proteins-compare` 50.1 s, so the databases' load is a fixed cost of about 50 s per `proteins-compare` whatever the number of queries** (the card's unknown): batch the queries into one
+call (the study's 9,523-protein joined search took 36 min). Peak resident memory of the process tree 7.7 GB (`/usr/bin/time -l`, all three runs).
+
+**Not verified live:** the download path itself (the 8.7 GB stream from Zenodo and the 5.6 GB download from Hugging Face): it is tested on a synthetic tarball and a stand-in server in the unit tier (broken stream, wrong
+md5, wrong member, missing member, extra, repeated and path-escaping members, resume, the free-space check), because the card forbids downloading again; the first real `funsuite setup --tools baktfold` is the user's
+(`--baktfold-from-dir` registers an existing copy and was unit-tested on a copy laid out as `baktfold install` leaves it, not run on the 16 GB). The osx-64 and linux builds of the environment were not solved (no
+pin for them). The real tarball's member list was not read: a member outside the 52 pinned names is ignored and counted in the manifest (`stream.ignored_members`), a missing pinned member fails; the study's extraction
+(`tar --strip-components=1` into an empty directory) left exactly the 52 files.
+
+**What stays for split (b)** (not started): the annotator `structure_search`, the setting of G4 as constants with the calibration kept as a record a test holds equal to them, the weak-model flag (T783), the rule that turns a
+label's ids into a product name, and the label tables of **T786** (UniProt cross-references of the 3.1 million AFDBClusters representatives, SIFTS for the PDB chains, Pfam clans, InterPro entry types; 30.5 % of the
+AFDBClusters targets seen in the study had no UniProt row): T786 states the sourcing problem and three options and waits for the user's decision. Two things split (a) measured that (b) must know: the databases'
+load is a fixed ~50 s per `proteins-compare`, and Baktfold's own `--report-prob` fails on ProstT5 queries (no `prob`).
 
 ## Reporting
 

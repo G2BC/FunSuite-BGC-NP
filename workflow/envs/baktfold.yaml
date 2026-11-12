@@ -1,0 +1,42 @@
+# Helper environment of the Baktfold wrapper (T287 split (a)): the runtime of the upstream structure-search program Baktfold 0.4.0
+# (Bouras et al.; https://github.com/gbouras13/baktfold, MIT), which predicts the 3Di structural alphabet of each protein with ProstT5
+# (pholdlib 0.1.2 runs the model) and searches the 3Di strings with Foldseek against four structure databases (Swiss-Prot AlphaFold
+# models, AFDBClusters, PDB and CATH). `funsuite baktfold` runs `baktfold proteins-predict --cpu` and `baktfold proteins-compare` as
+# their own processes with this environment's bin/ first on PATH (Baktfold starts `foldseek` by name). The database (Zenodo record
+# 23966802) and the ProstT5 weights are NOT in this environment: `funsuite setup --tools baktfold` downloads exactly those two pinned
+# files, by size, md5 and sha256, into third_party/baktfold (FUNSUITE_BAKTFOLD_DIR), and never runs `baktfold install`.
+# Not a rule environment and a spec WITHOUT the funsuite package. `funsuite setup --tools baktfold` creates it and stores
+# FUNSUITE_BAKTFOLD_ENV (its prefix) in the funsuite environments. By hand:
+#   conda env create -f workflow/envs/baktfold.yaml
+#   export FUNSUITE_BAKTFOLD_ENV="$(conda env list | awk '$1=="funsuite-baktfold"{print $NF}')"
+#
+# Why these versions (measured 2026-11-11 and 12 by the read-only structure study, docs/remediation/tasks/T287-*; the environment of the
+# study was `conda create -c conda-forge -c bioconda --override-channels baktfold=0.4.0 foldseek mmseqs2 pytorch`, 222 packages):
+# - baktfold 0.4.0 (database v0.2.0) and pholdlib 0.1.2 are bioconda noarch packages; baktfold requires `foldseek 10.941cd33` exactly,
+#   `pytorch >=2.1.2`, `transformers >=4.34` and `python >=3.10,<3.14`. MMseqs2, which the study also installed for its clustering, is
+#   not needed by Baktfold and is not here.
+# - pytorch 2.14.1 `cpu*`: the conda-forge CPU build (the `cpu_generic` one on osx-arm64, whose build also has the Apple GPU backend
+#   that Baktfold would pick without --cpu; `funsuite baktfold` always passes --cpu and has no GPU option). The `cpu*` build string
+#   keeps a CUDA build out. The ProstT5 3Di strings of the study are CPU, fp32 ("Using models in full-precision").
+# - transformers 5.22.2, tokenizers 0.23.3, huggingface_hub 1.32.0, hf-xet 1.8.0, sentencepiece 0.2.1, numpy 2.5.4: the versions the
+#   study's runs used. With transformers 5.x a run that is allowed to reach the network also fetches a second, auto-converted copy of
+#   the weights (`model.safetensors`, 5.3 GB); `funsuite baktfold` always sets HF_HUB_OFFLINE=1 and TRANSFORMERS_OFFLINE=1 and the
+#   asset root holds only `pytorch_model.bin`, so no run makes a request or needs that copy (checked: identical 3Di strings).
+# Platforms: built and run on osx-arm64 (2026-11-11). linux-64 and osx-64 were not solved: Baktfold, pholdlib and Foldseek are
+# published for them on bioconda, and `funsuite setup` on those hosts would build from this spec (no pin exists for them yet).
+name: funsuite-baktfold
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.13.18
+  - baktfold=0.4.0
+  - pholdlib=0.1.2
+  - foldseek=10.941cd33
+  - pytorch=2.14.1=cpu*
+  - transformers=5.22.2
+  - tokenizers=0.23.3
+  - huggingface_hub=1.32.0
+  - hf-xet=1.8.0
+  - sentencepiece=0.2.1
+  - numpy=2.5.4

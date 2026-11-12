@@ -469,6 +469,7 @@ TIMEOUT_CONFIG_KEYS = (
     "phibase",
     "effectorp",
     "funvfpred",
+    "baktfold",
     "gene_prediction",
     "geneml",
     "tiberius",
