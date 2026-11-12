@@ -6681,15 +6681,25 @@ uninformative input that no rung names stays `hypothetical protein`.
    `product_name` on every class (43: 34 names and 9 `null` with their reason: the starship captain, the transposable-element class, the transcription factor,
    the secondary transporter, the two CAZy classes and the three TCDB-only classes, T485's class 9 one included at merge), in the style of the Guidelines and of NCBI's PGAP names ("SDR family
    oxidoreductase", "zinc-binding alcohol dehydrogenase family protein"). (d) `name_rules.yaml`: the cleaning rules (below). (e)
-   `mibig_compound_stems.yaml` (version 1.1.0, T512): **828 trivial compound names** (a first word such as `gliotoxin`) of the fungal entries of MIBiG 5.0rc1 and of FunBGCs,
-   written by `build_compound_stems.py` from the curated BGC tables `funsuite setup --tools curated_bgc` installs and read through `funsuite_bgc_np.curated_bgc`:
+   `mibig_compound_stems.yaml` (version 1.2.0, T735 after T512): **1,576 trivial compound names** (a first word such as `gliotoxin`): 828 of the fungal entries of MIBiG 5.0rc1 and of FunBGCs
+   and 748 of KEGG COMPOUND, written by `build_compound_stems.py` from the curated BGC tables `funsuite setup --tools curated_bgc` installs, read through `funsuite_bgc_np.curated_bgc`,
+   and from five recorded answers of KEGG's REST API:
    `compounds.tsv` (T597: MIBiG's active and retired fungal entries and FunBGCs, each name and synonym), `mibig_entries.jsonl` (the fungal entries of every status,
    **pending ones included**: a pending entry donates no label, but its compound is still a compound's name; each compound and synonym, and the names of the products of
    `biosynthesis.paths`, the pathway products MIBiG's curators named), the file's sha256 of both tables in its `source`; MIBiG CC BY 4.0 and FunBGCs' data repository MIT
-   (`NOTICE`). Version 1.0.0 read the 828 compound names of the active entries in `mibig.refs.tsv` (404 stems, T491); all 404 are kept. `antibiotic` is excluded with the
-   other ordinary words (MIBiG's "Antibiotic C" is a designation). **The compound test is as good as the tables' names**: fumitremorgin (FunBGCs) and chanoclavine (a
-   pending MIBiG entry) are in since T512, but tryprostatin, versiconal and fumagillol are not, because no curated table names them (card T735 asks for a pinned second
-   source), which is why N1 also refuses the ECs of pathway-specific KEGG orthologs and N5 refuses the flagged ones. `tests/test_product_name_rungs.py` holds every name any
+   (`NOTICE`). **KEGG COMPOUND** (T735, the user's decision of 2026-11-12, option A of the card): the curated tables name compounds, not the intermediates of a pathway, so the
+   script adds the **first name** of each KEGG compound whose maps, overview maps aside, are **all secondary-metabolite maps** (the rule R1 of the KO specificity table,
+   `kegg/build_ko_specificity.py`, applied to compounds: the 52 maps of "Metabolism of terpenoids and polyketides" and "Biosynthesis of other secondary metabolites" less the shared
+   map 00900; 2,328 of KEGG's 19,689 compounds), and stops if KEGG no longer gives `tryprostatin`, `versiconal` and `fumagillol` as stems. KEGG has no release to pin: the list records the KEGG
+   release line (Release 120.0), the day (2026-11-11) and the sha256, size and lines of each answer in its `source.kegg`, as `ko_specificity.tsv` does, and a build weeks later reads other
+   bytes (the script reads its answers from `--kegg-cache`, so a re-run is offline and byte for byte the same). The names are KEGG's (Kanehisa Laboratories), committed on the terms of
+   `primary_metabolism_kos.yaml` and flagged for the AGPL-3.0 review (decision 13; `NOTICE`, `docs/third_party_licenses.md`). Version 1.0.0 read the 828 compound names of the active entries
+   in `mibig.refs.tsv` (404 stems, T491); all 404 are kept, and all 828 of version 1.1.0 are. `antibiotic`, `amino`, `amine`, `hydroxyurea` and `methylmalonyl` are excluded with the
+   other ordinary words (MIBiG's "Antibiotic C" is a designation; KEGG's "Amino acid" and "Amine" are classes, and `hydroxyurea` and `methylmalonyl` are the words of "suppressor of hydroxyurea
+   sensitivity protein" and "methylmalonyl-CoA mutase", primary propionate metabolism). **The compound test is as good as the names it reads**: fumitremorgin (FunBGCs) and chanoclavine (a
+   pending MIBiG entry) are in since T512, tryprostatin, versiconal and fumagillol (KEGG, maps 00404, 00254 and 00998) since T735, so "versiconal hemiacetal acetate reductase" and "tryprostatin B
+   synthase" are refused as a pathway's names. The test matches whole words, so it does not refuse "5-dehydro-6-demethoxyfumagillol dioxygenase" (the word is `demethoxyfumagillol`, no stem): N1's
+   `n1_specific_ecs` refuses that one, which is why N1 also refuses the ECs of pathway-specific KEGG orthologs and N5 refuses the flagged ones. `tests/test_product_name_rungs.py` holds every name any
    table writes to the QC of the cleaning rules, checks each is a fixed point of the cleaning and carries no stem. The five tables are part of `reconciliation_version` and the
    reconciliation tool run's databases.
 8. **The cleaning rules follow the Guidelines** (EMBL-EBI, NCBI, PIR, SIB; INSDC recommends them since 2018; github.com/ncbi/International-Protein-Nomenclature-Guidelines,
@@ -6766,7 +6776,7 @@ uninformative input that no rung names stays `hypothetical protein`.
     1,205 predicted names of the 138 Starship trees of the Mac batch (N0 369, N1 28, N2 1, N4 273, N5 46, N6 488) carries a stem of the new list, which is the exact test for a name
     chosen by the ladder (an earlier rung that refused a name has already given way to the one chosen). **`reconciliation_version`**: the first part (the policies as applied,
     which hold the naming tables' sha256) moves; the class map and the vocabulary do not. Not measured: Af293 under a complete set of rows, which is T441's evaluation, and the
-    acceptance that no name carries an intermediate, which needs the intermediates (T735).
+    acceptance that no name carries an intermediate, which needed the intermediates (item 17).
 
 15. **A gene that matches a protein signature is not "hypothetical protein" (T778, the user's decisions of 2026-11-11, Q1 to Q6; policy P18 rule version 4, policies 1.45.0,
     `name_rules.yaml` 1.1.0; T780, the user's decision of 2026-11-11, option B: rule version 5, policies 1.46.0).** *Why.* On the kept 368-Starship batch (FunSuite-BGC-NP v0.2.0, 25,294 genes) **17,630 genes (69.7 %) were `hypothetical protein`**, and 3,974
@@ -6901,6 +6911,23 @@ uninformative input that no rung names stays `hypothetical protein`.
     - **Tests** (`tests/test_characterized_gene.py`, real cut-down rows of the batch in `tests/fixtures/annotation/characterized_gene/rows.json`): the four genes of SSB002279.1 (`afumA` to
       `afumD`: Swiss-Prot first, FunBGCs beside it), `BAS1` (Swiss-Prot only), an HrmA cluster protein (no symbol, locus tag removed), `pgaB` (every hit R4: nothing), a Starship MYB (N0 kept), an S2
       pair (derived from the afumA pair: nothing), each floor and the source order attacked by a mutant of the module.
+
+17. **The compound list gains KEGG COMPOUND (T735, the user's decision of 2026-11-12, option A; list version 1.2.0, 828 to 1,576 stems, none lost).** *Why.* The curated tables name compounds and a
+    few pathway products, not the intermediates of a pathway, so tryprostatin, versiconal and fumagillol were still allowed in a predicted name (an N3 name at R0 and an N6 name can carry them;
+    ENZYME's `n1_specific_ecs` refuses the enzyme names of N1 only). *What.* The first name of each KEGG COMPOUND entry that sits only on KEGG's secondary-metabolite maps (item 7) gives 2,328 names
+    and 748 new stems (785 stems, 37 of them already in the list); `amino`, `amine`, `hydroxyurea` and `methylmalonyl` are excluded as ordinary vocabulary. *Measured* (no pipeline run; the saved KEGG
+    answers of 2026-11-11, read through the script's `--kegg-cache`). The names a rung can emit that the list now refuses beyond version 1.1.0: ENZYME's 7,010 accepted names (N1) 320, the 28,453 KOfam
+    definitions (N5) 526, the 38,451 Swiss-Prot Fungi reference names (N3 away from R0) 96 (`Tryprostatin B synthase ftmB`, `Tryprostatin B 6-hydroxylase ftmC`, `Pimaradiene synthase pbcA`);
+    the 40, 72 and 191 names T512 newly refused are not repeated by it (0, 1 and 0). The replay of the product-name ladder on the 368-Starship batch (25,294 genes, the base commit and the branch, `runner._reconcile`
+    on the kept evidence tables, one CPU each) changes **1 predicted name**: SSB000598.1_g00370, `aerobactin siderophore biosynthesis IucA/IucC-like domain-containing protein` (rung N6) becomes
+    `PTHR34384 family protein` (N6c), a bacterial siderophore's name refused as a pathway's; **0 genes change in role, level or protein class**. Without the narrowing (every name of every compound on a
+    secondary-metabolite map) KEGG would change 161 batch names for the worse (`serine/threonine-protein kinase`, `pyruvate decarboxylase`); with the narrowing but without `amino` and `amine` excluded, 23 (22 for the worse). No predicted name of the batch carries tryprostatin,
+    versiconal, fumagillol, fumitremorgin or chanoclavine, and one gene is named at N3, so the batch can show no gain: the acceptance of item 14 ("no predicted name carries an intermediate outside
+    N1's scaffold rule and N3 at R0") holds there before and after. **Not verified:** the same acceptance on *A. fumigatus* Af293, which has the fumagillin and fumitremorgin clusters (T441's hold-out
+    evaluation; no Af293 tree with BGC Annotate's evidence is kept on the maintainer's Mac). *Limits.* A stem refuses a whole-word match only, so `5-dehydro-6-demethoxyfumagillol dioxygenase`
+    stays refused by `n1_specific_ecs` alone. KEGG is not pinnable by release (the list pins the KEGG release line, the day and each answer's sha256), the names are KEGG's and flagged for decision 13.
+    NPAtlas (option B of the card) is not built: its v2024_03 release is under CC BY 4.0 on its Zenodo record and under CC BY-NC 4.0 in the site's terms for the current one, and waits for the curators'
+    confirmation. `reconciliation_version`: the first part moves (the naming tables' sha256); the class map, the vocabulary and every cache key do not.
 
 ## 30. The transporter annotator (`contp`, T540)
 

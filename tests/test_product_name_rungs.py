@@ -285,17 +285,24 @@ class TestTheTables:
         assert {"lovastatin", "gliotoxin", "aflatoxin"} <= RULES.compounds.stems and not {"choline", "biotin", "antibiotic"} & RULES.compounds.stems
 
     def test_the_widened_list_keeps_the_first_list_and_adds_the_intermediates_the_curated_tables_name(self):
-        """T512: version 1.1.0 reads the curated tables (MIBiG 5.0rc1 fungal entries of every status, FunBGCs) and not only the active entries' ``mibig.refs.tsv``."""
+        """T512: version 1.1.0 reads the curated tables (MIBiG 5.0rc1 fungal entries of every status, FunBGCs) and not only the active entries' ``mibig.refs.tsv``.
+        T735: version 1.2.0 adds the first names of KEGG's secondary-metabolite-only compounds, which name the intermediates the curated tables do not."""
         stems = RULES.compounds.stems
         assert {"gliotoxin", "lovastatin", "aflatoxin", "xanthocillin", "fumagillin", "abscisic", "emodin"} <= stems  # the 404 of version 1.0.0
         assert {"fumitremorgin", "chanoclavine", "atrochrysone", "trichothecene", "echinulin", "aculeatusquinone"} <= stems  # FunBGCs, a pending entry, a pathway product
-        assert len(stems) > 800 and RULES.compounds.version == "1.1.0" and RULES.compounds.curation_status == "auto"
-        assert "FunBGCs" in RULES.compounds.database and RULES.compounds.database.startswith("MIBiG ")
+        assert len(stems) > 1500 and RULES.compounds.version == "1.2.0" and RULES.compounds.curation_status == "auto"
+        assert "FunBGCs" in RULES.compounds.database and RULES.compounds.database.startswith("MIBiG ") and "KEGG COMPOUND (KEGG Release 120.0" in RULES.compounds.database
         for name in ("chanoclavine-I dehydrogenase", "fumitremorgin C synthase", "atrochrysone 6-O-methyltransferase"):
             assert CLEAN.pathway_reason(name, stems), name
         for name in ("antibiotic biosynthesis monooxygenase", "choline kinase", "biotin carboxylase", "farnesyl diphosphate synthase", "squalene monooxygenase"):
             assert CLEAN.pathway_reason(name, stems) is None, name  # ordinary vocabulary stays allowed
-        assert CLEAN.pathway_reason("versiconal hemiacetal acetate reductase", stems) is None  # the gap: no curated table names versiconal, tryprostatin or fumagillol (card T735)
+        # T735: the three intermediates no curated table names are stems now (KEGG COMPOUND: tryprostatin on map 00404, versiconal on 00254, fumagillol on 00998)
+        assert {"tryprostatin", "versiconal", "fumagillol"} <= stems
+        for name in ("versiconal hemiacetal acetate reductase", "tryprostatin B synthase", "fumagillol synthase"):
+            assert CLEAN.pathway_reason(name, stems), name
+        # the narrowing keeps the words of primary metabolism out: KEGG puts these compounds on a secondary map too, but also on a primary one, and the four generic words are excluded
+        for name in ("serine/threonine-protein kinase", "pyruvate decarboxylase", "glucose-6-phosphate isomerase", "amino acid/polyamine transporter", "copper amine oxidase", "methylmalonyl-CoA mutase", "suppressor of hydroxyurea sensitivity protein"):
+            assert CLEAN.pathway_reason(name, stems) is None, name
 
     def test_the_committed_list_records_the_tables_it_was_built_from(self):
         document = yaml.safe_load((NAMING / "mibig_compound_stems.yaml").read_text())
@@ -305,6 +312,24 @@ class TestTheTables:
         assert set(source["by_source"]) == set(build_module().SOURCES)
         assert source["compound_names"] > len(document["stems"]) and all(source["by_source"][k]["names"] > 0 for k in source["by_source"])
         assert set(source["excluded_generic"]) == set(build_module().GENERIC) and not set(source["excluded_generic"]) & set(document["stems"])
+        assert {"amino", "amine", "hydroxyurea", "methylmalonyl"} <= set(source["excluded_generic"])
+
+    def test_the_committed_list_records_the_kegg_answers_it_was_built_from(self):
+        """T735: KEGG has no release to pin, so the list records the release line, the day and each answer's sha256, size and lines, as ``ko_specificity.tsv`` does."""
+        kegg = yaml.safe_load((NAMING / "mibig_compound_stems.yaml").read_text())["source"]["kegg"]
+        assert re.fullmatch(r"KEGG Release \d+\.\d+, [A-Z][a-z]+ \d{1,2}, \d{4}", kegg["release"]) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", kegg["read_on"])
+        assert set(kegg["info_kegg"]) == {"compound", "pathway"} and "secondary-metabolite maps" in kegg["rule"]
+        assert [q["url"] for q in kegg["queries"]] == [
+            "https://rest.kegg.jp/info/kegg",
+            "https://www.kegg.jp/kegg/docs/relnote.html",
+            "https://rest.kegg.jp/get/br:br08901",
+            "https://rest.kegg.jp/link/compound/pathway",
+            "https://rest.kegg.jp/list/compound",
+        ]
+        assert all(re.fullmatch(r"[0-9a-f]{64}", q["sha256"]) and q["bytes"] > 0 and q["lines"] > 0 for q in kegg["queries"])
+        counts = kegg["counts"]
+        assert counts["secondary_metabolite_maps"] == 52 and counts["names"] == counts["compounds_on_secondary_maps_only"] < counts["compounds_on_a_map"] < counts["compounds_in_kegg"]
+        assert yaml.safe_load((NAMING / "mibig_compound_stems.yaml").read_text())["source"]["by_source"][build_module().SOURCE_KEGG]["names"] == counts["names"]
 
     def test_no_name_a_table_writes_carries_a_compound_name(self):
         """A stem that is also a word of the tables' own names (the class map's, the family templates', the architecture names) would refuse the name P18 itself writes."""
@@ -348,50 +373,174 @@ class TestTheTables:
         assert accounts[build.SOURCE_PATH_PRODUCT] == {"names": 1, "stems": 0, "stems_only_here": 0}  # a long descriptive name is no stem
         assert accounts[build.SOURCE_COMPOUNDS]["stems"] == 2 and accounts[build.SOURCE_ENTRY_COMPOUND]["stems_only_here"] == 3
 
+    def test_the_kegg_names_are_the_first_name_of_the_compounds_that_sit_only_on_secondary_metabolite_maps(self, tmp_path, monkeypatch):
+        """T735: R1's rule of the KO specificity table applied to compounds, first name only, the answers read from a cache (no request)."""
+        build = build_module()
+        names, record = build.kegg_answers(kegg_cache(tmp_path, build, monkeypatch))
+        assert names == {
+            "Versiconal": {build.SOURCE_KEGG},  # the aflatoxin map and an overview map: overview maps do not count
+            "Tryprostatin B": {build.SOURCE_KEGG},  # the second name, "Zzzzsynonym", is a synonym and is not read
+            "Fumagillol": {build.SOURCE_KEGG},
+            "Amino acid": {build.SOURCE_KEGG},  # a name only: GENERIC refuses its stem
+        }
+        assert "Pyruvate" not in names and "Glutamate" not in names  # also on a primary map
+        assert "Nothing" not in names  # on no map at all
+        stems = build.stems_of(names)
+        assert set(stems) == {"versiconal", "tryprostatin", "fumagillol"} and stems["tryprostatin"] == ["Tryprostatin B"]
+        assert record["release"] == "KEGG Release 120.0, October 1, 2026" and record["read_on"] == "2026-11-11"
+        assert record["info_kegg"] == {"compound": "19,689 entries, last update 2026/11/10", "pathway": "588 entries, last update 2026/11/09"}
+        assert record["counts"] == {
+            "compounds_in_kegg": 9,
+            "compounds_on_a_map": 8,
+            "secondary_metabolite_maps": 3,  # the shared map 00900 is none
+            "overview_maps": 3,
+            "compounds_on_secondary_maps_only": 4,
+            "names": 4,
+        }
+        assert [q["url"].rsplit("/", 1)[-1] for q in record["queries"]] == ["kegg", "relnote.html", "br:br08901", "pathway", "compound"]
+        import hashlib
+
+        listed = (tmp_path / "kegg-cache" / "answers" / "list_compound").read_bytes()
+        last = record["queries"][-1]
+        assert last["sha256"] == hashlib.sha256(listed).hexdigest() and last["bytes"] == len(listed) and last["lines"] == listed.count(b"\n")
+
+    def test_the_kegg_build_stops_when_keggs_answers_no_longer_say_what_the_rule_rests_on(self, tmp_path, monkeypatch):
+        build = build_module()
+        with pytest.raises(SystemExit, match="no longer has the categories"):
+            build.kegg_answers(kegg_cache(tmp_path / "a", build, monkeypatch, hierarchy=lambda text: text.replace("Biosynthesis of other secondary metabolites", "Something else")))
+        with pytest.raises(SystemExit, match="does not place"):
+            build.kegg_answers(kegg_cache(tmp_path / "b", build, monkeypatch, links=lambda text: text + "path:map09999\tcpd:C20507\n"))
+        with pytest.raises(SystemExit, match="does not list"):
+            build.kegg_answers(kegg_cache(tmp_path / "c", build, monkeypatch, links=lambda text: text + "path:map00254\tcpd:C99999\n"))
+        with pytest.raises(SystemExit, match="no 'C#####"):
+            build.kegg_answers(kegg_cache(tmp_path / "d", build, monkeypatch, compounds=lambda text: text + "not a compound line\n"))
+        with pytest.raises(SystemExit, match="names no release"):
+            build.kegg_answers(kegg_cache(tmp_path / "e", build, monkeypatch, notes=lambda text: "<html></html>"))
+
+    def test_a_cache_that_lacks_an_answer_is_a_request_and_the_tests_make_none(self, tmp_path, monkeypatch):
+        build = build_module()
+        cache = kegg_cache(tmp_path, build, monkeypatch)
+        next(cache.glob("*.body")).unlink()
+        with pytest.raises(AssertionError, match="a unit test asked KEGG"):
+            build.kegg_answers(cache)
+
     def test_the_script_builds_the_list_from_an_installation_and_refuses_a_table_the_manifest_does_not_record(self, tmp_path, monkeypatch, capsys):
         build = build_module()
-        import hashlib
-        import json
-
-        from funsuite_bgc_np.curated_bgc import COMPOUND_COLUMNS, CuratedCompound
-
-        root = tmp_path / "curated_bgc"
-        root.mkdir()
-        rows = [CuratedCompound(compound_key="gliotoxin", name="gliotoxin"), CuratedCompound(compound_key="fumitremorgin a", name="fumitremorgin A", sources=("funbgcs:FBGC00043",))]
-        lines = ["\t".join(COMPOUND_COLUMNS), *("\t".join(row.to_row()[column] for column in COMPOUND_COLUMNS) for row in rows)]
-        (root / "compounds.tsv").write_text("\n".join(lines) + "\n", encoding="utf-8")
-        entry = {"accession": "BGC1", "version": "1", "status": "pending", "taxon": {"name": "x", "taxid": 1, "taxid_current": 1, "fungal": True}, "compounds": [{"name": "chanoclavine I"}]}
-        (root / "mibig_entries.jsonl").write_text(json.dumps(entry) + "\n", encoding="utf-8")
-        outputs = {n: {"sha256": hashlib.sha256((root / n).read_bytes()).hexdigest()} for n in ("compounds.tsv", "mibig_entries.jsonl")}
-        manifest = {
-            "builder_version": "4",
-            "outputs": outputs,
-            "sources": {"mibig": {"release": "5.0rc1 (pre-release)"}, "funbgcs": {"data_repo": {"repository": "ydmatsd/funbgcex-data", "commit": "8f01b43", "licence": "MIT"}}},
-        }
-        (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        root, outputs = fake_curated_root(tmp_path)
         target = tmp_path / "stems.yaml"
         target.write_text(yaml.safe_dump({"stems": {"gliotoxin": ["gliotoxin"], "lost": ["lost A"]}}), encoding="utf-8")
         monkeypatch.setattr(build, "OUTPUT", target)
+        cache = kegg_cache(tmp_path, build, monkeypatch)
 
-        assert build.main(["build_compound_stems.py", str(root)]) == 0
+        assert build.main(["build_compound_stems.py", str(root), "--kegg-cache", str(cache)]) == 0
         written = yaml.safe_load(target.read_text())
-        assert sorted(written["stems"]) == ["chanoclavine", "fumitremorgin", "gliotoxin"] and written["version"] == build.VERSION
+        assert sorted(written["stems"]) == ["chanoclavine", "fumagillol", "fumitremorgin", "gliotoxin", "tryprostatin", "versiconal"] and written["version"] == build.VERSION
+        assert written["stems"]["versiconal"] == ["Versiconal"] and set(written["source"]["by_source"]) == set(build.SOURCES)
+        assert written["source"]["kegg"]["release"] == "KEGG Release 120.0, October 1, 2026" and len(written["source"]["kegg"]["queries"]) == 5
+        assert written["source"]["database"].endswith("and KEGG COMPOUND (KEGG Release 120.0, October 1, 2026, read 2026-11-11)")
         assert written["source"]["tables"]["compounds.tsv"]["sha256"] == outputs["compounds.tsv"]["sha256"]
         assert written["source"]["database"].startswith("MIBiG 5.0rc1 (pre-release) and FunBGCs") and written["source"]["funbgcs_data_commit"] == "8f01b43"
         out = capsys.readouterr().out
-        assert "previous list: 2 stems; kept 1, added 2, lost ['lost']" in out  # a stem the new tables no longer give is said
+        assert "previous list: 2 stems; kept 1, added 5, lost ['lost']" in out  # a stem the new tables no longer give is said
         parsed = product_names.parse_compound_stems(target.read_text())
-        assert parsed.stems == {"chanoclavine", "fumitremorgin", "gliotoxin"}  # the reader accepts what the script writes
+        assert parsed.stems == {"chanoclavine", "fumagillol", "fumitremorgin", "gliotoxin", "tryprostatin", "versiconal"}  # the reader accepts what the script writes
 
         (root / "compounds.tsv").write_text((root / "compounds.tsv").read_text() + "x\n", encoding="utf-8")
-        assert build.main(["build_compound_stems.py", str(root)]) == 1  # not the file the manifest records: nothing is written
-        assert "run funsuite setup --tools curated_bgc again" in capsys.readouterr().out
+        before = target.read_text()
+        assert build.main(["build_compound_stems.py", str(root), "--kegg-cache", str(cache)]) == 1  # not the file the manifest records: nothing is written
+        assert "run funsuite setup --tools curated_bgc again" in capsys.readouterr().out and target.read_text() == before
+
+    def test_the_build_stops_when_keggs_answers_no_longer_give_an_intermediate_the_card_cites(self, tmp_path, monkeypatch):
+        build = build_module()
+        root, _outputs = fake_curated_root(tmp_path)
+        cache = kegg_cache(tmp_path, build, monkeypatch, compounds=lambda text: text.replace("Versiconal", "Notversiconal acetate reductase"))
+        monkeypatch.setattr(build, "OUTPUT", tmp_path / "stems.yaml")
+        with pytest.raises(SystemExit, match=r"no longer give the stems the card T735 cites: \['versiconal'\]"):
+            build.main(["build_compound_stems.py", str(root), "--kegg-cache", str(cache)])
+        assert not (tmp_path / "stems.yaml").exists()
 
 
 def build_module():
     from funsuite_bgc_np.resources.naming import build_compound_stems
 
     return build_compound_stems
+
+
+def fake_curated_root(tmp_path: Path) -> tuple[Path, dict[str, dict[str, str]]]:
+    """A tiny ``curated_bgc`` installation (T512): two compounds of ``compounds.tsv``, one pending entry, and the manifest that records both tables."""
+    import hashlib
+    import json
+
+    from funsuite_bgc_np.curated_bgc import COMPOUND_COLUMNS, CuratedCompound
+
+    root = tmp_path / "curated_bgc"
+    root.mkdir()
+    rows = [CuratedCompound(compound_key="gliotoxin", name="gliotoxin"), CuratedCompound(compound_key="fumitremorgin a", name="fumitremorgin A", sources=("funbgcs:FBGC00043",))]
+    lines = ["\t".join(COMPOUND_COLUMNS), *("\t".join(row.to_row()[column] for column in COMPOUND_COLUMNS) for row in rows)]
+    (root / "compounds.tsv").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    entry = {"accession": "BGC1", "version": "1", "status": "pending", "taxon": {"name": "x", "taxid": 1, "taxid_current": 1, "fungal": True}, "compounds": [{"name": "chanoclavine I"}]}
+    (root / "mibig_entries.jsonl").write_text(json.dumps(entry) + "\n", encoding="utf-8")
+    outputs = {n: {"sha256": hashlib.sha256((root / n).read_bytes()).hexdigest()} for n in ("compounds.tsv", "mibig_entries.jsonl")}
+    manifest = {
+        "builder_version": "4",
+        "outputs": outputs,
+        "sources": {"mibig": {"release": "5.0rc1 (pre-release)"}, "funbgcs": {"data_repo": {"repository": "ydmatsd/funbgcex-data", "commit": "8f01b43", "licence": "MIT"}}},
+    }
+    (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    return root, outputs
+
+
+def kegg_cache(tmp_path: Path, build: Any, monkeypatch: pytest.MonkeyPatch, *, hierarchy=None, links=None, compounds=None, notes=None) -> Path:
+    """A build cache holding synthetic KEGG answers in the layout ``build_primary_metabolism_kos._get`` reads (T735), and a ``urlopen`` that fails: the tests make no request.
+
+    The compounds: versiconal (the aflatoxin map and an overview map), tryprostatin B and fumagillol (one secondary map each), "Amino acid" (a secondary map; a generic stem),
+    pyruvate and glutamate (a secondary map and a primary one), a compound on the shared map 00900 only, a compound on an overview map only, and one on no map."""
+    import hashlib
+    import json
+    import urllib.request
+
+    def refuse(*_args, **_kwargs):
+        raise AssertionError("a unit test asked KEGG")
+
+    monkeypatch.setattr(urllib.request, "urlopen", refuse)
+    base = build._kegg()
+    answers = {
+        base.kegg_url("info/kegg"): "kegg\tKEGG (Kyoto Encyclopedia of Genes and Genomes)\n\tpathway        588  2026/11/09\n\tcompound    19,689  2026/11/10\n",
+        base.RELEASE_NOTES: (notes or (lambda text: text))("<html><body><h3>Release 120.0, October 1, 2026</h3></body></html>"),
+        base.kegg_url("get/br:br08901"): (hierarchy or (lambda text: text))(
+            "+C\tMap number\n!\nAMetabolism\n"
+            "B  Global and overview maps\nC    01100  Metabolic pathways\nC    01110  Biosynthesis of secondary metabolites\n"
+            "B  Chemical structure transformation maps\nC    01007  Amino acid related enzymes\n"
+            "B  Carbohydrate metabolism\nC    00010  Glycolysis / Gluconeogenesis\n"
+            "B  Metabolism of terpenoids and polyketides\nC    00900  Terpenoid backbone biosynthesis\nC    00254  Aflatoxin biosynthesis\nC    00998  Fumagillin biosynthesis\n"
+            "B  Biosynthesis of other secondary metabolites\nC    00404  Staurosporine biosynthesis\n"
+        ),
+        base.kegg_url("link/compound/pathway"): (links or (lambda text: text))(
+            "path:map00254\tcpd:C20507\npath:map01100\tcpd:C20507\n"  # versiconal
+            "path:map00404\tcpd:C20512\npath:map01110\tcpd:C20512\n"  # tryprostatin
+            "path:map00998\tcpd:C22618\n"  # fumagillol
+            "path:map00404\tcpd:C00001\n"  # amino acid
+            "path:map00010\tcpd:C00022\npath:map00254\tcpd:C00022\n"  # pyruvate: a primary map as well
+            "path:map00010\tcpd:C00025\npath:map00404\tcpd:C00025\n"  # glutamate
+            "path:map00900\tcpd:C00448\n"  # the shared map is no secondary map
+            "path:map01100\tcpd:C00099\n"  # an overview map only
+            "path:ko00254\tcpd:C20507\n"  # a ko map line repeats a map
+        ),
+        base.kegg_url("list/compound"): (compounds or (lambda text: text))(
+            "C00001\tAmino acid\nC00022\tPyruvate; Pyruvic acid\nC00025\tGlutamate; L-Glutamate\nC00099\tOverview only\nC00448\tFarnesyl diphosphate\n"
+            "C20507\tVersiconal; Versiconal hemiacetal\nC20512\tTryprostatin B; Zzzzsynonym\nC22618\tFumagillol\nC99998\tNothing\n"
+        ),
+    }
+    cache = tmp_path / "kegg-cache"
+    kept = cache / "answers"
+    kept.mkdir(parents=True, exist_ok=True)
+    for url, text in answers.items():
+        key_ = hashlib.sha256(url.encode()).hexdigest()[:24]
+        (cache / f"{key_}.body").write_bytes(text.encode("utf-8"))
+        (cache / f"{key_}.headers.json").write_text(json.dumps({"date": "Wed, 11 Nov 2026 20:38:37 GMT"}), encoding="utf-8")
+        if url.endswith("list/compound"):
+            (kept / "list_compound").write_bytes(text.encode("utf-8"))
+    return cache
 
 
 
@@ -489,7 +638,7 @@ class TestTheCleaningRules:
         stems = RULES.compounds.stems
         assert CLEAN.pathway_reason("gliotoxin biosynthesis protein", stems)
         assert "gliotoxin" in CLEAN.pathway_reason("gliotoxin methyltransferase", stems)
-        assert CLEAN.pathway_reason("tryprostatin B 6-hydroxylase", stems) is None  # neither MIBiG nor FunBGCs names tryprostatin itself (only spirotryprostatin, cyclotryprostatin): card T735
+        assert "tryprostatin" in CLEAN.pathway_reason("tryprostatin B 6-hydroxylase", stems)  # neither MIBiG nor FunBGCs names tryprostatin itself (only spirotryprostatin, cyclotryprostatin): KEGG does (T735)
         assert CLEAN.pathway_reason("aflatoxin cluster protein", stems)
         assert CLEAN.pathway_reason("gliotoxin-induced protein", stems)  # a part of a hyphenated word counts
         assert CLEAN.family_reason("xanthocillin biosynthesis-associated", stems)
