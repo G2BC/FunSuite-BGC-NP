@@ -1,6 +1,6 @@
 # T787 · BGC Annotate: ESMFold structures and P450 TM-align recall for the candidates reconciliation lists
 
-**Status:** todo (later: decision needed from the user, see "Decision needed"; split off from T287 on 2026-11-12 when split (b), the Baktfold structure search, was built)
+**Status:** closed, not needed now (the user's decision of 2026-11-12, "close with the record"; nothing was built). The measurement behind it is in "Outcome": the Baktfold structure search found no P450 fold among the 828 labelled dark Starship proteins. Reopen if a genome run shows P450-like proteins that both the sequence methods and the structure search leave unnamed.
 
 **Feature:** BGC Annotate (Step 2) · opt-in structural evidence
 
@@ -48,3 +48,17 @@ npm --prefix web test && npm --prefix web run build
 ```
 
 Done when: a decision is recorded; if built, the candidates are folded and compared offline, the rows are E4, and the runtime per sample is recorded.
+
+## Outcome
+
+**Closed, not needed now (the user, 2026-11-12: "close with the record").** Nothing was built: no ESMFold environment, no TM-align, no reference structures.
+
+**The measurement (decision question 1)**, read-only, on the T287 study's records (`~/funsuite-batch/a11-study/phase4/G4_records.tsv` and `G4_family_records.tsv`, the chosen setting "S1B"):
+
+- Of the 828 dark representatives the structure search labels at superfamily level (784 at family level), **none** carries a P450 unit in its label: Pfam PF00067, InterPro IPR001128, IPR036396, IPR002401 or IPR017972, CATH 1.10.630.10, SCOP SSF48264.
+- The test works: 44 labelled proteins of the study's truth set (set B, proteins with a named family) carry such a unit, so the search finds a P450 fold when there is one.
+- The 368-Starship batch holds 76 genes the sequence methods already class as `cytochrome_p450` (`phase0/genes.tsv`).
+- So over the 4,997 searchable dark proteins of the batch (at least 100 residues; a P450 is about 500), the sequence methods and the structure search together leave no detectable P450 unnamed.
+- What ESMFold and a TM-align recall to 3EL3, 7WEX and 7TLO would add is an independent check of the same fold question, at the cost of a large CPU-only model, a download at setup and two licence reviews (TM-align, the reference structures).
+
+**Limit.** This is a Starship batch. A whole fungal genome holds many more P450s and could hide divergent ones. The card is reopened if a genome run shows proteins that look like P450s (for example a P450-like structural neighbour below the label's thresholds, or a P450 PANTHER family without PF00067) and that both methods leave unnamed.
