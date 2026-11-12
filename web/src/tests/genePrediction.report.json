@@ -95,7 +95,7 @@
         "opted_out": false
       }
     ],
-    "policy_version": "1.20.0",
+    "policy_version": "1.21.0",
     "predictors": [
       {
         "tool": "geneml",
@@ -1424,7 +1424,7 @@
         "opted_out": false
       }
     ],
-    "policy_version": "1.20.0",
+    "policy_version": "1.21.0",
     "predictors": [
       {
         "tool": "geneml",
@@ -1600,7 +1600,7 @@
         "opted_out": false
       }
     ],
-    "policy_version": "1.20.0",
+    "policy_version": "1.21.0",
     "predictors": [
       {
         "tool": "geneml",
@@ -1700,7 +1700,7 @@
         "opted_out": false
       }
     ],
-    "policy_version": "1.20.0",
+    "policy_version": "1.21.0",
     "predictors": [
       {
         "tool": "tiberius",

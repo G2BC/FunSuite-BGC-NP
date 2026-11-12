@@ -39,6 +39,8 @@ from ..consolidation.models import (
 )
 from ..defaults import TOOL_DEFAULTS
 from ..reporting import TimeLimit
+from ..single_source_model import SINGLE_SOURCE_MODEL_FLAG, SINGLE_SOURCE_MODEL_KEY, single_source_model
+from ..single_source_model import rule_record as single_source_model_record
 from .candidates import GeneCandidate
 from .gate import GateModel, GateParameters, GateResult, LesionAlignment, apply_gate, implied_phases
 from .genes_per_tool import GENES_PER_TOOL_KEY, stamp_runs
@@ -150,11 +152,16 @@ def predicted_gene(tag: str, model: GateModel, extra: GeneExtra | None = None) -
     """The report's :class:`PredictedGene` for a kept model: its tag, span, segments (each with the GFF3 phase it has in the GenBank and the GFF3),
     ``codon_start``, partial ends, sequence key, the tool that proposed it and the flags. ``support.predictors_agreeing`` is 1 (this model's own
     proposal) for a single-predictor strategy; a combining strategy (T559) gives ``extra``: the predictors that proposed this very CDS structure, the protein
-    alignments that support it or flag a lesion over it, and its own flags (``single_source``)."""
+    alignments that support it or flag a lesion over it, and its own flags (``single_source``). The flag ``single_source_model`` (T783) is read from the support the gene records, here and
+    nowhere else (:func:`~funsuite_bgc_np.single_source_model.single_source_model`): no intact protein alignment and exactly one predictor, both counts recorded."""
     candidate = model.candidate
     transcript_order = list(model.segments) if model.strand == 1 else list(reversed(model.segments))
     lengths = [end - start + 1 for start, end in transcript_order]
     phases = dict(zip(transcript_order, implied_phases(lengths, model.codon_start - 1), strict=True))
+    support = extra.support if extra else PredictedGeneSupport(predictors_agreeing=1)
+    flags = [*model.flags, *(extra.flags if extra else ())]
+    if single_source_model(support):
+        flags.append(SINGLE_SOURCE_MODEL_FLAG)
     return PredictedGene(
         locus_tag=tag,
         start=model.start,
@@ -166,8 +173,8 @@ def predicted_gene(tag: str, model: GateModel, extra: GeneExtra | None = None) -
         partial_3=model.partial_3,
         protein_key=model.protein_key,
         sources=list(extra.sources) if extra else [PredictedGeneSource(tool=candidate.tool, method=candidate.method, candidate_id=candidate.candidate_id)],
-        support=extra.support if extra else PredictedGeneSupport(predictors_agreeing=1),
-        flags=list(dict.fromkeys([*model.flags, *(extra.flags if extra else ())])),  # type: ignore[arg-type]
+        support=support,
+        flags=list(dict.fromkeys(flags)),  # type: ignore[arg-type]
         curation=extra.curation if extra else None,
         host_source=extra.host_source if extra else None,
         projected_from=extra.projected_from if extra else None,
@@ -398,6 +405,7 @@ def finish_step(
             **({"combination": dict(combination.metadata)} if combination is not None else {}),
             **({"starship_components": components_record} if components_record else {}),
             GENES_PER_TOOL_KEY: genes_per_tool_record(),
+            SINGLE_SOURCE_MODEL_KEY: single_source_model_record(),
             "gate": gate.as_record(),
             "locus_tags": {
                 "scheme": scheme.describe(prefix),

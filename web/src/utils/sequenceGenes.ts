@@ -183,6 +183,28 @@ export function geneDetectorSupport(gene: Pick<GeneFeature, 'detector_support'>)
   return { types, unclassified };
 }
 
+/** The flag Gene Prediction records on a gene model that one predictor proposed and no intact protein alignment supports (T783; `GenePredictionGeneFlag`, rule GP-18). */
+export const SINGLE_SOURCE_MODEL_FLAG = 'single_source_model';
+/** What the evidence drawer's "Gene model" line says of it. */
+export const SINGLE_SOURCE_MODEL_WORD = 'Single-source model';
+
+/** The Gene Prediction flag a gene's evidence drawer draws (T783): the code as recorded and the words. */
+export interface GeneModelFlagView {
+  code: typeof SINGLE_SOURCE_MODEL_FLAG;
+  word: typeof SINGLE_SOURCE_MODEL_WORD;
+}
+
+/**
+ * The gene model flag of a gene (`GeneFeature.gene_prediction_flags`, T783, the one reader): the view when Gene Prediction flagged the gene `single_source_model`, `null` otherwise, so
+ * the drawer draws a line only where there is something to name (decision 73). A gene whose flags the report does not record (`null` or absent: a genome input, or a report written before
+ * the flags) and a gene it records with no flag are both `null`; the flag is derived by Gene Prediction from the support counts it records, and the browser derives nothing.
+ */
+export function geneModelFlag(gene: Pick<GeneFeature, 'gene_prediction_flags'>): GeneModelFlagView | null {
+  const flags = gene.gene_prediction_flags;
+  if (!Array.isArray(flags) || !flags.includes(SINGLE_SOURCE_MODEL_FLAG)) return null;
+  return { code: SINGLE_SOURCE_MODEL_FLAG, word: SINGLE_SOURCE_MODEL_WORD };
+}
+
 function marksByGene(report: SequenceReport, words: CaptainWords): Map<string, SequenceMark[]> {
   const marks = new Map<string, SequenceMark[]>();
   const add = (locusTag: string, mark: SequenceMark) => marks.set(locusTag, [...(marks.get(locusTag) ?? []), mark]);

@@ -506,7 +506,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const fields = pydanticFields(models, 'GeneFeature');
     assert.deepStrictEqual(fields, [
       'locus_tag', 'gene_name', 'product', 'start', 'end', 'strand', 'function', 'is_core', 'is_tailoring',
-      'annotations', 'domains', 'origins', 'detector_support', 'annotation',
+      'annotations', 'domains', 'origins', 'detector_support', 'annotation', 'gene_prediction_flags',
     ]);
     assert.deepStrictEqual([...tsInterfaceFields(types, 'GeneFeature')].sort(), [...fields].sort(), 'bgc.ts GeneFeature must declare exactly the models.py fields');
     const section = dictionarySection(dictionary, 'GeneFeature');
@@ -518,6 +518,9 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.match(section, /decision 34/);
     assert.match(section, /\| `product` \| `string \\\| null` \| No \| [^|]*identity label[^|]*never evidence/);
     assert.match(section, /\| `annotations` \| [^\n]*CoreFinder[^\n]*nothing of the input file/);
+    // T783: the flags Gene Prediction recorded on the gene, `null` = not recorded (never "no flag"), the key left out of a dump when `null`; the flag words are `GenePredictionGeneFlag`'s
+    assert.match(section, /\| `gene_prediction_flags` \| `list\[string\] \\\| null` \| No \| [^\n]*single_source_model[^\n]*null[^\n]*not recorded[^\n]*never "no flag"/);
+    assert.match(types, /gene_prediction_flags\?: GenePredictionGeneFlag\[\] \| null;/);
   });
 
   it('should validate the Chemical Structure, Chemical Classification and Bioactivity & Properties schemas on enriched BGCs', { skip: skipReason }, () => {

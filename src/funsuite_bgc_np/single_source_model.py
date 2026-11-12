@@ -1,0 +1,106 @@
+"""The gene flag ``single_source_model`` (T783): a kept gene model that one predictor proposed and no intact protein alignment supports.
+
+Gene Prediction already writes, for every kept gene, how many predictors proposed this very CDS structure (``support.predictors_agreeing``) and how many of the run's intact
+miniprot alignments support it (``support.protein_alignments_intact``). The flag is those two counts read together, by ONE function, and nothing else (no new measurement, no
+tool run, no threshold)::
+
+    single_source_model  <=>  protein_alignments_intact == 0  and  predictors_agreeing == 1
+
+* **Both counts must be recorded.** A count the step could not make is ``null``, never ``0`` (a run in which miniprot did not answer, a single-predictor strategy, a gene a
+  family-domain choice put in place in a report written before policy 1.20.0): such a gene is *not assessed*, ``None``, and carries no flag. Undefined is not weak.
+* **Exactly one predictor.** A gene with ``predictors_agreeing == 0`` was proposed by no predictor (a host-genome model or a related-species projection, whose source is
+  ``curation`` / ``host_source`` / ``projected_from``): it is not a single-predictor model and carries no flag, whatever its alignments. Two or more predictors, or one intact
+  protein alignment, are support: no flag. The flag does not read ``curation``: a model one predictor proposed that a host model also confirms (``host_confirmed``) carries the
+  flag with its ``curation`` beside it.
+* **It is not ``single_source``.** ``single_source`` (T559) is the relaxed rescue's flag: exactly one predictor has a model *there* and no other predictor's model overlaps it. It can
+  go with intact protein support and is set for the rescue's adoptions only. ``single_source_model`` is the support reading above and is set on every kept gene it holds for,
+  whichever stage kept the gene. T287's study calls the same genes *weak models*.
+
+The flag is stamped by Gene Prediction on ``PredictedGene.flags`` (``gene_prediction/step.py``), counted in the dataset's ``gene_flags`` and carried by the consolidation to
+``GeneFeature.gene_prediction_flags`` (every gene of a Gene Prediction input, in a BGC or not), whence BGC Annotate (``metadata.scope``), the merged report, the final output
+(``genes.tsv``, the summaries) and the web read it. A Gene Prediction report written before this flag has the support counts and no flag: :func:`flags_of_gene` derives it by the same
+function, so a report on disk gives the same answer as a run today.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterable, Mapping
+from pathlib import Path
+from typing import Any
+
+from .consolidation.models import heuristic_method
+from .results_layout import ResultsLayout
+from .step_reports import GENE_PREDICTION_REPORT
+
+#: The flag, the provenance of the reading (the counts are Gene Prediction's; the reading is FunSuite's) and the version of the rule above.
+SINGLE_SOURCE_MODEL_FLAG = "single_source_model"
+SINGLE_SOURCE_MODEL_METHOD = heuristic_method("single-source-gene-model")
+SINGLE_SOURCE_MODEL_RULE_VERSION = 1
+#: The key of ``GenePredictionReport.metadata`` that marks a report whose genes were flagged by the producer.
+SINGLE_SOURCE_MODEL_KEY = "single_source_model"
+#: The ``single_source_model`` count column of ``genome_summary.tsv`` and ``starship_summary.tsv`` (empty where no gene records its flags) and the ``genes.tsv`` column.
+SINGLE_SOURCE_MODEL_COUNT_COLUMN = "genes_single_source_model"
+SINGLE_SOURCE_MODEL_GENE_COLUMN = "single_source_model"
+
+
+def rule_record() -> dict[str, object]:
+    """The record the report keeps in ``metadata.single_source_model``: the provenance of the reading and the rule's version."""
+    return {"method": SINGLE_SOURCE_MODEL_METHOD, "rule_version": SINGLE_SOURCE_MODEL_RULE_VERSION}
+
+
+def _count(support: Any, name: str) -> int | None:
+    value = support.get(name) if isinstance(support, Mapping) else getattr(support, name, None)
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def single_source_model(support: Any) -> bool | None:
+    """Whether a gene model with this ``support`` (a ``PredictedGeneSupport`` or its JSON dict) is a single-source model (the module docstring is the rule).
+
+    ``True``: no intact protein alignment and exactly one predictor. ``False``: assessed, and supported (an intact alignment, or two or more predictors) or not proposed by a
+    predictor. ``None``: not assessed, because the gene records no support or one of the two counts is ``null``."""
+    intact = _count(support, "protein_alignments_intact")
+    agreeing = _count(support, "predictors_agreeing")
+    if intact is None or agreeing is None:
+        return None
+    return intact == 0 and agreeing == 1
+
+
+def flags_of_gene(gene: Mapping[str, Any]) -> list[str]:
+    """The flags of a kept gene as ``gene_prediction.json`` records it (``genes[]``): the stored ones, plus :data:`SINGLE_SOURCE_MODEL_FLAG` when the support says so and the
+    report (written before the flag) does not list it. A report from today's step lists it itself, so both agree."""
+    flags = [str(flag) for flag in gene.get("flags") or []]
+    if SINGLE_SOURCE_MODEL_FLAG not in flags and single_source_model(gene.get("support")) is True:
+        flags.append(SINGLE_SOURCE_MODEL_FLAG)
+    return flags
+
+
+def flags_by_locus_tag(sample_dir: Path) -> dict[str, list[str]] | None:
+    """The flags of every kept gene of a sample's Gene Prediction report, by locus tag (:func:`flags_of_gene`); ``None`` when the sample has no Gene Prediction report or it cannot
+    be read (not recorded, never an empty map)."""
+    path = ResultsLayout(sample_dir).locate(GENE_PREDICTION_REPORT)
+    if not path.is_file():
+        return None
+    try:
+        genes = json.loads(path.read_text(encoding="utf-8")).get("genes")
+    except (OSError, ValueError):
+        return None
+    if not isinstance(genes, list):
+        return None
+    return {gene["locus_tag"]: flags_of_gene(gene) for gene in genes if isinstance(gene, Mapping) and gene.get("locus_tag")}
+
+
+def flagged_gene_tags(genes: Iterable[Mapping[str, Any]]) -> tuple[set[str], set[str]]:
+    """``(recorded, flagged)`` locus tags among gene records of a consolidated or merged report (``GeneFeature`` dicts): the genes that record their Gene Prediction flags
+    (``gene_prediction_flags`` is a list; ``null`` or absent is not recorded) and, of those, the genes carrying :data:`SINGLE_SOURCE_MODEL_FLAG`. A gene two BGCs list counts once."""
+    recorded: set[str] = set()
+    flagged: set[str] = set()
+    for gene in genes:
+        flags = gene.get("gene_prediction_flags")
+        tag = gene.get("locus_tag")
+        if not isinstance(flags, list) or not tag:
+            continue
+        recorded.add(tag)
+        if SINGLE_SOURCE_MODEL_FLAG in flags:
+            flagged.add(tag)
+    return recorded, flagged
