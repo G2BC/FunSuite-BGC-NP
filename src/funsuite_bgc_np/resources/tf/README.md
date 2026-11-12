@@ -65,11 +65,13 @@ discount, and this one only reconciliation's TE classes read, so the TF annotato
 accession: `accession`, `db` (`Pfam` or `InterPro`), `name`, `description`, `entry_type`, `integrated_in` (the InterPro entry a Pfam
 family is in), all read from the installed InterProScan 6.0.3.0 (`data/interpro/110.0/entries.json`, InterPro 110.0 and Pfam 38.2; an
 `integration` test compares them with it), `kind`, `kind_basis`, the releases, `curation_status` (`confirmed`) and `reason` (the decision).
-`kind` is `te_specific` (12 rows: PF03184, PF13358, PF05699, PF14214, PF25597, PF22936, PF30863, PF30901, PF16297, IPR038717, IPR047655 and
-IPR001584, the last so that a gene that reaches the integrase catalytic core through a member other than Pfam `rve`, PF00665, is covered),
+`kind` is `te_specific` (16 rows: PF03184, PF13358, PF05699, PF14214, PF25597, PF22936, PF30863, PF30901, PF16297, IPR038717, IPR047655 and
+IPR001584, the last so that a gene that reaches the integrase catalytic core through a member other than Pfam `rve`, PF00665, is covered; and, since the
+user's decision of 2026-11-12, the CCHC zinc knuckle PF00098 / IPR001878 and the RNase H domain PF00075 / IPR002156, whose reason keeps the exclusion of
+2026-11-11 as history),
 `domesticated` (1 row: IPR050863, "Centromere and Transposable Element-Derived Protein", the CENP-B family; `kind_basis` quotes
-InterPro's words) or `excluded` (12 ambiguous signatures that host proteins share: chromo and chromo shadow, CCHC zinc knuckle, RNase H,
-BRCT, the ZBED1 RNase-like domains, the PIF1-like helicase, Piwi; they match nothing and are recorded so the decision is data). A new
+InterPro's words) or `excluded` (8 ambiguous signatures that host proteins share: chromo and chromo shadow, BRCT, the ZBED1 RNase-like domains, the
+PIF1-like helicase, Piwi; they match nothing and are recorded so the decision is data; the broad RNase H-like, CCHC and polymerase superfamilies are in no table). A new
 row is a decision of the PI, with its reason; the reader (`reconcile._te_signatures`) refuses a repeated accession, an unknown `kind`, a
 `domesticated` row with no `kind_basis` and a Pfam family that `te_domains.tsv` already holds. The sha256 of the file is part of the
 class map's checksum, so of the reconciliation version.

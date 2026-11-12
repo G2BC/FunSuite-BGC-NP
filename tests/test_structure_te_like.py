@@ -72,7 +72,7 @@ def flags_of(gene: Any) -> list[str]:
 
 class TestTheList:
     def test_it_is_a_proposed_list_that_says_an_unsigned_row_fires(self):
-        assert RULES.version == "1.0.0" and RULES.curation_status == "proposed"
+        assert RULES.version == "1.1.0" and RULES.curation_status == "proposed"
         header = "\n".join(line for line in (RESOURCES / "structure_search" / "te_like_units.tsv").read_text(encoding="utf-8").splitlines() if line.startswith("#"))
         assert "curation_status: proposed" in header and "NOT inert" in header and "THE FLAG CHANGES NOTHING" in header
 
@@ -113,8 +113,25 @@ class TestTheList:
         specific = {(cells[0], cells[1]) for cells in signed if cells[6] == "te_specific"}
         assert specific and all((f"pf:{acc}" if db == "Pfam" else f"ipf:{acc}") in RULES.units for acc, db in specific)
         ambiguous = {cells[0] for cells in signed if cells[6] == "excluded"}
+        assert ambiguous == {"IPR000953", "IPR023780", "PF00385", "PF00533", "PF27041", "PF27039", "PF05970", "PF02171"}  # eight since T788 moved the CCHC knuckle and the RNase H domain
         assert ambiguous and not any(unit.split(":")[1] in ambiguous for unit in RULES.units)
         assert "pf:PF00078" in RULES.units and "ipf:IPR000477" in RULES.units and "pf:PF14529" in RULES.units
+
+    @pytest.mark.parametrize("unit", ["pf:PF00098", "ipf:IPR001878", "pf:PF00075", "ipf:IPR002156"])
+    def test_t788_the_cchc_knuckle_and_the_rnase_h_domain_are_on_the_list_through_the_te_signatures_table(self, unit: str):
+        """The user (2026-11-12): "include these two CCHC knuckle and RNase H signatures in TE classes". The four rows of ``te_signatures_added.tsv`` are ``te_specific`` now, so the list reads them as
+        units that fire; no row of ``te_like_units.tsv`` names them (one table signs a signature, and a second row would be a second decision)."""
+        assert unit in RULES.units and unit not in RULES.excluded_units
+        assert RULES.units[unit].basis == ste.BASIS_TE_SIGNATURES and RULES.units[unit].kind == "te_specific" and "T788" in RULES.units[unit].reason
+        assert not any(entry.key == unit for entry in RULES.entries)
+
+    @pytest.mark.parametrize(
+        "unit",
+        ["isf:IPR036875", "ssf:SSF57756", "cath:4.10.60.10", "clan:CL0511", "isf:IPR012337", "isf:IPR036397", "clan:CL0219", "isf:IPR043502", "pf:PF00385", "ipf:IPR000953", "pf:PF00533"],
+    )
+    def test_t788_the_broad_folds_of_the_same_domains_and_the_other_eight_signatures_stay_excluded(self, unit: str):
+        """The decision names four signatures, not the folds they sit in (the CCHC superfamily and clan, the RNase H-like and polymerase superfamilies) and not the other eight of the table."""
+        assert unit not in RULES.units and unit in RULES.excluded_units
 
     def test_the_te_domains_tsv_is_part_of_the_list_but_the_flag_is_separate_from_the_te_class_tables(self):
         domains = [line.split("\t")[0] for line in (RESOURCES / "tf" / "te_domains.tsv").read_text(encoding="utf-8").splitlines()[1:]]
@@ -128,7 +145,7 @@ class TestTheList:
     def test_the_lists_sha256_is_in_the_reconciliation_version(self):
         values = rc.thresholds()
         assert rc.reconciliation_version(rc.load_resources(), values) != rc.reconciliation_version(OFF, values)
-        assert any(db.name == ste.TABLE_NAME and db.version == "1.0.0" for db in rc.resource_databases(rc.load_resources()))
+        assert any(db.name == ste.TABLE_NAME and db.version == "1.1.0" for db in rc.resource_databases(rc.load_resources()))
         assert not any(db.name == ste.TABLE_NAME for db in rc.resource_databases(OFF))
 
 
@@ -152,7 +169,7 @@ class TestTheListIsReadStrictly:
     @pytest.mark.parametrize(
         "mutate, message",
         [
-            (lambda t: t.replace("# version: 1.0.0\n", ""), "version"),
+            (lambda t: t.replace("# version: 1.1.0\n", ""), "version"),
             (lambda t: t.replace("match\tkey\tname", "kind\tkey\tname", 1), "columns"),
             (lambda t: t + "unit\tpf:PF99999\tx\tmaybe\tb\tproposed\tr\n", "kind"),
             (lambda t: t + "unit\tpf:PF99999\tx\tte_specific\tb\tunsigned\tr\n", "curation_status"),
@@ -169,12 +186,30 @@ class TestTheListIsReadStrictly:
             self.parse(mutate(self.TABLE))
 
     def test_an_own_te_specific_row_that_another_table_excludes_is_refused_and_an_excluded_row_removes_an_imported_unit(self):
-        """A unit the user kept out of the TE classes (``te_signatures_added.tsv``: RNase H) cannot be made te_specific here; an excluded row removes a unit the signed ``te_domains.tsv`` lists."""
+        """A unit the user kept out of the TE classes (``te_signatures_added.tsv``: the chromo domain) cannot be made te_specific here; an excluded row removes a unit the signed ``te_domains.tsv`` lists."""
         with pytest.raises(ste.TeLikeError, match="also excluded or vetoed"):
-            self.parse(self.with_row("unit", "pf:PF00075", "RNase H", "te_specific", "b", "proposed", "r"))
+            self.parse(self.with_row("unit", "pf:PF00385", "Chromo", "te_specific", "b", "proposed", "r"))
         assert "pf:PF00078" in RULES.units
         removed = self.parse(self.with_row("unit", "pf:PF00078", "RVT_1", "excluded", "b", "proposed", "r"))
         assert "pf:PF00078" not in removed.units and "pf:PF00078" in removed.overridden
+
+    def test_t788_a_unit_one_source_signs_and_another_excludes_is_resolved_by_one_rule(self):
+        """The outcome when two sources disagree about one unit is explicit: an own ``excluded`` row of the list removes a unit that the signed TE tables list (the 18 phage-integrase families), so
+        the list's own decision wins over an imported ``te_specific`` row; the reverse is refused, an own ``te_specific`` row of a unit that the TE table excludes (the chromo domain) is an error. The
+        four signatures T788 moved are not disputed by any row, so they fire; naming one again in this list as ``excluded`` removes it and says so (``overridden``)."""
+        removed = self.parse(self.with_row("unit", "pf:PF00098", "Zinc knuckle", "excluded", "b", "proposed", "r"))
+        assert "pf:PF00098" not in removed.units and "pf:PF00098" in removed.overridden and removed.overridden["pf:PF00098"].kind == "excluded"
+        assert "ipf:IPR001878" in removed.units  # the InterPro entry is a different unit and is not removed by it
+        with pytest.raises(ste.TeLikeError, match="also excluded or vetoed"):
+            self.parse(self.with_row("unit", "pf:PF00533", "BRCT", "te_specific", "b", "proposed", "r"))
+        # and the table's own kind decides: with the four rows as T776 left them (excluded) none of the four fires
+        signed = self.SIGNED
+        for accession in ("PF00098", "IPR001878", "PF00075", "IPR002156"):
+            row = next(line for line in signed.splitlines() if line.startswith(f"{accession}\t"))
+            signed = signed.replace(row, row.replace("\tte_specific\t", "\texcluded\t"))
+        before = ste.parse_rules(self.TABLE, self.DOMAINS, signed)
+        assert not {"pf:PF00098", "ipf:IPR001878", "pf:PF00075", "ipf:IPR002156"} & set(before.units)
+        assert {"pf:PF00098", "ipf:IPR001878", "pf:PF00075", "ipf:IPR002156"} <= set(before.excluded_units)
 
     def test_a_veto_beats_a_te_specific_unit_of_the_target(self):
         call = ste.assess_row(RULES, {"family_units": ["ipf:IPR000477", "pf:PF00078", "ipf:IPR003545"], "target_name": "Telomerase reverse transcriptase"})
@@ -207,11 +242,47 @@ class TestTheVerdictOnRealRows:
         assert units & {"isf:IPR013762", "cath:1.10.443.10", "clan:CL0382"}
         assert not ste.assess_gene(RULES, qualifiers)
 
-    @pytest.mark.parametrize("case", ["kinase_with_rnase_h_like_fold", "rnase_h_domain_protein", "cchc_knuckle", "dna_polymerase_fold"])
+    @pytest.mark.parametrize("case", ["kinase_with_rnase_h_like_fold", "dna_polymerase_fold"])
     def test_a_broad_fold_or_a_broad_word_is_no_transposon_call(self, case: str):
         qualifiers = [row["qualifiers"] for row in FIXTURE[case]["rows"]]
         assert any(unit in RULES.excluded_units for q in qualifiers for unit in q["superfamily_units"] + q["family_units"])
         assert not ste.assess_gene(RULES, qualifiers)
+
+    @pytest.mark.parametrize(
+        ("case", "signatures", "broad"),
+        [
+            ("cchc_knuckle", {"ipf:IPR001878"}, {"isf:IPR036875", "ssf:SSF57756"}),
+            ("rnase_h_domain_protein", {"ipf:IPR002156", "pf:PF00075"}, {"isf:IPR012337", "isf:IPR036397", "clan:CL0219", "ssf:SSF53098", "cath:3.30.420.10"}),
+        ],
+    )
+    def test_t788_a_cchc_knuckle_or_rnase_h_domain_label_fires_by_its_signature_and_not_by_its_fold(self, case: str, signatures: set[str], broad: set[str]):
+        """The user (2026-11-12) moved the CCHC knuckle and RNase H domain signatures into the TE classes. The real dark proteins whose label carries them are flagged by those units, while the broad
+        fold units they also carry (the CCHC superfamily, the RNase H-like superfamily) fire nothing and the target's name ('CCHC-type ...', 'RNase H ...') is no pattern."""
+        qualifiers = [row["qualifiers"] for row in FIXTURE[case]["rows"]]
+        (index, call), = ste.assess_gene(RULES, qualifiers).rows
+        assert {hit.unit for hit in call.units} == signatures and not call.names
+        assert all(hit.entry.basis == ste.BASIS_TE_SIGNATURES for hit in call.units)
+        units = {unit for q in qualifiers for unit in q["superfamily_units"] + q["family_units"]}
+        assert broad <= units and not broad & {hit.unit for hit in call.units}
+        # the same label without its signature units is no call: the folds and the name alone fire nothing
+        stripped = [{**q, "superfamily_units": [u for u in q["superfamily_units"] if u not in signatures], "family_units": [u for u in q["family_units"] if u not in signatures]} for q in qualifiers]
+        assert not ste.assess_gene(RULES, stripped)
+
+    @pytest.mark.parametrize(
+        ("case", "name"),
+        [("cchc_knuckle", "CCHC-type zinc finger domain-containing protein"), ("rnase_h_domain_protein", "ribonuclease H domain-containing protein")],
+    )
+    def test_t788_the_flag_of_a_cchc_or_rnase_h_protein_keeps_its_name_and_changes_nothing_else(self, case: str, name: str):
+        """The same A/B as every flagged gene: the list off and on differ in ``flags``, ``summary`` and ``evidence_ids`` only, and the name (rung N6d, the structural label's) is kept. A structural
+        neighbour names a class through the class map's own identifiers (P2): the four signatures are TE identifiers now, so the dark gene's class is ``transposable_element`` at E4 and gives no
+        role, with the list off as well as on."""
+        on = gene_of(run(hit_rows(case), tool_runs=RUNS))
+        off = gene_of(run(hit_rows(case), tool_runs=RUNS, res=OFF))
+        assert flags_of(on) == ["structure_te_like"] and flags_of(off) == []
+        a, b = on.model_dump(mode="json"), off.model_dump(mode="json")
+        assert {key for key in a if a[key] != b[key]} <= {"flags", "summary", "evidence_ids"}
+        assert (on.role, on.level, on.protein_class) == (off.role, off.level, off.protein_class) == ("unknown_conserved", "E4", "transposable_element")
+        assert (on.product, on.product_source) == (off.product, off.product_source) == (name, "funsuite:N6d_structure_label_name")
 
 
 class TestTheVerdictOnSyntheticRows:
@@ -226,12 +297,31 @@ class TestTheVerdictOnSyntheticRows:
             {"family_units": [], "target_name": "Regulator of Ty1 transposition protein 109"},
             {"family_units": [], "target_name": "Histone acetyltransferase (HAT) domain-containing protein"},
             {"family_units": [], "target_name": "Pol-like protein"},
-            {"family_units": ["pf:PF00098"], "target_name": "CCHC-type domain-containing protein"},
+            {"family_units": ["clan:CL0511", "isf:IPR036875"], "target_name": "CCHC-type domain-containing protein"},  # the CCHC fold and the bare word; the signatures PF00098 / IPR001878 fire (T788)
+            {"family_units": ["isf:IPR012337", "clan:CL0219"], "target_name": "RNase H domain-containing protein"},  # the RNase H-like fold and the bare word; PF00075 / IPR002156 fire (T788)
+            {"family_units": [], "target_name": "Ribonuclease H"},
             {"family_units": [], "target_name": "Homing endonuclease"},
         ],
     )
     def test_a_word_or_fold_that_is_not_specific_to_transposons_fires_nothing(self, qualifiers: dict[str, Any]):
         assert not ste.assess_row(RULES, qualifiers)
+
+    @pytest.mark.parametrize("unit", ["pf:PF00098", "ipf:IPR001878", "pf:PF00075", "ipf:IPR002156"])
+    def test_t788_each_of_the_four_signatures_alone_fires_whatever_the_targets_name(self, unit: str):
+        """SYNTHETIC rows: the unit alone, with a name that is no pattern ('hypothetical protein'), with a broad name ('RNase H', 'CCHC') and with no name at all (a row written before the name was read)."""
+        for qualifiers in (
+            {"family_units": [unit], "target_name": "hypothetical protein"},
+            {"family_units": [unit], "target_name": "CCHC-type domain-containing protein"},
+            {"family_units": [], "superfamily_units": [unit], "target_name": "RNase H"},
+            {"family_units": [unit]},
+        ):
+            call = ste.assess_row(RULES, qualifiers)
+            assert call and [hit.unit for hit in call.units] == [unit] and not call.names, qualifiers
+
+    def test_t788_a_telomerase_target_still_vetoes_the_signatures(self):
+        """A veto beats a te_specific unit of the same target, the four signatures included (telomerase carries an RNase H-like fold and no CCHC knuckle, but the veto is the rule)."""
+        call = ste.assess_row(RULES, {"family_units": ["pf:PF00075", "ipf:IPR002156", "ipf:IPR003545"], "target_name": "Telomerase reverse transcriptase"})
+        assert not call and call.vetoed_by == "ipf:IPR003545"
 
     @pytest.mark.parametrize(
         "name",
@@ -264,7 +354,7 @@ class TestReconciliation:
         (flag,) = [f for f in gene.flags if f.flag == "structure_te_like"]
         assert "the structural neighbour afdbclusters:" in flag.reason and "ipf:IPR000477 (Reverse transcriptase domain)" in flag.reason
         assert "Reverse transcriptase domain-containing protein" in flag.reason and "'reverse transcriptase'" in flag.reason
-        assert "funsuite-heuristic:structure-te-like, list 1.0.0, proposed" in flag.reason and "unchanged" in flag.reason
+        assert "funsuite-heuristic:structure-te-like, list 1.1.0, proposed" in flag.reason and "unchanged" in flag.reason
         assert set(flag.evidence_ids) <= {row.evidence_id for row in hit_rows("transposon_fold_unit_and_name")} and flag.evidence_ids
         assert "structure_te_like" in gene.summary
 
@@ -320,7 +410,7 @@ class TestReconciliation:
         result = run([*hit_rows("transposon_fold_unit_and_name", "G1"), *hit_rows("kinase_with_rnase_h_like_fold", "G2")], tool_runs=RUNS)
         assert result.summary["flags"]["structure_te_like"] == 1
         resource = result.summary["resources"][ste.TABLE_NAME]
-        assert resource["version"] == "1.0.0" and resource["curation_status"] == "proposed" and len(resource["sha256"]) == 64
+        assert resource["version"] == "1.1.0" and resource["curation_status"] == "proposed" and len(resource["sha256"]) == 64
 
     def test_an_old_row_without_the_target_name_still_flags_by_its_units(self):
         rows = hit_rows("transposon_fold_unit_and_name")
