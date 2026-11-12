@@ -989,6 +989,14 @@ def load_unit_info(root: Path | None = None) -> dict[str, UnitInfo]:
     return info
 
 
+def load_entry_types(root: Path | None = None) -> dict[str, str]:
+    """``{IPR accession: entry type}`` (``Family``, ``Domain``, ``Repeat``, ``Homologous_superfamily`` ...) from the pinned ``entry.list`` the setup kept in ``inputs/`` (its size and sha256 are checked
+    again): ``units.tsv`` holds an InterPro entry's name, and this says what kind of entry it is."""
+    root = root or labels_root()
+    entries = parse_entry_list(read_pinned_text(root / INPUTS_DIR / ENTRY_LIST.name, ENTRY_LIST))
+    return {accession: kind for accession, (kind, _name) in entries.items()}
+
+
 def read_accession_units(accessions: Collection[str], root: Path | None = None) -> dict[str, tuple[str, ...]]:
     """``{accession: ("tag:value", ...)}`` of the stored units of the given UniProt accessions (one streamed pass over ``target_units.tsv.gz``; an accession with no unit is absent)."""
     wanted = {accession.encode("ascii") for accession in accessions}
@@ -1128,6 +1136,7 @@ __all__ = [
     "expand_units",
     "label_targets",
     "labels_root",
+    "load_entry_types",
     "load_unit_info",
     "read_accession_units",
     "target_accession",

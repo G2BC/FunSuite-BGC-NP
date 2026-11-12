@@ -730,6 +730,27 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "batch_size": 1,
         "mask_threshold": 25,
     },
+    # BGC Annotate's opt-in `structure_search` annotator (T287 split (b), gate G4 decided by the user on 2026-11-12, setting "S1B"; `docs/bgc_annotate.md`): the label a Baktfold hit
+    # gives a protein, a constant of the code (see FIXED_SECTIONS: no flag and no config key sets a number; only the annotator's switch and its scope are options). The hits are the
+    # four Baktfold databases' (`databases`), at Foldseek's E-value limit (`evalue`), from `min_bits` bits, with `min_coverage` of the QUERY covered (of the TARGET for CATH, a domain
+    # database), of ANY identity, except that a hit whose identity is under `guard_identity` needs `guard_bits` bits (the guard filters a hit BEFORE the best informative hit is picked); the
+    # label is the informative units of the best such hit. `hits_per_regime`: per query and database the study kept the best 100 hits of identity under `regime_identity` and the best 100 at
+    # or above it (a device of its memory, ported so that the rule is the measured one). `min_protein_length`: a protein under it is never searched (the study's floor, G4 item 6).
+    # The record `resources/structure_search/label_calibration.json` holds the numbers this was chosen on, and a test keeps it equal to this section.
+    "structure_search": {
+        "databases": ["swissprot", "afdbclusters", "pdb", "cath"],
+        "evalue": 1e-3,
+        "min_bits": 150.0,
+        "min_coverage": 0.3,
+        "guard_identity": 0.15,
+        "guard_bits": 250.0,
+        "regime_identity": 0.30,
+        "hits_per_regime": 100,
+        "min_protein_length": 100,
+        "level_hint": "E4",
+        "scope": "all",
+        "scopes": ["all", "dark"],
+    },
     # The curated BGC reference tables of `funsuite setup --tools curated_bgc` (T596, board decision 68, `docs/data_dictionary.md` section 15), a constant of
     # the code (see FIXED_SECTIONS): the crosswalk between FunBGCs entries and MIBiG entries. A FunBGCs protein is searched with DIAMOND against the MIBiG
     # proteins (every hit: `--max-target-seqs 0`) and a hit counts at `crosswalk_min_identity` percent identity or more with both coverages
@@ -1133,6 +1154,7 @@ FIXED_SECTIONS: frozenset[str] = frozenset(
         "effectorp",
         "funvfpred",
         "baktfold",
+        "structure_search",
         "curated_bgc",
         "curated_match",
         "curated_join",

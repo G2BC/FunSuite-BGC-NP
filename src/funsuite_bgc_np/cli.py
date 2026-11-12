@@ -49,6 +49,10 @@ from .bgc_annotate.eggnog import run_eggnog
 from .bgc_annotate.kofamscan import run_kofamscan
 from .bgc_annotate.merops import run_merops
 from .bgc_annotate.phibase import run_phibase
+from .bgc_annotate.structure_search import DEFAULT_SCOPE as STRUCTURE_SEARCH_DEFAULT_SCOPE
+from .bgc_annotate.structure_search import SCOPES as STRUCTURE_SEARCH_SCOPES
+from .bgc_annotate.structure_search import StructureSearch
+from .bgc_annotate.structure_search import scope_problem as structure_search_scope_problem
 from .baktfold import (
     BAKTFOLD_VERSION,
     BaktfoldError,
@@ -2191,7 +2195,7 @@ def build_parser() -> argparse.ArgumentParser:
         "Default: the built annotators the specification runs by default (antismash_harvest, interproscan_ingest, "
         "context_ingest, reference_homology, eggnog_mapper, kofamscan, dbcan, merops, tcdb, localization, transcription_factors, "
         "catalytic_integrity, p450, ec_predictor_hitec, contp, phibase, virulence_families, effector_predict, funvfpred, self_resistance, curated_match). Reconciliation (annotation_reconcile, spec §6) then runs on every run and is never "
-        "listed: it gives each gene one role, level and summary and each BGC its counts. An opt-in annotator (cupp) runs "
+        "listed: it gives each gene one role, level and summary and each BGC its counts. An opt-in annotator (cupp, structure_search) runs "
         "when listed here or asked for by its own flag.",
     )
     annotate_parser.add_argument(
@@ -2202,6 +2206,23 @@ def build_parser() -> argparse.ArgumentParser:
         "group, CAZy family, subfamily and EC numbers of each annotation it marks significant, offline; needs 'funsuite setup "
         "--tools cupp' and about 11 GB of memory while its library is loaded (about 40 s per run). Added to the default "
         "annotators, or to --annotators.",
+    )
+    annotate_parser.add_argument(
+        "--structure-search",
+        action="store_true",
+        help="Also run the opt-in structure_search annotator (T287 split (b), off by default; bgc_annotate.structure_search.enabled in config/config.yaml, the launcher's box): "
+        f"Baktfold {BAKTFOLD_VERSION} predicts the 3Di structure string of each protein of 100 residues or more with ProstT5 ON THE CPU and searches it with Foldseek in Swiss-Prot, "
+        "AFDBClusters, PDB and CATH, offline; a protein whose best informative hit has a family or superfamily label gets a structure_hit row (evidence E4: a class and a name, never a "
+        "role). Needs 'funsuite setup --tools baktfold_labels' (which also installs baktfold: 17 GB, explicit-only) and about 8 GB of memory; one chunk loads the databases in about "
+        "50 s and ProstT5 takes about 7 ms a residue on 8 threads. Added to the default annotators, or to --annotators.",
+    )
+    annotate_parser.add_argument(
+        "--structure-search-scope",
+        choices=STRUCTURE_SEARCH_SCOPES,
+        default=STRUCTURE_SEARCH_DEFAULT_SCOPE,
+        help="Which proteins the structure search covers (T287 split (b); bgc_annotate.structure_search.scope in config/config.yaml, the launcher's list). 'all' (the default): every protein "
+        "of 100 residues or more. 'dark': only the proteins the InterProScan rows of the same run leave unnamed (no informative domain of any member but COILS and MobiDB-lite); it needs "
+        "interproscan_ingest in --annotators. Every protein not searched is counted in the report's summary with its reason. An error without --structure-search.",
     )
     annotate_parser.add_argument(
         "--eggnog-sensitive",
@@ -5442,7 +5463,7 @@ def _main(argv: list[str] | None = None) -> int:
         out_p = Path(args.output_path).expanduser().resolve() if args.output_path else annotate_dir / BGC_ANNOTATE_REPORT.name
         names = None if args.annotators is None else [name for name in args.annotators.split(",") if name.strip()]
         # an opt-in annotator asked for by its own flag (decision 38, following decision 15) joins the list (T339)
-        names = with_opt_in(names, ["cupp"] if args.cupp else [])
+        names = with_opt_in(names, [*(["cupp"] if args.cupp else []), *([StructureSearch.name] if args.structure_search else [])])
         explicit_names = names
         # the HIT-EC EC predictor is a default annotator that --no-hitec turns off (T471, decision 58)
         if args.no_hitec:
@@ -5464,6 +5485,14 @@ def _main(argv: list[str] | None = None) -> int:
             parser.error(f"--holdout / --exclude-reference-taxon: the {ReferenceHomology.name} annotator is not in this run (--annotators)")
         # the opt-in sensitive eggNOG-mapper search (T594) is an option of that annotator: asked for with it left out is an error
         annotator_options: dict[str, dict[str, object]] = {}
+        # the structure search's scope (T287 split (b)) is an option of that annotator: asked for with it left out is an error, and 'dark' needs the InterProScan rows of the same run
+        if StructureSearch.name in {annotator.name for annotator in annotators}:
+            problem = structure_search_scope_problem(args.structure_search_scope, [annotator.name for annotator in annotators])
+            if problem:
+                parser.error(f"--structure-search-scope: {problem}")
+            annotator_options[StructureSearch.name] = {"scope": args.structure_search_scope}
+        elif args.structure_search_scope != STRUCTURE_SEARCH_DEFAULT_SCOPE:
+            parser.error("--structure-search-scope: the structure_search annotator is not in this run (add --structure-search or list it in --annotators)")
         if args.eggnog_sensitive:
             if "eggnog_mapper" not in {annotator.name for annotator in annotators}:
                 parser.error("--eggnog-sensitive: the eggnog_mapper annotator is not in this run (--annotators)")

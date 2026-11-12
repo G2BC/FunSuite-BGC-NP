@@ -130,7 +130,8 @@ containers:
 # it has no switch: name the annotators here to leave it out) and card T279 adds reconciliation. The opt-in `cupp` (T339:
 # CUPP 4.0.0 with its 2023.1 library on the same proteins, the CUPP group, CAZy family, subfamily and EC
 # numbers of each annotation it marks significant) is not listed: `bgc_annotate.cupp.enabled` below adds it
-# (or name it here); it needs the files `funsuite setup --tools cupp` installs and about 11 GB of memory.
+# (or name it here); it needs the files `funsuite setup --tools cupp` installs and about 11 GB of memory. The opt-in `structure_search` (T287 split (b): Baktfold's ProstT5 3Di strings searched
+# with Foldseek in four structure databases, a class and a name at E4, never a role) is not listed either: `bgc_annotate.structure_search.enabled` below adds it (or name it here).
 tools:
   bgc_mining:
     # InterProScan and SMIPS are no BGC Mining tools (decision 41, T316): `interproscan_ingest` of
@@ -238,7 +239,7 @@ timeouts:
   phibase: 1440 # standalone `funsuite phibase` (DIAMOND against the PHI-base host-track partitions, T679); inside `funsuite bgc-annotate` (the phibase annotator) it runs under bgc_annotate
   effectorp: 1440 # standalone `funsuite effectorp` (EffectorP 3.0 with WEKA 3.8.4, T682); inside `funsuite bgc-annotate` (the effector_predict annotator) it runs under bgc_annotate
   funvfpred: 1440 # standalone `funsuite funvfpred` (FunVFPred, T683); inside `funsuite bgc-annotate` (the funvfpred annotator) it runs under bgc_annotate
-  baktfold: 1440 # standalone `funsuite baktfold` (Baktfold 0.4.0: ProstT5 on the CPU and Foldseek against the four structure databases, T287); no pipeline step runs it yet
+  baktfold: 1440 # standalone `funsuite baktfold` (Baktfold 0.4.0: ProstT5 on the CPU and Foldseek against the four structure databases, T287); BGC Annotate's opt-in structure_search annotator runs it on the proteins of the BGCs
   deeploc2: 1440 # standalone `funsuite deeploc2` (DeepLoc 2.1 driver, licensed, T293); inside `funsuite bgc-annotate` (the localization annotator, T275) it runs under bgc_annotate
   gene_prediction: 1440 # each predictor run of `funsuite gene-prediction` (Gene Prediction, opt-in; T549, the rule `gene_prediction`, T552)
   geneml: 1440 # standalone `funsuite geneml` (geneML 1.3.2, T549)
@@ -513,6 +514,16 @@ bgc_annotate:
   # the files `funsuite setup --tools cupp` installs. Its run loads a 1.8 GB library (about 40 s, 11 GB).
   cupp:
     enabled: false
+  # The opt-in structure_search annotator (T287 split (b), gate G4, the user's decision of 2026-11-12; decision 38's opt-in pattern): Baktfold 0.4.0 predicts the 3Di structure string of
+  # each protein of 100 residues or more with ProstT5 ON THE CPU (about 7 ms a residue on 8 threads) and searches it with Foldseek in Swiss-Prot, AFDBClusters, PDB and CATH, offline (a database
+  # load of about 50 s per chunk, about 8 GB of memory). A protein whose best informative hit has a family or superfamily label gets a structure_hit row (evidence E4: a class and a name,
+  # never a role, a reaction class or an EC number). Off by default; true adds it to `tools.bgc_annotate` (`funsuite bgc-annotate --structure-search`) and the onstart gate then verifies what
+  # `funsuite setup --tools baktfold_labels` installs (Baktfold and the label tables are explicit-only: a plain setup leaves them out). `scope`: `all` (every protein of 100 residues or more) or
+  # `dark` (only the proteins the InterProScan rows of the same job leave unnamed; it needs `interproscan_ingest`); `funsuite bgc-annotate --structure-search-scope`. The numbers of the label rule are
+  # a constant of the code (`TOOL_DEFAULTS["structure_search"]`, recorded in resources/structure_search/label_calibration.json), not keys.
+  structure_search:
+    enabled: false
+    scope: "all"
   # The default-on ec_predictor_hitec annotator (T471, decision 58): HIT-EC 2.0.0 on the BGC proteins, on a CPU, offline
   # (about 0.2 to 0.8 s per 1,023-residue window per 3 threads). `false` removes it from the default
   # `tools.bgc_annotate` (`funsuite bgc-annotate --no-hitec`); naming it in `tools.bgc_annotate` with `false` stops

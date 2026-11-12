@@ -39,6 +39,8 @@ with contextlib.suppress(ImportError, ValueError):
 
 from .. import __version__, provenance
 from ..base import extract_sample_name
+from ..bgc_annotate.structure_search import DEFAULT_SCOPE as STRUCTURE_SEARCH_DEFAULT_SCOPE
+from ..bgc_annotate.structure_search import scope_problem as structure_search_scope_problem
 from ..cassis import resolve_anchors
 from ..consolidation.etl import BIGSCAPE_STEP_0_REFUSAL
 from ..defaults import available_cpus
@@ -1221,6 +1223,23 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             self.send_error_json(f"cupp must be true or false, not {cupp!r}", status=400)
             return
 
+        # The structure search (T287 split (b), gate G4, the user's decision of 2026-11-12; decision 38's opt-in pattern): an explicit JSON boolean, off unless sent. True adds BGC Annotate's
+        # structure_search annotator (Baktfold: ProstT5 on the CPU and Foldseek against Swiss-Prot, AFDBClusters, PDB and CATH, run locally: nothing is sent anywhere); anything but true or
+        # false is refused, never coerced. `structure_search_scope` is a JSON string, `all` unless sent: `all` or `dark` (only the proteins the InterProScan rows of the job leave unnamed);
+        # a scope other than `all` without the box, or an unknown scope, is refused. The web job always runs BGC Annotate, so it always applies.
+        structure_search = data.get("structure_search", False)
+        if not isinstance(structure_search, bool):
+            self.send_error_json(f"structure_search must be true or false, not {structure_search!r}", status=400)
+            return
+        structure_search_scope = data.get("structure_search_scope", STRUCTURE_SEARCH_DEFAULT_SCOPE)
+        scope_problem = structure_search_scope_problem(structure_search_scope, None) if isinstance(structure_search_scope, str) else f"the structure search scope {structure_search_scope!r} is not a string"
+        if scope_problem:
+            self.send_error_json(f"structure_search_scope: {scope_problem}", status=400)
+            return
+        if structure_search_scope != STRUCTURE_SEARCH_DEFAULT_SCOPE and not structure_search:
+            self.send_error_json("structure_search_scope applies to the structure search: send structure_search: true with it", status=400)
+            return
+
         # HIT-EC (T471, decision 58): an explicit JSON boolean, ON unless sent as false. False leaves BGC Annotate's default-on
         # ec_predictor_hitec annotator (HIT-EC 2.0.0, run locally: nothing is sent anywhere) out of the job; anything but true or
         # false is refused, never coerced. The web job always runs BGC Annotate, so it always applies.
@@ -1293,6 +1312,8 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             chamois=chamois,
             paras=paras,
             cupp=cupp,
+            structure_search=structure_search,
+            structure_search_scope=structure_search_scope,
             hitec=hitec,
             contp=contp,
             eggnog_sensitive=eggnog_sensitive,

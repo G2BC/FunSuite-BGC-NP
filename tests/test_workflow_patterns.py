@@ -2282,6 +2282,16 @@ class TestOnstartChemicalStructureGate(unittest.TestCase):
         self.assertIs(preflight.call_args.kwargs["deeptmhmm2"], False)
         self.assertIn("interproscan", preflight.call_args.kwargs["tools"]["bgc_annotate"])
 
+    def test_the_gate_verifies_baktfold_and_its_label_tables_only_for_the_structure_search(self):
+        """T287 split (b): the opt-in annotator makes BGC Annotate's gate list Baktfold and its label tables; a run that does not ask for it lists neither."""
+        base = {"tools": {"bgc_mining": [], "chemical_classification": [], "bioactivity_properties": [], "chemical_structure": []}}
+        preflight, _ = self._gate(base)
+        self.assertNotIn("baktfold", preflight.call_args.kwargs["tools"]["bgc_annotate"])
+        asked = {**base, "tools": {**base["tools"], "bgc_annotate": ["interproscan_ingest", "structure_search"]}}
+        preflight, _ = self._gate(asked)
+        gated = preflight.call_args.kwargs["tools"]["bgc_annotate"]
+        self.assertEqual([tool for tool in gated if tool.startswith("baktfold")], ["baktfold", "baktfold_labels"])
+
     def test_maspr_engine_gates_maspr_alone_with_the_same_interpreter(self):
         _, with_python = self._gate(
             {

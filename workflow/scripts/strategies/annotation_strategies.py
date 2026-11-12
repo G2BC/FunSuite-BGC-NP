@@ -25,6 +25,8 @@ class EnsembleAnnotationStrategy(BgcAnnotateStrategy):
     adds ``--host-context``: the host the annotators whose positive class needs one read. ``config["holdout"]`` (T441 part (a), ``bgc_annotate.holdout``: ``species`` or ``genus``;
     ``none`` or absent names no flag) adds ``--holdout`` and each taxid of ``config["exclude_reference_taxon"]`` (``bgc_annotate.exclude_reference_taxon``) one
     ``--exclude-reference-taxon``: references of the genome's own species or genus, or of a taxon, are left out of ``reference_homology``.
+    ``config["structure_search_scope"]`` (T287 split (b), ``bgc_annotate.structure_search.scope``: ``dark``; ``all`` or absent names no flag) adds
+    ``--structure-search-scope`` when the opt-in ``structure_search`` annotator is in ``annotators``.
     """
 
     name: str = "ensemble"
@@ -42,6 +44,7 @@ class EnsembleAnnotationStrategy(BgcAnnotateStrategy):
         host_context = str((config or {}).get("host_context") or "unknown")
         holdout = str((config or {}).get("holdout") or "none")
         excluded_taxa = [str(int(taxid)) for taxid in ((config or {}).get("exclude_reference_taxon") or [])]
+        search_scope = str((config or {}).get("structure_search_scope") or "all")
         cmd = [
             "funsuite",
             "bgc-annotate",
@@ -53,6 +56,7 @@ class EnsembleAnnotationStrategy(BgcAnnotateStrategy):
             *(["--no-deeptmhmm2"] if not (config or {}).get("deeptmhmm2", True) else []),
             *(["--host-context", host_context] if host_context != "unknown" else []),
             *(["--holdout", holdout] if holdout != "none" else []),
+            *(["--structure-search-scope", search_scope] if search_scope != "all" and "structure_search" in annotators else []),
             *(arg for taxid in excluded_taxa for arg in ("--exclude-reference-taxon", taxid)),
         ]
         run_step_command(

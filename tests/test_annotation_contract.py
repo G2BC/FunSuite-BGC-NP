@@ -144,7 +144,7 @@ class TestTheVocabularyIsTheSpec:
         vocab = vocabulary()
         assert {name: entry["card"] for name, entry in vocab.annotators.items()} == named
         assert {name for name, entry in vocab.annotators.items() if entry["default"]} == set(default)
-        assert {name for name, entry in vocab.annotators.items() if not entry["default"]} == set(opt_in) == {"cupp"}
+        assert {name for name, entry in vocab.annotators.items() if not entry["default"]} == set(opt_in) == {"cupp", "structure_search"}
         assert vocab.reconciliation_annotators == {"annotation_reconcile"}
         for entry in vocab.feature_types.values():
             for emitter in entry.emitters:

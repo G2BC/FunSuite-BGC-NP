@@ -56,6 +56,13 @@ export interface PipelineStartOptions {
   // library, run locally: nothing is sent anywhere) to the job's annotators. Off unless the user ticks the box; a JSON boolean
   // only, never a binary, library or path.
   cupp?: boolean;
+  /**
+   * The structure search (T287 split (b)): true adds BGC Annotate's opt-in `structure_search` annotator (Baktfold: ProstT5 on the CPU and Foldseek against Swiss-Prot, AFDBClusters, PDB
+   * and CATH, local; a class and a name at E4, never a role). `structure_search_scope` is the proteins it covers: `all` (the server's default, not sent) or `dark` (only the proteins the
+   * job's InterProScan rows leave unnamed); the server refuses a scope without the box.
+   */
+  structure_search?: boolean;
+  structure_search_scope?: 'all' | 'dark';
   // eggNOG-mapper's opt-in sensitive search (T594, the user's decision of 2026-10-30): true searches DIAMOND's sensitive sensitivity with --iterate instead of
   // its default one. BGC Annotate always searches the Fungi-only database, so there is no option for the whole one. Off unless the user ticks the box; a
   // JSON boolean only, never a database, binary or path.
@@ -118,6 +125,11 @@ export interface LauncherToolAvailability {
    * platform's binary answering its pinned version); nothing is downloaded or sent anywhere.
    */
   cupp: { ready: boolean; errors: string[] };
+  /**
+   * The structure search's local checks (T287 split (b): BGC Annotate's opt-in `structure_search` annotator; Baktfold's 52 database files and ProstT5 at their pinned sizes, its helper
+   * environment, and the label tables built from its database); nothing is downloaded or sent anywhere.
+   */
+  structure_search: { ready: boolean; errors: string[] };
   /**
    * HIT-EC's local checks (T497: BGC Annotate's `ec_predictor_hitec` annotator; its helper environment's packages at their pinned
    * versions and the checkpoint and code files at their pinned size and sha256); nothing is downloaded or sent anywhere.

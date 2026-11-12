@@ -51,6 +51,7 @@ from ..bgc_annotate.annotator import (
 from ..captain_words import STEP_0_INPUT
 from ..bgc_annotate.hitec import EcPredictorHitec
 from ..bgc_annotate.contp import Contp
+from ..bgc_annotate import structure_search as structure_search_module
 from ..bgc_annotate.curated_match import gene_roles_version as curated_gene_roles_version
 from ..bgc_annotate.phibase import tracks_for as phibase_tracks_for
 from ..bgc_annotate.effector_predict import gate_reason as effectorp_gate_reason
@@ -89,6 +90,10 @@ from ..consolidation.models import (
 from ..deeppk import DeepPKConfig
 from ..dbcan import DATABASE_RELEASE as DBCAN_DATABASE_RELEASE
 from ..dbcan import DBCAN_COMMIT, DBCAN_VERSION
+from ..baktfold import BAKTFOLD_VERSION, DATABASE_VERSION as BAKTFOLD_DATABASE_VERSION
+from ..baktfold_labels import INTERPRO_RELEASE as LABELS_INTERPRO_RELEASE
+from ..baktfold_labels import PFAM_RELEASE as LABELS_PFAM_RELEASE
+from ..baktfold_labels import RULE_VERSION as LABELS_RULE_VERSION
 from ..cupp import ARCHIVE as CUPP_ARCHIVE
 from ..cupp import CUPP_VERSION, LIBRARY_VERSION as CUPP_LIBRARY_VERSION, ZENODO_RECORD as CUPP_ZENODO_RECORD
 from ..hitec import HITEC_CHECKPOINT, HITEC_COMMIT, HITEC_VERSION
@@ -1604,8 +1609,10 @@ def bgc_annotate_command(
     eggnog_sensitive: bool = False,
     deeptmhmm2: bool = True,
     host_context: str = DEFAULT_HOST_CONTEXT,
+    structure_search_scope: str = structure_search_module.DEFAULT_SCOPE,
 ) -> list[str]:
-    """The ``funsuite bgc-annotate`` call of a web job (T266), run with ``python`` (:func:`bgc_annotate_python`). ``host_context`` (the job's host,
+    """The ``funsuite bgc-annotate`` call of a web job (T266), run with ``python`` (:func:`bgc_annotate_python`). ``structure_search_scope`` (T287 split (b)) adds
+    ``--structure-search-scope`` unless it is ``all``, the command's default, when ``structure_search`` is among the ``annotators``. ``host_context`` (the job's host,
     T677 D2) adds ``--host-context`` unless it is ``unknown``, the command's default. ``eggnog_sensitive``
     (the launcher's opt-in box, T594) adds ``--eggnog-sensitive``: eggNOG-mapper's DIAMOND search at the sensitive sensitivity, still
     on the Fungi-only database. ``deeptmhmm2`` false (the launcher's DeepTMHMM2 box unticked, T655) adds ``--no-deeptmhmm2``: DeepTMHMM2 is left
@@ -1637,6 +1644,11 @@ def bgc_annotate_command(
         *(["--eggnog-sensitive"] if eggnog_sensitive else []),
         *(["--no-deeptmhmm2"] if not deeptmhmm2 else []),
         *(["--host-context", check_host_context(host_context)] if host_context != DEFAULT_HOST_CONTEXT else []),
+        *(
+            ["--structure-search-scope", structure_search_scope]
+            if structure_search_scope != structure_search_module.DEFAULT_SCOPE and structure_search_module.ANNOTATOR in annotators
+            else []
+        ),
     ]
 
 
@@ -1689,6 +1701,8 @@ def job_parameters(
     gene_prediction: GenePredictionRequest | None = None,
     deeptmhmm2: bool = True,
     host_context: str = DEFAULT_HOST_CONTEXT,
+    structure_search: bool = False,
+    structure_search_scope: str = structure_search_module.DEFAULT_SCOPE,
 ) -> dict[str, Any]:
     """The thresholds and switches a web job runs with, the record stored as
     ``metadata["parameters"]`` of its report (T126).
@@ -1778,7 +1792,10 @@ def job_parameters(
     ]
     if hitec and contp:
         defaults_list = None
-    annotators = annotators_for_bgc_mining(mining_tools, with_opt_in(defaults_list, ["cupp"] if cupp else []))
+    # ``structure_search`` (the launcher's opt-in box, T287 split (b)) adds the structure_search annotator; ``structure_search_scope`` is its scope (``all`` or ``dark``).
+    annotators = annotators_for_bgc_mining(
+        mining_tools, with_opt_in(defaults_list, [*(["cupp"] if cupp else []), *([structure_search_module.ANNOTATOR] if structure_search else [])])
+    )
     bgc_annotate: dict[str, Any] = {
         # The annotators `funsuite bgc-annotate` runs: the built ones the specification runs by default whose BGC Mining
         # input this job has (T267: antismash_harvest when antiSMASH is among its tools; interproscan_ingest, T268 and
@@ -1871,6 +1888,23 @@ def job_parameters(
                 "options": defaults("cupp"),
             }
             if "cupp" in annotators
+            else {}
+        ),
+    }
+    # The structure search (opt-in, T287 split (b)): asked or not and, asked, its scope, the pinned Baktfold release and database, the label tables it reads and the numbers of its rule (a
+    # constant of the code, copied from the table; the calibration record they were chosen on is resources/structure_search/label_calibration.json).
+    bgc_annotate[structure_search_module.ANNOTATOR] = {
+        "requested": structure_search_module.ANNOTATOR in annotators,
+        **(
+            {
+                "scope": structure_search_scope,
+                "version": BAKTFOLD_VERSION,
+                "device": "cpu",
+                "database_release": BAKTFOLD_DATABASE_VERSION,
+                "label_tables": {"interpro": LABELS_INTERPRO_RELEASE, "pfam": LABELS_PFAM_RELEASE, "rule_version": LABELS_RULE_VERSION},
+                "settings": defaults("structure_search"),
+            }
+            if structure_search_module.ANNOTATOR in annotators
             else {}
         ),
     }
@@ -2336,8 +2370,10 @@ class _AnnotateBranch:
         eggnog_sensitive: bool = False,
         deeptmhmm2: bool = True,
         host_context: str = DEFAULT_HOST_CONTEXT,
+        structure_search_scope: str = structure_search_module.DEFAULT_SCOPE,
     ) -> None:
         self.annotators = tuple(annotators)
+        self.structure_search_scope = structure_search_scope
         self.eggnog_sensitive = eggnog_sensitive
         self.deeptmhmm2 = deeptmhmm2
         self.host_context = host_context
@@ -2397,6 +2433,7 @@ class _AnnotateBranch:
                     self.eggnog_sensitive,
                     self.deeptmhmm2,
                     self.host_context,
+                    self.structure_search_scope,
                 ),
                 log_file=log,
                 limit=TimeLimit.start(BGC_ANNOTATE, tool=f"{label} with {python}"),
@@ -2508,6 +2545,9 @@ def launcher_tool_availability() -> dict[str, Any]:
     chamois = check_tool_health("chamois")
     paras = check_tool_health("paras")
     cupp = check_tool_health("cupp")
+    # BGC Annotate's opt-in structure search (T287 split (b)): Baktfold (the 52 database files and ProstT5 at their pinned sizes, its helper environment) and the label tables built from its database
+    baktfold = check_tool_health("baktfold")
+    baktfold_labels = check_tool_health("baktfold_labels")
     hitec = check_tool_health("hitec")
     contp = check_tool_health("contp")
     # every setup tool a Gene Prediction strategy needs (T559: `combined` lists the predictors, MetaEuk, miniprot and TSEBRA, `combined_evm` EVidenceModeler) and minimap2
@@ -2534,6 +2574,10 @@ def launcher_tool_availability() -> dict[str, Any]:
         "chamois": {"ready": bool(chamois["ready"]), "errors": list(chamois["errors"])},
         "paras": {"ready": bool(paras["ready"]), "errors": list(paras["errors"])},
         "cupp": {"ready": bool(cupp["ready"]), "errors": list(cupp["errors"])},
+        "structure_search": {
+            "ready": bool(baktfold["ready"]) and bool(baktfold_labels["ready"]),
+            "errors": list(dict.fromkeys([*baktfold["errors"], *baktfold_labels["errors"]])),
+        },
         "hitec": {"ready": bool(hitec["ready"]), "errors": list(hitec["errors"])},
         "contp": {"ready": bool(contp["ready"]), "errors": list(contp["errors"])},
         # Opt-in Gene Prediction (T553): the pre-flight of the predictors that can run now (each strategy that can run is one of them) and of minimap2, which the
@@ -3152,6 +3196,8 @@ def run_pipeline_worker(
     job_manager: JobManager = global_job_manager,
     deeptmhmm2: bool = True,
     host_context: str = DEFAULT_HOST_CONTEXT,
+    structure_search: bool = False,
+    structure_search_scope: str = structure_search_module.DEFAULT_SCOPE,
 ) -> None:
     """The runner of a web job, in a background thread: opt-in Gene Prediction when the launcher's box was ticked, BGC Mining, then BGC Annotate (``funsuite bgc-annotate``, in a
     thread of its own) beside Chemical Structure, Chemical Classification and Bioactivity & Properties (decision 30, T266),
@@ -3178,7 +3224,9 @@ def run_pipeline_worker(
     it the report records cupp ``not_requested``. ``hitec`` (the job's HIT-EC switch, ON unless false; T471, decision 58) keeps BGC Annotate's
     default-on ec_predictor_hitec annotator (HIT-EC 2.0.0, local) in the job; false leaves it out and the job's parameters say so. ``contp``
     (the job's ConTP switch, ON unless false; T540, the user's answers of 2026-10-29) does the same for the default-on contp annotator
-    (ConTP 1.0.0, a non-commercial licence, local). ``eggnog_sensitive`` (the launcher's opt-in box, T594, off by default) makes BGC Annotate's
+    (ConTP 1.0.0, a non-commercial licence, local). ``structure_search`` (the launcher's opt-in box, off by default; T287 split (b)) adds BGC Annotate's structure_search annotator
+    (Baktfold: ProstT5 on the CPU and Foldseek in four structure databases, local; a class and a name at E4, never a role), verified with the other annotators' tools, Baktfold
+    and its label tables included, before BGC Mining starts; ``structure_search_scope`` (``all`` or ``dark``) is the proteins it covers. ``eggnog_sensitive`` (the launcher's opt-in box, T594, off by default) makes BGC Annotate's
     eggNOG-mapper search at DIAMOND's sensitive sensitivity with ``--iterate`` instead of its default one (``--eggnog-sensitive``); either way
     the search is of the Fungi-only database, the only one eggNOG-mapper searches, and the job's parameters say which. ``deeptmhmm2`` (the launcher's
     DeepTMHMM2 box, ticked by default; ON unless false, T655, the user's decision of 2026-11-01) false leaves DeepTMHMM2 out of BGC Annotate's InterProScan run
@@ -3278,6 +3326,8 @@ def run_pipeline_worker(
             gene_prediction=gene_prediction,
             deeptmhmm2=deeptmhmm2,
             host_context=host_context,
+            structure_search=structure_search,
+            structure_search_scope=structure_search_scope,
         )
         bgc_mining_required = [
             *(
@@ -3624,6 +3674,7 @@ def run_pipeline_worker(
             eggnog_sensitive=eggnog_sensitive,
             deeptmhmm2=deeptmhmm2,
             host_context=host_context,
+            structure_search_scope=structure_search_scope,
         )
         annotate_thread = threading.Thread(target=annotate.run, name=f"{job_id}-{stage_of(BGC_ANNOTATE)}", daemon=True)
         annotate_thread.start()
@@ -3783,6 +3834,8 @@ def launch_pipeline_async(
     job_manager: JobManager = global_job_manager,
     deeptmhmm2: bool = True,
     host_context: str = DEFAULT_HOST_CONTEXT,
+    structure_search: bool = False,
+    structure_search_scope: str = structure_search_module.DEFAULT_SCOPE,
 ) -> str:
     """Creates a new Job and spawns background worker thread. ``gene_prediction`` is the Gene Prediction request of the launcher's box (T553): the job
     record keeps it, and the worker runs Gene Prediction first.
@@ -3829,6 +3882,8 @@ def launch_pipeline_async(
             "job_manager": job_manager,
             "deeptmhmm2": deeptmhmm2,
             "host_context": host_context,
+            "structure_search": structure_search,
+            "structure_search_scope": structure_search_scope,
         },
         daemon=True,
     )

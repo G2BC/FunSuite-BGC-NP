@@ -37,6 +37,7 @@ export function briefAvailability(
     chamois: { ...availability.chamois, errors: brief(availability.chamois.errors) },
     paras: { ...availability.paras, errors: brief(availability.paras.errors) },
     cupp: { ...availability.cupp, errors: brief(availability.cupp.errors) },
+    structure_search: { ...availability.structure_search, errors: brief(availability.structure_search.errors) },
     hitec: { ...availability.hitec, errors: brief(availability.hitec.errors) },
     contp: { ...availability.contp, errors: brief(availability.contp.errors) },
   };
