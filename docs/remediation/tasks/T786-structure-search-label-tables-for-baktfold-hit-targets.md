@@ -47,16 +47,25 @@ cross-references are empty); AFDBClusters gave 743 of the 828 labels of the chos
   from UniProt in batches at setup (about 3.1 million for AFDBClusters: 6,200 requests of 500; the study did 236 for the 117,717 that a calibration needed),
   and SIFTS for PDB. Cost: hours and a few GB at setup, once; the table is pinned by a sha256 of the sorted file and a rebuild re-asks UniProt (the release
   may have moved, so the pin is the file, as for PubChem in `curated_bgc`).
-- **B. UniProt's ID-mapping or `idmapping_selected.tab` / the UniProt cross-reference dumps.** `idmapping_selected.tab.gz` (a single dated FTP file, about 15 GB
-  compressed) holds Pfam, InterPro, SUPFAM and Gene3D ids per accession for all of UniProtKB; one download, a size and a sha256, then a filtered table of the
-  representatives. It gives no new request at setup, and the release is pinned by the file. Cost: the 15 GB download and about 40 GB of temporary disk while it
-  is filtered (a streamed filter, as for OrthoDB, keeps neither).
+- **B. InterPro's `protein2ipr.dat.gz`, one dated file, streamed and filtered at setup.** It lists, for every UniProtKB accession
+  (TrEMBL included), each match of a signature that InterPro has integrated: the InterPro entry and the member signature with its
+  coordinates, so Pfam families (`PF...`), CATH superfamilies (Gene3D `G3DSA:...`), SCOP superfamilies (SUPERFAMILY `SSF...`) and
+  the InterPro entries in one table (checked 2026-11-12: the first lines of the file, `A0A000  IPR004839 ... PF00155 41 381`;
+  13,754,882,460 bytes, InterPro 111.0 of 5 November 2026 with Pfam 39.0, an `.md5` beside it). A streamed filter keeps the lines
+  of the representatives and targets that the installed database names (the OrthoDB pattern: no copy of the file is stored), and
+  the Pfam clans come from the installed InterProScan's `pfam_a.dat` as in the study. One download, a size and an md5, no request
+  per accession. Costs and limits to measure first: the 13.75 GB download; signatures InterPro has not integrated are not listed
+  (the study read UniProt's own cross-references, whose Gene3D and SUPFAM lines include them); accessions UniProt has removed
+  stay unlabelled, as in the study (30.5 % of the AFDBClusters targets seen); and the release (InterPro 111.0, Pfam 39.0) is newer
+  than the installed InterProScan's (InterPro 110.0, Pfam 38.2), so Pfam ids and clans may disagree for a few families.
+  **Not** UniProt's `idmapping_selected.tab.gz`: its 22 columns (UniProt's README) hold no Pfam, InterPro, Gene3D or SUPFAM id.
 - **C. No AFDBClusters labels.** Use the three databases whose targets are cheap to tabulate (Swiss-Prot from the reviewed UniProt file, PDB from SIFTS, CATH from
   `baktfold.db`) and read an AFDBClusters hit as unlabelled. At S1 the three without AFDBClusters label 486 dark representatives and AFDBClusters adds 352 (the
   study, G4 item 2), and the user chose to keep all four databases for that reason, so C gives up the 352.
 
-Recommendation: **B**, then a check that the filtered table reproduces the study's 64.0 % coverage of the AFDBClusters targets seen; A as the fallback if
-the file is not offered; C only if neither is accepted.
+Recommendation: **B**, then a check that the filtered table reproduces the study's 64.0 % coverage of the AFDBClusters targets
+seen and its labels of the chosen setting (precision and the 828 dark labels) within a stated tolerance; A as the fallback if B
+loses coverage the study had; C only if neither is accepted.
 
 ## Files (when decided)
 
