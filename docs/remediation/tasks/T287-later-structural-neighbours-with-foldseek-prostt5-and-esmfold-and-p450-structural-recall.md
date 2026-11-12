@@ -1,6 +1,6 @@
 # T287 · LATER: structural neighbours with Foldseek (ProstT5) and ESMFold, and P450 structural recall
 
-**Status:** todo (later: starts after T776, T778, T779 and T780 have merged, the user's decision of 2026-11-11; a read-only batch study before any build, weak-model genes searched and flagged; D4 decided: a structure hit gives a role only through the three mechanisms below, applied after the study's calibration)
+**Status:** gate G4 decided by the user on 2026-11-12 (setting S1 with an identity guard, hits of any identity, all four databases, a superfamily claim plus family ids at E4 and never a role, weak models searched and flagged, the 100 aa floor kept); **the build is approved and starts with split (a); nothing of it has started** (the user: "record my decisions and wait"). See "G4" below. Phases 1 to 4 of the read-only study were done on 2026-11-11 and 12, CPU only; the plan's Phases 5 and 6 have not started. Earlier status: todo (later: starts after T776, T778, T779 and T780 have merged, the user's decision of 2026-11-11; a read-only batch study before any build, weak-model genes searched and flagged; D4 decided: a structure hit gives a role only through the three mechanisms below, applied after the study's calibration)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -76,6 +76,133 @@ build; after the study, (C) restricted to the strata (A) calibrates, if the stud
 other way, and none of them is built before the study: until its calibration has passed and the user has approved the thresholds (D1), a
 `structure_hit` row stays at E4, gives a class and a name only, and P2 is unchanged. Which strata (A) admits, which independent lines (B) counts
 and which classes (C) lists, and how the three combine, are put to the user with the calibration's numbers.
+
+## Phase 1 (2026-11-11): environment and pilot
+
+Read-only study; nothing was installed in the repository, `third_party/` or a named `funsuite-*` env, and the kept batch was only read. The user's instruction of 2026-11-11, "Apple GPU - no gpu available", holds:
+**every ProstT5 run used `--cpu`** (log: `Beginning ProstT5 predictions on device(s): ['cpu']`, `Using device: cpu`, fp32), and every timing and projection below is CPU, 8 threads, on the Apple M5 (10 cores, 32 GB). Without `--cpu`, baktfold would pick the Apple GPU (`pholdlib` order: `--cpu`, CUDA, MPS, XPU, CPU);
+its log still prints "Released cached MPS memory" after a `--cpu` run (a cleanup call, not a use). Foldseek's `--gpu` is CUDA-only. The study directory, outside the repository, is `~/funsuite-batch/a11-study/` (env, database, pilot inputs and outputs, scripts, logs, licence texts, `PHASE1_REPORT.md` with the commands).
+
+**Environment (exact).** `conda create -p .../env -c conda-forge -c bioconda --override-channels baktfold=0.4.0 foldseek mmseqs2 pytorch`: baktfold 0.4.0 (database v0.2.0), pholdlib 0.1.2, foldseek 10.941cd33, mmseqs2 18.8cc5c, pytorch 2.14.1 (`cpu_generic`), transformers 5.22.2, python 3.13.18 (222 packages in `env_explicit.txt`).
+Database: baktfold's own file (Zenodo record 23966802, `baktfold_db_v0.2.0.tar.gz`, 8,733,619,674 bytes, md5 `350c4d2158ecbb8f411c2ec9519491fa`, checked against the md5 pinned in baktfold) streamed through `tar` instead of `baktfold install`, whose HuggingFace route keeps the blob, a copy of the tarball and the extracted files at once
+(read from `baktfold/databases/db.py`, not measured; about 3x). Then `baktfold install` fetched ProstT5 (`Rostlab/ProstT5_fp16`, `pytorch_model.bin`, 5,637,876,077 bytes, sha256 `b1a9ffcef73280cc57f090ad6446b4116b574b6c75d83ccc32778282f7f00855`). It also fetched a second, unneeded copy of the weights (transformers' auto-converted `model.safetensors`, 5.3 GB), deleted after a run without it gave identical 3Di.
+Disk: database 11 GB (AFDBClusters 8.0, Swiss-Prot 1.7, PDB 0.55, CATH 0.26), ProstT5 5.6 GB, env about 2 GB; the Mac went from 50 GB to 32 GB free.
+
+**Pilot (500 proteins).** 250 dark cluster representatives (25 under 100 aa, 85 of 100-199, 70 of 200-399, 40 of 400-699, 24 of 700-1000, 6 over 1000) and 250 annotated proteins with a Pfam hit integrated in an InterPro family or domain entry (a DUF is not one; at most 4 per primary entry), stratified by length; 12 proteins over 1000 aa, 181,124 residues in all.
+Flagged, not dropped: weak gene model (D3) on 77 dark (31 %) and 27 annotated proteins; TE-like (the T776 lists on `main`: `te_domains.tsv` plus the `te_specific` and `domesticated` rows of `te_signatures_added.tsv`, over the kept InterProScan rows) on 0 dark and 28 annotated proteins (26 `te_derived`).
+
+**Measured.**
+* **3Di (ProstT5 + CNN), CPU:** 2.56 s per protein and 7.1 ms per residue (500 proteins in 1,279 s); linear in length (6.5-8.2 ms/residue from 101 aa up, 11.6 under 100 aa; 8.25 s per protein over 1000 aa). Proteins over 1000 aa (up to 1501 aa) are not truncated or failed; every 3Di has its protein's length; one protein with a non-standard residue went through.
+  Peak 6.5 GB per process. Threads scale badly: 1 job x 8 threads 61.9 s, 1 x 4 threads 65.0 s, **2 jobs x 4 threads at once 1.28x the throughput** of one 8-thread job (30 proteins, 7,602 residues).
+* **Search of 500 queries, 8 threads:** Swiss-Prot 44.1 s (peak 2.3 GB), AFDBClusters 164.5 s (6.5 GB, 70 % of the search), PDB 15.8 s (1.5 GB), CATH 9.2 s (1.3 GB); 0.46 s per query for all four (231 s wall, peak 6.95 GB). End to end `baktfold proteins`: 1,523 s, peak 7.84 GB.
+* **Outputs.** Per protein, `baktfold.tsv`/`.json` hold the best hit of each database; `baktfold_{swissprot,afdbclusters,pdb,cath}_tophit.tsv` have `query target bitscore fident evalue qStart qEnd qLen qCov tStart tEnd tLen tCov`. **More than the top hit is available:** with `--keep-tmp-files`, `foldseek_results_{swissprot,afdb_clusters,pdb,cath}.tsv` keep every hit at E <= 1e-3 (up to 1000 per query and database; no header; `query target bits fident evalue qstart qend qlen tstart tend tlen`).
+  There is no `prob` or TM-score for ProstT5 queries, and `--report-prob` fails in 0.4.0 (exit 1: `convertalis` finds no `_ca` file for the query database).
+* **Determinism (CPU):** `proteins-compare` on the same 3Di reproduced every table; a new end-to-end run of 50 proteins gave identical 3Di strings, ProstT5 confidences and full hit lists (50/50 in every database). Row order varies with threads; sort by query.
+* **Custom database works as documented:** 20 characterized Swiss-Prot Fungi proteins (read-only from `third_party/refhits`) -> `baktfold proteins-predict --cpu` -> `baktfold createdb` -> `baktfold proteins --custom-db --custom-annotations`: all 20 hit themselves at identity 1.0, the annotation replaces the product, all hits are in `foldseek_results_custom.tsv`.
+* **Direct Foldseek (the plan's fallback), tried although not needed:** `foldseek search -e 1e-3 -s 9.5 --max-seqs 1000` + `convertalis` per database on Baktfold's own query database gave hit lists identical to Baktfold's (246, 320, 207 and 211 queries of 500) at the same times. `--max-seqs 25` loses the top hit of about half the queries: keep 1000 and cut the top 25 afterwards.
+* **Hits, uncalibrated (any hit at E <= 1e-3 is a yardstick only, not a result).** Annotated proteins: 239/250 (96 %) have a hit in some database, so the plan's "under 50 %, suspect the wrappers" rule does not fire. Dark representatives: **84/250 (34 %)**: Swiss-Prot 37, AFDBClusters 83, PDB 26, CATH 25; 46 of the 84 have a hit only in AFDBClusters;
+  59 get a non-"hypothetical protein" product, 25 of them at Baktfold's medium or high confidence (a heuristic, not calibrated). Weak-model dark proteins hit less (13/77 = 17 % against 71/173 = 41 %); under 100 aa 1/25; 200 aa or more 65/140.
+
+**Projection of the full run (CPU).** The brief's 4,997 dark representatives of 100 aa or more hold **1.148 M** residues (1.297 M is all 7,426 representatives, 2,429 of them under 100 aa).
+
+| set | proteins | residues | 3Di, one 8-thread job | 3Di, two 4-thread jobs | search | total (one job / two jobs) |
+|---|---|---|---|---|---|---|
+| A: dark reps of 100 aa or more | 4,997 | 1.148 M | 2.4 h | 1.8 h | 0.4-0.6 h | 2.8-3.0 h / 2.3-2.5 h |
+| B: truth set, all 7,601 annotated and named-family proteins | 7,601 | 3.842 M | 7.4 h | 5.8 h | 1.0-1.4 h | 8.4-8.8 h / 6.8-7.2 h |
+| B': truth set, 2,500 of them of 1,000 aa or less | 2,500 | 0.980 M | 1.9 h | 1.5 h | 0.3-0.4 h | 2.2-2.3 h / 1.8 h |
+| C: decoys, 2,000 reversed dark reps | 2,000 | 0.461 M | 0.9 h | 0.7 h | 0.2-0.3 h | 1.1-1.2 h / 0.9-1.0 h |
+| A + B + C | 14,598 | 5.451 M | 10.7 h | 8.4 h | 1.9-2.0 h | **12.6-12.7 h** / 10.3 h |
+| A + B' + C | 9,497 | 2.589 M | 5.2 h | 4.1 h | 0.9-1.2 h | 6.1-6.4 h / 5.0-5.3 h |
+
+Only A + B + C with one job is over the plan's 12 hours. Batching, in the plan's order: representatives only (already); two concurrent 4-thread jobs (10.3 h); chunks of about 1,000 proteins (about 40 min of 3Di each) in nightly batches, one search of the joined 3Di (1-2 h, 7 GB). Joining chunk outputs for `proteins-compare` was not tested. Memory: 2 jobs about 13 GB, search 6.5 GB; the 24 GB limit is never near (4 jobs would be).
+
+**Licences (their own words; texts and URLs in `PHASE1_REPORT.md`).** Baktfold MIT ("MIT License ... Copyright (c) 2025 George Bouras"); pholdlib MIT (conda metadata); Foldseek GPL-3.0 ("GNU GENERAL PUBLIC LICENSE Version 3"; an external binary); **MMseqs2 18.8cc5c MIT** ("The MIT License (MIT)", not GPL as the plan says; `docs/third_party_licenses.md` already says MIT); ProstT5 code MIT ("ProstT5 is released under the under terms of the MIT license."); **ProstT5 weights: the Hugging Face card is only the front matter `license: mit`, with no separate weights terms stated anywhere**;
+the database tarball "Creative Commons Attribution 4.0 International" (Zenodo, says nothing of its parts); its parts: AlphaFold DB "Data is available for academic and commercial use, under a CC-BY-4.0 licence" (Swiss-Prot models and AFDBClusters), PDB "CC0 1.0 Universal", CATH "Creative Commons Attribution 4.0 International License", Swiss-Prot names CC BY 4.0. The origin of the other tables of `baktfold.db` was not checked.
+
+**What failed or is open.** `--report-prob` (above). Not tested: MPS (by instruction), joining chunk outputs, 4 parallel jobs, `--ultra-sensitive`. The pilot's `PHASE1_REPORT.md` and scripts are outside the repository.
+
+**For the user at G1.**
+1. **Databases for the full run.** All four cost 0.46 s per query. AFDBClusters is 70 % of that, 8 GB of disk and the 6.5 GB peak, and gives 46 of the 84 dark proteins' hits (many of its descriptions are "hypothetical protein"). Recommendation: keep all four for the study, decide after Phase 3 whether AFDBClusters labels are informative.
+2. **Truth set.** All 7,601 proteins (A + B + C 10.3 h with two jobs) or a sample of 2,500 (5.0-5.3 h). Recommendation: the sample, stratified by length and family; the full set only if the sample's confidence intervals are too wide at superfamily level.
+3. **Batching.** Two 4-thread jobs, chunks of about 1,000 proteins, nightly batches. Recommendation: yes.
+4. **The ProstT5 weights' licence.** MIT is stated for the code and by the model card, with no separate weights terms. Accept it for the study; a build records it with the others (decision 13's review), and the Baktfold bundle needs the CC BY 4.0 attribution in `NOTICE`.
+5. **No homology probability.** ProstT5 queries give E-value and bit score only; Phase 4 calibrates on those.
+6. **A build's setup tool** must not use `baktfold install` as is (3x peak on disk, a duplicate 5.3 GB copy of the weights): D5's pinned tarball (8.7 GB) and the weights file (5.6 GB) with sizes and sha256.
+
+## Phases 2 to 4 (2026-11-11 and 12): census, full search and calibration
+
+Read-only study, CPU only ("Apple GPU - no gpu available"); the kept batch and `third_party/` were only read, nothing was installed in a named env or in the repository. Everything (scripts, tables, logs, the full report `PHASE2_4_REPORT.md` with the commands) is in `~/funsuite-batch/a11-study/` (`phase2/`, `phase3/`, `phase4/`, `scripts/`, `logs/`). The plan's decision rules are applied as written; the thresholds are proposals, not decisions.
+
+**Choices taken on the user's "resume" of 2026-11-11** (G1 items 1 to 3, the recommendations): all four Baktfold databases (Swiss-Prot, AFDBClusters, PDB, CATH); a truth sample instead of all 7,601 annotated proteins; two concurrent jobs of 4 threads, chunks of about 1,000 proteins. **The user's answers to G1 items 4 to 6 (2026-11-11), in the user's words: "4 - A / 5 - B. If B result is 'no', then A. / 6 - A".** 4 = A: MIT is accepted for the ProstT5 weights as stated (code repository and Hugging Face front matter); a build records it in `docs/third_party_licenses.md` and adds the CC BY 4.0 credit for the Baktfold database bundle to `NOTICE`; the origin of the other tables of `baktfold.db` (PDB chain names through SIFTS, for example) is still to be checked by that build. 6 = A: a build's setup step downloads exactly two pinned files, with sizes and sha256 (the Zenodo record 23966802 tarball, 8,733,619,674 bytes, streamed through `tar`; `pytorch_model.bin`, 5,637,876,077 bytes, sha256 `b1a9ffce...`), into one asset root with a manifest, a pre-flight and offline runs, never `baktfold install`. 5 = B, then A if B's answer is no: B was tested and **the answer is no** (below), so Phase 4 calibrated on E-value, bit score, coverage, identity and consensus.
+
+**Phase 2, census of the 7,426 dark clusters (12,801 genes).** The plan's gene-model rule **fires and is reported first**: a weak model (no intact protein alignment, at most one predictor agreeing) is on 40.8 % of the dark genes, 31.9 % of all 20,847 unknown genes (30.1 % of the 8,889 dark genes of 100 aa or more, 12.7 % of the named-family genes). The flag is on every row and every count of the study. Triage of the representatives: `te_derived` 0 (the T776 lists reach 369 of the 20,847 unknown genes, none in the dark pool), `too_short` (under 100 aa) 2,429 (32.7 %), `weak_model` 1,743 (23.5 %), `supported` 3,254 (43.8 %); **searchable (100 aa or more): 4,997 representatives (67.3 %), 8,897 genes (69.5 % of the dark genes, 42.7 % of all unknown genes), 1.148 M residues.** 71.7 % of the clusters are on one Starship and 94.7 % on one species; 778 searchable clusters are on 3 or more Starships (54 on 10 or more); 2,662 clusters (2,697 genes) are on one Starship with every model weak. The TE rule (over 20 %) does not fire (0 by signature; after the search 13.1 % of the labelled dark representatives and 2.2 % of all 4,997 are TE-like by the hit's name or fold; 20 inspected by hand: 13 clearly retroelement or transposon proteins, 4 plausible, 3 ambiguous): about 100 dark representatives are TE proteins the T776 lists miss.
+
+**Phase 3, the full search.** Sets: A the 4,997 dark representatives; B' **2,486** annotated truth proteins of 1,000 aa or less (one per 0.9/0.8 cluster, a confident InterPro family, at most 35 per primary family: the 3,117 annotated clusters belong to 524 families and a cap of 5 gives only 1,287, so 2,500 was out of reach); C 2,000 reversed dark representatives (decoys); D 40 Starship captains (positive fixture). 9,523 proteins, 2.61 M residues; 364 pilot proteins kept their pilot 3Di (10 of 10 identical to a fresh run). **All 11 ProstT5 runs on the CPU** (logs: `Beginning ProstT5 predictions on device(s): ['cpu']`, `Using device: cpu`, 11 of 11; the "Released cached MPS memory" line is a cleanup call): 2 jobs x 4 threads, 4.2 h, 6.0 ms per residue for the pair (1.18 times one 8-thread job), 5.8-6.6 GB per job. **Joining chunk outputs works**: two chunks searched alone and joined gave identical hit lists in all four databases; the whole set was ONE `proteins-compare` of the joined 3Di: **36 min, 8 threads, peak 7.4 GB** (Swiss-Prot 416 s, AFDBClusters 1,490 s, PDB 155 s, CATH 94 s), 2.47 M hits kept. The plan's rule (under 50 % of annotated proteins with a hit) **does not fire: 92.0 % have a hit**; dark representatives 25.6 % (Swiss-Prot 8.5 %, AFDBClusters 25.3 %, PDB 5.7 %, CATH 6.9 %), decoys 1.2 %, captains 95 %. Weak-model dark representatives: 11.5 % have a hit against 33.1 % for supported ones. Dark proteins' top hits have a median 279-478 bits (annotated 578-1,161), identity 0.12-0.33 and ProstT5 confidence 45.8 (annotated 60.7). Top hit label status for dark proteins: AFDBClusters names are 56.6 % low-information ("hypothetical") and only 23.7 % of its top hits have a family or superfamily id (through UniProt cross-references of the representative); Swiss-Prot 92.5 % informative names, PDB 99.3 %, CATH 87.2 %.
+
+**G1 item 5 (B): Foldseek's `prob` on ProstT5 queries is not available.** Tested on 20 predicted proteins, direct Foldseek 10.941cd33, CPU, 1 thread under `nice` (the two 3Di jobs held the 8-thread budget), CATH as target: `convertalis --format-output query,target,bits,evalue,prob` stops with "No datafile could be found for .../baktfold_ca!" (the same for `lddt` and `alntmscore`, and after `search -a`); `--alignment-type 1` fails the same way; `--alignment-type 3` (LoLalign) does not exist in this build. Foldseek's README documents `prob` as an "estimated probability ... to be homologous" without a formula and says ProstT5 databases do not enable features that need C-alpha coordinates. Record: `phase3/test20/probtest/OUTCOME.txt`.
+
+**Phase 4, calibration** (28,800 settings; target labels from UniProt cross-references of Swiss-Prot, of the AFDBClusters representatives and of the PDB chains' entries, SIFTS Pfam and CATH of the chains, CATH superfamily codes from `baktfold.db`; Pfam 38.2 clans and InterPro 110.0 entry types from the InterProScan install; downloads recorded with URL, date, size and sha256 in `phase4/downloads.tsv`; UniProt's ID mapping answered 503, the accessions endpoint was used). A label is a set of family units (Pfam family, InterPro family/domain/repeat) or superfamily units (Pfam clan, CATH, SCOP superfamily, InterPro homologous superfamily); AFDBClusters supports ids only through that cross-reference table (64 % of its targets seen have one), PDB 89 %, Swiss-Prot 99.9 %, CATH 100 % at superfamily level only. Remote-homology filter: hits of 30 % identity or more are ignored (and measured apart). Precision is on the 2,486 truth proteins (units of their own InterProScan rows; a transferred type the truth lacks is "not assessable", not wrong), recall over all of them, decoy rate over the 2,000 reversed sequences, each with a Wilson 95 % interval and n; a cell under 30 items says "not assessed at this depth". The Foldseek bit scores of this search start near 190, so the plan's 150 bits removes nothing; the sweep goes to 1,000 bits.
+* **Rule 1 is met** (loosest setting with superfamily precision of at least 0.90 and decoy rate under 1 %): **S1**, all four databases, E <= 1e-3, >= 150 bits, coverage >= 0.3, best informative hit, identity < 0.30: precision 0.989 [0.984-0.993] (n = 2,219), recall 0.883, decoys 19 of 2,000 = 0.95 % (the edge of the criterion), 838 dark representatives labelled (1,600 genes). Rules 2 and 3 (strong hits only; precision under 0.80 = escalate) do not apply. Selecting on one family-grouped half and testing on the other loses under 0.01 of precision.
+* **Candidates** (all remote identity, E <= 1e-3; precision, decoys, dark representatives / genes labelled): S1 above; **S3: >= 300 bits, coverage >= 0.5: 0.992 [0.987-0.995] (n = 2,041), recall 0.815, decoys 3 (0.15 %), 525 (10.5 %) / 980 genes**; S4: >= 350 bits, coverage >= 0.7: 0.992, recall 0.781, decoys 0, 389 / 730; consensus 6 of the top 10 at >= 150 bits: 0.977, decoys 2, 454 / 852; S3 without AFDBClusters: 0.987, recall 0.693, 184 / 382; S3 with hits of any identity: 0.992, 588 / 1,069; S3 at family level: 0.978, 499 / 931. The decoy-based bound on the false share of A's labels (every dark protein taken as a non-homolog) is 5.7 % at S1, 1.4 % at S3, 0 at S4. Weak-model truth proteins: precision 0.977 (n = 173) at S3 against 0.994; weak-model dark genes are labelled at 5.3 % against 13.5 % for supported ones (S3). Strata of S3: precision 0.986-0.998 in every bit bin (250-349 bits: 0.986, n = 72), 0.983 for ProstT5 confidence 40-49, 1.000 at 100-199 aa; below 100 aa one truth protein is labelled in 77 (floor of 100 aa confirmed). Captain fixture: 35 of 40 labelled at S3, 33 of 40 (S1) with the tyrosine-recombinase clan CL0382 that holds the captain family itself. Full table: `phase4/candidates.md`; strata `phase4/S3_strata.txt`, `phase4/S1_strata.txt`.
+* **Limits.** No dark-protein truth exists; the truth set is easier than the dark pool and thin where the dark labels sit (96 % of the truth labels are at 350 bits or more, 57 % of the dark labels are below 500); the decoys, the low-confidence and weak-model strata are the nearest checks. Yield is 7.8-16.8 % of the dark representatives (5.7-12.5 % of all dark genes), almost all on proteins of 200 aa or more (2.9 % of the 100-199 aa ones at S3); the most frequent labels are broad folds (protein-kinase-like, RNase H-like, F-box-like). "Any unit of the best hit matches" is lenient for multi-domain targets; the single-unit best-hit rule failed (precision 0.93 at best). Labels are ids, not names.
+
+**For the user at G4** (recommendations in brackets): (1) which setting (S3: >= 300 bits, coverage >= 0.5, E <= 1e-3; S1 is the rule literally, S4 the conservative one); (2) all four databases (yes: AFDBClusters gives 481 of S3's 525 dark labels at the price of 8 GB, 69 % of the search time and a cross-reference table a build must make); (3) hits of any identity at the same thresholds (yes); (4) the superfamily claim and the family ids both at E4, never a role (D4 stands); (5) weak-model genes stay searched and flagged (D3); (6) keep the 100 aa floor; (7) whether to build splits (a) and (b) on these numbers, and whether to open a card for the TE proteins the structure screen found (about 100 dark representatives).
+
+**Not done or open.** The full 7,601-protein truth set; 4 parallel ProstT5 jobs; `--ultra-sensitive`; MPS (by instruction); a newer Foldseek; ESMFold or 3D confirmation (Phase 6). The scripts and reports are outside the repository.
+
+## G4 (decided by the user, 2026-11-12)
+
+The user's answers, in the user's words: "T287 S1B / 2 Keep all / 3 any / 4 A / 5 keep searching / 6 keep the floor / 7a A / 7b,c follow
+recommendations".
+
+1. **Setting: S1 with a guard (1B).** All four databases, E <= 1e-3, bit score >= 150, coverage >= 0.3 (query coverage; target coverage
+   for CATH), the units of the best informative hit; **a hit whose identity is below 0.15 needs 250 bits or more.** Why the guard: in S1's
+   own records 16 of its 19 decoy labels had identity below 0.15, and 10 of them sat in the cell "identity below 0.15 and under 250 bits",
+   which held 84 dark representatives (200 genes) and 5 truth proteins (not assessed at this depth). The cut was chosen after looking at
+   this data, so T441's held-out benchmark checks it again.
+2. **Databases: all four** (Swiss-Prot, AFDBClusters, PDB, CATH). At S1 the three without AFDBClusters label 486 dark representatives;
+   AFDBClusters adds 352.
+3. **Identity: any.** The plan's window (identity below 0.30) was a calibration device; the close hits had no decoy.
+
+**The chosen setting, measured as one** (`~/funsuite-batch/a11-study/phase4/G4_strata.txt`, made by `scripts/p4_g4_runs.sh`; the guard
+filters a hit before the best informative hit is picked, as a build would, and a rerun of plain S1 with the edited engine equals
+`S1_strata.txt` byte for byte):
+
+| | Chosen setting (S1, guard, any identity) | S1 as listed at G4 |
+|---|---|---|
+| Truth precision, superfamily level | 0.991 [0.986-0.994] (n = 2,265) | 0.989 [0.984-0.993] (n = 2,219) |
+| Truth recall | 0.903 | 0.883 |
+| Decoys labelled | 11 of 2,000 = 0.55 % [0.31-0.98 %] | 19 = 0.95 % |
+| Decoy-based bound on the false share of the dark labels | 3.3 % (5.9 % at the upper Wilson limit) | 5.7 % |
+| Dark representatives labelled | 828 of 4,997 (16.6 %) | 838 |
+| Dark genes labelled | 1,526 of 8,897 searchable (17.2 %; 11.9 % of all 12,801 dark genes) | 1,600 |
+| Of which weak models | 239 (15.7 %); weak-model genes labelled 8.9 %, supported 20.7 % | 242 |
+| Labelled representatives on 3 or more Starships | 130 | 138 |
+| Captains labelled (fixture of 40) | 37 | 37 |
+
+The winning hit of the 828 labels: identity 0.30 or more 256, 0.15-0.29 381, below 0.15 191 (the truth set has 28 labels below 0.15: not
+assessed at this depth); AFDBClusters 743, Swiss-Prot 47, CATH 21, PDB 17. Truth precision is 0.975 [0.947-0.989] (n = 242) for weak models
+and 0.990 [0.966-0.997] (n = 208) for ProstT5 confidence 40-49. A correction to the morning's reply: the guard was first measured by dropping
+the labels whose winning hit failed it (754 representatives, 9 decoys at the plan's identity window); filtering the hit lets the next hit win,
+which gives 779 and 11 (`S1B_remote_strata.txt`).
+
+4. **A: what a label claims.** The superfamily (Pfam clan, CATH, SCOP superfamily, InterPro homologous superfamily; precision 0.991) and
+   the family ids (Pfam, InterPro family, domain or repeat) where the hit has them (the family-level twin of the chosen setting: precision
+   0.978 [0.972-0.984], n = 2,270, 784 dark representatives, 10 decoys; `G4_family_strata.txt`), both at E4: a class and a name only, never
+   a role. D4 stands; which of its mechanisms (A), (B) and (C) to build stays a later decision.
+5. **Weak models: searched and flagged** (D3). The flag is T783's pipeline flag (the user chose T783's option A the same day), so the study's
+   working definition and the pipeline's are one.
+6. **The 100 aa floor is kept.** A number measured after the answer: at the chosen setting (any identity) the 77 truth proteins under 100 aa
+   give 49 labels at precision 1.000 [0.927-1.000] (n = 49). The 2,429 dark representatives under 100 aa were never searched, so their yield
+   is unknown; lowering the floor would need them searched first.
+7. **7a: build, split (a) first, then split (b).** Not started. Split (a) carries G1 4 = A (MIT for the ProstT5 weights, the CC BY 4.0 credit
+   of the Baktfold bundle in `NOTICE`), G1 6 = A (the two pinned files) and the AFDBClusters cross-reference table, made at setup (the study
+   used UniProt's reviewed cross-references and its accessions endpoint; 30.5 % of the AFDBClusters targets seen had no UniProt row). ProstT5
+   runs on the CPU (this Mac's GPU is not used: "Apple GPU - no gpu available"), about 7 ms per residue on 8 threads (Phase 1). Split (b)
+   carries the setting above as constants with this calibration kept as a record a unit test holds equal to them (the T538 pattern), the
+   weak-model flag, and the rule that turns a label's ids into a product name, to be decided in (b).
+   **7b:** card T785 is opened for the dark proteins whose label is a transposon fold (114 of the chosen setting's 828 labels, 13.8 %).
+   **7c:** the two study branches are pushed and go to `main` in one pull request.
 
 ## Protocol
 
