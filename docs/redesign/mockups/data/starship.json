@@ -1,0 +1,324 @@
+{
+ "sample": {
+  "key": "ab5f1d891200/SSB001884.1",
+  "sample_id": "SSB001884.1",
+  "organism": "Aspergillus fumigatus",
+  "strain": "CM2733",
+  "clusters": 1,
+  "scaffolds": 1,
+  "has_gene_prediction": true,
+  "genes_outside_bgcs": 31
+ },
+ "clusters": [
+  {
+   "id": "BGC_001_SSB001884.1",
+   "class": "Terpene",
+   "tier": "Medium",
+   "scaffold": "SSB001884.1",
+   "start": 18647,
+   "end": 50785,
+   "genes": 19,
+   "tools": [
+    "antiSMASH_8",
+    "f-BGM",
+    "FunBGCeX",
+    "CoreFinder"
+   ],
+   "route": "B_CLASS",
+   "structure_basis": "curated",
+   "split_from": null
+  }
+ ],
+ "focus": {
+  "id": "BGC_001_SSB001884.1",
+  "class": "Terpene",
+  "tier": "Medium",
+  "scaffold": "SSB001884.1",
+  "start": 18647,
+  "end": 50785,
+  "genes": 19,
+  "tools": [
+   "antiSMASH_8",
+   "f-BGM",
+   "FunBGCeX",
+   "CoreFinder"
+  ],
+  "route": "B_CLASS",
+  "structure_basis": "curated",
+  "split_from": null,
+  "gene_rows": [
+   {
+    "locus_tag": "SSB001884.1_g00070",
+    "start": 18189,
+    "end": 19596,
+    "strand": -1,
+    "role": "unknown_conserved",
+    "level": "E3",
+    "product": "hypothetical protein",
+    "protein_class": null
+   },
+   {
+    "locus_tag": "SSB001884.1_g00080",
+    "start": 19926,
+    "end": 21832,
+    "strand": -1,
+    "role": "unknown_conserved",
+    "level": "E3",
+    "product": "ferroportin-1 family protein",
+    "protein_class": "tcdb_transport_system"
+   },
+   {
+    "locus_tag": "SSB001884.1_g00090",
+    "start": 22693,
+    "end": 23220,
+    "strand": 1,
+    "role": "unknown_conserved",
+    "level": "E3",
+    "product": "hypothetical protein",
+    "protein_class": null
+   },
+   {
+    "locus_tag": "SSB001884.1_g00100",
+    "start": 23844,
+    "end": 25494,
+    "strand": -1,
+    "role": "unknown_conserved",
+    "level": "E3",
+    "product": "chromate transporter family protein",
+    "protein_class": "tcdb_transport_system"
+   },
+   {
+    "locus_tag": "SSB001884.1_g00110",
+    "start": 25978,
+    "end": 26982,
+    "strand": 1,
+    "role": "unknown_conserved",
+    "level": "E3",
+    "product": "hypothetical protein",
+    "protein_class": null
+   },
+   {
+    "locus_tag": "SSB001884.1_g00120",
+    "start": 27708,
+    "end": 28832,
+    "strand": -1,
+    "role": "unknown_conserved",
+    "level": "E3",
+    "product": "hypothetical protein",
+    "protein_class": null
+   },
+   {
+    "locus_tag": "SSB001884.1_g00130",
+    "start": 30030,
+    "end": 30494,
+    "strand": 1,
+    "role": "unknown_conserved",
+    "level": "E3",
+    "product": "hypothetical protein",
+    "protein_class": null
+   },
+   {
+    "locus_tag": "SSB001884.1_g00140",
+    "start": 32268,
+    "end": 33341,
+    "strand": -1,
+    "role": "unknown_conserved",
+    "level": "E3",
+    "product": "DUF7702 domain-containing protein",
+    "protein_class": null
+   },
+   {
+    "locus_tag": "SSB001884.1_g00150",
+    "start": 32322,
+    "end": 32848,
+    "strand": 1,
+    "role": "unknown",
+    "level": "E5",
+    "product": "hypothetical protein",
+    "protein_class": null
+   },
+   {
+    "locus_tag": "SSB001884.1_g00160",
+    "start": 33647,
+    "end": 35785,
+    "strand": -1,
+    "role": "scaffold_biosynthesis",
+    "level": "E1",
+    "product": "oxidosqualene cyclase",
+    "protein_class": "terpene_cyclase"
+   },
+   {
+    "locus_tag": "SSB001884.1_g00170",
+    "start": 36334,
+    "end": 37993,
+    "strand": 1,
+    "role": "tailoring",
+    "level": "E1",
+    "product": "cytochrome P450 monooxygenase",
+    "protein_class": "cytochrome_p450"
+   },
+   {
+    "locus_tag": "SSB001884.1_g00180",
+    "start": 38540,
+    "end": 39715,
+    "strand": 1,
+    "role": "tailoring",
+    "level": "E1",
+    "product": "glycosyltransferase",
+    "protein_class": "glycosyltransferase"
+   },
+   {
+    "locus_tag": "SSB001884.1_g00190",
+    "start": 39708,
+    "end": 40993,
+    "strand": -1,
+    "role": "regulation",
+    "level": "E1",
+    "product": "transcription factor",
+    "protein_class": "transcription_factor"
+   },
+   {
+    "locus_tag": "SSB001884.1_g00200",
+    "start": 40802,
+    "end": 41194,
+    "strand": 1,
+    "role": "unknown",
+    "level": "E5",
+    "product": "hypothetical protein",
+    "protein_class": null
+   },
+   {
+    "locus_tag": "SSB001884.1_g00210",
+    "start": 41935,
+    "end": 44171,
+    "strand": -1,
+    "role": "unknown_conserved",
+    "level": "E3",
+    "product": "hypothetical protein",
+    "protein_class": null
+   },
+   {
+    "locus_tag": "SSB001884.1_g00220",
+    "start": 44601,
+    "end": 45221,
+    "strand": -1,
+    "role": "unknown_conserved",
+    "level": "E3",
+    "product": "hypothetical protein",
+    "protein_class": null
+   },
+   {
+    "locus_tag": "SSB001884.1_g00230",
+    "start": 46336,
+    "end": 46762,
+    "strand": 1,
+    "role": "regulation",
+    "level": "E3",
+    "product": "MADS-box transcription factor",
+    "protein_class": "transcription_factor"
+   },
+   {
+    "locus_tag": "SSB001884.1_g00240",
+    "start": 48525,
+    "end": 50044,
+    "strand": -1,
+    "role": "unknown",
+    "level": "E5",
+    "product": "hypothetical protein",
+    "protein_class": null
+   },
+   {
+    "locus_tag": "SSB001884.1_g00250",
+    "start": 50777,
+    "end": 52515,
+    "strand": 1,
+    "role": "regulation",
+    "level": "E3",
+    "product": "C2H2-type zinc finger transcription factor",
+    "protein_class": "transcription_factor"
+   }
+  ],
+  "predictions": [
+   {
+    "tool_name": "antiSMASH_8",
+    "original_id": "region001",
+    "raw_class": "terpene",
+    "start": 18647,
+    "end": 50785,
+    "score": null,
+    "method": null
+   },
+   {
+    "tool_name": "f-BGM",
+    "original_id": "BGC_1",
+    "raw_class": "Other",
+    "start": 33647,
+    "end": 35785,
+    "score": 0.8936,
+    "method": "upstream:f-bgm@1d5430b"
+   },
+   {
+    "tool_name": "FunBGCeX",
+    "original_id": "BGC1",
+    "raw_class": "TC (SHC/OSC)",
+    "start": 33647,
+    "end": 44171,
+    "score": null,
+    "method": "upstream:funbgcex@1.0.1"
+   },
+   {
+    "tool_name": "CoreFinder",
+    "original_id": "SSB001884.1",
+    "raw_class": "Terpene",
+    "start": 1,
+    "end": 93249,
+    "score": null,
+    "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4"
+   }
+  ],
+  "structure_of_record": {
+   "basis": "curated",
+   "reason": "The best curated match is S1 (same_cluster): the structure of record is the curated compound set of the same cluster (D-C1); Chemical Structure's prediction is kept as a benchmark.",
+   "record_id": "BGC0002173+FBGC00466",
+   "label": "S1",
+   "claim": "curated_compound_set",
+   "compound_names": [
+    "21-\u03b2-H-hopane-3beta, 22-diol",
+    "compound 3",
+    "fumihopaside A"
+   ],
+   "compound_keys": [
+    "21-\u03b2-h-hopane-3beta, 22-diol",
+    "compound 3 [BGC0002173]",
+    "fumihopaside a"
+   ],
+   "structure_origins": [
+    "curated:mibig:BGC0002173"
+   ],
+   "method": "funsuite-heuristic:structure-of-record"
+  },
+  "curated_structures": [
+   {
+    "name": "21-\u03b2-H-hopane-3beta, 22-diol",
+    "formula": "C30H52O2",
+    "smiles": "CC(C)(O)[C@H]1CC[C@]2(C)[C@H]3CC[C@@H]4[C@@]5(C)CC[C@H](O)C(C)(C)[C@@H]5CC[C@@]4(C)[C@]3(C)CC[C@@H]12",
+    "structure_origin": "curated:mibig:BGC0002173",
+    "monoisotopic_mass": null
+   },
+   {
+    "name": "compound 3",
+    "formula": "C31H52O4",
+    "smiles": "CC(C)(C(=O)O)[C@H]1CC[C@]2(C)[C@H]3CC[C@@H]4[C@@]5(C)CC[C@H](O)[C@](C)(CO)[C@@H]5CC[C@@]4(C)[C@]3(C)CC[C@@H]12",
+    "structure_origin": "curated:mibig:BGC0002173",
+    "monoisotopic_mass": null
+   },
+   {
+    "name": "fumihopaside A",
+    "formula": "C36H60O10",
+    "smiles": "C[C@]12CC[C@H](O)[C@](C)(CO[C@H]3O[C@H](CO)[C@@H](O)[C@H](O)[C@H]3O)[C@@H]1CC[C@]1(C)[C@@H]2CC[C@@H]2[C@@]3(C)CC[C@H]([C@](C)(O)C(=O)O)[C@@H]3CC[C@]21C",
+    "structure_origin": "curated:mibig:BGC0002173",
+    "monoisotopic_mass": null
+   }
+  ]
+ }
+}

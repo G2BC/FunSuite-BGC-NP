@@ -1,0 +1,163 @@
+"""Check the numbers that docs/redesign/proposal.md quotes against the evidence files they come from.
+
+Usage: python3 docs/redesign/tools/check_proposal_numbers.py
+Each check recomputes a number from an evidence file (the measurements of the mock-ups, the survey of today's pages, the
+snapshots of the real records) and looks for the sentence fragment that states it. A fragment that is not in the proposal
+is printed and the script exits 1: either the text or the evidence moved. No server and no browser are needed.
+"""
+import gzip
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+TEXT = re.sub(r"\s+", " ", (ROOT / "proposal.md").read_text(encoding="utf-8"))
+ROWS = json.loads((ROOT / "mockups" / "screenshots" / "measurements.json").read_text())
+SURVEY = json.loads(gzip.open(ROOT / "before" / "first-layer-survey-1440.json.gz").read())
+DATA = ROOT / "mockups" / "data"
+BATCH = json.loads((DATA / "starship_batch.json").read_text())
+SCAN = json.loads((DATA / "starship_whole_sequence_scan.json").read_text())
+GENOME = json.loads((DATA / "dash_genome.json").read_text())
+TYPICAL = json.loads((DATA / "dash_starship_typical.json").read_text())
+LARGEST = json.loads((DATA / "dash_starship_largest.json").read_text())
+
+
+def n(value):
+    return f"{value:,}"
+
+
+def row(page, width, run):
+    return next(r for r in ROWS if r["page"] == page and r["width"] == width and r["run"].startswith(run))
+
+
+def today(tag, route):
+    return next(r for r in SURVEY if r["tag"] == tag and r["route"] == route)
+
+
+def spare(r):
+    return r["contextRight"] - r["lastViewRight"]
+
+
+checks = []
+
+
+def expect(what, fragment):
+    checks.append((what, fragment))
+
+
+# ---- the mock-ups
+d1 = {w: row("d1-genome-dashboard", w, "dashboards") for w in (1280, 1440, 1920)}
+d2 = {w: row("d2-starship-dashboard-no-cluster", w, "dashboards") for w in (1280, 1440, 1920)}
+d3 = {w: row("d3-starship-dashboard-one-cluster", w, "dashboards") for w in (1280, 1440, 1920)}
+d7 = row("d7-genome-dashboard-compact", 1280, "the genome dashboard")
+a1 = row("a1-cluster-bgc-mining", 1280, "three widths")
+a1_scrollbar = row("a1-cluster-bgc-mining", 1263, "1280 px window")
+a1_fonts = row("a1-cluster-bgc-mining", 1263, "web fonts refused")
+a4 = row("a4-starship-chemical-structure", 1280, "three widths")
+a3 = {w: row("a3-all-clusters", w, "three widths") for w in (1280, 1920)}
+shots = len(list((ROOT / "mockups" / "screenshots").glob("*.png")))
+expect("screenshots and measurements", f"the {shots} screenshots and the {len(ROWS)} measurements")
+expect("measurements in the summary", f"({len(ROWS)} measurements)")
+expect("height of both bars", f"both bars are {a1['bars']['height']} px high")
+expect("genome dashboard height, summary", f"The genome dashboard is {n(d1[1280]['pageHeight'])} px tall")
+expect("Starship dashboard heights, summary", f"the Starship dashboard {n(d2[1280]['pageHeight'])} px ({n(d3[1280]['pageHeight'])} px with a cluster)")
+expect("genome dashboard heights", f"At 1280 px the page is {n(d1[1280]['pageHeight'])} px tall ({n(d1[1440]['pageHeight'])} px at 1440 px, {n(d1[1920]['pageHeight'])} px at 1920 px)")
+expect("Starship dashboard heights", f"At 1280 px the page is {n(d2[1280]['pageHeight'])} px tall for the Starship without a cluster and {n(d3[1280]['pageHeight'])} px for the one with a cluster")
+expect("opening figures compared", f"The figure is {d7['hero']['height']} px tall instead of {d1[1280]['hero']['height']} px")
+expect("first sections compared", f"the first section starts {d7['sectionsTop']} px from the top instead of {d1[1280]['sectionsTop']} px")
+expect("the genome's figure by width", f"({d1[1280]['hero']['height']}, {d1[1440]['hero']['height']} and {d1[1920]['hero']['height']} px at 1280, 1440 and 1920 px)")
+expect("decision 3", f"({'`d1`'}: every cluster with its genes, {d1[1280]['hero']['height']} px tall at 1280 px")
+expect("decision 3, compact", f"one mark for each cluster, {d7['hero']['height']} px")
+expect("view menu, a genome's cluster", f"| {n(a1['lastViewRight'])} px | {n(a1['contextRight'])} px | {spare(a1)} px |")
+expect("view menu, classic scrollbar", f"| {n(a1_scrollbar['lastViewRight'])} px | {n(a1_scrollbar['contextRight'])} px | {spare(a1_scrollbar)} px |")
+expect("view menu, system fonts", f"| {n(a1_fonts['lastViewRight'])} px | {n(a1_fonts['contextRight'])} px | {spare(a1_fonts)} px |")
+expect("view menu, a Starship's cluster", f"| {n(a4['lastViewRight'])} px | {n(a4['contextRight'])} px | {spare(a4)} px |")
+expect("view menu, whole Starship", f"| {d2[1280]['lastViewRight']} px | {n(d2[1280]['contextRight'])} px | {spare(d2[1280])} px |")
+expect("view menu, whole genome", f"| {d1[1280]['lastViewRight']} px | {n(d1[1280]['contextRight'])} px | {n(spare(d1[1280]))} px |")
+shown = {w: len(next(r for r in ROWS if r["page"] in ("a1-cluster-bgc-mining", "a8-more-menu-open") and r["width"] == w)["views"]) for w in (1152, 1100, 1024, 768, 390, 320)}
+expect("the More menu by width", f"{shown[1152]} items and `More` at 1152 px, {shown[1100]} at 1100 and 1024 px, {shown[768]} at 768 px, {shown[390]} at 390 px, {shown[320]} at 320 px")
+assert shown[1100] == shown[1024]
+t = a3[1280]["table"]
+expect("cluster table rows", f"rows of {t['rowMin']} to {t['rowMax']} px, {round(t['rowMean'])} px on average at 1280 px and {round(a3[1920]['table']['rowMean'])} px at 1920 px")
+expect("where a dashboard's figure starts", f"a dashboard's figure starts {min(d2[1280]['hero']['top'], d2[1440]['hero']['top'])} to {d1[1280]['hero']['top']} px from the top")
+for r in ROWS:   # the checks the proposal states as passed
+    assert r["pageOverflow"] == 0 and not r.get("overflowing") and not r.get("emptyMarks"), (r["page"], r["width"], r["run"])
+    assert r["width"] < 1280 or not (r.get("flagOverlaps") or r.get("flagsOutside")), (r["page"], r["width"])
+
+# ---- today's pages about the whole sample (1440 px)
+genome_pages = ["#/bgc-mining", "#/bgc-annotate", "#/chemical-structure", "#/chemical-classification", "#/bioactivity-properties", "#/bgcs", "#/gcf-network"]
+total = sum(today("genome", route)["pageHeight"] for route in genome_pages)
+expect("the genome's seven pages", f"seven pages that are together {n(total)} px tall")
+expect("Gene Prediction page of a Starship", f"the Gene Prediction page ({n(today('starship-no-cluster', '#/gene-prediction')['pageHeight'])} px)")
+expect("BGC Mining page of a Starship", f"the BGC Mining page ({n(today('starship-no-cluster', '#/bgc-mining')['pageHeight'])} px)")
+cells = {
+    ("genome", "#/gene-prediction"): "| Gene Prediction | {h} px:", ("starship-no-cluster", "#/gene-prediction"): "| {h} px: the run, three tables (12, 2 and 7 rows)",
+    ("starship-one-cluster", "#/gene-prediction"): "the files | {h} px |",
+    ("genome", "#/bgc-mining"): "| BGC Mining | {h} px:", ("starship-no-cluster", "#/bgc-mining"): "| {h} px: the tiles read", ("starship-one-cluster", "#/bgc-mining"): "no detector called it\" | {h} px |",
+    ("genome", "#/bgc-annotate"): "| BGC Annotate | {h} px: one table, 49 rows", ("starship-no-cluster", "#/bgc-annotate"): "| {h} px: a table of one row", ("starship-one-cluster", "#/bgc-annotate"): "58 genes | {h} px |",
+    ("genome", "#/chemical-structure"): "| Chemical Structure | {h} px:", ("starship-one-cluster", "#/chemical-structure"): "| {h} px: three figures |",
+    ("genome", "#/chemical-classification"): "| Chemical Classification | {h} px: 49 rows",
+    ("genome", "#/bioactivity-properties"): "| Bioactivity & Properties | {h} px:", ("starship-one-cluster", "#/bioactivity-properties"): "| {h} px: three rows |",
+    ("genome", "#/bgcs"): "| BGC Explorer | {h} px: 15 of 49 rows a page",
+}
+for (tag, route), pattern in cells.items():
+    expect(f"today's {route} for {tag}", pattern.format(h=n(today(tag, route)["pageHeight"])))
+for route in ("#/chemical-structure", "#/chemical-classification", "#/bioactivity-properties", "#/bgcs", "#/gcf-network"):
+    assert today("starship-no-cluster", route)["pageHeight"] == 900, route   # the five pages the table gives as 900 px
+assert [t_["rows"] for t_ in today("starship-no-cluster", "#/gene-prediction")["tables"]] == [12, 2, 7]
+assert [today("starship-no-cluster", route)["tables"][0]["rows"] for route in ("#/chemical-classification", "#/bioactivity-properties", "#/bgcs")] == [1, 1, 1]
+expect("text of the Chemical Structure page of a Starship", f"{today('starship-no-cluster', '#/chemical-structure')['mainText']} characters of text")
+expect("captures", f"{len(list((ROOT / 'before').glob('*.png')))} captures in")
+
+# ---- the batch, the scan and the samples
+clusters = {int(k): v for k, v in BATCH["clusters_detected"].items()}
+samples = BATCH["samples_in_folder"]
+expect("the batch without a cluster", f"{clusters[0]} of the {samples} Starships of the batch ({clusters[0] / samples:.1%}".replace("%", " %"))
+expect("the batch with a cluster", f"({sum(v for k, v in clusters.items() if k)} of {samples})")
+length, genes = BATCH["element_length_bp"], BATCH["genes_kept"]
+expect("element lengths", f"elements of {n(length['min'])} to {n(length['max'])} bp (median {n(length['median'])})")
+expect("genes kept", f"{genes['min']} to {genes['max']} kept genes (median {genes['median']})")
+expect("clusters detected", f"no cluster detected on {clusters[0]}, one on {clusters[1]}, two on {clusters[2]}")
+captains = {int(k): v for k, v in BATCH["captains_per_element"].items()}
+expect("captains", f"one captain on {captains[1]} elements, two on {captains[2]}, three to six on {sum(v for k, v in captains.items() if k >= 3)}, none on {captains[0]}")
+assert SCAN["samples_with_a_whole_sequence_bgc"] == clusters[0] and not SCAN["labelled_s1_to_s3"] and not SCAN["samples_that_failed_to_load"]
+assert set(SCAN["curated_label"]) <= {"not recorded", "S4"} and SCAN["structure_basis"] == {"none": clusters[0]} and SCAN["with_a_mibig_top_hit"] == 0
+assert SCAN["with_a_predicted_smiles"] == 0 and SCAN["with_curated_structures"] == 0 and SCAN["rule_based_class"] == {"not recorded": clusters[0]}
+assert SCAN["with_chamois_classes"] == 0 and SCAN["with_an_npclassifier_pathway"] == 0
+expect("the scan", f"all {clusters[0]} Starships without a detected cluster")
+by = GENOME["virulence"]["by_association"]
+expect("virulence counts", f"({by['candidate']} candidates and {by['tested_negative']} tested negatives among the genome's {len(GENOME['genes'])} cluster genes)")
+expect("the genome's clusters", f"one genome with {len(GENOME['clusters'])} clusters")
+gp = TYPICAL["gene_prediction"]
+expect("the Starship without a cluster", f"`{TYPICAL['sample']['sample_id']}` ({n(gp['input_length_bp'])} bp, {gp['gene_count']} genes)")
+big = LARGEST["gene_prediction"]
+expect("the longest element", f"({n(big['input_length_bp'])} bp, {big['gene_count']} genes, {len(LARGEST['components'])} components)")
+
+# ---- revision 5: the sectioned pages, the support of the kept gene models, the families
+f2, f1 = row("f2-starship-dashboard-sections", 1440, "sectioned dashboards, three widths"), row("f1-genome-dashboard-sections", 1440, "sectioned dashboards, three widths")
+expect("lengths of the sectioned pages", f"({n(f2['pageHeight'])} px for the Starship and {n(f1['pageHeight'])} px for the genome at 1440 px)")
+for tag, words in (("starship_example", "For `{id}` it reads {w} weak, {s} not weak and {u} not assessed of {n} kept genes"), ("starship_typical", "for `{id}` (`f3`), {w}, {s} and {u} of {n}")):
+    support = json.loads((DATA / f"support_{tag}.json").read_text())
+    weak = [g["weak"] for g in support["genes"]]
+    assert not support["weak_flag"]["recorded_by_the_report"]   # the text says these results were written before the flag
+    expect(f"gene model support, {tag}", words.format(id=support["sample"].split("/")[-1], w=weak.count(True), s=weak.count(False), u=weak.count(None), n=len(weak)))
+example = json.loads((DATA / "support_starship_example.json").read_text())
+assert all(g["curation"] == "family_domain_choice" for g in example["genes"] if g["weak"] is None)   # "models that a family-domain choice put in place"
+families = json.loads((DATA / "families_starship_example.json").read_text())
+cluster = next(iter(families["clusters"].values()))
+expect("regulator families with a served row", f"covers {len(cluster['regulators'])} of the {len(cluster['tf_families'])} families")
+listed = sum(1 for _ in (ROOT.parents[1] / "src" / "funsuite_bgc_np" / "resources" / "tf" / "tf_domains.tsv").open(encoding="utf-8")) - 1
+expect("the package's family list", f"`resources/tf/tf_domains.tsv`, {listed} rows")
+expect("the family list in decision 14", f"({listed} ids and names")
+assert len(families.get("served_labels_compared") or []) + len(json.loads((DATA / "families_genome.json").read_text()).get("served_labels_compared") or []) == 6   # "the six families ... that have a served row"
+typical = json.loads((DATA / "support_starship_typical.json").read_text())
+cell = [g for g in typical["genes"] if g["predictors_agreeing"] == 1 and g["protein_alignments_intact"] == 0]
+expect("the weak cell of the second Starship", f"The red cell of the grid showed {len(cell)} for `SSB000683.1`, which has {sum(1 for g in cell if g['weak'])} weak genes")
+assert sum(1 for g in typical["genes"] if g["curation"] in ("host_recovered", "host_corrected")) == 10   # "(10 are host models)"
+
+missing = [(what, fragment) for what, fragment in checks if re.sub(r"\s+", " ", fragment) not in TEXT]
+for what, fragment in missing:
+    print(f"NOT IN THE PROPOSAL  {what}: {fragment}")
+print(f"{len(checks) - len(missing)} of {len(checks)} quoted numbers match the evidence files")
+sys.exit(1 if missing else 0)

@@ -1,0 +1,1048 @@
+{
+ "tag": "starship_example",
+ "sample": "ab5f1d891200/SSB002279.1",
+ "policy_version": "1.18.0",
+ "weak_flag": {
+  "flag": "weak_gene_model",
+  "recorded_by_the_report": false,
+  "source": "funsuite_bgc_np.weak_gene_model.flags_of_gene, from the counts of a report written before the flag"
+ },
+ "predictors": [
+  {
+   "tool": "geneml",
+   "label": "geneML"
+  },
+  {
+   "tool": "tiberius",
+   "label": "Tiberius"
+  },
+  {
+   "tool": "vipsania",
+   "label": "Vipsania"
+  },
+  {
+   "tool": "helixer",
+   "label": "Helixer"
+  },
+  {
+   "tool": "annevo",
+   "label": "ANNEVO"
+  }
+ ],
+ "evidence_tools": {
+  "metaeuk": {
+   "predictions": 68,
+   "calls": 8207,
+   "targets_light_set": 30,
+   "targets_orthodb": 7991,
+   "preselected_orthodb_proteins": 7991
+  },
+  "miniprot": {
+   "candidates": 79,
+   "alignments": 4833,
+   "proteins_aligned": 4735,
+   "complete_intact_alignments": 265,
+   "alignments_by_class": {
+    "intact": 2976,
+    "partial": 645,
+    "lesion_called": 924,
+    "lesion_unconfirmed": 288
+   }
+  }
+ },
+ "host_models_status": "placement_failed",
+ "genes": [
+  {
+   "locus_tag": "SSB002279.1_g00010",
+   "start": 548,
+   "end": 3214,
+   "strand": 1,
+   "sources": [
+    "tiberius",
+    "vipsania",
+    "helixer",
+    "annevo"
+   ],
+   "predictors_agreeing": 4,
+   "protein_alignments_intact": null,
+   "protein_alignments_lesion": null,
+   "curation": "family_domain_choice",
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [],
+   "flags": [],
+   "weak": null
+  },
+  {
+   "locus_tag": "SSB002279.1_g00020",
+   "start": 5048,
+   "end": 5896,
+   "strand": 1,
+   "sources": [
+    "geneml",
+    "tiberius",
+    "vipsania"
+   ],
+   "predictors_agreeing": 3,
+   "protein_alignments_intact": 5,
+   "protein_alignments_lesion": 47,
+   "curation": "supported_rescue",
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [
+    "lesion_in_intron"
+   ],
+   "flags": [
+    "lesion_in_intron"
+   ],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00030",
+   "start": 7253,
+   "end": 7558,
+   "strand": -1,
+   "sources": [
+    "vipsania"
+   ],
+   "predictors_agreeing": 1,
+   "protein_alignments_intact": 0,
+   "protein_alignments_lesion": 0,
+   "curation": null,
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [
+    "single_source"
+   ],
+   "flags": [
+    "single_source",
+    "weak_gene_model"
+   ],
+   "weak": true
+  },
+  {
+   "locus_tag": "SSB002279.1_g00040",
+   "start": 9770,
+   "end": 11266,
+   "strand": 1,
+   "sources": [
+    "geneml",
+    "tiberius",
+    "vipsania",
+    "helixer",
+    "annevo"
+   ],
+   "predictors_agreeing": 5,
+   "protein_alignments_intact": 50,
+   "protein_alignments_lesion": 0,
+   "curation": null,
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [],
+   "flags": [],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00050",
+   "start": 13063,
+   "end": 14289,
+   "strand": -1,
+   "sources": [
+    "geneml",
+    "helixer"
+   ],
+   "predictors_agreeing": 2,
+   "protein_alignments_intact": 0,
+   "protein_alignments_lesion": 0,
+   "curation": null,
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [],
+   "flags": [],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00060",
+   "start": 16040,
+   "end": 17615,
+   "strand": 1,
+   "sources": [
+    "geneml",
+    "tiberius",
+    "vipsania",
+    "helixer"
+   ],
+   "predictors_agreeing": 4,
+   "protein_alignments_intact": 275,
+   "protein_alignments_lesion": 0,
+   "curation": null,
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [],
+   "flags": [],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00070",
+   "start": 18188,
+   "end": 19141,
+   "strand": -1,
+   "sources": [
+    "geneml",
+    "tiberius",
+    "vipsania",
+    "annevo"
+   ],
+   "predictors_agreeing": 4,
+   "protein_alignments_intact": 5,
+   "protein_alignments_lesion": 1,
+   "curation": null,
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [
+    "possible_truncation_at_lesion"
+   ],
+   "flags": [
+    "possible_truncation_at_lesion"
+   ],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00080",
+   "start": 19925,
+   "end": 21831,
+   "strand": -1,
+   "sources": [
+    "geneml"
+   ],
+   "predictors_agreeing": 1,
+   "protein_alignments_intact": 17,
+   "protein_alignments_lesion": 477,
+   "curation": "supported_rescue",
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [
+    "possible_truncation_at_lesion",
+    "lesion_in_intron"
+   ],
+   "flags": [
+    "possible_truncation_at_lesion",
+    "lesion_in_intron"
+   ],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00090",
+   "start": 22692,
+   "end": 23219,
+   "strand": 1,
+   "sources": [
+    "geneml"
+   ],
+   "predictors_agreeing": 1,
+   "protein_alignments_intact": 8,
+   "protein_alignments_lesion": 295,
+   "curation": null,
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [
+    "possible_truncation_at_lesion",
+    "single_source"
+   ],
+   "flags": [
+    "possible_truncation_at_lesion",
+    "single_source"
+   ],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00100",
+   "start": 23843,
+   "end": 25493,
+   "strand": -1,
+   "sources": [
+    "geneml",
+    "tiberius",
+    "vipsania",
+    "helixer",
+    "annevo"
+   ],
+   "predictors_agreeing": 5,
+   "protein_alignments_intact": 145,
+   "protein_alignments_lesion": 3,
+   "curation": null,
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [
+    "possible_truncation_at_lesion"
+   ],
+   "flags": [
+    "possible_truncation_at_lesion"
+   ],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00110",
+   "start": 25977,
+   "end": 26981,
+   "strand": 1,
+   "sources": [
+    "geneml",
+    "tiberius",
+    "helixer"
+   ],
+   "predictors_agreeing": 3,
+   "protein_alignments_intact": 13,
+   "protein_alignments_lesion": 0,
+   "curation": null,
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [],
+   "flags": [],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00120",
+   "start": 27707,
+   "end": 28831,
+   "strand": -1,
+   "sources": [
+    "geneml"
+   ],
+   "predictors_agreeing": 1,
+   "protein_alignments_intact": 0,
+   "protein_alignments_lesion": 2,
+   "curation": "supported_rescue",
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [
+    "possible_truncation_at_lesion"
+   ],
+   "flags": [
+    "possible_truncation_at_lesion",
+    "weak_gene_model"
+   ],
+   "weak": true
+  },
+  {
+   "locus_tag": "SSB002279.1_g00130",
+   "start": 30029,
+   "end": 30493,
+   "strand": 1,
+   "sources": [
+    "geneml"
+   ],
+   "predictors_agreeing": 1,
+   "protein_alignments_intact": 37,
+   "protein_alignments_lesion": 34,
+   "curation": null,
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [
+    "possible_truncation_at_lesion",
+    "single_source"
+   ],
+   "flags": [
+    "possible_truncation_at_lesion",
+    "single_source"
+   ],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00140",
+   "start": 32267,
+   "end": 33340,
+   "strand": -1,
+   "sources": [
+    "geneml",
+    "tiberius",
+    "vipsania",
+    "helixer",
+    "annevo"
+   ],
+   "predictors_agreeing": 5,
+   "protein_alignments_intact": 69,
+   "protein_alignments_lesion": 0,
+   "curation": null,
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [],
+   "flags": [],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00150",
+   "start": 32321,
+   "end": 32847,
+   "strand": 1,
+   "sources": [
+    "homology_projected"
+   ],
+   "predictors_agreeing": 0,
+   "protein_alignments_intact": 1,
+   "protein_alignments_lesion": null,
+   "curation": "homology_projected",
+   "host_source": false,
+   "projected": true,
+   "flags_recorded": [],
+   "flags": [],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00160",
+   "start": 33646,
+   "end": 35784,
+   "strand": -1,
+   "sources": [
+    "geneml",
+    "tiberius",
+    "vipsania",
+    "helixer",
+    "annevo"
+   ],
+   "predictors_agreeing": 5,
+   "protein_alignments_intact": 356,
+   "protein_alignments_lesion": 0,
+   "curation": null,
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [],
+   "flags": [],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00170",
+   "start": 36333,
+   "end": 37992,
+   "strand": 1,
+   "sources": [
+    "geneml",
+    "tiberius",
+    "annevo"
+   ],
+   "predictors_agreeing": 3,
+   "protein_alignments_intact": 5,
+   "protein_alignments_lesion": 0,
+   "curation": "supported_rescue",
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [],
+   "flags": [],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00180",
+   "start": 38539,
+   "end": 39714,
+   "strand": 1,
+   "sources": [
+    "geneml",
+    "tiberius",
+    "vipsania",
+    "helixer",
+    "annevo"
+   ],
+   "predictors_agreeing": 5,
+   "protein_alignments_intact": 223,
+   "protein_alignments_lesion": 0,
+   "curation": null,
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [],
+   "flags": [],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00190",
+   "start": 39707,
+   "end": 40992,
+   "strand": -1,
+   "sources": [
+    "geneml"
+   ],
+   "predictors_agreeing": 1,
+   "protein_alignments_intact": 115,
+   "protein_alignments_lesion": 0,
+   "curation": null,
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [],
+   "flags": [],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00200",
+   "start": 40801,
+   "end": 41193,
+   "strand": 1,
+   "sources": [
+    "geneml"
+   ],
+   "predictors_agreeing": 1,
+   "protein_alignments_intact": 2,
+   "protein_alignments_lesion": 0,
+   "curation": null,
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [
+    "single_source"
+   ],
+   "flags": [
+    "single_source"
+   ],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00210",
+   "start": 41934,
+   "end": 44170,
+   "strand": -1,
+   "sources": [
+    "vipsania"
+   ],
+   "predictors_agreeing": 1,
+   "protein_alignments_intact": 5,
+   "protein_alignments_lesion": 22,
+   "curation": "supported_rescue",
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [
+    "possible_truncation_at_lesion",
+    "lesion_in_intron"
+   ],
+   "flags": [
+    "possible_truncation_at_lesion",
+    "lesion_in_intron"
+   ],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00220",
+   "start": 44600,
+   "end": 45220,
+   "strand": -1,
+   "sources": [
+    "geneml",
+    "helixer"
+   ],
+   "predictors_agreeing": 2,
+   "protein_alignments_intact": 5,
+   "protein_alignments_lesion": 0,
+   "curation": "supported_rescue",
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [],
+   "flags": [],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00230",
+   "start": 46335,
+   "end": 46761,
+   "strand": 1,
+   "sources": [
+    "geneml",
+    "vipsania"
+   ],
+   "predictors_agreeing": 2,
+   "protein_alignments_intact": 14,
+   "protein_alignments_lesion": 0,
+   "curation": null,
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [],
+   "flags": [],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00240",
+   "start": 48524,
+   "end": 50043,
+   "strand": -1,
+   "sources": [
+    "geneml"
+   ],
+   "predictors_agreeing": 1,
+   "protein_alignments_intact": 0,
+   "protein_alignments_lesion": 0,
+   "curation": "supported_rescue",
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [],
+   "flags": [
+    "weak_gene_model"
+   ],
+   "weak": true
+  },
+  {
+   "locus_tag": "SSB002279.1_g00250",
+   "start": 50710,
+   "end": 52514,
+   "strand": 1,
+   "sources": [
+    "helixer"
+   ],
+   "predictors_agreeing": 1,
+   "protein_alignments_intact": 1,
+   "protein_alignments_lesion": 0,
+   "curation": "supported_rescue",
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [],
+   "flags": [],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00260",
+   "start": 52129,
+   "end": 52356,
+   "strand": -1,
+   "sources": [
+    "homology_projected"
+   ],
+   "predictors_agreeing": 0,
+   "protein_alignments_intact": 1,
+   "protein_alignments_lesion": null,
+   "curation": "homology_projected",
+   "host_source": false,
+   "projected": true,
+   "flags_recorded": [],
+   "flags": [],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00270",
+   "start": 53086,
+   "end": 53280,
+   "strand": 1,
+   "sources": [
+    "vipsania"
+   ],
+   "predictors_agreeing": 1,
+   "protein_alignments_intact": 0,
+   "protein_alignments_lesion": 3,
+   "curation": null,
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [
+    "single_source"
+   ],
+   "flags": [
+    "single_source",
+    "weak_gene_model"
+   ],
+   "weak": true
+  },
+  {
+   "locus_tag": "SSB002279.1_g00280",
+   "start": 53730,
+   "end": 54083,
+   "strand": 1,
+   "sources": [
+    "geneml"
+   ],
+   "predictors_agreeing": 1,
+   "protein_alignments_intact": 0,
+   "protein_alignments_lesion": 3,
+   "curation": "single_source",
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [
+    "possible_truncation_at_lesion",
+    "single_source"
+   ],
+   "flags": [
+    "possible_truncation_at_lesion",
+    "single_source",
+    "weak_gene_model"
+   ],
+   "weak": true
+  },
+  {
+   "locus_tag": "SSB002279.1_g00290",
+   "start": 54307,
+   "end": 54843,
+   "strand": -1,
+   "sources": [
+    "geneml"
+   ],
+   "predictors_agreeing": 1,
+   "protein_alignments_intact": 0,
+   "protein_alignments_lesion": 0,
+   "curation": null,
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [
+    "single_source"
+   ],
+   "flags": [
+    "single_source",
+    "weak_gene_model"
+   ],
+   "weak": true
+  },
+  {
+   "locus_tag": "SSB002279.1_g00300",
+   "start": 55565,
+   "end": 56552,
+   "strand": -1,
+   "sources": [
+    "geneml",
+    "tiberius",
+    "vipsania",
+    "annevo"
+   ],
+   "predictors_agreeing": 4,
+   "protein_alignments_intact": 4,
+   "protein_alignments_lesion": 2,
+   "curation": null,
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [],
+   "flags": [],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00310",
+   "start": 58057,
+   "end": 58428,
+   "strand": -1,
+   "sources": [
+    "vipsania"
+   ],
+   "predictors_agreeing": 1,
+   "protein_alignments_intact": 63,
+   "protein_alignments_lesion": 0,
+   "curation": null,
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [
+    "single_source"
+   ],
+   "flags": [
+    "single_source"
+   ],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00320",
+   "start": 58509,
+   "end": 58703,
+   "strand": 1,
+   "sources": [
+    "geneml"
+   ],
+   "predictors_agreeing": 1,
+   "protein_alignments_intact": 0,
+   "protein_alignments_lesion": 0,
+   "curation": null,
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [
+    "single_source"
+   ],
+   "flags": [
+    "single_source",
+    "weak_gene_model"
+   ],
+   "weak": true
+  },
+  {
+   "locus_tag": "SSB002279.1_g00330",
+   "start": 60003,
+   "end": 61094,
+   "strand": 1,
+   "sources": [
+    "geneml",
+    "tiberius",
+    "vipsania",
+    "helixer",
+    "annevo"
+   ],
+   "predictors_agreeing": 5,
+   "protein_alignments_intact": 46,
+   "protein_alignments_lesion": 0,
+   "curation": null,
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [],
+   "flags": [],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00340",
+   "start": 62619,
+   "end": 64077,
+   "strand": 1,
+   "sources": [
+    "geneml",
+    "tiberius",
+    "vipsania",
+    "helixer",
+    "annevo"
+   ],
+   "predictors_agreeing": 5,
+   "protein_alignments_intact": 4,
+   "protein_alignments_lesion": 0,
+   "curation": null,
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [],
+   "flags": [],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00350",
+   "start": 68326,
+   "end": 70285,
+   "strand": -1,
+   "sources": [
+    "vipsania"
+   ],
+   "predictors_agreeing": 1,
+   "protein_alignments_intact": 3,
+   "protein_alignments_lesion": 6,
+   "curation": "supported_rescue",
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [
+    "possible_truncation_at_lesion"
+   ],
+   "flags": [
+    "possible_truncation_at_lesion"
+   ],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00360",
+   "start": 71945,
+   "end": 72374,
+   "strand": -1,
+   "sources": [
+    "helixer"
+   ],
+   "predictors_agreeing": 1,
+   "protein_alignments_intact": 0,
+   "protein_alignments_lesion": 0,
+   "curation": "single_source",
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [
+    "possible_truncation_at_lesion",
+    "single_source"
+   ],
+   "flags": [
+    "possible_truncation_at_lesion",
+    "single_source",
+    "weak_gene_model"
+   ],
+   "weak": true
+  },
+  {
+   "locus_tag": "SSB002279.1_g00370",
+   "start": 72573,
+   "end": 73243,
+   "strand": -1,
+   "sources": [
+    "geneml",
+    "tiberius"
+   ],
+   "predictors_agreeing": 2,
+   "protein_alignments_intact": 6,
+   "protein_alignments_lesion": 1,
+   "curation": null,
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [
+    "possible_truncation_at_lesion"
+   ],
+   "flags": [
+    "possible_truncation_at_lesion"
+   ],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00380",
+   "start": 73951,
+   "end": 74420,
+   "strand": 1,
+   "sources": [
+    "geneml",
+    "tiberius",
+    "vipsania",
+    "annevo"
+   ],
+   "predictors_agreeing": 4,
+   "protein_alignments_intact": 11,
+   "protein_alignments_lesion": 0,
+   "curation": null,
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [],
+   "flags": [],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00390",
+   "start": 75191,
+   "end": 75574,
+   "strand": 1,
+   "sources": [
+    "geneml",
+    "vipsania"
+   ],
+   "predictors_agreeing": 2,
+   "protein_alignments_intact": 2,
+   "protein_alignments_lesion": 0,
+   "curation": null,
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [],
+   "flags": [],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00400",
+   "start": 75585,
+   "end": 76556,
+   "strand": -1,
+   "sources": [
+    "geneml"
+   ],
+   "predictors_agreeing": 1,
+   "protein_alignments_intact": 4,
+   "protein_alignments_lesion": 0,
+   "curation": null,
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [],
+   "flags": [],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00410",
+   "start": 76906,
+   "end": 78793,
+   "strand": 1,
+   "sources": [
+    "geneml"
+   ],
+   "predictors_agreeing": 1,
+   "protein_alignments_intact": 14,
+   "protein_alignments_lesion": 0,
+   "curation": "supported_rescue",
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [],
+   "flags": [],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00420",
+   "start": 79554,
+   "end": 80035,
+   "strand": -1,
+   "sources": [
+    "geneml",
+    "tiberius",
+    "vipsania",
+    "helixer",
+    "annevo"
+   ],
+   "predictors_agreeing": 5,
+   "protein_alignments_intact": 19,
+   "protein_alignments_lesion": 0,
+   "curation": null,
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [],
+   "flags": [],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00430",
+   "start": 80867,
+   "end": 82426,
+   "strand": 1,
+   "sources": [
+    "geneml",
+    "helixer"
+   ],
+   "predictors_agreeing": 2,
+   "protein_alignments_intact": 48,
+   "protein_alignments_lesion": 0,
+   "curation": null,
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [],
+   "flags": [],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00440",
+   "start": 83276,
+   "end": 83965,
+   "strand": -1,
+   "sources": [
+    "geneml",
+    "tiberius",
+    "vipsania",
+    "helixer",
+    "annevo"
+   ],
+   "predictors_agreeing": 5,
+   "protein_alignments_intact": 54,
+   "protein_alignments_lesion": 0,
+   "curation": null,
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [],
+   "flags": [],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00450",
+   "start": 84633,
+   "end": 87909,
+   "strand": 1,
+   "sources": [
+    "geneml",
+    "tiberius",
+    "annevo"
+   ],
+   "predictors_agreeing": 3,
+   "protein_alignments_intact": 54,
+   "protein_alignments_lesion": 0,
+   "curation": "supported_rescue",
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [],
+   "flags": [],
+   "weak": false
+  },
+  {
+   "locus_tag": "SSB002279.1_g00460",
+   "start": 88815,
+   "end": 91252,
+   "strand": -1,
+   "sources": [
+    "tiberius",
+    "vipsania",
+    "annevo"
+   ],
+   "predictors_agreeing": 3,
+   "protein_alignments_intact": null,
+   "protein_alignments_lesion": null,
+   "curation": "family_domain_choice",
+   "host_source": false,
+   "projected": false,
+   "flags_recorded": [
+    "possible_truncation_at_lesion"
+   ],
+   "flags": [
+    "possible_truncation_at_lesion"
+   ],
+   "weak": null
+  }
+ ]
+}
