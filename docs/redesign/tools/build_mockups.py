@@ -539,7 +539,7 @@ def main():
     starship = json.loads((DATA / "starship.json").read_text())
     samples = json.loads((DATA / "samples.json").read_text())
     explorer = json.loads((DATA / "explorer.json").read_text())
-    dash = {tag: json.loads((DATA / f"dash_{tag}.json").read_text()) for tag in ("genome", "starship_typical", "starship_cluster", "starship_largest", "starship_example")}
+    dash = {tag: json.loads((DATA / f"dash_{tag}.json").read_text()) for tag in ("genome", "genome_fusarium", "starship_typical", "starship_cluster", "starship_largest", "starship_example")}
     gene_tables = json.loads((DATA / "gene_tables.json").read_text())
     batch = json.loads((DATA / "starship_batch.json").read_text())
     widths_file = DATA / "view_widths.json"
@@ -636,22 +636,26 @@ def main():
     dashboard_page("starship_largest", "e5-starship-dashboard-charts-largest", star, "option A, the Starship dashboard, chart-first: the largest element", big_words)
 
     # ---- the sectioned dashboards (revisions 4 and 5): seven coloured sections in the owner's order; a Starship page shows that Starship only
-    viz = {tag: json.loads((DATA / f"viz_{tag}.json").read_text()) for tag in ("genome", "starship_example", "starship_typical")}
+    viz = {tag: json.loads((DATA / f"viz_{tag}.json").read_text()) for tag in ("genome_fusarium", "starship_example", "starship_typical")}
     support = {tag: json.loads((DATA / f"support_{tag}.json").read_text()) for tag in ("starship_example", "starship_typical")}
-    families = {tag: json.loads((DATA / f"families_{tag}.json").read_text()) for tag in ("genome", "starship_example", "starship_typical")}
+    families = {tag: json.loads((DATA / f"families_{tag}.json").read_text()) for tag in ("genome_fusarium", "starship_example", "starship_typical")}
     weak_words = ' The weak gene model flag is not in this result (written before the flag): it is derived by the package\'s own function from the counts the report records.'
     example_words = f'Real records of {example["sample"]["sample_id"]}, the example the owner named.' + weak_words
 
     def starship_sections(tag):
         return lambda d_, l_: sections.starship_page(d_, viz[tag], l_, support[tag], families[tag])
-    dashboard_page("genome", "f1-genome-dashboard-sections", lambda d_, l_: sections.genome_page(d_, viz["genome"], l_, families["genome"]), "option A, the genome dashboard in sections", g_words, cluster_file,
-                   view_links=genome_links)
+    fusarium = dash["genome_fusarium"]["sample"]   # the genome dashboard in sections shows a genome with predicted and curated structures
+    f_words = f'Real records of {fusarium["sample_id"]} ({fusarium.get("organism") or ""} {fusarium.get("strain") or ""}, {len(dash["genome_fusarium"]["clusters"])} clusters).'
+
+    def genome_sections(d_, l_):
+        return sections.genome_page(d_, viz["genome_fusarium"], l_, families["genome_fusarium"])
+    dashboard_page("genome_fusarium", "f1-genome-dashboard-sections", genome_sections, "option A, the genome dashboard in sections", f_words, view_links={"dashboard": "f1-genome-dashboard-sections.html"})
     dashboard_page("starship_example", "f2-starship-dashboard-sections", starship_sections("starship_example"), "option A, the Starship dashboard in sections", example_words)
     dashboard_page("starship_typical", "f3-starship-dashboard-sections-no-cluster", starship_sections("starship_typical"), "option A, the Starship dashboard in sections: no cluster detected",
                    f'Real records of {t_sample["sample_id"]}: no cluster detected.' + weak_words)
     dashboard_page("starship_example", "f4-starship-dashboard-sections-dark", starship_sections("starship_example"), "option A, the Starship dashboard in sections, dark theme", example_words, theme="dark")
-    dashboard_page("genome", "f5-genome-dashboard-sections-dark", lambda d_, l_: sections.genome_page(d_, viz["genome"], l_, families["genome"]), "option A, the genome dashboard in sections, dark theme", g_words,
-                   cluster_file, "dark", genome_links)
+    dashboard_page("genome_fusarium", "f5-genome-dashboard-sections-dark", genome_sections, "option A, the genome dashboard in sections, dark theme", f_words, theme="dark",
+                   view_links={"dashboard": "f5-genome-dashboard-sections-dark.html"})
 
     # ---- stress pages: derived long ids, 392 rows, a running job. They say so on the page.
     stress, stress_rows = stress_variant(genome, explorer["genome"])

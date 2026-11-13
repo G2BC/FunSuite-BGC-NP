@@ -12,8 +12,8 @@
    the InterPro and Pfam entries of the cluster's regulators and of its tailoring enzymes, with the description each row records.
    Written to mockups/data/families_<tag>.json.
 
-Usage: conda run -n funsuite-bgc-np python docs/redesign/tools/snapshot_support_data.py [server base URL]   (default http://127.0.0.1:8791,
-a server started for the proposal, never the one on port 8080). Read-only.
+Usage: conda run -n funsuite-bgc-np python docs/redesign/tools/snapshot_support_data.py [server base URL] [tags, comma separated]
+(default http://127.0.0.1:8791, a server started for the proposal, never the one on port 8080; every sample). Read-only.
 """
 import csv
 import json
@@ -32,7 +32,8 @@ BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8791"
 OUT = Path(__file__).resolve().parents[1] / "mockups" / "data"
 FOLDER = "ab5f1d891200"
 STARSHIPS = {"starship_example": f"{FOLDER}/SSB002279.1", "starship_typical": f"{FOLDER}/SSB000683.1"}
-SAMPLES = {"genome": "Redulis_v2.2.1_nuclear_v6_final", **STARSHIPS}
+SAMPLES = {"genome": "Redulis_v2.2.1_nuclear_v6_final", "genome_fusarium": "GCA_012959155.1", **STARSHIPS}
+ONLY = set(sys.argv[2].split(",")) if len(sys.argv) > 2 else None
 EVIDENCE_COUNTS = {   # the counts of the two protein-evidence tools, as their run records name them
     "metaeuk": ("predictions", "calls", "targets_light_set", "targets_orthodb", "preselected_orthodb_proteins"),
     "miniprot": ("candidates", "alignments", "proteins_aligned", "complete_intact_alignments", "alignments_by_class"),
@@ -87,6 +88,7 @@ def families(tag, key):
     report = get("/api/results", sample=key)
     listed = family_list()
     served = {}   # family id -> the label of a row the server gave
+    transporters = {}   # TCDB family -> the name a served row of a transporter gives it
     out = {"tag": tag, "sample": key, "clusters": {}}
     for b in report.get("bgcs") or []:
         summary = b.get("annotation") or {}
@@ -108,6 +110,8 @@ def families(tag, key):
                     entry = regulators.setdefault(row["feature_id"], {"id": row["feature_id"], "description": row.get("feature_label"), "genes": []})
                     if locus_tag not in entry["genes"]:
                         entry["genes"].append(locus_tag)
+                if row.get("feature_type") == "transporter_tc" and q.get("tc_family") and q.get("tc_family_name"):
+                    transporters[q["tc_family"]] = q["tc_family_name"]
                 if role.get(locus_tag) == "tailoring" and row.get("feature_type") == "domain" and q.get("interpro") and q.get("interpro_type") == "Family":
                     entry = tailoring.setdefault((klass.get(locus_tag), q["interpro"]), {"class": klass.get(locus_tag), "id": q["interpro"], "description": q.get("interpro_description"), "genes": []})
                     if locus_tag not in entry["genes"]:
@@ -130,6 +134,7 @@ def families(tag, key):
             out["names"][family] = {"description": entry["name"], "source": "the package's list of transcription-factor families (resources/tf/tf_domains.tsv)"}
         if family in out["names"] and entry:   # what the list says of the accession itself: InterPro has deleted some since the list was made
             out["names"][family].update(status=entry["status"], interpro_release=entry["interpro_release"])
+    out["tc_names"] = dict(sorted(transporters.items()))
     differ = sorted(f for f in served if f in listed and served[f] != listed[f]["name"])
     out["served_labels_compared"] = sorted(f for f in served if f in listed)
     (OUT / f"families_{tag}.json").write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -140,9 +145,11 @@ def families(tag, key):
 
 def main():
     for tag, key in STARSHIPS.items():
-        support(tag, key)
+        if ONLY is None or tag in ONLY:
+            support(tag, key)
     for tag, key in SAMPLES.items():
-        families(tag, key)
+        if ONLY is None or tag in ONLY:
+            families(tag, key)
 
 
 if __name__ == "__main__":

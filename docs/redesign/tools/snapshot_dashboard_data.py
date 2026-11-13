@@ -4,8 +4,9 @@ Reads a running FunSuite server, as the web app does, and writes under docs/rede
   dash_<tag>.json         one per sample: the records of the merged dataset that a dashboard reads, cut to the fields used
   starship_batch.json     what the 368 Starship summaries of the opened folder say, tallied (lengths, genes, clusters, families)
 
-Usage: python3 docs/redesign/tools/snapshot_dashboard_data.py [server base URL]
-Default base URL: http://127.0.0.1:8791 (a server started for the proposal, never the one on port 8080).
+Usage: python3 docs/redesign/tools/snapshot_dashboard_data.py [server base URL] [tags, comma separated]
+Default base URL: http://127.0.0.1:8791 (a server started for the proposal, never the one on port 8080). With tags, only those
+samples are taken and the batch summary is left as it is.
 
 Two endpoints are read, both of which the app already calls: GET /api/results?sample=<key> (the merged dataset) and
 GET /api/results/final-output?sample=<key>[&file=<name>] (the files of the final output, here the Starship summary table).
@@ -22,8 +23,10 @@ from pathlib import Path
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8791"
 OUT = Path(__file__).resolve().parents[1] / "mockups" / "data"
 FOLDER = "ab5f1d891200"   # the id the server gives the opened results folder of the 368 Starships
+ONLY = set(sys.argv[2].split(",")) if len(sys.argv) > 2 else None
 SAMPLES = {
     "genome": "Redulis_v2.2.1_nuclear_v6_final",
+    "genome_fusarium": "GCA_012959155.1",              # Fusarium avenaceum: 81 clusters, predicted and curated structures (the sectioned genome dashboard)
     "starship_typical": f"{FOLDER}/SSB000683.1",       # no cluster detected: 344 of the 368 Starships are like it
     "starship_cluster": f"{FOLDER}/SSB001884.1",       # one cluster that matches a curated reference
     "starship_largest": f"{FOLDER}/SSB000637.1",       # the longest element of the batch (697,938 bp, 365 genes)
@@ -257,5 +260,7 @@ def batch_summary():
 
 
 for tag, key in SAMPLES.items():
-    snapshot(tag, key)
-batch_summary()
+    if ONLY is None or tag in ONLY:
+        snapshot(tag, key)
+if ONLY is None:
+    batch_summary()

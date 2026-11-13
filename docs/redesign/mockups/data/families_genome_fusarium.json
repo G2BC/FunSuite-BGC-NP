@@ -1,0 +1,2503 @@
+{
+ "tag": "genome_fusarium",
+ "sample": "GCA_012959155.1",
+ "clusters": {
+  "BGC_001_JABCRA010000001.1": {
+   "tf_families": [],
+   "tailoring_profile": {},
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_002_JABCRA010000001.1": {
+   "tf_families": [
+    "PF04082",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "acyltransferase": 1,
+    "cytochrome_p450": 1,
+    "flavin_amine_oxidase": 1,
+    "glycosyltransferase": 2,
+    "methyltransferase": 1
+   },
+   "regulators": [
+    {
+     "id": "PF04082",
+     "description": "Fungal specific transcription factor domain",
+     "genes": [
+      "HG530_001229"
+     ]
+    },
+    {
+     "id": "cd12148",
+     "description": "fungal transcription factor regulatory middle homology region",
+     "genes": [
+      "HG530_001229"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "HG530_001215"
+     ]
+    }
+   ]
+  },
+  "BGC_003_JABCRA010000001.1": {
+   "tf_families": [
+    "IPR046347",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "glycosyltransferase": 1
+   },
+   "regulators": [
+    {
+     "id": "cd12148",
+     "description": "fungal transcription factor regulatory middle homology region",
+     "genes": [
+      "HG530_001314"
+     ]
+    }
+   ],
+   "tailoring": []
+  },
+  "BGC_004_JABCRA010000001.1": {
+   "tf_families": [
+    "PF04082",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "alpha_beta_hydrolase": 1,
+    "cytochrome_p450": 1,
+    "fad_monooxygenase": 1,
+    "medium_chain_dehydrogenase": 1,
+    "non_heme_iron_oxygenase": 1,
+    "short_chain_dehydrogenase": 2
+   },
+   "regulators": [
+    {
+     "id": "PF04082",
+     "description": "Fungal specific transcription factor domain",
+     "genes": [
+      "HG530_001380",
+      "HG530_001405"
+     ]
+    },
+    {
+     "id": "cd12148",
+     "description": "fungal transcription factor regulatory middle homology region",
+     "genes": [
+      "HG530_001380",
+      "HG530_001405"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "HG530_001386"
+     ]
+    },
+    {
+     "class": "fad_monooxygenase",
+     "id": "IPR011701",
+     "description": "Major facilitator superfamily",
+     "genes": [
+      "HG530_001389"
+     ]
+    },
+    {
+     "class": "short_chain_dehydrogenase",
+     "id": "IPR002347",
+     "description": "Short-chain dehydrogenase/reductase SDR",
+     "genes": [
+      "HG530_001408",
+      "HG530_001409"
+     ]
+    }
+   ]
+  },
+  "BGC_005_JABCRA010000010.1": {
+   "tf_families": [
+    "IPR001138",
+    "IPR007087",
+    "IPR036864",
+    "PF04082",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "cytochrome_p450": 1,
+    "gmc_oxidoreductase": 1
+   },
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "HG530_010309",
+      "HG530_010316"
+     ]
+    },
+    {
+     "id": "IPR007087",
+     "description": "Zinc finger, C2H2-type",
+     "genes": [
+      "HG530_010300"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "HG530_010317"
+     ]
+    }
+   ]
+  },
+  "BGC_006_JABCRA010000011.1": {
+   "tf_families": [
+    "IPR001138",
+    "IPR036864",
+    "PF04082",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "acyltransferase": 1,
+    "alpha_beta_hydrolase": 1,
+    "cytochrome_p450": 2,
+    "glycosyltransferase": 1
+   },
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "HG530_010557"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "HG530_010545",
+      "HG530_010552"
+     ]
+    },
+    {
+     "class": "glycosyltransferase",
+     "id": "IPR002213",
+     "description": "UDP-glucuronosyl/UDP-glucosyltransferase",
+     "genes": [
+      "HG530_010555"
+     ]
+    }
+   ]
+  },
+  "BGC_007a_JABCRA010000011.1": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "cytochrome_p450": 1,
+    "flavin_amine_oxidase": 1,
+    "methyltransferase": 2
+   },
+   "regulators": [],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "HG530_010887"
+     ]
+    }
+   ]
+  },
+  "BGC_007b_JABCRA010000011.1": {
+   "tf_families": [
+    "PTHR37012"
+   ],
+   "tailoring_profile": {
+    "short_chain_dehydrogenase": 1
+   },
+   "regulators": [
+    {
+     "id": "PTHR37012",
+     "description": "B-ZIP TRANSCRIPTION FACTOR (EUROFUNG)-RELATED",
+     "genes": [
+      "HG530_010900"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "short_chain_dehydrogenase",
+     "id": "IPR002347",
+     "description": "Short-chain dehydrogenase/reductase SDR",
+     "genes": [
+      "HG530_010898"
+     ]
+    }
+   ]
+  },
+  "BGC_008_JABCRA010000011.1": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "medium_chain_dehydrogenase": 1,
+    "ustya_family_oxidase": 2
+   },
+   "regulators": [],
+   "tailoring": [
+    {
+     "class": "ustya_family_oxidase",
+     "id": "IPR021765",
+     "description": "Mycotoxin biosynthesis protein UstYa-like",
+     "genes": [
+      "HG530_010912",
+      "HG530_010914"
+     ]
+    }
+   ]
+  },
+  "BGC_009_JABCRA010000011.1": {
+   "tf_families": [
+    "IPR001138",
+    "IPR036864",
+    "PF04082",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "alpha_beta_hydrolase": 1,
+    "methyltransferase": 1,
+    "short_chain_dehydrogenase": 1,
+    "vao_bbe_flavin_oxidase": 2
+   },
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "HG530_010956"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "short_chain_dehydrogenase",
+     "id": "IPR002347",
+     "description": "Short-chain dehydrogenase/reductase SDR",
+     "genes": [
+      "HG530_010950"
+     ]
+    }
+   ]
+  },
+  "BGC_010_JABCRA010000012.1": {
+   "tf_families": [
+    "PF04082",
+    "cd12148",
+    "cd14688"
+   ],
+   "tailoring_profile": {
+    "cytochrome_p450": 4,
+    "glycosyltransferase": 1,
+    "gmc_oxidoreductase": 1,
+    "methyltransferase": 2,
+    "short_chain_dehydrogenase": 1
+   },
+   "regulators": [
+    {
+     "id": "PF04082",
+     "description": "Fungal specific transcription factor domain",
+     "genes": [
+      "HG530_011522"
+     ]
+    },
+    {
+     "id": "cd12148",
+     "description": "fungal transcription factor regulatory middle homology region",
+     "genes": [
+      "HG530_011522"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "HG530_011517",
+      "HG530_011519",
+      "HG530_011520",
+      "HG530_011523"
+     ]
+    },
+    {
+     "class": "short_chain_dehydrogenase",
+     "id": "IPR002347",
+     "description": "Short-chain dehydrogenase/reductase SDR",
+     "genes": [
+      "HG530_011526"
+     ]
+    }
+   ]
+  },
+  "BGC_011a_JABCRA010000012.1": {
+   "tf_families": [
+    "IPR001138",
+    "IPR013700",
+    "IPR036864",
+    "PF04082",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "fad_monooxygenase": 2,
+    "methyltransferase": 1
+   },
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "HG530_011584",
+      "HG530_011585"
+     ]
+    }
+   ],
+   "tailoring": []
+  },
+  "BGC_011b_JABCRA010000012.1": {
+   "tf_families": [
+    "IPR001138",
+    "IPR036864",
+    "IPR050987",
+    "PF04082",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "aldo_keto_reductase": 1,
+    "cytochrome_p450": 1,
+    "fad_monooxygenase": 1,
+    "short_chain_dehydrogenase": 4
+   },
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "HG530_011615"
+     ]
+    },
+    {
+     "id": "IPR050987",
+     "description": "ABC-transporter-regulating transcription factor-like",
+     "genes": [
+      "HG530_011609"
+     ]
+    },
+    {
+     "id": "PF04082",
+     "description": "Fungal specific transcription factor domain",
+     "genes": [
+      "HG530_011609"
+     ]
+    },
+    {
+     "id": "cd12148",
+     "description": "fungal transcription factor regulatory middle homology region",
+     "genes": [
+      "HG530_011609"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "HG530_011597"
+     ]
+    },
+    {
+     "class": "short_chain_dehydrogenase",
+     "id": "IPR002347",
+     "description": "Short-chain dehydrogenase/reductase SDR",
+     "genes": [
+      "HG530_011600",
+      "HG530_011614",
+      "HG530_011616",
+      "HG530_011620"
+     ]
+    }
+   ]
+  },
+  "BGC_012_JABCRA010000012.1": {
+   "tf_families": [
+    "IPR050987",
+    "PF04082",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "aldo_keto_reductase": 1,
+    "cytochrome_p450": 1,
+    "fad_monooxygenase": 1,
+    "medium_chain_dehydrogenase": 1
+   },
+   "regulators": [
+    {
+     "id": "IPR050987",
+     "description": "ABC-transporter-regulating transcription factor-like",
+     "genes": [
+      "HG530_011633",
+      "HG530_011643"
+     ]
+    },
+    {
+     "id": "PF04082",
+     "description": "Fungal specific transcription factor domain",
+     "genes": [
+      "HG530_011633",
+      "HG530_011643"
+     ]
+    },
+    {
+     "id": "cd12148",
+     "description": "fungal transcription factor regulatory middle homology region",
+     "genes": [
+      "HG530_011633",
+      "HG530_011643"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "HG530_011640"
+     ]
+    }
+   ]
+  },
+  "BGC_013_JABCRA010000013.1": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "alpha_beta_hydrolase": 1,
+    "fad_monooxygenase": 1,
+    "gmc_oxidoreductase": 1,
+    "medium_chain_dehydrogenase": 1,
+    "short_chain_dehydrogenase": 1
+   },
+   "regulators": [],
+   "tailoring": [
+    {
+     "class": "short_chain_dehydrogenase",
+     "id": "IPR002347",
+     "description": "Short-chain dehydrogenase/reductase SDR",
+     "genes": [
+      "HG530_011693"
+     ]
+    },
+    {
+     "class": "short_chain_dehydrogenase",
+     "id": "IPR011701",
+     "description": "Major facilitator superfamily",
+     "genes": [
+      "HG530_011693"
+     ]
+    }
+   ]
+  },
+  "BGC_014_JABCRA010000013.1": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "aldo_keto_reductase": 1,
+    "fad_monooxygenase": 1,
+    "gmc_oxidoreductase": 1
+   },
+   "regulators": [],
+   "tailoring": [
+    {
+     "class": "fad_monooxygenase",
+     "id": "IPR020946",
+     "description": "Flavin monooxygenase-like",
+     "genes": [
+      "HG530_011853"
+     ]
+    }
+   ]
+  },
+  "BGC_015_JABCRA010000013.1": {
+   "tf_families": [],
+   "tailoring_profile": {},
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_016_JABCRA010000013.1": {
+   "tf_families": [],
+   "tailoring_profile": {},
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_017_JABCRA010000014.1": {
+   "tf_families": [
+    "PF04082",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "fad_monooxygenase": 1
+   },
+   "regulators": [
+    {
+     "id": "PF04082",
+     "description": "Fungal specific transcription factor domain",
+     "genes": [
+      "HG530_012240"
+     ]
+    },
+    {
+     "id": "cd12148",
+     "description": "fungal transcription factor regulatory middle homology region",
+     "genes": [
+      "HG530_012240"
+     ]
+    }
+   ],
+   "tailoring": []
+  },
+  "BGC_018_JABCRA010000014.1": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "cytochrome_p450": 1,
+    "gmc_oxidoreductase": 1,
+    "methyltransferase": 1,
+    "short_chain_dehydrogenase": 1,
+    "vao_bbe_flavin_oxidase": 1
+   },
+   "regulators": [],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "HG530_012271"
+     ]
+    },
+    {
+     "class": "short_chain_dehydrogenase",
+     "id": "IPR002347",
+     "description": "Short-chain dehydrogenase/reductase SDR",
+     "genes": [
+      "HG530_012248"
+     ]
+    }
+   ]
+  },
+  "BGC_019_JABCRA010000014.1": {
+   "tf_families": [
+    "IPR001138",
+    "IPR036864",
+    "IPR050987",
+    "PF04082",
+    "PF11951",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "aldo_keto_reductase": 1,
+    "medium_chain_dehydrogenase": 3
+   },
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "HG530_012362"
+     ]
+    },
+    {
+     "id": "IPR050987",
+     "description": "ABC-transporter-regulating transcription factor-like",
+     "genes": [
+      "HG530_012353"
+     ]
+    },
+    {
+     "id": "PF04082",
+     "description": "Fungal specific transcription factor domain",
+     "genes": [
+      "HG530_012353"
+     ]
+    },
+    {
+     "id": "cd12148",
+     "description": "fungal transcription factor regulatory middle homology region",
+     "genes": [
+      "HG530_012353"
+     ]
+    }
+   ],
+   "tailoring": []
+  },
+  "BGC_020_JABCRA010000014.1": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "ustya_family_oxidase": 1
+   },
+   "regulators": [],
+   "tailoring": [
+    {
+     "class": "ustya_family_oxidase",
+     "id": "IPR021765",
+     "description": "Mycotoxin biosynthesis protein UstYa-like",
+     "genes": [
+      "HG530_012471"
+     ]
+    }
+   ]
+  },
+  "BGC_021_JABCRA010000014.1": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "alpha_beta_hydrolase": 1,
+    "flavin_amine_oxidase": 2,
+    "medium_chain_dehydrogenase": 1
+   },
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_022_JABCRA010000014.1": {
+   "tf_families": [
+    "IPR001138",
+    "IPR007087",
+    "IPR036864",
+    "PF04082",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "acyltransferase": 1,
+    "aldo_keto_reductase": 1,
+    "cytochrome_p450": 2,
+    "fad_monooxygenase": 3,
+    "methyltransferase": 1,
+    "short_chain_dehydrogenase": 2
+   },
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "HG530_012556"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "HG530_012551",
+      "HG530_012559"
+     ]
+    },
+    {
+     "class": "short_chain_dehydrogenase",
+     "id": "IPR002347",
+     "description": "Short-chain dehydrogenase/reductase SDR",
+     "genes": [
+      "HG530_012567"
+     ]
+    }
+   ]
+  },
+  "BGC_023_JABCRA010000014.1": {
+   "tf_families": [
+    "IPR001138",
+    "IPR007087",
+    "IPR036864",
+    "PTHR47785",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "aldo_keto_reductase": 1,
+    "fad_monooxygenase": 1,
+    "medium_chain_dehydrogenase": 2,
+    "non_heme_iron_oxygenase": 1,
+    "vao_bbe_flavin_oxidase": 1
+   },
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "HG530_012675"
+     ]
+    },
+    {
+     "id": "IPR007087",
+     "description": "Zinc finger, C2H2-type",
+     "genes": [
+      "HG530_012660"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "medium_chain_dehydrogenase",
+     "id": "IPR005828",
+     "description": "Major facilitator, sugar transporter-like",
+     "genes": [
+      "HG530_012673"
+     ]
+    }
+   ]
+  },
+  "BGC_024_JABCRA010000016.1": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "alpha_beta_hydrolase": 1
+   },
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_025_JABCRA010000016.1": {
+   "tf_families": [
+    "IPR001138",
+    "IPR036864",
+    "PF11951"
+   ],
+   "tailoring_profile": {
+    "fad_monooxygenase": 1,
+    "short_chain_dehydrogenase": 2
+   },
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "HG530_013181"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "fad_monooxygenase",
+     "id": "IPR020946",
+     "description": "Flavin monooxygenase-like",
+     "genes": [
+      "HG530_013179"
+     ]
+    },
+    {
+     "class": "short_chain_dehydrogenase",
+     "id": "IPR002347",
+     "description": "Short-chain dehydrogenase/reductase SDR",
+     "genes": [
+      "HG530_013180",
+      "HG530_013183"
+     ]
+    }
+   ]
+  },
+  "BGC_026_JABCRA010000016.1": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "alpha_beta_hydrolase": 1,
+    "methyltransferase": 1,
+    "short_chain_dehydrogenase": 1
+   },
+   "regulators": [],
+   "tailoring": [
+    {
+     "class": "short_chain_dehydrogenase",
+     "id": "IPR002347",
+     "description": "Short-chain dehydrogenase/reductase SDR",
+     "genes": [
+      "HG530_013222"
+     ]
+    }
+   ]
+  },
+  "BGC_027_JABCRA010000017.1": {
+   "tf_families": [],
+   "tailoring_profile": {},
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_028_JABCRA010000018.1": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "aldo_keto_reductase": 1,
+    "cytochrome_p450": 1,
+    "flavin_amine_oxidase": 1,
+    "glycosyltransferase": 1
+   },
+   "regulators": [],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "HG530_013748"
+     ]
+    }
+   ]
+  },
+  "BGC_029a_JABCRA010000018.1": {
+   "tf_families": [
+    "IPR001138",
+    "IPR036864",
+    "PF04082",
+    "PTHR47785",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "alpha_beta_hydrolase": 1,
+    "cytochrome_p450": 2,
+    "fad_monooxygenase": 2,
+    "methyltransferase": 3,
+    "short_chain_dehydrogenase": 3,
+    "terpene_cyclase": 1,
+    "ubia_prenyltransferase": 1
+   },
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "HG530_013932"
+     ]
+    },
+    {
+     "id": "PF04082",
+     "description": "Fungal specific transcription factor domain",
+     "genes": [
+      "HG530_013925"
+     ]
+    },
+    {
+     "id": "PTHR47785",
+     "description": "ZN(II)2CYS6 TRANSCRIPTION FACTOR (EUROFUNG)-RELATED-RELATED",
+     "genes": [
+      "HG530_013925"
+     ]
+    },
+    {
+     "id": "cd12148",
+     "description": "fungal transcription factor regulatory middle homology region",
+     "genes": [
+      "HG530_013925"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "HG530_013929",
+      "HG530_013937"
+     ]
+    },
+    {
+     "class": "short_chain_dehydrogenase",
+     "id": "IPR002347",
+     "description": "Short-chain dehydrogenase/reductase SDR",
+     "genes": [
+      "HG530_013930",
+      "HG530_013939",
+      "HG530_013941"
+     ]
+    },
+    {
+     "class": "terpene_cyclase",
+     "id": "IPR039020",
+     "description": "Terpene cyclase PaxB-like",
+     "genes": [
+      "HG530_013942"
+     ]
+    },
+    {
+     "class": "ubia_prenyltransferase",
+     "id": "IPR000537",
+     "description": "UbiA prenyltransferase",
+     "genes": [
+      "HG530_013940"
+     ]
+    }
+   ]
+  },
+  "BGC_029b_JABCRA010000018.1": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "aldo_keto_reductase": 1,
+    "alpha_beta_hydrolase": 1
+   },
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_030a_JABCRA010000002.1": {
+   "tf_families": [
+    "PF04082",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "short_chain_dehydrogenase": 1
+   },
+   "regulators": [
+    {
+     "id": "PF04082",
+     "description": "Fungal specific transcription factor domain",
+     "genes": [
+      "HG530_001459"
+     ]
+    },
+    {
+     "id": "cd12148",
+     "description": "fungal transcription factor regulatory middle homology region",
+     "genes": [
+      "HG530_001459"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "short_chain_dehydrogenase",
+     "id": "IPR002347",
+     "description": "Short-chain dehydrogenase/reductase SDR",
+     "genes": [
+      "HG530_001463"
+     ]
+    }
+   ]
+  },
+  "BGC_030b_JABCRA010000002.1": {
+   "tf_families": [
+    "IPR001138",
+    "IPR036864"
+   ],
+   "tailoring_profile": {
+    "cytochrome_p450": 3,
+    "glycosyltransferase": 1
+   },
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "HG530_001468"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "HG530_001469",
+      "HG530_001472",
+      "HG530_001473"
+     ]
+    }
+   ]
+  },
+  "BGC_031_JABCRA010000002.1": {
+   "tf_families": [
+    "PF04082",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "cytochrome_p450": 1,
+    "fad_monooxygenase": 1,
+    "medium_chain_dehydrogenase": 1
+   },
+   "regulators": [
+    {
+     "id": "PF04082",
+     "description": "Fungal specific transcription factor domain",
+     "genes": [
+      "HG530_001540"
+     ]
+    },
+    {
+     "id": "cd12148",
+     "description": "fungal transcription factor regulatory middle homology region",
+     "genes": [
+      "HG530_001540"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "HG530_001537"
+     ]
+    }
+   ]
+  },
+  "BGC_032_JABCRA010000002.1": {
+   "tf_families": [
+    "IPR001138",
+    "IPR007087",
+    "IPR036864",
+    "PF04082"
+   ],
+   "tailoring_profile": {
+    "methyltransferase": 3
+   },
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_033_JABCRA010000002.1": {
+   "tf_families": [
+    "IPR001138",
+    "IPR036864",
+    "PF04082",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "cytochrome_p450": 1
+   },
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "HG530_002573"
+     ]
+    },
+    {
+     "id": "PF04082",
+     "description": "Fungal specific transcription factor domain",
+     "genes": [
+      "HG530_002562"
+     ]
+    },
+    {
+     "id": "cd12148",
+     "description": "fungal transcription factor regulatory middle homology region",
+     "genes": [
+      "HG530_002562"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "HG530_002564"
+     ]
+    }
+   ]
+  },
+  "BGC_034_JABCRA010000002.1": {
+   "tf_families": [
+    "IPR001138",
+    "IPR036864",
+    "PF11951"
+   ],
+   "tailoring_profile": {
+    "cytochrome_p450": 1
+   },
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "HG530_002632"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "HG530_002633"
+     ]
+    }
+   ]
+  },
+  "BGC_035_JABCRA010000002.1": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "aldo_keto_reductase": 1,
+    "fad_monooxygenase": 3,
+    "medium_chain_dehydrogenase": 1,
+    "methyltransferase": 1
+   },
+   "regulators": [],
+   "tailoring": [
+    {
+     "class": "fad_monooxygenase",
+     "id": "IPR020946",
+     "description": "Flavin monooxygenase-like",
+     "genes": [
+      "HG530_002809"
+     ]
+    }
+   ]
+  },
+  "BGC_036_JABCRA010000021.1": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "ustya_family_oxidase": 1
+   },
+   "regulators": [],
+   "tailoring": [
+    {
+     "class": "ustya_family_oxidase",
+     "id": "IPR021765",
+     "description": "Mycotoxin biosynthesis protein UstYa-like",
+     "genes": [
+      "HG530_014511"
+     ]
+    }
+   ]
+  },
+  "BGC_037_JABCRA010000021.1": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "alpha_beta_hydrolase": 1,
+    "cytochrome_p450": 3,
+    "fad_monooxygenase": 1,
+    "methyltransferase": 1
+   },
+   "regulators": [],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "HG530_014562",
+      "HG530_014566",
+      "HG530_014568"
+     ]
+    }
+   ]
+  },
+  "BGC_038_JABCRA010000022.1": {
+   "tf_families": [
+    "IPR001138",
+    "IPR036864",
+    "PF04082",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "acyltransferase": 1,
+    "cytochrome_p450": 2,
+    "flavin_amine_oxidase": 1,
+    "methyltransferase": 1
+   },
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "HG530_014664"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "HG530_014655",
+      "HG530_014665"
+     ]
+    }
+   ]
+  },
+  "BGC_039_JABCRA010000022.1": {
+   "tf_families": [
+    "IPR001138",
+    "IPR036864"
+   ],
+   "tailoring_profile": {
+    "aldo_keto_reductase": 1,
+    "cytochrome_p450": 1,
+    "flavin_amine_oxidase": 1,
+    "glutathione_s_transferase": 1,
+    "gmc_oxidoreductase": 1,
+    "medium_chain_dehydrogenase": 1,
+    "short_chain_dehydrogenase": 1
+   },
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "HG530_014690"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "HG530_014691"
+     ]
+    },
+    {
+     "class": "short_chain_dehydrogenase",
+     "id": "IPR002347",
+     "description": "Short-chain dehydrogenase/reductase SDR",
+     "genes": [
+      "HG530_014678"
+     ]
+    }
+   ]
+  },
+  "BGC_040_JABCRA010000022.1": {
+   "tf_families": [
+    "IPR001138",
+    "IPR036864",
+    "IPR050987",
+    "PF04082",
+    "PF11951",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "fad_monooxygenase": 1,
+    "medium_chain_dehydrogenase": 1,
+    "short_chain_dehydrogenase": 1
+   },
+   "regulators": [
+    {
+     "id": "PF04082",
+     "description": "Fungal specific transcription factor domain",
+     "genes": [
+      "HG530_014716",
+      "HG530_014725"
+     ]
+    },
+    {
+     "id": "cd12148",
+     "description": "fungal transcription factor regulatory middle homology region",
+     "genes": [
+      "HG530_014716",
+      "HG530_014725"
+     ]
+    },
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "HG530_014705"
+     ]
+    },
+    {
+     "id": "IPR050987",
+     "description": "ABC-transporter-regulating transcription factor-like",
+     "genes": [
+      "HG530_014716"
+     ]
+    },
+    {
+     "id": "PF11951",
+     "description": "Fungal specific transcription factor domain",
+     "genes": [
+      "HG530_014710"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "fad_monooxygenase",
+     "id": "IPR020946",
+     "description": "Flavin monooxygenase-like",
+     "genes": [
+      "HG530_014726"
+     ]
+    },
+    {
+     "class": "short_chain_dehydrogenase",
+     "id": "IPR002347",
+     "description": "Short-chain dehydrogenase/reductase SDR",
+     "genes": [
+      "HG530_014718"
+     ]
+    }
+   ]
+  },
+  "BGC_041_JABCRA010000023.1": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "cytochrome_p450": 1,
+    "glycosyltransferase": 1,
+    "methyltransferase": 1
+   },
+   "regulators": [],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "HG530_015050"
+     ]
+    },
+    {
+     "class": "glycosyltransferase",
+     "id": "IPR002213",
+     "description": "UDP-glucuronosyl/UDP-glucosyltransferase",
+     "genes": [
+      "HG530_015040"
+     ]
+    }
+   ]
+  },
+  "BGC_042_JABCRA010000023.1": {
+   "tf_families": [
+    "IPR001138",
+    "IPR036864"
+   ],
+   "tailoring_profile": {
+    "aldo_keto_reductase": 1,
+    "short_chain_dehydrogenase": 2
+   },
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "HG530_015109"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "short_chain_dehydrogenase",
+     "id": "IPR002347",
+     "description": "Short-chain dehydrogenase/reductase SDR",
+     "genes": [
+      "HG530_015094",
+      "HG530_015101"
+     ]
+    }
+   ]
+  },
+  "BGC_043_JABCRA010000024.1": {
+   "tf_families": [
+    "PF04082",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "fad_monooxygenase": 2
+   },
+   "regulators": [
+    {
+     "id": "PF04082",
+     "description": "Fungal specific transcription factor domain",
+     "genes": [
+      "HG530_015197"
+     ]
+    },
+    {
+     "id": "cd12148",
+     "description": "fungal transcription factor regulatory middle homology region",
+     "genes": [
+      "HG530_015197"
+     ]
+    }
+   ],
+   "tailoring": []
+  },
+  "BGC_044_JABCRA010000028.1": {
+   "tf_families": [
+    "IPR004827",
+    "cd14688"
+   ],
+   "tailoring_profile": {
+    "cytochrome_p450": 2,
+    "short_chain_dehydrogenase": 1,
+    "vao_bbe_flavin_oxidase": 1
+   },
+   "regulators": [
+    {
+     "id": "IPR004827",
+     "description": "Basic-leucine zipper domain",
+     "genes": [
+      "HG530_015705"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "HG530_015721",
+      "HG530_015723"
+     ]
+    },
+    {
+     "class": "short_chain_dehydrogenase",
+     "id": "IPR002347",
+     "description": "Short-chain dehydrogenase/reductase SDR",
+     "genes": [
+      "HG530_015722"
+     ]
+    }
+   ]
+  },
+  "BGC_045_JABCRA010000003.1": {
+   "tf_families": [],
+   "tailoring_profile": {},
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_046_JABCRA010000003.1": {
+   "tf_families": [],
+   "tailoring_profile": {},
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_047_JABCRA010000003.1": {
+   "tf_families": [
+    "IPR001138",
+    "IPR036864",
+    "PF04082",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "alpha_beta_hydrolase": 1,
+    "short_chain_dehydrogenase": 1
+   },
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "HG530_003831"
+     ]
+    },
+    {
+     "id": "PF04082",
+     "description": "Fungal specific transcription factor domain",
+     "genes": [
+      "HG530_003851"
+     ]
+    },
+    {
+     "id": "cd12148",
+     "description": "fungal transcription factor regulatory middle homology region",
+     "genes": [
+      "HG530_003851"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "short_chain_dehydrogenase",
+     "id": "IPR002347",
+     "description": "Short-chain dehydrogenase/reductase SDR",
+     "genes": [
+      "HG530_003833"
+     ]
+    }
+   ]
+  },
+  "BGC_048_JABCRA010000003.1": {
+   "tf_families": [
+    "IPR001138",
+    "IPR036864",
+    "PF04082",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "alpha_beta_hydrolase": 1
+   },
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "HG530_003911"
+     ]
+    }
+   ],
+   "tailoring": []
+  },
+  "BGC_049_JABCRA010000003.1": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "aldo_keto_reductase": 1,
+    "cytochrome_p450": 1,
+    "fad_monooxygenase": 2,
+    "medium_chain_dehydrogenase": 1,
+    "methyltransferase": 1,
+    "vao_bbe_flavin_oxidase": 1
+   },
+   "regulators": [],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "HG530_003982"
+     ]
+    },
+    {
+     "class": "fad_monooxygenase",
+     "id": "IPR020946",
+     "description": "Flavin monooxygenase-like",
+     "genes": [
+      "HG530_003993"
+     ]
+    }
+   ]
+  },
+  "BGC_050_JABCRA010000003.1": {
+   "tf_families": [
+    "PF04082",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "alpha_beta_hydrolase": 2,
+    "cytochrome_p450": 5,
+    "fad_monooxygenase": 3,
+    "glutathione_s_transferase": 1,
+    "gmc_oxidoreductase": 1,
+    "non_heme_iron_oxygenase": 1,
+    "short_chain_dehydrogenase": 3,
+    "vao_bbe_flavin_oxidase": 1
+   },
+   "regulators": [
+    {
+     "id": "PF04082",
+     "description": "Fungal specific transcription factor domain",
+     "genes": [
+      "HG530_004055"
+     ]
+    },
+    {
+     "id": "cd12148",
+     "description": "fungal transcription factor regulatory middle homology region",
+     "genes": [
+      "HG530_004055"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "HG530_004058",
+      "HG530_004060",
+      "HG530_004064",
+      "HG530_004066",
+      "HG530_004073"
+     ]
+    },
+    {
+     "class": "short_chain_dehydrogenase",
+     "id": "IPR002347",
+     "description": "Short-chain dehydrogenase/reductase SDR",
+     "genes": [
+      "HG530_004061",
+      "HG530_004074",
+      "HG530_004082"
+     ]
+    }
+   ]
+  },
+  "BGC_051_JABCRA010000003.1": {
+   "tf_families": [
+    "PF04082",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "cytochrome_p450": 1,
+    "flavin_amine_oxidase": 1,
+    "methyltransferase": 1
+   },
+   "regulators": [
+    {
+     "id": "PF04082",
+     "description": "Fungal specific transcription factor domain",
+     "genes": [
+      "HG530_004098",
+      "HG530_004108"
+     ]
+    },
+    {
+     "id": "cd12148",
+     "description": "fungal transcription factor regulatory middle homology region",
+     "genes": [
+      "HG530_004098",
+      "HG530_004108"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "HG530_004100"
+     ]
+    }
+   ]
+  },
+  "BGC_052_JABCRA010000004.1": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "methyltransferase": 1
+   },
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_053_JABCRA010000006.1": {
+   "tf_families": [
+    "PF04082",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "alpha_beta_hydrolase": 1,
+    "flavin_amine_oxidase": 2
+   },
+   "regulators": [
+    {
+     "id": "PF04082",
+     "description": "Fungal specific transcription factor domain",
+     "genes": [
+      "HG530_006737"
+     ]
+    },
+    {
+     "id": "cd12148",
+     "description": "fungal transcription factor regulatory middle homology region",
+     "genes": [
+      "HG530_006737"
+     ]
+    }
+   ],
+   "tailoring": []
+  },
+  "BGC_054_JABCRA010000006.1": {
+   "tf_families": [
+    "IPR001356",
+    "IPR007087",
+    "PF05920"
+   ],
+   "tailoring_profile": {
+    "alpha_beta_hydrolase": 1,
+    "methyltransferase": 1
+   },
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_055_JABCRA010000006.1": {
+   "tf_families": [
+    "IPR001138",
+    "IPR036864",
+    "PF04082",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "medium_chain_dehydrogenase": 1,
+    "methyltransferase": 1,
+    "ustya_family_oxidase": 1
+   },
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "HG530_006987"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "ustya_family_oxidase",
+     "id": "IPR021765",
+     "description": "Mycotoxin biosynthesis protein UstYa-like",
+     "genes": [
+      "HG530_006986"
+     ]
+    }
+   ]
+  },
+  "BGC_056_JABCRA010000006.1": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "aldo_keto_reductase": 1,
+    "fad_monooxygenase": 1,
+    "medium_chain_dehydrogenase": 2,
+    "short_chain_dehydrogenase": 1
+   },
+   "regulators": [],
+   "tailoring": [
+    {
+     "class": "short_chain_dehydrogenase",
+     "id": "IPR002347",
+     "description": "Short-chain dehydrogenase/reductase SDR",
+     "genes": [
+      "HG530_007031"
+     ]
+    }
+   ]
+  },
+  "BGC_057_JABCRA010000006.1": {
+   "tf_families": [
+    "IPR001138",
+    "IPR036864",
+    "PF11951"
+   ],
+   "tailoring_profile": {
+    "aldo_keto_reductase": 1,
+    "flavin_amine_oxidase": 1,
+    "methyltransferase": 1
+   },
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "HG530_007060"
+     ]
+    }
+   ],
+   "tailoring": []
+  },
+  "BGC_058_JABCRA010000006.1": {
+   "tf_families": [
+    "PF00249"
+   ],
+   "tailoring_profile": {},
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_059_JABCRA010000006.1": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "alpha_beta_hydrolase": 1
+   },
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_060_JABCRA010000007.1": {
+   "tf_families": [
+    "IPR007087",
+    "PTHR37540"
+   ],
+   "tailoring_profile": {
+    "short_chain_dehydrogenase": 1
+   },
+   "regulators": [
+    {
+     "id": "IPR007087",
+     "description": "Zinc finger, C2H2-type",
+     "genes": [
+      "HG530_007734"
+     ]
+    },
+    {
+     "id": "PTHR37540",
+     "description": "TRANSCRIPTION FACTOR (ACR-2), PUTATIVE-RELATED-RELATED",
+     "genes": [
+      "HG530_007732"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "short_chain_dehydrogenase",
+     "id": "IPR002347",
+     "description": "Short-chain dehydrogenase/reductase SDR",
+     "genes": [
+      "HG530_007731"
+     ]
+    }
+   ]
+  },
+  "BGC_061a_JABCRA010000007.1": {
+   "tf_families": [
+    "IPR001138",
+    "IPR036864",
+    "PF04082",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "flavin_amine_oxidase": 1,
+    "non_heme_iron_oxygenase": 1
+   },
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "HG530_007876"
+     ]
+    }
+   ],
+   "tailoring": []
+  },
+  "BGC_061b_JABCRA010000007.1": {
+   "tf_families": [
+    "IPR001138",
+    "IPR007087",
+    "IPR036864",
+    "PF04082",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "fad_monooxygenase": 1,
+    "glutathione_s_transferase": 1,
+    "glycosyltransferase": 2,
+    "medium_chain_dehydrogenase": 1
+   },
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "HG530_007907",
+      "HG530_007908"
+     ]
+    },
+    {
+     "id": "IPR007087",
+     "description": "Zinc finger, C2H2-type",
+     "genes": [
+      "HG530_007925"
+     ]
+    }
+   ],
+   "tailoring": []
+  },
+  "BGC_062_JABCRA010000007.1": {
+   "tf_families": [
+    "IPR001138",
+    "IPR036864",
+    "PF04082",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "cytochrome_p450": 1,
+    "dmats_prenyltransferase": 1,
+    "methyltransferase": 1,
+    "short_chain_dehydrogenase": 1
+   },
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "HG530_007954"
+     ]
+    },
+    {
+     "id": "PF04082",
+     "description": "Fungal specific transcription factor domain",
+     "genes": [
+      "HG530_007965"
+     ]
+    },
+    {
+     "id": "cd12148",
+     "description": "fungal transcription factor regulatory middle homology region",
+     "genes": [
+      "HG530_007965"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "HG530_007961"
+     ]
+    },
+    {
+     "class": "dmats_prenyltransferase",
+     "id": "IPR017795",
+     "description": "Aromatic prenyltransferase, NscD-like",
+     "genes": [
+      "HG530_007955"
+     ]
+    },
+    {
+     "class": "short_chain_dehydrogenase",
+     "id": "IPR002347",
+     "description": "Short-chain dehydrogenase/reductase SDR",
+     "genes": [
+      "HG530_007950"
+     ]
+    }
+   ]
+  },
+  "BGC_063_JABCRA010000007.1": {
+   "tf_families": [
+    "IPR001138",
+    "IPR013700",
+    "IPR036864",
+    "PF04082",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "alpha_beta_hydrolase": 1,
+    "cytochrome_p450": 2,
+    "fad_monooxygenase": 1,
+    "methyltransferase": 1,
+    "multicopper_oxidase": 1,
+    "short_chain_dehydrogenase": 1,
+    "vao_bbe_flavin_oxidase": 1
+   },
+   "regulators": [
+    {
+     "id": "IPR013700",
+     "description": "Aflatoxin regulatory protein",
+     "genes": [
+      "HG530_008000"
+     ]
+    },
+    {
+     "id": "PF04082",
+     "description": "Fungal specific transcription factor domain",
+     "genes": [
+      "HG530_007989"
+     ]
+    },
+    {
+     "id": "cd12148",
+     "description": "fungal transcription factor regulatory middle homology region",
+     "genes": [
+      "HG530_007989"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "HG530_007998",
+      "HG530_008013"
+     ]
+    },
+    {
+     "class": "fad_monooxygenase",
+     "id": "IPR020946",
+     "description": "Flavin monooxygenase-like",
+     "genes": [
+      "HG530_008010"
+     ]
+    },
+    {
+     "class": "short_chain_dehydrogenase",
+     "id": "IPR002347",
+     "description": "Short-chain dehydrogenase/reductase SDR",
+     "genes": [
+      "HG530_007993"
+     ]
+    }
+   ]
+  },
+  "BGC_064_JABCRA010000007.1": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "cytochrome_p450": 1,
+    "fad_monooxygenase": 1,
+    "non_heme_iron_oxygenase": 2,
+    "short_chain_dehydrogenase": 1
+   },
+   "regulators": [],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "HG530_008058"
+     ]
+    },
+    {
+     "class": "fad_monooxygenase",
+     "id": "IPR020946",
+     "description": "Flavin monooxygenase-like",
+     "genes": [
+      "HG530_008040"
+     ]
+    },
+    {
+     "class": "non_heme_iron_oxygenase",
+     "id": "IPR008775",
+     "description": "Phytanoyl-CoA dioxygenase-like",
+     "genes": [
+      "HG530_008045"
+     ]
+    },
+    {
+     "class": "short_chain_dehydrogenase",
+     "id": "IPR002347",
+     "description": "Short-chain dehydrogenase/reductase SDR",
+     "genes": [
+      "HG530_008065"
+     ]
+    }
+   ]
+  },
+  "BGC_065_JABCRA010000008.1": {
+   "tf_families": [
+    "IPR001138",
+    "IPR036864"
+   ],
+   "tailoring_profile": {
+    "methyltransferase": 2
+   },
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "HG530_008362"
+     ]
+    }
+   ],
+   "tailoring": []
+  },
+  "BGC_066_JABCRA010000008.1": {
+   "tf_families": [
+    "IPR001138",
+    "PF11951"
+   ],
+   "tailoring_profile": {},
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "HG530_008399"
+     ]
+    }
+   ],
+   "tailoring": []
+  },
+  "BGC_067a_JABCRA010000008.1": {
+   "tf_families": [
+    "IPR001138",
+    "IPR036864",
+    "PF04082",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "glycosyltransferase": 1
+   },
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "HG530_008439"
+     ]
+    }
+   ],
+   "tailoring": []
+  },
+  "BGC_067b_JABCRA010000008.1": {
+   "tf_families": [
+    "IPR001138",
+    "IPR036864",
+    "PF04082",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "aldo_keto_reductase": 1,
+    "alpha_beta_hydrolase": 1
+   },
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "HG530_008470"
+     ]
+    }
+   ],
+   "tailoring": []
+  },
+  "BGC_067c_JABCRA010000008.1": {
+   "tf_families": [
+    "IPR001138",
+    "IPR036864",
+    "PF04082",
+    "PF11951",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "cytochrome_p450": 1,
+    "multicopper_oxidase": 1
+   },
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "HG530_008483"
+     ]
+    },
+    {
+     "id": "PF04082",
+     "description": "Fungal specific transcription factor domain",
+     "genes": [
+      "HG530_008496"
+     ]
+    },
+    {
+     "id": "PF11951",
+     "description": "Fungal specific transcription factor domain",
+     "genes": [
+      "HG530_008497"
+     ]
+    },
+    {
+     "id": "cd12148",
+     "description": "fungal transcription factor regulatory middle homology region",
+     "genes": [
+      "HG530_008496"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "HG530_008486"
+     ]
+    }
+   ]
+  },
+  "BGC_068_JABCRA010000008.1": {
+   "tf_families": [
+    "PF04082",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "cytochrome_p450": 1,
+    "methyltransferase": 2,
+    "short_chain_dehydrogenase": 1,
+    "vao_bbe_flavin_oxidase": 1
+   },
+   "regulators": [
+    {
+     "id": "PF04082",
+     "description": "Fungal specific transcription factor domain",
+     "genes": [
+      "HG530_008508"
+     ]
+    },
+    {
+     "id": "cd12148",
+     "description": "fungal transcription factor regulatory middle homology region",
+     "genes": [
+      "HG530_008508"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "HG530_008528"
+     ]
+    },
+    {
+     "class": "short_chain_dehydrogenase",
+     "id": "IPR002347",
+     "description": "Short-chain dehydrogenase/reductase SDR",
+     "genes": [
+      "HG530_008521"
+     ]
+    }
+   ]
+  },
+  "BGC_069_JABCRA010000008.1": {
+   "tf_families": [
+    "IPR001138",
+    "IPR036864",
+    "PF04082",
+    "cd12148"
+   ],
+   "tailoring_profile": {
+    "alpha_beta_hydrolase": 1,
+    "cytochrome_p450": 1,
+    "glutathione_s_transferase": 1,
+    "methyltransferase": 1,
+    "vao_bbe_flavin_oxidase": 1
+   },
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "HG530_008567"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "HG530_008566"
+     ]
+    }
+   ]
+  },
+  "BGC_070_JABCRA010000008.1": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "alpha_beta_hydrolase": 1,
+    "glycosyltransferase": 1,
+    "methyltransferase": 1
+   },
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_071_JABCRA010000008.1": {
+   "tf_families": [],
+   "tailoring_profile": {},
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_072_JABCRA010000009.1": {
+   "tf_families": [
+    "IPR001138",
+    "IPR013700",
+    "IPR036864"
+   ],
+   "tailoring_profile": {
+    "alpha_beta_hydrolase": 2,
+    "cytochrome_p450": 1,
+    "fad_monooxygenase": 1,
+    "medium_chain_dehydrogenase": 1,
+    "methyltransferase": 1,
+    "short_chain_dehydrogenase": 1
+   },
+   "regulators": [],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "HG530_009464"
+     ]
+    }
+   ]
+  },
+  "BGC_073_JABCRA010000009.1": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "glycosyltransferase": 1,
+    "methyltransferase": 1
+   },
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_074_JABCRA010000020.1": {
+   "tf_families": [],
+   "tailoring_profile": {},
+   "regulators": [],
+   "tailoring": []
+  }
+ },
+ "names": {
+  "IPR001138": {
+   "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+   "source": "evidence row served for a gene of a cluster",
+   "status": "current",
+   "interpro_release": "110.0"
+  },
+  "IPR001356": {
+   "description": "Homeodomain",
+   "source": "the package's list of transcription-factor families (resources/tf/tf_domains.tsv)",
+   "status": "current",
+   "interpro_release": "110.0"
+  },
+  "IPR004827": {
+   "description": "Basic-leucine zipper domain",
+   "source": "evidence row served for a gene of a cluster",
+   "status": "current",
+   "interpro_release": "110.0"
+  },
+  "IPR007087": {
+   "description": "Zinc finger, C2H2-type",
+   "source": "evidence row served for a gene of a cluster",
+   "status": "deleted",
+   "interpro_release": "110.0"
+  },
+  "IPR009057": {
+   "description": "Homeodomain-like superfamily",
+   "source": "the package's list of transcription-factor families (resources/tf/tf_domains.tsv)",
+   "status": "current",
+   "interpro_release": "110.0"
+  },
+  "IPR013700": {
+   "description": "Aflatoxin regulatory protein",
+   "source": "evidence row served for a gene of a cluster",
+   "status": "current",
+   "interpro_release": "110.0"
+  },
+  "IPR036864": {
+   "description": "Zn(2)-C6 fungal-type DNA-binding domain superfamily",
+   "source": "the package's list of transcription-factor families (resources/tf/tf_domains.tsv)",
+   "status": "current",
+   "interpro_release": "110.0"
+  },
+  "IPR046347": {
+   "description": "Basic-leucine zipper domain superfamily",
+   "source": "the package's list of transcription-factor families (resources/tf/tf_domains.tsv)",
+   "status": "current",
+   "interpro_release": "110.0"
+  },
+  "IPR050987": {
+   "description": "ABC-transporter-regulating transcription factor-like",
+   "source": "evidence row served for a gene of a cluster",
+   "status": "current",
+   "interpro_release": "110.0"
+  },
+  "PF00249": {
+   "description": "Myb-like DNA-binding domain",
+   "source": "the package's list of transcription-factor families (resources/tf/tf_domains.tsv)",
+   "status": "current",
+   "interpro_release": "110.0"
+  },
+  "PF04082": {
+   "description": "Fungal specific transcription factor domain",
+   "source": "evidence row served for a gene of a cluster",
+   "status": "current",
+   "interpro_release": "110.0"
+  },
+  "PF05920": {
+   "description": "Homeobox KN domain",
+   "source": "the package's list of transcription-factor families (resources/tf/tf_domains.tsv)",
+   "status": "current",
+   "interpro_release": "110.0"
+  },
+  "PF11951": {
+   "description": "Fungal specific transcription factor domain",
+   "source": "evidence row served for a gene of a cluster",
+   "status": "current",
+   "interpro_release": "110.0"
+  },
+  "PTHR37012": {
+   "description": "B-ZIP TRANSCRIPTION FACTOR (EUROFUNG)-RELATED",
+   "source": "evidence row served for a gene of a cluster",
+   "status": "current",
+   "interpro_release": "110.0"
+  },
+  "PTHR37540": {
+   "description": "TRANSCRIPTION FACTOR (ACR-2), PUTATIVE-RELATED-RELATED",
+   "source": "evidence row served for a gene of a cluster",
+   "status": "current",
+   "interpro_release": "110.0"
+  },
+  "PTHR47785": {
+   "description": "ZN(II)2CYS6 TRANSCRIPTION FACTOR (EUROFUNG)-RELATED-RELATED",
+   "source": "evidence row served for a gene of a cluster",
+   "status": "current",
+   "interpro_release": "110.0"
+  },
+  "cd12148": {
+   "description": "fungal transcription factor regulatory middle homology region",
+   "source": "evidence row served for a gene of a cluster",
+   "status": "current",
+   "interpro_release": "110.0"
+  },
+  "cd14688": {
+   "description": "Basic leucine zipper (bZIP) domain of Yeast Activator Protein (YAP) and similar proteins: a DNA-binding and dimerization domain",
+   "source": "the package's list of transcription-factor families (resources/tf/tf_domains.tsv)",
+   "status": "current",
+   "interpro_release": "110.0"
+  }
+ },
+ "tc_names": {
+  "1.A.11": "The Ammonium Transporter Channel (Amt) Family",
+  "1.A.16": "The Formate-Nitrite Transporter (FNT) Family",
+  "1.A.17": "The Calcium-dependent Chloride Channel (Ca-ClC) Family",
+  "1.A.4": "The Transient Receptor Potential Ca2+/Cation Channel (TRP-CC) Family",
+  "1.A.6": "The Epithelial Na+ Channel (ENaC) Family",
+  "1.B.79": "The Porin-Sphingomyelinase Fusion Protein, SpmT (SpmT) Family",
+  "2.A.1": "The Major Facilitator Superfamily (MFS)",
+  "2.A.108": "The Iron/Lead Transporter (ILT) Family",
+  "2.A.16": "The Telurite-resistance/Dicarboxylate Transporter (TDT) Family",
+  "2.A.18": "The Amino Acid/Auxin Permease (AAAP) Family",
+  "2.A.29": "The Mitochondrial Carrier (MC) Family",
+  "2.A.37": "The Monovalent Cation:Proton Antiporter-2 (CPA2) Family",
+  "2.A.39": "The Nucleobase:Cation Symporter-1 (NCS1) Family",
+  "2.A.52": "The Ni2+-Co2+ Transporter (NiCoT) Family",
+  "2.A.55": "The Metal Ion (Mn2+-iron) Transporter (Nramp) Family",
+  "2.A.66": "The Multidrug/Oligosaccharidyl-lipid/Polysaccharide (MOP) Flippase Superfamily",
+  "2.A.85": "The Aromatic Acid Exporter (ArAE) Family",
+  "2.A.92": "The Choline Transporter-like (CTL) Family",
+  "2.A.96": "The Acetate Uptake Transporter (AceTr) Family",
+  "3.A.1": "The ATP-binding Cassette (ABC) Superfamily",
+  "3.A.25": "The Symbiont-specific ERAD-like Machinery (SELMA) Family",
+  "3.A.3": "The P-type ATPase (P-ATPase) Superfamily",
+  "8.A.128": "The Signaling Adaptor Protein KARAP/DAP12/TYROBP (SAP-KDT) Family",
+  "8.A.228": "The Collapsin Response Mediator Protein 2 (CRMP2) Family",
+  "8.A.24": "The Ezrin/Radixin/Moesin-binding Phosphoprotein 50 (EBP50) Family",
+  "8.A.88": "The calciquestrin (CASQ) Family"
+ },
+ "served_labels_compared": [
+  "IPR001138",
+  "IPR004827",
+  "IPR007087",
+  "IPR013700",
+  "IPR050987",
+  "PF04082",
+  "PF11951",
+  "PTHR37012",
+  "PTHR37540",
+  "PTHR47785",
+  "cd12148"
+ ]
+}

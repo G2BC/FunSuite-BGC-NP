@@ -66,6 +66,30 @@ MODEL_FLAGS = [   # the other flags of a kept gene (GENE_FLAG_WORDS of the app, 
 HOST_SUPPORT = {"host_confirmed", "host_recovered", "host_corrected"}   # weak_gene_model.HOST_SUPPORTED_CURATIONS
 ALIGNMENT_STEPS = [(1, "a1", "1 to 9"), (10, "a2", "10 to 99"), (100, "a3", "100 or more")]   # css class of the shade (the stylesheet turns the scale round on a dark page)
 WEAK_TONE = "#e11d48"
+KIND_TONES = {"curated": "#0e7490", "predicted": "#b45309"}   # a curated compound; a predicted core scaffold
+KIND_WORDS = {"curated": "Curated compound", "predicted": "Predicted core scaffold"}
+MANY = 6   # up to six compounds each has its own colour and shape; above, a mark says the kind and the row or the title says which
+
+
+def scaffold_name(cluster_id):
+    """A predicted structure has no name: it is the core scaffold of its cluster."""
+    return f"{d.short_id(cluster_id)} scaffold"
+
+
+def compound_marks(kinds):
+    """The mark of each compound, as a function of an extra style: its own colour and shape, or, for many compounds, those of its kind."""
+    def mark(k, style=""):
+        if len(kinds) > MANY:
+            return f'<i class="mk {"m0" if kinds[k] == "curated" else "m2"}" style="{style}--c:{KIND_TONES[kinds[k]]}"></i>'
+        return f'<i class="mk m{k % 3}" style="{style}--c:{COMPOUND_TONES[k % len(COMPOUND_TONES)]}"></i>'
+    return mark
+
+
+def compound_legend(names, kinds, mark):
+    if len(kinds) > MANY:
+        return '<p class="chart-keys">' + "".join(f'<span><i class="mk {"m0" if k == "curated" else "m2"}" style="--c:{KIND_TONES[k]}"></i>{KIND_WORDS[k]} {sum(1 for x in kinds if x == k)}</span>'
+                                                   for k in KIND_TONES if k in kinds) + '</p>'
+    return '<p class="chart-keys">' + "".join(f'<span>{mark(k)}{esc(nm)}</span>' for k, nm in enumerate(names)) + '</p>'
 DB_TONES = {"IPR": "#0e7490", "PF": "#7c3aed"}   # the database of a family id: InterPro, Pfam
 
 
@@ -216,6 +240,33 @@ def bullets(compounds, rows):
     return f'<div class="bullets">{"".join(out)}</div>'
 
 
+def property_matrix(caption, compounds, rows, mark):
+    """One row for each compound, one strip for each property, with the limit of the rule of five where the rule has one.
+
+    compounds: [(name, {key: value})]   rows: [(label, key, low, high, limit or None, format)]; a strip grows to hold the largest value.
+    """
+    head, scale = "", {}
+    for label, key, low, high, limit, _ in rows:
+        values = [v_[key] for _, v_ in compounds if v_.get(key) is not None]
+        scale[key] = (low, max([high] + [x * 1.04 for x in values]))
+        head += f'<th scope="col">{esc(label)}' + (f'<span class="pm-limit">limit {limit:g}</span>' if limit is not None else "") + '</th>'
+    body = ""
+    for k, (name, values) in enumerate(compounds):
+        tds = ""
+        for _, key, _, _, limit, fmt in rows:
+            low, high = scale[key]
+            value = values.get(key)
+            if value is None:
+                tds += '<td></td>'
+                continue
+            x = min(100.0, max(0.0, (value - low) / (high - low) * 100))
+            line = f'<i class="limit" style="left:{(limit - low) / (high - low) * 100:.1f}%"></i>' if limit is not None else ""
+            over = " over" if limit is not None and value > limit else ""
+            tds += f'<td><span class="pm-track">{line}<i class="pm-bar{over}" style="width:{x:.1f}%"></i></span><span class="pm-v mono">{fmt(value)}</span></td>'
+        body += f'<tr><th scope="row" title="{esc(name)}">{mark(k)}{esc(name)}</th>{tds}</tr>'
+    return d.scroller(caption, f'<table class="pm"><caption class="sr-only">{esc(caption)}</caption><thead><tr><td></td>{head}</tr></thead><tbody>{body}</tbody></table>')
+
+
 def icicle(name, paths, tone):
     """A hierarchy as columns, one for each level; a block is as tall as the number of compounds under it."""
     depth = max(len(p) for p in paths)
@@ -228,10 +279,11 @@ def icicle(name, paths, tone):
             blocks += f'<div style="flex:{n} 0 0;--mix:{100 - level * 20}%" title="{esc(" › ".join(prefix))}: {n}"><span>{esc(prefix[-1])}</span><b>{n}</b></div>'
         cols.append(f'<div class="ic-col">{blocks}</div>')
     said = "; ".join(" › ".join(str(x) for x in p if x) for p in sorted({tuple(p) for p in paths}, key=str))
-    return f'<div class="icicle" style="--tone:{tone}" role="img" aria-label="{esc(name)}: {esc(said)}">{"".join(cols)}</div>'
+    busiest = max(len({tuple(p[: level + 1]) for p in paths if len(p) > level and p[level]}) for level in range(depth))
+    return f'<div class="icicle" style="--tone:{tone};height:{max(112, busiest * 42)}px" role="img" aria-label="{esc(name)}: {esc(said)}">{"".join(cols)}</div>'
 
 
-def fingerprint(caption, groups, compounds, cell, table_class=""):
+def fingerprint(caption, groups, compounds, cell, table_class="", mark=None):
     """Endpoints as columns grouped by category, one row for each compound. cell(compound index, endpoint) -> (css class, style, text, title)
 
     A category with few endpoints is narrower than its own name (Distribution over two columns): it gets one blank column as wide as the
@@ -252,7 +304,8 @@ def fingerprint(caption, groups, compounds, cell, table_class=""):
                 cls, style, text, title = cell(k, endpoint)
                 tds += f'<td class="{cls}{" first" if i == 0 else ""}" style="{style}" title="{esc(title)}">{text}</td>'
             tds += '<td class="pad"></td>' if pad[group] else ""
-        body += f'<tr><th scope="row"><i class="mk m{k % 3}" style="--c:{COMPOUND_TONES[k % len(COMPOUND_TONES)]}"></i>{esc(name)}</th>{tds}</tr>'
+        dot = mark(k) if mark else f'<i class="mk m{k % 3}" style="--c:{COMPOUND_TONES[k % len(COMPOUND_TONES)]}"></i>'
+        body += f'<tr><th scope="row" title="{esc(name)}">{dot}{esc(name)}</th>{tds}</tr>'
     return (f'<div class="scroll-x" role="region" aria-label="{esc(caption)}" tabindex="0"><table class="fp {table_class}" style="--head:{tall}px"><caption class="sr-only">{esc(caption)}</caption>'
             f'<thead><tr><td></td>{head1}</tr><tr><td></td>{head2}</tr></thead><tbody>{body}</tbody></table></div>')
 
@@ -272,6 +325,9 @@ def domain_strip(cores):
 
 def short_number(x):
     """A measured value in at most six characters."""
+    if abs(x) >= 1e6:   # Deep-PK answers with values of any size for a structure far from its training set
+        mantissa, exponent = f"{x:.1e}".split("e")
+        return f"{mantissa}e{int(exponent)}"
     if abs(x) >= 1000:
         return f"{x:.0f}"
     return f"{x:.1f}" if abs(x) >= 100 else f"{x:.2f}".rstrip("0").rstrip(".")
@@ -451,7 +507,7 @@ def strand_histogram(name, genes, step):
             f'<p class="chart-keys">{keys}</p>')
 
 
-def family_chart(name, rows, tones, words):
+def family_chart(name, rows, tones, words, legend=True):
     """Families or classes as rows: the id in the colour of its database, the description, and the genes as a stacked bar.
 
     rows: [(id or None, description html, {key: count}, note html)]: the first key of ``tones`` is the cluster, the others the rest of the
@@ -475,7 +531,7 @@ def family_chart(name, rows, tones, words):
         out.append(f'<div class="fam-row"><span class="fam-lab{"" if family else " plain"}">{chip}<span class="fam-name">{description}</span></span>{bar}</div>')
     present = [k for k in tones if any(parts.get(k) for _, _, parts, _ in rows)]
     keys = "".join(f'<span><i class="key" style="background:{tones[k]}"></i>{esc(words[k])} {sum(parts.get(k, 0) for _, _, parts, _ in rows)}</span>' for k in present)
-    return f'<div class="fam" aria-label="{esc(name)}">{"".join(out)}</div>' + (f'<p class="chart-keys">{keys}</p>' if keys else "")
+    return f'<div class="fam" aria-label="{esc(name)}">{"".join(out)}</div>' + (f'<p class="chart-keys">{keys}</p>' if keys and legend else "")
 
 
 # ---------------------------------------------------------------- the sections
@@ -494,7 +550,8 @@ def gene_annotation(dash, viz, kind, links):
     role_level = [(f'{d.role_swatch(r)}{esc(ROLES[r][0])}', d.tally(g["level"] for g in genes if g.get("role") == r and g.get("level"))) for r in roles]
     classes = d.tally(g["protein_class"] for g in genes if g.get("protein_class"))
     class_role = {c: d.tally(g["role"] for g in genes if g.get("protein_class") == c) for c in classes}
-    class_rows = [(esc(c.replace("_", " ")), k, role_tone.get(next(iter(class_role[c])), None)) for c, k in list(classes.items())[:12]]
+    labels_ = class_labels()
+    class_rows = [(esc(labels_.get(c, c.replace("_", " "))), k, role_tone.get(next(iter(class_role[c])), None)) for c, k in list(classes.items())[:12]]
     places = [(k, c, PLACES.get(k, "#94a3b8")) for k, c in d.tally(g["localization"] for g in genes if g.get("localization")).items()]
     tm = d.tally(min(g["tm_count"], 12) for g in genes if g.get("tm_count") is not None)
     tm_groups = [(("12+" if k == 12 else str(k)), [(tm.get(k, 0), "kept")]) for k in range(0, 13) if k == 0 or tm.get(k)] if tm else []
@@ -517,7 +574,8 @@ def gene_annotation(dash, viz, kind, links):
         ("Evidence level by role", v.stacked("Evidence level by role", role_level, LEVELS, {k: k for k in LEVELS}), "genes", "BA-5"),
         ("Protein class", bars("Genes by protein class; the bar takes the colour of the role the class gives", class_rows), f"the {len(class_rows)} most frequent of {len(classes)}; colour is the role", None),
         ("Localization", rings("Genes by predicted localization", places), "genes (DeepLoc)", None),
-        ("Membrane helices", v.vbars("Genes by number of transmembrane helices", tm_groups, []) if len(tm_groups) > 1 else "", "genes by number of helices", None),
+        ("Membrane helices", (bars("Genes by number of transmembrane helices", [(f'{label} helix' if label == "1" else f'{label} helices', group[0][0], "#1d4ed8" if label != "0" else "#cbd5e1") for label, group in tm_groups])
+                              if len(tm_groups) > 8 else v.vbars("Genes by number of transmembrane helices", tm_groups, [])) if len(tm_groups) > 1 else "", "genes by number of helices", None),
         ("Where a product name comes from", bars("Genes by the source of their product name", naming_rows), "genes, in the order of the naming rules", None),
         ("Catalytic integrity", v.donut("Genes by catalytic integrity", integrity, sum(c for _, c, _, _ in integrity), "genes") if integrity else "", "genes", "BA-9"),
         ("Review flags", bars("Genes that carry a review flag", [(esc(FLAG_WORDS.get(k, k.replace("_", " "))), c, "#d97706") for k, c in flags.items()]) if flags else "", "genes carrying the flag", None),
@@ -626,6 +684,8 @@ def bgc_prediction(dash, viz, kind, links):
     ]
     stats = [(n, "clusters"), (len({c["scaffold"] for c in clusters}), "scaffolds"), (f'{sum(c["end"] - c["start"] + 1 for c in clusters) / 1e6:.2f} Mb', "in clusters"),
              (tiers.get("multi_evidence"), "with two or more detector types"), (edge or None, "at a contig edge"), (split or None, "parts of a split locus")]
+    if n > 40:   # the gene maps of every cluster would be taller than the rest of the page: the column chart above shows each cluster, the view Clusters lists them
+        return sect("bp", stats, panels)
     atlas = d.atlas(dash, links).replace(d.headline(dash), "")
     return sect("bp", stats, panels) + f'<div class="sect-more" style="--sec:{SECTIONS["bp"][2]}">{atlas}</div>'
 
@@ -639,6 +699,13 @@ def bgc_annotation(dash, viz, kind, links, families=None):
     family_names = {k: x["description"] for k, x in (families.get("names") or {}).items()}
     family_status = {k: x.get("status") for k, x in (families.get("names") or {}).items()}
     family_release = {k: x.get("interpro_release") for k, x in (families.get("names") or {}).items()}
+    tc_names = families.get("tc_names") or {}
+
+    def family_text(f):
+        """The description of a regulator family; the package's list keeps an accession that InterPro has since deleted, and says so."""
+        retired = family_status.get(f) == "deleted"
+        return esc(family_names.get(f, "")) + (f' <span class="fam-old" title="The package\'s family list marks this accession as deleted; the list was checked against InterPro {esc(family_release.get(f) or "")}">'
+                                                'deleted from InterPro</span>' if retired else "")
     extra = {c["id"]: c for c in viz["clusters"]}
     genes = viz["genes"]
     key = dash["sample"]["key"]
@@ -677,9 +744,7 @@ def bgc_annotation(dash, viz, kind, links, families=None):
             regulator_rows = []
             for f in sorted(dict.fromkeys(listed + [g["subclass"] for g in outside if is_regulator(g)]), key=lambda f: (f not in listed, -sum(1 for g in genes if is_regulator(g) and g["subclass"] == f), f)):
                 parts = {"cluster": sum(1 for g in inside if is_regulator(g) and g["subclass"] == f), "rest": sum(1 for g in outside if is_regulator(g) and g["subclass"] == f)}
-                retired = family_status.get(f) == "deleted"   # the package's list keeps an accession that InterPro has since deleted
-                regulator_rows.append((f, esc(family_names.get(f, "")) + (f' <span class="fam-old" title="The package\'s family list marks this accession as deleted; the list was checked against InterPro {esc(family_release.get(f) or "")}">'
-                                                                              'deleted from InterPro</span>' if retired else ""), parts, "a further family of one of the regulators"))
+                regulator_rows.append((f, family_text(f), parts, "a further family of one of the regulators"))
             tc = x["annotation"]["tc_families"]
             unknown = x["annotation"].get("unknown_fraction")
             n_regulators = sum(1 for g in inside if g.get("role") == "regulation")
@@ -721,18 +786,23 @@ def bgc_annotation(dash, viz, kind, links, families=None):
             pair = (class_of.get(g["cluster"]), g["role"])
             cell[pair] = cell.get(pair, 0) + 1
     role_cols = [r for r in ROLES if any(g.get("role") == r for g in genes)]
-    refs = d.references_table(dash, links)
+    with_reference = sum(1 for c in clusters if (c.get("curated") or {}).get("label") in ("S1", "S2", "S3") or ((c.get("analogue") or {}).get("status") == "chosen" and (c.get("analogue") or {}).get("accession")))
+    matches = labels.get("S1", 0) + labels.get("S2", 0)
+    shown_refs = matches if 3 <= matches <= 12 else 10
+    refs = d.references_table(dash, links, shown_refs)
     panels = [
         panel("Role composition of every cluster", columns("Genes of each cluster by role", cols, role_tone, role_words, class_keys), 12, "genes; one column for each cluster, grouped by class (the band under a column)", "BA-11"),
         panel("Curated label", bars("Clusters by curated label", label_rows), 3, "clusters", "BA-31"),
         panel("How close to a curated cluster", match_plot, 5, "one point for each cluster with a curated record") if match_plot else "",
-        panel("Tailoring enzymes", bars("Tailoring enzymes of the clusters by family", [(esc(k.replace("_", " ")), n, role_tone["tailoring"]) for k, n in list(tailoring.items())[:10]]), 4, "genes, by enzyme family") if tailoring else "",
+        panel("Tailoring enzymes", bars("Tailoring enzymes of the clusters by class", [(esc((lambda w: w[0].upper() + w[1:])(class_labels().get(k, k.replace("_", " ")))), n, role_tone["tailoring"]) for k, n in list(tailoring.items())[:10]]), 4,
+              "genes, by enzyme class" + (f"; the 10 most frequent of {len(tailoring)}" if len(tailoring) > 10 else "")) if tailoring else "",
         panel("Gene roles by class", v.heatmap("Genes of the clusters by class and role; a cell is shaded by its share of the row", [name for name, _ in d.classes_in_order(clusters)], role_cols,
                                                lambda r, c: cell.get((r, c), 0), class_label, lambda c: esc(ROLES[c][0])), 7, "genes; shading is the share of the row"),
-        panel("Closest curated references", refs, 5, "clusters with a label of S1 to S3 or a chosen analogue") if refs else "",
-        panel("Regulator families", bars("Clusters by transcription-factor family", [(f'<span class="mono">{esc(k)}</span> {esc(family_names.get(k, ""))}', n, role_tone["regulation"]) for k, n in list(tf.items())[:7]]), 4,
-              "clusters holding the family (InterPro, Pfam)") if tf else "",
-        panel("Transporter families", bars("Clusters by transporter family", [(f'<span class="mono">TC {esc(k)}</span>', n, role_tone["transport"]) for k, n in list(tc.items())[:7]]), 4, "clusters holding the family (TCDB)") if tc else "",
+        panel("Closest curated references", refs, 5, "clusters with a label of S1 to S3 or a chosen analogue" + (f"; the {shown_refs} with the best label of {with_reference}" if with_reference > shown_refs else "")) if refs else "",
+        panel("Regulator families", family_chart("Clusters by transcription-factor family", [(k, family_text(k), {"clusters": n}, "") for k, n in list(tf.items())[:8]], {"clusters": role_tone["regulation"]}, {"clusters": "Clusters"}, legend=False), 4,
+              "clusters holding the family (InterPro, Pfam, CDD)" + (f"; the 8 most frequent of {len(tf)}" if len(tf) > 8 else "")) if tf else "",
+        panel("Transporter families", family_chart("Clusters by transporter family", [(k, esc(tc_names.get(k, "")), {"clusters": n}, "") for k, n in list(tc.items())[:8]], {"clusters": role_tone["transport"]}, {"clusters": "Clusters"}, legend=False), 4,
+              "clusters holding the family (TCDB)" + (f"; the 8 most frequent of {len(tc)}" if len(tc) > 8 else "")) if tc else "",
         panel("Genes of unknown role", v.histogram("Clusters by share of genes of unknown role", unknown, 10, "%"), 4, "clusters, by share of unknown genes (%)") if unknown else "",
     ]
     stats = [(labels.get("S1", 0) + labels.get("S2", 0), "curated matches (S1, S2)"), (labels.get("S3", 0), "related (S3)"), (labels.get("S4", 0), "weak (S4)"),
@@ -753,15 +823,29 @@ def chemical_structures(dash, viz, kind, links):
     core_classes = d.tally(core.get("canonical_class") or "not mapped" for _, core in cores)
     integrity = d.tally(core.get("integrity") for _, core in cores if core.get("integrity"))
     integrity_tones = {"passed": "#047857", "failed": "#dc2626", "not_assessed": "#cbd5e1"}
-    curated = [(c["id"], m) for c in clusters for m in extra[c["id"]]["structure"]["curated"]]
+    records = []   # every structure of record: a cluster's curated compounds, else its predicted structure
+    for c in clusters:
+        st = extra[c["id"]]["structure"]
+        for m in st["curated"]:
+            records.append({"cluster": c["id"], "kind": "curated", "name": m["name"], "svg": m.get("svg_content"),
+                            "facts": (m.get("formula") or "") + (f' {m["mass"]:.2f} Da' if isinstance(m.get("mass"), (int, float)) else ""), "source": f'curated: {m.get("structure_source") or ""}'})
+        p = st.get("predicted")
+        if p:
+            records.append({"cluster": c["id"], "kind": "predicted", "name": scaffold_name(c["id"]), "svg": p.get("svg_content"),
+                            "facts": f'{len(p["monomers"])} monomers' + (f' {p["mass"]:.2f} Da' if isinstance(p.get("mass"), (int, float)) else ""),
+                            "source": "predicted core scaffold" + (f', {p["alternatives"]} alternatives' if p.get("alternatives") else "")})
+    kinds = [r["kind"] for r in records]
+    mark = compound_marks(kinds)
+    curated = [r for r in records if r["kind"] == "curated"]
     cards = ""
-    for k, (cluster_id, m) in enumerate(curated):
-        tone = COMPOUND_TONES[k % len(COMPOUND_TONES)]
-        picture = img(m["svg_content"], f'Structure of {m["name"]}') if m.get("svg_content") else '<span class="muted">no drawing recorded</span>'
-        href = links.get(cluster_id, address(key, cluster_id, "chemical-structure", "show=curated"))
-        cards += (f'<a class="mol-card" href="{esc(href)}" style="--c:{tone}"><span class="mol-pic">{picture}</span><span class="mol-name"><i class="mk m{k % 3}"></i>{esc(m["name"])}</span>'
-                  f'<span class="mono muted">{esc(m.get("formula") or "")}' + (f' {m["mass"]:.2f} Da' if isinstance(m.get("mass"), (int, float)) else "") + '</span>'
-                  f'<span class="muted">curated: {esc(m.get("structure_source") or "")}</span></a>')
+    for k, r in enumerate(records):
+        tone = KIND_TONES[r["kind"]] if len(records) > MANY else COMPOUND_TONES[k % len(COMPOUND_TONES)]
+        picture = img(r["svg"], f'Structure of {r["name"]}') if r.get("svg") else '<span class="muted">no drawing recorded</span>'
+        href = links.get(r["cluster"], address(key, r["cluster"], "chemical-structure", "show=curated" if r["kind"] == "curated" else ""))
+        cards += (f'<a class="mol-card" href="{esc(href)}" style="--c:{tone}"><span class="mol-pic">{picture}</span><span class="mol-name">{mark(k)}{esc(r["name"])}</span>'
+                  f'<span class="mono muted">{esc(r["facts"])}</span><span class="muted">{esc(r["source"])}</span></a>')
+    scores = [(f'<span class="mono">{esc(d.short_id(c["id"]))}</span>', p["bgc_map_match_score"], KIND_TONES["predicted"])
+              for c in clusters for p in [extra[c["id"]]["structure"].get("predicted")] if p and isinstance(p.get("bgc_map_match_score"), (int, float))]
     hints = {}
     for c in clusters:
         for h in extra[c["id"]]["structure"]["hints"]:
@@ -770,13 +854,19 @@ def chemical_structures(dash, viz, kind, links):
                 if d.short_id(c["id"]) not in ids:
                     ids.append(d.short_id(c["id"]))
     hint_cards = ""
-    for h, ids in hints.values():
+    shown_hints = sorted(hints.values(), key=lambda item: -len(item[1]))[:10]   # the most shared; the unit line says of how many
+    for h, ids in shown_hints:
         polymer = h.get("polymer") or ""
         more = f" +{len(ids) - 4}" if len(ids) > 4 else ""
         hint_cards += (f'<div class="mol-card hint"><span class="mol-pic">{img(h["svg_content"], "antiSMASH core structure " + polymer)}</span>'
                        f'<span class="mono">{esc(polymer)}</span><span class="muted">{esc(", ".join(ids[:4]))}{more}</span></div>')
     analogs = [(f'<span class="mono">{esc(h["accession"])}</span>', h["similarity"], "#6366f1" if h["source"].startswith("mibig") else "#0e7490")
                for c in clusters for h in extra[c["id"]]["structure"]["analog_hits"] if isinstance(h.get("similarity"), (int, float))]
+    scored = sorted(((c, h) for c in clusters for h in extra[c["id"]]["structure"]["analog_hits"] if isinstance(h.get("similarity"), (int, float))), key=lambda pair: -pair[1]["similarity"])
+    genome_analogs = [(f'<span class="mono">{esc(d.short_id(c["id"]))}</span> <span class="mono muted">{esc(h["accession"])}</span>', h["similarity"], "#6366f1" if h["source"].startswith("mibig") else "#0e7490") for c, h in scored]
+    analog_sources = [str(h["source"]).lower() for _, h in scored]
+    by_source = [(words_, [row for row, src in zip(genome_analogs, analog_sources, strict=True) if src.startswith(prefix)]) for prefix, words_ in (("mibig", "MIBiG, KnownClusterBlast similarity (%)"), ("funbgc", "FunBGCs, FunBGCeX score"))]
+    by_source = [(words_, rows_) for words_, rows_ in by_source if rows_]
     a_domains = [(c["id"], a) for c in clusters for a in extra[c["id"]]["structure"]["a_domains"]]
     tools = [t for t in ("antiSMASH_NRPSPredictor", "Stachelhaus-NN", "MASPR", "PARAS") if any(call["tool"] == t for _, a in a_domains for call in a["calls"])]
     a_rows = ""
@@ -786,20 +876,35 @@ def chemical_structures(dash, viz, kind, links):
         a_rows += f'<tr><th scope="row"><span class="mono">{esc(d.short_id(cluster_id))}</span> <span class="muted mono">{esc(a["locus_tag"][-6:])}</span></th>{cells}</tr>'
     a_table = (d.scroller("A-domain substrate calls", '<table class="small calls"><caption class="sr-only">The substrate each predictor called for each A domain</caption><thead><tr><th scope="col">A domain</th>'
                           + "".join(f'<th scope="col">{esc(t.replace("antiSMASH_NRPSPredictor", "antiSMASH"))}</th>' for t in tools) + f'</tr></thead><tbody>{a_rows}</tbody></table>') if a_rows else "")
+    a_unit = "the substrate each predictor called"
+    if len(a_domains) > 14:   # too many A domains for a table on a dashboard: how many predictors called each, and the substrates of the first calls
+        called = d.tally(len({call["tool"] for call in a["calls"]}) for _, a in a_domains)
+        substrates = d.tally(a["substrate"] for _, a in a_domains if a.get("substrate"))
+        a_table = (bars("A domains by the number of predictors that called them", [(f'{n} predictor{"" if n == 1 else "s"}', called[n], "#b45309") for n in sorted(called) if n])
+                   + '<h4 class="sub-h">Substrates of the first call</h4>' + bars("A domains by the substrate of their first call", [(esc(k), n, None) for k, n in list(substrates.items())[:10]]))
+        a_unit = f"{len(a_domains)} A domains of {len({cid for cid, _ in a_domains})} clusters; then the 10 most frequent of {len(substrates)} substrates"
     with_domains = [(cid, core) for cid, core in cores if len(core.get("domains") or []) > 1]
+    all_with_domains = len(with_domains)
+    with_domains = sorted(with_domains, key=lambda item: -len(item[1]["domains"]))[:12]   # the longest assembly lines; the unit line says of how many
     held = sum(1 for s in structs if s.get("basis") in ("curated", "curated_analogue", "predicted"))
     panels = [
-        panel("Compounds of the structure of record", f'<div class="mols">{cards}</div>', 12 if len(curated) > 3 else 8, "the pipeline's own drawings (PIKAChU)", "CJ-1") if cards else "",
+        panel("Structures of record" if len(curated) < len(records) else "Compounds of the structure of record", f'<div class="mols">{cards}</div>' + (compound_legend([r["name"] for r in records], kinds, mark) if len(records) > MANY else ""),
+              12 if len(records) > 3 else 8, "the pipeline's own drawings: PIKAChU's of a curated compound, RAIChU's of a predicted scaffold" if len(curated) < len(records) else "the pipeline's own drawings (PIKAChU)", "CJ-1") if cards else "",
         panel("Structure route", v.donut("Clusters by structure route", route_parts, len(structs), "clusters"), 4, "clusters", "CS-5") if kind == "genome" and route_parts else "",
         panel("Core enzymes", bars("Core enzymes by class", [(f'<span class="mono">{esc(k)}</span>' if k != "not mapped" else "Not mapped", n, None) for k, n in core_classes.items()]), 4, "core enzymes, by the class the routing gives them") if kind == "genome" and core_classes else "",
         panel("Catalytic checks of the cores", v.donut("Core enzymes by the active-site check", [(esc(k.replace("_", " ").capitalize()), n, integrity_tones.get(k, "#94a3b8"), k) for k, n in integrity.items()],
                                                        sum(integrity.values()), "cores"), 4, "core enzymes (antiSMASH's active-site finder)") if kind == "genome" and integrity else "",
         panel("Closest characterized clusters", bars("Similarity of the named similar clusters", analogs), 4, "similarity as the tool gives it; a name, not a structure", "CS-9") if analogs and kind == "starship" else "",
-        panel("Domain architecture of the cores", domain_strip(with_domains), 8, f"the {len(with_domains)} core enzymes with two or more domains, in order, as the tools recorded them") if with_domains else "",
-        panel("A-domain substrates", a_table, 4, "the substrate each predictor called") if a_table else "",
-        panel("antiSMASH's core structures", f'<div class="mols small">{hint_cards}</div>', 12, "assuming collinear assembly: not a prediction; a wildcard atom is drawn as *", "CS-9") if hint_cards else "",
+        panel("Domain architecture of the cores", domain_strip(with_domains), 12 if kind == "genome" else 8, (f"the {len(with_domains)} core enzymes with the most domains, of {all_with_domains} with two or more" if all_with_domains > len(with_domains)
+                                                                                    else f"the {len(with_domains)} core enzymes with two or more domains") + ", in order, as the tools recorded them") if with_domains else "",
+        panel("A-domain substrates", a_table, 4, a_unit) if a_table else "",
+        panel("BGC-MAP match score", bars("BGC-MAP match score of each predicted scaffold", scores), 4, "predicted scaffolds", "CS-12") if scores and kind == "genome" else "",
+        panel("Closest characterized clusters", "".join(f'<h4 class="sub-h">{esc(words_)}</h4>' + bars(f"Similarity of the named similar clusters, {words_}", rows_[:4]) for words_, rows_ in by_source), 4,
+              "a name, not a structure; the 4 highest of each source, whose two numbers are not comparable", "CS-9") if kind == "genome" and by_source else "",
+        panel("antiSMASH's core structures", f'<div class="mols small">{hint_cards}</div>', 12, ("assuming collinear assembly: not a prediction; a wildcard atom is drawn as *"
+              + (f"; the {len(shown_hints)} most shared of {len(hints)}" if len(hints) > len(shown_hints) else "")), "CS-9") if hint_cards else "",
     ]
-    stats = [(held, "with a structure of record"), (len(curated) or None, "curated compounds"), (sum(1 for s in structs if s.get("smiles")) or None, "predicted structures"),
+    stats = [(held, "with a structure of record"), (len(curated) or None, "curated compounds"), (len(records) - len(curated) or None, "predicted scaffolds"),
              (len(cores) or None, "core enzyme" if len(cores) == 1 else "core enzymes"), (len(hints) or None, "antiSMASH core structures"),
              (d.ROUTE_WORDS.get(structs[0].get("route")) if kind == "starship" else None, "route")]
     return sect("cs", stats, panels, empty="No structure, core enzyme or structure hint is recorded for this sample.")
@@ -810,7 +915,12 @@ def chemical_classification(dash, viz, kind, links):
     if not clusters:
         return ""
     extra = {c["id"]: c for c in viz["clusters"]}
-    compounds = [m for c in clusters for m in extra[c["id"]]["classification"]["compounds"]]
+    compounds = []   # the classes of every structure of record: the curated compounds, else the predicted scaffold
+    for c in clusters:
+        x = extra[c["id"]]["classification"]
+        compounds += x["compounds"]
+        if x.get("predicted"):
+            compounds.append({**x["predicted"], "name": scaffold_name(c["id"])})
     rule_classes = d.tally(extra[c["id"]]["classification"].get("rule_based_class") or "not assigned" for c in clusters)
     rule_tones = {"Terpene": CLASS_COLORS["Terpene"][0], "Polyketide": CLASS_COLORS["PKS"][0], "NRP": CLASS_COLORS["NRPS"][0], "Polyketide+NRP": CLASS_COLORS["Hybrid PKS-NRPS"][0], "RiPP": CLASS_COLORS["RiPP"][0]}
     panels = []
@@ -821,12 +931,13 @@ def chemical_classification(dash, viz, kind, links):
         parents = d.tally(s for m in compounds for s in m.get("alternative_parents") or [])
         cloud = "".join(f'<span class="chip" style="--w:{n}">{esc(s)}<b>{n}</b></span>' for s, n in list(substituents.items())[:24])
         panels += [
-            panel("NP-Classifier", icicle("NP-Classifier classes of the compounds", np_paths, "#be185d"), 6, "pathway, superclass, class; a block is as tall as its number of compounds") if np_paths else "",
-            panel("ClassyFire", icicle("ClassyFire classes of the compounds", cf_paths, "#7c3aed"), 6, "kingdom, superclass, class, subclass") if cf_paths else "",
-            panel("Substituents", f'<p class="chips cloud">{cloud}</p>', 6, f"ClassyFire's substituents, with the number of the {len(compounds)} compounds that carry each") if cloud else "",
+            panel("NP-Classifier", icicle("NP-Classifier classes of the compounds", np_paths, "#be185d"), 6, f"{len(np_paths)} structures; pathway, superclass, class; a block is as tall as its number of structures") if np_paths else "",
+            panel("ClassyFire", icicle("ClassyFire classes of the compounds", cf_paths, "#7c3aed"), 6, f"{len(cf_paths)} structures; kingdom, superclass, class, subclass") if cf_paths else "",
+            panel("Substituents", f'<p class="chips cloud">{cloud}</p>', 6, f"ClassyFire's substituents, with the number of the {len(cf_paths)} structures that carry each") if cloud else "",
             panel("Alternative parents", bars("ClassyFire's alternative parents", [(esc(k), n, "#7c3aed") for k, n in list(parents.items())[:8]]), 6, "compounds") if parents else "",
         ]
-    chamois_rows = [(c, [k for k in extra[c["id"]]["classification"]["chamois"] if (k.get("probability") or 0) >= 0.9]) for c in clusters if extra[c["id"]]["classification"]["chamois_ran"]]
+    in_class_order = [c for _, members in d.classes_in_order(clusters) for c in members] if kind == "genome" else clusters
+    chamois_rows = [(c, [k for k in extra[c["id"]]["classification"]["chamois"] if (k.get("probability") or 0) >= 0.9]) for c in in_class_order if extra[c["id"]]["classification"]["chamois_ran"]]
     if kind == "starship":
         for c in clusters:
             classes = sorted(extra[c["id"]]["classification"]["chamois"], key=lambda k: -(k.get("probability") or 0))
@@ -841,13 +952,17 @@ def chemical_classification(dash, viz, kind, links):
         chamois_panel = ""
         if names and chamois_rows:
             prob = {(c["id"], k["name"]): k["probability"] for c, ks in chamois_rows for k in ks}
-            head = "".join(f'<th scope="col"><span><a href="{esc(links.get(c["id"], address(dash["sample"]["key"], c["id"], "chemical-classification")))}">{esc(d.short_id(c["id"]))}</a></span></th>' for c, _ in chamois_rows)
+            banded = len(chamois_rows) > 50   # too many columns for a readable id on each: the class band names the group, the title names the cluster
+            head = "".join(f'<th scope="col" title="{esc(d.short_id(c["id"]))}: {esc(c["class"])}"><a class="hm-band" style="--c:{CLASS_COLORS.get(c["class"], CLASS_COLORS["Other"])[0]}" '
+                           f'href="{esc(links.get(c["id"], address(dash["sample"]["key"], c["id"], "chemical-classification")))}"><span class="sr-only">{esc(d.short_id(c["id"]))}</span></a></th>' if banded else
+                           f'<th scope="col"><span><a href="{esc(links.get(c["id"], address(dash["sample"]["key"], c["id"], "chemical-classification")))}">{esc(d.short_id(c["id"]))}</a></span></th>' for c, _ in chamois_rows)
+            class_keys_ = keys_line([(esc(name), CLASS_COLORS.get(name, CLASS_COLORS["Other"])[0]) for name, _ in d.classes_in_order([c for c, _ in chamois_rows])]) if banded else ""
             body = "".join(f'<tr><th scope="row">{esc(nm)}</th>' + "".join(
                 f'<td class="{"hot" if (c["id"], nm) in prob else ""}" style="--h:{((prob[(c["id"], nm)] - 0.9) * 600 + 40) if (c["id"], nm) in prob else 0:.0f}%" '
                 f'title="{esc(d.short_id(c["id"]))}, {esc(nm)}: {prob.get((c["id"], nm), 0):.2f}"></td>' for c, _ in chamois_rows)
                 + f'<td class="num mono">{sum(1 for c, _ in chamois_rows if (c["id"], nm) in prob)}</td></tr>' for nm in names)
-            table = d.scroller("CHAMOIS classes of each cluster", f'<table class="heat mini"><caption class="sr-only">ChemOnt classes CHAMOIS gives each cluster at probability 0.9 or more</caption><thead><tr><td></td>{head}<th scope="col" class="num">Clusters</th></tr></thead><tbody>{body}</tbody></table>')
-            chamois_panel = panel("CHAMOIS classes of each cluster", table, 12, f"{len(chamois_rows)} clusters with an antiSMASH region (columns); a filled cell is a class at probability 0.9 or more, darker is nearer 1", "CC-10")
+            table = d.scroller("CHAMOIS classes of each cluster", f'<table class="heat mini{" banded" if banded else ""}"><caption class="sr-only">ChemOnt classes CHAMOIS gives each cluster at probability 0.9 or more</caption><thead><tr><td></td>{head}<th scope="col" class="num">Clusters</th></tr></thead><tbody>{body}</tbody></table>')
+            chamois_panel = panel("CHAMOIS classes of each cluster", table + class_keys_, 12, f"{len(chamois_rows)} clusters with an antiSMASH region (columns); a filled cell is a class at probability 0.9 or more, darker is nearer 1", "CC-10")
         agree = {}
         for c in clusters:
             pair = (c["class"], extra[c["id"]]["classification"].get("rule_based_class") or "not assigned")
@@ -859,8 +974,8 @@ def chemical_classification(dash, viz, kind, links):
             panel("Class of the cluster against the rule-based class", v.heatmap("Clusters by consensus class and rule-based class", rows_, cols_, lambda r, c: agree.get((r, c), 0), class_label, esc), 8, "clusters; rows are the consensus class of BGC Mining"),
             chamois_panel,
         ]
-    np_set = d.tally(m["npclassifier"][0] for m in compounds if m["npclassifier"][0])
-    stats = [(len(compounds) or None, "compounds classified"), (", ".join(np_set) or None, "NP-Classifier pathway"), (len(chamois_rows) or None, "cluster with CHAMOIS classes" if len(chamois_rows) == 1 else "clusters with CHAMOIS classes"),
+    np_set = d.tally(part for m in compounds if m["npclassifier"][0] for part in m["npclassifier"][0].split("; "))
+    stats = [(sum(1 for m in compounds if any(m["npclassifier"]) or any(m["classyfire"])) or None, "structures classified"), ((", ".join(np_set) if len(np_set) < 3 else len(np_set)) or None, "NP-Classifier pathway" if len(np_set) < 2 else "NP-Classifier pathways"), (len(chamois_rows) or None, "cluster with a CHAMOIS answer" if len(chamois_rows) == 1 else "clusters with a CHAMOIS answer"),
              (sum(n for k, n in rule_classes.items() if k != "not assigned") if kind == "genome" else None, "with a rule-based class")]
     return sect("cc", stats, panels, empty="No class is recorded for this sample.")
 
@@ -870,17 +985,28 @@ def bioactivities(dash, viz, kind, links):
     if not clusters:
         return ""
     extra = {c["id"]: c for c in viz["clusters"]}
-    compounds = [m for c in clusters for m in extra[c["id"]]["bioactivity"]["compounds"]]
+    compounds, kinds = [], []   # the profile of every structure of record: the curated compounds, else the predicted scaffold
+    for c in clusters:
+        x = extra[c["id"]]["bioactivity"]
+        for m in x["compounds"]:
+            compounds.append(m)
+            kinds.append("curated")
+        p = x.get("predicted")
+        if isinstance(p, dict) and p.get("physchem"):   # a snapshot taken before the predicted profile was copied holds four numbers here
+            compounds.append({**p, "name": scaffold_name(c["id"])})
+            kinds.append("predicted")
     if not compounds:
         return sect("bio", [], [], empty="No cluster of this sample has a structure, so no property, pharmacokinetic or toxicity prediction was asked for.")
     names = [m["name"] for m in compounds]
-    legend = '<p class="chart-keys">' + "".join(f'<span><i class="mk m{k % 3}" style="--c:{COMPOUND_TONES[k % len(COMPOUND_TONES)]}"></i>{esc(nm)}</span>' for k, nm in enumerate(names)) + '</p>'
+    mark = compound_marks(kinds)
+    legend = compound_legend(names, kinds, mark)
+    many = len(compounds) > 4
     axes = [("Mass", "molecular_weight"), ("LogP", "logP"), ("H donors", "hydrogen_bond_donors"), ("H acceptors", "hydrogen_bond_acceptors"), ("TPSA", "tpsa"), ("QED", "QED"), ("Stereo centres", "stereo_centers")]
     pct = [(m["name"], [m["admet_ai"]["drugbank_percentiles"].get(f"{k}_drugbank_approved_percentile", 0) for _, k in axes]) for m in compounds if m["admet_ai"]["drugbank_percentiles"]]
     phys = [(m["name"], m["physchem"]) for m in compounds]
     rule5 = [("Molecular weight, Da", "molecular_weight", 0, 800, 500, lambda x: f"{x:.0f}"), ("LogP", "logp", -2, 9, 5, lambda x: f"{x:.1f}"), ("H-bond donors", "hbd", 0, 10, 5, lambda x: f"{x:g}"),
              ("H-bond acceptors", "hba", 0, 15, 10, lambda x: f"{x:g}"), ("TPSA, Å²", "tpsa", 0, 200, None, lambda x: f"{x:.0f}"), ("QED", "qed", 0, 1, None, lambda x: f"{x:.2f}")]
-    violations = "".join(f'<span class="viol"><i class="mk m{k % 3}" style="--c:{COMPOUND_TONES[k % len(COMPOUND_TONES)]}"></i><b>{m["physchem"].get("lipinski_violations")}</b></span>'
+    violations = "".join(f'<span class="viol">{mark(k)}<b>{m["physchem"].get("lipinski_violations")}</b></span>'
                          for k, m in enumerate(compounds) if m["physchem"].get("lipinski_violations") is not None)
     def admet_label(key):   # CYP2C9_Veith and CYP2C9_Substrate_CarbonMangels are two endpoints: only the name of the data set goes
         tokens = key.split("_")
@@ -893,8 +1019,9 @@ def bioactivities(dash, viz, kind, links):
         if percentile is None:
             return "", "", "", f"{endpoint}: not recorded"
         return ("hot" if percentile > 62 else ""), f"--h:{percentile:.0f}%", f"{percentile:.0f}", f"{endpoint}: {value:.3g}, percentile {percentile:.0f} among approved drugs"
+    answered = [k for k, m in enumerate(compounds) if m["deeppk"]["endpoints"]]   # the compounds Deep-PK answered for
     endpoints = {(e["category"], e["name"]) for m in compounds for e in m["deeppk"]["endpoints"]}
-    calls = [{e["name"]: e for e in m["deeppk"]["endpoints"]} for m in compounds]
+    calls = [{e["name"]: e for e in compounds[k]["deeppk"]["endpoints"]} for k in answered]
     classified = [(cat, [(nm, nm) for c2, nm in sorted(endpoints) if c2 == cat and any(call.get(nm, {}).get("task") == "classification" for call in calls)]) for cat in DEEPPK_ORDER]
 
     def call_cell(k, endpoint):
@@ -905,10 +1032,13 @@ def bioactivities(dash, viz, kind, links):
         cls = CALLS.get(label, ("pos" if label in POSITIVE else "neg" if label.startswith("Non-") else "other",))[0]
         glyph = {"safe": "", "toxic": "!", "pos": "●", "neg": "", "other": "·"}[cls]
         return f"c-{cls}", "", glyph, f'{endpoint}: {label}' + (f' (probability {e["probability"]:.2f})' if e.get("probability") is not None else "")
-    toxic = [sum(1 for e in m["deeppk"]["endpoints"] if e["prediction"] == "Toxic") for m in compounds]
-    tox_total = sum(1 for e in compounds[0]["deeppk"]["endpoints"] if e["prediction"] in ("Toxic", "Safe")) if compounds[0]["deeppk"]["endpoints"] else 0
-    tox_rows = [(f'<i class="mk m{k % 3}" style="--c:{COMPOUND_TONES[k % len(COMPOUND_TONES)]}"></i>{esc(nm)}', {"Toxic": toxic[k], "Safe": tox_total - toxic[k]}) for k, nm in enumerate(names)] if tox_total else []
-    regression = [(cat, [nm for c2, nm in sorted(endpoints) if c2 == cat and all(call.get(nm, {}).get("task") == "regression" for call in calls)]) for cat in DEEPPK_ORDER]
+    tox_rows = []
+    for i, k in enumerate(answered):
+        toxic, safe = (sum(1 for e in calls[i].values() if e["prediction"] == word) for word in ("Toxic", "Safe"))
+        if toxic + safe:
+            tox_rows.append((f'{mark(k)}{esc(names[k])}', {"Toxic": toxic, "Safe": safe}))
+    tox_total = max((sum(parts.values()) for _, parts in tox_rows), default=0)
+    regression = [(cat, [nm for c2, nm in sorted(endpoints) if c2 == cat and all(call.get(nm, {}).get("task") == "regression" for call in calls if nm in call)]) for cat in DEEPPK_ORDER]
     reg_html = ""
     for cat, items in regression:
         if not items:
@@ -916,27 +1046,58 @@ def bioactivities(dash, viz, kind, links):
         rows = ""
         for nm in items:
             values = [call[nm]["prediction"] for call in calls if nm in call and isinstance(call[nm]["prediction"], (int, float))]
+            if not values:
+                continue
             low, high = min(values), max(values)
-            spread = (high - low) or 1
-            marks = "".join(f'<i class="mk m{k % 3}" style="left:{(call[nm]["prediction"] - low) / spread * 100:.0f}%;--c:{COMPOUND_TONES[k % len(COMPOUND_TONES)]}"></i>' for k, call in enumerate(calls) if nm in call)
-            rows += (f'<div class="rg-row" title="{esc(nm)}: ' + ", ".join(f"{names[k]} {call[nm]['prediction']:g}" for k, call in enumerate(calls) if nm in call) + f'"><span>{esc(nm)}</span><span class="mono rg-n">{short_number(low)}</span>'
-                     f'<span class="rg-track">{marks}</span><span class="mono rg-n">{short_number(high)}</span></div>')
-        reg_html += f'<div class="rg-group"><h4>{esc(cat)}</h4>{rows}</div>'
-    method = compounds[0]["deeppk"].get("method") or ""
-    panels = [
-        panel("Against the approved drugs", radar(pct, axes) + legend, 4, "percentile of each property among DrugBank's approved drugs (ADMET-AI)") if pct else "",
-        panel("Physicochemical properties", bullets(phys, rule5) + f'<p class="viol-line">Rule-of-five violations {violations}</p>' + legend, 4, "the line is the limit of the rule of five, where it has one"),
-        panel("Toxicity calls", v.stacked("Toxicity endpoints called toxic and safe", tox_rows, {"Toxic": "#dc2626", "Safe": "#10b981"}, {"Toxic": "Toxic", "Safe": "Safe"}), 4,
-              f"of the {tox_total} toxicity endpoints with a call (Deep-PK)") if tox_rows else "",
-        panel("ADMET-AI: percentile among approved drugs", fingerprint("ADMET-AI endpoints of each compound as the percentile among DrugBank's approved drugs", groups, names, admet_cell), 12,
-              "41 endpoints; the number and the shade are the percentile (0 to 100)"),
-        panel("Deep-PK: the calls", fingerprint("Deep-PK classification endpoints of each compound", classified, names, call_cell, "narrow") + '<p class="chart-keys"><span><i class="key c-toxic"></i>Toxic (!)</span>'
-              '<span><i class="key c-safe"></i>Safe</span><span><i class="key c-pos"></i>Inhibitor, substrate, absorbed, bioavailable or penetrable (●)</span><span><i class="key c-neg"></i>Not</span></p>'
-              f'<p class="rest-note">REST service, not reproducible. <span class="mono">{esc(method)}</span></p>', 12, "every classification endpoint, by category"),
-        panel("Deep-PK: the measured values", f'<div class="rg">{reg_html}</div>' + legend, 12, "every regression endpoint; each strip runs from the lowest to the highest of the compounds shown") if reg_html else "",
-    ]
+            middle = sorted(abs(x) for x in values)[len(values) // 2]
+            log = max(abs(low), abs(high)) > 1000 * max(1.0, middle)
+            at = (lambda x: math.copysign(math.log10(1 + abs(x)), x)) if log else (lambda x: x)
+            spread = (at(high) - at(low)) or 1
+            marks = "".join(mark(answered[i], f'left:{(at(call[nm]["prediction"]) - at(low)) / spread * 100:.0f}%;') for i, call in enumerate(calls) if nm in call and isinstance(call[nm]["prediction"], (int, float)))
+            rows += (f'<div class="rg-row" title="{esc(nm)}: ' + esc(", ".join(f"{names[answered[i]]} {call[nm]['prediction']:g}" for i, call in enumerate(calls) if nm in call and isinstance(call[nm]["prediction"], (int, float))))
+                     + f'"><span>{esc(nm)}{" <b class=rg-log>log</b>" if log else ""}</span><span class="mono rg-n">{short_number(low)}</span><span class="rg-track">{marks}</span><span class="mono rg-n">{short_number(high)}</span></div>')
+        reg_html += f'<div class="rg-group"><h4>{esc(cat)}</h4>{rows}</div>' if rows else ""
+    method = next((compounds[k]["deeppk"].get("method") for k in answered), None) or ""
+    profiled = [k for k, m in enumerate(compounds) if m["admet_ai"]["admet"]]   # the compounds ADMET-AI answered for
+    admet_table = fingerprint("ADMET-AI endpoints of each compound as the percentile among DrugBank's approved drugs", groups, [names[k] for k in profiled], lambda i, e: admet_cell(profiled[i], e), mark=lambda i: mark(profiled[i]))
+    calls_table = (fingerprint("Deep-PK classification endpoints of each compound", classified, [names[k] for k in answered], call_cell, "narrow", mark=lambda i: mark(answered[i]))
+                   + '<p class="chart-keys"><span><i class="key c-toxic"></i>Toxic (!)</span><span><i class="key c-safe"></i>Safe</span>'
+                   '<span><i class="key c-pos"></i>Inhibitor, substrate, absorbed, bioavailable or penetrable (●)</span><span><i class="key c-neg"></i>Not</span></p>'
+                   f'<p class="rest-note">REST service, not reproducible. <span class="mono">{esc(method)}</span></p>') if answered else ""
+    n_admet = len(groups) and sum(len(names_) for _, names_ in groups)
+    tox_panel = (lambda span: panel("Toxicity calls", v.stacked("Toxicity endpoints called toxic and safe", tox_rows, {"Toxic": "#dc2626", "Safe": "#10b981"}, {"Toxic": "Toxic", "Safe": "Safe"}), span,
+                                    f"of the {tox_total} toxicity endpoints with a call (Deep-PK)") if tox_rows else "")
+    admet_panel = panel("ADMET-AI: percentile among approved drugs", admet_table, 12, f"{n_admet} endpoints; the number and the shade are the percentile (0 to 100)") if profiled else ""
+    calls_panel = panel("Deep-PK: the calls", calls_table, 12, "every classification endpoint, by category")
+    if many:   # a row for each compound in every chart: a mark says the kind, the row says which
+        matrix_rows = [("Mass, Da" if label.startswith("Molecular") else label.replace("H-bond", "H"), *rest) for label, *rest in rule5] + [("Violations", "lipinski_violations", 0, 4, None, lambda x: f"{x:g}")]
+        drug_cols = [("DrugBank percentile", [(label, key_) for label, key_ in axes])]
+
+        def drug_cell(i, key_):
+            percentile = compounds[with_pct[i]]["admet_ai"]["drugbank_percentiles"].get(f"{key_}_drugbank_approved_percentile")
+            if percentile is None:
+                return "", "", "", f"{key_}: not recorded"
+            return ("hot" if percentile > 62 else ""), f"--h:{percentile:.0f}%", f"{percentile:.0f}", f"{key_}: percentile {percentile:.0f} among approved drugs"
+        with_pct = [k for k, m in enumerate(compounds) if m["admet_ai"]["drugbank_percentiles"]]
+        panels = [
+            panel("Physicochemical properties", property_matrix("Physicochemical properties of each structure", [(names[k], compounds[k]["physchem"]) for k in range(len(compounds))], matrix_rows, mark) + legend, 8,
+                  "the line is the limit of the rule of five, where it has one; a bar past it is red"),
+            panel("Against the approved drugs", fingerprint("Percentile of each property among DrugBank's approved drugs", drug_cols, [names[k] for k in with_pct], drug_cell, mark=lambda i: mark(with_pct[i])), 4,
+                  "percentile of each property among DrugBank's approved drugs (ADMET-AI)") if with_pct else "",
+            admet_panel, calls_panel,
+            tox_panel(4),
+            panel("Deep-PK: the measured values", f'<div class="rg two">{reg_html}</div>' + legend, 8,
+                  "every regression endpoint, as the service answered; each strip runs from the lowest to the highest of the compounds shown" + ("; a strip marked log is on a logarithmic scale" if "rg-log" in reg_html else "")) if reg_html else "",
+        ]
+    else:
+        panels = [
+            panel("Against the approved drugs", radar(pct, axes) + legend, 4, "percentile of each property among DrugBank's approved drugs (ADMET-AI)") if pct else "",
+            panel("Physicochemical properties", bullets(phys, rule5) + f'<p class="viol-line">Rule-of-five violations {violations}</p>' + legend, 4, "the line is the limit of the rule of five, where it has one"),
+            tox_panel(4), admet_panel, calls_panel,
+            panel("Deep-PK: the measured values", f'<div class="rg">{reg_html}</div>' + legend, 12, "every regression endpoint; each strip runs from the lowest to the highest of the compounds shown") if reg_html else "",
+        ]
     qed = [m["physchem"].get("qed") for m in compounds if m["physchem"].get("qed") is not None]
-    stats = [(len(compounds), "compounds profiled"), (len(endpoints), "Deep-PK endpoints each"), (len(compounds[0]["admet_ai"]["admet"]) or None, "ADMET-AI endpoints each"),
+    stats = [(len(compounds), "structures profiled"), (len(endpoints) or None, "Deep-PK endpoints each"), (n_admet or None, "ADMET-AI endpoints each"),
              (f"{min(qed):.2f} to {max(qed):.2f}" if qed else None, "QED")]
     return sect("bio", stats, panels)
 
