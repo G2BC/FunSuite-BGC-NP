@@ -1,0 +1,134 @@
+"""Snapshot of the extra real records that the sectioned dashboards plot (pages f1 to f4).
+
+Reads a running FunSuite server, as the web app does (GET /api/results?sample=<key>), and writes
+docs/redesign/mockups/data/viz_<tag>.json beside the dash_<tag>.json of snapshot_dashboard_data.py: per gene the
+annotation fields the charts read, the annotators' tool runs, per cluster the extents, the tool predictions, the curated
+record, the cores, the A domains, the hints, the compounds with their drawings, classes, ADMET-AI and Deep-PK answers.
+Nothing is invented and nothing is derived: fields are copied, long recorded sentences are left out.
+
+Usage: python3 docs/redesign/tools/snapshot_viz_data.py [server base URL]      (default http://127.0.0.1:8791)
+"""
+import json
+import sys
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8791"
+OUT = Path(__file__).resolve().parents[1] / "mockups" / "data"
+FOLDER = "ab5f1d891200"
+SAMPLES = {"genome": "Redulis_v2.2.1_nuclear_v6_final", "starship_example": f"{FOLDER}/SSB002279.1", "starship_typical": f"{FOLDER}/SSB000683.1"}
+
+
+def get(key):
+    with urllib.request.urlopen(BASE + "/api/results?sample=" + urllib.parse.quote(key, safe=""), timeout=300) as response:
+        return json.loads(response.read())
+
+
+def gene(g, cluster_id):
+    a = g.get("annotation") or {}
+    support = g.get("detector_support") or {}
+    return {
+        "locus_tag": g.get("locus_tag"), "cluster": cluster_id, "start": g.get("start"), "end": g.get("end"), "strand": g.get("strand"),
+        "tm_count": a.get("tm_count"), "integrity": a.get("integrity"), "ec": a.get("ec") or [],
+        "ec_families": sorted({f for v in a.get("ec_votes") or [] if v.get("status") == "accepted" for f in v.get("families") or []}),
+        "flags": [f.get("flag") for f in a.get("flags") or []], "conflicts": len(a.get("conflicts") or []), "evidence_rows": len(a.get("evidence_ids") or []),
+        "level_independent": a.get("level_independent"), "secretion": a.get("secretion_class"), "localization": a.get("localization_top"),
+        "protein_class": a.get("protein_class"), "subclass": a.get("subclass"), "role": a.get("role"), "level": a.get("level"), "product": a.get("product"), "product_source": a.get("product_source"),
+        "virulence": (a.get("virulence") or {}).get("association"), "virulence_kinds": (a.get("virulence") or {}).get("evidence_kinds") or [],
+        "in_core": support.get("in_core"), "detector_types": support.get("tier_types") or [], "corefinder": (g.get("annotations") or {}).get("corefinder_function"),
+        "domains": sorted({d.get("domain") for d in g.get("domains") or [] if d.get("domain")}),
+    }
+
+
+def source_record(r):
+    taxon, col = r.get("taxon") or {}, r.get("collinearity") or {}
+    return {"source": r.get("source"), "accession": r.get("accession"), "entry_label": r.get("entry_label"), "label": r.get("label"), "decides": r.get("decides"),
+            "reference_genes": r.get("reference_genes"), "reference_genes_matched": r.get("reference_genes_matched"), "reference_coverage": r.get("reference_coverage"),
+            "mean_identity": r.get("mean_identity"), "taxon_relation": taxon.get("relation_name"), "taxon_name": taxon.get("name"),
+            "kendall_tau_abs": col.get("kendall_tau_abs"), "pairs": col.get("pairs"), "collinear_blocks": col.get("collinear_blocks"),
+            "query_genes_paired": r.get("query_genes_paired") or [], "missing_genes": len(r.get("missing_genes") or [])}
+
+
+def compound_class(c):
+    cf = ((c.get("metadata") or {}).get("classyfire")) or {}
+    return {"key": c.get("key"), "name": c.get("name"),
+            "npclassifier": [c.get("npclassifier_pathway"), c.get("npclassifier_superclass"), c.get("npclassifier_class")],
+            "classyfire": [c.get("classyfire_kingdom"), c.get("classyfire_superclass"), c.get("classyfire_class"), c.get("classyfire_subclass")],
+            "molecular_framework": cf.get("molecular_framework"), "substituents": cf.get("substituents") or [],
+            "alternative_parents": [p.get("name") for p in cf.get("alternative_parents") or []], "matched_on": cf.get("matched_on")}
+
+
+def compound_profile(c):
+    ai = ((c.get("metadata") or {}).get("admet_ai")) or {}
+    deeppk = c.get("deeppk") or {}
+    return {"key": c.get("key"), "name": c.get("name"),
+            "physchem": {k: c.get(k) for k in ("molecular_weight", "logp", "tpsa", "hbd", "hba", "qed", "lipinski_violations")},
+            "admet_ai": {"method": ai.get("method"), "physchem": ai.get("physchem") or {}, "admet": ai.get("admet") or {}, "drugbank_percentiles": ai.get("drugbank_percentiles") or {}},
+            "deeppk": {"method": deeppk.get("method"), "endpoints": [{k: e.get(k) for k in ("category", "name", "task", "prediction", "probability")} for e in deeppk.get("endpoints") or []]},
+            "curated_bioactivities": c.get("curated_bioactivities") or []}
+
+
+def cluster(b):
+    a = b.get("annotation") or {}
+    sp = b.get("structure_prediction") or {}
+    cc = b.get("chemical_classification") or {}
+    bio = b.get("bioactivity_properties") or {}
+    best = (a.get("curated_match") or {}).get("best") or {}
+    core, envelope = b.get("core") or {}, b.get("envelope") or {}
+    return {
+        "id": b.get("consolidated_id"), "class": b.get("consensus_class"), "scaffold": b.get("scaffold"), "whole_sequence": bool(b.get("whole_sequence")),
+        "envelope": {k: envelope.get(k) for k in ("start", "end", "gene_count", "contig_edge")},
+        "core": {k: core.get(k) for k in ("status", "start", "end", "gene_count")},
+        "predictions": [{"tool": p.get("tool_name"), "raw_class": p.get("raw_class"), "start": p.get("start"), "end": p.get("end"), "score": p.get("score")} for p in b.get("tool_predictions") or []],
+        "annotation": {"tailoring_profile": a.get("tailoring_profile") or {}, "tf_families": a.get("tf_families") or [], "tc_families": a.get("tc_families") or [],
+                       "unknown_fraction": a.get("unknown_fraction"), "integrity_fraction": a.get("integrity_fraction"),
+                       "label": (a.get("curated_match") or {}).get("label"), "records": [source_record(r) for r in best.get("source_records") or []]},
+        "structure": {
+            "route": sp.get("structure_route"), "basis": (sp.get("structure_of_record") or {}).get("basis"), "smiles": bool(sp.get("predicted_structure_smiles")),
+            "cores": [{"locus_tag": c.get("locus_tag"), "canonical_class": c.get("canonical_class"), "route": c.get("structure_route"), "ks_subtype": c.get("ks_subtype"),
+                       "integrity": (c.get("integrity") or {}).get("flag"), "modules_antismash": (c.get("module_counts") or {}).get("antismash"),
+                       "labels": [f'{s.get("tool")}: {s.get("label")}' for s in c.get("source_labels") or []],
+                       "domains": [{"name": d.get("name"), "subtype": d.get("subtype")} for d in c.get("domain_architecture") or []]} for c in sp.get("cores") or []],
+            "a_domains": [{"locus_tag": d.get("locus_tag"), "domain_id": d.get("domain_id"), "substrate": d.get("predicted_substrate"), "tool": d.get("tool"),
+                           "calls": [{"tool": p.get("tool"), "substrate": p.get("substrate"), "score": p.get("score"), "score_type": p.get("score_type")} for p in d.get("predictor_calls") or []]}
+                          for d in sp.get("a_domains") or []],
+            "hints": [{"smiles": h.get("smiles"), "polymer": h.get("polymer"), "wildcards": (h.get("structure_completeness") or {}).get("wildcard_atoms"),
+                       "svg_content": h.get("svg_content"), "svg_method": h.get("svg_method")} for h in sp.get("hint_smiles") or []],
+            "analog_hits": [{k: h.get(k) for k in ("source", "accession", "name", "similarity", "similarity_basis")} for h in sp.get("analog_hit") or []],
+            "curated": [{k: c.get(k) for k in ("key", "name", "formula", "mass", "smiles", "structure_source", "svg_content", "svg_method")} for c in sp.get("curated_structures") or []],
+        },
+        "classification": {"rule_based_class": cc.get("funsuite_rule_based_class"), "mibig_chemical_class": cc.get("mibig_chemical_class"), "kcb_cluster_type": cc.get("kcb_cluster_type"),
+                           "npclassifier": [cc.get("npclassifier_pathway"), cc.get("npclassifier_superclass"), cc.get("npclassifier_class")],
+                           "chamois": [{"name": k.get("name"), "probability": k.get("probability")} for k in (cc.get("chamois") or {}).get("classes") or []],
+                           "chamois_ran": bool(cc.get("chamois")), "compounds": [compound_class(c) for c in cc.get("curated_compounds") or []]},
+        "bioactivity": {"compounds": [compound_profile(c) for c in bio.get("curated_compounds") or []],
+                        "predicted": {k: bio.get(k) for k in ("molecular_weight", "logp", "tpsa", "qed")}},
+    }
+
+
+def main():
+    for tag, key in SAMPLES.items():
+        report = get(key)
+        metadata = report.get("metadata") or {}
+        gp = metadata.get("gene_prediction") or {}
+        genes = [gene(g, b.get("consolidated_id")) for b in report.get("bgcs") or [] if not b.get("whole_sequence") for g in b.get("genes") or []]
+        seen = {g["locus_tag"] for g in genes}
+        for b in report.get("bgcs") or []:   # the genes of a whole-sequence BGC belong to no detected cluster
+            genes += [gene(g, None) for g in b.get("genes") or [] if b.get("whole_sequence") and g.get("locus_tag") not in seen]
+        genes += [gene(g, None) for g in report.get("genes_outside_bgcs") or [] if g.get("locus_tag") not in seen]
+        genes.sort(key=lambda g: (g["cluster"] or "~", g["start"] or 0) if tag == "genome" else (g["start"] or 0))
+        out = {
+            "tag": tag, "sample": key,
+            "annotators": [{k: t.get(k) for k in ("annotator", "tool", "status", "tool_version", "keys_searched", "keys_with_rows")} for t in (metadata.get("bgc_annotate") or {}).get("tool_runs") or []],
+            "gene_prediction": {"rejected_by_rule": [{"rule": r.get("rule"), "count": r.get("count")} for r in gp.get("rejected_by_rule") or []],
+                                "curation_by_kind": gp.get("curation_by_kind") or {}, "unsupported_candidates": gp.get("unsupported_candidates"),
+                                "deferred_lesion_loci": gp.get("deferred_lesion_loci"), "strategy": gp.get("strategy")},
+            "genes": genes, "clusters": [cluster(b) for b in report.get("bgcs") or []],
+        }
+        (OUT / f"viz_{tag}.json").write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+        print(f"viz_{tag}.json: {len(out['genes'])} genes, {len(out['clusters'])} clusters, {len(out['annotators'])} tool runs")
+
+
+if __name__ == "__main__":
+    main()

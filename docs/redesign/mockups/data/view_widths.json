@@ -1,0 +1,108 @@
+{
+ "cluster": {
+  "labels": [
+   "1BGC Mining",
+   "2BGC Annotate",
+   "3Chemical Structure",
+   "4Chemical Classification",
+   "5Bioactivity & Properties",
+   "Starship Machinery",
+   "MIBiG & FunBGCs Synteny"
+  ],
+  "rights": [
+   140.94,
+   275.31,
+   443.52,
+   639.78,
+   835.38,
+   996.41,
+   1186.67
+  ],
+  "widths": [
+   116.94,
+   132.38,
+   166.2,
+   194.27,
+   193.59,
+   144.03,
+   188.27
+  ],
+  "more": 66.95,
+  "fonts": [
+   "Inter",
+   "JetBrains Mono"
+  ]
+ },
+ "cluster_starship": {
+  "labels": [
+   "1BGC Mining",
+   "2BGC Annotate",
+   "3Chemical Structure",
+   "4Chemical Classification",
+   "5Bioactivity & Properties",
+   "MIBiG & FunBGCs Synteny"
+  ],
+  "rights": [
+   140.94,
+   275.31,
+   443.52,
+   639.78,
+   835.38,
+   1040.64
+  ],
+  "widths": [
+   116.94,
+   132.38,
+   166.2,
+   194.27,
+   193.59,
+   188.27
+  ],
+  "more": 66.95,
+  "fonts": [
+   "Inter",
+   "JetBrains Mono"
+  ]
+ },
+ "genome": {
+  "labels": [
+   "Dashboard",
+   "Clusters"
+  ],
+  "rights": [
+   111.09,
+   183.94
+  ],
+  "widths": [
+   87.09,
+   70.84
+  ],
+  "more": 66.95,
+  "fonts": [
+   "Inter",
+   "JetBrains Mono"
+  ]
+ },
+ "starship": {
+  "labels": [
+   "Dashboard",
+   "Genes",
+   "Gene Prediction"
+  ],
+  "rights": [
+   111.09,
+   170.75,
+   293.03
+  ],
+  "widths": [
+   87.09,
+   57.66,
+   120.28
+  ],
+  "more": 66.95,
+  "fonts": [
+   "Inter",
+   "JetBrains Mono"
+  ]
+ }
+}

@@ -1,0 +1,4759 @@
+{
+ "starship_typical": {
+  "all_genes": {
+   "sample": "ab5f1d891200/SSB000683.1",
+   "route": "#/bgc-annotate",
+   "name": "Every gene Gene Prediction kept with the product, role, evidence level, protein class, catalytic integrity, localization and classical-secretion class BGC Annotate decided for each | Every gene Gene Prediction kept with their product, role, evidence level, protein class, catalytic integrity, localization and secretion (scrolls on a narrow screen)",
+   "head": [
+    "Gene",
+    "BGC",
+    "Product",
+    "Role and level",
+    "CoreFinder (whole sequence)",
+    "Protein class and integrity",
+    "Localization and secretion"
+   ],
+   "pagesRead": 1,
+   "rows": [
+    [
+     [
+      "SSB000683.1_g00010",
+      "286–3,019 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Starship captain enterpriseFam (tyrosine recombinase)",
+      "Named by FunSuite: Starship component name (starfish family)"
+     ],
+     [
+      "Starship machinery (starfish family)",
+      "E2",
+      ": Specialized classifier or curated model, catalytic site verified"
+     ],
+     [
+      "other"
+     ],
+     [
+      "Starship captain (tyrosine recombinase)"
+     ],
+     [
+      "Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00020",
+      "3,764–6,265 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Starship DUF3723 (DUF3723 domain protein)",
+      "Named by FunSuite: Starship component name (starfish family)"
+     ],
+     [
+      "Starship machinery (starfish family)",
+      "E2",
+      ": Specialized classifier or curated model, catalytic site verified"
+     ],
+     [
+      "other"
+     ],
+     [
+      "Starship component (starfish gene family)"
+     ],
+     [
+      "Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00030",
+      "6,403–7,029 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00040",
+      "7,351–7,837 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "cyanovirin-N domain-containing protein",
+      "Named by FunSuite: InterPro entry name"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Extracellular",
+      "Topology not assessed"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00050",
+      "9,045–9,428 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Nucleus",
+      "Called: Cytoplasm; Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00060",
+      "9,758–10,576 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown",
+      "E5",
+      ": Nothing informative"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00070",
+      "11,016–11,799 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown",
+      "E5",
+      ": Nothing informative"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Nucleus",
+      "Called: Cytoplasm; Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00080",
+      "12,642–16,140 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Starship PLP (patatin-like phospholipase)",
+      "Named by FunSuite: Starship component name (starfish family)"
+     ],
+     [
+      "Starship machinery (starfish family)",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [
+      "Starship component (starfish gene family)"
+     ],
+     [
+      "Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00090",
+      "16,482–17,005 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00100",
+      "17,142–18,938 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Starship FRE (ferric reductase)",
+      "Named by FunSuite: Starship component name (starfish family)"
+     ],
+     [
+      "Starship machinery (starfish family)",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [
+      "Starship component (starfish gene family)"
+     ],
+     [
+      "Cell membrane",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00110",
+      "19,126–19,863 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Called: Cytoplasm; Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00120",
+      "20,401–21,927 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Nucleus",
+      "Called: Cytoplasm; Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00130",
+      "22,687–23,655 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Nucleus",
+      "Called: Cytoplasm; Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00140",
+      "24,774–25,267 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "cyanovirin-N domain-containing protein",
+      "Named by FunSuite: InterPro entry name"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Extracellular",
+      "Topology not assessed"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00150",
+      "26,149–26,617 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00160",
+      "27,135–27,773 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00170",
+      "28,677–29,492 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00180",
+      "29,896–30,401 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [
+      "transport system (TCDB family)",
+      "1.A.87"
+     ],
+     [
+      "Cell membrane",
+      "Called: Cell membrane; Lysosome/Vacuole",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00190",
+      "31,093–31,821 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cell membrane",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00200",
+      "33,092–33,691 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown",
+      "E5",
+      ": Nothing informative"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00210",
+      "33,908–34,336 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown",
+      "E5",
+      ": Nothing informative"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00220",
+      "34,667–35,455 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Extracellular",
+      "Topology not assessed"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00230",
+      "36,975–37,433 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "death on curing family protein",
+      "Named by FunSuite: InterPro entry name"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00240",
+      "37,942–38,555 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Mitochondrion",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00250",
+      "39,117–40,298 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "bZIP transcription factor",
+      "Named by FunSuite: curated family name"
+     ],
+     [
+      "Regulation",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [
+      "transcription factor",
+      "IPR004827"
+     ],
+     [
+      "Nucleus",
+      "Called: Cytoplasm; Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00260",
+      "41,143–43,661 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "transcription factor CP2 and related proteins",
+      "Named by FunSuite: corroborated KEGG ortholog definition"
+     ],
+     [
+      "Regulation",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [
+      "transcription factor",
+      "IPR007604"
+     ],
+     [
+      "Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00270",
+      "42,127–42,726 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown",
+      "E5",
+      ": Nothing informative"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00280",
+      "44,777–48,039 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Starship NLR (NACHT/HET domain protein)",
+      "Named by FunSuite: Starship component name (starfish family)"
+     ],
+     [
+      "Starship machinery (starfish family)",
+      "E2",
+      ": Specialized classifier or curated model, catalytic site verified"
+     ],
+     [
+      "other"
+     ],
+     [
+      "Starship component (starfish gene family)"
+     ],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00290",
+      "48,701–49,390 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Called: Cytoplasm; Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00300",
+      "50,748–51,767 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "aminoglycoside phosphotransferase enzymes family protein",
+      "Named by FunSuite: InterPro entry name"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "biosynthetic-additional"
+     ],
+     [],
+     [
+      "Nucleus",
+      "Called: Cytoplasm; Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00310",
+      "52,057–52,560 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "DUF6540 family protein",
+      "Named by FunSuite: InterPro entry name"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00320",
+      "54,274–54,442 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00330",
+      "54,468–55,156 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "aminoglycoside phosphotransferase enzymes family protein",
+      "Named by FunSuite: InterPro entry name"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00340",
+      "55,834–56,309 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "heat shock transcription factor",
+      "Named by FunSuite: curated family name"
+     ],
+     [
+      "Regulation",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [
+      "transcription factor",
+      "IPR000232"
+     ],
+     [
+      "Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00350",
+      "57,042–59,010 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Starship captain prometheusFam (tyrosine recombinase)",
+      "Named by FunSuite: Starship component name (starfish family)"
+     ],
+     [
+      "Starship machinery (starfish family)",
+      "E2",
+      ": Specialized classifier or curated model, catalytic site verified"
+     ],
+     [
+      "other"
+     ],
+     [
+      "Starship captain (tyrosine recombinase)"
+     ],
+     [
+      "Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00360",
+      "59,996–60,391 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00370",
+      "60,388–61,100 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00380",
+      "61,390–61,747 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00390",
+      "62,882–63,516 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00400",
+      "63,857–64,268 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown",
+      "E5",
+      ": Nothing informative"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00410",
+      "64,989–66,890 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E1",
+      ": Characterized reference, no catalytic site lost"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00420",
+      "67,705–68,780 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Starship MYB (Myb DNA-binding protein)",
+      "Named by FunSuite: Starship component name (starfish family)"
+     ],
+     [
+      "Starship machinery (starfish family)",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [
+      "Starship component (starfish gene family)"
+     ],
+     [
+      "Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00430",
+      "67,755–67,868 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown",
+      "E5",
+      ": Nothing informative"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Extracellular",
+      "DeepLoc Extracellular only"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00440",
+      "68,773–69,078 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00450",
+      "70,235–70,900 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "SANT/Myb domain-containing protein",
+      "Named by FunSuite: InterPro entry name"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00460",
+      "71,324–71,653 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00470",
+      "71,630–72,721 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Called: Cytoplasm; Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00480",
+      "73,041–74,109 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "protein kinase domain-containing protein",
+      "Named by FunSuite: InterPro entry name"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "biosynthetic-additional"
+     ],
+     [],
+     [
+      "Extracellular",
+      "DeepLoc Extracellular only"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00490",
+      "74,349–75,176 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Extracellular",
+      "DeepLoc Extracellular only"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00500",
+      "74,583–74,723 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown",
+      "E5",
+      ": Nothing informative"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00510",
+      "75,205–75,741 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00520",
+      "76,031–76,357 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Called: Cytoplasm; Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00530",
+      "76,252–76,371 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown",
+      "E5",
+      ": Nothing informative"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Extracellular",
+      "Called: Cytoplasm; Extracellular",
+      "DeepLoc Extracellular only"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00540",
+      "76,380–76,469 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown",
+      "E5",
+      ": Nothing informative"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Extracellular",
+      "DeepLoc Extracellular only"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00550",
+      "76,759–77,912 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "C2H2-type zinc finger transcription factor",
+      "Named by FunSuite: curated family name"
+     ],
+     [
+      "Regulation",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [
+      "transcription factor",
+      "IPR007087"
+     ],
+     [
+      "Cytoplasm",
+      "Called: Cytoplasm; Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00560",
+      "78,130–78,760 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00570",
+      "79,615–80,133 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Called: Cytoplasm; Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00580",
+      "80,027–80,296 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Nucleus",
+      "Not secreted"
+     ]
+    ]
+   ]
+  },
+  "sequence_genes": {
+   "sample": "ab5f1d891200/SSB000683.1",
+   "route": "#/bgc-mining",
+   "name": "Every gene Gene Prediction kept on the sequence, in coordinate order, with its BGC, the detectors that put it there, CoreFinder's label and its Starship machinery | Genes of the sequence in coordinate order (scrolls sideways on a narrow screen)",
+   "head": [
+    "Gene",
+    "BGC",
+    "Detectors",
+    "CoreFinder (whole sequence)",
+    "Starship"
+   ],
+   "pagesRead": 2,
+   "rows": [
+    [
+     [
+      "SSB000683.1_g00010",
+      "286–3,019 (+)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     [
+      "Captain enterpriseFam",
+      "Intact"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00020",
+      "3,764–6,265 (-)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     [
+      "duf3723 component",
+      "Intact"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00030",
+      "6,403–7,029 (-)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00040",
+      "7,351–7,837 (-)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00050",
+      "9,045–9,428 (-)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00060",
+      "9,758–10,576 (-)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00070",
+      "11,016–11,799 (-)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00080",
+      "12,642–16,140 (+)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     [
+      "plp component",
+      "Intact"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00090",
+      "16,482–17,005 (+)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00100",
+      "17,142–18,938 (+)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     [
+      "fre component",
+      "Intact"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00110",
+      "19,126–19,863 (+)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00120",
+      "20,401–21,927 (+)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00130",
+      "22,687–23,655 (+)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00140",
+      "24,774–25,267 (+)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00150",
+      "26,149–26,617 (-)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00160",
+      "27,135–27,773 (+)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00170",
+      "28,677–29,492 (-)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00180",
+      "29,896–30,401 (+)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00190",
+      "31,093–31,821 (-)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00200",
+      "33,092–33,691 (+)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00210",
+      "33,908–34,336 (+)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00220",
+      "34,667–35,455 (-)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00230",
+      "36,975–37,433 (+)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00240",
+      "37,942–38,555 (-)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00250",
+      "39,117–40,298 (-)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00260",
+      "41,143–43,661 (+)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00270",
+      "42,127–42,726 (-)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00280",
+      "44,777–48,039 (-)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     [
+      "nlr component",
+      "Intact"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00290",
+      "48,701–49,390 (+)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00300",
+      "50,748–51,767 (+)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "biosynthetic-additional"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00310",
+      "52,057–52,560 (-)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00320",
+      "54,274–54,442 (+)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00330",
+      "54,468–55,156 (+)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00340",
+      "55,834–56,309 (+)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00350",
+      "57,042–59,010 (-)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     [
+      "Captain prometheusFam",
+      "Disrupted"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00360",
+      "59,996–60,391 (+)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00370",
+      "60,388–61,100 (-)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00380",
+      "61,390–61,747 (-)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00390",
+      "62,882–63,516 (+)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00400",
+      "63,857–64,268 (+)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00410",
+      "64,989–66,890 (+)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00420",
+      "67,705–68,780 (+)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     [
+      "myb component",
+      "Truncated"
+     ]
+    ],
+    [
+     [
+      "SSB000683.1_g00430",
+      "67,755–67,868 (-)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00440",
+      "68,773–69,078 (-)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00450",
+      "70,235–70,900 (+)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00460",
+      "71,324–71,653 (+)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00470",
+      "71,630–72,721 (-)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00480",
+      "73,041–74,109 (+)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "biosynthetic-additional"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00490",
+      "74,349–75,176 (-)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00500",
+      "74,583–74,723 (-)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00510",
+      "75,205–75,741 (+)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00520",
+      "76,031–76,357 (+)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00530",
+      "76,252–76,371 (-)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00540",
+      "76,380–76,469 (-)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00550",
+      "76,759–77,912 (+)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00560",
+      "78,130–78,760 (-)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00570",
+      "79,615–80,133 (+)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB000683.1_g00580",
+      "80,027–80,296 (-)"
+     ],
+     [
+      "BGC_001_SSB000683.1"
+     ],
+     [
+      "Whole sequence, no detector called it"
+     ],
+     [
+      "other"
+     ],
+     []
+    ]
+   ]
+  }
+ },
+ "starship_cluster": {
+  "all_genes": {
+   "sample": "ab5f1d891200/SSB001884.1",
+   "route": "#/bgc-annotate",
+   "name": "Every gene Gene Prediction kept with the product, role, evidence level, protein class, catalytic integrity, localization and classical-secretion class BGC Annotate decided for each | Every gene Gene Prediction kept with their product, role, evidence level, protein class, catalytic integrity, localization and secretion (scrolls on a narrow screen)",
+   "head": [
+    "Gene",
+    "BGC",
+    "Product",
+    "Role and level",
+    "CoreFinder (whole sequence)",
+    "Protein class and integrity",
+    "Localization and secretion"
+   ],
+   "pagesRead": 1,
+   "rows": [
+    [
+     [
+      "SSB001884.1_g00010",
+      "549–3,215 (+)",
+      "Evidence"
+     ],
+     [
+      "none"
+     ],
+     [
+      "Starship captain prometheusFam (tyrosine recombinase)",
+      "Named by FunSuite: Starship component name (starfish family)"
+     ],
+     [
+      "Starship machinery (starfish family)",
+      "E2",
+      ": Specialized classifier or curated model, catalytic site verified"
+     ],
+     [
+      "other"
+     ],
+     [
+      "Starship captain (tyrosine recombinase)"
+     ],
+     [
+      "Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00020",
+      "5,049–5,897 (+)",
+      "Evidence"
+     ],
+     [
+      "none"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00030",
+      "7,254–7,559 (-)",
+      "Evidence"
+     ],
+     [
+      "none"
+     ],
+     [
+      "MADS-box transcription factor",
+      "Named by FunSuite: curated family name"
+     ],
+     [
+      "Regulation",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [
+      "transcription factor",
+      "IPR002100"
+     ],
+     [
+      "Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00040",
+      "9,771–11,267 (+)",
+      "Evidence"
+     ],
+     [
+      "none"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00050",
+      "13,064–14,290 (-)",
+      "Evidence"
+     ],
+     [
+      "none"
+     ],
+     [
+      "F-box domain-containing protein",
+      "Named by FunSuite: InterPro entry name"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Called: Cytoplasm; Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00060",
+      "16,041–17,616 (+)",
+      "Evidence"
+     ],
+     [
+      "none"
+     ],
+     [
+      "TRIAD supradomain domain-containing protein",
+      "Named by FunSuite: InterPro entry name"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Nucleus",
+      "Called: Cytoplasm; Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00070",
+      "18,189–19,596 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Called: Cytoplasm; Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00080",
+      "19,926–21,832 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "ferroportin-1 family protein",
+      "Named by FunSuite: InterPro entry name"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [
+      "transport system (TCDB family)",
+      "2.A.100"
+     ],
+     [
+      "Lysosome/Vacuole",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00090",
+      "22,693–23,220 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00100",
+      "23,844–25,494 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "chromate transporter family protein",
+      "Named by FunSuite: InterPro entry name"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [
+      "transport system (TCDB family)",
+      "2.A.51"
+     ],
+     [
+      "Lysosome/Vacuole",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00110",
+      "25,978–26,982 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00120",
+      "27,708–28,832 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Extracellular",
+      "DeepLoc Extracellular only"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00130",
+      "30,030–30,494 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Nucleus",
+      "Called: Cytoplasm; Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00140",
+      "32,268–33,341 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "DUF7702 domain-containing protein",
+      "Named by FunSuite: InterPro entry name"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cell membrane",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00150",
+      "32,322–32,848 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown",
+      "E5",
+      ": Nothing informative"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00160",
+      "33,647–35,785 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "oxidosqualene cyclase",
+      "Named by FunSuite: curated name of the syntenic ortholog"
+     ],
+     [
+      "Scaffold biosynthesis",
+      "E1",
+      ": Characterized reference, no catalytic site lost"
+     ],
+     [
+      "biosynthetic"
+     ],
+     [
+      "terpene cyclase"
+     ],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00170",
+      "36,334–37,993 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "cytochrome P450 monooxygenase",
+      "Named by FunSuite: curated name of the syntenic ortholog"
+     ],
+     [
+      "Tailoring",
+      "E1",
+      ": Characterized reference, no catalytic site lost"
+     ],
+     [
+      "biosynthetic-additional"
+     ],
+     [
+      "cytochrome P450",
+      "PTHR24287:SF17",
+      "Integrity: competent"
+     ],
+     [
+      "Endoplasmic reticulum",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00180",
+      "38,540–39,715 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "glycosyltransferase",
+      "Named by FunSuite: curated name of the syntenic ortholog"
+     ],
+     [
+      "Tailoring",
+      "E1",
+      ": Characterized reference, no catalytic site lost"
+     ],
+     [
+      "other"
+     ],
+     [
+      "glycosyltransferase"
+     ],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00190",
+      "39,708–40,993 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "transcription factor",
+      "Named by FunSuite: curated name of the syntenic ortholog"
+     ],
+     [
+      "Regulation",
+      "E1",
+      ": Characterized reference, no catalytic site lost"
+     ],
+     [
+      "other"
+     ],
+     [
+      "transcription factor",
+      "IPR001138",
+      "Integrity: competent"
+     ],
+     [
+      "Nucleus",
+      "Called: Cytoplasm; Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00200",
+      "40,802–41,194 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown",
+      "E5",
+      ": Nothing informative"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Lysosome/Vacuole",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00210",
+      "41,935–44,171 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Nucleus",
+      "Called: Cytoplasm; Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00220",
+      "44,601–45,221 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00230",
+      "46,336–46,762 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "MADS-box transcription factor",
+      "Named by FunSuite: curated family name"
+     ],
+     [
+      "Regulation",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [
+      "transcription factor",
+      "IPR002100"
+     ],
+     [
+      "Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00240",
+      "48,525–50,044 (-)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown",
+      "E5",
+      ": Nothing informative"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Called: Cytoplasm; Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00250",
+      "50,777–52,515 (+)",
+      "Evidence"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "C2H2-type zinc finger transcription factor",
+      "Named by FunSuite: curated family name"
+     ],
+     [
+      "Regulation",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [
+      "transcription factor",
+      "IPR007087"
+     ],
+     [
+      "Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00260",
+      "52,130–52,357 (-)",
+      "Evidence"
+     ],
+     [
+      "none"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown",
+      "E5",
+      ": Nothing informative"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00270",
+      "53,087–53,281 (+)",
+      "Evidence"
+     ],
+     [
+      "none"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown",
+      "E5",
+      ": Nothing informative"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00280",
+      "53,432–53,638 (+)",
+      "Evidence"
+     ],
+     [
+      "none"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown",
+      "E5",
+      ": Nothing informative"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Extracellular",
+      "Called: Cytoplasm; Extracellular",
+      "DeepLoc Extracellular only"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00290",
+      "53,731–54,084 (+)",
+      "Evidence"
+     ],
+     [
+      "none"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown",
+      "E5",
+      ": Nothing informative"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00300",
+      "54,308–54,844 (-)",
+      "Evidence"
+     ],
+     [
+      "none"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown",
+      "E5",
+      ": Nothing informative"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00310",
+      "55,566–56,553 (-)",
+      "Evidence"
+     ],
+     [
+      "none"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00320",
+      "57,540–57,686 (+)",
+      "Evidence"
+     ],
+     [
+      "none"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown",
+      "E5",
+      ": Nothing informative"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00330",
+      "58,058–58,429 (-)",
+      "Evidence"
+     ],
+     [
+      "none"
+     ],
+     [
+      "MADS-box transcription factor",
+      "Named by FunSuite: curated family name"
+     ],
+     [
+      "Regulation",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [
+      "transcription factor",
+      "IPR002100"
+     ],
+     [
+      "Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00340",
+      "58,510–58,704 (+)",
+      "Evidence"
+     ],
+     [
+      "none"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown",
+      "E5",
+      ": Nothing informative"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00350",
+      "60,004–61,095 (+)",
+      "Evidence"
+     ],
+     [
+      "none"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Nucleus",
+      "Called: Cytoplasm; Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00360",
+      "62,620–64,222 (+)",
+      "Evidence"
+     ],
+     [
+      "none"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E1",
+      ": Characterized reference, no catalytic site lost"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00370",
+      "68,771–70,430 (-)",
+      "Evidence"
+     ],
+     [
+      "none"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E1",
+      ": Characterized reference, no catalytic site lost"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00380",
+      "71,958–72,317 (-)",
+      "Evidence"
+     ],
+     [
+      "none"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown",
+      "E5",
+      ": Nothing informative"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Nucleus",
+      "Called: Cytoplasm; Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00390",
+      "72,377–72,520 (-)",
+      "Evidence"
+     ],
+     [
+      "none"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Endoplasmic reticulum",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00400",
+      "72,719–73,389 (-)",
+      "Evidence"
+     ],
+     [
+      "none"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00410",
+      "74,097–74,566 (+)",
+      "Evidence"
+     ],
+     [
+      "none"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Mitochondrion",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00420",
+      "75,337–75,720 (+)",
+      "Evidence"
+     ],
+     [
+      "none"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00430",
+      "75,731–76,702 (-)",
+      "Evidence"
+     ],
+     [
+      "none"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00440",
+      "77,052–78,939 (+)",
+      "Evidence"
+     ],
+     [
+      "none"
+     ],
+     [
+      "non-specific serine/threonine protein kinase",
+      "Named by FunSuite: ENZYME accepted name of the consensus EC"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "biosynthetic-additional"
+     ],
+     [],
+     [
+      "Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00450",
+      "79,700–80,181 (-)",
+      "Evidence"
+     ],
+     [
+      "none"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Mitochondrion",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00460",
+      "81,013–82,572 (+)",
+      "Evidence"
+     ],
+     [
+      "none"
+     ],
+     [
+      "serine/threonine-protein kinase",
+      "Named by FunSuite: corroborated KEGG ortholog definition"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "biosynthetic-additional"
+     ],
+     [],
+     [
+      "Mitochondrion",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00470",
+      "83,422–84,111 (-)",
+      "Evidence"
+     ],
+     [
+      "none"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Called: Cytoplasm; Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00480",
+      "84,779–88,055 (+)",
+      "Evidence"
+     ],
+     [
+      "none"
+     ],
+     [
+      "Starship NLR (NACHT/HET domain protein)",
+      "Named by FunSuite: Starship component name (starfish family)"
+     ],
+     [
+      "Starship machinery (starfish family)",
+      "E2",
+      ": Specialized classifier or curated model, catalytic site verified"
+     ],
+     [
+      "other"
+     ],
+     [
+      "Starship component (starfish gene family)"
+     ],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00490",
+      "88,961–91,398 (-)",
+      "Evidence"
+     ],
+     [
+      "none"
+     ],
+     [
+      "Starship MYB (Myb DNA-binding protein)",
+      "Named by FunSuite: Starship component name (starfish family)"
+     ],
+     [
+      "Starship machinery (starfish family)",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [
+      "Starship component (starfish gene family)"
+     ],
+     [
+      "Nucleus",
+      "Not secreted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00500",
+      "92,611–93,229 (-)",
+      "Evidence"
+     ],
+     [
+      "none"
+     ],
+     [
+      "hypothetical protein"
+     ],
+     [
+      "Unknown, conserved",
+      "E3",
+      ": Family from sequence models or orthology"
+     ],
+     [
+      "other"
+     ],
+     [],
+     [
+      "Cytoplasm",
+      "Not secreted"
+     ]
+    ]
+   ]
+  },
+  "sequence_genes": {
+   "sample": "ab5f1d891200/SSB001884.1",
+   "route": "#/bgc-mining",
+   "name": "Every gene Gene Prediction kept on the sequence, in coordinate order, with its BGC, the detectors that put it there, CoreFinder's label and its Starship machinery | Genes of the sequence in coordinate order (scrolls sideways on a narrow screen)",
+   "head": [
+    "Gene",
+    "BGC",
+    "Detectors",
+    "CoreFinder (whole sequence)",
+    "Starship"
+   ],
+   "pagesRead": 1,
+   "rows": [
+    [
+     [
+      "SSB001884.1_g00010",
+      "549–3,215 (+)"
+     ],
+     [
+      "none"
+     ],
+     [
+      "none"
+     ],
+     [
+      "other"
+     ],
+     [
+      "Captain prometheusFam",
+      "Intact"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00020",
+      "5,049–5,897 (+)"
+     ],
+     [
+      "none"
+     ],
+     [
+      "none"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00030",
+      "7,254–7,559 (-)"
+     ],
+     [
+      "none"
+     ],
+     [
+      "none"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00040",
+      "9,771–11,267 (+)"
+     ],
+     [
+      "none"
+     ],
+     [
+      "none"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00050",
+      "13,064–14,290 (-)"
+     ],
+     [
+      "none"
+     ],
+     [
+      "none"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00060",
+      "16,041–17,616 (+)"
+     ],
+     [
+      "none"
+     ],
+     [
+      "none"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00070",
+      "18,189–19,596 (-)"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00080",
+      "19,926–21,832 (-)"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "antiSMASH"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00090",
+      "22,693–23,220 (+)"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "antiSMASH"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00100",
+      "23,844–25,494 (-)"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "antiSMASH"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00110",
+      "25,978–26,982 (+)"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "antiSMASH"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00120",
+      "27,708–28,832 (-)"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "antiSMASH"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00130",
+      "30,030–30,494 (+)"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "antiSMASH"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00140",
+      "32,268–33,341 (-)"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "antiSMASH"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00150",
+      "32,322–32,848 (+)"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "antiSMASH"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00160",
+      "33,647–35,785 (-)"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "FunBGCeX, antiSMASH, f-BGM"
+     ],
+     [
+      "biosynthetic"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00170",
+      "36,334–37,993 (+)"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "FunBGCeX, antiSMASH"
+     ],
+     [
+      "biosynthetic-additional"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00180",
+      "38,540–39,715 (+)"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "FunBGCeX, antiSMASH"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00190",
+      "39,708–40,993 (-)"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "FunBGCeX, antiSMASH"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00200",
+      "40,802–41,194 (+)"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "FunBGCeX, antiSMASH"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00210",
+      "41,935–44,171 (-)"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "FunBGCeX, antiSMASH"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00220",
+      "44,601–45,221 (-)"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "antiSMASH"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00230",
+      "46,336–46,762 (+)"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "antiSMASH"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00240",
+      "48,525–50,044 (-)"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [
+      "antiSMASH"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00250",
+      "50,777–52,515 (+)"
+     ],
+     [
+      "BGC_001_SSB001884.1"
+     ],
+     [],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00260",
+      "52,130–52,357 (-)"
+     ],
+     [
+      "none"
+     ],
+     [
+      "none"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00270",
+      "53,087–53,281 (+)"
+     ],
+     [
+      "none"
+     ],
+     [
+      "none"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00280",
+      "53,432–53,638 (+)"
+     ],
+     [
+      "none"
+     ],
+     [
+      "none"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00290",
+      "53,731–54,084 (+)"
+     ],
+     [
+      "none"
+     ],
+     [
+      "none"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00300",
+      "54,308–54,844 (-)"
+     ],
+     [
+      "none"
+     ],
+     [
+      "none"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00310",
+      "55,566–56,553 (-)"
+     ],
+     [
+      "none"
+     ],
+     [
+      "none"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00320",
+      "57,540–57,686 (+)"
+     ],
+     [
+      "none"
+     ],
+     [
+      "none"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00330",
+      "58,058–58,429 (-)"
+     ],
+     [
+      "none"
+     ],
+     [
+      "none"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00340",
+      "58,510–58,704 (+)"
+     ],
+     [
+      "none"
+     ],
+     [
+      "none"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00350",
+      "60,004–61,095 (+)"
+     ],
+     [
+      "none"
+     ],
+     [
+      "none"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00360",
+      "62,620–64,222 (+)"
+     ],
+     [
+      "none"
+     ],
+     [
+      "none"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00370",
+      "68,771–70,430 (-)"
+     ],
+     [
+      "none"
+     ],
+     [
+      "none"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00380",
+      "71,958–72,317 (-)"
+     ],
+     [
+      "none"
+     ],
+     [
+      "none"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00390",
+      "72,377–72,520 (-)"
+     ],
+     [
+      "none"
+     ],
+     [
+      "none"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00400",
+      "72,719–73,389 (-)"
+     ],
+     [
+      "none"
+     ],
+     [
+      "none"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00410",
+      "74,097–74,566 (+)"
+     ],
+     [
+      "none"
+     ],
+     [
+      "none"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00420",
+      "75,337–75,720 (+)"
+     ],
+     [
+      "none"
+     ],
+     [
+      "none"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00430",
+      "75,731–76,702 (-)"
+     ],
+     [
+      "none"
+     ],
+     [
+      "none"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00440",
+      "77,052–78,939 (+)"
+     ],
+     [
+      "none"
+     ],
+     [
+      "none"
+     ],
+     [
+      "biosynthetic-additional"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00450",
+      "79,700–80,181 (-)"
+     ],
+     [
+      "none"
+     ],
+     [
+      "none"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00460",
+      "81,013–82,572 (+)"
+     ],
+     [
+      "none"
+     ],
+     [
+      "none"
+     ],
+     [
+      "biosynthetic-additional"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00470",
+      "83,422–84,111 (-)"
+     ],
+     [
+      "none"
+     ],
+     [
+      "none"
+     ],
+     [
+      "other"
+     ],
+     []
+    ],
+    [
+     [
+      "SSB001884.1_g00480",
+      "84,779–88,055 (+)"
+     ],
+     [
+      "none"
+     ],
+     [
+      "none"
+     ],
+     [
+      "other"
+     ],
+     [
+      "nlr component",
+      "Intact"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00490",
+      "88,961–91,398 (-)"
+     ],
+     [
+      "none"
+     ],
+     [
+      "none"
+     ],
+     [
+      "other"
+     ],
+     [
+      "myb component",
+      "Disrupted"
+     ]
+    ],
+    [
+     [
+      "SSB001884.1_g00500",
+      "92,611–93,229 (-)"
+     ],
+     [
+      "none"
+     ],
+     [
+      "none"
+     ],
+     [
+      "other"
+     ],
+     []
+    ]
+   ]
+  }
+ }
+}

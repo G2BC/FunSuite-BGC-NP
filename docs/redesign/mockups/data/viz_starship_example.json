@@ -1,0 +1,4068 @@
+{
+ "tag": "starship_example",
+ "sample": "ab5f1d891200/SSB002279.1",
+ "annotators": [
+  {
+   "annotator": "antismash_harvest",
+   "tool": "antiSMASH",
+   "status": "done",
+   "tool_version": "8.0.4",
+   "keys_searched": 46,
+   "keys_with_rows": 18
+  },
+  {
+   "annotator": "interproscan_ingest",
+   "tool": "InterProScan",
+   "status": "done",
+   "tool_version": "6.0.3.0",
+   "keys_searched": 46,
+   "keys_with_rows": 32
+  },
+  {
+   "annotator": "interproscan_ingest",
+   "tool": "SMIPS",
+   "status": "done",
+   "tool_version": "cfbd7fc",
+   "keys_searched": 46,
+   "keys_with_rows": 0
+  },
+  {
+   "annotator": "interproscan_ingest",
+   "tool": "funsuite",
+   "status": "done",
+   "tool_version": "0.2.1",
+   "keys_searched": 46,
+   "keys_with_rows": 21
+  },
+  {
+   "annotator": "context_ingest",
+   "tool": "funsuite",
+   "status": "done",
+   "tool_version": "0.2.1",
+   "keys_searched": 46,
+   "keys_with_rows": 46
+  },
+  {
+   "annotator": "reference_homology",
+   "tool": "DIAMOND",
+   "status": "done",
+   "tool_version": "2.2.8",
+   "keys_searched": 46,
+   "keys_with_rows": 9
+  },
+  {
+   "annotator": "eggnog_mapper",
+   "tool": "eggNOG-mapper",
+   "status": "done",
+   "tool_version": "3.0.0-beta6",
+   "keys_searched": 46,
+   "keys_with_rows": 37
+  },
+  {
+   "annotator": "kofamscan",
+   "tool": "kofamscan",
+   "status": "done",
+   "tool_version": "1.3.0",
+   "keys_searched": 46,
+   "keys_with_rows": 29
+  },
+  {
+   "annotator": "dbcan",
+   "tool": "run_dbcan",
+   "status": "done",
+   "tool_version": "5.2.9",
+   "keys_searched": 46,
+   "keys_with_rows": 0
+  },
+  {
+   "annotator": "cupp",
+   "tool": "CUPP",
+   "status": "done",
+   "tool_version": "4.0.0",
+   "keys_searched": 46,
+   "keys_with_rows": 1
+  },
+  {
+   "annotator": "merops",
+   "tool": "DIAMOND",
+   "status": "done",
+   "tool_version": "2.2.8",
+   "keys_searched": 46,
+   "keys_with_rows": 0
+  },
+  {
+   "annotator": "tcdb",
+   "tool": "DIAMOND",
+   "status": "done",
+   "tool_version": "2.2.8",
+   "keys_searched": 46,
+   "keys_with_rows": 3
+  },
+  {
+   "annotator": "localization",
+   "tool": "SignalP",
+   "status": "done",
+   "tool_version": "unknown",
+   "keys_searched": 46,
+   "keys_with_rows": 0
+  },
+  {
+   "annotator": "localization",
+   "tool": "DeepTMHMM2",
+   "status": "not_requested",
+   "tool_version": null,
+   "keys_searched": null,
+   "keys_with_rows": null
+  },
+  {
+   "annotator": "localization",
+   "tool": "Phobius",
+   "status": "not_requested",
+   "tool_version": null,
+   "keys_searched": null,
+   "keys_with_rows": null
+  },
+  {
+   "annotator": "localization",
+   "tool": "funsuite",
+   "status": "done",
+   "tool_version": "0.2.1",
+   "keys_searched": 46,
+   "keys_with_rows": 0
+  },
+  {
+   "annotator": "localization",
+   "tool": "DeepLoc",
+   "status": "done",
+   "tool_version": "2.1",
+   "keys_searched": 46,
+   "keys_with_rows": 46
+  },
+  {
+   "annotator": "transcription_factors",
+   "tool": "funsuite",
+   "status": "done",
+   "tool_version": "0.2.1",
+   "keys_searched": 46,
+   "keys_with_rows": 6
+  },
+  {
+   "annotator": "transcription_factors",
+   "tool": "DIAMOND",
+   "status": "done",
+   "tool_version": "2.2.8",
+   "keys_searched": 46,
+   "keys_with_rows": 0
+  },
+  {
+   "annotator": "catalytic_integrity",
+   "tool": "funsuite",
+   "status": "done",
+   "tool_version": "0.2.1",
+   "keys_searched": 46,
+   "keys_with_rows": 2
+  },
+  {
+   "annotator": "p450",
+   "tool": "InterProScan",
+   "status": "done",
+   "tool_version": "6.0.3.0",
+   "keys_searched": 46,
+   "keys_with_rows": 1
+  },
+  {
+   "annotator": "p450",
+   "tool": "MMseqs2",
+   "status": "done",
+   "tool_version": "18.8cc5c",
+   "keys_searched": 46,
+   "keys_with_rows": 0
+  },
+  {
+   "annotator": "p450",
+   "tool": "funsuite",
+   "status": "done",
+   "tool_version": "0.2.1",
+   "keys_searched": 46,
+   "keys_with_rows": 1
+  },
+  {
+   "annotator": "ec_predictor_hitec",
+   "tool": "HIT-EC",
+   "status": "done",
+   "tool_version": "2.0.0",
+   "keys_searched": 46,
+   "keys_with_rows": 37
+  },
+  {
+   "annotator": "contp",
+   "tool": "ConTP",
+   "status": "done",
+   "tool_version": "1.0.0",
+   "keys_searched": 46,
+   "keys_with_rows": 4
+  },
+  {
+   "annotator": "curated_match",
+   "tool": "funsuite",
+   "status": "done",
+   "tool_version": "0.2.1",
+   "keys_searched": 46,
+   "keys_with_rows": 0
+  },
+  {
+   "annotator": "annotation_reconcile",
+   "tool": "funsuite",
+   "status": "done",
+   "tool_version": "0.2.1",
+   "keys_searched": 46,
+   "keys_with_rows": 46
+  }
+ ],
+ "gene_prediction": {
+  "rejected_by_rule": [
+   {
+    "rule": "splice_site_class",
+    "count": 10
+   },
+   {
+    "rule": "non_representative_transcript",
+    "count": 22
+   },
+   {
+    "rule": "intron_too_short",
+    "count": 3
+   },
+   {
+    "rule": "same_strand_overlap",
+    "count": 1
+   }
+  ],
+  "curation_by_kind": {
+   "supported_rescue": 11,
+   "single_source": 2,
+   "homology_projected": 2,
+   "family_domain_choice": 2
+  },
+  "unsupported_candidates": 51,
+  "deferred_lesion_loci": 1,
+  "strategy": "combined"
+ },
+ "genes": [
+  {
+   "locus_tag": "SSB002279.1_g00010",
+   "cluster": null,
+   "start": 548,
+   "end": 3214,
+   "strand": 1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [],
+   "ec_families": [],
+   "flags": [],
+   "conflicts": 0,
+   "evidence_rows": 3,
+   "level_independent": "E2",
+   "secretion": "not_secreted",
+   "localization": "Nucleus",
+   "protein_class": "starship_captain",
+   "subclass": null,
+   "role": "starship_machinery",
+   "level": "E2",
+   "product": "Starship captain prometheusFam (tyrosine recombinase)",
+   "product_source": "funsuite:N0_starship_component",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": null,
+   "detector_types": [],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00020",
+   "cluster": null,
+   "start": 5048,
+   "end": 5896,
+   "strand": 1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [],
+   "ec_families": [],
+   "flags": [],
+   "conflicts": 0,
+   "evidence_rows": 2,
+   "level_independent": "E3",
+   "secretion": "not_secreted",
+   "localization": "Cytoplasm",
+   "protein_class": null,
+   "subclass": null,
+   "role": "unknown_conserved",
+   "level": "E3",
+   "product": "hypothetical protein",
+   "product_source": "none",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": null,
+   "detector_types": [],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00030",
+   "cluster": null,
+   "start": 7253,
+   "end": 7558,
+   "strand": -1,
+   "tm_count": null,
+   "integrity": "not_applicable",
+   "ec": [],
+   "ec_families": [],
+   "flags": [],
+   "conflicts": 0,
+   "evidence_rows": 2,
+   "level_independent": "E3",
+   "secretion": "not_secreted",
+   "localization": "Nucleus",
+   "protein_class": "transcription_factor",
+   "subclass": "IPR002100",
+   "role": "regulation",
+   "level": "E3",
+   "product": "MADS-box transcription factor",
+   "product_source": "funsuite:N4_family_name",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": null,
+   "detector_types": [],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00040",
+   "cluster": null,
+   "start": 9770,
+   "end": 11266,
+   "strand": 1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [],
+   "ec_families": [],
+   "flags": [],
+   "conflicts": 0,
+   "evidence_rows": 2,
+   "level_independent": "E3",
+   "secretion": "not_secreted",
+   "localization": "Cytoplasm",
+   "protein_class": null,
+   "subclass": null,
+   "role": "unknown_conserved",
+   "level": "E3",
+   "product": "hypothetical protein",
+   "product_source": "none",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": null,
+   "detector_types": [],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00050",
+   "cluster": null,
+   "start": 13063,
+   "end": 14289,
+   "strand": -1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [],
+   "ec_families": [],
+   "flags": [],
+   "conflicts": 0,
+   "evidence_rows": 3,
+   "level_independent": "E3",
+   "secretion": "not_secreted",
+   "localization": "Cytoplasm",
+   "protein_class": null,
+   "subclass": null,
+   "role": "unknown_conserved",
+   "level": "E3",
+   "product": "F-box domain-containing protein",
+   "product_source": "funsuite:N6_interpro_name",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": null,
+   "detector_types": [],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00060",
+   "cluster": null,
+   "start": 16040,
+   "end": 17615,
+   "strand": 1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [],
+   "ec_families": [],
+   "flags": [],
+   "conflicts": 0,
+   "evidence_rows": 4,
+   "level_independent": "E3",
+   "secretion": "not_secreted",
+   "localization": "Nucleus",
+   "protein_class": null,
+   "subclass": null,
+   "role": "unknown_conserved",
+   "level": "E3",
+   "product": "TRIAD supradomain domain-containing protein",
+   "product_source": "funsuite:N6_interpro_name",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": null,
+   "detector_types": [],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00070",
+   "cluster": "BGC_001_SSB002279.1",
+   "start": 18188,
+   "end": 19141,
+   "strand": -1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [],
+   "ec_families": [],
+   "flags": [
+    "membership_support_weak"
+   ],
+   "conflicts": 0,
+   "evidence_rows": 6,
+   "level_independent": "E3",
+   "secretion": "not_secreted",
+   "localization": "Cytoplasm",
+   "protein_class": null,
+   "subclass": null,
+   "role": "unknown_conserved",
+   "level": "E3",
+   "product": "hypothetical protein",
+   "product_source": "none",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": false,
+   "detector_types": [],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00080",
+   "cluster": "BGC_001_SSB002279.1",
+   "start": 19925,
+   "end": 21831,
+   "strand": -1,
+   "tm_count": null,
+   "integrity": "not_applicable",
+   "ec": [],
+   "ec_families": [],
+   "flags": [
+    "membership_support_weak",
+    "tm_unchecked"
+   ],
+   "conflicts": 0,
+   "evidence_rows": 6,
+   "level_independent": "E3",
+   "secretion": "not_secreted",
+   "localization": "Lysosome/Vacuole",
+   "protein_class": "tcdb_transport_system",
+   "subclass": "2.A.100",
+   "role": "unknown_conserved",
+   "level": "E3",
+   "product": "ferroportin-1 family protein",
+   "product_source": "funsuite:N6_interpro_name",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": false,
+   "detector_types": [
+    "rule_hmm"
+   ],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00090",
+   "cluster": "BGC_001_SSB002279.1",
+   "start": 22692,
+   "end": 23219,
+   "strand": 1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [],
+   "ec_families": [],
+   "flags": [
+    "membership_support_weak"
+   ],
+   "conflicts": 0,
+   "evidence_rows": 3,
+   "level_independent": "E3",
+   "secretion": "not_secreted",
+   "localization": "Nucleus",
+   "protein_class": null,
+   "subclass": null,
+   "role": "unknown_conserved",
+   "level": "E3",
+   "product": "hypothetical protein",
+   "product_source": "none",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": false,
+   "detector_types": [
+    "rule_hmm"
+   ],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00100",
+   "cluster": "BGC_001_SSB002279.1",
+   "start": 23843,
+   "end": 25493,
+   "strand": -1,
+   "tm_count": null,
+   "integrity": "not_applicable",
+   "ec": [],
+   "ec_families": [],
+   "flags": [
+    "membership_support_weak",
+    "tm_unchecked"
+   ],
+   "conflicts": 0,
+   "evidence_rows": 5,
+   "level_independent": "E3",
+   "secretion": "not_secreted",
+   "localization": "Lysosome/Vacuole",
+   "protein_class": "tcdb_transport_system",
+   "subclass": "2.A.51",
+   "role": "unknown_conserved",
+   "level": "E3",
+   "product": "chromate transporter family protein",
+   "product_source": "funsuite:N6_interpro_name",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": false,
+   "detector_types": [
+    "rule_hmm"
+   ],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00110",
+   "cluster": "BGC_001_SSB002279.1",
+   "start": 25977,
+   "end": 26981,
+   "strand": 1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [],
+   "ec_families": [],
+   "flags": [
+    "membership_support_weak"
+   ],
+   "conflicts": 0,
+   "evidence_rows": 5,
+   "level_independent": "E3",
+   "secretion": "not_secreted",
+   "localization": "Nucleus",
+   "protein_class": null,
+   "subclass": null,
+   "role": "unknown_conserved",
+   "level": "E3",
+   "product": "hypothetical protein",
+   "product_source": "none",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": false,
+   "detector_types": [
+    "rule_hmm"
+   ],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00120",
+   "cluster": "BGC_001_SSB002279.1",
+   "start": 27707,
+   "end": 28831,
+   "strand": -1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [],
+   "ec_families": [],
+   "flags": [
+    "membership_support_weak"
+   ],
+   "conflicts": 0,
+   "evidence_rows": 5,
+   "level_independent": "E3",
+   "secretion": "deeploc_extracellular_only",
+   "localization": "Extracellular",
+   "protein_class": null,
+   "subclass": null,
+   "role": "unknown_conserved",
+   "level": "E3",
+   "product": "hypothetical protein",
+   "product_source": "none",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": false,
+   "detector_types": [
+    "rule_hmm"
+   ],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00130",
+   "cluster": "BGC_001_SSB002279.1",
+   "start": 30029,
+   "end": 30493,
+   "strand": 1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [],
+   "ec_families": [],
+   "flags": [
+    "housekeeping_candidate",
+    "membership_support_weak"
+   ],
+   "conflicts": 0,
+   "evidence_rows": 8,
+   "level_independent": "E3",
+   "secretion": "not_secreted",
+   "localization": "Nucleus",
+   "protein_class": null,
+   "subclass": null,
+   "role": "unknown_conserved",
+   "level": "E3",
+   "product": "hypothetical protein",
+   "product_source": "none",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": false,
+   "detector_types": [
+    "rule_hmm"
+   ],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00140",
+   "cluster": "BGC_001_SSB002279.1",
+   "start": 32267,
+   "end": 33340,
+   "strand": -1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [],
+   "ec_families": [],
+   "flags": [
+    "membership_support_weak"
+   ],
+   "conflicts": 0,
+   "evidence_rows": 4,
+   "level_independent": "E3",
+   "secretion": "not_secreted",
+   "localization": "Cell membrane",
+   "protein_class": null,
+   "subclass": null,
+   "role": "unknown_conserved",
+   "level": "E3",
+   "product": "DUF7702 domain-containing protein",
+   "product_source": "funsuite:N6_interpro_name",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": false,
+   "detector_types": [
+    "rule_hmm"
+   ],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00150",
+   "cluster": "BGC_001_SSB002279.1",
+   "start": 32321,
+   "end": 32847,
+   "strand": 1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [],
+   "ec_families": [],
+   "flags": [
+    "membership_support_weak"
+   ],
+   "conflicts": 0,
+   "evidence_rows": 2,
+   "level_independent": "E5",
+   "secretion": "not_secreted",
+   "localization": "Cytoplasm",
+   "protein_class": null,
+   "subclass": null,
+   "role": "unknown",
+   "level": "E5",
+   "product": "hypothetical protein",
+   "product_source": "none",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": false,
+   "detector_types": [
+    "rule_hmm"
+   ],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00160",
+   "cluster": "BGC_001_SSB002279.1",
+   "start": 33646,
+   "end": 35784,
+   "strand": -1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [
+    "EC:5.4.99.-"
+   ],
+   "ec_families": [
+    "ML",
+    "ORTH",
+    "REF"
+   ],
+   "flags": [
+    "e1_without_integrity_check"
+   ],
+   "conflicts": 0,
+   "evidence_rows": 16,
+   "level_independent": "E3",
+   "secretion": "not_secreted",
+   "localization": "Cytoplasm",
+   "protein_class": "terpene_cyclase",
+   "subclass": null,
+   "role": "scaffold_biosynthesis",
+   "level": "E1",
+   "product": "oxidosqualene cyclase",
+   "product_source": "funsuite:N1b_syntenic_curated_name",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": true,
+   "detector_types": [
+    "rule_hmm",
+    "curated_homology",
+    "learned"
+   ],
+   "corefinder": "biosynthetic",
+   "domains": [
+    "Prenyltrans",
+    "SQHop_cyclase_C",
+    "SQHop_cyclase_N",
+    "T2TS (E-value: 6.2e-153, bitscore: 501.7, seeds: 58, tool: rule-based-clusters)"
+   ]
+  },
+  {
+   "locus_tag": "SSB002279.1_g00170",
+   "cluster": "BGC_001_SSB002279.1",
+   "start": 36333,
+   "end": 37992,
+   "strand": 1,
+   "tm_count": null,
+   "integrity": "competent",
+   "ec": [],
+   "ec_families": [],
+   "flags": [],
+   "conflicts": 0,
+   "evidence_rows": 11,
+   "level_independent": "E2",
+   "secretion": "not_secreted",
+   "localization": "Endoplasmic reticulum",
+   "protein_class": "cytochrome_p450",
+   "subclass": "PTHR24287:SF17",
+   "role": "tailoring",
+   "level": "E1",
+   "product": "cytochrome P450 monooxygenase",
+   "product_source": "funsuite:N1b_syntenic_curated_name",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": true,
+   "detector_types": [
+    "rule_hmm",
+    "curated_homology"
+   ],
+   "corefinder": "biosynthetic-additional",
+   "domains": [
+    "p450",
+    "p450 (E-value: 7.8e-59, bitscore: 191.1, seeds: 50, tool: rule-based-clusters)"
+   ]
+  },
+  {
+   "locus_tag": "SSB002279.1_g00180",
+   "cluster": "BGC_001_SSB002279.1",
+   "start": 38539,
+   "end": 39714,
+   "strand": 1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [],
+   "ec_families": [],
+   "flags": [
+    "membership_support_weak",
+    "e1_without_integrity_check"
+   ],
+   "conflicts": 0,
+   "evidence_rows": 3,
+   "level_independent": "E3",
+   "secretion": "not_secreted",
+   "localization": "Cytoplasm",
+   "protein_class": "glycosyltransferase",
+   "subclass": null,
+   "role": "tailoring",
+   "level": "E1",
+   "product": "glycosyltransferase",
+   "product_source": "funsuite:N1b_syntenic_curated_name",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": true,
+   "detector_types": [
+    "rule_hmm",
+    "curated_homology"
+   ],
+   "corefinder": "other",
+   "domains": [
+    "Caps_synth"
+   ]
+  },
+  {
+   "locus_tag": "SSB002279.1_g00190",
+   "cluster": "BGC_001_SSB002279.1",
+   "start": 39707,
+   "end": 40992,
+   "strand": -1,
+   "tm_count": null,
+   "integrity": "competent",
+   "ec": [],
+   "ec_families": [],
+   "flags": [
+    "membership_support_weak"
+   ],
+   "conflicts": 0,
+   "evidence_rows": 6,
+   "level_independent": "E3",
+   "secretion": "not_secreted",
+   "localization": "Nucleus",
+   "protein_class": "transcription_factor",
+   "subclass": "IPR001138",
+   "role": "regulation",
+   "level": "E1",
+   "product": "transcription factor",
+   "product_source": "funsuite:N1b_syntenic_curated_name",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": true,
+   "detector_types": [
+    "rule_hmm",
+    "curated_homology"
+   ],
+   "corefinder": "other",
+   "domains": [
+    "Fungal_trans_2",
+    "Zn_clus"
+   ]
+  },
+  {
+   "locus_tag": "SSB002279.1_g00200",
+   "cluster": "BGC_001_SSB002279.1",
+   "start": 40801,
+   "end": 41193,
+   "strand": 1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [],
+   "ec_families": [],
+   "flags": [
+    "membership_support_weak"
+   ],
+   "conflicts": 0,
+   "evidence_rows": 2,
+   "level_independent": "E5",
+   "secretion": "not_secreted",
+   "localization": "Lysosome/Vacuole",
+   "protein_class": null,
+   "subclass": null,
+   "role": "unknown",
+   "level": "E5",
+   "product": "hypothetical protein",
+   "product_source": "none",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": true,
+   "detector_types": [
+    "rule_hmm",
+    "curated_homology"
+   ],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00210",
+   "cluster": "BGC_001_SSB002279.1",
+   "start": 41934,
+   "end": 44170,
+   "strand": -1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [],
+   "ec_families": [],
+   "flags": [
+    "membership_support_weak"
+   ],
+   "conflicts": 0,
+   "evidence_rows": 5,
+   "level_independent": "E3",
+   "secretion": "not_secreted",
+   "localization": "Nucleus",
+   "protein_class": null,
+   "subclass": null,
+   "role": "unknown_conserved",
+   "level": "E3",
+   "product": "hypothetical protein",
+   "product_source": "none",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": true,
+   "detector_types": [
+    "rule_hmm",
+    "curated_homology"
+   ],
+   "corefinder": "other",
+   "domains": [
+    "DUF659",
+    "Dimer_Tnp_hAT"
+   ]
+  },
+  {
+   "locus_tag": "SSB002279.1_g00220",
+   "cluster": "BGC_001_SSB002279.1",
+   "start": 44600,
+   "end": 45220,
+   "strand": -1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [],
+   "ec_families": [],
+   "flags": [
+    "membership_support_weak"
+   ],
+   "conflicts": 0,
+   "evidence_rows": 3,
+   "level_independent": "E3",
+   "secretion": "not_secreted",
+   "localization": "Cytoplasm",
+   "protein_class": null,
+   "subclass": null,
+   "role": "unknown_conserved",
+   "level": "E3",
+   "product": "hypothetical protein",
+   "product_source": "none",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": false,
+   "detector_types": [
+    "rule_hmm"
+   ],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00230",
+   "cluster": "BGC_001_SSB002279.1",
+   "start": 46335,
+   "end": 46761,
+   "strand": 1,
+   "tm_count": null,
+   "integrity": "not_applicable",
+   "ec": [],
+   "ec_families": [],
+   "flags": [
+    "membership_support_weak"
+   ],
+   "conflicts": 0,
+   "evidence_rows": 3,
+   "level_independent": "E3",
+   "secretion": "not_secreted",
+   "localization": "Nucleus",
+   "protein_class": "transcription_factor",
+   "subclass": "IPR002100",
+   "role": "regulation",
+   "level": "E3",
+   "product": "MADS-box transcription factor",
+   "product_source": "funsuite:N4_family_name",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": false,
+   "detector_types": [
+    "rule_hmm"
+   ],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00240",
+   "cluster": "BGC_001_SSB002279.1",
+   "start": 48524,
+   "end": 50043,
+   "strand": -1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [],
+   "ec_families": [],
+   "flags": [
+    "membership_support_weak"
+   ],
+   "conflicts": 0,
+   "evidence_rows": 3,
+   "level_independent": "E5",
+   "secretion": "not_secreted",
+   "localization": "Cytoplasm",
+   "protein_class": null,
+   "subclass": null,
+   "role": "unknown",
+   "level": "E5",
+   "product": "hypothetical protein",
+   "product_source": "none",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": false,
+   "detector_types": [
+    "rule_hmm"
+   ],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00250",
+   "cluster": "BGC_001_SSB002279.1",
+   "start": 50710,
+   "end": 52514,
+   "strand": 1,
+   "tm_count": null,
+   "integrity": "not_applicable",
+   "ec": [],
+   "ec_families": [],
+   "flags": [
+    "membership_support_weak"
+   ],
+   "conflicts": 0,
+   "evidence_rows": 3,
+   "level_independent": "E3",
+   "secretion": "not_secreted",
+   "localization": "Nucleus",
+   "protein_class": "transcription_factor",
+   "subclass": "IPR007087",
+   "role": "regulation",
+   "level": "E3",
+   "product": "C2H2-type zinc finger transcription factor",
+   "product_source": "funsuite:N4_family_name",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": false,
+   "detector_types": [],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00260",
+   "cluster": null,
+   "start": 52129,
+   "end": 52356,
+   "strand": -1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [],
+   "ec_families": [],
+   "flags": [],
+   "conflicts": 0,
+   "evidence_rows": 1,
+   "level_independent": "E5",
+   "secretion": "not_secreted",
+   "localization": "Nucleus",
+   "protein_class": null,
+   "subclass": null,
+   "role": "unknown",
+   "level": "E5",
+   "product": "hypothetical protein",
+   "product_source": "none",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": null,
+   "detector_types": [],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00270",
+   "cluster": null,
+   "start": 53086,
+   "end": 53280,
+   "strand": 1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [],
+   "ec_families": [],
+   "flags": [],
+   "conflicts": 0,
+   "evidence_rows": 1,
+   "level_independent": "E5",
+   "secretion": "not_secreted",
+   "localization": "Cytoplasm",
+   "protein_class": null,
+   "subclass": null,
+   "role": "unknown",
+   "level": "E5",
+   "product": "hypothetical protein",
+   "product_source": "none",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": null,
+   "detector_types": [],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00280",
+   "cluster": null,
+   "start": 53730,
+   "end": 54083,
+   "strand": 1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [],
+   "ec_families": [],
+   "flags": [],
+   "conflicts": 0,
+   "evidence_rows": 1,
+   "level_independent": "E5",
+   "secretion": "not_secreted",
+   "localization": "Cytoplasm",
+   "protein_class": null,
+   "subclass": null,
+   "role": "unknown",
+   "level": "E5",
+   "product": "hypothetical protein",
+   "product_source": "none",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": null,
+   "detector_types": [],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00290",
+   "cluster": null,
+   "start": 54307,
+   "end": 54843,
+   "strand": -1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [],
+   "ec_families": [],
+   "flags": [],
+   "conflicts": 0,
+   "evidence_rows": 1,
+   "level_independent": "E5",
+   "secretion": "not_secreted",
+   "localization": "Cytoplasm",
+   "protein_class": null,
+   "subclass": null,
+   "role": "unknown",
+   "level": "E5",
+   "product": "hypothetical protein",
+   "product_source": "none",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": null,
+   "detector_types": [],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00300",
+   "cluster": null,
+   "start": 55565,
+   "end": 56552,
+   "strand": -1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [],
+   "ec_families": [],
+   "flags": [],
+   "conflicts": 0,
+   "evidence_rows": 3,
+   "level_independent": "E3",
+   "secretion": "not_secreted",
+   "localization": "Nucleus",
+   "protein_class": null,
+   "subclass": null,
+   "role": "unknown_conserved",
+   "level": "E3",
+   "product": "hypothetical protein",
+   "product_source": "none",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": null,
+   "detector_types": [],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00310",
+   "cluster": null,
+   "start": 58057,
+   "end": 58428,
+   "strand": -1,
+   "tm_count": null,
+   "integrity": "not_applicable",
+   "ec": [],
+   "ec_families": [],
+   "flags": [],
+   "conflicts": 0,
+   "evidence_rows": 2,
+   "level_independent": "E3",
+   "secretion": "not_secreted",
+   "localization": "Nucleus",
+   "protein_class": "transcription_factor",
+   "subclass": "IPR002100",
+   "role": "regulation",
+   "level": "E3",
+   "product": "MADS-box transcription factor",
+   "product_source": "funsuite:N4_family_name",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": null,
+   "detector_types": [],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00320",
+   "cluster": null,
+   "start": 58509,
+   "end": 58703,
+   "strand": 1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [],
+   "ec_families": [],
+   "flags": [],
+   "conflicts": 0,
+   "evidence_rows": 1,
+   "level_independent": "E5",
+   "secretion": "not_secreted",
+   "localization": "Cytoplasm",
+   "protein_class": null,
+   "subclass": null,
+   "role": "unknown",
+   "level": "E5",
+   "product": "hypothetical protein",
+   "product_source": "none",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": null,
+   "detector_types": [],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00330",
+   "cluster": null,
+   "start": 60003,
+   "end": 61094,
+   "strand": 1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [],
+   "ec_families": [],
+   "flags": [],
+   "conflicts": 0,
+   "evidence_rows": 3,
+   "level_independent": "E3",
+   "secretion": "not_secreted",
+   "localization": "Nucleus",
+   "protein_class": null,
+   "subclass": null,
+   "role": "unknown_conserved",
+   "level": "E3",
+   "product": "hypothetical protein",
+   "product_source": "none",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": null,
+   "detector_types": [],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00340",
+   "cluster": null,
+   "start": 62619,
+   "end": 64077,
+   "strand": 1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [],
+   "ec_families": [],
+   "flags": [
+    "e1_without_integrity_check"
+   ],
+   "conflicts": 0,
+   "evidence_rows": 3,
+   "level_independent": "E3",
+   "secretion": "not_secreted",
+   "localization": "Cytoplasm",
+   "protein_class": null,
+   "subclass": null,
+   "role": "unknown_conserved",
+   "level": "E1",
+   "product": "hypothetical protein",
+   "product_source": "none",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": null,
+   "detector_types": [],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00350",
+   "cluster": null,
+   "start": 68326,
+   "end": 70285,
+   "strand": -1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [],
+   "ec_families": [],
+   "flags": [
+    "e1_without_integrity_check"
+   ],
+   "conflicts": 0,
+   "evidence_rows": 3,
+   "level_independent": "E3",
+   "secretion": "not_secreted",
+   "localization": "Nucleus",
+   "protein_class": null,
+   "subclass": null,
+   "role": "unknown_conserved",
+   "level": "E1",
+   "product": "hypothetical protein",
+   "product_source": "none",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": null,
+   "detector_types": [],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00360",
+   "cluster": null,
+   "start": 71945,
+   "end": 72374,
+   "strand": -1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [],
+   "ec_families": [],
+   "flags": [],
+   "conflicts": 0,
+   "evidence_rows": 2,
+   "level_independent": "E3",
+   "secretion": "not_secreted",
+   "localization": "Cell membrane",
+   "protein_class": null,
+   "subclass": null,
+   "role": "unknown_conserved",
+   "level": "E3",
+   "product": "hypothetical protein",
+   "product_source": "none",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": null,
+   "detector_types": [],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00370",
+   "cluster": null,
+   "start": 72573,
+   "end": 73243,
+   "strand": -1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [],
+   "ec_families": [],
+   "flags": [],
+   "conflicts": 0,
+   "evidence_rows": 2,
+   "level_independent": "E3",
+   "secretion": "not_secreted",
+   "localization": "Cytoplasm",
+   "protein_class": null,
+   "subclass": null,
+   "role": "unknown_conserved",
+   "level": "E3",
+   "product": "hypothetical protein",
+   "product_source": "none",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": null,
+   "detector_types": [],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00380",
+   "cluster": null,
+   "start": 73951,
+   "end": 74420,
+   "strand": 1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [],
+   "ec_families": [],
+   "flags": [],
+   "conflicts": 0,
+   "evidence_rows": 3,
+   "level_independent": "E3",
+   "secretion": "not_secreted",
+   "localization": "Mitochondrion",
+   "protein_class": null,
+   "subclass": null,
+   "role": "unknown_conserved",
+   "level": "E3",
+   "product": "hypothetical protein",
+   "product_source": "none",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": null,
+   "detector_types": [],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00390",
+   "cluster": null,
+   "start": 75191,
+   "end": 75574,
+   "strand": 1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [],
+   "ec_families": [],
+   "flags": [],
+   "conflicts": 0,
+   "evidence_rows": 2,
+   "level_independent": "E3",
+   "secretion": "not_secreted",
+   "localization": "Cytoplasm",
+   "protein_class": null,
+   "subclass": null,
+   "role": "unknown_conserved",
+   "level": "E3",
+   "product": "hypothetical protein",
+   "product_source": "none",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": null,
+   "detector_types": [],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00400",
+   "cluster": null,
+   "start": 75585,
+   "end": 76556,
+   "strand": -1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [],
+   "ec_families": [],
+   "flags": [],
+   "conflicts": 0,
+   "evidence_rows": 3,
+   "level_independent": "E3",
+   "secretion": "not_secreted",
+   "localization": "Cytoplasm",
+   "protein_class": null,
+   "subclass": null,
+   "role": "unknown_conserved",
+   "level": "E3",
+   "product": "hypothetical protein",
+   "product_source": "none",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": null,
+   "detector_types": [],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00410",
+   "cluster": null,
+   "start": 76906,
+   "end": 78793,
+   "strand": 1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [
+    "EC:2.7.11.1"
+   ],
+   "ec_families": [
+    "ML",
+    "ORTH"
+   ],
+   "flags": [],
+   "conflicts": 0,
+   "evidence_rows": 6,
+   "level_independent": "E3",
+   "secretion": "not_secreted",
+   "localization": "Nucleus",
+   "protein_class": null,
+   "subclass": null,
+   "role": "unknown_conserved",
+   "level": "E3",
+   "product": "non-specific serine/threonine protein kinase",
+   "product_source": "funsuite:N1_enzyme_name",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": null,
+   "detector_types": [],
+   "corefinder": "biosynthetic-additional",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00420",
+   "cluster": null,
+   "start": 79554,
+   "end": 80035,
+   "strand": -1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [],
+   "ec_families": [],
+   "flags": [],
+   "conflicts": 0,
+   "evidence_rows": 2,
+   "level_independent": "E3",
+   "secretion": "not_secreted",
+   "localization": "Mitochondrion",
+   "protein_class": null,
+   "subclass": null,
+   "role": "unknown_conserved",
+   "level": "E3",
+   "product": "hypothetical protein",
+   "product_source": "none",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": null,
+   "detector_types": [],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00430",
+   "cluster": null,
+   "start": 80867,
+   "end": 82426,
+   "strand": 1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [],
+   "ec_families": [],
+   "flags": [],
+   "conflicts": 0,
+   "evidence_rows": 6,
+   "level_independent": "E3",
+   "secretion": "not_secreted",
+   "localization": "Mitochondrion",
+   "protein_class": null,
+   "subclass": null,
+   "role": "unknown_conserved",
+   "level": "E3",
+   "product": "serine/threonine-protein kinase",
+   "product_source": "funsuite:N5_ko_definition",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": null,
+   "detector_types": [],
+   "corefinder": "biosynthetic-additional",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00440",
+   "cluster": null,
+   "start": 83276,
+   "end": 83965,
+   "strand": -1,
+   "tm_count": null,
+   "integrity": "not_assessed",
+   "ec": [],
+   "ec_families": [],
+   "flags": [],
+   "conflicts": 0,
+   "evidence_rows": 3,
+   "level_independent": "E3",
+   "secretion": "not_secreted",
+   "localization": "Cytoplasm",
+   "protein_class": null,
+   "subclass": null,
+   "role": "unknown_conserved",
+   "level": "E3",
+   "product": "hypothetical protein",
+   "product_source": "none",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": null,
+   "detector_types": [],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00450",
+   "cluster": null,
+   "start": 84633,
+   "end": 87909,
+   "strand": 1,
+   "tm_count": null,
+   "integrity": "not_applicable",
+   "ec": [],
+   "ec_families": [],
+   "flags": [],
+   "conflicts": 0,
+   "evidence_rows": 3,
+   "level_independent": "E2",
+   "secretion": "not_secreted",
+   "localization": "Cytoplasm",
+   "protein_class": "starship_family_component",
+   "subclass": null,
+   "role": "starship_machinery",
+   "level": "E2",
+   "product": "Starship NLR (NACHT/HET domain protein)",
+   "product_source": "funsuite:N0_starship_component",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": null,
+   "detector_types": [],
+   "corefinder": "other",
+   "domains": []
+  },
+  {
+   "locus_tag": "SSB002279.1_g00460",
+   "cluster": null,
+   "start": 88815,
+   "end": 91252,
+   "strand": -1,
+   "tm_count": null,
+   "integrity": "not_applicable",
+   "ec": [],
+   "ec_families": [],
+   "flags": [],
+   "conflicts": 1,
+   "evidence_rows": 4,
+   "level_independent": "E3",
+   "secretion": "not_secreted",
+   "localization": "Nucleus",
+   "protein_class": "starship_family_component",
+   "subclass": null,
+   "role": "starship_machinery",
+   "level": "E3",
+   "product": "Starship MYB (Myb DNA-binding protein)",
+   "product_source": "funsuite:N0_starship_component",
+   "virulence": null,
+   "virulence_kinds": [],
+   "in_core": null,
+   "detector_types": [],
+   "corefinder": "other",
+   "domains": []
+  }
+ ],
+ "clusters": [
+  {
+   "id": "BGC_001_SSB002279.1",
+   "class": "Terpene",
+   "scaffold": "SSB002279.1",
+   "whole_sequence": false,
+   "envelope": {
+    "start": 18646,
+    "end": 50784,
+    "gene_count": 19,
+    "contig_edge": false
+   },
+   "core": {
+    "status": "defined",
+    "start": 33646,
+    "end": 44170,
+    "gene_count": 6
+   },
+   "predictions": [
+    {
+     "tool": "antiSMASH_8",
+     "raw_class": "terpene",
+     "start": 18646,
+     "end": 50784,
+     "score": null
+    },
+    {
+     "tool": "f-BGM",
+     "raw_class": "Other",
+     "start": 33646,
+     "end": 35784,
+     "score": 0.8943
+    },
+    {
+     "tool": "FunBGCeX",
+     "raw_class": "TC (SHC/OSC)",
+     "start": 33646,
+     "end": 44170,
+     "score": null
+    },
+    {
+     "tool": "CoreFinder",
+     "raw_class": "Terpene",
+     "start": 1,
+     "end": 93334,
+     "score": null
+    }
+   ],
+   "annotation": {
+    "tailoring_profile": {
+     "cytochrome_p450": 1,
+     "glycosyltransferase": 1
+    },
+    "tf_families": [
+     "IPR001138",
+     "IPR002100",
+     "IPR007087",
+     "PF11951"
+    ],
+    "tc_families": [],
+    "unknown_fraction": 0.6842105263157895,
+    "integrity_fraction": 1.0,
+    "label": "S1",
+    "records": [
+     {
+      "source": "mibig",
+      "accession": "BGC0002173",
+      "entry_label": "fumihopaside A; compound 3; 21-β-H-hopane-3beta, 22-diol (Aspergillus fumigatus A1163)",
+      "label": "S1",
+      "decides": true,
+      "reference_genes": 4,
+      "reference_genes_matched": 4,
+      "reference_coverage": 1.0,
+      "mean_identity": 0.994,
+      "taxon_relation": "same_species",
+      "taxon_name": "Aspergillus fumigatus A1163",
+      "kendall_tau_abs": 1.0,
+      "pairs": 4,
+      "collinear_blocks": 1,
+      "query_genes_paired": [
+       "SSB002279.1_g00160",
+       "SSB002279.1_g00170",
+       "SSB002279.1_g00180",
+       "SSB002279.1_g00190"
+      ],
+      "missing_genes": 0
+     },
+     {
+      "source": "funbgcs",
+      "accession": "FBGC00466",
+      "entry_label": "fumihopaside A (Aspergillus fumigatus A1163)",
+      "label": "S1",
+      "decides": true,
+      "reference_genes": 4,
+      "reference_genes_matched": 4,
+      "reference_coverage": 1.0,
+      "mean_identity": 0.997,
+      "taxon_relation": "same_species",
+      "taxon_name": "Aspergillus fumigatus A1163",
+      "kendall_tau_abs": 1.0,
+      "pairs": 4,
+      "collinear_blocks": 1,
+      "query_genes_paired": [
+       "SSB002279.1_g00160",
+       "SSB002279.1_g00170",
+       "SSB002279.1_g00180",
+       "SSB002279.1_g00190"
+      ],
+      "missing_genes": 0
+     }
+    ]
+   },
+   "structure": {
+    "route": "B_CLASS",
+    "basis": "curated",
+    "smiles": false,
+    "cores": [
+     {
+      "locus_tag": "SSB002279.1_g00160",
+      "canonical_class": "TERPENE_SYNTHASE",
+      "route": "B_CLASS",
+      "ks_subtype": null,
+      "integrity": "not_assessed",
+      "modules_antismash": 0,
+      "labels": [
+       "antiSMASH: terpene",
+       "FunBGCeX: TC (SHC/OSC)"
+      ],
+      "domains": []
+     }
+    ],
+    "a_domains": [],
+    "hints": [],
+    "analog_hits": [
+     {
+      "source": "mibig_knownclusterblast",
+      "accession": "BGC0002173.2",
+      "name": "fumihopaside A/compound 3/21-β-H-hopane-3beta, 22-diol",
+      "similarity": 100,
+      "similarity_basis": "knownclusterblast_cluster_similarity"
+     },
+     {
+      "source": "funbgcex_similar_bgc",
+      "accession": "FBGC00466",
+      "name": "fumihopaside A",
+      "similarity": 99.7,
+      "similarity_basis": "funbgcex_similarity_score"
+     }
+    ],
+    "curated": [
+     {
+      "key": "21-β-h-hopane-3beta, 22-diol",
+      "name": "21-β-H-hopane-3beta, 22-diol",
+      "formula": "C30H52O2",
+      "mass": 444.396731,
+      "smiles": "CC(C)(O)[C@H]1CC[C@]2(C)[C@H]3CC[C@@H]4[C@@]5(C)CC[C@H](O)C(C)(C)[C@@H]5CC[C@@]4(C)[C@]3(C)CC[C@@H]12",
+      "structure_source": "mibig",
+      "svg_content": "<svg width=\"116\" height=\"212\" viewBox=\"1 1 117 213\" xmlns=\"http://www.w3.org/2000/svg\"><g id=\"unlabeled\">\n<g id=\"atom_C_0\">\n<line x1=\"54.0\" y1=\"183.0\" x2=\"58.0\" y2=\"176.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_1\">\n<line x1=\"62.0\" y1=\"170.0\" x2=\"58.0\" y2=\"176.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"62.0\" y1=\"170.0\" x2=\"68.5\" y2=\"173.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"62.0\" y1=\"170.0\" x2=\"55.5\" y2=\"166.0\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"60.67929335011674\" y1=\"169.28885026544748\" x2=\"63.32070664988326\" y2=\"170.71114973455252\" />\n  <line x1=\"62.34343468009339\" y1=\"166.831080212358\" x2=\"64.4565653199066\" y2=\"167.96891978764202\" />\n  <line x1=\"64.00757601007004\" y1=\"164.3733101592685\" x2=\"65.59242398992996\" y2=\"165.22668984073152\" />\n</g>\n</g>\n<g id=\"atom_C_2\">\n<line x1=\"75.0\" y1=\"177.0\" x2=\"68.5\" y2=\"173.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_O_3\">\n<line x1=\"52.25\" y1=\"164.0\" x2=\"55.5\" y2=\"166.0\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"atom_O_3_text\">\n<text x=\"49\" y=\"162\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"162\" dy=\"0.35em\">O</tspan></text>\n<text x=\"43.0\" y=\"162.0\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"162.0\" dy=\"0.35em\">H</tspan></text>\n</g>\n</g>\n<g id=\"atom_C_4\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"69.0\" y1=\"157.0\" x2=\"69.0\" y2=\"157.0\" />\n  <line x1=\"67.33585867002334\" y1=\"159.4577700530895\" x2=\"67.86414132997665\" y2=\"159.7422299469105\" />\n  <line x1=\"65.6717173400467\" y1=\"161.91554010617898\" x2=\"66.72828265995331\" y2=\"162.484459893821\" />\n</g>\n<line x1=\"69.0\" y1=\"157.0\" x2=\"76.5\" y2=\"156.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"69.0\" y1=\"157.0\" x2=\"66.0\" y2=\"150.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_6\">\n<line x1=\"84.0\" y1=\"155.0\" x2=\"76.5\" y2=\"156.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"84.0\" y1=\"155.0\" x2=\"85.5\" y2=\"148.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_7\">\n<line x1=\"87.0\" y1=\"141.0\" x2=\"85.5\" y2=\"148.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"87.0\" y1=\"141.0\" x2=\"80.5\" y2=\"137.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_8\">\n<line x1=\"74.0\" y1=\"133.0\" x2=\"80.5\" y2=\"137.0\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"74.0\" y1=\"133.0\" x2=\"74.0\" y2=\"133.0\" />\n  <line x1=\"75.99819816180111\" y1=\"130.77801797798122\" x2=\"76.40180183819889\" y2=\"131.22198202201878\" />\n  <line x1=\"77.99639632360221\" y1=\"128.55603595596244\" x2=\"78.8036036763978\" y2=\"129.44396404403756\" />\n</g>\n<line x1=\"74.0\" y1=\"133.0\" x2=\"72.5\" y2=\"126.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"74.0\" y1=\"133.0\" x2=\"68.5\" y2=\"138.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_9\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"83.99099080900554\" y1=\"121.89008988990608\" x2=\"86.00900919099446\" y2=\"124.10991011009392\" />\n  <line x1=\"81.99279264720442\" y1=\"124.11207191192487\" x2=\"83.60720735279557\" y2=\"125.88792808807513\" />\n  <line x1=\"79.99459448540331\" y1=\"126.33405393394365\" x2=\"81.20540551459668\" y2=\"127.66594606605635\" />\n</g>\n</g>\n<g id=\"atom_C_10\">\n<line x1=\"71.0\" y1=\"119.0\" x2=\"72.5\" y2=\"126.0\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"71.0\" y1=\"119.0\" x2=\"71.0\" y2=\"119.0\" />\n  <line x1=\"72.98786796564404\" y1=\"116.58786796564404\" x2=\"73.41213203435596\" y2=\"117.01213203435596\" />\n  <line x1=\"74.97573593128807\" y1=\"114.17573593128806\" x2=\"75.82426406871194\" y2=\"115.02426406871193\" />\n</g>\n<line x1=\"71.0\" y1=\"119.0\" x2=\"64.0\" y2=\"116.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_12\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"80.93933982822018\" y1=\"106.93933982822018\" x2=\"83.06066017177982\" y2=\"109.06066017177982\" />\n  <line x1=\"78.95147186257614\" y1=\"109.35147186257615\" x2=\"80.64852813742385\" y2=\"111.04852813742386\" />\n  <line x1=\"76.9636038969321\" y1=\"111.76360389693211\" x2=\"78.23639610306789\" y2=\"113.0363961030679\" />\n</g>\n<line x1=\"82.0\" y1=\"108.0\" x2=\"80.5\" y2=\"101.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_13\">\n<line x1=\"79.0\" y1=\"94.0\" x2=\"80.5\" y2=\"101.0\" stroke-width=\"1\" stroke=\"black\"/>\n<polygon points=\"79.50450459549724,92.58738713260774 78.49549540450276,95.41261286739226 71.74774770225139,92.20630643369613 72.25225229774861,90.79369356630387\" />\n</g>\n<g id=\"atom_C_14\">\n<polygon points=\"65.0,89.0 72.25225229774861,90.79369356630387 71.74774770225139,92.20630643369613\" />\n<line x1=\"65.0\" y1=\"89.0\" x2=\"63.5\" y2=\"82.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"65.0\" y1=\"89.0\" x2=\"59.5\" y2=\"94.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_16\">\n<line x1=\"62.0\" y1=\"75.0\" x2=\"63.5\" y2=\"82.0\" stroke-width=\"1\" stroke=\"black\"/>\n<polygon points=\"62.0,75.0 69.20604084592303,76.27885703926938 68.79395915407697,77.72114296073062\" />\n<line x1=\"62.0\" y1=\"75.0\" x2=\"67.5\" y2=\"69.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"62.0\" y1=\"75.0\" x2=\"55.0\" y2=\"72.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_17\">\n<polygon points=\"76.41208169184607,77.55771407853877 75.58791830815393,80.44228592146123 68.79395915407697,77.72114296073062 69.20604084592303,76.27885703926938\" />\n</g>\n<g id=\"atom_C_18\">\n<line x1=\"73.0\" y1=\"64.0\" x2=\"67.5\" y2=\"69.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"73.0\" y1=\"64.0\" x2=\"71.5\" y2=\"57.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_19\">\n<line x1=\"70.0\" y1=\"50.0\" x2=\"71.5\" y2=\"57.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"70.0\" y1=\"50.0\" x2=\"63.0\" y2=\"47.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_20\">\n<line x1=\"56.0\" y1=\"45.0\" x2=\"63.0\" y2=\"47.5\" stroke-width=\"1\" stroke=\"black\"/>\n<polygon points=\"56.0,45.0 54.72114296073062,37.793959154076965 53.27885703926938,38.206040845923035\" />\n<line x1=\"56.0\" y1=\"45.0\" x2=\"50.0\" y2=\"50.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_O_22\">\n<polygon points=\"54.442285921461234,34.08791830815393 51.557714078538766,34.91208169184607 53.27885703926938,38.206040845923035 54.72114296073062,37.793959154076965\" />\n<g id=\"atom_O_22_text\">\n<text x=\"52\" y=\"31\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"31\" dy=\"0.35em\">O</tspan></text>\n<text x=\"46.0\" y=\"31.0\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"31.0\" dy=\"0.35em\">H</tspan></text>\n</g>\n</g>\n<g id=\"atom_C_23\">\n<line x1=\"44.0\" y1=\"55.0\" x2=\"50.0\" y2=\"50.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"44.0\" y1=\"55.0\" x2=\"40.0\" y2=\"48.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"44.0\" y1=\"55.0\" x2=\"37.5\" y2=\"58.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"44.0\" y1=\"55.0\" x2=\"46.0\" y2=\"62.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_24\">\n<line x1=\"36.0\" y1=\"42.0\" x2=\"40.0\" y2=\"48.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_25\">\n<line x1=\"31.0\" y1=\"61.0\" x2=\"37.5\" y2=\"58.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_26\">\n<line x1=\"48.0\" y1=\"70.0\" x2=\"46.0\" y2=\"62.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"48.0\" y1=\"70.0\" x2=\"55.0\" y2=\"72.5\" stroke-width=\"1\" stroke=\"black\"/>\n<polygon points=\"48.0,70.0 42.48013829974836,75.57616595969803 41.51986170025164,74.42383404030197\" />\n</g>\n<g id=\"atom_C_28\">\n<polygon points=\"36.96027659949672,81.15233191939606 35.03972340050328,78.84766808060394 41.51986170025164,74.42383404030197 42.48013829974836,75.57616595969803\" />\n<line x1=\"36.0\" y1=\"80.0\" x2=\"37.5\" y2=\"87.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_29\">\n<line x1=\"39.0\" y1=\"95.0\" x2=\"37.5\" y2=\"87.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"39.0\" y1=\"95.0\" x2=\"46.5\" y2=\"97.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_30\">\n<line x1=\"54.0\" y1=\"99.0\" x2=\"46.5\" y2=\"97.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"54.0\" y1=\"99.0\" x2=\"59.5\" y2=\"94.0\" stroke-width=\"1\" stroke=\"black\"/>\n<polygon points=\"54.0,99.0 49.00450459549723,104.55495505504696 47.99549540450277,103.44504494495304\" />\n<line x1=\"54.0\" y1=\"99.0\" x2=\"55.5\" y2=\"106.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_31\">\n<polygon points=\"44.00900919099447,110.10991011009392 41.99099080900553,107.89008988990608 47.99549540450277,103.44504494495304 49.00450459549723,104.55495505504696\" />\n</g>\n<g id=\"atom_C_32\">\n<line x1=\"57.0\" y1=\"114.0\" x2=\"55.5\" y2=\"106.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"57.0\" y1=\"114.0\" x2=\"64.0\" y2=\"116.5\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"57.0\" y1=\"114.0\" x2=\"57.0\" y2=\"114.0\" />\n  <line x1=\"57.30582579729273\" y1=\"117.05883484054145\" x2=\"57.894174202707276\" y2=\"116.94116515945855\" />\n  <line x1=\"57.61165159458545\" y1=\"120.11766968108292\" x2=\"58.78834840541455\" y2=\"119.88233031891708\" />\n</g>\n<line x1=\"57.0\" y1=\"114.0\" x2=\"51.5\" y2=\"119.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_33\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"58.52912898646362\" y1=\"129.29417420270727\" x2=\"61.47087101353638\" y2=\"128.70582579729273\" />\n  <line x1=\"58.22330318917089\" y1=\"126.23533936216582\" x2=\"60.576696810829105\" y2=\"125.76466063783418\" />\n  <line x1=\"57.91747739187817\" y1=\"123.17650452162437\" x2=\"59.68252260812182\" y2=\"122.82349547837563\" />\n</g>\n</g>\n<g id=\"atom_C_34\">\n<line x1=\"46.0\" y1=\"124.0\" x2=\"51.5\" y2=\"119.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"46.0\" y1=\"124.0\" x2=\"47.5\" y2=\"131.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_35\">\n<line x1=\"49.0\" y1=\"139.0\" x2=\"47.5\" y2=\"131.5\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"48.58791830815393\" y1=\"140.44228592146123\" x2=\"49.41208169184607\" y2=\"137.55771407853877\" />\n  <line x1=\"51.47033464652314\" y1=\"140.953828737169\" x2=\"52.12966535347685\" y2=\"138.64617126283102\" />\n  <line x1=\"54.35275098489236\" y1=\"141.46537155287675\" x2=\"54.84724901510764\" y2=\"139.73462844712324\" />\n</g>\n</g>\n<g id=\"atom_C_36\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"63.0\" y1=\"143.0\" x2=\"63.0\" y2=\"143.0\" />\n  <line x1=\"60.11758366163079\" y1=\"142.48845718429223\" x2=\"60.28241633836922\" y2=\"141.91154281570775\" />\n  <line x1=\"57.23516732326157\" y1=\"141.9769143685845\" x2=\"57.564832676738426\" y2=\"140.82308563141552\" />\n</g>\n<line x1=\"63.0\" y1=\"143.0\" x2=\"66.0\" y2=\"150.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"63.0\" y1=\"143.0\" x2=\"68.5\" y2=\"138.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n</g>\n</svg>",
+      "svg_method": "upstream:pikachu-chem@1.1.6"
+     },
+     {
+      "key": "compound 3 [BGC0002173]",
+      "name": "compound 3",
+      "formula": "C31H52O4",
+      "mass": 488.38656,
+      "smiles": "CC(C)(C(=O)O)[C@H]1CC[C@]2(C)[C@H]3CC[C@@H]4[C@@]5(C)CC[C@H](O)[C@](C)(CO)[C@@H]5CC[C@@]4(C)[C@]3(C)CC[C@@H]12",
+      "structure_source": "mibig",
+      "svg_content": "<svg width=\"128\" height=\"225\" viewBox=\"1 1 129 226\" xmlns=\"http://www.w3.org/2000/svg\"><g id=\"unlabeled\">\n<g id=\"atom_C_1\">\n<line x1=\"74.0\" y1=\"170.0\" x2=\"80.5\" y2=\"173.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"74.0\" y1=\"170.0\" x2=\"67.5\" y2=\"166.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"74.0\" y1=\"170.0\" x2=\"70.0\" y2=\"176.5\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"72.67929335011674\" y1=\"169.28885026544748\" x2=\"75.32070664988326\" y2=\"170.71114973455252\" />\n  <line x1=\"74.3434346800934\" y1=\"166.831080212358\" x2=\"76.45656531990662\" y2=\"167.96891978764202\" />\n  <line x1=\"76.00757601007004\" y1=\"164.3733101592685\" x2=\"77.59242398992996\" y2=\"165.22668984073152\" />\n</g>\n</g>\n<g id=\"atom_C_0\">\n<line x1=\"87.0\" y1=\"177.0\" x2=\"80.5\" y2=\"173.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_2\">\n<line x1=\"61.0\" y1=\"162.0\" x2=\"67.5\" y2=\"166.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_3\">\n<line x1=\"66.0\" y1=\"183.0\" x2=\"70.0\" y2=\"176.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"66.83076923076923\" y1=\"181.65\" x2=\"58.5\" y2=\"181.65\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"66.83076923076923\" y1=\"184.35\" x2=\"58.5\" y2=\"184.35\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"66.0\" y1=\"183.0\" x2=\"70.0\" y2=\"189.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_O_4\">\n<line x1=\"54.75\" y1=\"181.65\" x2=\"58.5\" y2=\"181.65\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"54.75\" y1=\"184.35\" x2=\"58.5\" y2=\"184.35\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"atom_O_4_text\">\n<text x=\"51\" y=\"183\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"183\" dy=\"0.35em\">O</tspan></text>\n</g>\n</g>\n<g id=\"atom_O_5\">\n<line x1=\"72.0\" y1=\"192.75\" x2=\"70.0\" y2=\"189.5\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"atom_O_5_text\">\n<text x=\"74\" y=\"196\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"196\" dy=\"0.35em\">O</tspan></text>\n<text x=\"80.0\" y=\"196.0\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"196.0\" dy=\"0.35em\">H</tspan></text>\n</g>\n</g>\n<g id=\"atom_C_6\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"81.0\" y1=\"157.0\" x2=\"81.0\" y2=\"157.0\" />\n  <line x1=\"79.33585867002334\" y1=\"159.4577700530895\" x2=\"79.86414132997665\" y2=\"159.7422299469105\" />\n  <line x1=\"77.6717173400467\" y1=\"161.91554010617898\" x2=\"78.72828265995331\" y2=\"162.484459893821\" />\n</g>\n<line x1=\"81.0\" y1=\"157.0\" x2=\"88.5\" y2=\"156.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"81.0\" y1=\"157.0\" x2=\"78.0\" y2=\"150.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_8\">\n<line x1=\"96.0\" y1=\"155.0\" x2=\"88.5\" y2=\"156.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"96.0\" y1=\"155.0\" x2=\"97.5\" y2=\"148.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_9\">\n<line x1=\"99.0\" y1=\"141.0\" x2=\"97.5\" y2=\"148.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"99.0\" y1=\"141.0\" x2=\"92.5\" y2=\"137.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_10\">\n<line x1=\"86.0\" y1=\"133.0\" x2=\"92.5\" y2=\"137.0\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"86.0\" y1=\"133.0\" x2=\"86.0\" y2=\"133.0\" />\n  <line x1=\"87.99819816180111\" y1=\"130.77801797798122\" x2=\"88.40180183819889\" y2=\"131.22198202201878\" />\n  <line x1=\"89.99639632360221\" y1=\"128.55603595596244\" x2=\"90.8036036763978\" y2=\"129.44396404403756\" />\n</g>\n<line x1=\"86.0\" y1=\"133.0\" x2=\"84.5\" y2=\"126.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"86.0\" y1=\"133.0\" x2=\"80.5\" y2=\"138.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_11\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"95.99099080900554\" y1=\"121.89008988990608\" x2=\"98.00900919099446\" y2=\"124.10991011009392\" />\n  <line x1=\"93.99279264720442\" y1=\"124.11207191192487\" x2=\"95.60720735279557\" y2=\"125.88792808807513\" />\n  <line x1=\"91.99459448540331\" y1=\"126.33405393394365\" x2=\"93.20540551459668\" y2=\"127.66594606605635\" />\n</g>\n</g>\n<g id=\"atom_C_12\">\n<line x1=\"83.0\" y1=\"119.0\" x2=\"84.5\" y2=\"126.0\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"83.0\" y1=\"119.0\" x2=\"83.0\" y2=\"119.0\" />\n  <line x1=\"84.98786796564404\" y1=\"116.58786796564404\" x2=\"85.41213203435596\" y2=\"117.01213203435596\" />\n  <line x1=\"86.97573593128807\" y1=\"114.17573593128806\" x2=\"87.82426406871194\" y2=\"115.02426406871193\" />\n</g>\n<line x1=\"83.0\" y1=\"119.0\" x2=\"76.0\" y2=\"116.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_14\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"92.93933982822018\" y1=\"106.93933982822018\" x2=\"95.06066017177982\" y2=\"109.06066017177982\" />\n  <line x1=\"90.95147186257614\" y1=\"109.35147186257615\" x2=\"92.64852813742385\" y2=\"111.04852813742386\" />\n  <line x1=\"88.9636038969321\" y1=\"111.76360389693211\" x2=\"90.23639610306789\" y2=\"113.0363961030679\" />\n</g>\n<line x1=\"94.0\" y1=\"108.0\" x2=\"92.5\" y2=\"101.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_15\">\n<line x1=\"91.0\" y1=\"94.0\" x2=\"92.5\" y2=\"101.0\" stroke-width=\"1\" stroke=\"black\"/>\n<polygon points=\"91.50450459549724,92.58738713260774 90.49549540450276,95.41261286739226 83.74774770225139,92.20630643369613 84.25225229774861,90.79369356630387\" />\n</g>\n<g id=\"atom_C_16\">\n<polygon points=\"77.0,89.0 84.25225229774861,90.79369356630387 83.74774770225139,92.20630643369613\" />\n<line x1=\"77.0\" y1=\"89.0\" x2=\"75.5\" y2=\"82.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"77.0\" y1=\"89.0\" x2=\"71.5\" y2=\"94.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_18\">\n<line x1=\"74.0\" y1=\"75.0\" x2=\"75.5\" y2=\"82.0\" stroke-width=\"1\" stroke=\"black\"/>\n<polygon points=\"74.0,75.0 81.20604084592303,76.27885703926938 80.79395915407697,77.72114296073062\" />\n<line x1=\"74.0\" y1=\"75.0\" x2=\"79.5\" y2=\"69.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"74.0\" y1=\"75.0\" x2=\"66.5\" y2=\"72.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_19\">\n<polygon points=\"88.41208169184607,77.55771407853877 87.58791830815393,80.44228592146123 80.79395915407697,77.72114296073062 81.20604084592303,76.27885703926938\" />\n</g>\n<g id=\"atom_C_20\">\n<line x1=\"85.0\" y1=\"64.0\" x2=\"79.5\" y2=\"69.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"85.0\" y1=\"64.0\" x2=\"83.5\" y2=\"57.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_21\">\n<line x1=\"82.0\" y1=\"50.0\" x2=\"83.5\" y2=\"57.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"82.0\" y1=\"50.0\" x2=\"74.5\" y2=\"47.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_22\">\n<line x1=\"67.0\" y1=\"45.0\" x2=\"74.5\" y2=\"47.5\" stroke-width=\"1\" stroke=\"black\"/>\n<polygon points=\"67.0,45.0 66.23335181055806,37.842853183451844 64.76664818944194,38.157146816548156\" />\n<line x1=\"67.0\" y1=\"45.0\" x2=\"61.5\" y2=\"50.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_O_24\">\n<polygon points=\"66.21670362111611,34.18570636690369 63.28329637888388,34.81429363309631 64.76664818944194,38.157146816548156 66.23335181055806,37.842853183451844\" />\n<g id=\"atom_O_24_text\">\n<text x=\"64\" y=\"31\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"31\" dy=\"0.35em\">O</tspan></text>\n<text x=\"58.0\" y=\"31.0\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"31.0\" dy=\"0.35em\">H</tspan></text>\n</g>\n</g>\n<g id=\"atom_C_25\">\n<line x1=\"56.0\" y1=\"55.0\" x2=\"61.5\" y2=\"50.0\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"56.0\" y1=\"55.0\" x2=\"56.0\" y2=\"55.0\" />\n  <line x1=\"54.14450250498864\" y1=\"52.5572292276993\" x2=\"54.65549749501136\" y2=\"52.242770772300695\" />\n  <line x1=\"52.289005009977274\" y1=\"50.1144584553986\" x2=\"53.31099499002272\" y2=\"49.485541544601396\" />\n</g>\n<line x1=\"56.0\" y1=\"55.0\" x2=\"49.0\" y2=\"58.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"56.0\" y1=\"55.0\" x2=\"57.5\" y2=\"62.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_26\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"46.722512524943184\" y1=\"42.786146138496505\" x2=\"49.277487475056816\" y2=\"41.213853861503495\" />\n  <line x1=\"48.57801001995455\" y1=\"45.2289169107972\" x2=\"50.621989980045456\" y2=\"43.9710830892028\" />\n  <line x1=\"50.43350751496591\" y1=\"47.67168768309791\" x2=\"51.966492485034095\" y2=\"46.7283123169021\" />\n</g>\n</g>\n<g id=\"atom_C_27\">\n<line x1=\"42.0\" y1=\"61.0\" x2=\"49.0\" y2=\"58.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"42.0\" y1=\"61.0\" x2=\"36.5\" y2=\"56.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_O_28\">\n<line x1=\"33.75\" y1=\"54.25\" x2=\"36.5\" y2=\"56.5\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"atom_O_28_text\">\n<text x=\"31\" y=\"52\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"52\" dy=\"0.35em\">O</tspan></text>\n<text x=\"25.0\" y=\"52.0\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"52.0\" dy=\"0.35em\">H</tspan></text>\n</g>\n</g>\n<g id=\"atom_C_29\">\n<line x1=\"59.0\" y1=\"70.0\" x2=\"57.5\" y2=\"62.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"59.0\" y1=\"70.0\" x2=\"66.5\" y2=\"72.5\" stroke-width=\"1\" stroke=\"black\"/>\n<polygon points=\"59.0,70.0 54.00450459549723,75.55495505504696 52.99549540450277,74.44504494495304\" />\n</g>\n<g id=\"atom_C_31\">\n<polygon points=\"49.00900919099447,81.10991011009392 46.99099080900553,78.89008988990608 52.99549540450277,74.44504494495304 54.00450459549723,75.55495505504696\" />\n<line x1=\"48.0\" y1=\"80.0\" x2=\"49.5\" y2=\"87.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_32\">\n<line x1=\"51.0\" y1=\"95.0\" x2=\"49.5\" y2=\"87.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"51.0\" y1=\"95.0\" x2=\"58.5\" y2=\"97.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_33\">\n<line x1=\"66.0\" y1=\"99.0\" x2=\"58.5\" y2=\"97.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"66.0\" y1=\"99.0\" x2=\"71.5\" y2=\"94.0\" stroke-width=\"1\" stroke=\"black\"/>\n<polygon points=\"66.0,99.0 60.48013829974836,104.57616595969803 59.51986170025164,103.42383404030197\" />\n<line x1=\"66.0\" y1=\"99.0\" x2=\"67.5\" y2=\"106.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_34\">\n<polygon points=\"54.96027659949672,110.15233191939606 53.03972340050328,107.84766808060394 59.51986170025164,103.42383404030197 60.48013829974836,104.57616595969803\" />\n</g>\n<g id=\"atom_C_35\">\n<line x1=\"69.0\" y1=\"114.0\" x2=\"67.5\" y2=\"106.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"69.0\" y1=\"114.0\" x2=\"76.0\" y2=\"116.5\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"69.0\" y1=\"114.0\" x2=\"69.0\" y2=\"114.0\" />\n  <line x1=\"69.30582579729271\" y1=\"117.05883484054145\" x2=\"69.89417420270728\" y2=\"116.94116515945855\" />\n  <line x1=\"69.61165159458545\" y1=\"120.11766968108292\" x2=\"70.78834840541455\" y2=\"119.88233031891708\" />\n</g>\n<line x1=\"69.0\" y1=\"114.0\" x2=\"63.5\" y2=\"119.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_36\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"70.52912898646362\" y1=\"129.29417420270727\" x2=\"73.47087101353638\" y2=\"128.70582579729273\" />\n  <line x1=\"70.2233031891709\" y1=\"126.23533936216582\" x2=\"72.5766968108291\" y2=\"125.76466063783418\" />\n  <line x1=\"69.91747739187817\" y1=\"123.17650452162437\" x2=\"71.68252260812183\" y2=\"122.82349547837563\" />\n</g>\n</g>\n<g id=\"atom_C_37\">\n<line x1=\"58.0\" y1=\"124.0\" x2=\"63.5\" y2=\"119.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"58.0\" y1=\"124.0\" x2=\"59.5\" y2=\"131.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_38\">\n<line x1=\"61.0\" y1=\"139.0\" x2=\"59.5\" y2=\"131.5\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"60.58791830815393\" y1=\"140.44228592146123\" x2=\"61.41208169184607\" y2=\"137.55771407853877\" />\n  <line x1=\"63.47033464652314\" y1=\"140.953828737169\" x2=\"64.12966535347685\" y2=\"138.64617126283102\" />\n  <line x1=\"66.35275098489235\" y1=\"141.46537155287675\" x2=\"66.84724901510764\" y2=\"139.73462844712324\" />\n</g>\n</g>\n<g id=\"atom_C_39\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"75.0\" y1=\"143.0\" x2=\"75.0\" y2=\"143.0\" />\n  <line x1=\"72.11758366163079\" y1=\"142.48845718429223\" x2=\"72.28241633836922\" y2=\"141.91154281570775\" />\n  <line x1=\"69.23516732326158\" y1=\"141.9769143685845\" x2=\"69.56483267673843\" y2=\"140.82308563141552\" />\n</g>\n<line x1=\"75.0\" y1=\"143.0\" x2=\"78.0\" y2=\"150.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"75.0\" y1=\"143.0\" x2=\"80.5\" y2=\"138.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n</g>\n</svg>",
+      "svg_method": "upstream:pikachu-chem@1.1.6"
+     },
+     {
+      "key": "fumihopaside a",
+      "name": "fumihopaside A",
+      "formula": "C36H60O10",
+      "mass": 652.418648,
+      "smiles": "C[C@]12CC[C@H](O)[C@](C)(CO[C@H]3O[C@H](CO)[C@@H](O)[C@H](O)[C@H]3O)[C@@H]1CC[C@]1(C)[C@@H]2CC[C@@H]2[C@@]3(C)CC[C@H]([C@](C)(O)C(=O)O)[C@@H]3CC[C@]21C",
+      "structure_source": "mibig",
+      "svg_content": "<svg width=\"212\" height=\"208\" viewBox=\"1 0 213 208\" xmlns=\"http://www.w3.org/2000/svg\"><g id=\"unlabeled\">\n<g id=\"atom_C_1\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"129.0\" y1=\"141.0\" x2=\"129.0\" y2=\"141.0\" />\n  <line x1=\"131.9603508839727\" y1=\"141.6973683702048\" x2=\"132.0396491160273\" y2=\"141.1026316297952\" />\n  <line x1=\"134.9207017679454\" y1=\"142.3947367404096\" x2=\"135.0792982320546\" y2=\"141.20526325959042\" />\n</g>\n<line x1=\"129.0\" y1=\"141.0\" x2=\"132.0\" y2=\"148.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"129.0\" y1=\"141.0\" x2=\"121.5\" y2=\"140.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"129.0\" y1=\"141.0\" x2=\"133.5\" y2=\"135.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_0\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"143.80175441986347\" y1=\"144.48684185102394\" x2=\"144.19824558013653\" y2=\"141.51315814897606\" />\n  <line x1=\"140.84140353589078\" y1=\"143.78947348081917\" x2=\"141.15859646410922\" y2=\"141.41052651918082\" />\n  <line x1=\"137.88105265191808\" y1=\"143.09210511061437\" x2=\"138.11894734808192\" y2=\"141.3078948893856\" />\n</g>\n</g>\n<g id=\"atom_C_2\">\n<line x1=\"135.0\" y1=\"155.0\" x2=\"132.0\" y2=\"148.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"135.0\" y1=\"155.0\" x2=\"130.5\" y2=\"161.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_3\">\n<line x1=\"126.0\" y1=\"167.0\" x2=\"130.5\" y2=\"161.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"126.0\" y1=\"167.0\" x2=\"119.0\" y2=\"166.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_4\">\n<line x1=\"112.0\" y1=\"166.0\" x2=\"119.0\" y2=\"166.5\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"112.0\" y1=\"166.0\" x2=\"112.0\" y2=\"166.0\" />\n  <line x1=\"109.96000000000001\" y1=\"168.22\" x2=\"110.44\" y2=\"168.58\" />\n  <line x1=\"107.92\" y1=\"170.44\" x2=\"108.88000000000001\" y2=\"171.16000000000003\" />\n</g>\n<line x1=\"112.0\" y1=\"166.0\" x2=\"108.5\" y2=\"159.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_O_6\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"105.88\" y1=\"172.66\" x2=\"107.32\" y2=\"173.73999999999998\" />\n</g>\n<g id=\"atom_O_6_text\">\n<text x=\"103\" y=\"178\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"178\" dy=\"0.35em\">O</tspan></text>\n<text x=\"97.0\" y=\"178.0\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"178.0\" dy=\"0.35em\">H</tspan></text>\n</g>\n</g>\n<g id=\"atom_C_7\">\n<line x1=\"105.0\" y1=\"152.0\" x2=\"108.5\" y2=\"159.0\" stroke-width=\"1\" stroke=\"black\"/>\n<polygon points=\"105.0,152.0 99.41602514716892,156.6240377207534 98.58397485283108,155.3759622792466\" />\n<line x1=\"105.0\" y1=\"152.0\" x2=\"100.0\" y2=\"146.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"105.0\" y1=\"152.0\" x2=\"109.5\" y2=\"146.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_8\">\n<polygon points=\"93.83205029433785,161.24807544150676 92.16794970566215,158.75192455849324 98.58397485283108,155.3759622792466 99.41602514716892,156.6240377207534\" />\n</g>\n<g id=\"atom_C_9\">\n<line x1=\"95.0\" y1=\"141.0\" x2=\"100.0\" y2=\"146.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"95.0\" y1=\"141.0\" x2=\"87.5\" y2=\"143.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_O_10\">\n<line x1=\"83.75\" y1=\"144.0\" x2=\"87.5\" y2=\"143.0\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"75.33405393394365\" y1=\"141.20540551459666\" x2=\"76.66594606605635\" y2=\"139.99459448540333\" />\n</g>\n<g id=\"atom_O_10_text\">\n<text x=\"80\" y=\"145\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"145\" dy=\"0.35em\">O</tspan></text>\n</g>\n</g>\n<g id=\"atom_C_11\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"70.0\" y1=\"134.0\" x2=\"70.0\" y2=\"134.0\" />\n  <line x1=\"71.77801797798122\" y1=\"136.40180183819888\" x2=\"72.22198202201878\" y2=\"135.9981981618011\" />\n  <line x1=\"73.55603595596243\" y1=\"138.80360367639778\" x2=\"74.44396404403757\" y2=\"137.99639632360223\" />\n</g>\n<line x1=\"70.0\" y1=\"134.0\" x2=\"72.0\" y2=\"127.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"70.0\" y1=\"134.0\" x2=\"62.5\" y2=\"136.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_O_13\">\n<line x1=\"73.0\" y1=\"123.5\" x2=\"72.0\" y2=\"127.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"71.5\" y1=\"117.25\" x2=\"69.0\" y2=\"114.5\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"atom_O_13_text\">\n<text x=\"74\" y=\"120\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"120\" dy=\"0.35em\">O</tspan></text>\n</g>\n</g>\n<g id=\"atom_C_14\">\n<line x1=\"64.0\" y1=\"109.0\" x2=\"69.0\" y2=\"114.5\" stroke-width=\"1\" stroke=\"black\"/>\n<polygon points=\"64.0,109.0 66.72467620470094,101.69324698792025 65.27532379529906,101.30675301207975\" />\n<line x1=\"64.0\" y1=\"109.0\" x2=\"56.5\" y2=\"110.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_16\">\n<polygon points=\"69.44935240940187,94.3864939758405 66.55064759059813,93.6135060241595 65.27532379529906,101.30675301207975 66.72467620470094,101.69324698792025\" />\n<line x1=\"68.0\" y1=\"94.0\" x2=\"62.5\" y2=\"89.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_O_17\">\n<line x1=\"59.75\" y1=\"86.5\" x2=\"62.5\" y2=\"89.0\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"atom_O_17_text\">\n<text x=\"57\" y=\"84\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"84\" dy=\"0.35em\">O</tspan></text>\n<text x=\"51.0\" y=\"84.0\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"84.0\" dy=\"0.35em\">H</tspan></text>\n</g>\n</g>\n<g id=\"atom_C_18\">\n<line x1=\"49.0\" y1=\"112.0\" x2=\"56.5\" y2=\"110.5\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"49.0\" y1=\"112.0\" x2=\"49.0\" y2=\"112.0\" />\n  <line x1=\"46.78786796564403\" y1=\"110.21213203435596\" x2=\"47.21213203435597\" y2=\"109.78786796564404\" />\n  <line x1=\"44.57573593128807\" y1=\"108.42426406871193\" x2=\"45.42426406871193\" y2=\"107.57573593128807\" />\n</g>\n<line x1=\"49.0\" y1=\"112.0\" x2=\"47.0\" y2=\"119.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_O_20\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"42.363603896932105\" y1=\"106.6363961030679\" x2=\"43.636396103067895\" y2=\"105.3636038969321\" />\n</g>\n<g id=\"atom_O_20_text\">\n<text x=\"39\" y=\"102\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"102\" dy=\"0.35em\">O</tspan></text>\n<text x=\"33.0\" y=\"102.0\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"102.0\" dy=\"0.35em\">H</tspan></text>\n</g>\n</g>\n<g id=\"atom_C_21\">\n<line x1=\"45.0\" y1=\"127.0\" x2=\"47.0\" y2=\"119.5\" stroke-width=\"1\" stroke=\"black\"/>\n<polygon points=\"45.0,127.0 38.206040845923035,129.72114296073062 37.793959154076965,128.27885703926938\" />\n<line x1=\"45.0\" y1=\"127.0\" x2=\"50.0\" y2=\"132.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_O_23\">\n<polygon points=\"34.91208169184607,131.44228592146123 34.08791830815393,128.55771407853877 37.793959154076965,128.27885703926938 38.206040845923035,129.72114296073062\" />\n<g id=\"atom_O_23_text\">\n<text x=\"31\" y=\"131\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"131\" dy=\"0.35em\">O</tspan></text>\n<text x=\"25.0\" y=\"131.0\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"131.0\" dy=\"0.35em\">H</tspan></text>\n</g>\n</g>\n<g id=\"atom_C_24\">\n<line x1=\"55.0\" y1=\"138.0\" x2=\"50.0\" y2=\"132.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"55.0\" y1=\"138.0\" x2=\"62.5\" y2=\"136.0\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"55.0\" y1=\"138.0\" x2=\"55.0\" y2=\"138.0\" />\n  <line x1=\"53.911542815707755\" y1=\"140.7175836616308\" x2=\"54.48845718429225\" y2=\"140.8824163383692\" />\n  <line x1=\"52.8230856314155\" y1=\"143.43516732326157\" x2=\"53.976914368584495\" y2=\"143.76483267673842\" />\n</g>\n</g>\n<g id=\"atom_O_26\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"51.734628447123264\" y1=\"146.15275098489238\" x2=\"53.46537155287674\" y2=\"146.64724901510763\" />\n</g>\n<g id=\"atom_O_26_text\">\n<text x=\"51\" y=\"152\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"152\" dy=\"0.35em\">O</tspan></text>\n<text x=\"45.0\" y=\"152.0\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"152.0\" dy=\"0.35em\">H</tspan></text>\n</g>\n</g>\n<g id=\"atom_C_27\">\n<line x1=\"114.0\" y1=\"140.0\" x2=\"109.5\" y2=\"146.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"114.0\" y1=\"140.0\" x2=\"121.5\" y2=\"140.5\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"114.0\" y1=\"140.0\" x2=\"114.0\" y2=\"140.0\" />\n  <line x1=\"112.52425649099457\" y1=\"137.31817578957373\" x2=\"113.07574350900542\" y2=\"137.08182421042625\" />\n  <line x1=\"111.04851298198916\" y1=\"134.63635157914752\" x2=\"112.15148701801083\" y2=\"134.1636484208525\" />\n</g>\n</g>\n<g id=\"atom_C_29\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"106.62128245497291\" y1=\"126.59087894786875\" x2=\"109.37871754502709\" y2=\"125.40912105213125\" />\n  <line x1=\"108.09702596397834\" y1=\"129.272703158295\" x2=\"110.30297403602167\" y2=\"128.32729684170502\" />\n  <line x1=\"109.57276947298375\" y1=\"131.95452736872124\" x2=\"111.22723052701626\" y2=\"131.24547263127874\" />\n</g>\n<line x1=\"108.0\" y1=\"126.0\" x2=\"112.5\" y2=\"120.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_30\">\n<line x1=\"117.0\" y1=\"114.0\" x2=\"112.5\" y2=\"120.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"117.0\" y1=\"114.0\" x2=\"124.5\" y2=\"115.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_31\">\n<line x1=\"132.0\" y1=\"116.0\" x2=\"124.5\" y2=\"115.0\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"132.0\" y1=\"116.0\" x2=\"132.0\" y2=\"116.0\" />\n  <line x1=\"130.5242564909946\" y1=\"113.31817578957376\" x2=\"131.07574350900543\" y2=\"113.08182421042625\" />\n  <line x1=\"129.04851298198915\" y1=\"110.6363515791475\" x2=\"130.15148701801084\" y2=\"110.16364842085251\" />\n</g>\n<line x1=\"132.0\" y1=\"116.0\" x2=\"135.0\" y2=\"122.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"132.0\" y1=\"116.0\" x2=\"136.5\" y2=\"109.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_32\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"124.62128245497291\" y1=\"102.59087894786875\" x2=\"127.37871754502709\" y2=\"101.40912105213125\" />\n  <line x1=\"126.09702596397834\" y1=\"105.272703158295\" x2=\"128.30297403602168\" y2=\"104.32729684170499\" />\n  <line x1=\"127.57276947298375\" y1=\"107.95452736872124\" x2=\"129.22723052701625\" y2=\"107.24547263127874\" />\n</g>\n</g>\n<g id=\"atom_C_33\">\n<line x1=\"138.0\" y1=\"129.0\" x2=\"135.0\" y2=\"122.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"138.0\" y1=\"129.0\" x2=\"133.5\" y2=\"135.0\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"138.0\" y1=\"129.0\" x2=\"138.0\" y2=\"129.0\" />\n  <line x1=\"140.9603508839727\" y1=\"129.6973683702048\" x2=\"141.0396491160273\" y2=\"129.1026316297952\" />\n  <line x1=\"143.9207017679454\" y1=\"130.3947367404096\" x2=\"144.0792982320546\" y2=\"129.20526325959042\" />\n</g>\n</g>\n<g id=\"atom_C_35\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"152.80175441986347\" y1=\"132.48684185102394\" x2=\"153.19824558013653\" y2=\"129.51315814897606\" />\n  <line x1=\"149.84140353589078\" y1=\"131.78947348081917\" x2=\"150.15859646410922\" y2=\"129.41052651918082\" />\n  <line x1=\"146.88105265191808\" y1=\"131.09210511061437\" x2=\"147.11894734808192\" y2=\"129.3078948893856\" />\n</g>\n<line x1=\"153.0\" y1=\"131.0\" x2=\"157.5\" y2=\"125.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_36\">\n<line x1=\"162.0\" y1=\"119.0\" x2=\"157.5\" y2=\"125.0\" stroke-width=\"1\" stroke=\"black\"/>\n<polygon points=\"163.3787175450271,118.40912105213125 160.6212824549729,119.59087894786875 158.31064122748646,112.29543947393438 159.68935877251354,111.70456052606562\" />\n</g>\n<g id=\"atom_C_37\">\n<polygon points=\"156.0,105.0 159.68935877251354,111.70456052606562 158.31064122748646,112.29543947393438\" />\n<line x1=\"156.0\" y1=\"105.0\" x2=\"160.0\" y2=\"99.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"156.0\" y1=\"105.0\" x2=\"148.5\" y2=\"104.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_39\">\n<line x1=\"164.0\" y1=\"93.0\" x2=\"160.0\" y2=\"99.0\" stroke-width=\"1\" stroke=\"black\"/>\n<polygon points=\"164.0,93.0 168.17082039324993,99.66458980337504 166.82917960675007,100.33541019662496\" />\n<line x1=\"164.0\" y1=\"93.0\" x2=\"171.5\" y2=\"92.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"164.0\" y1=\"93.0\" x2=\"161.0\" y2=\"86.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_40\">\n<polygon points=\"172.34164078649988,106.32917960675006 169.65835921350012,107.67082039324994 166.82917960675007,100.33541019662496 168.17082039324993,99.66458980337504\" />\n</g>\n<g id=\"atom_C_41\">\n<line x1=\"179.0\" y1=\"91.0\" x2=\"171.5\" y2=\"92.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"179.0\" y1=\"91.0\" x2=\"180.5\" y2=\"84.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_42\">\n<line x1=\"182.0\" y1=\"77.0\" x2=\"180.5\" y2=\"84.0\" stroke-width=\"1\" stroke=\"black\"/>\n<polygon points=\"182.7861461384965,75.72251252494318 181.2138538615035,78.27748747505682 175.10692693075174,73.63874373752842 175.89307306924826,72.36125626247158\" />\n</g>\n<g id=\"atom_C_43\">\n<polygon points=\"169.0,69.0 175.89307306924826,72.36125626247158 175.10692693075174,73.63874373752842\" />\n<line x1=\"169.0\" y1=\"69.0\" x2=\"168.5\" y2=\"61.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"169.0\" y1=\"69.0\" x2=\"163.5\" y2=\"74.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_45\">\n<line x1=\"168.0\" y1=\"54.0\" x2=\"168.5\" y2=\"61.5\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"168.0\" y1=\"54.0\" x2=\"168.0\" y2=\"54.0\" />\n  <line x1=\"164.9603508839727\" y1=\"54.102631629795205\" x2=\"165.0396491160273\" y2=\"54.69736837020479\" />\n  <line x1=\"161.9207017679454\" y1=\"54.20526325959042\" x2=\"162.0792982320546\" y2=\"55.39473674040958\" />\n</g>\n<line x1=\"168.0\" y1=\"54.0\" x2=\"175.5\" y2=\"53.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"168.0\" y1=\"54.0\" x2=\"167.0\" y2=\"46.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_46\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"152.80175441986347\" y1=\"54.513158148976046\" x2=\"153.19824558013653\" y2=\"57.486841851023954\" />\n  <line x1=\"155.84140353589078\" y1=\"54.41052651918084\" x2=\"156.15859646410922\" y2=\"56.78947348081916\" />\n  <line x1=\"158.88105265191808\" y1=\"54.30789488938563\" x2=\"159.11894734808192\" y2=\"56.092105110614376\" />\n</g>\n</g>\n<g id=\"atom_O_47\">\n<line x1=\"179.25\" y1=\"53.25\" x2=\"175.5\" y2=\"53.5\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"atom_O_47_text\">\n<text x=\"183\" y=\"53\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"53\" dy=\"0.35em\">O</tspan></text>\n<text x=\"189.0\" y=\"53.0\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"53.0\" dy=\"0.35em\">H</tspan></text>\n</g>\n</g>\n<g id=\"atom_C_48\">\n<line x1=\"166.0\" y1=\"39.0\" x2=\"167.0\" y2=\"46.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"166.20454545454547\" y1=\"40.53409090909091\" x2=\"172.81\" y2=\"35.58\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"164.60714285714286\" y1=\"38.357142857142854\" x2=\"171.19\" y2=\"33.42\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"166.0\" y1=\"39.0\" x2=\"159.5\" y2=\"36.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_O_49\">\n<line x1=\"175.81\" y1=\"33.33\" x2=\"172.81\" y2=\"35.58\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"174.19\" y1=\"31.17\" x2=\"171.19\" y2=\"33.42\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"atom_O_49_text\">\n<text x=\"178\" y=\"30\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"30\" dy=\"0.35em\">O</tspan></text>\n</g>\n</g>\n<g id=\"atom_O_50\">\n<line x1=\"156.25\" y1=\"34.5\" x2=\"159.5\" y2=\"36.0\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"atom_O_50_text\">\n<text x=\"153\" y=\"33\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"33\" dy=\"0.35em\">O</tspan></text>\n<text x=\"147.0\" y=\"33.0\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"33.0\" dy=\"0.35em\">H</tspan></text>\n</g>\n</g>\n<g id=\"atom_C_51\">\n<line x1=\"158.0\" y1=\"79.0\" x2=\"163.5\" y2=\"74.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"158.0\" y1=\"79.0\" x2=\"161.0\" y2=\"86.0\" stroke-width=\"1\" stroke=\"black\"/>\n<polygon points=\"158.0,79.0 150.54988925789283,77.75166113160755 150.45011074210717,79.24833886839245\" />\n</g>\n<g id=\"atom_C_53\">\n<polygon points=\"143.09977851578566,76.50332226321508 142.90022148421434,79.49667773678492 150.45011074210717,79.24833886839245 150.54988925789283,77.75166113160755\" />\n<line x1=\"143.0\" y1=\"78.0\" x2=\"139.0\" y2=\"84.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_54\">\n<line x1=\"135.0\" y1=\"90.0\" x2=\"139.0\" y2=\"84.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"135.0\" y1=\"90.0\" x2=\"138.0\" y2=\"96.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_55\">\n<line x1=\"141.0\" y1=\"103.0\" x2=\"138.0\" y2=\"96.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"141.0\" y1=\"103.0\" x2=\"148.5\" y2=\"104.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"141.0\" y1=\"103.0\" x2=\"136.5\" y2=\"109.5\" stroke-width=\"1\" stroke=\"black\"/>\n<polygon points=\"141.0,103.0 144.68935877251354,109.70456052606562 143.31064122748646,110.29543947393438\" />\n</g>\n<g id=\"atom_C_56\">\n<polygon points=\"148.3787175450271,116.40912105213125 145.6212824549729,117.59087894786875 143.31064122748646,110.29543947393438 144.68935877251354,109.70456052606562\" />\n</g>\n</g>\n</svg>",
+      "svg_method": "upstream:pikachu-chem@1.1.6"
+     }
+    ]
+   },
+   "classification": {
+    "rule_based_class": "Terpene",
+    "mibig_chemical_class": "terpene:Unknown; saccharide",
+    "kcb_cluster_type": "terpene+saccharide",
+    "npclassifier": [
+     null,
+     null,
+     null
+    ],
+    "chamois": [
+     {
+      "name": "Organoheterocyclic compounds",
+      "probability": 0.5812077404113738
+     },
+     {
+      "name": "Lipids and lipid-like molecules",
+      "probability": 0.7055026934755884
+     },
+     {
+      "name": "Amino acids, peptides, and analogues",
+      "probability": 0.6850797375493075
+     },
+     {
+      "name": "Alcohols and polyols",
+      "probability": 0.5602716199815805
+     },
+     {
+      "name": "Organic acids and derivatives",
+      "probability": 0.8298544773057928
+     },
+     {
+      "name": "Carboxylic acids and derivatives",
+      "probability": 0.700091251499069
+     },
+     {
+      "name": "Organonitrogen compounds",
+      "probability": 0.7996141068131796
+     },
+     {
+      "name": "Organooxygen compounds",
+      "probability": 0.9583009302172047
+     },
+     {
+      "name": "Amino acids and derivatives",
+      "probability": 0.660507696698643
+     },
+     {
+      "name": "Carbonyl compounds",
+      "probability": 0.6198699473027572
+     },
+     {
+      "name": "Benzenoids",
+      "probability": 0.5787231312539987
+     },
+     {
+      "name": "Organic oxides",
+      "probability": 0.8245667915865335
+     },
+     {
+      "name": "Hydrocarbon derivatives",
+      "probability": 0.9926500848734142
+     },
+     {
+      "name": "Organopnictogen compounds",
+      "probability": 0.7345635731756931
+     },
+     {
+      "name": "Organic oxygen compounds",
+      "probability": 0.9714223908288324
+     },
+     {
+      "name": "Organic nitrogen compounds",
+      "probability": 0.7996141068131796
+     }
+    ],
+    "chamois_ran": true,
+    "compounds": [
+     {
+      "key": "21-β-h-hopane-3beta, 22-diol",
+      "name": "21-β-H-hopane-3beta, 22-diol",
+      "npclassifier": [
+       "Terpenoids",
+       "Triterpenoids",
+       "Hopane and Moretane triterpenoids"
+      ],
+      "classyfire": [
+       "Organic compounds",
+       "Lipids and lipid-like molecules",
+       "Prenol lipids",
+       "Hopanoids"
+      ],
+      "molecular_framework": "Aliphatic homopolycyclic compounds",
+      "substituents": [
+       "Triterpenoid",
+       "Hopane-skeleton",
+       "20-hydroxysteroid",
+       "Hydroxysteroid",
+       "Steroid",
+       "Tertiary alcohol",
+       "Cyclic alcohol",
+       "Secondary alcohol",
+       "Organic oxygen compound",
+       "Hydrocarbon derivative",
+       "Organooxygen compound",
+       "Alcohol",
+       "Aliphatic homopolycyclic compound"
+      ],
+      "alternative_parents": [
+       "Triterpenoids",
+       "Hydroxysteroids",
+       "Tertiary alcohols",
+       "Secondary alcohols",
+       "Cyclic alcohols and derivatives",
+       "Hydrocarbon derivatives"
+      ],
+      "matched_on": "exact_inchikey"
+     },
+     {
+      "key": "compound 3 [BGC0002173]",
+      "name": "compound 3",
+      "npclassifier": [
+       "Terpenoids",
+       "Triterpenoids",
+       "Hopane and Moretane triterpenoids"
+      ],
+      "classyfire": [
+       "Organic compounds",
+       "Lipids and lipid-like molecules",
+       "Prenol lipids",
+       "Hopanoids"
+      ],
+      "molecular_framework": "Aliphatic homopolycyclic compounds",
+      "substituents": [
+       "Triterpenoid",
+       "Hopane-skeleton",
+       "Retinoic acid",
+       "Polyprenol skeleton",
+       "Steroid",
+       "Methyl-branched fatty acid",
+       "Hydroxy fatty acid",
+       "Branched fatty acid",
+       "Fatty acyl",
+       "Fatty acid",
+       "Cyclic alcohol",
+       "Secondary alcohol",
+       "Monocarboxylic acid or derivatives",
+       "Carboxylic acid",
+       "Carboxylic acid derivative",
+       "Organic oxygen compound",
+       "Organic oxide",
+       "Hydrocarbon derivative",
+       "Organooxygen compound",
+       "Alcohol",
+       "Aliphatic homopolycyclic compound"
+      ],
+      "alternative_parents": [
+       "Triterpenoids",
+       "Polyprenols",
+       "Retinoids",
+       "Steroids and steroid derivatives",
+       "Methyl-branched fatty acids",
+       "Hydroxy fatty acids",
+       "Secondary alcohols",
+       "Cyclic alcohols and derivatives",
+       "Monocarboxylic acids and derivatives",
+       "Carboxylic acids",
+       "Organic oxides",
+       "Hydrocarbon derivatives"
+      ],
+      "matched_on": "exact_inchikey"
+     },
+     {
+      "key": "fumihopaside a",
+      "name": "fumihopaside A",
+      "npclassifier": [
+       "Terpenoids",
+       "Triterpenoids",
+       "Hopane and Moretane triterpenoids"
+      ],
+      "classyfire": [
+       "Organic compounds",
+       "Lipids and lipid-like molecules",
+       "Prenol lipids",
+       "Terpene glycosides"
+      ],
+      "molecular_framework": "Aliphatic heteropolycyclic compounds",
+      "substituents": [
+       "Triterpene saponin",
+       "Triterpenoid",
+       "Hopane-skeleton",
+       "20-hydroxysteroid",
+       "Steroid acid",
+       "Hydroxysteroid",
+       "Steroid",
+       "Hexose monosaccharide",
+       "O-glycosyl compound",
+       "Glycosyl compound",
+       "Oxane",
+       "Monosaccharide",
+       "Hydroxy acid",
+       "Alpha-hydroxy acid",
+       "Tertiary alcohol",
+       "Cyclic alcohol",
+       "Secondary alcohol",
+       "Oxacycle",
+       "Organoheterocyclic compound",
+       "Polyol",
+       "Monocarboxylic acid or derivatives",
+       "Carboxylic acid",
+       "Carboxylic acid derivative",
+       "Acetal",
+       "Organic oxygen compound",
+       "Organic oxide",
+       "Hydrocarbon derivative",
+       "Primary alcohol",
+       "Organooxygen compound",
+       "Carbonyl group",
+       "Alcohol",
+       "Aliphatic heteropolycyclic compound"
+      ],
+      "alternative_parents": [
+       "Triterpenoids",
+       "Hopanoids",
+       "Steroid acids",
+       "Hydroxysteroids",
+       "Hexoses",
+       "O-glycosyl compounds",
+       "Oxanes",
+       "Alpha hydroxy acids and derivatives",
+       "Tertiary alcohols",
+       "Secondary alcohols",
+       "Cyclic alcohols and derivatives",
+       "Polyols",
+       "Oxacyclic compounds",
+       "Monocarboxylic acids and derivatives",
+       "Carboxylic acids",
+       "Acetals",
+       "Primary alcohols",
+       "Organic oxides",
+       "Hydrocarbon derivatives",
+       "Carbonyl compounds"
+      ],
+      "matched_on": "exact_inchikey"
+     }
+    ]
+   },
+   "bioactivity": {
+    "compounds": [
+     {
+      "key": "21-β-h-hopane-3beta, 22-diol",
+      "name": "21-β-H-hopane-3beta, 22-diol",
+      "physchem": {
+       "molecular_weight": 444.74,
+       "logp": 7.21960000000001,
+       "tpsa": 40.46,
+       "hbd": 2,
+       "hba": 2,
+       "qed": 0.44802611942267845,
+       "lipinski_violations": 1
+      },
+      "admet_ai": {
+       "method": "upstream:admet-ai@2.0.1",
+       "physchem": {
+        "molecular_weight": 444.7440000000003,
+        "logP": 7.21960000000001,
+        "hydrogen_bond_acceptors": 2.0,
+        "hydrogen_bond_donors": 2.0,
+        "Lipinski": 3.0,
+        "QED": 0.44802611942267845,
+        "stereo_centers": 10.0,
+        "tpsa": 40.46,
+        "PAINS_alert": 0.0,
+        "BRENK_alert": 0.0,
+        "NIH_alert": 0.0
+       },
+       "admet": {
+        "AMES": 0.146732,
+        "BBB_Martins": 0.8900981,
+        "Bioavailability_Ma": 0.6416331,
+        "CYP1A2_Veith": 0.0010700633,
+        "CYP2C19_Veith": 0.015679322,
+        "CYP2C9_Substrate_CarbonMangels": 0.055414964,
+        "CYP2C9_Veith": 0.020718476,
+        "CYP2D6_Substrate_CarbonMangels": 0.5245941,
+        "CYP2D6_Veith": 0.06532066,
+        "CYP3A4_Substrate_CarbonMangels": 0.78036565,
+        "CYP3A4_Veith": 0.048802316,
+        "Carcinogens_Lagunin": 0.012739924,
+        "ClinTox": 0.10548715,
+        "DILI": 0.028414052,
+        "HIA_Hou": 0.999907,
+        "NR-AR-LBD": 0.03896644,
+        "NR-AR": 0.06507563,
+        "NR-AhR": 0.0011027271,
+        "NR-Aromatase": 0.028550392,
+        "NR-ER-LBD": 0.108056866,
+        "NR-ER": 0.14254604,
+        "NR-PPAR-gamma": 0.0044651357,
+        "PAMPA_NCATS": 0.97194564,
+        "Pgp_Broccatelli": 0.6943175,
+        "SR-ARE": 0.25407773,
+        "SR-ATAD5": 0.0009366296,
+        "SR-HSE": 0.055622756,
+        "SR-MMP": 0.26928514,
+        "SR-p53": 0.014002688,
+        "Skin_Reaction": 0.7045432,
+        "hERG": 0.80592996,
+        "Caco2_Wang": -4.9203153,
+        "Clearance_Hepatocyte_AZ": 119.33833,
+        "Clearance_Microsome_AZ": 93.98036,
+        "Half_Life_Obach": 45.750183,
+        "HydrationFreeEnergy_FreeSolv": -6.4565554,
+        "LD50_Zhu": 1.5636445,
+        "Lipophilicity_AstraZeneca": 4.0728135,
+        "PPBR_AZ": 102.908035,
+        "Solubility_AqSolDB": -5.996576,
+        "VDss_Lombardo": 6.949147
+       },
+       "drugbank_percentiles": {
+        "molecular_weight_drugbank_approved_percentile": 74.79789103690686,
+        "logP_drugbank_approved_percentile": 97.39894551845343,
+        "hydrogen_bond_acceptors_drugbank_approved_percentile": 17.10017574692443,
+        "hydrogen_bond_donors_drugbank_approved_percentile": 61.37082601054482,
+        "Lipinski_drugbank_approved_percentile": 20.0,
+        "QED_drugbank_approved_percentile": 39.40246045694201,
+        "stereo_centers_drugbank_approved_percentile": 95.95782073813709,
+        "tpsa_drugbank_approved_percentile": 23.02284710017575,
+        "PAINS_alert_drugbank_approved_percentile": 47.59226713532514,
+        "BRENK_alert_drugbank_approved_percentile": 25.869947275922673,
+        "NIH_alert_drugbank_approved_percentile": 37.188049209138846,
+        "AMES_drugbank_approved_percentile": 37.188049209138846,
+        "BBB_Martins_drugbank_approved_percentile": 67.24077328646749,
+        "Bioavailability_Ma_drugbank_approved_percentile": 26.15114235500879,
+        "CYP1A2_Veith_drugbank_approved_percentile": 14.270650263620388,
+        "CYP2C19_Veith_drugbank_approved_percentile": 22.24956063268893,
+        "CYP2C9_Substrate_CarbonMangels_drugbank_approved_percentile": 23.866432337434098,
+        "CYP2C9_Veith_drugbank_approved_percentile": 41.792618629173994,
+        "CYP2D6_Substrate_CarbonMangels_drugbank_approved_percentile": 88.29525483304043,
+        "CYP2D6_Veith_drugbank_approved_percentile": 53.39191564147628,
+        "CYP3A4_Substrate_CarbonMangels_drugbank_approved_percentile": 90.61511423550088,
+        "CYP3A4_Veith_drugbank_approved_percentile": 49.279437609841835,
+        "Carcinogens_Lagunin_drugbank_approved_percentile": 7.873462214411249,
+        "ClinTox_drugbank_approved_percentile": 52.12653778558876,
+        "DILI_drugbank_approved_percentile": 6.291739894551846,
+        "HIA_Hou_drugbank_approved_percentile": 74.6572934973638,
+        "NR-AR-LBD_drugbank_approved_percentile": 79.43760984182778,
+        "NR-AR_drugbank_approved_percentile": 84.04217926186293,
+        "NR-AhR_drugbank_approved_percentile": 9.490333919156416,
+        "NR-Aromatase_drugbank_approved_percentile": 54.97363796133568,
+        "NR-ER-LBD_drugbank_approved_percentile": 87.34622144112478,
+        "NR-ER_drugbank_approved_percentile": 72.68892794376099,
+        "NR-PPAR-gamma_drugbank_approved_percentile": 43.514938488576455,
+        "PAMPA_NCATS_drugbank_approved_percentile": 88.7170474516696,
+        "Pgp_Broccatelli_drugbank_approved_percentile": 85.13181019332163,
+        "SR-ARE_drugbank_approved_percentile": 66.92442882249561,
+        "SR-ATAD5_drugbank_approved_percentile": 14.657293497363797,
+        "SR-HSE_drugbank_approved_percentile": 74.37609841827769,
+        "SR-MMP_drugbank_approved_percentile": 77.60984182776802,
+        "SR-p53_drugbank_approved_percentile": 35.21968365553603,
+        "Skin_Reaction_drugbank_approved_percentile": 73.53251318101934,
+        "hERG_drugbank_approved_percentile": 79.78910369068542,
+        "Caco2_Wang_drugbank_approved_percentile": 51.17750439367312,
+        "Clearance_Hepatocyte_AZ_drugbank_approved_percentile": 93.0755711775044,
+        "Clearance_Microsome_AZ_drugbank_approved_percentile": 88.64674868189807,
+        "Half_Life_Obach_drugbank_approved_percentile": 79.19156414762742,
+        "HydrationFreeEnergy_FreeSolv_drugbank_approved_percentile": 89.9121265377856,
+        "LD50_Zhu_drugbank_approved_percentile": 6.748681898066785,
+        "Lipophilicity_AstraZeneca_drugbank_approved_percentile": 95.74692442882251,
+        "PPBR_AZ_drugbank_approved_percentile": 93.39191564147629,
+        "Solubility_AqSolDB_drugbank_approved_percentile": 3.9718804920913886,
+        "VDss_Lombardo_drugbank_approved_percentile": 82.10896309314587
+       }
+      },
+      "deeppk": {
+       "method": "upstream:deep-pk@2026-11-05",
+       "endpoints": [
+        {
+         "category": "Absorption",
+         "name": "Caco-2 (logPaap)",
+         "task": "regression",
+         "prediction": -4.81,
+         "probability": null
+        },
+        {
+         "category": "Absorption",
+         "name": "Human Oral Bioavailability 20%",
+         "task": "classification",
+         "prediction": "Bioavailable",
+         "probability": 0.791
+        },
+        {
+         "category": "Absorption",
+         "name": "Human Intestinal Absorption",
+         "task": "classification",
+         "prediction": "Absorbed",
+         "probability": 0.984
+        },
+        {
+         "category": "Absorption",
+         "name": "Madin-Darby Canine Kidney",
+         "task": "regression",
+         "prediction": -4.46,
+         "probability": null
+        },
+        {
+         "category": "Absorption",
+         "name": "Human Oral Bioavailability 50%",
+         "task": "classification",
+         "prediction": "Bioavailable",
+         "probability": 0.873
+        },
+        {
+         "category": "Absorption",
+         "name": "P-Glycoprotein Inhibitor",
+         "task": "classification",
+         "prediction": "Non-Inhibitor",
+         "probability": 0.057
+        },
+        {
+         "category": "Absorption",
+         "name": "P-Glycoprotein Substrate",
+         "task": "classification",
+         "prediction": "Non-Substrate",
+         "probability": 0.364
+        },
+        {
+         "category": "Absorption",
+         "name": "Skin Permeability",
+         "task": "regression",
+         "prediction": -2.67,
+         "probability": null
+        },
+        {
+         "category": "Distribution",
+         "name": "Blood-Brain Barrier (Central Nervous System)",
+         "task": "regression",
+         "prediction": -1.99,
+         "probability": null
+        },
+        {
+         "category": "Distribution",
+         "name": "Blood-Brain Barrier",
+         "task": "classification",
+         "prediction": "Penetrable",
+         "probability": 0.999
+        },
+        {
+         "category": "Distribution",
+         "name": "Fraction Unbound (Human)",
+         "task": "regression",
+         "prediction": 1.37,
+         "probability": null
+        },
+        {
+         "category": "Distribution",
+         "name": "Plasma Protein Binding",
+         "task": "regression",
+         "prediction": 86.31,
+         "probability": null
+        },
+        {
+         "category": "Distribution",
+         "name": "Steady State Volume of Distribution",
+         "task": "regression",
+         "prediction": 1.49,
+         "probability": null
+        },
+        {
+         "category": "Metabolism",
+         "name": "Breast Cancer Resistance Protein",
+         "task": "classification",
+         "prediction": "Non-Inhibitor",
+         "probability": 0.482
+        },
+        {
+         "category": "Metabolism",
+         "name": "CYP 1A2 Inhibitor",
+         "task": "classification",
+         "prediction": "Non-Inhibitor",
+         "probability": 0.001
+        },
+        {
+         "category": "Metabolism",
+         "name": "CYP 1A2_substrate",
+         "task": "classification",
+         "prediction": "Non-Substrate",
+         "probability": 0.402
+        },
+        {
+         "category": "Metabolism",
+         "name": "CYP 2C19 Inhibitor",
+         "task": "classification",
+         "prediction": "Inhibitor",
+         "probability": 0.831
+        },
+        {
+         "category": "Metabolism",
+         "name": "CYP 2C19_substrate",
+         "task": "classification",
+         "prediction": "Substrate",
+         "probability": 0.576
+        },
+        {
+         "category": "Metabolism",
+         "name": "CYP 2C9 Inhibitor",
+         "task": "classification",
+         "prediction": "Non-Inhibitor",
+         "probability": 0.03
+        },
+        {
+         "category": "Metabolism",
+         "name": "CYP 2C9 Substrate",
+         "task": "classification",
+         "prediction": "Non-Substrate",
+         "probability": 0.0
+        },
+        {
+         "category": "Metabolism",
+         "name": "CYP 2D6 Inhibitor",
+         "task": "classification",
+         "prediction": "Non-Inhibitor",
+         "probability": 0.0
+        },
+        {
+         "category": "Metabolism",
+         "name": "CYP 2D6 Substrate",
+         "task": "classification",
+         "prediction": "Non-Substrate",
+         "probability": 0.426
+        },
+        {
+         "category": "Metabolism",
+         "name": "CYP 3A4 Inhibitor",
+         "task": "classification",
+         "prediction": "Non-Inhibitor",
+         "probability": 0.032
+        },
+        {
+         "category": "Metabolism",
+         "name": "CYP 3A4 Substrate",
+         "task": "classification",
+         "prediction": "Substrate",
+         "probability": 0.994
+        },
+        {
+         "category": "Metabolism",
+         "name": "OATP1B1",
+         "task": "classification",
+         "prediction": "Non-Inhibitor",
+         "probability": 0.06
+        },
+        {
+         "category": "Metabolism",
+         "name": "OATP1B3",
+         "task": "classification",
+         "prediction": "Non-Inhibitor",
+         "probability": 0.239
+        },
+        {
+         "category": "Excretion",
+         "name": "Clearance",
+         "task": "regression",
+         "prediction": 11.37,
+         "probability": null
+        },
+        {
+         "category": "Excretion",
+         "name": "Organic Cation Transporter 2",
+         "task": "classification",
+         "prediction": "Non-Inhibitor",
+         "probability": 0.117
+        },
+        {
+         "category": "Excretion",
+         "name": "Half-Life of Drug",
+         "task": "classification",
+         "prediction": "Half-Life < 3hs",
+         "probability": 0.212
+        },
+        {
+         "category": "Toxicity",
+         "name": "AMES Mutagenesis",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.0
+        },
+        {
+         "category": "Toxicity",
+         "name": "Avian",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.057
+        },
+        {
+         "category": "Toxicity",
+         "name": "Bee",
+         "task": "classification",
+         "prediction": "Toxic",
+         "probability": 0.997
+        },
+        {
+         "category": "Toxicity",
+         "name": "Bioconcentration Factor",
+         "task": "regression",
+         "prediction": -0.16,
+         "probability": null
+        },
+        {
+         "category": "Toxicity",
+         "name": "Biodegradation",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.0
+        },
+        {
+         "category": "Toxicity",
+         "name": "Carcinogenesis",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.067
+        },
+        {
+         "category": "Toxicity",
+         "name": "Crustacean",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.497
+        },
+        {
+         "category": "Toxicity",
+         "name": "Liver Injury I (DILI)",
+         "task": "classification",
+         "prediction": "Toxic",
+         "probability": 0.564
+        },
+        {
+         "category": "Toxicity",
+         "name": "Eye Corrosion",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.0
+        },
+        {
+         "category": "Toxicity",
+         "name": "Eye irritation",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.074
+        },
+        {
+         "category": "Toxicity",
+         "name": "Maximum Tolerated Dose",
+         "task": "regression",
+         "prediction": 1.87,
+         "probability": null
+        },
+        {
+         "category": "Toxicity",
+         "name": "Liver Injury II",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.467
+        },
+        {
+         "category": "Toxicity",
+         "name": "hERG Blockers",
+         "task": "classification",
+         "prediction": "Toxic",
+         "probability": 1.0
+        },
+        {
+         "category": "Toxicity",
+         "name": "Daphnia Maga",
+         "task": "regression",
+         "prediction": 5.33,
+         "probability": null
+        },
+        {
+         "category": "Toxicity",
+         "name": "Micronucleos",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.016
+        },
+        {
+         "category": "Toxicity",
+         "name": "NR-AhR",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.0
+        },
+        {
+         "category": "Toxicity",
+         "name": "NR-AR",
+         "task": "classification",
+         "prediction": "Toxic",
+         "probability": 0.726
+        },
+        {
+         "category": "Toxicity",
+         "name": "NR-AR-LBD",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.244
+        },
+        {
+         "category": "Toxicity",
+         "name": "NR-Aromatase",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.001
+        },
+        {
+         "category": "Toxicity",
+         "name": "NR-ER",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.116
+        },
+        {
+         "category": "Toxicity",
+         "name": "NR-ER-LBD",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.002
+        },
+        {
+         "category": "Toxicity",
+         "name": "NR-GR",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.257
+        },
+        {
+         "category": "Toxicity",
+         "name": "NR-PPAR-gamma",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.002
+        },
+        {
+         "category": "Toxicity",
+         "name": "NR-TR",
+         "task": "classification",
+         "prediction": "Toxic",
+         "probability": 0.562
+        },
+        {
+         "category": "Toxicity",
+         "name": "T. Pyriformis",
+         "task": "regression",
+         "prediction": -57.15,
+         "probability": null
+        },
+        {
+         "category": "Toxicity",
+         "name": "Rat (Acute)",
+         "task": "regression",
+         "prediction": 2.29,
+         "probability": null
+        },
+        {
+         "category": "Toxicity",
+         "name": "Rat (Chronic Oral)",
+         "task": "regression",
+         "prediction": 1.45,
+         "probability": null
+        },
+        {
+         "category": "Toxicity",
+         "name": "Fathead Minnow",
+         "task": "regression",
+         "prediction": 3.86,
+         "probability": null
+        },
+        {
+         "category": "Toxicity",
+         "name": "Respiratory Disease",
+         "task": "classification",
+         "prediction": "Toxic",
+         "probability": 0.999
+        },
+        {
+         "category": "Toxicity",
+         "name": "Skin Sensitisation",
+         "task": "classification",
+         "prediction": "Toxic",
+         "probability": 0.689
+        },
+        {
+         "category": "Toxicity",
+         "name": "SR-ARE",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.136
+        },
+        {
+         "category": "Toxicity",
+         "name": "SR-ATAD5",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.0
+        },
+        {
+         "category": "Toxicity",
+         "name": "SR-HSE",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.064
+        },
+        {
+         "category": "Toxicity",
+         "name": "SR-MMP",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.211
+        },
+        {
+         "category": "Toxicity",
+         "name": "SR-p53",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.028
+        },
+        {
+         "category": "General Properties",
+         "name": "Boiling Point",
+         "task": "regression",
+         "prediction": 398.13,
+         "probability": null
+        },
+        {
+         "category": "General Properties",
+         "name": "Hydration Free Energy",
+         "task": "regression",
+         "prediction": -2.62,
+         "probability": null
+        },
+        {
+         "category": "General Properties",
+         "name": "Log(D) at pH=7.4",
+         "task": "regression",
+         "prediction": 7.1,
+         "probability": null
+        },
+        {
+         "category": "General Properties",
+         "name": "Log(P)",
+         "task": "regression",
+         "prediction": 6.71,
+         "probability": null
+        },
+        {
+         "category": "General Properties",
+         "name": "Log S",
+         "task": "regression",
+         "prediction": -6.91,
+         "probability": null
+        },
+        {
+         "category": "General Properties",
+         "name": "Log(Vapor Pressure)",
+         "task": "regression",
+         "prediction": -8.45,
+         "probability": null
+        },
+        {
+         "category": "General Properties",
+         "name": "Melting Point",
+         "task": "regression",
+         "prediction": 266.75,
+         "probability": null
+        },
+        {
+         "category": "General Properties",
+         "name": "pKa Acid",
+         "task": "regression",
+         "prediction": 12.54,
+         "probability": null
+        },
+        {
+         "category": "General Properties",
+         "name": "pKa Basic",
+         "task": "regression",
+         "prediction": 8.51,
+         "probability": null
+        }
+       ]
+      },
+      "curated_bioactivities": []
+     },
+     {
+      "key": "compound 3 [BGC0002173]",
+      "name": "compound 3",
+      "physchem": {
+       "molecular_weight": 488.75,
+       "logp": 6.53190000000001,
+       "tpsa": 77.76,
+       "hbd": 3,
+       "hba": 3,
+       "qed": 0.4218376167407904,
+       "lipinski_violations": 1
+      },
+      "admet_ai": {
+       "method": "upstream:admet-ai@2.0.1",
+       "physchem": {
+        "molecular_weight": 488.7530000000003,
+        "logP": 6.53190000000001,
+        "hydrogen_bond_acceptors": 3.0,
+        "hydrogen_bond_donors": 3.0,
+        "Lipinski": 3.0,
+        "QED": 0.4218376167407904,
+        "stereo_centers": 11.0,
+        "tpsa": 77.76,
+        "PAINS_alert": 0.0,
+        "BRENK_alert": 0.0,
+        "NIH_alert": 0.0
+       },
+       "admet": {
+        "AMES": 0.096749015,
+        "BBB_Martins": 0.59448516,
+        "Bioavailability_Ma": 0.62477994,
+        "CYP1A2_Veith": 0.0011013458,
+        "CYP2C19_Veith": 0.016920665,
+        "CYP2C9_Substrate_CarbonMangels": 0.050873656,
+        "CYP2C9_Veith": 0.05236592,
+        "CYP2D6_Substrate_CarbonMangels": 0.37990037,
+        "CYP2D6_Veith": 0.050141655,
+        "CYP3A4_Substrate_CarbonMangels": 0.7961789,
+        "CYP3A4_Veith": 0.035190735,
+        "Carcinogens_Lagunin": 0.013098249,
+        "ClinTox": 0.15326118,
+        "DILI": 0.04089594,
+        "HIA_Hou": 0.9958471,
+        "NR-AR-LBD": 0.090088375,
+        "NR-AR": 0.10339298,
+        "NR-AhR": 0.001821494,
+        "NR-Aromatase": 0.039461236,
+        "NR-ER-LBD": 0.15383545,
+        "NR-ER": 0.22512898,
+        "NR-PPAR-gamma": 0.026770916,
+        "PAMPA_NCATS": 0.89582604,
+        "Pgp_Broccatelli": 0.5083164,
+        "SR-ARE": 0.254958,
+        "SR-ATAD5": 0.0058818157,
+        "SR-HSE": 0.08618447,
+        "SR-MMP": 0.24876721,
+        "SR-p53": 0.051725842,
+        "Skin_Reaction": 0.5393909,
+        "hERG": 0.6415415,
+        "Caco2_Wang": -5.1995873,
+        "Clearance_Hepatocyte_AZ": 84.34801,
+        "Clearance_Microsome_AZ": 55.02395,
+        "Half_Life_Obach": 18.410862,
+        "HydrationFreeEnergy_FreeSolv": -10.49624,
+        "LD50_Zhu": 1.6877239,
+        "Lipophilicity_AstraZeneca": 2.861195,
+        "PPBR_AZ": 103.5099,
+        "Solubility_AqSolDB": -5.4942656,
+        "VDss_Lombardo": -0.7373337
+       },
+       "drugbank_percentiles": {
+        "molecular_weight_drugbank_approved_percentile": 81.15992970123024,
+        "logP_drugbank_approved_percentile": 96.09841827768015,
+        "hydrogen_bond_acceptors_drugbank_approved_percentile": 32.653778558875224,
+        "hydrogen_bond_donors_drugbank_approved_percentile": 78.20738137082601,
+        "Lipinski_drugbank_approved_percentile": 20.0,
+        "QED_drugbank_approved_percentile": 35.922671353251324,
+        "stereo_centers_drugbank_approved_percentile": 96.83655536028121,
+        "tpsa_drugbank_approved_percentile": 52.53075571177505,
+        "PAINS_alert_drugbank_approved_percentile": 47.59226713532514,
+        "BRENK_alert_drugbank_approved_percentile": 25.869947275922673,
+        "NIH_alert_drugbank_approved_percentile": 37.188049209138846,
+        "AMES_drugbank_approved_percentile": 26.713532513181022,
+        "BBB_Martins_drugbank_approved_percentile": 39.82425307557118,
+        "Bioavailability_Ma_drugbank_approved_percentile": 24.710017574692444,
+        "CYP1A2_Veith_drugbank_approved_percentile": 14.516695957820739,
+        "CYP2C19_Veith_drugbank_approved_percentile": 23.057996485061512,
+        "CYP2C9_Substrate_CarbonMangels_drugbank_approved_percentile": 22.671353251318102,
+        "CYP2C9_Veith_drugbank_approved_percentile": 55.99297012302285,
+        "CYP2D6_Substrate_CarbonMangels_drugbank_approved_percentile": 81.54657293497364,
+        "CYP2D6_Veith_drugbank_approved_percentile": 49.068541300527244,
+        "CYP3A4_Substrate_CarbonMangels_drugbank_approved_percentile": 92.51318101933217,
+        "CYP3A4_Veith_drugbank_approved_percentile": 45.694200351493855,
+        "Carcinogens_Lagunin_drugbank_approved_percentile": 8.049209138840071,
+        "ClinTox_drugbank_approved_percentile": 62.636203866432346,
+        "DILI_drugbank_approved_percentile": 8.049209138840071,
+        "HIA_Hou_drugbank_approved_percentile": 45.9402460456942,
+        "NR-AR-LBD_drugbank_approved_percentile": 89.49033391915643,
+        "NR-AR_drugbank_approved_percentile": 91.42355008787347,
+        "NR-AhR_drugbank_approved_percentile": 13.637961335676627,
+        "NR-Aromatase_drugbank_approved_percentile": 59.75395430579965,
+        "NR-ER-LBD_drugbank_approved_percentile": 91.493848857645,
+        "NR-ER_drugbank_approved_percentile": 85.83479789103691,
+        "NR-PPAR-gamma_drugbank_approved_percentile": 72.02108963093147,
+        "PAMPA_NCATS_drugbank_approved_percentile": 64.63971880492092,
+        "Pgp_Broccatelli_drugbank_approved_percentile": 78.03163444639719,
+        "SR-ARE_drugbank_approved_percentile": 66.95957820738138,
+        "SR-ATAD5_drugbank_approved_percentile": 41.019332161687174,
+        "SR-HSE_drugbank_approved_percentile": 81.30052724077329,
+        "SR-MMP_drugbank_approved_percentile": 76.80140597539544,
+        "SR-p53_drugbank_approved_percentile": 60.98418277680141,
+        "Skin_Reaction_drugbank_approved_percentile": 52.337434094903344,
+        "hERG_drugbank_approved_percentile": 69.52548330404218,
+        "Caco2_Wang_drugbank_approved_percentile": 35.922671353251324,
+        "Clearance_Hepatocyte_AZ_drugbank_approved_percentile": 81.61687170474518,
+        "Clearance_Microsome_AZ_drugbank_approved_percentile": 72.19683655536029,
+        "Half_Life_Obach_drugbank_approved_percentile": 55.57117750439368,
+        "HydrationFreeEnergy_FreeSolv_drugbank_approved_percentile": 66.71353251318102,
+        "LD50_Zhu_drugbank_approved_percentile": 10.052724077328648,
+        "Lipophilicity_AstraZeneca_drugbank_approved_percentile": 77.11775043936731,
+        "PPBR_AZ_drugbank_approved_percentile": 94.30579964850617,
+        "Solubility_AqSolDB_drugbank_approved_percentile": 8.611599297012303,
+        "VDss_Lombardo_drugbank_approved_percentile": 27.87346221441125
+       }
+      },
+      "deeppk": {
+       "method": "upstream:deep-pk@2026-11-05",
+       "endpoints": [
+        {
+         "category": "Absorption",
+         "name": "Caco-2 (logPaap)",
+         "task": "regression",
+         "prediction": -5.39,
+         "probability": null
+        },
+        {
+         "category": "Absorption",
+         "name": "Human Oral Bioavailability 20%",
+         "task": "classification",
+         "prediction": "Bioavailable",
+         "probability": 0.62
+        },
+        {
+         "category": "Absorption",
+         "name": "Human Intestinal Absorption",
+         "task": "classification",
+         "prediction": "Absorbed",
+         "probability": 0.967
+        },
+        {
+         "category": "Absorption",
+         "name": "Madin-Darby Canine Kidney",
+         "task": "regression",
+         "prediction": -4.71,
+         "probability": null
+        },
+        {
+         "category": "Absorption",
+         "name": "Human Oral Bioavailability 50%",
+         "task": "classification",
+         "prediction": "Bioavailable",
+         "probability": 0.854
+        },
+        {
+         "category": "Absorption",
+         "name": "P-Glycoprotein Inhibitor",
+         "task": "classification",
+         "prediction": "Non-Inhibitor",
+         "probability": 0.142
+        },
+        {
+         "category": "Absorption",
+         "name": "P-Glycoprotein Substrate",
+         "task": "classification",
+         "prediction": "Non-Substrate",
+         "probability": 0.302
+        },
+        {
+         "category": "Absorption",
+         "name": "Skin Permeability",
+         "task": "regression",
+         "prediction": -2.26,
+         "probability": null
+        },
+        {
+         "category": "Distribution",
+         "name": "Blood-Brain Barrier (Central Nervous System)",
+         "task": "regression",
+         "prediction": -2.23,
+         "probability": null
+        },
+        {
+         "category": "Distribution",
+         "name": "Blood-Brain Barrier",
+         "task": "classification",
+         "prediction": "Penetrable",
+         "probability": 0.64
+        },
+        {
+         "category": "Distribution",
+         "name": "Fraction Unbound (Human)",
+         "task": "regression",
+         "prediction": 1.67,
+         "probability": null
+        },
+        {
+         "category": "Distribution",
+         "name": "Plasma Protein Binding",
+         "task": "regression",
+         "prediction": 94.86,
+         "probability": null
+        },
+        {
+         "category": "Distribution",
+         "name": "Steady State Volume of Distribution",
+         "task": "regression",
+         "prediction": 0.44,
+         "probability": null
+        },
+        {
+         "category": "Metabolism",
+         "name": "Breast Cancer Resistance Protein",
+         "task": "classification",
+         "prediction": "Non-Inhibitor",
+         "probability": 0.299
+        },
+        {
+         "category": "Metabolism",
+         "name": "CYP 1A2 Inhibitor",
+         "task": "classification",
+         "prediction": "Non-Inhibitor",
+         "probability": 0.0
+        },
+        {
+         "category": "Metabolism",
+         "name": "CYP 1A2_substrate",
+         "task": "classification",
+         "prediction": "Non-Substrate",
+         "probability": 0.13
+        },
+        {
+         "category": "Metabolism",
+         "name": "CYP 2C19 Inhibitor",
+         "task": "classification",
+         "prediction": "Non-Inhibitor",
+         "probability": 0.027
+        },
+        {
+         "category": "Metabolism",
+         "name": "CYP 2C19_substrate",
+         "task": "classification",
+         "prediction": "Non-Substrate",
+         "probability": 0.485
+        },
+        {
+         "category": "Metabolism",
+         "name": "CYP 2C9 Inhibitor",
+         "task": "classification",
+         "prediction": "Non-Inhibitor",
+         "probability": 0.003
+        },
+        {
+         "category": "Metabolism",
+         "name": "CYP 2C9 Substrate",
+         "task": "classification",
+         "prediction": "Non-Substrate",
+         "probability": 0.0
+        },
+        {
+         "category": "Metabolism",
+         "name": "CYP 2D6 Inhibitor",
+         "task": "classification",
+         "prediction": "Non-Inhibitor",
+         "probability": 0.0
+        },
+        {
+         "category": "Metabolism",
+         "name": "CYP 2D6 Substrate",
+         "task": "classification",
+         "prediction": "Non-Substrate",
+         "probability": 0.18
+        },
+        {
+         "category": "Metabolism",
+         "name": "CYP 3A4 Inhibitor",
+         "task": "classification",
+         "prediction": "Non-Inhibitor",
+         "probability": 0.009
+        },
+        {
+         "category": "Metabolism",
+         "name": "CYP 3A4 Substrate",
+         "task": "classification",
+         "prediction": "Substrate",
+         "probability": 0.999
+        },
+        {
+         "category": "Metabolism",
+         "name": "OATP1B1",
+         "task": "classification",
+         "prediction": "Non-Inhibitor",
+         "probability": 0.457
+        },
+        {
+         "category": "Metabolism",
+         "name": "OATP1B3",
+         "task": "classification",
+         "prediction": "Inhibitor",
+         "probability": 0.598
+        },
+        {
+         "category": "Excretion",
+         "name": "Clearance",
+         "task": "regression",
+         "prediction": 2.68,
+         "probability": null
+        },
+        {
+         "category": "Excretion",
+         "name": "Organic Cation Transporter 2",
+         "task": "classification",
+         "prediction": "Non-Inhibitor",
+         "probability": 0.035
+        },
+        {
+         "category": "Excretion",
+         "name": "Half-Life of Drug",
+         "task": "classification",
+         "prediction": "Half-Life < 3hs",
+         "probability": 0.247
+        },
+        {
+         "category": "Toxicity",
+         "name": "AMES Mutagenesis",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.0
+        },
+        {
+         "category": "Toxicity",
+         "name": "Avian",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.015
+        },
+        {
+         "category": "Toxicity",
+         "name": "Bee",
+         "task": "classification",
+         "prediction": "Toxic",
+         "probability": 0.996
+        },
+        {
+         "category": "Toxicity",
+         "name": "Bioconcentration Factor",
+         "task": "regression",
+         "prediction": -1.49,
+         "probability": null
+        },
+        {
+         "category": "Toxicity",
+         "name": "Biodegradation",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.0
+        },
+        {
+         "category": "Toxicity",
+         "name": "Carcinogenesis",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.026
+        },
+        {
+         "category": "Toxicity",
+         "name": "Crustacean",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.176
+        },
+        {
+         "category": "Toxicity",
+         "name": "Liver Injury I (DILI)",
+         "task": "classification",
+         "prediction": "Toxic",
+         "probability": 0.696
+        },
+        {
+         "category": "Toxicity",
+         "name": "Eye Corrosion",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.0
+        },
+        {
+         "category": "Toxicity",
+         "name": "Eye irritation",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.068
+        },
+        {
+         "category": "Toxicity",
+         "name": "Maximum Tolerated Dose",
+         "task": "regression",
+         "prediction": 1.7,
+         "probability": null
+        },
+        {
+         "category": "Toxicity",
+         "name": "Liver Injury II",
+         "task": "classification",
+         "prediction": "Toxic",
+         "probability": 0.521
+        },
+        {
+         "category": "Toxicity",
+         "name": "hERG Blockers",
+         "task": "classification",
+         "prediction": "Toxic",
+         "probability": 1.0
+        },
+        {
+         "category": "Toxicity",
+         "name": "Daphnia Maga",
+         "task": "regression",
+         "prediction": 5.54,
+         "probability": null
+        },
+        {
+         "category": "Toxicity",
+         "name": "Micronucleos",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.08
+        },
+        {
+         "category": "Toxicity",
+         "name": "NR-AhR",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.0
+        },
+        {
+         "category": "Toxicity",
+         "name": "NR-AR",
+         "task": "classification",
+         "prediction": "Toxic",
+         "probability": 0.707
+        },
+        {
+         "category": "Toxicity",
+         "name": "NR-AR-LBD",
+         "task": "classification",
+         "prediction": "Toxic",
+         "probability": 0.878
+        },
+        {
+         "category": "Toxicity",
+         "name": "NR-Aromatase",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.0
+        },
+        {
+         "category": "Toxicity",
+         "name": "NR-ER",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.209
+        },
+        {
+         "category": "Toxicity",
+         "name": "NR-ER-LBD",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.001
+        },
+        {
+         "category": "Toxicity",
+         "name": "NR-GR",
+         "task": "classification",
+         "prediction": "Toxic",
+         "probability": 0.634
+        },
+        {
+         "category": "Toxicity",
+         "name": "NR-PPAR-gamma",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.017
+        },
+        {
+         "category": "Toxicity",
+         "name": "NR-TR",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.066
+        },
+        {
+         "category": "Toxicity",
+         "name": "T. Pyriformis",
+         "task": "regression",
+         "prediction": -254.86,
+         "probability": null
+        },
+        {
+         "category": "Toxicity",
+         "name": "Rat (Acute)",
+         "task": "regression",
+         "prediction": 2.48,
+         "probability": null
+        },
+        {
+         "category": "Toxicity",
+         "name": "Rat (Chronic Oral)",
+         "task": "regression",
+         "prediction": 2.39,
+         "probability": null
+        },
+        {
+         "category": "Toxicity",
+         "name": "Fathead Minnow",
+         "task": "regression",
+         "prediction": 3.87,
+         "probability": null
+        },
+        {
+         "category": "Toxicity",
+         "name": "Respiratory Disease",
+         "task": "classification",
+         "prediction": "Toxic",
+         "probability": 0.98
+        },
+        {
+         "category": "Toxicity",
+         "name": "Skin Sensitisation",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.47
+        },
+        {
+         "category": "Toxicity",
+         "name": "SR-ARE",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.274
+        },
+        {
+         "category": "Toxicity",
+         "name": "SR-ATAD5",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.0
+        },
+        {
+         "category": "Toxicity",
+         "name": "SR-HSE",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.044
+        },
+        {
+         "category": "Toxicity",
+         "name": "SR-MMP",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.438
+        },
+        {
+         "category": "Toxicity",
+         "name": "SR-p53",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.0
+        },
+        {
+         "category": "General Properties",
+         "name": "Boiling Point",
+         "task": "regression",
+         "prediction": 471.57,
+         "probability": null
+        },
+        {
+         "category": "General Properties",
+         "name": "Hydration Free Energy",
+         "task": "regression",
+         "prediction": -2.91,
+         "probability": null
+        },
+        {
+         "category": "General Properties",
+         "name": "Log(D) at pH=7.4",
+         "task": "regression",
+         "prediction": 4.7,
+         "probability": null
+        },
+        {
+         "category": "General Properties",
+         "name": "Log(P)",
+         "task": "regression",
+         "prediction": 5.55,
+         "probability": null
+        },
+        {
+         "category": "General Properties",
+         "name": "Log S",
+         "task": "regression",
+         "prediction": -6.04,
+         "probability": null
+        },
+        {
+         "category": "General Properties",
+         "name": "Log(Vapor Pressure)",
+         "task": "regression",
+         "prediction": -10.22,
+         "probability": null
+        },
+        {
+         "category": "General Properties",
+         "name": "Melting Point",
+         "task": "regression",
+         "prediction": 291.1,
+         "probability": null
+        },
+        {
+         "category": "General Properties",
+         "name": "pKa Acid",
+         "task": "regression",
+         "prediction": 5.77,
+         "probability": null
+        },
+        {
+         "category": "General Properties",
+         "name": "pKa Basic",
+         "task": "regression",
+         "prediction": 8.23,
+         "probability": null
+        }
+       ]
+      },
+      "curated_bioactivities": []
+     },
+     {
+      "key": "fumihopaside a",
+      "name": "fumihopaside A",
+      "physchem": {
+       "molecular_weight": 652.87,
+       "logp": 3.0809000000000006,
+       "tpsa": 177.14,
+       "hbd": 7,
+       "hba": 9,
+       "qed": 0.2257119783917434,
+       "lipinski_violations": 2
+      },
+      "admet_ai": {
+       "method": "upstream:admet-ai@2.0.1",
+       "physchem": {
+        "molecular_weight": 652.8660000000003,
+        "logP": 3.0809000000000006,
+        "hydrogen_bond_acceptors": 9.0,
+        "hydrogen_bond_donors": 7.0,
+        "Lipinski": 2.0,
+        "QED": 0.2257119783917434,
+        "stereo_centers": 17.0,
+        "tpsa": 177.14,
+        "PAINS_alert": 0.0,
+        "BRENK_alert": 0.0,
+        "NIH_alert": 1.0
+       },
+       "admet": {
+        "AMES": 0.15996097,
+        "BBB_Martins": 0.09498198,
+        "Bioavailability_Ma": 0.28310254,
+        "CYP1A2_Veith": 2.8918575e-05,
+        "CYP2C19_Veith": 0.032122012,
+        "CYP2C9_Substrate_CarbonMangels": 0.0030746006,
+        "CYP2C9_Veith": 0.014670903,
+        "CYP2D6_Substrate_CarbonMangels": 0.035144243,
+        "CYP2D6_Veith": 0.023765227,
+        "CYP3A4_Substrate_CarbonMangels": 0.63654107,
+        "CYP3A4_Veith": 0.010313118,
+        "Carcinogens_Lagunin": 0.0006752746,
+        "ClinTox": 0.14714953,
+        "DILI": 0.0321262,
+        "HIA_Hou": 0.68331945,
+        "NR-AR-LBD": 0.2873653,
+        "NR-AR": 0.21389584,
+        "NR-AhR": 0.0010197432,
+        "NR-Aromatase": 0.17299844,
+        "NR-ER-LBD": 0.30581358,
+        "NR-ER": 0.47699338,
+        "NR-PPAR-gamma": 0.07472816,
+        "PAMPA_NCATS": 0.13768557,
+        "Pgp_Broccatelli": 0.3242086,
+        "SR-ARE": 0.24030745,
+        "SR-ATAD5": 0.05021585,
+        "SR-HSE": 0.05186697,
+        "SR-MMP": 0.393076,
+        "SR-p53": 0.24233055,
+        "Skin_Reaction": 0.30056775,
+        "hERG": 0.52224797,
+        "Caco2_Wang": -6.3974924,
+        "Clearance_Hepatocyte_AZ": 50.36522,
+        "Clearance_Microsome_AZ": 48.96754,
+        "Half_Life_Obach": 21.65158,
+        "HydrationFreeEnergy_FreeSolv": -25.073677,
+        "LD50_Zhu": 1.9152968,
+        "Lipophilicity_AstraZeneca": 1.858907,
+        "PPBR_AZ": 97.33635,
+        "Solubility_AqSolDB": -4.7500067,
+        "VDss_Lombardo": -1.5728517
+       },
+       "drugbank_percentiles": {
+        "molecular_weight_drugbank_approved_percentile": 92.02108963093147,
+        "logP_drugbank_approved_percentile": 62.35500878734623,
+        "hydrogen_bond_acceptors_drugbank_approved_percentile": 88.08435852372584,
+        "hydrogen_bond_donors_drugbank_approved_percentile": 94.93848857644993,
+        "Lipinski_drugbank_approved_percentile": 8.927943760984183,
+        "QED_drugbank_approved_percentile": 13.11072056239016,
+        "stereo_centers_drugbank_approved_percentile": 98.66432337434095,
+        "tpsa_drugbank_approved_percentile": 89.63093145869948,
+        "PAINS_alert_drugbank_approved_percentile": 47.59226713532514,
+        "BRENK_alert_drugbank_approved_percentile": 25.869947275922673,
+        "NIH_alert_drugbank_approved_percentile": 83.09314586994728,
+        "AMES_drugbank_approved_percentile": 39.332161687170476,
+        "BBB_Martins_drugbank_approved_percentile": 7.4165202108963095,
+        "Bioavailability_Ma_drugbank_approved_percentile": 8.998242530755713,
+        "CYP1A2_Veith_drugbank_approved_percentile": 5.166959578207382,
+        "CYP2C19_Veith_drugbank_approved_percentile": 32.970123022847105,
+        "CYP2C9_Substrate_CarbonMangels_drugbank_approved_percentile": 7.1704745166959585,
+        "CYP2C9_Veith_drugbank_approved_percentile": 37.08260105448155,
+        "CYP2D6_Substrate_CarbonMangels_drugbank_approved_percentile": 24.74516695957821,
+        "CYP2D6_Veith_drugbank_approved_percentile": 37.926186291739896,
+        "CYP3A4_Substrate_CarbonMangels_drugbank_approved_percentile": 72.12653778558875,
+        "CYP3A4_Veith_drugbank_approved_percentile": 34.76274165202109,
+        "Carcinogens_Lagunin_drugbank_approved_percentile": 1.2302284710017575,
+        "ClinTox_drugbank_approved_percentile": 61.652021089630935,
+        "DILI_drugbank_approved_percentile": 6.748681898066785,
+        "HIA_Hou_drugbank_approved_percentile": 19.121265377855888,
+        "NR-AR-LBD_drugbank_approved_percentile": 94.0597539543058,
+        "NR-AR_drugbank_approved_percentile": 94.30579964850617,
+        "NR-AhR_drugbank_approved_percentile": 8.927943760984183,
+        "NR-Aromatase_drugbank_approved_percentile": 84.07732864674868,
+        "NR-ER-LBD_drugbank_approved_percentile": 95.57117750439369,
+        "NR-ER_drugbank_approved_percentile": 95.07908611599298,
+        "NR-PPAR-gamma_drugbank_approved_percentile": 84.74516695957821,
+        "PAMPA_NCATS_drugbank_approved_percentile": 19.226713532513184,
+        "Pgp_Broccatelli_drugbank_approved_percentile": 69.84182776801407,
+        "SR-ARE_drugbank_approved_percentile": 66.08084358523726,
+        "SR-ATAD5_drugbank_approved_percentile": 77.71528998242532,
+        "SR-HSE_drugbank_approved_percentile": 73.25131810193322,
+        "SR-MMP_drugbank_approved_percentile": 83.44463971880492,
+        "SR-p53_drugbank_approved_percentile": 87.5219683655536,
+        "Skin_Reaction_drugbank_approved_percentile": 21.40597539543058,
+        "hERG_drugbank_approved_percentile": 64.04217926186293,
+        "Caco2_Wang_drugbank_approved_percentile": 9.455184534270652,
+        "Clearance_Hepatocyte_AZ_drugbank_approved_percentile": 64.14762741652022,
+        "Clearance_Microsome_AZ_drugbank_approved_percentile": 67.97891036906854,
+        "Half_Life_Obach_drugbank_approved_percentile": 60.246045694200355,
+        "HydrationFreeEnergy_FreeSolv_drugbank_approved_percentile": 8.998242530755713,
+        "LD50_Zhu_drugbank_approved_percentile": 19.578207381370827,
+        "Lipophilicity_AstraZeneca_drugbank_approved_percentile": 59.332161687170476,
+        "PPBR_AZ_drugbank_approved_percentile": 83.69068541300528,
+        "Solubility_AqSolDB_drugbank_approved_percentile": 17.996485061511425,
+        "VDss_Lombardo_drugbank_approved_percentile": 21.0896309314587
+       }
+      },
+      "deeppk": {
+       "method": "upstream:deep-pk@2026-11-05",
+       "endpoints": [
+        {
+         "category": "Absorption",
+         "name": "Caco-2 (logPaap)",
+         "task": "regression",
+         "prediction": -5.92,
+         "probability": null
+        },
+        {
+         "category": "Absorption",
+         "name": "Human Oral Bioavailability 20%",
+         "task": "classification",
+         "prediction": "Non-Bioavailable",
+         "probability": 0.232
+        },
+        {
+         "category": "Absorption",
+         "name": "Human Intestinal Absorption",
+         "task": "classification",
+         "prediction": "Absorbed",
+         "probability": 0.856
+        },
+        {
+         "category": "Absorption",
+         "name": "Madin-Darby Canine Kidney",
+         "task": "regression",
+         "prediction": -5.18,
+         "probability": null
+        },
+        {
+         "category": "Absorption",
+         "name": "Human Oral Bioavailability 50%",
+         "task": "classification",
+         "prediction": "Bioavailable",
+         "probability": 0.832
+        },
+        {
+         "category": "Absorption",
+         "name": "P-Glycoprotein Inhibitor",
+         "task": "classification",
+         "prediction": "Non-Inhibitor",
+         "probability": 0.003
+        },
+        {
+         "category": "Absorption",
+         "name": "P-Glycoprotein Substrate",
+         "task": "classification",
+         "prediction": "Non-Substrate",
+         "probability": 0.388
+        },
+        {
+         "category": "Absorption",
+         "name": "Skin Permeability",
+         "task": "regression",
+         "prediction": 25.92,
+         "probability": null
+        },
+        {
+         "category": "Distribution",
+         "name": "Blood-Brain Barrier (Central Nervous System)",
+         "task": "regression",
+         "prediction": -3.75,
+         "probability": null
+        },
+        {
+         "category": "Distribution",
+         "name": "Blood-Brain Barrier",
+         "task": "classification",
+         "prediction": "Non-Penetrable",
+         "probability": 0.225
+        },
+        {
+         "category": "Distribution",
+         "name": "Fraction Unbound (Human)",
+         "task": "regression",
+         "prediction": 1.13,
+         "probability": null
+        },
+        {
+         "category": "Distribution",
+         "name": "Plasma Protein Binding",
+         "task": "regression",
+         "prediction": 109.35,
+         "probability": null
+        },
+        {
+         "category": "Distribution",
+         "name": "Steady State Volume of Distribution",
+         "task": "regression",
+         "prediction": 0.45,
+         "probability": null
+        },
+        {
+         "category": "Metabolism",
+         "name": "Breast Cancer Resistance Protein",
+         "task": "classification",
+         "prediction": "Non-Inhibitor",
+         "probability": 0.051
+        },
+        {
+         "category": "Metabolism",
+         "name": "CYP 1A2 Inhibitor",
+         "task": "classification",
+         "prediction": "Non-Inhibitor",
+         "probability": 0.002
+        },
+        {
+         "category": "Metabolism",
+         "name": "CYP 1A2_substrate",
+         "task": "classification",
+         "prediction": "Non-Substrate",
+         "probability": 0.002
+        },
+        {
+         "category": "Metabolism",
+         "name": "CYP 2C19 Inhibitor",
+         "task": "classification",
+         "prediction": "Non-Inhibitor",
+         "probability": 0.0
+        },
+        {
+         "category": "Metabolism",
+         "name": "CYP 2C19_substrate",
+         "task": "classification",
+         "prediction": "Non-Substrate",
+         "probability": 0.377
+        },
+        {
+         "category": "Metabolism",
+         "name": "CYP 2C9 Inhibitor",
+         "task": "classification",
+         "prediction": "Non-Inhibitor",
+         "probability": 0.0
+        },
+        {
+         "category": "Metabolism",
+         "name": "CYP 2C9 Substrate",
+         "task": "classification",
+         "prediction": "Non-Substrate",
+         "probability": 0.0
+        },
+        {
+         "category": "Metabolism",
+         "name": "CYP 2D6 Inhibitor",
+         "task": "classification",
+         "prediction": "Non-Inhibitor",
+         "probability": 0.0
+        },
+        {
+         "category": "Metabolism",
+         "name": "CYP 2D6 Substrate",
+         "task": "classification",
+         "prediction": "Non-Substrate",
+         "probability": 0.199
+        },
+        {
+         "category": "Metabolism",
+         "name": "CYP 3A4 Inhibitor",
+         "task": "classification",
+         "prediction": "Non-Inhibitor",
+         "probability": 0.0
+        },
+        {
+         "category": "Metabolism",
+         "name": "CYP 3A4 Substrate",
+         "task": "classification",
+         "prediction": "Substrate",
+         "probability": 1.0
+        },
+        {
+         "category": "Metabolism",
+         "name": "OATP1B1",
+         "task": "classification",
+         "prediction": "Inhibitor",
+         "probability": 0.882
+        },
+        {
+         "category": "Metabolism",
+         "name": "OATP1B3",
+         "task": "classification",
+         "prediction": "Inhibitor",
+         "probability": 0.756
+        },
+        {
+         "category": "Excretion",
+         "name": "Clearance",
+         "task": "regression",
+         "prediction": 3.28,
+         "probability": null
+        },
+        {
+         "category": "Excretion",
+         "name": "Organic Cation Transporter 2",
+         "task": "classification",
+         "prediction": "Non-Inhibitor",
+         "probability": 0.002
+        },
+        {
+         "category": "Excretion",
+         "name": "Half-Life of Drug",
+         "task": "classification",
+         "prediction": "Half-Life < 3hs",
+         "probability": 0.435
+        },
+        {
+         "category": "Toxicity",
+         "name": "AMES Mutagenesis",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.021
+        },
+        {
+         "category": "Toxicity",
+         "name": "Avian",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.0
+        },
+        {
+         "category": "Toxicity",
+         "name": "Bee",
+         "task": "classification",
+         "prediction": "Toxic",
+         "probability": 0.96
+        },
+        {
+         "category": "Toxicity",
+         "name": "Bioconcentration Factor",
+         "task": "regression",
+         "prediction": -5.05,
+         "probability": null
+        },
+        {
+         "category": "Toxicity",
+         "name": "Biodegradation",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.0
+        },
+        {
+         "category": "Toxicity",
+         "name": "Carcinogenesis",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.003
+        },
+        {
+         "category": "Toxicity",
+         "name": "Crustacean",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.0
+        },
+        {
+         "category": "Toxicity",
+         "name": "Liver Injury I (DILI)",
+         "task": "classification",
+         "prediction": "Toxic",
+         "probability": 0.672
+        },
+        {
+         "category": "Toxicity",
+         "name": "Eye Corrosion",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.0
+        },
+        {
+         "category": "Toxicity",
+         "name": "Eye irritation",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.005
+        },
+        {
+         "category": "Toxicity",
+         "name": "Maximum Tolerated Dose",
+         "task": "regression",
+         "prediction": 0.29,
+         "probability": null
+        },
+        {
+         "category": "Toxicity",
+         "name": "Liver Injury II",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.43
+        },
+        {
+         "category": "Toxicity",
+         "name": "hERG Blockers",
+         "task": "classification",
+         "prediction": "Toxic",
+         "probability": 0.999
+        },
+        {
+         "category": "Toxicity",
+         "name": "Daphnia Maga",
+         "task": "regression",
+         "prediction": 5.73,
+         "probability": null
+        },
+        {
+         "category": "Toxicity",
+         "name": "Micronucleos",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.404
+        },
+        {
+         "category": "Toxicity",
+         "name": "NR-AhR",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.0
+        },
+        {
+         "category": "Toxicity",
+         "name": "NR-AR",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.484
+        },
+        {
+         "category": "Toxicity",
+         "name": "NR-AR-LBD",
+         "task": "classification",
+         "prediction": "Toxic",
+         "probability": 0.941
+        },
+        {
+         "category": "Toxicity",
+         "name": "NR-Aromatase",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.0
+        },
+        {
+         "category": "Toxicity",
+         "name": "NR-ER",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.477
+        },
+        {
+         "category": "Toxicity",
+         "name": "NR-ER-LBD",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.001
+        },
+        {
+         "category": "Toxicity",
+         "name": "NR-GR",
+         "task": "classification",
+         "prediction": "Toxic",
+         "probability": 0.545
+        },
+        {
+         "category": "Toxicity",
+         "name": "NR-PPAR-gamma",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.0
+        },
+        {
+         "category": "Toxicity",
+         "name": "NR-TR",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.035
+        },
+        {
+         "category": "Toxicity",
+         "name": "T. Pyriformis",
+         "task": "regression",
+         "prediction": -50743.79,
+         "probability": null
+        },
+        {
+         "category": "Toxicity",
+         "name": "Rat (Acute)",
+         "task": "regression",
+         "prediction": 2.69,
+         "probability": null
+        },
+        {
+         "category": "Toxicity",
+         "name": "Rat (Chronic Oral)",
+         "task": "regression",
+         "prediction": 3.21,
+         "probability": null
+        },
+        {
+         "category": "Toxicity",
+         "name": "Fathead Minnow",
+         "task": "regression",
+         "prediction": 79.18,
+         "probability": null
+        },
+        {
+         "category": "Toxicity",
+         "name": "Respiratory Disease",
+         "task": "classification",
+         "prediction": "Toxic",
+         "probability": 0.997
+        },
+        {
+         "category": "Toxicity",
+         "name": "Skin Sensitisation",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.425
+        },
+        {
+         "category": "Toxicity",
+         "name": "SR-ARE",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.02
+        },
+        {
+         "category": "Toxicity",
+         "name": "SR-ATAD5",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.002
+        },
+        {
+         "category": "Toxicity",
+         "name": "SR-HSE",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.001
+        },
+        {
+         "category": "Toxicity",
+         "name": "SR-MMP",
+         "task": "classification",
+         "prediction": "Toxic",
+         "probability": 0.522
+        },
+        {
+         "category": "Toxicity",
+         "name": "SR-p53",
+         "task": "classification",
+         "prediction": "Safe",
+         "probability": 0.0
+        },
+        {
+         "category": "General Properties",
+         "name": "Boiling Point",
+         "task": "regression",
+         "prediction": 2859.38,
+         "probability": null
+        },
+        {
+         "category": "General Properties",
+         "name": "Hydration Free Energy",
+         "task": "regression",
+         "prediction": -2.92,
+         "probability": null
+        },
+        {
+         "category": "General Properties",
+         "name": "Log(D) at pH=7.4",
+         "task": "regression",
+         "prediction": 2.63,
+         "probability": null
+        },
+        {
+         "category": "General Properties",
+         "name": "Log(P)",
+         "task": "regression",
+         "prediction": 2.58,
+         "probability": null
+        },
+        {
+         "category": "General Properties",
+         "name": "Log S",
+         "task": "regression",
+         "prediction": -4.0,
+         "probability": null
+        },
+        {
+         "category": "General Properties",
+         "name": "Log(Vapor Pressure)",
+         "task": "regression",
+         "prediction": -54.17,
+         "probability": null
+        },
+        {
+         "category": "General Properties",
+         "name": "Melting Point",
+         "task": "regression",
+         "prediction": 267.23,
+         "probability": null
+        },
+        {
+         "category": "General Properties",
+         "name": "pKa Acid",
+         "task": "regression",
+         "prediction": 2.98,
+         "probability": null
+        },
+        {
+         "category": "General Properties",
+         "name": "pKa Basic",
+         "task": "regression",
+         "prediction": 6.87,
+         "probability": null
+        }
+       ]
+      },
+      "curated_bioactivities": []
+     }
+    ],
+    "predicted": {
+     "molecular_weight": null,
+     "logp": null,
+     "tpsa": null,
+     "qed": null
+    }
+   }
+  }
+ ]
+}

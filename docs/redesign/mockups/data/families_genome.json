@@ -1,0 +1,753 @@
+{
+ "tag": "genome",
+ "sample": "Redulis_v2.2.1_nuclear_v6_final",
+ "clusters": {
+  "BGC_001_Redu_c0001": {
+   "tf_families": [],
+   "tailoring_profile": {},
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_002_Redu_c0001": {
+   "tf_families": [],
+   "tailoring_profile": {},
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_003_Redu_c0002": {
+   "tf_families": [],
+   "tailoring_profile": {},
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_004_Redu_c0003": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "methyltransferase": 1
+   },
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_005_Redu_c0003": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "methyltransferase": 1
+   },
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_006a_Redu_c0004": {
+   "tf_families": [
+    "IPR004827"
+   ],
+   "tailoring_profile": {
+    "cytochrome_p450": 1,
+    "short_chain_dehydrogenase": 1,
+    "vao_bbe_flavin_oxidase": 2
+   },
+   "regulators": [
+    {
+     "id": "IPR004827",
+     "description": "Basic-leucine zipper domain",
+     "genes": [
+      "REDUTMP_008650"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "REDUTMP_008730"
+     ]
+    },
+    {
+     "class": "short_chain_dehydrogenase",
+     "id": "IPR002347",
+     "description": "Short-chain dehydrogenase/reductase SDR",
+     "genes": [
+      "REDUTMP_008690"
+     ]
+    }
+   ]
+  },
+  "BGC_006b_Redu_c0004": {
+   "tf_families": [
+    "IPR001138",
+    "PF11951"
+   ],
+   "tailoring_profile": {
+    "non_heme_iron_oxygenase": 1
+   },
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "REDUTMP_008810"
+     ]
+    }
+   ],
+   "tailoring": []
+  },
+  "BGC_007_Redu_c0005": {
+   "tf_families": [],
+   "tailoring_profile": {},
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_008_Redu_c0006": {
+   "tf_families": [],
+   "tailoring_profile": {},
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_009_Redu_c0009": {
+   "tf_families": [
+    "IPR007087"
+   ],
+   "tailoring_profile": {},
+   "regulators": [
+    {
+     "id": "IPR007087",
+     "description": "Zinc finger, C2H2-type",
+     "genes": [
+      "REDUTMP_017580"
+     ]
+    }
+   ],
+   "tailoring": []
+  },
+  "BGC_010_Redu_c0012": {
+   "tf_families": [
+    "IPR001138",
+    "PF11951"
+   ],
+   "tailoring_profile": {
+    "acyltransferase": 1,
+    "aldo_keto_reductase": 1
+   },
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "REDUTMP_021320"
+     ]
+    }
+   ],
+   "tailoring": []
+  },
+  "BGC_011_Redu_c0012": {
+   "tf_families": [],
+   "tailoring_profile": {},
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_012_Redu_c0013": {
+   "tf_families": [
+    "IPR000818"
+   ],
+   "tailoring_profile": {
+    "alpha_beta_hydrolase": 1,
+    "cytochrome_p450": 1
+   },
+   "regulators": [],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "REDUTMP_022510"
+     ]
+    }
+   ]
+  },
+  "BGC_013_Redu_c0013": {
+   "tf_families": [],
+   "tailoring_profile": {},
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_014_Redu_c0037": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "short_chain_dehydrogenase": 1
+   },
+   "regulators": [],
+   "tailoring": [
+    {
+     "class": "short_chain_dehydrogenase",
+     "id": "IPR002347",
+     "description": "Short-chain dehydrogenase/reductase SDR",
+     "genes": [
+      "REDUTMP_049160"
+     ]
+    }
+   ]
+  },
+  "BGC_015_Redu_c0042": {
+   "tf_families": [
+    "IPR001138",
+    "PF04082"
+   ],
+   "tailoring_profile": {
+    "cytochrome_p450": 1
+   },
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "REDUTMP_053350",
+      "REDUTMP_053400"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "REDUTMP_053340"
+     ]
+    }
+   ]
+  },
+  "BGC_016_Redu_c0042": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "alpha_beta_hydrolase": 1,
+    "gmc_oxidoreductase": 1,
+    "short_chain_dehydrogenase": 1
+   },
+   "regulators": [],
+   "tailoring": [
+    {
+     "class": "short_chain_dehydrogenase",
+     "id": "IPR002347",
+     "description": "Short-chain dehydrogenase/reductase SDR",
+     "genes": [
+      "REDUTMP_053640"
+     ]
+    }
+   ]
+  },
+  "BGC_017_Redu_c0044": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "methyltransferase": 1,
+    "short_chain_dehydrogenase": 1
+   },
+   "regulators": [],
+   "tailoring": [
+    {
+     "class": "short_chain_dehydrogenase",
+     "id": "IPR002347",
+     "description": "Short-chain dehydrogenase/reductase SDR",
+     "genes": [
+      "REDUTMP_055020"
+     ]
+    }
+   ]
+  },
+  "BGC_018_Redu_c0047": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "methyltransferase": 1
+   },
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_019_Redu_c0050": {
+   "tf_families": [
+    "IPR001138",
+    "PF11951"
+   ],
+   "tailoring_profile": {
+    "gmc_oxidoreductase": 1
+   },
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "REDUTMP_060230"
+     ]
+    }
+   ],
+   "tailoring": []
+  },
+  "BGC_020_Redu_c0051": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "cytochrome_p450": 1,
+    "ustya_family_oxidase": 1
+   },
+   "regulators": [],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "REDUTMP_060920"
+     ]
+    },
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR011701",
+     "description": "Major facilitator superfamily",
+     "genes": [
+      "REDUTMP_060920"
+     ]
+    },
+    {
+     "class": "ustya_family_oxidase",
+     "id": "IPR021765",
+     "description": "Mycotoxin biosynthesis protein UstYa-like",
+     "genes": [
+      "REDUTMP_060880"
+     ]
+    }
+   ]
+  },
+  "BGC_021_Redu_c0060": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "short_chain_dehydrogenase": 3
+   },
+   "regulators": [],
+   "tailoring": [
+    {
+     "class": "short_chain_dehydrogenase",
+     "id": "IPR002347",
+     "description": "Short-chain dehydrogenase/reductase SDR",
+     "genes": [
+      "REDUTMP_065570",
+      "REDUTMP_065620",
+      "REDUTMP_065640"
+     ]
+    }
+   ]
+  },
+  "BGC_022_Redu_c0060": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "flavin_amine_oxidase": 1
+   },
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_023_Redu_c0062": {
+   "tf_families": [],
+   "tailoring_profile": {},
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_024_Redu_c0063": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "cytochrome_p450": 1,
+    "methyltransferase": 1
+   },
+   "regulators": [],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "REDUTMP_067460"
+     ]
+    }
+   ]
+  },
+  "BGC_025_Redu_c0068": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "cytochrome_p450": 2
+   },
+   "regulators": [],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "REDUTMP_071070",
+      "REDUTMP_071080"
+     ]
+    }
+   ]
+  },
+  "BGC_026_Redu_c0070": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "acyltransferase": 1,
+    "cytochrome_p450": 1,
+    "methyltransferase": 1
+   },
+   "regulators": [],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "REDUTMP_071940"
+     ]
+    }
+   ]
+  },
+  "BGC_027_Redu_c0070": {
+   "tf_families": [
+    "IPR001138",
+    "PF04082"
+   ],
+   "tailoring_profile": {},
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "REDUTMP_072210"
+     ]
+    }
+   ],
+   "tailoring": []
+  },
+  "BGC_028_Redu_c0076": {
+   "tf_families": [],
+   "tailoring_profile": {},
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_029_Redu_c0083": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "fad_monooxygenase": 1,
+    "gmc_oxidoreductase": 1,
+    "medium_chain_dehydrogenase": 1,
+    "short_chain_dehydrogenase": 2
+   },
+   "regulators": [],
+   "tailoring": [
+    {
+     "class": "fad_monooxygenase",
+     "id": "IPR020946",
+     "description": "Flavin monooxygenase-like",
+     "genes": [
+      "REDUTMP_078410"
+     ]
+    },
+    {
+     "class": "short_chain_dehydrogenase",
+     "id": "IPR002347",
+     "description": "Short-chain dehydrogenase/reductase SDR",
+     "genes": [
+      "REDUTMP_078400",
+      "REDUTMP_078420"
+     ]
+    }
+   ]
+  },
+  "BGC_030_Redu_c0083": {
+   "tf_families": [
+    "IPR001138",
+    "PF04082",
+    "PF11951"
+   ],
+   "tailoring_profile": {},
+   "regulators": [
+    {
+     "id": "IPR001138",
+     "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+     "genes": [
+      "REDUTMP_078770",
+      "REDUTMP_078780",
+      "REDUTMP_078820"
+     ]
+    }
+   ],
+   "tailoring": []
+  },
+  "BGC_031_Redu_c0085": {
+   "tf_families": [],
+   "tailoring_profile": {},
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_032_Redu_c0101": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "gmc_oxidoreductase": 1
+   },
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_033_Redu_c0109": {
+   "tf_families": [
+    "IPR000679"
+   ],
+   "tailoring_profile": {
+    "cytochrome_p450": 2,
+    "gmc_oxidoreductase": 1
+   },
+   "regulators": [
+    {
+     "id": "IPR000679",
+     "description": "Zinc finger, GATA-type",
+     "genes": [
+      "REDUTMP_087880"
+     ]
+    }
+   ],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "REDUTMP_087840",
+      "REDUTMP_087850"
+     ]
+    }
+   ]
+  },
+  "BGC_034_Redu_c0140": {
+   "tf_families": [],
+   "tailoring_profile": {},
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_035_Redu_c0150": {
+   "tf_families": [],
+   "tailoring_profile": {},
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_036_Redu_c0152": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "cytochrome_p450": 1,
+    "short_chain_dehydrogenase": 1,
+    "vao_bbe_flavin_oxidase": 1
+   },
+   "regulators": [],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "REDUTMP_098060"
+     ]
+    },
+    {
+     "class": "short_chain_dehydrogenase",
+     "id": "IPR002347",
+     "description": "Short-chain dehydrogenase/reductase SDR",
+     "genes": [
+      "REDUTMP_098080"
+     ]
+    }
+   ]
+  },
+  "BGC_037_Redu_c0213": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "cytochrome_p450": 1,
+    "short_chain_dehydrogenase": 1,
+    "vao_bbe_flavin_oxidase": 1
+   },
+   "regulators": [],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "REDUTMP_106970"
+     ]
+    },
+    {
+     "class": "short_chain_dehydrogenase",
+     "id": "IPR002347",
+     "description": "Short-chain dehydrogenase/reductase SDR",
+     "genes": [
+      "REDUTMP_106990"
+     ]
+    }
+   ]
+  },
+  "BGC_038_Redu_c0018": {
+   "tf_families": [],
+   "tailoring_profile": {},
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_039_Redu_c0030": {
+   "tf_families": [],
+   "tailoring_profile": {},
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_040_Redu_c0032": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "ustya_family_oxidase": 1
+   },
+   "regulators": [],
+   "tailoring": [
+    {
+     "class": "ustya_family_oxidase",
+     "id": "IPR021765",
+     "description": "Mycotoxin biosynthesis protein UstYa-like",
+     "genes": [
+      "REDUTMP_044620"
+     ]
+    }
+   ]
+  },
+  "BGC_041_Redu_c0032": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "cytochrome_p450": 1,
+    "short_chain_dehydrogenase": 2,
+    "vao_bbe_flavin_oxidase": 1
+   },
+   "regulators": [],
+   "tailoring": [
+    {
+     "class": "cytochrome_p450",
+     "id": "IPR001128",
+     "description": "Cytochrome P450",
+     "genes": [
+      "REDUTMP_044840"
+     ]
+    },
+    {
+     "class": "short_chain_dehydrogenase",
+     "id": "IPR002347",
+     "description": "Short-chain dehydrogenase/reductase SDR",
+     "genes": [
+      "REDUTMP_044870",
+      "REDUTMP_044880"
+     ]
+    }
+   ]
+  },
+  "BGC_042_Redu_c0043": {
+   "tf_families": [],
+   "tailoring_profile": {},
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_043_Redu_c0043": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "flavin_amine_oxidase": 1
+   },
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_044_Redu_c0102": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "acyltransferase": 1
+   },
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_045_Redu_c0129": {
+   "tf_families": [],
+   "tailoring_profile": {},
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_046_Redu_c0025": {
+   "tf_families": [],
+   "tailoring_profile": {
+    "ustya_family_oxidase": 1
+   },
+   "regulators": [],
+   "tailoring": [
+    {
+     "class": "ustya_family_oxidase",
+     "id": "IPR021765",
+     "description": "Mycotoxin biosynthesis protein UstYa-like",
+     "genes": [
+      "REDUTMP_037860"
+     ]
+    }
+   ]
+  },
+  "BGC_047_Redu_c0041": {
+   "tf_families": [],
+   "tailoring_profile": {},
+   "regulators": [],
+   "tailoring": []
+  },
+  "BGC_048_Redu_c0079": {
+   "tf_families": [],
+   "tailoring_profile": {},
+   "regulators": [],
+   "tailoring": []
+  }
+ },
+ "names": {
+  "IPR000679": {
+   "description": "Zinc finger, GATA-type",
+   "source": "evidence row served for a gene of a cluster",
+   "status": "current",
+   "interpro_release": "110.0"
+  },
+  "IPR000818": {
+   "description": "TEA/ATTS domain",
+   "source": "the package's list of transcription-factor families (resources/tf/tf_domains.tsv)",
+   "status": "current",
+   "interpro_release": "110.0"
+  },
+  "IPR001138": {
+   "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+   "source": "evidence row served for a gene of a cluster",
+   "status": "current",
+   "interpro_release": "110.0"
+  },
+  "IPR004827": {
+   "description": "Basic-leucine zipper domain",
+   "source": "evidence row served for a gene of a cluster",
+   "status": "current",
+   "interpro_release": "110.0"
+  },
+  "IPR007087": {
+   "description": "Zinc finger, C2H2-type",
+   "source": "evidence row served for a gene of a cluster",
+   "status": "deleted",
+   "interpro_release": "110.0"
+  },
+  "PF04082": {
+   "description": "Fungal specific transcription factor domain",
+   "source": "the package's list of transcription-factor families (resources/tf/tf_domains.tsv)",
+   "status": "current",
+   "interpro_release": "110.0"
+  },
+  "PF11951": {
+   "description": "Fungal specific transcription factor domain",
+   "source": "the package's list of transcription-factor families (resources/tf/tf_domains.tsv)",
+   "status": "current",
+   "interpro_release": "110.0"
+  }
+ },
+ "served_labels_compared": [
+  "IPR000679",
+  "IPR001138",
+  "IPR004827",
+  "IPR007087"
+ ]
+}
