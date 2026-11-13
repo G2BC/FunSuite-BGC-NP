@@ -4454,7 +4454,7 @@
   "fontsBlocked": false,
   "innerWidth": 1280,
   "layoutWidth": 1280,
-  "noteHeight": 50,
+  "noteHeight": 27,
   "pageOverflow": 0,
   "bars": {
    "client": 1280,
@@ -4481,8 +4481,8 @@
   "lastViewRight": 184,
   "pickers": [
    {
-    "id": "Redulis_v2.2.1_nuclear_v6_final",
-    "width": 290,
+    "id": "GCA_012959155.1",
+    "width": 200,
     "idCut": false,
     "captionCut": false
    },
@@ -4498,35 +4498,32 @@
    "shown": "About",
    "width": 54
   },
-  "h1": "Rickiella edulis Unclassified. NMJ514",
-  "title": "Whole genome \u00b7 Dashboard \u00b7 Redulis_v2.2.1_nuclear_v6_final \u00b7 FunSuite-BGC-NP",
+  "h1": "Fusarium avenaceum KA13",
+  "title": "Whole genome \u00b7 Dashboard \u00b7 GCA_012959155.1 \u00b7 FunSuite-BGC-NP",
   "headingTop": 105,
   "viewTitleTop": null,
   "firstPanelTop": null,
   "table": {
    "rows": 12,
    "rowMin": 24,
-   "rowMax": 24,
-   "rowMean": 24,
+   "rowMax": 56,
+   "rowMean": 27.9,
    "overflowPx": 0,
-   "firstRowTop": 345
+   "firstRowTop": 391
   },
   "fonts": [
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 6653,
-  "hero": {
-   "top": 2188,
-   "height": 664
-  },
+  "pageHeight": 11102,
+  "hero": null,
   "sectionsTop": null,
   "sections": [],
-  "glyphs": 49,
+  "glyphs": 0,
   "flags": 0,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 1233,
+  "marks": 2277,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, three widths"
@@ -4600,12 +4597,12 @@
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 6091,
+  "pageHeight": 6109,
   "hero": {
    "top": 274,
    "height": 239
   },
-  "sectionsTop": 5792,
+  "sectionsTop": 5810,
   "sections": [
    "Element record"
   ],
@@ -4733,8 +4730,8 @@
   "lastViewRight": 184,
   "pickers": [
    {
-    "id": "Redulis_v2.2.1_nuclear_v6_final",
-    "width": 290,
+    "id": "GCA_012959155.1",
+    "width": 200,
     "idCut": false,
     "captionCut": false
    },
@@ -4750,35 +4747,32 @@
    "shown": "About",
    "width": 54
   },
-  "h1": "Rickiella edulis Unclassified. NMJ514",
-  "title": "Whole genome \u00b7 Dashboard \u00b7 Redulis_v2.2.1_nuclear_v6_final \u00b7 FunSuite-BGC-NP",
+  "h1": "Fusarium avenaceum KA13",
+  "title": "Whole genome \u00b7 Dashboard \u00b7 GCA_012959155.1 \u00b7 FunSuite-BGC-NP",
   "headingTop": 105,
   "viewTitleTop": null,
   "firstPanelTop": null,
   "table": {
    "rows": 12,
    "rowMin": 24,
-   "rowMax": 24,
-   "rowMean": 24,
+   "rowMax": 56,
+   "rowMean": 27.9,
    "overflowPx": 0,
-   "firstRowTop": 345
+   "firstRowTop": 391
   },
   "fonts": [
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 6257,
-  "hero": {
-   "top": 2092,
-   "height": 600
-  },
+  "pageHeight": 10461,
+  "hero": null,
   "sectionsTop": null,
   "sections": [],
-  "glyphs": 49,
+  "glyphs": 0,
   "flags": 0,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 1233,
+  "marks": 2277,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, three widths"
@@ -4985,8 +4979,8 @@
   "lastViewRight": 344,
   "pickers": [
    {
-    "id": "Redulis_v2.2.1_nuclear_v6_final",
-    "width": 290,
+    "id": "GCA_012959155.1",
+    "width": 200,
     "idCut": false,
     "captionCut": false
    },
@@ -5002,35 +4996,32 @@
    "shown": "About FunSuite-BGC-NP",
    "width": 178
   },
-  "h1": "Rickiella edulis Unclassified. NMJ514",
-  "title": "Whole genome \u00b7 Dashboard \u00b7 Redulis_v2.2.1_nuclear_v6_final \u00b7 FunSuite-BGC-NP",
+  "h1": "Fusarium avenaceum KA13",
+  "title": "Whole genome \u00b7 Dashboard \u00b7 GCA_012959155.1 \u00b7 FunSuite-BGC-NP",
   "headingTop": 105,
   "viewTitleTop": null,
   "firstPanelTop": null,
   "table": {
    "rows": 12,
    "rowMin": 24,
-   "rowMax": 24,
-   "rowMean": 24,
+   "rowMax": 56,
+   "rowMean": 27.9,
    "overflowPx": 0,
-   "firstRowTop": 345
+   "firstRowTop": 391
   },
   "fonts": [
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 6239,
-  "hero": {
-   "top": 2074,
-   "height": 600
-  },
+  "pageHeight": 10151,
+  "hero": null,
   "sectionsTop": null,
   "sections": [],
-  "glyphs": 49,
+  "glyphs": 0,
   "flags": 0,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 1233,
+  "marks": 2277,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, three widths"
@@ -5324,8 +5315,8 @@
   "lastViewRight": 184,
   "pickers": [
    {
-    "id": "Redulis_v2.2.1_nuclear_v6_final",
-    "width": 290,
+    "id": "GCA_012959155.1",
+    "width": 200,
     "idCut": false,
     "captionCut": false
    },
@@ -5341,35 +5332,32 @@
    "shown": "About",
    "width": 54
   },
-  "h1": "Rickiella edulis Unclassified. NMJ514",
-  "title": "Whole genome \u00b7 Dashboard \u00b7 Redulis_v2.2.1_nuclear_v6_final \u00b7 FunSuite-BGC-NP",
+  "h1": "Fusarium avenaceum KA13",
+  "title": "Whole genome \u00b7 Dashboard \u00b7 GCA_012959155.1 \u00b7 FunSuite-BGC-NP",
   "headingTop": 105,
   "viewTitleTop": null,
   "firstPanelTop": null,
   "table": {
    "rows": 12,
    "rowMin": 24,
-   "rowMax": 24,
-   "rowMean": 24,
+   "rowMax": 56,
+   "rowMean": 27.9,
    "overflowPx": 0,
-   "firstRowTop": 345
+   "firstRowTop": 391
   },
   "fonts": [
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 6257,
-  "hero": {
-   "top": 2092,
-   "height": 600
-  },
+  "pageHeight": 10461,
+  "hero": null,
   "sectionsTop": null,
   "sections": [],
-  "glyphs": 49,
+  "glyphs": 0,
   "flags": 0,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 1233,
+  "marks": 2277,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, dark theme"
@@ -5408,7 +5396,7 @@
   "lastViewRight": 176,
   "pickers": [
    {
-    "id": "Redulis_v2.2.1_nuclear_v6_final",
+    "id": "GCA_012959155.1",
     "width": 992,
     "idCut": false,
     "captionCut": false
@@ -5425,35 +5413,32 @@
    "shown": "About",
    "width": 54
   },
-  "h1": "Rickiella edulis Unclassified. NMJ514",
-  "title": "Whole genome \u00b7 Dashboard \u00b7 Redulis_v2.2.1_nuclear_v6_final \u00b7 FunSuite-BGC-NP",
+  "h1": "Fusarium avenaceum KA13",
+  "title": "Whole genome \u00b7 Dashboard \u00b7 GCA_012959155.1 \u00b7 FunSuite-BGC-NP",
   "headingTop": 188,
   "viewTitleTop": null,
   "firstPanelTop": null,
   "table": {
    "rows": 12,
    "rowMin": 24,
-   "rowMax": 24,
-   "rowMean": 24,
+   "rowMax": 56,
+   "rowMean": 27.9,
    "overflowPx": 0,
-   "firstRowTop": 1073
+   "firstRowTop": 1187
   },
   "fonts": [
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 11352,
-  "hero": {
-   "top": 4524,
-   "height": 902
-  },
+  "pageHeight": 17054,
+  "hero": null,
   "sectionsTop": null,
   "sections": [],
-  "glyphs": 49,
+  "glyphs": 0,
   "flags": 0,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 1233,
+  "marks": 2277,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, narrow windows"
@@ -5527,12 +5512,12 @@
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 9656,
+  "pageHeight": 9741,
   "hero": {
    "top": 391,
    "height": 262
   },
-  "sectionsTop": 9347,
+  "sectionsTop": 9432,
   "sections": [
    "Element record"
   ],
@@ -5608,12 +5593,12 @@
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 4533,
+  "pageHeight": 4562,
   "hero": {
    "top": 303,
    "height": 235
   },
-  "sectionsTop": 4170,
+  "sectionsTop": 4200,
   "sections": [
    "Element record"
   ],
@@ -5633,7 +5618,7 @@
   "fontsBlocked": false,
   "innerWidth": 390,
   "layoutWidth": 390,
-  "noteHeight": 146,
+  "noteHeight": 128,
   "pageOverflow": 0,
   "bars": {
    "client": 390,
@@ -5660,7 +5645,7 @@
   "lastViewRight": 176,
   "pickers": [
    {
-    "id": "Redulis_v2.2.1_nuclear_v6_final",
+    "id": "GCA_012959155.1",
     "width": 358,
     "idCut": false,
     "captionCut": false
@@ -5677,35 +5662,32 @@
    "shown": "About",
    "width": 54
   },
-  "h1": "Rickiella edulis Unclassified. NMJ514",
-  "title": "Whole genome \u00b7 Dashboard \u00b7 Redulis_v2.2.1_nuclear_v6_final \u00b7 FunSuite-BGC-NP",
+  "h1": "Fusarium avenaceum KA13",
+  "title": "Whole genome \u00b7 Dashboard \u00b7 GCA_012959155.1 \u00b7 FunSuite-BGC-NP",
   "headingTop": 226,
   "viewTitleTop": null,
   "firstPanelTop": null,
   "table": {
    "rows": 12,
    "rowMin": 24,
-   "rowMax": 44,
-   "rowMean": 25.7,
+   "rowMax": 104,
+   "rowMean": 40.7,
    "overflowPx": 0,
-   "firstRowTop": 1458
+   "firstRowTop": 1697
   },
   "fonts": [
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 16533,
-  "hero": {
-   "top": 5894,
-   "height": 1717
-  },
+  "pageHeight": 25869,
+  "hero": null,
   "sectionsTop": null,
   "sections": [],
-  "glyphs": 49,
+  "glyphs": 0,
   "flags": 0,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 1233,
+  "marks": 2277,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, narrow windows"
@@ -5779,12 +5761,12 @@
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 14236,
+  "pageHeight": 14314,
   "hero": {
    "top": 626,
    "height": 353
   },
-  "sectionsTop": 13830,
+  "sectionsTop": 13908,
   "sections": [
    "Element record"
   ],
@@ -5860,12 +5842,12 @@
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 5931,
+  "pageHeight": 5991,
   "hero": {
    "top": 444,
    "height": 304
   },
-  "sectionsTop": 5451,
+  "sectionsTop": 5511,
   "sections": [
    "Element record"
   ],
@@ -5885,7 +5867,7 @@
   "fontsBlocked": false,
   "innerWidth": 320,
   "layoutWidth": 320,
-  "noteHeight": 146,
+  "noteHeight": 128,
   "pageOverflow": 0,
   "bars": {
    "client": 320,
@@ -5912,7 +5894,7 @@
   "lastViewRight": 176,
   "pickers": [
    {
-    "id": "Redulis_v2.2.1_nuclear_v6_final",
+    "id": "GCA_012959155.1",
     "width": 288,
     "idCut": false,
     "captionCut": false
@@ -5929,35 +5911,32 @@
    "shown": "About",
    "width": 54
   },
-  "h1": "Rickiella edulis Unclassified. NMJ514",
-  "title": "Whole genome \u00b7 Dashboard \u00b7 Redulis_v2.2.1_nuclear_v6_final \u00b7 FunSuite-BGC-NP",
+  "h1": "Fusarium avenaceum KA13",
+  "title": "Whole genome \u00b7 Dashboard \u00b7 GCA_012959155.1 \u00b7 FunSuite-BGC-NP",
   "headingTop": 226,
   "viewTitleTop": null,
   "firstPanelTop": null,
   "table": {
    "rows": 12,
    "rowMin": 24,
-   "rowMax": 44,
-   "rowMean": 30.7,
+   "rowMax": 104,
+   "rowMean": 40.7,
    "overflowPx": 0,
-   "firstRowTop": 1702
+   "firstRowTop": 1925
   },
   "fonts": [
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 18681,
-  "hero": {
-   "top": 6825,
-   "height": 1994
-  },
+  "pageHeight": 29131,
+  "hero": null,
   "sectionsTop": null,
   "sections": [],
-  "glyphs": 49,
+  "glyphs": 0,
   "flags": 0,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 1233,
+  "marks": 2277,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, narrow windows"
@@ -6030,12 +6009,12 @@
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 15786,
+  "pageHeight": 15845,
   "hero": {
    "top": 717,
    "height": 400
   },
-  "sectionsTop": 15343,
+  "sectionsTop": 15402,
   "sections": [
    "Element record"
   ],
@@ -6110,12 +6089,12 @@
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 6777,
+  "pageHeight": 6817,
   "hero": {
    "top": 486,
    "height": 373
   },
-  "sectionsTop": 6221,
+  "sectionsTop": 6261,
   "sections": [
    "Element record"
   ],
@@ -6135,7 +6114,7 @@
   "fontsBlocked": false,
   "innerWidth": 1263,
   "layoutWidth": 1263,
-  "noteHeight": 50,
+  "noteHeight": 27,
   "pageOverflow": 0,
   "bars": {
    "client": 1263,
@@ -6162,8 +6141,8 @@
   "lastViewRight": 184,
   "pickers": [
    {
-    "id": "Redulis_v2.2.1_nuclear_v6_final",
-    "width": 288,
+    "id": "GCA_012959155.1",
+    "width": 200,
     "idCut": false,
     "captionCut": false
    },
@@ -6179,35 +6158,32 @@
    "shown": "About",
    "width": 54
   },
-  "h1": "Rickiella edulis Unclassified. NMJ514",
-  "title": "Whole genome \u00b7 Dashboard \u00b7 Redulis_v2.2.1_nuclear_v6_final \u00b7 FunSuite-BGC-NP",
+  "h1": "Fusarium avenaceum KA13",
+  "title": "Whole genome \u00b7 Dashboard \u00b7 GCA_012959155.1 \u00b7 FunSuite-BGC-NP",
   "headingTop": 105,
   "viewTitleTop": null,
   "firstPanelTop": null,
   "table": {
    "rows": 12,
    "rowMin": 24,
-   "rowMax": 24,
-   "rowMean": 24,
+   "rowMax": 56,
+   "rowMean": 27.9,
    "overflowPx": 0,
-   "firstRowTop": 345
+   "firstRowTop": 391
   },
   "fonts": [
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 6607,
-  "hero": {
-   "top": 2188,
-   "height": 706
-  },
+  "pageHeight": 11396,
+  "hero": null,
   "sectionsTop": null,
   "sections": [],
-  "glyphs": 49,
+  "glyphs": 0,
   "flags": 0,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 1233,
+  "marks": 2277,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, 1280 px window with a 17 px classic scrollbar, measured only"
@@ -6281,12 +6257,12 @@
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 6245,
+  "pageHeight": 6263,
   "hero": {
    "top": 308,
    "height": 239
   },
-  "sectionsTop": 5928,
+  "sectionsTop": 5947,
   "sections": [
    "Element record"
   ],

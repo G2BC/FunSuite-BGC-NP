@@ -6,7 +6,7 @@ annotation fields the charts read, the annotators' tool runs, per cluster the ex
 record, the cores, the A domains, the hints, the compounds with their drawings, classes, ADMET-AI and Deep-PK answers.
 Nothing is invented and nothing is derived: fields are copied, long recorded sentences are left out.
 
-Usage: python3 docs/redesign/tools/snapshot_viz_data.py [server base URL]      (default http://127.0.0.1:8791)
+Usage: python3 docs/redesign/tools/snapshot_viz_data.py [server base URL] [tags, comma separated]      (default http://127.0.0.1:8791, every sample)
 """
 import json
 import sys
@@ -17,7 +17,8 @@ from pathlib import Path
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8791"
 OUT = Path(__file__).resolve().parents[1] / "mockups" / "data"
 FOLDER = "ab5f1d891200"
-SAMPLES = {"genome": "Redulis_v2.2.1_nuclear_v6_final", "starship_example": f"{FOLDER}/SSB002279.1", "starship_typical": f"{FOLDER}/SSB000683.1"}
+ONLY = set(sys.argv[2].split(",")) if len(sys.argv) > 2 else None
+SAMPLES = {"genome": "Redulis_v2.2.1_nuclear_v6_final", "genome_fusarium": "GCA_012959155.1", "starship_example": f"{FOLDER}/SSB002279.1", "starship_typical": f"{FOLDER}/SSB000683.1"}
 
 
 def get(key):
@@ -69,6 +70,41 @@ def compound_profile(c):
             "curated_bioactivities": c.get("curated_bioactivities") or []}
 
 
+def predicted_structure(sp, bio):
+    """The predicted structure of a cluster, when it is the structure of record: the SMILES, RAIChU's own drawing, the monomers, the scope."""
+    if not sp.get("predicted_structure_smiles") or (sp.get("structure_of_record") or {}).get("basis") != "predicted":
+        return None
+    completeness = sp.get("structure_completeness") or {}
+    search = sp.get("alternatives_search") or {}
+    return {"smiles": sp["predicted_structure_smiles"], "svg_content": sp.get("raichu_product_svg_content"), "method": sp.get("method"),
+            "monomers": [m.get("name") if isinstance(m, dict) else m for m in sp.get("predicted_monomer_sequence") or []],
+            "scope": sp.get("structure_scope"), "wildcard_status": completeness.get("wildcard_status"), "wildcard_atoms": completeness.get("wildcard_atoms"),
+            "cyclic_forms": len(sp.get("predicted_structure_cyclic_smiles") or []), "bgc_map_match_score": sp.get("bgc_map_match_score"),
+            "alternatives": len(sp.get("structure_alternatives") or []), "combinations": search.get("combinations"), "mass": bio.get("molecular_weight")}
+
+
+def predicted_class(b, cc):
+    """The classes of the predicted structure: NP-Classifier's and ClassyFire's answers recorded on the cluster itself."""
+    if not cc.get("predicted_structure_smiles") or cc.get("curated_compounds"):
+        return None
+    cf = ((cc.get("metadata") or {}).get("classyfire")) or {}
+    return {"key": b.get("consolidated_id"), "name": None, "predicted": True,
+            "npclassifier": [cc.get("npclassifier_pathway"), cc.get("npclassifier_superclass"), cc.get("npclassifier_class")],
+            "classyfire": [cc.get("classyfire_kingdom"), cc.get("classyfire_superclass"), cc.get("classyfire_class"), cc.get("classyfire_subclass")],
+            "molecular_framework": cf.get("molecular_framework"), "substituents": cf.get("substituents") or [],
+            "alternative_parents": [p.get("name") for p in cf.get("alternative_parents") or []], "matched_on": cf.get("matched_on"),
+            "classyfire_error": (cc.get("metadata") or {}).get("classyfire_error")}
+
+
+def predicted_profile(b, bio):
+    """The properties predicted for the predicted structure, recorded on the cluster itself (None where a scorer was withheld)."""
+    if not bio.get("predicted_structure_smiles") or bio.get("curated_compounds") or bio.get("molecular_weight") is None:
+        return None
+    out = compound_profile(bio)
+    out.update(key=b.get("consolidated_id"), name=None, predicted=True)
+    return out
+
+
 def cluster(b):
     a = b.get("annotation") or {}
     sp = b.get("structure_prediction") or {}
@@ -97,18 +133,21 @@ def cluster(b):
                        "svg_content": h.get("svg_content"), "svg_method": h.get("svg_method")} for h in sp.get("hint_smiles") or []],
             "analog_hits": [{k: h.get(k) for k in ("source", "accession", "name", "similarity", "similarity_basis")} for h in sp.get("analog_hit") or []],
             "curated": [{k: c.get(k) for k in ("key", "name", "formula", "mass", "smiles", "structure_source", "svg_content", "svg_method")} for c in sp.get("curated_structures") or []],
+            "predicted": predicted_structure(sp, bio),
         },
+        "reference_family": [{k: r.get(k) for k in ("accession", "family_id", "distance")} for r in (b.get("reference_family") or {}).get("references") or []],
         "classification": {"rule_based_class": cc.get("funsuite_rule_based_class"), "mibig_chemical_class": cc.get("mibig_chemical_class"), "kcb_cluster_type": cc.get("kcb_cluster_type"),
                            "npclassifier": [cc.get("npclassifier_pathway"), cc.get("npclassifier_superclass"), cc.get("npclassifier_class")],
                            "chamois": [{"name": k.get("name"), "probability": k.get("probability")} for k in (cc.get("chamois") or {}).get("classes") or []],
-                           "chamois_ran": bool(cc.get("chamois")), "compounds": [compound_class(c) for c in cc.get("curated_compounds") or []]},
-        "bioactivity": {"compounds": [compound_profile(c) for c in bio.get("curated_compounds") or []],
-                        "predicted": {k: bio.get(k) for k in ("molecular_weight", "logp", "tpsa", "qed")}},
+                           "chamois_ran": bool(cc.get("chamois")), "compounds": [compound_class(c) for c in cc.get("curated_compounds") or []], "predicted": predicted_class(b, cc)},
+        "bioactivity": {"compounds": [compound_profile(c) for c in bio.get("curated_compounds") or []], "predicted": predicted_profile(b, bio)},
     }
 
 
 def main():
     for tag, key in SAMPLES.items():
+        if ONLY is not None and tag not in ONLY:
+            continue
         report = get(key)
         metadata = report.get("metadata") or {}
         gp = metadata.get("gene_prediction") or {}

@@ -1,8 +1,8 @@
 # Redesign proposal: one navigation, two kinds of input, a dashboard for each
 
-Status: **revision 5 of the proposal** (the Starship dashboard after your review, section 6.15). Sections 6.13 to 6.16 are
-the later revisions; revision 5 also changed sections 9, 10 and 12 and the last line of section 1. The rest is the text of
-revision 2. Nothing in `web/` was changed. Branch `redesign/proposal`,
+Status: **revision 6 of the proposal** (the genome dashboard on the *Fusarium* run, section 6.17; the Starship dashboard
+after your review, section 6.15). Sections 6.13 to 6.17 are the later revisions; revision 5 also changed sections 9, 10 and
+12 and the last line of section 1. The rest is the text of revision 2. Nothing in `web/` was changed. Branch `redesign/proposal`,
 13 November 2026. You chose option A of revision 1 and added two points: the viewer serves two kinds of input (a whole
 genome, a Starship) that need different things, and option A needs a dashboard for each. This revision keeps the navigation
 of option A and rebuilds everything above the cluster around those two points. Sections 1 and 10 are enough to decide; the
@@ -647,10 +647,9 @@ What to know about these pages:
   by the mock-up.
 - **A chart exists only when its records do.** The membrane-helix track and chart are absent for `SSB002279.1`, whose records
   hold no membrane topology; the genome's last section is one line. No zero stands for a question nobody asked.
-- **The genome here cannot show sections 5 to 7 at their best**: none of its clusters has a structure. A second genome in the
-  results folder (*Fusarium avenaceum*, 81 clusters, six assembled structures) had no results yet for BGC Annotate and the
-  later steps when I looked, so I did not use it; once it is complete it would be the better example.
-- **The pages are long** (6,002 px for the Starship and 6,257 px for the genome at 1440 px), which is the cost of plotting
+- **The genome of revision 4 could not show sections 5 to 7 at their best**: none of its clusters has a structure. The genome
+  page is now built on the *Fusarium avenaceum* run, which has structures (section 6.17).
+- **The pages are long** (6,002 px for the Starship and 10,461 px for the genome at 1440 px), which is the cost of plotting
   everything. The section chips are the way through them.
 - **Colour.** Categories keep the app's colours (roles, classes) or get a fixed one here (localization, EC class, evidence
   level, domain type, compound); each is also named in a legend, a label or a cell's title. The palettes were not run through
@@ -660,8 +659,8 @@ What to know about these pages:
 - **Section chips.** In the static pages they are in-page anchors. The app routes by the address fragment, so there they
   must scroll without changing it.
 
-The table above describes revision 4. Section 6.15 lists what your review changed on the Starship page; the screenshots
-show the pages as they are now.
+The table above describes revision 4. Section 6.15 lists what your review changed on the Starship page, and section 6.17
+describes the genome page on the *Fusarium* run; the screenshots show the pages as they are now.
 
 ### 6.15 The Starship dashboard after your review (revision 5)
 
@@ -770,6 +769,57 @@ Found and left:
   as a source of a kept gene and also among the candidates that were not kept. They belong to genes that a family-domain
   choice put in place. Both reports were written under an older policy (1.18.0); I did not check a report of today's.
 
+### 6.17 The genome dashboard on the *Fusarium* run (revision 6)
+
+You asked for the genome mock-up to wait for this run. Pages `f1` and `f5` (dark) now show `GCA_012959155.1`, *Fusarium
+avenaceum* KA13: 81 clusters on 22 scaffolds, 1,685 cluster genes, and 12 structures of record, of which 6 are curated
+compounds of an orthologous cluster (S2) and 6 are predicted core scaffolds. The older pages (`a`, `d`, `e`) keep the
+*Rickiella edulis* genome.
+
+![The genome dashboard on the Fusarium run, 1440 px](mockups/screenshots/f1-genome-dashboard-sections-1440.png)
+
+| Section | What the page plots |
+|---|---|
+| 2 Gene Annotation | Role; evidence level by role; protein class; localization; membrane helices; source of the product name; catalytic integrity; review flags; virulence axis; coverage of each annotator. No annotation tracks, secretion and EC chart or evidence-rows chart, as on the Starship page |
+| 3 BGC Prediction | Class; detector agreement; size of every cluster; evidence tier by class; every cluster as a column (class, detectors, share of genes in the core); candidate captains |
+| 4 BGC Annotation | Role composition of every cluster; curated label; identity against coverage of each curated record; tailoring enzymes by class; roles by class; the curated matches with their references; regulator families and transporter families, each as its id with its description; share of unknown genes |
+| 5 Chemical Structures | The 12 structures of record, drawn; structure route; core enzymes; active-site checks; domain architecture of the longest assembly lines; A-domain substrates; BGC-MAP score of each predicted scaffold; the closest characterized clusters; antiSMASH's core structures |
+| 6 Chemical Classification | NP-Classifier and ClassyFire hierarchies of the structures; substituents; alternative parents; rule-based class; consensus class against rule-based class; CHAMOIS classes of every cluster |
+| 7 Bioactivities, Pharmacokinetics and ADMET | Physicochemical properties of the 11 profiled structures against the limits of the rule of five; their percentiles among approved drugs; 41 ADMET-AI endpoints; every Deep-PK call; toxicity calls; every Deep-PK measured value |
+
+**What a genome with structures and many clusters needed.**
+
+- **Two kinds of structure of record.** A curated compound keeps its name. A predicted structure has no name: it is the core
+  scaffold of its cluster and is labelled so (`BGC_007a scaffold`). The two kinds differ by the shape and the colour of their
+  mark, in the gallery and in every chart of sections 5 to 7. A curated compound is drawn by PIKAChU, a predicted scaffold by
+  RAIChU; both drawings are the pipeline's own.
+- **Charts that hold many compounds.** With 11 structures a radar and shared strips are unreadable, so each compound is a
+  row: a matrix of properties with the limit of the rule of five, a table of percentiles, and the same endpoint tables as on
+  the Starship page. The Starship page keeps its radar, because it has three compounds.
+- **No gene map of every cluster.** With 81 clusters the maps would be taller than the rest of the page. The column chart
+  of section 3 shows each cluster, and the view `Clusters` lists them. A genome with 40 clusters or fewer keeps the maps.
+  This settles decision 3 of section 10 for the sectioned design.
+- **Long lists are cut, and say so.** The unit line of a panel names what is shown of how many: the 7 curated matches of 31
+  clusters with a reference, the 12 longest assembly lines of 54 core enzymes with two or more domains, the 10 most shared
+  of 25 core structures of antiSMASH, the 8 most frequent families. Everything else is in the cluster views.
+- **Families with their descriptions.** All 17 regulator families of the clusters have a description; one accession is
+  marked as deleted from InterPro. Of the 8 transporter families shown, 7 have a name: a TCDB family is named only where the
+  server serves a row of one of its transporters, because the package holds no list of TCDB family names.
+
+**Things the page shows because the results are what they are.**
+
+- **Deep-PK answers with extreme values for the large predicted scaffolds**, for example a boiling point of 1.4e14. The page
+  shows every value as the service gave it. A strip whose values span more than a thousand times its middle value is drawn
+  on a logarithmic scale and is marked `log`.
+- **Two steps are degraded**, and the page says so at its top in one line each: PARAS answered for 18 of 19 clusters, and
+  ClassyFire for 3 of the 5 predicted structures it was asked about.
+- **The named similar clusters are shown by source.** KnownClusterBlast's similarity and FunBGCeX's score are two numbers
+  that cannot be compared, so the panel lists the 4 highest of each.
+
+**Checked.** The page passes the same measurements as the others (no sideways scroll, nothing wider than its box, no empty
+mark, from 320 to 1920 px). I recomputed its 29 headline figures from the result file on disk with a separate script; all
+match. No independent reviewer read this page.
+
 ## 7. What the reviews found
 
 **The two review methods of revision 1** were run over the navigation components; their full results are in
@@ -866,8 +916,8 @@ dashboard waits for the *Fusarium* run.** The stages of the table keep their num
    `Genes` list of stage 4. The view `Gene Prediction` stays for a Starship, as section 6.5 says. The support figure adds
    one reader, of the Gene Prediction report, so for it the sentence of stage 3 that every number comes from a reader that
    exists does not hold.
-3. **On hold.** The genome half of stage 3, the `Clusters` list of stage 4 and the retirements of stage 5 wait for the
-   *Fusarium* run and a new genome mock-up.
+3. **The genome dashboard.** The genome half of stage 3, as drawn on page `f1` (section 6.17), then the `Clusters` list of
+   stage 4 and the retirements of stage 5. It waited for the *Fusarium* run; the mock-up now exists.
 
 This order replaces the sentence above about the two stacked menus: they become one in the first group, before the
 dashboards, and a dashboard is then reached as the first item of the view menu. Stage 2 needs decision 1 of section 10,
@@ -978,9 +1028,9 @@ Starship dashboard (section 9). Decision 3 below, about the genome's opening fig
 
 - The mock-ups are static pictures of a proposal, not built with the app's components, and nobody has used them yet. The
   pickers and menus open, but typing does not filter and the arrow keys do nothing, because the pages have no script.
-- The dashboards show one genome and four Starships. The genome has no structure, no curated match above S3 and no
-  families, so the views `Compounds` and `GCF Network` and a dashboard of a genome rich in chemistry are not drawn. A genome
-  with many more clusters is estimated (section 6.7), not drawn.
+- The dashboards show two genomes and four Starships. The sectioned genome dashboard is drawn on a genome with structures
+  (section 6.17); the views `Compounds` and `GCF Network` are still not drawn. A genome with many more clusters than 81 is
+  estimated (section 6.7), not drawn.
 - The tallies on the mock-ups are made by `tools/build_dashboards.py` and `tools/build_sections.py` from the snapshots. In
   the app they would come from the helpers named in stage 3; the proposal does not prove that every helper returns the same
   number.
@@ -993,7 +1043,8 @@ Starship dashboard (section 9). Decision 3 below, about the genome's opening fig
   code, and the layout from the screenshots. Then two more, on what I had changed: the numbers of the changed panels and
   the rewritten text. Their findings are in `review/revision5-review-findings.json.gz`. What held is corrected on the page
   and in the text; what I left is in section 6.16. The corrections made after the second round were checked by me only.
-  The genome pages `f1` and `f5` were not reviewed.
+  Revision 6, the genome page of section 6.17, was checked by me only: the measurements, and its 29 headline figures
+  recomputed from the result file.
 - `tools/check_proposal_numbers.py` recomputes the numbers this text quotes from the evidence files and fails when one is
   missing; it covers the numbers listed in the script, not every sentence.
 - Widths were measured in headless Chrome on macOS at device pixel ratio 1. The classic scrollbar was simulated by a window

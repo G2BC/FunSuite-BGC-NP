@@ -56,7 +56,7 @@ def donut(name, parts, centre, centre_label):
 def vbars(name, groups, legend):
     """Vertical bars, one group for each item. groups: [(label, [(value, css class)])]"""
     top = max((v for _, bars in groups for v, _ in bars), default=0) or 1
-    cols = "".join('<div class="vg"><div class="vb">' + "".join(f'<i class="{cls}" style="height:{v / top * 100:.1f}%;min-width:{len(bp(v))}ch"><b>{bp(v)}</b></i>' for v, cls in bars)
+    cols = "".join('<div class="vg"><div class="vb">' + "".join(f'<i class="{cls}" style="height:{v / top * 100:.1f}%{"" if len(groups) > 8 else f";min-width:{len(bp(v))}ch"}"><b>{bp(v)}</b></i>' for v, cls in bars)
                    + f'</div><span>{esc(label)}</span></div>' for label, bars in groups)
     keys = "".join(f'<span><i class="key {cls}"></i>{esc(words)}</span>' for words, cls in legend)
     words = "; ".join(f"{label} " + " and ".join(str(v) for v, _ in bars) for label, bars in groups)

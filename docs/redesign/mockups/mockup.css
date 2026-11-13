@@ -623,7 +623,7 @@ table.fp tbody tr:hover { background: none; }
 .rg { columns: 3 300px; column-gap: 28px; }
 .rg-group { break-inside: avoid; margin-bottom: 8px; }
 .rg-group h4 { margin: 0 0 3px; font-size: var(--fs-caption); font-weight: 600; border-bottom: 2px solid var(--sec); padding-bottom: 2px; }
-.rg-row { display: grid; grid-template-columns: minmax(0, 1fr) 50px 70px 50px; align-items: center; gap: 6px; font-size: var(--fs-caption); padding: 1px 0; }
+.rg-row { display: grid; grid-template-columns: minmax(0, 1fr) 58px 70px 58px; align-items: center; gap: 6px; font-size: var(--fs-caption); padding: 1px 0; }
 .rg-row > span:first-child { overflow-wrap: anywhere; line-height: 1.25; color: var(--text-2); }
 .rg-n { text-align: right; color: var(--text-2); } .rg-n + .rg-track + .rg-n { text-align: left; }
 .rg-track { position: relative; height: 4px; border-radius: 2px; background: var(--tone-4); margin: 0 5px; }
@@ -837,4 +837,32 @@ table.heat.smap-t tbody td.weak .rest { font-weight: 400; }
 @media (width < 1440px) { table.fp tbody td { width: 22px; min-width: 22px; } table.fp.narrow tbody td { width: 18px; min-width: 18px; } table.fp thead tr + tr th span { line-height: 16px; } }
 @media (width < 1100px) { .support-wrap { grid-template-columns: minmax(0, 1fr); } .smap { max-width: 260px; } .vstack { grid-column: span 12; } }
 @media (width < 700px) { .support { grid-template-columns: 128px minmax(0, 1fr); } .sm-name { white-space: normal; line-height: 1.15; } .fam-row { grid-template-columns: minmax(0, 1fr) 20% 50px; }
-  .spans-chart .ruler .tick:nth-child(even) { display: none; } .rg-row { grid-template-columns: 46px minmax(0, 1fr) 46px; } .rg-row > span:first-child { grid-column: 1 / -1; white-space: normal; } }
+  .spans-chart .ruler .tick:nth-child(even) { display: none; } .rg-row { grid-template-columns: 58px minmax(0, 1fr) 58px; } .rg-row > span:first-child { grid-column: 1 / -1; white-space: normal; } }
+
+
+/* ---------- The genome dashboard on a genome with structures: many compounds, each a row ---------- */
+table.pm { width: 100%; border-collapse: separate; border-spacing: 8px 3px; min-width: 700px; table-layout: fixed; }
+table.pm thead td { width: 150px; }
+table.pm th, table.pm td { border: 0; padding: 0; background: none; position: static; vertical-align: middle; }
+table.pm thead th { text-align: left; font-size: var(--fs-caption); font-weight: 600; color: var(--text); white-space: normal; line-height: 1.25; padding-bottom: 2px; vertical-align: bottom; }
+table.pm .pm-limit { display: block; font-weight: 400; color: var(--text-2); }
+table.pm tbody th { max-width: 168px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-caption); font-weight: 500; color: var(--text); text-align: left; }
+table.pm tbody th .mk { margin-right: 6px; }
+table.pm tbody td { white-space: nowrap; }
+.pm-track { position: relative; display: inline-block; vertical-align: middle; width: calc(100% - 46px); min-width: 20px; height: 10px; border-radius: 5px; background: var(--tone-5); box-shadow: inset 0 0 0 1px var(--line); }
+.pm-bar { position: absolute; left: 0; top: 0; bottom: 0; min-width: 2px; border-radius: 5px; background: var(--bar); }
+.pm-bar.over { background: #dc2626; }
+.pm-track .limit { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); z-index: 1; }
+.pm-v { display: inline-block; width: 42px; margin-left: 4px; text-align: right; font-size: var(--fs-caption); color: var(--text-2); }
+table.pm tbody tr:hover { background: none; }
+.rg.two { columns: 2 300px; }
+.x-ticks span:last-child { transform: translateX(-100%); }
+table.heat.mini.banded { min-width: 0; table-layout: auto; }
+table.heat.mini.banded thead th { height: 14px; padding: 0; }
+table.heat.mini.banded thead td { width: 196px; }
+table.heat.mini.banded tbody td { min-width: 10px; }
+.hm-band { display: block; height: 10px; border-radius: 2px; background: var(--c); }
+.rg-log { font-weight: 500; font-size: var(--fs-caption); color: var(--text-2); margin-left: 4px; }
+.sect .vpanel.s12 .doms { columns: 1; }
+@media (width >= 700px) { .sect .vpanel.s12 .dom-row { grid-template-columns: 62px 150px minmax(0, 1fr); } }
+.sect .vpanel.s12 .dom-chips i { min-width: 0; padding: 0 4px; }

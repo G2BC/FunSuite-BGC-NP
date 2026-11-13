@@ -156,6 +156,32 @@ cell = [g for g in typical["genes"] if g["predictors_agreeing"] == 1 and g["prot
 expect("the weak cell of the second Starship", f"The red cell of the grid showed {len(cell)} for `SSB000683.1`, which has {sum(1 for g in cell if g['weak'])} weak genes")
 assert sum(1 for g in typical["genes"] if g["curation"] in ("host_recovered", "host_corrected")) == 10   # "(10 are host models)"
 
+# ---- revision 6: the genome dashboard on the Fusarium run
+fus, fus_viz = json.loads((DATA / "dash_genome_fusarium.json").read_text()), json.loads((DATA / "viz_genome_fusarium.json").read_text())
+curated_n = sum(len(c["structure"]["curated"]) for c in fus_viz["clusters"])
+predicted_n = sum(1 for c in fus_viz["clusters"] if c["structure"].get("predicted"))
+expect("the Fusarium genome", f"{len(fus['clusters'])} clusters on {len({c['scaffold'] for c in fus['clusters']})} scaffolds, {n(len(fus_viz['genes']))} cluster genes, and {curated_n + predicted_n} structures of record, "
+                              f"of which {curated_n} are curated compounds of an orthologous cluster (S2) and {predicted_n} are predicted core scaffolds")
+profiled = sum(len(c["bioactivity"]["compounds"]) + (1 if c["bioactivity"].get("predicted") else 0) for c in fus_viz["clusters"])
+expect("profiled structures", f"Physicochemical properties of the {profiled} profiled structures")
+with_reference = sum(1 for c in fus["clusters"] if (c.get("curated") or {}).get("label") in ("S1", "S2", "S3") or ((c.get("analogue") or {}).get("status") == "chosen" and (c.get("analogue") or {}).get("accession")))
+matches = sum(1 for c in fus["clusters"] if (c.get("curated") or {}).get("label") in ("S1", "S2"))
+long_cores = sum(1 for c in fus_viz["clusters"] for core in c["structure"]["cores"] if len(core.get("domains") or []) > 1)
+hints = len({h["smiles"] for c in fus_viz["clusters"] for h in c["structure"]["hints"] if h.get("svg_content")})
+expect("lists that are cut", f"the {matches} curated matches of {with_reference} clusters with a reference, the 12 longest assembly lines of {long_cores} core enzymes with two or more domains, the 10 most shared of {hints} core structures")
+fam = json.loads((DATA / "families_genome_fusarium.json").read_text())
+tf_ids = {f for c in fus_viz["clusters"] for f in c["annotation"]["tf_families"]}
+assert all(f in fam["names"] for f in tf_ids) and sum(1 for f in tf_ids if fam["names"][f].get("status") == "deleted") == 1
+expect("regulator families of the Fusarium genome", f"All {len(tf_ids)} regulator families of the clusters have a description")
+tc = {}
+for cluster in fus_viz["clusters"]:
+    for family in cluster["annotation"]["tc_families"]:
+        tc[family] = tc.get(family, 0) + 1
+shown = [k for k, _ in sorted(tc.items(), key=lambda kv: (-kv[1], kv[0]))[:8]]
+expect("transporter families with a name", f"Of the {len(shown)} transporter families shown, {sum(1 for k in shown if k in fam['tc_names'])} have a name")
+problems = {p["label"]: p for step in fus["steps"] for p in step["problems"]}
+expect("degraded steps", f"PARAS answered for {problems['PARAS']['answered']} of {problems['PARAS']['eligible']} clusters, and ClassyFire for {problems['ClassyFire']['answered']} of the {problems['ClassyFire']['eligible']} predicted structures")
+
 missing = [(what, fragment) for what, fragment in checks if re.sub(r"\s+", " ", fragment) not in TEXT]
 for what, fragment in missing:
     print(f"NOT IN THE PROPOSAL  {what}: {fragment}")

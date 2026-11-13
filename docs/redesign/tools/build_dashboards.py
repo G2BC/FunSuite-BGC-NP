@@ -436,8 +436,8 @@ def detection_section(dash):
     return section("Detection", body, step_tag("bgc_mining"), more=more_link(address(dash["sample"]["key"], "all", "clusters"), "All clusters with their tier"))
 
 
-def references_table(dash, links):
-    """The clusters with a curated label of S1 to S3 or a chosen analogue, each with the reference it resembles."""
+def references_table(dash, links, limit=None):
+    """The clusters with a curated label of S1 to S3 or a chosen analogue, each with the reference it resembles (the first ``limit``, best label first)."""
     clusters = dash["clusters"]
     rows = []
     for c in clusters:
@@ -469,7 +469,7 @@ def references_table(dash, links):
             "Closest curated references",
             '<table class="small"><caption class="sr-only">Clusters with a curated label of S1 to S3 or a chosen analogue, and the reference each resembles</caption>'
             '<thead><tr><th scope="col">Cluster and label</th><th scope="col">Reference</th><th scope="col" class="num nowrap">One-to-one</th></tr></thead>'
-            f'<tbody>{"".join(r[2] for r in rows)}</tbody></table>')
+            f'<tbody>{"".join(r[2] for r in rows[:limit])}</tbody></table>')
 
 
 def references_section(dash, links):
