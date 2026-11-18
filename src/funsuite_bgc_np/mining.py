@@ -35,7 +35,14 @@ from .base import (
     resolve_tool_output_dir,
     sample_root_dir,
 )
-from .results_layout import MINING_TOOL_FOLDERS, ResultsLayout, refresh_manifest
+from .results_layout import (
+    BGC_MINING_WORK_STEP,
+    MINING_TOOL_FOLDERS,
+    ResultsLayout,
+    refresh_manifest,
+    sample_root_of,
+    work_dir,
+)
 from .defaults import TOOL_DEFAULTS, resolve_cpus
 from .pipeline_steps import BGC_MINING
 from .reporting import PipelineReporter, TimeLimit, run_installation, run_process
@@ -714,6 +721,121 @@ def resolve_genome_inputs(input_path: str | Path) -> GenomeInputs:
     )
 
 
+#: The file of an antiSMASH output directory that names the records FunSuite left out of antiSMASH's input
+#: (:func:`stage_antismash_input`), one ``record<TAB>length_bp<TAB>reason`` row each under a header. It is written
+#: after antiSMASH finished (antiSMASH refuses a directory that is not empty) and only when a record was left out.
+#: Not ``*.json`` (the antiSMASH parsers read every JSON file of the directory as a run report) and not ``*.gbk``.
+ANTISMASH_LEFT_OUT_RECORDS = "funsuite_antismash_left_out_records.tsv"
+
+#: Why a circular record is left out of antiSMASH's input when the run passes ``--cassis``: antiSMASH 8.0.4's
+#: ``antismash/detection/cassis/__init__.py`` (``run_on_record``) raises ``AntismashInputError("CASSIS cannot be
+#: used on circular genomes")`` for a record whose topology is circular, which stops the whole run, and antiSMASH
+#: has no option to skip CASSIS for one record. The user's decision of 2026-11-18: leave the record out of
+#: antiSMASH's input, keep CASSIS for the others; every other BGC Mining tool still reads the whole input.
+CIRCULAR_RECORD_REASON = (
+    "circular record: antiSMASH's CASSIS (--cassis) refuses a circular record and would stop the whole run, so "
+    "FunSuite left it out of antiSMASH's input; the other BGC Mining tools read it"
+)
+
+
+@dataclass(frozen=True)
+class LeftOutRecord:
+    """A record of the input that antiSMASH was not given (:func:`stage_antismash_input`)."""
+
+    name: str
+    length_bp: int | None
+    reason: str
+
+
+def _locus_fields(line: bytes) -> tuple[str, int | None, bool]:
+    """The name, length and whether the topology is circular of a GenBank ``LOCUS`` line.
+
+    Biopython (which antiSMASH reads the record with) takes the topology from the LOCUS line: a token ``circular``
+    after the name is the circular topology; everything else is linear (antiSMASH's ``Record.is_circular``).
+    """
+    tokens = line.decode("utf-8", "replace").split()
+    name = tokens[1] if len(tokens) > 1 else ""
+    length: int | None = None
+    if len(tokens) > 2 and tokens[2].isdigit():
+        length = int(tokens[2])
+    return name, length, any(token.lower() == "circular" for token in tokens[2:])
+
+
+def genbank_circular_records(genbank: str | Path) -> list[LeftOutRecord]:
+    """The records of a GenBank file whose ``LOCUS`` line declares a circular topology, in file order."""
+    found: list[LeftOutRecord] = []
+    with Path(genbank).open("rb") as handle:
+        for line in handle:
+            if line.startswith(b"LOCUS"):
+                name, length, circular = _locus_fields(line)
+                if circular:
+                    found.append(LeftOutRecord(name, length, CIRCULAR_RECORD_REASON))
+    return found
+
+
+def stage_antismash_input(genbank: str | Path, staging_dir: str | Path) -> tuple[Path, list[LeftOutRecord]]:
+    """The GenBank antiSMASH reads when it runs CASSIS, and the records left out of it.
+
+    A file with no circular record is antiSMASH's input as it is (nothing is written). Otherwise
+    ``<staging_dir>/<the input's file name>`` is written with every record but the circular ones, each
+    ``LOCUS`` ... ``//`` block copied byte for byte (and anything before the first ``LOCUS`` line), so the
+    records antiSMASH reads are the user's own; the name is kept because antiSMASH names its report
+    after its input. A file whose every record is circular is refused: antiSMASH would be given nothing.
+    """
+    source = Path(genbank)
+    left_out = genbank_circular_records(source)
+    if not left_out:
+        return source, []
+    staging = Path(staging_dir)
+    staging.mkdir(parents=True, exist_ok=True)
+    target = staging / source.name
+    kept = 0
+    with source.open("rb") as handle, target.open("wb") as out:
+        keep = True
+        for line in handle:
+            if line.startswith(b"LOCUS"):
+                keep = not _locus_fields(line)[2]
+                kept += keep
+            if keep:
+                out.write(line)
+    if not kept:
+        target.unlink()
+        names = ", ".join(record.name for record in left_out)
+        raise RuntimeError(
+            f"antiSMASH cannot run CASSIS on {source.name}: every record of it is circular ({names}), and "
+            "antiSMASH 8.0.4's CASSIS refuses a circular record. Run antiSMASH with a profile that does not "
+            "run CASSIS (--antismash-profile comprehensive, standard or minimal), or give the records a "
+            "linear topology if they are linear."
+        )
+    return target, left_out
+
+
+def write_left_out_records(output_dir: str | Path, left_out: list[LeftOutRecord]) -> Path | None:
+    """Write :data:`ANTISMASH_LEFT_OUT_RECORDS` in an antiSMASH output directory; ``None`` (nothing written) for none."""
+    if not left_out:
+        return None
+    path = Path(output_dir) / ANTISMASH_LEFT_OUT_RECORDS
+    rows = ["record\tlength_bp\treason"] + [
+        f"{record.name}\t{'' if record.length_bp is None else record.length_bp}\t{record.reason}" for record in left_out
+    ]
+    path.write_text("\n".join(rows) + "\n", encoding="utf-8")
+    return path
+
+
+def read_left_out_records(output_dir: str | Path) -> list[LeftOutRecord]:
+    """The records an antiSMASH run was not given (:data:`ANTISMASH_LEFT_OUT_RECORDS`); ``[]`` when none was."""
+    path = Path(output_dir) / ANTISMASH_LEFT_OUT_RECORDS
+    if not path.is_file():
+        return []
+    records: list[LeftOutRecord] = []
+    for line in path.read_text(encoding="utf-8").splitlines()[1:]:
+        if not line.strip():
+            continue
+        name, length, reason = (line.split("\t", 2) + ["", ""])[:3]
+        records.append(LeftOutRecord(name, int(length) if length.isdigit() else None, reason))
+    return records
+
+
 def is_antismash_complete(output_dir: str | Path) -> bool:
     """Check whether antiSMASH output directory contains complete results."""
     out = Path(output_dir)
@@ -826,10 +948,18 @@ def run_antismash(
         # antiSMASH's CASSIS runs the one MEME Suite 4.11.2 cassis.pl runs too (T257, T258).
         profile_flags.extend(antismash_executable_paths())
 
+    # antiSMASH 8.0.4's CASSIS stops the whole run on a circular record (CIRCULAR_RECORD_REASON), hours in: such a
+    # record (a mitochondrial genome) is left out of the GenBank antiSMASH reads, before it starts. A FASTA input has
+    # no topology, so nothing to leave out; the staged copy lives in z_work/ and is removed once antiSMASH ended.
+    antismash_input, left_out = genome_file, []
+    staging_dir = work_dir(sample_root_of(sample_output), BGC_MINING_WORK_STEP, "antismash") / "input"
+    if annotation_file is None and "--cassis" in profile_flags:
+        antismash_input, left_out = stage_antismash_input(genome_file, staging_dir)
+
     sample_output.mkdir(parents=True, exist_ok=True)
     command = [
         antismash_path,
-        str(genome_file),
+        str(antismash_input),
         "--taxon",
         "fungi",
         "--output-dir",
@@ -860,7 +990,39 @@ def run_antismash(
     # CASSIS calls os.setpgid(0, 0) before it starts MEME and FIMO, which a session leader may not do.
     env = tool_subprocess_env(Path(antismash_path).parent)
     limit = TimeLimit.start("antismash", timeout_min, tool=f"antiSMASH ({sample_name})")
+    try:
+        _run_antismash_command(
+            command, env, limit, reporter, log_file, profile, profile_flags, genome_file, left_out,
+            sample_output, display_name, tool_idx, total_tools, own_tool_lifecycle,
+        )
+    finally:
+        if antismash_input != genome_file:
+            antismash_input.unlink(missing_ok=True)
+    # The records antiSMASH was not given, for the consolidation's run notes (written after the run: antiSMASH
+    # refuses a non-empty directory).
+    write_left_out_records(sample_output, left_out)
+    # T748: what this run's pre-flight verified, for the consolidation to record (written after the run: antiSMASH refuses a non-empty directory)
+    write_tool_record(sample_output, "antismash")
+    return sample_output
 
+
+def _run_antismash_command(
+    command: list[str],
+    env: dict[str, str],
+    limit: TimeLimit,
+    reporter: PipelineReporter | None,
+    log_file: Path | None,
+    profile: str,
+    profile_flags: list[str],
+    genome_file: Path,
+    left_out: list[LeftOutRecord],
+    sample_output: Path,
+    display_name: str,
+    tool_idx: int,
+    total_tools: int,
+    own_tool_lifecycle: bool,
+) -> None:
+    """Run antiSMASH's command and say what it did (:func:`run_antismash`)."""
     if reporter and log_file:
         reporter.progress(
             f"Profile: {profile} ({len(set(profile_flags) & set(ANTISMASH_ANALYSIS_TOGGLES))} of "
@@ -868,6 +1030,8 @@ def run_antismash(
             f"{ANTISMASH_HMMDETECTION_STRICTNESS}) | Input: {genome_file.name}",
             log_file=log_file,
         )
+        for record in left_out:
+            reporter.progress(f"Left out of antiSMASH's input: {record.name} ({record.reason})", log_file=log_file)
         reporter.run_command(command, log_file=log_file, env=env, limit=limit, new_session=False)
 
         region_files = sorted(sample_output.glob("*.region*.gbk"))
@@ -885,9 +1049,6 @@ def run_antismash(
             )
     else:
         run_process(command, env=env, check=True, limit=limit, new_session=False)
-    # T748: what this run's pre-flight verified, for the consolidation to record (written after the run: antiSMASH refuses a non-empty directory)
-    write_tool_record(sample_output, "antismash")
-    return sample_output
 
 
 class AntiSMASHTool(BaseTool):

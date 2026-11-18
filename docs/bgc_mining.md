@@ -186,6 +186,24 @@ bacterial and fungal ones; with `--taxon fungi` the fungal cutoff and neighbourh
   `os.setpgid(0, 0)`, and `setpgid` refuses a session leader. The first `--cassis` run under
   `start_new_session=True` died with `PermissionError: [Errno 1] Operation not permitted` when CASSIS
   started its first MEME. A time limit or a stop still terminates the whole group.
+- **A circular record is left out of antiSMASH's input when CASSIS runs** (the user's decision of
+  2026-11-18). antiSMASH 8.0.4's CASSIS raises `AntismashInputError("CASSIS cannot be used on circular
+  genomes")` for a record whose topology is circular (`detection/cassis/__init__.py`, `run_on_record`),
+  which stops the whole run when antiSMASH reaches that record, hours in (the web jobs of
+  GCF_017499595.1 and *R. edulis* NMJ514 failed so on their mitochondrion, `NW_025952838` and
+  `Redu_mt01`), and antiSMASH has no option to skip CASSIS for one record. So, for a GenBank input
+  and a profile that passes `--cassis` (`full`), `mining.stage_antismash_input` writes a copy of the
+  input without the records whose `LOCUS` line says `circular` (every other `LOCUS` ... `//` block
+  copied byte for byte, the file name kept because antiSMASH names its report after its input) in
+  `z_work/c_step1_bgc_mining/antismash/input/`, antiSMASH reads it, and the copy is removed once
+  antiSMASH ended. The left-out records are named in the antiSMASH log (`Left out of antiSMASH's
+  input: ...`), in `funsuite_antismash_left_out_records.tsv` of the antiSMASH output directory and,
+  through the antiSMASH parser, in `metadata.tool_runs["antiSMASH_8"].notes`. Every other BGC Mining
+  tool reads the whole input, so a BGC on the mitochondrion can still be found by FunBGCeX or f-BGM;
+  antiSMASH finds none there (no antiSMASH region, so CHAMOIS and the RiPP hunter skip such a BGC).
+  An input whose every record is circular is refused before antiSMASH starts, naming the profiles
+  without CASSIS. A FASTA + GFF3 input has no topology and a profile without `--cassis` gives
+  antiSMASH the whole input, as before.
 - **Web jobs** record the profile and what it passes in `metadata.parameters.bgc_mining.antismash`:
   `annotation_profile`, `analysis_toggles`, `hmmdetection_strictness` (data dictionary §1.C).
 
