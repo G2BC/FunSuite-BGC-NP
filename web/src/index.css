@@ -336,3 +336,244 @@ html:has(header :focus-visible) {
     animation: none;
   }
 }
+
+/*
+ * The dashboard's parts (T800; `components/dashboard/`, `components/common/CompoundMark.tsx`; `docs/redesign/proposal.md` sections 6.8 and 6.14). Colours are the tokens of `tailwind.config.js`
+ * (`section`, `level`, `chart`, `mark`), one variable per theme exactly as `--focus-ring` is; type is the project's scale (12.33 px at the least). Every filled part (a bar, a segment, a swatch,
+ * a cell) is drawn with `dv-edge`, a 1 px inset outline of `--dv-edge` (3:1 or more on a card in both themes), so a pale tone still holds 3:1 as an object (SC 1.4.11) and no colour says
+ * anything alone: each part has its number as text, a label or a title. A section sets `--dv-sec` (the fill under the white number) and `--dv-bar` (the bar tone in the active theme).
+ */
+:root {
+  --dv-sec-gene-prediction: theme('colors.section.gene-prediction.DEFAULT');
+  --dv-bar-gene-prediction: theme('colors.section.gene-prediction.DEFAULT');
+  --dv-sec-gene-annotation: theme('colors.section.gene-annotation.DEFAULT');
+  --dv-bar-gene-annotation: theme('colors.section.gene-annotation.DEFAULT');
+  --dv-sec-bgc-prediction: theme('colors.section.bgc-prediction.DEFAULT');
+  --dv-bar-bgc-prediction: theme('colors.section.bgc-prediction.DEFAULT');
+  --dv-sec-bgc-annotation: theme('colors.section.bgc-annotation.DEFAULT');
+  --dv-bar-bgc-annotation: theme('colors.section.bgc-annotation.DEFAULT');
+  --dv-sec-chemical-structures: theme('colors.section.chemical-structures.DEFAULT');
+  --dv-bar-chemical-structures: theme('colors.section.chemical-structures.DEFAULT');
+  --dv-sec-chemical-classification: theme('colors.section.chemical-classification.DEFAULT');
+  --dv-bar-chemical-classification: theme('colors.section.chemical-classification.DEFAULT');
+  --dv-sec-bioactivities: theme('colors.section.bioactivities.DEFAULT');
+  --dv-bar-bioactivities: theme('colors.section.bioactivities.DEFAULT');
+  --dv-lv-1: theme('colors.level.e1.DEFAULT');
+  --dv-lv-2: theme('colors.level.e2.DEFAULT');
+  --dv-lv-3: theme('colors.level.e3.DEFAULT');
+  --dv-lv-4: theme('colors.level.e4.DEFAULT');
+  --dv-lv-5: theme('colors.level.e5.DEFAULT');
+  --dv-edge: theme('colors.chart.edge.DEFAULT');
+  --dv-bar: theme('colors.chart.bar.DEFAULT');
+  --dv-ink: theme('colors.chart.ink.DEFAULT');
+  --dv-paper: theme('colors.chart.paper.DEFAULT');
+  --dv-line: theme('colors.chart.line.DEFAULT');
+  --dv-surface: theme('colors.chart.surface.DEFAULT');
+  --dv-tone-1: theme('colors.chart.tone-1.DEFAULT');
+  --dv-tone-2: theme('colors.chart.tone-2.DEFAULT');
+  --dv-tone-3: theme('colors.chart.tone-3.DEFAULT');
+  --dv-tone-4: theme('colors.chart.tone-4.DEFAULT');
+  --dv-tone-5: theme('colors.chart.tone-5.DEFAULT');
+  --dv-heat-0: theme('colors.chart.heat-0.DEFAULT');
+  --dv-heat-1: theme('colors.chart.heat-1.DEFAULT');
+  --dv-heat-2: theme('colors.chart.heat-2.DEFAULT');
+  --dv-heat-3: theme('colors.chart.heat-3.DEFAULT');
+  --dv-heat-4: theme('colors.chart.heat-4.DEFAULT');
+  --dv-compound-1: theme('colors.mark.compound-1.DEFAULT');
+  --dv-compound-2: theme('colors.mark.compound-2.DEFAULT');
+  --dv-compound-3: theme('colors.mark.compound-3.DEFAULT');
+  --dv-compound-4: theme('colors.mark.compound-4.DEFAULT');
+  --dv-compound-5: theme('colors.mark.compound-5.DEFAULT');
+  --dv-compound-6: theme('colors.mark.compound-6.DEFAULT');
+  --dv-curated: theme('colors.mark.curated.DEFAULT');
+  --dv-predicted: theme('colors.mark.predicted.DEFAULT');
+  --dv-family-ipr: theme('colors.family.ipr');
+  --dv-family-pfam: theme('colors.family.pfam');
+  --dv-family-other: theme('colors.family.other');
+}
+.dark {
+  --dv-bar-gene-prediction: theme('colors.section.gene-prediction.dark');
+  --dv-bar-gene-annotation: theme('colors.section.gene-annotation.dark');
+  --dv-bar-bgc-prediction: theme('colors.section.bgc-prediction.dark');
+  --dv-bar-bgc-annotation: theme('colors.section.bgc-annotation.dark');
+  --dv-bar-chemical-structures: theme('colors.section.chemical-structures.dark');
+  --dv-bar-chemical-classification: theme('colors.section.chemical-classification.dark');
+  --dv-bar-bioactivities: theme('colors.section.bioactivities.dark');
+  --dv-lv-1: theme('colors.level.e1.dark');
+  --dv-lv-2: theme('colors.level.e2.dark');
+  --dv-lv-3: theme('colors.level.e3.dark');
+  --dv-lv-4: theme('colors.level.e4.dark');
+  --dv-lv-5: theme('colors.level.e5.dark');
+  --dv-edge: theme('colors.chart.edge.dark');
+  --dv-bar: theme('colors.chart.bar.dark');
+  --dv-ink: theme('colors.chart.ink.dark');
+  --dv-paper: theme('colors.chart.paper.dark');
+  --dv-line: theme('colors.chart.line.dark');
+  --dv-surface: theme('colors.chart.surface.dark');
+  --dv-tone-1: theme('colors.chart.tone-1.dark');
+  --dv-tone-2: theme('colors.chart.tone-2.dark');
+  --dv-tone-3: theme('colors.chart.tone-3.dark');
+  --dv-tone-4: theme('colors.chart.tone-4.dark');
+  --dv-tone-5: theme('colors.chart.tone-5.dark');
+  --dv-heat-0: theme('colors.chart.heat-0.dark');
+  --dv-heat-1: theme('colors.chart.heat-1.dark');
+  --dv-heat-2: theme('colors.chart.heat-2.dark');
+  --dv-heat-3: theme('colors.chart.heat-3.dark');
+  --dv-heat-4: theme('colors.chart.heat-4.dark');
+  --dv-compound-1: theme('colors.mark.compound-1.dark');
+  --dv-compound-2: theme('colors.mark.compound-2.dark');
+  --dv-compound-3: theme('colors.mark.compound-3.dark');
+  --dv-compound-4: theme('colors.mark.compound-4.dark');
+  --dv-compound-5: theme('colors.mark.compound-5.dark');
+  --dv-compound-6: theme('colors.mark.compound-6.dark');
+  --dv-curated: theme('colors.mark.curated.dark');
+  --dv-predicted: theme('colors.mark.predicted.dark');
+}
+
+@layer components {
+  /* The outline every filled part draws, so a pale tone is still an object of 3:1 against its card. */
+  .dv-edge {
+    box-shadow: inset 0 0 0 1px var(--dv-edge);
+  }
+  /* The swatch of a legend: the colour of a part, always beside its words. */
+  .dv-key {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    flex: none;
+    border-radius: 2px;
+    background: var(--c);
+    box-shadow: inset 0 0 0 1px var(--dv-edge);
+  }
+  /* A section: its colour is the heading's left rule, the badge's fill and the bars that are not about a category. */
+  .dv-sect-head {
+    border: 1px solid color-mix(in srgb, var(--dv-bar) 40%, var(--dv-line));
+    border-left: 6px solid var(--dv-bar);
+    background: color-mix(in srgb, var(--dv-sec) 8%, var(--dv-surface));
+  }
+  .dv-badge {
+    background: var(--dv-sec);
+    box-shadow: 0 0 0 1px var(--dv-bar);
+    color: #ffffff;
+  }
+  .dv-chip {
+    border: 1px solid color-mix(in srgb, var(--dv-bar) 45%, var(--dv-line));
+    background: color-mix(in srgb, var(--dv-sec) 9%, var(--dv-surface));
+  }
+  .dv-chip:hover {
+    background: color-mix(in srgb, var(--dv-sec) 18%, var(--dv-surface));
+  }
+  /* A compound mark: a colour and a shape, so a compound is told apart by the shape too. Ten pixels, the size of a swatch; it always stands beside the name it stands for. */
+  .dv-mk {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    flex: none;
+    background: var(--c);
+  }
+  .dv-mk-circle {
+    border-radius: 50%;
+  }
+  .dv-mk-square {
+    border-radius: 1px;
+  }
+  .dv-mk-diamond {
+    transform: rotate(45deg);
+    width: 9px;
+    height: 9px;
+  }
+  .dv-mk-triangle {
+    width: 12px;
+    height: 11px;
+    clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  }
+  .dv-mk-triangle-down {
+    width: 12px;
+    height: 11px;
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
+  }
+  .dv-mk-cross {
+    width: 12px;
+    height: 12px;
+    clip-path: polygon(34% 0, 66% 0, 66% 34%, 100% 34%, 100% 66%, 66% 66%, 66% 100%, 34% 100%, 34% 66%, 0 66%, 0 34%, 34% 34%);
+  }
+  .dv-mk-ring {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: none;
+    box-shadow: inset 0 0 0 3px var(--c);
+  }
+  .dv-mk-frame {
+    width: 11px;
+    height: 11px;
+    background: none;
+    box-shadow: inset 0 0 0 3px var(--c);
+  }
+  /* The five steps of a shaded cell (a heat table, a table of counts): the share of the row, quantised, so every step holds its own text colour at 4.5:1 or more in both themes. */
+  .dv-heat-0 {
+    background: var(--dv-heat-0);
+    color: var(--dv-ink);
+  }
+  .dv-heat-1 {
+    background: var(--dv-heat-1);
+    color: var(--dv-ink);
+  }
+  .dv-heat-2 {
+    background: var(--dv-heat-2);
+    color: var(--dv-ink);
+  }
+  .dv-heat-3 {
+    background: var(--dv-heat-3);
+    color: var(--dv-paper);
+  }
+  .dv-heat-4 {
+    background: var(--dv-heat-4);
+    color: var(--dv-paper);
+  }
+  /* A column head written upright, read from the bottom. */
+  .dv-upright {
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    white-space: nowrap;
+  }
+  /* A point of the scatter: eleven pixels, a hit area of 24 on every side, a ring that is the global outline. */
+  .dv-point {
+    position: absolute;
+    width: 11px;
+    height: 11px;
+    margin: 0 0 -5.5px -5.5px;
+    border-radius: 50%;
+    background: var(--c);
+    border: 1.5px solid var(--e);
+  }
+  .dv-point::after {
+    content: '';
+    position: absolute;
+    inset: -7px;
+  }
+  .dv-point-open {
+    background: var(--dv-surface);
+    border-width: 2.5px;
+    border-color: var(--c);
+    box-shadow: 0 0 0 1px var(--e);
+  }
+  a.dv-point:hover,
+  a.dv-point:focus-visible {
+    transform: scale(1.5);
+    z-index: 2;
+  }
+  /* A block of an icicle: the tone mixed into the card by its level; the first level holds white (paper) text, the others ink. */
+  .dv-ic {
+    background: color-mix(in srgb, var(--tone) var(--mix), var(--dv-surface));
+    color: var(--dv-ink);
+  }
+  .dv-ic-0 {
+    color: var(--dv-paper);
+  }
+  /* The chip of a family's id: white text on the database's tone (`family` of tailwind.config.js). */
+  .dv-id {
+    background: var(--c);
+    color: #ffffff;
+  }
+}
