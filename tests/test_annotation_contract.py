@@ -835,6 +835,36 @@ class TestTheSummariesReachTheDataset:
         older = report(metadata={"reconciliation": {"secretion": secretion}})  # a report written before the card
         assert pipeline_runner.load_merged_dataset(self._tree(tmp_path / "older", older) / step_reports.BGC_MINING_REPORT).data["metadata"]["reconciliation"] == {"secretion": secretion}
 
+    def test_the_dataset_carries_the_go_terms_of_the_genes_as_written_and_only_when_the_report_has_them(self, tmp_path):
+        """T792: the GO terms of the genes counted by GO slim and tested (`metadata.reconciliation.go_terms`, derived by the runner after reconciliation) reach the dataset unchanged, beside the other records and alone."""
+        parameters = models.GoTermsParameters(alpha=0.05, min_genes=3, slim_subset="goslim_yeast", lowest_listed=6)
+        not_assessed = models.GoTermsRecord(status="not_assessed", reason="no annotator that carries GO terms finished in this run", kind="genome", reference_set="cluster_genes", parameters=parameters)
+        assessed = models.GoTermsRecord(
+            status="assessed",
+            kind="starship",
+            reference_set="element_genes",
+            go_release="2026-08-05",
+            sources=["eggnog_mapper"],
+            rows=models.GoRowCounts(read={"eggnog_mapper": 3}, not_current=1, tagged=1, used=1),
+            genes=4,
+            annotated_genes=1,
+            parameters=parameters,
+            tests=[models.GoGroupTest(group="BGC_001_SSB000001.1", group_kind="cluster", clusters=1, genes=2, annotated=1, terms_tested=0, significant=0)],
+            slim=models.GoSlimCounts(subset="goslim_yeast", terms=[models.GoSlimTerm(id="GO:0016787", name="hydrolase activity", namespace="molecular_function", cluster=1, rest=0)]),
+        )
+        for record in (not_assessed, assessed):
+            block = record.model_dump(mode="json")
+            names = {"method": "funsuite-heuristic:family-names", "rule_version": "1", "families": []}
+            data = report(metadata={"reconciliation": {"go_terms": block, "family_names": names, "ko_evidence": {"not": "copied"}}})
+            copied = pipeline_runner.load_merged_dataset(self._tree(tmp_path / record.status, data) / step_reports.BGC_MINING_REPORT).data["metadata"]["reconciliation"]
+            assert copied == {"family_names": names, "go_terms": block}  # as written, beside the other record, and nothing else of the report's reconciliation record
+            assert models.GoTermsRecord.model_validate(copied["go_terms"]) == record
+            alone = report(metadata={"reconciliation": {"go_terms": block}})
+            assert pipeline_runner.load_merged_dataset(self._tree(tmp_path / f"{record.status}-alone", alone) / step_reports.BGC_MINING_REPORT).data["metadata"]["reconciliation"] == {"go_terms": block}
+        assert pipeline_runner.GO_TERMS_SUMMARY_KEY == "go_terms"
+        older = report(metadata={"reconciliation": {"secretion": {"method": "funsuite-heuristic:classical-secretion"}}})  # a report written before the card
+        assert "go_terms" not in pipeline_runner.load_merged_dataset(self._tree(tmp_path / "older", older) / step_reports.BGC_MINING_REPORT).data["metadata"]["reconciliation"]
+
     def test_a_failed_reconciliation_is_a_recorded_state_and_the_dataset_has_no_summary(self, tmp_path):
         runs = [
             tool_run(),

@@ -346,6 +346,10 @@ class GoOntology:
             self._ancestors[term_id] = result
         return result
 
+    def subset_terms(self, subset: str) -> frozenset[str]:
+        """The ids of the current (not obsolete) terms of the GO subset ``subset`` (the ``subset:`` lines of ``go-basic.obo``, e.g. ``goslim_yeast``); empty for a subset the release does not hold."""
+        return frozenset(term.id for term in self.terms.values() if subset in term.subsets and not term.obsolete)
+
     def non_redundant(self, term_ids: Iterable[str]) -> list[str]:
         """The most specific of ``term_ids`` (primary ids): those that are not an ancestor of another of them, sorted."""
         ids = set(term_ids)

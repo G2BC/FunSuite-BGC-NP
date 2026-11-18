@@ -3434,6 +3434,104 @@ describe('The dataset names the families the summaries cite, in all three places
   });
 });
 
+// T792: the dataset carries the GO terms of the genes counted by GO slim and tested for over-representation (`metadata.reconciliation.go_terms`: BGC Annotate's own record, derived after
+// reconciliation from the stamped GO rows of eggNOG-mapper and InterProScan, copied by the server's merge). models.py declares the entities, bgc.ts types them, the dictionary (§8.Q) documents them,
+// and `utils/goTerms.ts` is the one reader of the key.
+describe('The dataset carries the GO terms of the genes, counted by GO slim and tested, in all three places (T792)', () => {
+  const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+  const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+  const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+  const server = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'server', 'pipeline_runner.py'), 'utf-8');
+  const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'bgc_annotate', 'go_summary.py'), 'utf-8');
+  const runner = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'bgc_annotate', 'runner.py'), 'utf-8');
+  const defaults = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'defaults.py'), 'utf-8');
+  const helper = fs.readFileSync(path.join(webDir, 'src', 'utils', 'goTerms.ts'), 'utf-8');
+  const records = JSON.parse(fs.readFileSync(path.join(__dirname, 'goTerms.records.json'), 'utf-8')).records;
+  const ENTITIES = ['GoTermsRecord', 'GoRowCounts', 'GoTermsParameters', 'GoGroupTest', 'GoTermTest', 'GoSlimCounts', 'GoSlimTerm'];
+  const words = (source, pattern, quote) => [...(source.match(pattern)?.[1] ?? '').matchAll(new RegExp(`${quote}([^${quote}]+)${quote}`, 'g'))].map((m) => m[1]);
+
+  it('declares the same fields of each entity in models.py and bgc.ts and documents each one', () => {
+    assert.deepStrictEqual(pydanticFields(models, 'GoTermsRecord'), [
+      'method', 'rule_version', 'status', 'reason', 'kind', 'reference_set', 'go_release', 'go_data_version', 'ontology_sha256', 'sources', 'rows', 'genes', 'annotated_genes', 'parameters', 'tests', 'slim',
+    ]);
+    assert.deepStrictEqual(pydanticFields(models, 'GoTermTest'), ['id', 'name', 'namespace', 'group_genes', 'group_size', 'set_genes', 'set_size', 'p', 'p_adjusted', 'lead']);
+    for (const entity of ENTITIES) {
+      const fields = pydanticFields(models, entity);
+      assert.deepStrictEqual([...tsInterfaceFields(types, entity)].sort(), [...fields].sort(), `bgc.ts ${entity} must declare exactly the models.py fields`);
+      const section = dictionarySection(dictionary, entity);
+      // a row names one field (`reason`) or several that share its description (`id`, `name`, `namespace`)
+      const documented = [...section.matchAll(/^\| ((?:`\w+`(?:, )?)+) \|/gm)].flatMap((m) => [...m[1].matchAll(/`(\w+)`/g)].map((x) => x[1]));
+      for (const field of fields) assert.ok(documented.includes(field), `data dictionary §8.Q must document ${entity}.${field}`);
+    }
+  });
+
+  it('names the words once in models.py, bgc.ts and the dictionary', () => {
+    for (const name of ['GoTermsStatus', 'GoInputKind', 'GoReferenceSet', 'GoGroupKind', 'GoNamespace']) {
+      const python = words(models, new RegExp(`\\n${name} = Literal\\[([^\\]]*)\\]`), '"');
+      assert.ok(python.length >= 2, `models.py names ${name}`);
+      assert.deepStrictEqual(words(types, new RegExp(`export type ${name} =([^;]*);`), "'"), python, name);
+      const section = dictionarySection(dictionary, 'GoTermsRecord');
+      for (const word of python) assert.ok(section.includes(`\`${word}\``), `data dictionary §8.Q names ${word} (${name})`);
+    }
+  });
+
+  it('is one key of metadata.reconciliation in the producer, the runner, the server\'s merge and the one reader', () => {
+    assert.match(producer, /GO_TERMS_SUMMARY_KEY = "go_terms"/);
+    assert.match(runner, /result\.summary\[GO_TERMS_SUMMARY_KEY\] = _go_terms\(scope, runs, rows_by_key\)\.model_dump\(mode="json"\)/);
+    assert.match(server, /from \.\.bgc_annotate\.go_summary import GO_TERMS_SUMMARY_KEY/);
+    assert.match(server, /\(GO_TERMS_SUMMARY_KEY, go_terms\)/);
+    assert.match(server, /terms = reconciliation\.get\(GO_TERMS_SUMMARY_KEY\) if isinstance\(reconciliation, dict\) else None/);
+    assert.match(helper, /const \{ go_terms: block \} = isObject\(metadata\.reconciliation\)/);
+    assert.ok(dictionarySection(dictionary, 'GoTermsRecord').includes('`metadata.reconciliation.go_terms`'));
+  });
+
+  it('states the numbers once, in TOOL_DEFAULTS, the record\'s parameters and the dictionary', () => {
+    const block = defaults.match(/"go_enrichment": \{([^}]*)\}/)?.[1] ?? '';
+    const numbers = Object.fromEntries([...block.matchAll(/"(\w+)": ("?[\w.]+"?)/g)].map((m) => [m[1], JSON.parse(m[2])]));
+    assert.deepStrictEqual(numbers, { alpha: 0.05, min_genes_genome: 3, min_genes_sequence: 2, slim_subset: 'goslim_yeast', lowest_listed: 6 });
+    for (const tag of ['genome_fusarium', 'starship_example', 'starship_typical']) {
+      const p = records[tag].go_terms.parameters;
+      const expectedMin = records[tag].go_terms.kind === 'genome' ? numbers.min_genes_genome : numbers.min_genes_sequence;
+      assert.deepStrictEqual([p.alpha, p.min_genes, p.slim_subset, p.lowest_listed], [numbers.alpha, expectedMin, numbers.slim_subset, numbers.lowest_listed], tag);
+    }
+  });
+
+  it('holds in the real records of the kept Fusarium run and two kept Starships: every key a declared field, every word one of the contract, the counts adding up', () => {
+    const wordsOf = (name) => words(types, new RegExp(`export type ${name} =([^;]*);`), "'");
+    for (const [tag, { go_terms: record }] of Object.entries(records)) {
+      assert.deepStrictEqual(Object.keys(record).sort(), [...pydanticFields(models, 'GoTermsRecord')].sort(), tag);
+      assert.strictEqual(record.method, 'funsuite-heuristic:go-over-representation');
+      assert.strictEqual(record.status, 'assessed');
+      assert.ok(wordsOf('GoInputKind').includes(record.kind) && wordsOf('GoReferenceSet').includes(record.reference_set), tag);
+      assert.deepStrictEqual(Object.keys(record.rows).sort(), [...pydanticFields(models, 'GoRowCounts')].sort());
+      assert.deepStrictEqual(Object.keys(record.parameters).sort(), [...pydanticFields(models, 'GoTermsParameters')].sort());
+      assert.strictEqual(record.rows.not_current + record.rows.tagged + record.rows.used, Object.values(record.rows.read).reduce((a, b) => a + b, 0), `${tag}: the rows add up`);
+      assert.ok(record.annotated_genes <= record.genes, tag);
+      for (const test of record.tests) {
+        assert.deepStrictEqual(Object.keys(test).sort(), [...pydanticFields(models, 'GoGroupTest')].sort(), `${tag} ${test.group}`);
+        assert.ok(wordsOf('GoGroupKind').includes(test.group_kind));
+        assert.strictEqual(test.significant, test.terms.length, `${tag} ${test.group}`);
+        assert.ok(test.annotated <= test.genes && test.significant <= test.terms_tested, `${tag} ${test.group}`);
+        assert.ok(test.lowest.length === 0 || test.terms.length === 0, `${tag} ${test.group}: lowest is for a group with none below alpha`);
+        for (const term of [...test.terms, ...test.lowest]) {
+          assert.deepStrictEqual(Object.keys(term).sort(), [...pydanticFields(models, 'GoTermTest')].sort(), `${tag} ${term.id}`);
+          assert.ok(/^GO:\d{7}$/.test(term.id) && wordsOf('GoNamespace').includes(term.namespace), `${tag} ${term.id}`);
+          assert.ok(term.group_genes <= term.group_size && term.group_size <= term.set_size && term.group_genes <= term.set_genes && term.set_genes <= term.set_size, `${tag} ${term.id}: the counts fit`);
+          assert.ok(term.p >= 0 && term.p <= 1 && term.p_adjusted >= 0 && term.p_adjusted <= 1, `${tag} ${term.id}`);
+        }
+        assert.ok(test.terms.every((term) => term.p_adjusted < record.parameters.alpha), `${tag} ${test.group}: a term listed is below alpha`);
+        assert.ok(test.lowest.every((term) => term.lead === false), `${tag} ${test.group}: no term of lowest is a lead`);
+      }
+      assert.strictEqual(new Set(record.tests.map((t) => t.group)).size, record.tests.length, `${tag}: a group is tested once`);
+      for (const term of record.slim.terms) {
+        assert.deepStrictEqual(Object.keys(term).sort(), [...pydanticFields(models, 'GoSlimTerm')].sort());
+        assert.ok(term.cluster + term.rest >= 1, `${tag} ${term.id}`);
+      }
+      assert.ok(!/locus_tag/.test(JSON.stringify(record)), `${tag}: no gene is in the block`);
+    }
+  });
+});
+
 // T443 part (a) (board decision 56): which BGC Mining detectors put each gene inside one of their predictions, by detector type.
 // The vector is additive (a report written before it loads, `null` meaning "not recorded"), typed and documented in all three
 // places, and its rule is versioned in the report's metadata. models.py is the source of truth for the five types.

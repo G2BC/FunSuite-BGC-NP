@@ -1087,6 +1087,105 @@ export interface FamilyNamesRecord {
   families: FamilyNameEntry[];
 }
 
+/** The three aspects of the Gene Ontology: the unit within which `metadata.reconciliation.go_terms` corrects its p-values (T792, data dictionary §8.Q). */
+export type GoNamespace = 'biological_process' | 'molecular_function' | 'cellular_component';
+
+/** Whether the GO block was made (`assessed`) or not (`not_assessed`: no GO source finished in the run, the pinned ontology cannot be read; `reason` says which). */
+export type GoTermsStatus = 'assessed' | 'not_assessed';
+
+/** `genome`: a whole genome (BGC Annotate annotates the genes of its clusters); `starship`: a Gene Prediction input (every gene of the element is annotated). */
+export type GoInputKind = 'genome' | 'starship';
+
+/** The genes the test is made against: the genes of the clusters that carry a term (`cluster_genes`, a genome) or the genes of the element that carry one (`element_genes`, a Gene Prediction input). */
+export type GoReferenceSet = 'cluster_genes' | 'element_genes';
+
+/** A group of genes tested: the clusters of one consensus class (`class`, a genome) or one detected cluster (`cluster`, a Gene Prediction input). */
+export type GoGroupKind = 'class' | 'cluster';
+
+/** The `go_term` rows the counts were made from (`GoRowCounts` of `models.py`): `read` by annotator, of which `not_current`, `tagged` and `used` add up to the total. */
+export interface GoRowCounts {
+  read: Record<string, number>;
+  not_current: number;
+  tagged: number;
+  used: number;
+}
+
+/** The numbers and choices the block was made with, as applied (`GoTermsParameters` of `models.py`; `TOOL_DEFAULTS["bgc_annotate"]["go_enrichment"]`). */
+export interface GoTermsParameters {
+  alpha: number;
+  min_genes: number;
+  slim_subset: string;
+  lowest_listed: number;
+  test: 'hypergeometric_upper_tail';
+  correction: 'benjamini_hochberg_within_group_and_namespace';
+}
+
+/** One GO term tested for one group (`GoTermTest` of `models.py`): the counts, the p-value and its Benjamini-Hochberg adjustment, and `lead` (the first term of its line of descent). */
+export interface GoTermTest {
+  id: string;
+  name: string;
+  namespace: GoNamespace;
+  group_genes: number;
+  group_size: number;
+  set_genes: number;
+  set_size: number;
+  p: number;
+  p_adjusted: number;
+  lead: boolean;
+}
+
+/** The test of one group of genes (`GoGroupTest` of `models.py`): `terms` are the terms below alpha, `lowest` the lowest p-values of a group with none. */
+export interface GoGroupTest {
+  group: string;
+  group_kind: GoGroupKind;
+  clusters: number;
+  genes: number;
+  annotated: number;
+  terms_tested: number;
+  significant: number;
+  terms: GoTermTest[];
+  lowest: GoTermTest[];
+}
+
+/** One term of the GO slim and the genes that carry it (`GoSlimTerm` of `models.py`): `cluster` of them lie in a detected cluster, `rest` do not. */
+export interface GoSlimTerm {
+  id: string;
+  name: string;
+  namespace: GoNamespace;
+  cluster: number;
+  rest: number;
+}
+
+/** The genes by term of one GO slim (`GoSlimCounts` of `models.py`). */
+export interface GoSlimCounts {
+  subset: string;
+  terms: GoSlimTerm[];
+}
+
+/**
+ * The GO terms of the genes of a report, counted by GO slim and tested for over-representation (`metadata.reconciliation.go_terms` of the dataset, T792: the server's pass-through of BGC Annotate's own
+ * record, which the run derives after reconciliation from the stamped GO rows of eggNOG-mapper and InterProScan; `GoTermsRecord` of `models.py`, data dictionary §8.Q). It informs nothing and holds no
+ * gene. `utils/goTerms.ts` is its one reader. Absent for a report written before the card and for a dataset opened from a file written before it.
+ */
+export interface GoTermsRecord {
+  method: string;
+  rule_version: string;
+  status: GoTermsStatus;
+  reason: string | null;
+  kind: GoInputKind;
+  reference_set: GoReferenceSet;
+  go_release: string | null;
+  go_data_version: string | null;
+  ontology_sha256: string | null;
+  sources: string[];
+  rows: GoRowCounts | null;
+  genes: number | null;
+  annotated_genes: number | null;
+  parameters: GoTermsParameters;
+  tests: GoGroupTest[];
+  slim: GoSlimCounts | null;
+}
+
 /**
  * The types of BGC Mining detector (T443 part a, decision 56; data dictionary §3.A): `rule_hmm` antiSMASH,
  * `curated_homology` FunBGCeX, `learned` f-BGM, `promoter` CASSIS (`cassis.pl` and antiSMASH's `--cassis`) and `anchor`

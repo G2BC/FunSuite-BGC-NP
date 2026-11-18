@@ -471,6 +471,18 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # number is the *R. edulis* annotation's (95 genes above it, of 8,532 with an eggNOG group; user decision of 2026-10-27,
         # Methods Report v3 section 14). The rows are unchanged but for the tag (go_ontology.stamp_rows).
         "go_bulk_transfer_max_terms": 50,
+        # The GO terms of the genes counted by GO slim and tested for over-representation (T792, `bgc_annotate/go_summary.py`, `metadata.reconciliation.go_terms`; a constant of the code: no
+        # flag and no config key; PROVISIONAL until calibrated, the numbers are the proposal's). `alpha`: a term is kept when its Benjamini-Hochberg adjusted p-value (within a group and an
+        # aspect) is below it. `min_genes_genome` and `min_genes_sequence`: the fewest genes of a group that must carry a term for it to be tested, for the clusters of a class of a genome and for
+        # a cluster of a Gene Prediction input (one element holds few genes). `slim_subset`: the `subset:` of go-basic.obo whose terms are counted by gene (the yeast slim, which SGD maintains: a
+        # fungal one; the generic slim counts terms no fungus has, photosynthesis and plastid). `lowest_listed`: the lowest p-values of a group with no significant term that are kept beside it.
+        "go_enrichment": {
+            "alpha": 0.05,
+            "min_genes_genome": 3,
+            "min_genes_sequence": 2,
+            "slim_subset": "goslim_yeast",
+            "lowest_listed": 6,
+        },
         # Localisation (T481, annotation pack of 2026-10-28, comparison rows C04-C10; policies 1.13.0). `localization_partial_min_fraction`:
         # DeepLoc 2.1's Fast model reads at most 1,022 residues (the first and last 511 of a longer protein), so a call that rests on
         # less than this fraction of the sequence (residues_read / length) is flagged `localization_partial_sequence` and the gene's

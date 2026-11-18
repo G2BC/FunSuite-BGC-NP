@@ -432,6 +432,7 @@ class TestTheList:
             "deeptmhmm2_min_engine_memory_mb": 15360,  # T482 (annotation pack, decision 58), doubled by T760
             "signalp6_mode": "fast",  # T482
             "go_bulk_transfer_max_terms": 50,  # T483 (annotation pack, decision 58)
+            "go_enrichment": {"alpha": 0.05, "min_genes_genome": 3, "min_genes_sequence": 2, "slim_subset": "goslim_yeast", "lowest_listed": 6},  # T792
             "localization_partial_min_fraction": 0.5,  # T481 (annotation pack, decision 58)
             "gpi_proxy_min_ppv": 0.80,  # T481
             # T279: the decision cards' switches, at the spec's behaviour until a card is decided

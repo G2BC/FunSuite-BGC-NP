@@ -5840,6 +5840,206 @@ class FamilyNamesRecord(BaseModel):
         return self
 
 
+#: The method of ``metadata.reconciliation.go_terms`` (T792): FunSuite's own counting and test over the stamped ``go_term`` rows of the run and the pinned Gene Ontology release, no upstream tool.
+GO_TERMS_METHOD = "funsuite-heuristic:go-over-representation"
+#: The version of the rule that makes it (``bgc_annotate/go_summary.py``).
+GO_TERMS_RULE_VERSION = "1"
+
+#: ``assessed``: the counts and the tests were made; ``not_assessed``: they were not, and ``reason`` says why (no GO source finished in the run; the pinned ontology cannot be read).
+GoTermsStatus = Literal["assessed", "not_assessed"]
+#: ``genome``: a whole genome (the clusters are the genes BGC Annotate annotates); ``starship``: a Gene Prediction input (the element is the sequence, every gene of it is annotated).
+GoInputKind = Literal["genome", "starship"]
+#: The genes the test is made against: the genes of the clusters that carry a term (``cluster_genes``, a genome) or the genes of the element that carry one (``element_genes``, a Gene Prediction input).
+GoReferenceSet = Literal["cluster_genes", "element_genes"]
+#: A group of genes tested: the clusters of one consensus class (``class``, a genome) or one detected cluster (``cluster``, a Gene Prediction input).
+GoGroupKind = Literal["class", "cluster"]
+#: The three aspects of the Gene Ontology, the unit within which the correction is made.
+GoNamespace = Literal["biological_process", "molecular_function", "cellular_component"]
+
+
+class GoRowCounts(BaseModel):
+    """The ``go_term`` rows the counts were made from (``GoTermsRecord.rows``), each counted once for every gene that carries the protein it belongs to (the rows of the evidence tables).
+
+    ``read`` is the rows of each annotator that finished; of those, ``not_current`` are the rows whose id the pinned release does not hold as a current term (obsolete, not for annotation,
+    not in the release), ``tagged`` the current ones the over-propagation rules tagged (``go_tags``) and ``used`` the rest: ``read`` adds up to ``not_current + tagged + used``.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    read: dict[str, int] = Field(default_factory=dict)
+    not_current: int = Field(ge=0)
+    tagged: int = Field(ge=0)
+    used: int = Field(ge=0)
+
+    @model_validator(mode="after")
+    def _adds_up(self) -> GoRowCounts:
+        if any(count < 0 for count in self.read.values()):
+            raise ValueError("a count of rows is not negative")
+        if sum(self.read.values()) != self.not_current + self.tagged + self.used:
+            raise ValueError("the rows read are the rows left out for their status, the rows left out for their tags and the rows used")
+        return self
+
+
+class GoTermsParameters(BaseModel):
+    """The numbers and choices the block was made with, as applied (``TOOL_DEFAULTS["bgc_annotate"]["go_enrichment"]``, no option and no config key; provisional until calibrated).
+
+    ``min_genes`` is the fewest genes of a group that must carry a term for it to be tested (``min_genes_genome`` for a genome, ``min_genes_sequence`` for a Gene Prediction input); ``alpha`` the
+    adjusted p-value below which a term is kept; ``slim_subset`` the GO slim of ``go-basic.obo`` whose terms are counted; ``lowest_listed`` how many of the lowest p-values of a group with
+    no significant term are kept in ``GoGroupTest.lowest``.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    alpha: float = Field(gt=0.0, lt=1.0)
+    min_genes: int = Field(ge=1)
+    slim_subset: str = Field(min_length=1)
+    lowest_listed: int = Field(ge=0)
+    test: Literal["hypergeometric_upper_tail"] = "hypergeometric_upper_tail"
+    correction: Literal["benjamini_hochberg_within_group_and_namespace"] = "benjamini_hochberg_within_group_and_namespace"
+
+
+class GoTermTest(BaseModel):
+    """One GO term tested for one group (``GoGroupTest.terms`` and ``lowest``): the counts and both p-values.
+
+    ``group_genes`` of the ``group_size`` annotated genes of the group carry the term (with every ancestor of the terms they were given), ``set_genes`` of the ``set_size`` annotated genes of the
+    reference set do. ``p`` is the upper tail of the hypergeometric distribution (Fisher's exact test, one-sided: ``group_genes`` or more of the ``group_size`` genes drawn from the
+    ``set_size`` genes of which ``set_genes`` carry the term) and ``p_adjusted`` its Benjamini and Hochberg correction among the terms tested in the same group and aspect. ``lead``: of the terms
+    below ``alpha`` of the group, in the order of the p-value, the first of each line of descent (a term that is neither an ancestor nor a descendant of a lead before it); ``false`` for every
+    term of ``lowest``.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(pattern=r"^GO:\d{7}$")
+    name: str = Field(min_length=1)
+    namespace: GoNamespace
+    group_genes: int = Field(ge=1)
+    group_size: int = Field(ge=1)
+    set_genes: int = Field(ge=1)
+    set_size: int = Field(ge=1)
+    p: float = Field(ge=0.0, le=1.0)
+    p_adjusted: float = Field(ge=0.0, le=1.0)
+    lead: bool = False
+
+    @model_validator(mode="after")
+    def _counts(self) -> GoTermTest:
+        if not self.group_genes <= self.group_size <= self.set_size or not self.group_genes <= self.set_genes <= self.set_size:
+            raise ValueError(f"{self.id}: the counts of a test fit group_genes <= group_size <= set_size and group_genes <= set_genes <= set_size")
+        return self
+
+
+class GoGroupTest(BaseModel):
+    """The test of one group of genes (``GoTermsRecord.tests``): the clusters of one consensus class of a genome, or one detected cluster of a Gene Prediction input.
+
+    ``genes`` are the genes of the group, ``annotated`` those of them that carry at least one usable GO term (the genes the test is made on), ``clusters`` how many clusters the group holds (a
+    cluster for a Gene Prediction input), ``terms_tested`` the terms at least ``min_genes`` of them carry and ``significant`` those below ``alpha`` once adjusted, which ``terms`` lists, by
+    p-value then id, each with its counts. ``lowest`` is the ``lowest_listed`` lowest p-values of the group when ``terms`` is empty and ``terms_tested`` is not (so that a result of none is
+    seen with its p-values); empty otherwise.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    group: str = Field(min_length=1)
+    group_kind: GoGroupKind
+    clusters: int = Field(ge=0)
+    genes: int = Field(ge=0)
+    annotated: int = Field(ge=0)
+    terms_tested: int = Field(ge=0)
+    significant: int = Field(ge=0)
+    terms: list[GoTermTest] = Field(default_factory=list)
+    lowest: list[GoTermTest] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _check_group(self) -> GoGroupTest:
+        if self.annotated > self.genes:
+            raise ValueError(f"{self.group}: more annotated genes than genes")
+        if self.significant != len(self.terms) or self.significant > self.terms_tested:
+            raise ValueError(f"{self.group}: significant is the number of terms listed, never more than the terms tested")
+        if self.lowest and (self.terms or len(self.lowest) > self.terms_tested):
+            raise ValueError(f"{self.group}: lowest is listed only for a group with no significant term, and holds tested terms")
+        return self
+
+
+class GoSlimTerm(BaseModel):
+    """One term of the GO slim and the genes that carry it (``GoSlimCounts.terms``): ``cluster`` of them lie in a detected cluster, ``rest`` do not (a gene is counted once for a term,
+    whatever the number of its own terms the term is an ancestor of)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(pattern=r"^GO:\d{7}$")
+    name: str = Field(min_length=1)
+    namespace: GoNamespace
+    cluster: int = Field(ge=0)
+    rest: int = Field(ge=0)
+
+    @model_validator(mode="after")
+    def _some_gene(self) -> GoSlimTerm:
+        if self.cluster + self.rest < 1:
+            raise ValueError(f"{self.id}: a term of the slim is listed for the genes that carry it")
+        return self
+
+
+class GoSlimCounts(BaseModel):
+    """The genes by term of one GO slim, in the clusters and outside them (``GoTermsRecord.slim``): the terms of ``subset`` (a ``subset:`` of the pinned ``go-basic.obo``, the three roots and
+    the obsolete terms left out) that at least one annotated gene carries, by aspect, then by number of genes (descending), then by id."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    subset: str = Field(min_length=1)
+    terms: list[GoSlimTerm] = Field(default_factory=list)
+
+
+class GoTermsRecord(BaseModel):
+    """The GO terms of the genes of a report, counted by GO slim and tested for over-representation (``metadata.reconciliation.go_terms`` of BGC Annotate's report, copied into the dataset by the
+    merge, T792; data dictionary §8.Q).
+
+    Derived after reconciliation, on every run, from the stamped ``go_term`` rows of the annotators that finished (eggNOG-mapper and InterProScan) and the pinned Gene Ontology release, never cached.
+    **It informs nothing**: no role, class, level, EC, flag, conflict or product reads it. ``status`` ``not_assessed`` (``reason`` says why: no GO source finished, the ontology cannot be read) has no counts;
+    ``assessed`` has them, even when no gene carries a term (``annotated_genes`` ``0``: the sources ran and found none, which is not "not assessed").
+
+    ``kind`` and ``reference_set`` say what the test is made against (a genome: the genes of the clusters, because BGC Annotate annotates no other gene of a genome; a Gene Prediction input: the genes
+    of the element). ``sources`` are the annotators that finished and carry GO terms, ``rows`` the rows read and left out, ``genes`` the genes of the scope and ``annotated_genes`` those with at
+    least one usable term (a current id, not tagged by the over-propagation rules; every ancestor by ``is_a`` and ``part_of`` is added and the three roots left out).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    method: MethodLabel = GO_TERMS_METHOD
+    rule_version: str = GO_TERMS_RULE_VERSION
+    status: GoTermsStatus
+    reason: str | None = None
+    kind: GoInputKind
+    reference_set: GoReferenceSet
+    go_release: str | None = None
+    go_data_version: str | None = None
+    ontology_sha256: str | None = None
+    sources: list[str] = Field(default_factory=list)
+    rows: GoRowCounts | None = None
+    genes: int | None = Field(default=None, ge=0)
+    annotated_genes: int | None = Field(default=None, ge=0)
+    parameters: GoTermsParameters
+    tests: list[GoGroupTest] = Field(default_factory=list)
+    slim: GoSlimCounts | None = None
+
+    @model_validator(mode="after")
+    def _check_record(self) -> GoTermsRecord:
+        if self.status == "not_assessed":
+            if not self.reason:
+                raise ValueError("a block that was not assessed says why (reason)")
+            if self.rows is not None or self.tests or self.slim is not None or self.genes is not None or self.annotated_genes is not None:
+                raise ValueError("a block that was not assessed holds no count")
+            return self
+        if self.reason is not None:
+            raise ValueError("a block that was assessed has no reason")
+        if self.rows is None or self.genes is None or self.annotated_genes is None or self.slim is None:
+            raise ValueError("a block that was assessed holds its rows, genes, annotated genes and slim")
+        if self.annotated_genes > self.genes:
+            raise ValueError("more annotated genes than genes")
+        if len({test.group for test in self.tests}) != len(self.tests):
+            raise ValueError("a group is tested once")
+        return self
+
+
 class ChemicalStructureReport(BaseModel):
     """Top-level database container for Chemical Structure results."""
 

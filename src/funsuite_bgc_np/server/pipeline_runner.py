@@ -56,6 +56,7 @@ from ..bgc_annotate.curated_match import gene_roles_version as curated_gene_role
 from ..bgc_annotate.phibase import tracks_for as phibase_tracks_for
 from ..bgc_annotate.effector_predict import gate_reason as effectorp_gate_reason
 from ..bgc_annotate.family_names import FAMILY_NAMES_SUMMARY_KEY
+from ..bgc_annotate.go_summary import GO_TERMS_SUMMARY_KEY
 from ..bgc_annotate.funvfpred import gate_reason as funvfpred_gate_reason
 from ..bgc_annotate.p450 import housekeeping_release as p450_housekeeping_release
 from ..bgc_annotate.p450 import housekeeping_sha256 as p450_housekeeping_sha256
@@ -899,9 +900,17 @@ def merge_step_reports(
             resistance = resistance_record(annotate_report)
             # T791: and the names of the families the summaries cite (a regulator's, a TCDB, PANTHER, MEROPS or CAZy family), so a dashboard names a family from the dataset alone
             family_names = family_names_record(annotate_report)
+            # T792: and the GO terms of the genes counted by GO slim and tested for over-representation, which the dataset holds no row of (a dashboard draws the panel from it)
+            go_terms = go_terms_record(annotate_report)
             records = {
                 name: record
-                for name, record in (("secretion", secretion), ("virulence", virulence), ("resistance", resistance), (FAMILY_NAMES_SUMMARY_KEY, family_names))
+                for name, record in (
+                    ("secretion", secretion),
+                    ("virulence", virulence),
+                    ("resistance", resistance),
+                    (FAMILY_NAMES_SUMMARY_KEY, family_names),
+                    (GO_TERMS_SUMMARY_KEY, go_terms),
+                )
                 if record is not None
             }
             if records:
@@ -1057,7 +1066,7 @@ BGC_ANNOTATE_STATES_KEY = "bgc_annotate"
 
 #: The key of ``metadata`` that holds, in the dataset the web loads, the part of the report's ``metadata.reconciliation`` the page quotes (T505):
 #: ``secretion``, reconciliation's record of the classical-secretion class and of the GPI proxy's calibration and use; ``virulence`` (T686), ``resistance`` (T694) and ``family_names`` (T791, the names of
-#: the families the summaries cite).
+#: the families the summaries cite) and ``go_terms`` (T792, the GO terms of the genes counted by GO slim and tested for over-representation).
 RECONCILIATION_RECORD_KEY = "reconciliation"
 
 
@@ -1095,6 +1104,15 @@ def family_names_record(report: BgcAnnotateReport) -> dict[str, Any] | None:
     reconciliation = report.metadata.get("reconciliation")
     names = reconciliation.get(FAMILY_NAMES_SUMMARY_KEY) if isinstance(reconciliation, dict) else None
     return names if isinstance(names, dict) else None
+
+
+def go_terms_record(report: BgcAnnotateReport) -> dict[str, Any] | None:
+    """The report's own ``metadata.reconciliation.go_terms`` (T792, ``docs/bgc_annotate.md`` §6.4), copied as written: the GO terms of the genes counted by GO slim and tested for over-representation
+    by group (the clusters of a class of a genome, a cluster of a Gene Prediction input), or, when no GO source finished or the ontology cannot be read, the status ``not_assessed`` with its reason.
+    No gene is in it (counts and GO terms only; about 35 kB for a genome with 81 BGCs). ``None`` for a report written before the card and when reconciliation did not run."""
+    reconciliation = report.metadata.get("reconciliation")
+    terms = reconciliation.get(GO_TERMS_SUMMARY_KEY) if isinstance(reconciliation, dict) else None
+    return terms if isinstance(terms, dict) else None
 
 
 def _place_annotation(

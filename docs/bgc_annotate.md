@@ -1244,6 +1244,46 @@ it changes no gene or BGC summary, and the server's merge copies it into the dat
    GT21 and GT50 and nothing else differs.
 
 
+### 6.4 The GO terms of the genes, counted by GO slim and tested for over-representation (T792)
+
+The dataset holds no GO term, and the rows endpoint serves a gene's rows only where its summary cites them (18 of the 11,109 GO rows of the kept *Fusarium avenaceum* run); the web also computes no
+statistic. After reconciliation the runner therefore writes **`metadata.reconciliation.go_terms`** (`bgc_annotate/go_summary.py`, `GoTermsRecord` of `consolidation/models.py`,
+`funsuite-heuristic:go-over-representation` rule version 1, data dictionary §8.Q, rule BA-48 of `docs/features_and_rules.md`) by one pure function from the stamped `go_term` rows of the annotators
+that finished (`Annotator.go_terms`: `eggnog_mapper` and `interproscan_ingest`, §18 and §12), the pinned Gene Ontology release (§28, T483) and `TOOL_DEFAULTS["bgc_annotate"]["go_enrichment"]`. It is
+derived on every run and never cached (the annotators' cache keys are unchanged), it holds no gene, **it informs nothing** (no role, class, level, EC, flag, conflict or product reads it;
+`reconciliation_version` is the same with and without it, and a test fails if a module that decides a gene reads the key), and the server's merge copies it into the dataset beside `secretion`,
+`virulence`, `resistance` and `family_names`.
+
+1. **A gene's terms.** The rows whose `go_status` is `current` (an id the pinned release holds as a term; obsolete, do-not-annotate and not-in-release rows are counted in `rows.not_current` and
+   left out), without the rows the over-propagation rules tagged (`go_tags`: compound-specific, symbiont-interaction and bulk-transfer; `rows.tagged`), each by its primary id (`go_primary_id`, an
+   `alt_id` resolved), with every ancestor by `is_a` and `part_of` (`GoOntology.ancestors`) and without the three roots (GO:0003674, GO:0008150, GO:0005575). A row is read once for every gene that
+   carries its protein, like the rows of the evidence tables, so `rows.read` equals the number of `go_term` lines of the two tables. A gene **carries a term** when it has at least one such row
+   (a gene whose only term is a root carries one and has none to count).
+2. **The reference set** is the genes that carry a term. A genome: the genes of the clusters (`reference_set` `cluster_genes`: BGC Annotate annotates no other gene of a genome). A Gene Prediction
+   input (`kind` `starship`): every gene of the element, in a cluster or not (`element_genes`). `genes` counts the genes of the scope and `annotated_genes` those that carry a term.
+3. **The groups.** A genome: the genes of the clusters of each consensus class, in the order the classes first appear (`group_kind` `class`, `clusters` the number of clusters). A Gene Prediction
+   input: the genes of each detected cluster (`cluster`), never the whole-sequence BGC no detector called (`ConsolidatedBGC.whole_sequence`; `BgcInput.whole_sequence`), so an element with no detected
+   cluster has no test. A gene that two clusters of one class share is one gene of the class.
+4. **The test.** For each group and each term at least `min_genes` annotated genes of the group carry (`min_genes_genome` 3 for the clusters of a class, `min_genes_sequence` 2 for a cluster of a
+   Gene Prediction input), the one-sided hypergeometric test, `scipy.stats.hypergeom.sf(k - 1, M, n, N)` with `k` the group's genes with the term (`group_genes`), `N` the group's annotated genes
+   (`group_size`), `n` the reference set's genes with the term (`set_genes`) and `M` the reference set (`set_size`): the upper tail of Fisher's exact test (the test equals
+   `scipy.stats.fisher_exact(..., alternative="greater")` on the same 2 x 2 table). The p-values of a group are corrected by Benjamini and Hochberg within the group and the aspect (biological
+   process, molecular function, cellular component: `p_adjusted`). `terms` lists the terms below `alpha` (0.05) by p-value, then by id; `terms_tested` counts every term tested and `significant` those
+   listed. `lead` marks, in that order, the first term of each line of descent: a term that is neither an ancestor nor a descendant of a lead before it. A group with no term below `alpha`
+   keeps its `lowest_listed` (6) lowest p-values in `lowest`, with `lead` false, so a result of none is seen with its numbers.
+5. **The GO slim.** The terms of the subset `slim_subset` (`goslim_yeast`, the `subset:` lines of the pinned `go-basic.obo`; the generic slim counts terms no fungus has, such as photosynthesis
+   and plastid) that at least one annotated gene carries, with the number of those genes in a detected cluster (`cluster`) and outside every cluster (`rest`), by aspect, then by number of genes
+   (descending), then by id. A gene is counted once for a term, whatever the number of its terms the term is an ancestor of. On a genome every annotated gene is in a cluster, so `rest` is 0; on a
+   Gene Prediction input with no detected cluster `cluster` is 0 and the genes are all `rest`. A release with no term in the subset is a block that was **not assessed**, with that reason, never a slim of nothing.
+6. **Not assessed.** `status` `not_assessed` with its `reason` and no count: no annotator that carries GO terms finished in the run (it left them out or failed: a failed run says nothing of GO),
+   or the pinned ontology cannot be read. A run whose sources finished and found no term is `assessed` with `annotated_genes` 0: the sources ran and found none, which is a result.
+7. **Not built, by decision:** an enrichment of the clusters against the whole genome (it needs GO terms for every gene, which BGC Annotate does not produce for a genome), and a comparison of a
+   single Starship with anything outside itself (the batch is kept out of a dashboard). The numbers are provisional until calibrated and have no option and no config key.
+
+On the kept *Fusarium avenaceum* run (`GCA_012959155.1`) 963 of 1,685 genes carry a term and the significant terms are NRPS 18, PKS 23, terpene 14, isocyanide 4, alkaloid 1 and Other 11, none for
+the hybrid PKS-NRPS and RiPP classes; on the kept Starship `SSB002279.1` 19 of 46 genes carry a term and none of the 35 terms tested for its cluster is below `alpha`. The record equals, term for term,
+`docs/redesign/mockups/data/go_*.json`, made from the same tables by `docs/redesign/tools/snapshot_go_data.py`. The web reads it in `utils/goTerms.ts` alone.
+
 ## 7. Declared overlaps
 
 Each row is a fact two sources can report; reconciliation counts it once (P14) and records both sources. Independent

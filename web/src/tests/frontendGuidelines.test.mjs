@@ -21911,3 +21911,56 @@ describe('The names of the families a summary cites are read in one place (T791)
     assert.deepStrictEqual(readerFindings({ [HELPER]: base[HELPER], 'types/bgc.ts': 'export interface X { family_names: string }' }), []);
   });
 });
+
+describe('The GO terms of the genes are read in one place (T792)', () => {
+  // T792: BGC Annotate's run writes `metadata.reconciliation.go_terms` (the GO terms of the genes counted by GO slim and tested for over-representation); `utils/goTerms.ts` (`goTerms(metadata)`)
+  // is its ONE reader, and `types/bgc.ts` types it. The web computes no statistic (the run did): a view that reads the key, a test's counts or a p-value itself would be a second reader that could
+  // recount, re-adjust or re-order what the record says, and could draw a term the record did not keep. The block informs nothing and holds no gene.
+  const ts = createRequire(import.meta.url)('typescript');
+  const HELPER = 'utils/goTerms.ts';
+  const KEYS = ['go_terms', 'terms_tested', 'group_genes', 'set_genes', 'annotated_genes', 'p_adjusted', 'slim_subset'];
+  const sourceFiles = () => Object.fromEntries(getAllFiles(webSrcDir, ['.ts', '.tsx']).filter((f) => !path.relative(webSrcDir, f).startsWith('tests')).map((f) => [path.relative(webSrcDir, f), fs.readFileSync(f, 'utf-8')]));
+
+  function readerFindings(all) {
+    const found = [];
+    if (!/export function goTerms\(metadata: unknown\): GoTermsView \{/.test(all[HELPER] ?? '')) found.push(`${HELPER}: the one reader exports goTerms(metadata)`);
+    for (const [name, code] of Object.entries(all)) {
+      if (name === HELPER || name === 'types/bgc.ts') continue;
+      const sf = ts.createSourceFile(name, code, ts.ScriptTarget.Latest, true, name.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+      const visit = (node) => {
+        const named = (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && KEYS.includes(node.text);
+        if (named) found.push(`${name}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1} reads ${node.text}: ask ${HELPER} (goTerms)`);
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+    }
+    return found;
+  }
+
+  it('reads the GO terms of the genes through utils/goTerms.ts alone', () => {
+    assert.deepStrictEqual(readerFindings(sourceFiles()), []);
+  });
+
+  it('keeps the reader pure: no fetch, no storage, no statistic of its own', () => {
+    const helper = sourceFiles()[HELPER];
+    assert.ok(!/\bfetch\(|localStorage|sessionStorage|Math\.random|\bimport\(/.test(helper), 'the reader fetches and stores nothing');
+    assert.ok(!/hypergeom|fisher|benjamini|binomial|logGamma|factorial/i.test(helper.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '').replace(/'[^']*'/g, "''")), 'the web computes no statistic: the run did');
+  });
+
+  it('fails a source that reads the block itself, a test\'s counts or a p-value, or destructures the key (mutants)', () => {
+    const base = sourceFiles();
+    const caught = (extra, text) => {
+      const found = readerFindings({ ...base, ...extra });
+      assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    caught({ 'components/Other.tsx': 'export const f = (r) => r.metadata?.reconciliation?.go_terms;' }, 'reads go_terms');
+    caught({ 'components/Other.tsx': "export const f = (r) => r.metadata.reconciliation['go_terms'];" }, 'reads go_terms');
+    caught({ 'components/Other.tsx': 'export const f = (r) => { const { go_terms } = r.metadata.reconciliation; return go_terms; };' }, 'reads go_terms');
+    caught({ 'pages/Other.tsx': 'export const g = (t) => t.p_adjusted < 0.05;' }, 'reads p_adjusted');
+    caught({ 'pages/Other.tsx': 'export const g = (t) => t.group_genes / t.set_genes;' }, 'reads group_genes');
+    caught({ 'pages/Other.tsx': 'export const g = (r) => r.annotated_genes;' }, 'reads annotated_genes');
+    caught({ [HELPER]: base[HELPER].replace('export function goTerms(', 'function goTerms(') }, 'the one reader exports goTerms');
+    // the helper, the types and the tests may name the key
+    assert.deepStrictEqual(readerFindings({ [HELPER]: base[HELPER], 'types/bgc.ts': 'export interface X { go_terms: string; p_adjusted: number }' }), []);
+  });
+});
