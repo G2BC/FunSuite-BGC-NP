@@ -123,6 +123,7 @@ const everyNode = (node) => [node, ...(node.children ?? []).flatMap(everyNode)];
 const find = (root, pred) => everyNode(root).find(pred);
 const barOf = (html) => find(parseHtml(html), (n) => n.tag === 'div' && (n.attrs.class ?? '').split(/\s+/).includes('ctx-bar'));
 const trailOf = (html) => find(barOf(html), (n) => n.tag === 'nav' && /^Sample and /.test(n.attrs['aria-label'] ?? ''));
+const hasClassName = (node, name) => (node.attrs?.class ?? '').split(/\s+/).includes(name);
 const labels = (root, tag) => everyNode(root).filter((n) => n.tag === tag).map((n) => n.attrs['aria-label']).filter(Boolean);
 
 describe('The context bar is the first row of the header on every page (T796)', () => {
@@ -250,11 +251,18 @@ describe('The context bar is the first row of the header on every page (T796)', 
     assert.strictEqual(find(barOf(nothing), (n) => n.tag === 'a' && fullText(n).trim() === 'How to Use').attrs['aria-current'], 'page');
   });
 
-  it('keeps the strip under the bar for now, and no About or How to Use among its tabs', async () => {
+  it('has the view menu under the bar (T797), and no About or How to Use among its views: the application pages are the bar\'s, at every width', async () => {
     const html = await renderApp(wholeSampleRoute(GENOME_KEY, 'dashboard'), contextOf(GENOME_REPORT, GENOME_KEY));
-    const strip = find(parseHtml(html), (n) => n.tag === 'nav' && n.attrs['aria-label'] === 'Main Pipeline Navigation');
-    assert.ok(strip, 'the strip is T797\'s to replace');
-    assert.ok(!everyNode(strip).some((n) => n.tag === 'a' && ['#/pipeline', '#/help'].includes(n.attrs.href)), 'the application pages are the bar\'s, at every width');
+    const tree = parseHtml(html);
+    assert.ok(!find(tree, (n) => n.tag === 'nav' && n.attrs['aria-label'] === 'Main Pipeline Navigation'), 'the strip is gone');
+    const header = find(tree, (n) => n.tag === 'header');
+    const menu = find(header, (n) => n.tag === 'nav' && n.attrs['aria-label'] === 'Views of the whole genome');
+    assert.ok(menu, 'the view menu is the second row of the header');
+    const rows = header.children.filter((n) => n.tag === 'div');
+    assert.strictEqual(rows.length, 2, 'two rows: the bar, then the menu');
+    assert.ok(find(rows[0], (n) => hasClassName(n, 'ctx-bar')), 'the first row is the context bar');
+    assert.ok(everyNode(rows[1]).some((n) => n.attrs?.['aria-label'] === 'Views of the whole genome'), 'the second row is the view menu');
+    assert.ok(!everyNode(menu).some((n) => n.tag === 'a' && ['#/pipeline', '#/help'].includes(n.attrs.href)), 'the application pages are the bar\'s, at every width');
   });
 });
 

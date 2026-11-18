@@ -14,6 +14,7 @@ import { FinalOutputCard } from '../components/common/FinalOutputCard';
 import { useFinalOutputFiles } from '../utils/useFinalOutputFiles';
 import { starfishRunState } from '../utils/toolStates';
 import { useBgcData } from '../context/BgcDataContext';
+import { isStarship } from '../utils/sampleKind';
 import { sampleNameOfKey } from '../utils/resultsFolders';
 import { BGC_MINING } from '../utils/steps';
 import { bgcOpener, pageLinkProps, viewLinkProps } from '../utils/openBgc';
@@ -116,6 +117,13 @@ export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({
   }
 
   const handleSelectClass = (c: string) => {
+    // A Starship has no list of clusters (`utils/viewMenu.ts`: its clusters are chosen in the picker of the context bar), so a class opens its first cluster; a genome sets the shared
+    // class filter and shows its list.
+    if (isStarship(report)) {
+      const first = bgcs.find((bgc) => (bgc.consensus_class || 'Other') === c);
+      if (first) handleInspectBgc(first.consolidated_id);
+      return;
+    }
     setClassFilter(c);
     navigate(viewLinkProps('clusters').href);
   };

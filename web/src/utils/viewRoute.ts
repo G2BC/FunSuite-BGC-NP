@@ -18,11 +18,9 @@
  * This is the only file that writes or reads that shape (`frontendGuidelines.test.mjs` fails a string that begins `#/s/` anywhere else). The old addresses of the
  * app (`#/bgcs/<id>?tab=<tab>`, the step pages) are read by `utils/bgcRoute.ts` and `utils/steps.ts` and redirected by `utils/sampleViews.ts`.
  *
- * Pure: nothing is imported but types and the step catalogue, so `viewRoute.test.mjs` runs it without a browser.
+ * Pure: nothing is imported but a type, so `viewRoute.test.mjs` runs it without a browser.
  */
 import type { BgcTabId } from './bgcRoute.ts';
-import { BGC_ANNOTATE, BGC_MINING, BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, GENE_PREDICTION } from './steps.ts';
-import type { StepId } from './steps.ts';
 
 /** The start of every address of a place in the results. */
 export const SAMPLE_ROUTE_PREFIX = '#/s/';
@@ -38,7 +36,7 @@ export const WHOLE_SAMPLE_VIEWS = ['dashboard', 'clusters', 'genes', 'compounds'
 
 /**
  * TEMPORARY: the whole-sample step pages of today's app, named by their step id. They are views of the whole sample until their content moves into the dashboards and
- * the lists (T801 to T807) and T808 retires them; until then the navigation strip writes them, so every page of the app has an address of its own.
+ * the lists (T801 to T807) and T808 retires them; until then the view menu lists them (`utils/viewMenu.ts`), so every page of the app has an address of its own.
  */
 export const STEP_PAGE_VIEWS = ['bgc-annotate', 'chemical-structure', 'chemical-classification', 'bioactivity-properties'] as const;
 
@@ -86,14 +84,6 @@ export const isWholeSampleView = (value: unknown): value is WholeSampleView =>
   typeof value === 'string' && ((WHOLE_SAMPLE_VIEWS as readonly string[]).includes(value) || (STEP_PAGE_VIEWS as readonly string[]).includes(value));
 
 export const isClusterView = (value: unknown): value is ClusterView => typeof value === 'string' && (CLUSTER_VIEWS as readonly string[]).includes(value);
-
-/** The whole-sample view of a step's page: BGC Mining's is the dashboard, every other step's is named by its id. */
-export function wholeSampleViewOfStep(step: StepId): WholeSampleView {
-  if (step === BGC_MINING) return 'dashboard';
-  if (step === GENE_PREDICTION) return 'gene-prediction';
-  if (step === BGC_ANNOTATE || step === CHEMICAL_STRUCTURE || step === CHEMICAL_CLASSIFICATION || step === BIOACTIVITY_PROPERTIES) return step;
-  return DEFAULT_WHOLE_SAMPLE_VIEW;
-}
 
 /** The query of an address: the pairs in the order they were written, a key once (the last value wins). */
 export type ViewQuery = Readonly<Record<string, string>>;

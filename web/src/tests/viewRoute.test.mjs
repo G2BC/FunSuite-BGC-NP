@@ -7,7 +7,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import * as route from '../utils/viewRoute.ts';
 import { BGC_TAB_IDS } from '../utils/bgcRoute.ts';
-import { STEPS } from '../utils/steps.ts';
 
 // T795: `utils/viewRoute.ts` is the ONE module that spells and reads the address of a place in the results, `#/s/<sample>/<cluster or all>/<view>?<query>`
 // (`docs/redesign/proposal.md` §6.2 and §6.6). This file checks it four ways:
@@ -45,11 +44,6 @@ function findings(mod) {
   // the old tab ids and the views are one table, in the page's order
   check('every tab id has a view, in the page\'s order', BGC_TAB_IDS.map((tab) => mod.CLUSTER_VIEW_OF_TAB[tab]), [...mod.CLUSTER_VIEWS]);
   check('every view has its tab, and back', [...mod.CLUSTER_VIEWS].map((view) => mod.CLUSTER_VIEW_OF_TAB[mod.TAB_OF_CLUSTER_VIEW[view]]), [...mod.CLUSTER_VIEWS]);
-  check('a step\'s whole-sample view: BGC Mining is the dashboard', mod.wholeSampleViewOfStep('bgc-mining'), 'dashboard');
-  check('a step\'s whole-sample view: Gene Prediction', mod.wholeSampleViewOfStep('gene-prediction'), 'gene-prediction');
-  for (const step of STEPS.filter((s) => !['bgc-mining', 'gene-prediction'].includes(s.id))) {
-    check(`a step's whole-sample view: ${step.id} is named by its id`, mod.wholeSampleViewOfStep(step.id), step.id);
-  }
   check('a whole-sample view', [mod.isWholeSampleView('dashboard'), mod.isWholeSampleView('bgc-annotate'), mod.isWholeSampleView('synteny'), mod.isWholeSampleView('toString'), mod.isWholeSampleView(null)], [true, true, false, false, false]);
   check('a cluster view', [mod.isClusterView('synteny'), mod.isClusterView('dashboard'), mod.isClusterView('constructor'), mod.isClusterView(undefined)], [true, false, false, false]);
 
@@ -145,13 +139,11 @@ describe('The address of a place: #/s/<sample>/<cluster or all>/<view>?<query> (
     assert.deepStrictEqual(offenders, [], 'only utils/viewRoute.ts spells the address; the rest build it with buildViewRoute / wholeSampleRoute / clusterRoute');
   });
 
-  it('keeps the views of a cluster in the order of the BGC page\'s tabs', () => {
-    const page = read('pages', 'VisualizerPage.tsx');
-    const start = page.indexOf('const tabs: TabItem[] = [');
-    assert.ok(start >= 0, 'VisualizerPage builds its tabs in a `const tabs: TabItem[]`');
-    const block = page.slice(start, page.indexOf('\n  ];', start));
-    const ids = [...block.matchAll(/\n {6}id: '(\w+)',/g)].map((m) => m[1]);
-    assert.deepStrictEqual(ids.map((id) => route.CLUSTER_VIEW_OF_TAB[id]), [...route.CLUSTER_VIEWS]);
+  it('keeps the views of a cluster in the order the view menu lists them (T797)', async () => {
+    const { viewMenuItems } = await import('../utils/viewMenu.ts');
+    const genome = { kind: 'genome', clusterIds: ['BGC_001_x'], wholeSequenceIds: [], hasCompounds: false, hasGcfNetwork: false, hasGenePrediction: false };
+    assert.deepStrictEqual(viewMenuItems('BGC_001_x', genome).map((item) => item.view), [...route.CLUSTER_VIEWS]);
+    assert.deepStrictEqual(viewMenuItems('BGC_001_x', genome).map((item) => route.TAB_OF_CLUSTER_VIEW[item.view]), [...BGC_TAB_IDS]);
   });
 });
 
@@ -159,7 +151,7 @@ describe('The battery can fail: mutated copies of utils/viewRoute.ts disagree wi
   const source = read('utils', 'viewRoute.ts');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-viewroute-'));
   after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  for (const name of ['bgcRoute.ts', 'steps.ts']) fs.copyFileSync(path.join(src, 'utils', name), path.join(dir, name));
+  for (const name of ['bgcRoute.ts']) fs.copyFileSync(path.join(src, 'utils', name), path.join(dir, name));
   let n = 0;
   const load = async (from, to) => {
     assert.ok(source.includes(from), `mutation anchor missing: ${from} (utils/viewRoute.ts no longer has this shape)`);
@@ -173,7 +165,6 @@ describe('The battery can fail: mutated copies of utils/viewRoute.ts disagree wi
     ['a view of the whole sample is missing', "'gcf-network', 'gene-prediction'] as const;", "'gcf-network'] as const;"],
     ['a view of a cluster is missing', "  'synteny',\n] as const;", "] as const;"],
     ['two tabs trade their views', "consensus: 'bgc-mining',\n  annotate: 'bgc-annotate',", "consensus: 'bgc-annotate',\n  annotate: 'bgc-mining',"],
-    ['BGC Mining\'s step is another page', "if (step === BGC_MINING) return 'dashboard';", "if (step === BGC_MINING) return 'clusters';"],
     ['the sample is not encoded', '[parts.sample, parts.cluster ?? ALL_CLUSTERS, parts.view].map(encodeURIComponent)', '[parts.sample, parts.cluster ?? ALL_CLUSTERS, parts.view].map(encodeURIComponent).map((part, i) => (i === 0 ? parts.sample : part))'],
     ['the cluster is not encoded', '[parts.sample, parts.cluster ?? ALL_CLUSTERS, parts.view].map(encodeURIComponent)', '[parts.sample, parts.cluster ?? ALL_CLUSTERS, parts.view].map(encodeURIComponent).map((part, i) => (i === 1 ? (parts.cluster ?? ALL_CLUSTERS) : part))'],
     ['the whole sample has no word', "parts.cluster ?? ALL_CLUSTERS", "parts.cluster ?? ''"],

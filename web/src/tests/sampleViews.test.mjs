@@ -9,6 +9,7 @@ import * as views from '../utils/sampleViews.ts';
 import { BGC_TAB_IDS } from '../utils/bgcRoute.ts';
 import { clusterRoute, parseViewRoute, wholeSampleRoute } from '../utils/viewRoute.ts';
 import { stepLabel } from '../utils/steps.ts';
+import { viewMenuItems } from '../utils/viewMenu.ts';
 
 // T795: `utils/sampleViews.ts` decides what an address of the results means for the sample it names (which place it shows, which it sends the person to instead and in what words),
 // sends every address the app had before T795 to its new place by kind of sample (the table of `docs/redesign/proposal.md` §6.6), says which of today's pages draws a place, and
@@ -81,16 +82,38 @@ function findings(mod) {
     return d.type === 'show' ? ['show', mod.placeRoute(S, d.place)] : ['redirect', d.to, d.notice === null ? null : d.notice.replace(/"[^"]*"/g, '"…"')];
   };
   const shown = (route) => ['show', route];
-  for (const view of ['dashboard', 'clusters', 'compounds', 'gcf-network', 'gene-prediction', 'bgc-annotate', 'chemical-structure', 'chemical-classification', 'bioactivity-properties']) {
-    check(`${view} of a genome is shown`, decide(facts.genome, R(view)), shown(R(view)));
-    check(`${view} of a Starship is shown (every page of today exists for both kinds)`, decide(facts.starship, R(view)), shown(R(view)));
+  // T797: a place is shown only when the sample offers the view (`utils/viewMenu.ts`, `proposal.md` §6.1): the menu and the address never disagree
+  const WHOLE_VIEWS = ['dashboard', 'clusters', 'genes', 'compounds', 'gcf-network', 'gene-prediction', 'bgc-annotate', 'chemical-structure', 'chemical-classification', 'bioactivity-properties'];
+  const STEPS_AFTER_MINING = ['bgc-annotate', 'chemical-structure', 'chemical-classification', 'bioactivity-properties'];
+  const OFFERED = {
+    genome: ['dashboard', 'clusters', 'compounds', ...STEPS_AFTER_MINING],
+    bare: ['dashboard', 'clusters', ...STEPS_AFTER_MINING],
+    families: ['dashboard', 'clusters', 'compounds', 'gcf-network', ...STEPS_AFTER_MINING],
+    starship: ['dashboard', 'genes', 'gene-prediction', 'chemical-structure', 'chemical-classification', 'bioactivity-properties'],
+    whole: ['dashboard', 'genes'],
+  };
+  for (const [name, offered] of Object.entries(OFFERED)) {
+    for (const view of WHOLE_VIEWS) {
+      const decided = decide(facts[name], R(view));
+      if (offered.includes(view)) check(`${view} of ${name} is shown`, decided, shown(R(view)));
+      else {
+        const sentence = typeof decided[2] === 'string' && /^The address asked for the view "…", which .+\. This is the (genome|Starship)'s dashboard\.$/.test(decided[2]);
+        check(`${view} of ${name} is sent to the dashboard with a line that says why`, [decided[0], decided[1], sentence], ['redirect', R('dashboard'), true]);
+      }
+    }
   }
-  check('genes of a Starship is shown', decide(facts.starship, R('genes')), shown(R('genes')));
   check('genes of a genome is sent to the dashboard with a line', decide(facts.genome, R('genes')), ['redirect', R('dashboard'), 'The address asked for the view "…", which only a Starship has. This is the genome\'s dashboard.']);
+  check('clusters of a Starship is sent to the dashboard with a line', decide(facts.starship, R('clusters')), ['redirect', R('dashboard'), 'The address asked for the view "…", which only a genome has. This is the Starship\'s dashboard.']);
+  check('compounds of a genome with none', decide(facts.bare, R('compounds')), ['redirect', R('dashboard'), 'The address asked for the view "…", which this genome has nothing to show for: no cluster holds a compound. This is the genome\'s dashboard.']);
+  check('the GCF network of a genome with no family', decide(facts.genome, R('gcf-network')), ['redirect', R('dashboard'), 'The address asked for the view "…", which this genome has nothing to show for: it reports no gene cluster family. This is the genome\'s dashboard.']);
+  check('Gene Prediction of a sample with no record', decide(facts.whole, R('gene-prediction')), ['redirect', R('dashboard'), 'The address asked for the view "…", which needs a Gene Prediction record, and this Starship has none. This is the Starship\'s dashboard.']);
   check('a query is kept', decide(facts.genome, R('clusters', { columns: 'annotation' })), shown(R('clusters', { columns: 'annotation' })));
   for (const view of ['bgc-mining', 'bgc-annotate', 'chemical-structure', 'chemical-classification', 'bioactivity-properties', 'starship-machinery', 'synteny']) {
     check(`${view} of a cluster of a genome`, decide(facts.genome, C(GENOME_CLUSTER, view)), shown(C(GENOME_CLUSTER, view)));
-    check(`${view} of a cluster of a Starship`, decide(facts.starship, C(STARSHIP_CLUSTER, view)), shown(C(STARSHIP_CLUSTER, view)));
+    // a Starship's machinery is on its dashboard, not a view of its cluster (T797: the same rule as the menu's)
+    check(`${view} of a cluster of a Starship`, decide(facts.starship, C(STARSHIP_CLUSTER, view)), view === 'starship-machinery'
+      ? ['redirect', R('dashboard'), 'The address asked for the view "…" of a cluster, which a Starship\'s cluster does not have: the machinery belongs to the element and is on its dashboard. This is the Starship\'s dashboard.']
+      : shown(C(STARSHIP_CLUSTER, view)));
   }
   check('the whole sequence of a Starship opens at its new address (its page exists until the dashboards do)', decide(facts.whole, C(WHOLE_ID, 'bgc-mining')), shown(C(WHOLE_ID, 'bgc-mining')));
   check('a sample alone opens on the dashboard, with no line', decide(facts.genome, `#/s/${S}`), ['redirect', R('dashboard'), null]);
@@ -174,19 +197,6 @@ function findings(mod) {
   check('gene-prediction', page('gene-prediction'), { page: 'gene-prediction' });
   check('bgc-annotate', page('bgc-annotate'), { page: 'bgc-annotate' });
   for (const step of ['chemical-structure', 'chemical-classification', 'bioactivity-properties']) check(step, page(step), { page: 'discovery', focus: step });
-  // the tab of the strip that is current at a place
-  const tab = (cluster, view, query = {}) => mod.stripTabOfPlace({ cluster, view, query });
-  check('the strip: dashboard', tab(null, 'dashboard'), 'bgc-mining');
-  check('the strip: clusters', tab(null, 'clusters'), 'explorer');
-  check('the strip: clusters of annotation', tab(null, 'clusters', { columns: 'annotation' }), 'bgc-annotate');
-  check('the strip: genes', tab(null, 'genes'), 'bgc-annotate');
-  check('the strip: compounds', tab(null, 'compounds'), 'chemical-structure');
-  check('the strip: classification', tab(null, 'chemical-classification'), 'chemical-classification');
-  check('the strip: bioactivity', tab(null, 'bioactivity-properties'), 'bioactivity-properties');
-  check('the strip: gcf', tab(null, 'gcf-network'), 'network');
-  check('the strip: gene prediction', tab(null, 'gene-prediction'), 'gene-prediction');
-  check('the strip: any view of a cluster', [tab('x', 'bgc-mining'), tab('x', 'synteny'), tab('x', 'nonsense')], ['visualizer', 'visualizer', 'visualizer']);
-  check('the strip: a view the app does not have', tab(null, 'nonsense'), null);
 
   // 5. words
   const words = (place, sample, kind, organism = 'Aspergillus fumigatus', strain = 'Af293') => mod.placeWords(place, sample, kind, organism, strain);
@@ -249,12 +259,12 @@ describe('What an address of the results means for the sample it names (T795)', 
     }
   });
 
-  it('every address the strip writes is a place that is shown (the strip keeps working until the view menu)', () => {
+  it('every item of the view menu is a place that is shown: the menu and the address never disagree (T797)', () => {
     for (const [name, facts] of Object.entries(FACTS)) {
-      for (const view of ['dashboard', 'clusters', 'gcf-network', 'bgc-annotate', 'chemical-structure', 'chemical-classification', 'bioactivity-properties']) {
-        assert.strictEqual(views.decideRoute(parseViewRoute(R(view)), facts).type, 'show', `${view} of ${name}`);
+      for (const item of viewMenuItems(null, facts)) assert.strictEqual(views.decideRoute(parseViewRoute(R(item.view)), facts).type, 'show', `${item.view} of ${name}`);
+      for (const cluster of facts.clusterIds.slice(0, 1)) {
+        for (const item of viewMenuItems(cluster, facts)) assert.strictEqual(views.decideRoute(parseViewRoute(C(cluster, item.view)), facts).type, 'show', `${item.view} of a cluster of ${name}`);
       }
-      if (facts.hasGenePrediction) assert.strictEqual(views.decideRoute(parseViewRoute(R('gene-prediction')), facts).type, 'show');
     }
   });
 });
@@ -280,8 +290,8 @@ describe('The battery can fail: mutated copies of utils/sampleViews.ts disagree 
     ['a family needs no id', "hasGcfNetwork: bgcs.some((bgc) => typeof bgc.gcf_id === 'string' && bgc.gcf_id !== ''),", 'hasGcfNetwork: bgcs.length > 0,'],
     ['an empty family id is a family', "typeof bgc.gcf_id === 'string' && bgc.gcf_id !== ''", "typeof bgc.gcf_id === 'string'"],
     ['an address that names more than a place is shown', 'if (route.extra.length > 0) {', 'if (false) {'],
-    ['a genome has the Starship\'s genes', "if (route.view === 'genes' && facts.kind !== 'starship') {", 'if (false) {'],
-    ['a Starship has no genes', "if (route.view === 'genes' && facts.kind !== 'starship') {", "if (route.view === 'genes') {"],
+    ['a view the sample does not offer is shown', 'if (problem !== null) return redirect(', 'if (false) return redirect('],
+    ['a view of a cluster the Starship does not offer is shown', 'if (clusterProblem !== null) {', 'if (false) {'],
     ['an unknown cluster is shown', 'if (!facts.clusterIds.includes(route.cluster)) {', 'if (false) {'],
     ['an unknown view of the whole sample is shown', 'if (!isWholeSampleView(route.view)) {', 'if (false) {'],
     ['an unknown view of a cluster is shown', 'if (!isClusterView(route.view)) {', 'if (false) {'],
@@ -316,7 +326,6 @@ describe('The battery can fail: mutated copies of utils/sampleViews.ts disagree 
     ['chemistry is a page of its own step', "if (query.columns === 'chemistry') return { page: 'discovery', focus: 'all' };", "if (query.columns === 'chemistry') return { page: 'discovery', focus: 'chemical-structure' };"],
     ['the genes view is the Explorer', "case 'genes':\n    case 'bgc-annotate':", "case 'bgc-annotate':"],
     ['compounds is one step', "case 'compounds':\n      return { page: 'discovery', focus: 'all' };", "case 'compounds':\n      return { page: 'discovery', focus: 'chemical-structure' };"],
-    ['the strip marks no cluster', "if (place.cluster !== null) return 'visualizer';", ''],
     ['the title is another order', 'const title = `${scope} · ${view} · ${name} · ${TITLE_BRAND}`;', 'const title = `${view} · ${scope} · ${name} · ${TITLE_BRAND}`;'],
     ['the title has no brand', 'const title = `${scope} · ${view} · ${name} · ${TITLE_BRAND}`;', 'const title = `${scope} · ${view} · ${name}`;'],
     ['the sample key of a folder is shown', 'const name = sampleNameOfKey(sample);', 'const name = sample;'],

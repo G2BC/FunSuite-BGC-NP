@@ -27,6 +27,7 @@ import { groupRuns, sampleNameOfKey } from './resultsFolders.ts';
 import type { ResultsFolder } from './resultsFolders.ts';
 import type { SampleKind } from './sampleKind.ts';
 import { scopeWords, viewName } from './sampleViews.ts';
+import { isClusterViewOffered } from './viewMenu.ts';
 import { wholeSequenceView } from './wholeSequence.ts';
 import { DEFAULT_CLUSTER_VIEW, DEFAULT_WHOLE_SAMPLE_VIEW, buildViewRoute, isClusterView, wholeSampleRoute } from './viewRoute.ts';
 import type { ClusterView, ViewRoute } from './viewRoute.ts';
@@ -241,8 +242,7 @@ export const clusterStepName = (direction: 'previous' | 'next', target: ClusterE
  */
 export function viewForClusterChoice(place: { cluster: string | null; view: string | null }, kind: SampleKind): ClusterView {
   if (place.cluster === null || !isClusterView(place.view)) return DEFAULT_CLUSTER_VIEW;
-  if (kind === 'starship' && place.view === 'starship-machinery') return DEFAULT_CLUSTER_VIEW;
-  return place.view;
+  return isClusterViewOffered(place.view, kind) ? place.view : DEFAULT_CLUSTER_VIEW;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

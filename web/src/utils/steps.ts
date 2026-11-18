@@ -118,11 +118,6 @@ export function stepOfRoute(route: string): StepId | null {
   return null;
 }
 
-/** The steps that have a page, in their order (the navigation's step items; the navigation shows opt-in Gene Prediction's tab only for a dataset that records it). */
-export function stepsWithPages(): readonly PipelineStep[] {
-  return STEPS.filter((step) => stepRoute(step.id) !== null);
-}
-
 // ---------------------------------------------------------------------------------------------------------------------
 // The server's stages (`GET /api/pipeline/tools`) and the layout of a job record
 // ---------------------------------------------------------------------------------------------------------------------

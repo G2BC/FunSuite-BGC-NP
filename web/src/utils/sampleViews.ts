@@ -18,7 +18,8 @@
  * - `placeWords`: the page title, the top heading and the live line of a place.
  * - `sampleAvailability`: whether the sample an address names is ready, loading or failed, from what the app holds (the one state machine of the loader).
  *
- * The rule "a view is offered when" (`proposal.md` §6.1) is T797's and is not decided here: in this card every view whose page exists is valid, except a Starship's `genes`.
+ * The rule "a view is offered when" (`proposal.md` §6.1) is `utils/viewMenu.ts`'s (T797): the view menu lists the views it offers and `decideRoute` shows only those, so the menu and
+ * the address never disagree.
  *
  * Pure: types and the readers it joins are imported with their `.ts` names.
  */
@@ -30,8 +31,9 @@ import { sampleKind } from './sampleKind.ts';
 import type { SampleKind } from './sampleKind.ts';
 import { sampleNameOfKey } from './resultsFolders.ts';
 import { structureCount } from './structureGallery.ts';
-import { BGC_ANNOTATE, BGC_MINING, BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, GENE_PREDICTION, stepLabel, stepOfRoute } from './steps.ts';
+import { BGC_ANNOTATE, BGC_MINING, BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, GENE_PREDICTION, stepOfRoute } from './steps.ts';
 import type { StepId } from './steps.ts';
+import { clusterViewProblem, viewName, wholeSampleViewProblem } from './viewMenu.ts';
 import {
   CLUSTER_VIEW_OF_TAB,
   DEFAULT_CLUSTER_VIEW,
@@ -118,9 +120,9 @@ export function decideRoute(route: ViewRoute, facts: SampleFacts): PlaceDecision
     if (!isWholeSampleView(route.view)) {
       return redirect(sample, DASHBOARD, `The address asked for the view "${route.view}", which the whole ${kindWord(facts.kind)} does not have. This is its dashboard.`);
     }
-    if (route.view === 'genes' && facts.kind !== 'starship') {
-      return redirect(sample, DASHBOARD, 'The address asked for the view "genes", which only a Starship has. This is the genome\'s dashboard.');
-    }
+    // a view this kind or this sample does not offer (`utils/viewMenu.ts`, `proposal.md` §6.1): the dashboard, with the reason
+    const problem = wholeSampleViewProblem(route.view, facts);
+    if (problem !== null) return redirect(sample, DASHBOARD, `The address asked for the view "${route.view}", ${problem}. This is the ${kindWord(facts.kind)}'s dashboard.`);
     return { type: 'show', place: { cluster: null, view: route.view, query: route.query } };
   }
   if (!facts.clusterIds.includes(route.cluster)) {
@@ -129,6 +131,10 @@ export function decideRoute(route: ViewRoute, facts: SampleFacts): PlaceDecision
   if (route.view === null) return redirect(sample, { cluster: route.cluster, view: DEFAULT_CLUSTER_VIEW, query: {} }, null);
   if (!isClusterView(route.view)) {
     return redirect(sample, DASHBOARD, `The address asked for the view "${route.view}" of a cluster, which a cluster does not have. This is the dashboard.`);
+  }
+  const clusterProblem = clusterViewProblem(route.view, facts.kind);
+  if (clusterProblem !== null) {
+    return redirect(sample, DASHBOARD, `The address asked for the view "${route.view}" of a cluster, ${clusterProblem}. This is the ${kindWord(facts.kind)}'s dashboard.`);
   }
   return { type: 'show', place: { cluster: route.cluster, view: route.view, query: route.query } };
 }
@@ -273,30 +279,6 @@ export function pageOfWholeSampleView(view: WholeSampleView, query: ViewQuery): 
   }
 }
 
-/**
- * The tab of the navigation strip that is current at a place (TEMPORARY: the strip is replaced by the view menu, T797): a step's id for the page that holds its content, `explorer`,
- * `network`, or `visualizer` for any view of a cluster; `null` for a place no tab names.
- */
-export function stripTabOfPlace(place: { cluster: string | null; view: string; query: ViewQuery }): StepId | 'explorer' | 'visualizer' | 'network' | null {
-  if (place.cluster !== null) return 'visualizer';
-  if (!isWholeSampleView(place.view)) return null;
-  const page = pageOfWholeSampleView(place.view, place.query);
-  switch (page.page) {
-    case 'dashboard':
-      return BGC_MINING;
-    case 'explorer':
-      return 'explorer';
-    case 'bgc-annotate':
-      return BGC_ANNOTATE;
-    case 'discovery':
-      return page.focus === 'all' ? CHEMICAL_STRUCTURE : page.focus;
-    case 'network':
-      return 'network';
-    case 'gene-prediction':
-      return GENE_PREDICTION;
-  }
-}
-
 // ---------------------------------------------------------------------------------------------------------------------
 // Words: the page title, the top heading and the live line
 // ---------------------------------------------------------------------------------------------------------------------
@@ -304,25 +286,7 @@ export function stripTabOfPlace(place: { cluster: string | null; view: string; q
 /** The brand the page title ends with. */
 export const TITLE_BRAND = 'FunSuite-BGC-NP';
 
-/** The names of the views of a place, as a person reads them. The step views use the step catalogue's label. */
-const VIEW_NAMES: Readonly<Record<string, string>> = {
-  dashboard: 'Dashboard',
-  clusters: 'Clusters',
-  genes: 'Genes',
-  compounds: 'Compounds',
-  'gcf-network': 'GCF Network',
-  'gene-prediction': stepLabel(GENE_PREDICTION),
-  'bgc-mining': stepLabel(BGC_MINING),
-  'bgc-annotate': stepLabel(BGC_ANNOTATE),
-  'chemical-structure': stepLabel(CHEMICAL_STRUCTURE),
-  'chemical-classification': stepLabel(CHEMICAL_CLASSIFICATION),
-  'bioactivity-properties': stepLabel(BIOACTIVITY_PROPERTIES),
-  'starship-machinery': 'Starship Machinery',
-  synteny: 'MIBiG & FunBGCs Synteny',
-};
-
-/** The name of a view of a place. */
-export const viewName = (view: string): string => VIEW_NAMES[view] ?? view;
+export { viewName };
 
 /** What a place says of itself. */
 export interface PlaceWords {

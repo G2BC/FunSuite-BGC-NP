@@ -6,11 +6,13 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import * as route from '../utils/bgcRoute.ts';
+import { viewMenuItems } from '../utils/viewMenu.ts';
+import { TAB_OF_CLUSTER_VIEW } from '../utils/viewRoute.ts';
 
 // T351, T795: `utils/bgcRoute.ts` READS the old address of a BGC's page and of one of its tabs (`#/bgcs/<id>?tab=<tab>`), which `utils/sampleViews.ts` sends to the new address
 // (`#/s/<sample>/<cluster>/<view>`, `utils/viewRoute.ts`); nothing builds the old shape any more. It also holds the ids of the page's tabs. This file checks it three ways:
-//   1. against the page that uses it: the tab ids are the ones `VisualizerPage` lists, in its order, and the page and `App.tsx`
-//      read the route through this module only;
+//   1. against the menu that lists the views: the tab ids are the ones the view menu lists for a cluster, in its order (T797: the cluster page's own strip went), and the page and
+//      `App.tsx` read the route through this module only;
 //   2. against hand-written cases: every route form, the ids that hold a dot, an underscore, a space or a `?`, a tab the page does
 //      not have, the routes that are not a BGC page's;
 //   3. against mutants: every rule is changed in a copy of the module, and the battery must notice.
@@ -19,13 +21,10 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const src = path.resolve(here, '..');
 const read = (...parts) => fs.readFileSync(path.join(src, ...parts), 'utf-8');
 
-/** The ids of the tabs `VisualizerPage` builds, in its order. */
+/** The ids of the tabs the view menu lists for a cluster of a genome (all seven views), in its order (`utils/viewMenu.ts`, T797). */
 function visualizerTabIds() {
-  const page = read('pages', 'VisualizerPage.tsx');
-  const start = page.indexOf('const tabs: TabItem[] = [');
-  assert.ok(start >= 0, 'VisualizerPage builds its tabs in a `const tabs: TabItem[]`');
-  const block = page.slice(start, page.indexOf('\n  ];', start));
-  return [...block.matchAll(/\n {6}id: '(\w+)',/g)].map((m) => m[1]);
+  const genome = { kind: 'genome', clusterIds: ['BGC_001_x'], wholeSequenceIds: [], hasCompounds: false, hasGcfNetwork: false, hasGenePrediction: false };
+  return viewMenuItems('BGC_001_x', genome).map((item) => TAB_OF_CLUSTER_VIEW[item.view]);
 }
 
 /** Checks of a copy of the module (the real one, or a mutant): the list of what is wrong, empty when nothing is. */
@@ -116,16 +115,14 @@ describe('The old address of a BGC page and of its tab is still read: #/bgcs/<id
     assert.doesNotMatch(effect, /\[[^\]]*selectedBgc/, 'the selection is not a dependency of the effect');
   });
 
-  it('draws the view the address names (T795): the page keeps no tab state of its own and every tab is a link to its view\'s address', () => {
+  it('draws the view the address names (T795, T797): the page keeps no tab state of its own and no strip of views; the links are the view menu\'s', () => {
     const page = read('pages', 'VisualizerPage.tsx');
     assert.match(page, /tab: routeTab = null, navigate \}\) => \{/);
     assert.match(page, /const shownTab: TabId = routeTab \?\? 'consensus';/, 'the page opens on Step 1, the first of the five steps in their order (T629)');
     assert.doesNotMatch(page, /useState<TabId \| null>|setActiveTab|activeTab/, 'no tab state: a click changes the address, and a reload, Back and Forward restore the view');
-    assert.match(page, /<nav\s+ref=\{viewStripRef\}\s+aria-label="Views of this cluster"/);
-    assert.match(page, /\{\.\.\.bgcLinkProps\(currentBgc\.consolidated_id, tab\.id\)\}\s+aria-current=\{isActive \? 'page' : undefined\}/);
-    assert.doesNotMatch(page, /role="tablist"|role="tab"/);
-    // the view the address names is brought into the strip when it changes, by the strip's own scroll (a reload at 390 px opened on a view that was out of sight)
-    assert.match(page, /useLayoutEffect\(\(\) => \{\s*const strip = viewStripRef\.current;\s*const current = strip\?\.querySelector<HTMLElement>\('\[aria-current="page"\]'\);\s*if \(strip && current\) revealInStrip\(strip, current\);\s*\}, \[shownTab, currentBgc\?\.consolidated_id\]\);/);
+    assert.doesNotMatch(page, /Views of this cluster|viewStripRef|revealInStrip|role="tablist"|role="tab"/, 'the cluster page\'s own tab strip is gone: the views are the header\'s view menu');
+    assert.doesNotMatch(page, /const tabs: TabItem\[\]|<nav[\s>]/);
+    assert.match(read('components', 'layout', 'Navbar.tsx'), /<ViewMenu sample=\{place\.sample\} cluster=\{place\.cluster\} label=\{menu\.label\} items=\{menu\.items\} current=\{menu\.current\} \/>/);
   });
 });
 

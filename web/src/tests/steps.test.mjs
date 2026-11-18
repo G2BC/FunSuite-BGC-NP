@@ -87,10 +87,7 @@ function findings(mod) {
     if (mod.stepOfRoute(old) !== null) found.push(`the removed route ${old} still opens a step page`);
   }
   for (const [id, route] of Object.entries(wantRoutes)) if (route && mod.stepOfRoute(route) !== id) found.push(`${route} does not open ${id}`);
-  // every step has a page (T351, T553), in the order of the steps; the navigation shows opt-in Gene Prediction's tab only for a dataset that records it
-  if (mod.stepsWithPages().map((step) => step.id).join(',') !== 'gene-prediction,bgc-mining,bgc-annotate,chemical-structure,chemical-classification,bioactivity-properties') {
-    found.push('the navigation lists a step with no page, or misses one');
-  }
+  // every step has an old address (T351, T553), read by the redirect; the view menu lists the views of a sample (utils/viewMenu.ts, T797)
   if (mod.stepRoute('gene-prediction') !== '#/gene-prediction' || mod.stepOfRoute('#/gene-prediction') !== 'gene-prediction') found.push('Gene Prediction has no page at #/gene-prediction');
   for (const other of ['#/gene-prediction/', '#/step0', '#/gene-prediction?x=1']) {
     if (mod.stepOfRoute(other) !== null) found.push(`${other} opens a step page`);
@@ -190,8 +187,9 @@ describe('The five steps in the web: one catalogue, the same as the Python step 
     assert.doesNotMatch(app, /stepOfRoute|STEP_ROUTES|stepRoute\(/);
     assert.match(app, /case 'bgc-annotate':\s*return <BgcAnnotatePage navigate=\{navigate\} \/>;/);
     assert.match(app, /case 'gene-prediction':\s*return <GenePredictionPage navigate=\{navigate\} \/>;/);
-    // T553: opt-in Gene Prediction's tab is drawn only for a dataset that records it; the strip's links are the places of the sample (T795)
-    assert.match(navbar, /const dashboardItems = stepsWithPages\(\)\n\s+\.filter\(\(step\) => step\.id !== GENE_PREDICTION \|\| hasStepZero\)\n\s+\.map\(\(step\) => \(\{\n\s+id: step\.id as string,\n\s+label: stepLabel\(step\.id\),\n\s+path: wholeSampleRoute\(runSample, wholeSampleViewOfStep\(step\.id\)\),/);
+    // T553, T797: opt-in Gene Prediction has a view only for a dataset that records it, and the steps' views are the view menu's, from the catalogue (utils/viewMenu.ts); the header lists no step of its own
+    assert.doesNotMatch(navbar, /stepsWithPages|wholeSampleViewOfStep|dashboardItems/);
+    assert.match(navbar, /import \{ currentItemIndex, viewMenuItems, viewMenuLabel \} from '..\/..\/utils\/viewMenu';/);
     assert.doesNotMatch(navbar, /id: 'step\d'/);
   });
 });
