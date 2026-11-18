@@ -8,7 +8,6 @@ import {
 } from 'lucide-react';
 import { useBgcData } from '../context/BgcDataContext';
 import { sampleNameOfKey } from '../utils/resultsFolders';
-import { OrganismPanel } from '../components/common/OrganismPanel';
 import { NoBgcNotice } from '../components/common/NoBgcNotice';
 import { TractabilityFunnel } from '../components/discovery/TractabilityFunnel';
 import { MoleculeGallery } from '../components/discovery/MoleculeGallery';
@@ -69,7 +68,6 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
   if (bgcs.length === 0 && report.sample_id) {
     return (
       <div className="space-y-6">
-        <OrganismPanel />
         <NoBgcNotice nothingTo="predict a structure for, classify or score" />
       </div>
     );
@@ -196,9 +194,6 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
 
   return (
     <div className="space-y-6">
-      {/* Organism / taxonomy panel — shared across all steps */}
-      <OrganismPanel />
-
       {/* CHEMICAL STRUCTURE VIEW: Structure routes & Chemical Structure Synthesis */}
       {(focus === 'all' || focus === CHEMICAL_STRUCTURE) && (
         <TractabilityFunnel

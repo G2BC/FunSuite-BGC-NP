@@ -222,8 +222,11 @@ describe('retired Starship-linked consumers (T83)', () => {
     assert.doesNotMatch(code, /<ElementNotComputed\b/);
   });
 
-  it('drops the Starship tab highlight in the visualizer and the Starship counter in the organism panel', () => {
+  it('drops the Starship tab highlight in the visualizer, and the organism panel with its Starship counter (T796: the sample picker says the organism, nothing counts Starships)', () => {
     assert.doesNotMatch(read('pages/VisualizerPage.tsx'), /isStarshipLinked/);
-    assert.doesNotMatch(read('components/common/OrganismPanel.tsx'), /starship/i);
+    assert.ok(!fs.existsSync(path.join(webSrcDir, 'components', 'common', 'OrganismPanel.tsx')), 'the organism panel is gone');
+    for (const rel of ['components/layout/Navbar.tsx', 'components/layout/SamplePicker.tsx', 'components/layout/ClusterPicker.tsx', 'components/layout/Picker.tsx', 'utils/contextBar.ts']) {
+      assert.doesNotMatch(read(rel), /starship_count|starshipCount|isStarshipLinked/, `${rel} counts no Starship`);
+    }
   });
 });

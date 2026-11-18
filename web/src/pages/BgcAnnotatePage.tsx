@@ -1,7 +1,6 @@
 import React, { useMemo } from 'react';
 import { ClipboardList } from 'lucide-react';
 import { useBgcData } from '../context/BgcDataContext';
-import { OrganismPanel } from '../components/common/OrganismPanel';
 import { NoBgcNotice } from '../components/common/NoBgcNotice';
 import { NoDatasetScreen } from '../components/common/NoDatasetScreen';
 import { AnnotationNotComputed } from '../components/annotation/BgcAnnotationPanel';
@@ -48,7 +47,6 @@ export const BgcAnnotatePage: React.FC<{ navigate: (route: string) => void }> = 
   if (bgcs.length === 0 && report.sample_id) {
     return (
       <div className="space-y-6">
-        <OrganismPanel />
         <NoBgcNotice nothingTo="annotate or list" />
         <GeneCountLine />
         <StepZeroGenesSection outside={outside} />
@@ -62,8 +60,6 @@ export const BgcAnnotatePage: React.FC<{ navigate: (route: string) => void }> = 
 
   return (
     <div className="space-y-6" data-testid="bgc-annotate-page">
-      <OrganismPanel />
-
       <section
         aria-labelledby="bgc-annotate-page-heading"
         className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 shadow-sm p-4 sm:p-6 space-y-4"

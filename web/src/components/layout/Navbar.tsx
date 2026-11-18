@@ -1,22 +1,46 @@
 import React from 'react';
-import { type LucideIcon, Dna, Home, TableProperties, Network, Activity, BookOpen, HelpCircle, Sun, Moon } from 'lucide-react';
+import { type LucideIcon, Dna, Home, TableProperties, Network, Activity, ArrowLeft, ChevronRight, Sun, Moon } from 'lucide-react';
 import { useBgcData } from '../../context/BgcDataContext';
 import { useTheme } from '../../context/ThemeContext';
 import { getPipelineStatus } from '../../services/api';
 import { revealFocused, revealInStrip } from '../../utils/focusScroll';
 import { useHeightVariable } from '../../utils/useHeightVariable';
+import { useBarTightness } from '../../utils/useBarTightness';
 import { hasGenePrediction } from '../../utils/genePrediction';
+import { backLink, backLinkName, buildTrail, sampleGroups, sampleStepName, clusterStepName } from '../../utils/contextBar';
+import { recallPlace } from '../../utils/lastPlace';
 import { bgcLinkProps, getLinkedSample, pageLinkProps } from '../../utils/openBgc';
-import { stripTabOfPlace } from '../../utils/sampleViews';
+import { sampleDisplayFields } from '../../utils/sampleKey';
+import { sampleKind } from '../../utils/sampleKind';
+import { parseLegacyRoute, stripTabOfPlace } from '../../utils/sampleViews';
 import { GENE_PREDICTION, stepLabel, stepsWithPages } from '../../utils/steps';
-import { parseViewRoute, wholeSampleRoute, wholeSampleViewOfStep } from '../../utils/viewRoute';
+import { TAB_OF_CLUSTER_VIEW, parseViewRoute, wholeSampleRoute, wholeSampleViewOfStep } from '../../utils/viewRoute';
+import { ClusterPicker } from './ClusterPicker';
+import { Stepper } from './Picker';
+import type { StepLink } from './Picker';
+import { SamplePicker } from './SamplePicker';
 
 interface NavbarProps {
   currentRoute: string;
 }
 
+/** The mark of the wordmark: three shapes, as the approved mock-ups draw it (`docs/redesign/mockups/`). */
+const BrandMark: React.FC = () => (
+  <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true" className="block shrink-0">
+    <path d="M1 5h7l3 3-3 3H1z" fill="#0e7490" />
+    <path d="M21 11h-7l-3 3 3 3h7z" fill="#6366f1" />
+    <path d="M13 5h5l2 3-2 3h-5z" fill="#94a3b8" />
+  </svg>
+);
+
+/** The level separator of the path: decorative, the controls and their names say the levels. */
+const Crumb: React.FC = () => <ChevronRight className="h-3 w-3 shrink-0 text-slate-600 dark:text-slate-400" aria-hidden="true" />;
+
+const BAR_LINK_CLASS =
+  'inline-flex min-h-7 items-center rounded-md px-2 py-1 text-xs font-medium whitespace-nowrap no-underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none';
+
 export const Navbar: React.FC<NavbarProps> = ({ currentRoute }) => {
-  const { report, selectedBgcId } = useBgcData();
+  const { report, selectedBgcId, servedSampleId, availableSamples, resultsFolders } = useBgcData();
   // The strip's links are built for the sample the page shows (`App.tsx` tells `utils/openBgc.ts` which: the address's, else the one the app holds) and its current tab is the place
   // the address names (T795). TEMPORARY: the strip is replaced by the view menu (T797).
   const sample = getLinkedSample();
@@ -24,13 +48,17 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute }) => {
   const { theme, toggleTheme } = useTheme();
   const [isJobExecuting, setIsJobExecuting] = React.useState<boolean>(false);
   const headerRef = React.useRef<HTMLElement>(null);
+  const barRef = React.useRef<HTMLDivElement>(null);
+  const trailRef = React.useRef<HTMLElement>(null);
   const stripRef = React.useRef<HTMLElement>(null);
-  // Every tab of the strip and every button of the header that opens a page is a real link (T794) and a plain click on it opens its page at the top (T734,
-  // `utils/openBgc.ts`: the one place the window is scrolled); the theme switch is the one button that stays.
+  // Every tab of the strip and every control of the bar that opens a page is a real link (T794) and a plain click on it opens its page at the top (T734,
+  // `utils/openBgc.ts`: the one place the window is scrolled); the theme switch and the two pickers' buttons are the controls that stay buttons.
 
-  // The header's height (it changes with the width, the wrapped rows and the running-job pill) is the page's
-  // `scroll-padding-top` (index.css): a control that takes the keyboard focus is scrolled to just below it, never under it (T170).
+  // The header's height (it changes with the width, the wrapped rows and the running-job item) is the page's `scroll-padding-top` (index.css) while the header is sticky: a control
+  // that takes the keyboard focus is scrolled to just below it, never under it (T170).
   useHeightVariable(headerRef, '--header-height');
+  // The wordmark gives way when the path of the bar is squeezed (T796): a measurement of the bar, written as its `data-tight` attribute.
+  useBarTightness(barRef, trailRef);
 
   React.useEffect(() => {
     let isMounted = true;
@@ -59,6 +87,24 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute }) => {
    */
   const hasActiveRun = (Array.isArray(report.bgcs) && report.bgcs.length > 0) || !!report.sample_id;
 
+  // ---- the context bar: one control for each level of the place the address names (T796, `utils/contextBar.ts`) -------------------------------------------------------------
+  const groups = React.useMemo(() => sampleGroups(availableSamples, resultsFolders), [availableSamples, resultsFolders]);
+  const askedSample = place !== null ? place.sample : '';
+  const held = askedSample !== '' && servedSampleId === askedSample;
+  const trail = React.useMemo(() => {
+    if (place === null) return null;
+    return buildTrail({
+      place: { sample: place.sample, cluster: place.cluster, view: place.view },
+      groups,
+      held: held ? { kind: sampleKind(report), bgcs: report.bgcs ?? [], ...sampleDisplayFields(report) } : null,
+    });
+  }, [place?.sample, place?.cluster, place?.view, groups, held, report]);
+  // A page that names no sample (Home, About, How to Use, the rules, Progress) has the bar alone and, when results were open in this browser tab, one link back to them (`proposal.md` §6.9).
+  const back = place === null && parseLegacyRoute(currentRoute) === null ? backLink(recallPlace(sessionStorage)) : null;
+
+  const stepOf = (link: StepLink['link'], name: string): StepLink => ({ link, name });
+
+  // ---- the strip -----------------------------------------------------------------------------------------------------------------------------------------------------------
   // Always-visible home item
   const homeItem = { id: 'home', label: 'Home', icon: Home, path: '#/' };
 
@@ -96,21 +142,12 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute }) => {
     { id: 'network', label: 'GCF Network', icon: Network, path: wholeSampleRoute(runSample, 'gcf-network') },
   ];
 
-  // "About FunSuite-BGC-NP" and "How to Use" are the header's right-hand buttons from `md` (768 px); below it the header
-  // is two compact rows and they are the last two tabs of the strip, so a phone still reaches both pages.
-  const infoItems = [
-    { id: 'about', label: 'About FunSuite-BGC-NP', icon: BookOpen, path: '#/pipeline' },
-    { id: 'help', label: 'How to Use', icon: HelpCircle, path: '#/help' },
-  ];
-
   const isPipelineActive = currentRoute === '#/pipeline';
   const isHelpActive = currentRoute === '#/help';
 
   const currentTab = place !== null && place.view !== null ? stripTabOfPlace({ cluster: place.cluster, view: place.view, query: place.query }) : null;
   const getIsActive = (id: string): boolean => {
     if (id === 'home') return currentRoute === '#/' || currentRoute === '';
-    if (id === 'about') return isPipelineActive;
-    if (id === 'help') return isHelpActive;
     return currentTab === id;
   };
 
@@ -119,7 +156,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute }) => {
   // current tab CHANGES (a page of another tab opens, or the run loads and its tabs appear) the strip scrolls itself, and nothing else,
   // to the tab with `aria-current`; moving between the clusters of the BGC page leaves the current tab as it is, so a strip the person
   // has scrolled is not moved back.
-  const activeTabId = [homeItem, ...dashboardItems, ...additionalItems, ...infoItems].find((item) => getIsActive(item.id))?.id ?? null;
+  const activeTabId = [homeItem, ...dashboardItems, ...additionalItems].find((item) => getIsActive(item.id))?.id ?? null;
   React.useLayoutEffect(() => {
     const strip = stripRef.current;
     const current = strip?.querySelector<HTMLElement>('[aria-current="page"]');
@@ -150,96 +187,158 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute }) => {
   };
 
   return (
-    <header ref={headerRef} className="sticky [@media(max-height:500px)]:static top-0 z-40 w-full border-b border-slate-200 dark:border-slate-800/80 bg-white/95 dark:bg-dark-950/95 backdrop-blur-md shadow-sm">
-      {/* LINE 1: Brand + top-right utility links */}
-      <div className="border-b border-slate-200/80 dark:border-slate-800/60">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-1.5 md:py-3 flex items-center justify-between gap-2 md:gap-4">
-          {/* Brand Logo & Platform Title */}
+    <header
+      ref={headerRef}
+      className="sticky top-0 z-40 w-full border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-dark-900 max-[1099px]:relative [@media(max-height:500px)]:relative"
+    >
+      {/* THE CONTEXT BAR: the wordmark, the sample, the scope, the cluster, the running job and the application's own pages (T796). It is the first row of the header on every page. */}
+      <div className="border-b border-slate-200 dark:border-slate-800">
+        <div ref={barRef} className="ctx-bar relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <a
             {...pageLinkProps('#/')}
-            className="flex items-center gap-2 sm:gap-2.5 md:gap-3.5 cursor-pointer group text-left focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none rounded-xl p-0.5"
-            aria-label="FunSuite-BGC-NP Home"
+            className="ctx-brand flex shrink-0 items-center gap-2 rounded-md p-1 text-sm font-semibold whitespace-nowrap text-slate-900 no-underline dark:text-slate-100 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+            aria-label="FunSuite-BGC-NP: Home, start a job or open results"
           >
-            <div className="w-9 h-9 md:w-12 md:h-12 rounded-xl md:rounded-2xl bg-gradient-to-tr from-cyan-600 via-indigo-600 to-purple-600 flex items-center justify-center shadow-md shadow-cyan-500/20 border border-cyan-400/40 group-hover:scale-105 transition-transform">
-              <Dna className="w-5 h-5 md:w-7 md:h-7 text-white animate-spin-slow" aria-hidden="true" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2.5 flex-wrap">
-                <span className="text-base min-[360px]:text-lg sm:text-xl md:text-3xl font-extrabold tracking-tight bg-gradient-to-r from-slate-900 via-indigo-950 to-cyan-600 dark:from-white dark:via-slate-100 dark:to-cyan-300 bg-clip-text text-transparent">
-                  FunSuite-BGC-NP
-                </span>
-              </div>
-              <p className="hidden md:block text-sm font-medium text-slate-600 dark:text-slate-400 mt-0.5">
-                End-to-End Fungal Genome Mining &amp; NP Discovery Platform
-              </p>
-            </div>
+            <BrandMark />
+            <span className="ctx-wordmark">FunSuite-BGC-NP</span>
           </a>
 
-          {/* Top-right: Execution pill (if running) + About FunSuite-BGC-NP + How to Use + divider + Theme toggle */}
-          <div className="flex items-center gap-2 shrink-0">
-            {isJobExecuting && (
-              <a
-                {...pageLinkProps('#/progress')}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-100 text-cyan-900 border border-cyan-400 dark:bg-cyan-950/80 dark:border-cyan-500/60 dark:text-cyan-300 text-xs font-mono font-bold running-halo hover:bg-cyan-200 dark:hover:bg-cyan-900/80 cursor-pointer shadow-md shadow-cyan-500/20 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
-                title="Pipeline is currently executing — click to view live telemetry"
-                aria-label="Executing Steps: the pipeline is running, open the live progress"
-              >
-                <Activity className="w-3.5 h-3.5 text-cyan-700 dark:text-cyan-400" aria-hidden="true" />
-                <span className="hidden lg:inline">
-                  Executing Steps <span aria-hidden="true">&rarr;</span>
-                </span>
-              </a>
-            )}
+          {(trail !== null || back !== null) && <span className="ctx-sep h-6 w-px shrink-0 bg-slate-300 dark:bg-slate-700" aria-hidden="true" />}
 
+          {trail !== null && (
+            <nav ref={trailRef} className="ctx-trail" aria-label={trail.showClusterPicker || trail.unofferedCurrent !== null ? 'Sample and cluster' : 'Sample and scope'}>
+              <SamplePicker current={trail.sample} groups={groups} />
+              {trail.sampleSteps !== null && (
+                <Stepper
+                  previous={stepOf(
+                    trail.sampleSteps.previous === null ? null : pageLinkProps(wholeSampleRoute(trail.sampleSteps.previous.key, 'dashboard')),
+                    sampleStepName('previous', trail.sampleSteps.previous),
+                  )}
+                  next={stepOf(
+                    trail.sampleSteps.next === null ? null : pageLinkProps(wholeSampleRoute(trail.sampleSteps.next.key, 'dashboard')),
+                    sampleStepName('next', trail.sampleSteps.next),
+                  )}
+                />
+              )}
+              {trail.scope !== null && (
+                <>
+                  <Crumb />
+                  {trail.scope.link !== null ? (
+                    <a
+                      {...pageLinkProps(trail.scope.link)}
+                      className={`${BAR_LINK_CLASS} text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-dark-800 dark:hover:text-white`}
+                    >
+                      {trail.scope.words}
+                    </a>
+                  ) : (
+                    <span aria-current="true" className="inline-flex min-h-7 items-center whitespace-nowrap px-2 py-1 text-xs font-bold text-slate-900 shadow-[inset_0_-2px_0_0_theme(colors.cyan.700)] dark:text-slate-100 dark:shadow-[inset_0_-2px_0_0_theme(colors.cyan.400)]">
+                      {trail.scope.words}
+                    </span>
+                  )}
+                </>
+              )}
+              {trail.scope !== null && trail.showClusterPicker && (
+                <>
+                  <Crumb />
+                  <ClusterPicker sample={trail.sample.key} entries={trail.clusters} current={trail.current} view={trail.view} />
+                  {trail.clusterSteps !== null && trail.current !== null && (
+                    <Stepper
+                      previous={stepOf(
+                        trail.clusterSteps.previous === null ? null : bgcLinkProps(trail.clusterSteps.previous.id, TAB_OF_CLUSTER_VIEW[trail.view], { sample: trail.sample.key }),
+                        clusterStepName('previous', trail.clusterSteps.previous),
+                      )}
+                      next={stepOf(
+                        trail.clusterSteps.next === null ? null : bgcLinkProps(trail.clusterSteps.next.id, TAB_OF_CLUSTER_VIEW[trail.view], { sample: trail.sample.key }),
+                        clusterStepName('next', trail.clusterSteps.next),
+                      )}
+                    />
+                  )}
+                </>
+              )}
+              {trail.unofferedCurrent !== null && (
+                <>
+                  <Crumb />
+                  <span aria-current="true" className="inline-flex min-h-7 min-w-0 items-center px-2 py-1 font-mono text-xs font-bold text-slate-900 [overflow-wrap:anywhere] dark:text-slate-100">
+                    {trail.unofferedCurrent}
+                  </span>
+                </>
+              )}
+            </nav>
+          )}
+
+          {back !== null && (
+            <a
+              {...pageLinkProps(back.href)}
+              aria-label={backLinkName(back)}
+              className="ctx-back inline-flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-xs font-semibold text-cyan-700 no-underline dark:text-cyan-400 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+            >
+              <ArrowLeft className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span className="min-w-0 truncate">
+                Back to {back.cluster !== null && <><span className="font-mono">{back.cluster}</span> · </>}
+                {back.view}
+                <span className="font-normal text-slate-600 dark:text-slate-400"> in <span className="font-mono">{back.sample}</span></span>
+              </span>
+            </a>
+          )}
+
+          <span className="ctx-spacer min-w-0 flex-1" aria-hidden="true" />
+
+          {isJobExecuting && (
+            <a
+              {...pageLinkProps('#/progress')}
+              className="ctx-job inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-cyan-700 bg-cyan-100 px-2.5 text-xs font-bold whitespace-nowrap text-cyan-900 no-underline running-halo hover:bg-cyan-200 dark:border-cyan-400 dark:bg-cyan-950/80 dark:text-cyan-300 dark:hover:bg-cyan-900/80 cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+              title="Pipeline is currently executing — click to view live telemetry"
+              aria-label="Executing Steps: the pipeline is running, open the live progress"
+            >
+              <Activity className="h-3.5 w-3.5 shrink-0 text-cyan-700 dark:text-cyan-400" aria-hidden="true" />
+              <span className="ctx-job-label">Executing Steps</span>
+            </a>
+          )}
+
+          <nav aria-label="Application" className="flex shrink-0 items-center gap-1">
+            {/* From 1280 to 1535 px the page says "About" alone; from 1536 px, and always for a screen reader, it is the whole name (`proposal.md` decision 2). */}
             <a
               {...pageLinkProps('#/pipeline')}
-              className={`hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none ${
+              className={`${BAR_LINK_CLASS} ${
                 isPipelineActive
-                  ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-700 dark:border-cyan-500'
-                  : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-dark-800 border-transparent'
+                  ? 'font-bold text-slate-900 shadow-[inset_0_-2px_0_0_theme(colors.cyan.700)] dark:text-slate-100 dark:shadow-[inset_0_-2px_0_0_theme(colors.cyan.400)]'
+                  : 'text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-dark-800 dark:hover:text-white'
               }`}
-              title="About FunSuite-BGC-NP"
               aria-label="About FunSuite-BGC-NP"
+              aria-current={isPipelineActive ? 'page' : undefined}
             >
-              <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
-              {/* From 768 to 1023 px the button says "About" alone: the brand's tagline wraps already there, and the whole name would add a line to the header. */}
-              <span className="lg:hidden">About</span>
-              <span className="hidden lg:inline">About FunSuite-BGC-NP</span>
+              <span className="2xl:hidden">About</span>
+              <span className="hidden 2xl:inline">About FunSuite-BGC-NP</span>
             </a>
-
             <a
               {...pageLinkProps('#/help')}
-              className={`hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none ${
+              className={`${BAR_LINK_CLASS} ${
                 isHelpActive
-                  ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-700 dark:border-cyan-500'
-                  : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-dark-800 border-transparent'
+                  ? 'font-bold text-slate-900 shadow-[inset_0_-2px_0_0_theme(colors.cyan.700)] dark:text-slate-100 dark:shadow-[inset_0_-2px_0_0_theme(colors.cyan.400)]'
+                  : 'text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-dark-800 dark:hover:text-white'
               }`}
-              title="How to Use"
+              aria-current={isHelpActive ? 'page' : undefined}
             >
-              <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>How to Use</span>
+              How to Use
             </a>
-
-            <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 hidden md:block mx-1" aria-hidden="true" />
-
             <button
               type="button"
               onClick={toggleTheme}
-              className="p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-800 hover:bg-slate-100 dark:hover:bg-dark-750 text-slate-700 dark:text-slate-300 hover:text-amber-700 dark:hover:text-amber-400 transition-colors shadow-sm cursor-pointer min-w-[36px] min-h-[36px] flex items-center justify-center focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-500 bg-white text-slate-700 cursor-pointer hover:bg-slate-100 hover:text-amber-700 dark:border-slate-400 dark:bg-dark-900 dark:text-slate-300 dark:hover:bg-dark-800 dark:hover:text-amber-400 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
               title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
               aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
             >
               {theme === 'dark' ? (
-                <Sun className="w-4 h-4 text-amber-700 dark:text-amber-400 animate-spin-slow" aria-hidden="true" />
+                <Sun className="h-4 w-4 text-amber-700 dark:text-amber-400" aria-hidden="true" />
               ) : (
-                <Moon className="w-4 h-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+                <Moon className="h-4 w-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
               )}
             </button>
-          </div>
+          </nav>
         </div>
       </div>
 
-      {/* LINE 2: Core pipeline navigation tabs */}
+      {/* THE STRIP: TEMPORARY, replaced by the view menu (T797). It keeps today's pages reachable until the dashboards and the lists exist. */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-1 md:py-2">
         <nav ref={stripRef} aria-label="Main Pipeline Navigation" className="flex items-center gap-1 overflow-x-auto bg-slate-100 dark:bg-dark-900/90 p-1 rounded-xl border border-slate-200/80 dark:border-slate-800/80">
           {/* Home — always visible */}
@@ -260,10 +359,6 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute }) => {
               {additionalItems.map((item) => renderNavLink(item))}
             </>
           )}
-
-          {/* About / How to Use as the last tabs of the strip, below `md` only */}
-          <div className="w-px h-5 bg-slate-300 dark:bg-slate-700 mx-0.5 shrink-0 md:hidden" aria-hidden="true" />
-          {infoItems.map((item) => renderNavLink(item, 'md:hidden'))}
         </nav>
       </div>
     </header>

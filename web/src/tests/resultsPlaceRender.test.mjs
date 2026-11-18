@@ -169,9 +169,13 @@ describe('The address decides what the app shows (T795)', () => {
     const currentViews = viewLinks.filter((a) => a.attrs['aria-current'] === 'page').map((a) => a.attrs.href);
     assert.deepStrictEqual(currentViews, [clusterRoute(GENOME_KEY, GENOME_CLUSTER, 'synteny')], 'one current view of the cluster');
     assert.doesNotMatch(html, /role="tablist"|role="tab"/, 'the views are links, not tabs');
-    const prevNext = links(html).filter((a) => /^(Prev BGC|Next BGC)/.test(a.attrs?.['aria-label'] ?? '') && a.attrs.href);
+    // T796: Prev and Next of the clusters are the context bar's (the page has none of its own) and keep the view
+    const bar = everyNode(parseHtml(html)).find((n) => n.tag === 'nav' && n.attrs?.['aria-label'] === 'Sample and cluster');
+    assert.ok(bar, 'the bar names the path: the sample and the cluster');
+    const prevNext = everyNode(bar).filter((n) => n.tag === 'a' && /^(Previous|Next) cluster: /.test(n.attrs?.['aria-label'] ?? '') && n.attrs.href);
     for (const a of prevNext) assert.ok(a.attrs.href.endsWith('/synteny'), 'Prev and Next keep the view');
     assert.ok(prevNext.length >= 1);
+    assert.doesNotMatch(html, /Prev BGC|Next BGC|Back to BGC Explorer/, 'the page keeps no Prev / Next / Back control of its own');
   });
 
   it('a sample the app does not hold shows the loading frame, and nothing of the other sample', async () => {

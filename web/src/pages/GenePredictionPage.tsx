@@ -1,7 +1,6 @@
 import React, { useMemo } from 'react';
 import { Dna } from 'lucide-react';
 import { useBgcData } from '../context/BgcDataContext';
-import { OrganismPanel } from '../components/common/OrganismPanel';
 import { NoDatasetScreen } from '../components/common/NoDatasetScreen';
 import { StepStatusPanel } from '../components/common/StepStatusNote';
 import { GenePredictionFilesCard } from '../components/genePrediction/GenePredictionFilesCard';
@@ -39,8 +38,6 @@ export const GenePredictionPage: React.FC<{ navigate: (route: string) => void }>
 
   return (
     <div className="space-y-6" data-testid="gene-prediction-page">
-      <OrganismPanel />
-
       <section aria-labelledby="gene-prediction-page-heading" className={`${STEP_ZERO_SECTION_CLASS} sm:space-y-4`}>
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">

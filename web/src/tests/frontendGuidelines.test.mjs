@@ -3895,18 +3895,20 @@ describe('Pages fit a 390 px and a 320 px viewport: nothing out of sight widens 
     assert.doesNotMatch(index, /overflow-x-(?:hidden|clip)/);
   });
 
-  it('shows the running-job pill as its icon below 1024 px, with the same name and tooltip, so the header fits', () => {
-    // With the words ("Executing Steps →", 182 px) beside the brand the header was 435 px wide at 390 and at 320 px, and
-    // 766 px wide from 640 to 757 px (the About / How to use buttons are there from 640 px, and a 768 px window with a scrollbar was still 4 px short): `lg` (1024 px) is the first width with room.
+  it('shows the running-job item as its icon below 1440 px, with the same name and tooltip, so the bar fits (T796: the label is the first thing the bar gives up)', () => {
+    // With the words ("Executing Steps", 108 px) beside the pickers the context bar of a stress sample was squeezed at 1280 px: the label gives way below 1440 px, its icon
+    // and its name stay (`proposal.md` §6.7), and `index.css` is where the width is decided.
     const pill = navbar.match(/<a\s+\{\.\.\.pageLinkProps\('#\/progress'\)\}[\s\S]*?<\/a>/);
     assert.ok(pill, 'the Executing pill must stay in the navbar');
     assert.match(pill[0], /aria-label="Executing Steps: the pipeline is running, open the live progress"/);
     assert.match(pill[0], /title="Pipeline is currently executing/);
-    assert.match(pill[0], /<span className="hidden lg:inline">\s*Executing Steps <span aria-hidden="true">&rarr;<\/span>\s*<\/span>/);
+    assert.match(pill[0], /<span className="ctx-job-label">Executing Steps<\/span>/);
     assert.match(pill[0], /<Activity [^>]*aria-hidden="true"/);
-    // Icon (14) + 12 px padding each side + border stays above the 24 px target floor.
-    assert.match(pill[0], /\bpx-3 py-1\.5\b/);
+    // Icon (14) + 10 px padding each side + border, 28 px high: above the 24 px target floor.
+    assert.match(pill[0], /\bh-7\b/);
+    assert.match(pill[0], /\bpx-2\.5\b/);
     assert.match(pill[0], /focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/);
+    assert.match(css, /@media \(width < 1440px\) \{\s*\.ctx-job-label \{\s*display: none;\s*\}/);
   });
 
   it('lets legends and keyboard hints wrap instead of forcing one line', () => {
@@ -3930,70 +3932,91 @@ describe('Pages fit a 390 px and a 320 px viewport: nothing out of sight widens 
 describe('A compact header on a phone, accessible names that hold the visible words, scroll regions reachable by keyboard (T154)', () => {
   const read = (...parts) => fs.readFileSync(path.join(webSrcDir, ...parts), 'utf-8');
   const navbar = read('components', 'layout', 'Navbar.tsx');
+  const css = read('index.css');
   const RING = 'focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none';
   const tsxFiles = getAllFiles(webSrcDir, ['.tsx']);
 
   // ---- the header --------------------------------------------------------------------------------------------
 
-  it('is two compact rows below 768 px (brand + utilities, then the tabs) and the same header as before from 768 px', () => {
-    // Measured in headless Chrome before the change (mobile emulation, no job): 252.8 px at 320, 199.2 at 360-390, 165.6 at
-    // 430-500, 145.6 at 600, 269.6 at 640 and 248 at 700 (the brand wrapped to four lines beside the two text buttons).
-    // After: 110 px from 320 to 767 px. Every compaction is a class that `md:` (768 px) turns back into the old value.
-    assert.match(navbar, /py-1\.5 md:py-3 flex items-center justify-between gap-2 md:gap-4/, 'brand row: 6 px, 12 px from md');
-    assert.match(navbar, /px-4 sm:px-6 lg:px-8 py-1 md:py-2">\s*<nav ref=\{stripRef\} aria-label="Main Pipeline Navigation"/, 'tab row: 4 px, 8 px from md');
-    assert.match(navbar, /gap-2 sm:gap-2\.5 md:gap-3\.5 cursor-pointer group text-left/, 'logo to title gap');
-    assert.match(navbar, /w-9 h-9 md:w-12 md:h-12 rounded-xl md:rounded-2xl bg-gradient-to-tr/, 'logo tile: 36 px, 48 px from md');
-    assert.match(navbar, /<Dna className="w-5 h-5 md:w-7 md:h-7 text-white animate-spin-slow"/);
-    assert.match(navbar, /text-base min-\[360px\]:text-lg sm:text-xl md:text-3xl font-extrabold/, 'title: 17.33 px at 320, 3xl from md');
-    assert.match(navbar, /<p className="hidden md:block text-sm font-medium/, 'the two-line tagline only from md (the footer repeats it)');
-    assert.doesNotMatch(navbar, /v0\.6|font-mono font-bold px-2 py-0\.5 rounded-md bg-emerald-100/, 'no version badge in the header (removed at the user\'s request, 2026-10-30)');
-    // Nothing that the old header drew at 768 px and wider changed: the old values are all still there behind `md:`.
-    for (const cls of ['md:py-3', 'md:gap-4', 'md:gap-3.5', 'md:w-12', 'md:h-12', 'md:rounded-2xl', 'md:w-7', 'md:h-7', 'md:text-3xl', 'md:block', 'md:py-2']) {
-      assert.ok(navbar.includes(cls), `${cls} must restore the desktop value`);
-    }
+  it('is the context bar over the strip: the wordmark, the path, the job and the application pages in ONE row that wraps below 1100 px, then the temporary strip (T796)', () => {
+    // T796 replaced the two-row header (the brand with its tagline, then the tabs) by the context bar of the approved mock-ups (`docs/redesign/mockups/a1`): the wordmark with its
+    // mark, one control for each level of the place (sample, scope, cluster), the running job and the application's own pages, in one row of 48 px. The strip under it is T797's to replace.
+    const bar = navbar.match(/<div ref=\{barRef\} className="([^"]*)">/);
+    assert.ok(bar, 'the bar is the element the tightness hook measures');
+    assert.match(bar[1], /\bctx-bar\b/);
+    assert.match(bar[1], /\bmx-auto max-w-7xl px-4 sm:px-6 lg:px-8\b/, 'the bar is as wide as the page below it');
+    // The children of the bar, in the order the mock-ups draw them and the keyboard visits them: brand, separator, path, link back, spacer, job, application pages.
+    const order = ['<BrandMark />', 'ctx-sep', '<nav ref={trailRef}', 'ctx-back', 'ctx-spacer', 'ctx-job ', 'aria-label="Application"'].map((part) => navbar.indexOf(part));
+    assert.ok(order.every((at) => at > 0) && order.every((at, i) => i === 0 || at > order[i - 1]), `the bar's children are in the order of the mock-ups (${order})`);
+    const brand = navbar.match(/<a\s+\{\.\.\.pageLinkProps\('#\/'\)\}\s+className="([^"]*ctx-brand[^"]*)"[\s\S]*?<\/a>/);
+    assert.ok(brand, 'the wordmark is a link Home');
+    assert.match(brand[0], /aria-label="FunSuite-BGC-NP: Home, start a job or open results"/);
+    assert.match(brand[0], /<span className="ctx-wordmark">FunSuite-BGC-NP<\/span>/);
+    assert.match(brand[0], /<BrandMark \/>/);
+    assert.doesNotMatch(brand[0], /gradient|bg-clip-text|animate-spin|tagline/, 'the wordmark is plain (decision 12 of the proposal)');
+    assert.doesNotMatch(navbar, /End-to-End Fungal Genome Mining|v0\.6|font-mono font-bold px-2 py-0\.5 rounded-md bg-emerald-100/, 'no tagline and no version badge in the header (removed at the user\'s request, 2026-10-30)');
+    assert.match(navbar, /<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"/, 'the mark is decorative');
+    // index.css decides the widths: the row wraps below 1100 px, the wordmark gives way below 1280 px and when the bar measures itself tight, the ids are held to 32 characters (24 below 1280 px).
+    assert.match(css, /\.ctx-bar \{\s*display: flex;\s*align-items: center;\s*gap: 12px;\s*min-height: 48px;\s*\}/);
+    assert.match(css, /@media \(width < 1100px\) \{\s*\.ctx-bar \{\s*flex-wrap: wrap;/);
+    assert.match(css, /@media \(width < 1280px\) \{\s*\.ctx-pick \{\s*--id-keep: 24;\s*\}\s*\.ctx-wordmark \{\s*display: none;\s*\}/);
+    assert.match(css, /\.ctx-bar\[data-tight\] \.ctx-wordmark \{\s*display: none;\s*\}/);
+    assert.match(css, /--id-keep: 32;\s*position: relative;\s*min-width: calc\(min\(var\(--id-ch, 12\), var\(--id-keep\)\) \* 8px \+ 42px\);\s*max-width: 460px;/);
+    // The strip is still the second row (T797 replaces it), in the page's own width.
+    assert.match(navbar, /px-4 sm:px-6 lg:px-8 py-1 md:py-2">\s*<nav ref=\{stripRef\} aria-label="Main Pipeline Navigation"/, 'strip row: 4 px, 8 px from md');
     assert.doesNotMatch(navbar, /text-2xl|py-2\.5 sm:py-3|w-11 h-11/, 'the phone-only sizes of the old header are gone');
   });
 
   it('keeps every text at or above the 12px floor and every control at or above 24 px', () => {
     assert.doesNotMatch(navbar, /text-\[(?:[0-9]|10|11)px\]/);
-    assert.match(navbar, /min-w-\[36px\] min-h-\[36px\]/, 'the theme toggle keeps its 36 px target');
-    // The title steps through the design tokens (`base` 17.33, `lg` 19.33, `xl` 21.33 px, `3xl` 31.33 px), never an arbitrary size.
+    assert.match(navbar, /flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-500/, 'the theme toggle is 32 px');
+    assert.doesNotMatch(navbar, /min-w-\[36px\] min-h-\[36px\]/);
+    // The bar's links are 12-px-or-larger text in a 28 px box (`min-h-7`); the pickers' buttons are 40 px high, the Prev / Next links 28 px.
+    assert.match(navbar, /inline-flex min-h-7 items-center rounded-md px-2 py-1 text-xs font-medium/);
     assert.doesNotMatch(navbar, /text-\[\d/);
-    // Tabs: 12 px text (`text-nav`, the navigation floor) + 6 px padding above and below, 8 px a side since T303 (it was 12 px: the
-    // five-step labels made the strip scroll at 1366 and 1440 px; the compact-tab rule is pinned by its own block at the end).
+    const picker = read('components', 'layout', 'Picker.tsx');
+    assert.doesNotMatch(picker, /text-\[(?:[0-9]|10|11)px\]/);
+    assert.match(picker, /className=\{`flex h-10 w-full items-center gap-2/, 'the picker button is 40 px high');
+    assert.match(picker, /inline-flex h-7 w-7 shrink-0 items-center justify-center/, 'Prev and Next are 28 px');
+    assert.match(picker, /text-caption leading-4/, 'the caption is the 12.33 px token');
+    // Tabs of the strip: 12 px text (`text-nav`, the navigation floor) + 6 px padding above and below, 8 px a side since T303.
     assert.match(navbar, /px-2 py-1\.5 rounded-lg text-nav font-bold/);
   });
 
-  it('is sticky only while the viewport leaves room for it, and scrolls away in a short window', () => {
-    // A phone held sideways is 375-430 px high: a sticky header of 110-177 px there takes 26-47 % of the screen.
-    const header = navbar.match(/<header (?:ref=\{headerRef\} )?className="([^"]*)"/);
+  it('is sticky only while the viewport leaves room for it (a window 1100 px wide and more than 500 px high), and scrolls away otherwise', () => {
+    // A phone held sideways is 375-430 px high, and a window under 1100 px wraps the bar into rows (`proposal.md` §6.10): a sticky header there takes a third of the screen.
+    const header = navbar.match(/<header\s+(?:ref=\{headerRef\}\s+)?className="([^"]*)"/);
     assert.ok(header, 'the navbar keeps its <header> landmark');
     assert.match(header[1], /(?:^|\s)sticky(?:\s|$)/);
-    assert.match(header[1], /\[@media\(max-height:500px\)\]:static/);
+    assert.match(header[1], /\[@media\(max-height:500px\)\]:relative/);
+    assert.match(header[1], /max-\[1099px\]:relative/);
     assert.match(header[1], /\btop-0\b/);
+    assert.match(header[1], /\bz-40\b/, 'the open panels (z-30) sit inside the header\'s own stacking context');
   });
 
-  it('keeps About FunSuite-BGC-NP and How to Use reachable on a phone: the last two tabs below md, buttons of the first row from md', () => {
-    // Below 640 px the two text buttons were `hidden` and nothing else linked the pages: no phone could open them.
-    assert.match(navbar, /const infoItems = \[\s*\{ id: 'about', label: 'About FunSuite-BGC-NP', icon: BookOpen, path: '#\/pipeline' \},\s*\{ id: 'help', label: 'How to Use', icon: HelpCircle, path: '#\/help' \},\s*\];/);
-    assert.match(navbar, /\{infoItems\.map\(\(item\) => renderNavLink\(item, 'md:hidden'\)\)\}/);
-    assert.match(navbar, /\$\{extraClass\}/, 'the strip button takes the md:hidden class');
-    const rowOne = [...navbar.matchAll(/\{\.\.\.pageLinkProps\('(#\/pipeline|#\/help)'\)\}\s*className=\{`([^`]*)`/g)];
-    assert.strictEqual(rowOne.length, 2, 'both first-row buttons');
-    for (const [, , classes] of rowOne) assert.match(classes, /^hidden md:flex /, 'text buttons from 768 px, as before');
-    assert.match(navbar, /w-px h-5 bg-slate-200 dark:bg-slate-700 hidden md:block mx-1/);
+  it('keeps About FunSuite-BGC-NP and How to Use in the bar at every width, saying "About" below 1536 px and the whole name from it (decision 2 of the proposal)', () => {
+    // Below 768 px the two pages were the strip's last tabs; the bar carries them at every width now (it wraps below 1100 px), so the strip has no infoItems.
+    assert.doesNotMatch(navbar, /infoItems|md:hidden/);
+    const application = navbar.match(/<nav aria-label="Application"[\s\S]*?<\/nav>/);
+    assert.ok(application, 'the application pages are one nav');
+    const links = [...application[0].matchAll(/\{\.\.\.pageLinkProps\('(#\/pipeline|#\/help)'\)\}/g)].map((m) => m[1]);
+    assert.deepStrictEqual(links, ['#/pipeline', '#/help']);
+    assert.match(application[0], /aria-label="About FunSuite-BGC-NP"/);
+    assert.match(application[0], /<span className="2xl:hidden">About<\/span>\s*<span className="hidden 2xl:inline">About FunSuite-BGC-NP<\/span>/, '2xl is 1536 px');
+    assert.match(application[0], /aria-current=\{isPipelineActive \? 'page' : undefined\}/);
+    assert.match(application[0], /aria-current=\{isHelpActive \? 'page' : undefined\}/);
     // Every strip tab is a real link (T794), the active page marked.
     assert.match(navbar, /aria-current=\{isActive \? 'page' : undefined\}/);
   });
 
-  it('names the running-job pill with the words it shows', () => {
+  it('names the running-job item with the words it shows', () => {
     const pill = navbar.match(/<a\s+\{\.\.\.pageLinkProps\('#\/progress'\)\}[\s\S]*?<\/a>/);
     assert.ok(pill);
     const label = pill[0].match(/aria-label="([^"]*)"/)[1];
-    const visible = pill[0].match(/<span className="hidden lg:inline">\s*([A-Za-z ]+?)\s*<span aria-hidden/)[1];
+    const visible = pill[0].match(/<span className="ctx-job-label">([A-Za-z ]+?)<\/span>/)[1];
     assert.strictEqual(visible, 'Executing Steps');
     assert.ok(label.startsWith(visible), `the name "${label}" must start with the visible words "${visible}" (WCAG 2.2 SC 2.5.3)`);
-    // Below lg only the icon shows: the same name, and the tooltip keeps its longer sentence.
+    // Below 1440 px only the icon shows: the same name, and the tooltip keeps its longer sentence.
     assert.match(pill[0], /<Activity [^>]*aria-hidden="true"/);
     assert.match(pill[0], /title="Pipeline is currently executing — click to view live telemetry"/);
   });
@@ -4048,8 +4071,9 @@ describe('A compact header on a phone, accessible names that hold the visible wo
   const SCROLLER = /(?:^|[\s"'`{])overflow-(?:x-|y-)?(?:auto|scroll)(?=[\s"'`}]|$)/;
   const TAGS = ['div', 'nav', 'ul', 'ol', 'p', 'section', 'pre', 'table', 'main', 'aside', 'dl'];
   // A control a keyboard reaches inside a scroller. `renderNavLink(` is the navbar's own button factory; `<RunRow` is the Home page's run button and
-  // `<ResultsFolderHeading` holds its Remove button (T759: both are components of components/common, whose own buttons the generic scans read).
-  const FOCUSABLE = /<button\b|<a\s[^>]*(?:href|\{\.\.\.)|<input\b|<select\b|<textarea\b|<summary\b|tabIndex=\{0\}|tabIndex="0"|role="button"|renderNavLink\(|<RunRow\b|<ResultsFolderHeading\b/;
+  // `<ResultsFolderHeading` holds its Remove button (T759: both are components of components/common, whose own buttons the generic scans read); `{view.list}` is the list
+  // of a context-bar picker (T796): its links are `data-picker-item` links that the arrow keys, Home and End reach (`tabIndex={-1}`), drawn by SamplePicker and ClusterPicker.
+  const FOCUSABLE = /<button\b|<a\s[^>]*(?:href|\{\.\.\.)|<input\b|<select\b|<textarea\b|<summary\b|tabIndex=\{0\}|tabIndex="0"|role="button"|renderNavLink\(|<RunRow\b|<ResultsFolderHeading\b|\{view\.list\}/;
   const subtree = (code, tag, found) => {
     const re = new RegExp(`<(/?)${tag}(?=[\\s>/])`, 'g');
     re.lastIndex = found.index + found.fullTag.length;
@@ -4176,6 +4200,7 @@ describe('A compact header on a phone, accessible names that hold the visible wo
     // explorer / gene / domain tables whose rows are tab stops, the ribbon modules, the scatter points.
     const HOLDERS = [
       'components/layout/Navbar.tsx',
+      'components/layout/Picker.tsx',
       'pages/VisualizerPage.tsx',
       'pages/HomePage.tsx',
       'components/dashboard/ClassDistribution.tsx',
@@ -4228,7 +4253,7 @@ describe('A focused control is never left under the sticky header (T170, WCAG 2.
     assert.match(navbar, /import \{ useHeightVariable \} from '\.\.\/\.\.\/utils\/useHeightVariable';/);
     assert.match(navbar, /const headerRef = React\.useRef<HTMLElement>\(null\);/);
     assert.match(navbar, /useHeightVariable\(headerRef, '--header-height'\);/);
-    assert.match(navbar, /<header ref=\{headerRef\} className="/);
+    assert.match(navbar, /<header\s+ref=\{headerRef\}\s+className="/);
     // One writer, one reader: nothing else spells the variable.
     for (const file of tsxFiles) {
       if (file.endsWith(path.join('components', 'layout', 'Navbar.tsx'))) continue;
@@ -4236,14 +4261,21 @@ describe('A focused control is never left under the sticky header (T170, WCAG 2.
     }
   });
 
-  it('takes no padding where the header is not sticky (a short window) and uses the header\'s own query for it', () => {
-    const header = navbar.match(/<header ref=\{headerRef\} className="([^"]*)"/);
+  it('takes no padding where the header is not sticky (a short or a narrow window) and uses the header\'s own queries for it', () => {
+    const header = navbar.match(/<header\s+(?:ref=\{headerRef\}\s+)?className="([^"]*)"/);
     assert.ok(header, 'the navbar keeps its <header> landmark');
-    const sticky = header[1].match(/\[@media\(max-height:(\d+)px\)\]:static/);
+    const sticky = header[1].match(/\[@media\(max-height:(\d+)px\)\]:relative/);
     assert.ok(sticky, 'the header scrolls away in a short window');
     const short = code.match(/@media\s*\(max-height:\s*(\d+)px\)\s*\{\s*html\s*\{\s*scroll-padding-top:\s*0;\s*\}\s*\}/);
     assert.ok(short, 'index.css must zero the padding in the same short window');
     assert.strictEqual(short[1], sticky[1], 'the two queries must be the same height: a static header covers nothing once scrolled');
+    // Below 1100 px the context bar wraps into rows and the header scrolls away with the page (T796, `proposal.md` §6.10): the same width in the class and in the stylesheet.
+    const narrow = header[1].match(/max-\[(\d+)px\]:relative/);
+    assert.ok(narrow, 'the header scrolls away in a narrow window');
+    const narrowRule = code.match(/@media\s*\(max-width:\s*(\d+)px\)\s*\{\s*html\s*\{\s*scroll-padding-top:\s*0;\s*\}\s*\}/);
+    assert.ok(narrowRule, 'index.css must zero the padding in the same narrow window');
+    assert.strictEqual(narrowRule[1], narrow[1], 'the two widths must be the same: a header that is not sticky covers nothing once scrolled');
+    assert.strictEqual(Number(narrow[1]) + 1, 1100, 'the bar is sticky from 1100 px, where it stops wrapping (`.ctx-bar` below 1100 px)');
   });
 
   it('does not scroll the page when a control of the header itself takes the keyboard focus', () => {
@@ -4254,7 +4286,7 @@ describe('A focused control is never left under the sticky header (T170, WCAG 2.
 
   it('is not overridden: no other scroll padding on the root, no overflow on the root that would move the scroller', () => {
     const declared = [...code.matchAll(/([^{}]+)\{[^{}]*\bscroll-padding(?:-[a-z]+)?\s*:/g)].map((m) => m[1].replace(/\s+/g, ' ').trim());
-    assert.deepStrictEqual(declared, ['html', 'html:has(header :focus-visible)', 'html'], 'the three rules above (the last one inside the short-window query) are the only scroll padding of the stylesheet');
+    assert.deepStrictEqual(declared, ['html', 'html:has(header :focus-visible)', 'html', 'html'], 'the four rules above (the last two inside the short-window and the narrow-window queries) are the only scroll padding of the stylesheet');
     assert.doesNotMatch(code, /(?:^|\n)(?:html|body|#root)\s*\{[^}]*\boverflow(?:-y)?\s*:\s*(?:auto|scroll|hidden)/, 'the root must stay the scroller: the padding is set on it');
     assert.doesNotMatch(read('App.tsx'), /scroll-p[a-z]*-|scrollPadding/);
     const index = fs.readFileSync(path.join(webDir, 'index.html'), 'utf-8');
@@ -4278,6 +4310,8 @@ describe('A focused control is never left under the sticky header (T170, WCAG 2.
     // is sticky inside the dialog's scroll (T729), with the room a focused control needs below it as the dialog's scroll-padding-top.
     const KNOWN = new Map([
       [path.join('components', 'layout', 'Navbar.tsx'), 'sticky=1'],
+      // the group headings of the sample picker's list, pinned inside the list's own scroll (T796): the room is the list's `scroll-pt-8`
+      [path.join('components', 'layout', 'SamplePicker.tsx'), 'sticky=1'],
       [path.join('components', 'common', 'ExportButton.tsx'), 'fixed=1'],
       // the header row of the completion dialog, pinned inside the dialog's own scroll (T729): the room is the dialog's scroll-padding-top
       [path.join('pages', 'ProgressPage.tsx'), 'sticky=1'],
@@ -5910,12 +5944,6 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       surface: 'bg-slate-900',
       reason: 'the hover tooltip is bg-slate-900 text-white in light and in dark mode',
     },
-    {
-      file: 'components/layout/Navbar.tsx',
-      token: 'text-white',
-      surface: 'from-cyan-600 via-indigo-600 to-purple-600',
-      reason: 'the white logo glyph sits on the gradient tile of the header (3:1 for an icon)',
-    },
   ];
 
   // Pairs that stay below 4.5:1 today and are the subject of another card: the scan skips exactly these, the test
@@ -6157,12 +6185,13 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
     assert.ok(ratio(toRgb(fg), toRgb(bg)) >= 4.5, `skip link ${fg} on ${bg} is ${ratio(toRgb(fg), toRgb(bg)).toFixed(2)}:1`);
   });
 
-  it('draws the breadcrumb separator as a decorative, 4.5:1 character in both themes', () => {
-    const page = fs.readFileSync(path.join(webSrcDir, 'pages', 'VisualizerPage.tsx'), 'utf-8');
-    const sep = /<span className="([^"]*)" aria-hidden="true">\/<\/span>/.exec(page);
-    assert.ok(sep, 'the "/" between "BGC Explorer" and the BGC id is aria-hidden');
+  it('draws the separator between the levels of the context bar\'s path as a decorative, 4.5:1 icon in both themes (T796: it was the breadcrumb\'s "/")', () => {
+    const bar = fs.readFileSync(path.join(webSrcDir, 'components', 'layout', 'Navbar.tsx'), 'utf-8');
+    const sep = /const Crumb: React\.FC = \(\) => <ChevronRight className="([^"]*)" aria-hidden="true" \/>;/.exec(bar);
+    assert.ok(sep, 'the chevron between the sample, the scope and the cluster is aria-hidden');
     assert.deepStrictEqual(scanClassString(`bg-slate-50 dark:bg-dark-950 ${sep[1]}`).map((f) => f.token), []);
-    assert.match(sep[1], /text-slate-500 dark:text-slate-400/);
+    assert.match(sep[1], /text-slate-600 dark:text-slate-400/);
+    assert.doesNotMatch(fs.readFileSync(path.join(webSrcDir, 'pages', 'VisualizerPage.tsx'), 'utf-8'), /BGC Explorer<\/span>|aria-hidden="true">\/<\/span>/, 'the page has no breadcrumb any more');
   });
 
   it('chooses white or slate-950 ink for every class, role and tool fill so the label holds 4.5:1', async () => {
@@ -7983,8 +8012,9 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
         ['components/structure/AssemblyRibbon.tsx', 'Module ${idx + 1}:', /isSelected\s*\?\s*'[^']*\bborder-cyan-700 dark:border-cyan-500\b/],
         ['components/network/GcfNetworkGraph.tsx', 'title={`Filter by ${cls}`}', /isFiltered\s*\?\s*'[^']*\bborder-cyan-700 dark:border-cyan-500\b/],
         ['pages/HomePage.tsx', 'onDragOver={handleDragOver}', /isDragging\s*\?\s*'[^']*\bborder-cyan-700 dark:border-cyan-500\b/],
-        ['components/layout/Navbar.tsx', 'title="About FunSuite-BGC-NP"', /isPipelineActive\s*\?\s*'[^']*\bborder-cyan-700 dark:border-cyan-500\b/],
-        ['components/layout/Navbar.tsx', 'title="How to Use"', /isHelpActive\s*\?\s*'[^']*\bborder-cyan-700 dark:border-cyan-500\b/],
+        // T796: the current application page of the context bar is marked by a 2 px bar under it (cyan-700, dark cyan-400: 5.36:1 and 10.62:1), not by a border
+        ['components/layout/Navbar.tsx', 'aria-label="About FunSuite-BGC-NP"', /isPipelineActive\s*\?\s*'[^']*\bshadow-\[inset_0_-2px_0_0_theme\(colors\.cyan\.700\)\][^']*\bdark:shadow-\[inset_0_-2px_0_0_theme\(colors\.cyan\.400\)\]/],
+        ['components/layout/Navbar.tsx', "aria-current={isHelpActive ? 'page' : undefined}", /isHelpActive\s*\?\s*'[^']*\bshadow-\[inset_0_-2px_0_0_theme\(colors\.cyan\.700\)\][^']*\bdark:shadow-\[inset_0_-2px_0_0_theme\(colors\.cyan\.400\)\]/],
       ];
       for (const [rel, needle, expected] of cases) assert.match(tagWith(rel, needle), expected, `${rel}: ${needle}`);
     });
@@ -12791,142 +12821,86 @@ describe('The scatter\'s hover card appears at its point, inside the card, for t
   });
 });
 
-describe('The BGC page header lets a long cluster id and sample name wrap, so every BGC page fits 320 px in both emulations (T247)', () => {
-  // Measured on the T245 base build (headless Chrome, `documentElement.scrollWidth` against `clientWidth`, all 116 BGC pages of the
-  // demo's NC_007199.1 and NC_007198.1, Rickiella_edulis and GCF_000585535.1, 320 and 390 px, mobile emulation on and off, light and
-  // dark): with desktop emulation (a classic 6 px scrollbar, 314 px of client width at 320 px) the pages of BGC_030, BGC_031, BGC_032,
-  // BGC_033 and BGC_039 of Rickiella_edulis were 316 px wide. The breadcrumb `BGC Explorer / <id>` was one nowrap flex row, so its
-  // minimum width was "Explorer", the slash and the whole id (184 px for 23 monospace characters), and with the back button the
-  // header's text block ended 2 px past the window; a 90-character id or sample name (an uploaded name, T171) made the page 25 to
-  // 538 px too wide from 1024 px down. The fix is the T171 / T205 one: the breadcrumb row wraps (the id drops under "BGC Explorer /"
-  // when the two do not fit one line), the id and the "Cluster N of M in <sample>" line break anywhere, the text block and its group
-  // can shrink, and the Prev / Next switcher keeps its width beside a long id, which breaks instead (without `shrink-0` a 90-character
-  // id squeezed "Prev BGC" and "Next BGC" onto two lines each at 640, 768 and 1024 px). Nothing is clipped: the whole id stays
-  // readable. The scan reads the page with the TypeScript compiler and the shared `textWrapFindings` of T205, and adds the header's
-  // own rules.
-  const ts = createRequire(import.meta.url)('typescript');
-  const page = fs.readFileSync(path.join(webSrcDir, 'pages', 'VisualizerPage.tsx'), 'utf-8');
-  const CLIPS = /^(?:overflow-(?:x-)?(?:hidden|clip)|truncate|text-ellipsis|whitespace-nowrap|line-clamp-\d+)$/;
+describe('The context bar holds a long sample id, a long cluster id and a list of hundreds without widening the page, in both themes (T796; it replaces the BGC page header of T247)', () => {
+  // The BGC page's own header (a breadcrumb `BGC Explorer / <id>`, a Back button and Prev / Next, T247) went when the context bar took the sample, the scope and the cluster
+  // (`docs/redesign/proposal.md` §6.2 and §6.7). The measured rules that header held come with the bar: an id or an uploaded name of 69 characters (mock-up `a9`) is CUT IN THE MIDDLE
+  // with its last 9 characters kept (never clipped silently: the whole id is the button's accessible name and the panel's list shows it in full, breaking anywhere), the picker
+  // never narrows below its id up to 32 characters (24 below 1280 px), the row wraps below 1100 px, a panel stays inside the window, and Prev and Next keep their width and their
+  // place in the keyboard order at the ends of a list. The scan reads the three sources (the bar, the pickers, `index.css`).
+  const src = (...parts) => fs.readFileSync(path.join(webSrcDir, ...parts), 'utf-8');
+  const real = () => ({
+    picker: src('components', 'layout', 'Picker.tsx'),
+    samples: src('components', 'layout', 'SamplePicker.tsx'),
+    clusters: src('components', 'layout', 'ClusterPicker.tsx'),
+    css: src('index.css'),
+  });
 
-  /** What in the BGC page header can widen a narrow page, squeeze the switcher or hide part of a recorded name. */
-  function headerFindings(source, label = 'VisualizerPage.tsx') {
-    const sf = ts.createSourceFile('x.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  /** What in the bar can widen a narrow page, squeeze the id of a picker or lose a name: a list of sentences, empty when it holds. */
+  function barFindings({ picker, samples, clusters, css }) {
     const found = [];
-    const line = (node) => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
-    const opening = (node) => (ts.isJsxElement(node) ? node.openingElement : ts.isJsxSelfClosingElement(node) ? node : null);
-    const attr = (node, name) => opening(node)?.attributes.properties.find((a) => ts.isJsxAttribute(a) && a.name.getText(sf) === name);
-    const tokensOf = (node) => {
-      const initializer = attr(node, 'className')?.initializer;
-      if (!initializer) return [];
-      const strings = [];
-      const collect = (n) => {
-        if (ts.isStringLiteralLike(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) strings.push(n.text);
-        ts.forEachChild(n, collect);
-      };
-      collect(initializer);
-      return strings.join(' ').split(/\s+/).filter(Boolean);
+    const must = (code, pattern, why) => {
+      if (!pattern.test(code)) found.push(why);
     };
-    const elements = (node) => (ts.isJsxElement(node) ? node.children.filter((c) => ts.isJsxElement(c) || ts.isJsxSelfClosingElement(c)) : []);
-    const descendants = (node) => {
-      const all = [];
-      const walk = (n) => {
-        if (ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n)) all.push(n);
-        ts.forEachChild(n, walk);
-      };
-      ts.forEachChild(node, walk);
-      return all;
-    };
-    const parentElement = (node) => {
-      let n = node.parent;
-      while (n && !ts.isJsxElement(n)) n = n.parent;
-      return n ?? null;
-    };
-    let back = null;
-    const find = (n) => {
-      if (!back && (ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n)) && opening(n).tagName.getText(sf) === 'a') { // T794: the Back control is a link
-        const label = attr(n, 'aria-label')?.initializer;
-        if (label && ts.isStringLiteral(label) && label.text === 'Back to BGC Explorer') back = n;
-      }
-      ts.forEachChild(n, find);
-    };
-    find(sf);
-    const crumbs = back && parentElement(back);
-    const row = crumbs && parentElement(crumbs);
-    if (!row) return [`${label}: no header row around the "Back to BGC Explorer" button`];
-    const switcher = elements(row).find((e) => e !== crumbs && e.getText(sf).includes('Prev BGC'));
-    const textBlock = elements(crumbs).find((e) => e !== back);
-    const idSpan = descendants(crumbs).find((e) => ts.isJsxElement(e) && e.children.some((c) => ts.isJsxExpression(c) && c.expression?.getText(sf) === 'currentBgc.consolidated_id'));
-    const crumbRow = idSpan && parentElement(idSpan);
-    const clusterLine = descendants(crumbs).find((e) => ts.isJsxElement(e) && e.children.some((c) => ts.isJsxText(c) && c.getText(sf).trim().startsWith('Cluster')));
-    if (!switcher || !textBlock || !idSpan || !crumbRow || !clusterLine) {
-      return [`${label}: the header row lost a part (switcher ${!!switcher}, text block ${!!textBlock}, id ${!!idSpan}, breadcrumb row ${!!crumbRow}, cluster line ${!!clusterLine})`];
+    // the id of a picker: its head is cut with an ellipsis, its last characters never shrink
+    must(picker, /<span className="min-w-\[2ch\] truncate">\{head\}<\/span>\s*\{tail !== '' && <span className="shrink-0">\{tail\}<\/span>\}/, 'the id is cut in the middle: a head that truncates and a tail that never shrinks');
+    must(picker, /const \{ head, tail \} = mono \? splitId\(value\) : \{ head: value, tail: '' \};/, 'the id is split by contextBar.splitId, the one place that decides the cut');
+    must(picker, /className=\{`flex h-10 w-full items-center gap-2 overflow-hidden rounded-md border/, 'the button clips what the head does not show, inside its own box');
+    must(picker, /aria-label=\{name\}/, 'the whole id is in the button\'s accessible name');
+    must(picker, /style=\{\{ '--id-ch': idChars \} as React\.CSSProperties\}/, 'the picker tells the stylesheet how long its id is');
+    // a panel's words break anywhere and never clip
+    must(picker, /<p className="mx-1 mb-1\.5 text-caption font-semibold text-slate-600 \[overflow-wrap:anywhere\]/, 'the panel title breaks anywhere');
+    must(samples, /bg-slate-100 px-2 py-1 text-caption font-semibold text-slate-600 \[overflow-wrap:anywhere\]/, 'the group label (a folder path) breaks anywhere');
+    must(samples, /<span className="min-w-0 font-mono \[overflow-wrap:anywhere\]">\{sample\.name\}<\/span>/, 'a sample id breaks anywhere in the list');
+    must(samples, /<span className="min-w-0 font-normal text-slate-600 \[overflow-wrap:anywhere\] dark:text-slate-400">/, 'an organism breaks anywhere in the list');
+    must(clusters, /<span className="min-w-0 font-mono \[overflow-wrap:anywhere\]">\{entry\.id\}<\/span>/, 'a cluster id breaks anywhere in the list');
+    for (const [name, code] of [['SamplePicker', samples], ['ClusterPicker', clusters]]) {
+      if (/<span className="[^"]*(?:truncate|whitespace-nowrap)[^"]*">\{(?:sample\.name|entry\.id)\}/.test(code)) found.push(`${name}: an id in the list is clipped or kept on one line`);
     }
-    // A flex row of texts that cannot wrap, a recorded text that cannot break, a wrapping row with shrink-0 (T205's scan, shared).
-    found.push(...textWrapFindings(`${'\n'.repeat(line(crumbs) - 1)}const x = (${crumbs.getText(sf)});`, label));
-    const need = (node, token, why) => {
-      if (!tokensOf(node).includes(token)) found.push(`${label}:${line(node)}: ${why}: ${token}`);
-    };
-    need(crumbs, 'min-w-0', 'the back button and texts are one group that can shrink beside the switcher');
-    need(textBlock, 'min-w-0', 'the text block can shrink below its longest word');
-    need(idSpan, '[overflow-wrap:anywhere]', 'the cluster id breaks anywhere when it alone is wider than the page');
-    need(clusterLine, '[overflow-wrap:anywhere]', 'the "Cluster N of M in <sample>" line breaks an uploaded sample name anywhere');
-    if (tokensOf(crumbRow).some((t) => /^gap-\d/.test(t)) || !tokensOf(crumbRow).some((t) => /^gap-y-/.test(t))) {
-      found.push(`${label}:${line(crumbRow)}: a wrapping breadcrumb row names its row gap (gap-x-2 gap-y-0): a bare gap-N puts that gap between the id and "BGC Explorer /" once it wraps`);
-    }
-    need(switcher, 'shrink-0', 'the Prev / Next switcher keeps its width beside a long id (the id breaks instead of "Prev BGC" wrapping)');
-    if (tokensOf(switcher).includes('flex-wrap')) found.push(`${label}:${line(switcher)}: the switcher never wraps: its two buttons hold fixed labels (219 px at 320 px, which fits), and flex-wrap with shrink-0 is T171's trap`);
-    const switcherSlots = [];
-    const slots = (n) => {
-      if (ts.isJsxExpression(n) && n.expression && n.parent && (ts.isJsxElement(n.parent) || ts.isJsxFragment(n.parent))) switcherSlots.push(n.expression.getText(sf));
-      ts.forEachChild(n, slots);
-    };
-    slots(switcher);
-    if (switcherSlots.length) found.push(`${label}:${line(switcher)}: the switcher draws recorded text ({${switcherSlots.join('}, {')}}): its width is no longer fixed, so shrink-0 can widen the page`);
-    for (const node of [row, ...descendants(row)]) {
-      const clipped = tokensOf(node).filter((t) => CLIPS.test(t));
-      if (clipped.length) found.push(`${label}:${line(node)}: the header row hides part of a name (${clipped.join(' ')}): break it, never clip it`);
-    }
+    // Prev and Next: fixed boxes that keep their width, never wrap, and are dashed and still in the keyboard order at the ends
+    must(picker, /const STEP_CLASS =\s*'inline-flex h-7 w-7 shrink-0 items-center justify-center/, 'Prev and Next keep their 28 px box');
+    must(picker, /<span className="flex shrink-0 items-center gap-0\.5">/, 'the Prev / Next pair keeps its width beside a long id');
+    must(picker, /role="link"\s+tabIndex=\{0\}\s+aria-disabled="true"/, 'at the end of a list the control stays in the keyboard order as a disabled link');
+    must(picker, /cursor-not-allowed border-dashed/, 'and is drawn dashed');
+    if (/flex-wrap[^"]*shrink-0|shrink-0[^"]*flex-wrap/.test(picker.match(/const Stepper[\s\S]*$/)?.[0] ?? '')) found.push('the Prev / Next pair never wraps: its two links are fixed boxes (T171\'s trap)');
+    // the stylesheet: the wrap, the least width of a picker, the panel inside the window
+    must(css, /\.ctx-trail \{\s*display: flex;\s*align-items: center;\s*gap: 8px;\s*min-width: 0;\s*flex: 0 1 auto;\s*\}/, 'the path can shrink below its content, so the ids give way before the page widens');
+    must(css, /\.ctx-pick-cluster \{\s*flex: 0 6 auto;\s*\}/, 'the cluster picker shrinks first');
+    must(css, /\.ctx-panel \{\s*top: calc\(100% \+ 4px\);\s*left: 0;\s*width: min\(620px, calc\(100vw - 32px\)\);\s*\}/, 'a panel is never wider than the window');
+    must(css, /@media \(width < 1100px\) \{[\s\S]*?\.ctx-trail \{\s*order: 5;\s*flex: 1 1 100%;\s*flex-wrap: wrap;[\s\S]*?\.ctx-panel,\s*\.ctx-panel-cluster \{\s*left: 16px;\s*right: 16px;\s*top: auto;\s*width: auto;/, 'below 1100 px the path takes a row of its own and a panel spans the window');
     return found;
   }
 
-  it('lets the id and the sample name break, the breadcrumb row wrap and the text block shrink, and keeps the switcher whole', () => {
-    assert.deepStrictEqual(headerFindings(page), []);
+  it('lets an id be cut in the middle with its end kept, breaks every id in a list, keeps Prev and Next whole and keeps a panel inside the window', () => {
+    assert.deepStrictEqual(barFindings(real()), []);
   });
 
-  it('flags a header that can widen the page, squeeze the switcher or clip a name (the scan itself)', () => {
-    const mutated = (from, to) => {
-      assert.ok(page.includes(from), `mutation anchor missing: ${from} (the header no longer has this shape: the test above says why)`);
-      return headerFindings(page.replace(from, to));
+  it('flags a bar that can widen the page, lose the end of an id or clip a name (the scan itself)', () => {
+    const sources = real();
+    const mutated = (key, from, to) => {
+      assert.ok(sources[key].includes(from), `mutation anchor missing in ${key}: ${from} (the bar no longer has this shape: the test above says why)`);
+      return barFindings({ ...sources, [key]: sources[key].replace(from, to) });
     };
     const some = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
-    const only = (found, text) => assert.ok(found.length === 1 && found[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(found)}`);
-    // The base's header (T245 tip): every rule of the scan fails on it.
-    const base = page
-      .replace('<div className="flex min-w-0 items-center gap-3">', '<div className="flex items-center gap-3">')
-      .replace('<div className="min-w-0">\n            <div className="flex flex-wrap items-center gap-x-2 gap-y-0">', '<div>\n            <div className="flex items-center gap-2">')
-      .replace('<span className="min-w-0 text-xs font-mono text-cyan-700 dark:text-cyan-300 font-semibold [overflow-wrap:anywhere]">', '<span className="text-xs font-mono text-cyan-700 dark:text-cyan-300 font-semibold">')
-      .replace('text-xs text-slate-600 dark:text-slate-400 font-medium [overflow-wrap:anywhere]', 'text-xs text-slate-600 dark:text-slate-400 font-medium')
-      .replace('<div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">', '<div className="flex items-center gap-2 self-end sm:self-auto">');
-    assert.notStrictEqual(base, page);
-    const baseFindings = headerFindings(base);
-    for (const text of ['no flex-wrap', '{currentBgc.consolidated_id}', '{currentIndex + 1}', '{report.sample_id}', 'can shrink beside the switcher', 'below its longest word', 'names its row gap', 'keeps its width beside a long id']) some(baseFindings, text);
-    // One rule at a time.
-    some(mutated('flex flex-wrap items-center gap-x-2 gap-y-0', 'flex items-center gap-x-2 gap-y-0'), 'no flex-wrap');
-    only(mutated('flex flex-wrap items-center gap-x-2 gap-y-0', 'flex flex-wrap items-center gap-2'), 'names its row gap');
-    some(mutated('flex flex-wrap items-center gap-x-2 gap-y-0', 'flex flex-wrap shrink-0 items-center gap-x-2 gap-y-0'), 'never carries shrink-0');
-    const idFindings = mutated('font-semibold [overflow-wrap:anywhere]">{currentBgc.consolidated_id}', 'font-semibold">{currentBgc.consolidated_id}');
-    some(idFindings, '{currentBgc.consolidated_id}');
-    some(idFindings, 'the cluster id breaks anywhere');
-    const lineFindings = mutated('font-medium [overflow-wrap:anywhere]', 'font-medium');
-    for (const text of ['{currentIndex + 1}', '{report.sample_id}', 'breaks an uploaded sample name']) some(lineFindings, text);
-    only(mutated('<div className="flex min-w-0 items-center gap-3">', '<div className="flex items-center gap-3">'), 'can shrink beside the switcher');
-    only(mutated('<div className="min-w-0">\n            <div className="flex flex-wrap', '<div>\n            <div className="flex flex-wrap'), 'below its longest word');
-    only(mutated('flex shrink-0 items-center gap-2 self-end', 'flex items-center gap-2 self-end'), 'keeps its width beside a long id');
-    some(mutated('flex shrink-0 items-center gap-2 self-end', 'flex flex-wrap shrink-0 items-center gap-2 self-end'), 'the switcher never wraps');
-    only(mutated('<span>Next BGC</span>', '<span>Next: {nextBgc?.consolidated_id}</span>'), 'the switcher draws recorded text');
-    only(mutated('font-semibold [overflow-wrap:anywhere]">{currentBgc', 'font-semibold [overflow-wrap:anywhere] truncate">{currentBgc'), 'hides part of a name');
-    only(mutated('<div className="flex flex-col sm:flex-row items-start', '<div className="flex flex-col sm:flex-row overflow-hidden items-start'), 'hides part of a name');
-    only(mutated('aria-label="Back to BGC Explorer"', 'aria-label="Back"'), 'no header row');
+    some(mutated('picker', '<span className="min-w-[2ch] truncate">{head}</span>', '<span className="min-w-[2ch]">{head}</span>'), 'cut in the middle');
+    some(mutated('picker', '{tail !== \'\' && <span className="shrink-0">{tail}</span>}', '{tail !== \'\' && <span>{tail}</span>}'), 'cut in the middle');
+    some(mutated('picker', 'const { head, tail } = mono ? splitId(value) : { head: value, tail: \'\' };', 'const { head, tail } = { head: value.slice(0, 20), tail: value.slice(-9) };'), 'contextBar.splitId');
+    some(mutated('picker', 'items-center gap-2 overflow-hidden rounded-md border', 'items-center gap-2 rounded-md border'), 'clips what the head does not show');
+    some(mutated('picker', 'aria-label={name}', 'aria-label="Sample"'), 'accessible name');
+    some(mutated('picker', "style={{ '--id-ch': idChars } as React.CSSProperties}", ''), 'how long its id is');
+    some(mutated('picker', 'text-caption font-semibold text-slate-600 [overflow-wrap:anywhere]', 'text-caption font-semibold text-slate-600'), 'panel title');
+    some(mutated('samples', 'text-caption font-semibold text-slate-600 [overflow-wrap:anywhere] dark:bg-dark-800', 'text-caption font-semibold text-slate-600 dark:bg-dark-800'), 'folder path');
+    some(mutated('samples', '<span className="min-w-0 font-mono [overflow-wrap:anywhere]">{sample.name}</span>', '<span className="min-w-0 font-mono truncate">{sample.name}</span>'), 'sample id breaks anywhere');
+    some(mutated('samples', '<span className="min-w-0 font-mono [overflow-wrap:anywhere]">{sample.name}</span>', '<span className="min-w-0 font-mono whitespace-nowrap">{sample.name}</span>'), 'clipped or kept on one line');
+    some(mutated('clusters', '<span className="min-w-0 font-mono [overflow-wrap:anywhere]">{entry.id}</span>', '<span className="min-w-0 font-mono truncate">{entry.id}</span>'), 'cluster id breaks anywhere');
+    some(mutated('picker', "'inline-flex h-7 w-7 shrink-0 items-center justify-center", "'inline-flex h-7 w-7 items-center justify-center"), 'keep their 28 px box');
+    some(mutated('picker', '<span className="flex shrink-0 items-center gap-0.5">', '<span className="flex items-center gap-0.5">'), 'keeps its width beside a long id');
+    some(mutated('picker', '<span className="flex shrink-0 items-center gap-0.5">', '<span className="flex flex-wrap shrink-0 items-center gap-0.5">'), 'never wraps');
+    some(mutated('picker', 'role="link"\n        tabIndex={0}\n        aria-disabled="true"', 'role="link"\n        aria-disabled="true"'), 'keyboard order');
+    some(mutated('picker', 'cursor-not-allowed border-dashed', 'cursor-not-allowed'), 'drawn dashed');
+    some(mutated('css', '    min-width: 0;\n    flex: 0 1 auto;\n  }\n  /* A picker', '    flex: 0 1 auto;\n  }\n  /* A picker'), 'shrink below its content');
+    some(mutated('css', '    flex: 0 6 auto;', '    flex: 0 1 auto;'), 'cluster picker shrinks first');
+    some(mutated('css', 'width: min(620px, calc(100vw - 32px));', 'width: 620px;'), 'never wider than the window');
+    some(mutated('css', '      order: 5;\n      flex: 1 1 100%;\n      flex-wrap: wrap;', '      order: 5;\n      flex: 1 1 100%;'), 'row of its own');
   });
 });
 
@@ -13235,7 +13209,10 @@ describe('A step number is spelled in utils/steps.ts only; the stages and labels
     }
     assert.ok(about.includes('{stepBadge(step)}') && about.includes('{stepTitle(step)}'), 'the About page\'s step panel reads the catalogue');
     assert.match(about, /\{STEPS\.filter\(\(s\) => TOOLS_DATA\.some\(\(tool\) => tool\.step === s\.id\)\)\.map\(\(s\) => \(/);
-    assert.match(read(path.join('components', 'layout', 'Footer.tsx')), /\{ANALYSIS_STEPS\.length\} steps &bull; \{ANALYSIS_STEPS\.map\(\(step\) => step\.title\)\.join\(' · '\)\} &bull; opt-in: \{stepTitle\(GENE_PREDICTION\)\}/);
+    // T796: the footer's list of steps went with the rest of the places the app said the same thing (the context bar and the view menu say where the person is); it keeps the source offer
+    const footer = read(path.join('components', 'layout', 'Footer.tsx'));
+    assert.doesNotMatch(footer, /ANALYSIS_STEPS|stepTitle|GENE_PREDICTION/, 'the footer lists no steps');
+    assert.match(footer, /Source code/);
   });
 
   it('shows the stages the server sends, two side by side, a stage a web job does not run as not run, and one message for a job of the old layout', () => {
@@ -14894,7 +14871,6 @@ describe('The step tabs are compact: no icon on them and px-2 on every tab, so t
     const keep = [
       ['homeItem', 1],
       ['additionalItems', 3],
-      ['infoItems', 2],
     ];
     for (const [name, count] of keep) {
       const init = declarations.get(name);
@@ -14942,7 +14918,7 @@ describe('The step tabs are compact: no icon on them and px-2 on every tab, so t
       ['the icon required again', mutate('icon?: LucideIcon', 'icon: LucideIcon')],
       ['Home without its icon', mutate("const homeItem = { id: 'home', label: 'Home', icon: Home, path: '#/' };", "const homeItem = { id: 'home', label: 'Home', path: '#/' };")],
       ['GCF Network without its icon', mutate("label: 'GCF Network', icon: Network,", "label: 'GCF Network',")],
-      ['About without its icon', mutate("label: 'About FunSuite-BGC-NP', icon: BookOpen, path: '#/pipeline' },\n    { id: 'help'", "label: 'About FunSuite-BGC-NP', path: '#/pipeline' },\n    { id: 'help'")],
+      ['BGC Explorer without its icon', mutate("label: 'BGC Explorer', icon: TableProperties,", "label: 'BGC Explorer',")],
       ['the reveal margin gone from the tab', mutate('cursor-pointer scroll-m-1.5 focus-visible', 'cursor-pointer focus-visible')],
       ['the ring colour gone from the tab', mutate('focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2', 'focus-visible:ring-offset-2')],
     ];
@@ -15366,7 +15342,7 @@ describe('The completion dialog keeps Close and its two actions in view in a win
     const dialog = stripComments(page.slice(dialogAt, headerAt));
 
     // ---- one query: the sticky header's (500 px in index.css and Navbar.tsx); no other height query in the dialog
-    const navbarQuery = /\[@media\(max-height:(\d+)px\)\]:static/.exec(navbar);
+    const navbarQuery = /\[@media\(max-height:(\d+)px\)\]:relative/.exec(navbar);
     const cssQuery = /@media\s*\(max-height:\s*(\d+)px\)\s*\{\s*html\s*\{\s*scroll-padding-top:\s*0;\s*\}\s*\}/.exec(css);
     const queries = [...dialog.matchAll(/\[@media\(max-height:(\d+)px\)\]/g)].map((m) => m[1]);
     if (!navbarQuery || !cssQuery || navbarQuery[1] !== cssQuery[1] || queries.length === 0 || queries.some((q) => q !== navbarQuery[1])) found.push('the dialog\'s short-window variants are the app\'s one query, max-height 500 px (the sticky header\'s: index.css and Navbar.tsx)');
@@ -15426,7 +15402,7 @@ describe('The completion dialog keeps Close and its two actions in view in a win
     };
     const mutants = [
       ['another height for the dialog\'s query', mutate('page', `${SHORT}:max-h-[calc(100dvh-1rem)]`, '[@media(max-height:400px)]:max-h-[calc(100dvh-1rem)]'), 'one query'],
-      ['the header\'s query moved', mutate('navbar', '[@media(max-height:500px)]:static', '[@media(max-height:600px)]:static'), 'one query'],
+      ['the header\'s query moved', mutate('navbar', '[@media(max-height:500px)]:relative', '[@media(max-height:600px)]:relative'), 'one query'],
       ['the stylesheet\'s query moved', mutate('css', '@media (max-height: 500px) {', '@media (max-height: 520px) {'), 'one query'],
       ['no short-window variant at all', { ...base, page: base.page.split(`${SHORT}:`).join('') }, 'one query'],
       ['the dialog keeps no 90dvh limit', mutate('page', 'max-h-[90dvh] ', ''), 'max-h-[90dvh]'],
@@ -15962,7 +15938,7 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
     must(
       found,
       code,
-      /const activeTabId = \[homeItem, \.\.\.dashboardItems, \.\.\.additionalItems, \.\.\.infoItems\]\.find\(\(item\) => getIsActive\(item\.id\)\)\?\.id \?\? null;\s*React\.useLayoutEffect\(\(\) => \{\s*const strip = stripRef\.current;\s*const current = strip\?\.querySelector<HTMLElement>\('\[aria-current="page"\]'\);\s*if \(strip && current\) revealInStrip\(strip, current\);\s*\}, \[activeTabId, hasActiveRun\]\);/,
+      /const activeTabId = \[homeItem, \.\.\.dashboardItems, \.\.\.additionalItems\]\.find\(\(item\) => getIsActive\(item\.id\)\)\?\.id \?\? null;\s*React\.useLayoutEffect\(\(\) => \{\s*const strip = stripRef\.current;\s*const current = strip\?\.querySelector<HTMLElement>\('\[aria-current="page"\]'\);\s*if \(strip && current\) revealInStrip\(strip, current\);\s*\}, \[activeTabId, hasActiveRun\]\);/,
       'the current tab is brought into the strip whenever the current tab changes or the run (and its tabs) appears, and not when only the cluster changes',
     );
     must(found, code, /<nav ref=\{stripRef\} aria-label="Main Pipeline Navigation" className="flex items-center gap-1 overflow-x-auto /, 'the strip is the sideways scroller, gap-1, with its ref');
@@ -15981,7 +15957,7 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
     const found = [];
     must(found, code, /const overview = useMemo\(\(\) => annotationOverview\(bgcs\), \[bgcs\]\);/, 'the page reads the summaries through annotationOverview');
     if (code.indexOf('useMemo(') > code.indexOf('if (bgcs.length === 0 && report.sample_id)')) found.push('every hook runs before the early returns (error #310, T83)');
-    must(found, code, /if \(bgcs\.length === 0 && report\.sample_id\) \{\s*return \(\s*<div className="space-y-6">\s*<OrganismPanel \/>\s*<NoBgcNotice nothingTo="annotate or list" \/>/, 'a dataset with no BGC says so (NoBgcNotice), not "no dataset"');
+    must(found, code, /if \(bgcs\.length === 0 && report\.sample_id\) \{\s*return \(\s*<div className="space-y-6">\s*<NoBgcNotice nothingTo="annotate or list" \/>/, 'a dataset with no BGC says so (NoBgcNotice), not "no dataset"');
     must(found, code, /if \(bgcs\.length === 0\) \{\s*return <NoDatasetScreen icon=\{ClipboardList\} to=\{`see \$\{stepTitle\(BGC_ANNOTATE\)\}'s summary of each cluster`\} \/>;/, 'no dataset at all has its own truthful screen');
     // T794: a row is a real link (the table's `bgcLinkProps(row.bgcId, 'annotate')`), which lands the window through the one helper (T456, utils/openBgc.ts): the page calls no opener
     if (/bgcOpener|openBgcOn|openBgc\b|\bnavigate\(|setSelectedBgcId/.test(code)) found.push('the page calls no opener: each row of the table is a real link to the cluster on its BGC Annotate tab (T794)');
@@ -16077,7 +16053,7 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
       ['the effect ignores the run loading', stripFindings, mutate(navbar, '}, [activeTabId, hasActiveRun]);', '}, [activeTabId]);')],
       ['the effect ignores the current tab', stripFindings, mutate(navbar, '}, [activeTabId, hasActiveRun]);', '}, [hasActiveRun]);')],
       ['the effect runs on every route change, moving a strip the person scrolled', stripFindings, mutate(navbar, '}, [activeTabId, hasActiveRun]);', '}, [currentRoute, hasActiveRun]);')],
-      ['the current tab is looked for among the step tabs only', stripFindings, mutate(navbar, '[homeItem, ...dashboardItems, ...additionalItems, ...infoItems].find(', '[...dashboardItems].find(')],
+      ['the current tab is looked for among the step tabs only', stripFindings, mutate(navbar, '[homeItem, ...dashboardItems, ...additionalItems].find(', '[...dashboardItems].find(')],
       ['the reveal looks for another marker', stripFindings, mutate(navbar, "'[aria-current=\"page\"]'", "'[aria-selected=\"true\"]'")],
       ['the strip has no ref', stripFindings, mutate(navbar, '<nav ref={stripRef} aria-label', '<nav aria-label')],
       ['the strip wraps instead of scrolling', stripFindings, mutate(navbar, 'gap-1 overflow-x-auto bg-slate-100', 'gap-1 flex-wrap overflow-x-auto bg-slate-100')],
@@ -20450,13 +20426,19 @@ describe('A link to a BGC goes through utils/openBgc.ts: no second way to build 
       if (/bgcOpener|openBgc\b|handleInspectBgc|setSelectedBgcId/.test(sources[file] ?? '')) found.push(`${file}: the page opens no cluster itself: its controls are real links (T794)`);
     }
     if (!/const openBgc = bgcOpener\(navigate, setSelectedBgcId\);\s*const handlePrev = \(\) => \{\s*if \(prevBgc\) openBgc\(prevBgc\.consolidated_id, shownTab\);\s*\};\s*const handleNext = \(\) => \{\s*if \(nextBgc\) openBgc\(nextBgc\.consolidated_id, shownTab\);\s*\};/.test(sources['pages/VisualizerPage.tsx'] ?? '')) found.push('pages/VisualizerPage.tsx: the track\'s Left / Right keys go through bgcOpener (they keep the window: bgcLanding)');
-    if (!/\{\.\.\.\(prevBgc \? bgcLinkProps\(prevBgc\.consolidated_id, shownTab\) : \{ role: 'link', 'aria-disabled': true \}\)\}/.test(sources['pages/VisualizerPage.tsx'] ?? '') || !/\{\.\.\.\(nextBgc \? bgcLinkProps\(nextBgc\.consolidated_id, shownTab\) : \{ role: 'link', 'aria-disabled': true \}\)\}/.test(sources['pages/VisualizerPage.tsx'] ?? '')) found.push('pages/VisualizerPage.tsx: Prev / Next BGC are links to the neighbour (bgcLinkProps keeps the window), or a disabled link with no address');
+    // T796: Prev and Next of the clusters are in the context bar (the page has none), links to the neighbour in the view the person is on (bgcLinkProps keeps the window), or a disabled link with no address
+    if (/Prev BGC|Next BGC|Back to BGC Explorer|Back to Explorer/.test(sources['pages/VisualizerPage.tsx'] ?? '')) found.push('pages/VisualizerPage.tsx: the page has no Prev / Next / Back control of its own: the context bar holds them (T796)');
+    const bar = sources['components/layout/Navbar.tsx'] ?? '';
+    for (const which of ['previous', 'next']) {
+      if (!new RegExp(`trail\\.clusterSteps\\.${which} === null \\? null : bgcLinkProps\\(trail\\.clusterSteps\\.${which}\\.id, TAB_OF_CLUSTER_VIEW\\[trail\\.view\\], \\{ sample: trail\\.sample\\.key \\}\\)`).test(bar)) found.push(`components/layout/Navbar.tsx: the ${which} cluster is a link to the neighbour in the view the person is on (bgcLinkProps), or the disabled stand-in`);
+      if (!new RegExp(`trail\\.sampleSteps\\.${which} === null \\? null : pageLinkProps\\(wholeSampleRoute\\(trail\\.sampleSteps\\.${which}\\.key, 'dashboard'\\)\\)`).test(bar)) found.push(`components/layout/Navbar.tsx: the ${which} sample is a link to the neighbour's dashboard (pageLinkProps), or the disabled stand-in`);
+    }
     // T734 / T794: every tab of the strip, and the header's own links, land at the top through the helper: the pages by `pageLinkProps`, the BGC Visualizer tab by `bgcLinkProps` from the strip
     const navbar = sources['components/layout/Navbar.tsx'] ?? '';
     if (!/const link = item\.bgcId \? bgcLinkProps\(item\.bgcId, undefined, \{ from: 'strip' \}\) : pageLinkProps\(item\.path\);/.test(navbar)) found.push("components/layout/Navbar.tsx: the BGC Visualizer tab links to the selected cluster from the strip (it lands at the top even on that cluster's page), the other tabs are pageLinkProps");
     if (!/import \{ bgcLinkProps, getLinkedSample, pageLinkProps \} from '\.\.\/\.\.\/utils\/openBgc';/.test(navbar)) found.push('components/layout/Navbar.tsx: imports bgcLinkProps, getLinkedSample and pageLinkProps from utils/openBgc');
     if (/\bnavigate\(|\bgoTo\(|pageOpener|openBgc\(|bgcOpener|<button[^>]*onClick=\{\(\) => (?:goTo|navigate)/.test(navbar)) found.push('components/layout/Navbar.tsx: a click of the strip or the header calls navigate itself: it is a link, which lands the window at the top (T734, T794)');
-    if ((navbar.match(/pageLinkProps\(/g) ?? []).length !== 5) found.push("components/layout/Navbar.tsx: five links land through pageLinkProps (the tabs, the brand, the run pill, About FunSuite-BGC-NP, How to Use)");
+    if ((navbar.match(/pageLinkProps\(/g) ?? []).length !== 9) found.push("components/layout/Navbar.tsx: nine links land through pageLinkProps (the strip's tabs, the brand, the link back, the scope, the two links of Prev and Next sample, the run pill, About FunSuite-BGC-NP, How to Use)");
     if (!/\{\.\.\.bgcLinkProps\(bgcId, 'structure'\)\}/.test(sources['components/bioactivity/CompoundPropertiesTable.tsx'] ?? '') || !/import \{ bgcLinkProps \} from '\.\.\/\.\.\/utils\/openBgc';/.test(sources['components/bioactivity/CompoundPropertiesTable.tsx'] ?? '')) found.push('components/bioactivity/CompoundPropertiesTable.tsx: the link to the Chemical Structure tab is a real <a> with bgcLinkProps');
     // the pages that list clusters hand their rows the handler, never a function of their own that navigates
     for (const file of ['pages/ExplorerPage.tsx', 'pages/DashboardPage.tsx', 'pages/DiscoveryPage.tsx']) {
@@ -20555,8 +20537,18 @@ describe('A link to a BGC goes through utils/openBgc.ts: no second way to build 
       assert.ok(secondWays(annotate).some((f) => f.file === 'components/annotation/BgcAnnotateTable.tsx' && /typed by hand/.test(f.why)));
       const visualizer = mutated('pages/VisualizerPage.tsx', 'if (prevBgc) openBgc(prevBgc.consolidated_id, shownTab);', "if (prevBgc) { setSelectedBgcId(prevBgc.consolidated_id); navigate(`#/bgcs/${prevBgc.consolidated_id}`); }");
       assert.ok(secondWays(visualizer).length > 0 && wiringFindings(visualizer).some((w) => w.startsWith('pages/VisualizerPage.tsx')));
-      const prevButton = mutated('pages/VisualizerPage.tsx', "{...(prevBgc ? bgcLinkProps(prevBgc.consolidated_id, shownTab) : { role: 'link', 'aria-disabled': true })}", 'onClick={handlePrev}');
-      assert.ok(wiringFindings(prevButton).some((w) => w.startsWith('pages/VisualizerPage.tsx')));
+      // T796: Prev and Next of the clusters and of the samples are links of the bar; a missing address or another view is noticed, and so is a Prev control that comes back to the page
+      for (const [from, to, what] of [
+        ['bgcLinkProps(trail.clusterSteps.previous.id, TAB_OF_CLUSTER_VIEW[trail.view], { sample: trail.sample.key })', 'undefined', 'Prev cluster with no address'],
+        ['bgcLinkProps(trail.clusterSteps.next.id, TAB_OF_CLUSTER_VIEW[trail.view], { sample: trail.sample.key })', 'bgcLinkProps(trail.clusterSteps.next.id)', 'Next cluster that forgets the view and the sample'],
+        ["pageLinkProps(wholeSampleRoute(trail.sampleSteps.previous.key, 'dashboard'))", 'undefined', 'Prev sample with no address'],
+        ["pageLinkProps(wholeSampleRoute(trail.sampleSteps.next.key, 'dashboard'))", "pageLinkProps(wholeSampleRoute(trail.sampleSteps.next.key, 'clusters'))", 'Next sample that opens another view'],
+      ]) {
+        const sources = mutated('components/layout/Navbar.tsx', from, to);
+        assert.ok(wiringFindings(sources).some((w) => w.startsWith('components/layout/Navbar.tsx')), `${what} is noticed`);
+      }
+      const pageHasPrev = mutated('pages/VisualizerPage.tsx', '  const handlePrev = () => {', '  const prevLabel = "Prev BGC";\n  const handlePrev = () => {');
+      assert.ok(wiringFindings(pageHasPrev).some((w) => /no Prev/.test(w)), 'a Prev control on the page is noticed');
       const navbarPath = mutated('components/layout/Navbar.tsx', "      path: '#/visualizer',\n", "      path: selectedBgcId ? `#/bgcs/${selectedBgcId}` : '#/visualizer',\n");
       assert.ok(secondWays(navbarPath).some((f) => f.file === 'components/layout/Navbar.tsx'));
       const navbarRead = mutated('components/layout/Navbar.tsx', 'const place = parseViewRoute(currentRoute);', "const place = currentRoute.startsWith('#/bgcs/') ? null : parseViewRoute(currentRoute);");
@@ -20738,10 +20730,13 @@ describe('Every control that only goes to another place is a real link (T794)', 
     assert.strictEqual((sources['pages/DiscoveryPage.tsx'].match(/<a\s+\{\.\.\.bgcLinkProps\(b\.consolidated_id\)\}\s+aria-label=\{`Inspect \$\{b\.consolidated_id\}`\}/g) ?? []).length, 2, "the two tables of the chemistry pages have an Inspect link");
     must('components/network/GcfNetworkGraph.tsx', /<a\s+\{\.\.\.bgcLinkProps\(selectedNode\.bgc_id\)\}/, "the drawer's Inspect BGC in Visualizer");
     must('components/network/GcfNetworkGraph.tsx', /<a\s+\{\.\.\.viewLinkProps\('clusters'\)\}/, 'Explore BGCs in Table View');
-    // the cluster page
-    must('pages/VisualizerPage.tsx', /<a\s+\{\.\.\.viewLinkProps\('clusters'\)\}\s+className="p-1\.5[^"]*"\s+title="Back to Explorer"/, 'the Back control');
-    must('pages/VisualizerPage.tsx', /\{\.\.\.\(prevBgc \? bgcLinkProps\(prevBgc\.consolidated_id, shownTab\) : \{ role: 'link', 'aria-disabled': true \}\)\}/, 'Prev BGC is a link, or a disabled link with no address');
-    must('pages/VisualizerPage.tsx', /\{\.\.\.\(nextBgc \? bgcLinkProps\(nextBgc\.consolidated_id, shownTab\) : \{ role: 'link', 'aria-disabled': true \}\)\}/, 'Next BGC is a link, or a disabled link with no address');
+    // the context bar (T796: it holds what the cluster page's Back, Prev BGC and Next BGC controls were): the scope, the two pickers' links, Prev and Next, the link back
+    must('components/layout/Navbar.tsx', /<a\s+\{\.\.\.pageLinkProps\(trail\.scope\.link\)\}/, 'the scope, from a cluster, is a link to the dashboard');
+    must('components/layout/Navbar.tsx', /<a\s+\{\.\.\.pageLinkProps\(back\.href\)\}\s+aria-label=\{backLinkName\(back\)\}/, 'the link back to the results from a page that names no sample');
+    must('components/layout/SamplePicker.tsx', /<a\s+\{\.\.\.pageLinkProps\(wholeSampleRoute\(sample\.key, 'dashboard'\)\)\}\s+data-picker-item=""/, 'a sample of the picker is a link to its dashboard');
+    must('components/layout/ClusterPicker.tsx', /<a\s+\{\.\.\.bgcLinkProps\(entry\.id, tab, \{ sample \}\)\}\s+data-picker-item=""/, 'a cluster of the picker is a link');
+    must('components/layout/Picker.tsx', /href=\{step\.link\.href\}\s+onClick=\{step\.link\.onClick\}/, 'Prev and Next are links, or a disabled stand-in with no address');
+    assert.doesNotMatch(sources['pages/VisualizerPage.tsx'], /Prev BGC|Next BGC|Back to Explorer/, 'the cluster page has none of them any more');
     // the "Go to Home" and "Back to Home" controls of the pages and of the empty states
     for (const file of ['components/common/NoBgcNotice.tsx', 'components/common/NoDatasetScreen.tsx', 'pages/ExplorerPage.tsx', 'pages/DashboardPage.tsx', 'pages/DiscoveryPage.tsx', 'pages/ProgressPage.tsx', 'components/network/GcfNetworkGraph.tsx']) {
       must(file, /\{\.\.\.pageLinkProps\('#\/'\)\}/, 'the way back to Home is a link');
@@ -20801,7 +20796,9 @@ describe('Every control that only goes to another place is a real link (T794)', 
         ['components/explorer/BgcDataGrid.tsx', '<a\n                          {...bgcLinkProps(bgc.consolidated_id)}\n                          className="inline-flex', `${OLD_BUTTON('onInspectBgc(bgc.consolidated_id)')}\n                          className="inline-flex`, "the Explorer's Inspect"],
         ['components/dashboard/TopHitsTable.tsx', '<a\n                      {...bgcLinkProps(bgc.consolidated_id)}\n                      aria-label={`View', `${OLD_BUTTON('onInspectBgc(bgc.consolidated_id)')}\n                      aria-label={\`View`, "the top hits' View"],
         ['components/annotation/BgcAnnotateTable.tsx', "<a\n                  {...bgcLinkProps(row.bgcId, 'annotate')}", `${OLD_BUTTON('onOpen(row.bgcId)')}`, "BGC Annotate's table"],
-        ['pages/VisualizerPage.tsx', "<a\n            {...viewLinkProps('clusters')}\n            className=\"p-1.5", `${OLD_BUTTON("navigate('#/bgcs')")}\n            className="p-1.5`, 'the Back control'],
+        ['components/layout/Navbar.tsx', "<a\n                      {...pageLinkProps(trail.scope.link)}", `${OLD_BUTTON("navigate('#/')")}`, 'the scope link'],
+        ['components/layout/SamplePicker.tsx', "<a\n                        {...pageLinkProps(wholeSampleRoute(sample.key, 'dashboard'))}\n                        data-picker-item=\"\"", `${OLD_BUTTON("navigate('#/')")}\n                        data-picker-item=""`, 'a sample of the picker'],
+        ['components/layout/ClusterPicker.tsx', "<a\n                      {...bgcLinkProps(entry.id, tab, { sample })}\n                      data-picker-item=\"\"", `${OLD_BUTTON('onInspectBgc(entry.id)')}\n                      data-picker-item=""`, 'a cluster of the picker'],
         ['components/network/GcfNetworkGraph.tsx', '<a\n              {...bgcLinkProps(selectedNode.bgc_id)}', `${OLD_BUTTON('onInspectBgc(selectedNode.bgc_id)')}`, "the drawer's Inspect"],
       ];
       for (const [file, from, to, what] of cases) {
@@ -21221,13 +21218,12 @@ describe('The About FunSuite-BGC-NP page, the How to Use page and the header nam
     assert.deepStrictEqual(numberFindings(real()), []);
   });
 
-  it('names the page "About FunSuite-BGC-NP" in the header button, its title, the strip tab and the page heading', () => {
+  it('names the page "About FunSuite-BGC-NP" in the bar\'s link (its accessible name at every width) and the page heading', () => {
     const navbar = read(NAVBAR);
     const about = read(ABOUT);
-    assert.match(navbar, /\{ id: 'about', label: 'About FunSuite-BGC-NP', icon: BookOpen, path: '#\/pipeline' \}/);
-    assert.match(navbar, /title="About FunSuite-BGC-NP"\s+aria-label="About FunSuite-BGC-NP"/);
-    // from 768 to 1023 px the button says "About" alone, so the brand's tagline does not gain a line; the whole name is its accessible name at every width
-    assert.match(navbar, /<span className="lg:hidden">About<\/span>\s*<span className="hidden lg:inline">About FunSuite-BGC-NP<\/span>/);
+    assert.match(navbar, /aria-label="About FunSuite-BGC-NP"\s+aria-current=\{isPipelineActive \? 'page' : undefined\}/);
+    // below 1536 px the link says "About" alone (decision 2 of the proposal), so the pickers keep their room; from 1536 px it says the whole name, and the whole name is its accessible name at every width
+    assert.match(navbar, /<span className="2xl:hidden">About<\/span>\s*<span className="hidden 2xl:inline">About FunSuite-BGC-NP<\/span>/);
     assert.match(about, /<h1 [^>]*>\s*About FunSuite-BGC-NP\s*<\/h1>/);
     for (const [rel, code] of Object.entries({ [NAVBAR]: navbar, [ABOUT]: about })) assert.doesNotMatch(code, /About Pipeline/, `${rel} keeps no "About Pipeline"`);
     assert.match(read('App.tsx'), /currentRoute === '#\/pipeline'\) \{\s*return <AboutPage navigate=\{navigate\} \/>;/, 'the route #/pipeline still opens the page');
@@ -21248,14 +21244,14 @@ describe('The About FunSuite-BGC-NP page, the How to Use page and the header nam
     caught(HELP, 'A dialog or drawer closes with Escape', 'A dialog or drawer (T415) closes with Escape', 'a card or task number');
     caught(HELP, "title: '2. Open results you already have',", "title: '2. Open results you already have (card T759)',", 'a card or task number');
     caught(HELP, 'Type or paste the path of a folder on this machine.', 'Type or paste the path of a folder on this machine (board decision 80).', 'a board decision');
-    caught(NAVBAR, 'title="About FunSuite-BGC-NP"', 'title="About FunSuite-BGC-NP (T758)"', 'a card or task number');
-    caught(NAVBAR, "title=\"How to Use\"\n", "title=\"How to Use (card)\"\n", 'the word card');
+    caught(NAVBAR, 'aria-label="About FunSuite-BGC-NP"', 'aria-label="About FunSuite-BGC-NP (T758)"', 'a card or task number');
+    caught(NAVBAR, '              How to Use\n', '              How to Use (card)\n', 'the word card');
     // a comment of the two pages (the header's comments are left alone)
     caught(ABOUT, '// GENE PREDICTION TOOLS (opt-in)', '// GENE PREDICTION TOOLS (opt-in, T548)', 'in its source or a comment');
     caught(HELP, '/** A command, a file name or a route written in a sentence. */', '/** A command written in a sentence (board decision 73). */', 'in its source or a comment');
     // a className is no text, an ordinary sentence is none, and the header's comments may keep their numbers
-    assert.ok(base[NAVBAR].includes('className="flex items-center gap-2 shrink-0"'), 'the className anchor');
-    const harmless = numberFindings({ [NAVBAR]: base[NAVBAR].replace('className="flex items-center gap-2 shrink-0"', 'className="flex items-center gap-2 shrink-0 card-T123"') });
+    assert.ok(base[NAVBAR].includes('className="flex shrink-0 items-center gap-1"'), 'the className anchor');
+    const harmless = numberFindings({ [NAVBAR]: base[NAVBAR].replace('className="flex shrink-0 items-center gap-1"', 'className="flex shrink-0 items-center gap-1 card-T123"') });
     assert.deepStrictEqual(harmless, []);
     assert.deepStrictEqual(numberFindings({ [NAVBAR]: `// T170 and decision 50 are comments of the header\nexport const x = <b title="About FunSuite-BGC-NP">ok</b>;` }), []);
   });
@@ -21845,7 +21841,7 @@ describe('The rules page and RuleLink: a page cites a rule by its id and the app
     caught('components/common/RuleLink.tsx', 'Rule {id}', '{id}', '"Rule <id>"');
     caught('App.tsx', '    // The features and rules document of the version the server runs, at #/rules and #/rules?rule=<ID>', '    switch (place.stage) { case \'loading\': return null; }\n    // The features and rules document of the version the server runs, at #/rules and #/rules?rule=<ID>', 'before the loading screen');
     caught('services/api.ts', "export const RULES_DOCUMENT_URL = '/api/docs/features-and-rules';", "export const RULES_DOCUMENT_URL = '/api/docs/features-and-rules?file=features_and_rules.md';", 'address of the document');
-    caught('components/layout/Navbar.tsx', "{ id: 'help', label: 'How to Use', icon: HelpCircle, path: '#/help' },", "{ id: 'help', label: 'How to Use', icon: HelpCircle, path: '#/help' },\n    { id: 'rules', label: 'Rules', icon: HelpCircle, path: '#/rules' },", 'no tab for the rules page');
+    caught('components/layout/Navbar.tsx', '<nav aria-label="Application" className="flex shrink-0 items-center gap-1">', '<nav aria-label="Application" className="flex shrink-0 items-center gap-1">\n            <a href="#/rules">Rules</a>', 'no tab for the rules page');
     caught('pages/HelpPage.tsx', '<a {...pageLinkProps(RULES_ROUTE)} className={RULE_LINK_CLASS}>Features and Rules</a>', 'Features and Rules', 'links the rules page');
     caught('pages/AboutPage.tsx', '<a {...pageLinkProps(RULES_ROUTE)} className={RULE_LINK_CLASS}>Features and Rules</a>', '<a href="#/rules" className={RULE_LINK_CLASS}>Features and Rules</a>', 'links the rules page');
     caught('utils/markdownDocument.ts', "parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : null", 'parsed.href', 'web address alone');

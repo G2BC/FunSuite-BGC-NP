@@ -1,11 +1,8 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import {
-  ChevronLeft,
-  ChevronRight,
   Rocket,
   Layers,
   Award,
-  ArrowLeft,
   Atom,
   Compass,
   Shield,
@@ -15,7 +12,6 @@ import {
 import { useBgcData } from '../context/BgcDataContext';
 import { ADomainFeature, GeneFeature } from '../types/bgc';
 import { knownClusterHit } from '../utils/knownCluster';
-import { OrganismPanel } from '../components/common/OrganismPanel';
 import { NoBgcNotice } from '../components/common/NoBgcNotice';
 import { GenomicTrackCanvas } from '../components/visualizer/GenomicTrackCanvas';
 import { CassisBoundariesCard } from '../components/inspector/CassisBoundariesCard';
@@ -92,7 +88,6 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
   if (bgcs.length === 0 && report.sample_id) {
     return (
       <div className="space-y-6">
-        <OrganismPanel />
         <NoBgcNotice nothingTo="show here" />
       </div>
     );
@@ -116,9 +111,9 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
   const prevBgc = currentIndex > 0 ? bgcs[currentIndex - 1] : null;
   const nextBgc = currentIndex < bgcs.length - 1 ? bgcs[currentIndex + 1] : null;
 
-  // Prev / Next BGC (the two links and the track's Left / Right keys) go to the other cluster's address in the view the person is on, and leave the
-  // window where it is: they are on this page already and read the next cluster in the same place (`bgcLanding`, utils/openBgc.ts, T456). The links
-  // are real `<a href>` (T794); the keys, which have no address, call the opener.
+  // The track's Left / Right keys go to the other cluster's address in the view the person is on, and leave the window where it is: they are on this page
+  // already and read the next cluster in the same place (`bgcLanding`, utils/openBgc.ts, T456). The links that do the same are in the context bar (T796:
+  // Prev and Next of the clusters); the keys have no address, so they call the opener.
   const openBgc = bgcOpener(navigate, setSelectedBgcId);
   const handlePrev = () => {
     if (prevBgc) openBgc(prevBgc.consolidated_id, shownTab);
@@ -188,56 +183,11 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
 
   return (
     <div className="space-y-6">
-      {/* Organism / taxonomy panel */}
-      <OrganismPanel />
-
-      {/* Top Header & Breadcrumbs */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <a
-            {...viewLinkProps('clusters')}
-            className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-900 text-slate-700 dark:text-slate-300 hover:text-cyan-700 dark:hover:text-cyan-400 hover:border-cyan-500/40 transition-colors shadow-sm cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
-            title="Back to Explorer"
-            aria-label="Back to BGC Explorer"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </a>
-          {/* A recorded id and an uploaded sample name break anywhere, and the id drops under "BGC Explorer /" when the two do not
-              fit one line, so the row never sets the page width (T247: 2 px past a 320 px window in desktop emulation). */}
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0">
-              <span className="text-xs text-slate-600 dark:text-slate-400">BGC Explorer</span>
-              <span className="text-slate-500 dark:text-slate-400" aria-hidden="true">/</span>
-              <span className="min-w-0 text-xs font-mono text-cyan-700 dark:text-cyan-300 font-semibold [overflow-wrap:anywhere]">{currentBgc.consolidated_id}</span>
-            </div>
-            <div className="text-xs text-slate-600 dark:text-slate-400 font-medium [overflow-wrap:anywhere]">
-              Cluster {currentIndex + 1} of {bgcs.length} in {report.sample_id}
-            </div>
-            <SplitFromNote bgc={currentBgc} />
-            <WholeSequenceNote bgc={currentBgc} />
-          </div>
-        </div>
-
-        {/* Previous / Next Cluster Switcher: never squeezed by a long id beside it (the id breaks instead). */}
-        <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
-          {/* a link to the neighbour; with none (the first or the last cluster) the same element without an address, `aria-disabled`, which no key or click reaches */}
-          <a
-            {...(prevBgc ? bgcLinkProps(prevBgc.consolidated_id, shownTab) : { role: 'link', 'aria-disabled': true })}
-            aria-label="Prev BGC: open the previous cluster"
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-900 hover:bg-slate-50 dark:hover:bg-dark-850 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-medium aria-disabled:opacity-40 aria-disabled:cursor-not-allowed transition-colors shadow-sm cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
-          >
-            <ChevronLeft className="w-3.5 h-3.5" />
-            <span>Prev BGC</span>
-          </a>
-          <a
-            {...(nextBgc ? bgcLinkProps(nextBgc.consolidated_id, shownTab) : { role: 'link', 'aria-disabled': true })}
-            aria-label="Next BGC"
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-900 hover:bg-slate-50 dark:hover:bg-dark-850 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-medium aria-disabled:opacity-40 aria-disabled:cursor-not-allowed transition-colors shadow-sm cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
-          >
-            <span>Next BGC</span>
-            <ChevronRight className="w-3.5 h-3.5" />
-          </a>
-        </div>
+      {/* The cluster's id, its place among the clusters, its class and the sample are said once, in the context bar (T796): the breadcrumb, the Back link, Prev / Next and the organism
+          card of this page went with it. What is said of this cluster alone stays here until the page's heading is drawn once (T798). The track's Left / Right keys still step. */}
+      <div className="min-w-0 space-y-1 empty:hidden">
+        <SplitFromNote bgc={currentBgc} />
+        <WholeSequenceNote bgc={currentBgc} />
       </div>
 
       {/* Multi-Track Interactive SVG Canvas */}

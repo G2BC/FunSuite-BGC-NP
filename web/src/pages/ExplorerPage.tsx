@@ -4,7 +4,6 @@ import { FacetedFilters } from '../components/explorer/FacetedFilters';
 import { BgcDataGrid } from '../components/explorer/BgcDataGrid';
 import { useBgcData } from '../context/BgcDataContext';
 import { sampleNameOfKey } from '../utils/resultsFolders';
-import { OrganismPanel } from '../components/common/OrganismPanel';
 import { NoBgcNotice } from '../components/common/NoBgcNotice';
 import { bgcOpener, pageLinkProps } from '../utils/openBgc';
 import { wholeSampleRoute } from '../utils/viewRoute';
@@ -33,7 +32,6 @@ export const ExplorerPage: React.FC<{ navigate: (route: string) => void }> = ({ 
   if (bgcs.length === 0 && report.sample_id) {
     return (
       <div className="space-y-6">
-        <OrganismPanel />
         <NoBgcNotice nothingTo="list, filter or inspect" />
       </div>
     );
@@ -101,7 +99,6 @@ export const ExplorerPage: React.FC<{ navigate: (route: string) => void }> = ({ 
 
   return (
     <div className="space-y-6">
-      <OrganismPanel />
       <FacetedFilters />
       <BgcDataGrid onInspectBgc={handleInspectBgc} />
     </div>

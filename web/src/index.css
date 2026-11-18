@@ -110,6 +110,118 @@ html:has(header :focus-visible) {
     scroll-padding-top: 0;
   }
 }
+/*
+ * The header is sticky only in a window at least 1100 px wide and more than 500 px high (T796, `docs/redesign/proposal.md` §6.10): below 1100 px the context bar wraps into rows and would
+ * take a third of a phone, so it scrolls away with the page, covers nothing once scrolled and takes no padding. Navbar's `max-[1099px]:relative` and the `500px` above are the two
+ * halves of the one rule: keep the three queries equal.
+ */
+@media (max-width: 1099px) {
+  html {
+    scroll-padding-top: 0;
+  }
+}
+
+/*
+ * The context bar (T796, `docs/redesign/proposal.md` §6.2, §6.7 and §6.10; Navbar.tsx, Picker.tsx): the wordmark, the path (sample, scope, cluster), the running job and the application's own
+ * pages in ONE row that never scrolls sideways. Colours, type and focus are Tailwind classes on the elements; this layer holds the layout rules that need `calc()`, `min()` and a media
+ * query. What gives way when the row is short, in this order: the label of the running job (below 1440 px), the wordmark (below 1280 px, and at any width where the path is squeezed:
+ * `useBarTightness` sets `data-tight` on the bar from a measurement), then the ids, cut in the middle with their last 9 characters kept. Below 1100 px the row wraps.
+ */
+@layer components {
+  .ctx-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 48px;
+  }
+  .ctx-trail {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+  /* A picker is never narrower than its id up to --id-keep characters (32 from 1280 px, 24 below; one character of the mono face at 13.33 px is 8 px), the caption's room and the chevron. */
+  .ctx-pick {
+    --id-keep: 32;
+    position: relative;
+    min-width: calc(min(var(--id-ch, 12), var(--id-keep)) * 8px + 42px);
+    max-width: 460px;
+  }
+  .ctx-pick-sample {
+    flex: 0 1 auto;
+  }
+  .ctx-pick-cluster {
+    flex: 0 6 auto;
+  }
+  .ctx-panel {
+    top: calc(100% + 4px);
+    left: 0;
+    width: min(620px, calc(100vw - 32px));
+  }
+  .ctx-panel-cluster {
+    left: auto;
+    right: 0;
+  }
+  @media (width < 1280px) {
+    .ctx-pick {
+      --id-keep: 24;
+    }
+    .ctx-wordmark {
+      display: none;
+    }
+  }
+  .ctx-bar[data-tight] .ctx-wordmark {
+    display: none;
+  }
+  @media (width < 1440px) {
+    .ctx-job-label {
+      display: none;
+    }
+    .ctx-job {
+      padding-inline: 6px;
+    }
+  }
+  /* A window narrower than 1100 px: the row wraps (the path takes a row of its own, the panels span the window) and nothing scrolls sideways. */
+  @media (width < 1100px) {
+    .ctx-bar {
+      flex-wrap: wrap;
+      padding-block: 6px;
+      row-gap: 6px;
+    }
+    .ctx-sep {
+      display: none;
+    }
+    .ctx-trail {
+      order: 5;
+      flex: 1 1 100%;
+      flex-wrap: wrap;
+      row-gap: 6px;
+    }
+    .ctx-pick {
+      position: static;
+      max-width: none;
+    }
+    .ctx-pick-sample {
+      flex: 1 1 100%;
+    }
+    .ctx-pick-cluster {
+      flex: 1 1 240px;
+    }
+    .ctx-panel,
+    .ctx-panel-cluster {
+      left: 16px;
+      right: 16px;
+      top: auto;
+      width: auto;
+      margin-top: 4px;
+    }
+    .ctx-back {
+      order: 5;
+      flex: 1 1 100%;
+    }
+  }
+}
 
 /* Accessibility Skip Link */
 .skip-link {
