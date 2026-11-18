@@ -1,0 +1,2046 @@
+{
+ "tag": "genome_fusarium",
+ "sample": "GCA_012959155.1",
+ "kind": "genome",
+ "go_release": "2026-08-05",
+ "ontology_sha256": "b08d45b268b8c24ccb2513dbbbc7d4df9f6521c099b413f79eb31e06e0fa3bcc",
+ "source": "the evidence tables of the results tree (eggnog_mapper.tsv, interproscan_ingest.tsv): the server serves no GO rows",
+ "rows": {
+  "eggnog_mapper: rows": 7788,
+  "left out: id not current in the pinned release": 78,
+  "left out: tagged by the over-propagation rules": 1617,
+  "interproscan_ingest: rows": 3321
+ },
+ "genes": 1685,
+ "annotated_genes": 963,
+ "method": {
+  "test": "one-sided hypergeometric test (Fisher's exact test, upper tail)",
+  "correction": "Benjamini and Hochberg, within a group and a namespace",
+  "alpha": 0.05,
+  "min_genes": 3,
+  "reference_set": "the genes of the clusters with at least one term",
+  "terms": "current ids, without the rows the over-propagation rules tagged, with every ancestor by is_a and part_of, without the three roots",
+  "redundancy": "lead: of the significant terms of a group, in the order of the p-value, the first of each line of descent"
+ },
+ "tests": [
+  {
+   "group": "Terpene",
+   "genes": 335,
+   "annotated": 215,
+   "terms_tested": 523,
+   "significant": 14,
+   "terms": [
+    {
+     "id": "GO:0006720",
+     "name": "isoprenoid metabolic process",
+     "namespace": "biological_process",
+     "group_genes": 19,
+     "group_size": 215,
+     "set_genes": 25,
+     "set_size": 963,
+     "p": 1.0578218863095786e-08,
+     "p_adjusted": 1.7938468757963732e-06,
+     "lead": true
+    },
+    {
+     "id": "GO:0008299",
+     "name": "isoprenoid biosynthetic process",
+     "namespace": "biological_process",
+     "group_genes": 18,
+     "group_size": 215,
+     "set_genes": 23,
+     "set_size": 963,
+     "p": 1.1998975757835272e-08,
+     "p_adjusted": 1.7938468757963732e-06,
+     "lead": false
+    },
+    {
+     "id": "GO:0006721",
+     "name": "terpenoid metabolic process",
+     "namespace": "biological_process",
+     "group_genes": 17,
+     "group_size": 215,
+     "set_genes": 23,
+     "set_size": 963,
+     "p": 1.378313338464116e-07,
+     "p_adjusted": 1.2316468612194095e-05,
+     "lead": false
+    },
+    {
+     "id": "GO:0016114",
+     "name": "terpenoid biosynthetic process",
+     "namespace": "biological_process",
+     "group_genes": 16,
+     "group_size": 215,
+     "set_genes": 21,
+     "set_size": 963,
+     "p": 1.6476881086547284e-07,
+     "p_adjusted": 1.2316468612194095e-05,
+     "lead": false
+    },
+    {
+     "id": "GO:0016838",
+     "name": "carbon-oxygen lyase activity, acting on phosphates",
+     "namespace": "molecular_function",
+     "group_genes": 9,
+     "group_size": 215,
+     "set_genes": 9,
+     "set_size": 963,
+     "p": 1.2075249596938467e-06,
+     "p_adjusted": 0.00015094061996173084,
+     "lead": true
+    },
+    {
+     "id": "GO:0016765",
+     "name": "transferase activity, transferring alkyl or aryl (other than methyl) groups",
+     "namespace": "molecular_function",
+     "group_genes": 13,
+     "group_size": 215,
+     "set_genes": 19,
+     "set_size": 963,
+     "p": 1.862456615739871e-05,
+     "p_adjusted": 0.0011640353848374194,
+     "lead": true
+    },
+    {
+     "id": "GO:0010333",
+     "name": "terpene synthase activity",
+     "namespace": "molecular_function",
+     "group_genes": 6,
+     "group_size": 215,
+     "set_genes": 6,
+     "set_size": 963,
+     "p": 0.00011724365572866188,
+     "p_adjusted": 0.003663864241520684,
+     "lead": false
+    },
+    {
+     "id": "GO:0120531",
+     "name": "prenyl diphosphate synthase activity",
+     "namespace": "molecular_function",
+     "group_genes": 6,
+     "group_size": 215,
+     "set_genes": 6,
+     "set_size": 963,
+     "p": 0.00011724365572866188,
+     "p_adjusted": 0.003663864241520684,
+     "lead": false
+    },
+    {
+     "id": "GO:0004659",
+     "name": "prenyltransferase activity",
+     "namespace": "molecular_function",
+     "group_genes": 10,
+     "group_size": 215,
+     "set_genes": 15,
+     "set_size": 963,
+     "p": 0.0002645343289132385,
+     "p_adjusted": 0.0066133582228309635,
+     "lead": false
+    },
+    {
+     "id": "GO:0004311",
+     "name": "geranylgeranyl diphosphate synthase activity",
+     "namespace": "molecular_function",
+     "group_genes": 5,
+     "group_size": 215,
+     "set_genes": 5,
+     "set_size": 963,
+     "p": 0.0005348543913717054,
+     "p_adjusted": 0.011142799820243863,
+     "lead": false
+    },
+    {
+     "id": "GO:0016109",
+     "name": "tetraterpenoid biosynthetic process",
+     "namespace": "biological_process",
+     "group_genes": 5,
+     "group_size": 215,
+     "set_genes": 5,
+     "set_size": 963,
+     "p": 0.0005348543913717054,
+     "p_adjusted": 0.02284592328859142,
+     "lead": false
+    },
+    {
+     "id": "GO:0016116",
+     "name": "carotenoid metabolic process",
+     "namespace": "biological_process",
+     "group_genes": 5,
+     "group_size": 215,
+     "set_genes": 5,
+     "set_size": 963,
+     "p": 0.0005348543913717054,
+     "p_adjusted": 0.02284592328859142,
+     "lead": false
+    },
+    {
+     "id": "GO:0016117",
+     "name": "carotenoid biosynthetic process",
+     "namespace": "biological_process",
+     "group_genes": 5,
+     "group_size": 215,
+     "set_genes": 5,
+     "set_size": 963,
+     "p": 0.0005348543913717054,
+     "p_adjusted": 0.02284592328859142,
+     "lead": false
+    },
+    {
+     "id": "GO:0051087",
+     "name": "protein-folding chaperone binding",
+     "namespace": "molecular_function",
+     "group_genes": 4,
+     "group_size": 215,
+     "set_genes": 4,
+     "set_size": 963,
+     "p": 0.0024309258830590777,
+     "p_adjusted": 0.0434093907689121,
+     "lead": true
+    }
+   ],
+   "lowest": []
+  },
+  {
+   "group": "PKS",
+   "genes": 376,
+   "annotated": 231,
+   "terms_tested": 605,
+   "significant": 23,
+   "terms": [
+    {
+     "id": "GO:0030638",
+     "name": "polyketide metabolic process",
+     "namespace": "biological_process",
+     "group_genes": 18,
+     "group_size": 231,
+     "set_genes": 22,
+     "set_size": 963,
+     "p": 1.15011097247541e-08,
+     "p_adjusted": 2.0069436469695905e-06,
+     "lead": true
+    },
+    {
+     "id": "GO:0030639",
+     "name": "polyketide biosynthetic process",
+     "namespace": "biological_process",
+     "group_genes": 18,
+     "group_size": 231,
+     "set_genes": 22,
+     "set_size": 963,
+     "p": 1.15011097247541e-08,
+     "p_adjusted": 2.0069436469695905e-06,
+     "lead": false
+    },
+    {
+     "id": "GO:0016747",
+     "name": "acyltransferase activity, transferring groups other than amino-acyl groups",
+     "namespace": "molecular_function",
+     "group_genes": 26,
+     "group_size": 231,
+     "set_genes": 50,
+     "set_size": 963,
+     "p": 9.830344711908273e-06,
+     "p_adjusted": 0.0015237034303457824,
+     "lead": true
+    },
+    {
+     "id": "GO:0006633",
+     "name": "fatty acid biosynthetic process",
+     "namespace": "biological_process",
+     "group_genes": 22,
+     "group_size": 231,
+     "set_genes": 41,
+     "set_size": 963,
+     "p": 2.6651712929653205e-05,
+     "p_adjusted": 0.003100482604149656,
+     "lead": true
+    },
+    {
+     "id": "GO:0003676",
+     "name": "nucleic acid binding",
+     "namespace": "molecular_function",
+     "group_genes": 49,
+     "group_size": 231,
+     "set_genes": 125,
+     "set_size": 963,
+     "p": 3.395408065906985e-05,
+     "p_adjusted": 0.0021532060874467724,
+     "lead": true
+    },
+    {
+     "id": "GO:0016746",
+     "name": "acyltransferase activity",
+     "namespace": "molecular_function",
+     "group_genes": 30,
+     "group_size": 231,
+     "set_genes": 65,
+     "set_size": 963,
+     "p": 4.1674956531227856e-05,
+     "p_adjusted": 0.0021532060874467724,
+     "lead": false
+    },
+    {
+     "id": "GO:0072330",
+     "name": "monocarboxylic acid biosynthetic process",
+     "namespace": "biological_process",
+     "group_genes": 24,
+     "group_size": 231,
+     "set_genes": 50,
+     "set_size": 963,
+     "p": 0.00012267357323342276,
+     "p_adjusted": 0.010703269264616136,
+     "lead": false
+    },
+    {
+     "id": "GO:0004315",
+     "name": "3-oxoacyl-[acyl-carrier-protein] synthase activity",
+     "namespace": "molecular_function",
+     "group_genes": 14,
+     "group_size": 231,
+     "set_genes": 23,
+     "set_size": 963,
+     "p": 0.00014520857439395595,
+     "p_adjusted": 0.005626832257765793,
+     "lead": false
+    },
+    {
+     "id": "GO:0004312",
+     "name": "fatty acid synthase activity",
+     "namespace": "molecular_function",
+     "group_genes": 16,
+     "group_size": 231,
+     "set_genes": 29,
+     "set_size": 963,
+     "p": 0.00023907945218015522,
+     "p_adjusted": 0.007411463017584811,
+     "lead": false
+    },
+    {
+     "id": "GO:0031982",
+     "name": "vesicle",
+     "namespace": "cellular_component",
+     "group_genes": 26,
+     "group_size": 231,
+     "set_genes": 58,
+     "set_size": 963,
+     "p": 0.00026172533163517134,
+     "p_adjusted": 0.0160221833099336,
+     "lead": true
+    },
+    {
+     "id": "GO:0003677",
+     "name": "DNA binding",
+     "namespace": "molecular_function",
+     "group_genes": 37,
+     "group_size": 231,
+     "set_genes": 94,
+     "set_size": 963,
+     "p": 0.0003436094547783962,
+     "p_adjusted": 0.008876577581775234,
+     "lead": false
+    },
+    {
+     "id": "GO:0006631",
+     "name": "fatty acid metabolic process",
+     "namespace": "biological_process",
+     "group_genes": 23,
+     "group_size": 231,
+     "set_genes": 51,
+     "set_size": 963,
+     "p": 0.0005492041809918541,
+     "p_adjusted": 0.03833445183323141,
+     "lead": false
+    },
+    {
+     "id": "GO:0043229",
+     "name": "intracellular organelle",
+     "namespace": "cellular_component",
+     "group_genes": 112,
+     "group_size": 231,
+     "set_genes": 380,
+     "set_size": 963,
+     "p": 0.0008944251322162416,
+     "p_adjusted": 0.0160221833099336,
+     "lead": true
+    },
+    {
+     "id": "GO:0043226",
+     "name": "organelle",
+     "namespace": "cellular_component",
+     "group_genes": 112,
+     "group_size": 231,
+     "set_genes": 381,
+     "set_size": 963,
+     "p": 0.001016296018793213,
+     "p_adjusted": 0.0160221833099336,
+     "lead": false
+    },
+    {
+     "id": "GO:0043230",
+     "name": "extracellular organelle",
+     "namespace": "cellular_component",
+     "group_genes": 17,
+     "group_size": 231,
+     "set_genes": 35,
+     "set_size": 963,
+     "p": 0.001090283153469344,
+     "p_adjusted": 0.0160221833099336,
+     "lead": true
+    },
+    {
+     "id": "GO:0065010",
+     "name": "extracellular membrane-bounded organelle",
+     "namespace": "cellular_component",
+     "group_genes": 17,
+     "group_size": 231,
+     "set_genes": 35,
+     "set_size": 963,
+     "p": 0.001090283153469344,
+     "p_adjusted": 0.0160221833099336,
+     "lead": false
+    },
+    {
+     "id": "GO:1903561",
+     "name": "extracellular vesicle",
+     "namespace": "cellular_component",
+     "group_genes": 17,
+     "group_size": 231,
+     "set_genes": 35,
+     "set_size": 963,
+     "p": 0.001090283153469344,
+     "p_adjusted": 0.0160221833099336,
+     "lead": false
+    },
+    {
+     "id": "GO:0043231",
+     "name": "intracellular membrane-bounded organelle",
+     "namespace": "cellular_component",
+     "group_genes": 109,
+     "group_size": 231,
+     "set_genes": 370,
+     "set_size": 963,
+     "p": 0.0011684032432310943,
+     "p_adjusted": 0.0160221833099336,
+     "lead": false
+    },
+    {
+     "id": "GO:0043227",
+     "name": "membrane-bounded organelle",
+     "namespace": "cellular_component",
+     "group_genes": 109,
+     "group_size": 231,
+     "set_genes": 371,
+     "set_size": 963,
+     "p": 0.00132495767809701,
+     "p_adjusted": 0.0160221833099336,
+     "lead": false
+    },
+    {
+     "id": "GO:0042587",
+     "name": "glycogen granule",
+     "namespace": "cellular_component",
+     "group_genes": 11,
+     "group_size": 231,
+     "set_genes": 19,
+     "set_size": 963,
+     "p": 0.001427719304845568,
+     "p_adjusted": 0.0160221833099336,
+     "lead": true
+    },
+    {
+     "id": "GO:0016218",
+     "name": "polyketide synthase activity",
+     "namespace": "molecular_function",
+     "group_genes": 10,
+     "group_size": 231,
+     "set_genes": 17,
+     "set_size": 963,
+     "p": 0.0020280347295412045,
+     "p_adjusted": 0.044906483296983817,
+     "lead": true
+    },
+    {
+     "id": "GO:0012505",
+     "name": "endomembrane system",
+     "namespace": "cellular_component",
+     "group_genes": 45,
+     "group_size": 231,
+     "set_genes": 131,
+     "set_size": 963,
+     "p": 0.002581049400321867,
+     "p_adjusted": 0.026068598943250858,
+     "lead": true
+    },
+    {
+     "id": "GO:0070062",
+     "name": "extracellular exosome",
+     "namespace": "cellular_component",
+     "group_genes": 13,
+     "group_size": 231,
+     "set_genes": 26,
+     "set_size": 963,
+     "p": 0.003130946143107527,
+     "p_adjusted": 0.028747778223078203,
+     "lead": false
+    }
+   ],
+   "lowest": []
+  },
+  {
+   "group": "Hybrid PKS-NRPS",
+   "genes": 207,
+   "annotated": 110,
+   "terms_tested": 420,
+   "significant": 0,
+   "terms": [],
+   "lowest": [
+    {
+     "id": "GO:0045296",
+     "name": "cadherin binding",
+     "namespace": "molecular_function",
+     "group_genes": 7,
+     "group_size": 110,
+     "set_genes": 15,
+     "set_size": 963,
+     "p": 0.0006234684229718004,
+     "p_adjusted": 0.056135428859668705
+    },
+    {
+     "id": "GO:0098791",
+     "name": "Golgi apparatus subcompartment",
+     "namespace": "cellular_component",
+     "group_genes": 4,
+     "group_size": 110,
+     "set_genes": 5,
+     "set_size": 963,
+     "p": 0.0007389123677091654,
+     "p_adjusted": 0.055998825874442215
+    },
+    {
+     "id": "GO:0050839",
+     "name": "cell adhesion molecule binding",
+     "namespace": "molecular_function",
+     "group_genes": 7,
+     "group_size": 110,
+     "set_genes": 16,
+     "set_size": 963,
+     "p": 0.0010046222149610027,
+     "p_adjusted": 0.056135428859668705
+    },
+    {
+     "id": "GO:0005802",
+     "name": "trans-Golgi network",
+     "namespace": "cellular_component",
+     "group_genes": 3,
+     "group_size": 110,
+     "set_genes": 3,
+     "set_size": 963,
+     "p": 0.0014545149577777198,
+     "p_adjusted": 0.055998825874442215
+    },
+    {
+     "id": "GO:0005886",
+     "name": "plasma membrane",
+     "namespace": "cellular_component",
+     "group_genes": 26,
+     "group_size": 110,
+     "set_genes": 134,
+     "set_size": 963,
+     "p": 0.002397271756760372,
+     "p_adjusted": 0.06152997509018288
+    },
+    {
+     "id": "GO:0106265",
+     "name": "THPH synthase activity",
+     "namespace": "molecular_function",
+     "group_genes": 6,
+     "group_size": 110,
+     "set_genes": 14,
+     "set_size": 963,
+     "p": 0.002708086469928132,
+     "p_adjusted": 0.056135428859668705
+    }
+   ]
+  },
+  {
+   "group": "Isocyanide",
+   "genes": 75,
+   "annotated": 45,
+   "terms_tested": 135,
+   "significant": 4,
+   "terms": [
+    {
+     "id": "GO:0043254",
+     "name": "regulation of protein-containing complex assembly",
+     "namespace": "biological_process",
+     "group_genes": 3,
+     "group_size": 45,
+     "set_genes": 6,
+     "set_size": 963,
+     "p": 0.0017307518258790925,
+     "p_adjusted": 0.04903689936537121,
+     "lead": true
+    },
+    {
+     "id": "GO:0043207",
+     "name": "response to external biotic stimulus",
+     "namespace": "biological_process",
+     "group_genes": 6,
+     "group_size": 45,
+     "set_genes": 33,
+     "set_size": 963,
+     "p": 0.0031636709267981425,
+     "p_adjusted": 0.04903689936537121,
+     "lead": true
+    },
+    {
+     "id": "GO:0044419",
+     "name": "biological process involved in interspecies interaction between organisms",
+     "namespace": "biological_process",
+     "group_genes": 6,
+     "group_size": 45,
+     "set_genes": 33,
+     "set_size": 963,
+     "p": 0.0031636709267981425,
+     "p_adjusted": 0.04903689936537121,
+     "lead": true
+    },
+    {
+     "id": "GO:0051707",
+     "name": "response to other organism",
+     "namespace": "biological_process",
+     "group_genes": 6,
+     "group_size": 45,
+     "set_genes": 33,
+     "set_size": 963,
+     "p": 0.0031636709267981425,
+     "p_adjusted": 0.04903689936537121,
+     "lead": false
+    }
+   ],
+   "lowest": []
+  },
+  {
+   "group": "NRPS",
+   "genes": 584,
+   "annotated": 300,
+   "terms_tested": 717,
+   "significant": 18,
+   "terms": [
+    {
+     "id": "GO:0019184",
+     "name": "nonribosomal peptide biosynthetic process",
+     "namespace": "biological_process",
+     "group_genes": 22,
+     "group_size": 300,
+     "set_genes": 24,
+     "set_size": 963,
+     "p": 5.909641401630371e-10,
+     "p_adjusted": 2.4938686714880167e-07,
+     "lead": true
+    },
+    {
+     "id": "GO:0043043",
+     "name": "peptide biosynthetic process",
+     "namespace": "biological_process",
+     "group_genes": 22,
+     "group_size": 300,
+     "set_genes": 25,
+     "set_size": 963,
+     "p": 3.5323766853304965e-09,
+     "p_adjusted": 7.453314806047348e-07,
+     "lead": false
+    },
+    {
+     "id": "GO:0006518",
+     "name": "peptide metabolic process",
+     "namespace": "biological_process",
+     "group_genes": 22,
+     "group_size": 300,
+     "set_genes": 27,
+     "set_size": 963,
+     "p": 6.37747817508122e-08,
+     "p_adjusted": 8.970985966280915e-06,
+     "lead": false
+    },
+    {
+     "id": "GO:0043041",
+     "name": "amino acid activation for nonribosomal peptide biosynthetic process",
+     "namespace": "biological_process",
+     "group_genes": 16,
+     "group_size": 300,
+     "set_genes": 18,
+     "set_size": 963,
+     "p": 4.6799478043837637e-07,
+     "p_adjusted": 4.937344933624871e-05,
+     "lead": false
+    },
+    {
+     "id": "GO:0043038",
+     "name": "amino acid activation",
+     "namespace": "biological_process",
+     "group_genes": 17,
+     "group_size": 300,
+     "set_genes": 22,
+     "set_size": 963,
+     "p": 8.92339070782537e-06,
+     "p_adjusted": 0.0007531341757404613,
+     "lead": true
+    },
+    {
+     "id": "GO:0006879",
+     "name": "intracellular iron ion homeostasis",
+     "namespace": "biological_process",
+     "group_genes": 13,
+     "group_size": 300,
+     "set_genes": 15,
+     "set_size": 963,
+     "p": 1.179348329563092e-05,
+     "p_adjusted": 0.000829474991792708,
+     "lead": true
+    },
+    {
+     "id": "GO:0098771",
+     "name": "inorganic ion homeostasis",
+     "namespace": "biological_process",
+     "group_genes": 13,
+     "group_size": 300,
+     "set_genes": 16,
+     "set_size": 963,
+     "p": 4.529250958095628e-05,
+     "p_adjusted": 0.0027304912918805074,
+     "lead": false
+    },
+    {
+     "id": "GO:0016879",
+     "name": "ligase activity, forming carbon-nitrogen bonds",
+     "namespace": "molecular_function",
+     "group_genes": 8,
+     "group_size": 300,
+     "set_genes": 8,
+     "set_size": 963,
+     "p": 8.312734466581221e-05,
+     "p_adjusted": 0.015046049384512011,
+     "lead": true
+    },
+    {
+     "id": "GO:0000041",
+     "name": "transition metal ion transport",
+     "namespace": "biological_process",
+     "group_genes": 13,
+     "group_size": 300,
+     "set_genes": 17,
+     "set_size": 963,
+     "p": 0.0001386794466382519,
+     "p_adjusted": 0.005156118655269646,
+     "lead": true
+    },
+    {
+     "id": "GO:0006873",
+     "name": "intracellular monoatomic ion homeostasis",
+     "namespace": "biological_process",
+     "group_genes": 14,
+     "group_size": 300,
+     "set_genes": 19,
+     "set_size": 963,
+     "p": 0.00014661948782757287,
+     "p_adjusted": 0.005156118655269646,
+     "lead": false
+    },
+    {
+     "id": "GO:0030003",
+     "name": "intracellular monoatomic cation homeostasis",
+     "namespace": "biological_process",
+     "group_genes": 14,
+     "group_size": 300,
+     "set_genes": 19,
+     "set_size": 963,
+     "p": 0.00014661948782757287,
+     "p_adjusted": 0.005156118655269646,
+     "lead": false
+    },
+    {
+     "id": "GO:0050801",
+     "name": "monoatomic ion homeostasis",
+     "namespace": "biological_process",
+     "group_genes": 14,
+     "group_size": 300,
+     "set_genes": 19,
+     "set_size": 963,
+     "p": 0.00014661948782757287,
+     "p_adjusted": 0.005156118655269646,
+     "lead": false
+    },
+    {
+     "id": "GO:0055080",
+     "name": "monoatomic cation homeostasis",
+     "namespace": "biological_process",
+     "group_genes": 14,
+     "group_size": 300,
+     "set_genes": 19,
+     "set_size": 963,
+     "p": 0.00014661948782757287,
+     "p_adjusted": 0.005156118655269646,
+     "lead": false
+    },
+    {
+     "id": "GO:0006826",
+     "name": "iron ion transport",
+     "namespace": "biological_process",
+     "group_genes": 10,
+     "group_size": 300,
+     "set_genes": 12,
+     "set_size": 963,
+     "p": 0.0002679774347975712,
+     "p_adjusted": 0.008698959806505773,
+     "lead": false
+    },
+    {
+     "id": "GO:0033212",
+     "name": "iron import into cell",
+     "namespace": "biological_process",
+     "group_genes": 8,
+     "group_size": 300,
+     "set_genes": 9,
+     "set_size": 963,
+     "p": 0.0005448105238359356,
+     "p_adjusted": 0.016078226040853953,
+     "lead": false
+    },
+    {
+     "id": "GO:0009987",
+     "name": "cellular process",
+     "namespace": "biological_process",
+     "group_genes": 217,
+     "group_size": 300,
+     "set_genes": 624,
+     "set_size": 963,
+     "p": 0.0005715009256227709,
+     "p_adjusted": 0.016078226040853953,
+     "lead": false
+    },
+    {
+     "id": "GO:0009237",
+     "name": "siderophore metabolic process",
+     "namespace": "biological_process",
+     "group_genes": 6,
+     "group_size": 300,
+     "set_genes": 6,
+     "set_size": 963,
+     "p": 0.0008828741219845635,
+     "p_adjusted": 0.023285804967342862,
+     "lead": true
+    },
+    {
+     "id": "GO:0006520",
+     "name": "amino acid metabolic process",
+     "namespace": "biological_process",
+     "group_genes": 27,
+     "group_size": 300,
+     "set_genes": 52,
+     "set_size": 963,
+     "p": 0.0010827722998196464,
+     "p_adjusted": 0.026878230030817102,
+     "lead": false
+    }
+   ],
+   "lowest": []
+  },
+  {
+   "group": "Alkaloid",
+   "genes": 52,
+   "annotated": 31,
+   "terms_tested": 69,
+   "significant": 1,
+   "terms": [
+    {
+     "id": "GO:0009820",
+     "name": "alkaloid metabolic process",
+     "namespace": "biological_process",
+     "group_genes": 3,
+     "group_size": 31,
+     "set_genes": 5,
+     "set_size": 963,
+     "p": 0.00028983535249090485,
+     "p_adjusted": 0.00840522522223624,
+     "lead": true
+    }
+   ],
+   "lowest": []
+  },
+  {
+   "group": "RiPP",
+   "genes": 18,
+   "annotated": 6,
+   "terms_tested": 2,
+   "significant": 0,
+   "terms": [],
+   "lowest": [
+    {
+     "id": "GO:0016491",
+     "name": "oxidoreductase activity",
+     "namespace": "molecular_function",
+     "group_genes": 3,
+     "group_size": 6,
+     "set_genes": 259,
+     "set_size": 963,
+     "p": 0.19993225005171641,
+     "p_adjusted": 0.39986450010343283
+    },
+    {
+     "id": "GO:0003824",
+     "name": "catalytic activity",
+     "namespace": "molecular_function",
+     "group_genes": 4,
+     "group_size": 6,
+     "set_genes": 619,
+     "set_size": 963,
+     "p": 0.6326897779522035,
+     "p_adjusted": 0.6326897779522035
+    }
+   ]
+  },
+  {
+   "group": "Other",
+   "genes": 38,
+   "annotated": 25,
+   "terms_tested": 77,
+   "significant": 11,
+   "terms": [
+    {
+     "id": "GO:0048284",
+     "name": "organelle fusion",
+     "namespace": "biological_process",
+     "group_genes": 3,
+     "group_size": 25,
+     "set_genes": 5,
+     "set_size": 963,
+     "p": 0.00014972635030071168,
+     "p_adjusted": 0.004641516859322062,
+     "lead": true
+    },
+    {
+     "id": "GO:0006996",
+     "name": "organelle organization",
+     "namespace": "biological_process",
+     "group_genes": 6,
+     "group_size": 25,
+     "set_genes": 43,
+     "set_size": 963,
+     "p": 0.0005213874965150152,
+     "p_adjusted": 0.008081506195982736,
+     "lead": false
+    },
+    {
+     "id": "GO:0005856",
+     "name": "cytoskeleton",
+     "namespace": "cellular_component",
+     "group_genes": 4,
+     "group_size": 25,
+     "set_genes": 19,
+     "set_size": 963,
+     "p": 0.0010560236666515017,
+     "p_adjusted": 0.021120473333030035,
+     "lead": true
+    },
+    {
+     "id": "GO:0042803",
+     "name": "protein homodimerization activity",
+     "namespace": "molecular_function",
+     "group_genes": 3,
+     "group_size": 25,
+     "set_genes": 9,
+     "set_size": 963,
+     "p": 0.0011735381379013074,
+     "p_adjusted": 0.03051199158543399,
+     "lead": true
+    },
+    {
+     "id": "GO:0005737",
+     "name": "cytoplasm",
+     "namespace": "cellular_component",
+     "group_genes": 17,
+     "group_size": 25,
+     "set_genes": 385,
+     "set_size": 963,
+     "p": 0.003871116028765533,
+     "p_adjusted": 0.03871116028765533,
+     "lead": true
+    },
+    {
+     "id": "GO:0005515",
+     "name": "protein binding",
+     "namespace": "molecular_function",
+     "group_genes": 11,
+     "group_size": 25,
+     "set_genes": 190,
+     "set_size": 963,
+     "p": 0.004445224022804203,
+     "p_adjusted": 0.03604801453008076,
+     "lead": false
+    },
+    {
+     "id": "GO:0046983",
+     "name": "protein dimerization activity",
+     "namespace": "molecular_function",
+     "group_genes": 3,
+     "group_size": 25,
+     "set_genes": 14,
+     "set_size": 963,
+     "p": 0.004664271042911512,
+     "p_adjusted": 0.03604801453008076,
+     "lead": false
+    },
+    {
+     "id": "GO:0030674",
+     "name": "protein-macromolecule adaptor activity",
+     "namespace": "molecular_function",
+     "group_genes": 3,
+     "group_size": 25,
+     "set_genes": 15,
+     "set_size": 963,
+     "p": 0.0057305454803666875,
+     "p_adjusted": 0.03604801453008076,
+     "lead": true
+    },
+    {
+     "id": "GO:0060090",
+     "name": "molecular adaptor activity",
+     "namespace": "molecular_function",
+     "group_genes": 3,
+     "group_size": 25,
+     "set_genes": 16,
+     "set_size": 963,
+     "p": 0.006932310486553992,
+     "p_adjusted": 0.03604801453008076,
+     "lead": false
+    },
+    {
+     "id": "GO:0043228",
+     "name": "membraneless organelle",
+     "namespace": "cellular_component",
+     "group_genes": 6,
+     "group_size": 25,
+     "set_genes": 72,
+     "set_size": 963,
+     "p": 0.008017037464931405,
+     "p_adjusted": 0.040085187324657025,
+     "lead": false
+    },
+    {
+     "id": "GO:0043232",
+     "name": "intracellular membraneless organelle",
+     "namespace": "cellular_component",
+     "group_genes": 6,
+     "group_size": 25,
+     "set_genes": 72,
+     "set_size": 963,
+     "p": 0.008017037464931405,
+     "p_adjusted": 0.040085187324657025,
+     "lead": false
+    }
+   ],
+   "lowest": []
+  }
+ ],
+ "slim": {
+  "subset": "goslim_yeast",
+  "terms": [
+   {
+    "id": "GO:0055085",
+    "name": "transmembrane transport",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 126
+   },
+   {
+    "id": "GO:0006629",
+    "name": "lipid metabolic process",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 112
+   },
+   {
+    "id": "GO:0042221",
+    "name": "response to chemical",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 104
+   },
+   {
+    "id": "GO:0032787",
+    "name": "monocarboxylic acid metabolic process",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 68
+   },
+   {
+    "id": "GO:0005975",
+    "name": "carbohydrate metabolic process",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 54
+   },
+   {
+    "id": "GO:0006520",
+    "name": "amino acid metabolic process",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 52
+   },
+   {
+    "id": "GO:0023052",
+    "name": "signaling",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 36
+   },
+   {
+    "id": "GO:0006811",
+    "name": "monoatomic ion transport",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 29
+   },
+   {
+    "id": "GO:0006970",
+    "name": "response to osmotic stress",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 24
+   },
+   {
+    "id": "GO:0030163",
+    "name": "protein catabolic process",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 24
+   },
+   {
+    "id": "GO:0055086",
+    "name": "nucleobase-containing small molecule metabolic process",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 21
+   },
+   {
+    "id": "GO:0006873",
+    "name": "intracellular monoatomic ion homeostasis",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 19
+   },
+   {
+    "id": "GO:0006979",
+    "name": "response to oxidative stress",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 19
+   },
+   {
+    "id": "GO:0008643",
+    "name": "carbohydrate transport",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 18
+   },
+   {
+    "id": "GO:0042594",
+    "name": "response to starvation",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 17
+   },
+   {
+    "id": "GO:0006091",
+    "name": "generation of precursor metabolites and energy",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 14
+   },
+   {
+    "id": "GO:0015031",
+    "name": "protein transport",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 14
+   },
+   {
+    "id": "GO:0051726",
+    "name": "regulation of cell cycle",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 14
+   },
+   {
+    "id": "GO:0071554",
+    "name": "cell wall organization or biogenesis",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 14
+   },
+   {
+    "id": "GO:0006974",
+    "name": "DNA damage response",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 13
+   },
+   {
+    "id": "GO:0000278",
+    "name": "mitotic cell cycle",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 12
+   },
+   {
+    "id": "GO:0043934",
+    "name": "sporulation",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 12
+   },
+   {
+    "id": "GO:0051049",
+    "name": "regulation of transport",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 12
+   },
+   {
+    "id": "GO:0006364",
+    "name": "rRNA processing",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 11
+   },
+   {
+    "id": "GO:0070647",
+    "name": "protein modification by small protein conjugation or removal",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 11
+   },
+   {
+    "id": "GO:0006281",
+    "name": "DNA repair",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 10
+   },
+   {
+    "id": "GO:0006865",
+    "name": "amino acid transport",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 10
+   },
+   {
+    "id": "GO:0033043",
+    "name": "regulation of organelle organization",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 10
+   },
+   {
+    "id": "GO:0051321",
+    "name": "meiotic cell cycle",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 10
+   },
+   {
+    "id": "GO:0070925",
+    "name": "organelle assembly",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 9
+   },
+   {
+    "id": "GO:0006397",
+    "name": "mRNA processing",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 8
+   },
+   {
+    "id": "GO:0008380",
+    "name": "RNA splicing",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 8
+   },
+   {
+    "id": "GO:0048193",
+    "name": "Golgi vesicle transport",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 8
+   },
+   {
+    "id": "GO:0006417",
+    "name": "regulation of translation",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 7
+   },
+   {
+    "id": "GO:0007005",
+    "name": "mitochondrion organization",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 7
+   },
+   {
+    "id": "GO:0042274",
+    "name": "ribosomal small subunit biogenesis",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 7
+   },
+   {
+    "id": "GO:0045333",
+    "name": "cellular respiration",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 7
+   },
+   {
+    "id": "GO:0051604",
+    "name": "protein maturation",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 7
+   },
+   {
+    "id": "GO:0000902",
+    "name": "cell morphogenesis",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 6
+   },
+   {
+    "id": "GO:0006310",
+    "name": "DNA recombination",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 6
+   },
+   {
+    "id": "GO:0006325",
+    "name": "chromatin organization",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 6
+   },
+   {
+    "id": "GO:0006401",
+    "name": "RNA catabolic process",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 6
+   },
+   {
+    "id": "GO:0006869",
+    "name": "lipid transport",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 6
+   },
+   {
+    "id": "GO:0007010",
+    "name": "cytoskeleton organization",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 6
+   },
+   {
+    "id": "GO:0007031",
+    "name": "peroxisome organization",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 6
+   },
+   {
+    "id": "GO:0008033",
+    "name": "tRNA processing",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 6
+   },
+   {
+    "id": "GO:0009451",
+    "name": "RNA modification",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 6
+   },
+   {
+    "id": "GO:0048285",
+    "name": "organelle fission",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 6
+   },
+   {
+    "id": "GO:0002181",
+    "name": "cytoplasmic translation",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 5
+   },
+   {
+    "id": "GO:0006366",
+    "name": "transcription by RNA polymerase II",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 5
+   },
+   {
+    "id": "GO:0007059",
+    "name": "chromosome segregation",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 5
+   },
+   {
+    "id": "GO:0009408",
+    "name": "response to heat",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 5
+   },
+   {
+    "id": "GO:0016050",
+    "name": "vesicle organization",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 5
+   },
+   {
+    "id": "GO:0048284",
+    "name": "organelle fusion",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 5
+   },
+   {
+    "id": "GO:0051169",
+    "name": "nuclear transport",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 5
+   },
+   {
+    "id": "GO:0006414",
+    "name": "translational elongation",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 4
+   },
+   {
+    "id": "GO:0006418",
+    "name": "tRNA aminoacylation for protein translation",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 4
+   },
+   {
+    "id": "GO:0006897",
+    "name": "endocytosis",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 4
+   },
+   {
+    "id": "GO:0006997",
+    "name": "nucleus organization",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 4
+   },
+   {
+    "id": "GO:0007033",
+    "name": "vacuole organization",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 4
+   },
+   {
+    "id": "GO:0016197",
+    "name": "endosomal transport",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 4
+   },
+   {
+    "id": "GO:0042273",
+    "name": "ribosomal large subunit biogenesis",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 4
+   },
+   {
+    "id": "GO:0061025",
+    "name": "membrane fusion",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 4
+   },
+   {
+    "id": "GO:0006260",
+    "name": "DNA replication",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 3
+   },
+   {
+    "id": "GO:0006457",
+    "name": "protein folding",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 3
+   },
+   {
+    "id": "GO:0006766",
+    "name": "vitamin metabolic process",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 3
+   },
+   {
+    "id": "GO:0006887",
+    "name": "exocytosis",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 3
+   },
+   {
+    "id": "GO:0009101",
+    "name": "glycoprotein biosynthetic process",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 3
+   },
+   {
+    "id": "GO:0009311",
+    "name": "oligosaccharide metabolic process",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 3
+   },
+   {
+    "id": "GO:0015931",
+    "name": "nucleobase-containing compound transport",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 3
+   },
+   {
+    "id": "GO:0032200",
+    "name": "telomere organization",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 3
+   },
+   {
+    "id": "GO:0051052",
+    "name": "regulation of DNA metabolic process",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 3
+   },
+   {
+    "id": "GO:0000054",
+    "name": "ribosomal subunit export from nucleus",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 2
+   },
+   {
+    "id": "GO:0000747",
+    "name": "conjugation with cellular fusion",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 2
+   },
+   {
+    "id": "GO:0000910",
+    "name": "cytokinesis",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 2
+   },
+   {
+    "id": "GO:0006352",
+    "name": "DNA-templated transcription initiation",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 2
+   },
+   {
+    "id": "GO:0006413",
+    "name": "translational initiation",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 2
+   },
+   {
+    "id": "GO:0006605",
+    "name": "protein targeting",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 2
+   },
+   {
+    "id": "GO:0042255",
+    "name": "ribosome assembly",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 2
+   },
+   {
+    "id": "GO:0043144",
+    "name": "sno(s)RNA processing",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 2
+   },
+   {
+    "id": "GO:0048308",
+    "name": "organelle inheritance",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 2
+   },
+   {
+    "id": "GO:0006353",
+    "name": "DNA-templated transcription termination",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 1
+   },
+   {
+    "id": "GO:0006354",
+    "name": "DNA-templated transcription elongation",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 1
+   },
+   {
+    "id": "GO:0006360",
+    "name": "transcription by RNA polymerase I",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 1
+   },
+   {
+    "id": "GO:0007114",
+    "name": "cell budding",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 1
+   },
+   {
+    "id": "GO:0005737",
+    "name": "cytoplasm",
+    "namespace": "cellular_component",
+    "cluster": 0,
+    "rest": 385
+   },
+   {
+    "id": "GO:0016020",
+    "name": "membrane",
+    "namespace": "cellular_component",
+    "cluster": 0,
+    "rest": 242
+   },
+   {
+    "id": "GO:0005634",
+    "name": "nucleus",
+    "namespace": "cellular_component",
+    "cluster": 0,
+    "rest": 213
+   },
+   {
+    "id": "GO:0005886",
+    "name": "plasma membrane",
+    "namespace": "cellular_component",
+    "cluster": 0,
+    "rest": 134
+   },
+   {
+    "id": "GO:0012505",
+    "name": "endomembrane system",
+    "namespace": "cellular_component",
+    "cluster": 0,
+    "rest": 131
+   },
+   {
+    "id": "GO:0005739",
+    "name": "mitochondrion",
+    "namespace": "cellular_component",
+    "cluster": 0,
+    "rest": 129
+   },
+   {
+    "id": "GO:0005576",
+    "name": "extracellular region",
+    "namespace": "cellular_component",
+    "cluster": 0,
+    "rest": 126
+   },
+   {
+    "id": "GO:0005773",
+    "name": "vacuole",
+    "namespace": "cellular_component",
+    "cluster": 0,
+    "rest": 62
+   },
+   {
+    "id": "GO:0005783",
+    "name": "endoplasmic reticulum",
+    "namespace": "cellular_component",
+    "cluster": 0,
+    "rest": 59
+   },
+   {
+    "id": "GO:0005794",
+    "name": "Golgi apparatus",
+    "namespace": "cellular_component",
+    "cluster": 0,
+    "rest": 57
+   },
+   {
+    "id": "GO:0005740",
+    "name": "mitochondrial envelope",
+    "namespace": "cellular_component",
+    "cluster": 0,
+    "rest": 31
+   },
+   {
+    "id": "GO:0031410",
+    "name": "cytoplasmic vesicle",
+    "namespace": "cellular_component",
+    "cluster": 0,
+    "rest": 26
+   },
+   {
+    "id": "GO:0005777",
+    "name": "peroxisome",
+    "namespace": "cellular_component",
+    "cluster": 0,
+    "rest": 20
+   },
+   {
+    "id": "GO:0005856",
+    "name": "cytoskeleton",
+    "namespace": "cellular_component",
+    "cluster": 0,
+    "rest": 19
+   },
+   {
+    "id": "GO:0005694",
+    "name": "chromosome",
+    "namespace": "cellular_component",
+    "cluster": 0,
+    "rest": 18
+   },
+   {
+    "id": "GO:0005618",
+    "name": "cell wall",
+    "namespace": "cellular_component",
+    "cluster": 0,
+    "rest": 17
+   },
+   {
+    "id": "GO:0005730",
+    "name": "nucleolus",
+    "namespace": "cellular_component",
+    "cluster": 0,
+    "rest": 13
+   },
+   {
+    "id": "GO:0005938",
+    "name": "cell cortex",
+    "namespace": "cellular_component",
+    "cluster": 0,
+    "rest": 8
+   },
+   {
+    "id": "GO:0005815",
+    "name": "microtubule organizing center",
+    "namespace": "cellular_component",
+    "cluster": 0,
+    "rest": 7
+   },
+   {
+    "id": "GO:0030427",
+    "name": "site of polarized growth",
+    "namespace": "cellular_component",
+    "cluster": 0,
+    "rest": 7
+   },
+   {
+    "id": "GO:0005933",
+    "name": "cellular bud",
+    "namespace": "cellular_component",
+    "cluster": 0,
+    "rest": 6
+   },
+   {
+    "id": "GO:0005840",
+    "name": "ribosome",
+    "namespace": "cellular_component",
+    "cluster": 0,
+    "rest": 4
+   },
+   {
+    "id": "GO:0043167",
+    "name": "ion binding",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 344
+   },
+   {
+    "id": "GO:0016491",
+    "name": "oxidoreductase activity",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 259
+   },
+   {
+    "id": "GO:0016787",
+    "name": "hydrolase activity",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 170
+   },
+   {
+    "id": "GO:0016740",
+    "name": "transferase activity",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 157
+   },
+   {
+    "id": "GO:0022857",
+    "name": "transmembrane transporter activity",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 125
+   },
+   {
+    "id": "GO:0003677",
+    "name": "DNA binding",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 94
+   },
+   {
+    "id": "GO:0003700",
+    "name": "DNA-binding transcription factor activity",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 62
+   },
+   {
+    "id": "GO:0016829",
+    "name": "lyase activity",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 62
+   },
+   {
+    "id": "GO:0003723",
+    "name": "RNA binding",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 43
+   },
+   {
+    "id": "GO:0008233",
+    "name": "peptidase activity",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 39
+   },
+   {
+    "id": "GO:0008168",
+    "name": "methyltransferase activity",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 32
+   },
+   {
+    "id": "GO:0140657",
+    "name": "ATP-dependent activity",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 29
+   },
+   {
+    "id": "GO:0016301",
+    "name": "kinase activity",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 22
+   },
+   {
+    "id": "GO:0016798",
+    "name": "hydrolase activity, acting on glycosyl bonds",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 22
+   },
+   {
+    "id": "GO:0016853",
+    "name": "isomerase activity",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 21
+   },
+   {
+    "id": "GO:0016874",
+    "name": "ligase activity",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 17
+   },
+   {
+    "id": "GO:0030674",
+    "name": "protein-macromolecule adaptor activity",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 15
+   },
+   {
+    "id": "GO:0016757",
+    "name": "glycosyltransferase activity",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 14
+   },
+   {
+    "id": "GO:0019899",
+    "name": "enzyme binding",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 14
+   },
+   {
+    "id": "GO:0008289",
+    "name": "lipid binding",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 12
+   },
+   {
+    "id": "GO:0030234",
+    "name": "enzyme regulator activity",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 12
+   },
+   {
+    "id": "GO:0003682",
+    "name": "chromatin binding",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 11
+   },
+   {
+    "id": "GO:0003729",
+    "name": "mRNA binding",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 11
+   },
+   {
+    "id": "GO:0004518",
+    "name": "nuclease activity",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 9
+   },
+   {
+    "id": "GO:0005198",
+    "name": "structural molecule activity",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 7
+   },
+   {
+    "id": "GO:0008092",
+    "name": "cytoskeletal protein binding",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 6
+   },
+   {
+    "id": "GO:0008134",
+    "name": "transcription factor binding",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 6
+   },
+   {
+    "id": "GO:0016791",
+    "name": "phosphatase activity",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 6
+   },
+   {
+    "id": "GO:0004386",
+    "name": "helicase activity",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 5
+   },
+   {
+    "id": "GO:0042393",
+    "name": "histone binding",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 3
+   },
+   {
+    "id": "GO:0016779",
+    "name": "nucleotidyltransferase activity",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 2
+   },
+   {
+    "id": "GO:0003735",
+    "name": "structural constituent of ribosome",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 1
+   },
+   {
+    "id": "GO:0005085",
+    "name": "guanyl-nucleotide exchange factor activity",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 1
+   },
+   {
+    "id": "GO:0008135",
+    "name": "translation factor activity, RNA binding",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 1
+   },
+   {
+    "id": "GO:0019843",
+    "name": "rRNA binding",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 1
+   }
+  ]
+ }
+}

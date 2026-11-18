@@ -248,6 +248,11 @@
   "deferred_lesion_loci": 1,
   "strategy": "combined"
  },
+ "captain_max_distance_bp": 1000,
+ "reconciliation": {
+  "virulence": null,
+  "resistance": null
+ },
  "genes": [
   {
    "locus_tag": "SSB002279.1_g00010",
@@ -273,6 +278,9 @@
    "product_source": "funsuite:N0_starship_component",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": null,
    "detector_types": [],
    "corefinder": "other",
@@ -302,6 +310,9 @@
    "product_source": "none",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": null,
    "detector_types": [],
    "corefinder": "other",
@@ -331,6 +342,9 @@
    "product_source": "funsuite:N4_family_name",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": null,
    "detector_types": [],
    "corefinder": "other",
@@ -360,6 +374,9 @@
    "product_source": "none",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": null,
    "detector_types": [],
    "corefinder": "other",
@@ -389,6 +406,9 @@
    "product_source": "funsuite:N6_interpro_name",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": null,
    "detector_types": [],
    "corefinder": "other",
@@ -418,6 +438,9 @@
    "product_source": "funsuite:N6_interpro_name",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": null,
    "detector_types": [],
    "corefinder": "other",
@@ -449,6 +472,9 @@
    "product_source": "none",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": false,
    "detector_types": [],
    "corefinder": "other",
@@ -481,6 +507,9 @@
    "product_source": "funsuite:N6_interpro_name",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": false,
    "detector_types": [
     "rule_hmm"
@@ -514,6 +543,9 @@
    "product_source": "none",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": false,
    "detector_types": [
     "rule_hmm"
@@ -548,6 +580,9 @@
    "product_source": "funsuite:N6_interpro_name",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": false,
    "detector_types": [
     "rule_hmm"
@@ -581,6 +616,9 @@
    "product_source": "none",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": false,
    "detector_types": [
     "rule_hmm"
@@ -614,6 +652,9 @@
    "product_source": "none",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": false,
    "detector_types": [
     "rule_hmm"
@@ -648,6 +689,9 @@
    "product_source": "none",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": false,
    "detector_types": [
     "rule_hmm"
@@ -681,6 +725,9 @@
    "product_source": "funsuite:N6_interpro_name",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": false,
    "detector_types": [
     "rule_hmm"
@@ -714,6 +761,9 @@
    "product_source": "none",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": false,
    "detector_types": [
     "rule_hmm"
@@ -753,6 +803,9 @@
    "product_source": "funsuite:N1b_syntenic_curated_name",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": true,
    "detector_types": [
     "rule_hmm",
@@ -791,6 +844,9 @@
    "product_source": "funsuite:N1b_syntenic_curated_name",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": true,
    "detector_types": [
     "rule_hmm",
@@ -829,6 +885,9 @@
    "product_source": "funsuite:N1b_syntenic_curated_name",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": true,
    "detector_types": [
     "rule_hmm",
@@ -865,6 +924,9 @@
    "product_source": "funsuite:N1b_syntenic_curated_name",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": true,
    "detector_types": [
     "rule_hmm",
@@ -902,6 +964,9 @@
    "product_source": "none",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": true,
    "detector_types": [
     "rule_hmm",
@@ -936,6 +1001,9 @@
    "product_source": "none",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": true,
    "detector_types": [
     "rule_hmm",
@@ -973,6 +1041,9 @@
    "product_source": "none",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": false,
    "detector_types": [
     "rule_hmm"
@@ -1006,6 +1077,9 @@
    "product_source": "funsuite:N4_family_name",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": false,
    "detector_types": [
     "rule_hmm"
@@ -1039,6 +1113,9 @@
    "product_source": "none",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": false,
    "detector_types": [
     "rule_hmm"
@@ -1072,6 +1149,9 @@
    "product_source": "funsuite:N4_family_name",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": false,
    "detector_types": [],
    "corefinder": "other",
@@ -1101,6 +1181,9 @@
    "product_source": "none",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": null,
    "detector_types": [],
    "corefinder": "other",
@@ -1130,6 +1213,9 @@
    "product_source": "none",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": null,
    "detector_types": [],
    "corefinder": "other",
@@ -1159,6 +1245,9 @@
    "product_source": "none",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": null,
    "detector_types": [],
    "corefinder": "other",
@@ -1188,6 +1277,9 @@
    "product_source": "none",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": null,
    "detector_types": [],
    "corefinder": "other",
@@ -1217,6 +1309,9 @@
    "product_source": "none",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": null,
    "detector_types": [],
    "corefinder": "other",
@@ -1246,6 +1341,9 @@
    "product_source": "funsuite:N4_family_name",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": null,
    "detector_types": [],
    "corefinder": "other",
@@ -1275,6 +1373,9 @@
    "product_source": "none",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": null,
    "detector_types": [],
    "corefinder": "other",
@@ -1304,6 +1405,9 @@
    "product_source": "none",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": null,
    "detector_types": [],
    "corefinder": "other",
@@ -1335,6 +1439,9 @@
    "product_source": "none",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": null,
    "detector_types": [],
    "corefinder": "other",
@@ -1366,6 +1473,9 @@
    "product_source": "none",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": null,
    "detector_types": [],
    "corefinder": "other",
@@ -1395,6 +1505,9 @@
    "product_source": "none",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": null,
    "detector_types": [],
    "corefinder": "other",
@@ -1424,6 +1537,9 @@
    "product_source": "none",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": null,
    "detector_types": [],
    "corefinder": "other",
@@ -1453,6 +1569,9 @@
    "product_source": "none",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": null,
    "detector_types": [],
    "corefinder": "other",
@@ -1482,6 +1601,9 @@
    "product_source": "none",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": null,
    "detector_types": [],
    "corefinder": "other",
@@ -1511,6 +1633,9 @@
    "product_source": "none",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": null,
    "detector_types": [],
    "corefinder": "other",
@@ -1545,6 +1670,9 @@
    "product_source": "funsuite:N1_enzyme_name",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": null,
    "detector_types": [],
    "corefinder": "biosynthetic-additional",
@@ -1574,6 +1702,9 @@
    "product_source": "none",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": null,
    "detector_types": [],
    "corefinder": "other",
@@ -1603,6 +1734,9 @@
    "product_source": "funsuite:N5_ko_definition",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": null,
    "detector_types": [],
    "corefinder": "biosynthetic-additional",
@@ -1632,6 +1766,9 @@
    "product_source": "none",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": null,
    "detector_types": [],
    "corefinder": "other",
@@ -1661,6 +1798,9 @@
    "product_source": "funsuite:N0_starship_component",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": null,
    "detector_types": [],
    "corefinder": "other",
@@ -1690,6 +1830,9 @@
    "product_source": "funsuite:N0_starship_component",
    "virulence": null,
    "virulence_kinds": [],
+   "virulence_block": null,
+   "self_resistance": null,
+   "gpi_proxy": null,
    "in_core": null,
    "detector_types": [],
    "corefinder": "other",
@@ -1876,8 +2019,12 @@
       "svg_content": "<svg width=\"212\" height=\"208\" viewBox=\"1 0 213 208\" xmlns=\"http://www.w3.org/2000/svg\"><g id=\"unlabeled\">\n<g id=\"atom_C_1\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"129.0\" y1=\"141.0\" x2=\"129.0\" y2=\"141.0\" />\n  <line x1=\"131.9603508839727\" y1=\"141.6973683702048\" x2=\"132.0396491160273\" y2=\"141.1026316297952\" />\n  <line x1=\"134.9207017679454\" y1=\"142.3947367404096\" x2=\"135.0792982320546\" y2=\"141.20526325959042\" />\n</g>\n<line x1=\"129.0\" y1=\"141.0\" x2=\"132.0\" y2=\"148.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"129.0\" y1=\"141.0\" x2=\"121.5\" y2=\"140.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"129.0\" y1=\"141.0\" x2=\"133.5\" y2=\"135.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_0\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"143.80175441986347\" y1=\"144.48684185102394\" x2=\"144.19824558013653\" y2=\"141.51315814897606\" />\n  <line x1=\"140.84140353589078\" y1=\"143.78947348081917\" x2=\"141.15859646410922\" y2=\"141.41052651918082\" />\n  <line x1=\"137.88105265191808\" y1=\"143.09210511061437\" x2=\"138.11894734808192\" y2=\"141.3078948893856\" />\n</g>\n</g>\n<g id=\"atom_C_2\">\n<line x1=\"135.0\" y1=\"155.0\" x2=\"132.0\" y2=\"148.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"135.0\" y1=\"155.0\" x2=\"130.5\" y2=\"161.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_3\">\n<line x1=\"126.0\" y1=\"167.0\" x2=\"130.5\" y2=\"161.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"126.0\" y1=\"167.0\" x2=\"119.0\" y2=\"166.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_4\">\n<line x1=\"112.0\" y1=\"166.0\" x2=\"119.0\" y2=\"166.5\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"112.0\" y1=\"166.0\" x2=\"112.0\" y2=\"166.0\" />\n  <line x1=\"109.96000000000001\" y1=\"168.22\" x2=\"110.44\" y2=\"168.58\" />\n  <line x1=\"107.92\" y1=\"170.44\" x2=\"108.88000000000001\" y2=\"171.16000000000003\" />\n</g>\n<line x1=\"112.0\" y1=\"166.0\" x2=\"108.5\" y2=\"159.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_O_6\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"105.88\" y1=\"172.66\" x2=\"107.32\" y2=\"173.73999999999998\" />\n</g>\n<g id=\"atom_O_6_text\">\n<text x=\"103\" y=\"178\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"178\" dy=\"0.35em\">O</tspan></text>\n<text x=\"97.0\" y=\"178.0\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"178.0\" dy=\"0.35em\">H</tspan></text>\n</g>\n</g>\n<g id=\"atom_C_7\">\n<line x1=\"105.0\" y1=\"152.0\" x2=\"108.5\" y2=\"159.0\" stroke-width=\"1\" stroke=\"black\"/>\n<polygon points=\"105.0,152.0 99.41602514716892,156.6240377207534 98.58397485283108,155.3759622792466\" />\n<line x1=\"105.0\" y1=\"152.0\" x2=\"100.0\" y2=\"146.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"105.0\" y1=\"152.0\" x2=\"109.5\" y2=\"146.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_8\">\n<polygon points=\"93.83205029433785,161.24807544150676 92.16794970566215,158.75192455849324 98.58397485283108,155.3759622792466 99.41602514716892,156.6240377207534\" />\n</g>\n<g id=\"atom_C_9\">\n<line x1=\"95.0\" y1=\"141.0\" x2=\"100.0\" y2=\"146.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"95.0\" y1=\"141.0\" x2=\"87.5\" y2=\"143.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_O_10\">\n<line x1=\"83.75\" y1=\"144.0\" x2=\"87.5\" y2=\"143.0\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"75.33405393394365\" y1=\"141.20540551459666\" x2=\"76.66594606605635\" y2=\"139.99459448540333\" />\n</g>\n<g id=\"atom_O_10_text\">\n<text x=\"80\" y=\"145\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"145\" dy=\"0.35em\">O</tspan></text>\n</g>\n</g>\n<g id=\"atom_C_11\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"70.0\" y1=\"134.0\" x2=\"70.0\" y2=\"134.0\" />\n  <line x1=\"71.77801797798122\" y1=\"136.40180183819888\" x2=\"72.22198202201878\" y2=\"135.9981981618011\" />\n  <line x1=\"73.55603595596243\" y1=\"138.80360367639778\" x2=\"74.44396404403757\" y2=\"137.99639632360223\" />\n</g>\n<line x1=\"70.0\" y1=\"134.0\" x2=\"72.0\" y2=\"127.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"70.0\" y1=\"134.0\" x2=\"62.5\" y2=\"136.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_O_13\">\n<line x1=\"73.0\" y1=\"123.5\" x2=\"72.0\" y2=\"127.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"71.5\" y1=\"117.25\" x2=\"69.0\" y2=\"114.5\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"atom_O_13_text\">\n<text x=\"74\" y=\"120\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"120\" dy=\"0.35em\">O</tspan></text>\n</g>\n</g>\n<g id=\"atom_C_14\">\n<line x1=\"64.0\" y1=\"109.0\" x2=\"69.0\" y2=\"114.5\" stroke-width=\"1\" stroke=\"black\"/>\n<polygon points=\"64.0,109.0 66.72467620470094,101.69324698792025 65.27532379529906,101.30675301207975\" />\n<line x1=\"64.0\" y1=\"109.0\" x2=\"56.5\" y2=\"110.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_16\">\n<polygon points=\"69.44935240940187,94.3864939758405 66.55064759059813,93.6135060241595 65.27532379529906,101.30675301207975 66.72467620470094,101.69324698792025\" />\n<line x1=\"68.0\" y1=\"94.0\" x2=\"62.5\" y2=\"89.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_O_17\">\n<line x1=\"59.75\" y1=\"86.5\" x2=\"62.5\" y2=\"89.0\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"atom_O_17_text\">\n<text x=\"57\" y=\"84\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"84\" dy=\"0.35em\">O</tspan></text>\n<text x=\"51.0\" y=\"84.0\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"84.0\" dy=\"0.35em\">H</tspan></text>\n</g>\n</g>\n<g id=\"atom_C_18\">\n<line x1=\"49.0\" y1=\"112.0\" x2=\"56.5\" y2=\"110.5\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"49.0\" y1=\"112.0\" x2=\"49.0\" y2=\"112.0\" />\n  <line x1=\"46.78786796564403\" y1=\"110.21213203435596\" x2=\"47.21213203435597\" y2=\"109.78786796564404\" />\n  <line x1=\"44.57573593128807\" y1=\"108.42426406871193\" x2=\"45.42426406871193\" y2=\"107.57573593128807\" />\n</g>\n<line x1=\"49.0\" y1=\"112.0\" x2=\"47.0\" y2=\"119.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_O_20\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"42.363603896932105\" y1=\"106.6363961030679\" x2=\"43.636396103067895\" y2=\"105.3636038969321\" />\n</g>\n<g id=\"atom_O_20_text\">\n<text x=\"39\" y=\"102\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"102\" dy=\"0.35em\">O</tspan></text>\n<text x=\"33.0\" y=\"102.0\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"102.0\" dy=\"0.35em\">H</tspan></text>\n</g>\n</g>\n<g id=\"atom_C_21\">\n<line x1=\"45.0\" y1=\"127.0\" x2=\"47.0\" y2=\"119.5\" stroke-width=\"1\" stroke=\"black\"/>\n<polygon points=\"45.0,127.0 38.206040845923035,129.72114296073062 37.793959154076965,128.27885703926938\" />\n<line x1=\"45.0\" y1=\"127.0\" x2=\"50.0\" y2=\"132.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_O_23\">\n<polygon points=\"34.91208169184607,131.44228592146123 34.08791830815393,128.55771407853877 37.793959154076965,128.27885703926938 38.206040845923035,129.72114296073062\" />\n<g id=\"atom_O_23_text\">\n<text x=\"31\" y=\"131\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"131\" dy=\"0.35em\">O</tspan></text>\n<text x=\"25.0\" y=\"131.0\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"131.0\" dy=\"0.35em\">H</tspan></text>\n</g>\n</g>\n<g id=\"atom_C_24\">\n<line x1=\"55.0\" y1=\"138.0\" x2=\"50.0\" y2=\"132.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"55.0\" y1=\"138.0\" x2=\"62.5\" y2=\"136.0\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"55.0\" y1=\"138.0\" x2=\"55.0\" y2=\"138.0\" />\n  <line x1=\"53.911542815707755\" y1=\"140.7175836616308\" x2=\"54.48845718429225\" y2=\"140.8824163383692\" />\n  <line x1=\"52.8230856314155\" y1=\"143.43516732326157\" x2=\"53.976914368584495\" y2=\"143.76483267673842\" />\n</g>\n</g>\n<g id=\"atom_O_26\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"51.734628447123264\" y1=\"146.15275098489238\" x2=\"53.46537155287674\" y2=\"146.64724901510763\" />\n</g>\n<g id=\"atom_O_26_text\">\n<text x=\"51\" y=\"152\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"152\" dy=\"0.35em\">O</tspan></text>\n<text x=\"45.0\" y=\"152.0\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"152.0\" dy=\"0.35em\">H</tspan></text>\n</g>\n</g>\n<g id=\"atom_C_27\">\n<line x1=\"114.0\" y1=\"140.0\" x2=\"109.5\" y2=\"146.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"114.0\" y1=\"140.0\" x2=\"121.5\" y2=\"140.5\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"114.0\" y1=\"140.0\" x2=\"114.0\" y2=\"140.0\" />\n  <line x1=\"112.52425649099457\" y1=\"137.31817578957373\" x2=\"113.07574350900542\" y2=\"137.08182421042625\" />\n  <line x1=\"111.04851298198916\" y1=\"134.63635157914752\" x2=\"112.15148701801083\" y2=\"134.1636484208525\" />\n</g>\n</g>\n<g id=\"atom_C_29\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"106.62128245497291\" y1=\"126.59087894786875\" x2=\"109.37871754502709\" y2=\"125.40912105213125\" />\n  <line x1=\"108.09702596397834\" y1=\"129.272703158295\" x2=\"110.30297403602167\" y2=\"128.32729684170502\" />\n  <line x1=\"109.57276947298375\" y1=\"131.95452736872124\" x2=\"111.22723052701626\" y2=\"131.24547263127874\" />\n</g>\n<line x1=\"108.0\" y1=\"126.0\" x2=\"112.5\" y2=\"120.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_30\">\n<line x1=\"117.0\" y1=\"114.0\" x2=\"112.5\" y2=\"120.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"117.0\" y1=\"114.0\" x2=\"124.5\" y2=\"115.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_31\">\n<line x1=\"132.0\" y1=\"116.0\" x2=\"124.5\" y2=\"115.0\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"132.0\" y1=\"116.0\" x2=\"132.0\" y2=\"116.0\" />\n  <line x1=\"130.5242564909946\" y1=\"113.31817578957376\" x2=\"131.07574350900543\" y2=\"113.08182421042625\" />\n  <line x1=\"129.04851298198915\" y1=\"110.6363515791475\" x2=\"130.15148701801084\" y2=\"110.16364842085251\" />\n</g>\n<line x1=\"132.0\" y1=\"116.0\" x2=\"135.0\" y2=\"122.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"132.0\" y1=\"116.0\" x2=\"136.5\" y2=\"109.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_32\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"124.62128245497291\" y1=\"102.59087894786875\" x2=\"127.37871754502709\" y2=\"101.40912105213125\" />\n  <line x1=\"126.09702596397834\" y1=\"105.272703158295\" x2=\"128.30297403602168\" y2=\"104.32729684170499\" />\n  <line x1=\"127.57276947298375\" y1=\"107.95452736872124\" x2=\"129.22723052701625\" y2=\"107.24547263127874\" />\n</g>\n</g>\n<g id=\"atom_C_33\">\n<line x1=\"138.0\" y1=\"129.0\" x2=\"135.0\" y2=\"122.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"138.0\" y1=\"129.0\" x2=\"133.5\" y2=\"135.0\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"138.0\" y1=\"129.0\" x2=\"138.0\" y2=\"129.0\" />\n  <line x1=\"140.9603508839727\" y1=\"129.6973683702048\" x2=\"141.0396491160273\" y2=\"129.1026316297952\" />\n  <line x1=\"143.9207017679454\" y1=\"130.3947367404096\" x2=\"144.0792982320546\" y2=\"129.20526325959042\" />\n</g>\n</g>\n<g id=\"atom_C_35\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"152.80175441986347\" y1=\"132.48684185102394\" x2=\"153.19824558013653\" y2=\"129.51315814897606\" />\n  <line x1=\"149.84140353589078\" y1=\"131.78947348081917\" x2=\"150.15859646410922\" y2=\"129.41052651918082\" />\n  <line x1=\"146.88105265191808\" y1=\"131.09210511061437\" x2=\"147.11894734808192\" y2=\"129.3078948893856\" />\n</g>\n<line x1=\"153.0\" y1=\"131.0\" x2=\"157.5\" y2=\"125.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_36\">\n<line x1=\"162.0\" y1=\"119.0\" x2=\"157.5\" y2=\"125.0\" stroke-width=\"1\" stroke=\"black\"/>\n<polygon points=\"163.3787175450271,118.40912105213125 160.6212824549729,119.59087894786875 158.31064122748646,112.29543947393438 159.68935877251354,111.70456052606562\" />\n</g>\n<g id=\"atom_C_37\">\n<polygon points=\"156.0,105.0 159.68935877251354,111.70456052606562 158.31064122748646,112.29543947393438\" />\n<line x1=\"156.0\" y1=\"105.0\" x2=\"160.0\" y2=\"99.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"156.0\" y1=\"105.0\" x2=\"148.5\" y2=\"104.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_39\">\n<line x1=\"164.0\" y1=\"93.0\" x2=\"160.0\" y2=\"99.0\" stroke-width=\"1\" stroke=\"black\"/>\n<polygon points=\"164.0,93.0 168.17082039324993,99.66458980337504 166.82917960675007,100.33541019662496\" />\n<line x1=\"164.0\" y1=\"93.0\" x2=\"171.5\" y2=\"92.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"164.0\" y1=\"93.0\" x2=\"161.0\" y2=\"86.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_40\">\n<polygon points=\"172.34164078649988,106.32917960675006 169.65835921350012,107.67082039324994 166.82917960675007,100.33541019662496 168.17082039324993,99.66458980337504\" />\n</g>\n<g id=\"atom_C_41\">\n<line x1=\"179.0\" y1=\"91.0\" x2=\"171.5\" y2=\"92.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"179.0\" y1=\"91.0\" x2=\"180.5\" y2=\"84.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_42\">\n<line x1=\"182.0\" y1=\"77.0\" x2=\"180.5\" y2=\"84.0\" stroke-width=\"1\" stroke=\"black\"/>\n<polygon points=\"182.7861461384965,75.72251252494318 181.2138538615035,78.27748747505682 175.10692693075174,73.63874373752842 175.89307306924826,72.36125626247158\" />\n</g>\n<g id=\"atom_C_43\">\n<polygon points=\"169.0,69.0 175.89307306924826,72.36125626247158 175.10692693075174,73.63874373752842\" />\n<line x1=\"169.0\" y1=\"69.0\" x2=\"168.5\" y2=\"61.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"169.0\" y1=\"69.0\" x2=\"163.5\" y2=\"74.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_45\">\n<line x1=\"168.0\" y1=\"54.0\" x2=\"168.5\" y2=\"61.5\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"168.0\" y1=\"54.0\" x2=\"168.0\" y2=\"54.0\" />\n  <line x1=\"164.9603508839727\" y1=\"54.102631629795205\" x2=\"165.0396491160273\" y2=\"54.69736837020479\" />\n  <line x1=\"161.9207017679454\" y1=\"54.20526325959042\" x2=\"162.0792982320546\" y2=\"55.39473674040958\" />\n</g>\n<line x1=\"168.0\" y1=\"54.0\" x2=\"175.5\" y2=\"53.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"168.0\" y1=\"54.0\" x2=\"167.0\" y2=\"46.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_46\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"152.80175441986347\" y1=\"54.513158148976046\" x2=\"153.19824558013653\" y2=\"57.486841851023954\" />\n  <line x1=\"155.84140353589078\" y1=\"54.41052651918084\" x2=\"156.15859646410922\" y2=\"56.78947348081916\" />\n  <line x1=\"158.88105265191808\" y1=\"54.30789488938563\" x2=\"159.11894734808192\" y2=\"56.092105110614376\" />\n</g>\n</g>\n<g id=\"atom_O_47\">\n<line x1=\"179.25\" y1=\"53.25\" x2=\"175.5\" y2=\"53.5\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"atom_O_47_text\">\n<text x=\"183\" y=\"53\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"53\" dy=\"0.35em\">O</tspan></text>\n<text x=\"189.0\" y=\"53.0\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"53.0\" dy=\"0.35em\">H</tspan></text>\n</g>\n</g>\n<g id=\"atom_C_48\">\n<line x1=\"166.0\" y1=\"39.0\" x2=\"167.0\" y2=\"46.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"166.20454545454547\" y1=\"40.53409090909091\" x2=\"172.81\" y2=\"35.58\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"164.60714285714286\" y1=\"38.357142857142854\" x2=\"171.19\" y2=\"33.42\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"166.0\" y1=\"39.0\" x2=\"159.5\" y2=\"36.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_O_49\">\n<line x1=\"175.81\" y1=\"33.33\" x2=\"172.81\" y2=\"35.58\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"174.19\" y1=\"31.17\" x2=\"171.19\" y2=\"33.42\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"atom_O_49_text\">\n<text x=\"178\" y=\"30\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"30\" dy=\"0.35em\">O</tspan></text>\n</g>\n</g>\n<g id=\"atom_O_50\">\n<line x1=\"156.25\" y1=\"34.5\" x2=\"159.5\" y2=\"36.0\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"atom_O_50_text\">\n<text x=\"153\" y=\"33\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"33\" dy=\"0.35em\">O</tspan></text>\n<text x=\"147.0\" y=\"33.0\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"33.0\" dy=\"0.35em\">H</tspan></text>\n</g>\n</g>\n<g id=\"atom_C_51\">\n<line x1=\"158.0\" y1=\"79.0\" x2=\"163.5\" y2=\"74.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"158.0\" y1=\"79.0\" x2=\"161.0\" y2=\"86.0\" stroke-width=\"1\" stroke=\"black\"/>\n<polygon points=\"158.0,79.0 150.54988925789283,77.75166113160755 150.45011074210717,79.24833886839245\" />\n</g>\n<g id=\"atom_C_53\">\n<polygon points=\"143.09977851578566,76.50332226321508 142.90022148421434,79.49667773678492 150.45011074210717,79.24833886839245 150.54988925789283,77.75166113160755\" />\n<line x1=\"143.0\" y1=\"78.0\" x2=\"139.0\" y2=\"84.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_54\">\n<line x1=\"135.0\" y1=\"90.0\" x2=\"139.0\" y2=\"84.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"135.0\" y1=\"90.0\" x2=\"138.0\" y2=\"96.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_55\">\n<line x1=\"141.0\" y1=\"103.0\" x2=\"138.0\" y2=\"96.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"141.0\" y1=\"103.0\" x2=\"148.5\" y2=\"104.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"141.0\" y1=\"103.0\" x2=\"136.5\" y2=\"109.5\" stroke-width=\"1\" stroke=\"black\"/>\n<polygon points=\"141.0,103.0 144.68935877251354,109.70456052606562 143.31064122748646,110.29543947393438\" />\n</g>\n<g id=\"atom_C_56\">\n<polygon points=\"148.3787175450271,116.40912105213125 145.6212824549729,117.59087894786875 143.31064122748646,110.29543947393438 144.68935877251354,109.70456052606562\" />\n</g>\n</g>\n</svg>",
       "svg_method": "upstream:pikachu-chem@1.1.6"
      }
-    ]
+    ],
+    "predicted": null
    },
+   "resistance": null,
+   "nearest_captain": null,
+   "reference_family": [],
    "classification": {
     "rule_based_class": "Terpene",
     "mibig_chemical_class": "terpene:Unknown; saccharide",
@@ -2122,7 +2269,8 @@
       ],
       "matched_on": "exact_inchikey"
      }
-    ]
+    ],
+    "predicted": null
    },
    "bioactivity": {
     "compounds": [
@@ -4056,12 +4204,7 @@
       "curated_bioactivities": []
      }
     ],
-    "predicted": {
-     "molecular_weight": null,
-     "logp": null,
-     "tpsa": null,
-     "qed": null
-    }
+    "predicted": null
    }
   }
  ]

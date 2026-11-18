@@ -866,3 +866,84 @@ table.heat.mini.banded tbody td { min-width: 10px; }
 .sect .vpanel.s12 .doms { columns: 1; }
 @media (width >= 700px) { .sect .vpanel.s12 .dom-row { grid-template-columns: 62px 150px minmax(0, 1fr); } }
 .sect .vpanel.s12 .dom-chips i { min-width: 0; padding: 0 4px; }
+
+
+/* ---------- Revision 7: the panels of the full check (gene families, virulence, self resistance, GO terms, one mark for each compound) ---------- */
+.p-figs { display: flex; flex-wrap: wrap; gap: 2px 16px; margin: 0 0 8px; font-size: var(--fs-caption); color: var(--text-2); }
+.p-figs b { font-size: var(--fs-body); font-weight: 600; color: var(--text); margin-right: 3px; }
+.p-body > .rank + .p-figs, .stacked + .chart-keys + .p-figs, .scroll-x + .p-figs { margin: 8px 0 0; }
+.fam-sub { display: block; font-weight: 400; font-size: var(--fs-caption); color: var(--text-2); overflow-wrap: anywhere; }
+.fam-name .fam-old { margin-left: 4px; }
+
+/* counts by two readings of the same genes */
+table.cross { border-collapse: separate; border-spacing: 2px; width: 100%; min-width: 300px; }
+table.cross th, table.cross td { border: 0; padding: 0 2px; background: none; position: static; }
+table.cross thead th { font-size: var(--fs-caption); font-weight: 500; color: var(--text-2); text-align: center; white-space: nowrap; vertical-align: bottom; padding-bottom: 2px; }
+table.cross thead th.corner { text-align: left; white-space: normal; line-height: 1.2; }
+table.cross thead th.corner span { display: block; text-align: right; font-weight: 400; }
+table.cross tbody th, table.cross tfoot th { text-align: left; font-weight: 400; font-size: var(--fs-caption); color: var(--text); line-height: 1.2; padding-left: 0; }
+table.cross tbody td { --heat: #334155; height: 28px; min-width: 28px; text-align: center; border-radius: 3px; font: 500 var(--fs-caption)/28px "JetBrains Mono", monospace;
+                       background: color-mix(in srgb, var(--heat) var(--h), var(--surface-2)); }
+table.cross tbody td.hot { color: #fff; }
+table.cross td.tot, table.cross tfoot td { background: none; color: var(--text-2); text-align: right; font: 600 var(--fs-caption)/28px "JetBrains Mono", monospace; }
+table.cross th.tot { text-align: right; }
+table.cross tbody tr:hover, table.cross tfoot tr:hover { background: none; }
+:root[data-theme="dark"] table.cross tbody td { --heat: #cbd5e1; }
+:root[data-theme="dark"] table.cross tbody td.hot { color: #0f172a; }
+
+/* one mark for each compound: the colour says the kind, the shape which compound of that kind */
+.mk.q0 { border-radius: 50%; }
+.mk.q1 { border-radius: 1px; }
+.mk.q2 { transform: rotate(45deg); width: 9px; height: 9px; }
+.mk.q3 { width: 12px; height: 11px; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.mk.q4 { width: 12px; height: 11px; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.mk.q5 { width: 12px; height: 12px; clip-path: polygon(34% 0, 66% 0, 66% 34%, 100% 34%, 100% 66%, 66% 66%, 66% 100%, 34% 100%, 34% 66%, 0 66%, 0 34%, 34% 34%); }
+.mk.q6 { width: 11px; height: 11px; border-radius: 50%; background: none; box-shadow: inset 0 0 0 3px var(--c); }
+.mk.q7 { width: 11px; height: 11px; background: none; box-shadow: inset 0 0 0 3px var(--c); }
+.chart-keys.symbols { margin: 0 0 10px; gap: 4px 16px; color: var(--text); }
+.rg.two .rg-row, .rg .rg-row { grid-template-columns: minmax(96px, 0.9fr) 52px auto minmax(96px, 1.1fr) auto 52px; gap: 4px; padding: 2px 0; }
+.rg-track { height: calc(var(--lanes, 1) * 13px); margin: 0 6px; border-radius: 0; background: linear-gradient(var(--tone-4), var(--tone-4)) center / 100% 3px no-repeat; }
+.rg-track .mk { top: calc(var(--lane, 0) * 13px + 1px); }
+.rg-off { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-height: 13px; }
+.rg.has-off .rg-off { width: 40px; }
+.rg-n + .rg-off { justify-content: flex-end; }
+.rg-n + .rg-off:not(:empty) { border-right: 2px dashed var(--control); padding-right: 3px; }
+.rg-track + .rg-off:not(:empty) { border-left: 2px dashed var(--control); padding-left: 3px; }
+.flow3 .stacked { columns: 3 300px; column-gap: 28px; }
+.flow3 .st-row { break-inside: avoid; }
+@media (width < 700px) { .rg.two .rg-row, .rg .rg-row { grid-template-columns: 46px auto minmax(0, 1fr) auto 46px; } .rg.has-off .rg-off { width: 28px; } }
+
+/* GO terms */
+table.go { border-collapse: separate; border-spacing: 0 2px; width: 100%; min-width: 640px; }
+table.go th, table.go td { border: 0; background: none; position: static; padding: 2px 6px; vertical-align: middle; }
+table.go thead th { font-size: var(--fs-caption); font-weight: 600; color: var(--text); text-align: center; white-space: nowrap; vertical-align: bottom; }
+table.go thead th:first-child { text-align: left; }
+table.go thead th .key { margin-right: 5px; }
+.go-n { display: block; font-weight: 400; color: var(--text-2); }
+table.go tbody th { text-align: left; font-weight: 400; white-space: normal; }
+table.go tbody tr:nth-child(odd) { background: color-mix(in srgb, var(--surface-2) 60%, transparent); }
+table.go tbody tr:hover { background: color-mix(in srgb, var(--surface-2) 60%, transparent); }
+.go-name { margin: 0 6px 0 8px; font-weight: 500; }
+.go-ns { font-size: var(--fs-caption); color: var(--text-2); text-decoration: none; border: 1px solid var(--control); border-radius: 3px; padding: 0 3px; }
+table.go tbody td { text-align: left; white-space: nowrap; width: 9%; min-width: 70px; height: 30px; }
+table.go tbody td span { font: 500 var(--fs-caption) "JetBrains Mono", monospace; color: var(--text-2); margin-left: 5px; vertical-align: middle; }
+.go-dot { display: inline-block; width: var(--s); height: var(--s); border-radius: 50%; vertical-align: middle; background: var(--g); box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.35); }
+.go-dot.g1 { --g: #a7f3d0; } .go-dot.g2 { --g: #34d399; } .go-dot.g3 { --g: #059669; } .go-dot.g4 { --g: #064e3b; }
+:root[data-theme="dark"] .go-dot { box-shadow: inset 0 0 0 1px rgba(226, 232, 240, 0.4); }
+:root[data-theme="dark"] .go-dot.g1 { --g: #064e3b; } :root[data-theme="dark"] .go-dot.g2 { --g: #059669; } :root[data-theme="dark"] .go-dot.g3 { --g: #34d399; } :root[data-theme="dark"] .go-dot.g4 { --g: #a7f3d0; }
+.go-slim { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 28px; }
+.go-slim .sub-h { margin-top: 0; }
+@media (width < 1100px) { .go-slim { grid-template-columns: minmax(0, 1fr); } }
+
+/* the self-resistance candidates */
+.sr-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; align-items: start; }
+.sr-cols > table:only-child { grid-column: 1 / -1; }
+table.sr { width: 100%; table-layout: fixed; }
+table.sr th, table.sr td { vertical-align: top; }
+table.sr thead th:nth-child(1) { width: 86px; } table.sr thead th:nth-child(3) { width: 62px; white-space: normal; line-height: 1.2; } table.sr thead th:nth-child(4) { width: 124px; }
+table.sr th a { display: inline-flex; align-items: center; gap: 5px; }
+table.sr td { overflow-wrap: anywhere; }
+table.sr td:last-child { white-space: nowrap; }
+.sr-gene { display: block; font-size: var(--fs-caption); }
+@media (width < 1100px) { .sr-cols { grid-template-columns: minmax(0, 1fr); } .sr-cols > table + table thead { display: none; } }
+@media (width < 700px) { table.sr { table-layout: auto; } table.sr thead th:nth-child(n) { width: auto; } table.sr td:last-child { white-space: normal; } table.sr th.nowrap { white-space: normal; } }

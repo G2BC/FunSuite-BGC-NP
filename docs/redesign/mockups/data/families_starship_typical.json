@@ -28,5 +28,9 @@
    "interpro_release": "110.0"
   }
  },
+ "tc_names": {},
+ "panther_names": {},
+ "merops_families": {},
+ "cazy_families": {},
  "served_labels_compared": []
 }

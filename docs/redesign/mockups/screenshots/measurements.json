@@ -4504,18 +4504,18 @@
   "viewTitleTop": null,
   "firstPanelTop": null,
   "table": {
-   "rows": 12,
+   "rows": 8,
    "rowMin": 24,
-   "rowMax": 56,
-   "rowMean": 27.9,
+   "rowMax": 24,
+   "rowMean": 24,
    "overflowPx": 0,
-   "firstRowTop": 391
+   "firstRowTop": 441
   },
   "fonts": [
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 11102,
+  "pageHeight": 13930,
   "hero": null,
   "sectionsTop": null,
   "sections": [],
@@ -4523,7 +4523,7 @@
   "flags": 0,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 2277,
+  "marks": 2321,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, three widths"
@@ -4591,18 +4591,18 @@
    "rowMax": 50,
    "rowMean": 34.8,
    "overflowPx": 0,
-   "firstRowTop": 652
+   "firstRowTop": 698
   },
   "fonts": [
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 6109,
+  "pageHeight": 7035,
   "hero": {
    "top": 274,
    "height": 239
   },
-  "sectionsTop": 5810,
+  "sectionsTop": 6737,
   "sections": [
    "Element record"
   ],
@@ -4610,7 +4610,7 @@
   "flags": 3,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 908,
+  "marks": 936,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, three widths"
@@ -4672,18 +4672,18 @@
    "rowMax": 50,
    "rowMean": 35.8,
    "overflowPx": 0,
-   "firstRowTop": 602
+   "firstRowTop": 648
   },
   "fonts": [
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 2521,
+  "pageHeight": 2875,
   "hero": {
    "top": 228,
    "height": 235
   },
-  "sectionsTop": 2169,
+  "sectionsTop": 2522,
   "sections": [
    "Element record"
   ],
@@ -4691,7 +4691,7 @@
   "flags": 7,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 927,
+  "marks": 944,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, three widths"
@@ -4753,18 +4753,18 @@
   "viewTitleTop": null,
   "firstPanelTop": null,
   "table": {
-   "rows": 12,
+   "rows": 8,
    "rowMin": 24,
-   "rowMax": 56,
-   "rowMean": 27.9,
+   "rowMax": 24,
+   "rowMean": 24,
    "overflowPx": 0,
-   "firstRowTop": 391
+   "firstRowTop": 414
   },
   "fonts": [
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 10461,
+  "pageHeight": 13105,
   "hero": null,
   "sectionsTop": null,
   "sections": [],
@@ -4772,7 +4772,7 @@
   "flags": 0,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 2277,
+  "marks": 2321,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, three widths"
@@ -4846,12 +4846,12 @@
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 6002,
+  "pageHeight": 6812,
   "hero": {
    "top": 252,
    "height": 239
   },
-  "sectionsTop": 5703,
+  "sectionsTop": 6513,
   "sections": [
    "Element record"
   ],
@@ -4859,7 +4859,7 @@
   "flags": 3,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 908,
+  "marks": 936,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, three widths"
@@ -4927,12 +4927,12 @@
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 2498,
+  "pageHeight": 2747,
   "hero": {
    "top": 206,
    "height": 235
   },
-  "sectionsTop": 2145,
+  "sectionsTop": 2394,
   "sections": [
    "Element record"
   ],
@@ -4940,7 +4940,7 @@
   "flags": 7,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 927,
+  "marks": 944,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, three widths"
@@ -5002,18 +5002,18 @@
   "viewTitleTop": null,
   "firstPanelTop": null,
   "table": {
-   "rows": 12,
+   "rows": 8,
    "rowMin": 24,
-   "rowMax": 56,
-   "rowMean": 27.9,
+   "rowMax": 24,
+   "rowMean": 24,
    "overflowPx": 0,
-   "firstRowTop": 391
+   "firstRowTop": 414
   },
   "fonts": [
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 10151,
+  "pageHeight": 12801,
   "hero": null,
   "sectionsTop": null,
   "sections": [],
@@ -5021,7 +5021,7 @@
   "flags": 0,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 2277,
+  "marks": 2321,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, three widths"
@@ -5095,12 +5095,12 @@
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 5909,
+  "pageHeight": 6618,
   "hero": {
    "top": 252,
    "height": 239
   },
-  "sectionsTop": 5610,
+  "sectionsTop": 6319,
   "sections": [
    "Element record"
   ],
@@ -5108,7 +5108,7 @@
   "flags": 3,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 908,
+  "marks": 936,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, three widths"
@@ -5176,12 +5176,12 @@
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 2498,
+  "pageHeight": 2670,
   "hero": {
    "top": 206,
    "height": 235
   },
-  "sectionsTop": 2145,
+  "sectionsTop": 2317,
   "sections": [
    "Element record"
   ],
@@ -5189,7 +5189,7 @@
   "flags": 7,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 927,
+  "marks": 944,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, three widths"
@@ -5263,12 +5263,12 @@
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 6002,
+  "pageHeight": 6812,
   "hero": {
    "top": 252,
    "height": 239
   },
-  "sectionsTop": 5703,
+  "sectionsTop": 6513,
   "sections": [
    "Element record"
   ],
@@ -5276,7 +5276,7 @@
   "flags": 3,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 908,
+  "marks": 936,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, dark theme"
@@ -5338,18 +5338,18 @@
   "viewTitleTop": null,
   "firstPanelTop": null,
   "table": {
-   "rows": 12,
+   "rows": 8,
    "rowMin": 24,
-   "rowMax": 56,
-   "rowMean": 27.9,
+   "rowMax": 24,
+   "rowMean": 24,
    "overflowPx": 0,
-   "firstRowTop": 391
+   "firstRowTop": 414
   },
   "fonts": [
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 10461,
+  "pageHeight": 13105,
   "hero": null,
   "sectionsTop": null,
   "sections": [],
@@ -5357,7 +5357,7 @@
   "flags": 0,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 2277,
+  "marks": 2321,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, dark theme"
@@ -5419,18 +5419,18 @@
   "viewTitleTop": null,
   "firstPanelTop": null,
   "table": {
-   "rows": 12,
+   "rows": 8,
    "rowMin": 24,
-   "rowMax": 56,
-   "rowMean": 27.9,
+   "rowMax": 24,
+   "rowMean": 24,
    "overflowPx": 0,
-   "firstRowTop": 1187
+   "firstRowTop": 1216
   },
   "fonts": [
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 17054,
+  "pageHeight": 20196,
   "hero": null,
   "sectionsTop": null,
   "sections": [],
@@ -5438,7 +5438,7 @@
   "flags": 0,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 2277,
+  "marks": 2321,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, narrow windows"
@@ -5506,18 +5506,18 @@
    "rowMax": 33,
    "rowMean": 31.8,
    "overflowPx": 0,
-   "firstRowTop": 1108
+   "firstRowTop": 1133
   },
   "fonts": [
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 9741,
+  "pageHeight": 10412,
   "hero": {
    "top": 391,
    "height": 262
   },
-  "sectionsTop": 9432,
+  "sectionsTop": 10103,
   "sections": [
    "Element record"
   ],
@@ -5525,7 +5525,7 @@
   "flags": 3,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 908,
+  "marks": 936,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, narrow windows"
@@ -5587,18 +5587,18 @@
    "rowMax": 33,
    "rowMean": 32.8,
    "overflowPx": 0,
-   "firstRowTop": 993
+   "firstRowTop": 1018
   },
   "fonts": [
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 4562,
+  "pageHeight": 4475,
   "hero": {
    "top": 303,
    "height": 235
   },
-  "sectionsTop": 4200,
+  "sectionsTop": 4112,
   "sections": [
    "Element record"
   ],
@@ -5606,7 +5606,7 @@
   "flags": 7,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 927,
+  "marks": 944,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, narrow windows"
@@ -5668,18 +5668,18 @@
   "viewTitleTop": null,
   "firstPanelTop": null,
   "table": {
-   "rows": 12,
+   "rows": 8,
    "rowMin": 24,
-   "rowMax": 104,
-   "rowMean": 40.7,
+   "rowMax": 44,
+   "rowMean": 26.5,
    "overflowPx": 0,
-   "firstRowTop": 1697
+   "firstRowTop": 1727
   },
   "fonts": [
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 25869,
+  "pageHeight": 31028,
   "hero": null,
   "sectionsTop": null,
   "sections": [],
@@ -5687,7 +5687,7 @@
   "flags": 0,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 2277,
+  "marks": 2321,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, narrow windows"
@@ -5755,18 +5755,18 @@
    "rowMax": 90,
    "rowMean": 57.5,
    "overflowPx": 0,
-   "firstRowTop": 1583
+   "firstRowTop": 1608
   },
   "fonts": [
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 14314,
+  "pageHeight": 15446,
   "hero": {
    "top": 626,
    "height": 353
   },
-  "sectionsTop": 13908,
+  "sectionsTop": 15040,
   "sections": [
    "Element record"
   ],
@@ -5774,7 +5774,7 @@
   "flags": 3,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 908,
+  "marks": 936,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, narrow windows"
@@ -5836,18 +5836,18 @@
    "rowMax": 90,
    "rowMean": 61.2,
    "overflowPx": 28,
-   "firstRowTop": 1352
+   "firstRowTop": 1377
   },
   "fonts": [
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 5991,
+  "pageHeight": 6236,
   "hero": {
    "top": 444,
    "height": 304
   },
-  "sectionsTop": 5511,
+  "sectionsTop": 5757,
   "sections": [
    "Element record"
   ],
@@ -5855,7 +5855,7 @@
   "flags": 7,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 927,
+  "marks": 944,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, narrow windows"
@@ -5917,18 +5917,18 @@
   "viewTitleTop": null,
   "firstPanelTop": null,
   "table": {
-   "rows": 12,
+   "rows": 8,
    "rowMin": 24,
-   "rowMax": 104,
-   "rowMean": 40.7,
+   "rowMax": 64,
+   "rowMean": 31.5,
    "overflowPx": 0,
-   "firstRowTop": 1925
+   "firstRowTop": 1949
   },
   "fonts": [
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 29131,
+  "pageHeight": 36471,
   "hero": null,
   "sectionsTop": null,
   "sections": [],
@@ -5936,7 +5936,7 @@
   "flags": 0,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 2277,
+  "marks": 2321,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, narrow windows"
@@ -6003,18 +6003,18 @@
    "rowMax": 90,
    "rowMean": 57.5,
    "overflowPx": 68,
-   "firstRowTop": 1807
+   "firstRowTop": 1827
   },
   "fonts": [
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 15845,
+  "pageHeight": 18007,
   "hero": {
    "top": 717,
    "height": 400
   },
-  "sectionsTop": 15402,
+  "sectionsTop": 17564,
   "sections": [
    "Element record"
   ],
@@ -6022,7 +6022,7 @@
   "flags": 3,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 908,
+  "marks": 936,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, narrow windows"
@@ -6083,18 +6083,18 @@
    "rowMax": 90,
    "rowMean": 61.2,
    "overflowPx": 98,
-   "firstRowTop": 1550
+   "firstRowTop": 1570
   },
   "fonts": [
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 6817,
+  "pageHeight": 7876,
   "hero": {
    "top": 486,
    "height": 373
   },
-  "sectionsTop": 6261,
+  "sectionsTop": 7320,
   "sections": [
    "Element record"
   ],
@@ -6102,7 +6102,7 @@
   "flags": 7,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 927,
+  "marks": 944,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, narrow windows"
@@ -6164,18 +6164,18 @@
   "viewTitleTop": null,
   "firstPanelTop": null,
   "table": {
-   "rows": 12,
+   "rows": 8,
    "rowMin": 24,
-   "rowMax": 56,
-   "rowMean": 27.9,
+   "rowMax": 24,
+   "rowMean": 24,
    "overflowPx": 0,
-   "firstRowTop": 391
+   "firstRowTop": 441
   },
   "fonts": [
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 11396,
+  "pageHeight": 14284,
   "hero": null,
   "sectionsTop": null,
   "sections": [],
@@ -6183,7 +6183,7 @@
   "flags": 0,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 2277,
+  "marks": 2321,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, 1280 px window with a 17 px classic scrollbar, measured only"
@@ -6251,18 +6251,18 @@
    "rowMax": 50,
    "rowMean": 34.8,
    "overflowPx": 0,
-   "firstRowTop": 687
+   "firstRowTop": 732
   },
   "fonts": [
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 6263,
+  "pageHeight": 7088,
   "hero": {
    "top": 308,
    "height": 239
   },
-  "sectionsTop": 5947,
+  "sectionsTop": 6771,
   "sections": [
    "Element record"
   ],
@@ -6270,7 +6270,7 @@
   "flags": 3,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 908,
+  "marks": 936,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, 1280 px window with a 17 px classic scrollbar, measured only"
@@ -6332,18 +6332,18 @@
    "rowMax": 51,
    "rowMean": 38.8,
    "overflowPx": 0,
-   "firstRowTop": 602
+   "firstRowTop": 648
   },
   "fonts": [
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 2539,
+  "pageHeight": 2913,
   "hero": {
    "top": 228,
    "height": 235
   },
-  "sectionsTop": 2187,
+  "sectionsTop": 2560,
   "sections": [
    "Element record"
   ],
@@ -6351,7 +6351,7 @@
   "flags": 7,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 927,
+  "marks": 944,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, 1280 px window with a 17 px classic scrollbar, measured only"

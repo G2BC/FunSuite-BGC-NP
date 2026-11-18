@@ -639,16 +639,17 @@ def main():
     viz = {tag: json.loads((DATA / f"viz_{tag}.json").read_text()) for tag in ("genome_fusarium", "starship_example", "starship_typical")}
     support = {tag: json.loads((DATA / f"support_{tag}.json").read_text()) for tag in ("starship_example", "starship_typical")}
     families = {tag: json.loads((DATA / f"families_{tag}.json").read_text()) for tag in ("genome_fusarium", "starship_example", "starship_typical")}
+    go = {tag: json.loads((DATA / f"go_{tag}.json").read_text()) for tag in ("genome_fusarium", "starship_example", "starship_typical")}
     weak_words = ' The weak gene model flag is not in this result (written before the flag): it is derived by the package\'s own function from the counts the report records.'
     example_words = f'Real records of {example["sample"]["sample_id"]}, the example the owner named.' + weak_words
 
     def starship_sections(tag):
-        return lambda d_, l_: sections.starship_page(d_, viz[tag], l_, support[tag], families[tag])
+        return lambda d_, l_: sections.starship_page(d_, viz[tag], l_, support[tag], families[tag], go[tag])
     fusarium = dash["genome_fusarium"]["sample"]   # the genome dashboard in sections shows a genome with predicted and curated structures
     f_words = f'Real records of {fusarium["sample_id"]} ({fusarium.get("organism") or ""} {fusarium.get("strain") or ""}, {len(dash["genome_fusarium"]["clusters"])} clusters).'
 
     def genome_sections(d_, l_):
-        return sections.genome_page(d_, viz["genome_fusarium"], l_, families["genome_fusarium"])
+        return sections.genome_page(d_, viz["genome_fusarium"], l_, families["genome_fusarium"], go["genome_fusarium"])
     dashboard_page("genome_fusarium", "f1-genome-dashboard-sections", genome_sections, "option A, the genome dashboard in sections", f_words, view_links={"dashboard": "f1-genome-dashboard-sections.html"})
     dashboard_page("starship_example", "f2-starship-dashboard-sections", starship_sections("starship_example"), "option A, the Starship dashboard in sections", example_words)
     dashboard_page("starship_typical", "f3-starship-dashboard-sections-no-cluster", starship_sections("starship_typical"), "option A, the Starship dashboard in sections: no cluster detected",

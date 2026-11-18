@@ -1,0 +1,283 @@
+{
+ "tag": "starship_typical",
+ "sample": "ab5f1d891200/SSB000683.1",
+ "kind": "starship",
+ "go_release": "2026-08-05",
+ "ontology_sha256": "b08d45b268b8c24ccb2513dbbbc7d4df9f6521c099b413f79eb31e06e0fa3bcc",
+ "source": "the evidence tables of the results tree (eggnog_mapper.tsv, interproscan_ingest.tsv): the server serves no GO rows",
+ "rows": {
+  "eggnog_mapper: rows": 241,
+  "left out: tagged by the over-propagation rules": 110,
+  "left out: id not current in the pinned release": 4,
+  "interproscan_ingest: rows": 32
+ },
+ "genes": 58,
+ "annotated_genes": 13,
+ "method": {
+  "test": "one-sided hypergeometric test (Fisher's exact test, upper tail)",
+  "correction": "Benjamini and Hochberg, within a group and a namespace",
+  "alpha": 0.05,
+  "min_genes": 2,
+  "reference_set": "the genes of the element with at least one term",
+  "terms": "current ids, without the rows the over-propagation rules tagged, with every ancestor by is_a and part_of, without the three roots",
+  "redundancy": "lead: of the significant terms of a group, in the order of the p-value, the first of each line of descent"
+ },
+ "tests": [],
+ "slim": {
+  "subset": "goslim_yeast",
+  "terms": [
+   {
+    "id": "GO:0006811",
+    "name": "monoatomic ion transport",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 5
+   },
+   {
+    "id": "GO:0006091",
+    "name": "generation of precursor metabolites and energy",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 4
+   },
+   {
+    "id": "GO:0006873",
+    "name": "intracellular monoatomic ion homeostasis",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 4
+   },
+   {
+    "id": "GO:0023052",
+    "name": "signaling",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 2
+   },
+   {
+    "id": "GO:0042221",
+    "name": "response to chemical",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 2
+   },
+   {
+    "id": "GO:0000902",
+    "name": "cell morphogenesis",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 1
+   },
+   {
+    "id": "GO:0006629",
+    "name": "lipid metabolic process",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 1
+   },
+   {
+    "id": "GO:0006897",
+    "name": "endocytosis",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 1
+   },
+   {
+    "id": "GO:0006970",
+    "name": "response to osmotic stress",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 1
+   },
+   {
+    "id": "GO:0016197",
+    "name": "endosomal transport",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 1
+   },
+   {
+    "id": "GO:0032787",
+    "name": "monocarboxylic acid metabolic process",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 1
+   },
+   {
+    "id": "GO:0048193",
+    "name": "Golgi vesicle transport",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 1
+   },
+   {
+    "id": "GO:0051049",
+    "name": "regulation of transport",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 1
+   },
+   {
+    "id": "GO:0051726",
+    "name": "regulation of cell cycle",
+    "namespace": "biological_process",
+    "cluster": 0,
+    "rest": 1
+   },
+   {
+    "id": "GO:0005634",
+    "name": "nucleus",
+    "namespace": "cellular_component",
+    "cluster": 0,
+    "rest": 8
+   },
+   {
+    "id": "GO:0005737",
+    "name": "cytoplasm",
+    "namespace": "cellular_component",
+    "cluster": 0,
+    "rest": 7
+   },
+   {
+    "id": "GO:0005886",
+    "name": "plasma membrane",
+    "namespace": "cellular_component",
+    "cluster": 0,
+    "rest": 6
+   },
+   {
+    "id": "GO:0016020",
+    "name": "membrane",
+    "namespace": "cellular_component",
+    "cluster": 0,
+    "rest": 6
+   },
+   {
+    "id": "GO:0005739",
+    "name": "mitochondrion",
+    "namespace": "cellular_component",
+    "cluster": 0,
+    "rest": 5
+   },
+   {
+    "id": "GO:0005576",
+    "name": "extracellular region",
+    "namespace": "cellular_component",
+    "cluster": 0,
+    "rest": 3
+   },
+   {
+    "id": "GO:0005773",
+    "name": "vacuole",
+    "namespace": "cellular_component",
+    "cluster": 0,
+    "rest": 2
+   },
+   {
+    "id": "GO:0012505",
+    "name": "endomembrane system",
+    "namespace": "cellular_component",
+    "cluster": 0,
+    "rest": 2
+   },
+   {
+    "id": "GO:0031410",
+    "name": "cytoplasmic vesicle",
+    "namespace": "cellular_component",
+    "cluster": 0,
+    "rest": 2
+   },
+   {
+    "id": "GO:0005783",
+    "name": "endoplasmic reticulum",
+    "namespace": "cellular_component",
+    "cluster": 0,
+    "rest": 1
+   },
+   {
+    "id": "GO:0005794",
+    "name": "Golgi apparatus",
+    "namespace": "cellular_component",
+    "cluster": 0,
+    "rest": 1
+   },
+   {
+    "id": "GO:0016491",
+    "name": "oxidoreductase activity",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 4
+   },
+   {
+    "id": "GO:0003700",
+    "name": "DNA-binding transcription factor activity",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 3
+   },
+   {
+    "id": "GO:0003677",
+    "name": "DNA binding",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 2
+   },
+   {
+    "id": "GO:0016787",
+    "name": "hydrolase activity",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 2
+   },
+   {
+    "id": "GO:0043167",
+    "name": "ion binding",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 2
+   },
+   {
+    "id": "GO:0003682",
+    "name": "chromatin binding",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 1
+   },
+   {
+    "id": "GO:0003924",
+    "name": "GTPase activity",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 1
+   },
+   {
+    "id": "GO:0005198",
+    "name": "structural molecule activity",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 1
+   },
+   {
+    "id": "GO:0016301",
+    "name": "kinase activity",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 1
+   },
+   {
+    "id": "GO:0016740",
+    "name": "transferase activity",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 1
+   },
+   {
+    "id": "GO:0022857",
+    "name": "transmembrane transporter activity",
+    "namespace": "molecular_function",
+    "cluster": 0,
+    "rest": 1
+   }
+  ]
+ }
+}

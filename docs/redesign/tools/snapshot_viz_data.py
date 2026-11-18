@@ -3,7 +3,8 @@
 Reads a running FunSuite server, as the web app does (GET /api/results?sample=<key>), and writes
 docs/redesign/mockups/data/viz_<tag>.json beside the dash_<tag>.json of snapshot_dashboard_data.py: per gene the
 annotation fields the charts read, the annotators' tool runs, per cluster the extents, the tool predictions, the curated
-record, the cores, the A domains, the hints, the compounds with their drawings, classes, ADMET-AI and Deep-PK answers.
+record, the cores, the A domains, the hints, the compounds with their drawings, classes, ADMET-AI and Deep-PK answers; and,
+where the run records them, each gene's virulence and self-resistance blocks and the run's own counts of both.
 Nothing is invented and nothing is derived: fields are copied, long recorded sentences are left out.
 
 Usage: python3 docs/redesign/tools/snapshot_viz_data.py [server base URL] [tags, comma separated]      (default http://127.0.0.1:8791, every sample)
@@ -18,6 +19,8 @@ BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8791"
 OUT = Path(__file__).resolve().parents[1] / "mockups" / "data"
 FOLDER = "ab5f1d891200"
 ONLY = set(sys.argv[2].split(",")) if len(sys.argv) > 2 else None
+VIRULENCE_FIELDS = ("association_level", "independent_supports", "predicted_virulence_role", "reference_phenotype", "effector_candidate", "host_track", "conflicts_with_tested_negative")
+RESISTANCE_FIELDS = ("candidate", "busco_model", "copies_total", "copies_outside_bgc", "in_core_extent", "nearest_boundary_distance", "target_family", "target_panel_status", "not_assessable_reason")
 SAMPLES = {"genome": "Redulis_v2.2.1_nuclear_v6_final", "genome_fusarium": "GCA_012959155.1", "starship_example": f"{FOLDER}/SSB002279.1", "starship_typical": f"{FOLDER}/SSB000683.1"}
 
 
@@ -37,6 +40,9 @@ def gene(g, cluster_id):
         "level_independent": a.get("level_independent"), "secretion": a.get("secretion_class"), "localization": a.get("localization_top"),
         "protein_class": a.get("protein_class"), "subclass": a.get("subclass"), "role": a.get("role"), "level": a.get("level"), "product": a.get("product"), "product_source": a.get("product_source"),
         "virulence": (a.get("virulence") or {}).get("association"), "virulence_kinds": (a.get("virulence") or {}).get("evidence_kinds") or [],
+        "virulence_block": {k: a["virulence"].get(k) for k in VIRULENCE_FIELDS} if a.get("virulence") else None,
+        "self_resistance": {k: a["self_resistance"].get(k) for k in RESISTANCE_FIELDS} if a.get("self_resistance") else None,
+        "gpi_proxy": a.get("gpi_proxy"),
         "in_core": support.get("in_core"), "detector_types": support.get("tier_types") or [], "corefinder": (g.get("annotations") or {}).get("corefinder_function"),
         "domains": sorted({d.get("domain") for d in g.get("domains") or [] if d.get("domain")}),
     }
@@ -135,12 +141,27 @@ def cluster(b):
             "curated": [{k: c.get(k) for k in ("key", "name", "formula", "mass", "smiles", "structure_source", "svg_content", "svg_method")} for c in sp.get("curated_structures") or []],
             "predicted": predicted_structure(sp, bio),
         },
+        "resistance": ({"status": (a.get("resistance_candidates") or {}).get("status"), "candidates": [c.get("locus_tag") for c in (a.get("resistance_candidates") or {}).get("candidates") or []]}
+                       if a.get("resistance_candidates") else None),
+        "nearest_captain": ({k: ((b.get("mobilome") or {}).get("nearest_captain") or {}).get(k) for k in ("captain_family", "distance_bp")} if (b.get("mobilome") or {}).get("nearest_captain") else None),
         "reference_family": [{k: r.get(k) for k in ("accession", "family_id", "distance")} for r in (b.get("reference_family") or {}).get("references") or []],
         "classification": {"rule_based_class": cc.get("funsuite_rule_based_class"), "mibig_chemical_class": cc.get("mibig_chemical_class"), "kcb_cluster_type": cc.get("kcb_cluster_type"),
                            "npclassifier": [cc.get("npclassifier_pathway"), cc.get("npclassifier_superclass"), cc.get("npclassifier_class")],
                            "chamois": [{"name": k.get("name"), "probability": k.get("probability")} for k in (cc.get("chamois") or {}).get("classes") or []],
                            "chamois_ran": bool(cc.get("chamois")), "compounds": [compound_class(c) for c in cc.get("curated_compounds") or []], "predicted": predicted_class(b, cc)},
         "bioactivity": {"compounds": [compound_profile(c) for c in bio.get("curated_compounds") or []], "predicted": predicted_profile(b, bio)},
+    }
+
+
+def reconciliation(r):
+    """What the run recorded of the virulence axis and of the resistance track as a whole: the counts and the state of each release gate."""
+    vir, res = r.get("virulence"), r.get("resistance")
+    return {
+        "virulence": ({"status": vir.get("status"), "host_context": vir.get("host_context"), "by_association": vir.get("by_association"), "by_evidence_kind": vir.get("by_evidence_kind"),
+                       "effector_candidates": vir.get("effector_candidates"), "release_gate_open": (vir.get("release_gate") or {}).get("open")} if vir else None),
+        "resistance": ({"status": res.get("status"), "bgcs_with_block": res.get("bgcs_with_block"), "bgcs_with_candidates": res.get("bgcs_with_candidates"), "candidate_genes": res.get("candidate_genes"),
+                        "colocated_genes": res.get("colocated_genes"), "candidates_by_target_panel_status": res.get("candidates_by_target_panel_status"),
+                        "release_gate_state": (res.get("release_gate") or {}).get("state"), "release_gate_awaiting": (res.get("release_gate") or {}).get("awaiting")} if res else None),
     }
 
 
@@ -163,6 +184,8 @@ def main():
             "gene_prediction": {"rejected_by_rule": [{"rule": r.get("rule"), "count": r.get("count")} for r in gp.get("rejected_by_rule") or []],
                                 "curation_by_kind": gp.get("curation_by_kind") or {}, "unsupported_candidates": gp.get("unsupported_candidates"),
                                 "deferred_lesion_loci": gp.get("deferred_lesion_loci"), "strategy": gp.get("strategy")},
+            "captain_max_distance_bp": metadata.get("captain_max_distance_bp"),
+            "reconciliation": reconciliation(metadata.get("reconciliation") or {}),
             "genes": genes, "clusters": [cluster(b) for b in report.get("bgcs") or []],
         }
         (OUT / f"viz_{tag}.json").write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
