@@ -216,14 +216,10 @@ const DEFAULT_SELECTED_TOOLS: Record<string, boolean> = {
 };
 
 export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
-  const { loadSampleById, availableSamples, resultsFolders, openResultsFolder, removeResultsFolder } = useBgcData();
+  const { availableSamples, resultsFolders, openResultsFolder, removeResultsFolder } = useBgcData();
   // The runs, by the folder they came from (T759): the server's own first, then each opened folder with the samples it will not load.
   const runs = useMemo(() => groupRuns(availableSamples, resultsFolders ?? null), [availableSamples, resultsFolders]);
   const [removingFolder, setRemovingFolder] = useState<string | null>(null);
-  const openRun = async (id: string) => {
-    await loadSampleById(id);
-    navigate('#/dashboard');
-  };
   const removeFolder = async (id: string) => {
     setRemovingFolder(id);
     try {
@@ -747,13 +743,13 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                       className="space-y-1 max-h-72 lg:max-h-none lg:grow lg:basis-0 lg:min-h-0 overflow-y-auto pr-1"
                     >
                       {runs.own.map((s) => (
-                        <RunRow key={s.id} sample={s} label={s.id} onOpen={() => openRun(s.id)} />
+                        <RunRow key={s.id} sample={s} label={s.id} />
                       ))}
                       {runs.groups.map(({ folder, samples }) => (
                         <div key={folder.id} role="group" aria-label={`Results folder ${folder.path}`} data-testid="results-folder" className="space-y-1">
                           <ResultsFolderHeading folder={folder} removing={removingFolder === folder.id} onRemove={() => removeFolder(folder.id)} />
                           {samples.map((s) => (
-                            <RunRow key={s.id} sample={s} label={splitSampleKey(s.id).name} from={folderLabel(folder.path)} onOpen={() => openRun(s.id)} />
+                            <RunRow key={s.id} sample={s} label={splitSampleKey(s.id).name} from={folderLabel(folder.path)} />
                           ))}
                           {folder.unloaded.map((u) => (
                             <UnloadedSampleRow key={u.relative} sample={u} />

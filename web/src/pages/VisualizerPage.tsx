@@ -31,13 +31,14 @@ import { hasStructure } from '../utils/structureRoute';
 import { revealFocused } from '../utils/focusScroll';
 import { selectionForRoute } from '../utils/bgcRoute';
 import type { BgcTabId } from '../utils/bgcRoute';
-import { bgcLinkProps, bgcOpener, pageLinkProps } from '../utils/openBgc';
+import { bgcLinkProps, bgcOpener, viewLinkProps } from '../utils/openBgc';
 import { SplitFromNote } from '../components/common/SplitFromNote';
 import { WholeSequenceNote } from '../components/common/WholeSequenceNote';
 
 interface VisualizerPageProps {
+  /** The cluster the address names (`#/s/<sample>/<cluster>/<view>`, `utils/viewRoute.ts`, T795). */
   bgcId?: string;
-  /** The tab the route names (`#/bgcs/<id>?tab=<tab>`, `utils/bgcRoute.ts`, T351): the page opens on it; null/absent: its usual tab. */
+  /** The view of the cluster the address names, as the tab it was (`utils/viewRoute.ts` `TAB_OF_CLUSTER_VIEW`); absent: BGC Mining's. A click on another view changes the address. */
   tab?: BgcTabId | null;
   navigate: (route: string) => void;
 }
@@ -59,22 +60,16 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
   const bgcs = report.bgcs || [];
   const currentBgc = (bgcId && bgcs.find((b) => b.consolidated_id === bgcId)) || selectedBgc || bgcs[0];
 
-  // The address decides the selection (T739): when the route changes, and when the dataset does (a reload of #/bgcs/<id> renders this page before
+  // The address decides the selection (T739): when the route changes, and when the dataset does (a reload of a cluster's address renders this page before
   // the dataset arrives, and the dataset's loader then selects its first cluster, which the navigation strip's BGC Visualizer tab would open).
   useEffect(() => {
     const wanted = selectionForRoute(bgcId, (report.bgcs || []).map((b) => b.consolidated_id), selectedBgc?.consolidated_id);
     if (wanted !== null) setSelectedBgcId(wanted);
   }, [bgcId, report.bgcs]);
 
-  // Every hook runs before the early return below: a reload of #/bgcs/<id> renders once without
-  // the dataset and again with it, and React needs the same hooks both times (error #310, T83).
-  // `null` means no tab picked yet: the default below then follows the BGC on screen.
-  // A tab named by the route (`?tab=`) is where the page opens, and again when the route names a tab while the page is already open
-  // (a link, or the browser's Back); Prev / Next BGC go to a route with no tab and keep the tab the person is on.
-  const [activeTab, setActiveTab] = useState<TabId | null>(routeTab);
-  useEffect(() => {
-    if (routeTab) setActiveTab(routeTab);
-  }, [routeTab]);
+  // The view shown is the address's (T795): a click on another view changes the address, and a reload, Back and Forward restore it. The page opens on BGC Mining's
+  // view when the address names none.
+  const shownTab: TabId = routeTab ?? 'consensus';
   const [selectedGene, setSelectedGene] = useState<GeneFeature | null>(null);
   // The domain picked in the assembly ribbon or in the catalytic domain table (T175): one id shared by both, so a module and
   // its row are selected together whichever was clicked. A domain id belongs to one BGC, so the selection ends with it.
@@ -100,7 +95,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
       <div className="py-20 text-center text-slate-500 dark:text-slate-400">
         <p>No biosynthetic gene cluster selected.</p>
         <a
-          {...pageLinkProps('#/bgcs')}
+          {...viewLinkProps('clusters')}
           className="mt-4 inline-block px-4 py-2 rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white text-xs sm:text-sm font-semibold cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900"
         >
           Return to BGC Explorer
@@ -113,32 +108,29 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
   const prevBgc = currentIndex > 0 ? bgcs[currentIndex - 1] : null;
   const nextBgc = currentIndex < bgcs.length - 1 ? bgcs[currentIndex + 1] : null;
 
-  // Prev / Next BGC (the two links and the track's Left / Right keys) go to a route with no tab, keeping the tab the person is on, and leave the
+  // Prev / Next BGC (the two links and the track's Left / Right keys) go to the other cluster's address in the view the person is on, and leave the
   // window where it is: they are on this page already and read the next cluster in the same place (`bgcLanding`, utils/openBgc.ts, T456). The links
   // are real `<a href>` (T794); the keys, which have no address, call the opener.
   const openBgc = bgcOpener(navigate, setSelectedBgcId);
   const handlePrev = () => {
-    if (prevBgc) openBgc(prevBgc.consolidated_id);
+    if (prevBgc) openBgc(prevBgc.consolidated_id, shownTab);
   };
 
   const handleNext = () => {
-    if (nextBgc) openBgc(nextBgc.consolidated_id);
+    if (nextBgc) openBgc(nextBgc.consolidated_id, shownTab);
   };
 
   // A gene picked on the track, or by the Starship Machinery tab's first-gene link, is the page's one gene selection (T193): it opens on
-  // BGC Annotate's tab, which holds the gene table and the open gene's evidence (T629: the former gene-features tab is merged into it).
+  // BGC Annotate's view, which holds the gene table and the open gene's evidence (T629: the former gene-features tab is merged into it).
   const selectGeneAndShow = (gene: GeneFeature) => {
     setSelectedGene(gene);
-    setActiveTab('annotate');
+    if (shownTab !== 'annotate') navigate(bgcLinkProps(currentBgc.consolidated_id, 'annotate').href);
   };
 
   // T231: the Chemical Structure tab is marked when the Chemical Structure step holds a structure for the cluster (an Assembled record with a SMILES); a Partial
   // record is not "Tier A" any more, it holds building blocks only.
   const structureHeld = hasStructure(currentBgc.structure_prediction);
   const qed = currentBgc.bioactivity_properties?.qed;
-  // T629: the page opens on the BGC Mining tab, the first of the five steps in their order.
-  const shownTab: TabId = activeTab ?? 'consensus';
-
   // T629 (board decision 73): the five steps in their order, then Starship Machinery and the MIBiG & FunBGCs synteny. The step labels are the
   // catalogue's (`stepLabel`), never typed here. `utils/bgcRoute.ts` `BGC_TAB_IDS` lists the same ids in the same order (bgcRoute.test.mjs).
   const tabs: TabItem[] = [
@@ -195,7 +187,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <a
-            {...pageLinkProps('#/bgcs')}
+            {...viewLinkProps('clusters')}
             className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-900 text-slate-700 dark:text-slate-300 hover:text-cyan-700 dark:hover:text-cyan-400 hover:border-cyan-500/40 transition-colors shadow-sm cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
             title="Back to Explorer"
             aria-label="Back to BGC Explorer"
@@ -222,7 +214,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
         <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
           {/* a link to the neighbour; with none (the first or the last cluster) the same element without an address, `aria-disabled`, which no key or click reaches */}
           <a
-            {...(prevBgc ? bgcLinkProps(prevBgc.consolidated_id) : { role: 'link', 'aria-disabled': true })}
+            {...(prevBgc ? bgcLinkProps(prevBgc.consolidated_id, shownTab) : { role: 'link', 'aria-disabled': true })}
             aria-label="Prev BGC: open the previous cluster"
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-900 hover:bg-slate-50 dark:hover:bg-dark-850 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-medium aria-disabled:opacity-40 aria-disabled:cursor-not-allowed transition-colors shadow-sm cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
           >
@@ -230,7 +222,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
             <span>Prev BGC</span>
           </a>
           <a
-            {...(nextBgc ? bgcLinkProps(nextBgc.consolidated_id) : { role: 'link', 'aria-disabled': true })}
+            {...(nextBgc ? bgcLinkProps(nextBgc.consolidated_id, shownTab) : { role: 'link', 'aria-disabled': true })}
             aria-label="Next BGC"
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-900 hover:bg-slate-50 dark:hover:bg-dark-850 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-medium aria-disabled:opacity-40 aria-disabled:cursor-not-allowed transition-colors shadow-sm cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
           >
@@ -252,10 +244,9 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
       {/* T318: the CASSIS predictions of the BGC's borders, of both implementations; drawn only when the BGC has the list, collapsed until opened */}
       <CassisBoundariesCard key={currentBgc.consolidated_id} bgc={currentBgc} onSelectGene={selectGeneAndShow} />
 
-      {/* Inspection Tabs Navigation */}
-      <div
-        role="tablist"
-        aria-label="BGC inspection tabs"
+      {/* The views of the cluster, each a link to its own address (T795): a click changes the address, so a reload, Back and Forward restore the view and a link can be copied */}
+      <nav
+        aria-label="Views of this cluster"
         className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-1 overflow-x-auto"
       >
         {tabs.map((tab) => {
@@ -263,12 +254,10 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
           const isActive = shownTab === tab.id;
 
           return (
-            <button
-              type="button"
-              role="tab"
-              aria-selected={isActive}
+            <a
+              {...bgcLinkProps(currentBgc.consolidated_id, tab.id)}
+              aria-current={isActive ? 'page' : undefined}
               key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
               onFocus={revealFocused}
               className={`flex items-center gap-2 px-4 py-2 rounded-t-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap scroll-m-1.5 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:-outline-offset-2 ${
                 isActive
@@ -283,10 +272,10 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
                   {tab.count}
                 </span>
               )}
-            </button>
+            </a>
           );
         })}
-      </div>
+      </nav>
 
       {/* Active Tab Content */}
       <div>

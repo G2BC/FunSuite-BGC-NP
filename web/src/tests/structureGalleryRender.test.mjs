@@ -12,6 +12,10 @@ import { createServer } from 'vite';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { emptyComponents, fullText, parseHtml } from './htmlReader.mjs';
+import { clusterRoute } from '../utils/viewRoute.ts';
+
+// the sample the links of this file are built for
+const SAMPLE = 'NC_007199.1';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(here, '..', '..');
@@ -50,6 +54,8 @@ export const BgcDataProvider = ({ children }) => children;`;
     css: { postcss: { plugins: [] } },
   });
   load = (file) => vite.ssrLoadModule(`/src/${file}`);
+  // the links a component builds are built for the sample the page shows (T795, `utils/openBgc.ts`)
+  (await load('utils/openBgc.ts')).setLinkedSample(SAMPLE);
 });
 after(async () => {
   await vite?.close();
@@ -102,7 +108,7 @@ describe('the Chemical Structure page draws a curated structure of record and li
     assert.match(text, /No drawing: the server did not find e_step3_chemical_structure\/curated_structures\/[0-9a-f]+\.svg in this results tree\./);
     assert.match(html, /data-testid="gallery-diagram-missing"[^>]*>(<!-- -->)?<span class="font-mono">[^<]+<\/span>/, 'the tile of a compound with no recorded drawing keeps its SMILES text');
     // the cluster id is a real link to the cluster's page (T794)
-    assert.match(html, /<a href="#\/bgcs\/BGC_001_SSB001884\.1" aria-label="Inspect cluster BGC_001_SSB001884\.1"/);
+    assert.match(html, new RegExp(`<a href="${clusterRoute(SAMPLE, 'BGC_001_SSB001884.1', 'bgc-mining').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}" aria-label="Inspect cluster BGC_001_SSB001884\\.1"`));
     clean(html);
   });
 

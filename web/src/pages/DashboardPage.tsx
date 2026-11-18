@@ -16,10 +16,11 @@ import { starfishRunState } from '../utils/toolStates';
 import { useBgcData } from '../context/BgcDataContext';
 import { sampleNameOfKey } from '../utils/resultsFolders';
 import { BGC_MINING } from '../utils/steps';
-import { bgcOpener, pageLinkProps } from '../utils/openBgc';
+import { bgcOpener, pageLinkProps, viewLinkProps } from '../utils/openBgc';
+import { wholeSampleRoute } from '../utils/viewRoute';
 
 export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({ navigate }) => {
-  const { report, setSelectedBgcId, setClassFilter, isLoading, availableSamples, loadSampleById, servedSampleId } = useBgcData();
+  const { report, setSelectedBgcId, setClassFilter, isLoading, availableSamples, servedSampleId } = useBgcData();
   const finalOutput = useFinalOutputFiles(servedSampleId);
   const bgcs = report.bgcs || [];
 
@@ -86,10 +87,9 @@ export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2.5">
               {availableSamples.map((s) => (
-                <button
-                  type="button"
+                <a
                   key={s.id}
-                  onClick={() => loadSampleById(s.id)}
+                  {...pageLinkProps(wholeSampleRoute(s.id, 'dashboard'))}
                   className={`inline-flex max-w-full items-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-dark-900 border border-slate-300 dark:border-slate-700 hover:border-cyan-500 hover:bg-cyan-50/50 dark:hover:bg-dark-800 text-xs font-mono font-bold text-slate-900 dark:text-slate-100 transition cursor-pointer shadow-sm focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none${s.unreadable ? ' flex-wrap' : ''}`}
                 >
                   <span className="text-cyan-700 dark:text-cyan-400 max-w-full break-words">{sampleNameOfKey(s.id)}</span>
@@ -106,7 +106,7 @@ export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({
                     )}
                     <span className="text-cyan-700 dark:text-cyan-400 font-bold">&rarr;</span>
                   </span>
-                </button>
+                </a>
               ))}
             </div>
           </div>
@@ -117,7 +117,7 @@ export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({
 
   const handleSelectClass = (c: string) => {
     setClassFilter(c);
-    navigate('#/bgcs');
+    navigate(viewLinkProps('clusters').href);
   };
 
   // The candidate-captain chart is drawn when starfish gave captains (T431); without it the class chart takes the row.

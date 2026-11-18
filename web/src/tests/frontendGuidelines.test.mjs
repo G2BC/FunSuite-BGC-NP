@@ -3483,7 +3483,7 @@ describe('A job that finished with problems, or failed, says so; an unreadable s
     assert.match(api, /export async function responseErrorMessage\(res: Response\): Promise<string \| null>/);
     assert.match(context, /const reason = await responseErrorMessage\(res\);/);
     // The words of the server name a file path: the error screen wraps them at 390px instead of widening the page.
-    assert.match(read('App.tsx'), /<p className="text-xs text-slate-600 dark:text-slate-400 break-words \[overflow-wrap:anywhere\]">\{error\}<\/p>/);
+    assert.match(read('components/common/NoSamplePage.tsx'), /<p className="text-xs text-slate-600 dark:text-slate-400 break-words \[overflow-wrap:anywhere\]">\{reason\}<\/p>/);
     assert.match(context, /throw new Error\(reason \?\? `The server returned HTTP \$\{res\.status\} while loading sample/);
     // The server answers 500 with {error, status} for a dataset it cannot read or merge, never a 404; 409 with the one
     // message of a tree written before the five-step renumbering (T252), which the page shows in the same words.
@@ -3776,7 +3776,7 @@ describe('The progress page shows the server\'s cards, artifacts and times; the 
     assert.match(notice, /bg-amber-50 dark:bg-amber-950\/40 border-2 border-amber-500 dark:border-amber-500\/50/);
     assert.match(notice, /text-amber-900 dark:text-amber-200/);
     assert.match(notice, /text-slate-700 dark:text-slate-300/);
-    assert.match(notice, /type="button"/);
+    assert.match(notice, /<a\s+\{\.\.\.pageLinkProps\(resultsRoute\)\}/, 'the way to the results is a real link to the sample\'s dashboard (T795)');
     // The server unreachable or the list unreadable are said, as alerts, never a blank page or an invented list.
     assert.match(progress, /role=\{catalogueError \? 'alert' : 'status'\}/);
     assert.match(progress, /The list of pipeline stages could not be read from the server: \$\{catalogueError\}/);
@@ -7569,10 +7569,10 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       };
       // full-width controls: the ring inside
       for (const [rel, needle, name, label] of [
-        ['components/common/RunRow.tsx', 'Load completed run for sample', 'button', 'the launcher\'s run list'],
+        ['components/common/RunRow.tsx', 'Load completed run for sample', 'a', 'the launcher\'s run list'],
         ['pages/HelpPage.tsx', 'aria-expanded={isOpen}', 'button', 'the Help accordions'],
         ['components/dashboard/ClassDistribution.tsx', 'Filter by class', 'button', 'the dashboard\'s class list'],
-        ['pages/VisualizerPage.tsx', 'role="tab"', 'button', 'the BGC page\'s tab strip'],
+        ['pages/VisualizerPage.tsx', 'aria-current={isActive ? \'page\' : undefined}', 'a', 'the BGC page\'s view strip (T795: links)'],
       ]) {
         const t = tag(read(rel), needle, name);
         assert.match(t, /focus-visible:ring-inset/, `${label}: ring-inset`);
@@ -7949,7 +7949,7 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
     };
 
     it('draws the active inspector tab\'s top bar in cyan-700 (dark cyan-500), and the engine puts the dark colour after `dark:border-slate-800` (the bar was missing in dark mode)', async () => {
-      const tab = tagWith('pages/VisualizerPage.tsx', "aria-selected={isActive}");
+      const tab = tagWith('pages/VisualizerPage.tsx', "aria-current={isActive ? 'page' : undefined}");
       assert.match(tab, /border-t-2 border-t-cyan-700 dark:border-t-cyan-500 border-x border-slate-200 dark:border-slate-800/);
       assert.doesNotMatch(tab, /(?<!dark:)border-t-cyan-500/, 'no plain cyan-500 bar (2.32:1 on the page)');
       // `dark:border-slate-800` sets all four sides: at the base `border-t-cyan-500` lost to it in dark mode (measured: the
@@ -8864,7 +8864,7 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
     function wiringFindings(files) {
       const found = [];
       const page = stripComments(files[PAGE]);
-      if ((page.match(/const selectGeneAndShow = \(gene: GeneFeature\) => \{\s*setSelectedGene\(gene\);\s*setActiveTab\('annotate'\);\s*\};/g) ?? []).length !== 1) found.push('the page has one selectGeneAndShow: it selects the gene and opens BGC Annotate\'s tab, which holds the gene table');
+      if ((page.match(/const selectGeneAndShow = \(gene: GeneFeature\) => \{\s*setSelectedGene\(gene\);\s*if \(shownTab !== 'annotate'\) navigate\(bgcLinkProps\(currentBgc\.consolidated_id, 'annotate'\)\.href\);\s*\};/g) ?? []).length !== 1) found.push('the page has one selectGeneAndShow: it selects the gene and opens BGC Annotate\'s view by its address (T795), which holds the gene table');
       if (!/<GenomicTrackCanvas[^>]*onSelectGene=\{selectGeneAndShow\}/s.test(page)) found.push('the track selects a gene through selectGeneAndShow');
       if (!/<StarshipMachineryTab bgc=\{currentBgc\} onSelectGene=\{selectGeneAndShow\} \/>/.test(page)) found.push('the Starship Machinery tab opens the first gene through the same selectGeneAndShow, never a selection of its own');
       const tab = stripComments(files[TAB]);
@@ -9034,7 +9034,7 @@ describe('The Progress page of a finished job fits every width: its actions and 
   it('breaks the sample name of the unknown-job button and of the completion alert too', () => {
     const group = after(progress, 'The server has no record of this job', /<div className="(flex items-center gap-2\.5 shrink-0[^"]*)">\s*\{sampleDisplayName && \(/);
     for (const token of ['max-w-full', 'sm:max-w-[50%]']) assert.ok(tokens(group).includes(token), `button group: ${token}`);
-    const button = after(progress, 'The server has no record of this job', /<button[^>]*className="([^"]*)"[^>]*>\s*<span className="([^"]*)">Open results of/);
+    const button = after(progress, 'The server has no record of this job', /<a\s+\{\.\.\.pageLinkProps\(resultsRoute\)\}\s+className="([^"]*)"[^>]*>\s*<span className="([^"]*)">Open results of/);
     assert.ok(tokens(button).includes('min-w-0'), 'button: min-w-0');
     const label = after(progress, 'The server has no record of this job', /<span className="([^"]*)">Open results of/);
     assert.ok(tokens(label).includes('[overflow-wrap:anywhere]'), 'button label: [overflow-wrap:anywhere]');
@@ -9355,14 +9355,14 @@ describe('A tab or module of a strip that scrolls sideways is brought wholly int
   it('keeps the inspector\'s tab with its inset ring, its outline inside and its reveal', () => {
     const page = read('pages/VisualizerPage.tsx');
     assert.match(page, /import \{ revealFocused \} from '\.\.\/utils\/focusScroll';/);
-    const tab = /<button\s+type="button"\s+role="tab"[\s\S]*?className=\{`([^`]*)`/.exec(page);
-    assert.ok(tab, 'the inspector\'s tab button');
+    const tab = /<a\s+\{\.\.\.bgcLinkProps\(currentBgc\.consolidated_id, tab\.id\)\}\s+aria-current=\{isActive \? 'page' : undefined\}[\s\S]*?className=\{`([^`]*)`/.exec(page);
+    assert.ok(tab, 'the inspector\'s view link (T795: the tabs are links to their views\' addresses)');
     assert.match(tab[0], /onFocus=\{revealFocused\}/);
     assert.match(tab[1], /\bscroll-m-1\.5\b/);
     // the strip has no padding: the ring stays inside the tab (T161), and the room the margin leaves is the strip's own
     assert.match(tab[1], /focus-visible:ring-inset/);
     assert.match(tab[1], /focus-visible:-outline-offset-2/);
-    assert.match(page, /role="tablist"\s+aria-label="BGC inspection tabs"\s+className="[^"]*\boverflow-x-auto\b/);
+    assert.match(page, /<nav\s+aria-label="Views of this cluster"\s+className="[^"]*\boverflow-x-auto\b/);
     // the helper moves the scroll position on a keyboard focus only: a click focuses the tab too, and must not move the strip
     const util = read('utils/focusScroll.ts');
     assert.match(util, /if \(el\.matches\(':focus-visible'\)\) el\.scrollIntoView\(\{ block: 'nearest', inline: 'nearest' \}\)/);
@@ -11386,7 +11386,7 @@ describe('A gene whose arrow has no room for its locus tag has none, selected, h
   it('keeps naming a gene whose arrow has no tag: its accessible name, its popover, the evidence drawer heading and the gene table', () => {
     // The selection opens the gene panel (the page's selectGeneAndShow is pinned by the T193 scan above), a hover and a keyboard focus open
     // the popover, and zooming in widens the arrow until it has the room.
-    assert.match(fs.readFileSync(path.join(webSrcDir, 'pages', 'VisualizerPage.tsx'), 'utf-8'), /const selectGeneAndShow = \(gene: GeneFeature\) => \{\s*setSelectedGene\(gene\);\s*setActiveTab\('annotate'\);\s*\};/);
+    assert.match(fs.readFileSync(path.join(webSrcDir, 'pages', 'VisualizerPage.tsx'), 'utf-8'), /const selectGeneAndShow = \(gene: GeneFeature\) => \{\s*setSelectedGene\(gene\);\s*if \(shownTab !== 'annotate'\) navigate\(bgcLinkProps\(currentBgc\.consolidated_id, 'annotate'\)\.href\);\s*\};/);
     assert.match(trackSource, /aria-label="Zoom in genomic track"/);
     // The Help page says so, in the words of the rule (the least room, the three ways to the locus tag).
     const help = fs.readFileSync(path.join(webSrcDir, 'pages', 'HelpPage.tsx'), 'utf-8');
@@ -12414,7 +12414,7 @@ describe('The BGC page shows the CASSIS boundary evidence of a BGC in one collap
       if (instances[0].onSelectGene !== '{selectGeneAndShow}') found.push('the anchor gene opens through the page\'s one gene selection, selectGeneAndShow');
     }
     const at = (needle) => page.indexOf(needle);
-    if (!(at('<GenomicTrackCanvas') >= 0 && at('<GenomicTrackCanvas') < at('<CassisBoundariesCard') && at('<CassisBoundariesCard') < at('role="tablist"'))) found.push('the card sits between the track card and the tab strip');
+    if (!(at('<GenomicTrackCanvas') >= 0 && at('<GenomicTrackCanvas') < at('<CassisBoundariesCard') && at('<CassisBoundariesCard') < at('aria-label="Views of this cluster"'))) found.push('the card sits between the track card and the tab strip');
     if (/cassisBoundaries\(|cassis_boundary_evidence/.test(strip(page))) found.push('the page reads the list: only the card asks the helper');
     // the card: every hook before the one early return, a BGC without the list renders nothing, collapsed until opened
     const hooks = ['const view = useMemo(() => cassisBoundaries(bgc), [bgc]);', 'const [open, setOpen] = useState(false);', 'const uid = useId();'];
@@ -13014,7 +13014,8 @@ describe("An unreadable sample's reason wraps inside its button, so the sample l
 
     const buttons = [];
     const findButtons = (n) => {
-      if ((ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n)) && opening(n).tagName.getText(sf) === 'button' && (home || attr(n, 'key')?.initializer?.getText(sf) === '{s.id}')) buttons.push(n);
+      // T795: choosing a sample is navigation (the sample is read from the address), so each sample's control is a link
+      if ((ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n)) && opening(n).tagName.getText(sf) === 'a' && (home || attr(n, 'key')?.initializer?.getText(sf) === '{s.id}')) buttons.push(n);
       ts.forEachChild(n, findButtons);
     };
     findButtons(sf);
@@ -13181,7 +13182,7 @@ describe('A step number is spelled in utils/steps.ts only; the stages and labels
       assert.ok(found.length === 1 && found[0].startsWith(where), `expected one finding in ${where}, got ${JSON.stringify(found)}`);
     };
     one(mutated(viewer, 'A BGC with no Chemical Structure record has no card (T430', 'A BGC with no Step 3 record has no card (T430'), viewer);
-    one(mutated('App.tsx', '// Match #/discovery (Unified Discovery Studio)', '// Match #/discovery (Steps 3-5)'), 'App.tsx');
+    one(mutated('App.tsx', '// Fallback: Home Page', '// Fallback: Home Page (Steps 3-5)'), 'App.tsx');
     one(mutated(path.join('pages', 'VisualizerPage.tsx'), 'label: stepLabel(CHEMICAL_STRUCTURE),', "label: 'Step 3: Chemical Structure',"), path.join('pages', 'VisualizerPage.tsx'));
     one(mutated(path.join('pages', 'AboutPage.tsx'), '{stepBadge(step)}', 'STEP 1'), path.join('pages', 'AboutPage.tsx'));
     one(mutated(path.join('components', 'discovery', 'TractabilityFunnel.tsx'), '<span>{stepBadge(st.step)}</span>', '<span>Step {st.step}</span>'), path.join('components', 'discovery', 'TractabilityFunnel.tsx'));
@@ -13194,7 +13195,7 @@ describe('A step number is spelled in utils/steps.ts only; the stages and labels
   it('labels the navigation, the BGC page tabs, the step pages and the launcher from the catalogue', () => {
     const navbar = read(path.join('components', 'layout', 'Navbar.tsx'));
     assert.match(navbar, /label: stepLabel\(step\.id\),/);
-    assert.match(navbar, /path: stepRoute\(step\.id\) \?\? '#\/',/);
+    assert.match(navbar, /path: wholeSampleRoute\(runSample, wholeSampleViewOfStep\(step\.id\)\),/);
     const visualizer = read(path.join('pages', 'VisualizerPage.tsx'));
     for (const id of ['CHEMICAL_STRUCTURE', 'CHEMICAL_CLASSIFICATION', 'BIOACTIVITY_PROPERTIES']) {
       assert.ok(visualizer.includes(`label: stepLabel(${id}),`), `the BGC page's ${id} tab is labelled from the catalogue`);
@@ -14296,7 +14297,7 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
       'the step labels are the catalogue\'s, the other two tabs are named as the user decided (board decision 73)',
     );
     assert.match(tabs, /id: 'annotate',\s*label: stepLabel\(BGC_ANNOTATE\),\s*icon: ClipboardList,\s*count: currentBgc\.genes\.length \|\| undefined,\s*\}/);
-    assert.match(page, /const shownTab: TabId = activeTab \?\? 'consensus';/, 'the page opens on the BGC Mining tab');
+    assert.match(page, /const shownTab: TabId = routeTab \?\? 'consensus';/, 'the page opens on the BGC Mining tab when the address names no view (T795)');
     assert.match(page, /\{shownTab === 'annotate' && \(\s*<BgcAnnotationPanel bgc=\{currentBgc\} selectedGene=\{selectedGene\} onSelectGene=\{setSelectedGene\} \/>\s*\)\}/);
     assert.doesNotMatch(page, /showGeneAnnotation|onShowAnnotation|GeneFeatureTable/, 'the Gene & Domain Features tab and its way to the annotation tab are gone');
     assert.doesNotMatch(page, /Gene & Domain Features|Tool Consensus Matrix|starfish Mobilome Deep-Dive|'MIBiG Synteny'/, 'the old tab names are gone');
@@ -15392,7 +15393,7 @@ describe('The completion dialog keeps Close and its two actions in view in a win
     if (!actions || !tokens(actions[1]).includes('shrink-0')) found.push('the actions row does not scroll (shrink-0)');
     else if (withVariant(actions[1], 'flex-row', 'flex-wrap', 'gap-2').length) found.push('the two actions sit in one row that wraps in a short window (flex-row, flex-wrap, gap-2)');
     const download = /<button\s+type="button"\s+onClick=\{handleDownloadZip\}\s+className="([^"]*)"/.exec(dialog);
-    const explore = /<button\s+type="button"\s+onClick=\{handleViewResults\}\s+className="([^"]*)"/.exec(dialog);
+    const explore = /<a\s+\{\.\.\.pageLinkProps\(resultsRoute\)\}\s+className="([^"]*)"/.exec(dialog);
     if (!download || withVariant(download[1], 'flex-auto', 'py-2').length) found.push('the Download button sizes to its text and takes py-2 in a short window (a narrow window wraps the pair, never the words)');
     if (!explore || withVariant(explore[1], 'py-2').length) found.push('the Explore button takes py-2 in a short window (a 36 px target, never under 24 px)');
     for (const [name, button] of [['Download', download], ['Explore', explore]]) {
@@ -15958,7 +15959,7 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
     must(
       found,
       code,
-      /const activeTabId = \[homeItem, \.\.\.dashboardItems, \.\.\.additionalItems, \.\.\.infoItems\]\.find\(\(item\) => getIsActive\(item\.id, item\.path\)\)\?\.id \?\? null;\s*React\.useLayoutEffect\(\(\) => \{\s*const strip = stripRef\.current;\s*const current = strip\?\.querySelector<HTMLElement>\('\[aria-current="page"\]'\);\s*if \(strip && current\) revealInStrip\(strip, current\);\s*\}, \[activeTabId, hasActiveRun\]\);/,
+      /const activeTabId = \[homeItem, \.\.\.dashboardItems, \.\.\.additionalItems, \.\.\.infoItems\]\.find\(\(item\) => getIsActive\(item\.id\)\)\?\.id \?\? null;\s*React\.useLayoutEffect\(\(\) => \{\s*const strip = stripRef\.current;\s*const current = strip\?\.querySelector<HTMLElement>\('\[aria-current="page"\]'\);\s*if \(strip && current\) revealInStrip\(strip, current\);\s*\}, \[activeTabId, hasActiveRun\]\);/,
       'the current tab is brought into the strip whenever the current tab changes or the run (and its tabs) appears, and not when only the cluster changes',
     );
     must(found, code, /<nav ref=\{stripRef\} aria-label="Main Pipeline Navigation" className="flex items-center gap-1 overflow-x-auto /, 'the strip is the sideways scroller, gap-1, with its ref');
@@ -16038,9 +16039,9 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
     const screen = read(NO_DATASET);
     assert.match(screen, /<h2 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">No Consolidated Dataset Loaded<\/h2>/);
     assert.match(screen, /<a\s+\{\.\.\.pageLinkProps\('#\/'\)\}/, 'the way home is a real link (T794)');
-    assert.match(screen, /onClick=\{\(\) => loadSampleById\(s\.id\)\}/, 'a processed sample loads into the app: a button');
+    assert.match(screen, /\{\.\.\.pageLinkProps\(wholeSampleRoute\(s\.id, 'dashboard'\)\)\}/, 'a processed sample opens through its address (T795): a link to its dashboard');
     assert.match(screen, /text-slate-600 dark:text-slate-400/);
-    assert.doesNotMatch(screen.replace(/<a\s+\{\.\.\.pageLinkProps\('#\/'\)\}[\s\S]*?<\/a>/, ''), /dangerouslySetInnerHTML|<a\s/);
+    assert.doesNotMatch(screen.replace(/<a\s+\{\.\.\.pageLinkProps\('#\/'\)\}[\s\S]*?<\/a>/, '').replace(/<a\s+key=\{s\.id\}\s+\{\.\.\.pageLinkProps\(wholeSampleRoute\(s\.id, 'dashboard'\)\)\}[\s\S]*?<\/a>/, ''), /dangerouslySetInnerHTML|<a\s/);
   });
 
   it('says on the Help page what the page lists, how a cluster opens, what "not computed" means and that the strip scrolls', () => {
@@ -18412,7 +18413,7 @@ describe('opt-in Gene Prediction: one reader, an unticked box and no number of t
   function findings(src) {
     const found = [];
     for (const [name, code] of Object.entries(src)) {
-      if (name === 'utils/genePrediction.ts') continue;
+      if (name === 'utils/genePrediction.ts' || name === 'utils/sampleKind.ts') continue; // the kind of a sample is read by sampleKind.ts alone (T795)
       if (/\.ts$/.test(name) && name.startsWith('types/')) continue;
       if (RECORD_READ.test(code)) found.push(`${name} reads the Gene Prediction record itself: utils/genePrediction.ts does`);
       if (SUMMARY_FIELDS.test(code)) found.push(`${name} reads a field of the Gene Prediction summary itself: utils/genePrediction.ts does`);
@@ -20393,12 +20394,12 @@ describe('No SVG <rect> is given a width that can be negative (T518)', () => {
 describe('A link to a BGC goes through utils/openBgc.ts: no second way to build its address or to scroll the window (T456)', () => {
   // The app routes by `location.hash` and a route change keeps the scroll offset, so a link far down a page opened the BGC page that far down
   // its own: BGC Annotate's table scrolled to the top (T351), the Explorer's, the Dashboard's, the step pages' and the GCF network's did not.
-  // `utils/openBgc.ts` is the rule (`bgcLanding`, `openBgc.test.mjs`) and the only caller of the address builder `bgcRoute` and of
-  // `window.scrollTo`. This scan reads every source of the running app with the TypeScript compiler and fails a second way: a call or an
-  // import of `bgcRoute`, a use of `BGC_ROUTE_PREFIX`, a string or template that begins with `#/bgcs/`, a scroll of the window. `parseBgcRoute`
+  // `utils/openBgc.ts` is the rule (`bgcLanding`, `openBgc.test.mjs`) and the only caller of the address builder of a cluster's page (`clusterRoute` of `utils/viewRoute.ts`, which
+  // spells the address, T795; the old builder `bgcRoute` is gone) and of `window.scrollTo`. This scan reads every source of the running app with the TypeScript compiler and fails a second way: a call or an
+  // import of `clusterRoute` (or the old `bgcRoute`), a use of `BGC_ROUTE_PREFIX`, a string or template that begins with `#/bgcs/`, a scroll of the window. `parseBgcRoute`
   // (the reader of the route) is free to use; so is an element's own scroll (`scroller.scrollTo({ left })`, a log's `scrollTop`).
   const ts = createRequire(import.meta.url)('typescript');
-  const OWNERS = new Set(['utils/bgcRoute.ts', 'utils/openBgc.ts']);
+  const OWNERS = new Set(['utils/bgcRoute.ts', 'utils/openBgc.ts', 'utils/viewRoute.ts']);
   const WINDOW_SCROLL_CALL = /^(?:(?:window|globalThis|self)\.)?(?:scrollTo|scroll|scrollBy)$|^document(?:\.documentElement|\.body|\.scrollingElement)?\.(?:scrollTo|scroll|scrollBy)$/;
   const WINDOW_SCROLL_PROPERTY = /^document(?:\.documentElement|\.body|\.scrollingElement)\.(?:scrollTop|scrollLeft)$/;
 
@@ -20408,7 +20409,7 @@ describe('A link to a BGC goes through utils/openBgc.ts: no second way to build 
     const found = [];
     const add = (node, why) => found.push({ file, line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1, token: node.getText(sf).slice(0, 70), why });
     const visit = (node) => {
-      if (ts.isIdentifier(node) && (node.text === 'bgcRoute' || node.text === 'BGC_ROUTE_PREFIX')) {
+      if (ts.isIdentifier(node) && (node.text === 'bgcRoute' || node.text === 'clusterRoute' || node.text === 'BGC_ROUTE_PREFIX')) {
         add(node, 'the address of a BGC page is built by utils/openBgc.ts alone: open it with bgcOpener / openBgc, or give a real link bgcLinkProps');
       }
       if ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node)) && node.text.startsWith('#/bgcs/')) {
@@ -20445,12 +20446,12 @@ describe('A link to a BGC goes through utils/openBgc.ts: no second way to build 
     for (const file of ['pages/NetworkPage.tsx', 'pages/BgcAnnotatePage.tsx']) {
       if (/bgcOpener|openBgc\b|handleInspectBgc|setSelectedBgcId/.test(sources[file] ?? '')) found.push(`${file}: the page opens no cluster itself: its controls are real links (T794)`);
     }
-    if (!/const openBgc = bgcOpener\(navigate, setSelectedBgcId\);\s*const handlePrev = \(\) => \{\s*if \(prevBgc\) openBgc\(prevBgc\.consolidated_id\);\s*\};\s*const handleNext = \(\) => \{\s*if \(nextBgc\) openBgc\(nextBgc\.consolidated_id\);\s*\};/.test(sources['pages/VisualizerPage.tsx'] ?? '')) found.push('pages/VisualizerPage.tsx: the track\'s Left / Right keys go through bgcOpener (they keep the window: bgcLanding)');
-    if (!/\{\.\.\.\(prevBgc \? bgcLinkProps\(prevBgc\.consolidated_id\) : \{ role: 'link', 'aria-disabled': true \}\)\}/.test(sources['pages/VisualizerPage.tsx'] ?? '') || !/\{\.\.\.\(nextBgc \? bgcLinkProps\(nextBgc\.consolidated_id\) : \{ role: 'link', 'aria-disabled': true \}\)\}/.test(sources['pages/VisualizerPage.tsx'] ?? '')) found.push('pages/VisualizerPage.tsx: Prev / Next BGC are links to the neighbour (bgcLinkProps keeps the window), or a disabled link with no address');
+    if (!/const openBgc = bgcOpener\(navigate, setSelectedBgcId\);\s*const handlePrev = \(\) => \{\s*if \(prevBgc\) openBgc\(prevBgc\.consolidated_id, shownTab\);\s*\};\s*const handleNext = \(\) => \{\s*if \(nextBgc\) openBgc\(nextBgc\.consolidated_id, shownTab\);\s*\};/.test(sources['pages/VisualizerPage.tsx'] ?? '')) found.push('pages/VisualizerPage.tsx: the track\'s Left / Right keys go through bgcOpener (they keep the window: bgcLanding)');
+    if (!/\{\.\.\.\(prevBgc \? bgcLinkProps\(prevBgc\.consolidated_id, shownTab\) : \{ role: 'link', 'aria-disabled': true \}\)\}/.test(sources['pages/VisualizerPage.tsx'] ?? '') || !/\{\.\.\.\(nextBgc \? bgcLinkProps\(nextBgc\.consolidated_id, shownTab\) : \{ role: 'link', 'aria-disabled': true \}\)\}/.test(sources['pages/VisualizerPage.tsx'] ?? '')) found.push('pages/VisualizerPage.tsx: Prev / Next BGC are links to the neighbour (bgcLinkProps keeps the window), or a disabled link with no address');
     // T734 / T794: every tab of the strip, and the header's own links, land at the top through the helper: the pages by `pageLinkProps`, the BGC Visualizer tab by `bgcLinkProps` from the strip
     const navbar = sources['components/layout/Navbar.tsx'] ?? '';
     if (!/const link = item\.bgcId \? bgcLinkProps\(item\.bgcId, undefined, \{ from: 'strip' \}\) : pageLinkProps\(item\.path\);/.test(navbar)) found.push("components/layout/Navbar.tsx: the BGC Visualizer tab links to the selected cluster from the strip (it lands at the top even on that cluster's page), the other tabs are pageLinkProps");
-    if (!/import \{ bgcLinkProps, pageLinkProps \} from '\.\.\/\.\.\/utils\/openBgc';/.test(navbar)) found.push('components/layout/Navbar.tsx: imports bgcLinkProps and pageLinkProps from utils/openBgc');
+    if (!/import \{ bgcLinkProps, getLinkedSample, pageLinkProps \} from '\.\.\/\.\.\/utils\/openBgc';/.test(navbar)) found.push('components/layout/Navbar.tsx: imports bgcLinkProps, getLinkedSample and pageLinkProps from utils/openBgc');
     if (/\bnavigate\(|\bgoTo\(|pageOpener|openBgc\(|bgcOpener|<button[^>]*onClick=\{\(\) => (?:goTo|navigate)/.test(navbar)) found.push('components/layout/Navbar.tsx: a click of the strip or the header calls navigate itself: it is a link, which lands the window at the top (T734, T794)');
     if ((navbar.match(/pageLinkProps\(/g) ?? []).length !== 5) found.push("components/layout/Navbar.tsx: five links land through pageLinkProps (the tabs, the brand, the run pill, About FunSuite-BGC-NP, How to Use)");
     if (!/\{\.\.\.bgcLinkProps\(bgcId, 'structure'\)\}/.test(sources['components/bioactivity/CompoundPropertiesTable.tsx'] ?? '') || !/import \{ bgcLinkProps \} from '\.\.\/\.\.\/utils\/openBgc';/.test(sources['components/bioactivity/CompoundPropertiesTable.tsx'] ?? '')) found.push('components/bioactivity/CompoundPropertiesTable.tsx: the link to the Chemical Structure tab is a real <a> with bgcLinkProps');
@@ -20460,7 +20461,7 @@ describe('A link to a BGC goes through utils/openBgc.ts: no second way to build 
     }
     // the helper is where it should be: the rule, the one builder call pair and the one scroll
     const helper = sources['utils/openBgc.ts'] ?? '';
-    if ((helper.match(/\bbgcRoute\(/g) ?? []).length !== 2) found.push('utils/openBgc.ts: exactly two calls of the address builder (openBgc, bgcLinkProps)');
+    if ((helper.match(/\bclusterRoute\(/g) ?? []).length !== 2) found.push("utils/openBgc.ts: exactly two calls of the address builder of a cluster's page (openBgc, bgcLinkProps)");
     if ((helper.match(/window\.scrollTo\(/g) ?? []).length !== 1) found.push('utils/openBgc.ts: exactly one scroll of the window');
     if (!/behavior: 'instant'/.test(helper)) found.push("utils/openBgc.ts: the scroll is instant (nothing animates, so nothing to switch off under prefers-reduced-motion)");
     return found;
@@ -20484,8 +20485,9 @@ describe('A link to a BGC goes through utils/openBgc.ts: no second way to build 
     const count = (code, file = 'components/x.tsx') => secondWayFindings(code, file).length;
 
     it('fails the builder, its import and the prefix', () => {
-      assert.strictEqual(count("const a = bgcRoute(id, 'annotate');"), 1);
-      assert.strictEqual(count("import { bgcRoute } from '../utils/bgcRoute';"), 1);
+      assert.strictEqual(count("const a = clusterRoute(sample, id, 'bgc-annotate');"), 1);
+      assert.strictEqual(count("import { clusterRoute } from '../utils/viewRoute';"), 1);
+      assert.strictEqual(count("const a = bgcRoute(id, 'annotate');"), 1, 'the old builder, which is gone');
       assert.strictEqual(count("const href = `${BGC_ROUTE_PREFIX}${id}`;"), 1);
     });
     it('fails an address typed by hand, in a string, a template, a JSX attribute and a comparison', () => {
@@ -20520,7 +20522,8 @@ describe('A link to a BGC goes through utils/openBgc.ts: no second way to build 
     });
     it('skips the two owners on purpose: scanned, they hold exactly what the scan looks for', () => {
       assert.ok(secondWayFindings(read('utils/openBgc.ts'), 'utils/openBgc.ts').length > 0, 'the helper itself holds what the scan looks for');
-      assert.ok(secondWayFindings(read('utils/bgcRoute.ts'), 'utils/bgcRoute.ts').length > 0, 'the builder itself holds what the scan looks for');
+      assert.ok(secondWayFindings(read('utils/viewRoute.ts'), 'utils/viewRoute.ts').length > 0, 'the builder itself holds what the scan looks for');
+      assert.ok(secondWayFindings(read('utils/bgcRoute.ts'), 'utils/bgcRoute.ts').length > 0, 'the old reader holds the prefix the scan looks for');
     });
 
     const mutated = (file, from, to) => {
@@ -20547,13 +20550,13 @@ describe('A link to a BGC goes through utils/openBgc.ts: no second way to build 
       const annotate = mutated('components/annotation/BgcAnnotateTable.tsx', "{...bgcLinkProps(row.bgcId, 'annotate')}", 'href={`#/bgcs/${row.bgcId}?tab=annotate`} onClick={() => window.scrollTo({ top: 0 })}');
       assert.ok(secondWays(annotate).some((f) => f.file === 'components/annotation/BgcAnnotateTable.tsx' && /scrolled by/.test(f.why)));
       assert.ok(secondWays(annotate).some((f) => f.file === 'components/annotation/BgcAnnotateTable.tsx' && /typed by hand/.test(f.why)));
-      const visualizer = mutated('pages/VisualizerPage.tsx', 'if (prevBgc) openBgc(prevBgc.consolidated_id);', "if (prevBgc) { setSelectedBgcId(prevBgc.consolidated_id); navigate(`#/bgcs/${prevBgc.consolidated_id}`); }");
+      const visualizer = mutated('pages/VisualizerPage.tsx', 'if (prevBgc) openBgc(prevBgc.consolidated_id, shownTab);', "if (prevBgc) { setSelectedBgcId(prevBgc.consolidated_id); navigate(`#/bgcs/${prevBgc.consolidated_id}`); }");
       assert.ok(secondWays(visualizer).length > 0 && wiringFindings(visualizer).some((w) => w.startsWith('pages/VisualizerPage.tsx')));
-      const prevButton = mutated('pages/VisualizerPage.tsx', "{...(prevBgc ? bgcLinkProps(prevBgc.consolidated_id) : { role: 'link', 'aria-disabled': true })}", 'onClick={handlePrev}');
+      const prevButton = mutated('pages/VisualizerPage.tsx', "{...(prevBgc ? bgcLinkProps(prevBgc.consolidated_id, shownTab) : { role: 'link', 'aria-disabled': true })}", 'onClick={handlePrev}');
       assert.ok(wiringFindings(prevButton).some((w) => w.startsWith('pages/VisualizerPage.tsx')));
       const navbarPath = mutated('components/layout/Navbar.tsx', "      path: '#/visualizer',\n", "      path: selectedBgcId ? `#/bgcs/${selectedBgcId}` : '#/visualizer',\n");
       assert.ok(secondWays(navbarPath).some((f) => f.file === 'components/layout/Navbar.tsx'));
-      const navbarRead = mutated('components/layout/Navbar.tsx', 'parseBgcRoute(currentRoute) !== null', "currentRoute.startsWith('#/bgcs/')");
+      const navbarRead = mutated('components/layout/Navbar.tsx', 'const place = parseViewRoute(currentRoute);', "const place = currentRoute.startsWith('#/bgcs/') ? null : parseViewRoute(currentRoute);");
       assert.ok(secondWays(navbarRead).some((f) => f.file === 'components/layout/Navbar.tsx'));
       // T734 / T794: a strip or header link that does not go through the helpers keeps the offset of the page it leaves (or is a button again)
       for (const [from, to] of [
@@ -20567,7 +20570,7 @@ describe('A link to a BGC goes through utils/openBgc.ts: no second way to build 
       ]) {
         assert.ok(wiringFindings(mutated('components/layout/Navbar.tsx', from, to)).some((w) => w.startsWith('components/layout/Navbar.tsx')), `a Navbar with ${to} is noticed`);
       }
-      const anchor = mutated('components/bioactivity/CompoundPropertiesTable.tsx', "{...bgcLinkProps(bgcId, 'structure')}", 'href={bgcRoute(bgcId, \'structure\')}');
+      const anchor = mutated('components/bioactivity/CompoundPropertiesTable.tsx', "{...bgcLinkProps(bgcId, 'structure')}", 'href={clusterRoute(sample, bgcId, \'chemical-structure\')}');
       assert.ok(secondWays(anchor).some((f) => f.file === 'components/bioactivity/CompoundPropertiesTable.tsx'));
       assert.ok(wiringFindings(anchor).some((w) => w.startsWith('components/bioactivity/CompoundPropertiesTable.tsx')));
       const typed = mutated('components/bioactivity/CompoundPropertiesTable.tsx', "{...bgcLinkProps(bgcId, 'structure')}", 'href={`#/bgcs/${bgcId}?tab=structure`}');
@@ -20579,7 +20582,7 @@ describe('A link to a BGC goes through utils/openBgc.ts: no second way to build 
     it('is the helper with a second scroll or a second builder call: the wiring check notices', () => {
       assert.ok(wiringFindings(mutated('utils/openBgc.ts', "if (landing === 'top') (deps.scrollToTop ?? browserScrollToTop)();\n}", "if (landing === 'top') (deps.scrollToTop ?? browserScrollToTop)();\n  window.scrollTo(0, 0);\n}")).some((w) => /one scroll/.test(w)));
       assert.ok(wiringFindings(mutated('utils/openBgc.ts', "behavior: 'instant'", "behavior: 'smooth'")).some((w) => /instant/.test(w)));
-      assert.ok(wiringFindings(mutated('utils/openBgc.ts', 'href: bgcRoute(bgcId, tab),', "href: `#/bgcs/${bgcId}`,")).some((w) => /two calls/.test(w)));
+      assert.ok(wiringFindings(mutated('utils/openBgc.ts', 'href: clusterRoute(sampleOf(deps.sample), bgcId, viewOf(tab)),', "href: `#/bgcs/${bgcId}`,")).some((w) => /two calls/.test(w)));
     });
   });
 });
@@ -20675,8 +20678,6 @@ describe('Every control that only goes to another place is a real link (T794)', 
 
   /** The controls that go somewhere and are buttons ON PURPOSE: each also changes something before or beside the move. A listed control that no longer exists fails the test. */
   const BUTTONS_ON_PURPOSE = [
-    { file: 'pages/ProgressPage.tsx', calls: ['navigate'], why: 'View results: loads the finished sample into the app (a request), then opens the dashboard' },
-    { file: 'components/common/RunRow.tsx', calls: ['onOpen'], why: 'a completed run of the Home page: loads the sample into the app before it opens it; it becomes a link when a sample has an address of its own' },
     { file: 'components/dashboard/ClassDistribution.tsx', calls: ['onSelectClass'], why: 'a class of the donut or its legend: sets the shared class filter, then shows the Explorer' },
     { file: 'pages/HomePage.tsx', calls: ['navigate'], why: 'Start Pipeline: posts the job, then opens its Progress page' },
   ];
@@ -20716,6 +20717,9 @@ describe('Every control that only goes to another place is a real link (T794)', 
     must('components/layout/Navbar.tsx', /const link = item\.bgcId \? bgcLinkProps\(item\.bgcId, undefined, \{ from: 'strip' \}\) : pageLinkProps\(item\.path\);/, 'every tab of the strip is a link; the BGC Visualizer tab lands at the top from the strip');
     must('components/layout/Navbar.tsx', /<a\s+key=\{item\.id\}\s+\{\.\.\.link\}/, 'the strip renders an <a> for each tab');
     for (const route of ['#/', '#/progress', '#/pipeline', '#/help']) must('components/layout/Navbar.tsx', new RegExp(`\\{\\.\\.\\.pageLinkProps\\('${route.replace('/', '\\/')}'\\)\\}`), `the header's link to ${route}`);
+    // the sample is read from the address (T795): a completed run, a sample of the no-sample page and the way to a job's results are links to the sample's dashboard
+    must('components/common/RunRow.tsx', /<a\s+\{\.\.\.pageLinkProps\(wholeSampleRoute\(s\.id, 'dashboard'\)\)\}/, 'a completed run is a link to its sample\'s dashboard');
+    assert.strictEqual((sources['pages/ProgressPage.tsx'].match(/<a\s+\{\.\.\.pageLinkProps\(resultsRoute\)\}/g) ?? []).length, 4, 'the four ways to the results of a job are links');
     // the pages that list clusters: the id (or the Inspect / View / Open control) is the link
     must('components/explorer/BgcDataGrid.tsx', /<a\s+\{\.\.\.bgcLinkProps\(bgc\.consolidated_id\)\}\s+aria-label=\{`Inspect BGC \$\{bgc\.consolidated_id\}, /, "the Explorer's row has one link, the cluster id, named as the row was");
     must('components/explorer/BgcDataGrid.tsx', /<a\s+\{\.\.\.bgcLinkProps\(bgc\.consolidated_id\)\}\s+className=[^>]*aria-label=\{`Inspect \$\{bgc\.consolidated_id\}`\}/, "the Explorer's Inspect control");
@@ -20730,11 +20734,11 @@ describe('Every control that only goes to another place is a real link (T794)', 
     must('components/discovery/CuratedPropertyRows.tsx', /<a\s+\{\.\.\.bgcLinkProps\(bgc\.consolidated_id\)\}\s+aria-label=\{`Inspect /, "the properties table's Inspect control (curated rows)");
     assert.strictEqual((sources['pages/DiscoveryPage.tsx'].match(/<a\s+\{\.\.\.bgcLinkProps\(b\.consolidated_id\)\}\s+aria-label=\{`Inspect \$\{b\.consolidated_id\}`\}/g) ?? []).length, 2, "the two tables of the chemistry pages have an Inspect link");
     must('components/network/GcfNetworkGraph.tsx', /<a\s+\{\.\.\.bgcLinkProps\(selectedNode\.bgc_id\)\}/, "the drawer's Inspect BGC in Visualizer");
-    must('components/network/GcfNetworkGraph.tsx', /<a\s+\{\.\.\.pageLinkProps\('#\/bgcs'\)\}/, 'Explore BGCs in Table View');
+    must('components/network/GcfNetworkGraph.tsx', /<a\s+\{\.\.\.viewLinkProps\('clusters'\)\}/, 'Explore BGCs in Table View');
     // the cluster page
-    must('pages/VisualizerPage.tsx', /<a\s+\{\.\.\.pageLinkProps\('#\/bgcs'\)\}\s+className="p-1\.5[^"]*"\s+title="Back to Explorer"/, 'the Back control');
-    must('pages/VisualizerPage.tsx', /\{\.\.\.\(prevBgc \? bgcLinkProps\(prevBgc\.consolidated_id\) : \{ role: 'link', 'aria-disabled': true \}\)\}/, 'Prev BGC is a link, or a disabled link with no address');
-    must('pages/VisualizerPage.tsx', /\{\.\.\.\(nextBgc \? bgcLinkProps\(nextBgc\.consolidated_id\) : \{ role: 'link', 'aria-disabled': true \}\)\}/, 'Next BGC is a link, or a disabled link with no address');
+    must('pages/VisualizerPage.tsx', /<a\s+\{\.\.\.viewLinkProps\('clusters'\)\}\s+className="p-1\.5[^"]*"\s+title="Back to Explorer"/, 'the Back control');
+    must('pages/VisualizerPage.tsx', /\{\.\.\.\(prevBgc \? bgcLinkProps\(prevBgc\.consolidated_id, shownTab\) : \{ role: 'link', 'aria-disabled': true \}\)\}/, 'Prev BGC is a link, or a disabled link with no address');
+    must('pages/VisualizerPage.tsx', /\{\.\.\.\(nextBgc \? bgcLinkProps\(nextBgc\.consolidated_id, shownTab\) : \{ role: 'link', 'aria-disabled': true \}\)\}/, 'Next BGC is a link, or a disabled link with no address');
     // the "Go to Home" and "Back to Home" controls of the pages and of the empty states
     for (const file of ['components/common/NoBgcNotice.tsx', 'components/common/NoDatasetScreen.tsx', 'pages/ExplorerPage.tsx', 'pages/DashboardPage.tsx', 'pages/DiscoveryPage.tsx', 'pages/ProgressPage.tsx', 'components/network/GcfNetworkGraph.tsx']) {
       must(file, /\{\.\.\.pageLinkProps\('#\/'\)\}/, 'the way back to Home is a link');
@@ -20794,7 +20798,7 @@ describe('Every control that only goes to another place is a real link (T794)', 
         ['components/explorer/BgcDataGrid.tsx', '<a\n                          {...bgcLinkProps(bgc.consolidated_id)}\n                          className="inline-flex', `${OLD_BUTTON('onInspectBgc(bgc.consolidated_id)')}\n                          className="inline-flex`, "the Explorer's Inspect"],
         ['components/dashboard/TopHitsTable.tsx', '<a\n                      {...bgcLinkProps(bgc.consolidated_id)}\n                      aria-label={`View', `${OLD_BUTTON('onInspectBgc(bgc.consolidated_id)')}\n                      aria-label={\`View`, "the top hits' View"],
         ['components/annotation/BgcAnnotateTable.tsx', "<a\n                  {...bgcLinkProps(row.bgcId, 'annotate')}", `${OLD_BUTTON('onOpen(row.bgcId)')}`, "BGC Annotate's table"],
-        ['pages/VisualizerPage.tsx', "<a\n            {...pageLinkProps('#/bgcs')}\n            className=\"p-1.5", `${OLD_BUTTON("navigate('#/bgcs')")}\n            className="p-1.5`, 'the Back control'],
+        ['pages/VisualizerPage.tsx', "<a\n            {...viewLinkProps('clusters')}\n            className=\"p-1.5", `${OLD_BUTTON("navigate('#/bgcs')")}\n            className="p-1.5`, 'the Back control'],
         ['components/network/GcfNetworkGraph.tsx', '<a\n              {...bgcLinkProps(selectedNode.bgc_id)}', `${OLD_BUTTON('onInspectBgc(selectedNode.bgc_id)')}`, "the drawer's Inspect"],
       ];
       for (const [file, from, to, what] of cases) {
@@ -20818,8 +20822,8 @@ describe('Every control that only goes to another place is a real link (T794)', 
     });
     it('is a list of buttons on purpose that notices a control that stopped navigating', () => {
       const sources = sourcesNow();
-      const stripped = { ...sources, 'components/common/RunRow.tsx': sources['components/common/RunRow.tsx'].replace('onClick={onOpen}', 'onClick={undefined}') };
-      const entry = BUTTONS_ON_PURPOSE.find((e) => e.file === 'components/common/RunRow.tsx');
+      const stripped = { ...sources, 'components/dashboard/ClassDistribution.tsx': sources['components/dashboard/ClassDistribution.tsx'].replaceAll('onClick={() => onSelectClass && onSelectClass(', 'onClick={() => void (') };
+      const entry = BUTTONS_ON_PURPOSE.find((e) => e.file === 'components/dashboard/ClassDistribution.tsx');
       assert.strictEqual(navigationFindings(stripped[entry.file], entry.file).filter((f) => f.calls.some((call) => entry.calls.includes(call))).length, 0);
     });
   });
@@ -21791,7 +21795,7 @@ describe('The rules page and RuleLink: a page cites a rule by its id and the app
     must(L, 'focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none', 'the link has the keyboard ring pair');
     const A = 'App.tsx';
     must(A, /if \(parseRulesRoute\(currentRoute\) !== null\) \{\s*return <RulesPage route=\{currentRoute\} \/>;\s*\}/, 'the route draws the page');
-    if (sources[A].indexOf('parseRulesRoute(currentRoute)') > sources[A].indexOf('if (isLoading)')) found.push(`${A}: the rules page is matched before the loading screen (it needs no dataset)`);
+    if (sources[A].indexOf('parseRulesRoute(currentRoute)') > sources[A].indexOf('switch (place.stage)')) found.push(`${A}: the rules page is matched before the loading screen (it needs no dataset)`);
     const S = 'services/api.ts';
     must(S, "export const RULES_DOCUMENT_URL = '/api/docs/features-and-rules';", 'the address of the document');
     must(S, /fetch\(`\$\{BASE_URL\}\$\{RULES_DOCUMENT_URL\}`, \{ signal \}\)/, 'the request takes no parameter');
@@ -21836,7 +21840,7 @@ describe('The rules page and RuleLink: a page cites a rule by its id and the app
     caught('pages/RulesPage.tsx', 'role="alert"', 'role="note"', 'alert');
     caught('components/common/RuleLink.tsx', '<a href={ruleRoute(id)} className={RULE_LINK_CLASS}>', '<a href={ruleRoute(id)} target="_blank" className={RULE_LINK_CLASS}>', 'stays in the app');
     caught('components/common/RuleLink.tsx', 'Rule {id}', '{id}', '"Rule <id>"');
-    caught('App.tsx', '    // The features and rules document of the version the server runs, at #/rules and #/rules?rule=<ID>', '    if (isLoading) { return null; }\n    // The features and rules document of the version the server runs, at #/rules and #/rules?rule=<ID>', 'before the loading screen');
+    caught('App.tsx', '    // The features and rules document of the version the server runs, at #/rules and #/rules?rule=<ID>', '    switch (place.stage) { case \'loading\': return null; }\n    // The features and rules document of the version the server runs, at #/rules and #/rules?rule=<ID>', 'before the loading screen');
     caught('services/api.ts', "export const RULES_DOCUMENT_URL = '/api/docs/features-and-rules';", "export const RULES_DOCUMENT_URL = '/api/docs/features-and-rules?file=features_and_rules.md';", 'address of the document');
     caught('components/layout/Navbar.tsx', "{ id: 'help', label: 'How to Use', icon: HelpCircle, path: '#/help' },", "{ id: 'help', label: 'How to Use', icon: HelpCircle, path: '#/help' },\n    { id: 'rules', label: 'Rules', icon: HelpCircle, path: '#/rules' },", 'no tab for the rules page');
     caught('pages/HelpPage.tsx', '<a {...pageLinkProps(RULES_ROUTE)} className={RULE_LINK_CLASS}>Features and Rules</a>', 'Features and Rules', 'links the rules page');

@@ -24,6 +24,7 @@ import { matchesRouteFilter, routeFilterEmptyNote, routeFilterGroup } from '../u
 import { galleryEntry, listsClustersWithoutStructure, structureCount } from '../utils/structureGallery';
 import { BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, stepBadge, stepTitle } from '../utils/steps';
 import { bgcLinkProps, bgcOpener, pageLinkProps } from '../utils/openBgc';
+import { wholeSampleRoute } from '../utils/viewRoute';
 import { curatedPropertyRows, hasAnyProperty } from '../utils/curatedProfile';
 import { chemicalSpacePoints, drugLikeBasis } from '../utils/chemicalSpace';
 import { CuratedPropertyRows, LipinskiChip, QedChip } from '../components/discovery/CuratedPropertyRows';
@@ -37,7 +38,7 @@ interface DiscoveryPageProps {
 }
 
 export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFocus = 'all' }) => {
-  const { report, setSelectedBgcId, isLoading, availableSamples, loadSampleById } = useBgcData();
+  const { report, setSelectedBgcId, isLoading, availableSamples } = useBgcData();
   const [focus, setFocus] = useState<DiscoveryFocus>(stageFocus);
   const [activeStage, setActiveStage] = useState<string | null>(null);
 
@@ -105,10 +106,9 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2.5">
               {availableSamples.map((s) => (
-                <button
-                  type="button"
+                <a
                   key={s.id}
-                  onClick={() => loadSampleById(s.id)}
+                  {...pageLinkProps(wholeSampleRoute(s.id, 'dashboard'))}
                   className={`inline-flex max-w-full items-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-dark-900 border border-slate-300 dark:border-slate-700 hover:border-cyan-500 hover:bg-cyan-50/50 dark:hover:bg-dark-800 text-xs font-mono font-bold text-slate-900 dark:text-slate-100 transition cursor-pointer shadow-sm focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none${s.unreadable ? ' flex-wrap' : ''}`}
                 >
                   <span className="text-cyan-700 dark:text-cyan-400 max-w-full break-words">{sampleNameOfKey(s.id)}</span>
@@ -125,7 +125,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
                     )}
                     <span className="text-cyan-700 dark:text-cyan-400 font-bold">&rarr;</span>
                   </span>
-                </button>
+                </a>
               ))}
             </div>
           </div>

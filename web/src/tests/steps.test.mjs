@@ -186,12 +186,12 @@ describe('The five steps in the web: one catalogue, the same as the Python step 
     const app = fs.readFileSync(path.join(webDir, 'src', 'App.tsx'), 'utf-8');
     const navbar = fs.readFileSync(path.join(webDir, 'src', 'components', 'layout', 'Navbar.tsx'), 'utf-8');
     assert.doesNotMatch(app, /#\/step\d|#\/structures|#\/classification'|#\/bioactivity'/);
-    assert.match(app, /const stepPage = stepOfRoute\(currentRoute\);/);
-    // T351: BGC Annotate's page is a step page like the others, read from the catalogue by its id
-    assert.match(app, /if \(stepPage === BGC_ANNOTATE\) \{\s*return <BgcAnnotatePage navigate=\{navigate\} \/>;\s*\}/);
-    // T553: opt-in Gene Prediction's tab is drawn only for a dataset that records it
-    assert.match(navbar, /const dashboardItems = stepsWithPages\(\)\n\s+\.filter\(\(step\) => step\.id !== GENE_PREDICTION \|\| hasStepZero\)\n\s+\.map\(\(step\) => \(\{\n\s+id: step\.id,\n\s+label: stepLabel\(step\.id\),/);
-    assert.match(app, /if \(stepPage === GENE_PREDICTION\) \{\s*return <GenePredictionPage navigate=\{navigate\} \/>;\s*\}/);
+    // T795: the old routes of the step pages are read by `utils/steps.ts` (`stepOfRoute`) for `utils/sampleViews.ts`'s redirect alone; App draws a step's page by the view the address names
+    assert.doesNotMatch(app, /stepOfRoute|STEP_ROUTES|stepRoute\(/);
+    assert.match(app, /case 'bgc-annotate':\s*return <BgcAnnotatePage navigate=\{navigate\} \/>;/);
+    assert.match(app, /case 'gene-prediction':\s*return <GenePredictionPage navigate=\{navigate\} \/>;/);
+    // T553: opt-in Gene Prediction's tab is drawn only for a dataset that records it; the strip's links are the places of the sample (T795)
+    assert.match(navbar, /const dashboardItems = stepsWithPages\(\)\n\s+\.filter\(\(step\) => step\.id !== GENE_PREDICTION \|\| hasStepZero\)\n\s+\.map\(\(step\) => \(\{\n\s+id: step\.id as string,\n\s+label: stepLabel\(step\.id\),\n\s+path: wholeSampleRoute\(runSample, wholeSampleViewOfStep\(step\.id\)\),/);
     assert.doesNotMatch(navbar, /id: 'step\d'/);
   });
 });

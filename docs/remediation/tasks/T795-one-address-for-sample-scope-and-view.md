@@ -1,6 +1,6 @@
 # T795 · Web: one address for the sample, the scope and the view, and one module that says the kind of input
 
-**Status:** todo
+**Status:** in progress (wip checkpoint: the address module, the kind module, the resolution and the redirects, App, the strip and the cluster's view links are built and `npm --prefix web test` is green; the browser check, the live-data checks, the scan block in frontendGuidelines and the docs are still to do)
 
 **Feature:** Web app · stage 2 of the redesign
 

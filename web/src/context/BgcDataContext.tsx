@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { geneProductMatches } from '../utils/annotationRecord';
 import { referenceFamilyView } from '../utils/bigscapeNetwork';
 import { ConsolidatedSampleReport, ConsolidatedBGC } from '../types/bgc';
@@ -10,6 +10,7 @@ import { fetchResultsFolders, openResultsFolder as openResultsFolderRequest, rem
 import { availableSamplesOf, belongsToFolder } from '../utils/resultsFolders';
 import type { OpenedFolder, ResultsFolder } from '../utils/resultsFolders';
 import { withServedSample } from '../utils/sampleKey';
+import { SAMPLE_ROUTE_PREFIX } from '../utils/viewRoute';
 
 /** A processed sample the server lists; `unreadable` is set when its consolidated JSON cannot be read (T116). */
 export interface AvailableSample {
@@ -181,11 +182,19 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [clearActiveSample, refreshAvailableSamples, servedSampleId]
   );
 
+  // The latest request wins (T795): the sample is read from the address, so two requests can be in flight when the address changes, and an
+  // answer that arrives after a later request was made must change nothing (it would load the sample the address no longer names).
+  const latestRequest = useRef(0);
+  // The requests that show the loading state are counted, so a request that a later one replaced still ends its own (the state is "loading" while any is in flight).
+  const visibleRequests = useRef(0);
+
   const loadSampleById = useCallback(async (id?: string, options?: { silent?: boolean }) => {
     const targetId = (id || '').trim();
     const isSilent = options?.silent ?? false;
+    const request = ++latestRequest.current;
 
     if (!isSilent) {
+      visibleRequests.current += 1;
       setIsLoading(true);
       setError(null);
     }
@@ -213,6 +222,8 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (!loadedData || !Array.isArray(loadedData.bgcs)) {
         throw new Error(`The results file for sample "${targetId}" is not a consolidated BGC report (missing "bgcs" array).`);
       }
+      // a later request was made while this one was answered: it decides what is loaded
+      if (request !== latestRequest.current) return;
 
       setReport(loadedData);
       setServedSampleId(targetId);
@@ -227,6 +238,7 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
       // Keep available samples in sync
       setAvailableSamples((prev) => withServedSample(prev, targetId, loadedData));
     } catch (err: unknown) {
+      if (request !== latestRequest.current) return;
       console.warn('Dataset fetch failed:', err);
       clearActiveSample();
       if (!isSilent) {
@@ -234,18 +246,20 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
     } finally {
       if (!isSilent) {
-        setIsLoading(false);
+        visibleRequests.current -= 1;
+        if (visibleRequests.current === 0) setIsLoading(false);
       }
     }
   }, [clearActiveSample]);
 
-  // Restore active sample on mount if stored in session
+  // Restore active sample on mount if stored in session. An address of a place in the results names its own sample, which the app loads (T795): the one the
+  // tab remembers is not asked for in its place.
   useEffect(() => {
     refreshAvailableSamples();
     const savedSample =
       sessionStorage.getItem('funsuite_active_sample') ||
       sessionStorage.getItem('funsuite_active_sample_name');
-    if (savedSample) {
+    if (savedSample && !window.location.hash.startsWith(SAMPLE_ROUTE_PREFIX)) {
       loadSampleById(savedSample, { silent: true }).catch(() => {});
     }
   }, [refreshAvailableSamples, loadSampleById]);

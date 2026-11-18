@@ -15,13 +15,13 @@
  *    state is always carried by its words and by the glyph, never by colour alone.
  */
 import type { CaptainProximity } from '../types/bgc';
-import { readsStepZeroOutput } from './genePrediction.ts';
+import { isStarship } from './sampleKind.ts';
 import { knownStrand, strandClause } from './geneStrand.ts';
 import type { KnownStrand } from './geneStrand.ts';
 
 /**
  * The word for a starfish YR call (T634, board decision 74, the user's decision of 2026-11-01): on a **Starship sequence** (Gene Prediction's output: the dataset's record of its
- * input says so, read by `utils/genePrediction.ts` `readsStepZeroOutput`, the one reader of that record) it is a **captain**; on a **whole genome** it stays a **candidate captain**,
+ * input says so, read by `utils/sampleKind.ts`, the one reader of the kind of a sample) it is a **captain**; on a **whole genome** it stays a **candidate captain**,
  * because one genome delimits no element. `captainWords(report)` is the ONE place the web decides which, from that record alone (nothing is inferred from the presence of
  * components, of a Gene Prediction summary or of a captain's gene origin); every view that names a captain takes its words from it. It mirrors
  * `src/funsuite_bgc_np/captain_words.py` (`CAPTAIN`, `CANDIDATE_CAPTAIN`), which BGC Annotate's class label and the reconciliation's sentences follow, and `captainWords.test.mjs`
@@ -50,7 +50,7 @@ export const CANDIDATE_CAPTAIN_WORDS: CaptainWords = {
 };
 
 /** The words a dataset speaks of a starfish YR call in: `captain` for a Starship sequence, `candidate captain` for anything else (a dataset with no `metadata` included). */
-export const captainWords = (report: { metadata?: unknown } | null | undefined): CaptainWords => (readsStepZeroOutput(report) ? CAPTAIN_WORDS : CANDIDATE_CAPTAIN_WORDS);
+export const captainWords = (report: { metadata?: unknown } | null | undefined): CaptainWords => (isStarship(report) ? CAPTAIN_WORDS : CANDIDATE_CAPTAIN_WORDS);
 
 /** `1 captain` / `3 candidate captains`: a count with its noun. */
 export const captainCount = (count: number, words: CaptainWords): string => `${count} ${count === 1 ? words.singular : words.plural}`;

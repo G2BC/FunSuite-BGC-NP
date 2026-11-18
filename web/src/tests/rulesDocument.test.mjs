@@ -336,7 +336,7 @@ describe('The address of the rules page (utils/rulesRoute.ts)', () => {
   it('is the route App.tsx draws, before any dataset has loaded', () => {
     const app = fs.readFileSync(path.join(src, 'App.tsx'), 'utf-8');
     const at = app.indexOf('parseRulesRoute(currentRoute)');
-    assert.ok(at > 0 && at < app.indexOf('if (isLoading)'), 'the page needs no dataset, so it is matched before the loading and error screens');
+    assert.ok(at > 0 && at < app.indexOf('switch (place.stage)'), 'the page needs no dataset, so it is matched before the loading and error screens');
     assert.match(app, /parseRulesRoute\(currentRoute\) !== null\) \{\s*return <RulesPage route=\{currentRoute\} \/>;/);
   });
 

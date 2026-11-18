@@ -11,6 +11,10 @@ import { createServer } from 'vite';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { emptyComponents, fullText, parseHtml } from './htmlReader.mjs';
+import { clusterRoute } from '../utils/viewRoute.ts';
+
+// the sample the links of this file are built for
+const SAMPLE = 'NC_007199.1';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(here, '..', '..');
@@ -53,6 +57,8 @@ export const BgcDataProvider = ({ children }) => children;`;
     css: { postcss: { plugins: [] } },
   });
   load = (file) => vite.ssrLoadModule(`/src/${file}`);
+  // the links a component builds are built for the sample the page shows (T795, `utils/openBgc.ts`)
+  (await load('utils/openBgc.ts')).setLinkedSample(SAMPLE);
 });
 after(async () => {
   await vite?.close();
@@ -223,7 +229,7 @@ describe('each curated class and property is drawn in one place (T627)', () => {
     assert.match(profiles, /Curated bioactivities/);
     assert.match(profilesHtml, /aria-label="5 curated bioactivities of [^"]*, listed on the Step 3: Chemical Structure tab"/);
     assert.doesNotMatch(profiles, /Compared with|antifungal|cytotoxic|antioxidant/, 'the observations are counted, not listed twice');
-    assert.match(profilesHtml, new RegExp(`<a href="#/bgcs/${GLIOTOXIN.replace('.', '\\.')}\\?tab=structure"`));
+    assert.match(profilesHtml, new RegExp(`<a href="${clusterRoute(SAMPLE, GLIOTOXIN, 'chemical-structure').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`));
     const panelText = textOf(await tab(b));
     assert.doesNotMatch(panelText, /logP -0\.30|Dipeptides/);
     clean(profilesHtml);

@@ -398,7 +398,7 @@ describe('the Home page lists the opened folders among the runs and keeps its bo
   it('shows a run of a folder by its name, never by the folder id in its key, and says which folder it came from', async () => {
     const html = await home(withFolders());
     const nodes = everyNode(parseHtml(html));
-    const rows = nodes.filter((n) => n.tag === 'button' && /^Load completed run for sample /.test(n.attrs?.['aria-label'] ?? ''));
+    const rows = nodes.filter((n) => n.tag === 'a' && /^Load completed run for sample /.test(n.attrs?.['aria-label'] ?? ''));
     assert.deepStrictEqual(
       rows.map((r) => r.attrs['aria-label']),
       [

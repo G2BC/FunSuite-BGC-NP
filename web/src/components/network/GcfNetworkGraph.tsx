@@ -45,7 +45,8 @@ import { useBgcData } from '../../context/BgcDataContext';
 import { sampleNameOfKey } from '../../utils/resultsFolders';
 import { ReferenceFamilyTable } from './ReferenceFamilyTable';
 import { tierCode } from '../../utils/evidenceTier';
-import { bgcLinkProps, pageLinkProps } from '../../utils/openBgc';
+import { bgcLinkProps, pageLinkProps, viewLinkProps } from '../../utils/openBgc';
+import { wholeSampleRoute } from '../../utils/viewRoute';
 
 interface NetworkNode {
   id: string;
@@ -135,7 +136,7 @@ interface GcfFrame {
 }
 
 export const GcfNetworkGraph: React.FC = () => {
-  const { report, isLoading, availableSamples, loadSampleById } = useBgcData();
+  const { report, isLoading, availableSamples } = useBgcData();
   const svgRef = useRef<SVGSVGElement>(null);
   // The export draws a second instance of the SVG at the reference scale (T202, utils/exportFrame), off screen, for one synchronous task.
   const reference = useReferenceFrame();
@@ -570,10 +571,9 @@ export const GcfNetworkGraph: React.FC = () => {
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2.5">
               {availableSamples.map((s) => (
-                <button
-                  type="button"
+                <a
                   key={s.id}
-                  onClick={() => loadSampleById(s.id)}
+                  {...pageLinkProps(wholeSampleRoute(s.id, 'dashboard'))}
                   className={`inline-flex max-w-full items-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-dark-900 border border-slate-300 dark:border-slate-700 hover:border-purple-500 hover:bg-purple-50/50 dark:hover:bg-dark-800 text-xs font-mono font-bold text-slate-900 dark:text-slate-100 transition cursor-pointer shadow-sm focus-visible:ring-2 focus-visible:ring-purple-500 dark:focus-visible:ring-purple-400 focus-visible:outline-none${s.unreadable ? ' flex-wrap' : ''}`}
                 >
                   <span className="text-purple-600 dark:text-purple-400 max-w-full break-words">{sampleNameOfKey(s.id)}</span>
@@ -590,7 +590,7 @@ export const GcfNetworkGraph: React.FC = () => {
                     )}
                     <span className="text-purple-600 dark:text-purple-400 font-bold">&rarr;</span>
                   </span>
-                </button>
+                </a>
               ))}
             </div>
           </div>
@@ -1084,7 +1084,7 @@ export const GcfNetworkGraph: React.FC = () => {
         </div>
         {singleGenome && <ReferenceFamilyTable report={report} />}
         <a
-          {...pageLinkProps('#/bgcs')}
+          {...viewLinkProps('clusters')}
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-purple-700 hover:bg-purple-800 text-white font-semibold text-xs transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none shadow-sm"
         >
           <span>Explore BGCs in Table View &rarr;</span>

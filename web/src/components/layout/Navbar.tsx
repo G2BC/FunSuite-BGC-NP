@@ -6,9 +6,10 @@ import { getPipelineStatus } from '../../services/api';
 import { revealFocused, revealInStrip } from '../../utils/focusScroll';
 import { useHeightVariable } from '../../utils/useHeightVariable';
 import { hasGenePrediction } from '../../utils/genePrediction';
-import { parseBgcRoute } from '../../utils/bgcRoute';
-import { bgcLinkProps, pageLinkProps } from '../../utils/openBgc';
-import { GENE_PREDICTION, stepLabel, stepOfRoute, stepRoute, stepsWithPages } from '../../utils/steps';
+import { bgcLinkProps, getLinkedSample, pageLinkProps } from '../../utils/openBgc';
+import { stripTabOfPlace } from '../../utils/sampleViews';
+import { GENE_PREDICTION, stepLabel, stepsWithPages } from '../../utils/steps';
+import { parseViewRoute, wholeSampleRoute, wholeSampleViewOfStep } from '../../utils/viewRoute';
 
 interface NavbarProps {
   currentRoute: string;
@@ -16,6 +17,10 @@ interface NavbarProps {
 
 export const Navbar: React.FC<NavbarProps> = ({ currentRoute }) => {
   const { report, selectedBgcId } = useBgcData();
+  // The strip's links are built for the sample the page shows (`App.tsx` tells `utils/openBgc.ts` which: the address's, else the one the app holds) and its current tab is the place
+  // the address names (T795). TEMPORARY: the strip is replaced by the view menu (T797).
+  const sample = getLinkedSample();
+  const place = parseViewRoute(currentRoute);
   const { theme, toggleTheme } = useTheme();
   const [isJobExecuting, setIsJobExecuting] = React.useState<boolean>(false);
   const headerRef = React.useRef<HTMLElement>(null);
@@ -67,19 +72,20 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute }) => {
   // Opt-in Gene Prediction (T553) has a tab only for a dataset that records it: most runs do not ask for it, and the strip scrolls already. The
   // page itself (`#/gene-prediction`) answers for a dataset that holds no Gene Prediction record.
   const hasStepZero = hasGenePrediction(report);
+  const runSample = sample ?? '';
   const dashboardItems = stepsWithPages()
     .filter((step) => step.id !== GENE_PREDICTION || hasStepZero)
     .map((step) => ({
-      id: step.id,
+      id: step.id as string,
       label: stepLabel(step.id),
-      path: stepRoute(step.id) ?? '#/',
+      path: wholeSampleRoute(runSample, wholeSampleViewOfStep(step.id)),
     }));
 
   // Additional page items — visible only when a run is loaded
   const additionalItems = [
-    { id: 'explorer', label: 'BGC Explorer', icon: TableProperties, path: '#/bgcs' },
+    { id: 'explorer', label: 'BGC Explorer', icon: TableProperties, path: wholeSampleRoute(runSample, 'clusters') },
     // With a selected cluster the tab links to its page (`utils/openBgc.ts`, T456), from the top like every tab of the strip (T734); with none it links
-    // to the visualizer's own empty route.
+    // to the old address of the visualizer, which `utils/sampleViews.ts` sends to the dashboard.
     {
       id: 'visualizer',
       label: 'BGC Visualizer',
@@ -87,7 +93,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute }) => {
       path: '#/visualizer',
       bgcId: selectedBgcId ?? undefined,
     },
-    { id: 'network', label: 'GCF Network', icon: Network, path: '#/gcf-network' },
+    { id: 'network', label: 'GCF Network', icon: Network, path: wholeSampleRoute(runSample, 'gcf-network') },
   ];
 
   // "About FunSuite-BGC-NP" and "How to Use" are the header's right-hand buttons from `md` (768 px); below it the header
@@ -100,14 +106,12 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute }) => {
   const isPipelineActive = currentRoute === '#/pipeline';
   const isHelpActive = currentRoute === '#/help';
 
-  const getIsActive = (id: string, path: string): boolean => {
+  const currentTab = place !== null && place.view !== null ? stripTabOfPlace({ cluster: place.cluster, view: place.view, query: place.query }) : null;
+  const getIsActive = (id: string): boolean => {
     if (id === 'home') return currentRoute === '#/' || currentRoute === '';
-    // A step's tab is current on its page, the BGC Mining one on `#/dashboard` too.
-    const stepOfPage = stepOfRoute(currentRoute);
-    if (stepOfPage !== null || dashboardItems.some((item) => item.id === id)) return stepOfPage === id;
-    if (id === 'explorer') return currentRoute === '#/bgcs';
-    if (id === 'visualizer') return parseBgcRoute(currentRoute) !== null || currentRoute === '#/visualizer';
-    return currentRoute.startsWith(path);
+    if (id === 'about') return isPipelineActive;
+    if (id === 'help') return isHelpActive;
+    return currentTab === id;
   };
 
   // The strip scrolls sideways at every width now (the fifth step tab), and Chrome does not scroll a tab the page makes current into
@@ -115,7 +119,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute }) => {
   // current tab CHANGES (a page of another tab opens, or the run loads and its tabs appear) the strip scrolls itself, and nothing else,
   // to the tab with `aria-current`; moving between the clusters of the BGC page leaves the current tab as it is, so a strip the person
   // has scrolled is not moved back.
-  const activeTabId = [homeItem, ...dashboardItems, ...additionalItems, ...infoItems].find((item) => getIsActive(item.id, item.path))?.id ?? null;
+  const activeTabId = [homeItem, ...dashboardItems, ...additionalItems, ...infoItems].find((item) => getIsActive(item.id))?.id ?? null;
   React.useLayoutEffect(() => {
     const strip = stripRef.current;
     const current = strip?.querySelector<HTMLElement>('[aria-current="page"]');
@@ -125,7 +129,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute }) => {
   // A tab's icon is optional: the four step tabs have none (T303). Every tab of the strip takes `px-2` (8 px a side).
   const renderNavLink = (item: { id: string; label: string; icon?: LucideIcon; path: string; bgcId?: string }, extraClass = '') => {
     const Icon = item.icon;
-    const isActive = getIsActive(item.id, item.path);
+    const isActive = getIsActive(item.id);
     const link = item.bgcId ? bgcLinkProps(item.bgcId, undefined, { from: 'strip' }) : pageLinkProps(item.path);
     return (
       <a
@@ -242,7 +246,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute }) => {
           {renderNavLink(homeItem)}
 
           {/* Dashboard steps — visible only when a run is loaded */}
-          {hasActiveRun && (
+          {hasActiveRun && runSample !== '' && (
             <>
               <div className="w-px h-5 bg-slate-300 dark:bg-slate-700 mx-0.5 shrink-0" aria-hidden="true" />
               {dashboardItems.map((item) => renderNavLink(item))}
@@ -250,7 +254,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute }) => {
           )}
 
           {/* Additional pages — visible only when a run is loaded */}
-          {hasActiveRun && (
+          {hasActiveRun && runSample !== '' && (
             <>
               <div className="w-px h-5 bg-slate-300 dark:bg-slate-700 mx-0.5 shrink-0" aria-hidden="true" />
               {additionalItems.map((item) => renderNavLink(item))}

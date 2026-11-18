@@ -17,6 +17,10 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { parseHtml, fullText } from './htmlReader.mjs';
 import { NO_PATHWAY, NP_CLASSIFIER_PATHWAYS, SEVERAL_PATHWAYS } from '../utils/pathwayColours.ts';
+import { clusterRoute } from '../utils/viewRoute.ts';
+
+// the sample the links of this file are built for
+const SAMPLE = 'NC_007199.1';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(here, '..', '..');
@@ -56,6 +60,8 @@ export const BgcDataProvider = ({ children }) => children;`;
     css: { postcss: { plugins: [] } },
   });
   load = (file) => vite.ssrLoadModule(`/src/${file}`);
+  // the links a component builds are built for the sample the page shows (T795, `utils/openBgc.ts`)
+  (await load('utils/openBgc.ts')).setLinkedSample(SAMPLE);
 });
 after(async () => {
   await vite?.close();
@@ -129,7 +135,7 @@ describe('the scatter\'s points are coloured by the NP-Classifier pathway of the
     const points = pointsOf(tree);
     assert.strictEqual(points.length, 5, 'three compounds of SSB001884.1 and one point for each Af293 cluster');
     // every point is a real link to its cluster's page (T794): it opens in a new tab, shows its address, and the circle inside is decoration
-    assert.deepStrictEqual(points.map((p) => p.attrs.href).sort(), ['#/bgcs/BGC_001_SSB001884.1', '#/bgcs/BGC_001_SSB001884.1', '#/bgcs/BGC_001_SSB001884.1', '#/bgcs/BGC_015_NC_007196.1', '#/bgcs/BGC_045_NC_007199.1']);
+    assert.deepStrictEqual(points.map((p) => p.attrs.href).sort(), ['BGC_001_SSB001884.1', 'BGC_001_SSB001884.1', 'BGC_001_SSB001884.1', 'BGC_015_NC_007196.1', 'BGC_045_NC_007199.1'].map((id) => clusterRoute(SAMPLE, id, 'bgc-mining')).sort());
     assert.ok(points.every((p) => p.attrs['aria-hidden'] === 'true' && p.attrs.role === undefined), 'the circle is no button: the link holds the name');
     const legend = legendOf(tree);
     assert.deepStrictEqual(legend, [
