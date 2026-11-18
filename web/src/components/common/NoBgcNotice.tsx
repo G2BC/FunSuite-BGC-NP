@@ -5,6 +5,7 @@ import { hasToolRuns, toolRunRows } from '../../utils/toolRuns';
 import { ToolRunsList } from './ToolRunsList';
 import { MiningStatesPanel } from './MiningToolStates';
 import { WholeSequenceRuleLine } from './WholeSequenceNote';
+import { pageLinkProps } from '../../utils/openBgc';
 
 /**
  * Shown by every page that lists, draws or scores BGCs when a dataset IS loaded (it has a sample
@@ -18,10 +19,9 @@ import { WholeSequenceRuleLine } from './WholeSequenceNote';
  * keeps the plain list of names.
  */
 export const NoBgcNotice: React.FC<{
-  navigate: (route: string) => void;
   /** Completes "so there is nothing to ...": what this page would have done with a BGC. */
   nothingTo: string;
-}> = ({ navigate, nothingTo }) => {
+}> = ({ nothingTo }) => {
   const { report } = useBgcData();
   const tools = report.tools_detected ?? [];
   const detailed = hasToolRuns(report);
@@ -59,13 +59,12 @@ export const NoBgcNotice: React.FC<{
         heading="Mining tools that gave this dataset nothing, and why"
         kinds={['failed', 'not_found', 'skipped', 'not_requested', 'not_in_report']}
       />
-      <button
-        type="button"
-        onClick={() => navigate('#/')}
+      <a
+        {...pageLinkProps('#/')}
         className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-500 dark:border-slate-500 bg-white dark:bg-dark-900 hover:border-cyan-500 text-sm font-semibold text-slate-900 dark:text-slate-100 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
       >
         <span>Back to Home &rarr;</span>
-      </button>
+      </a>
     </section>
   );
 };

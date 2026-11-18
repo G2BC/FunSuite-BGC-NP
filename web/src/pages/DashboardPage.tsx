@@ -15,8 +15,8 @@ import { useFinalOutputFiles } from '../utils/useFinalOutputFiles';
 import { starfishRunState } from '../utils/toolStates';
 import { useBgcData } from '../context/BgcDataContext';
 import { sampleNameOfKey } from '../utils/resultsFolders';
-import { BGC_ANNOTATE, BGC_MINING, stepRoute } from '../utils/steps';
-import { bgcOpener } from '../utils/openBgc';
+import { BGC_MINING } from '../utils/steps';
+import { bgcOpener, pageLinkProps } from '../utils/openBgc';
 
 export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({ navigate }) => {
   const { report, setSelectedBgcId, setClassFilter, isLoading, availableSamples, loadSampleById, servedSampleId } = useBgcData();
@@ -48,9 +48,9 @@ export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({
   if (bgcs.length === 0 && report.sample_id) {
     return (
       <div className="space-y-6">
-        <NoBgcNotice navigate={navigate} nothingTo="classify, score or draw" />
+        <NoBgcNotice nothingTo="classify, score or draw" />
         {/* a Gene Prediction sequence with no BGC still lists every gene it kept (T639) */}
-        <SequenceGenesSection onInspectBgc={handleInspectBgc} />
+        <SequenceGenesSection />
         <MobilomeRadar />
       </div>
     );
@@ -71,13 +71,12 @@ export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({
           </p>
         </div>
         <div>
-          <button
-            type="button"
-            onClick={() => navigate('#/')}
+          <a
+            {...pageLinkProps('#/')}
             className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-400 hover:from-cyan-400 hover:to-indigo-500 text-slate-950 font-black text-sm shadow-lg shadow-cyan-500/25 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none"
           >
             <span>Go to Home (Upload &amp; Execute) &rarr;</span>
-          </button>
+          </a>
         </div>
 
         {availableSamples.length > 0 && (
@@ -116,11 +115,6 @@ export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({
     );
   }
 
-  const openAnnotateStep = () => {
-    const route = stepRoute(BGC_ANNOTATE);
-    if (route !== null) navigate(route);
-  };
-
   const handleSelectClass = (c: string) => {
     setClassFilter(c);
     navigate('#/bgcs');
@@ -135,7 +129,7 @@ export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({
       <KpiBanner />
 
       {/* With Gene Prediction, every gene of the sequence, not only the genes of the BGCs (T639): drawn for a Gene Prediction dataset alone */}
-      <SequenceGenesSection onInspectBgc={handleInspectBgc} />
+      <SequenceGenesSection />
 
       {/* Row 1: Donut Class Distribution & Starship Mobilome Radar */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -160,7 +154,7 @@ export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({
 
       {/* Row 3: BGC Annotate's results for the sample (T368) */}
       <div>
-        <BgcAnnotateCard onOpenStep={openAnnotateStep} />
+        <BgcAnnotateCard />
       </div>
 
       {/* The sample's final output as downloads (T621) */}

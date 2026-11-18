@@ -150,7 +150,7 @@ const AppContent: React.FC = () => {
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 dark:bg-dark-950 dark:text-slate-100 selection:bg-cyan-500/30 selection:text-cyan-200 transition-colors duration-200">
       <a href="#main-content" onClick={skipToMain} className="skip-link">Skip to main content</a>
-      <Navbar currentRoute={currentRoute} navigate={navigate} />
+      <Navbar currentRoute={currentRoute} />
       <main id="main-content" tabIndex={-1} className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3 focus:outline-none">
         {renderRoute()}
       </main>

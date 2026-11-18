@@ -16,6 +16,7 @@ import { formatBp } from '../../utils/coordinateMath';
 import { useBgcData } from '../../context/BgcDataContext';
 import { WithheldValue } from '../common/PartialStructure';
 import { withheldReason } from '../../utils/structureCompleteness';
+import { bgcLinkProps, clickedControl } from '../../utils/openBgc';
 
 interface BgcDataGridProps {
   bgcs?: ConsolidatedBGC[];
@@ -87,21 +88,21 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                 return (
                   <tr
                     key={bgc.consolidated_id}
-                    role="row"
-                    tabIndex={0}
-                    aria-label={`Inspect BGC ${bgc.consolidated_id}, ${bgc.consensus_class}${wholeSequenceLabel(bgc)}${splitLabel(bgc)}`}
-                    onClick={() => onInspectBgc(bgc.consolidated_id)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        onInspectBgc(bgc.consolidated_id);
-                      }
+                    onClick={(e) => {
+                      // a click anywhere on the row opens the cluster; the keyboard and the middle button have the row's one link, the cluster id (T794)
+                      if (!clickedControl(e)) onInspectBgc(bgc.consolidated_id);
                     }}
-                    className="hover:bg-slate-50 dark:hover:bg-dark-800/60 transition-colors group cursor-pointer focus-visible:-outline-offset-2"
+                    className="hover:bg-slate-50 dark:hover:bg-dark-800/60 transition-colors group cursor-pointer"
                   >
-                    {/* Cluster ID */}
+                    {/* Cluster ID: the row's link, named as the row was (the class and the split are part of the name) */}
                     <td className="py-3.5 pl-4 font-mono font-semibold text-cyan-700 dark:text-cyan-300 group-hover:underline whitespace-nowrap">
-                      {bgc.consolidated_id}
+                      <a
+                        {...bgcLinkProps(bgc.consolidated_id)}
+                        aria-label={`Inspect BGC ${bgc.consolidated_id}, ${bgc.consensus_class}${wholeSequenceLabel(bgc)}${splitLabel(bgc)}`}
+                        className="rounded-sm focus-visible:-outline-offset-2"
+                      >
+                        {bgc.consolidated_id}
+                      </a>
                       <SplitFromTag bgc={bgc} />
                     </td>
 
@@ -205,15 +206,14 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                           <FileJson className="w-3.5 h-3.5" />
                         </button>
 
-                        <button
-                          type="button"
-                          onClick={() => onInspectBgc(bgc.consolidated_id)}
+                        <a
+                          {...bgcLinkProps(bgc.consolidated_id)}
                           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-800 dark:text-cyan-300 border border-cyan-500/30 font-medium transition-colors cursor-pointer text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
                           aria-label={`Inspect ${bgc.consolidated_id}`}
                         >
                           <span>Inspect</span>
                           <ArrowUpRight className="w-3.5 h-3.5" />
-                        </button>
+                        </a>
                       </div>
                     </td>
                   </tr>

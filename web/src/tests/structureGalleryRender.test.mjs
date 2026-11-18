@@ -101,8 +101,8 @@ describe('the Chemical Structure page draws a curated structure of record and li
     assert.doesNotMatch(text, /No drawing is recorded|the join was made before curated structures were drawn/);
     assert.match(text, /No drawing: the server did not find e_step3_chemical_structure\/curated_structures\/[0-9a-f]+\.svg in this results tree\./);
     assert.match(html, /data-testid="gallery-diagram-missing"[^>]*>(<!-- -->)?<span class="font-mono">[^<]+<\/span>/, 'the tile of a compound with no recorded drawing keeps its SMILES text');
-    // the cluster id is a real button to the cluster's page
-    assert.match(html, /<button type="button"[^>]*aria-label="Inspect cluster BGC_001_SSB001884\.1"/);
+    // the cluster id is a real link to the cluster's page (T794)
+    assert.match(html, /<a href="#\/bgcs\/BGC_001_SSB001884\.1" aria-label="Inspect cluster BGC_001_SSB001884\.1"/);
     clean(html);
   });
 

@@ -101,7 +101,9 @@ describe('A BGC page and its tab have an address: #/bgcs/<id>?tab=<tab> (T351)',
     // T456: the address is built in ONE place, `utils/openBgc.ts`, which every link goes through (openBgc.test.mjs pins the callers)
     assert.match(page, /if \(prevBgc\) openBgc\(prevBgc\.consolidated_id\);/);
     assert.match(page, /if \(nextBgc\) openBgc\(nextBgc\.consolidated_id\);/);
-    assert.match(annotatePage, /const openBgc = \(bgcId: string\) => openBgcOn\(bgcId, 'annotate'\);/);
+    // T794: BGC Annotate's table is a table of real links, each `bgcLinkProps(id, 'annotate')`: the page builds no address and calls no opener
+    assert.doesNotMatch(annotatePage, /bgcOpener|openBgc|navigate\(/);
+    assert.match(read('components', 'annotation', 'BgcAnnotateTable.tsx'), /\{\.\.\.bgcLinkProps\(row\.bgcId, 'annotate'\)\}/);
     assert.match(read('utils', 'openBgc.ts'), /deps\.navigate\(bgcRoute\(bgcId, tab\)\);/);
   });
 

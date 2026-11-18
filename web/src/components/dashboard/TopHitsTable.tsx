@@ -12,6 +12,7 @@ import { captainWords } from '../../utils/captainOrientation';
 import { tierRank } from '../../utils/evidenceTier';
 import { KnownClusterCell } from '../common/KnownClusterCell';
 import { useBgcData } from '../../context/BgcDataContext';
+import { bgcLinkProps, clickedControl } from '../../utils/openBgc';
 
 interface TopHitsTableProps {
   bgcs?: ConsolidatedBGC[];
@@ -84,7 +85,10 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
                 <tr
                   key={bgc.consolidated_id}
                   className="hover:bg-slate-50 dark:hover:bg-dark-800/60 transition-colors group cursor-pointer"
-                  onClick={() => onInspectBgc(bgc.consolidated_id)}
+                  onClick={(e) => {
+                    // a click anywhere on the row opens the cluster; the keyboard and the middle button have the link of the last cell (T794)
+                    if (!clickedControl(e)) onInspectBgc(bgc.consolidated_id);
+                  }}
                 >
                   <td className="py-3 pl-2 font-mono font-semibold text-cyan-700 dark:text-cyan-300 group-hover:underline whitespace-nowrap">
                     {bgc.consolidated_id}
@@ -121,18 +125,14 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
                     <KnownClusterCell bgc={bgc} report={report} />
                   </td>
                   <td className="py-3 text-right pr-2 whitespace-nowrap">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onInspectBgc(bgc.consolidated_id);
-                      }}
+                    <a
+                      {...bgcLinkProps(bgc.consolidated_id)}
                       aria-label={`View candidate cluster ${bgc.consolidated_id}`}
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-800 dark:text-cyan-300 border border-cyan-500/30 font-medium transition-colors cursor-pointer text-xs focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
                     >
                       <span>View</span>
                       <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
-                    </button>
+                    </a>
                   </td>
                 </tr>
               );

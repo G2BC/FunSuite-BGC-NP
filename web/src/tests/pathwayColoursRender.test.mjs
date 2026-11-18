@@ -71,7 +71,7 @@ async function scatter(bgcs) {
   console.error = (...args) => (/useLayoutEffect does nothing on the server/.test(String(args[0])) ? undefined : error(...args));
   let html;
   try {
-    html = renderToStaticMarkup(React.createElement(mod.ChemicalSpaceScatter, { bgcs, onInspectBgc: () => {} }));
+    html = renderToStaticMarkup(React.createElement(mod.ChemicalSpaceScatter, { bgcs }));
   } finally {
     console.error = error;
   }
@@ -83,7 +83,12 @@ const find = (node, pred, out = []) => {
   for (const child of node.children ?? []) find(child, pred, out);
   return out;
 };
-const pointsOf = (tree) => find(tree, (n) => n.tag === 'circle' && n.attrs.role === 'button');
+// T794: a point is a link in the SVG (an `<a href>`, named as the point is) with its circle inside it; the test reads the circle's drawing and the link's name and address as one
+const pointsOf = (tree) =>
+  find(tree, (n) => n.tag === 'a' && /\bsvg-own-focus-ring\b/.test(n.attrs.class ?? '')).map((link) => {
+    const circle = find(link, (n) => n.tag === 'circle')[0];
+    return { ...circle, attrs: { ...circle.attrs, 'aria-label': link.attrs['aria-label'], href: link.attrs.href } };
+  });
 const legendOf = (tree) => {
   const list = find(tree, (n) => n.attrs?.['data-testid'] === 'scatter-legend')[0];
   if (!list) return null;
@@ -123,6 +128,9 @@ describe('the scatter\'s points are coloured by the NP-Classifier pathway of the
     const { tree, exportLegend } = await scatter([af015, ssb, af045]);
     const points = pointsOf(tree);
     assert.strictEqual(points.length, 5, 'three compounds of SSB001884.1 and one point for each Af293 cluster');
+    // every point is a real link to its cluster's page (T794): it opens in a new tab, shows its address, and the circle inside is decoration
+    assert.deepStrictEqual(points.map((p) => p.attrs.href).sort(), ['#/bgcs/BGC_001_SSB001884.1', '#/bgcs/BGC_001_SSB001884.1', '#/bgcs/BGC_001_SSB001884.1', '#/bgcs/BGC_015_NC_007196.1', '#/bgcs/BGC_045_NC_007199.1']);
+    assert.ok(points.every((p) => p.attrs['aria-hidden'] === 'true' && p.attrs.role === undefined), 'the circle is no button: the link holds the name');
     const legend = legendOf(tree);
     assert.deepStrictEqual(legend, [
       { label: 'Amino acids and Peptides', colour: colourOf('Amino acids and Peptides') },

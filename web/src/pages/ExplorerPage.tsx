@@ -6,7 +6,7 @@ import { useBgcData } from '../context/BgcDataContext';
 import { sampleNameOfKey } from '../utils/resultsFolders';
 import { OrganismPanel } from '../components/common/OrganismPanel';
 import { NoBgcNotice } from '../components/common/NoBgcNotice';
-import { bgcOpener } from '../utils/openBgc';
+import { bgcOpener, pageLinkProps } from '../utils/openBgc';
 
 export const ExplorerPage: React.FC<{ navigate: (route: string) => void }> = ({ navigate }) => {
   const { report, setSelectedBgcId, isLoading, availableSamples, loadSampleById } = useBgcData();
@@ -33,7 +33,7 @@ export const ExplorerPage: React.FC<{ navigate: (route: string) => void }> = ({ 
     return (
       <div className="space-y-6">
         <OrganismPanel />
-        <NoBgcNotice navigate={navigate} nothingTo="list, filter or inspect" />
+        <NoBgcNotice nothingTo="list, filter or inspect" />
       </div>
     );
   }
@@ -53,13 +53,12 @@ export const ExplorerPage: React.FC<{ navigate: (route: string) => void }> = ({ 
           </p>
         </div>
         <div>
-          <button
-            type="button"
-            onClick={() => navigate('#/')}
+          <a
+            {...pageLinkProps('#/')}
             className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-400 hover:from-cyan-400 hover:to-indigo-500 text-slate-950 font-black text-sm shadow-lg shadow-cyan-500/25 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none"
           >
             <span>Go to Home (Upload &amp; Execute) &rarr;</span>
-          </button>
+          </a>
         </div>
 
         {availableSamples.length > 0 && (

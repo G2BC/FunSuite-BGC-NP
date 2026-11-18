@@ -2,6 +2,7 @@ import React from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { useBgcData } from '../../context/BgcDataContext';
 import { sampleNameOfKey } from '../../utils/resultsFolders';
+import { pageLinkProps } from '../../utils/openBgc';
 
 /**
  * "No Consolidated Dataset Loaded": what a page shows when no dataset is open at all (no sample id), with the way to Home and the
@@ -9,11 +10,10 @@ import { sampleNameOfKey } from '../../utils/resultsFolders';
  * (BGC Annotate's, T351) uses this one. A dataset that IS loaded but holds no BGC is `NoBgcNotice`'s case, not this one's.
  */
 export const NoDatasetScreen: React.FC<{
-  navigate: (route: string) => void;
   icon: LucideIcon;
   /** Completes "To ...": what the person wants to do with a dataset. */
   to: string;
-}> = ({ navigate, icon: Icon, to }) => {
+}> = ({ icon: Icon, to }) => {
   const { availableSamples, loadSampleById } = useBgcData();
   return (
     <div className="py-16 max-w-2xl mx-auto text-center space-y-6">
@@ -27,13 +27,12 @@ export const NoDatasetScreen: React.FC<{
         </p>
       </div>
       <div>
-        <button
-          type="button"
-          onClick={() => navigate('#/')}
+        <a
+          {...pageLinkProps('#/')}
           className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-400 hover:from-cyan-400 hover:to-indigo-500 text-slate-950 font-black text-sm shadow-lg shadow-cyan-500/25 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none"
         >
           <span>Go to Home (Upload &amp; Execute) &rarr;</span>
-        </button>
+        </a>
       </div>
 
       {availableSamples.length > 0 && (

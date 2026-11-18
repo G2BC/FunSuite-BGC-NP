@@ -2,7 +2,8 @@ import React, { useMemo } from 'react';
 import { ArrowUpRight, ClipboardList } from 'lucide-react';
 import { useBgcData } from '../../context/BgcDataContext';
 import { annotationSample, bgcAnnotateStates, hasAnnotatorFailures, overviewWords } from '../../utils/annotationRecord';
-import { BGC_ANNOTATE, stepLabel, stepTitle } from '../../utils/steps';
+import { BGC_ANNOTATE, stepLabel, stepRoute, stepTitle } from '../../utils/steps';
+import { pageLinkProps } from '../../utils/openBgc';
 import { AnnotatorStatesPanel } from '../annotation/AnnotatorStates';
 import { AnnotationRoleChip, EvidenceLevelBadge } from '../annotation/AnnotationBadges';
 
@@ -14,12 +15,13 @@ import { AnnotationRoleChip, EvidenceLevelBadge } from '../annotation/Annotation
  * T755: a sample with no summary, or from a run that ran no annotator, adds up nothing and says nothing ("Not computed" is the step page's): the card is drawn only for
  * a failure (an annotator that failed, a failed reconciliation, summaries that could not be placed) and then holds that line alone. An absent annotation is never drawn as a finding.
  */
-export const BgcAnnotateCard: React.FC<{ onOpenStep: () => void }> = ({ onOpenStep }) => {
+export const BgcAnnotateCard: React.FC = () => {
   const { report, servedSampleId } = useBgcData();
   const sample = annotationSample(report.bgcs || []);
   // how the run ended, per annotator (T432): the annotators that failed or were not requested are named here too, with the reasons the report records
   const states = useMemo(() => bgcAnnotateStates(report.metadata, servedSampleId !== null), [report.metadata, servedSampleId]);
   if (sample.state !== 'totals' && !hasAnnotatorFailures(states)) return null;
+  const stepPage = stepRoute(BGC_ANNOTATE);
   return (
     <section
       aria-labelledby="dashboard-annotate-heading"
@@ -33,14 +35,15 @@ export const BgcAnnotateCard: React.FC<{ onOpenStep: () => void }> = ({ onOpenSt
             {stepLabel(BGC_ANNOTATE)}
           </h3>
         </div>
-        <button
-          type="button"
-          onClick={onOpenStep}
-          className="inline-flex min-h-[24px] items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-800 dark:text-cyan-300 border border-cyan-700 dark:border-cyan-500 font-medium transition-colors cursor-pointer text-xs focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
-        >
-          <span>Open {stepTitle(BGC_ANNOTATE)}</span>
-          <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
-        </button>
+        {stepPage !== null && (
+          <a
+            {...pageLinkProps(stepPage)}
+            className="inline-flex min-h-[24px] items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-800 dark:text-cyan-300 border border-cyan-700 dark:border-cyan-500 font-medium transition-colors cursor-pointer text-xs focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+          >
+            <span>Open {stepTitle(BGC_ANNOTATE)}</span>
+            <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+          </a>
+        )}
       </div>
 
       {sample.state === 'totals' && (

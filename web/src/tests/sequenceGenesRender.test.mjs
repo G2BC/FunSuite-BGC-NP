@@ -258,7 +258,7 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.match(t, /CoreFinder \(whole sequence\)/);
     assert.match(t, /All genes \(35\)/);
     assert.match(t, /Outside every BGC \(34\)/);
-    assert.match(html, /aria-label="Open BGC_001_SSB000756\.1 on its BGC Annotate tab"[^>]*>BGC_001_SSB000756\.1<\/button><\/div><\/td>/, 'the BGC of a gene opens on its BGC Annotate tab');
+    assert.match(html, /<a href="#\/bgcs\/BGC_001_SSB000756\.1\?tab=annotate" aria-label="Open BGC_001_SSB000756\.1 on its BGC Annotate tab"[^>]*>BGC_001_SSB000756\.1<\/a><\/div><\/td>/, 'the BGC of a gene is a real link to its BGC Annotate tab (T794)');
     assert.match(html, /Evidence of SSB000756\.1_g00090/, 'a gene of the BGC has its Evidence button');
     assert.match(html, /Evidence of SSB000756\.1_g00010/, 'and so does a gene outside it');
     assert.deepStrictEqual(emptyComponents(html), []);

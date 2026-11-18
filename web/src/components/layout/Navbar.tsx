@@ -7,22 +7,21 @@ import { revealFocused, revealInStrip } from '../../utils/focusScroll';
 import { useHeightVariable } from '../../utils/useHeightVariable';
 import { hasGenePrediction } from '../../utils/genePrediction';
 import { parseBgcRoute } from '../../utils/bgcRoute';
-import { openBgc, pageOpener } from '../../utils/openBgc';
+import { bgcLinkProps, pageLinkProps } from '../../utils/openBgc';
 import { GENE_PREDICTION, stepLabel, stepOfRoute, stepRoute, stepsWithPages } from '../../utils/steps';
 
 interface NavbarProps {
   currentRoute: string;
-  navigate: (route: string) => void;
 }
 
-export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
-  const { report, selectedBgcId, setSelectedBgcId } = useBgcData();
+export const Navbar: React.FC<NavbarProps> = ({ currentRoute }) => {
+  const { report, selectedBgcId } = useBgcData();
   const { theme, toggleTheme } = useTheme();
   const [isJobExecuting, setIsJobExecuting] = React.useState<boolean>(false);
   const headerRef = React.useRef<HTMLElement>(null);
   const stripRef = React.useRef<HTMLElement>(null);
-  // Every click on a tab of the strip, and on the header's own buttons, opens its page at the top (T734, `utils/openBgc.ts`: the one place the window is scrolled).
-  const goTo = pageOpener(navigate);
+  // Every tab of the strip and every button of the header that opens a page is a real link (T794) and a plain click on it opens its page at the top (T734,
+  // `utils/openBgc.ts`: the one place the window is scrolled); the theme switch is the one button that stays.
 
   // The header's height (it changes with the width, the wrapped rows and the running-job pill) is the page's
   // `scroll-padding-top` (index.css): a control that takes the keyboard focus is scrolled to just below it, never under it (T170).
@@ -79,14 +78,14 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
   // Additional page items — visible only when a run is loaded
   const additionalItems = [
     { id: 'explorer', label: 'BGC Explorer', icon: TableProperties, path: '#/bgcs' },
-    // With a selected cluster the tab opens its page through `utils/openBgc.ts` (T456), from the top like every tab of the strip (T734); with
-    // none it opens the visualizer's own empty route.
+    // With a selected cluster the tab links to its page (`utils/openBgc.ts`, T456), from the top like every tab of the strip (T734); with none it links
+    // to the visualizer's own empty route.
     {
       id: 'visualizer',
       label: 'BGC Visualizer',
       icon: Dna,
       path: '#/visualizer',
-      open: selectedBgcId ? () => openBgc({ navigate, selectBgc: setSelectedBgcId }, selectedBgcId, undefined, 'strip') : undefined,
+      bgcId: selectedBgcId ?? undefined,
     },
     { id: 'network', label: 'GCF Network', icon: Network, path: '#/gcf-network' },
   ];
@@ -124,14 +123,14 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
   }, [activeTabId, hasActiveRun]);
 
   // A tab's icon is optional: the four step tabs have none (T303). Every tab of the strip takes `px-2` (8 px a side).
-  const renderNavButton = (item: { id: string; label: string; icon?: LucideIcon; path: string; open?: () => void }, extraClass = '') => {
+  const renderNavLink = (item: { id: string; label: string; icon?: LucideIcon; path: string; bgcId?: string }, extraClass = '') => {
     const Icon = item.icon;
     const isActive = getIsActive(item.id, item.path);
+    const link = item.bgcId ? bgcLinkProps(item.bgcId, undefined, { from: 'strip' }) : pageLinkProps(item.path);
     return (
-      <button
-        type="button"
+      <a
         key={item.id}
-        onClick={() => (item.open ? item.open() : goTo(item.path))}
+        {...link}
         onFocus={revealFocused}
         className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-nav font-bold transition-all whitespace-nowrap cursor-pointer scroll-m-1.5 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none ${extraClass} ${
           isActive
@@ -142,7 +141,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
       >
         {Icon && <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-slate-950' : 'text-slate-600 dark:text-slate-400'}`} aria-hidden="true" />}
         <span>{item.label}</span>
-      </button>
+      </a>
     );
   };
 
@@ -152,10 +151,9 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
       <div className="border-b border-slate-200/80 dark:border-slate-800/60">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-1.5 md:py-3 flex items-center justify-between gap-2 md:gap-4">
           {/* Brand Logo & Platform Title */}
-          <button
-            type="button"
+          <a
+            {...pageLinkProps('#/')}
             className="flex items-center gap-2 sm:gap-2.5 md:gap-3.5 cursor-pointer group text-left focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none rounded-xl p-0.5"
-            onClick={() => goTo('#/')}
             aria-label="FunSuite-BGC-NP Home"
           >
             <div className="w-9 h-9 md:w-12 md:h-12 rounded-xl md:rounded-2xl bg-gradient-to-tr from-cyan-600 via-indigo-600 to-purple-600 flex items-center justify-center shadow-md shadow-cyan-500/20 border border-cyan-400/40 group-hover:scale-105 transition-transform">
@@ -171,14 +169,13 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
                 End-to-End Fungal Genome Mining &amp; NP Discovery Platform
               </p>
             </div>
-          </button>
+          </a>
 
           {/* Top-right: Execution pill (if running) + About FunSuite-BGC-NP + How to Use + divider + Theme toggle */}
           <div className="flex items-center gap-2 shrink-0">
             {isJobExecuting && (
-              <button
-                type="button"
-                onClick={() => goTo('#/progress')}
+              <a
+                {...pageLinkProps('#/progress')}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-100 text-cyan-900 border border-cyan-400 dark:bg-cyan-950/80 dark:border-cyan-500/60 dark:text-cyan-300 text-xs font-mono font-bold running-halo hover:bg-cyan-200 dark:hover:bg-cyan-900/80 cursor-pointer shadow-md shadow-cyan-500/20 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
                 title="Pipeline is currently executing — click to view live telemetry"
                 aria-label="Executing Steps: the pipeline is running, open the live progress"
@@ -187,12 +184,11 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
                 <span className="hidden lg:inline">
                   Executing Steps <span aria-hidden="true">&rarr;</span>
                 </span>
-              </button>
+              </a>
             )}
 
-            <button
-              type="button"
-              onClick={() => goTo('#/pipeline')}
+            <a
+              {...pageLinkProps('#/pipeline')}
               className={`hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none ${
                 isPipelineActive
                   ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-700 dark:border-cyan-500'
@@ -205,11 +201,10 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
               {/* From 768 to 1023 px the button says "About" alone: the brand's tagline wraps already there, and the whole name would add a line to the header. */}
               <span className="lg:hidden">About</span>
               <span className="hidden lg:inline">About FunSuite-BGC-NP</span>
-            </button>
+            </a>
 
-            <button
-              type="button"
-              onClick={() => goTo('#/help')}
+            <a
+              {...pageLinkProps('#/help')}
               className={`hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none ${
                 isHelpActive
                   ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-700 dark:border-cyan-500'
@@ -219,7 +214,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
             >
               <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
               <span>How to Use</span>
-            </button>
+            </a>
 
             <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 hidden md:block mx-1" aria-hidden="true" />
 
@@ -244,13 +239,13 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-1 md:py-2">
         <nav ref={stripRef} aria-label="Main Pipeline Navigation" className="flex items-center gap-1 overflow-x-auto bg-slate-100 dark:bg-dark-900/90 p-1 rounded-xl border border-slate-200/80 dark:border-slate-800/80">
           {/* Home — always visible */}
-          {renderNavButton(homeItem)}
+          {renderNavLink(homeItem)}
 
           {/* Dashboard steps — visible only when a run is loaded */}
           {hasActiveRun && (
             <>
               <div className="w-px h-5 bg-slate-300 dark:bg-slate-700 mx-0.5 shrink-0" aria-hidden="true" />
-              {dashboardItems.map((item) => renderNavButton(item))}
+              {dashboardItems.map((item) => renderNavLink(item))}
             </>
           )}
 
@@ -258,13 +253,13 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
           {hasActiveRun && (
             <>
               <div className="w-px h-5 bg-slate-300 dark:bg-slate-700 mx-0.5 shrink-0" aria-hidden="true" />
-              {additionalItems.map((item) => renderNavButton(item))}
+              {additionalItems.map((item) => renderNavLink(item))}
             </>
           )}
 
           {/* About / How to Use as the last tabs of the strip, below `md` only */}
           <div className="w-px h-5 bg-slate-300 dark:bg-slate-700 mx-0.5 shrink-0 md:hidden" aria-hidden="true" />
-          {infoItems.map((item) => renderNavButton(item, 'md:hidden'))}
+          {infoItems.map((item) => renderNavLink(item, 'md:hidden'))}
         </nav>
       </div>
     </header>

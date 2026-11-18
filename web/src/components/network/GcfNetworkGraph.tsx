@@ -45,6 +45,7 @@ import { useBgcData } from '../../context/BgcDataContext';
 import { sampleNameOfKey } from '../../utils/resultsFolders';
 import { ReferenceFamilyTable } from './ReferenceFamilyTable';
 import { tierCode } from '../../utils/evidenceTier';
+import { bgcLinkProps, pageLinkProps } from '../../utils/openBgc';
 
 interface NetworkNode {
   id: string;
@@ -133,11 +134,8 @@ interface GcfFrame {
   activeFamilyBox: Rect | null;
 }
 
-export const GcfNetworkGraph: React.FC<{
-  onInspectBgc: (id: string) => void;
-  navigate?: (route: string) => void;
-}> = ({ onInspectBgc, navigate }) => {
-  const { report, setSelectedBgcId, isLoading, availableSamples, loadSampleById } = useBgcData();
+export const GcfNetworkGraph: React.FC = () => {
+  const { report, isLoading, availableSamples, loadSampleById } = useBgcData();
   const svgRef = useRef<SVGSVGElement>(null);
   // The export draws a second instance of the SVG at the reference scale (T202, utils/exportFrame), off screen, for one synchronous task.
   const reference = useReferenceFrame();
@@ -537,10 +535,7 @@ export const GcfNetworkGraph: React.FC<{
   // A dataset is loaded but no tool called a BGC, so there is no node to draw: say so (T140).
   if (bgcs.length === 0 && report.sample_id) {
     return (
-      <NoBgcNotice
-        navigate={navigate ?? ((route: string) => { window.location.hash = route; })}
-        nothingTo="place in a gene cluster family network"
-      />
+      <NoBgcNotice nothingTo="place in a gene cluster family network" />
     );
   }
 
@@ -560,13 +555,12 @@ export const GcfNetworkGraph: React.FC<{
           </p>
         </div>
         <div>
-          <button
-            type="button"
-            onClick={() => (navigate ? navigate('#/') : (window.location.hash = '#/'))}
+          <a
+            {...pageLinkProps('#/')}
             className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-black text-sm shadow-lg shadow-purple-500/25 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-purple-500 dark:focus-visible:ring-purple-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none"
           >
             <span>Go to Home (Upload &amp; Execute) &rarr;</span>
-          </button>
+          </a>
         </div>
 
         {availableSamples.length > 0 && (
@@ -1089,13 +1083,12 @@ export const GcfNetworkGraph: React.FC<{
           </div>
         </div>
         {singleGenome && <ReferenceFamilyTable report={report} />}
-        <button
-          type="button"
-          onClick={() => (navigate ? navigate('#/bgcs') : (window.location.hash = '#/bgcs'))}
+        <a
+          {...pageLinkProps('#/bgcs')}
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-purple-700 hover:bg-purple-800 text-white font-semibold text-xs transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none shadow-sm"
         >
           <span>Explore BGCs in Table View &rarr;</span>
-        </button>
+        </a>
       </section>
     );
   }
@@ -1410,14 +1403,13 @@ export const GcfNetworkGraph: React.FC<{
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={() => onInspectBgc(selectedNode.bgc_id)}
+            <a
+              {...bgcLinkProps(selectedNode.bgc_id)}
               className="mt-4 w-full py-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-medium text-xs rounded-lg shadow-md transition-all cursor-pointer flex items-center justify-center gap-1.5 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none"
             >
               <span>Inspect BGC in Visualizer</span>
               <ArrowUpRight className="w-3.5 h-3.5" />
-            </button>
+            </a>
           </div>
         )}
         </>

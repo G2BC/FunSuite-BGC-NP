@@ -60,6 +60,7 @@ import { StageStatusLine, StepStatusChip } from '../components/common/StepStatus
 import { GenePredictionRequestNote } from '../components/genePrediction/GenePredictionNotes';
 import { GENE_PREDICTION } from '../utils/steps';
 import { useModalDialog } from '../utils/useModalDialog';
+import { pageLinkProps } from '../utils/openBgc';
 
 // No list of tools lives in this page (T122). Before a job exists the cards come from the server's
 // own list (`GET /api/pipeline/tools`), the one a job is built from; once a job exists they are the
@@ -560,13 +561,12 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
           </div>
 
           {jobStatus === 'idle' && (
-            <button
-              type="button"
-              onClick={() => navigate('#/')}
+            <a
+              {...pageLinkProps('#/')}
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-500 hover:from-cyan-400 hover:to-indigo-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-cyan-500/25 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none"
             >
               <span>Start Pipeline on Home &rarr;</span>
-            </button>
+            </a>
           )}
 
           {jobStatus === 'running' && (

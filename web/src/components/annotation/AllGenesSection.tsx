@@ -49,7 +49,7 @@ type Which = 'all' | 'outside';
 const SWITCH_BUTTON =
   'min-h-6 px-3 py-1 rounded-xl border text-xs font-semibold text-slate-900 dark:text-slate-100 transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none';
 
-export const StepZeroGenesSection: React.FC<{ outside: OutsideGenesView; onOpenBgc: (bgcId: string) => void }> = ({ outside, onOpenBgc }) => {
+export const StepZeroGenesSection: React.FC<{ outside: OutsideGenesView }> = ({ outside }) => {
   const { report, servedSampleId } = useBgcData();
   const fromGenePrediction = readsStepZeroOutput(report);
   const all = useMemo(() => stepZeroGenes(report, fromGenePrediction), [report, fromGenePrediction]);
@@ -114,7 +114,7 @@ export const StepZeroGenesSection: React.FC<{ outside: OutsideGenesView; onOpenB
           selectedGene={selectedGene}
           onSelectGene={setSelectedGene}
           corefinder={labels}
-          onOpenBgc={onOpenBgc}
+          linkBgcs
         />
       ) : (
         outside.state === 'genes' && (

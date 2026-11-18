@@ -31,7 +31,7 @@ import { hasStructure } from '../utils/structureRoute';
 import { revealFocused } from '../utils/focusScroll';
 import { selectionForRoute } from '../utils/bgcRoute';
 import type { BgcTabId } from '../utils/bgcRoute';
-import { bgcOpener } from '../utils/openBgc';
+import { bgcLinkProps, bgcOpener, pageLinkProps } from '../utils/openBgc';
 import { SplitFromNote } from '../components/common/SplitFromNote';
 import { WholeSequenceNote } from '../components/common/WholeSequenceNote';
 
@@ -90,7 +90,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
     return (
       <div className="space-y-6">
         <OrganismPanel />
-        <NoBgcNotice navigate={navigate} nothingTo="show here" />
+        <NoBgcNotice nothingTo="show here" />
       </div>
     );
   }
@@ -99,13 +99,12 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
     return (
       <div className="py-20 text-center text-slate-500 dark:text-slate-400">
         <p>No biosynthetic gene cluster selected.</p>
-        <button
-          type="button"
-          onClick={() => navigate('#/bgcs')}
-          className="mt-4 px-4 py-2 rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white text-xs sm:text-sm font-semibold cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900"
+        <a
+          {...pageLinkProps('#/bgcs')}
+          className="mt-4 inline-block px-4 py-2 rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white text-xs sm:text-sm font-semibold cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900"
         >
           Return to BGC Explorer
-        </button>
+        </a>
       </div>
     );
   }
@@ -114,8 +113,9 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
   const prevBgc = currentIndex > 0 ? bgcs[currentIndex - 1] : null;
   const nextBgc = currentIndex < bgcs.length - 1 ? bgcs[currentIndex + 1] : null;
 
-  // Prev / Next BGC (the buttons and the track's Left / Right keys) go to a route with no tab, keeping the tab the person is on, and leave the
-  // window where it is: they are on this page already and read the next cluster in the same place (`bgcLanding`, utils/openBgc.ts, T456).
+  // Prev / Next BGC (the two links and the track's Left / Right keys) go to a route with no tab, keeping the tab the person is on, and leave the
+  // window where it is: they are on this page already and read the next cluster in the same place (`bgcLanding`, utils/openBgc.ts, T456). The links
+  // are real `<a href>` (T794); the keys, which have no address, call the opener.
   const openBgc = bgcOpener(navigate, setSelectedBgcId);
   const handlePrev = () => {
     if (prevBgc) openBgc(prevBgc.consolidated_id);
@@ -194,15 +194,14 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
       {/* Top Header & Breadcrumbs */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          <button
-            type="button"
-            onClick={() => navigate('#/bgcs')}
+          <a
+            {...pageLinkProps('#/bgcs')}
             className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-900 text-slate-700 dark:text-slate-300 hover:text-cyan-700 dark:hover:text-cyan-400 hover:border-cyan-500/40 transition-colors shadow-sm cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
             title="Back to Explorer"
             aria-label="Back to BGC Explorer"
           >
             <ArrowLeft className="w-4 h-4" />
-          </button>
+          </a>
           {/* A recorded id and an uploaded sample name break anywhere, and the id drops under "BGC Explorer /" when the two do not
               fit one line, so the row never sets the page width (T247: 2 px past a 320 px window in desktop emulation). */}
           <div className="min-w-0">
@@ -221,26 +220,23 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
 
         {/* Previous / Next Cluster Switcher: never squeezed by a long id beside it (the id breaks instead). */}
         <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
-          <button
-            type="button"
-            disabled={!prevBgc}
-            onClick={handlePrev}
+          {/* a link to the neighbour; with none (the first or the last cluster) the same element without an address, `aria-disabled`, which no key or click reaches */}
+          <a
+            {...(prevBgc ? bgcLinkProps(prevBgc.consolidated_id) : { role: 'link', 'aria-disabled': true })}
             aria-label="Prev BGC: open the previous cluster"
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-900 hover:bg-slate-50 dark:hover:bg-dark-850 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-900 hover:bg-slate-50 dark:hover:bg-dark-850 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-medium aria-disabled:opacity-40 aria-disabled:cursor-not-allowed transition-colors shadow-sm cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
           >
             <ChevronLeft className="w-3.5 h-3.5" />
             <span>Prev BGC</span>
-          </button>
-          <button
-            type="button"
-            disabled={!nextBgc}
-            onClick={handleNext}
+          </a>
+          <a
+            {...(nextBgc ? bgcLinkProps(nextBgc.consolidated_id) : { role: 'link', 'aria-disabled': true })}
             aria-label="Next BGC"
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-900 hover:bg-slate-50 dark:hover:bg-dark-850 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-900 hover:bg-slate-50 dark:hover:bg-dark-850 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-medium aria-disabled:opacity-40 aria-disabled:cursor-not-allowed transition-colors shadow-sm cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
           >
             <span>Next BGC</span>
             <ChevronRight className="w-3.5 h-3.5" />
-          </button>
+          </a>
         </div>
       </div>
 

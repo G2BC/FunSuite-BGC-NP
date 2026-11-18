@@ -6,6 +6,7 @@ import { WHOLE_SEQUENCE_TAG } from '../../utils/wholeSequence';
 import { CorefinderSequenceNote } from '../annotation/OutsideGenesSection';
 import { ComponentStateChip } from '../genePrediction/StarshipComponentsSection';
 import { SequenceTrack } from './SequenceTrack';
+import { bgcLinkProps } from '../../utils/openBgc';
 
 /**
  * Every gene of a Gene Prediction sequence on BGC Mining's step page (T639; the user's requirement of 2026-11-01: every gene shown on the BGC Mining and BGC Annotate pages): the whole-sequence track and a table of the same genes, with the BGC each lies in (or none, a link to the BGC page), the BGC Mining detectors that put it there,
@@ -22,26 +23,25 @@ const HEAD_ROW = 'border-b border-slate-200 dark:border-slate-800 text-slate-600
 const PAGER_BUTTON =
   'inline-flex items-center gap-1 min-h-6 px-2.5 py-1 rounded-lg border border-slate-400 dark:border-slate-500 bg-white dark:bg-dark-900 text-xs font-semibold text-slate-900 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-dark-800 disabled:cursor-not-allowed disabled:text-slate-700 dark:disabled:text-slate-300 transition-colors cursor-pointer';
 
-const BgcCell: React.FC<{ row: SequenceGeneRow; onInspectBgc: (id: string) => void }> = ({ row, onInspectBgc }) => {
+const BgcCell: React.FC<{ row: SequenceGeneRow }> = ({ row }) => {
   if (row.bgcIds.length === 0) return <span>none</span>;
   return (
     <div className="flex flex-col items-start gap-0.5">
       {row.bgcIds.map((id) => (
-        <button
+        <a
           key={id}
-          type="button"
-          onClick={() => onInspectBgc(id)}
+          {...bgcLinkProps(id)}
           aria-label={`Open ${id} on its BGC page`}
           className="inline-flex items-center min-h-6 px-1 -mx-1 rounded-sm font-mono font-bold underline underline-offset-2 text-left text-cyan-800 hover:text-cyan-950 dark:text-cyan-300 dark:hover:text-cyan-200 cursor-pointer [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
         >
           {id}
-        </button>
+        </a>
       ))}
     </div>
   );
 };
 
-export const SequenceGenesSection: React.FC<{ onInspectBgc: (id: string) => void }> = ({ onInspectBgc }) => {
+export const SequenceGenesSection: React.FC = () => {
   const { report } = useBgcData();
   const view = useMemo(() => sequenceGenesView(report), [report]);
   const [page, setPage] = useState(0);
@@ -135,7 +135,7 @@ export const SequenceGenesSection: React.FC<{ onInspectBgc: (id: string) => void
                       <div data-testid="sequence-gene-span" className="font-mono text-caption text-slate-600 dark:text-slate-400 whitespace-nowrap">{row.span}</div>
                     </th>
                     <td className="py-2.5 pr-3 min-w-[9rem]">
-                      <BgcCell row={row} onInspectBgc={onInspectBgc} />
+                      <BgcCell row={row} />
                     </td>
                     {showDetectors && (
                       <td className="py-2.5 pr-3 min-w-[8rem] [overflow-wrap:anywhere]">

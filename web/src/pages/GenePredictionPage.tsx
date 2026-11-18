@@ -27,14 +27,14 @@ import { GENE_PREDICTION, stepLabel, stepTitle } from '../utils/steps';
  * (`utils/genePrediction.ts`, the one reader): a dataset with no Gene Prediction record says why in the words of the job's own request, and lists nothing. The
  * page does not need a BGC: a Starship may have none, and Gene Prediction still ran. The files are the server's listing.
  */
-export const GenePredictionPage: React.FC<{ navigate: (route: string) => void }> = ({ navigate }) => {
+export const GenePredictionPage: React.FC<{ navigate: (route: string) => void }> = () => {
   const { report, servedSampleId } = useBgcData();
   // every hook runs before the early return below (a reload renders once without the dataset and again with it, error #310, T83)
   const view = useMemo(() => stepZeroView(report), [report]);
   const { files, retry } = useGenePredictionFiles(servedSampleId, view.state === 'recorded');
 
   if (!report.sample_id) {
-    return <NoDatasetScreen navigate={navigate} icon={Dna} to={`see what ${stepTitle(GENE_PREDICTION)} predicted for the sequence`} />;
+    return <NoDatasetScreen icon={Dna} to={`see what ${stepTitle(GENE_PREDICTION)} predicted for the sequence`} />;
   }
 
   return (

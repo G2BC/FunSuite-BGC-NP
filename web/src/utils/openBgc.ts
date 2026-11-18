@@ -22,12 +22,18 @@
  * - from a BGC page to the same cluster with no tab named (the navigation strip's BGC Visualizer tab while on it): `stay`; nothing changes.
  *
  * A click on a tab of the navigation strip (T734, board decision 83, the user's decision of 2026-11-07) lands at the top too, from every page:
- * `openPage` for the pages and `openBgc(..., 'strip')` for the BGC Visualizer tab, even when the person is already on that cluster's page. A
+ * `pageLinkProps` for the pages and `bgcLinkProps(..., { from: 'strip' })` for the BGC Visualizer tab, even when the person is already on that cluster's page. A
  * different page has different content, and the strip is sticky, so a person who wants to stay where they are has not clicked a tab. Prev / Next
  * BGC and the track's keys are not the strip and keep `bgcLanding`'s `stay`.
  *
  * Only a click comes through here. The browser's Back and Forward restore the offset the person had, and a typed or reloaded address keeps
  * the browser's own rule; nothing in this module listens to the route.
+ *
+ * EVERY CONTROL THAT ONLY GOES TO ANOTHER PLACE IS A REAL `<a href>` (T794): `bgcLinkProps` for a cluster's page, `pageLinkProps` for any other page,
+ * so the control opens in a new tab with the middle button, shows its address on hover and is announced as a link. `openBgc` and `bgcOpener` stay for
+ * what is not a control with an address: the track's Left / Right keys and the pointer click of a whole row or card (`clickedControl` tells that click
+ * from one on the link or the button inside it, which has handled itself). A control that also changes something on the page (a filter, a loaded
+ * sample, a selected gene) stays a button: `frontendGuidelines.test.mjs` lists them.
  *
  * `parseBgcRoute` is the only reader of the route and `bgcRoute` the only builder (`bgcRoute.ts`); this file is the only caller of the
  * builder and the only caller of `window.scrollTo`.
@@ -84,21 +90,6 @@ export function openBgc(deps: OpenBgcDeps, bgcId: string, tab?: BgcTabId, from: 
   if (landing === 'top') (deps.scrollToTop ?? browserScrollToTop)();
 }
 
-/**
- * Opens a page that is not a BGC's (a tab of the strip, the header's buttons): the route changes and the window lands at the top, at once
- * (T734). A click only: the browser's Back and Forward restore the offset of the entry they return to, and this is never called from a route
- * change.
- */
-export function openPage(deps: Pick<OpenBgcDeps, 'navigate' | 'scrollToTop'>, route: string): void {
-  deps.navigate(route);
-  (deps.scrollToTop ?? browserScrollToTop)();
-}
-
-/** `openPage` bound to the app's `navigate`: the handler of the strip's tabs and the header's buttons. */
-export function pageOpener(navigate: OpenBgcDeps['navigate']): (route: string) => void {
-  return (route) => openPage({ navigate }, route);
-}
-
 /** `openBgc` bound to the app's `navigate` and `selectBgc`: the handler a page hands to its tables, galleries and drawers. */
 export function bgcOpener(navigate: OpenBgcDeps['navigate'], selectBgc: OpenBgcDeps['selectBgc']): (bgcId: string, tab?: BgcTabId) => void {
   return (bgcId, tab) => openBgc({ navigate, selectBgc }, bgcId, tab);
@@ -121,7 +112,7 @@ export function isPlainLeftClick(event: ClickLike): boolean {
 
 /**
  * The `href` and `onClick` of a real `<a>` to a page that is not a BGC's (the About and How to Use pages' link to the rules page, T772a): the browser follows
- * the address, and a plain left click lands the window at the top first, as a click on the strip's tabs does (`openPage`). A modified click opens a new tab
+ * the address, and a plain left click lands the window at the top first, as a click on the strip's tabs does. A modified click opens a new tab
  * and moves nothing here.
  */
 export function pageLinkProps(route: string, deps: Pick<OpenBgcDeps, 'scrollToTop'> = {}): { href: string; onClick: (event: ClickLike) => void } {
@@ -141,13 +132,30 @@ export function pageLinkProps(route: string, deps: Pick<OpenBgcDeps, 'scrollToTo
 export function bgcLinkProps(
   bgcId: string,
   tab?: BgcTabId,
-  deps: Pick<OpenBgcDeps, 'currentRoute' | 'scrollToTop'> = {},
+  deps: Pick<OpenBgcDeps, 'currentRoute' | 'scrollToTop'> & { from?: OpenedFrom } = {},
 ): { href: string; onClick: (event: ClickLike) => void } {
   return {
     href: bgcRoute(bgcId, tab),
     onClick: (event) => {
       if (!isPlainLeftClick(event)) return;
-      if (bgcLanding((deps.currentRoute ?? browserRoute)(), bgcId, tab) === 'top') (deps.scrollToTop ?? browserScrollToTop)();
+      // a tab of the navigation strip lands at the top even on the cluster's own page (T734); any other link follows `bgcLanding`
+      const landing: BgcLanding = deps.from === 'strip' ? 'top' : bgcLanding((deps.currentRoute ?? browserRoute)(), bgcId, tab);
+      if (landing === 'top') (deps.scrollToTop ?? browserScrollToTop)();
     },
   };
+}
+
+/** The part of a click event `clickedControl` reads: where it landed. */
+export interface ClickTarget {
+  target: EventTarget | null;
+}
+
+/**
+ * True when the click landed on a link or a button (or a field) inside the row or card that listens for it: that control handles its own click, so the
+ * row's pointer click must not navigate a second time. A click on the row's own cells, text or padding is the row's to handle. Pure; `target` is any
+ * object with a `closest`, so a test needs no DOM.
+ */
+export function clickedControl(event: ClickTarget): boolean {
+  const target = event.target as { closest?: (selector: string) => unknown } | null;
+  return typeof target?.closest === 'function' && target.closest('a, button, input, select, textarea, summary') !== null;
 }
