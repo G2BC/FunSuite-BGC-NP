@@ -19,7 +19,7 @@ export interface SpanRow {
  */
 export const Spans: React.FC<{ name: string; rows: readonly SpanRow[]; low: number; high: number }> = ({ name, rows, low, high }) => {
   if (rows.length === 0 || !(high > low)) return null;
-  const ticks = spanTicks(low, high);
+  const ticks = spanTicks(low, high, 6);
   const said = rows.map((row) => `${row.label}: ${formatCount(row.start)} to ${formatCount(row.end)}`).join('; ');
   const grid = 'grid grid-cols-[96px_minmax(0,1fr)_150px] items-center gap-2.5 py-0.5 text-caption max-[699px]:grid-cols-[70px_minmax(0,1fr)]';
   return (

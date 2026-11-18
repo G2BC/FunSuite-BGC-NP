@@ -1,5 +1,5 @@
 import React from 'react';
-import { formatCount, heatStep, percentWords, shareOf } from '../../../utils/chartGeometry';
+import { HEAT_CLASS, formatCount, heatStep, percentWords, shareOf } from '../../../utils/chartGeometry';
 import { nodeText } from './nodeText';
 import { ChartScroller } from './ChartScroller';
 
@@ -58,7 +58,7 @@ export const CrossTable: React.FC<{
                 return (
                   <td
                     key={col.key}
-                    className={`dv-edge dv-heat-${heatStep(shareOf(n, rowTotal(r)))} h-[28px] min-w-[28px] rounded-[3px] p-0 text-center font-mono text-caption font-medium leading-[28px]`}
+                    className={`dv-edge ${HEAT_CLASS[heatStep(shareOf(n, rowTotal(r)))]} h-[28px] min-w-[28px] rounded-[3px] p-0 text-center font-mono text-caption font-medium leading-[28px]`}
                     title={`${nodeText(row.label)}, ${nodeText(col.label)}: ${formatCount(n)} (${percentWords(n, rowTotal(r))} of the row)`}
                   >
                     {formatCount(n)}

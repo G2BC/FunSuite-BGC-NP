@@ -298,7 +298,7 @@ describe('FamilyRows, WholeBar, Spans and Icicle: the real cluster and compounds
     const name = find(html, (n) => n.attrs.role === 'img')[0].attrs['aria-label'];
     assert.ok(name.includes('antiSMASH_8: 18,646 to 50,784'), name);
     assert.strictEqual(find(html, (n) => n.tag === 'i').length, 4);
-    assert.ok(readableOf(html).includes('90 kb') || html.includes('90 kb'), 'the ruler');
+    assert.ok(html.includes('>80 kb<') && !html.includes('>90 kb<'), 'the ruler has six ticks at most, so its labels never touch');
     assert.ok(find(html, (n) => n.tag === 'i').every((n) => /left:[\d.]+%;width:[\d.]+%/.test(n.attrs.style)));
     const width = (n) => Number(/width:([\d.]+)%/.exec(n.attrs.style)[1]);
     const wholeSequence = SHIP.predictions.findIndex((p) => p.start === 1 && p.end === 93334);

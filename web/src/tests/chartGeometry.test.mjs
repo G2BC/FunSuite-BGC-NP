@@ -167,6 +167,8 @@ describe('the axes of a scatter and the ruler of a sequence (T800)', () => {
     assert.strictEqual(geo.spanTickStep(93_334), 10_000);
     assert.strictEqual(geo.spanTickStep(1_200_000), 100_000);
     assert.strictEqual(geo.spanTickStep(5_000_000), 500_000);
+    assert.strictEqual(geo.spanTickStep(93_334, 6), 20_000, 'a panel asks for six ticks: its labels never touch');
+    assert.deepStrictEqual(geo.spanTicks(0, 93_334, 6).map((t) => t.label), ['0 kb', '20 kb', '40 kb', '60 kb', '80 kb']);
   });
   it('prints the ticks of the real element in kb, each at its place', () => {
     const ticks = geo.spanTicks(0, 93_334);
@@ -253,7 +255,7 @@ describe('mutants of utils/chartGeometry.ts are noticed', () => {
     if (m.ringArcs(Array(12).fill(3)).length !== 8 || m.ringArcs([4, 0, 2]).length !== 2) found.push('ring arcs');
     const scale = m.niceScale(190);
     if (scale.max !== 200 || scale.ticks.join() !== '0,50,100,150,200') found.push('niceScale');
-    if (m.spanTickStep(12_000) !== 1000 || m.spanTickStep(12_001) !== 2000) found.push('spanTickStep');
+    if (m.spanTickStep(12_000) !== 1000 || m.spanTickStep(12_001) !== 2000 || m.spanTickStep(93_334, 6) !== 20_000) found.push('spanTickStep');
     if (m.spanTicks(0, 93_334).map((t) => t.label).join() !== '0 kb,10 kb,20 kb,30 kb,40 kb,50 kb,60 kb,70 kb,80 kb,90 kb') found.push('spanTicks');
     if (m.spanTicks(1000, 1400)[0].label !== '1,000 bp') found.push('ticks under a kilobase');
     if (m.spanBox(10, 10, 0, 100_000).width !== 0.6) found.push('a span is at least a hair wide');

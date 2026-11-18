@@ -22512,6 +22512,16 @@ describe("The dashboard's parts: tokens that hold their contrast in both themes,
     assert.ok(/\.dv-edge\s*\{\s*box-shadow:\s*inset 0 0 0 1px var\(--dv-edge\)/.test(dashboardCss), 'the outline of a filled part');
   });
 
+  it('keeps every class of the block in the built stylesheet: Tailwind drops a `components` class whose whole name no source spells (the shapes and the shades were built by a template and had no style)', () => {
+    const layer = dashboardCss.slice(dashboardCss.indexOf('@layer components'));
+    const defined = [...new Set([...layer.matchAll(/\.(dv-[a-z0-9]+(?:-[a-z0-9]+)*)(?=[\s,.:{])/g)].map((m) => m[1]))];
+    assert.ok(defined.length >= 25, `the block's classes are found (${defined.length})`);
+    const sources = getAllFiles(webSrcDir, ['.ts', '.tsx']).filter((f) => !f.includes(`${path.sep}tests${path.sep}`)).map((f) => stripComments(fs.readFileSync(f, 'utf-8'))).join('\n');
+    const dropped = defined.filter((name) => !new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(sources));
+    assert.deepStrictEqual(dropped, [], 'a class defined in the block and written whole in no source: Tailwind removes it, so it must be spelled whole (a table of class names)');
+    assert.ok(!/dv-heat-\$\{|dv-mk-\$\{/.test(sources), 'no class of the block is built with a template');
+  });
+
   it('draws every filled part with the outline, takes its colours from tokens and carries no number of its own: no hex, no opacity, no font size, no HTML sink in the parts', () => {
     const files = getAllFiles(path.join(webSrcDir, 'components', 'dashboard', 'charts'), ['.tsx']).concat([
       path.join(webSrcDir, 'components', 'dashboard', 'Panel.tsx'),

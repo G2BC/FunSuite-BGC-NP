@@ -28,6 +28,12 @@ export const partsWords = (parts: readonly { label: string; count: number }[]): 
 
 export type HeatStep = 0 | 1 | 2 | 3 | 4;
 
+/**
+ * The class of each shade, spelled whole: Tailwind keeps a class of the `components` layer only when its full name is written somewhere in a source, so a class built as `dv-heat-${step}`
+ * would be dropped from the stylesheet and the cells would have no shade.
+ */
+export const HEAT_CLASS: readonly string[] = ['dv-heat-0', 'dv-heat-1', 'dv-heat-2', 'dv-heat-3', 'dv-heat-4'];
+
 /** The upper bounds of the shades 1 to 3 of a row's share; above the last bound is the darkest shade. A share of 0 is the palest shade and a cell with no count is not drawn. */
 export const HEAT_BOUNDS: readonly [number, number, number] = [0.15, 0.35, 0.6];
 
@@ -161,9 +167,9 @@ export const percentAlong = (value: number, max: number): number => (max > 0 ? M
 
 const SPAN_STEPS_BP = [100, 200, 500, 1000, 2000, 5000, 10_000, 20_000, 25_000, 50_000, 100_000, 200_000];
 
-/** The distance between the ticks of a sequence's ruler: the least round step that gives 12 ticks or fewer. */
-export function spanTickStep(spanBp: number): number {
-  return SPAN_STEPS_BP.find((step) => spanBp / step <= 12) ?? 500_000;
+/** The distance between the ticks of a sequence's ruler: the least round step that gives `maxTicks` ticks or fewer (12 by default; the chart of a panel asks for 6, so its labels never touch). */
+export function spanTickStep(spanBp: number, maxTicks = 12): number {
+  return SPAN_STEPS_BP.find((step) => spanBp / step <= maxTicks) ?? 500_000;
 }
 
 export interface SpanTick {
@@ -174,9 +180,9 @@ export interface SpanTick {
 }
 
 /** The ticks of a sequence's ruler between two 1-based positions, `5 kb` or `500 bp` where the step is under a kilobase. */
-export function spanTicks(low: number, high: number): SpanTick[] {
+export function spanTicks(low: number, high: number, maxTicks = 12): SpanTick[] {
   if (!(high > low)) return [];
-  const step = spanTickStep(high - low);
+  const step = spanTickStep(high - low, maxTicks);
   const ticks: SpanTick[] = [];
   for (let position = Math.ceil(low / step) * step; position <= high; position += step) {
     ticks.push({ position, label: step < 1000 ? `${formatCount(position)} bp` : `${Number((position / 1000).toFixed(3))} kb`, left: ((position - low) / (high - low)) * 100 });

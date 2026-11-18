@@ -1,5 +1,5 @@
 import React from 'react';
-import { formatCount, heatStep, percentWords, shareOf } from '../../../utils/chartGeometry';
+import { HEAT_CLASS, formatCount, heatStep, percentWords, shareOf } from '../../../utils/chartGeometry';
 import { nodeText } from './nodeText';
 import { ChartScroller } from './ChartScroller';
 
@@ -51,7 +51,7 @@ export const HeatTable: React.FC<{ caption: string; rows: readonly HeatRow[]; co
                   return (
                     <td
                       key={col.key}
-                      className={`dv-edge dv-heat-${heatStep(shareOf(n, total))} h-[30px] rounded-[3px] p-0 text-center font-mono text-caption font-medium`}
+                      className={`dv-edge ${HEAT_CLASS[heatStep(shareOf(n, total))]} h-[30px] rounded-[3px] p-0 text-center font-mono text-caption font-medium`}
                       title={`${nodeText(col.label)}: ${formatCount(n)} (${percentWords(n, total)} of the row)`}
                     >
                       {formatCount(n)}
