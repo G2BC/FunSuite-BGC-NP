@@ -439,8 +439,17 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
     - **T748:** build it.
     - **After the builds (2026-11-07):** T587's strict rule is kept after its measured effect (82 of the 131 EBC batch runs that used host gene models would not: "for the first run, many starship metadata were inconsistent, so the EBC running was correct. For the future, strict rule."), and a host named with `--host-assembly` or the sample sheet that fails the check fails the run. T751: the guard that no gene is named `TEMPLATE: ...` (ExPASy's 04-Nov-2026 text of EC 1.2.8.2) stays. T450: a pin `funsuite setup` cannot install stops setup ("Fail setup loudly"), never a solve of the yaml. T754 (pinning the 19 specs with a `pip:` section) waits until after November.
     - **No GitHub CI in November 2026:** "my github actions credits ended for the whole november. no more CI test running in github. everything must be done here." Every pull request is checked on this machine with `scripts/local_ci.py` (card T753), which reads `.github/workflows/ci.yml` and runs its three jobs on a fresh worktree of the commit; its `summary.md` goes in the pull request's description.
+85. **The web redesign (2026-11-18).** **Decided by the user between 2026-11-13 and 2026-11-18.**
+    - **The design:** option A of `docs/redesign/proposal.md` (one navigation, two kinds of input, a dashboard for each), then the dashboards in seven sections.
+    - **The order (2026-11-13):** "We can begin by the general changes in structure, followed by the starship dashboard"; the genome dashboard waited for the *Fusarium avenaceum* run and follows.
+    - **The pages (2026-11-18):** "I approve almost all changes, except Self resistance panel. I expect a chart/plot with a summary, not a table. Detailed information must stay in each cluster detail." Then, with that panel redrawn: "mockups approved". A dashboard shows a chart with a summary; a table of records stays in the views of its cluster.
+    - **The back-end is in scope (2026-11-18):** "plan and organize the development of all these changes. including changes in the backend to make the frontend feasible." This lifts the proposal's limit to the front-end for what the dashboards need: the per-gene support of Gene Prediction and the weak flag of an older report (T790), the names of the families (T791), the GO terms and their test (T792).
+    - **Cards T790 to T809**, their order, the two lanes and how each decision of the proposal's section 10 is read are in [`web_redesign_plan_2026-11-18.md`](web_redesign_plan_2026-11-18.md).
+    - **Open:** whether the dashboard's self-resistance summary waits for the release gate of the resistance track (rule RS-6, closed since decision 82) or is shown while it is closed: question W1 of the plan, card T793.
 
 ## Recommended order
+
+**The web redesign (T790–T809, decision 85):** the cards, the two lanes, the four milestones and the one open question are in [`web_redesign_plan_2026-11-18.md`](web_redesign_plan_2026-11-18.md). It is its own track beside the open cards of `open_cards_2026-11-07.md`: no web card of the older lists was open on 2026-11-18, so nothing there touches the files these cards rewrite.
 
 **Open cards from 2026-11-07:** [`open_cards_2026-11-07.md`](open_cards_2026-11-07.md) re-sorts the open cards by whether they can run without the user or the PI (three lanes, then the rest), and lists what waits for the user and the PI; it replaces `open_cards_2026-11-04.md` as the order of work (no new decision).
 
