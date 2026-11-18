@@ -1,6 +1,7 @@
 # Redesign proposal: one navigation, two kinds of input, a dashboard for each
 
-Status: **revision 7 of the proposal** (both dashboards after your full check, section 6.18; the genome dashboard on the
+Status: **revision 7 of the proposal, with the self-resistance panel redrawn as a summary on 18 November** (both dashboards
+after your full check, section 6.18; the genome dashboard on the
 *Fusarium* run, section 6.17; the Starship dashboard after your first review, section 6.15). Sections 6.13 to 6.18 are the
 later revisions; revision 5 also changed sections 9, 10 and 12 and the last line of section 1, and revision 7 added
 decisions 15 to 17 and extended decision 14. The rest is the text of revision 2. Nothing in `web/` was changed. Branch `redesign/proposal`,
@@ -46,7 +47,7 @@ Starships of the Starbase batch), the proposed design on static mock-ups built f
    Next, because a batch is read one sample after another.
 5. **Measured on the mock-ups (1280 px):** both bars are 89 px high (149 px today). The genome dashboard is 1,996 px tall,
    the Starship dashboard 1,375 px (1,760 px with a cluster). No page scrolls sideways and no label of a figure meets another, at any width measured from 320 to 1920 px
-   (176 measurements). From 1280 px up no bar, panel or table scrolls sideways either; below 1280 px a wide figure or table
+   (185 measurements). From 1280 px up no bar, panel or table scrolls sideways either; below 1280 px a wide figure or table
    scrolls inside its panel.
 
 **What this proposal does not settle**
@@ -234,7 +235,7 @@ names, and the fields and words of the app's own tables, read from the DOM of th
 (`tools/scrape_explorer.js`, `tools/scrape_tables.js`). Every word for a class, role, level, label, route or state is the
 app's own; every count is a tally of those records. The pickers, the `Files` menu and the `More` menu are `<details>`
 elements, so they open in a browser. [`tools/capture_all_mockups.py`](tools/capture_all_mockups.py) builds, measures and
-photographs the pages; the 95 screenshots and the 176 measurements are in [`mockups/screenshots/`](mockups/screenshots/).
+photographs the pages; the 95 screenshots and the 185 measurements are in [`mockups/screenshots/`](mockups/screenshots/).
 
 | Page | Shows | Captured at |
 |---|---|---|
@@ -650,7 +651,7 @@ What to know about these pages:
   hold no membrane topology; the genome's last section is one line. No zero stands for a question nobody asked.
 - **The genome of revision 4 could not show sections 5 to 7 at their best**: none of its clusters has a structure. The genome
   page is now built on the *Fusarium avenaceum* run, which has structures (section 6.17).
-- **The pages are long** (6,812 px for the Starship and 13,105 px for the genome at 1440 px), which is the cost of plotting
+- **The pages are long** (6,812 px for the Starship and 12,603 px for the genome at 1440 px), which is the cost of plotting
   everything. The section chips are the way through them.
 - **Colour.** Categories keep the app's colours (roles, classes) or get a fixed one here (localization, EC class, evidence
   level, domain type, compound); each is also named in a legend, a label or a cell's title. The palettes were not run through
@@ -886,12 +887,25 @@ supported. The 855 candidates and the 88 genes tested with no virulence phenotyp
 recorded field and needs no change to the pipeline. A stricter or different filter (for example, requiring secretion, or
 more than one independent source) would be a new rule of the pipeline; that is decision 15.
 
-**Self resistance.** The panel lists the candidate genes the run records: 24 genes in 17 of the 81 clusters, each with its
-cluster, its product, the copies of the same conserved marker outside every cluster, and whether it lies in the core extent
-(8 do). None is in a documented target family. One thing conflicts with a decision you took on 5 November: the pipeline
-keeps the cluster-level resistance block behind a release gate, and that gate is closed (rule RS-6). Today the web shows a
-candidate on its gene and hides every count of candidates while the gate is closed. This panel is such a count. I drew it
-because you asked for it; whether the dashboard may show it while the gate is closed is decision 16.
+**Self resistance.** A summary, not a list: after the first version, which was a table of the candidate genes, you asked
+for a chart, with the detail left to each cluster. The run records 24 genes in 17 of the 81 clusters as candidates. The panel
+gives four figures (the candidate genes, the clusters that hold one, the 8 candidates inside a core extent, the number in a
+documented target family, which is none) and three charts:
+
+- the clusters with a candidate, by class: 5 of the 24 NRPS clusters, 5 of the 22 terpene clusters, 4 of the 14 PKS clusters,
+  2 of the 7 hybrid PKS-NRPS clusters and 1 of the 3 alkaloid clusters; no isocyanide, RiPP or other cluster holds one;
+- the candidate genes by role: 12 of unknown role, 6 transporters, 2 regulators, 2 scaffold biosynthesis genes, 1 other
+  enzyme and 1 tailoring enzyme;
+- the candidate genes by the copies of their marker outside every cluster: 14 have one further copy, 5 have two and 5 have
+  three or more.
+
+No gene is named on the dashboard. Its marker, its copies and its place in the cluster are in the views of its cluster,
+where the app already shows them.
+
+One thing conflicts with a decision you took on 5 November: the pipeline keeps the cluster-level resistance block behind a
+release gate, and that gate is closed (rule RS-6). Today the web shows a candidate on its gene and hides every count of
+candidates while the gate is closed. This panel is such a count. I drew it because you asked for it; whether the dashboard
+may show it while the gate is closed is decision 16.
 
 **GO terms.** The terms are those of eggNOG-mapper and InterProScan together, after the pipeline's own checks: only ids that
 are current in the pinned release, without the rows its over-propagation rules tagged, each term with its ancestors. On the
@@ -946,6 +960,11 @@ result records them. If you run one Starship with the current version and a decl
 **Checked.** The pages pass the same measurements as before, from 320 to 1920 px. The numbers quoted in this section are
 recomputed from the evidence files by `tools/check_proposal_numbers.py`; the counts of the new panels were also compared with
 a direct reading of the result file on disk. No independent reviewer read this revision.
+
+When I redrew the self-resistance panel I also measured the three sectioned pages at widths between the photographed
+ones, and found two faults that the pages already had: at 768 px the two columns of the Deep-PK strips were wider than their
+panel, and at 1100 px the bars of `Evidence tier by class` had 6 px of room. Both are fixed, and the standard run now
+measures these pages at 1100, 768 and 600 px as well.
 
 ## 7. What the reviews found
 
@@ -1093,7 +1112,10 @@ Check every stage at 1280, 1440 and 1920 px, and at 390 and 320 px as the projec
 **Answered:** option A. The dashboards in sections are the direction (revision 4, then the reviews of sections 6.15 and
 6.18). The genome dashboard was rebuilt on the *Fusarium* run (section 6.17). The work starts with the general changes in
 structure and continues with the Starship dashboard (section 9). Decision 3 below, about the genome's opening figure, is
-settled for the sectioned design in section 6.17.
+settled for the sectioned design in section 6.17. On 18 November you approved the changes of section 6.18 but for the
+self-resistance panel, which you asked to be a chart with a summary and no table; it is redrawn so (section 6.18). I read
+that approval as the pages as drawn. It does not answer what decisions 14, 16 and 17 ask about the application: where the
+family names come from, whether the self-resistance summary waits for its gate, and who computes the GO test.
 
 **Five answers**
 
@@ -1155,10 +1177,11 @@ settled for the sectioned design in section 6.17.
     field. I recommend the recorded grade. This replaces default 9 for the sectioned dashboards: the counts of candidates
     and of tested negatives stay, as one line under the chart.
 16. **Self resistance while its release gate is closed.** The pipeline's rule RS-6 hides every cluster-level count of
-    candidates until you approve the error rate of its first measurement, which you declined on 5 November. The panel you
-    asked for is such a count. Either the dashboard follows the gate and the panel appears when it opens (the rule as it
-    stands), or the panel is shown now and rule RS-6 changes to say so. I recommend following the gate; the mock-up draws
-    the panel so that you can judge it.
+    candidates until you approve the error rate of its first measurement, which you declined on 5 November. The summary
+    you asked for is made of such counts. Either the dashboard follows the gate and the panel appears when it opens (the
+    rule as it stands), or the panel is shown now and rule RS-6 changes to say so. I recommend following the gate; the
+    mock-up draws the panel so that you can judge it. Your approval of 18 November covered the drawing, as a chart; it did
+    not say which of the two.
 17. **GO terms need the back-end.** The dataset holds no GO term, so no GO chart can be built front-end only. I recommend
     that the pipeline computes the test and writes the result to its report (the terms, the counts, the adjusted p-values),
     and that the web draws it; the web computes no statistic today. Two things in it are yours to set: the reference set

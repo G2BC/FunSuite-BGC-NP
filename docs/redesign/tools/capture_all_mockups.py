@@ -12,7 +12,8 @@ pages are opened from disk. It runs four things in order:
      and 1920 px, the dark dashboards at 1440 px, the More menu at 1100 and 1024 px, the stress pages (derived data) at
      1280 and 1440 px, five pages at 1024 and 390 px;
   4. measurements without screenshots: narrow windows (1152, 768, 320 px), a 1280 px window that loses 17 px to a
-     classic scrollbar (the page is laid out at 1263 px) and the same with the web fonts refused (system fonts).
+     classic scrollbar (the page is laid out at 1263 px) and the same with the web fonts refused (system fonts); the
+     sectioned dashboards also at 1100, 768 and 600 px, between the widths that are photographed.
 
 Everything measured is written to mockups/screenshots/measurements.json; each row names the run it belongs to.
 """
@@ -88,6 +89,7 @@ def main():
     rows += capture("sectioned dashboards, dark theme", ["f4-starship-dashboard-sections-dark", "f5-genome-dashboard-sections-dark"], [[1440, 900]])
     rows += capture("sectioned dashboards, narrow windows", sectioned, [[1024, 768], [390, 844], [320, 640]])
     rows += capture("sectioned dashboards, 1280 px window with a 17 px classic scrollbar, measured only", sectioned, [[1263, 800]], shots=False)
+    rows += capture("sectioned dashboards, widths between the photographed ones, measured only", sectioned, [[1100, 800], [768, 1024], [600, 900]], shots=False)
     rows += capture("the largest Starship (real data)", ["d4-starship-dashboard-largest"], [[1280, 800], [1920, 1080]])
     rows += capture("the Starship's gene table", ["a7-starship-genes"], [[1280, 800], [1920, 1080]])
     rows += capture("dark theme", ["d5-genome-dashboard-dark", "d6-starship-dashboard-dark"], [[1440, 900]])

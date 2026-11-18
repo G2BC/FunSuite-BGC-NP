@@ -753,33 +753,41 @@ def virulence_item(genes, viz):
     return ("Virulence axis", body, "genes" + (f"; host context {esc(host)}" if host else "") + "; only the supported genes are charted by family", "VX-5", 4)
 
 
-def resistance_item(genes, clusters, viz, links, key):
-    """The self-resistance candidates: a gene of a cluster with a further copy of the same conserved single-copy marker outside every cluster."""
-    candidates = sorted((g for g in genes if (g.get("self_resistance") or {}).get("candidate")), key=lambda g: (g["cluster"] or "", g["start"] or 0))
+def whole_bar(name, parts):
+    """One whole split into parts: a single bar and, under it, each part with its number. parts: [(label, count, colour)]"""
+    parts = [part for part in parts if part[1]]
+    segs = "".join(f'<i style="flex:{n} 0 0;background:{colour}" title="{esc(label)}: {n}"></i>' for label, n, colour in parts)
+    said = ", ".join(f"{label} {n}" for label, n, _ in parts)
+    return f'<div class="whole-bar" role="img" aria-label="{esc(name)}: {esc(said)}">{segs}</div>' + keys_line([(f'{esc(label)} {n}', colour) for label, n, colour in parts])
+
+
+def resistance_item(genes, clusters, viz):
+    """Self resistance as a summary: how many clusters hold a candidate, by class, and what the candidate genes are. A candidate is a gene
+    of a cluster with a further copy of the same conserved single-copy marker outside every cluster. The genes themselves, with their
+    marker, copies and place, are in the views of each cluster: a dashboard lists none of them."""
+    candidates = [g for g in genes if (g.get("self_resistance") or {}).get("candidate")]
     if not candidates:
         return None
-    class_of = {c["id"]: c["class"] for c in clusters}
-    shown = candidates[:30]
-
-    def table(part):
-        rows = ""
-        for g in part:
-            s = g["self_resistance"]
-            tone = CLASS_COLORS.get(class_of.get(g["cluster"]), CLASS_COLORS["Other"])[0]
-            where = "Core extent" if s.get("in_core_extent") else "Outside the core" if s.get("in_core_extent") is False else ""
-            href = links.get(g["cluster"], address(key, g["cluster"], "bgc-annotate"))
-            rows += (f'<tr><th scope="row" class="nowrap"><a class="mono" href="{esc(href)}" title="{esc(g["cluster"])}: {esc(class_of.get(g["cluster"]) or "")}"><i class="key" style="background:{tone}"></i>{esc(d.short_id(g["cluster"]))}</a></th>'
-                     f'<td>{esc(g.get("product") or "")}<span class="mono muted sr-gene">{esc(g["locus_tag"])}</span></td><td class="num">{s.get("copies_outside_bgc") if s.get("copies_outside_bgc") is not None else ""}</td><td>{where}</td></tr>')
-        return ('<table class="small sr"><caption class="sr-only">Self-resistance candidates: the cluster, the gene, its copies outside every cluster and its place in the cluster</caption><thead><tr>'
-                f'<th scope="col">Cluster</th><th scope="col">Gene</th><th scope="col" class="num">Copies outside</th><th scope="col">Position</th></tr></thead><tbody>{rows}</tbody></table>')
-    half = (len(shown) + 1) // 2 if len(shown) > 8 else len(shown)
-    tables = f'<div class="sr-cols">{table(shown[:half])}{table(shown[half:]) if shown[half:] else ""}</div>'
+    holders = {g["cluster"] for g in candidates}
     run = (viz.get("reconciliation") or {}).get("resistance") or {}
     matched = (run.get("candidates_by_target_panel_status") or {}).get("matched")
-    facts = figures([(len(candidates), "candidate genes"), (f'{len({g["cluster"] for g in candidates})} of {len(clusters)}', "clusters"),
-                     (sum(1 for g in candidates if g["self_resistance"].get("in_core_extent")), "inside a core extent"), (matched, "in a documented target family")])
-    return ("Self resistance", facts + tables, "genes of a cluster with a further copy of the same conserved single-copy marker outside every cluster"
-            + (f"; the first {len(shown)} of {len(candidates)}" if len(candidates) > len(shown) else ""), "RS-2", 12)
+    body = figures([(len(candidates), "candidate genes"), (f"{len(holders)} of {len(clusters)}", "clusters"),
+                    (sum(1 for g in candidates if g["self_resistance"].get("in_core_extent")), "inside a core extent"), (matched, "in a documented target family")])
+    if len(clusters) > 1:
+        rows = []
+        for name, members_ in d.classes_in_order(clusters):
+            held = sum(1 for c in members_ if c["id"] in holders)
+            rows.append((None, class_label(name), {"with": held, "without": len(members_) - held}, ""))
+        body += ('<h4 class="sub-h">Clusters with a candidate, by class</h4><div class="fam-wide">'
+                 + family_chart("Clusters with a self-resistance candidate, by class", rows, {"with": "var(--sec)", "without": "#cbd5e1"}, {"with": "With a candidate", "without": "Without"}) + '</div>')
+    roles = d.tally(g["role"] for g in candidates if g.get("role"))
+    body += (f'<h4 class="sub-h">The {count(len(candidates), "candidate gene")}, by role</h4>'
+             + whole_bar("Candidate genes by role", [(ROLES[r][0], n, ROLES[r][1]) for r, n in roles.items() if r in ROLES]))
+    outside = [g["self_resistance"].get("copies_outside_bgc") for g in candidates if g["self_resistance"].get("copies_outside_bgc") is not None]
+    if outside:
+        steps = [("One", sum(1 for x in outside if x == 1), "#065f46"), ("Two", sum(1 for x in outside if x == 2), "#10b981"), ("Three or more", sum(1 for x in outside if x >= 3), "#a7f3d0")]
+        body += '<h4 class="sub-h">By the copies of their marker outside every cluster</h4>' + whole_bar("Candidate genes by the copies of their marker outside every cluster", steps)
+    return ("Self resistance", body, "clusters and genes; a candidate is a gene of a cluster with a further copy of the same conserved single-copy marker outside every cluster", "RS-2", 4)
 
 
 def core_items(clusters, extra, kind):
@@ -1098,7 +1106,7 @@ def bgc_annotation(dash, viz, kind, links, families=None):
                 ("Transporter families", family_chart("Transporters of the cluster by TCDB family", [(f, esc(tc_names.get(f, "")), {"cluster": sum(1 for g in inside if g.get("role") == "transport" and (g.get("subclass") or "").startswith(f))}, "") for f in tc],
                                                       {"cluster": role_tone["transport"]}, {"cluster": "In the cluster"}, legend=False) if tc else "", "TCDB families of the cluster's transporters", "BA-19", 4),
                 (f"Curated reference match: {d.short_id(c['id'])}", head + f'<div class="gauges">{gauges}</div>', "", "BA-31", 8),
-                virulence_item(genes, viz), resistance_item(genes, clusters, viz, links, key),
+                virulence_item(genes, viz), resistance_item(genes, clusters, viz),
             ]
             panels += flow(items)
         return sect("ba", [(labels.get("S1", 0) + labels.get("S2", 0), "curated match"), ((clusters[0].get("curated") or {}).get("label"), "label")], panels)
@@ -1138,7 +1146,7 @@ def bgc_annotation(dash, viz, kind, links, families=None):
          "clusters holding the family (InterPro, Pfam, CDD)" + (f"; the 8 most frequent of {len(tf)}" if len(tf) > 8 else ""), "BA-14", 4),
         ("Transporter families", family_chart("Clusters by transporter family", [(k, esc(tc_names.get(k, "")), {"clusters": n}, "") for k, n in list(tc.items())[:8]], {"clusters": role_tone["transport"]}, {"clusters": "Clusters"}, legend=False) if tc else "",
          "clusters holding the family (TCDB)" + (f"; the 8 most frequent of {len(tc)}" if len(tc) > 8 else ""), "BA-19", 4),
-        virulence_item(genes, viz), resistance_item(genes, clusters, viz, links, key),
+        virulence_item(genes, viz), resistance_item(genes, clusters, viz),
     ]
     roles = d.tally(g["role"] for g in genes if g.get("role"))
     stats = [(labels.get("S1", 0) + labels.get("S2", 0), "curated matches (S1, S2)"), (labels.get("S3", 0), "related (S3)"), (labels.get("S4", 0), "weak (S4)"),

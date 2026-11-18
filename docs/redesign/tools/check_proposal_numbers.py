@@ -231,7 +231,21 @@ assert sorted(families7.values()) == [1, 1, 2, 2, 6]   # six S08, two CFEM, two 
 expect("tested negatives", f"The {len(candidates)} candidates and the {sum(1 for g in genes7 if g.get('virulence') == 'tested_negative')} genes tested with no virulence phenotype")
 resistant = [g for g in genes7 if (g.get("self_resistance") or {}).get("candidate")]
 expect("self resistance", f"{len(resistant)} genes in {len({g['cluster'] for g in resistant})} of the {len(fus_viz['clusters'])} clusters")
-assert sum(1 for g in resistant if g["self_resistance"].get("in_core_extent")) == 8   # "(8 do)"
+expect("candidates in a core extent", f"the {sum(1 for g in resistant if g['self_resistance'].get('in_core_extent'))} candidates inside a core extent")
+class_of7 = {c["id"]: c["class"] for c in fus["clusters"]}
+holders7 = {g["cluster"] for g in resistant}
+held7 = {name: (sum(1 for c in holders7 if class_of7[c] == name), sum(1 for k in class_of7.values() if k == name)) for name in set(class_of7.values())}
+expect("clusters with a candidate, by class", "{} of the {} NRPS clusters, {} of the {} terpene clusters, {} of the {} PKS clusters, {} of the {} hybrid PKS-NRPS clusters and {} of the {} alkaloid clusters".format(
+    *held7["NRPS"], *held7["Terpene"], *held7["PKS"], *held7["Hybrid PKS-NRPS"], *held7["Alkaloid"]))
+assert all(held7[name][0] == 0 for name in ("Isocyanide", "RiPP", "Other")) and set(held7) == {"NRPS", "Terpene", "PKS", "Hybrid PKS-NRPS", "Alkaloid", "Isocyanide", "RiPP", "Other"}
+by_role7 = {}
+for g in resistant:
+    by_role7[g["role"]] = by_role7.get(g["role"], 0) + 1
+expect("candidates by role", f"{by_role7['unknown_conserved']} of unknown role, {by_role7['transport']} transporters, {by_role7['regulation']} regulators, {by_role7['scaffold_biosynthesis']} scaffold biosynthesis genes, "
+                             f"{by_role7['other_enzymatic']} other enzyme and {by_role7['tailoring']} tailoring enzyme")
+assert sum(by_role7.values()) == len(resistant) and len(by_role7) == 6
+outside7 = [g["self_resistance"]["copies_outside_bgc"] for g in resistant]
+expect("candidates by copies outside", f"{outside7.count(1)} have one further copy, {outside7.count(2)} have two and {sum(1 for x in outside7 if x >= 3)} have three or more")
 run7 = fus_viz["reconciliation"]["resistance"]
 assert run7["release_gate_state"] == "closed" and run7["candidates_by_target_panel_status"]["matched"] == 0 and run7["candidate_genes"] == len(resistant)
 go7 = json.loads((DATA / "go_genome_fusarium.json").read_text())
