@@ -39,6 +39,61 @@ export default {
           DEFAULT: '#0e7490', // cyan-700
           dark: '#22d3ee', // cyan-400
         },
+        // The dashboards' parts (T800, `docs/redesign/proposal.md` section 6.8 and 6.14). The tokens are read through the CSS variables of the `dashboard parts` block of
+        // `index.css` (`theme('colors.section.gene-prediction.DEFAULT')`), the way `--focus-ring` reads `focus`, and by `frontendGuidelines.test.mjs`, which computes every pair.
+        // Each entry is a light tone (DEFAULT) and its pair on a dark surface (`dark`).
+        //   section: the seven sections' colours. DEFAULT is the fill of the number badge, white text on it holds 4.5:1; `dark` is the same hue as a bar, a figure and a chip border on a
+        //   dark card (7:1 or more on dark-900). A bar of the light theme is DEFAULT too: 4.8:1 or more on white.
+        //   level: the evidence-level scale E1 to E5, the strongest the most contrasting with its card in each theme (darkest on a light page, lightest on a dark one). The two palest tones
+        //   do not hold 3:1 on their own: every filled part draws the `chart.edge` outline.
+        //   chart: the outline of a filled part (3:1 or more on a card in both themes), the default bar, the ink and the paper of a text on a heat cell, the neutral ramp and the five heat steps.
+        //   mark: the six colours of the compounds and the two colours of the kinds of compound (curated, predicted).
+        section: {
+          'gene-prediction': { DEFAULT: '#7c3aed', dark: '#a78bfa' }, // violet-600 / violet-400
+          'gene-annotation': { DEFAULT: '#0e7490', dark: '#22d3ee' }, // cyan-700 / cyan-400
+          'bgc-prediction': { DEFAULT: '#4338ca', dark: '#818cf8' }, // indigo-700 / indigo-400
+          'bgc-annotation': { DEFAULT: '#047857', dark: '#34d399' }, // emerald-700 / emerald-400
+          'chemical-structures': { DEFAULT: '#b45309', dark: '#fbbf24' }, // amber-700 / amber-400
+          'chemical-classification': { DEFAULT: '#be185d', dark: '#f472b6' }, // pink-700 / pink-400
+          bioactivities: { DEFAULT: '#1d4ed8', dark: '#60a5fa' }, // blue-700 / blue-400
+        },
+        level: {
+          e1: { DEFAULT: '#134e4a', dark: '#ccfbf1' }, // teal-900 / teal-100
+          e2: { DEFAULT: '#0f766e', dark: '#5eead4' }, // teal-700 / teal-300
+          e3: { DEFAULT: '#2dd4bf', dark: '#14b8a6' }, // teal-400 / teal-500
+          e4: { DEFAULT: '#99f6e4', dark: '#0f766e' }, // teal-200 / teal-700
+          e5: { DEFAULT: '#e2e8f0', dark: '#64748b' }, // slate-200 / slate-500
+        },
+        chart: {
+          edge: { DEFAULT: '#64748b', dark: '#94a3b8' }, // slate-500 4.76:1 on white / slate-400 7.48:1 on dark-900
+          bar: { DEFAULT: '#475569', dark: '#94a3b8' }, // slate-600 / slate-400: a bar that is not about a category
+          ink: { DEFAULT: '#0f172a', dark: '#f1f5f9' }, // text on a pale heat cell
+          paper: { DEFAULT: '#ffffff', dark: '#0a0f18' }, // text on a dark heat cell
+          line: { DEFAULT: '#e2e8f0', dark: '#23324d' }, // slate-200 / dark-700: a divider, a track outline
+          surface: { DEFAULT: '#ffffff', dark: '#0a0f18' }, // the card: white / dark-900
+          'tone-1': { DEFAULT: '#0f172a', dark: '#f1f5f9' },
+          'tone-2': { DEFAULT: '#64748b', dark: '#94a3b8' },
+          'tone-3': { DEFAULT: '#cbd5e1', dark: '#475569' },
+          'tone-4': { DEFAULT: '#e2e8f0', dark: '#334155' },
+          'tone-5': { DEFAULT: '#f1f5f9', dark: '#1e293b' },
+          'heat-0': { DEFAULT: '#f1f5f9', dark: '#1e293b' },
+          'heat-1': { DEFAULT: '#cbd5e1', dark: '#334155' },
+          'heat-2': { DEFAULT: '#94a3b8', dark: '#475569' },
+          'heat-3': { DEFAULT: '#475569', dark: '#94a3b8' },
+          'heat-4': { DEFAULT: '#1e293b', dark: '#e2e8f0' },
+        },
+        mark: {
+          'compound-1': { DEFAULT: '#0e7490', dark: '#22d3ee' }, // cyan-700 / cyan-400
+          'compound-2': { DEFAULT: '#c2410c', dark: '#fb923c' }, // orange-700 / orange-400
+          'compound-3': { DEFAULT: '#7c3aed', dark: '#a78bfa' }, // violet-600 / violet-400
+          'compound-4': { DEFAULT: '#047857', dark: '#34d399' }, // emerald-700 / emerald-400
+          'compound-5': { DEFAULT: '#be185d', dark: '#f472b6' }, // pink-700 / pink-400
+          'compound-6': { DEFAULT: '#1d4ed8', dark: '#60a5fa' }, // blue-700 / blue-400
+          curated: { DEFAULT: '#0e7490', dark: '#22d3ee' }, // a curated compound
+          predicted: { DEFAULT: '#b45309', dark: '#fbbf24' }, // a predicted core scaffold
+        },
+        // The chip that carries a family's id, by the database of the id: white text on it (4.5:1 or more), 3:1 or more against a card in both themes (one tone for both).
+        family: { ipr: '#0e7490', pfam: '#7c3aed', other: '#64748b' }, // cyan-700 (InterPro), violet-600 (Pfam), slate-500
       },
       boxShadow: {
         'starship-glow': '0 0 25px -3px rgba(245, 158, 11, 0.35), 0 0 15px -2px rgba(168, 85, 247, 0.35)',

@@ -1,6 +1,6 @@
 # T800 · Web: the dashboard's frame, its chart parts and its tallies
 
-**Status:** todo
+**Status:** in progress (branch t800-dashboard-foundation; the parts, tokens, pure helpers and their pure tests are written, the render tests and the guideline blocks are next)
 
 **Feature:** Web app · foundation of stage 3
 
