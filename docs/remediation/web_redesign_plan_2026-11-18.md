@@ -3,7 +3,7 @@
 This file plans and orders the development of the web redesign: one navigation, two kinds of input (a whole genome, a Starship) and a
 dashboard for each. The design and its evidence are in [`docs/redesign/proposal.md`](../redesign/proposal.md); the approved pages are the
 static mock-ups in [`docs/redesign/mockups/`](../redesign/mockups/). This file adds what the proposal did not have: the cards, their
-order, the changes to the back-end that the front-end needs, and the one question that is still open.
+order, and the changes to the back-end that the front-end needs. Its one open question (W1) was answered on 2026-11-18.
 
 The status of each card lives in its task file (`grep -H -m1 '^\*\*Status:\*\*' docs/remediation/tasks/T79*.md docs/remediation/tasks/T80*.md`).
 Written on `main` `337be33a`; nothing in `web/` or `src/` is changed by this plan.
@@ -36,22 +36,15 @@ the answer. The table says how each is read; **say if a reading is wrong before 
 | 13. The weak-model flag on a result written before it | The back-end: the server derives it when it builds the dataset, with the function the pipeline already has | T790 |
 | 14. The names of the families | The back-end: BGC Annotate writes them to its report, and the dataset carries them | T791 |
 | 15. The filter of the virulence axis | As drawn: only the genes the run grades `supported` are charted | T802, T804 |
-| 16. Self resistance while its release gate is closed | **Open: question W1 below** | T793 |
+| 16. Self resistance while its release gate is closed | Answered on 2026-11-18, option A: the dashboard follows the gate | T793, T804 |
 | 17. GO terms | The back-end: the pipeline computes the test and the counts. The reference set is the one the mock-ups use | T792 |
 
-## The one question left: W1
+## W1, answered
 
 The approved genome dashboard has a `Self resistance` panel made of counts of candidates across clusters. Rule RS-6 of the pipeline hides
-such counts while the release gate of the resistance track is closed, and the gate is closed because you declined on 2026-11-05 to approve
-the error rate of its first measurement.
-
-- **A. The dashboard follows the gate.** The panel is built and appears when the gate opens. On every result that exists today it is absent.
-- **B. The summary is shown while the gate is closed.** Rule RS-6 and policy P6 change to say so, with the reason, and the cluster's own
-  block and any ordering of clusters by it stay hidden.
-
-Recommendation: **A**, because the gate is your own rule and nothing about the measurement has changed. If you want to see the panel now,
-choose B: the rule then changes in the open instead of the dashboard reading around it. Only T793 waits for the answer; T804 builds the
-panel either way.
+such counts while the release gate of the resistance track is closed. The user answered on 2026-11-18 ("Question W1 - A"): **the dashboard
+follows the gate.** The panel is built by T804 and drawn only while the gate is open; on every result that exists today it is absent. The
+policy does not change. T793 recorded it in rule RS-6 and in the guide.
 
 ## Four milestones
 
@@ -71,7 +64,7 @@ run at the same time. A milestone is integrated on one branch, checked with `scr
 November 2026) and opened as one pull request.
 
 ```
-Lane P (Python)   T790 ── T791 ── T792        T793 (after W1)
+Lane P (Python)   T790 ── T791 ── T792        T793 (done: W1 = A)
                     │       │       │            │
                     │       └───────┼────────┐   │
                     └───────────────┤        │   │
@@ -96,7 +89,7 @@ Effort uses the board's scale: S under a day, M one to three days, L three to se
 | [T790](tasks/T790-gene-prediction-support-in-the-dataset.md) | The dataset carries, for each kept gene, the tools that proposed it, its two support counts, its curation and its flags; the evidence-model counts of MetaEuk and miniprot; the weak flag derived for a report written before it. The server builds the dataset in memory at every request, so every kept result gets this at once | S to M | nothing |
 | [T791](tasks/T791-family-names-in-the-dataset.md) | BGC Annotate writes the name of every family a summary cites (regulator, TCDB, PANTHER, MEROPS, CAZy class), and a glycosyltransferase records its CAZy family | M | nothing |
 | [T792](tasks/T792-go-term-summary-and-over-representation.md) | BGC Annotate counts the genes by GO slim term and tests which terms are over-represented: by cluster class on a genome, in the cluster against the rest of the element on a Starship | M to L | nothing |
-| [T793](tasks/T793-resistance-summary-and-the-release-gate.md) | The dashboard's self-resistance summary and the release gate | S | **W1** |
+| [T793](tasks/T793-resistance-summary-and-the-release-gate.md) | The dashboard's self-resistance summary follows the release gate (W1 = A) | S | done |
 | **Lane W, structure (M1)** | | | |
 | [T794](tasks/T794-navigation-controls-become-links.md) | Every control that goes to another place is a link. Nothing looks different | M | nothing |
 | [T795](tasks/T795-one-address-for-sample-scope-and-view.md) | One address, `#/s/<sample>/<cluster or all>/<view>`; the sample read from it; one module that says the kind of input; every old address redirected | L | T794 |
@@ -149,7 +142,7 @@ These are recorded rules of today's app, most with a test that pins them. A card
 | The cluster page has seven tabs in a fixed order and opens on BGC Mining | The same views, as items of the view menu, each with an address | T797 |
 | The BGC Explorer and three step pages each list the clusters | One view `Clusters` with three sets of columns | T806 |
 | A sample opens on the BGC Mining page | A sample opens on its dashboard | T801, T804 |
-| The web shows no count of resistance candidates while the gate is closed | Unchanged, or changed in the open: W1 | T793 |
+| The web shows no count of resistance candidates while the gate is closed | Unchanged: the dashboard's summary is gated too (W1 = A) | T793, T804 |
 
 What does not change: a failed tool is one line and nothing is said of a tool that was not asked; null is never zero; no page claims
 novelty; a page cites a rule by its id and never explains it; one helper reads each recorded fact; no text under 12.33 px; a class or a

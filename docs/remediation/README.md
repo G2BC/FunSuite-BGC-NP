@@ -445,7 +445,7 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
     - **The pages (2026-11-18):** "I approve almost all changes, except Self resistance panel. I expect a chart/plot with a summary, not a table. Detailed information must stay in each cluster detail." Then, with that panel redrawn: "mockups approved". A dashboard shows a chart with a summary; a table of records stays in the views of its cluster.
     - **The back-end is in scope (2026-11-18):** "plan and organize the development of all these changes. including changes in the backend to make the frontend feasible." This lifts the proposal's limit to the front-end for what the dashboards need: the per-gene support of Gene Prediction and the weak flag of an older report (T790), the names of the families (T791), the GO terms and their test (T792).
     - **Cards T790 to T809**, their order, the two lanes and how each decision of the proposal's section 10 is read are in [`web_redesign_plan_2026-11-18.md`](web_redesign_plan_2026-11-18.md).
-    - **Open:** whether the dashboard's self-resistance summary waits for the release gate of the resistance track (rule RS-6, closed since decision 82) or is shown while it is closed: question W1 of the plan, card T793.
+    - **W1 (2026-11-18):** "Question W1 - A": the dashboard's self-resistance summary follows the release gate of the resistance track (rule RS-6, closed since decision 82); the panel is drawn only while the gate is open (cards T793, T804).
 
 ## Recommended order
 

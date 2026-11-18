@@ -1,6 +1,6 @@
 # T793 · Resistance track: the dashboard's summary and the release gate
 
-**Status:** todo (decision needed: W1 of `web_redesign_plan_2026-11-18.md`: does the dashboard's self-resistance summary wait for the release gate, option A, or is it shown while the gate is closed, option B)
+**Status:** done (t793-resistance-summary-follows-the-gate; the user chose option A on 2026-11-18; docs only: rule RS-6 and `docs/bgc_annotate.md` §33.12 name the dashboard's summary among the gated views; the test that the panel is not drawn while the gate is closed is T804's, because the panel does not exist before it)
 
 **Feature:** BGC Annotate · policy for the genome dashboard
 
@@ -29,6 +29,12 @@ So the panel and the rule disagree, and only the user can say which gives way.
 **W1.** A or B, as described under **What to do**. Recommendation: **A**, because the gate is the user's own rule and nothing about the measurement has changed since
 it was closed. Its cost is plain: with A the approved panel does not appear on any result that exists today. If the user wants to see the
 panel now, B is the honest way to do it: the rule changes in the open, with its reason, instead of the dashboard reading around it.
+
+## Decided (the user, 2026-11-18)
+
+"Question W1 - A": **the dashboard follows the gate.** The policy does not change. The genome dashboard's `Self resistance` panel is drawn
+only while `resistanceGate(metadata).surfaced` is true, like the cluster's own block; on every result that exists today it is absent.
+Option B is not built.
 
 ## What to do
 
@@ -70,3 +76,10 @@ npm --prefix web test
 npm --prefix web run build
 python scripts/local_ci.py --ref <branch>
 ```
+
+## Outcome
+
+Option A is docs and a test. The docs are done here: rule RS-6 of `docs/features_and_rules.md` and §33.12 of `docs/bgc_annotate.md` list
+the dashboard's summary among the views the closed gate hides. The test cannot be written yet, because the panel does not exist: card T804,
+which builds it, now says that the panel is drawn only when `resistanceGate(metadata).surfaced` is true and that its render test proves the
+panel absent on a result whose gate is closed (every result that exists today). No policy, model, reader or web file changes.
