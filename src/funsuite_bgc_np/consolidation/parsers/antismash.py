@@ -481,6 +481,13 @@ class AntiSMASHParser(BaseParser):
         known_scaffolds: set[str] | None = None,
     ) -> list[RawBGC]:
         self._notes = []
+        # The records FunSuite left out of antiSMASH's input (a circular record when CASSIS runs): said in the run's
+        # notes, so that "no antiSMASH region" on such a record is never read as antiSMASH having looked at it.
+        from ...mining import read_left_out_records
+
+        for record in read_left_out_records(tool_dir):
+            length = "" if record.length_bp is None else f", {record.length_bp:,} bp"
+            self._notes.append(f"antiSMASH did not analyse record {record.name}{length}: {record.reason}")
         sequence_reports = sorted(tool_dir.glob("*_sequence.json"))
         other_reports = sorted(
             f

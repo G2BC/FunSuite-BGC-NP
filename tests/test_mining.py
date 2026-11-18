@@ -1866,3 +1866,134 @@ def test_an_offline_rerun_on_incomplete_databases_still_fails_and_blocks_as_befo
     assert report.outcomes["antismash"].state == FAILED
     assert report.outcomes["mibig_blast"].state == BLOCKED
     assert len(stub.downloads) == 1
+
+
+# ----- circular records and antiSMASH's CASSIS (2026-11-18) ----------------------------------------------------------------
+# antiSMASH 8.0.4's CASSIS raises "CASSIS cannot be used on circular genomes" on a circular record and stops the whole run,
+# hours in (the web jobs of GCF_017499595.1 and R. edulis NMJ514: the mitochondrion). The user chose to leave such a record
+# out of antiSMASH's input and keep CASSIS for the others.
+
+
+def _genbank_block(name: str, topology: str) -> str:
+    return (
+        f"LOCUS       {name:<16} 12 bp    DNA     {topology:<8} PLN 18-NOV-2026\n"
+        f"DEFINITION  {name}.\n"
+        "FEATURES             Location/Qualifiers\n"
+        "     source          1..12\n"
+        "ORIGIN\n"
+        "        1 acgtacgtac gt\n"
+        "//\n"
+    )
+
+
+def _write_genome(path: Path, *records: tuple[str, str]) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(_genbank_block(name, topology) for name, topology in records), encoding="utf-8")
+    return path
+
+
+def test_circular_records_are_read_from_the_locus_line(tmp_path: Path) -> None:
+    from funsuite_bgc_np.mining import genbank_circular_records
+
+    genome = _write_genome(tmp_path / "g.gbff", ("chr1", "linear"), ("mt01", "circular"), ("chr2", "linear"))
+    assert [(r.name, r.length_bp) for r in genbank_circular_records(genome)] == [("mt01", 12)]
+
+
+def test_a_genome_with_no_circular_record_is_antismash_input_as_it_is(tmp_path: Path) -> None:
+    from funsuite_bgc_np.mining import stage_antismash_input
+
+    genome = _write_genome(tmp_path / "g.gbff", ("chr1", "linear"), ("chr2", "linear"))
+    staged, left_out = stage_antismash_input(genome, tmp_path / "staging")
+    assert staged == genome and left_out == []
+    assert not (tmp_path / "staging").exists()
+
+
+def test_a_circular_record_is_left_out_and_the_others_are_copied_byte_for_byte(tmp_path: Path) -> None:
+    from funsuite_bgc_np.mining import CIRCULAR_RECORD_REASON, stage_antismash_input
+
+    genome = _write_genome(tmp_path / "g.gbff", ("chr1", "linear"), ("mt01", "circular"), ("chr2", "linear"))
+    staged, left_out = stage_antismash_input(genome, tmp_path / "staging")
+    assert staged == tmp_path / "staging" / "g.gbff"  # antiSMASH names its report after its input
+    assert staged.read_bytes() == (_genbank_block("chr1", "linear") + _genbank_block("chr2", "linear")).encode()
+    assert [(r.name, r.reason) for r in left_out] == [("mt01", CIRCULAR_RECORD_REASON)]
+
+
+def test_a_genome_whose_every_record_is_circular_is_refused_before_antismash(tmp_path: Path) -> None:
+    from funsuite_bgc_np.mining import stage_antismash_input
+
+    genome = _write_genome(tmp_path / "g.gbff", ("mt01", "circular"))
+    with pytest.raises(RuntimeError, match=r"every record of it is circular \(mt01\)"):
+        stage_antismash_input(genome, tmp_path / "staging")
+    assert not (tmp_path / "staging" / "g.gbff").exists()
+
+
+def test_run_antismash_with_cassis_leaves_the_circular_record_out_and_says_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from funsuite_bgc_np.mining import ANTISMASH_LEFT_OUT_RECORDS, read_left_out_records
+
+    _fake_meme_suite(tmp_path, monkeypatch)
+    _write_genome(tmp_path / "genome" / "genome.gbff", ("chr1", "linear"), ("mt01", "circular"))
+    seen: dict[str, bytes] = {}
+
+    def fake_run(command, **kwargs):  # what antiSMASH would read, while it runs
+        seen["input"] = Path(command[1]).read_bytes()
+        seen["path"] = command[1]
+
+    with (
+        patch("funsuite_bgc_np.mining.find_antismash_binaries", return_value=_FOUND),
+        patch("funsuite_bgc_np.mining.run_process", side_effect=fake_run) as run,
+    ):
+        output = run_antismash(tmp_path / "genome", output_dir=tmp_path / "results", cpus=2)
+
+    command = run.call_args.args[0]
+    assert "--cassis" in command
+    assert seen["input"] == _genbank_block("chr1", "linear").encode()
+    assert Path(seen["path"]).name == "genome.gbff" and "z_work" in Path(seen["path"]).parts
+    assert not Path(seen["path"]).exists()  # the staged copy is removed once antiSMASH ended
+    assert (output / ANTISMASH_LEFT_OUT_RECORDS).is_file()
+    assert [r.name for r in read_left_out_records(output)] == ["mt01"]
+
+
+def test_the_staged_copy_is_removed_when_antismash_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_meme_suite(tmp_path, monkeypatch)
+    _write_genome(tmp_path / "genome" / "genome.gbff", ("chr1", "linear"), ("mt01", "circular"))
+    staged: list[Path] = []
+
+    def failing_run(command, **kwargs):
+        staged.append(Path(command[1]))
+        raise subprocess.CalledProcessError(1, command)
+
+    with (
+        patch("funsuite_bgc_np.mining.find_antismash_binaries", return_value=_FOUND),
+        patch("funsuite_bgc_np.mining.run_process", side_effect=failing_run),
+        pytest.raises(subprocess.CalledProcessError),
+    ):
+        run_antismash(tmp_path / "genome", output_dir=tmp_path / "results", cpus=2)
+    assert staged and not staged[0].exists()
+
+
+@pytest.mark.parametrize("profile", ["comprehensive", "standard", "minimal"])
+def test_a_profile_without_cassis_gives_antismash_the_whole_input(tmp_path: Path, profile: str) -> None:
+    from funsuite_bgc_np.mining import ANTISMASH_LEFT_OUT_RECORDS
+
+    genome = _write_genome(tmp_path / "genome" / "genome.gbff", ("chr1", "linear"), ("mt01", "circular"))
+    with (
+        patch("funsuite_bgc_np.mining.find_antismash_binaries", return_value=_FOUND),
+        patch("funsuite_bgc_np.mining.run_process") as run,
+    ):
+        output = run_antismash(tmp_path / "genome", output_dir=tmp_path / "results", annotation_profile=profile)
+    assert run.call_args.args[0][1] == str(genome)
+    assert not (output / ANTISMASH_LEFT_OUT_RECORDS).exists()
+
+
+def test_the_antismash_parser_names_a_left_out_record_in_its_run_notes(tmp_path: Path) -> None:
+    from funsuite_bgc_np.consolidation.parsers.antismash import AntiSMASHParser
+    from funsuite_bgc_np.mining import LeftOutRecord, CIRCULAR_RECORD_REASON, write_left_out_records
+
+    tool_dir = tmp_path / "antismash"
+    tool_dir.mkdir()
+    write_left_out_records(tool_dir, [LeftOutRecord("Redu_mt01", 304236, CIRCULAR_RECORD_REASON)])
+    parser = AntiSMASHParser()
+    parser.parse(tool_dir, "sample")
+    assert f"antiSMASH did not analyse record Redu_mt01, 304,236 bp: {CIRCULAR_RECORD_REASON}" in parser.run_notes()
