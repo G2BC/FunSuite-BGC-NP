@@ -2487,6 +2487,377 @@
   "8.A.24": "The Ezrin/Radixin/Moesin-binding Phosphoprotein 50 (EBP50) Family",
   "8.A.88": "The calciquestrin (CASQ) Family"
  },
+ "panther_names": {
+  "PTHR24287": {
+   "name": "P450, PUTATIVE (EUROFUNG)-RELATED",
+   "release": "19.0"
+  },
+  "PTHR24296": {
+   "name": "CYTOCHROME P450",
+   "release": "19.0"
+  },
+  "PTHR24305": {
+   "name": "CYTOCHROME P450",
+   "release": "19.0"
+  },
+  "PTHR42973": {
+   "name": "BINDING OXIDOREDUCTASE, PUTATIVE (AFU_ORTHOLOGUE AFUA_1G17690)-RELATED",
+   "release": "19.0"
+  },
+  "PTHR46206": {
+   "name": "CYTOCHROME P450",
+   "release": "19.0"
+  },
+  "PTHR46300": {
+   "name": "P450, PUTATIVE (EUROFUNG)-RELATED-RELATED",
+   "release": "19.0"
+  },
+  "PTHR47582": {
+   "name": "P450, PUTATIVE (EUROFUNG)-RELATED",
+   "release": "19.0"
+  }
+ },
+ "merops_families": {
+  "A01": {
+   "catalytic_type": "aspartic",
+   "clan": "AA",
+   "inhibitor": false,
+   "release": "12.5"
+  },
+  "C01": {
+   "catalytic_type": "cysteine",
+   "clan": "CA",
+   "inhibitor": false,
+   "release": "12.5"
+  },
+  "C02": {
+   "catalytic_type": "cysteine",
+   "clan": "CA",
+   "inhibitor": false,
+   "release": "12.5"
+  },
+  "C26": {
+   "catalytic_type": "cysteine",
+   "clan": "PC",
+   "inhibitor": false,
+   "release": "12.5"
+  },
+  "C59": {
+   "catalytic_type": "cysteine",
+   "clan": "PB",
+   "inhibitor": false,
+   "release": "12.5"
+  },
+  "M03": {
+   "catalytic_type": "metallo",
+   "clan": "MA",
+   "inhibitor": false,
+   "release": "12.5"
+  },
+  "M04": {
+   "catalytic_type": "metallo",
+   "clan": "MA",
+   "inhibitor": false,
+   "release": "12.5"
+  },
+  "M12": {
+   "catalytic_type": "metallo",
+   "clan": "MA",
+   "inhibitor": false,
+   "release": "12.5"
+  },
+  "M20": {
+   "catalytic_type": "metallo",
+   "clan": "MH",
+   "inhibitor": false,
+   "release": "12.5"
+  },
+  "M28": {
+   "catalytic_type": "metallo",
+   "clan": "MH",
+   "inhibitor": false,
+   "release": "12.5"
+  },
+  "M36": {
+   "catalytic_type": "metallo",
+   "clan": "MA",
+   "inhibitor": false,
+   "release": "12.5"
+  },
+  "P01": {
+   "catalytic_type": "mixed",
+   "clan": "PE",
+   "inhibitor": false,
+   "release": "12.5"
+  },
+  "S01": {
+   "catalytic_type": "serine",
+   "clan": "PA",
+   "inhibitor": false,
+   "release": "12.5"
+  },
+  "S08": {
+   "catalytic_type": "serine",
+   "clan": "SB",
+   "inhibitor": false,
+   "release": "12.5"
+  },
+  "S09": {
+   "catalytic_type": "serine",
+   "clan": "SC",
+   "inhibitor": false,
+   "release": "12.5"
+  },
+  "S10": {
+   "catalytic_type": "serine",
+   "clan": "SC",
+   "inhibitor": false,
+   "release": "12.5"
+  },
+  "S12": {
+   "catalytic_type": "serine",
+   "clan": "SE",
+   "inhibitor": false,
+   "release": "12.5"
+  },
+  "S28": {
+   "catalytic_type": "serine",
+   "clan": "SC",
+   "inhibitor": false,
+   "release": "12.5"
+  },
+  "S53": {
+   "catalytic_type": "serine",
+   "clan": "SB",
+   "inhibitor": false,
+   "release": "12.5"
+  }
+ },
+ "cazy_families": {
+  "HG530_001211": [
+   "GT1"
+  ],
+  "HG530_001221": [
+   "GT1"
+  ],
+  "HG530_001226": [
+   "AA9"
+  ],
+  "HG530_001315": [
+   "GH35"
+  ],
+  "HG530_001330": [
+   "GT32"
+  ],
+  "HG530_001382": [
+   "GH13"
+  ],
+  "HG530_001461": [
+   "AA9"
+  ],
+  "HG530_001462": [
+   "CE1"
+  ],
+  "HG530_001465": [
+   "GT32"
+  ],
+  "HG530_003848": [
+   "AA16"
+  ],
+  "HG530_003975": [
+   "GH18"
+  ],
+  "HG530_003977": [
+   "GH55"
+  ],
+  "HG530_003979": [
+   "AA7"
+  ],
+  "HG530_004056": [
+   "AA3"
+  ],
+  "HG530_004080": [
+   "AA7"
+  ],
+  "HG530_004775": [
+   "CE4"
+  ],
+  "HG530_006912": [
+   "GH15"
+  ],
+  "HG530_007018": [
+   "GH20"
+  ],
+  "HG530_007055": [
+   "AA8"
+  ],
+  "HG530_007903": [
+   "GH3"
+  ],
+  "HG530_007905": [
+   "GT1"
+  ],
+  "HG530_007927": [
+   "GT2"
+  ],
+  "HG530_007946": [
+   "GH92"
+  ],
+  "HG530_007948": [
+   "PL1"
+  ],
+  "HG530_007961": [
+   "AA7"
+  ],
+  "HG530_008001": [
+   "AA7"
+  ],
+  "HG530_008011": [
+   "AA1"
+  ],
+  "HG530_008015": [
+   "GH28"
+  ],
+  "HG530_008370": [
+   "CE3"
+  ],
+  "HG530_008440": [
+   "GH16"
+  ],
+  "HG530_008442": [
+   "GT2"
+  ],
+  "HG530_008459": [
+   "AA5"
+  ],
+  "HG530_008498": [
+   "AA1"
+  ],
+  "HG530_008508": [
+   "GH2"
+  ],
+  "HG530_008520": [
+   "AA7"
+  ],
+  "HG530_008562": [
+   "AA7"
+  ],
+  "HG530_008752": [
+   "GT21"
+  ],
+  "HG530_009493": [
+   "CE16"
+  ],
+  "HG530_009701": [
+   "GT50"
+  ],
+  "HG530_010303": [
+   "AA3"
+  ],
+  "HG530_010543": [
+   "GH3"
+  ],
+  "HG530_010555": [
+   "GT1"
+  ],
+  "HG530_010937": [
+   "GH115"
+  ],
+  "HG530_010942": [
+   "GH10"
+  ],
+  "HG530_010958": [
+   "AA7"
+  ],
+  "HG530_011505": [
+   "GT2"
+  ],
+  "HG530_011532": [
+   "AA3"
+  ],
+  "HG530_011563": [
+   "GH5"
+  ],
+  "HG530_011639": [
+   "GH5"
+  ],
+  "HG530_011700": [
+   "AA3"
+  ],
+  "HG530_011844": [
+   "AA9"
+  ],
+  "HG530_011845": [
+   "GH28"
+  ],
+  "HG530_011852": [
+   "AA3"
+  ],
+  "HG530_012227": [
+   "GH13"
+  ],
+  "HG530_012239": [
+   "PL3"
+  ],
+  "HG530_012240": [
+   "GH76"
+  ],
+  "HG530_012252": [
+   "GH16"
+  ],
+  "HG530_012257": [
+   "AA7"
+  ],
+  "HG530_012269": [
+   "AA3",
+   "AA8"
+  ],
+  "HG530_012363": [
+   "PL1"
+  ],
+  "HG530_012573": [
+   "AA9"
+  ],
+  "HG530_012574": [
+   "AA12"
+  ],
+  "HG530_012662": [
+   "AA7"
+  ],
+  "HG530_012674": [
+   "GH78"
+  ],
+  "HG530_012676": [
+   "GH3"
+  ],
+  "HG530_013739": [
+   "GT8"
+  ],
+  "HG530_014671": [
+   "CE5"
+  ],
+  "HG530_014684": [
+   "GH31"
+  ],
+  "HG530_014688": [
+   "AA3"
+  ],
+  "HG530_015040": [
+   "GT1"
+  ],
+  "HG530_015099": [
+   "CE5"
+  ],
+  "HG530_015104": [
+   "GH2"
+  ],
+  "HG530_015202": [
+   "GH142"
+  ],
+  "HG530_015709": [
+   "AA7"
+  ]
+ },
  "served_labels_compared": [
   "IPR001138",
   "IPR004827",

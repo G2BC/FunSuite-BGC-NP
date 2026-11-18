@@ -1,8 +1,9 @@
 # Redesign proposal: one navigation, two kinds of input, a dashboard for each
 
-Status: **revision 6 of the proposal** (the genome dashboard on the *Fusarium* run, section 6.17; the Starship dashboard
-after your review, section 6.15). Sections 6.13 to 6.17 are the later revisions; revision 5 also changed sections 9, 10 and
-12 and the last line of section 1. The rest is the text of revision 2. Nothing in `web/` was changed. Branch `redesign/proposal`,
+Status: **revision 7 of the proposal** (both dashboards after your full check, section 6.18; the genome dashboard on the
+*Fusarium* run, section 6.17; the Starship dashboard after your first review, section 6.15). Sections 6.13 to 6.18 are the
+later revisions; revision 5 also changed sections 9, 10 and 12 and the last line of section 1, and revision 7 added
+decisions 15 to 17 and extended decision 14. The rest is the text of revision 2. Nothing in `web/` was changed. Branch `redesign/proposal`,
 13 November 2026. You chose option A of revision 1 and added two points: the viewer serves two kinds of input (a whole
 genome, a Starship) that need different things, and option A needs a dashboard for each. This revision keeps the navigation
 of option A and rebuilds everything above the cluster around those two points. Sections 1 and 10 are enough to decide; the
@@ -649,7 +650,7 @@ What to know about these pages:
   hold no membrane topology; the genome's last section is one line. No zero stands for a question nobody asked.
 - **The genome of revision 4 could not show sections 5 to 7 at their best**: none of its clusters has a structure. The genome
   page is now built on the *Fusarium avenaceum* run, which has structures (section 6.17).
-- **The pages are long** (6,002 px for the Starship and 10,461 px for the genome at 1440 px), which is the cost of plotting
+- **The pages are long** (6,812 px for the Starship and 13,105 px for the genome at 1440 px), which is the cost of plotting
   everything. The section chips are the way through them.
 - **Colour.** Categories keep the app's colours (roles, classes) or get a fixed one here (localization, EC class, evidence
   level, domain type, compound); each is also named in a legend, a label or a cell's title. The palettes were not run through
@@ -820,6 +821,132 @@ compounds of an orthologous cluster (S2) and 6 are predicted core scaffolds. The
 mark, from 320 to 1920 px). I recomputed its 29 headline figures from the result file on disk with a separate script; all
 match. No independent reviewer read this page.
 
+### 6.18 The dashboards after your full check (revision 7)
+
+You went through both dashboards panel by panel, and then asked for a chart of GO terms on both. Pages `f1` to `f5` now
+follow your lists. This section says what changed, where each new panel takes its numbers, and what I decided where a list
+was silent. The tables of sections 6.15 and 6.17 describe the pages as they were before this check.
+
+![The genome dashboard after the full check, 1440 px](mockups/screenshots/f1-genome-dashboard-sections-1440.png)
+
+![The Starship dashboard after the full check, 1440 px](mockups/screenshots/f2-starship-dashboard-sections-1440.png)
+
+**The Starship dashboard (`f2`, `f4` dark, `f3` without a cluster)**
+
+| Section | Now |
+|---|---|
+| 1 Gene Prediction | The heading reads `2 of 3 Starship machinery components intact`. The legend says `evidence models`. The panel `Machinery` is `Starship machinery`. `What became of the candidates` and `Gene length and strand` are removed; the support figure takes the full width |
+| 2 Gene Annotation | Role; evidence level by role; protein class; localization; source of the product name; review flags; GO terms (new); annotator coverage |
+| 3 BGC Prediction | Unchanged |
+| 4 BGC Annotation | In your order: roles of the cluster against the rest of the element; core enzymes; catalytic checks; domain architecture of the cores; precursor and tailoring enzymes; CAZymes; P450; MEROPS; regulator families; transporter families; curated reference match; virulence axis; self resistance |
+| 5 Chemical Structures | The panels of the genome page: structures of record; structure route; A-domain substrates; BGC-MAP score; the named similar clusters by source; antiSMASH's core structures |
+| 6, 7 | Unchanged, but for the Deep-PK chart below |
+
+**The genome dashboard (`f1`, `f5` dark)**
+
+| Section | Now |
+|---|---|
+| 2 Gene Annotation | The heading counts 110 transporters in place of the membrane proteins, and 78 regulation genes. In your order: role; evidence level by role; source of the product name; review flags; localization; transmembrane and secreted proteins (redrawn); GO term enrichment (new); annotator coverage |
+| 3 BGC Prediction | The heading in your order: 81 clusters, 68 with two or more detector types, 5 at a contig edge, 4.47 Mb in clusters, 1 with a captain within 1,000 bp. The six charts are unchanged |
+| 4 BGC Annotation | The heading counts 96 scaffold biosynthesis genes before the 278 tailoring enzymes. In your order: role composition of every cluster; curated label; how close to a curated cluster; protein class; gene roles by class; core enzymes; catalytic checks of the cores; catalytic integrity; precursor and tailoring enzymes; CAZymes; P450; MEROPS; regulator families; transporter families; virulence axis; self resistance. `Tailoring enzymes`, `Closest curated references` and `Genes of unknown role` are removed |
+| 5 Chemical Structures | Unchanged, without the two panels that moved to section 4 |
+| 6 Chemical Classification | Unchanged |
+| 7 Bioactivities, Pharmacokinetics and ADMET | `Deep-PK: the measured values` is redrawn; `Toxicity calls` takes the full width above it |
+
+A panel is drawn only when the sample has records for it. On the Starship example this leaves out the catalytic checks (its
+one core enzyme was not checked), the domain architecture (one domain), MEROPS, the transporter families, the virulence axis
+and self resistance; the last two are explained below.
+
+**The new panels, and the field each one reads.** All but the GO chart read the dataset the web already loads.
+
+| Panel | What it shows on the *Fusarium* genome | Read from |
+|---|---|---|
+| Precursor and tailoring enzymes | The 279 genes of the two roles by enzyme class; the class of the one precursor enzyme is always a row | `role` and `protein_class` of a gene |
+| CAZymes | The 52 genes of the three CAZy classes of the class map, by CAZy class (GH, GT, AA, CBM, CE, PL), each with its families | `protein_class` and `subclass`; the family of a glycosyltransferase is in its dbCAN evidence row |
+| P450 | The 48 cytochromes P450 by PANTHER family (7 families), each with its number of subfamilies | `subclass`; the family's name is in the P450 evidence row |
+| MEROPS | The 31 peptidases by catalytic type (5 types), each with its MEROPS families (19) | `subclass`; the type is the first letter of the family, as MEROPS defines it |
+| Transporter families (new on the Starship) | As on the genome page | `tc_families` of a cluster |
+| Transmembrane and secreted proteins | One table of the genes by secretion class (rows) and number of membrane helices (columns), with the totals: 148 classically secreted, of which 144 have no helix; 36 with a retained signal peptide, of which 11 carry a GPI anchor by the proxy | `tm_count`, `secretion_class` and `gpi_proxy` of a gene |
+| Virulence axis | Below | The `virulence` block of a gene |
+| Self resistance | Below | The `self_resistance` block of a gene |
+| GO terms | Below | The evidence tables on disk: the server does not serve them |
+
+The names of the PANTHER families and the families of the glycosyltransferases come from evidence rows, which the server
+gives one cluster at a time. A dashboard of 81 clusters would ask 81 times. This is the question of decision 14 again, and
+decision 14 now covers these names too.
+
+**The virulence axis, filtered.** You asked that the plots show only the most reliable predictions. The run records four
+grades for a gene: `supported`, `candidate`, `tested_negative` and none. On this genome 867 genes carry a claim: 855
+candidates at level E4 and 12 supported genes at level E3. Of the 855 candidates, 379 rest on the classifier alone. The panel
+therefore charts the supported genes only: the 12 by virulence family (six subtilisin-like peptidases S08, two CFEM and two
+CVNH proteins, one fungalysin M36, one hydrophobin), split by whether the gene is classically secreted (8 are). Above them,
+three bars show how the filter narrows: 867 with a claim, 448 of them with a curated reference or a virulence family, 12
+supported. The 855 candidates and the 88 genes tested with no virulence phenotype are counted in one line and not charted.
+`supported` is the pipeline's own top grade, set only from evidence with a measured level (rule VX-5), so the filter reads a
+recorded field and needs no change to the pipeline. A stricter or different filter (for example, requiring secretion, or
+more than one independent source) would be a new rule of the pipeline; that is decision 15.
+
+**Self resistance.** The panel lists the candidate genes the run records: 24 genes in 17 of the 81 clusters, each with its
+cluster, its product, the copies of the same conserved marker outside every cluster, and whether it lies in the core extent
+(8 do). None is in a documented target family. One thing conflicts with a decision you took on 5 November: the pipeline
+keeps the cluster-level resistance block behind a release gate, and that gate is closed (rule RS-6). Today the web shows a
+candidate on its gene and hides every count of candidates while the gate is closed. This panel is such a count. I drew it
+because you asked for it; whether the dashboard may show it while the gate is closed is decision 16.
+
+**GO terms.** The terms are those of eggNOG-mapper and InterProScan together, after the pipeline's own checks: only ids that
+are current in the pinned release, without the rows its over-propagation rules tagged, each term with its ancestors. On the
+*Fusarium* genome 963 of the 1,685 cluster genes carry a term.
+
+- *Genome: enrichment by cluster class.* For each class, the chart tests which terms are over-represented among the genes of
+  its clusters against the genes of all clusters (Fisher's exact test, Benjamini and Hochberg within a class and an aspect,
+  adjusted p below 0.05). It shows the four most significant terms of each class, one for each line of descent, as a circle
+  whose size is the number of genes and whose shade is the adjusted p-value. NRPS clusters give 18 significant terms, PKS 23,
+  terpene 14, isocyanide 4, alkaloid 1 and the class Other 11; hybrid PKS-NRPS and RiPP clusters give none and have no
+  column. The reference set is the cluster genes, not the genome, because BGC Annotate annotates only the genes of the
+  clusters of a genome. An enrichment of the clusters against the whole genome needs GO terms for every gene, which the
+  pipeline does not produce for a genome.
+- *Starship: counts by GO slim term.* On `SSB002279.1` 19 of the 46 genes carry a term, 11 of them in the cluster. I ran the
+  same test for the cluster against the rest of the element: none of the 35 terms tested is over-represented, and with so few
+  genes none could be. The panel therefore shows the genes by term of the yeast GO slim, in the cluster and outside it, and
+  its unit line states the result of the test. A real enrichment for a Starship needs a larger reference set, such as the
+  host genome or the other Starships, and you ruled out the batch for this page.
+- *What the application needs.* The dataset holds no GO term, and the evidence endpoint serves a row only when a gene's
+  summary cites it (18 of the 11,109 GO rows of this genome). The chart therefore needs either an endpoint that serves the
+  GO terms of the genes, with the test done in the browser, or the test done by the pipeline and written to the report. Both
+  are back-end work, outside this brief. I recommend the pipeline: the web computes no statistic today. This is decision 17.
+
+**Deep-PK: the measured values.** Every compound now has its own mark. With more than six compounds the colour says the kind
+(curated compound, predicted core scaffold) and the shape says which compound of that kind; the same mark names the compound
+in the gallery of section 5 and in every table of section 7. Each of the 24 endpoints is a strip with one mark for each of the
+11 compounds. Marks that would cover each other take a lane each. The chart was flat before because Deep-PK answers with
+extreme values for some large predicted scaffolds (a boiling point of 1.4e14): one such value set the scale of its strip.
+Now a value more than ten median absolute deviations from the median is drawn past a dashed break at its end of the strip,
+with its number in the title of its mark, and the strip is scaled to the other values. This replaces the logarithmic strips
+of section 6.17 where there are five compounds or more.
+
+**What I decided where your lists were silent.** Say if you want any of these otherwise.
+
+- `How the kept gene models are supported` is in neither list for the Starship. I kept it: you asked for it in the last
+  review.
+- `Catalytic integrity` is not in the Starship lists. The genome list moves it to BGC Annotation, so I moved it there on the
+  Starship too, beside the catalytic checks.
+- `Domain architecture of the cores` is in BGC Annotation in your Starship list and stays in Chemical Structures in your
+  genome list. I followed each list. One place for both pages would be simpler.
+- A Starship with no detected cluster has no BGC Annotation section. Its gene-family panels and its catalytic integrity are
+  then drawn in Gene Annotation, so that nothing recorded is lost. `SSB000683.1` (`f3`) holds no such record, so its page
+  shows none of them.
+- The GO chart is in Gene Annotation on both pages.
+- A chart of checks is drawn only when something was checked: the catalytic checks when a core was checked, the catalytic
+  integrity when a residue check read a gene.
+
+**What the Starship pages cannot show yet.** None of the 368 Starships of the batch records the virulence axis or the
+self-resistance track: the batch was run before those annotators existed. The two panels are built and appear as soon as a
+result records them. If you run one Starship with the current version and a declared host context, I can rebuild `f2` on it.
+
+**Checked.** The pages pass the same measurements as before, from 320 to 1920 px. The numbers quoted in this section are
+recomputed from the evidence files by `tools/check_proposal_numbers.py`; the counts of the new panels were also compared with
+a direct reading of the result file on disk. No independent reviewer read this revision.
+
 ## 7. What the reviews found
 
 **The two review methods of revision 1** were run over the navigation components; their full results are in
@@ -912,12 +1039,16 @@ dashboard waits for the *Fusarium* run.** The stages of the table keep their num
 1. **Structure.** Stage 1 (links), stage 2 (the address and the kind of input), stage 6 (the context bar with the two
    pickers) and the view menu of stage 5, without retiring any page: a genome's menu keeps today's whole-sample pages as its
    views until its dashboard exists. Stages 7 and 8 (the cluster page's body, the sub-views in the address) follow.
-2. **The Starship dashboard.** The Starship half of stage 3, as drawn on page `f2` (section 6.15), with the Starship's
+2. **The Starship dashboard.** The Starship half of stage 3, as drawn on page `f2` (sections 6.15 and 6.18), with the Starship's
    `Genes` list of stage 4. The view `Gene Prediction` stays for a Starship, as section 6.5 says. The support figure adds
    one reader, of the Gene Prediction report, so for it the sentence of stage 3 that every number comes from a reader that
    exists does not hold.
-3. **The genome dashboard.** The genome half of stage 3, as drawn on page `f1` (section 6.17), then the `Clusters` list of
-   stage 4 and the retirements of stage 5. It waited for the *Fusarium* run; the mock-up now exists.
+3. **The genome dashboard.** The genome half of stage 3, as drawn on page `f1` (sections 6.17 and 6.18), then the `Clusters`
+   list of stage 4 and the retirements of stage 5. It waited for the *Fusarium* run; the mock-up now exists.
+
+Three panels of section 6.18 are not front-end work as they stand and wait for their decisions: the GO chart (decision 17),
+the self-resistance panel while its gate is closed (decision 16), and the names of the PANTHER and CAZy families
+(decision 14). Every other panel of both dashboards reads the dataset the web already loads.
 
 This order replaces the sentence above about the two stacked menus: they become one in the first group, before the
 dashboards, and a dashboard is then reached as the first item of the view menu. Stage 2 needs decision 1 of section 10,
@@ -959,9 +1090,10 @@ Check every stage at 1280, 1440 and 1920 px, and at 390 and 320 px as the projec
 
 ## 10. Decisions for you
 
-**Answered:** option A. The dashboards in sections are the direction (revision 4, then the review of section 6.15). The
-genome dashboard waits for the *Fusarium* run. The work starts with the general changes in structure and continues with the
-Starship dashboard (section 9). Decision 3 below, about the genome's opening figure, waits with the genome dashboard.
+**Answered:** option A. The dashboards in sections are the direction (revision 4, then the reviews of sections 6.15 and
+6.18). The genome dashboard was rebuilt on the *Fusarium* run (section 6.17). The work starts with the general changes in
+structure and continues with the Starship dashboard (section 9). Decision 3 below, about the genome's opening figure, is
+settled for the sectioned design in section 6.17.
 
 **Five answers**
 
@@ -1009,7 +1141,29 @@ Starship dashboard (section 9). Decision 3 below, about the genome's opening fig
 14. **The descriptions of the regulator families.** I recommend a copy of the package's family list in the web (208 ids and
     names, with the status InterPro gives each, kept equal to the package file by a test, as the web's other word lists
     are). The alternative is that the server serves the family rows of a cluster's regulators, a change to the back-end;
-    it would also tell which regulator matches each family, which the dataset does not.
+    it would also tell which regulator matches each family, which the dataset does not. Since revision 7 the same question
+    covers two more names, which no list in the package holds: the PANTHER family of a P450 and the CAZy family of a
+    glycosyltransferase. Both are in evidence rows the server gives one cluster at a time. Front-end only, a genome
+    dashboard asks once for each cluster (81 requests on the *Fusarium* genome), or shows the PANTHER id without a name and
+    the glycosyltransferases without their families. I recommend that the server sends these names with the dataset.
+
+**Three more, from the full check of both dashboards (section 6.18)**
+
+15. **The filter of the virulence axis.** The panel charts only the genes the run grades `supported` and counts the others
+    in one line. This reads a recorded field. If you want another rule for "most reliable" (secretion required, several
+    independent sources, a score), it is a rule of the pipeline and a card of its own; the panel would then read the new
+    field. I recommend the recorded grade. This replaces default 9 for the sectioned dashboards: the counts of candidates
+    and of tested negatives stay, as one line under the chart.
+16. **Self resistance while its release gate is closed.** The pipeline's rule RS-6 hides every cluster-level count of
+    candidates until you approve the error rate of its first measurement, which you declined on 5 November. The panel you
+    asked for is such a count. Either the dashboard follows the gate and the panel appears when it opens (the rule as it
+    stands), or the panel is shown now and rule RS-6 changes to say so. I recommend following the gate; the mock-up draws
+    the panel so that you can judge it.
+17. **GO terms need the back-end.** The dataset holds no GO term, so no GO chart can be built front-end only. I recommend
+    that the pipeline computes the test and writes the result to its report (the terms, the counts, the adjusted p-values),
+    and that the web draws it; the web computes no statistic today. Two things in it are yours to set: the reference set
+    (the cluster genes, as drawn, or every gene of the genome, which needs BGC Annotate to annotate the whole genome), and
+    what a single Starship is compared with (section 6.18).
 
 ## 11. Where the tools disagreed, and what I followed
 
@@ -1044,7 +1198,13 @@ Starship dashboard (section 9). Decision 3 below, about the genome's opening fig
   the rewritten text. Their findings are in `review/revision5-review-findings.json.gz`. What held is corrected on the page
   and in the text; what I left is in section 6.16. The corrections made after the second round were checked by me only.
   Revision 6, the genome page of section 6.17, was checked by me only: the measurements, and its 29 headline figures
-  recomputed from the result file.
+  recomputed from the result file. Revision 7 (section 6.18) was also checked by me only: the measurements, the numbers
+  the text quotes, and the counts of the new panels against a direct reading of the result file.
+- The GO chart is the one panel that does not come from the server's answers: `tools/snapshot_go_data.py` reads the
+  evidence tables of the results tree and computes the test. Its choices (the reference set, the correction, at least
+  three genes for a term on a genome and two on a Starship, the yeast GO slim) are mine and are stated in the script.
+- The break in a Deep-PK strip (ten median absolute deviations) is a rule of the drawing, chosen by me; every value stays
+  in the title of its mark.
 - `tools/check_proposal_numbers.py` recomputes the numbers this text quotes from the evidence files and fails when one is
   missing; it covers the numbers listed in the script, not every sentence.
 - Widths were measured in headless Chrome on macOS at device pixel ratio 1. The classic scrollbar was simulated by a window
@@ -1059,7 +1219,9 @@ Starship dashboard (section 9). Decision 3 below, about the genome's opening fig
   - the data of the mock-ups: `python3 tools/snapshot_mockup_data.py`, `python3 tools/snapshot_dashboard_data.py`,
     `python3 tools/snapshot_viz_data.py`, `python3 tools/scan_whole_sequence_bgcs.py`, the two scrapers
     (`tools/scrape_explorer.js`, `tools/scrape_tables.js`) through `tools/pw.mjs`, and, in the project's environment because
-    it calls the package's weak-model function, `conda run -n funsuite-bgc-np python tools/snapshot_support_data.py`;
+    they call the package's own functions (the weak-model rule, the reader of the pinned Gene Ontology),
+    `conda run -n funsuite-bgc-np python tools/snapshot_support_data.py` and
+    `conda run -n funsuite-bgc-np python tools/snapshot_go_data.py`;
   - the mock-ups, their screenshots and measurements, with no server: `python3 tools/capture_all_mockups.py`;
   - the inventory: `python3 tools/build_inventory.py`.
   `pw.mjs` drives the project's Playwright MCP server from the command line.

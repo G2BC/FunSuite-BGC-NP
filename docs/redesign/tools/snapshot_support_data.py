@@ -10,7 +10,8 @@
 
 2. The evidence rows behind the genes of each detected cluster (GET /api/results/annotation-evidence?sample=<key>&bgc=<id>):
    the InterPro and Pfam entries of the cluster's regulators and of its tailoring enzymes, with the description each row records.
-   Written to mockups/data/families_<tag>.json.
+   Written to mockups/data/families_<tag>.json, with what the same rows say of the P450s' PANTHER families (their names), of the
+   MEROPS families (catalytic type and clan) and of the CAZy families dbCAN recorded for a gene.
 
 Usage: conda run -n funsuite-bgc-np python docs/redesign/tools/snapshot_support_data.py [server base URL] [tags, comma separated]
 (default http://127.0.0.1:8791, a server started for the proposal, never the one on port 8080; every sample). Read-only.
@@ -89,10 +90,27 @@ def families(tag, key):
     listed = family_list()
     served = {}   # family id -> the label of a row the server gave
     transporters = {}   # TCDB family -> the name a served row of a transporter gives it
+    panther, merops, cazy = {}, {}, {}   # what the served rows say of a P450's PANTHER family, of a MEROPS family and of a gene's CAZy families
     out = {"tag": tag, "sample": key, "clusters": {}}
+
+    def enzyme_families(rows):
+        for locus_tag, by_id in rows.items():
+            for row in by_id.values():
+                q = row.get("qualifiers") or {}
+                if row.get("feature_type") == "cyp_clade" and q.get("family") and q.get("family_name"):
+                    panther[q["family"]] = {"name": q["family_name"], "release": q.get("panther_release")}
+                if row.get("feature_type") == "peptidase_family" and row.get("feature_id"):
+                    merops[row["feature_id"]] = {"catalytic_type": q.get("catalytic_type"), "clan": q.get("clan"), "inhibitor": q.get("inhibitor"), "release": row.get("db_version")}
+                if row.get("feature_type") == "cazy_family" and row.get("feature_id") and row["feature_id"] not in cazy.setdefault(locus_tag, []):
+                    cazy[locus_tag].append(row["feature_id"])
     for b in report.get("bgcs") or []:
         summary = b.get("annotation") or {}
         if b.get("whole_sequence") or not summary:
+            if b.get("whole_sequence"):   # the genes no detector placed in a cluster: their rows are served under the whole-sequence cluster's id
+                try:
+                    enzyme_families(get("/api/results/annotation-evidence", sample=key, bgc=b["consolidated_id"]).get("gene_rows") or {})
+                except urllib.error.HTTPError:
+                    pass
             continue
         role = {g.get("locus_tag"): (g.get("annotation") or {}).get("role") for g in b.get("genes") or []}
         klass = {g.get("locus_tag"): (g.get("annotation") or {}).get("protein_class") for g in b.get("genes") or []}
@@ -101,6 +119,7 @@ def families(tag, key):
         except urllib.error.HTTPError as error:
             out["clusters"][b["consolidated_id"]] = {"error": f"HTTP {error.code}"}
             continue
+        enzyme_families(rows)
         regulators, tailoring = {}, {}
         for locus_tag, by_id in rows.items():
             for row in by_id.values():
@@ -134,7 +153,15 @@ def families(tag, key):
             out["names"][family] = {"description": entry["name"], "source": "the package's list of transcription-factor families (resources/tf/tf_domains.tsv)"}
         if family in out["names"] and entry:   # what the list says of the accession itself: InterPro has deleted some since the list was made
             out["names"][family].update(status=entry["status"], interpro_release=entry["interpro_release"])
+    if report.get("genes_outside_bgcs"):   # a Gene Prediction input: the genes outside every cluster have rows too
+        try:
+            enzyme_families(get("/api/results/annotation-evidence", sample=key, bgc="outside-bgcs").get("gene_rows") or {})
+        except urllib.error.HTTPError:
+            pass
     out["tc_names"] = dict(sorted(transporters.items()))
+    out["panther_names"] = dict(sorted(panther.items()))
+    out["merops_families"] = dict(sorted(merops.items()))
+    out["cazy_families"] = dict(sorted(cazy.items()))
     differ = sorted(f for f in served if f in listed and served[f] != listed[f]["name"])
     out["served_labels_compared"] = sorted(f for f in served if f in listed)
     (OUT / f"families_{tag}.json").write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")

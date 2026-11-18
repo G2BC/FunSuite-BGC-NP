@@ -67,6 +67,18 @@
    "interpro_release": "110.0"
   }
  },
+ "tc_names": {
+  "2.A.100": "The Ferroportin (Fpn) Family",
+  "2.A.51": "The Chromate Ion Transporter (CHR) Family"
+ },
+ "panther_names": {
+  "PTHR24287": {
+   "name": "P450, PUTATIVE (EUROFUNG)-RELATED",
+   "release": "19.0"
+  }
+ },
+ "merops_families": {},
+ "cazy_families": {},
  "served_labels_compared": [
   "IPR002100",
   "IPR007087"

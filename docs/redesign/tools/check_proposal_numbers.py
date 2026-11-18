@@ -182,6 +182,77 @@ expect("transporter families with a name", f"Of the {len(shown)} transporter fam
 problems = {p["label"]: p for step in fus["steps"] for p in step["problems"]}
 expect("degraded steps", f"PARAS answered for {problems['PARAS']['answered']} of {problems['PARAS']['eligible']} clusters, and ClassyFire for {problems['ClassyFire']['answered']} of the {problems['ClassyFire']['eligible']} predicted structures")
 
+# ---- revision 7: the full check of both dashboards (section 6.18)
+genes7 = fus_viz["genes"]
+roles7 = {}
+for g in genes7:
+    roles7[g.get("role")] = roles7.get(g.get("role"), 0) + 1
+expect("the heading of Gene Annotation", f"counts {roles7['transport']} transporters in place of the membrane proteins, and {roles7['regulation']} regulation genes")
+near = sum(1 for c in fus_viz["clusters"] if c.get("nearest_captain"))
+edge = sum(1 for c in fus["clusters"] if c.get("contig_edge"))
+expect("the heading of BGC Prediction", f"{len(fus['clusters'])} clusters, {fus['tier_summary']['multi_evidence']} with two or more detector types, {edge} at a contig edge, "
+                                        f"{sum(c['end'] - c['start'] + 1 for c in fus['clusters']) / 1e6:.2f} Mb in clusters, {near} with a captain within {n(fus_viz['captain_max_distance_bp'])} bp")
+expect("the heading of BGC Annotation", f"counts {roles7['scaffold_biosynthesis']} scaffold biosynthesis genes before the {roles7['tailoring']} tailoring enzymes")
+makers = [g for g in genes7 if g.get("role") in ("tailoring", "precursor_biosynthesis")]
+expect("precursor and tailoring enzymes", f"The {len(makers)} genes of the two roles by enzyme class")
+assert sum(1 for g in makers if g["role"] == "precursor_biosynthesis") == 1   # "the one precursor enzyme"
+cazy_served = fam.get("cazy_families") or {}
+
+
+def cazy_class(g):
+    named = [f for f in [g.get("subclass") or ""] + list(cazy_served.get(g["locus_tag"], [])) if re.match(r"(GH|GT|PL|CE|AA|CBM)\d", f)]
+    family = named[0] if named else {"glycosyltransferase": "GT", "cazy_auxiliary_activity": "AA"}.get(g["protein_class"])
+    return re.match(r"[A-Z]+", family).group(0) if family else None
+cazymes = [g for g in genes7 if g.get("protein_class") in ("carbohydrate_active_enzyme", "cazy_auxiliary_activity", "glycosyltransferase")]
+assert {cazy_class(g) for g in cazymes} == {"GH", "GT", "AA", "CBM", "CE", "PL"}
+expect("CAZymes", f"The {len(cazymes)} genes of the three CAZy classes of the class map, by CAZy class (GH, GT, AA, CBM, CE, PL)")
+p450 = [g for g in genes7 if g.get("protein_class") == "cytochrome_p450"]
+expect("P450", f"The {len(p450)} cytochromes P450 by PANTHER family ({len({(g.get('subclass') or '').split(':')[0] for g in p450})} families)")
+peptidases = [g for g in genes7 if g.get("protein_class") == "peptidase"]
+expect("MEROPS", f"The {len(peptidases)} peptidases by catalytic type ({len({g['subclass'][:1] for g in peptidases})} types), each with its MEROPS families ({len({g['subclass'] for g in peptidases})})")
+classical = [g for g in genes7 if g.get("secretion") == "classical"]
+retained = [g for g in genes7 if g.get("secretion") == "sp_retained"]
+expect("transmembrane and secreted proteins", f"{len(classical)} classically secreted, of which {sum(1 for g in classical if g.get('tm_count') == 0)} have no helix; {len(retained)} with a retained signal peptide, "
+                                             f"of which {sum(1 for g in retained if g.get('gpi_proxy') == 'positive')} carry a GPI anchor by the proxy")
+assert sum(1 for g in genes7 if g.get("gpi_proxy") == "positive") == sum(1 for g in retained if g.get("gpi_proxy") == "positive")
+claimed = [g for g in genes7 if g.get("virulence") in ("supported", "candidate")]
+supported = [g for g in genes7 if g.get("virulence") == "supported"]
+candidates = [g for g in genes7 if g.get("virulence") == "candidate"]
+backed = [g for g in claimed if {"curated_reference", "family"} & set(g.get("virulence_kinds") or [])]
+assert {g["virulence_block"]["association_level"] for g in supported} == {"E3"}
+expect("the virulence claims", f"{len(claimed)} genes carry a claim: {len(candidates)} candidates at level E4 and {len(supported)} supported genes at level E3. "
+                               f"Of the {len(candidates)} candidates, {sum(1 for g in candidates if g.get('virulence_kinds') == ['classifier'])} rest on the classifier alone")
+expect("the virulence filter", f"{len(claimed)} with a claim, {len(backed)} of them with a curated reference or a virulence family, {len(supported)} supported")
+assert sum(1 for g in supported if g.get("secretion") == "classical") == 8   # "(8 are)"
+families7 = {}
+for g in supported:
+    families7[g["virulence_block"]["predicted_virulence_role"]] = families7.get(g["virulence_block"]["predicted_virulence_role"], 0) + 1
+assert sorted(families7.values()) == [1, 1, 2, 2, 6]   # six S08, two CFEM, two CVNH, one M36, one hydrophobin
+expect("tested negatives", f"The {len(candidates)} candidates and the {sum(1 for g in genes7 if g.get('virulence') == 'tested_negative')} genes tested with no virulence phenotype")
+resistant = [g for g in genes7 if (g.get("self_resistance") or {}).get("candidate")]
+expect("self resistance", f"{len(resistant)} genes in {len({g['cluster'] for g in resistant})} of the {len(fus_viz['clusters'])} clusters")
+assert sum(1 for g in resistant if g["self_resistance"].get("in_core_extent")) == 8   # "(8 do)"
+run7 = fus_viz["reconciliation"]["resistance"]
+assert run7["release_gate_state"] == "closed" and run7["candidates_by_target_panel_status"]["matched"] == 0 and run7["candidate_genes"] == len(resistant)
+go7 = json.loads((DATA / "go_genome_fusarium.json").read_text())
+expect("genes with a GO term", f"{go7['annotated_genes']} of the {n(go7['genes'])} cluster genes carry a term")
+by_class = {t["group"]: t["significant"] for t in go7["tests"]}
+expect("significant GO terms", f"NRPS clusters give {by_class['NRPS']} significant terms, PKS {by_class['PKS']}, terpene {by_class['Terpene']}, isocyanide {by_class['Isocyanide']}, alkaloid {by_class['Alkaloid']} "
+                               f"and the class Other {by_class['Other']}")
+assert by_class["Hybrid PKS-NRPS"] == 0 and by_class["RiPP"] == 0 and go7["method"]["alpha"] == 0.05
+go_rows = sum(v for k, v in go7["rows"].items() if k.endswith(": rows"))
+expect("GO rows", f"(18 of the {n(go_rows)} GO rows of this genome)")
+go_star = json.loads((DATA / "go_starship_example.json").read_text())
+test7 = go_star["tests"][0]
+expect("the Starship's GO terms", f"{go_star['annotated_genes']} of the {go_star['genes']} genes carry a term, {test7['annotated']} of them in the cluster")
+expect("the Starship's GO test", f"none of the {test7['terms_tested']} terms tested is over-represented")
+assert test7["significant"] == 0 and go_star["slim"]["subset"] == "goslim_yeast"
+answered7 = [m for c in fus_viz["clusters"] for m in c["bioactivity"]["compounds"] + ([c["bioactivity"]["predicted"]] if c["bioactivity"].get("predicted") else []) if m["deeppk"]["endpoints"]]
+regression7 = {e["name"] for m in answered7 for e in m["deeppk"]["endpoints"] if e["task"] == "regression"}
+expect("Deep-PK strips", f"Each of the {len(regression7)} endpoints is a strip with one mark for each of the {len(answered7)} compounds")
+for tag in ("starship_example", "starship_typical"):
+    star = json.loads((DATA / f"viz_{tag}.json").read_text())
+    assert not any(g.get("virulence_block") or g.get("self_resistance") for g in star["genes"])   # "the Starship pages cannot show yet"
 missing = [(what, fragment) for what, fragment in checks if re.sub(r"\s+", " ", fragment) not in TEXT]
 for what, fragment in missing:
     print(f"NOT IN THE PROPOSAL  {what}: {fragment}")
