@@ -4515,7 +4515,7 @@
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 13930,
+  "pageHeight": 13329,
   "hero": null,
   "sectionsTop": null,
   "sections": [],
@@ -4523,7 +4523,7 @@
   "flags": 0,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 2321,
+  "marks": 2342,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, three widths"
@@ -4764,7 +4764,7 @@
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 13105,
+  "pageHeight": 12603,
   "hero": null,
   "sectionsTop": null,
   "sections": [],
@@ -4772,7 +4772,7 @@
   "flags": 0,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 2321,
+  "marks": 2342,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, three widths"
@@ -5013,7 +5013,7 @@
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 12801,
+  "pageHeight": 12437,
   "hero": null,
   "sectionsTop": null,
   "sections": [],
@@ -5021,7 +5021,7 @@
   "flags": 0,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 2321,
+  "marks": 2342,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, three widths"
@@ -5349,7 +5349,7 @@
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 13105,
+  "pageHeight": 12603,
   "hero": null,
   "sectionsTop": null,
   "sections": [],
@@ -5357,7 +5357,7 @@
   "flags": 0,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 2321,
+  "marks": 2342,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, dark theme"
@@ -5430,7 +5430,7 @@
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 20196,
+  "pageHeight": 19238,
   "hero": null,
   "sectionsTop": null,
   "sections": [],
@@ -5438,7 +5438,7 @@
   "flags": 0,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 2321,
+  "marks": 2342,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, narrow windows"
@@ -5679,7 +5679,7 @@
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 31028,
+  "pageHeight": 29658,
   "hero": null,
   "sectionsTop": null,
   "sections": [],
@@ -5687,7 +5687,7 @@
   "flags": 0,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 2321,
+  "marks": 2342,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, narrow windows"
@@ -5928,7 +5928,7 @@
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 36471,
+  "pageHeight": 34220,
   "hero": null,
   "sectionsTop": null,
   "sections": [],
@@ -5936,7 +5936,7 @@
   "flags": 0,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 2321,
+  "marks": 2342,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, narrow windows"
@@ -6175,7 +6175,7 @@
    "Inter",
    "JetBrains Mono"
   ],
-  "pageHeight": 14284,
+  "pageHeight": 13703,
   "hero": null,
   "sectionsTop": null,
   "sections": [],
@@ -6183,7 +6183,7 @@
   "flags": 0,
   "flagOverlaps": 0,
   "flagsOutside": 0,
-  "marks": 2321,
+  "marks": 2342,
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, 1280 px window with a 17 px classic scrollbar, measured only"
@@ -6355,6 +6355,753 @@
   "emptyMarks": [],
   "overflowing": [],
   "run": "sectioned dashboards, 1280 px window with a 17 px classic scrollbar, measured only"
+ },
+ {
+  "page": "f1-genome-dashboard-sections",
+  "width": 1100,
+  "height": 800,
+  "fontsBlocked": false,
+  "innerWidth": 1100,
+  "layoutWidth": 1100,
+  "noteHeight": 50,
+  "pageOverflow": 0,
+  "bars": {
+   "client": 1100,
+   "scroll": 1100,
+   "height": 89
+  },
+  "contextBar": {
+   "client": 1100,
+   "scroll": 1100,
+   "height": 48
+  },
+  "viewBar": {
+   "client": 1100,
+   "scroll": 1100,
+   "height": 40
+  },
+  "contextRight": 1076,
+  "views": [
+   "Dashboard:87",
+   "Clusters:71"
+  ],
+  "viewsInMore": 0,
+  "moreShown": false,
+  "lastViewRight": 184,
+  "pickers": [
+   {
+    "id": "GCA_012959155.1",
+    "width": 200,
+    "idCut": false,
+    "captionCut": false
+   },
+   {
+    "id": "Choose a cluster",
+    "width": 170,
+    "idCut": false,
+    "captionCut": false
+   }
+  ],
+  "popovers": [],
+  "aboutLink": {
+   "shown": "About",
+   "width": 54
+  },
+  "h1": "Fusarium avenaceum KA13",
+  "title": "Whole genome \u00b7 Dashboard \u00b7 GCA_012959155.1 \u00b7 FunSuite-BGC-NP",
+  "headingTop": 105,
+  "viewTitleTop": null,
+  "firstPanelTop": null,
+  "table": {
+   "rows": 8,
+   "rowMin": 24,
+   "rowMax": 24,
+   "rowMean": 24,
+   "overflowPx": 0,
+   "firstRowTop": 500
+  },
+  "fonts": [
+   "Inter",
+   "JetBrains Mono"
+  ],
+  "pageHeight": 14594,
+  "hero": null,
+  "sectionsTop": null,
+  "sections": [],
+  "glyphs": 0,
+  "flags": 0,
+  "flagOverlaps": 0,
+  "flagsOutside": 0,
+  "marks": 2342,
+  "emptyMarks": [],
+  "overflowing": [],
+  "run": "sectioned dashboards, widths between the photographed ones, measured only"
+ },
+ {
+  "page": "f2-starship-dashboard-sections",
+  "width": 1100,
+  "height": 800,
+  "fontsBlocked": false,
+  "innerWidth": 1100,
+  "layoutWidth": 1100,
+  "noteHeight": 68,
+  "pageOverflow": 0,
+  "bars": {
+   "client": 1100,
+   "scroll": 1100,
+   "height": 89
+  },
+  "contextBar": {
+   "client": 1100,
+   "scroll": 1100,
+   "height": 48
+  },
+  "viewBar": {
+   "client": 1100,
+   "scroll": 1100,
+   "height": 40
+  },
+  "contextRight": 1076,
+  "views": [
+   "Dashboard:87",
+   "Genes:58",
+   "Gene Prediction:120"
+  ],
+  "viewsInMore": 0,
+  "moreShown": false,
+  "lastViewRight": 293,
+  "pickers": [
+   {
+    "id": "SSB002279.1",
+    "width": 226,
+    "idCut": false,
+    "captionCut": false
+   },
+   {
+    "id": "Choose a cluster",
+    "width": 170,
+    "idCut": false,
+    "captionCut": false
+   }
+  ],
+  "popovers": [],
+  "aboutLink": {
+   "shown": "About",
+   "width": 54
+  },
+  "h1": "SSB002279.1",
+  "title": "Whole Starship \u00b7 Dashboard \u00b7 SSB002279.1 \u00b7 FunSuite-BGC-NP",
+  "headingTop": 105,
+  "viewTitleTop": null,
+  "firstPanelTop": null,
+  "table": {
+   "rows": 6,
+   "rowMin": 31,
+   "rowMax": 51,
+   "rowMean": 38.2,
+   "overflowPx": 0,
+   "firstRowTop": 780
+  },
+  "fonts": [
+   "Inter",
+   "JetBrains Mono"
+  ],
+  "pageHeight": 7706,
+  "hero": {
+   "top": 308,
+   "height": 262
+  },
+  "sectionsTop": 7389,
+  "sections": [
+   "Element record"
+  ],
+  "glyphs": 0,
+  "flags": 3,
+  "flagOverlaps": 0,
+  "flagsOutside": 0,
+  "marks": 936,
+  "emptyMarks": [],
+  "overflowing": [],
+  "run": "sectioned dashboards, widths between the photographed ones, measured only"
+ },
+ {
+  "page": "f3-starship-dashboard-sections-no-cluster",
+  "width": 1100,
+  "height": 800,
+  "fontsBlocked": false,
+  "innerWidth": 1100,
+  "layoutWidth": 1100,
+  "noteHeight": 68,
+  "pageOverflow": 0,
+  "bars": {
+   "client": 1100,
+   "scroll": 1100,
+   "height": 89
+  },
+  "contextBar": {
+   "client": 1100,
+   "scroll": 1100,
+   "height": 48
+  },
+  "viewBar": {
+   "client": 1100,
+   "scroll": 1100,
+   "height": 40
+  },
+  "contextRight": 1076,
+  "views": [
+   "Dashboard:87",
+   "Genes:58",
+   "Gene Prediction:120"
+  ],
+  "viewsInMore": 0,
+  "moreShown": false,
+  "lastViewRight": 293,
+  "pickers": [
+   {
+    "id": "SSB000683.1",
+    "width": 209,
+    "idCut": false,
+    "captionCut": false
+   }
+  ],
+  "popovers": [],
+  "aboutLink": {
+   "shown": "About",
+   "width": 54
+  },
+  "h1": "SSB000683.1",
+  "title": "Whole Starship \u00b7 Dashboard \u00b7 SSB000683.1 \u00b7 FunSuite-BGC-NP",
+  "headingTop": 105,
+  "viewTitleTop": null,
+  "firstPanelTop": null,
+  "table": {
+   "rows": 6,
+   "rowMin": 33,
+   "rowMax": 51,
+   "rowMean": 38.8,
+   "overflowPx": 0,
+   "firstRowTop": 673
+  },
+  "fonts": [
+   "Inter",
+   "JetBrains Mono"
+  ],
+  "pageHeight": 3141,
+  "hero": {
+   "top": 228,
+   "height": 235
+  },
+  "sectionsTop": 2770,
+  "sections": [
+   "Element record"
+  ],
+  "glyphs": 0,
+  "flags": 7,
+  "flagOverlaps": 0,
+  "flagsOutside": 0,
+  "marks": 944,
+  "emptyMarks": [],
+  "overflowing": [],
+  "run": "sectioned dashboards, widths between the photographed ones, measured only"
+ },
+ {
+  "page": "f1-genome-dashboard-sections",
+  "width": 768,
+  "height": 1024,
+  "fontsBlocked": false,
+  "innerWidth": 768,
+  "layoutWidth": 768,
+  "noteHeight": 72,
+  "pageOverflow": 0,
+  "bars": {
+   "client": 768,
+   "scroll": 768,
+   "height": 176
+  },
+  "contextBar": {
+   "client": 768,
+   "scroll": 768,
+   "height": 135
+  },
+  "viewBar": {
+   "client": 768,
+   "scroll": 768,
+   "height": 40
+  },
+  "contextRight": 752,
+  "views": [
+   "Dashboard:87",
+   "Clusters:71"
+  ],
+  "viewsInMore": 0,
+  "moreShown": false,
+  "lastViewRight": 176,
+  "pickers": [
+   {
+    "id": "GCA_012959155.1",
+    "width": 736,
+    "idCut": false,
+    "captionCut": false
+   },
+   {
+    "id": "Choose a cluster",
+    "width": 574,
+    "idCut": false,
+    "captionCut": false
+   }
+  ],
+  "popovers": [],
+  "aboutLink": {
+   "shown": "About",
+   "width": 54
+  },
+  "h1": "Fusarium avenaceum KA13",
+  "title": "Whole genome \u00b7 Dashboard \u00b7 GCA_012959155.1 \u00b7 FunSuite-BGC-NP",
+  "headingTop": 188,
+  "viewTitleTop": null,
+  "firstPanelTop": null,
+  "table": {
+   "rows": 8,
+   "rowMin": 24,
+   "rowMax": 24,
+   "rowMean": 24,
+   "overflowPx": 0,
+   "firstRowTop": 1261
+  },
+  "fonts": [
+   "Inter",
+   "JetBrains Mono"
+  ],
+  "pageHeight": 20874,
+  "hero": null,
+  "sectionsTop": null,
+  "sections": [],
+  "glyphs": 0,
+  "flags": 0,
+  "flagOverlaps": 0,
+  "flagsOutside": 0,
+  "marks": 2342,
+  "emptyMarks": [],
+  "overflowing": [],
+  "run": "sectioned dashboards, widths between the photographed ones, measured only"
+ },
+ {
+  "page": "f2-starship-dashboard-sections",
+  "width": 768,
+  "height": 1024,
+  "fontsBlocked": false,
+  "innerWidth": 768,
+  "layoutWidth": 768,
+  "noteHeight": 91,
+  "pageOverflow": 0,
+  "bars": {
+   "client": 768,
+   "scroll": 768,
+   "height": 176
+  },
+  "contextBar": {
+   "client": 768,
+   "scroll": 768,
+   "height": 135
+  },
+  "viewBar": {
+   "client": 768,
+   "scroll": 768,
+   "height": 40
+  },
+  "contextRight": 752,
+  "views": [
+   "Dashboard:87",
+   "Genes:58",
+   "Gene Prediction:120"
+  ],
+  "viewsInMore": 0,
+  "moreShown": false,
+  "lastViewRight": 285,
+  "pickers": [
+   {
+    "id": "SSB002279.1",
+    "width": 736,
+    "idCut": false,
+    "captionCut": false
+   },
+   {
+    "id": "Choose a cluster",
+    "width": 506,
+    "idCut": false,
+    "captionCut": false
+   }
+  ],
+  "popovers": [],
+  "aboutLink": {
+   "shown": "About",
+   "width": 54
+  },
+  "h1": "SSB002279.1",
+  "title": "Whole Starship \u00b7 Dashboard \u00b7 SSB002279.1 \u00b7 FunSuite-BGC-NP",
+  "headingTop": 188,
+  "viewTitleTop": null,
+  "firstPanelTop": null,
+  "table": {
+   "rows": 6,
+   "rowMin": 31,
+   "rowMax": 33,
+   "rowMean": 31.8,
+   "overflowPx": 0,
+   "firstRowTop": 1153
+  },
+  "fonts": [
+   "Inter",
+   "JetBrains Mono"
+  ],
+  "pageHeight": 11046,
+  "hero": {
+   "top": 391,
+   "height": 262
+  },
+  "sectionsTop": 10714,
+  "sections": [
+   "Element record"
+  ],
+  "glyphs": 0,
+  "flags": 3,
+  "flagOverlaps": 0,
+  "flagsOutside": 0,
+  "marks": 936,
+  "emptyMarks": [],
+  "overflowing": [],
+  "run": "sectioned dashboards, widths between the photographed ones, measured only"
+ },
+ {
+  "page": "f3-starship-dashboard-sections-no-cluster",
+  "width": 768,
+  "height": 1024,
+  "fontsBlocked": false,
+  "innerWidth": 768,
+  "layoutWidth": 768,
+  "noteHeight": 91,
+  "pageOverflow": 0,
+  "bars": {
+   "client": 768,
+   "scroll": 768,
+   "height": 168
+  },
+  "contextBar": {
+   "client": 768,
+   "scroll": 768,
+   "height": 127
+  },
+  "viewBar": {
+   "client": 768,
+   "scroll": 768,
+   "height": 40
+  },
+  "contextRight": 752,
+  "views": [
+   "Dashboard:87",
+   "Genes:58",
+   "Gene Prediction:120"
+  ],
+  "viewsInMore": 0,
+  "moreShown": false,
+  "lastViewRight": 285,
+  "pickers": [
+   {
+    "id": "SSB000683.1",
+    "width": 736,
+    "idCut": false,
+    "captionCut": false
+   }
+  ],
+  "popovers": [],
+  "aboutLink": {
+   "shown": "About",
+   "width": 54
+  },
+  "h1": "SSB000683.1",
+  "title": "Whole Starship \u00b7 Dashboard \u00b7 SSB000683.1 \u00b7 FunSuite-BGC-NP",
+  "headingTop": 180,
+  "viewTitleTop": null,
+  "firstPanelTop": null,
+  "table": {
+   "rows": 6,
+   "rowMin": 32,
+   "rowMax": 33,
+   "rowMean": 32.8,
+   "overflowPx": 0,
+   "firstRowTop": 1061
+  },
+  "fonts": [
+   "Inter",
+   "JetBrains Mono"
+  ],
+  "pageHeight": 4671,
+  "hero": {
+   "top": 303,
+   "height": 258
+  },
+  "sectionsTop": 4286,
+  "sections": [
+   "Element record"
+  ],
+  "glyphs": 0,
+  "flags": 7,
+  "flagOverlaps": 0,
+  "flagsOutside": 0,
+  "marks": 944,
+  "emptyMarks": [],
+  "overflowing": [],
+  "run": "sectioned dashboards, widths between the photographed ones, measured only"
+ },
+ {
+  "page": "f1-genome-dashboard-sections",
+  "width": 600,
+  "height": 900,
+  "fontsBlocked": false,
+  "innerWidth": 600,
+  "layoutWidth": 600,
+  "noteHeight": 72,
+  "pageOverflow": 0,
+  "bars": {
+   "client": 600,
+   "scroll": 600,
+   "height": 176
+  },
+  "contextBar": {
+   "client": 600,
+   "scroll": 600,
+   "height": 135
+  },
+  "viewBar": {
+   "client": 600,
+   "scroll": 600,
+   "height": 40
+  },
+  "contextRight": 584,
+  "views": [
+   "Dashboard:87",
+   "Clusters:71"
+  ],
+  "viewsInMore": 0,
+  "moreShown": false,
+  "lastViewRight": 176,
+  "pickers": [
+   {
+    "id": "GCA_012959155.1",
+    "width": 568,
+    "idCut": false,
+    "captionCut": false
+   },
+   {
+    "id": "Choose a cluster",
+    "width": 406,
+    "idCut": false,
+    "captionCut": false
+   }
+  ],
+  "popovers": [],
+  "aboutLink": {
+   "shown": "About",
+   "width": 54
+  },
+  "h1": "Fusarium avenaceum KA13",
+  "title": "Whole genome \u00b7 Dashboard \u00b7 GCA_012959155.1 \u00b7 FunSuite-BGC-NP",
+  "headingTop": 188,
+  "viewTitleTop": null,
+  "firstPanelTop": null,
+  "table": {
+   "rows": 8,
+   "rowMin": 24,
+   "rowMax": 24,
+   "rowMean": 24,
+   "overflowPx": 0,
+   "firstRowTop": 1362
+  },
+  "fonts": [
+   "Inter",
+   "JetBrains Mono"
+  ],
+  "pageHeight": 24207,
+  "hero": null,
+  "sectionsTop": null,
+  "sections": [],
+  "glyphs": 0,
+  "flags": 0,
+  "flagOverlaps": 0,
+  "flagsOutside": 0,
+  "marks": 2342,
+  "emptyMarks": [],
+  "overflowing": [],
+  "run": "sectioned dashboards, widths between the photographed ones, measured only"
+ },
+ {
+  "page": "f2-starship-dashboard-sections",
+  "width": 600,
+  "height": 900,
+  "fontsBlocked": false,
+  "innerWidth": 600,
+  "layoutWidth": 600,
+  "noteHeight": 109,
+  "pageOverflow": 0,
+  "bars": {
+   "client": 600,
+   "scroll": 600,
+   "height": 176
+  },
+  "contextBar": {
+   "client": 600,
+   "scroll": 600,
+   "height": 135
+  },
+  "viewBar": {
+   "client": 600,
+   "scroll": 600,
+   "height": 40
+  },
+  "contextRight": 584,
+  "views": [
+   "Dashboard:87",
+   "Genes:58",
+   "Gene Prediction:120"
+  ],
+  "viewsInMore": 0,
+  "moreShown": false,
+  "lastViewRight": 285,
+  "pickers": [
+   {
+    "id": "SSB002279.1",
+    "width": 568,
+    "idCut": false,
+    "captionCut": false
+   },
+   {
+    "id": "Choose a cluster",
+    "width": 338,
+    "idCut": false,
+    "captionCut": false
+   }
+  ],
+  "popovers": [],
+  "aboutLink": {
+   "shown": "About",
+   "width": 54
+  },
+  "h1": "SSB002279.1",
+  "title": "Whole Starship \u00b7 Dashboard \u00b7 SSB002279.1 \u00b7 FunSuite-BGC-NP",
+  "headingTop": 188,
+  "viewTitleTop": null,
+  "firstPanelTop": null,
+  "table": {
+   "rows": 6,
+   "rowMin": 31,
+   "rowMax": 33,
+   "rowMean": 31.8,
+   "overflowPx": 0,
+   "firstRowTop": 1258
+  },
+  "fonts": [
+   "Inter",
+   "JetBrains Mono"
+  ],
+  "pageHeight": 12834,
+  "hero": {
+   "top": 447,
+   "height": 286
+  },
+  "sectionsTop": 12484,
+  "sections": [
+   "Element record"
+  ],
+  "glyphs": 0,
+  "flags": 3,
+  "flagOverlaps": 0,
+  "flagsOutside": 0,
+  "marks": 936,
+  "emptyMarks": [],
+  "overflowing": [],
+  "run": "sectioned dashboards, widths between the photographed ones, measured only"
+ },
+ {
+  "page": "f3-starship-dashboard-sections-no-cluster",
+  "width": 600,
+  "height": 900,
+  "fontsBlocked": false,
+  "innerWidth": 600,
+  "layoutWidth": 600,
+  "noteHeight": 109,
+  "pageOverflow": 0,
+  "bars": {
+   "client": 600,
+   "scroll": 600,
+   "height": 168
+  },
+  "contextBar": {
+   "client": 600,
+   "scroll": 600,
+   "height": 127
+  },
+  "viewBar": {
+   "client": 600,
+   "scroll": 600,
+   "height": 40
+  },
+  "contextRight": 584,
+  "views": [
+   "Dashboard:87",
+   "Genes:58",
+   "Gene Prediction:120"
+  ],
+  "viewsInMore": 0,
+  "moreShown": false,
+  "lastViewRight": 285,
+  "pickers": [
+   {
+    "id": "SSB000683.1",
+    "width": 568,
+    "idCut": false,
+    "captionCut": false
+   }
+  ],
+  "popovers": [],
+  "aboutLink": {
+   "shown": "About",
+   "width": 54
+  },
+  "h1": "SSB000683.1",
+  "title": "Whole Starship \u00b7 Dashboard \u00b7 SSB000683.1 \u00b7 FunSuite-BGC-NP",
+  "headingTop": 180,
+  "viewTitleTop": null,
+  "firstPanelTop": null,
+  "table": {
+   "rows": 6,
+   "rowMin": 33,
+   "rowMax": 50,
+   "rowMean": 35.8,
+   "overflowPx": 0,
+   "firstRowTop": 1132
+  },
+  "fonts": [
+   "Inter",
+   "JetBrains Mono"
+  ],
+  "pageHeight": 5092,
+  "hero": {
+   "top": 325,
+   "height": 282
+  },
+  "sectionsTop": 4688,
+  "sections": [
+   "Element record"
+  ],
+  "glyphs": 0,
+  "flags": 7,
+  "flagOverlaps": 0,
+  "flagsOutside": 0,
+  "marks": 944,
+  "emptyMarks": [],
+  "overflowing": [],
+  "run": "sectioned dashboards, widths between the photographed ones, measured only"
  },
  {
   "page": "d4-starship-dashboard-largest",
