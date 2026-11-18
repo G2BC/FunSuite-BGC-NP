@@ -329,6 +329,9 @@ class ProteinClass:
     #: the subclass only when no row of the type does (T779: a transcription factor's family label is a domain or family entry of the
     #: list before a homologous superfamily one); empty: every row alike.
     subclass_prefer: tuple[tuple[str, tuple[Any, ...]], ...] = ()
+    #: Prefixes of the feature ids a row of ``subclass_from`` may carry to give the subclass (T791: a glycosyltransferase's subclass is the ``GT`` family dbCAN recorded, never a
+    #: ``GH`` or ``AA`` family the same gene also carries); empty: every row of the type.
+    subclass_prefixes: tuple[str, ...] = ()
     #: The generic name of a gene of this class (policy P18, rung N4, card T476), or ``None`` when the class names no protein by itself.
     product_name: str | None = None
     #: The EC groups whose IUBMB definition is this class (card T534: ``2.1.1.`` methyltransferases): a characterized reference whose EC
@@ -847,6 +850,13 @@ def parse_resources(
             and (not subclass_prefer or subclass_from is not None),
             f"{where}: subclass_prefer is a table (qualifier -> preferred values) of the subclass_from rows",
         )
+        subclass_prefixes = raw.get("subclass_prefixes") or []
+        _require(
+            isinstance(subclass_prefixes, list)
+            and all(isinstance(prefix, str) and bool(prefix) for prefix in subclass_prefixes)
+            and (not subclass_prefixes or subclass_from is not None),
+            f"{where}: subclass_prefixes lists prefixes of the feature ids of the subclass_from rows (T791)",
+        )
         _require("product_name" in raw, f"{where}: product_name is required (a generic name, or null: policy P18, card T476)")
         product_name = raw["product_name"]
         _require(product_name is None or (isinstance(product_name, str) and bool(product_name.strip())), f"{where}: product_name is a name or null")
@@ -867,6 +877,7 @@ def parse_resources(
                 precedence=index,
                 subclass_qualifier=tuple((str(key), tuple(values)) for key, values in sorted(subclass_qualifier.items())),
                 subclass_prefer=tuple((str(key), tuple(values)) for key, values in sorted(subclass_prefer.items())),
+                subclass_prefixes=tuple(str(prefix) for prefix in subclass_prefixes),
                 product_name=product_name,
                 ec_defines=tuple(str(prefix) for prefix in raw.get("ec_defines") or ()),
                 label_step_0=str(raw["label_step_0"]) if raw.get("label_step_0") else None,
@@ -3454,13 +3465,17 @@ def _subclass(rows: Sequence[Row], klass: ProteinClass | None, consensus: Mappin
     class (``subclass_from`` ``cazy_family``) also takes the families of the CAZy consensus that give it (T395): a class
     that CUPP and eggNOG-mapper gave has no dbCAN row to read its family from. A class with ``subclass_prefer`` (T779: the
     transcription factor, whose ``tf_dbd_family`` rows say ``homologous_superfamily_only``) chooses among the rows that carry the
-    preferred qualifiers when there is one, and among all of them otherwise; the rule above breaks the tie within each kind."""
+    preferred qualifiers when there is one, and among all of them otherwise; the rule above breaks the tie within each kind. A class with
+    ``subclass_prefixes`` (T791: the glycosyltransferase, whose subclass is the ``GT`` family dbCAN recorded) reads only the rows whose
+    feature id starts with one of them."""
     if klass is None or not klass.subclass_from:
         return None
     of_type = [
         row
         for row in rows
-        if row.feature_type == klass.subclass_from and all(row.qualifiers.get(key) in values for key, values in klass.subclass_qualifier)
+        if row.feature_type == klass.subclass_from
+        and all(row.qualifiers.get(key) in values for key, values in klass.subclass_qualifier)
+        and (not klass.subclass_prefixes or row.feature_id.startswith(klass.subclass_prefixes))
     ]
     preferred = [row for row in of_type if all(row.qualifiers.get(key) in values for key, values in klass.subclass_prefer)]
     found = {row.feature_id for row in (preferred or of_type)}

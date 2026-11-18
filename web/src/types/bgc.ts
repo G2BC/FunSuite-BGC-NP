@@ -1053,6 +1053,41 @@ export interface ResistanceRunRecord {
 }
 
 /**
+ * The kinds of family `metadata.reconciliation.family_names` names (T791, data dictionary §8.O): a regulator's family (`tf_family`: an InterPro, Pfam, PANTHER or CDD accession of the package's list), a TCDB
+ * family or subfamily (`tc_family`), a P450's PANTHER family or subfamily (`panther_family`), a MEROPS family (`merops_family`), a CAZy family (`cazy_family`) and one of the six CAZy classes (`cazy_class`).
+ */
+export type FamilyNameKind = 'tf_family' | 'tc_family' | 'panther_family' | 'merops_family' | 'cazy_family' | 'cazy_class';
+
+/**
+ * The name of one family id that a gene or BGC summary cites (`FamilyNameEntry` of `models.py`, T791). `name` is what a row of the run or the package's list records, `null` where nothing does (never made up);
+ * `source` the method of the row (or the package table) the facts were read from; `release` the release the source states; `parent` the id of the entry this one is a part of (a PANTHER or TCDB subfamily of its
+ * family, a CAZy family of its class; a subfamily has no name of its own); `status` the family list's word for a regulator's accession (`current`, `deleted`: InterPro has deleted it); `catalytic_type` and
+ * `clan` a MEROPS family's.
+ */
+export interface FamilyNameEntry {
+  id: string;
+  kind: FamilyNameKind;
+  name: string | null;
+  source: string | null;
+  release: string | null;
+  parent: string | null;
+  status: string | null;
+  catalytic_type: string | null;
+  clan: string | null;
+}
+
+/**
+ * The names of the families a report cites (`metadata.reconciliation.family_names` of the dataset, T791: the server's pass-through of BGC Annotate's own record, which reconciliation's runner derives on every run
+ * from every evidence row of the run and the package's list of regulator families; `FamilyNamesRecord` of `models.py`). `utils/familyNames.ts` is its one reader. Absent for a report written before the card
+ * and for a dataset opened from a file written before it: a view then shows the id alone.
+ */
+export interface FamilyNamesRecord {
+  method: string;
+  rule_version: string;
+  families: FamilyNameEntry[];
+}
+
+/**
  * The types of BGC Mining detector (T443 part a, decision 56; data dictionary §3.A): `rule_hmm` antiSMASH,
  * `curated_homology` FunBGCeX, `learned` f-BGM, `promoter` CASSIS (`cassis.pl` and antiSMASH's `--cassis`) and `anchor`
  * icsbgc. CASSIS counts as a type for boundaries only: a tier folds `promoter` into `rule_hmm`

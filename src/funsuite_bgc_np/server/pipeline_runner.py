@@ -55,6 +55,7 @@ from ..bgc_annotate import structure_search as structure_search_module
 from ..bgc_annotate.curated_match import gene_roles_version as curated_gene_roles_version
 from ..bgc_annotate.phibase import tracks_for as phibase_tracks_for
 from ..bgc_annotate.effector_predict import gate_reason as effectorp_gate_reason
+from ..bgc_annotate.family_names import FAMILY_NAMES_SUMMARY_KEY
 from ..bgc_annotate.funvfpred import gate_reason as funvfpred_gate_reason
 from ..bgc_annotate.p450 import housekeeping_release as p450_housekeeping_release
 from ..bgc_annotate.p450 import housekeeping_sha256 as p450_housekeeping_sha256
@@ -896,7 +897,13 @@ def merge_step_reports(
             # T694: and the record of the resistance track (policy P6): whether the two-allele test could be made (assessed, or not assessable for the input: undefined is not negative), the annotator's state
             # with its recorded reasons, the counts and the contract as applied; no gene is in it
             resistance = resistance_record(annotate_report)
-            records = {name: record for name, record in (("secretion", secretion), ("virulence", virulence), ("resistance", resistance)) if record is not None}
+            # T791: and the names of the families the summaries cite (a regulator's, a TCDB, PANTHER, MEROPS or CAZy family), so a dashboard names a family from the dataset alone
+            family_names = family_names_record(annotate_report)
+            records = {
+                name: record
+                for name, record in (("secretion", secretion), ("virulence", virulence), ("resistance", resistance), (FAMILY_NAMES_SUMMARY_KEY, family_names))
+                if record is not None
+            }
             if records:
                 metadata[RECONCILIATION_RECORD_KEY] = records
             if annotate_report.step_status is not None:
@@ -1049,7 +1056,8 @@ def _validated_step_status(raw: Any, label: str, warnings: list[str]) -> dict[st
 BGC_ANNOTATE_STATES_KEY = "bgc_annotate"
 
 #: The key of ``metadata`` that holds, in the dataset the web loads, the part of the report's ``metadata.reconciliation`` the page quotes (T505):
-#: ``secretion``, reconciliation's record of the classical-secretion class and of the GPI proxy's calibration and use.
+#: ``secretion``, reconciliation's record of the classical-secretion class and of the GPI proxy's calibration and use; ``virulence`` (T686), ``resistance`` (T694) and ``family_names`` (T791, the names of
+#: the families the summaries cite).
 RECONCILIATION_RECORD_KEY = "reconciliation"
 
 
@@ -1078,6 +1086,15 @@ def resistance_record(report: BgcAnnotateReport) -> dict[str, Any] | None:
     reconciliation = report.metadata.get("reconciliation")
     resistance = reconciliation.get("resistance") if isinstance(reconciliation, dict) else None
     return resistance if isinstance(resistance, dict) else None
+
+
+def family_names_record(report: BgcAnnotateReport) -> dict[str, Any] | None:
+    """The report's own ``metadata.reconciliation.family_names`` (T791, ``docs/bgc_annotate.md`` §6.3), copied as written: one entry for every family id a gene or BGC summary cites, with the
+    name the evidence rows of the run or the package's list of regulator families record for it (``null`` where none does), the parent of a subfamily and the six CAZy classes. A few
+    thousand bytes (an entry holds an id and a name), no gene in it. ``None`` for a report written before the card and when reconciliation did not run."""
+    reconciliation = report.metadata.get("reconciliation")
+    names = reconciliation.get(FAMILY_NAMES_SUMMARY_KEY) if isinstance(reconciliation, dict) else None
+    return names if isinstance(names, dict) else None
 
 
 def _place_annotation(

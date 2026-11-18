@@ -2730,7 +2730,7 @@ class TestP8CazyConsensus:
         gene = gene_of(run(rows, tool_runs=WITH_CUPP))
         assert (gene.protein_class, gene.role, gene.level) == ("glycosyltransferase", "tailoring", "E3")
         assert {row.evidence_id for row in rows} <= set(gene.evidence_ids)  # the class names the rows of the tools that agreed
-        assert "Class: glycosyltransferase." in gene.summary and "Role from the class glycosyltransferase." in gene.summary
+        assert "Class: glycosyltransferase (GT31)." in gene.summary and "Role from the class glycosyltransferase." in gene.summary  # T791: the family the consensus names is the subclass
         assert "CAZy family GT31 is named by CUPP and eggNOG-mapper (at least 2 of dbCAN, CUPP, eggNOG-mapper agree)" in gene.summary
         assert "gives the class glycosyltransferase (P8, decision 45, card T395)." in gene.summary
         assert not gene.conflicts
@@ -2738,7 +2738,7 @@ class TestP8CazyConsensus:
     @pytest.mark.parametrize(
         "family, klass, role, subclass",
         [
-            ("GT2", "glycosyltransferase", "tailoring", None),  # the class map names no subclass of a glycosyltransferase
+            ("GT2", "glycosyltransferase", "tailoring", "GT2"),  # T791: a glycosyltransferase's subclass is its GT family
             ("GH16", "carbohydrate_active_enzyme", "other_enzymatic", "GH16"),
             ("CE4", "carbohydrate_active_enzyme", "other_enzymatic", "CE4"),
             ("PL1", "carbohydrate_active_enzyme", "other_enzymatic", "PL1"),
@@ -2761,8 +2761,8 @@ class TestP8CazyConsensus:
 
     def test_dbcan_alone_still_gives_the_class_as_before(self):
         gene = gene_of(run([dbcan_family("GT32")]))
-        assert (gene.protein_class, gene.subclass, gene.role, gene.level) == ("glycosyltransferase", None, "tailoring", "E3")
-        assert "CAZy family" not in gene.summary  # no consensus: the summary is what it was
+        assert (gene.protein_class, gene.subclass, gene.role, gene.level) == ("glycosyltransferase", "GT32", "tailoring", "E3")  # T791: the GT family dbCAN recorded
+        assert "CAZy family" not in gene.summary  # no consensus: the summary names no consensus (it names the subclass, as it does for every CAZy class)
 
     def test_the_consensus_with_dbcan_names_every_annotator_and_changes_no_class_role_or_level(self):
         alone = gene_of(run([dbcan_family("GH3")]))

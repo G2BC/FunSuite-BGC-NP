@@ -21866,3 +21866,48 @@ describe("A characterized gene's name is written in italics with its source, and
     for (const field of ['gene_symbol', 'gene_symbol_source', 'gene_symbol_evidence_ids', 'gene_symbol_inferences', 'characterized_references']) assert.ok(scan.includes(`'${field}'`), `${field} is in the one-reader scan`);
   });
 });
+
+describe('The names of the families a summary cites are read in one place (T791)', () => {
+  // T791: BGC Annotate's run writes `metadata.reconciliation.family_names` (the name of every family id a gene or BGC summary cites, with the parent of a subfamily and the six CAZy classes);
+  // `utils/familyNames.ts` (`familyName(metadata, id)`) is its ONE reader, and `types/bgc.ts` types it. A view that reads the key, the record's `families` or an entry's `catalytic_type`
+  // itself would be a second reader that words a family differently ("deleted from InterPro" in one place alone) and could name an id the record has no entry for.
+  const ts = createRequire(import.meta.url)('typescript');
+  const HELPER = 'utils/familyNames.ts';
+  const KEYS = ['family_names', 'catalytic_type'];
+  const sourceFiles = () => Object.fromEntries(getAllFiles(webSrcDir, ['.ts', '.tsx']).filter((f) => !path.relative(webSrcDir, f).startsWith('tests')).map((f) => [path.relative(webSrcDir, f), fs.readFileSync(f, 'utf-8')]));
+
+  function readerFindings(all) {
+    const found = [];
+    if (!/export function familyName\(metadata: unknown, id: string, kind\?: FamilyNameKind\): FamilyNameView \{/.test(all[HELPER] ?? '')) found.push(`${HELPER}: the one reader exports familyName(metadata, id, kind?)`);
+    for (const [name, code] of Object.entries(all)) {
+      if (name === HELPER || name === 'types/bgc.ts') continue;
+      const sf = ts.createSourceFile(name, code, ts.ScriptTarget.Latest, true, name.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+      const visit = (node) => {
+        const named = (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && KEYS.includes(node.text);
+        if (named) found.push(`${name}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1} reads ${node.text}: ask ${HELPER} (familyName)`);
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+    }
+    return found;
+  }
+
+  it('reads the names of the families through utils/familyNames.ts alone', () => {
+    assert.deepStrictEqual(readerFindings(sourceFiles()), []);
+  });
+
+  it('fails a source that reads the record itself, an entry\'s MEROPS fact, or destructures the key (mutants)', () => {
+    const base = sourceFiles();
+    const caught = (extra, text) => {
+      const found = readerFindings({ ...base, ...extra });
+      assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    caught({ 'components/Other.tsx': 'export const f = (r) => r.metadata?.reconciliation?.family_names;' }, 'reads family_names');
+    caught({ 'components/Other.tsx': "export const f = (r) => r.metadata.reconciliation['family_names'];" }, 'reads family_names');
+    caught({ 'components/Other.tsx': 'export const f = (r) => { const { family_names } = r.metadata.reconciliation; return family_names; };' }, 'reads family_names');
+    caught({ 'pages/Other.tsx': 'export const g = (e) => e.catalytic_type;' }, 'reads catalytic_type');
+    caught({ [HELPER]: base[HELPER].replace('export function familyName(', 'function familyName(') }, 'the one reader exports familyName');
+    // the helper, the types and the tests may name the key
+    assert.deepStrictEqual(readerFindings({ [HELPER]: base[HELPER], 'types/bgc.ts': 'export interface X { family_names: string }' }), []);
+  });
+});

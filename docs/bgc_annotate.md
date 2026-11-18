@@ -1213,6 +1213,37 @@ ingested at all since T370).
   host context, what became of each annotator of the axis (the reasons of the ones that did not run), the release gate, the counts by association and by evidence kind.
 
 
+### 6.3 The names of the families the summaries cite (T791)
+
+A gene summary names a family by its id only (`GeneAnnotation.subclass`: a regulator's InterPro, Pfam, PANTHER or CDD accession, a transporter's TCDB number, a P450's PANTHER subfamily, a
+peptidase's MEROPS family, a CAZy family), and so does a BGC summary (`tf_families`, `tc_families`). The name is in the evidence rows of the run, and the rows endpoint serves a gene's rows
+only where its summary cites them, one cluster at a time: a dashboard of 81 clusters would ask 81 times and still lack the name of a family whose row nobody cites. After reconciliation
+the runner therefore writes **`metadata.reconciliation.family_names`** (`bgc_annotate/family_names.py`, `FamilyNamesRecord` of `consolidation/models.py`, `funsuite-heuristic:family-names`
+rule version 1, data dictionary §8.P, rule BA-47 of `docs/features_and_rules.md`), by one pure function from the summaries, **every evidence row of the run** (cited or not), the table that says
+which feature type each class's subclass is read from (the class map's `subclass_from`) and the package's list of regulator families (`resources/tf/tf_domains.tsv`). It is derived on every
+run and never cached (like the entry-similarity rows: the cache key is unchanged), so a kept tree gets it when BGC Annotate is run on it again, which is served from the annotators' caches;
+it changes no gene or BGC summary, and the server's merge copies it into the dataset beside `secretion`, `virulence` and `resistance`.
+
+1. **One entry for every id a summary names** (`kind` `tf_family`, `tc_family`, `panther_family`, `merops_family`, `cazy_family`): the `subclass` of a gene whose class reads its subclass from
+   `tf_dbd_family`, `transporter_tc`, `cyp_clade`, `peptidase_family` or `cazy_family`, and each id of a BGC summary's `tf_families` and `tc_families`; the parent of a subfamily (a PANTHER
+   subfamily's family from the row's `family` qualifier, a TCDB subfamily's family from `tc_family`; a CAZy family's class); and the six CAZy classes (`cazy_class`), always.
+2. **Where a name comes from, in this order**: a row of the run (a regulator's `feature_label`; a TCDB row's `tc_family_name`, read from any row whose `tc_family` is the family, the row
+   of a subfamily included; a P450 row's `family_name`, the name of the PANTHER family; a MEROPS row's `family_name`, with its `catalytic_type` and `clan`), then, for a regulator's family
+   only, the list (`current_name`, else `name_user`). Among rows that name the same id the one with the smallest evidence id is read, so two runs agree. A family with no recorded name has
+   its entry with `name: null` and `source: null`: no name is made up, none is read from the network, and a subfamily has none of its own (TCDB names families; InterProScan records the
+   name of the PANTHER family, which equals the subfamily row's `panther_name` on every row of the kept *Fusarium avenaceum* run). The six class names are cazy.org's, in sentence case
+   (`bgc_annotate/cazy_families.py`, `CAZY_CLASS_NAMES`); no row records the name of a CAZy family.
+3. **What the list says of an accession itself** is `status` (`current`, or `deleted`: InterPro has deleted the entry since the list was checked against the InterPro release the entry states
+   as its `release`) whichever source named it; the web words `deleted` as "deleted from InterPro". The list keeps such an accession because a family the annotator already recorded must
+   stay named.
+4. **The glycosyltransferase's family.** The class map's key `subclass_prefixes` (class map 1.15.0, `reconcile.ProteinClass.subclass_prefixes`) keeps only the rows of `subclass_from` whose
+   feature id starts with one of the prefixes: the class `glycosyltransferase` reads `cazy_family` with `[GT]`, so its subclass is the `GT` family dbCAN recorded for the gene (the CAZy
+   consensus' GT families too, as for every CAZy class) and never a `GH`, `AA`, `CE`, `PL` or `CBM` family the gene also carries; a glycosyltransferase whose class comes from PF00201 alone
+   has no `cazy_family` row and keeps an empty subclass. The class map's version and `reconciliation_version` move; no role, class, level, EC, flag, conflict or name does (the summary
+   text of a gene with a GT family quotes it: `Class: glycosyltransferase (GT2).`). On the kept *Fusarium avenaceum* run the 13 glycosyltransferases carry GT1 (5), GT2 (3), GT32 (2), GT8,
+   GT21 and GT50 and nothing else differs.
+
+
 ## 7. Declared overlaps
 
 Each row is a fact two sources can report; reconciliation counts it once (P14) and records both sources. Independent
@@ -5395,7 +5426,9 @@ is a `failed` tool run with the reason and a warning, and the report then has no
    most specific feature id of the class's `subclass_from` type (a P450's PANTHER family, or its subfamily when TreeGrafter assigned one (T344), a transporter's TC subfamily, a
    TF's DNA-binding family, a peptidase's MEROPS family, a CAZyme's family); the longest id, then the first in order, among the rows
    the class's `subclass_prefer` keeps when one does (T779: the transcription factor takes a domain or family row of the list before a
-   homologous-superfamily one, `homologous_superfamily_only`; class map 1.11.0). The three CAZy classes also match a family
+   homologous-superfamily one, `homologous_superfamily_only`; class map 1.11.0; a class with `subclass_prefixes` reads only the rows whose
+   feature id starts with one of them: the glycosyltransferase's subclass is the `GT` family dbCAN recorded, never the `GH`, `AA`, `CE`,
+   `PL` or `CBM` family the gene also carries, class map 1.15.0, §6.3). The three CAZy classes also match a family
    that at least two of dbCAN, CUPP and eggNOG-mapper name (`cazy_consensus`, item 11).
 3. **Integrity** (§4.4): the most severe label of the gene's `integrity_status` rows (`degraded`, `truncated_model`,
    `not_assessed`, `competent`); without a row, `not_applicable` for a class that is no enzyme family (transporters,
@@ -5597,7 +5630,7 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     naming the rows; a CBM family (no class of the map) gives none. An AA1, AA3, AA4 or AA7 family of the consensus is a P8
     label like dbCAN's own: an SM oxidoreductase class stands and the label is a P8 conflict whose evidence lists the
     agreeing rows. The `subclass` of a CAZy class (`subclass_from` `cazy_family`) takes the consensus family where no dbCAN
-    row names it (a glycosyltransferase has no subclass in the map). P14 counts the same CAZy family from two annotators
+    row names it (a glycosyltransferase's is a `GT` family, §6.3). P14 counts the same CAZy family from two annotators
     as one support item (`same_cazy_family_from`). `metadata.reconciliation.cazy_consensus` says what it found
     (`genes_with_consensus`, `genes_by_family`, `families_by_annotators`, `classes_added`: the genes whose class the
     consensus gave beyond the rows' own). **With P4's class vote** (decision 44, card T392; this card was rebased onto it): the

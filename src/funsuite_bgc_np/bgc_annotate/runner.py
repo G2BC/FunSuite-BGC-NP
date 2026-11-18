@@ -112,6 +112,7 @@ from .mibig_entry_similarity import below_floor_by_bgc
 from .syntenic_ortholog import stamp_rows as stamp_syntenic_rows
 from .syntenic_ortholog import syntenic_genes
 from .curated_match import ANNOTATOR as CURATED_MATCH_NAME
+from .family_names import FAMILY_NAMES_SUMMARY_KEY, build_family_names
 from .reconcile import RECONCILE_ANNOTATOR, BgcContext, ReconcileResult, reconcile, resource_databases
 from .reconcile import GeneInput as ReconcileGene
 from .reconcile import load_resources as load_reconcile_resources
@@ -1753,6 +1754,16 @@ def _reconcile(
             step_0=scope.input_from_step == STEP_0_INPUT,  # T634: a starfish YR call is a captain on a Starship sequence, a candidate captain on a genome
             host_context=host_context,  # T686: the virulence axis copies it (host_track); it changes no role, class or level
         )
+        # T791: the names of the families the summaries cite, read from every row of the run and the PI's list of regulator families; derived on every run, never cached, and no gene or BGC summary changes
+        from .tf import load_tf_list  # here, not at the top: importing an annotator's module registers it, and the registry's order is the run's (the package's __init__ imports them in order)
+
+        result.summary[FAMILY_NAMES_SUMMARY_KEY] = build_family_names(
+            result.genes,
+            result.bgcs,
+            (row for rows in rows_by_key.values() for row in rows.values()),
+            {entry.id: entry.subclass_from for entry in resources_.classes if entry.subclass_from},
+            load_tf_list(),
+        ).model_dump(mode="json")
     except Exception as exc:  # recorded in reconciliation's tool run, as an annotator's failure is
         reason = f"reconciliation failed: {type(exc).__name__}: {exc}"
         say(reason)

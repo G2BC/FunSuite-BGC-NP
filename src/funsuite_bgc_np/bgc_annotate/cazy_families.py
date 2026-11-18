@@ -33,6 +33,27 @@ SM_OVERLAP_FAMILIES: frozenset[str] = policy_sm_overlap_families()
 SM_OVERLAP_POLICY = f"P8: CAZy labels never override SM oxidoreductase classes ({', '.join(sorted(SM_OVERLAP_FAMILIES))})"
 
 
+#: The six CAZy classes and their names (T791), as cazy.org lists them on its home page (read 2026-11-18: "Glycoside Hydrolases (GHs)", "GlycosylTransferases (GTs)", "Polysaccharide Lyases (PLs)",
+#: "Carbohydrate Esterases (CEs)", "Auxiliary Activities (AAs)", "Carbohydrate-Binding Modules (CBMs)"), in sentence case and without the abbreviation. The one place the six are written:
+#: ``family_names.py`` writes them as the entries of kind ``cazy_class`` of ``metadata.reconciliation.family_names``. No class of the class map is CBM (a module, not an enzyme).
+CAZY_CLASS_NAMES: dict[str, str] = {
+    "GH": "Glycoside hydrolases",
+    "GT": "Glycosyltransferases",
+    "PL": "Polysaccharide lyases",
+    "CE": "Carbohydrate esterases",
+    "AA": "Auxiliary activities",
+    "CBM": "Carbohydrate-binding modules",
+}
+#: Where those names are read from: the entries' ``source``.
+CAZY_CLASS_NAMES_SOURCE = "cazy.org (CAZy class names)"
+
+
+def class_of_family(family: str) -> str | None:
+    """The CAZy class of a family id: the letters before its number (``GT2`` -> ``GT``, ``CBM13`` -> ``CBM``), when they name one of the six classes of :data:`CAZY_CLASS_NAMES`; else ``None``."""
+    letters = family.rstrip("0123456789")
+    return letters if letters in CAZY_CLASS_NAMES and letters != family else None
+
+
 def family_of(name: str) -> str:
     """The CAZy family a model or CAZy name names: the part before its first ``_`` (run_dbcan's own rule in
     ``process_dbcan_sub.get_substrates``): ``GH5_7`` -> ``GH5``, ``GH5_e12`` -> ``GH5``, ``CBM1`` -> ``CBM1``."""

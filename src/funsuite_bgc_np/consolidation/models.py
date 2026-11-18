@@ -5781,6 +5781,65 @@ class BgcAnnotateStates(BaseModel):
     not_placed: AnnotationSummariesNotPlaced | None = None
 
 
+#: The method of ``metadata.reconciliation.family_names`` (T791): a reading of the evidence rows of the run and of two package tables, no upstream tool.
+FAMILY_NAMES_METHOD = "funsuite-heuristic:family-names"
+#: The version of the rule that makes it (``bgc_annotate/family_names.py``).
+FAMILY_NAMES_RULE_VERSION = "1"
+
+#: The kinds of family the block names: a regulator's family (``tf_family``: an InterPro, Pfam, PANTHER or CDD accession of the PI's list), a TCDB family or subfamily (``tc_family``), a
+#: PANTHER family or subfamily of a P450 (``panther_family``), a MEROPS family (``merops_family``), a CAZy family (``cazy_family``) and one of the six CAZy classes (``cazy_class``).
+FamilyNameKind = Literal["tf_family", "tc_family", "panther_family", "merops_family", "cazy_family", "cazy_class"]
+
+
+class FamilyNameEntry(BaseModel):
+    """The name of one family id that a gene or BGC summary of the report cites (``FamilyNamesRecord.families``, T791).
+
+    ``id`` is the id as the summary writes it (``IPR001138``, ``2.A.1``, ``PTHR46300:SF2``, ``S08``, ``GT2``, ``GH``) and ``kind`` says which of the six namespaces it is in. ``name`` is the name a row of
+    the run records for it (a regulator's ``feature_label``, a TCDB row's ``tc_family_name``, a P450 row's ``family_name``, a MEROPS row's ``family_name``) or, for a regulator's family, the package's list of
+    transcription-factor families (``current_name``, else ``name_user``); ``null`` where nothing records one (never made up, never read from the network). ``source`` is the method of the row the facts
+    were read from, or the package table (``resources/tf/tf_domains.tsv``, the CAZy class names of ``bgc_annotate/cazy_families.py``); ``null`` where the entry records nothing beyond its id. ``release`` is
+    the release of the database the source states (a TCDB snapshot, PANTHER 19.0, MEROPS 12.5, the InterPro release the PI's list was checked against). ``parent`` is the id of the entry this one is a part of
+    (a PANTHER or TCDB subfamily of its family, a CAZy family of its class) and is written only where that entry is in the block too: a subfamily has no name of its own. ``status`` is the family list's own
+    word for a regulator's accession (``current``, ``deleted``: InterPro has deleted it since the list was made), ``catalytic_type`` and ``clan`` are a MEROPS family's, as the MEROPS row records them.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1)
+    kind: FamilyNameKind
+    name: str | None = Field(default=None, min_length=1)
+    source: str | None = None
+    release: str | None = None
+    parent: str | None = None
+    status: str | None = None
+    catalytic_type: str | None = None
+    clan: str | None = None
+
+
+class FamilyNamesRecord(BaseModel):
+    """The names of the families a report cites (``metadata.reconciliation.family_names`` of BGC Annotate's report, copied into the dataset by the merge, T791; data dictionary §8.O).
+
+    One :class:`FamilyNameEntry` for every family id that a gene summary (``subclass`` of a class whose subclass is a family) or a BGC summary (``tf_families``, ``tc_families``) names, the parent of a
+    subfamily, and the six CAZy classes; in the order of ``kind``, then ``id``. Derived on every run from the evidence rows of the run (every row, cited or not) and two package tables, never cached; no
+    gene is in it. Absent from a report written before T791: a view then shows the id alone.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    method: MethodLabel = FAMILY_NAMES_METHOD
+    rule_version: str = FAMILY_NAMES_RULE_VERSION
+    families: list[FamilyNameEntry] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _once_each(self) -> FamilyNamesRecord:
+        seen: set[tuple[str, str]] = set()
+        for entry in self.families:
+            if (entry.kind, entry.id) in seen:
+                raise ValueError(f"{entry.kind} {entry.id} is listed twice")
+            seen.add((entry.kind, entry.id))
+        return self
+
+
 class ChemicalStructureReport(BaseModel):
     """Top-level database container for Chemical Structure results."""
 

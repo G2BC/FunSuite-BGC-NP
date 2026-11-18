@@ -3374,6 +3374,66 @@ describe('The dataset records how BGC Annotate\'s run ended, in all three places
   });
 });
 
+// T791: the dataset carries the names of the families a gene or BGC summary cites (`metadata.reconciliation.family_names`: BGC Annotate's own record, derived after reconciliation from every row of the
+// run and the package's list of regulator families, copied by the server's merge). models.py declares the two entities, bgc.ts types them, the dictionary (§8.P) documents them, and
+// `utils/familyNames.ts` is the one reader of the key.
+describe('The dataset names the families the summaries cite, in all three places (T791)', () => {
+  const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+  const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+  const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+  const server = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'server', 'pipeline_runner.py'), 'utf-8');
+  const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'bgc_annotate', 'family_names.py'), 'utf-8');
+  const helper = fs.readFileSync(path.join(webDir, 'src', 'utils', 'familyNames.ts'), 'utf-8');
+  const record = JSON.parse(fs.readFileSync(path.join(__dirname, 'familyNames.records.json'), 'utf-8'));
+  const kinds = (source, pattern) => [...(source.match(pattern)?.[1] ?? '').matchAll(/["']([^"']+)["']/g)].map((m) => m[1]);
+
+  it('declares the same fields of FamilyNameEntry and FamilyNamesRecord in models.py and bgc.ts and documents each one', () => {
+    assert.deepStrictEqual(pydanticFields(models, 'FamilyNameEntry'), ['id', 'kind', 'name', 'source', 'release', 'parent', 'status', 'catalytic_type', 'clan']);
+    assert.deepStrictEqual(pydanticFields(models, 'FamilyNamesRecord'), ['method', 'rule_version', 'families']);
+    for (const entity of ['FamilyNameEntry', 'FamilyNamesRecord']) {
+      const fields = pydanticFields(models, entity);
+      assert.deepStrictEqual([...tsInterfaceFields(types, entity)].sort(), [...fields].sort(), `bgc.ts ${entity} must declare exactly the models.py fields`);
+      const section = dictionarySection(dictionary, entity);
+      const documented = [...section.matchAll(/^\| `(\w+)` \|/gm)].map((m) => m[1]);
+      for (const field of fields) assert.ok(documented.includes(field), `data dictionary §8.P must document ${entity}.${field}`);
+    }
+  });
+
+  it('names the kinds once in models.py, bgc.ts, the producer, the reader and the dictionary', () => {
+    const python = kinds(models, /\nFamilyNameKind = Literal\[([^\]]*)\]/);
+    assert.deepStrictEqual(kinds(types, /export type FamilyNameKind =([^;]*);/), python);
+    assert.deepStrictEqual(kinds(producer, /KIND_ORDER: tuple\[FamilyNameKind, \.\.\.\] = \(([^)]*)\)/), python);
+    assert.deepStrictEqual(kinds(helper, /FAMILY_NAME_KINDS: readonly FamilyNameKind\[\] = \[([^\]]*)\]/), python);
+    const section = dictionarySection(dictionary, 'FamilyNameEntry');
+    for (const kind of python) assert.ok(section.includes(`\`${kind}\``), `data dictionary §8.P names the kind ${kind}`);
+    assert.strictEqual(python.length, 6);
+  });
+
+  it('is one key of metadata.reconciliation in the producer, the server\'s merge and the one reader', () => {
+    assert.match(producer, /FAMILY_NAMES_SUMMARY_KEY = "family_names"/);
+    assert.match(server, /from \.\.bgc_annotate\.family_names import FAMILY_NAMES_SUMMARY_KEY/);
+    assert.match(server, /\(FAMILY_NAMES_SUMMARY_KEY, family_names\)/);
+    assert.match(server, /names = reconciliation\.get\(FAMILY_NAMES_SUMMARY_KEY\) if isinstance\(reconciliation, dict\) else None/);
+    assert.match(helper, /const record = isObject\(reconciliation\) \? reconciliation\.family_names : undefined;/);
+    assert.ok(dictionarySection(dictionary, 'FamilyNamesRecord').includes('`metadata.reconciliation.family_names`'));
+  });
+
+  it('holds in the real record of the kept Fusarium run: every key a declared field, every kind a word of the contract, a parent that is in the record', () => {
+    const fields = pydanticFields(models, 'FamilyNameEntry');
+    const words = kinds(types, /export type FamilyNameKind =([^;]*);/);
+    assert.deepStrictEqual(Object.keys(record.family_names).sort(), [...pydanticFields(models, 'FamilyNamesRecord')].sort());
+    const ids = new Set(record.family_names.families.map((e) => e.id));
+    for (const e of record.family_names.families) {
+      assert.deepStrictEqual(Object.keys(e).sort(), [...fields].sort(), e.id);
+      assert.ok(words.includes(e.kind), `${e.id}: ${e.kind}`);
+      assert.ok(e.parent === null || ids.has(e.parent), `${e.id}: its parent ${e.parent} is in the record`);
+      assert.ok(e.status === null || ['current', 'deleted'].includes(e.status), `${e.id}: ${e.status}`);
+    }
+    assert.strictEqual(record.family_names.method, 'funsuite-heuristic:family-names');
+    assert.ok(record.family_names.families.every((e) => e.kind !== 'cazy_class' || e.name !== null), 'the six CAZy classes are always named');
+  });
+});
+
 // T443 part (a) (board decision 56): which BGC Mining detectors put each gene inside one of their predictions, by detector type.
 // The vector is additive (a report written before it loads, `null` meaning "not recorded"), typed and documented in all three
 // places, and its rule is versioned in the report's metadata. models.py is the source of truth for the five types.

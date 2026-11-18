@@ -815,6 +815,26 @@ class TestTheSummariesReachTheDataset:
         bare = pipeline_runner.load_merged_dataset(self._tree(tmp_path / "bare", report()) / step_reports.BGC_MINING_REPORT).data["metadata"]
         assert "reconciliation" not in bare and "bgc_annotate" in bare
 
+    def test_the_dataset_carries_the_names_of_the_families_as_written_and_only_when_the_report_has_them(self, tmp_path):
+        """T791: the names of the families the summaries cite (`metadata.reconciliation.family_names`, derived by the runner after reconciliation) reach the dataset unchanged, beside the other records and alone."""
+        names = models.FamilyNamesRecord(
+            families=[
+                models.FamilyNameEntry(id="IPR007087", kind="tf_family", name="Zinc finger, C2H2-type", source="funsuite-heuristic:tf-domain-list", release="110.0", status="deleted"),
+                models.FamilyNameEntry(id="PTHR46300:SF2", kind="panther_family", parent="PTHR46300"),
+                models.FamilyNameEntry(id="PTHR46300", kind="panther_family", name="P450, PUTATIVE (EUROFUNG)-RELATED-RELATED", source="upstream:InterProScan@6.0.3.0", release="19.0"),
+                models.FamilyNameEntry(id="GT", kind="cazy_class", name="Glycosyltransferases", source="cazy.org (CAZy class names)"),
+            ]
+        ).model_dump(mode="json")
+        secretion = {"method": "funsuite-heuristic:classical-secretion", "genes_by_class": {"classical": 1}}
+        data = report(metadata={"reconciliation": {"family_names": names, "secretion": secretion, "ko_evidence": {"not": "copied"}}})
+        metadata = pipeline_runner.load_merged_dataset(self._tree(tmp_path, data) / step_reports.BGC_MINING_REPORT).data["metadata"]
+        assert metadata["reconciliation"] == {"secretion": secretion, "family_names": names}  # as written, beside the other record, and nothing else of the report's reconciliation record
+        assert pipeline_runner.FAMILY_NAMES_SUMMARY_KEY == "family_names" and models.FamilyNamesRecord.model_validate(metadata["reconciliation"]["family_names"]).families[0].status == "deleted"
+        alone = report(metadata={"reconciliation": {"family_names": names}})
+        assert pipeline_runner.load_merged_dataset(self._tree(tmp_path / "alone", alone) / step_reports.BGC_MINING_REPORT).data["metadata"]["reconciliation"] == {"family_names": names}
+        older = report(metadata={"reconciliation": {"secretion": secretion}})  # a report written before the card
+        assert pipeline_runner.load_merged_dataset(self._tree(tmp_path / "older", older) / step_reports.BGC_MINING_REPORT).data["metadata"]["reconciliation"] == {"secretion": secretion}
+
     def test_a_failed_reconciliation_is_a_recorded_state_and_the_dataset_has_no_summary(self, tmp_path):
         runs = [
             tool_run(),
