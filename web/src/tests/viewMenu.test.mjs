@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import * as menu from '../utils/viewMenu.ts';
 import { sampleFacts } from '../utils/sampleViews.ts';
+import { stepLabel } from '../utils/steps.ts';
 import { CLUSTER_VIEWS, TAB_OF_CLUSTER_VIEW } from '../utils/viewRoute.ts';
 import { scenarios } from './miningScenarios.mjs';
 
@@ -90,7 +91,7 @@ function findings(mod) {
   check('no break in a menu that has no step pages', mod.viewMenuItems(null, facts.genomeNoCluster).map((entry) => entry.startsGroup), [false, false]);
   check('a Starship\'s three have no break', mod.viewMenuItems(null, facts.starshipNoCluster).map((entry) => entry.startsGroup), [false, false, false]);
   check('the name of the menu', [mod.viewMenuLabel('BGC_003_Redu_c0002', 'genome'), mod.viewMenuLabel(null, 'genome'), mod.viewMenuLabel(null, 'starship')], ['Views of BGC_003_Redu_c0002', 'Views of the whole genome', 'Views of the whole Starship']);
-  check('the names of the views', ['dashboard', 'gene-prediction', 'chemical-structure', 'synteny', 'constructor', 'nonsense'].map((view) => mod.viewName(view)), ['Dashboard', 'Step 0: Gene Prediction', 'Step 3: Chemical Structure', 'MIBiG & FunBGCs Synteny', 'constructor', 'nonsense']);
+  check('the names of the views', ['dashboard', 'gene-prediction', 'chemical-structure', 'synteny', 'constructor', 'nonsense'].map((view) => mod.viewName(view)), ['Dashboard', stepLabel('gene-prediction'), 'Step 3: Chemical Structure', 'MIBiG & FunBGCs Synteny', 'constructor', 'nonsense']);
 
   // 4. the current item
   const list = mod.viewMenuItems(null, facts.genomeBare);

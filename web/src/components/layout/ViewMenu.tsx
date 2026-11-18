@@ -99,7 +99,8 @@ export const ViewMenuBar: React.FC<ViewMenuBarProps> = ({ sample, cluster, label
           </React.Fragment>
         );
       })}
-      {fit.more.length > 0 && <MoreMenu items={fit.more.map((index) => items[index])} hrefOf={hrefOf} initiallyOpen={moreInitiallyOpen} />}
+      {/* keyed by the place, so a list left open is closed by a change of view (Back and Forward, a link elsewhere) */}
+      {fit.more.length > 0 && <MoreMenu key={`${sample}|${cluster ?? ''}|${current ?? ''}`} items={fit.more.map((index) => items[index])} hrefOf={hrefOf} initiallyOpen={moreInitiallyOpen} />}
       {/* The hidden copy the widths are measured on: every item, every break, the More button. Never read, never focused, never in the way of the row. */}
       <div ref={layerRef} aria-hidden="true" data-view-menu-layer="" className={`pointer-events-none invisible absolute left-0 top-0 flex h-0 w-max overflow-hidden ${ROW_GAP}`}>
         {items.map((item, index) => (

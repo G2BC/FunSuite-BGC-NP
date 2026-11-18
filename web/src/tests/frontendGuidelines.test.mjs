@@ -22089,3 +22089,136 @@ describe('One address names the sample, the scope and the view, and the app says
     assert.ok(wiringFindings({ ...base, 'pages/ExplorerPage.tsx': 'setLinkedSample(null);' }).some((f) => /set by App\.tsx alone/.test(f)));
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+// T797: one view menu by scope and kind, with the More rule
+// ---------------------------------------------------------------------------------------------
+describe('The view menu is one nav of links that never scrolls, measures its own width and puts what does not fit into a More button (T797)', () => {
+  // `components/layout/ViewMenu.tsx` is the second row of the header: the views of the place the address names, as links (`utils/viewMenu.ts` decides which, in what order and
+  // what leaves the row, `viewMenu.test.mjs`; the rendered markup is `viewMenuRender.test.mjs`). This block pins what a source scan can: the semantics and the focus ring of
+  // each control, the hidden copy the widths are measured on, the measuring itself (no width is typed), and the header's wiring. It runs over the real sources and over mutated copies.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const MENU = 'components/layout/ViewMenu.tsx';
+  const NAVBAR = 'components/layout/Navbar.tsx';
+  const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/^\s*\/\/.*$/gm, '');
+  const real = () => ({ [MENU]: read(MENU), [NAVBAR]: read(NAVBAR), 'pages/VisualizerPage.tsx': read('pages/VisualizerPage.tsx') });
+
+  function findings(src) {
+    const found = [];
+    const must = (rel, pattern, what) => {
+      if (!pattern.test(stripComments(src[rel] ?? ''))) found.push(`${rel}: ${what}`);
+    };
+    const mustNot = (rel, pattern, what) => {
+      if (pattern.test(stripComments(src[rel] ?? ''))) found.push(`${rel}: ${what}`);
+    };
+    // the row: a nav named by its scope, links only, current marked, never a scroller, the layer as its last child
+    must(MENU, /<nav ref=\{navRef\} aria-label=\{label\} className=\{`relative flex min-h-10 min-w-0 items-center \$\{ROW_GAP\}`\}>/, 'the row is a <nav> named by its scope, 40 px high, positioned for the layer and the More panel');
+    mustNot(MENU, /overflow-x-auto|overflow-auto|overflow-x-scroll|role="tablist"|role="tab"|role="menu"|role="menuitem"/, 'the row scrolls, or its links are tabs or menu items: they are links');
+    must(MENU, /aria-current=\{isCurrent \? 'page' : undefined\}/, 'the current view is aria-current="page"');
+    must(MENU, /aria-label=\{item\.badge !== null \? item\.name : undefined\}/, 'a step is named in full for a screen reader, the others by their words');
+    must(MENU, /<span aria-hidden="true" className=\{`\$\{BADGE_BASE\} \$\{current \? BADGE_CURRENT : BADGE_OTHER\}`\}>/, 'the number of a step is a decorative box');
+    must(MENU, /\{item\.startsGroup && position > 0 && <span aria-hidden="true" className=\{BREAK_CLASS\} \/>\}/, 'the break is decorative and drawn only when an item stands before it');
+    must(MENU, /after:invisible after:block after:h-0 after:select-none after:overflow-hidden after:font-bold after:content-\[attr\(data-t\)\]/, 'the bold width of a title is reserved by a hidden ::after, so the menu is as wide whichever view is current');
+    // never colour alone: the current item is bold, with a bar, and its number's box takes the accent
+    must(MENU, /const ITEM_CURRENT =\s*'font-bold [^']*shadow-\[inset_0_-2px_0_0_theme\(colors\.cyan\.700\)\][^']*dark:shadow-\[inset_0_-2px_0_0_theme\(colors\.cyan\.400\)\]'/, 'the current item is bold and has a 2 px bar in both themes');
+    // the More button: a real button with the disclosure semantics, a panel it names, closed by Escape and by the focus leaving
+    must(MENU, /<button\s+ref=\{buttonRef\}\s+type="button"\s+aria-expanded=\{open\}\s+aria-controls=\{panelId\}\s+aria-haspopup="true"/, 'More is a button with aria-expanded, aria-controls and aria-haspopup');
+    must(MENU, /<div\s+ref=\{panelRef\}\s+id=\{panelId\}\s+role="group"\s+aria-label="More views"\s+tabIndex=\{-1\}/, 'the list is a named group the focus can enter by a click');
+    must(MENU, /const action = moreKeyAction\(focus, open, \{ key: event\.key, ctrlKey: event\.ctrlKey, metaKey: event\.metaKey, altKey: event\.altKey, isComposing: event\.nativeEvent\.isComposing \}, items\.length\);/, 'the keys are decided by the pure function');
+    must(MENU, /if \(next !== null && rootRef\.current\?\.contains\(next\)\) return;\s*if \(open\) setOpen\(false\);/, 'the list closes when the focus leaves it');
+    must(MENU, /case 'close':\s*close\(true\);/, 'Escape returns the focus to the button');
+    must(MENU, /if \(event\.button !== 0 \|\| event\.metaKey \|\| event\.ctrlKey \|\| event\.shiftKey \|\| event\.altKey\) return;\s*setOpen\(false\);/, 'a plain click on a link closes the list and a modified one (a new tab) does not');
+    must(MENU, /max-\[1099px\]:static/, 'below 1100 px the wrapper is static, so the list is placed from the row');
+    must(MENU, /max-\[1099px\]:left-0 max-\[1099px\]:right-0 max-\[1099px\]:w-auto max-\[1099px\]:max-w-none/, 'below 1100 px the list spans the row: it stays inside the window');
+    must(MENU, /min-w-\[240px\] max-w-\[calc\(100vw-32px\)\]/, 'from 1100 px the list is at most the window wide');
+    // every control has its own focus ring, inside its box, with the pair of the app
+    must(MENU, /const ITEM_RING = 'focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none';/, 'the ring of an item is the pair of the app, inside its box');
+    must(MENU, /\$\{ITEM_BASE\} h-10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none/, 'the More button has the same ring');
+    // the hidden copy the widths are measured on: decorative, invisible, out of the flow, nothing in it can take the focus
+    must(MENU, /<div ref=\{layerRef\} aria-hidden="true" data-view-menu-layer="" className=\{`pointer-events-none invisible absolute left-0 top-0 flex h-0 w-max overflow-hidden \$\{ROW_GAP\}`\}>/, 'the layer is aria-hidden, invisible, absolutely positioned and has no height');
+    const layer = (stripComments(src[MENU] ?? '').match(/<div ref=\{layerRef\}[\s\S]*?\n      <\/div>/) ?? [''])[0];
+    if (layer === '' || /<a\b|<button\b|href=|tabIndex/.test(layer)) found.push(`${MENU}: the measuring layer holds a link, a button or a tab stop`);
+    // the measuring: real boxes, before the browser paints, again when the row changes width and when the fonts arrive; no width is typed
+    must(MENU, /useLayoutEffect\(\(\) => \{\s*measureRef\.current\(\);\s*\}, \[itemsKey\]\);/, 'the widths are read before the first paint, and again when the items change');
+    must(MENU, /new ResizeObserver\(measure\)/, 'the row is read again when it changes width');
+    must(MENU, /fonts\?\.ready\.then\(\(\) => \{\s*if \(live\) measure\(\);\s*\}\);/, 'and when the web fonts arrive');
+    must(MENU, /widths: itemBoxes\.map\(\(box\) => box\.getBoundingClientRect\(\)\.width\),/, 'an item\'s width is its box\'s');
+    must(MENU, /const available = nav\.getBoundingClientRect\(\)\.width;/, 'the room is the row\'s own width');
+    must(MENU, /fitViews\(\{ widths: measured\.widths, breaks: measured\.breaks, more: measured\.more, gap: measured\.gap, available: measured\.available, current \}\)/, 'the fit is made of what was measured and the current view alone');
+    must(MENU, /measured === null \|\| measured\.widths\.length !== items\.length\s*\?/, 'widths measured for another list of items are not used');
+    mustNot(MENU, /fitViews\(\{[^}]*\b\d+(?:\.\d+)?\b[^}]*\}\)/, 'a width is typed in the call of the More rule');
+    // the header: the menu is drawn for a place of the results whose dataset is held, and the strip it replaced is gone
+    must(NAVBAR, /<ViewMenu sample=\{place\.sample\} cluster=\{place\.cluster\} label=\{menu\.label\} items=\{menu\.items\} current=\{menu\.current\} \/>/, 'the header draws the menu');
+    mustNot(NAVBAR, /Main Pipeline Navigation|stripRef|revealInStrip|BGC Visualizer|BGC Explorer|label: 'Home'|homeItem/, 'the header still has the strip of pages, or a Home or Visualizer tab');
+    mustNot('pages/VisualizerPage.tsx', /<nav[\s>]|Views of this cluster|viewStripRef|revealInStrip/, 'the cluster page still draws a strip of views');
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(findings(real()), []);
+  });
+
+  it('draws no colour class of the menu without its dark pair, no text under 12.33 px and no state with opacity (the generic scans read the constants as strings; this one reads them together)', () => {
+    const code = stripComments(read(MENU));
+    for (const m of code.matchAll(/const (ITEM_\w+|BADGE_\w+|BREAK_CLASS) =\s*'([^']*)'/g)) {
+      const tokens = m[2].split(/\s+/);
+      for (const kind of ['text', 'bg', 'border']) {
+        const light = tokens.filter((t) => new RegExp(`^${kind}-(?:slate|cyan)-\\d+$`).test(t));
+        const dark = tokens.some((t) => t.startsWith(`dark:${kind}-`));
+        if (light.length > 0 && !dark) assert.fail(`${m[1]}: ${light[0]} has no dark: ${kind} pair`);
+      }
+      assert.ok(!tokens.some((t) => /^opacity-/.test(t) || /^text-\[\d/.test(t) || /^text-(?:white|black)$/.test(t)), `${m[1]}: opacity, an arbitrary text size or white text`);
+    }
+    // targets: an item is 40 px high, a More-list link 32 px, the number's box 18 px: all above 24 px
+    assert.match(code, /h-10 flex-none/);
+    assert.match(code, /h-8 w-full rounded-md/);
+  });
+
+  it('can fail: each rule is caught on a mutated source', () => {
+    const base = real();
+    const mutate = (rel, from, to) => {
+      assert.ok(base[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      return { ...base, [rel]: base[rel].replaceAll(from, to) };
+    };
+    const MUTANTS = [
+      ['the row scrolls again', MENU, 'className={`relative flex min-h-10 min-w-0 items-center ${ROW_GAP}`}', 'className={`relative flex min-h-10 min-w-0 items-center overflow-x-auto ${ROW_GAP}`}'],
+      ['the row has no name', MENU, 'aria-label={label} className={`relative', 'className={`relative'],
+      ['the current view is not marked', MENU, "aria-current={isCurrent ? 'page' : undefined}", ''],
+      ['a step is named by its words alone', MENU, 'aria-label={item.badge !== null ? item.name : undefined}', ''],
+      ['the number of a step is read twice', MENU, '<span aria-hidden="true" className={`${BADGE_BASE}', '<span className={`${BADGE_BASE}'],
+      ['the break is read', MENU, '<span aria-hidden="true" className={BREAK_CLASS} />', '<span className={BREAK_CLASS} />'],
+      ['the break is drawn first in the row', MENU, '{item.startsGroup && position > 0 &&', '{item.startsGroup &&'],
+      ['the bold width is not reserved', MENU, 'after:invisible after:block after:h-0 after:select-none after:overflow-hidden after:font-bold after:content-[attr(data-t)]', ''],
+      ['the current item has no bar', MENU, 'shadow-[inset_0_-2px_0_0_theme(colors.cyan.700)] dark:text-slate-100 dark:shadow-[inset_0_-2px_0_0_theme(colors.cyan.400)]', 'dark:text-slate-100'],
+      ['the current item has no bar in dark mode', MENU, ' dark:shadow-[inset_0_-2px_0_0_theme(colors.cyan.400)]', ''],
+      ['More is not a disclosure', MENU, 'aria-expanded={open}\n        aria-controls={panelId}', 'aria-controls={panelId}'],
+      ['More is a submit button', MENU, '        ref={buttonRef}\n        type="button"', '        ref={buttonRef}'],
+      ['the list has no name', MENU, 'aria-label="More views"', ''],
+      ['the list cannot take a click on its text', MENU, '          role="group"\n          aria-label="More views"\n          tabIndex={-1}', '          role="group"\n          aria-label="More views"'],
+      ['the keys are decided in the component', MENU, 'const action = moreKeyAction(', 'const action = (() => null)('],
+      ['the list stays open when the focus leaves', MENU, 'if (open) setOpen(false);\n  };\n\n  // A plain click', 'if (open) return;\n  };\n\n  // A plain click'],
+      ['Escape drops the focus', MENU, "case 'close':\n        close(true);", "case 'close':\n        close(false);"],
+      ['a click that opens a new tab closes the list', MENU, 'if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;\n    setOpen(false);', 'setOpen(false);'],
+      ['the list is placed from the button on a phone', MENU, 'max-[1099px]:static', ''],
+      ['the list overflows the window on a phone', MENU, 'max-[1099px]:left-0 max-[1099px]:right-0 max-[1099px]:w-auto max-[1099px]:max-w-none', ''],
+      ['the list is wider than the window', MENU, 'min-w-[240px] max-w-[calc(100vw-32px)]', 'min-w-[240px]'],
+      ['an item has no ring', MENU, "const ITEM_RING = 'focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none';", "const ITEM_RING = '';"],
+      ['the More button has no ring', MENU, '${ITEM_BASE} h-10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none ${open', '${ITEM_BASE} h-10 ${open'],
+      ['the layer is read aloud', MENU, 'aria-hidden="true" data-view-menu-layer=""', 'data-view-menu-layer=""'],
+      ['the layer shows', MENU, 'pointer-events-none invisible absolute', 'pointer-events-none absolute'],
+      ['the layer holds a link', MENU, '<span data-vm-item={index} className={`${ITEM_BASE} h-10 flex-none ${ITEM_OTHER}`}>', '<a href="#/" data-vm-item={index} className={`${ITEM_BASE} h-10 flex-none ${ITEM_OTHER}`}>'],
+      ['the widths are read after the paint', MENU, 'useLayoutEffect(() => {\n    measureRef.current();\n  }, [itemsKey]);', 'useEffect(() => {\n    measureRef.current();\n  }, [itemsKey]);'],
+      ['the row is never read again', MENU, 'new ResizeObserver(measure)', 'new ResizeObserver(() => undefined)'],
+      ['the fonts are not waited for', MENU, 'fonts?.ready.then(() => {\n      if (live) measure();\n    });', ''],
+      ['a width is typed', MENU, 'widths: itemBoxes.map((box) => box.getBoundingClientRect().width),', 'widths: itemBoxes.map(() => 120),'],
+      ['the room is the window', MENU, 'const available = nav.getBoundingClientRect().width;', 'const available = window.innerWidth;'],
+      ['the More rule gets a typed room', MENU, 'available: measured.available, current })', 'available: 1100, current })'],
+      ['the current view is not protected', MENU, 'available: measured.available, current })', 'available: measured.available, current: null })'],
+      ['widths of another list are used', MENU, 'measured === null || measured.widths.length !== items.length', 'measured === null'],
+      ['the header does not draw the menu', NAVBAR, '<ViewMenu sample={place.sample}', '<span data-x={place.sample}'],
+      ['the strip comes back in the header', NAVBAR, '  const isPipelineActive =', '  const stripRef = React.useRef<HTMLElement>(null);\n  const isPipelineActive ='],
+      ['the cluster page draws a strip again', 'pages/VisualizerPage.tsx', '      {/* The content of the view the address names;', '      <nav aria-label="Views of this cluster" />\n      {/* The content of the view the address names;'],
+    ];
+    for (const [name, rel, from, to] of MUTANTS) assert.ok(findings(mutate(rel, from, to)).length > 0, `the scan must catch "${name}"`);
+  });
+});
