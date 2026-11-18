@@ -51,7 +51,7 @@ policy does not change. T793 recorded it in rule RS-6 and in the guide.
 | Milestone | Cards | What the app can do when it is in `main` |
 |---|---|---|
 | **M1 Structure** | T794 to T799 | One address for the sample, the scope and the view; the context bar with the two pickers; one view menu; the cluster page with its one-row strip. Every page of today still exists and is reached from the new menu |
-| **M2 Starship dashboard** | T790, T791, T792; T800 to T803 | A Starship opens on its dashboard, with its `Genes` view. The dataset carries the gene-model support, the family names and the GO terms |
+| **M2 Starship dashboard** | T790, T791, T792, T810; T800 to T803 | A Starship opens on its dashboard, with its `Genes` view. The dataset carries the gene-model support, the family names and the GO terms |
 | **M3 Genome dashboard** | T793; T804 to T807 | A genome opens on its dashboard, with the views `Clusters` and `Compounds` |
 | **M4 Close** | T808, T809 | The old whole-sample pages are gone; the docs and the two help pages describe the new app. This is the release |
 
@@ -64,7 +64,7 @@ run at the same time. A milestone is integrated on one branch, checked with `scr
 November 2026) and opened as one pull request.
 
 ```
-Lane P (Python)   T790 ── T791 ── T792        T793 (done: W1 = A)
+Lane P (Python)   T790 ── T791 ── T792 ── T810        T793 (done: W1 = A)
                     │       │       │            │
                     │       └───────┼────────┐   │
                     └───────────────┤        │   │
@@ -75,7 +75,7 @@ Lane W (web)      T794 ─ T795 ─ T796 ─ T797 ─ T798 ─ T799 ─ T800 ─
 - **Lane P goes one card at a time** because its three cards all extend the data contract in the same four files
   (`consolidation/models.py`, `web/src/types/bgc.ts`, `docs/data_dictionary.md`, `web/src/tests/dataIngestion.test.mjs`).
 - **Lane W goes one card at a time** because every web card extends `web/src/tests/frontendGuidelines.test.mjs`.
-- **Where the lanes meet:** T801 needs T790 (gene-model support) and T792 (GO terms); T802 needs T791 (family names); T804 needs T793.
+- **Where the lanes meet:** T801 needs T790 (gene-model support) and T792 (GO terms); T802 needs T791 (family names) and T810 (the CAZy families of a gene); T804 needs T793.
   Lane P is short, so it is finished long before lane W reaches T801.
 - **Two cards can start today**, with no answer needed: **T794** (web) and **T790** (Python).
 
@@ -89,6 +89,7 @@ Effort uses the board's scale: S under a day, M one to three days, L three to se
 | [T790](tasks/T790-gene-prediction-support-in-the-dataset.md) | The dataset carries, for each kept gene, the tools that proposed it, its two support counts, its curation and its flags; the evidence-model counts of MetaEuk and miniprot; the weak flag derived for a report written before it. The server builds the dataset in memory at every request, so every kept result gets this at once | S to M | nothing |
 | [T791](tasks/T791-family-names-in-the-dataset.md) | BGC Annotate writes the name of every family a summary cites (regulator, TCDB, PANTHER, MEROPS, CAZy class), and a glycosyltransferase records its CAZy family | M | nothing |
 | [T792](tasks/T792-go-term-summary-and-over-representation.md) | BGC Annotate counts the genes by GO slim term and tests which terms are over-represented: by cluster class on a genome, in the cluster against the rest of the element on a Starship | M to L | nothing |
+| [T810](tasks/T810-cazymes-record-catalytic-family-and-cbm-modules.md) | A CAZyme records its catalytic family as its family and every CAZy family it carries, CBM modules included (the user's decision of 2026-11-18) | S | T791, after T792 |
 | [T793](tasks/T793-resistance-summary-and-the-release-gate.md) | The dashboard's self-resistance summary follows the release gate (W1 = A) | S | done |
 | **Lane W, structure (M1)** | | | |
 | [T794](tasks/T794-navigation-controls-become-links.md) | Every control that goes to another place is a link. Nothing looks different | M | nothing |

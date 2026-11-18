@@ -4,7 +4,7 @@
 
 **Feature:** Web app · the genome half of stage 3
 
-TypeScript · effort L · depends on: T802, T791, T792 and T793 · spec: `docs/redesign/proposal.md` §6.3, §6.17 and §6.18; mock-ups `f1` and `f5` (dark); the functions `genome_page`, `gene_annotation`, `bgc_prediction`, `bgc_annotation`, `topology_item`, `virulence_item`, `resistance_item` and `go_item` of `docs/redesign/tools/build_sections.py`
+TypeScript · effort L · depends on: T802, T791, T792, T793 and T810 · spec: `docs/redesign/proposal.md` §6.3, §6.17 and §6.18; mock-ups `f1` and `f5` (dark); the functions `genome_page`, `gene_annotation`, `bgc_prediction`, `bgc_annotation`, `topology_item`, `virulence_item`, `resistance_item` and `go_item` of `docs/redesign/tools/build_sections.py`
 
 Part of the web redesign: the order, the lanes and the decisions are in [`web_redesign_plan_2026-11-18.md`](../web_redesign_plan_2026-11-18.md).
 
@@ -35,7 +35,7 @@ clusters. The approved dashboard has six sections on one page.
    tailoring enzymes; regulator families; transporter families. Panels in the user's order: `Role composition of every cluster`;
    `Curated label`; `How close to a curated cluster`; `Protein class` (the 12 most frequent); `Gene roles by class`; `Core enzymes`;
    `Catalytic checks of the cores`; `Catalytic integrity`; `Precursor and tailoring enzymes` (a class with a precursor enzyme is always a
-   row); `CAZymes`; `P450`; `MEROPS`; `Regulator families`; `Transporter families`; `Virulence axis` (three bars that narrow from the genes
+   row); `CAZymes` (the catalytic families and the CBM modules, both shown; card T810); `P450`; `MEROPS`; `Regulator families`; `Transporter families`; `Virulence axis` (three bars that narrow from the genes
    with a claim to the supported genes, then the supported genes by family, split by classical secretion; the candidates and the tested
    negatives counted in one line); `Self resistance` (four figures; the clusters with a candidate by class; the candidate genes by role;
    by the copies of their marker outside every cluster; **no gene is named and there is no table**: the user's rule of 2026-11-18 is

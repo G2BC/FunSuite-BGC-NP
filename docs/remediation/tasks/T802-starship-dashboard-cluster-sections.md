@@ -4,7 +4,7 @@
 
 **Feature:** Web app · the Starship half of stage 3
 
-TypeScript · effort L · depends on: T801 and T791 · spec: `docs/redesign/proposal.md` §6.15 and §6.18; mock-up `f2`; the functions `bgc_annotation`, `enzyme_items`, `chemical_structures`, `chemical_classification`, `bioactivities` and `strip` of `docs/redesign/tools/build_sections.py`
+TypeScript · effort L · depends on: T801, T791 and T810 · spec: `docs/redesign/proposal.md` §6.15 and §6.18; mock-up `f2`; the functions `bgc_annotation`, `enzyme_items`, `chemical_structures`, `chemical_classification`, `bioactivities` and `strip` of `docs/redesign/tools/build_sections.py`
 
 Part of the web redesign: the order, the lanes and the decisions are in [`web_redesign_plan_2026-11-18.md`](../web_redesign_plan_2026-11-18.md).
 
@@ -22,7 +22,7 @@ the batch).
 1. **Section 4, BGC Annotation**, the panels in the user's order, each drawn when the Starship has records for it:
    `Roles: the cluster against the rest of the element`; `Core enzymes`; `Catalytic checks of the cores` (only when a core was checked);
    `Catalytic integrity` (only when a residue check read a gene); `Domain architecture of the cores`; `Precursor and tailoring enzymes`;
-   `CAZymes` (by CAZy class, with the families); `P450` (by PANTHER family); `MEROPS` (by catalytic type, with the families);
+   `CAZymes` (by CAZy class, with the catalytic families and the CBM modules of each gene, both shown: the user's decision of 2026-11-18, card T810); `P450` (by PANTHER family); `MEROPS` (by catalytic type, with the families);
    `Regulator families`; `Transporter families`; `Curated reference match`; `Virulence axis`; `Self resistance`. A bar of a gene-family
    panel is split into the cluster and the rest of the element. Every family id is shown with its description (T791's reader).
 2. **Section 5, Chemical Structures**, the panels of the genome page: the structures of record (the pipeline's own drawings, shown as
