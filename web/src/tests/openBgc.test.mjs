@@ -302,10 +302,14 @@ describe('A link to a cluster lands at one place (T456, T795)', () => {
       ['pages', 'VisualizerPage.tsx'],
     ];
     for (const parts of pages) assert.match(read(...parts), /bgcOpener\(navigate, setSelectedBgcId\)/, `${parts.join('/')} opens a BGC through bgcOpener (a row's pointer click, the track's keys)`);
-    // the navigation strip: every tab and every button of the header is a link; the pages by pageLinkProps, the BGC Visualizer tab by bgcLinkProps from the strip
+    // the header: every button of the bar and every item of the view menu is a link, by pageLinkProps (T797: a click on a view lands at the top, even on the cluster's own page, as the
+    // strip's tabs did; the BGC Visualizer tab is gone with the strip)
     const navbar = read('components', 'layout', 'Navbar.tsx');
-    assert.match(navbar, /const link = item\.bgcId \? bgcLinkProps\(item\.bgcId, undefined, \{ from: 'strip' \}\) : pageLinkProps\(item\.path\);/);
-    assert.doesNotMatch(navbar, /pageOpener|goTo\(|\bnavigate\(/);
+    assert.doesNotMatch(navbar, /pageOpener|goTo\(|\bnavigate\(|from: 'strip'/);
+    const menu = read('components', 'layout', 'ViewMenu.tsx');
+    assert.match(menu, /<a\s+\{\.\.\.pageLinkProps\(hrefOf\(item\)\)\}/);
+    assert.match(menu, /<a \{\.\.\.pageLinkProps\(hrefOf\(item\)\)\}/);
+    assert.doesNotMatch(menu, /bgcLinkProps|\bnavigate\(|window\.location/);
     assert.match(read('components', 'bioactivity', 'CompoundPropertiesTable.tsx'), /\{\.\.\.bgcLinkProps\(bgcId, 'structure'\)\}/);
     // the handler is a plain call, so it can sit above the early returns of a page (error #310, T83)
     for (const page of ['ExplorerPage', 'DashboardPage', 'DiscoveryPage']) {

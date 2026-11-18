@@ -9,7 +9,7 @@ import { buildViewRoute } from '../../utils/viewRoute';
 /**
  * The view menu: the second row of the header (T797, `docs/redesign/proposal.md` §6.2, §6.7 and §6.8). One list of views for the scope the address names (the whole sample, or one cluster)
  * and the kind of the sample, each a real link to its address with the current one marked (`aria-current="page"`, bold, a 2 px bar), a step carrying its number in a box and named in full
- * for a screen reader (`Step 3: Chemical Structure`). It never scrolls sideways: the views that do not fit the row go into a `More` button, from the end, in the same order for everyone,
+ * for a screen reader (its badge and title, as the catalogue's `stepLabel` words them). It never scrolls sideways: the views that do not fit the row go into a `More` button, from the end, in the same order for everyone,
  * and the current view never goes (`utils/viewMenu.ts` `fitViews`, pure and tested alone).
  *
  * THE WIDTHS ARE MEASURED. A hidden copy of every item, of the break and of the `More` button sits in the row (`aria-hidden`, no size of its own to the row: absolutely positioned,
@@ -22,13 +22,18 @@ import { buildViewRoute } from '../../utils/viewRoute';
  */
 
 /** The classes every item shares: a link of the row, or a link of the `More` list. */
-const ITEM_BASE =
-  'inline-flex items-center gap-1.5 whitespace-nowrap px-2 text-xs no-underline cursor-pointer focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none';
+const ITEM_BASE = 'inline-flex items-center gap-1.5 whitespace-nowrap px-2 text-xs no-underline cursor-pointer';
+
+/** The keyboard focus ring of an item: inside its box (a ring outside would be painted over the item beside it), the pair of the whole app. */
+const ITEM_RING = 'focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none';
 
 const ITEM_CURRENT =
   'font-bold text-slate-900 shadow-[inset_0_-2px_0_0_theme(colors.cyan.700)] dark:text-slate-100 dark:shadow-[inset_0_-2px_0_0_theme(colors.cyan.400)]';
 
 const ITEM_OTHER = 'font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-dark-800 dark:hover:text-white';
+
+/** The More button while its list is open. */
+const ITEM_OPEN = 'bg-slate-100 font-bold text-slate-900 dark:bg-dark-800 dark:text-slate-100';
 
 /** The box that holds the number of a step: 3:1 against the surface in both themes, the current one in the accent colour. */
 const BADGE_BASE = 'inline-flex h-[18px] min-w-[18px] items-center justify-center rounded border px-1 text-caption font-semibold';
@@ -87,7 +92,7 @@ export const ViewMenuBar: React.FC<ViewMenuBarProps> = ({ sample, cluster, label
               {...pageLinkProps(hrefOf(item))}
               aria-label={item.badge !== null ? item.name : undefined}
               aria-current={isCurrent ? 'page' : undefined}
-              className={`${ITEM_BASE} h-10 flex-none ${isCurrent ? ITEM_CURRENT : ITEM_OTHER}`}
+              className={`${ITEM_BASE} ${ITEM_RING} h-10 flex-none ${isCurrent ? ITEM_CURRENT : ITEM_OTHER}`}
             >
               <ItemBody item={item} current={isCurrent} />
             </a>
@@ -176,7 +181,7 @@ const MoreMenu: React.FC<{ items: readonly ViewItem[]; hrefOf: (item: ViewItem) 
         aria-controls={panelId}
         aria-haspopup="true"
         onClick={() => setOpen((value) => !value)}
-        className={`${ITEM_BASE} h-10 ${open ? 'bg-slate-100 font-bold text-slate-900 dark:bg-dark-800 dark:text-slate-100' : ITEM_OTHER}`}
+        className={`${ITEM_BASE} h-10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none ${open ? ITEM_OPEN : ITEM_OTHER}`}
       >
         More
         <ChevronDown className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -194,7 +199,7 @@ const MoreMenu: React.FC<{ items: readonly ViewItem[]; hrefOf: (item: ViewItem) 
           <ul className="m-0 list-none p-0">
             {items.map((item) => (
               <li key={item.view}>
-                <a {...pageLinkProps(hrefOf(item))} aria-label={item.badge !== null ? item.name : undefined} className={`${ITEM_BASE} h-8 w-full rounded-md ${ITEM_OTHER}`}>
+                <a {...pageLinkProps(hrefOf(item))} aria-label={item.badge !== null ? item.name : undefined} className={`${ITEM_BASE} ${ITEM_RING} h-8 w-full rounded-md ${ITEM_OTHER}`}>
                   <ItemBody item={item} current={false} />
                 </a>
               </li>

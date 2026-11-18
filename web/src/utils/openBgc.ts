@@ -24,8 +24,8 @@
  *   changes, so the old view's offset means nothing on the new one; the person lands at the page's head with the new view chosen.
  * - from a cluster's page to the same cluster with no view named, or the one it shows (nothing changes): `stay`.
  *
- * A click on a tab of the navigation strip (T734, board decision 83, the user's decision of 2026-11-07) lands at the top too, from every page:
- * `pageLinkProps` for the pages and `bgcLinkProps(..., { from: 'strip' })` for the BGC Visualizer tab, even when the person is already on that cluster's page. A
+ * A click on a view of the header's view menu (T734, board decision 83, the user's decision of 2026-11-07; the menu is `components/layout/ViewMenu.tsx`, T797) lands at the top too,
+ * from every page: it is `pageLinkProps`, even when the person is already on that cluster's page. (`from: 'strip'` below is what the BGC Visualizer tab of the old strip used; nothing calls it now.) A
  * different page has different content, and the strip is sticky, so a person who wants to stay where they are has not clicked a tab. Prev / Next
  * BGC and the track's keys are not the strip and keep `bgcLanding`'s `stay`.
  *

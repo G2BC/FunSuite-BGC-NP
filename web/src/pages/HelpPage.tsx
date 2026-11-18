@@ -161,7 +161,7 @@ export const HelpPage: React.FC = () => {
       content: (
         <div className={SECTION_TEXT}>
           <p>
-            The tab strip lists a page for each step the dataset holds, then the BGC Explorer, the BGC Visualizer and the GCF Network. A page shows data: a tool that failed gets one short line with the reason its step recorded, what was not requested or did not run is not described, and a chart, column or tile that nothing fills is not drawn. A step that completed says nothing about itself; a degraded or failed one shows its level and the tools that lack a result. A result of a REST service (ClassyFire, Deep-PK) carries the label <em>online service, not reproducible</em>.
+            The view menu under the context bar lists the views of the place you are on: for the whole sample its dashboard, the lists it has and the pages of the steps, for one cluster the five steps, Starship Machinery (a genome&apos;s cluster) and the MIBiG &amp; FunBGCs Synteny. What does not fit the row is in a <Code>More</Code> button, and the view you are on is never in it. A page shows data: a tool that failed gets one short line with the reason its step recorded, what was not requested or did not run is not described, and a chart, column or tile that nothing fills is not drawn. A step that completed says nothing about itself; a degraded or failed one shows its level and the tools that lack a result. A result of a REST service (ClassyFire, Deep-PK) carries the label <em>online service, not reproducible</em>.
           </p>
           <ul className={LIST}>
             <li>
@@ -208,7 +208,7 @@ export const HelpPage: React.FC = () => {
       content: (
         <div className={SECTION_TEXT}>
           <p>
-            Open a cluster with <Code>Inspect</Code> in the Explorer, from the id in a table, or from the BGC Visualizer. Its page has the genomic track on top and seven views under it; each view has an address, <Code>#/s/&lt;sample&gt;/&lt;cluster id&gt;/&lt;view&gt;</Code>, so a reload, Back and Forward return to it and a copied address opens the same place in another browser; Previous / Next BGC keep the view you are on.
+            Open a cluster with <Code>Inspect</Code> in the Explorer, from the id in a table, or from the cluster picker of the bar. Its page has the genomic track on top; its views are in the view menu above it, each with an address, <Code>#/s/&lt;sample&gt;/&lt;cluster id&gt;/&lt;view&gt;</Code>, so a reload, Back and Forward return to it and a copied address opens the same place in another browser; Previous / Next BGC keep the view you are on.
           </p>
           <ul className={LIST}>
             <li>
@@ -270,7 +270,7 @@ export const HelpPage: React.FC = () => {
         <div className={SECTION_TEXT}>
           <ul className={LIST}>
             <li>
-              <Lead>Moving about.</Lead> The first Tab stop is a link that skips the header. Tab and Shift+Tab walk the tab strip and bring each tab into view, and the tab of the page you are on is brought into view when the page opens. With the step tabs and the other pages the strip is wider than any window, so it scrolls sideways. A dialog or drawer closes with Escape and gives the focus back.
+              <Lead>Moving about.</Lead> The first Tab stop is a link that skips the header. Tab and Shift+Tab walk the bar and the view menu. The menu never scrolls sideways: what does not fit is in the <Code>More</Code> button, which Down or Enter opens, Down and Up move through, and Escape closes and gives the focus back. A dialog or drawer closes with Escape and gives the focus back.
             </li>
             <li>
               <Lead>The track.</Lead> Click it or Tab into it first: while the focus is in the track, <Code>+</Code> / <Code>-</Code> zoom, <Code>0</Code> resets the view, and the left / right arrows open the previous / next BGC (on a gene they move along the cluster instead). With the focus anywhere else these keys do nothing.

@@ -146,8 +146,6 @@ function findOpeningTags(code, tagName) {
 // An option row (the icsBGC, HIT-EC, ConTP, CUPP, PARAS, CHAMOIS and Deep-PK ones) spells `min-h-6 py-0.5` in a plain `className="..."` string: the
 // icsBGC row was 20 px high at 1280 px, where its text is one line, and 100 and 140 px at 390 and 320 px, so only a minimum height
 // holds it at every width. A tool card is a whole-card label whose `p-3.5` alone makes it 28 px and more (91 px measured).
-// The Navbar's declaration of its step tabs (T553: opt-in Gene Prediction's tab only for a dataset that records it), as the mutants below anchor on it.
-const STEP_ITEMS_DECLARATION = 'const dashboardItems = stepsWithPages()\n    .filter((step) => step.id !== GENE_PREDICTION || hasStepZero)\n    .map(';
 const LAUNCHER_CHECKBOXES = ['(tool card)', 'icsbgc-anchor-scan-only', 'gene-prediction-opt-in', 'hitec-opt-in', 'contp-opt-in', 'deeptmhmm2-opt-in', 'cupp-opt-in', 'structure-search-opt-in', 'eggnog-sensitive-opt-in', 'paras-opt-in', 'chamois-opt-in', 'deeppk-opt-in'];
 function launcherCheckboxId(tag) {
   return tag.attributes.match(/\bid="([^"]+)"/)?.[1] ?? '(tool card)';
@@ -2587,12 +2585,11 @@ describe('a loaded dataset with no BGC is not "no dataset", and no evidence row 
     }
   });
 
-  it('keeps the navigation to every page for a loaded dataset that has no BGC, not only for one that has', () => {
+  it('keeps the view menu for a loaded dataset that has no BGC, not only for one that has (T797: the menu is drawn when the dataset of the sample the address names is held)', () => {
     const navbar = read('components/layout/Navbar.tsx');
-    assert.match(
-      navbar,
-      /const hasActiveRun = \(Array\.isArray\(report\.bgcs\) && report\.bgcs\.length > 0\) \|\| !!report\.sample_id;/
-    );
+    assert.match(navbar, /const held = askedSample !== '' && servedSampleId === askedSample;/);
+    assert.match(navbar, /const facts = React\.useMemo\(\(\) => \(held \? sampleFacts\(report\) : null\), \[held, report\]\);/);
+    assert.doesNotMatch(navbar, /hasActiveRun|report\.bgcs\.length > 0|Array\.isArray\(report\.bgcs\)/, 'a loaded dataset with no BGC keeps its menu: Dashboard and Clusters of a genome');
   });
 
   it('draws the notice as a labelled, dual-theme section from what the report records, with a real link to Home (T794)', () => {
@@ -2755,7 +2752,6 @@ describe('FunBGCeX\'s FunBGCs entry is shown as such, never as a MIBiG hit (T134
     assert.match(network, />Curated reference match:</, 'the network row is labelled the curated reference match (MIBiG or FunBGCs, T598)');
     assert.match(network, /<KnownClusterCell bgc=\{drawerBgc\} report=\{report\} pointToPage=\{false\} showFunbgcs=\{false\} \/>/, 'the drawer has its own FunBGCs row');
     assert.match(read('context/BgcDataContext.tsx'), /mibigHitScore\(knownClusterHit\(b\)\)/, 'the score filter reads MIBiG hits only');
-    assert.match(read('pages/VisualizerPage.tsx'), /highlight: knownClusterHit\(currentBgc\) !== null/);
   });
 
   it('says a FunBGCs entry is not judged by the rule, and not "no reference match" (T503)', () => {
@@ -3938,9 +3934,9 @@ describe('A compact header on a phone, accessible names that hold the visible wo
 
   // ---- the header --------------------------------------------------------------------------------------------
 
-  it('is the context bar over the strip: the wordmark, the path, the job and the application pages in ONE row that wraps below 1100 px, then the temporary strip (T796)', () => {
+  it('is the context bar over the view menu: the wordmark, the path, the job and the application pages in ONE row that wraps below 1100 px, then the view menu (T796, T797)', () => {
     // T796 replaced the two-row header (the brand with its tagline, then the tabs) by the context bar of the approved mock-ups (`docs/redesign/mockups/a1`): the wordmark with its
-    // mark, one control for each level of the place (sample, scope, cluster), the running job and the application's own pages, in one row of 48 px. The strip under it is T797's to replace.
+    // mark, one control for each level of the place (sample, scope, cluster), the running job and the application's own pages, in one row of 48 px. The view menu under it replaces the strip (T797).
     const bar = navbar.match(/<div ref=\{barRef\} className="([^"]*)">/);
     assert.ok(bar, 'the bar is the element the tightness hook measures');
     assert.match(bar[1], /\bctx-bar\b/);
@@ -3966,8 +3962,9 @@ describe('A compact header on a phone, accessible names that hold the visible wo
     assert.match(hook, /barElement\.setAttribute\('data-tight', 'job'\);[^\n]*\n\s*if \(!squeezed\(\)\) return;\s*barElement\.setAttribute\('data-tight', 'wordmark'\);/, 'the label goes first, the wordmark only if the path is still squeezed');
     assert.match(navbar, /useBarTightness\(barRef, trailRef\);/);
     assert.match(css, /--id-keep: 32;\s*position: relative;\s*min-width: calc\(min\(var\(--id-ch, 12\), var\(--id-keep\)\) \* 8px \+ 42px\);\s*max-width: 460px;/);
-    // The strip is still the second row (T797 replaces it), in the page's own width.
-    assert.match(navbar, /px-4 sm:px-6 lg:px-8 py-1 md:py-2">\s*<nav ref=\{stripRef\} aria-label="Main Pipeline Navigation"/, 'strip row: 4 px, 8 px from md');
+    // The view menu is the second row (T797), in the page's own width, drawn only for a place of the results whose dataset is held.
+    assert.match(navbar, /\{menu !== null && place !== null && \(\s*<div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">\s*<ViewMenu sample=\{place\.sample\} cluster=\{place\.cluster\} label=\{menu\.label\} items=\{menu\.items\} current=\{menu\.current\} \/>/, 'the menu row is as wide as the page');
+    assert.doesNotMatch(navbar, /Main Pipeline Navigation|stripRef|overflow-x-auto/, 'the strip that scrolled sideways is gone');
     assert.doesNotMatch(navbar, /text-2xl|py-2\.5 sm:py-3|w-11 h-11/, 'the phone-only sizes of the old header are gone');
   });
 
@@ -3983,8 +3980,14 @@ describe('A compact header on a phone, accessible names that hold the visible wo
     assert.match(picker, /className=\{`flex h-10 w-full items-center gap-2/, 'the picker button is 40 px high');
     assert.match(picker, /inline-flex h-7 w-7 shrink-0 items-center justify-center/, 'Prev and Next are 28 px');
     assert.match(picker, /text-caption leading-4/, 'the caption is the 12.33 px token');
-    // Tabs of the strip: 12 px text (`text-nav`, the navigation floor) + 6 px padding above and below, 8 px a side since T303.
-    assert.match(navbar, /px-2 py-1\.5 rounded-lg text-nav font-bold/);
+    // The view menu's items: 13.33 px text (`text-xs`) in a 40 px box with the number's box 12.33 px (`text-caption`), 8 px a side; the More button the same height.
+    const menu = read('components', 'layout', 'ViewMenu.tsx');
+    assert.doesNotMatch(menu, /text-\[\d/);
+    assert.match(menu, /const ITEM_BASE = 'inline-flex items-center gap-1\.5 whitespace-nowrap px-2 text-xs no-underline/);
+    assert.match(menu, /\$\{ITEM_BASE\} \$\{ITEM_RING\} h-10 flex-none/, 'an item is 40 px high');
+    assert.match(menu, /\$\{ITEM_BASE\} h-10 focus-visible:ring-2 [^`]*\$\{open \? ITEM_OPEN : ITEM_OTHER\}/, 'and so is the More button');
+    assert.match(menu, /\$\{ITEM_BASE\} \$\{ITEM_RING\} h-8 w-full rounded-md/, 'a link of the More list is 32 px');
+    assert.match(menu, /const BADGE_BASE = 'inline-flex h-\[18px\] min-w-\[18px\] items-center justify-center rounded border px-1 text-caption font-semibold';/);
   });
 
   it('is sticky only while the viewport leaves room for it (a window 1100 px wide and more than 500 px high), and scrolls away otherwise', () => {
@@ -4009,8 +4012,10 @@ describe('A compact header on a phone, accessible names that hold the visible wo
     assert.match(application[0], /<span className="2xl:hidden">About<\/span>\s*<span className="hidden 2xl:inline">About FunSuite-BGC-NP<\/span>/, '2xl is 1536 px');
     assert.match(application[0], /aria-current=\{isPipelineActive \? 'page' : undefined\}/);
     assert.match(application[0], /aria-current=\{isHelpActive \? 'page' : undefined\}/);
-    // Every strip tab is a real link (T794), the active page marked.
-    assert.match(navbar, /aria-current=\{isActive \? 'page' : undefined\}/);
+    // Every item of the view menu is a real link (T794, T797), the current view marked, and the menu says its name (`Views of ...`).
+    const menu = read('components', 'layout', 'ViewMenu.tsx');
+    assert.match(menu, /aria-current=\{isCurrent \? 'page' : undefined\}/);
+    assert.match(menu, /<nav ref=\{navRef\} aria-label=\{label\} className=/);
   });
 
   it('names the running-job item with the words it shows', () => {
@@ -4202,10 +4207,9 @@ describe('A compact header on a phone, accessible names that hold the visible wo
   it('keeps every other scroll container one that holds a control (the tabs, the lists of buttons, the rows)', () => {
     // These scroll and are reached through the controls inside them: the tab strips, the run list, the legend, the
     // explorer / gene / domain tables whose rows are tab stops, the ribbon modules, the scatter points.
+    // (T797: the header's strip and the cluster page's tab strip went; neither the header nor the cluster page scrolls anything sideways now)
     const HOLDERS = [
-      'components/layout/Navbar.tsx',
       'components/layout/Picker.tsx',
-      'pages/VisualizerPage.tsx',
       'pages/HomePage.tsx',
       'components/dashboard/ClassDistribution.tsx',
       'components/explorer/BgcDataGrid.tsx',
@@ -7608,7 +7612,6 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
         ['components/common/RunRow.tsx', 'Load completed run for sample', 'a', 'the launcher\'s run list'],
         ['pages/HelpPage.tsx', 'aria-expanded={isOpen}', 'button', 'the Help accordions'],
         ['components/dashboard/ClassDistribution.tsx', 'Filter by class', 'button', 'the dashboard\'s class list'],
-        ['pages/VisualizerPage.tsx', 'aria-current={isActive ? \'page\' : undefined}', 'a', 'the BGC page\'s view strip (T795: links)'],
       ]) {
         const t = tag(read(rel), needle, name);
         assert.match(t, /focus-visible:ring-inset/, `${label}: ring-inset`);
@@ -7637,16 +7640,12 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       assert.ok(ratio(colorOf('cyan', 400), toRgb(track)) >= 3, 'the terminal outline on its scrollbar track');
     });
 
-    it('brings a keyboard-focused tab or link wholly into the scroller that cuts it (the navbar strip, the About references)', () => {
+    it('brings a keyboard-focused link wholly into the scroller that cuts it (the About references; the navigation has no strip that scrolls since T797)', () => {
       const util = fs.readFileSync(path.join(webSrcDir, 'utils', 'focusScroll.ts'), 'utf-8');
       assert.match(util, /matches\(':focus-visible'\)/, 'only keyboard focus moves anything: a click focuses too');
       assert.match(util, /scrollIntoView\(\{ block: 'nearest', inline: 'nearest' \}\)/);
       const navbar = fs.readFileSync(path.join(webSrcDir, 'components', 'layout', 'Navbar.tsx'), 'utf-8');
-      const tab = /<a\s+key=\{item\.id\}[\s\S]*?className=\{`([^`]*)`/.exec(navbar);
-      assert.ok(tab, 'the strip\'s tab link (T794)');
-      assert.match(navbar, /onFocus=\{revealFocused\}/, 'the tab reveals itself on a keyboard focus');
-      assert.match(tab[1], /\bscroll-m-1\.5\b/, 'the 6 px scroll margin leaves room for the 4 px of ring and offset');
-      assert.match(tab[1], /ring-offset-2/, 'the strip keeps the T143 ring with its offset (p-1 holds its 4 px)');
+      assert.doesNotMatch(navbar, /revealFocused|revealInStrip|scroll-m-1\.5/, 'the header scrolls nothing: the view menu puts what does not fit into More');
       const about = fs.readFileSync(path.join(webSrcDir, 'pages', 'AboutPage.tsx'), 'utf-8');
       const link = /<a\s+href=\{`https:\/\/doi\.org\/\$\{tool\.doi\}`\}[\s\S]*?className="([^"]*)"/.exec(about);
       assert.ok(link, 'the reference link');
@@ -7874,18 +7873,6 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
         uses: 1,
         why: 'the dark-mode hairline of the same badge: not a state boundary, the checkbox carries the state',
       },
-      {
-        file: 'pages/VisualizerPage.tsx',
-        token: 'border-slate-200',
-        uses: 1,
-        why: 'the active tab\'s side edges, the same slate-200 as the strip\'s bottom rule so the tab reads as part of it: the state is the 2 px top bar (cyan-700, 5.12:1 on the page) beside them',
-      },
-      {
-        file: 'pages/VisualizerPage.tsx',
-        token: 'dark:border-slate-800',
-        uses: 1,
-        why: 'the dark-mode side edges of the same tab: the state is the top bar (dark cyan-500, 8.2:1)',
-      },
     ];
 
     it('flags a selected border, ring or accent under 3:1 on its surface, in the true branch only (the scan itself)', () => {
@@ -7984,20 +7971,27 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       return code.slice(tag.start, tag.end);
     };
 
-    it('draws the active inspector tab\'s top bar in cyan-700 (dark cyan-500), and the engine puts the dark colour after `dark:border-slate-800` (the bar was missing in dark mode)', async () => {
-      const tab = tagWith('pages/VisualizerPage.tsx', "aria-current={isActive ? 'page' : undefined}");
-      assert.match(tab, /border-t-2 border-t-cyan-700 dark:border-t-cyan-500 border-x border-slate-200 dark:border-slate-800/);
-      assert.doesNotMatch(tab, /(?<!dark:)border-t-cyan-500/, 'no plain cyan-500 bar (2.32:1 on the page)');
-      // `dark:border-slate-800` sets all four sides: at the base `border-t-cyan-500` lost to it in dark mode (measured: the
-      // top edge read slate-800, 1.36:1). A later rule wins, so the dark top colour must come after the all-sides one.
+    it('draws the current view of the view menu with a 2 px bar in cyan-700 (dark cyan-400) and its number in a box of the same colour, both 3:1 on the header in both themes (T797)', async () => {
+      const menu = read('components/layout/ViewMenu.tsx');
+      const current = /const ITEM_CURRENT =\s*'([^']*)'/.exec(menu);
+      assert.ok(current, 'the current item\'s classes');
+      assert.match(current[1], /shadow-\[inset_0_-2px_0_0_theme\(colors\.cyan\.700\)\][^']*dark:shadow-\[inset_0_-2px_0_0_theme\(colors\.cyan\.400\)\]/);
+      const badge = /const BADGE_CURRENT = '([^']*)'/.exec(menu);
+      assert.ok(badge, 'the current number\'s box');
+      assert.match(badge[1], /\bborder-cyan-700 text-cyan-700 dark:border-cyan-400 dark:text-cyan-400\b/);
+      // the header is white and dark-900: the bar and the box border hold 3:1 on them, and the box's number 4.5:1
+      assert.ok(ratio(colorOf('cyan', 700), toRgb('ffffff')) >= 4.5 && ratio(colorOf('cyan', 400), colorOf('dark', 900)) >= 4.5);
+      assert.deepStrictEqual(scanClassString(`${current[1]} ${badge[1]}`).map((f) => f.token), []);
+      // the engine draws the bar (a class it has no rule for draws nothing: T155), in both colours
       const postcss = createRequire(import.meta.url)('postcss');
       const tailwindcss = createRequire(import.meta.url)('tailwindcss');
       const config = (await import(pathToFileURL(path.join(webDir, 'tailwind.config.js')).href)).default;
-      const out = await postcss([tailwindcss({ ...config, content: [{ raw: 'dark:border-slate-800 dark:border-t-cyan-500 border-t-cyan-700', extension: 'html' }] })]).process('@tailwind utilities;', { from: undefined });
-      const at = (needle) => out.css.indexOf(needle);
-      assert.ok(at('dark\\:border-t-cyan-500') > at('dark\\:border-slate-800'), 'dark:border-t-cyan-500 after dark:border-slate-800');
-      assert.ok(at('.border-t-cyan-700') >= 0, 'the light bar colour is a rule the engine draws');
-      assert.ok(ratio(colorOf('cyan', 700), colorOf('slate', 50)) >= 3 && ratio(colorOf('cyan', 500), colorOf('dark', 950)) >= 3);
+      const css = (await postcss([tailwindcss({ ...config, content: [{ raw: current[1], extension: 'html' }] })]).process('@tailwind utilities;', { from: undefined })).css;
+      assert.match(css, /inset 0 -2px 0 0 #0e7490/, 'the light bar is a rule, cyan-700');
+      assert.match(css, /dark\\:shadow-\\\[inset_0_-2px_0_0_theme\\\(colors\\\.cyan\\\.400\\\)\\\][^{]*\{[^}]*inset 0 -2px 0 0 #22d3ee/, 'the dark bar is a rule, cyan-400');
+      // never colour alone: the current item is also bold (the weight is reserved for every item, so nothing moves) and carries aria-current
+      assert.match(current[1], /\bfont-bold\b/);
+      assert.match(menu, /aria-current=\{isCurrent \? 'page' : undefined\}/);
     });
 
     it('draws the selected funnel stage\'s ring in cyan-700 (dark cyan-500) and keeps the focus ring readable on top of it with a gap', () => {
@@ -8047,13 +8041,12 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       assert.match(selected[1], /\bfocus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900\b/);
     });
 
-    it('fills the active navigation tab and the chosen isomer button 3:1 against their surface, keeping the dark label at 4.5:1', () => {
-      const nav = /isActive\s*\?\s*'([^']*)'/.exec(read('components/layout/Navbar.tsx'));
+    it('fills the chosen isomer button 3:1 against its surface, keeping the dark label at 4.5:1 (the navigation\'s filled tab went with the strip, T797)', () => {
       const iso = /selectedIsomerIdx === idx\s*\?\s*'([^']*)'/.exec(read('components/structure/ChemicalStructureViewer.tsx'));
-      assert.ok(nav && iso, 'the two filled selected branches');
-      assert.match(nav[1], /\bbg-cyan-600\b.*\bdark:bg-cyan-400\b/);
+      assert.ok(iso, 'the filled selected branch');
       assert.match(iso[1], /\bbg-cyan-600 dark:bg-cyan-500\b/);
-      for (const classes of [nav[1], iso[1]]) {
+      assert.doesNotMatch(read('components/layout/Navbar.tsx'), /bg-cyan-600/, 'the header fills nothing: the current view is a bar');
+      for (const classes of [iso[1]]) {
         // the label: 4.5:1 on the fill, resting and in dark mode (the existing text scan, with the fill it declares)
         assert.deepStrictEqual(scanClassString(classes).map((f) => f.token), [], classes);
         // the fill itself against the surfaces it sits on: white and slate-50 in light mode, dark-950 / dark-900 in dark mode
@@ -9383,24 +9376,20 @@ describe('A tab or module of a strip that scrolls sideways is brought wholly int
       findings.push(...found.findings);
     }
     assert.deepStrictEqual(findings, [], 'a tab or pill at the edge of a strip that scrolls sideways stays cut when it takes the keyboard focus (T180): onFocus={revealFocused} and scroll-m-1.5');
-    // the scan is not vacuous: the three strips of the app are read, each with a control (the navbar's through its render function)
-    for (const file of ['pages/VisualizerPage.tsx', 'components/layout/Navbar.tsx', 'components/structure/AssemblyRibbon.tsx']) {
+    // the scan is not vacuous: the strip of the app is read, with a control. The header's strip and the cluster page's tab strip went with the view menu (T797), which never scrolls
+    // sideways: what does not fit is in its More button.
+    for (const file of ['components/structure/AssemblyRibbon.tsx']) {
       assert.ok(strips.some((s) => s.file === file && s.controls >= 1), `${file}: its strip is read and holds a control`);
+    }
+    for (const file of ['pages/VisualizerPage.tsx', 'components/layout/Navbar.tsx', 'components/layout/ViewMenu.tsx']) {
+      assert.ok(!strips.some((s) => s.file === file), `${file} has no strip that scrolls sideways`);
     }
   });
 
-  it('keeps the inspector\'s tab with its inset ring, its outline inside and its reveal', () => {
-    const page = read('pages/VisualizerPage.tsx');
-    assert.match(page, /import \{ revealFocused, revealInStrip \} from '\.\.\/utils\/focusScroll';/);
-    const tab = /<a\s+\{\.\.\.bgcLinkProps\(currentBgc\.consolidated_id, tab\.id\)\}\s+aria-current=\{isActive \? 'page' : undefined\}[\s\S]*?className=\{`([^`]*)`/.exec(page);
-    assert.ok(tab, 'the inspector\'s view link (T795: the tabs are links to their views\' addresses)');
-    assert.match(tab[0], /onFocus=\{revealFocused\}/);
-    assert.match(tab[1], /\bscroll-m-1\.5\b/);
-    // the strip has no padding: the ring stays inside the tab (T161), and the room the margin leaves is the strip's own
-    assert.match(tab[1], /focus-visible:ring-inset/);
-    assert.match(tab[1], /focus-visible:-outline-offset-2/);
-    assert.match(page, /<nav\s+ref=\{viewStripRef\}\s+aria-label="Views of this cluster"\s+className="[^"]*\boverflow-x-auto\b/);
-    // the helper moves the scroll position on a keyboard focus only: a click focuses the tab too, and must not move the strip
+  it('keeps the view menu out of the strips: its row never scrolls and the helper moves the scroll position on a keyboard focus only (T797)', () => {
+    const menu = read('components/layout/ViewMenu.tsx');
+    assert.doesNotMatch(menu.replace(/\/\*[\s\S]*?\*\//g, ''), /overflow-x-auto|overflow-auto|overflow-x-scroll|revealFocused|revealInStrip/, 'a row that never scrolls needs no reveal');
+    // the helper moves the scroll position on a keyboard focus only: a click focuses the element too, and must not move the scroller
     const util = read('utils/focusScroll.ts');
     assert.match(util, /if \(el\.matches\(':focus-visible'\)\) el\.scrollIntoView\(\{ block: 'nearest', inline: 'nearest' \}\)/);
   });
@@ -9431,14 +9420,10 @@ describe('A tab or module of a strip that scrolls sideways is brought wholly int
     const page = read('pages/VisualizerPage.tsx');
     const navbar = read('components/layout/Navbar.tsx');
     const ribbon = read('components/structure/AssemblyRibbon.tsx');
-    assert.deepStrictEqual(scanStrips(page, 'pages/VisualizerPage.tsx').findings, []);
-    assert.deepStrictEqual(scanStrips(navbar, 'components/layout/Navbar.tsx').findings, []);
+    assert.deepStrictEqual(scanStrips(page, 'pages/VisualizerPage.tsx'), { strips: [], findings: [] });
+    assert.deepStrictEqual(scanStrips(navbar, 'components/layout/Navbar.tsx'), { strips: [], findings: [] });
+    assert.deepStrictEqual(scanStrips(read('components/layout/ViewMenu.tsx'), 'components/layout/ViewMenu.tsx'), { strips: [], findings: [] });
     assert.deepStrictEqual(scanStrips(ribbon, 'components/structure/AssemblyRibbon.tsx').findings, []);
-    only(scanStrips(mutate(page, '              onFocus={revealFocused}\n', ''), 'pages/VisualizerPage.tsx').findings, 'no onFocus={revealFocused}');
-    only(scanStrips(mutate(page, 'onFocus={revealFocused}', 'onFocus={() => undefined}'), 'pages/VisualizerPage.tsx').findings, 'no onFocus={revealFocused}');
-    only(scanStrips(mutate(page, ' scroll-m-1.5', ''), 'pages/VisualizerPage.tsx').findings, 'no scroll-m-1.5');
-    only(scanStrips(mutate(navbar, '        onFocus={revealFocused}\n', ''), 'components/layout/Navbar.tsx').findings, 'no onFocus={revealFocused}');
-    only(scanStrips(mutate(navbar, ' scroll-m-1.5', ''), 'components/layout/Navbar.tsx').findings, 'no scroll-m-1.5');
     only(scanStrips(mutate(ribbon, '                  onFocus={revealFocused}\n', ''), 'components/structure/AssemblyRibbon.tsx').findings, 'no onFocus={revealFocused}');
     only(scanStrips(mutate(ribbon, ' scroll-m-1.5', ''), 'components/structure/AssemblyRibbon.tsx').findings, 'no scroll-m-1.5');
     // a new strip of tabs that scrolls sideways and has neither is caught wherever it is
@@ -10967,7 +10952,6 @@ describe('The Chemical Structure tab states only values the Chemical Structure s
     }
     // The page defines nothing: the tab is handed the selection, and the count of a search that did not happen is not drawn (no "0").
     if (/noEngineWords|noEngine\b/.test(page)) found.push('the page leaves the words of a record no engine ran for to the tab and the tool states');
-    if (!page.includes('count: currentBgc.structure_prediction?.a_domains?.length || undefined,')) found.push('the Chemical Structure tab shows no domain count of 0 (a Partial or RiPP record has no A or AT domain)');
     if (/\bbypassNote\(/.test(page)) found.push('the page leaves the note and its helper to the viewer');
     // The one definition: the tier is read in utils/structureRoute.ts only (T231), and the words module reads it through isBypassed().
     for (const [name, source] of Object.entries(others)) {
@@ -11127,7 +11111,6 @@ describe('The Chemical Structure tab states only values the Chemical Structure s
     expectSome(mutated('scorecard', 'P(Structure | BGC)', 'BGC-MAP was not run on this cluster: it scores a predicted structure, and the Chemical Structure step predicted none for this bypassed cluster.'), 'scorecard spells "bypassed cluster"');
     expectSome(mutated('table', 'if (!domains || domains.length === 0) return null;', "if (!domains || domains.length === 0) return <p>it was bypassed</p>;"), 'table spells "it was bypassed"');
     // The page: it defines nothing and counts no zero.
-    expectOne(mutated('page', 'count: currentBgc.structure_prediction?.a_domains?.length || undefined,', 'count: currentBgc.structure_prediction?.a_domains?.length,'), 'no domain count of 0');
     expectOne(mutated('page', '<ChemicalStructureTab bgc={currentBgc}', "{noEngineWords(currentBgc.structure_prediction) && null}<ChemicalStructureTab bgc={currentBgc}"), 'leaves the words of a record no engine ran for');
     expectOne(mutated('page', '<ChemicalStructureTab bgc={currentBgc}', "{bypassNote(currentBgc.structure_prediction) && null}<ChemicalStructureTab bgc={currentBgc}"), 'leaves the note and its helper to the viewer');
     // A second definition of "bypassed" anywhere, and the words module reading the tier itself.
@@ -11843,14 +11826,13 @@ describe('The structure route is read in one place and said in plain words (T231
     viewer: read('components/structure/ChemicalStructureViewer.tsx'),
     badge: read('components/common/StructureRoute.tsx'),
     discovery: read('pages/DiscoveryPage.tsx'),
-    visualizer: read('pages/VisualizerPage.tsx'),
     help: read('pages/HelpPage.tsx'),
     gallery: read('components/discovery/MoleculeGallery.tsx'),
     bypass: read('utils/bypassReason.ts'),
   });
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
 
-  function pageFindings({ funnel, grid, viewer, badge, discovery, visualizer, help, gallery, bypass }) {
+  function pageFindings({ funnel, grid, viewer, badge, discovery, help, gallery, bypass }) {
     const found = [];
     // the funnel: four stages that narrow, then the route row that partitions; the old stage is gone
     if (/\bid: 'tier_a'/.test(funnel)) found.push('the funnel still has the tier_a stage');
@@ -11876,7 +11858,6 @@ describe('The structure route is read in one place and said in plain words (T231
     if (!viewer.includes('<StructureRouteBadge prediction={prediction} variant="badge" />')) found.push('the viewer draws the route badge');
     // T769 (board review of 2026-11-08): the route's word is the badge and nothing under it says "a mixed locus" or that a report predates the routing (the route table shows each core's route; rule CS-4 holds the roll-up)
     if (/StructureRouteNote|MIXED_LOCUS_NOTE/.test(viewer.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '')) || /structureSubtitle\(/.test(viewer.replace(/\/\*[\s\S]*?\*\//g, ''))) found.push('the viewer draws no route note and no subtitle (T769)');
-    if (!visualizer.includes('const structureHeld = hasStructure(currentBgc.structure_prediction);') || !visualizer.includes('highlight: structureHeld,')) found.push('the Chemical Structure tab is marked when the Chemical Structure step holds a structure, not when the alias says Tier A');
     // the badge: a word, a tone with a dark pair, an older report apart (the tab keeps the status it stored)
     if (!badge.includes("((variant === 'badge' ? status : null) ?? routeLabel(prediction))")) found.push('an older report keeps the status it stored in the Chemical Structure tab badge, and the old word in the chip');
     for (const route of ['A_ASSEMBLE', 'A_PARTIAL', 'B_HOMOLOGY', 'B_CLASS', 'REVIEW', 'SKIP', 'legacy']) {
@@ -11932,8 +11913,6 @@ describe('The structure route is read in one place and said in plain words (T231
     some(mutated('viewer', 'variant="badge"', 'variant="chip"'), 'route badge');
     some(mutated('badge', "((variant === 'badge' ? status : null) ?? routeLabel(prediction))", 'routeLabel(prediction)'), 'status it stored');
     some(mutated('viewer', NOTE_ANCHOR, '<StructureRouteNote prediction={prediction} />' + NOTE_ANCHOR), 'route note');
-    some(mutated('visualizer', 'highlight: structureHeld,', "highlight: true,"), 'holds a structure');
-    some(mutated('visualizer', 'hasStructure(currentBgc.structure_prediction)', "currentBgc.structure_prediction?.tractability_tier === 'Tier A'"), 'holds a structure');
     some(mutated('badge', "legacy: 'bg-slate-50 dark:bg-dark-900 border-dashed", "legacy: 'bg-slate-50 dark:bg-dark-900 border-solid"), 'dashed');
     some(mutated('badge', "A_PARTIAL: 'bg-teal-50 dark:bg-teal-950/60 border-teal-200 dark:border-teal-800 text-teal-800 dark:text-teal-300'", "A_PARTIAL: 'bg-teal-50 border-teal-200 text-teal-800'"), 'tone of A_PARTIAL');
     some(mutated('badge', 'export const RouteNotRecordedNote', '<p data-testid="structure-route-mixed">x</p>;\nexport const RouteNotRecordedNote'), 'older report');
@@ -12377,7 +12356,7 @@ describe('The BGC page says when a module of the structure took the first drawab
 });
 
 describe('The BGC page shows the CASSIS boundary evidence of a BGC in one collapsed card, read from one helper, with its strips told by words as well as by shape (T318)', () => {
-  // T318 (the user's choice of 2026-10-22, Option 1): a collapsible card between the track card and the tab strip, drawn only when the BGC has
+  // T318 (the user's choice of 2026-10-22, Option 1): a collapsible card between the track card and the content of the view (the tab strip went with the view menu, T797), drawn only when the BGC has
   // `cassis_boundary_evidence`, collapsed until opened, the kept predictions visible and the rest behind a disclosure per anchor, each prediction
   // with a span strip on the BGC's common axis (antiSMASH's own CASSIS a solid bar, cassis.pl a dashed outline, never colour alone). The record is
   // read by `utils/cassisBoundaries.ts` alone (`cassisBoundaries.test.mjs` holds its oracles over real records and its mutants), so what this
@@ -12441,7 +12420,7 @@ describe('The BGC page shows the CASSIS boundary evidence of a BGC in one collap
   function findings({ page, card }) {
     const found = [];
     const code = strip(card);
-    // the page: the card between the track and the tab strip, once, keyed by the BGC, with the page's one gene selection
+    // the page: the card between the track and the content of the view, once, keyed by the BGC, with the page's one gene selection
     if (!page.includes("import { CassisBoundariesCard } from '../components/inspector/CassisBoundariesCard';")) found.push('the page imports CassisBoundariesCard');
     const instances = attributesOf(page, 'CassisBoundariesCard');
     if (instances.length !== 1) found.push('the page renders one <CassisBoundariesCard>');
@@ -12451,7 +12430,7 @@ describe('The BGC page shows the CASSIS boundary evidence of a BGC in one collap
       if (instances[0].onSelectGene !== '{selectGeneAndShow}') found.push('the anchor gene opens through the page\'s one gene selection, selectGeneAndShow');
     }
     const at = (needle) => page.indexOf(needle);
-    if (!(at('<GenomicTrackCanvas') >= 0 && at('<GenomicTrackCanvas') < at('<CassisBoundariesCard') && at('<CassisBoundariesCard') < at('aria-label="Views of this cluster"'))) found.push('the card sits between the track card and the tab strip');
+    if (!(at('<GenomicTrackCanvas') >= 0 && at('<GenomicTrackCanvas') < at('<CassisBoundariesCard') && at('<CassisBoundariesCard') < at('The content of the view the address names'))) found.push('the card sits between the track card and the content of the view');
     if (/cassisBoundaries\(|cassis_boundary_evidence/.test(strip(page))) found.push('the page reads the list: only the card asks the helper');
     // the card: every hook before the one early return, a BGC without the list renders nothing, collapsed until opened
     const hooks = ['const view = useMemo(() => cassisBoundaries(bgc), [bgc]);', 'const [open, setOpen] = useState(false);', 'const uid = useId();'];
@@ -12556,6 +12535,7 @@ describe('The BGC page shows the CASSIS boundary evidence of a BGC in one collap
     // (2) the page and the card
     const base = source();
     const ELEMENT = '<CassisBoundariesCard key={currentBgc.consolidated_id} bgc={currentBgc} onSelectGene={selectGeneAndShow} />';
+    const CONTENT_ANCHOR = "{/* The content of the view the address names; the views themselves are the header's view menu (T797) */}";
     const mutated = (key, from, to) => {
       assert.ok(base[key].includes(from), `mutation anchor missing in ${key}: ${from} (the source no longer has this shape)`);
       return findings({ ...base, [key]: base[key].replace(from, to) });
@@ -12569,8 +12549,8 @@ describe('The BGC page shows the CASSIS boundary evidence of a BGC in one collap
     some(page(ELEMENT, '<CassisBoundariesCard bgc={currentBgc} onSelectGene={selectGeneAndShow} />'), 'keyed by the BGC');
     some(page(ELEMENT, '<CassisBoundariesCard key={currentBgc.consolidated_id} bgc={selectedBgc} onSelectGene={selectGeneAndShow} />'), 'gets the BGC on screen');
     some(page(ELEMENT, '<CassisBoundariesCard key={currentBgc.consolidated_id} bgc={currentBgc} onSelectGene={setSelectedGene} />'), 'selectGeneAndShow');
-    some(findings({ ...base, page: base.page.replace(`      ${ELEMENT}\n`, '').replace('      {/* Active Tab Content */}', `      ${ELEMENT}\n      {/* Active Tab Content */}`) }), 'between the track card and the tab strip');
-    some(page('{/* Active Tab Content */}', '{/* Active Tab Content */}\n      {cassisBoundaries(currentBgc) && null}'), 'only the card asks the helper');
+    some(findings({ ...base, page: base.page.replace(`      ${ELEMENT}\n`, '').replace(`      ${CONTENT_ANCHOR}`, `      ${CONTENT_ANCHOR}\n      ${ELEMENT}`) }), 'between the track card and the content of the view');
+    some(page(CONTENT_ANCHOR, `${CONTENT_ANCHOR}\n      {cassisBoundaries(currentBgc) && null}`), 'only the card asks the helper');
     // the card: hooks, the early return, collapsed, semantics
     some(card('  const uid = useId();\n', ''), 'declares const uid = useId();');
     some(card('const [open, setOpen] = useState(false);\n  const uid = useId();\n  if (view === null) return null;', 'const uid = useId();\n  if (view === null) return null;\n  const [open, setOpen] = useState(false);'), 'comes after every hook');
@@ -13166,7 +13146,7 @@ describe('A step number is spelled in utils/steps.ts only; the stages and labels
     };
     one(mutated(viewer, 'A BGC with no Chemical Structure record has no card (T430', 'A BGC with no Step 3 record has no card (T430'), viewer);
     one(mutated('App.tsx', '// Fallback: Home Page', '// Fallback: Home Page (Steps 3-5)'), 'App.tsx');
-    one(mutated(path.join('pages', 'VisualizerPage.tsx'), 'label: stepLabel(CHEMICAL_STRUCTURE),', "label: 'Step 3: Chemical Structure',"), path.join('pages', 'VisualizerPage.tsx'));
+    one(mutated(path.join('utils', 'viewMenu.ts'), 'name: stepLabel(step.id), startsGroup }', "name: 'Step 3: Chemical Structure', startsGroup }"), path.join('utils', 'viewMenu.ts'));
     one(mutated(path.join('pages', 'AboutPage.tsx'), '{stepBadge(step)}', 'STEP 1'), path.join('pages', 'AboutPage.tsx'));
     one(mutated(path.join('components', 'discovery', 'TractabilityFunnel.tsx'), '<span>{stepBadge(st.step)}</span>', '<span>Step {st.step}</span>'), path.join('components', 'discovery', 'TractabilityFunnel.tsx'));
     one(mutated(path.join('pages', 'DiscoveryPage.tsx'), '{stepBadge(CHEMICAL_CLASSIFICATION)} &bull;', '{`Step ${order}`} &bull;'), path.join('pages', 'DiscoveryPage.tsx'));
@@ -13175,14 +13155,13 @@ describe('A step number is spelled in utils/steps.ts only; the stages and labels
     assert.deepStrictEqual(stepNumberFindings({ [path.join('utils', 'steps.ts')]: 'export const x = `Step ${n}`; // "Step 3"' }), []);
   });
 
-  it('labels the navigation, the BGC page tabs, the step pages and the launcher from the catalogue', () => {
-    const navbar = read(path.join('components', 'layout', 'Navbar.tsx'));
-    assert.match(navbar, /label: stepLabel\(step\.id\),/);
-    assert.match(navbar, /path: wholeSampleRoute\(runSample, wholeSampleViewOfStep\(step\.id\)\),/);
-    const visualizer = read(path.join('pages', 'VisualizerPage.tsx'));
-    for (const id of ['CHEMICAL_STRUCTURE', 'CHEMICAL_CLASSIFICATION', 'BIOACTIVITY_PROPERTIES']) {
-      assert.ok(visualizer.includes(`label: stepLabel(${id}),`), `the BGC page's ${id} tab is labelled from the catalogue`);
-    }
+  it('labels the view menu, the step pages and the launcher from the catalogue', () => {
+    // T797: the header's strip and the BGC page's tabs are the view menu now, and it takes every step's number, title and name from the catalogue (`utils/steps.ts`), none typed
+    const menu = read(path.join('utils', 'viewMenu.ts'));
+    assert.match(menu, /if \(step !== null && step\.order >= 1\) return \{ view, title: step\.title, badge: String\(step\.order\), name: stepLabel\(step\.id\), startsGroup \};/);
+    assert.match(menu, /const STEP_OF_VIEW: Readonly<Record<string, StepId>> = \{\s*'gene-prediction': GENE_PREDICTION,\s*'bgc-mining': BGC_MINING,\s*'bgc-annotate': BGC_ANNOTATE,\s*'chemical-structure': CHEMICAL_STRUCTURE,\s*'chemical-classification': CHEMICAL_CLASSIFICATION,\s*'bioactivity-properties': BIOACTIVITY_PROPERTIES,\s*\};/);
+    assert.doesNotMatch(read(path.join('components', 'layout', 'Navbar.tsx')), /stepLabel|stepsWithPages|wholeSampleViewOfStep/);
+    assert.doesNotMatch(read(path.join('pages', 'VisualizerPage.tsx')), /stepLabel/);
     const discovery = read(path.join('pages', 'DiscoveryPage.tsx'));
     assert.match(discovery, /\{stepBadge\(CHEMICAL_CLASSIFICATION\)\} &bull; \{stepTitle\(CHEMICAL_CLASSIFICATION\)\}/);
     assert.match(discovery, /\{stepBadge\(BIOACTIVITY_PROPERTIES\)\} &bull; \{stepTitle\(BIOACTIVITY_PROPERTIES\)\}/);
@@ -14273,16 +14252,13 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     assert.deepStrictEqual(readFindings({ 'components/Other.tsx': 'const annotation = view(); export const s = annotation.state;' }), []);
   });
 
-  it('puts the BGC page\'s tabs in the order of the steps (T629), each step labelled from the catalogue, BGC Annotate\'s second, and hands it the page\'s one gene selection', () => {
+  it('puts the BGC page\'s views in the order of the steps (T629, T797: the view menu lists them), each step labelled from the catalogue, BGC Annotate\'s second, and hands it the page\'s one gene selection', () => {
     const page = read('pages/VisualizerPage.tsx');
-    const tabs = page.slice(page.indexOf('const tabs: TabItem[] = ['), page.indexOf('];', page.indexOf('const tabs: TabItem[] = [')));
-    assert.deepStrictEqual([...tabs.matchAll(/id: '(\w+)',/g)].map((m) => m[1]), ['consensus', 'annotate', 'structure', 'classification', 'bioactivity', 'mobilome', 'synteny']);
-    assert.deepStrictEqual(
-      [...tabs.matchAll(/label: (stepLabel\(\w+\)|'[^']+'),/g)].map((m) => m[1]),
-      ['stepLabel(BGC_MINING)', 'stepLabel(BGC_ANNOTATE)', 'stepLabel(CHEMICAL_STRUCTURE)', 'stepLabel(CHEMICAL_CLASSIFICATION)', 'stepLabel(BIOACTIVITY_PROPERTIES)', "'Starship Machinery'", "'MIBiG & FunBGCs Synteny'"],
-      'the step labels are the catalogue\'s, the other two tabs are named as the user decided (board decision 73)',
-    );
-    assert.match(tabs, /id: 'annotate',\s*label: stepLabel\(BGC_ANNOTATE\),\s*icon: ClipboardList,\s*count: currentBgc\.genes\.length \|\| undefined,\s*\}/);
+    // the order and the words are the view menu's (utils/viewMenu.ts), from the catalogue of the steps: the page keeps no list of tabs
+    const views = read('utils/viewRoute.ts');
+    assert.match(views, /export const CLUSTER_VIEWS = \[\s*'bgc-mining',\s*'bgc-annotate',\s*'chemical-structure',\s*'chemical-classification',\s*'bioactivity-properties',\s*'starship-machinery',\s*'synteny',\s*\] as const;/);
+    assert.match(read('utils/viewMenu.ts'), /'starship-machinery': 'Starship Machinery',\s*synteny: 'MIBiG & FunBGCs Synteny',/, 'the other two views are named as the user decided (board decision 73)');
+    assert.doesNotMatch(page, /const tabs|TabItem|stepLabel|ClipboardList|Rocket/, 'the page lists no tab of its own');
     assert.match(page, /const shownTab: TabId = routeTab \?\? 'consensus';/, 'the page opens on the BGC Mining tab when the address names no view (T795)');
     assert.match(page, /\{shownTab === 'annotate' && \(\s*<BgcAnnotationPanel bgc=\{currentBgc\} selectedGene=\{selectedGene\} onSelectGene=\{setSelectedGene\} \/>\s*\)\}/);
     assert.doesNotMatch(page, /showGeneAnnotation|onShowAnnotation|GeneFeatureTable/, 'the Gene & Domain Features tab and its way to the annotation tab are gone');
@@ -14799,136 +14775,6 @@ describe('The role a view shows for a gene is read in one place, utils/geneColou
       ['the track\'s legend without its source', mutate(TRACK, "          {colourMode === 'role'\n            ? roleLegend(bgc.genes, bgc).map((entry) => (", "          {colourMode === 'role'\n            ? roleLegend(bgc.genes, bgc).map((entry) => ({ ...entry, label: entry.label.replace(/ \\(.*\\)$/, '') })).map((entry) => (")],
     ];
     for (const [name, files] of views) assert.ok(viewFindings(files).length > 0, `the scan must catch: ${name}`);
-  });
-});
-
-describe('The step tabs are compact: no icon on them and px-2 on every tab, so the strip fits wide windows (T303, decision 42, option B)', () => {
-  // The five-step labels (T253: "Step 3: Chemical Structure" ...) made the header's strip 1,318 px wide, which scrolled it at 1366 and
-  // 1440 px where every tab had been in view. Decision 42 chose option B: the four step tabs lose their icon (the badge in the label
-  // names the step) and every tab of the strip takes `px-2` instead of `px-3`. The labels are the catalogue's (steps.test.mjs), the
-  // other tabs (Home, BGC Explorer, BGC Visualizer, GCF Network, and below 768 px About and How to Use) keep their icon, and the strip
-  // keeps T180's reveal of a keyboard-focused tab and its `scroll-m-1.5`, the T143 ring, the 24 px target and the 12 px text floor.
-  const ts = createRequire(import.meta.url)('typescript');
-  const read = (...parts) => fs.readFileSync(path.join(webSrcDir, ...parts), 'utf-8');
-  const NAVBAR = path.join('components', 'layout', 'Navbar.tsx');
-  const STEP_ICON_NAMES = ['LayoutDashboard', 'ScrollText', 'Binary', 'Layers', 'Atom'];
-
-  /** What breaks decision 42 in the Navbar source `code`: a list of sentences, empty when it holds. */
-  function compactStepTabFindings(code) {
-    const findings = [];
-    const sf = ts.createSourceFile('Navbar.tsx', code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-    const declarations = new Map();
-    const names = new Set();
-    let strip = null;
-    const visit = (node) => {
-      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) declarations.set(node.name.text, node.initializer);
-      if (ts.isImportSpecifier(node)) names.add(node.name.text);
-      // the strip's tab: the <a> that renderNavLink returns (T794: it was a button; its className is a template literal)
-      if (ts.isJsxOpeningElement(node) && node.tagName.getText(sf) === 'a') {
-        const className = node.attributes.properties.find((p) => ts.isJsxAttribute(p) && p.name.getText(sf) === 'className');
-        const onFocus = node.attributes.properties.find((p) => ts.isJsxAttribute(p) && p.name.getText(sf) === 'onFocus');
-        if (onFocus && className && className.initializer && ts.isJsxExpression(className.initializer) && className.initializer.expression && ts.isTemplateExpression(className.initializer.expression)) {
-          strip = { className: className.initializer.expression.head.text, node };
-        }
-      }
-      ts.forEachChild(node, visit);
-    };
-    visit(sf);
-
-    // 1. every tab's horizontal padding is px-2 and nothing else sets one
-    if (!strip) findings.push('the strip tab (the <a> with onFocus and a template className) is not found');
-    else {
-      const tokens = strip.className.split(/\s+/);
-      if (!tokens.includes('px-2')) findings.push(`the strip tab does not take px-2 (${tokens.filter((t) => /^p[xlr]?-/.test(t)).join(' ') || 'no padding class'})`);
-      const other = tokens.filter((t) => /^(?:p|px|pl|pr|ps|pe)-/.test(t) && t !== 'px-2');
-      if (other.length) findings.push(`the strip tab sets another horizontal padding: ${other.join(' ')}`);
-      // what T180 and T143 need stays on the same button
-      for (const need of ['scroll-m-1.5', 'focus-visible:ring-2', 'focus-visible:ring-cyan-700', 'dark:focus-visible:ring-cyan-400', 'text-nav', 'py-1.5']) {
-        if (!tokens.includes(need)) findings.push(`the strip tab lost ${need}`);
-      }
-    }
-
-    // 2. the four step tabs: built from the catalogue, no icon property, none imported for them
-    const steps = declarations.get('dashboardItems');
-    if (!steps || !ts.isCallExpression(steps)) findings.push('dashboardItems is not a call (stepsWithPages().map(...))');
-    else {
-      if (!steps.getText(sf).startsWith('stepsWithPages()') || !steps.getText(sf).includes('.map(')) findings.push('the step tabs are not made from stepsWithPages()');
-      const literals = [];
-      const collect = (n) => {
-        if (ts.isObjectLiteralExpression(n)) literals.push(n);
-        ts.forEachChild(n, collect);
-      };
-      collect(steps);
-      if (literals.length !== 1) findings.push(`the step tab is one object literal, found ${literals.length}`);
-      else {
-        const keys = literals[0].properties.map((p) => (p.name ? p.name.getText(sf) : p.getText(sf)));
-        if (keys.includes('icon')) findings.push('a step tab carries an icon');
-        if (keys.join(',') !== 'id,label,path') findings.push(`a step tab is { id, label, path }, found { ${keys.join(', ')} }`);
-      }
-    }
-    if (/\bSTEP_ICONS\b/.test(code)) findings.push('STEP_ICONS is back');
-    for (const icon of STEP_ICON_NAMES) if (names.has(icon)) findings.push(`${icon} is imported for a step tab`);
-
-    // 3. the button draws an icon only for an item that has one, and the type says so (an icon-less item must not crash)
-    if (!/icon\?: LucideIcon/.test(code)) findings.push('renderNavLink does not declare the icon optional');
-    if (!/\{Icon && <Icon /.test(code)) findings.push('the tab draws its icon unconditionally');
-
-    // 4. the other tabs keep theirs: the decision is about the four step tabs
-    const keep = [
-      ['homeItem', 1],
-      ['additionalItems', 3],
-    ];
-    for (const [name, count] of keep) {
-      const init = declarations.get(name);
-      if (!init) findings.push(`${name} is missing`);
-      else {
-        const have = (init.getText(sf).match(/\bicon: [A-Z]\w+/g) || []).length;
-        if (have !== count) findings.push(`${name} keeps ${count} icon(s), has ${have}`);
-      }
-    }
-    return findings;
-  }
-
-  it('holds in the Navbar as it is', () => {
-    assert.deepStrictEqual(compactStepTabFindings(read(NAVBAR)), []);
-  });
-
-  it('puts the strip at 8 px a side on every tab, with the strip box and the tab height unchanged', () => {
-    const navbar = read(NAVBAR);
-    // the box that holds the tabs is the one T180 and T154 pinned: p-1 (the ring's room), gap-1, sideways scroll
-    assert.match(navbar, /<nav ref=\{stripRef\} aria-label="Main Pipeline Navigation" className="flex items-center gap-1 overflow-x-auto bg-slate-100 dark:bg-dark-900\/90 p-1 rounded-xl border /);
-    // the vertical size of a tab is what it was: 6 px above and below its 12 px text
-    assert.match(navbar, /px-2 py-1\.5 rounded-lg text-nav font-bold/);
-    // the label is still the catalogue's badge and title (steps.test.mjs pins the words)
-    assert.match(navbar, /label: stepLabel\(step\.id\),/);
-    // a step tab names itself by its text alone: the button holds the label span, and an icon only when the item has one
-    assert.match(navbar, /\{Icon && <Icon className=\{`w-3\.5 h-3\.5 [^`]*`\} aria-hidden="true" \/>\}\s*<span>\{item\.label\}<\/span>/);
-  });
-
-  it('fails when the step tabs get an icon back or the padding grows (the check, run over mutated sources)', () => {
-    const navbar = read(NAVBAR);
-    const mutate = (from, to) => {
-      assert.strictEqual(navbar.split(from).length, 2, `the mutant applies once: ${from}`);
-      return navbar.replace(from, to);
-    };
-    const mutants = [
-      ['the padding back to px-3', mutate('gap-1.5 px-2 py-1.5 rounded-lg', 'gap-1.5 px-3 py-1.5 rounded-lg')],
-      ['the padding tighter than decided', mutate('gap-1.5 px-2 py-1.5 rounded-lg', 'gap-1.5 px-1 py-1.5 rounded-lg')],
-      ['a second horizontal padding', mutate('gap-1.5 px-2 py-1.5 rounded-lg', 'gap-1.5 px-2 px-4 py-1.5 rounded-lg')],
-      ['a padding on all sides', mutate('gap-1.5 px-2 py-1.5 rounded-lg', 'gap-1.5 p-2 py-1.5 rounded-lg')],
-      ['an icon on the step tabs', mutate('      label: stepLabel(step.id),\n      path:', '      label: stepLabel(step.id),\n      icon: Home,\n      path:')],
-      ['the step icon table back', mutate('interface NavbarProps {', "const STEP_ICONS = { 'bgc-mining': Home };\n\ninterface NavbarProps {")],
-      ['a step icon imported again', mutate("import { type LucideIcon, Dna,", "import { type LucideIcon, Binary, Dna,")],
-      ['the step tabs built by hand', mutate(STEP_ITEMS_DECLARATION, 'const dashboardItems = [].map(')],
-      ['the icon drawn for an item without one', mutate('{Icon && <Icon ', '<Icon ')],
-      ['the icon required again', mutate('icon?: LucideIcon', 'icon: LucideIcon')],
-      ['Home without its icon', mutate("const homeItem = { id: 'home', label: 'Home', icon: Home, path: '#/' };", "const homeItem = { id: 'home', label: 'Home', path: '#/' };")],
-      ['GCF Network without its icon', mutate("label: 'GCF Network', icon: Network,", "label: 'GCF Network',")],
-      ['BGC Explorer without its icon', mutate("label: 'BGC Explorer', icon: TableProperties,", "label: 'BGC Explorer',")],
-      ['the reveal margin gone from the tab', mutate('cursor-pointer scroll-m-1.5 focus-visible', 'cursor-pointer focus-visible')],
-      ['the ring colour gone from the tab', mutate('focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2', 'focus-visible:ring-offset-2')],
-    ];
-    for (const [name, source] of mutants) assert.ok(compactStepTabFindings(source).length > 0, `the check must catch: ${name}`);
   });
 });
 
@@ -15918,14 +15764,11 @@ describe('The structure viewer\'s Fullscreen state is a modal dialog, so Tab can
   });
 });
 
-describe('BGC Annotate has a step page, the strip keeps all its tabs reachable and the current one in view, and a BGC page opens on a tab (T351, board decision 50)', () => {
+describe('BGC Annotate has a step page and a BGC page opens on a view (T351, board decision 50; T797: the strip that scrolled went with the view menu)', () => {
   // `#/bgc-annotate` (`docs/pipeline_five_steps.md` §3.8) lists one row per cluster with BGC Annotate's summary of it (`utils/annotationRecord.ts`
   // `annotationOverview`, the one reader of the records: the T281 scan above runs over the new files too) and opens the BGC page on its BGC
-  // Annotate tab through `#/bgcs/<id>?tab=annotate` (`utils/bgcRoute.ts`, `bgcRoute.test.mjs`). It adds the fifth step tab to the navigation
-  // strip: about 1,321 px of tabs in a 1,214 px box, so the strip scrolls sideways at every desktop width. The user decided on 2026-10-22
-  // (decision 50) to accept that and neither drop the remaining icons nor tighten the gaps or padding (T303's pins keep `gap-1`, `px-2` and the
-  // four icons); what keeps every tab reachable is T180's `revealFocused` and `scroll-m-1.5` on each tab, and the tab of the current page
-  // being scrolled into the strip when the page loads (`revealInStrip`, `focusScroll.test.mjs`).
+  // Annotate tab through `#/bgcs/<id>?tab=annotate` (`utils/bgcRoute.ts`, `bgcRoute.test.mjs`), now `#/s/<sample>/<id>/bgc-annotate`. The fifth step tab made the header's strip
+  // scroll sideways at every desktop width (decision 50); the view menu that replaced it never scrolls (T797, `viewMenu.test.mjs`).
   const read = (...parts) => fs.readFileSync(path.join(webSrcDir, ...parts), 'utf-8');
   const NAVBAR = path.join('components', 'layout', 'Navbar.tsx');
   const PAGE = path.join('pages', 'BgcAnnotatePage.tsx');
@@ -15935,28 +15778,6 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
   const must = (found, code, pattern, message) => {
     if (!pattern.test(code)) found.push(message);
   };
-
-  /** What is wrong with the Navbar source `code` for the five-tab strip: a list of sentences, empty when it holds. */
-  function stripFindings(code) {
-    const found = [];
-    must(found, code, /import \{ revealFocused, revealInStrip \} from '\.\.\/\.\.\/utils\/focusScroll';/, 'the strip imports revealFocused and revealInStrip');
-    must(found, code, /const stripRef = React\.useRef<HTMLElement>\(null\);/, 'the strip has a ref');
-    must(
-      found,
-      code,
-      /const activeTabId = \[homeItem, \.\.\.dashboardItems, \.\.\.additionalItems\]\.find\(\(item\) => getIsActive\(item\.id\)\)\?\.id \?\? null;\s*React\.useLayoutEffect\(\(\) => \{\s*const strip = stripRef\.current;\s*const current = strip\?\.querySelector<HTMLElement>\('\[aria-current="page"\]'\);\s*if \(strip && current\) revealInStrip\(strip, current\);\s*\}, \[activeTabId, hasActiveRun\]\);/,
-      'the current tab is brought into the strip whenever the current tab changes or the run (and its tabs) appears, and not when only the cluster changes',
-    );
-    must(found, code, /<nav ref=\{stripRef\} aria-label="Main Pipeline Navigation" className="flex items-center gap-1 overflow-x-auto /, 'the strip is the sideways scroller, gap-1, with its ref');
-    if (/<nav [^>]*className="[^"]*(?:flex-wrap|overflow-hidden)/.test(code)) found.push('the strip wraps or clips: it scrolls sideways (decision 50)');
-    must(found, code, /onFocus=\{revealFocused\}\s+className=\{`flex items-center gap-1\.5 px-2 py-1\.5 rounded-lg text-nav font-bold [^`]*scroll-m-1\.5 /, 'every tab reveals itself on a keyboard focus and keeps scroll-m-1.5, px-2 (decision 50: no tighter)');
-    // the step tabs are the catalogue's: every one comes from stepsWithPages(), none typed
-    must(found, code, /const dashboardItems = stepsWithPages\(\)\s*\.filter\(\(step\) => step\.id !== GENE_PREDICTION \|\| hasStepZero\)\s*\.map\(/, 'the step tabs come from the catalogue (opt-in Gene Prediction\'s only for a dataset that records it)');
-    if (/id: 'bgc-annotate'|'#\/bgc-annotate'/.test(code)) found.push('the BGC Annotate tab is typed in the strip: it comes from the catalogue');
-    // nothing moves the page: the strip's own scroll only
-    if (/scrollIntoView/.test(code)) found.push('the strip scrolls the page (scrollIntoView): only its own scrollLeft moves');
-    return found;
-  }
 
   /** What is wrong with the page's source. */
   function pageFindings(code) {
@@ -16011,10 +15832,6 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
     return found;
   }
 
-  it('wires the strip: the current tab is brought into it, it scrolls (never wraps) and every tab reveals itself on focus', () => {
-    assert.deepStrictEqual(stripFindings(read(NAVBAR)), []);
-  });
-
   it('shows one row per cluster in a labelled scroll region, a button per cluster, and the not-computed state otherwise', () => {
     assert.deepStrictEqual(pageFindings(read(PAGE)), []);
     assert.deepStrictEqual(tableFindings(read(TABLE)), []);
@@ -16029,13 +15846,13 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
     assert.doesNotMatch(screen.replace(/<a\s+\{\.\.\.pageLinkProps\('#\/'\)\}[\s\S]*?<\/a>/, '').replace(/<a\s+key=\{s\.id\}\s+\{\.\.\.pageLinkProps\(wholeSampleRoute\(s\.id, 'dashboard'\)\)\}[\s\S]*?<\/a>/, ''), /dangerouslySetInnerHTML|<a\s/);
   });
 
-  it('says on the Help page what the page lists, how a cluster opens, what "not computed" means and that the strip scrolls', () => {
+  it('says on the Help page what the page lists, how a cluster opens, what "not computed" means and that the view menu never scrolls', () => {
     const help = read(HELP);
     assert.match(help, /import \{ BGC_ANNOTATE_COMMAND \} from '\.\.\/utils\/annotationRecord';/);
     assert.match(help, /<Code>#\/s\/&lt;sample&gt;\/all\/bgc-annotate<\/Code>/);
     assert.match(help, /#\/s\/&lt;sample&gt;\/&lt;cluster id&gt;\/bgc-annotate/);
     assert.match(help, /<Code>\{BGC_ANNOTATE_COMMAND\}<\/Code>/);
-    assert.match(help, /the tab of the page you are on is brought into view when the page opens\. With the step tabs and the other pages the strip is wider than any window, so it scrolls sideways/);
+    assert.match(help, /The menu never scrolls sideways: what does not fit is in the <Code>More<\/Code> button, which Down or Enter opens, Down and Up move through, and Escape closes and gives the focus back\./);
     assert.deepStrictEqual([...help.matchAll(/id: '([a-z]+)',\s*title: '\d\. /g)].map((m) => m[1]), ['run', 'open', 'progress', 'pages', 'bgc', 'exports', 'keyboard'], 'the sections keep their ids in order');
     assert.deepStrictEqual([...help.matchAll(/title: '(\d)\. /g)].map((m) => m[1]), ['1', '2', '3', '4', '5', '6', '7'], 'the sections stay numbered in order');
   });
@@ -16044,8 +15861,7 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
     for (const rel of [PAGE, TABLE, NO_DATASET, NAVBAR]) assert.doesNotMatch(read(rel), /steps? ?\d|\bsteps? \$?\{/i, `${rel} spells no step number`);
   });
 
-  it('fails when the strip, the page or the table loses what this card gives it (the checks, run over mutated sources)', () => {
-    const navbar = read(NAVBAR);
+  it('fails when the page or the table loses what this card gives it (the checks, run over mutated sources)', () => {
     const page = read(PAGE);
     const table = read(TABLE);
     const mutate = (code, from, to) => {
@@ -16053,24 +15869,6 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
       return code.replace(from, to);
     };
     const mutants = [
-      // the strip
-      ['the current tab is no longer revealed', stripFindings, mutate(navbar, 'if (strip && current) revealInStrip(strip, current);', '')],
-      ['the effect runs only at mount', stripFindings, mutate(navbar, '}, [activeTabId, hasActiveRun]);', '}, []);')],
-      ['the effect ignores the run loading', stripFindings, mutate(navbar, '}, [activeTabId, hasActiveRun]);', '}, [activeTabId]);')],
-      ['the effect ignores the current tab', stripFindings, mutate(navbar, '}, [activeTabId, hasActiveRun]);', '}, [hasActiveRun]);')],
-      ['the effect runs on every route change, moving a strip the person scrolled', stripFindings, mutate(navbar, '}, [activeTabId, hasActiveRun]);', '}, [currentRoute, hasActiveRun]);')],
-      ['the current tab is looked for among the step tabs only', stripFindings, mutate(navbar, '[homeItem, ...dashboardItems, ...additionalItems].find(', '[...dashboardItems].find(')],
-      ['the reveal looks for another marker', stripFindings, mutate(navbar, "'[aria-current=\"page\"]'", "'[aria-selected=\"true\"]'")],
-      ['the strip has no ref', stripFindings, mutate(navbar, '<nav ref={stripRef} aria-label', '<nav aria-label')],
-      ['the strip wraps instead of scrolling', stripFindings, mutate(navbar, 'gap-1 overflow-x-auto bg-slate-100', 'gap-1 flex-wrap overflow-x-auto bg-slate-100')],
-      ['the strip clips instead of scrolling', stripFindings, mutate(navbar, 'gap-1 overflow-x-auto bg-slate-100', 'gap-1 overflow-hidden bg-slate-100')],
-      ['the strip tightens its gap', stripFindings, mutate(navbar, '<nav ref={stripRef} aria-label="Main Pipeline Navigation" className="flex items-center gap-1 overflow-x-auto', '<nav ref={stripRef} aria-label="Main Pipeline Navigation" className="flex items-center gap-0.5 overflow-x-auto')],
-      ['a tab tightens its padding', stripFindings, mutate(navbar, 'gap-1.5 px-2 py-1.5 rounded-lg', 'gap-1.5 px-1.5 py-1.5 rounded-lg')],
-      ['a tab loses its reveal on focus', stripFindings, mutate(navbar, '        onFocus={revealFocused}\n', '')],
-      ['a tab loses its scroll margin', stripFindings, mutate(navbar, 'cursor-pointer scroll-m-1.5 focus-visible', 'cursor-pointer focus-visible')],
-      ['the BGC Annotate tab is typed', stripFindings, mutate(navbar, "const homeItem = { id: 'home',", "const annotateItem = { id: 'bgc-annotate', label: 'BGC Annotate', path: '#/bgc-annotate' };\n  const homeItem = { id: 'home',")],
-      ['the step tabs are not the catalogue\'s', stripFindings, mutate(navbar, STEP_ITEMS_DECLARATION, 'const dashboardItems = [].map(')],
-      ['the reveal scrolls the page too', stripFindings, mutate(navbar, 'if (strip && current) revealInStrip(strip, current);', 'if (strip && current) current.scrollIntoView({ inline: \'nearest\' });')],
       // the page
       ['the page reads the records itself', pageFindings, mutate(page, 'const bgcs = report.bgcs || [];', 'const bgcs = report.bgcs || [];\n  const first = bgcs[0]?.annotation;')],
       ['a hook after an early return', pageFindings, mutate(page, '  // every hook runs before the early returns below', '  if (bgcs.length === 0 && report.sample_id) return null;\n  // every hook runs before the early returns below')],
@@ -18454,8 +18252,8 @@ describe('opt-in Gene Prediction: one reader, an unticked box and no number of t
     if (!/resulted from it/.test(table)) found.push('the table\'s caption does not say what "Genes kept" counts');
     if (/not applicable/i.test(src['utils/genePrediction.ts'].replace(/\/\*[\s\S]*?\*\//g, ''))) found.push('the reader words a tool with nothing to count as "not applicable"');
     if (/\.(?:filter|reduce|map|some)\(.*?\b(?:sources|curation|protein_alignments_intact)\b/.test(src['utils/genePrediction.ts'])) found.push('the reader counts genes itself: the producer does');
-    // the Navbar shows the tab only for a dataset that records the step
-    if (!/\.filter\(\(step\) => step\.id !== GENE_PREDICTION \|\| hasStepZero\)/.test(src['components/layout/Navbar.tsx'])) found.push('the Gene Prediction tab is not conditional');
+    // the view menu offers the view only for a dataset that records the step (utils/viewMenu.ts, T797)
+    if (!/case 'gene-prediction':\s*return facts\.hasGenePrediction \? null :/.test(src['utils/viewMenu.ts'])) found.push('the Gene Prediction tab is not conditional');
     // the API client builds the addresses with URLSearchParams, never a path from the person
     const api = src['services/api.ts'];
     if (!/new URLSearchParams\(\{ sample: sampleId, file: role \}\)/.test(api) || !/new URLSearchParams\(\{ sample: stagedSample \}\)/.test(api)) found.push('an address of the Gene Prediction endpoints is not encoded');
@@ -18490,7 +18288,7 @@ describe('opt-in Gene Prediction: one reader, an unticked box and no number of t
     catches(mutate('pages/GenePredictionPage.tsx', 'const { report, servedSampleId } = useBgcData();', 'const { report, servedSampleId } = useBgcData();\n  if ((report.bgcs ?? []).length === 0) return <NoBgcNotice navigate={navigate} nothingTo="x" />;'), 'a BGC is needed');
     catches(mutate('components/genePrediction/GenePredictionFilesCard.tsx', 'getGenePredictionFileUrl(sampleId, file.role)', 'getGenePredictionFileUrl(sampleId, file.name)'), 'a download by a name');
     catches(mutate('components/genePrediction/GenePredictionFilesCard.tsx', '    sectionRef.current?.focus();\n', ''), 'the retry drops the focus');
-    catches(mutate('components/layout/Navbar.tsx', '.filter((step) => step.id !== GENE_PREDICTION || hasStepZero)\n', ''), 'the tab is always drawn');
+    catches(mutate('utils/viewMenu.ts', 'return facts.hasGenePrediction ? null :', 'return null ||'), 'the view is always offered');
     catches(mutate('components/genePrediction/StepZeroSections.tsx', '            <th scope="col" className="py-2 pr-3">Genes kept</th>\n', ''), 'no "Genes kept" column');
     catches(mutate('components/genePrediction/StepZeroSections.tsx', '            <th scope="col" className="py-2 pr-3">Genes kept</th>', '            <th className="py-2 pr-3">Genes kept</th>'), 'the new header has no scope');
     catches(mutate('components/genePrediction/StepZeroSections.tsx', '{row.genesKept}', '{row.genesCalled}'), 'the kept-gene cell prints the proposed models');
@@ -20439,12 +20237,14 @@ describe('A link to a BGC goes through utils/openBgc.ts: no second way to build 
       if (!new RegExp(`trail\\.clusterSteps\\.${which} === null \\? null : bgcLinkProps\\(trail\\.clusterSteps\\.${which}\\.id, TAB_OF_CLUSTER_VIEW\\[trail\\.view\\], \\{ sample: trail\\.sample\\.key \\}\\)`).test(bar)) found.push(`components/layout/Navbar.tsx: the ${which} cluster is a link to the neighbour in the view the person is on (bgcLinkProps), or the disabled stand-in`);
       if (!new RegExp(`trail\\.sampleSteps\\.${which} === null \\? null : pageLinkProps\\(wholeSampleRoute\\(trail\\.sampleSteps\\.${which}\\.key, 'dashboard'\\)\\)`).test(bar)) found.push(`components/layout/Navbar.tsx: the ${which} sample is a link to the neighbour's dashboard (pageLinkProps), or the disabled stand-in`);
     }
-    // T734 / T794: every tab of the strip, and the header's own links, land at the top through the helper: the pages by `pageLinkProps`, the BGC Visualizer tab by `bgcLinkProps` from the strip
+    // T734 / T794 / T797: every item of the view menu, and the header's own links, land at the top through the helper, by `pageLinkProps`
     const navbar = sources['components/layout/Navbar.tsx'] ?? '';
-    if (!/const link = item\.bgcId \? bgcLinkProps\(item\.bgcId, undefined, \{ from: 'strip' \}\) : pageLinkProps\(item\.path\);/.test(navbar)) found.push("components/layout/Navbar.tsx: the BGC Visualizer tab links to the selected cluster from the strip (it lands at the top even on that cluster's page), the other tabs are pageLinkProps");
-    if (!/import \{ bgcLinkProps, getLinkedSample, pageLinkProps \} from '\.\.\/\.\.\/utils\/openBgc';/.test(navbar)) found.push('components/layout/Navbar.tsx: imports bgcLinkProps, getLinkedSample and pageLinkProps from utils/openBgc');
-    if (/\bnavigate\(|\bgoTo\(|pageOpener|openBgc\(|bgcOpener|<button[^>]*onClick=\{\(\) => (?:goTo|navigate)/.test(navbar)) found.push('components/layout/Navbar.tsx: a click of the strip or the header calls navigate itself: it is a link, which lands the window at the top (T734, T794)');
-    if ((navbar.match(/pageLinkProps\(/g) ?? []).length !== 9) found.push("components/layout/Navbar.tsx: nine links land through pageLinkProps (the strip's tabs, the brand, the link back, the scope, the two links of Prev and Next sample, the run pill, About FunSuite-BGC-NP, How to Use)");
+    if (!/import \{ bgcLinkProps, pageLinkProps \} from '\.\.\/\.\.\/utils\/openBgc';/.test(navbar)) found.push('components/layout/Navbar.tsx: imports bgcLinkProps and pageLinkProps from utils/openBgc');
+    if (/\bnavigate\(|\bgoTo\(|pageOpener|openBgc\(|bgcOpener|<button[^>]*onClick=\{\(\) => (?:goTo|navigate)/.test(navbar)) found.push('components/layout/Navbar.tsx: a click of the header calls navigate itself: it is a link, which lands the window at the top (T734, T794)');
+    if ((navbar.match(/pageLinkProps\(/g) ?? []).length !== 8) found.push("components/layout/Navbar.tsx: eight links land through pageLinkProps (the brand, the link back, the scope, the two links of Prev and Next sample, the run pill, About FunSuite-BGC-NP, How to Use)");
+    const menu = sources['components/layout/ViewMenu.tsx'] ?? '';
+    if (!/import \{ pageLinkProps \} from '\.\.\/\.\.\/utils\/openBgc';/.test(menu) || (menu.match(/\.\.\.pageLinkProps\(hrefOf\(item\)\)/g) ?? []).length !== 2) found.push('components/layout/ViewMenu.tsx: both kinds of item, the row\'s and the More list\'s, are links that land through pageLinkProps');
+    if (/\bnavigate\(|bgcLinkProps|bgcOpener|window\.location|<button[^>]*onClick=\{\(\) => navigate/.test(menu)) found.push('components/layout/ViewMenu.tsx: an item navigates itself: it is a link');
     if (!/\{\.\.\.bgcLinkProps\(bgcId, 'structure'\)\}/.test(sources['components/bioactivity/CompoundPropertiesTable.tsx'] ?? '') || !/import \{ bgcLinkProps \} from '\.\.\/\.\.\/utils\/openBgc';/.test(sources['components/bioactivity/CompoundPropertiesTable.tsx'] ?? '')) found.push('components/bioactivity/CompoundPropertiesTable.tsx: the link to the Chemical Structure tab is a real <a> with bgcLinkProps');
     // the pages that list clusters hand their rows the handler, never a function of their own that navigates
     for (const file of ['pages/ExplorerPage.tsx', 'pages/DashboardPage.tsx', 'pages/DiscoveryPage.tsx']) {
@@ -20555,21 +20355,25 @@ describe('A link to a BGC goes through utils/openBgc.ts: no second way to build 
       }
       const pageHasPrev = mutated('pages/VisualizerPage.tsx', '  const handlePrev = () => {', '  const prevLabel = "Prev BGC";\n  const handlePrev = () => {');
       assert.ok(wiringFindings(pageHasPrev).some((w) => /no Prev/.test(w)), 'a Prev control on the page is noticed');
-      const navbarPath = mutated('components/layout/Navbar.tsx', "      path: '#/visualizer',\n", "      path: selectedBgcId ? `#/bgcs/${selectedBgcId}` : '#/visualizer',\n");
-      assert.ok(secondWays(navbarPath).some((f) => f.file === 'components/layout/Navbar.tsx'));
+      const menuPath = mutated('components/layout/ViewMenu.tsx', 'const hrefOf = (item: ViewItem) => buildViewRoute({ sample, cluster, view: item.view });', 'const hrefOf = (item: ViewItem) => `#/bgcs/${cluster}?tab=${item.view}`;');
+      assert.ok(secondWays(menuPath).some((f) => f.file === 'components/layout/ViewMenu.tsx'));
       const navbarRead = mutated('components/layout/Navbar.tsx', 'const place = parseViewRoute(currentRoute);', "const place = currentRoute.startsWith('#/bgcs/') ? null : parseViewRoute(currentRoute);");
       assert.ok(secondWays(navbarRead).some((f) => f.file === 'components/layout/Navbar.tsx'));
-      // T734 / T794: a strip or header link that does not go through the helpers keeps the offset of the page it leaves (or is a button again)
+      // T734 / T794 / T797: a view menu or header link that does not go through the helpers keeps the offset of the page it leaves (or is a button again)
       for (const [from, to] of [
         ["{...pageLinkProps('#/help')}", "onClick={() => navigate('#/help')}"],
         ["{...pageLinkProps('#/pipeline')}", "onClick={() => navigate('#/pipeline')}"],
         ["{...pageLinkProps('#/progress')}", "onClick={() => navigate('#/progress')}"],
         ["{...pageLinkProps('#/')}", "onClick={() => navigate('#/')}"],
-        ['pageLinkProps(item.path)', 'undefined'],
-        ["bgcLinkProps(item.bgcId, undefined, { from: 'strip' })", 'bgcLinkProps(item.bgcId)'],
-        ["bgcLinkProps(item.bgcId, undefined, { from: 'strip' })", 'undefined'],
       ]) {
         assert.ok(wiringFindings(mutated('components/layout/Navbar.tsx', from, to)).some((w) => w.startsWith('components/layout/Navbar.tsx')), `a Navbar with ${to} is noticed`);
+      }
+      for (const [from, to, what] of [
+        ['{...pageLinkProps(hrefOf(item))}\n              aria-label', 'onClick={() => navigate(hrefOf(item))}\n              aria-label', 'a row item that navigates itself'],
+        ['<a {...pageLinkProps(hrefOf(item))} aria-label', '<a href={hrefOf(item)} aria-label', 'a More item that lands nowhere'],
+        ["import { pageLinkProps } from '../../utils/openBgc';", "import { bgcLinkProps, pageLinkProps } from '../../utils/openBgc';\nconst unused = bgcLinkProps;", 'a bgcLinkProps in the menu'],
+      ]) {
+        assert.ok(wiringFindings(mutated('components/layout/ViewMenu.tsx', from, to)).some((w) => w.startsWith('components/layout/ViewMenu.tsx')), `${what} is noticed`);
       }
       const anchor = mutated('components/bioactivity/CompoundPropertiesTable.tsx', "{...bgcLinkProps(bgcId, 'structure')}", 'href={clusterRoute(sample, bgcId, \'chemical-structure\')}');
       assert.ok(secondWays(anchor).some((f) => f.file === 'components/bioactivity/CompoundPropertiesTable.tsx'));
@@ -20714,9 +20518,9 @@ describe('Every control that only goes to another place is a real link (T794)', 
   it('has a link in every place of the inventory that goes to a cluster or a page', () => {
     const sources = sourcesNow();
     const must = (file, pattern, what) => assert.match(sources[file] ?? '', pattern, `${file}: ${what}`);
-    // the navigation strip and the header
-    must('components/layout/Navbar.tsx', /const link = item\.bgcId \? bgcLinkProps\(item\.bgcId, undefined, \{ from: 'strip' \}\) : pageLinkProps\(item\.path\);/, 'every tab of the strip is a link; the BGC Visualizer tab lands at the top from the strip');
-    must('components/layout/Navbar.tsx', /<a\s+key=\{item\.id\}\s+\{\.\.\.link\}/, 'the strip renders an <a> for each tab');
+    // the view menu and the header
+    must('components/layout/ViewMenu.tsx', /<a\s+\{\.\.\.pageLinkProps\(hrefOf\(item\)\)\}/, 'every view of the row is a link, which lands at the top');
+    must('components/layout/ViewMenu.tsx', /<a \{\.\.\.pageLinkProps\(hrefOf\(item\)\)\} aria-label=/, 'every view of the More list is a link too');
     for (const route of ['#/', '#/progress', '#/pipeline', '#/help']) must('components/layout/Navbar.tsx', new RegExp(`\\{\\.\\.\\.pageLinkProps\\('${route.replace('/', '\\/')}'\\)\\}`), `the header's link to ${route}`);
     // the sample is read from the address (T795): a completed run, a sample of the no-sample page and the way to a job's results are links to the sample's dashboard
     must('components/common/RunRow.tsx', /<a\s+\{\.\.\.pageLinkProps\(wholeSampleRoute\(s\.id, 'dashboard'\)\)\}/, 'a completed run is a link to its sample\'s dashboard');
@@ -20797,7 +20601,7 @@ describe('Every control that only goes to another place is a real link (T794)', 
     it('is the real sources with a link put back as the button it was: each mutant is found', () => {
       const OLD_BUTTON = (calls) => `<button type="button" onClick={() => ${calls}}`;
       const cases = [
-        ['components/layout/Navbar.tsx', '<a\n        key={item.id}\n        {...link}', `<button type="button" key={item.id} onClick={() => navigate(item.path)}`, 'a strip tab'],
+        ['components/layout/ViewMenu.tsx', '<a\n              {...pageLinkProps(hrefOf(item))}', `<button type="button" onClick={() => navigate(hrefOf(item))}`, 'a view of the menu'],
         ['components/common/NoBgcNotice.tsx', "<a\n        {...pageLinkProps('#/')}", '<button type="button" onClick={() => navigate(\'#/\')}', 'Back to Home'],
         ['components/explorer/BgcDataGrid.tsx', '<a\n                          {...bgcLinkProps(bgc.consolidated_id)}\n                          className="inline-flex', `${OLD_BUTTON('onInspectBgc(bgc.consolidated_id)')}\n                          className="inline-flex`, "the Explorer's Inspect"],
         ['components/dashboard/TopHitsTable.tsx', '<a\n                      {...bgcLinkProps(bgc.consolidated_id)}\n                      aria-label={`View', `${OLD_BUTTON('onInspectBgc(bgc.consolidated_id)')}\n                      aria-label={\`View`, "the top hits' View"],
@@ -22167,7 +21971,7 @@ describe('One address names the sample, the scope and the view, and the app says
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const FILES = [
     'App.tsx', 'utils/useResultsPlace.ts', 'context/BgcDataContext.tsx', 'pages/VisualizerPage.tsx', 'pages/HomePage.tsx', 'pages/ProgressPage.tsx', 'components/common/NoSamplePage.tsx',
-    'components/common/RouteNotice.tsx', 'components/common/RunRow.tsx', 'components/layout/Navbar.tsx', 'utils/openBgc.ts',
+    'components/common/RouteNotice.tsx', 'components/common/RunRow.tsx', 'components/layout/Navbar.tsx', 'components/layout/ViewMenu.tsx', 'utils/openBgc.ts',
   ];
   const real = () => Object.fromEntries(FILES.map((rel) => [rel, read(rel)]));
   const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/^\s*\/\/.*$/gm, '');
@@ -22210,10 +22014,10 @@ describe('One address names the sample, the scope and the view, and the app says
     must(hook, /if \(attempted === asked\) return;\s*setAttempted\(asked\);\s*void loadSampleById\(asked\);/, 'the sample is asked for once for each address that names it');
     must(hook, /if \(asked === servedSampleId\) \{\s*if \(attempted !== null\) setAttempted\(null\);\s*return;\s*\}/, 'a sample that was loaded clears the mark, so coming back to it after another was loaded asks again');
     must(hook, /sampleAvailability\(\{ asked, served: servedSampleId, loading: isLoading, attempted, error \}\)/, 'ready, loading or failed is the pure function\'s');
-    // the cluster page: no tab state, every view a link to its address, the shown one in the strip
+    // the cluster page: no tab state and no strip of its own; every view is a link to its address in the header's view menu, the shown one marked (T797)
     const page = 'pages/VisualizerPage.tsx';
-    mustNot(page, /role="tab"|role="tablist"|setActiveTab|useState<TabId/, 'the cluster\'s views are tabs with a state of their own');
-    must(page, /\{\.\.\.bgcLinkProps\(currentBgc\.consolidated_id, tab\.id\)\}\s+aria-current=\{isActive \? 'page' : undefined\}/, 'each view is a link to its address, the shown one marked');
+    mustNot(page, /role="tab"|role="tablist"|setActiveTab|useState<TabId|<nav[\s>]/, 'the cluster\'s views are tabs with a state of their own, or a strip on the page');
+    must('components/layout/ViewMenu.tsx', /<a\s+\{\.\.\.pageLinkProps\(hrefOf\(item\)\)\}\s+aria-label=\{item\.badge !== null \? item\.name : undefined\}\s+aria-current=\{isCurrent \? 'page' : undefined\}/, 'each view is a link to its address, the shown one marked');
     must(page, /if \(shownTab !== 'annotate'\) navigate\(bgcLinkProps\(currentBgc\.consolidated_id, 'annotate'\)\.href\);/, 'a gene picked on the track opens BGC Annotate\'s view by its address');
     // the sample lists are links
     mustNot('pages/HomePage.tsx', /loadSampleById|openRun/, 'the Home page loads a sample itself: a run is a link to its address');
@@ -22223,9 +22027,9 @@ describe('One address names the sample, the scope and the view, and the app says
     must('components/common/NoSamplePage.tsx', /<h1 id="no-sample-heading"[^>]*>\s*No results at this address\s*<\/h1>/, 'the page says it names no results, in a heading');
     must('components/common/NoSamplePage.tsx', /<RunRow key=\{s\.id\} sample=\{s\} label=\{splitSampleKey\(s\.id\)\.name\} from=\{s\.folderPath\} \/>/, 'the samples are links');
     must('components/common/RouteNotice.tsx', /role="status"[\s\S]*bg-slate-100 dark:bg-dark-900[\s\S]*text-slate-800 dark:text-slate-200/, 'the line is a polite status with its dark pair');
-    // the strip's links are the places of the sample
-    must('components/layout/Navbar.tsx', /path: wholeSampleRoute\(runSample, wholeSampleViewOfStep\(step\.id\)\),/, 'a step tab is the sample\'s view of that step');
-    must('components/layout/Navbar.tsx', /const currentTab = place !== null && place\.view !== null \? stripTabOfPlace\(\{ cluster: place\.cluster, view: place\.view, query: place\.query \}\) : null;/, 'the current tab is the place the address names');
+    // the view menu's links are the places of the sample: built from the address's sample and the scope, the current one the view the address names (T797)
+    must('components/layout/ViewMenu.tsx', /const hrefOf = \(item: ViewItem\) => buildViewRoute\(\{ sample, cluster, view: item\.view \}\);/, 'a view is the sample\'s place at the scope the address names');
+    must('components/layout/Navbar.tsx', /current: currentItemIndex\(items, place\.view\)/, 'the current view is the one the address names');
     // the helper: the linked sample is module state set by the app alone
     const setters = Object.entries(src).filter(([, code]) => /\bsetLinkedSample\(/.test(stripComments(code)) && !/export function setLinkedSample/.test(code)).map(([rel]) => rel);
     if (JSON.stringify(setters) !== JSON.stringify([app])) found.push(`the sample the links are built for is set by App.tsx alone, found ${JSON.stringify(setters)}`);
@@ -22270,14 +22074,15 @@ describe('One address names the sample, the scope and the view, and the app says
       ['a replaced request leaves the loading state on', 'context/BgcDataContext.tsx', 'visibleRequests.current -= 1;\n        if (visibleRequests.current === 0) setIsLoading(false);', 'if (request === latestRequest.current) setIsLoading(false);'],
       ['the sample is asked for again after a failure', 'utils/useResultsPlace.ts', 'if (attempted === asked) return;\n    setAttempted(asked);', 'setAttempted(asked);'],
       ['a held sample leaves the mark', 'utils/useResultsPlace.ts', 'if (asked === servedSampleId) {\n      if (attempted !== null) setAttempted(null);\n      return;\n    }', 'if (asked === servedSampleId) return;'],
-      ['the cluster\'s views are tabs again', 'pages/VisualizerPage.tsx', "aria-current={isActive ? 'page' : undefined}\n              key={tab.id}", "role=\"tab\" aria-current={isActive ? 'page' : undefined}\n              key={tab.id}"],
+      ['the cluster\'s views are tabs again', 'components/layout/ViewMenu.tsx', "aria-current={isCurrent ? 'page' : undefined}\n              className", "role=\"tab\" aria-current={isCurrent ? 'page' : undefined}\n              className"],
+      ['the cluster page draws a strip of its own again', 'pages/VisualizerPage.tsx', '      {/* The content of the view the address names;', '      <nav aria-label="Views of this cluster" />\n      {/* The content of the view the address names;'],
       ['a gene opens BGC Annotate by state', 'pages/VisualizerPage.tsx', "if (shownTab !== 'annotate') navigate(bgcLinkProps(currentBgc.consolidated_id, 'annotate').href);", "setActiveTab('annotate');"],
       ['the Home page loads a sample itself', 'pages/HomePage.tsx', 'const { availableSamples, resultsFolders, openResultsFolder, removeResultsFolder } = useBgcData();', 'const { loadSampleById, availableSamples, resultsFolders, openResultsFolder, removeResultsFolder } = useBgcData();'],
       ['a run is a button again', 'components/common/RunRow.tsx', "{...pageLinkProps(wholeSampleRoute(s.id, 'dashboard'))}", 'href="#/"'],
       ['the no-sample page has no heading', 'components/common/NoSamplePage.tsx', '<h1 id="no-sample-heading"', '<h2 id="no-sample-heading"'],
       ['the notice is not a status', 'components/common/RouteNotice.tsx', 'role="status"', 'role="alert"'],
-      ['a step tab links to its old address', 'components/layout/Navbar.tsx', 'path: wholeSampleRoute(runSample, wholeSampleViewOfStep(step.id)),', "path: '#/bgc-mining',"],
-      ['the current tab is the old route', 'components/layout/Navbar.tsx', 'const currentTab = place !== null && place.view !== null ?', 'const currentTab = place !== null && place.view === null ?'],
+      ['a view links to its old address', 'components/layout/ViewMenu.tsx', 'const hrefOf = (item: ViewItem) => buildViewRoute({ sample, cluster, view: item.view });', "const hrefOf = (item: ViewItem) => '#/bgc-mining';"],
+      ['the current view is not the address\'s', 'components/layout/Navbar.tsx', 'current: currentItemIndex(items, place.view)', 'current: currentItemIndex(items, null)'],
     ];
     for (const [name, rel, from, to] of MUTANTS) assert.ok(wiringFindings(mutate(rel, from, to)).length > 0, `the scan must catch "${name}"`);
     // a second place that tells the helper which sample the links are built for

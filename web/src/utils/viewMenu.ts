@@ -9,7 +9,7 @@
  *   `Clusters`, and `Compounds` and `GCF Network` only when some cluster holds a compound or the report holds gene cluster families; a Starship offers `Dashboard`, `Genes` and, when the
  *   dataset holds a Gene Prediction record, `Gene Prediction`; one cluster offers the five steps, `Starship Machinery` (a genome's cluster: a Starship's machinery is on its dashboard)
  *   and `MIBiG & FunBGCs Synteny`. The same rule decides whether an address names a place the sample has (`decideRoute`), so the menu and the address never disagree.
- * - THE ITEMS (`viewMenuItems`): the words, the step number in its box and the accessible name (`Step 3: Chemical Structure`) of each, in order, with the break between the two groups.
+ * - THE ITEMS (`viewMenuItems`): the words, the step number in its box and the accessible name (its badge and title, as the catalogue's `stepLabel` words them) of each, in order, with the break between the two groups.
  * - THE MORE RULE (`fitViews`, `proposal.md` §6.7): when the items do not fit the row they leave from the END into `More`, in the same order for everyone, and the current view never
  *   leaves the row. Every width is a MEASUREMENT of the real elements (the component reads them), never a number written here.
  * - THE KEYS of the `More` list (`moreKeyAction`): Down opens it and moves through it, Up and Down, Home and End move, Escape closes and returns the focus to the button.
@@ -57,7 +57,7 @@ const own = (table: Readonly<Record<string, unknown>>, key: string): boolean => 
 /** The step a view is the page of, or `null` for a view that is no step's. */
 export const stepOfView = (view: string): StepId | null => (own(STEP_OF_VIEW, view) ? STEP_OF_VIEW[view] : null);
 
-/** The name of a view of a place, as a person reads it: a step's view uses the step catalogue's label (`Step 3: Chemical Structure`), a word of the app's own the rest. An unknown view is printed as it is. */
+/** The name of a view of a place, as a person reads it: a step's view uses the step catalogue's label (its badge and title, as the catalogue's `stepLabel` words them), a word of the app's own the rest. An unknown view is printed as it is. */
 export function viewName(view: string): string {
   const step = stepOfView(view);
   if (step !== null) return stepLabel(step);
@@ -144,7 +144,7 @@ export interface ViewItem {
   title: string;
   /** The number of its step, drawn in a box before the title, or `null` for a view that is no step of the five. */
   badge: string | null;
-  /** The accessible name: `Step 3: Chemical Structure` for a step, the title for the others. */
+  /** The accessible name: the catalogue's `stepLabel` (badge and title) for a step, the title for the others. */
   name: string;
   /** A break is drawn before it when an item stands before it in the row: the line between the steps and the views that follow them. */
   startsGroup: boolean;
@@ -153,7 +153,7 @@ export interface ViewItem {
 function itemOf(view: WholeSampleView | ClusterView, startsGroup: boolean): ViewItem {
   const stepId = stepOfView(view);
   const step = stepId === null ? null : pipelineStep(stepId);
-  // Gene Prediction is step 0: the five analysis steps carry their number, the opt-in step in front of them does not (the mock-ups draw it as a word)
+  // The five analysis steps carry their number; opt-in Gene Prediction, in front of them, has none and is a word, as the mock-ups draw it
   if (step !== null && step.order >= 1) return { view, title: step.title, badge: String(step.order), name: stepLabel(step.id), startsGroup };
   const title = step !== null ? step.title : viewName(view);
   return { view, title, badge: null, name: title, startsGroup };
