@@ -32,7 +32,12 @@ other tools             (none: MetaEuk selects the OrthoDB proteins miniprot ali
 ======================  =======================================================  ======================================================
 
 A tool that did not answer (``failed``, ``not_requested``) has no count, and neither has a host-model run whose host was not used (it proposed no
-model, so it has no gene to count): ``None`` is "not recorded / nothing to count", never ``0``. ``genes_supported`` of miniprot is ``None`` when the
+model, so it has no gene to count): ``None`` is "not recorded / nothing to count", never ``0``.
+
+The two tools of role ``protein_evidence`` also record how many MODELS their run holds (``GenePredictorSummary.evidence_models``, T790): MetaEuk's
+``predictions`` and miniprot's ``candidates``, the keys of their run records' ``parameters`` (:data:`EVIDENCE_MODEL_KEYS`, the one table, read by
+:func:`evidence_models`). Those models are never genes (the table above), so the number is beside the counts of kept genes and is not one of them; a tool
+that is not a protein-evidence tool, and a run record that holds no such count, has ``None``. ``genes_supported`` of miniprot is ``None`` when the
 report keeps no alignment count for any gene (a report written before the combination, or a run in which miniprot did not answer). Since policy 1.20.0 (T767)
 every gene of a run in which miniprot answered records the count, whichever stage kept it (``strategies._support_of``), a model the family-domain choice put in place
 included; a gene of an older report that records none is not counted. The same function is used by the producer (``step.finish_step`` stamps the run records, and the
@@ -55,6 +60,9 @@ GENES_PER_TOOL_KEY = "genes_per_tool"
 
 #: The tool id of the protein aligner whose intact alignments support the kept genes.
 MINIPROT_TOOL = "miniprot"
+#: The key of ``GenePredictorRun.parameters`` that holds the number of models each protein-evidence tool's run produced (T790; never a count of genes): MetaEuk's
+#: ``predictions`` (its unified exon sets) and miniprot's ``candidates`` (the candidate gene models it made from its complete intact alignments). The one table.
+EVIDENCE_MODEL_KEYS: Mapping[str, str] = {"metaeuk": "predictions", MINIPROT_TOOL: "candidates"}
 #: The ``curation`` kinds of a kept gene the consensus selected: none, and the two host kinds that leave the selected prediction in place.
 CONSENSUS_CURATIONS: tuple[str | None, ...] = (None, "host_confirmed", "host_model_conflict")
 #: The ``curation`` kinds of a kept gene that IS a host model: adopted where the consensus had none, or put in place of a differently structured prediction.
@@ -100,6 +108,16 @@ def _miniprot_supported(genes: Sequence[PredictedGene]) -> int | None:
     if genes and not recorded:
         return None
     return sum(1 for intact in recorded if intact > 0)
+
+
+def evidence_models(run: GenePredictorRun) -> int | None:
+    """How many models a protein-evidence tool's run holds (:data:`EVIDENCE_MODEL_KEYS`), read from the run record; ``None`` for any other tool, for a tool that did not
+    answer and where the record holds no such count (an older report, a count that is not a whole number): never ``0`` for "not recorded"."""
+    key = EVIDENCE_MODEL_KEYS.get(run.tool)
+    if run.role != "protein_evidence" or run.state != "answered" or key is None:
+        return None
+    value = run.parameters.get(key)
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
 
 
 def tool_genes(run: GenePredictorRun, genes: Sequence[PredictedGene], host_status: str | None) -> ToolGenes:

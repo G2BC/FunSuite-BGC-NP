@@ -112,6 +112,7 @@ from . import tcdb_transport as tcdb_tr
 from . import reference_class as refclass
 from . import resistance_block as rb
 from . import virulence_axis as vax
+from .cazy_families import CAZY_MODULE_CLASS, class_of_family, ordered_families
 from .gpi_proxy import GPI_PROXY_METHOD, GpiCalibration, calibration_bytes, parse_calibration, proxy_usability
 from .mibig_entry_similarity import choose_analogue as choose_mibig_analogue
 from .curated_match import ANNOTATOR as CURATED_MATCH_ANNOTATOR
@@ -122,6 +123,9 @@ from .syntenic_ortholog import syntenic_genes
 RECONCILE_ANNOTATOR = "annotation_reconcile"
 #: The annotator whose ``ref_hit`` rows carry the taxon relation and the ``non_independent`` flag (T437).
 REFERENCE_ANNOTATOR = "reference_homology"
+#: The annotator whose ``cazy_family`` rows name the CAZy families of a protein (T810: ``GeneAnnotation.cazy_families`` is ``None`` where it did not run and no family reached the consensus).
+CAZY_FAMILY_ANNOTATOR = "dbcan"
+CAZY_FAMILY_FEATURE = "cazy_family"
 #: The package resources this module reads (``src/funsuite_bgc_np/resources/``).
 POLICIES_FILE = "annotation_policies.yaml"
 GPI_CALIBRATION_NAME = "localization/gpi_proxy_calibration.json"
@@ -329,6 +333,12 @@ class ProteinClass:
     #: the subclass only when no row of the type does (T779: a transcription factor's family label is a domain or family entry of the
     #: list before a homologous superfamily one); empty: every row alike.
     subclass_prefer: tuple[tuple[str, tuple[Any, ...]], ...] = ()
+    #: Prefixes of the feature ids a row of ``subclass_from`` may carry to give the subclass (T791: a glycosyltransferase's subclass is the ``GT`` family dbCAN recorded, never a
+    #: ``GH`` or ``AA`` family the same gene also carries); empty: every row of the type.
+    subclass_prefixes: tuple[str, ...] = ()
+    #: Prefixes the subclass takes only when no row of ``subclass_from`` has one of ``subclass_prefixes`` (T810: a CAZyme's subclass is its catalytic family, and the carbohydrate-binding module of a gene
+    #: that has none); empty: no fallback.
+    subclass_fallback_prefixes: tuple[str, ...] = ()
     #: The generic name of a gene of this class (policy P18, rung N4, card T476), or ``None`` when the class names no protein by itself.
     product_name: str | None = None
     #: The EC groups whose IUBMB definition is this class (card T534: ``2.1.1.`` methyltransferases): a characterized reference whose EC
@@ -847,6 +857,20 @@ def parse_resources(
             and (not subclass_prefer or subclass_from is not None),
             f"{where}: subclass_prefer is a table (qualifier -> preferred values) of the subclass_from rows",
         )
+        subclass_prefixes = raw.get("subclass_prefixes") or []
+        _require(
+            isinstance(subclass_prefixes, list)
+            and all(isinstance(prefix, str) and bool(prefix) for prefix in subclass_prefixes)
+            and (not subclass_prefixes or subclass_from is not None),
+            f"{where}: subclass_prefixes lists prefixes of the feature ids of the subclass_from rows (T791)",
+        )
+        subclass_fallback_prefixes = raw.get("subclass_fallback_prefixes") or []
+        _require(
+            isinstance(subclass_fallback_prefixes, list)
+            and all(isinstance(prefix, str) and bool(prefix) for prefix in subclass_fallback_prefixes)
+            and (not subclass_fallback_prefixes or bool(subclass_prefixes)),
+            f"{where}: subclass_fallback_prefixes lists prefixes the subclass takes when no row has one of subclass_prefixes (T810)",
+        )
         _require("product_name" in raw, f"{where}: product_name is required (a generic name, or null: policy P18, card T476)")
         product_name = raw["product_name"]
         _require(product_name is None or (isinstance(product_name, str) and bool(product_name.strip())), f"{where}: product_name is a name or null")
@@ -867,6 +891,8 @@ def parse_resources(
                 precedence=index,
                 subclass_qualifier=tuple((str(key), tuple(values)) for key, values in sorted(subclass_qualifier.items())),
                 subclass_prefer=tuple((str(key), tuple(values)) for key, values in sorted(subclass_prefer.items())),
+                subclass_prefixes=tuple(str(prefix) for prefix in subclass_prefixes),
+                subclass_fallback_prefixes=tuple(str(prefix) for prefix in subclass_fallback_prefixes),
                 product_name=product_name,
                 ec_defines=tuple(str(prefix) for prefix in raw.get("ec_defines") or ()),
                 label_step_0=str(raw["label_step_0"]) if raw.get("label_step_0") else None,
@@ -1493,6 +1519,8 @@ class ProteinCall:
     #: that consensus adds to the ones the rows give without it.
     cazy_consensus: dict[str, CazyConsensus] = field(default_factory=dict)
     cazy_added_classes: list[str] = field(default_factory=list)
+    #: Every CAZy family the gene carries, catalytic families first and the modules after them (T810, ``GeneAnnotation.cazy_families``); ``None``: not assessed.
+    cazy_families: tuple[str, ...] | None = None
     #: What is known about each ``kegg_ko`` row of the protein, by evidence id (card T493): its specificity flags and whether a
     #: KofamScan row supports it. A row with ``withheld`` set informs no level; the orthology vote (P17, T474) and the naming
     #: (T476) read this to leave such a row out, and P4 reads ``supported``.
@@ -2733,6 +2761,7 @@ def call_protein(
     evidence.update(row.evidence_id for row in [*loc.rows, *tm_rows, *secretion.rows, *e2_rows])
     evidence.update(ko_withheld)
     subclass = _subclass([row for row in rows if row.evidence_id not in capped_ids], klass, consensus)
+    cazy_list = _cazy_families([row for row in rows if row.evidence_id not in capped_ids], consensus, CAZY_FAMILY_ANNOTATOR in tools_done)
     if chosen is not None:
         evidence.update(row.evidence_id for row in chosen.rows)
     # T483: a GO row tagged as over-propagated is evidence and may inform the level, but a summary does not cite it as the row that
@@ -2772,6 +2801,7 @@ def call_protein(
         class_vote=class_vote,
         cazy_consensus=consensus,
         cazy_added_classes=cazy_added,
+        cazy_families=cazy_list,
         ko_assessments=ko_assessments,
         localization_top=loc.top,
         localization_set=loc.label_set,
@@ -3454,7 +3484,10 @@ def _subclass(rows: Sequence[Row], klass: ProteinClass | None, consensus: Mappin
     class (``subclass_from`` ``cazy_family``) also takes the families of the CAZy consensus that give it (T395): a class
     that CUPP and eggNOG-mapper gave has no dbCAN row to read its family from. A class with ``subclass_prefer`` (T779: the
     transcription factor, whose ``tf_dbd_family`` rows say ``homologous_superfamily_only``) chooses among the rows that carry the
-    preferred qualifiers when there is one, and among all of them otherwise; the rule above breaks the tie within each kind."""
+    preferred qualifiers when there is one, and among all of them otherwise; the rule above breaks the tie within each kind. A class with
+    ``subclass_prefixes`` (T791: the glycosyltransferase, whose subclass is the ``GT`` family dbCAN recorded; T810: the two CAZyme classes, whose
+    subclass is their catalytic family) reads only the rows whose feature id starts with one of them, and the families of the consensus that do; when it
+    has none the class's ``subclass_fallback_prefixes`` are read the same way (T810: the carbohydrate-binding module of a gene that has no catalytic family)."""
     if klass is None or not klass.subclass_from:
         return None
     of_type = [
@@ -3462,12 +3495,30 @@ def _subclass(rows: Sequence[Row], klass: ProteinClass | None, consensus: Mappin
         for row in rows
         if row.feature_type == klass.subclass_from and all(row.qualifiers.get(key) in values for key, values in klass.subclass_qualifier)
     ]
-    preferred = [row for row in of_type if all(row.qualifiers.get(key) in values for key, values in klass.subclass_prefer)]
-    found = {row.feature_id for row in (preferred or of_type)}
-    if klass.subclass_from == "cazy_family" and klass.any.cazy_consensus:
-        found |= {family for family in consensus or () if family.startswith(klass.any.cazy_consensus)}
-    ids = sorted(found, key=lambda value: (-len(value), value))
-    return ids[0] if ids else None
+
+    def choose(candidates: Sequence[Row], named: Iterable[str]) -> str | None:
+        preferred = [row for row in candidates if all(row.qualifiers.get(key) in values for key, values in klass.subclass_prefer)]
+        found = {row.feature_id for row in (preferred or candidates)} | set(named)
+        ids = sorted(found, key=lambda value: (-len(value), value))
+        return ids[0] if ids else None
+
+    families = [family for family in consensus or () if klass.subclass_from == "cazy_family"]  # the families of the CAZy consensus (T395)
+    if not klass.subclass_prefixes:
+        return choose(of_type, [family for family in families if klass.any.cazy_consensus and family.startswith(klass.any.cazy_consensus)])
+    for prefixes in (klass.subclass_prefixes, klass.subclass_fallback_prefixes):
+        if prefixes and (found := choose([row for row in of_type if row.feature_id.startswith(prefixes)], [f for f in families if f.startswith(prefixes)])):
+            return found
+    return None
+
+
+def _cazy_families(rows: Sequence[Row], consensus: Mapping[str, CazyConsensus] | None, dbcan_ran: bool) -> tuple[str, ...] | None:
+    """``GeneAnnotation.cazy_families`` (T810): every CAZy family the gene carries, from dbCAN's ``cazy_family`` rows and the families of the CAZy consensus (P8), each once, the catalytic
+    families first and the carbohydrate-binding modules after them (:func:`.cazy_families.ordered_families`). Whatever the gene's class: an auxiliary-activity family on an
+    SM oxidoreductase is listed too (P8 keeps the class). ``None``: not assessed, dbCAN did not run on the run and no family reached the consensus; ``()``: assessed, none."""
+    families = {row.feature_id for row in rows if row.feature_type == CAZY_FAMILY_FEATURE} | set(consensus or ())
+    if not families and not dbcan_ran:
+        return None
+    return tuple(ordered_families(families))
 
 
 # --------------------------------------------------------------------------- the step
@@ -3565,7 +3616,13 @@ def _summary_text(
         )
     words = [f"{ROLE_WORDS[role]} ({call.level})."]
     if call.klass is not None:
-        words.append(f"Class: {call.klass.label}" + (f" ({call.subclass})" if call.subclass else "") + ".")
+        named = call.subclass
+        if call.klass.subclass_from == CAZY_FAMILY_FEATURE and call.klass.subclass_prefixes and call.cazy_families:
+            # T810: a CAZyme class names the families of its own kind and the carbohydrate-binding modules, the catalytic family first ("Class: carbohydrate-active enzyme (GH55, CBM50)."); a
+            # family of another kind is in cazy_families and, as a class, in "Other classes in its evidence"
+            own = [f for f in call.cazy_families if f.startswith(call.klass.subclass_prefixes) or class_of_family(f) == CAZY_MODULE_CLASS]
+            named = ", ".join(own) or call.subclass
+        words.append(f"Class: {call.klass.label}" + (f" ({named})" if named else "") + ".")
     if role == "housekeeping_likely" and p4:
         words.append(p4)
     else:
@@ -3897,6 +3954,7 @@ def reconcile(
             role=role,
             protein_class=call.klass.id if call.klass else None,
             subclass=call.subclass if call.klass else None,
+            cazy_families=list(call.cazy_families) if call.cazy_families is not None else None,
             reaction_class=call.reaction_class,
             function_withheld=call.function_withheld,
             integrity_checked=call.integrity_checked,

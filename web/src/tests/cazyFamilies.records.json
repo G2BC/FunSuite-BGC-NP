@@ -1,0 +1,857 @@
+{
+ "genes": [
+  {
+   "cazy_families": [],
+   "level": "E3",
+   "locus_tag": "HG530_000574",
+   "protein_class": null,
+   "role": "unknown_conserved",
+   "subclass": null,
+   "summary": "Unknown, conserved (E3). Role from no role-giving class: family, orthology or support evidence only. 24 support item(s) in 26 informative row(s) from 21 annotator(s). Integrity not_assessed. Not accepted (one family): EC:3.2.1.- (ML)."
+  },
+  {
+   "cazy_families": [
+    "GT1"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_001211",
+   "protein_class": "glycosyltransferase",
+   "role": "tailoring",
+   "subclass": "GT1",
+   "summary": "Tailoring (E3). Class: glycosyltransferase (GT1). Role from the class glycosyltransferase. 227 support item(s) in 229 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family GT1 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class glycosyltransferase (P8, decision 45, card T395)."
+  },
+  {
+   "cazy_families": [
+    "GT1"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_001221",
+   "protein_class": "glycosyltransferase",
+   "role": "tailoring",
+   "subclass": "GT1",
+   "summary": "Tailoring (E3). Class: glycosyltransferase (GT1). Role from the class glycosyltransferase. 232 support item(s) in 234 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family GT1 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class glycosyltransferase (P8, decision 45, card T395)."
+  },
+  {
+   "cazy_families": [
+    "AA9"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_001226",
+   "protein_class": "cazy_auxiliary_activity",
+   "role": "other_enzymatic",
+   "subclass": "AA9",
+   "summary": "Other enzymatic (E3). Class: CAZy auxiliary-activity enzyme (AA9). Role from the class CAZy auxiliary-activity enzyme. 38 support item(s) in 40 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family AA9 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class CAZy auxiliary-activity enzyme (P8, decision 45, card T395). Not accepted (one family): EC:1.14.99.54 (ORTH). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role)."
+  },
+  {
+   "cazy_families": [
+    "GH35"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_001315",
+   "protein_class": "carbohydrate_active_enzyme",
+   "role": "other_enzymatic",
+   "subclass": "GH35",
+   "summary": "Other enzymatic (E3). Class: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (GH35). Role from the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). 31 support item(s) in 37 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family GH35 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). Flags: membership_support_weak."
+  },
+  {
+   "cazy_families": [
+    "GT32"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_001330",
+   "protein_class": "glycosyltransferase",
+   "role": "tailoring",
+   "subclass": "GT32",
+   "summary": "Tailoring (E3). Class: glycosyltransferase (GT32). Role from the class glycosyltransferase. 55 support item(s) in 61 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family GT32 is named by dbCAN, CUPP and eggNOG-mapper (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class glycosyltransferase (P8, decision 45, card T395). Not accepted (one family): EC:1.14.19.- (ML), EC:2.4.1.370 (ORTH). Flags: membership_support_weak."
+  },
+  {
+   "cazy_families": [
+    "GH13"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_001382",
+   "protein_class": "carbohydrate_active_enzyme",
+   "role": "other_enzymatic",
+   "subclass": "GH13",
+   "summary": "Other enzymatic (E3). Class: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (GH13). Role from the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). 61 support item(s) in 64 informative row(s) from 21 annotator(s). Integrity not_assessed. GO terms: 1 obsolete or do-not-annotate (they inform no level) (card T483). CAZy family GH13 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). EC numbers (P17 consensus): EC:3.2.1.10 (ORTH+ML+FAM). Not accepted (one family): EC:3.2.1.20 (FAM)."
+  },
+  {
+   "cazy_families": [
+    "GH18"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_001391",
+   "protein_class": "peptidase",
+   "role": "other_enzymatic",
+   "subclass": "S08",
+   "summary": "Other enzymatic (E3). Class: peptidase (S08). Role from the class peptidase. 147 support item(s) in 154 informative row(s) from 21 annotator(s). Integrity degraded. Other classes in its evidence: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). GO terms: 78 tagged as over-propagated (78 go_bulk_transfer; evidence rows, not product evidence) (card T483). CAZy family GH18 is named by CUPP and eggNOG-mapper (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). Not accepted (one family): EC:1.3.1.2 (ML), EC:3.2.1.14 (ORTH). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role)."
+  },
+  {
+   "cazy_families": [
+    "AA9"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_001461",
+   "protein_class": "cazy_auxiliary_activity",
+   "role": "other_enzymatic",
+   "subclass": "AA9",
+   "summary": "Other enzymatic (E3). Class: CAZy auxiliary-activity enzyme (AA9). Role from the class CAZy auxiliary-activity enzyme. 38 support item(s) in 42 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family AA9 is named by dbCAN, CUPP and eggNOG-mapper (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class CAZy auxiliary-activity enzyme (P8, decision 45, card T395). EC numbers (P17 consensus): EC:1.14.99.54 (ORTH+ML). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role)."
+  },
+  {
+   "cazy_families": [
+    "CE1",
+    "CBM1"
+   ],
+   "level": "E1",
+   "locus_tag": "HG530_001462",
+   "protein_class": "carbohydrate_active_enzyme",
+   "role": "other_enzymatic",
+   "subclass": "CE1",
+   "summary": "Other enzymatic (E1). Class: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (CE1, CBM1). Role from the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). Level E1 from the characterized reference swissprot_fungi:Q96W96 (Acetylxylan esterase A) (Swiss-Prot Fungi, identity 0.53). 77 support item(s) in 87 informative row(s) from 21 annotator(s). Integrity not_assessed. Reaction class EC 3.1.-.-. CAZy family CE1 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). The reaction class of swissprot_fungi:Q96W96 (Acetylxylan esterase A) (identity 0.53) is cut to 2 EC field(s) by decision 56's R4 row (relation R5, other, has no row of its own): EC 3.1.1.72 gives EC 3.1.-.- (P1, card T438). EC numbers (P17 consensus): EC:3.1.1.72 (ORTH+ML+FAM). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Flags: e1_without_integrity_check."
+  },
+  {
+   "cazy_families": [
+    "GT32"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_001465",
+   "protein_class": "glycosyltransferase",
+   "role": "tailoring",
+   "subclass": "GT32",
+   "summary": "Tailoring (E3). Class: glycosyltransferase (GT32). Role from the class glycosyltransferase. 35 support item(s) in 38 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family GT32 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class glycosyltransferase (P8, decision 45, card T395). Not accepted (one family): EC:2.4.1.232 (ORTH). Flags: membership_support_weak."
+  },
+  {
+   "cazy_families": [
+    "AA16"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_003848",
+   "protein_class": "cazy_auxiliary_activity",
+   "role": "other_enzymatic",
+   "subclass": "AA16",
+   "summary": "Other enzymatic (E3). Class: CAZy auxiliary-activity enzyme (AA16). Role from the class CAZy auxiliary-activity enzyme. 8 support item(s) in 10 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family AA16 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class CAZy auxiliary-activity enzyme (P8, decision 45, card T395). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role)."
+  },
+  {
+   "cazy_families": [
+    "GH18"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_003975",
+   "protein_class": "carbohydrate_active_enzyme",
+   "role": "other_enzymatic",
+   "subclass": "GH18",
+   "summary": "Other enzymatic (E3). Class: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (GH18). Role from the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). 133 support item(s) in 143 informative row(s) from 21 annotator(s). Integrity not_assessed. GO terms: 78 tagged as over-propagated (78 go_bulk_transfer; evidence rows, not product evidence) (card T483). CAZy family GH18 is named by dbCAN, CUPP and eggNOG-mapper (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). EC numbers (P17 consensus): EC:3.2.1.- (ORTH+ML). Not accepted (one family): EC:3.2.1.14 (ORTH), EC:3.4.21.- (ML). Secretion class sp_retained (tm_helix_after_signal_peptide) (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Flags: membership_support_weak."
+  },
+  {
+   "cazy_families": [
+    "GH55",
+    "CBM50"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_003977",
+   "protein_class": "carbohydrate_active_enzyme",
+   "role": "other_enzymatic",
+   "subclass": "GH55",
+   "summary": "Other enzymatic (E3). Class: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (GH55, CBM50). Role from the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). 47 support item(s) in 53 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family GH55 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). EC numbers (P17 consensus): EC:3.2.1.- (ORTH+ML). Not accepted (one family): EC:3.2.1.58 (ORTH). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Flags: membership_support_weak."
+  },
+  {
+   "cazy_families": [
+    "AA7"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_003979",
+   "protein_class": "vao_bbe_flavin_oxidase",
+   "role": "tailoring",
+   "subclass": null,
+   "summary": "Tailoring (E3). Class: flavin oxidase of the vanillyl-alcohol oxidase / berberine bridge enzyme family. Role from the class flavin oxidase of the vanillyl-alcohol oxidase / berberine bridge enzyme family. 109 support item(s) in 114 informative row(s) from 21 annotator(s). Integrity not_assessed. Other classes in its evidence: CAZy auxiliary-activity enzyme. GO terms: 1 tagged as over-propagated (1 go_compound_specific; evidence rows, not product evidence) (card T483). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Conflicts: P8."
+  },
+  {
+   "cazy_families": [
+    "AA3"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_004056",
+   "protein_class": "gmc_oxidoreductase",
+   "role": "tailoring",
+   "subclass": null,
+   "summary": "Tailoring (E3). Class: GMC oxidoreductase. Role from the class GMC oxidoreductase. 146 support item(s) in 151 informative row(s) from 21 annotator(s). Integrity not_assessed. Other classes in its evidence: CAZy auxiliary-activity enzyme. CAZy family AA3 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class CAZy auxiliary-activity enzyme (P8, decision 45, card T395). Not accepted (one family): EC:4.2.1.142 (ML), EC:4.2.1.143 (ML). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Conflicts: P8."
+  },
+  {
+   "cazy_families": [
+    "AA7"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_004080",
+   "protein_class": "vao_bbe_flavin_oxidase",
+   "role": "tailoring",
+   "subclass": null,
+   "summary": "Tailoring (E3). Class: flavin oxidase of the vanillyl-alcohol oxidase / berberine bridge enzyme family. Role from the class flavin oxidase of the vanillyl-alcohol oxidase / berberine bridge enzyme family. 59 support item(s) in 63 informative row(s) from 21 annotator(s). Integrity competent. Other classes in its evidence: CAZy auxiliary-activity enzyme, alpha/beta hydrolase. TC family 8.A.117 rests only on the identity waiver of the coverage floors (identity 32.0 %, query coverage 19.7 %, target coverage 24.5 %) and gives no transport vote, so it is not evidence (P7, card T539): TCDB class 8 is no transport class (an accessory factor or not a transport system). MEROPS S09.980 (cholinesterase) is a non-peptidase homologue of family S09: it counts as family evidence at E4 and names no peptidase class (card T477). Flags: possible_fused_gene_model. Conflicts: P8."
+  },
+  {
+   "cazy_families": [
+    "CE4"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_004775",
+   "protein_class": "carbohydrate_active_enzyme",
+   "role": "other_enzymatic",
+   "subclass": "CE4",
+   "summary": "Other enzymatic (E3). Class: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (CE4). Role from the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). 25 support item(s) in 29 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family CE4 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). Not accepted (one family): EC:3.5.1.104 (ORTH), EC:3.6.1.10 (ORTH)."
+  },
+  {
+   "cazy_families": [
+    "GH15",
+    "CBM20"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_006912",
+   "protein_class": "carbohydrate_active_enzyme",
+   "role": "other_enzymatic",
+   "subclass": "GH15",
+   "summary": "Other enzymatic (E3). Class: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (GH15, CBM20). Role from the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). 87 support item(s) in 97 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family GH15 is named by dbCAN, CUPP and eggNOG-mapper (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). EC numbers (P17 consensus): EC:3.2.1.3 (ORTH+ML+FAM). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role)."
+  },
+  {
+   "cazy_families": [
+    "GH20"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_007018",
+   "protein_class": "carbohydrate_active_enzyme",
+   "role": "other_enzymatic",
+   "subclass": "GH20",
+   "summary": "Other enzymatic (E3). Class: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (GH20). Role from the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). P4 keeps the role: the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) gives other_enzymatic at E3 (card T392), at a BGC edge with the primary-metabolism KEGG ortholog K12373 (map00600). 31 support item(s) in 36 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family GH20 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). EC numbers (P17 consensus): EC:3.2.1.- (ORTH+ML). Not accepted (one family): EC:3.2.1.52 (ORTH). Flags: housekeeping_candidate, membership_support_weak."
+  },
+  {
+   "cazy_families": [
+    "AA8"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_007055",
+   "protein_class": "cazy_auxiliary_activity",
+   "role": "other_enzymatic",
+   "subclass": "AA8",
+   "summary": "Other enzymatic (E3). Class: CAZy auxiliary-activity enzyme (AA8). Role from the class CAZy auxiliary-activity enzyme. 11 support item(s) in 13 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family AA8 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class CAZy auxiliary-activity enzyme (P8, decision 45, card T395). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role)."
+  },
+  {
+   "cazy_families": [
+    "GH3"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_007903",
+   "protein_class": "carbohydrate_active_enzyme",
+   "role": "other_enzymatic",
+   "subclass": "GH3",
+   "summary": "Other enzymatic (E3). Class: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (GH3). Role from the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). 97 support item(s) in 104 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family GH3 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). EC numbers (P17 consensus): EC:3.2.1.21 (ORTH+ML+FAM). Rejected: EC:3.2.1.0 (ENZYME release 2026-11-04 lists 3.2.1.0 as unknown, so it is not an EC number a family can propose (policy P17, card T489)). Secretion class deeploc_extracellular_only (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Flags: membership_support_weak."
+  },
+  {
+   "cazy_families": [
+    "GT1"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_007905",
+   "protein_class": "glycosyltransferase",
+   "role": "tailoring",
+   "subclass": "GT1",
+   "summary": "Tailoring (E3). Class: glycosyltransferase (GT1). Role from the class glycosyltransferase. 43 support item(s) in 49 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family GT1 is named by dbCAN, CUPP and eggNOG-mapper (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class glycosyltransferase (P8, decision 45, card T395). Not accepted (one family): EC:2.4.1.173 (ORTH). Flags: membership_support_weak."
+  },
+  {
+   "cazy_families": [
+    "GT2"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_007927",
+   "protein_class": "glycosyltransferase",
+   "role": "tailoring",
+   "subclass": "GT2",
+   "summary": "Tailoring (E3). Class: glycosyltransferase (GT2). Role from the class glycosyltransferase. 232 support item(s) in 234 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family GT2 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class glycosyltransferase (P8, decision 45, card T395)."
+  },
+  {
+   "cazy_families": [
+    "GH92"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_007946",
+   "protein_class": "carbohydrate_active_enzyme",
+   "role": "other_enzymatic",
+   "subclass": "GH92",
+   "summary": "Other enzymatic (E3). Class: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (GH92). Role from the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). 30 support item(s) in 34 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family GH92 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). Not accepted (one family): EC:3.2.1.- (ML). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Flags: membership_support_weak."
+  },
+  {
+   "cazy_families": [
+    "PL1"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_007948",
+   "protein_class": "carbohydrate_active_enzyme",
+   "role": "other_enzymatic",
+   "subclass": "PL1",
+   "summary": "Other enzymatic (E3). Class: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (PL1). Role from the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). 41 support item(s) in 46 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family PL1 is named by dbCAN, CUPP and eggNOG-mapper (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). EC numbers (P17 consensus): EC:4.2.2.2 (ORTH+FAM). Secretion class deeploc_extracellular_only (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Flags: membership_support_weak."
+  },
+  {
+   "cazy_families": [
+    "AA7"
+   ],
+   "level": "E2",
+   "locus_tag": "HG530_007961",
+   "protein_class": "cytochrome_p450",
+   "role": "tailoring",
+   "subclass": "PTHR42973:SF7",
+   "summary": "Tailoring (E2). Class: cytochrome P450 (PTHR42973:SF7). Role from the class cytochrome P450. 63 support item(s) in 75 informative row(s) from 21 annotator(s). Integrity competent. Other classes in its evidence: CAZy auxiliary-activity enzyme, flavin oxidase of the vanillyl-alcohol oxidase / berberine bridge enzyme family. Flags: possible_fused_gene_model. Conflicts: P8."
+  },
+  {
+   "cazy_families": [
+    "AA7"
+   ],
+   "level": "E1",
+   "locus_tag": "HG530_008001",
+   "protein_class": "vao_bbe_flavin_oxidase",
+   "role": "tailoring",
+   "subclass": null,
+   "summary": "Tailoring (E1). Class: flavin oxidase of the vanillyl-alcohol oxidase / berberine bridge enzyme family. Role from the class flavin oxidase of the vanillyl-alcohol oxidase / berberine bridge enzyme family. Level E1 from the characterized reference swissprot_fungi:I1RF55 (FAD-linked oxidoreductase aurO) (Swiss-Prot Fungi, identity 0.82). 79 support item(s) in 83 informative row(s) from 21 annotator(s). Integrity not_assessed. Other classes in its evidence: CAZy auxiliary-activity enzyme. Characterized reference swissprot_fungi:I1RF55 (FAD-linked oxidoreductase aurO) gives the level E1 and transfers no function: its Swiss-Prot entry has experimental evidence of membership of a pathway or gene cluster and a phenotype, not of an activity, so no reaction class, EC number or reference name is transferred from it (P1). Flags: e1_without_integrity_check. Conflicts: P8."
+  },
+  {
+   "cazy_families": [
+    "AA1"
+   ],
+   "level": "E1",
+   "locus_tag": "HG530_008011",
+   "protein_class": "multicopper_oxidase",
+   "role": "tailoring",
+   "subclass": null,
+   "summary": "Tailoring (E1). Class: multicopper oxidase. Role from the characterized reference mibig:BGC0001866:XP_028481812.1 (multi-copper oxidase/laccase) (MIBiG category Tailoring). Level E1 from the characterized reference swissprot_fungi:P0DYC3 (Multicopper oxidase phlC) (Swiss-Prot Fungi, identity 0.55). 117 support item(s) in 125 informative row(s) from 21 annotator(s). Integrity not_assessed. Reaction class EC 1.10.-.-. Other classes in its evidence: CAZy auxiliary-activity enzyme. GO terms: 1 tagged as over-propagated (1 go_compound_specific; evidence rows, not product evidence) (card T483). TC family 2.A.108 gives no transport role: the protein has no transmembrane segment (P7, card T342). CAZy family AA1 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class CAZy auxiliary-activity enzyme (P8, decision 45, card T395). The reaction class of swissprot_fungi:P0DYC3 (Multicopper oxidase phlC) (identity 0.55) is cut to 2 EC field(s) by decision 56's R4 row (relation R5, other, has no row of its own): EC 1.10.3.18 gives EC 1.10.-.- (P1, card T438). Not accepted (one family): EC:1.10.3.2 (ORTH), EC:1.10.3.3 (ORTH). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Flags: e1_without_integrity_check. Conflicts: P7, P8."
+  },
+  {
+   "cazy_families": [
+    "GH28"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_008015",
+   "protein_class": "carbohydrate_active_enzyme",
+   "role": "other_enzymatic",
+   "subclass": "GH28",
+   "summary": "Other enzymatic (E3). Class: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (GH28). Role from the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). 47 support item(s) in 57 informative row(s) from 21 annotator(s). Integrity not_assessed. GO terms: 1 tagged as over-propagated (1 go_symbiont_interaction; evidence rows, not product evidence) (card T483). CAZy family GH28 is named by dbCAN, CUPP and eggNOG-mapper (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). EC numbers (P17 consensus): EC:3.2.1.15 (ORTH+REF+ML+FAM). Not accepted (one family): EC:3.2.1.67 (ML). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Flags: membership_support_weak."
+  },
+  {
+   "cazy_families": [
+    "CE3"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_008370",
+   "protein_class": "carbohydrate_active_enzyme",
+   "role": "other_enzymatic",
+   "subclass": "CE3",
+   "summary": "Other enzymatic (E3). Class: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (CE3). Role from the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). 22 support item(s) in 29 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family CE3 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). Not accepted (one family): EC:3.2.1.- (ML). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Flags: membership_support_weak."
+  },
+  {
+   "cazy_families": [
+    "GH16"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_008440",
+   "protein_class": "carbohydrate_active_enzyme",
+   "role": "other_enzymatic",
+   "subclass": "GH16",
+   "summary": "Other enzymatic (E3). Class: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (GH16). Role from the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). 19 support item(s) in 23 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family GH16 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). Not accepted (one family): EC:3.2.1.- (ML). Secretion class sp_retained (gpi_anchor_proxy) (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Flags: membership_support_weak."
+  },
+  {
+   "cazy_families": [
+    "GT2"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_008442",
+   "protein_class": "glycosyltransferase",
+   "role": "tailoring",
+   "subclass": "GT2",
+   "summary": "Tailoring (E3). Class: glycosyltransferase (GT2). Role from the class glycosyltransferase. 52 support item(s) in 61 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family GT2 is named by dbCAN, CUPP and eggNOG-mapper (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class glycosyltransferase (P8, decision 45, card T395). Not accepted (one family): EC:2.4.1.16 (ORTH). Flags: membership_support_weak."
+  },
+  {
+   "cazy_families": [
+    "AA5"
+   ],
+   "level": "E1",
+   "locus_tag": "HG530_008459",
+   "protein_class": "cazy_auxiliary_activity",
+   "role": "other_enzymatic",
+   "subclass": "AA5",
+   "summary": "Other enzymatic (E1). Class: CAZy auxiliary-activity enzyme (AA5). Role from the class CAZy auxiliary-activity enzyme. Level E1 from the characterized reference swissprot_fungi:P0CS93 (Galactose oxidase) (Swiss-Prot Fungi, identity 0.82). 89 support item(s) in 97 informative row(s) from 21 annotator(s). Integrity not_assessed. Reaction class EC 1.1.3.9. CAZy family AA5 is named by dbCAN, CUPP and eggNOG-mapper (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class CAZy auxiliary-activity enzyme (P8, decision 45, card T395). EC numbers (P17 consensus): EC:1.1.3.9 (ORTH+REF+ML+FAM). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Flags: e1_without_integrity_check."
+  },
+  {
+   "cazy_families": [
+    "AA1"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_008498",
+   "protein_class": "multicopper_oxidase",
+   "role": "tailoring",
+   "subclass": null,
+   "summary": "Tailoring (E3). Class: multicopper oxidase. Role from the class multicopper oxidase. 111 support item(s) in 118 informative row(s) from 21 annotator(s). Integrity not_assessed. Other classes in its evidence: CAZy auxiliary-activity enzyme. TC family 2.A.108 gives no transport class or vote: TCDB entry 2.A.108.1.7|Q1P9T1 is on the list of entries that hold an enzyme or machinery: 7 of the 8 held-out gold proteins whose best hit is this TCDB entry are reviewed fungal proteins with an experimentally evidenced non-transport function (for example Laccase-1 (4); Laccase (1); Dihydrogeodin oxidase (1)) and 1 are transporters: TCDB entry 2.A.108.1.7|Q1P9T1 (Fet3 protein - Phanerochaete chrysosporium (White-rot fungus) (Sporotrichum pruinosum).) is, or holds, an enzyme, not a solute transport system.; the row stays evidence (P7, card T539). CAZy family AA1 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class CAZy auxiliary-activity enzyme (P8, decision 45, card T395). Not accepted (one family): EC:1.10.3.2 (ORTH), EC:1.10.3.3 (ORTH). Flags: membership_support_weak. Conflicts: P8."
+  },
+  {
+   "cazy_families": [
+    "GH2"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_008508",
+   "protein_class": "transcription_factor",
+   "role": "regulation",
+   "subclass": "PF04082",
+   "summary": "Regulation (E3). Class: transcription factor (PF04082). Role from the class transcription factor. 78 support item(s) in 91 informative row(s) from 21 annotator(s). Integrity not_applicable. Other classes in its evidence: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). CAZy family GH2 is named by dbCAN, CUPP and eggNOG-mapper (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). EC numbers (P17 consensus): EC:3.2.1.- (ORTH+ML). Not accepted (one family): EC:3.2.1.25 (ORTH). Flags: membership_support_weak, tf_without_dbd_check_gene_model."
+  },
+  {
+   "cazy_families": [
+    "AA7"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_008520",
+   "protein_class": "vao_bbe_flavin_oxidase",
+   "role": "tailoring",
+   "subclass": null,
+   "summary": "Tailoring (E3). Class: flavin oxidase of the vanillyl-alcohol oxidase / berberine bridge enzyme family. Role from the class flavin oxidase of the vanillyl-alcohol oxidase / berberine bridge enzyme family. 27 support item(s) in 30 informative row(s) from 21 annotator(s). Integrity not_assessed. Other classes in its evidence: CAZy auxiliary-activity enzyme. CAZy family AA7 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class CAZy auxiliary-activity enzyme (P8, decision 45, card T395). Not accepted (one family): EC:3.2.1.- (ML). Secretion class sp_retained (tm_helix_after_signal_peptide) (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Conflicts: P8."
+  },
+  {
+   "cazy_families": [
+    "AA7"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_008562",
+   "protein_class": "vao_bbe_flavin_oxidase",
+   "role": "tailoring",
+   "subclass": null,
+   "summary": "Tailoring (E3). Class: flavin oxidase of the vanillyl-alcohol oxidase / berberine bridge enzyme family. Role from the class flavin oxidase of the vanillyl-alcohol oxidase / berberine bridge enzyme family. 89 support item(s) in 91 informative row(s) from 21 annotator(s). Integrity not_assessed. Other classes in its evidence: CAZy auxiliary-activity enzyme. Conflicts: P8."
+  },
+  {
+   "cazy_families": [
+    "GT21"
+   ],
+   "level": "E1",
+   "locus_tag": "HG530_008752",
+   "protein_class": "glycosyltransferase",
+   "role": "tailoring",
+   "subclass": "GT21",
+   "summary": "Tailoring (E1). Class: glycosyltransferase (GT21). Role from the class glycosyltransferase. P4 keeps the role: the class glycosyltransferase gives tailoring at E3 (card T392), at a BGC edge with the primary-metabolism KEGG ortholog K00720 (map00600). Level E1 from the characterized reference swissprot_fungi:G4MS28 (Ceramide glucosyltransferase) (Swiss-Prot Fungi, identity 0.50). 48 support item(s) in 55 informative row(s) from 21 annotator(s). Integrity not_assessed. Reaction class EC 2.4.-.-. TC family 4.D.1 gives no transport class or vote: TCDB subclass 4.D (Polysaccharide Synthase/Exporters) names no solute transport system (only 1.A, 1.B, 2.A, 3.A do); the row stays evidence (P7, card T539). CAZy family GT21 is named by dbCAN, CUPP and eggNOG-mapper (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class glycosyltransferase (P8, decision 45, card T395). The reaction class of swissprot_fungi:G4MS28 (Ceramide glucosyltransferase) (identity 0.50) is cut to 2 EC field(s) by decision 56's R4 row (relation R5, other, has no row of its own): EC 2.4.1.80 gives EC 2.4.-.- (P1, card T438). EC numbers (P17 consensus): EC:2.4.1.80 (ORTH+REF+ML+FAM). Flags: housekeeping_candidate, membership_support_weak, e1_without_integrity_check."
+  },
+  {
+   "cazy_families": [
+    "CE16"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_009493",
+   "protein_class": "carbohydrate_active_enzyme",
+   "role": "other_enzymatic",
+   "subclass": "CE16",
+   "summary": "Other enzymatic (E3). Class: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (CE16). Role from the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). 43 support item(s) in 46 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family CE16 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Flags: membership_support_weak."
+  },
+  {
+   "cazy_families": [
+    "GT50"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_009701",
+   "protein_class": "glycosyltransferase",
+   "role": "tailoring",
+   "subclass": "GT50",
+   "summary": "Tailoring (E3). Class: glycosyltransferase (GT50). Role from the class glycosyltransferase. 243 support item(s) in 258 informative row(s) from 21 annotator(s). Integrity not_assessed. TC family 9.B.142 counts at most E4: TCDB class 9 holds incompletely characterized transport systems and no TC subfamily is reached (P7, card T485). TC family 9.B.142 gives no transport class or vote: TCDB class 9 is no transport class (an accessory factor or not a transport system); the row stays evidence (P7, card T539). CAZy family GT50 is named by dbCAN, CUPP and eggNOG-mapper (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class glycosyltransferase (P8, decision 45, card T395). EC numbers (P17 consensus): EC:2.4.1.- (ORTH+REF). Not accepted (one family): EC:2.5.1.141 (ML). Rejected: EC:2.4.1.0 (ENZYME release 2026-11-04 lists 2.4.1.0 as unknown, so it is not an EC number a family can propose (policy P17, card T489)). Flags: membership_support_weak."
+  },
+  {
+   "cazy_families": [
+    "AA3"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_010303",
+   "protein_class": "gmc_oxidoreductase",
+   "role": "tailoring",
+   "subclass": null,
+   "summary": "Tailoring (E3). Class: GMC oxidoreductase. Role from the class GMC oxidoreductase. 143 support item(s) in 148 informative row(s) from 21 annotator(s). Integrity not_assessed. Other classes in its evidence: CAZy auxiliary-activity enzyme. CAZy family AA3 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class CAZy auxiliary-activity enzyme (P8, decision 45, card T395). Not accepted (one family): EC:1.1.3.- (ML), EC:1.1.99.- (ML). Flags: membership_support_weak. Conflicts: P8."
+  },
+  {
+   "cazy_families": [
+    "GH3"
+   ],
+   "level": "E1",
+   "locus_tag": "HG530_010543",
+   "protein_class": "carbohydrate_active_enzyme",
+   "role": "other_enzymatic",
+   "subclass": "GH3",
+   "summary": "Other enzymatic (E1). Class: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (GH3). Role from the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). Level E1 from the characterized reference swissprot_fungi:G4N7Z0 (Beta-glucosidase cel3A) (Swiss-Prot Fungi, identity 0.69). 95 support item(s) in 102 informative row(s) from 21 annotator(s). Integrity not_assessed. Reaction class EC 3.2.1.-. CAZy family GH3 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). The reaction class of swissprot_fungi:G4N7Z0 (Beta-glucosidase cel3A) (identity 0.69) is cut to 3 EC field(s) by decision 56's R4 row (relation R5, other, has no row of its own): EC 3.2.1.21 gives EC 3.2.1.- (P1, card T438). EC numbers (P17 consensus): EC:3.2.1.21 (ORTH+FAM). Flags: membership_support_weak, e1_without_integrity_check."
+  },
+  {
+   "cazy_families": [
+    "GT1"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_010555",
+   "protein_class": "glycosyltransferase",
+   "role": "tailoring",
+   "subclass": "GT1",
+   "summary": "Tailoring (E3). Class: glycosyltransferase (GT1). Role from the class glycosyltransferase. 30 support item(s) in 34 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family GT1 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class glycosyltransferase (P8, decision 45, card T395). Not accepted (one family): EC:3.2.1.- (ML). Secretion class targetp_only (targetp_disagrees_with_signalp) (funsuite-heuristic:classical-secretion, hint E4; it sets no role)."
+  },
+  {
+   "cazy_families": [
+    "GH115"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_010937",
+   "protein_class": "carbohydrate_active_enzyme",
+   "role": "other_enzymatic",
+   "subclass": "GH115",
+   "summary": "Other enzymatic (E3). Class: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (GH115). Role from the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). 20 support item(s) in 23 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family GH115 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). EC numbers (P17 consensus): EC:3.2.1.- (ML+FAM). Not accepted (one family): EC:3.2.1.131 (FAM). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Flags: membership_support_weak."
+  },
+  {
+   "cazy_families": [
+    "GH10"
+   ],
+   "level": "E1",
+   "locus_tag": "HG530_010942",
+   "protein_class": "carbohydrate_active_enzyme",
+   "role": "other_enzymatic",
+   "subclass": "GH10",
+   "summary": "Other enzymatic (E1). Class: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (GH10). Role from the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). Level E1 from the characterized reference swissprot_fungi:B3A0S5 (Endo-1,4-beta-xylanase A) (Swiss-Prot Fungi, identity 0.88). 52 support item(s) in 57 informative row(s) from 21 annotator(s). Integrity not_assessed. Reaction class EC 3.2.1.8. CAZy family GH10 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). EC numbers (P17 consensus): EC:3.2.1.8 (ORTH+REF+ML+FAM). Not accepted (one family): EC:3.2.1.4 (FAM). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Flags: e1_without_integrity_check."
+  },
+  {
+   "cazy_families": [
+    "AA7"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_010958",
+   "protein_class": "vao_bbe_flavin_oxidase",
+   "role": "tailoring",
+   "subclass": null,
+   "summary": "Tailoring (E3). Class: flavin oxidase of the vanillyl-alcohol oxidase / berberine bridge enzyme family. Role from the class flavin oxidase of the vanillyl-alcohol oxidase / berberine bridge enzyme family. 101 support item(s) in 103 informative row(s) from 21 annotator(s). Integrity not_assessed. Other classes in its evidence: CAZy auxiliary-activity enzyme. Not accepted (one family): EC:1.1.3.- (ML). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Conflicts: P8."
+  },
+  {
+   "cazy_families": [
+    "GT2"
+   ],
+   "level": "E1",
+   "locus_tag": "HG530_011505",
+   "protein_class": "glycosyltransferase",
+   "role": "tailoring",
+   "subclass": "GT2",
+   "summary": "Tailoring (E1). Class: glycosyltransferase (GT2). Role from the class glycosyltransferase. Level E1 from the characterized reference swissprot_fungi:E9EFJ0 (Chitin synthase VII) (Swiss-Prot Fungi, identity 0.51). 403 support item(s) in 412 informative row(s) from 21 annotator(s). Integrity not_assessed. TC family 4.D.1 rests only on the identity waiver of the coverage floors (identity 44.7 %, query coverage 29.1 %, target coverage 42.4 %) and gives no transport vote, so it is not evidence (P7, card T539): TCDB subclass 4.D (Polysaccharide Synthase/Exporters) names no solute transport system (only 1.A, 1.B, 2.A, 3.A do). Characterized references swissprot_fungi:A0A0J9UR47 (Chitin synthase Vb), swissprot_fungi:E9EFJ0 (Chitin synthase VII) give the level E1 and transfer no function: its Swiss-Prot entry has experimental evidence of membership of a pathway or gene cluster and a phenotype, not of an activity, so no reaction class, EC number or reference name is transferred from them (P1). CAZy family GT2 is named by dbCAN, CUPP and eggNOG-mapper (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class glycosyltransferase (P8, decision 45, card T395). EC numbers (P17 consensus): EC:2.4.1.16 (ORTH+FAM). Flags: e1_without_integrity_check."
+  },
+  {
+   "cazy_families": [
+    "AA3"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_011532",
+   "protein_class": "gmc_oxidoreductase",
+   "role": "tailoring",
+   "subclass": null,
+   "summary": "Tailoring (E3). Class: GMC oxidoreductase. Role from the class GMC oxidoreductase. 142 support item(s) in 147 informative row(s) from 21 annotator(s). Integrity not_assessed. Other classes in its evidence: CAZy auxiliary-activity enzyme. CAZy family AA3 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class CAZy auxiliary-activity enzyme (P8, decision 45, card T395). Secretion class sp_retained (tm_helix_after_signal_peptide) (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Flags: membership_support_weak. Conflicts: P8."
+  },
+  {
+   "cazy_families": [
+    "GH5"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_011563",
+   "protein_class": "carbohydrate_active_enzyme",
+   "role": "other_enzymatic",
+   "subclass": "GH5",
+   "summary": "Other enzymatic (E3). Class: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (GH5). Role from the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). 59 support item(s) in 65 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family GH5 is named by dbCAN, CUPP and eggNOG-mapper (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). EC numbers (P17 consensus): EC:3.2.1.- (ORTH+ML). Not accepted (one family): EC:3.2.1.58 (ORTH), EC:3.2.1.75 (ORTH). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Flags: membership_support_weak."
+  },
+  {
+   "cazy_families": [
+    "GH5"
+   ],
+   "level": "E1",
+   "locus_tag": "HG530_011639",
+   "protein_class": "carbohydrate_active_enzyme",
+   "role": "other_enzymatic",
+   "subclass": "GH5",
+   "summary": "Other enzymatic (E1). Class: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (GH5). Role from the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). Level E1 from the characterized reference swissprot_fungi:Q5AZ53 (Mannan endo-1,4-beta-mannosidase C) (Swiss-Prot Fungi, identity 0.70). 55 support item(s) in 60 informative row(s) from 21 annotator(s). Integrity not_assessed. Reaction class EC 3.2.1.-. CAZy family GH5 is named by dbCAN, CUPP and eggNOG-mapper (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). The reaction class of swissprot_fungi:Q5AZ53 (Mannan endo-1,4-beta-mannosidase C) (identity 0.70) is cut to 3 EC field(s) by decision 56's R4 row (relation R5, other, has no row of its own): EC 3.2.1.78 gives EC 3.2.1.- (P1, card T438). EC numbers (P17 consensus): EC:3.2.1.78 (ORTH+ML+FAM). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Flags: e1_without_integrity_check."
+  },
+  {
+   "cazy_families": [
+    "AA3"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_011700",
+   "protein_class": "gmc_oxidoreductase",
+   "role": "tailoring",
+   "subclass": null,
+   "summary": "Tailoring (E3). Class: GMC oxidoreductase. Role from the class GMC oxidoreductase. 140 support item(s) in 145 informative row(s) from 21 annotator(s). Integrity not_assessed. Other classes in its evidence: CAZy auxiliary-activity enzyme. CAZy family AA3 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class CAZy auxiliary-activity enzyme (P8, decision 45, card T395). Not accepted (one family): EC:1.1.3.- (ML). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Conflicts: P8."
+  },
+  {
+   "cazy_families": [
+    "AA9"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_011844",
+   "protein_class": "cazy_auxiliary_activity",
+   "role": "other_enzymatic",
+   "subclass": "AA9",
+   "summary": "Other enzymatic (E3). Class: CAZy auxiliary-activity enzyme (AA9). Role from the class CAZy auxiliary-activity enzyme. 38 support item(s) in 41 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family AA9 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class CAZy auxiliary-activity enzyme (P8, decision 45, card T395). Not accepted (one family): EC:1.14.99.54 (ORTH), EC:3.2.1.- (ML). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Flags: membership_support_weak."
+  },
+  {
+   "cazy_families": [
+    "GH28"
+   ],
+   "level": "E1",
+   "locus_tag": "HG530_011845",
+   "protein_class": "carbohydrate_active_enzyme",
+   "role": "other_enzymatic",
+   "subclass": "GH28",
+   "summary": "Other enzymatic (E1). Class: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (GH28). Role from the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). Level E1 from the characterized reference swissprot_fungi:Q9P4W3 (Endopolygalacturonase B) (Swiss-Prot Fungi, identity 0.66). 47 support item(s) in 56 informative row(s) from 21 annotator(s). Integrity not_assessed. Reaction class EC 3.2.1.-. CAZy family GH28 is named by dbCAN, CUPP and eggNOG-mapper (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). The reaction class of swissprot_fungi:Q9P4W3 (Endopolygalacturonase B) (identity 0.66) is cut to 3 EC field(s) by decision 56's R4 row (relation R5, other, has no row of its own): EC 3.2.1.15 gives EC 3.2.1.- (P1, card T438). EC numbers (P17 consensus): EC:3.2.1.15 (ORTH+ML+FAM). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Flags: membership_support_weak, e1_without_integrity_check."
+  },
+  {
+   "cazy_families": [
+    "AA3"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_011852",
+   "protein_class": "gmc_oxidoreductase",
+   "role": "tailoring",
+   "subclass": null,
+   "summary": "Tailoring (E3). Class: GMC oxidoreductase. Role from the class GMC oxidoreductase. 138 support item(s) in 143 informative row(s) from 21 annotator(s). Integrity not_assessed. Other classes in its evidence: CAZy auxiliary-activity enzyme. CAZy family AA3 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class CAZy auxiliary-activity enzyme (P8, decision 45, card T395). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Conflicts: P8."
+  },
+  {
+   "cazy_families": [
+    "GH13"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_012227",
+   "protein_class": "carbohydrate_active_enzyme",
+   "role": "other_enzymatic",
+   "subclass": "GH13",
+   "summary": "Other enzymatic (E3). Class: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (GH13). Role from the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). 76 support item(s) in 79 informative row(s) from 21 annotator(s). Integrity not_assessed. GO terms: 1 obsolete or do-not-annotate (they inform no level) (card T483). CAZy family GH13 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). EC numbers (P17 consensus): EC:3.2.1.10 (ORTH+ML). Not accepted (one family): EC:3.2.1.20 (ML)."
+  },
+  {
+   "cazy_families": [
+    "PL3"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_012239",
+   "protein_class": "carbohydrate_active_enzyme",
+   "role": "other_enzymatic",
+   "subclass": "PL3",
+   "summary": "Other enzymatic (E3). Class: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (PL3). Role from the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). 34 support item(s) in 39 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family PL3 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). EC numbers (P17 consensus): EC:4.2.2.2 (ORTH+FAM). Not accepted (one family): EC:3.2.1.- (ML). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Flags: membership_support_weak."
+  },
+  {
+   "cazy_families": [
+    "GH76"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_012240",
+   "protein_class": "transcription_factor",
+   "role": "regulation",
+   "subclass": "PF04082",
+   "summary": "Regulation (E3). Class: transcription factor (PF04082). Role from the class transcription factor. 24 support item(s) in 31 informative row(s) from 21 annotator(s). Integrity not_applicable. Other classes in its evidence: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). CAZy family GH76 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). EC numbers (P17 consensus): EC:3.2.1.- (ORTH+ML). Not accepted (one family): EC:3.2.1.101 (ORTH). Secretion class sp_retained (tm_helix_after_signal_peptide) (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Flags: membership_support_weak, tf_without_dbd_check_gene_model."
+  },
+  {
+   "cazy_families": [
+    "GH16"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_012252",
+   "protein_class": "carbohydrate_active_enzyme",
+   "role": "other_enzymatic",
+   "subclass": "GH16",
+   "summary": "Other enzymatic (E3). Class: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (GH16). Role from the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). 27 support item(s) in 32 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family GH16 is named by dbCAN, CUPP and eggNOG-mapper (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). Not accepted (one family): EC:3.2.1.- (ML). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role)."
+  },
+  {
+   "cazy_families": [
+    "AA7"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_012257",
+   "protein_class": "vao_bbe_flavin_oxidase",
+   "role": "tailoring",
+   "subclass": null,
+   "summary": "Tailoring (E3). Class: flavin oxidase of the vanillyl-alcohol oxidase / berberine bridge enzyme family. Role from the class flavin oxidase of the vanillyl-alcohol oxidase / berberine bridge enzyme family. 107 support item(s) in 111 informative row(s) from 21 annotator(s). Integrity not_assessed. Other classes in its evidence: CAZy auxiliary-activity enzyme. Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Conflicts: P8."
+  },
+  {
+   "cazy_families": [
+    "AA3",
+    "AA8"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_012269",
+   "protein_class": "gmc_oxidoreductase",
+   "role": "tailoring",
+   "subclass": null,
+   "summary": "Tailoring (E3). Class: GMC oxidoreductase. Role from the class GMC oxidoreductase. 160 support item(s) in 168 informative row(s) from 21 annotator(s). Integrity not_assessed. Other classes in its evidence: CAZy auxiliary-activity enzyme. GO terms: 1 obsolete or do-not-annotate (they inform no level) (card T483). CAZy family AA3 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class CAZy auxiliary-activity enzyme (P8, decision 45, card T395). CAZy family AA8 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class CAZy auxiliary-activity enzyme (P8, decision 45, card T395). Not accepted (one family): EC:1.1.99.18 (ORTH). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Conflicts: P8."
+  },
+  {
+   "cazy_families": [
+    "PL1"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_012363",
+   "protein_class": "carbohydrate_active_enzyme",
+   "role": "other_enzymatic",
+   "subclass": "PL1",
+   "summary": "Other enzymatic (E3). Class: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (PL1). Role from the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). 42 support item(s) in 46 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family PL1 is named by dbCAN, CUPP and eggNOG-mapper (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). EC numbers (P17 consensus): EC:4.2.2.10 (ORTH+ML+FAM). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role)."
+  },
+  {
+   "cazy_families": [
+    "AA9"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_012573",
+   "protein_class": "cazy_auxiliary_activity",
+   "role": "other_enzymatic",
+   "subclass": "AA9",
+   "summary": "Other enzymatic (E3). Class: CAZy auxiliary-activity enzyme (AA9). Role from the class CAZy auxiliary-activity enzyme. 37 support item(s) in 40 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family AA9 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class CAZy auxiliary-activity enzyme (P8, decision 45, card T395). EC numbers (P17 consensus): EC:1.14.99.- (ORTH+ML). Not accepted (one family): EC:1.14.99.54 (ORTH). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role)."
+  },
+  {
+   "cazy_families": [
+    "AA12"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_012574",
+   "protein_class": "cazy_auxiliary_activity",
+   "role": "other_enzymatic",
+   "subclass": "AA12",
+   "summary": "Other enzymatic (E3). Class: CAZy auxiliary-activity enzyme (AA12). Role from the class CAZy auxiliary-activity enzyme. 23 support item(s) in 24 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family AA12 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class CAZy auxiliary-activity enzyme (P8, decision 45, card T395). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role)."
+  },
+  {
+   "cazy_families": [
+    "AA7"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_012662",
+   "protein_class": "vao_bbe_flavin_oxidase",
+   "role": "tailoring",
+   "subclass": null,
+   "summary": "Tailoring (E3). Class: flavin oxidase of the vanillyl-alcohol oxidase / berberine bridge enzyme family. Role from the class flavin oxidase of the vanillyl-alcohol oxidase / berberine bridge enzyme family. 117 support item(s) in 122 informative row(s) from 21 annotator(s). Integrity not_assessed. Other classes in its evidence: CAZy auxiliary-activity enzyme. GO terms: 1 tagged as over-propagated (1 go_compound_specific; evidence rows, not product evidence) (card T483). Not accepted (one family): EC:6.2.1.3 (ORTH). Secretion class targetp_only (targetp_disagrees_with_signalp) (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Flags: housekeeping_candidate. Conflicts: P8."
+  },
+  {
+   "cazy_families": [
+    "GH78"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_012674",
+   "protein_class": "carbohydrate_active_enzyme",
+   "role": "other_enzymatic",
+   "subclass": "GH78",
+   "summary": "Other enzymatic (E3). Class: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (GH78). Role from the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). 14 support item(s) in 16 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family GH78 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). Not accepted (one family): EC:3.2.1.40 (FAM). Flags: membership_support_weak."
+  },
+  {
+   "cazy_families": [
+    "GH3"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_012676",
+   "protein_class": "carbohydrate_active_enzyme",
+   "role": "other_enzymatic",
+   "subclass": "GH3",
+   "summary": "Other enzymatic (E3). Class: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (GH3). Role from the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). 113 support item(s) in 121 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family GH3 is named by dbCAN, CUPP and eggNOG-mapper (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). EC numbers (P17 consensus): EC:3.2.1.21 (ORTH+ML+FAM). Flags: membership_support_weak."
+  },
+  {
+   "cazy_families": [
+    "GT8"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_013739",
+   "protein_class": "glycosyltransferase",
+   "role": "tailoring",
+   "subclass": "GT8",
+   "summary": "Tailoring (E3). Class: glycosyltransferase (GT8). Role from the class glycosyltransferase. 48 support item(s) in 53 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family GT8 is named by dbCAN, CUPP and eggNOG-mapper (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class glycosyltransferase (P8, decision 45, card T395). EC numbers (P17 consensus): EC:2.4.1.- (ORTH+ML). Not accepted (one family): EC:2.4.1.123 (ORTH). Flags: membership_support_weak."
+  },
+  {
+   "cazy_families": [
+    "CE5"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_014671",
+   "protein_class": "carbohydrate_active_enzyme",
+   "role": "other_enzymatic",
+   "subclass": "CE5",
+   "summary": "Other enzymatic (E3). Class: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (CE5). Role from the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). 77 support item(s) in 84 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family CE5 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). EC numbers (P17 consensus): EC:3.1.1.74 (ORTH+FAM). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Flags: membership_support_weak."
+  },
+  {
+   "cazy_families": [
+    "GH31"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_014684",
+   "protein_class": "carbohydrate_active_enzyme",
+   "role": "other_enzymatic",
+   "subclass": "GH31",
+   "summary": "Other enzymatic (E3). Class: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (GH31). Role from the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). 76 support item(s) in 82 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family GH31 is named by dbCAN, CUPP and eggNOG-mapper (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). EC numbers (P17 consensus): EC:3.2.1.20 (ORTH+ML+FAM). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role)."
+  },
+  {
+   "cazy_families": [
+    "AA3"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_014688",
+   "protein_class": "gmc_oxidoreductase",
+   "role": "tailoring",
+   "subclass": null,
+   "summary": "Tailoring (E3). Class: GMC oxidoreductase. Role from the class GMC oxidoreductase. 158 support item(s) in 164 informative row(s) from 21 annotator(s). Integrity not_assessed. Other classes in its evidence: CAZy auxiliary-activity enzyme. GO terms: 3 tagged as over-propagated (3 go_compound_specific; evidence rows, not product evidence) (card T483). CAZy family AA3 is named by dbCAN, CUPP and eggNOG-mapper (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class CAZy auxiliary-activity enzyme (P8, decision 45, card T395). Not accepted (one family): EC:4.2.1.142 (ORTH), EC:4.2.1.143 (ORTH). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Conflicts: P8."
+  },
+  {
+   "cazy_families": [
+    "CBM50"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_015038",
+   "protein_class": null,
+   "role": "unknown_conserved",
+   "subclass": null,
+   "summary": "Unknown, conserved (E3). Role from no role-giving class: family, orthology or support evidence only. 25 support item(s) in 28 informative row(s) from 21 annotator(s). Integrity not_assessed. Not accepted (one family): EC:2.3.2.27 (ML), EC:3.6.4.13 (ML)."
+  },
+  {
+   "cazy_families": [
+    "GT1"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_015040",
+   "protein_class": "glycosyltransferase",
+   "role": "tailoring",
+   "subclass": "GT1",
+   "summary": "Tailoring (E3). Class: glycosyltransferase (GT1). Role from the class glycosyltransferase. 43 support item(s) in 51 informative row(s) from 21 annotator(s). Integrity not_assessed. KEGG ortholog K05989 (eggnog_mapper) is specific to one pathway or compound (R1); KofamScan's best hit for K05989 is at 0.10 of its threshold, under 0.5; it informs no level and is not read by the orthology vote or the naming (card T493). CAZy family GT1 is named by dbCAN, CUPP and eggNOG-mapper (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class glycosyltransferase (P8, decision 45, card T395). Not accepted (one family): EC:2.4.1.173 (ORTH), EC:6.1.1.5 (ORTH). Rejected: EC:3.2.1.40 (left out of the orthology vote: 3.2.1.40 rests only on the eggNOG KEGG ortholog K05989, specific to one pathway or compound (R1), which no KofamScan row supports: KofamScan's best hit for K05989 is at 0.10 of its threshold, under 0.5 (card T493))."
+  },
+  {
+   "cazy_families": [
+    "CE5"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_015099",
+   "protein_class": "terpene_cyclase",
+   "role": "scaffold_biosynthesis",
+   "subclass": null,
+   "summary": "Scaffold biosynthesis (E3). Class: terpene cyclase. Role from the core call FunBGCeX:TC (SHC/OSC), antiSMASH:terpene. 116 support item(s) in 127 informative row(s) from 21 annotator(s). Integrity not_assessed. Other classes in its evidence: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). GO terms: 2 tagged as over-propagated (2 go_compound_specific; evidence rows, not product evidence) (card T483). CAZy family CE5 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). EC numbers (P17 consensus): EC:5.4.99.7 (ORTH+ML). Not accepted (one family): EC:3.1.1.72 (ORTH). Secretion class deeploc_extracellular_only (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Flags: core_disagreement."
+  },
+  {
+   "cazy_families": [
+    "GH2"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_015104",
+   "protein_class": "carbohydrate_active_enzyme",
+   "role": "other_enzymatic",
+   "subclass": "GH2",
+   "summary": "Other enzymatic (E3). Class: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (GH2). Role from the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). 53 support item(s) in 58 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family GH2 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). EC numbers (P17 consensus): EC:3.2.1.- (ML+FAM). Not accepted (one family): EC:3.2.1.146 (FAM). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Flags: membership_support_weak."
+  },
+  {
+   "cazy_families": [
+    "GH142",
+    "CBM13"
+   ],
+   "level": "E3",
+   "locus_tag": "HG530_015202",
+   "protein_class": "carbohydrate_active_enzyme",
+   "role": "other_enzymatic",
+   "subclass": "GH142",
+   "summary": "Other enzymatic (E3). Class: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (GH142, CBM13). Role from the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase). 36 support item(s) in 39 informative row(s) from 21 annotator(s). Integrity not_assessed. CAZy family GH142 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) (P8, decision 45, card T395). Not accepted (one family): EC:3.2.1.- (ML). Secretion class targetp_only (targetp_disagrees_with_signalp) (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Flags: membership_support_weak."
+  },
+  {
+   "cazy_families": [
+    "AA7"
+   ],
+   "level": "E1",
+   "locus_tag": "HG530_015709",
+   "protein_class": "vao_bbe_flavin_oxidase",
+   "role": "tailoring",
+   "subclass": null,
+   "summary": "Tailoring (E1). Class: flavin oxidase of the vanillyl-alcohol oxidase / berberine bridge enzyme family. Role from the class flavin oxidase of the vanillyl-alcohol oxidase / berberine bridge enzyme family. Level E1 from the characterized reference swissprot_fungi:S0DL65 (FAD-linked oxidoreductase apf9) (Swiss-Prot Fungi, identity 0.53). 108 support item(s) in 113 informative row(s) from 21 annotator(s). Integrity not_assessed. Reaction class EC 1.-.-.-. Other classes in its evidence: CAZy auxiliary-activity enzyme. CAZy family AA7 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class CAZy auxiliary-activity enzyme (P8, decision 45, card T395). Not accepted (one family): EC:3.2.1.- (ML). Secretion class deeploc_extracellular_only (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Flags: e1_without_integrity_check. Conflicts: P8."
+  }
+ ],
+ "made_by": "tests/fixtures/annotation/family_names/make_cazy_families_fixture.py: runner._reconcile on the kept evidence tables of the sample (no tool, no search)",
+ "reconciliation_version": "f4778eace03ccb77b88ba624320ddab759287a6e5c63ab93a2e8742aa226f158-62d2906e4d31878e7380859facd70c2e429fd1b7270f49958537bed2646aa2a4-1.26.0",
+ "sample": "GCA_012959155.1"
+}

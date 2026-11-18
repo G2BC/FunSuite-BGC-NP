@@ -170,3 +170,27 @@ def test_the_final_genes_and_bgc_tables_carry_the_independent_level_t731():
     bgcs = {row["bgc_id"]: row for row in bgc_summary_rows(data, {})}
     assert (bgcs["BGC_001"]["annotation_level_counts"], bgcs["BGC_001"]["annotation_level_counts_independent"]) == ("E1=1;E3=1", "E3=2")
     assert bgcs["BGC_002"]["annotation_level_counts_independent"] is None and bgcs["BGC_003"]["annotation_level_counts_independent"] is None
+
+
+def test_the_final_output_carries_every_cazy_family_of_a_gene_t811(tmp_path):
+    """``cazy_families`` in genes.tsv (after ``protein_class``), ``fs_cazy_families`` in the GenBank and the GFF3: a catalytic family and a module comma separated in the recorded order (S_g1, in a BGC), a gene
+    with none (``[]``: S_g2) and a summary written before T810 (``null``: S_g3) write no value; the README says what the column is."""
+    from urllib.parse import unquote
+
+    data = report()
+    data["bgcs"][0]["genes"][0]["annotation"].update({"protein_class": "carbohydrate_active_enzyme", "subclass": "GH55", "cazy_families": ["GH55", "CBM50"]})
+    data["genes_outside_bgcs"][0]["annotation"]["cazy_families"] = []
+    assert data["genes_outside_bgcs"][1]["annotation"].get("cazy_families") is None
+    root = tree(tmp_path, data)
+    export_final_output(root)
+    out = root / "h_final_output"
+    assert GENE_COLUMNS[GENE_COLUMNS.index("protein_class") + 1] == "cazy_families"
+    rows = {r["locus_tag"]: r for r in _rows(out / "S.genes.tsv")}
+    assert [rows[t]["cazy_families"] for t in TAGS] == ["GH55,CBM50", "", ""]
+    cds = _gbk_cds(out / "S.gbk")
+    assert cds["S_g1"]["fs_cazy_families"] == ["GH55,CBM50"] and cds["S_g1"]["fs_subclass"] == ["GH55"]
+    assert "fs_cazy_families" not in cds["S_g2"] and "fs_cazy_families" not in cds["S_g3"]
+    _, first_cds = _gff3(out / "S.gff3")
+    assert unquote(first_cds["S_g1"]["fs_cazy_families"]) == "GH55,CBM50"
+    assert "fs_cazy_families" not in first_cds["S_g2"] and "fs_cazy_families" not in first_cds["S_g3"]
+    assert "cazy_families (genes.tsv; fs_cazy_families" in (out / "README.txt").read_text(encoding="utf-8")

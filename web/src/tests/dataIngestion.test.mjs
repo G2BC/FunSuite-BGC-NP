@@ -927,7 +927,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const gene = models.match(/GENE_ANNOTATION_EXPORT_FIELDS = \(([^)]*)\)/);
     assert.ok(gene, 'models.py must define GENE_ANNOTATION_EXPORT_FIELDS');
     const names = [...gene[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
-    assert.deepStrictEqual(names, ['fs_role', 'fs_class', 'fs_subclass', 'fs_level', 'fs_level_independent', 'fs_integrity', 'fs_ec', 'fs_ec_support', 'fs_method']);
+    assert.deepStrictEqual(names, ['fs_role', 'fs_class', 'fs_subclass', 'fs_cazy_families', 'fs_level', 'fs_level_independent', 'fs_integrity', 'fs_ec', 'fs_ec_support', 'fs_method']);
     for (const name of names) {
       assert.ok(section.includes(`| \`${name}\` |`), `data dictionary 8.K must document ${name}`);
     }
@@ -3374,6 +3374,164 @@ describe('The dataset records how BGC Annotate\'s run ended, in all three places
   });
 });
 
+// T791: the dataset carries the names of the families a gene or BGC summary cites (`metadata.reconciliation.family_names`: BGC Annotate's own record, derived after reconciliation from every row of the
+// run and the package's list of regulator families, copied by the server's merge). models.py declares the two entities, bgc.ts types them, the dictionary (§8.P) documents them, and
+// `utils/familyNames.ts` is the one reader of the key.
+describe('The dataset names the families the summaries cite, in all three places (T791)', () => {
+  const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+  const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+  const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+  const server = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'server', 'pipeline_runner.py'), 'utf-8');
+  const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'bgc_annotate', 'family_names.py'), 'utf-8');
+  const helper = fs.readFileSync(path.join(webDir, 'src', 'utils', 'familyNames.ts'), 'utf-8');
+  const record = JSON.parse(fs.readFileSync(path.join(__dirname, 'familyNames.records.json'), 'utf-8'));
+  const kinds = (source, pattern) => [...(source.match(pattern)?.[1] ?? '').matchAll(/["']([^"']+)["']/g)].map((m) => m[1]);
+
+  it('declares the same fields of FamilyNameEntry and FamilyNamesRecord in models.py and bgc.ts and documents each one', () => {
+    assert.deepStrictEqual(pydanticFields(models, 'FamilyNameEntry'), ['id', 'kind', 'name', 'source', 'release', 'parent', 'status', 'catalytic_type', 'clan']);
+    assert.deepStrictEqual(pydanticFields(models, 'FamilyNamesRecord'), ['method', 'rule_version', 'families']);
+    for (const entity of ['FamilyNameEntry', 'FamilyNamesRecord']) {
+      const fields = pydanticFields(models, entity);
+      assert.deepStrictEqual([...tsInterfaceFields(types, entity)].sort(), [...fields].sort(), `bgc.ts ${entity} must declare exactly the models.py fields`);
+      const section = dictionarySection(dictionary, entity);
+      const documented = [...section.matchAll(/^\| `(\w+)` \|/gm)].map((m) => m[1]);
+      for (const field of fields) assert.ok(documented.includes(field), `data dictionary §8.P must document ${entity}.${field}`);
+    }
+  });
+
+  it('names the kinds once in models.py, bgc.ts, the producer, the reader and the dictionary', () => {
+    const python = kinds(models, /\nFamilyNameKind = Literal\[([^\]]*)\]/);
+    assert.deepStrictEqual(kinds(types, /export type FamilyNameKind =([^;]*);/), python);
+    assert.deepStrictEqual(kinds(producer, /KIND_ORDER: tuple\[FamilyNameKind, \.\.\.\] = \(([^)]*)\)/), python);
+    assert.deepStrictEqual(kinds(helper, /FAMILY_NAME_KINDS: readonly FamilyNameKind\[\] = \[([^\]]*)\]/), python);
+    const section = dictionarySection(dictionary, 'FamilyNameEntry');
+    for (const kind of python) assert.ok(section.includes(`\`${kind}\``), `data dictionary §8.P names the kind ${kind}`);
+    assert.strictEqual(python.length, 6);
+  });
+
+  it('is one key of metadata.reconciliation in the producer, the server\'s merge and the one reader', () => {
+    assert.match(producer, /FAMILY_NAMES_SUMMARY_KEY = "family_names"/);
+    assert.match(server, /from \.\.bgc_annotate\.family_names import FAMILY_NAMES_SUMMARY_KEY/);
+    assert.match(server, /\(FAMILY_NAMES_SUMMARY_KEY, family_names\)/);
+    assert.match(server, /names = reconciliation\.get\(FAMILY_NAMES_SUMMARY_KEY\) if isinstance\(reconciliation, dict\) else None/);
+    assert.match(helper, /const record = isObject\(reconciliation\) \? reconciliation\.family_names : undefined;/);
+    assert.ok(dictionarySection(dictionary, 'FamilyNamesRecord').includes('`metadata.reconciliation.family_names`'));
+  });
+
+  it('holds in the real record of the kept Fusarium run: every key a declared field, every kind a word of the contract, a parent that is in the record', () => {
+    const fields = pydanticFields(models, 'FamilyNameEntry');
+    const words = kinds(types, /export type FamilyNameKind =([^;]*);/);
+    assert.deepStrictEqual(Object.keys(record.family_names).sort(), [...pydanticFields(models, 'FamilyNamesRecord')].sort());
+    const ids = new Set(record.family_names.families.map((e) => e.id));
+    for (const e of record.family_names.families) {
+      assert.deepStrictEqual(Object.keys(e).sort(), [...fields].sort(), e.id);
+      assert.ok(words.includes(e.kind), `${e.id}: ${e.kind}`);
+      assert.ok(e.parent === null || ids.has(e.parent), `${e.id}: its parent ${e.parent} is in the record`);
+      assert.ok(e.status === null || ['current', 'deleted'].includes(e.status), `${e.id}: ${e.status}`);
+    }
+    assert.strictEqual(record.family_names.method, 'funsuite-heuristic:family-names');
+    assert.ok(record.family_names.families.every((e) => e.kind !== 'cazy_class' || e.name !== null), 'the six CAZy classes are always named');
+  });
+});
+
+// T792: the dataset carries the GO terms of the genes counted by GO slim and tested for over-representation (`metadata.reconciliation.go_terms`: BGC Annotate's own record, derived after
+// reconciliation from the stamped GO rows of eggNOG-mapper and InterProScan, copied by the server's merge). models.py declares the entities, bgc.ts types them, the dictionary (§8.Q) documents them,
+// and `utils/goTerms.ts` is the one reader of the key.
+describe('The dataset carries the GO terms of the genes, counted by GO slim and tested, in all three places (T792)', () => {
+  const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+  const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+  const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+  const server = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'server', 'pipeline_runner.py'), 'utf-8');
+  const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'bgc_annotate', 'go_summary.py'), 'utf-8');
+  const runner = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'bgc_annotate', 'runner.py'), 'utf-8');
+  const defaults = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'defaults.py'), 'utf-8');
+  const helper = fs.readFileSync(path.join(webDir, 'src', 'utils', 'goTerms.ts'), 'utf-8');
+  const records = JSON.parse(fs.readFileSync(path.join(__dirname, 'goTerms.records.json'), 'utf-8')).records;
+  const ENTITIES = ['GoTermsRecord', 'GoRowCounts', 'GoTermsParameters', 'GoGroupTest', 'GoTermTest', 'GoSlimCounts', 'GoSlimTerm'];
+  const words = (source, pattern, quote) => [...(source.match(pattern)?.[1] ?? '').matchAll(new RegExp(`${quote}([^${quote}]+)${quote}`, 'g'))].map((m) => m[1]);
+
+  it('declares the same fields of each entity in models.py and bgc.ts and documents each one', () => {
+    assert.deepStrictEqual(pydanticFields(models, 'GoTermsRecord'), [
+      'method', 'rule_version', 'status', 'reason', 'kind', 'reference_set', 'go_release', 'go_data_version', 'ontology_sha256', 'sources', 'rows', 'genes', 'annotated_genes', 'parameters', 'tests', 'slim',
+    ]);
+    assert.deepStrictEqual(pydanticFields(models, 'GoTermTest'), ['id', 'name', 'namespace', 'group_genes', 'group_size', 'set_genes', 'set_size', 'p', 'p_adjusted', 'lead']);
+    for (const entity of ENTITIES) {
+      const fields = pydanticFields(models, entity);
+      assert.deepStrictEqual([...tsInterfaceFields(types, entity)].sort(), [...fields].sort(), `bgc.ts ${entity} must declare exactly the models.py fields`);
+      const section = dictionarySection(dictionary, entity);
+      // a row names one field (`reason`) or several that share its description (`id`, `name`, `namespace`)
+      const documented = [...section.matchAll(/^\| ((?:`\w+`(?:, )?)+) \|/gm)].flatMap((m) => [...m[1].matchAll(/`(\w+)`/g)].map((x) => x[1]));
+      for (const field of fields) assert.ok(documented.includes(field), `data dictionary §8.Q must document ${entity}.${field}`);
+    }
+  });
+
+  it('names the words once in models.py, bgc.ts and the dictionary', () => {
+    for (const name of ['GoTermsStatus', 'GoInputKind', 'GoReferenceSet', 'GoGroupKind', 'GoNamespace']) {
+      const python = words(models, new RegExp(`\\n${name} = Literal\\[([^\\]]*)\\]`), '"');
+      assert.ok(python.length >= 2, `models.py names ${name}`);
+      assert.deepStrictEqual(words(types, new RegExp(`export type ${name} =([^;]*);`), "'"), python, name);
+      const section = dictionarySection(dictionary, 'GoTermsRecord');
+      for (const word of python) assert.ok(section.includes(`\`${word}\``), `data dictionary §8.Q names ${word} (${name})`);
+    }
+  });
+
+  it('is one key of metadata.reconciliation in the producer, the runner, the server\'s merge and the one reader', () => {
+    assert.match(producer, /GO_TERMS_SUMMARY_KEY = "go_terms"/);
+    assert.match(runner, /result\.summary\[GO_TERMS_SUMMARY_KEY\] = _go_terms\(scope, runs, rows_by_key\)\.model_dump\(mode="json"\)/);
+    assert.match(server, /from \.\.bgc_annotate\.go_summary import GO_TERMS_SUMMARY_KEY/);
+    assert.match(server, /\(GO_TERMS_SUMMARY_KEY, go_terms\)/);
+    assert.match(server, /terms = reconciliation\.get\(GO_TERMS_SUMMARY_KEY\) if isinstance\(reconciliation, dict\) else None/);
+    assert.match(helper, /const \{ go_terms: block \} = isObject\(metadata\.reconciliation\)/);
+    assert.ok(dictionarySection(dictionary, 'GoTermsRecord').includes('`metadata.reconciliation.go_terms`'));
+  });
+
+  it('states the numbers once, in TOOL_DEFAULTS, the record\'s parameters and the dictionary', () => {
+    const block = defaults.match(/"go_enrichment": \{([^}]*)\}/)?.[1] ?? '';
+    const numbers = Object.fromEntries([...block.matchAll(/"(\w+)": ("?[\w.]+"?)/g)].map((m) => [m[1], JSON.parse(m[2])]));
+    assert.deepStrictEqual(numbers, { alpha: 0.05, min_genes_genome: 3, min_genes_sequence: 2, slim_subset: 'goslim_yeast', lowest_listed: 6 });
+    for (const tag of ['genome_fusarium', 'starship_example', 'starship_typical']) {
+      const p = records[tag].go_terms.parameters;
+      const expectedMin = records[tag].go_terms.kind === 'genome' ? numbers.min_genes_genome : numbers.min_genes_sequence;
+      assert.deepStrictEqual([p.alpha, p.min_genes, p.slim_subset, p.lowest_listed], [numbers.alpha, expectedMin, numbers.slim_subset, numbers.lowest_listed], tag);
+    }
+  });
+
+  it('holds in the real records of the kept Fusarium run and two kept Starships: every key a declared field, every word one of the contract, the counts adding up', () => {
+    const wordsOf = (name) => words(types, new RegExp(`export type ${name} =([^;]*);`), "'");
+    for (const [tag, { go_terms: record }] of Object.entries(records)) {
+      assert.deepStrictEqual(Object.keys(record).sort(), [...pydanticFields(models, 'GoTermsRecord')].sort(), tag);
+      assert.strictEqual(record.method, 'funsuite-heuristic:go-over-representation');
+      assert.strictEqual(record.status, 'assessed');
+      assert.ok(wordsOf('GoInputKind').includes(record.kind) && wordsOf('GoReferenceSet').includes(record.reference_set), tag);
+      assert.deepStrictEqual(Object.keys(record.rows).sort(), [...pydanticFields(models, 'GoRowCounts')].sort());
+      assert.deepStrictEqual(Object.keys(record.parameters).sort(), [...pydanticFields(models, 'GoTermsParameters')].sort());
+      assert.strictEqual(record.rows.not_current + record.rows.tagged + record.rows.used, Object.values(record.rows.read).reduce((a, b) => a + b, 0), `${tag}: the rows add up`);
+      assert.ok(record.annotated_genes <= record.genes, tag);
+      for (const test of record.tests) {
+        assert.deepStrictEqual(Object.keys(test).sort(), [...pydanticFields(models, 'GoGroupTest')].sort(), `${tag} ${test.group}`);
+        assert.ok(wordsOf('GoGroupKind').includes(test.group_kind));
+        assert.strictEqual(test.significant, test.terms.length, `${tag} ${test.group}`);
+        assert.ok(test.annotated <= test.genes && test.significant <= test.terms_tested, `${tag} ${test.group}`);
+        assert.ok(test.lowest.length === 0 || test.terms.length === 0, `${tag} ${test.group}: lowest is for a group with none below alpha`);
+        for (const term of [...test.terms, ...test.lowest]) {
+          assert.deepStrictEqual(Object.keys(term).sort(), [...pydanticFields(models, 'GoTermTest')].sort(), `${tag} ${term.id}`);
+          assert.ok(/^GO:\d{7}$/.test(term.id) && wordsOf('GoNamespace').includes(term.namespace), `${tag} ${term.id}`);
+          assert.ok(term.group_genes <= term.group_size && term.group_size <= term.set_size && term.group_genes <= term.set_genes && term.set_genes <= term.set_size, `${tag} ${term.id}: the counts fit`);
+          assert.ok(term.p >= 0 && term.p <= 1 && term.p_adjusted >= 0 && term.p_adjusted <= 1, `${tag} ${term.id}`);
+        }
+        assert.ok(test.terms.every((term) => term.p_adjusted < record.parameters.alpha), `${tag} ${test.group}: a term listed is below alpha`);
+        assert.ok(test.lowest.every((term) => term.lead === false), `${tag} ${test.group}: no term of lowest is a lead`);
+      }
+      assert.strictEqual(new Set(record.tests.map((t) => t.group)).size, record.tests.length, `${tag}: a group is tested once`);
+      for (const term of record.slim.terms) {
+        assert.deepStrictEqual(Object.keys(term).sort(), [...pydanticFields(models, 'GoSlimTerm')].sort());
+        assert.ok(term.cluster + term.rest >= 1, `${tag} ${term.id}`);
+      }
+      assert.ok(!/locus_tag/.test(JSON.stringify(record)), `${tag}: no gene is in the block`);
+    }
+  });
+});
+
 // T443 part (a) (board decision 56): which BGC Mining detectors put each gene inside one of their predictions, by detector type.
 // The vector is additive (a report written before it loads, `null` meaning "not recorded"), typed and documented in all three
 // places, and its rule is versioned in the report's metadata. models.py is the source of truth for the five types.
@@ -3804,6 +3962,8 @@ describe('the Gene Prediction report is the same in models.py, bgc.ts and the da
     'PredictedGeneFamily', 'FamilyLocusRecord', 'FamilyCandidateScore', 'FamilyChoice', 'UncuratedDomain', 'FamilyDomainRecord',
     // T553: what the dataset summarises of the rejections and the host models, and the listing of the files the web offers
     'GeneRejectionSummary', 'GenePredictionHostSummary', 'GenePredictionFile', 'GenePredictionFiles',
+    // T790: what backs each kept gene model, in the summary the dataset carries (the Starship dashboard's support figure)
+    'GeneModelSupport',
   ];
 
   // The words of a `Name = Literal[...]` in models.py and of an `export type Name = ...;` in bgc.ts.
@@ -3818,7 +3978,7 @@ describe('the Gene Prediction report is the same in models.py, bgc.ts and the da
     return [...types.slice(start, types.indexOf(';', start)).matchAll(/'([^']+)'/g)].map((m) => m[1]);
   };
 
-  it('declares the same fields of all 37 entities in models.py and bgc.ts, and documents each one', () => {
+  it('declares the same fields of all 38 entities in models.py and bgc.ts, and documents each one', () => {
     for (const entity of ENTITIES) {
       const fields = pydanticFields(models, entity);
       assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
@@ -3851,6 +4011,7 @@ describe('the Gene Prediction report is the same in models.py, bgc.ts and the da
       ['StarfishFamilyKey', 'StarfishFamilyKey'], ['StarfishLocusLink', 'StarfishLocusLink'], ['PfamLocusStatus', 'PfamLocusStatus'],
       ['FamilyChoiceKind', 'FamilyChoiceKind'], ['FamilyCandidateSource', 'FamilyCandidateSource'], ['FamilyChoiceOutcome', 'FamilyChoiceOutcome'],
       ['UncuratedDomainKind', 'UncuratedDomainKind'], ['CaptainFamilyState', 'CaptainFamilyState'],
+      ['WeakFlagSource', 'WeakFlagSource'],
     ];
     for (const [py, ts] of vocabularies) {
       const words = pyWords(py);
@@ -4002,6 +4163,39 @@ describe('the Gene Prediction report is the same in models.py, bgc.ts and the da
       }
       for (const flag of report.flags) assert.ok(tsWords('GenePredictionReportFlag').includes(flag));
       assert.ok(['complete', 'degraded', 'failed'].includes(report.step_status.level));
+    }
+  });
+
+  // T790: the summary's support of each kept gene, the models of the two evidence tools and the source of the flag (data dictionary §14.R, §14.S, §14.AL). The goldens are the real models'
+  // output (the testkit's, and two real Starships cut down by `make_gene_support_fixture.py`): every key must be a field of the entity it sits in.
+  it('carries the support of each kept gene in the summary: the same fields in models.py, bgc.ts and the dictionary, in the goldens and in two real Starships', () => {
+    const summaries = JSON.parse(fs.readFileSync(path.join(__dirname, 'genePrediction.summary.json'), 'utf-8'));
+    const real = JSON.parse(fs.readFileSync(path.join(__dirname, 'genePrediction.support.json'), 'utf-8'));
+    assert.ok(pydanticFields(models, 'GenePredictionSummary').includes('gene_support') && pydanticFields(models, 'GenePredictionSummary').includes('weak_flag_source'));
+    assert.ok(pydanticFields(models, 'GenePredictorSummary').includes('evidence_models'));
+    assert.deepStrictEqual(pydanticFields(models, 'GeneModelSupport'), [
+      'locus_tag', 'start', 'end', 'sources', 'predictors_agreeing', 'protein_alignments_intact', 'curation', 'host_supported', 'projected', 'flags', 'weak',
+    ]);
+    const check = (summary, entity, where) => {
+      for (const key of Object.keys(summary)) assert.ok(tsInterfaceFields(types, entity).includes(key), `${where}: ${key} is a field of ${entity}`);
+      for (const tool of summary.predictors) for (const key of Object.keys(tool)) assert.ok(tsInterfaceFields(types, 'GenePredictorSummary').includes(key), `${where}.${tool.tool}: ${key}`);
+      for (const g of summary.gene_support ?? []) {
+        assert.deepStrictEqual(Object.keys(g).sort(), [...tsInterfaceFields(types, 'GeneModelSupport')].sort(), `${where}.${g.locus_tag}`);
+        for (const flag of g.flags) assert.ok(tsWords('GenePredictionGeneFlag').includes(flag), `${where}.${g.locus_tag}: ${flag}`);
+        assert.ok(g.curation === null || tsWords('CurationKind').includes(g.curation), `${where}.${g.locus_tag}: ${g.curation}`);
+        // the verdict and the flag say the same thing: a weak gene carries the flag and an assessed, supported one does not
+        assert.strictEqual(g.flags.includes('weak_gene_model'), g.weak === true, `${where}.${g.locus_tag}`);
+        assert.ok(g.weak !== null || g.predictors_agreeing === null || g.protein_alignments_intact === null, `${where}.${g.locus_tag}: a gene is not assessed only for a count the report does not record`);
+      }
+      assert.ok(summary.weak_flag_source === null || tsWords('WeakFlagSource').includes(summary.weak_flag_source), where);
+    };
+    for (const [name, summary] of Object.entries(summaries)) check(summary, 'GenePredictionSummary', `golden ${name}`);
+    for (const [name, summary] of Object.entries(real)) check(summary, 'GenePredictionSummary', `real ${name}`);
+    assert.strictEqual(summaries.zero_genes.gene_support, null, 'a report with no kept gene has no support list');
+    assert.deepStrictEqual(Object.keys(summaries.complete.gene_support[0]).length, 11);
+    // the flag counts of the summary follow the support list
+    for (const summary of [...Object.values(summaries), ...Object.values(real)]) {
+      assert.strictEqual(summary.gene_flags.weak_gene_model ?? 0, (summary.gene_support ?? []).filter((g) => g.weak === true).length);
     }
   });
 
@@ -4200,5 +4394,40 @@ describe('CoreFinder evidence-only record is the same in models.py, bgc.ts and t
     const structureStep = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'chemical_structure.py'), 'utf-8');
     assert.ok(!/curated_join|structure_of_record/.test(structureStep.replace(/"{3}[\s\S]*?"{3}/g, '').replace(/^\s*#.*$/gm, '')), 'Chemical Structure does not read BGC Annotate and its code does not know the join (its docstrings may say so)');
     assert.ok(!/write_text\([^)]*structure_path|open\([^)]*structure_path[^)]*"w"/.test(join), 'the join never writes Chemical Structure\'s report');
+  });
+});
+
+// T810: a gene summary lists every CAZy family the gene carries (`GeneAnnotation.cazy_families`: the catalytic families first, the carbohydrate-binding modules after them) and a CAZyme's `subclass` is its
+// catalytic family. models.py declares the field, bgc.ts types it, the dictionary (§8.B) documents it, and `utils/annotationRecord.ts` (`cazyFamiliesView`) is its one reader.
+describe('A gene summary lists the CAZy families the gene carries, in all three places (T810)', () => {
+  const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+  const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+  const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+  const reader = fs.readFileSync(path.join(webDir, 'src', 'utils', 'annotationRecord.ts'), 'utf-8');
+  const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'cazyFamilies.records.json'), 'utf-8'));
+
+  it('declares cazy_families in models.py (null by default: an older report loads), in bgc.ts (optional and nullable) and in the dictionary', () => {
+    assert.ok(pydanticFields(models, 'GeneAnnotation').includes('cazy_families'));
+    assert.match(models, /\n {4}cazy_families: list\[str\] \| None = None\n/);
+    assert.ok(tsInterfaceFields(types, 'GeneAnnotation').includes('cazy_families'));
+    assert.match(types, /\n {2}cazy_families\?: string\[\] \| null;/);
+    assert.ok(dictionarySection(dictionary, 'GeneAnnotation').includes('| `cazy_families` |'), 'data dictionary §8.B documents cazy_families');
+  });
+
+  it('keeps the field after subclass in the model and the interface, and reads it through one function', () => {
+    const order = (names) => names.indexOf('cazy_families') - names.indexOf('subclass');
+    assert.strictEqual(order(pydanticFields(models, 'GeneAnnotation')), 1);
+    assert.strictEqual(order(tsInterfaceFields(types, 'GeneAnnotation')), 1);
+    assert.match(reader, /export function cazyFamiliesView\(value: unknown\): CazyFamiliesView \{/);
+    assert.match(reader, /cazyFamilies: cazyFamiliesView\(raw\.cazy_families\),/);
+  });
+
+  it('holds in the real summaries of the kept Fusarium run: each key a declared field of GeneAnnotation, the families a list of text', () => {
+    const declared = pydanticFields(models, 'GeneAnnotation');
+    for (const gene of fixture.genes) {
+      for (const key of Object.keys(gene)) assert.ok(declared.includes(key), `${gene.locus_tag}: ${key} is a field of GeneAnnotation`);
+      assert.ok(Array.isArray(gene.cazy_families) && gene.cazy_families.every((family) => typeof family === 'string' && family.trim() !== ''), gene.locus_tag);
+      assert.strictEqual(new Set(gene.cazy_families).size, gene.cazy_families.length, `${gene.locus_tag}: each family once`);
+    }
   });
 });

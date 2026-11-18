@@ -22535,3 +22535,150 @@ describe("The dashboard's parts: tokens that hold their contrast in both themes,
     assert.match(panel, /min-\[1100px\]:col-span-12/, 'a span is spelled whole for the class scanner');
   });
 });
+
+describe('The names of the families a summary cites are read in one place (T791)', () => {
+  // T791: BGC Annotate's run writes `metadata.reconciliation.family_names` (the name of every family id a gene or BGC summary cites, with the parent of a subfamily and the six CAZy classes);
+  // `utils/familyNames.ts` (`familyName(metadata, id)`) is its ONE reader, and `types/bgc.ts` types it. A view that reads the key, the record's `families` or an entry's `catalytic_type`
+  // itself would be a second reader that words a family differently ("deleted from InterPro" in one place alone) and could name an id the record has no entry for.
+  const ts = createRequire(import.meta.url)('typescript');
+  const HELPER = 'utils/familyNames.ts';
+  const KEYS = ['family_names', 'catalytic_type'];
+  const sourceFiles = () => Object.fromEntries(getAllFiles(webSrcDir, ['.ts', '.tsx']).filter((f) => !path.relative(webSrcDir, f).startsWith('tests')).map((f) => [path.relative(webSrcDir, f), fs.readFileSync(f, 'utf-8')]));
+
+  function readerFindings(all) {
+    const found = [];
+    if (!/export function familyName\(metadata: unknown, id: string, kind\?: FamilyNameKind\): FamilyNameView \{/.test(all[HELPER] ?? '')) found.push(`${HELPER}: the one reader exports familyName(metadata, id, kind?)`);
+    for (const [name, code] of Object.entries(all)) {
+      if (name === HELPER || name === 'types/bgc.ts') continue;
+      const sf = ts.createSourceFile(name, code, ts.ScriptTarget.Latest, true, name.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+      const visit = (node) => {
+        const named = (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && KEYS.includes(node.text);
+        if (named) found.push(`${name}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1} reads ${node.text}: ask ${HELPER} (familyName)`);
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+    }
+    return found;
+  }
+
+  it('reads the names of the families through utils/familyNames.ts alone', () => {
+    assert.deepStrictEqual(readerFindings(sourceFiles()), []);
+  });
+
+  it('fails a source that reads the record itself, an entry\'s MEROPS fact, or destructures the key (mutants)', () => {
+    const base = sourceFiles();
+    const caught = (extra, text) => {
+      const found = readerFindings({ ...base, ...extra });
+      assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    caught({ 'components/Other.tsx': 'export const f = (r) => r.metadata?.reconciliation?.family_names;' }, 'reads family_names');
+    caught({ 'components/Other.tsx': "export const f = (r) => r.metadata.reconciliation['family_names'];" }, 'reads family_names');
+    caught({ 'components/Other.tsx': 'export const f = (r) => { const { family_names } = r.metadata.reconciliation; return family_names; };' }, 'reads family_names');
+    caught({ 'pages/Other.tsx': 'export const g = (e) => e.catalytic_type;' }, 'reads catalytic_type');
+    caught({ [HELPER]: base[HELPER].replace('export function familyName(', 'function familyName(') }, 'the one reader exports familyName');
+    // the helper, the types and the tests may name the key
+    assert.deepStrictEqual(readerFindings({ [HELPER]: base[HELPER], 'types/bgc.ts': 'export interface X { family_names: string }' }), []);
+  });
+});
+
+describe('The GO terms of the genes are read in one place (T792)', () => {
+  // T792: BGC Annotate's run writes `metadata.reconciliation.go_terms` (the GO terms of the genes counted by GO slim and tested for over-representation); `utils/goTerms.ts` (`goTerms(metadata)`)
+  // is its ONE reader, and `types/bgc.ts` types it. The web computes no statistic (the run did): a view that reads the key, a test's counts or a p-value itself would be a second reader that could
+  // recount, re-adjust or re-order what the record says, and could draw a term the record did not keep. The block informs nothing and holds no gene.
+  const ts = createRequire(import.meta.url)('typescript');
+  const HELPER = 'utils/goTerms.ts';
+  const KEYS = ['go_terms', 'terms_tested', 'group_genes', 'set_genes', 'annotated_genes', 'p_adjusted', 'slim_subset'];
+  const sourceFiles = () => Object.fromEntries(getAllFiles(webSrcDir, ['.ts', '.tsx']).filter((f) => !path.relative(webSrcDir, f).startsWith('tests')).map((f) => [path.relative(webSrcDir, f), fs.readFileSync(f, 'utf-8')]));
+
+  function readerFindings(all) {
+    const found = [];
+    if (!/export function goTerms\(metadata: unknown\): GoTermsView \{/.test(all[HELPER] ?? '')) found.push(`${HELPER}: the one reader exports goTerms(metadata)`);
+    for (const [name, code] of Object.entries(all)) {
+      if (name === HELPER || name === 'types/bgc.ts') continue;
+      const sf = ts.createSourceFile(name, code, ts.ScriptTarget.Latest, true, name.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+      const visit = (node) => {
+        const named = (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && KEYS.includes(node.text);
+        if (named) found.push(`${name}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1} reads ${node.text}: ask ${HELPER} (goTerms)`);
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+    }
+    return found;
+  }
+
+  it('reads the GO terms of the genes through utils/goTerms.ts alone', () => {
+    assert.deepStrictEqual(readerFindings(sourceFiles()), []);
+  });
+
+  it('keeps the reader pure: no fetch, no storage, no statistic of its own', () => {
+    const helper = sourceFiles()[HELPER];
+    assert.ok(!/\bfetch\(|localStorage|sessionStorage|Math\.random|\bimport\(/.test(helper), 'the reader fetches and stores nothing');
+    assert.ok(!/hypergeom|fisher|benjamini|binomial|logGamma|factorial/i.test(helper.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '').replace(/'[^']*'/g, "''")), 'the web computes no statistic: the run did');
+  });
+
+  it('fails a source that reads the block itself, a test\'s counts or a p-value, or destructures the key (mutants)', () => {
+    const base = sourceFiles();
+    const caught = (extra, text) => {
+      const found = readerFindings({ ...base, ...extra });
+      assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    caught({ 'components/Other.tsx': 'export const f = (r) => r.metadata?.reconciliation?.go_terms;' }, 'reads go_terms');
+    caught({ 'components/Other.tsx': "export const f = (r) => r.metadata.reconciliation['go_terms'];" }, 'reads go_terms');
+    caught({ 'components/Other.tsx': 'export const f = (r) => { const { go_terms } = r.metadata.reconciliation; return go_terms; };' }, 'reads go_terms');
+    caught({ 'pages/Other.tsx': 'export const g = (t) => t.p_adjusted < 0.05;' }, 'reads p_adjusted');
+    caught({ 'pages/Other.tsx': 'export const g = (t) => t.group_genes / t.set_genes;' }, 'reads group_genes');
+    caught({ 'pages/Other.tsx': 'export const g = (r) => r.annotated_genes;' }, 'reads annotated_genes');
+    caught({ [HELPER]: base[HELPER].replace('export function goTerms(', 'function goTerms(') }, 'the one reader exports goTerms');
+    // the helper, the types and the tests may name the key
+    assert.deepStrictEqual(readerFindings({ [HELPER]: base[HELPER], 'types/bgc.ts': 'export interface X { go_terms: string; p_adjusted: number }' }), []);
+  });
+});
+
+describe('The CAZy families of a gene are read in one place (T810)', () => {
+  // T810: `GeneAnnotation.cazy_families` lists every CAZy family a gene carries (the catalytic families first, the carbohydrate-binding modules after them) and a CAZyme's `subclass` is its catalytic
+  // family. `utils/annotationRecord.ts` (`cazyFamiliesView`, `GeneSummaryView.cazyFamilies`) is the ONE reader, and `types/bgc.ts` types it. The browser sorts, counts and classifies nothing (the run
+  // did): a view that reads the key itself would be a second reader that could re-order the list, drop a module or take the module for a catalytic family.
+  const ts = createRequire(import.meta.url)('typescript');
+  const HELPER = 'utils/annotationRecord.ts';
+  const sourceFiles = () => Object.fromEntries(getAllFiles(webSrcDir, ['.ts', '.tsx']).filter((f) => !path.relative(webSrcDir, f).startsWith('tests')).map((f) => [path.relative(webSrcDir, f), fs.readFileSync(f, 'utf-8')]));
+
+  function readerFindings(all) {
+    const found = [];
+    if (!/export function cazyFamiliesView\(value: unknown\): CazyFamiliesView \{/.test(all[HELPER] ?? '')) found.push(`${HELPER}: the one reader exports cazyFamiliesView(value)`);
+    for (const [name, code] of Object.entries(all)) {
+      if (name === HELPER || name === 'types/bgc.ts') continue;
+      const sf = ts.createSourceFile(name, code, ts.ScriptTarget.Latest, true, name.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+      const visit = (node) => {
+        const named = (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && node.text === 'cazy_families';
+        if (named) found.push(`${name}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1} reads cazy_families: ask ${HELPER} (cazyFamiliesView)`);
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+    }
+    return found;
+  }
+
+  it('reads the CAZy families of a gene through utils/annotationRecord.ts alone', () => {
+    assert.deepStrictEqual(readerFindings(sourceFiles()), []);
+  });
+
+  it('keeps the reader pure: it sorts nothing and fetches nothing', () => {
+    const all = sourceFiles()[HELPER];
+    const reader = all.slice(all.indexOf('export function cazyFamiliesView'), all.indexOf('function ecVoteViews('));
+    assert.ok(reader.length > 100 && !/\.sort\(|\bfetch\(|localStorage|sessionStorage|Math\.random/.test(reader), 'the list keeps the order the report wrote');
+  });
+
+  it('fails a source that reads the key itself, destructures it or drops the reader (mutants)', () => {
+    const base = sourceFiles();
+    const caught = (extra, text) => {
+      const found = readerFindings({ ...base, ...extra });
+      assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    caught({ 'components/Other.tsx': 'export const f = (g) => g.annotation?.cazy_families;' }, 'reads cazy_families');
+    caught({ 'components/Other.tsx': "export const f = (g) => g.annotation['cazy_families'];" }, 'reads cazy_families');
+    caught({ 'pages/Other.tsx': 'export const g = (a) => { const { cazy_families } = a; return cazy_families; };' }, 'reads cazy_families');
+    caught({ [HELPER]: base[HELPER].replace('export function cazyFamiliesView(', 'function cazyFamiliesView(') }, 'the one reader exports cazyFamiliesView');
+    // the helper, the types and the tests may name the key
+    assert.deepStrictEqual(readerFindings({ [HELPER]: base[HELPER], 'types/bgc.ts': 'export interface X { cazy_families: string[] }' }), []);
+  });
+});

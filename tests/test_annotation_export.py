@@ -747,3 +747,101 @@ class TestTheEcConsensusInTheExports:
         rows = _tsv(exports / ANNOTATED_GENES_TSV)
         first = dict(zip(rows[0], rows[1], strict=True))
         assert first["ec"] == "EC:1.14.14.1" and first["ec_support"] == ""
+
+
+# --------------------------------------------------------------------------- every CAZy family of a gene in the exports (T811)
+
+
+class TestTheCazyFamiliesInTheExports:
+    """T811: ``GeneAnnotation.cazy_families`` (T810: the catalytic families first, then the carbohydrate-binding modules) is a column of the gene table and ``fs_cazy_families`` in the GFF3 and the GenBank,
+    comma separated in the recorded order, beside ``subclass`` / ``fs_subclass`` (the catalytic family alone). A gene with none (``[]``) and a summary written before T810 (``null``) write no value."""
+
+    FAMILIES = ["GH55", "CBM50"]
+
+    @classmethod
+    def _with_families(cls) -> BgcAnnotateReport:
+        """TST_0001 carries a catalytic family and a module (subclass the catalytic one), TST_0002 none (``[]``: assessed), TST_0003 and TST_0004 are from a report written before T810 (``null``)."""
+        genes = _genes()
+        genes[0] = GeneAnnotation.model_validate({**genes[0].model_dump(), "protein_class": "carbohydrate_active_enzyme", "subclass": "GH55", "cazy_families": cls.FAMILIES})
+        genes[1] = GeneAnnotation.model_validate({**genes[1].model_dump(), "cazy_families": []})
+        assert genes[2].cazy_families is None and genes[3].cazy_families is None
+        return _report(genes)
+
+    def test_the_field_is_named_once_in_the_three_lists_and_stays_next_to_the_subclass(self):
+        from funsuite_bgc_np.consolidation.models import GENE_ANNOTATION_EXPORT_FIELDS, cazy_families_text
+        from funsuite_bgc_np.final_output import GENE_COLUMNS
+
+        assert GENE_ANNOTATION_EXPORT_FIELDS[GENE_ANNOTATION_EXPORT_FIELDS.index("fs_subclass") + 1] == "fs_cazy_families"
+        assert ANNOTATION_FEATURE_COLUMNS[ANNOTATION_FEATURE_COLUMNS.index("subclass") + 1] == "cazy_families"
+        assert "cazy_families" in GENE_COLUMNS
+        assert [cazy_families_text(v) for v in (["GH55", "CBM50"], ["CBM13"], [], None)] == ["GH55,CBM50", "CBM13", "", ""]
+
+    def test_the_gene_table_has_every_family_in_the_recorded_order(self, sample: Path):
+        exports, _ = _export(sample, self._with_families())
+        rows = _tsv(exports / ANNOTATED_GENES_TSV)
+        by_tag = {row[2]: dict(zip(rows[0], row, strict=True)) for row in rows[1:]}
+        assert (by_tag["TST_0001"]["subclass"], by_tag["TST_0001"]["cazy_families"]) == ("GH55", "GH55,CBM50")
+        assert by_tag["TST_0002"]["cazy_families"] == "" and by_tag["TST_0003"]["cazy_families"] == "" and by_tag["TST_0004"]["cazy_families"] == ""
+        assert by_tag["TST_0003"]["subclass"] == "two_module"  # another class's subclass is untouched
+
+    def test_the_reader_tells_none_from_not_assessed(self):
+        from funsuite_bgc_np.bgc_annotate.export import AnnotationFeature
+
+        report = self._with_families()
+        rows = {g.locus_tag: AnnotationFeature.of(SAMPLE, BGC_1, g) for g in report.genes}
+        assert rows["TST_0001"].cazy_families == ("GH55", "CBM50") and rows["TST_0002"].cazy_families == () and rows["TST_0003"].cazy_families is None
+
+    def test_the_gff3_has_the_attribute_on_the_genes_that_carry_a_family_only(self, sample: Path):
+        from urllib.parse import unquote
+
+        exports, _ = _export(sample, self._with_families())
+        cds = _first_cds_segments((exports / ANNOTATED_GFF3).read_text(encoding="utf-8").splitlines())
+        first = cds[f"{BGC_1}_TST_0001.cds"]
+        assert unquote(first["fs_cazy_families"]) == "GH55,CBM50" and first["fs_subclass"] == "GH55"
+        assert list(first).index("fs_cazy_families") == list(first).index("fs_subclass") + 1
+        for tag in ("TST_0002", "TST_0003", "TST_0004"):
+            assert not any("fs_cazy_families" in key for key in cds[f"{BGC_1 if tag != 'TST_0004' else BGC_2}_{tag}.cds"]), tag
+
+    def test_the_genbank_has_the_qualifier_on_the_genes_that_carry_a_family_only(self, sample: Path):
+        exports, _ = _export(sample, self._with_families())
+        genbank = next(SeqIO.parse(str(exports / "clusters" / f"{BGC_1}.gbk"), "genbank"))
+        qualifiers = {f.qualifiers["protein_id"][0]: f.qualifiers for f in genbank.features if f.type == "CDS" and "protein_id" in f.qualifiers}
+        assert qualifiers["XP_1.1"]["fs_cazy_families"] == ["GH55,CBM50"] and qualifiers["XP_1.1"]["fs_subclass"] == ["GH55"]
+        assert "fs_cazy_families" not in qualifiers["XP_2.1"] and "fs_cazy_families" not in qualifiers["XP_3.1"]
+
+    def test_the_exports_change_only_by_the_new_column_attribute_and_qualifier(self, sample: Path, tmp_path: Path):
+        """The same report with ``cazy_families`` unrecorded everywhere (``null``, a report written before T810) is the base: every file of the new exports equals it but for the field."""
+        base_genes = [GeneAnnotation.model_validate({**g.model_dump(), "cazy_families": None}) for g in self._with_families().genes]
+        base_exports, _ = _export(sample, _report(base_genes))
+        base = {
+            "table": _tsv(base_exports / ANNOTATED_GENES_TSV),
+            "gff3": (base_exports / ANNOTATED_GFF3).read_text(encoding="utf-8"),
+            "bgc_table": (base_exports / ANNOTATED_TSV).read_bytes(),
+            "genbank": (base_exports / "clusters" / f"{BGC_1}.gbk").read_text(encoding="utf-8"),
+        }
+        shutil.rmtree(base_exports)
+        new_exports, _ = _export(sample, self._with_families())
+        table = _tsv(new_exports / ANNOTATED_GENES_TSV)
+        column = table[0].index("cazy_families")
+        def without(rows: list[list[str]]) -> list[list[str]]:  # the column is in both tables: the base has it empty
+            return [row[:column] + row[column + 1 :] for row in rows]
+
+        assert without(table) == without(base["table"]) and [r[column] for r in base["table"][1:]] == [""] * 5
+        # the GFF3: the attribute is the only addition (the other changes of the report, the class and subclass of TST_0001, are in both)
+        gff3 = (new_exports / ANNOTATED_GFF3).read_text(encoding="utf-8")
+        assert re.sub(r";fs_cazy_families=[^;\n\t]*", "", gff3) == base["gff3"]
+        assert (new_exports / ANNOTATED_TSV).read_bytes() == base["bgc_table"]
+        genbank = (new_exports / "clusters" / f"{BGC_1}.gbk").read_text(encoding="utf-8")
+        assert re.sub(r'\n {21}/fs_cazy_families="[^"\n]*"', "", genbank) == base["genbank"]
+
+    @pytest.mark.integration
+    def test_gt_gff3validator_accepts_the_annotated_gff3(self, sample: Path):
+        import os
+
+        env = os.environ.get("FUNSUITE_MINIMAP2_ENV")
+        gt = shutil.which("gt", path=str(Path(env) / "bin")) if env else None
+        if gt is None:
+            pytest.skip("GenomeTools' gt (the funsuite-minimap2 environment, FUNSUITE_MINIMAP2_ENV) is not installed")
+        exports, _ = _export(sample, self._with_families())
+        done = subprocess.run([gt, "gff3validator", str(exports / ANNOTATED_GFF3)], capture_output=True, text=True, check=False)
+        assert done.returncode == 0, done.stderr

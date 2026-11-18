@@ -585,7 +585,8 @@ class TestTheDatasetSaysWhetherBgcMiningReadStep0:
         assert dumped["rejected_by_rule"] == [
             {"rule": "internal_stop", "count": 1, "reason": "an internal stop codon in the reading frame"}
         ]
-        assert dumped["gene_flags"] == {"boundary_partial": 2, "ambiguous_residues": 1}
+        # T790: the report records no ``weak_gene_model`` (it is built like a report written before policy 1.21.0), so the flag of its one single-predictor gene with no intact alignment is derived
+        assert dumped["gene_flags"] == {"boundary_partial": 2, "ambiguous_residues": 1, "weak_gene_model": 1}
         assert dumped["host_models"]["requests_made"] == 1 and dumped["host_models"]["answered_from_cache"] == 1
         assert dumped["curation_by_kind"] == {"host_recovered": 1, "homology_projected": 1}
         assert (dumped["deferred_lesion_loci"], dumped["unsupported_candidates"], dumped["rejected_count"]) == (1, 1, 1)

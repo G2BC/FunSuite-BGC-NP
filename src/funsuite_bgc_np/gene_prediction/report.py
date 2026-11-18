@@ -21,12 +21,15 @@ from ..consolidation.models import (
     GenePredictionReport,
     GenePredictionSummary,
     GenePredictorSummary,
+    GeneModelSupport,
     GeneRejectionSummary,
     HostModelsRecord,
+    WeakFlagSource,
 )
 from ..pipeline_steps import GENE_PREDICTION
 from ..step_status import gene_prediction_status
-from .genes_per_tool import report_tool_genes
+from ..weak_gene_model import WEAK_GENE_MODEL_KEY, flags_of_gene, host_supports, weak_gene_model
+from .genes_per_tool import evidence_models, report_tool_genes
 from .input_guard import GuardResult
 
 #: The key of ``metadata`` that holds :class:`GenePredictionSummary` in the dataset the web loads (the server's merge writes it).
@@ -113,12 +116,46 @@ def _components_error(report: GenePredictionReport) -> str | None:
     return reason if isinstance(reason, str) and reason.strip() else None
 
 
+def gene_support(report: GenePredictionReport) -> list[GeneModelSupport]:
+    """What backs each kept gene of the report, in the report's order (T790, ``GenePredictionSummary.gene_support``). Every value is the gene record's own; the three readings are the
+    package's one module (``weak_gene_model.py``: ``weak_gene_model``, ``host_supports`` and ``flags_of_gene``, which derives the flag ``weak_gene_model`` from the recorded counts for a
+    report written before the flag existed and adds nothing to one that records it), called here and never copied. A count the report does not record stays ``None``."""
+    entries: list[GeneModelSupport] = []
+    for gene in report.genes:
+        support = gene.support
+        entries.append(
+            GeneModelSupport(
+                locus_tag=gene.locus_tag,
+                start=gene.start,
+                end=gene.end,
+                sources=[source.tool for source in gene.sources],
+                predictors_agreeing=support.predictors_agreeing if support is not None else None,
+                protein_alignments_intact=support.protein_alignments_intact if support is not None else None,
+                curation=gene.curation,
+                host_supported=host_supports(gene.curation, gene.host_source),
+                projected=gene.projected_from is not None,
+                flags=flags_of_gene({"flags": gene.flags, "support": support, "curation": gene.curation, "host_source": gene.host_source}),
+                weak=weak_gene_model(support, gene.curation, gene.host_source),
+            )
+        )
+    return entries
+
+
+def weak_flag_source(report: GenePredictionReport) -> WeakFlagSource:
+    """``recorded`` when the report's metadata carries the key ``weak_gene_model`` (Gene Prediction stamped the flag itself, policy 1.21.0), else ``derived`` (T790: a report written
+    before it, whose flag :func:`gene_support` derives from the same counts)."""
+    return "recorded" if WEAK_GENE_MODEL_KEY in report.metadata else "derived"
+
+
 def gene_prediction_summary(report: GenePredictionReport, *, read_by_bgc_mining: bool | None = None) -> GenePredictionSummary:
     """What the dataset carries of a Gene Prediction report: the strategy, policy version, limit, input, gene count, the tools with their versions
-    and the report's flags, the level it records, the gate's rejections by rule, the host-genome models and the curation counts (T553).
+    and the report's flags, the level it records, the gate's rejections by rule, the host-genome models and the curation counts (T553), the models of the
+    protein-evidence tools (T790, ``evidence_models``) and what backs each kept gene (T790, ``gene_support`` and ``weak_flag_source``: the flag ``weak_gene_model`` is
+    derived from the recorded counts for a report written before it, so ``gene_flags`` counts it for such a report too).
     Derived from the report and nothing else, except ``read_by_bgc_mining``, which the caller passes: the merge's comparison of the report
     with the BGC Mining report of the dataset (``None``: not compared)."""
-    flag_counts = Counter(flag for gene in report.genes for flag in gene.flags)
+    support = gene_support(report)
+    flag_counts = Counter(flag for entry in support for flag in entry.flags)  # T790: the flag ``weak_gene_model`` is derived for a report written before it, as the final output's is
     counts = report_tool_genes(report)  # T766: the run records' own counts, or derived from the kept genes for a report written before them
     return GenePredictionSummary(
         strategy=report.strategy,
@@ -137,6 +174,7 @@ def gene_prediction_summary(report: GenePredictionReport, *, read_by_bgc_mining:
                 genes_called=run.genes_called,
                 genes_kept=counts[run.tool].kept,
                 genes_supported=counts[run.tool].supported,
+                evidence_models=evidence_models(run),
                 method=run.method,
                 note=run.note,
             )
@@ -159,6 +197,8 @@ def gene_prediction_summary(report: GenePredictionReport, *, read_by_bgc_mining:
         read_by_bgc_mining=read_by_bgc_mining,
         starship_components=report.starship_components,
         starship_components_error=_components_error(report),
+        gene_support=support or None,  # T790: ``None`` for a report with no kept gene (``gene_count`` says 0)
+        weak_flag_source=weak_flag_source(report),
     )
 
 

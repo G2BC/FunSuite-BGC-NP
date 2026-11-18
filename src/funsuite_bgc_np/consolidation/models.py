@@ -1021,6 +1021,12 @@ class GeneAnnotation(BaseModel):
     role: AnnotationRole
     protein_class: str | None = None
     subclass: str | None = None
+    #: T810 (class map 1.16.0, the user's decision of 2026-11-18: "both catalytic family (GH, CE, PL or AA) AND CBM are important to be presented"): every CAZy family the gene
+    #: carries, from dbCAN's ``cazy_family`` rows and the families of the CAZy consensus (P8, T395), each once: the catalytic families first (``AA``, ``CE``, ``GH``, ``GT``, ``PL``;
+    #: by the letters and the number), then the carbohydrate-binding modules (``CBM``). Whatever the gene's class (an auxiliary-activity family on an SM oxidoreductase is listed
+    #: too; P8 keeps its class). ``[]``: assessed, none. ``null``: not assessed (dbCAN did not run on the run and no family reached the consensus), or the report was written before
+    #: T810 ("not recorded", never inferred from ``subclass``). For a gene of a CAZyme class ``subclass`` is its catalytic family, or its module when it has no catalytic family.
+    cazy_families: list[str] | None = None
     reaction_class: str | None = None
     #: T468 (policies 1.23.0, board decision 61): why a gene at the level E1 has no ``reaction_class`` (and its references no EC number or
     #: name to give): every E1 reference it rests on has experimental evidence of its function and none shows an activity (the
@@ -1218,6 +1224,8 @@ class GeneAnnotation(BaseModel):
             raise ValueError("function_withheld says why an E1 gene has no reaction class: it is set only on an E1 gene without one (P1, T468)")
         if self.subclass is not None and self.protein_class is None:
             raise ValueError("a subclass is a subclass of the gene's protein_class")
+        if self.cazy_families is not None and (len(set(self.cazy_families)) != len(self.cazy_families) or any(not family.strip() for family in self.cazy_families)):
+            raise ValueError("cazy_families lists each CAZy family once, none blank (T810)")
         if self.level == "E1" and self.integrity == "degraded":
             raise ValueError("E1 needs no degraded catalytic domain (P16, T438: a gene no residue rule read keeps its E1 and carries a flag)")
         if self.integrity_checked is not None and self.level != "E1":
@@ -2981,11 +2989,23 @@ RESISTANCE_GENE_EXPORT_FIELDS = (
 )
 #: What ``fs_self_resistance_candidate`` says when the test could not be made for the gene's input.
 SELF_RESISTANCE_NOT_ASSESSABLE = "not_assessable"
+#: How the CAZy families of a gene are written in an export (T811): the ids in the recorded order, comma separated (``GH55,CBM50``). The gene table, the annotated and the final
+#: ``genes.tsv`` use it too, so the one value reads the same in every file; ``;`` stays the separator of the other lists of those tables.
+CAZY_FAMILIES_SEPARATOR = ","
+
+
+def cazy_families_text(families: Sequence[str] | None) -> str:
+    """The CAZy families of a gene as one export value (T811): ``GeneAnnotation.cazy_families`` in the recorded order (catalytic families first, then the carbohydrate-binding modules),
+    comma separated; ``""`` for ``[]`` (assessed, none) and for ``None`` (not assessed, or a report written before T810): an export writes no value for either."""
+    return CAZY_FAMILIES_SEPARATOR.join(families or ())
+
+
 #: The names of a gene's summary in the GFF3 (``CDS`` line) and the GenBank (CDS qualifier), in this order.
 GENE_ANNOTATION_EXPORT_FIELDS = (
     "fs_role",
     "fs_class",
     "fs_subclass",
+    "fs_cazy_families",
     "fs_level",
     "fs_level_independent",
     "fs_integrity",
@@ -3056,7 +3076,7 @@ def gene_annotation_export_facts(annotation: GeneAnnotation | None) -> dict[str,
     """A gene's summary as the export values of ``GENE_ANNOTATION_EXPORT_FIELDS``, in their order.
 
     Exactly the report's values and only the ones it holds: ``fs_class`` / ``fs_subclass`` are left out when
-    reconciliation gave no class, ``fs_integrity`` when the catalytic-integrity annotator did not run on the gene
+    reconciliation gave no class, ``fs_cazy_families`` when the gene carries no CAZy family (``[]``) or none was assessed (``null``), ``fs_integrity`` when the catalytic-integrity annotator did not run on the gene
     (``integrity`` ``null``: "not run" is never written as a verdict). ``{}`` for a gene with no summary.
     """
     if annotation is None:
@@ -3066,6 +3086,9 @@ def gene_annotation_export_facts(annotation: GeneAnnotation | None) -> dict[str,
         facts["fs_class"] = annotation.protein_class
     if annotation.subclass is not None:
         facts["fs_subclass"] = annotation.subclass
+    if annotation.cazy_families:
+        # T811: every CAZy family of the gene, the carbohydrate-binding modules too, where ``fs_subclass`` holds the catalytic family alone; ``[]`` (none) and ``null`` (not assessed) write nothing
+        facts["fs_cazy_families"] = cazy_families_text(annotation.cazy_families)
     facts["fs_level"] = annotation.level
     if annotation.level_independent is not None:
         # T535: the level without the hits to references of the same strain or species (T437, decision 56: both numbers are shown); "not assessed" and a report written before
@@ -5781,6 +5804,265 @@ class BgcAnnotateStates(BaseModel):
     not_placed: AnnotationSummariesNotPlaced | None = None
 
 
+#: The method of ``metadata.reconciliation.family_names`` (T791): a reading of the evidence rows of the run and of two package tables, no upstream tool.
+FAMILY_NAMES_METHOD = "funsuite-heuristic:family-names"
+#: The version of the rule that makes it (``bgc_annotate/family_names.py``).
+FAMILY_NAMES_RULE_VERSION = "1"
+
+#: The kinds of family the block names: a regulator's family (``tf_family``: an InterPro, Pfam, PANTHER or CDD accession of the PI's list), a TCDB family or subfamily (``tc_family``), a
+#: PANTHER family or subfamily of a P450 (``panther_family``), a MEROPS family (``merops_family``), a CAZy family (``cazy_family``) and one of the six CAZy classes (``cazy_class``).
+FamilyNameKind = Literal["tf_family", "tc_family", "panther_family", "merops_family", "cazy_family", "cazy_class"]
+
+
+class FamilyNameEntry(BaseModel):
+    """The name of one family id that a gene or BGC summary of the report cites (``FamilyNamesRecord.families``, T791).
+
+    ``id`` is the id as the summary writes it (``IPR001138``, ``2.A.1``, ``PTHR46300:SF2``, ``S08``, ``GT2``, ``GH``) and ``kind`` says which of the six namespaces it is in. ``name`` is the name a row of
+    the run records for it (a regulator's ``feature_label``, a TCDB row's ``tc_family_name``, a P450 row's ``family_name``, a MEROPS row's ``family_name``) or, for a regulator's family, the package's list of
+    transcription-factor families (``current_name``, else ``name_user``); ``null`` where nothing records one (never made up, never read from the network). ``source`` is the method of the row the facts
+    were read from, or the package table (``resources/tf/tf_domains.tsv``, the CAZy class names of ``bgc_annotate/cazy_families.py``); ``null`` where the entry records nothing beyond its id. ``release`` is
+    the release of the database the source states (a TCDB snapshot, PANTHER 19.0, MEROPS 12.5, the InterPro release the PI's list was checked against). ``parent`` is the id of the entry this one is a part of
+    (a PANTHER or TCDB subfamily of its family, a CAZy family of its class) and is written only where that entry is in the block too: a subfamily has no name of its own. ``status`` is the family list's own
+    word for a regulator's accession (``current``, ``deleted``: InterPro has deleted it since the list was made), ``catalytic_type`` and ``clan`` are a MEROPS family's, as the MEROPS row records them.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1)
+    kind: FamilyNameKind
+    name: str | None = Field(default=None, min_length=1)
+    source: str | None = None
+    release: str | None = None
+    parent: str | None = None
+    status: str | None = None
+    catalytic_type: str | None = None
+    clan: str | None = None
+
+
+class FamilyNamesRecord(BaseModel):
+    """The names of the families a report cites (``metadata.reconciliation.family_names`` of BGC Annotate's report, copied into the dataset by the merge, T791; data dictionary §8.O).
+
+    One :class:`FamilyNameEntry` for every family id that a gene summary (``subclass`` of a class whose subclass is a family) or a BGC summary (``tf_families``, ``tc_families``) names, the parent of a
+    subfamily, and the six CAZy classes; in the order of ``kind``, then ``id``. Derived on every run from the evidence rows of the run (every row, cited or not) and two package tables, never cached; no
+    gene is in it. Absent from a report written before T791: a view then shows the id alone.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    method: MethodLabel = FAMILY_NAMES_METHOD
+    rule_version: str = FAMILY_NAMES_RULE_VERSION
+    families: list[FamilyNameEntry] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _once_each(self) -> FamilyNamesRecord:
+        seen: set[tuple[str, str]] = set()
+        for entry in self.families:
+            if (entry.kind, entry.id) in seen:
+                raise ValueError(f"{entry.kind} {entry.id} is listed twice")
+            seen.add((entry.kind, entry.id))
+        return self
+
+
+#: The method of ``metadata.reconciliation.go_terms`` (T792): FunSuite's own counting and test over the stamped ``go_term`` rows of the run and the pinned Gene Ontology release, no upstream tool.
+GO_TERMS_METHOD = "funsuite-heuristic:go-over-representation"
+#: The version of the rule that makes it (``bgc_annotate/go_summary.py``).
+GO_TERMS_RULE_VERSION = "1"
+
+#: ``assessed``: the counts and the tests were made; ``not_assessed``: they were not, and ``reason`` says why (no GO source finished in the run; the pinned ontology cannot be read).
+GoTermsStatus = Literal["assessed", "not_assessed"]
+#: ``genome``: a whole genome (the clusters are the genes BGC Annotate annotates); ``starship``: a Gene Prediction input (the element is the sequence, every gene of it is annotated).
+GoInputKind = Literal["genome", "starship"]
+#: The genes the test is made against: the genes of the clusters that carry a term (``cluster_genes``, a genome) or the genes of the element that carry one (``element_genes``, a Gene Prediction input).
+GoReferenceSet = Literal["cluster_genes", "element_genes"]
+#: A group of genes tested: the clusters of one consensus class (``class``, a genome) or one detected cluster (``cluster``, a Gene Prediction input).
+GoGroupKind = Literal["class", "cluster"]
+#: The three aspects of the Gene Ontology, the unit within which the correction is made.
+GoNamespace = Literal["biological_process", "molecular_function", "cellular_component"]
+
+
+class GoRowCounts(BaseModel):
+    """The ``go_term`` rows the counts were made from (``GoTermsRecord.rows``), each counted once for every gene that carries the protein it belongs to (the rows of the evidence tables).
+
+    ``read`` is the rows of each annotator that finished; of those, ``not_current`` are the rows whose id the pinned release does not hold as a current term (obsolete, not for annotation,
+    not in the release), ``tagged`` the current ones the over-propagation rules tagged (``go_tags``) and ``used`` the rest: ``read`` adds up to ``not_current + tagged + used``.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    read: dict[str, int] = Field(default_factory=dict)
+    not_current: int = Field(ge=0)
+    tagged: int = Field(ge=0)
+    used: int = Field(ge=0)
+
+    @model_validator(mode="after")
+    def _adds_up(self) -> GoRowCounts:
+        if any(count < 0 for count in self.read.values()):
+            raise ValueError("a count of rows is not negative")
+        if sum(self.read.values()) != self.not_current + self.tagged + self.used:
+            raise ValueError("the rows read are the rows left out for their status, the rows left out for their tags and the rows used")
+        return self
+
+
+class GoTermsParameters(BaseModel):
+    """The numbers and choices the block was made with, as applied (``TOOL_DEFAULTS["bgc_annotate"]["go_enrichment"]``, no option and no config key; provisional until calibrated).
+
+    ``min_genes`` is the fewest genes of a group that must carry a term for it to be tested (``min_genes_genome`` for a genome, ``min_genes_sequence`` for a Gene Prediction input); ``alpha`` the
+    adjusted p-value below which a term is kept; ``slim_subset`` the GO slim of ``go-basic.obo`` whose terms are counted; ``lowest_listed`` how many of the lowest p-values of a group with
+    no significant term are kept in ``GoGroupTest.lowest``.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    alpha: float = Field(gt=0.0, lt=1.0)
+    min_genes: int = Field(ge=1)
+    slim_subset: str = Field(min_length=1)
+    lowest_listed: int = Field(ge=0)
+    test: Literal["hypergeometric_upper_tail"] = "hypergeometric_upper_tail"
+    correction: Literal["benjamini_hochberg_within_group_and_namespace"] = "benjamini_hochberg_within_group_and_namespace"
+
+
+class GoTermTest(BaseModel):
+    """One GO term tested for one group (``GoGroupTest.terms`` and ``lowest``): the counts and both p-values.
+
+    ``group_genes`` of the ``group_size`` annotated genes of the group carry the term (with every ancestor of the terms they were given), ``set_genes`` of the ``set_size`` annotated genes of the
+    reference set do. ``p`` is the upper tail of the hypergeometric distribution (Fisher's exact test, one-sided: ``group_genes`` or more of the ``group_size`` genes drawn from the
+    ``set_size`` genes of which ``set_genes`` carry the term) and ``p_adjusted`` its Benjamini and Hochberg correction among the terms tested in the same group and aspect. ``lead``: of the terms
+    below ``alpha`` of the group, in the order of the p-value, the first of each line of descent (a term that is neither an ancestor nor a descendant of a lead before it); ``false`` for every
+    term of ``lowest``.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(pattern=r"^GO:\d{7}$")
+    name: str = Field(min_length=1)
+    namespace: GoNamespace
+    group_genes: int = Field(ge=1)
+    group_size: int = Field(ge=1)
+    set_genes: int = Field(ge=1)
+    set_size: int = Field(ge=1)
+    p: float = Field(ge=0.0, le=1.0)
+    p_adjusted: float = Field(ge=0.0, le=1.0)
+    lead: bool = False
+
+    @model_validator(mode="after")
+    def _counts(self) -> GoTermTest:
+        if not self.group_genes <= self.group_size <= self.set_size or not self.group_genes <= self.set_genes <= self.set_size:
+            raise ValueError(f"{self.id}: the counts of a test fit group_genes <= group_size <= set_size and group_genes <= set_genes <= set_size")
+        return self
+
+
+class GoGroupTest(BaseModel):
+    """The test of one group of genes (``GoTermsRecord.tests``): the clusters of one consensus class of a genome, or one detected cluster of a Gene Prediction input.
+
+    ``genes`` are the genes of the group, ``annotated`` those of them that carry at least one usable GO term (the genes the test is made on), ``clusters`` how many clusters the group holds (a
+    cluster for a Gene Prediction input), ``terms_tested`` the terms at least ``min_genes`` of them carry and ``significant`` those below ``alpha`` once adjusted, which ``terms`` lists, by
+    p-value then id, each with its counts. ``lowest`` is the ``lowest_listed`` lowest p-values of the group when ``terms`` is empty and ``terms_tested`` is not (so that a result of none is
+    seen with its p-values); empty otherwise.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    group: str = Field(min_length=1)
+    group_kind: GoGroupKind
+    clusters: int = Field(ge=0)
+    genes: int = Field(ge=0)
+    annotated: int = Field(ge=0)
+    terms_tested: int = Field(ge=0)
+    significant: int = Field(ge=0)
+    terms: list[GoTermTest] = Field(default_factory=list)
+    lowest: list[GoTermTest] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _check_group(self) -> GoGroupTest:
+        if self.annotated > self.genes:
+            raise ValueError(f"{self.group}: more annotated genes than genes")
+        if self.significant != len(self.terms) or self.significant > self.terms_tested:
+            raise ValueError(f"{self.group}: significant is the number of terms listed, never more than the terms tested")
+        if self.lowest and (self.terms or len(self.lowest) > self.terms_tested):
+            raise ValueError(f"{self.group}: lowest is listed only for a group with no significant term, and holds tested terms")
+        return self
+
+
+class GoSlimTerm(BaseModel):
+    """One term of the GO slim and the genes that carry it (``GoSlimCounts.terms``): ``cluster`` of them lie in a detected cluster, ``rest`` do not (a gene is counted once for a term,
+    whatever the number of its own terms the term is an ancestor of)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(pattern=r"^GO:\d{7}$")
+    name: str = Field(min_length=1)
+    namespace: GoNamespace
+    cluster: int = Field(ge=0)
+    rest: int = Field(ge=0)
+
+    @model_validator(mode="after")
+    def _some_gene(self) -> GoSlimTerm:
+        if self.cluster + self.rest < 1:
+            raise ValueError(f"{self.id}: a term of the slim is listed for the genes that carry it")
+        return self
+
+
+class GoSlimCounts(BaseModel):
+    """The genes by term of one GO slim, in the clusters and outside them (``GoTermsRecord.slim``): the terms of ``subset`` (a ``subset:`` of the pinned ``go-basic.obo``, the three roots and
+    the obsolete terms left out) that at least one annotated gene carries, by aspect, then by number of genes (descending), then by id."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    subset: str = Field(min_length=1)
+    terms: list[GoSlimTerm] = Field(default_factory=list)
+
+
+class GoTermsRecord(BaseModel):
+    """The GO terms of the genes of a report, counted by GO slim and tested for over-representation (``metadata.reconciliation.go_terms`` of BGC Annotate's report, copied into the dataset by the
+    merge, T792; data dictionary §8.Q).
+
+    Derived after reconciliation, on every run, from the stamped ``go_term`` rows of the annotators that finished (eggNOG-mapper and InterProScan) and the pinned Gene Ontology release, never cached.
+    **It informs nothing**: no role, class, level, EC, flag, conflict or product reads it. ``status`` ``not_assessed`` (``reason`` says why: no GO source finished, the ontology cannot be read) has no counts;
+    ``assessed`` has them, even when no gene carries a term (``annotated_genes`` ``0``: the sources ran and found none, which is not "not assessed").
+
+    ``kind`` and ``reference_set`` say what the test is made against (a genome: the genes of the clusters, because BGC Annotate annotates no other gene of a genome; a Gene Prediction input: the genes
+    of the element). ``sources`` are the annotators that finished and carry GO terms, ``rows`` the rows read and left out, ``genes`` the genes of the scope and ``annotated_genes`` those with at
+    least one usable term (a current id, not tagged by the over-propagation rules; every ancestor by ``is_a`` and ``part_of`` is added and the three roots left out).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    method: MethodLabel = GO_TERMS_METHOD
+    rule_version: str = GO_TERMS_RULE_VERSION
+    status: GoTermsStatus
+    reason: str | None = None
+    kind: GoInputKind
+    reference_set: GoReferenceSet
+    go_release: str | None = None
+    go_data_version: str | None = None
+    ontology_sha256: str | None = None
+    sources: list[str] = Field(default_factory=list)
+    rows: GoRowCounts | None = None
+    genes: int | None = Field(default=None, ge=0)
+    annotated_genes: int | None = Field(default=None, ge=0)
+    parameters: GoTermsParameters
+    tests: list[GoGroupTest] = Field(default_factory=list)
+    slim: GoSlimCounts | None = None
+
+    @model_validator(mode="after")
+    def _check_record(self) -> GoTermsRecord:
+        if self.status == "not_assessed":
+            if not self.reason:
+                raise ValueError("a block that was not assessed says why (reason)")
+            if self.rows is not None or self.tests or self.slim is not None or self.genes is not None or self.annotated_genes is not None:
+                raise ValueError("a block that was not assessed holds no count")
+            return self
+        if self.reason is not None:
+            raise ValueError("a block that was assessed has no reason")
+        if self.rows is None or self.genes is None or self.annotated_genes is None or self.slim is None:
+            raise ValueError("a block that was assessed holds its rows, genes, annotated genes and slim")
+        if self.annotated_genes > self.genes:
+            raise ValueError("more annotated genes than genes")
+        if len({test.group for test in self.tests}) != len(self.tests):
+            raise ValueError("a group is tested once")
+        return self
+
+
 class ChemicalStructureReport(BaseModel):
     """Top-level database container for Chemical Structure results."""
 
@@ -7633,7 +7915,11 @@ class GenePredictorSummary(BaseModel):
 
     Added by T766 (``None`` in a summary written before it, and where a tool has nothing to count): ``genes_kept`` and ``genes_supported``, the
     two counts of the kept genes of :class:`GenePredictorRun`, counted by the one rule of ``gene_prediction/genes_per_tool.py`` (the run
-    record's own values; for a report written before T766 the summary derives them from the report's kept genes by the same rule)."""
+    record's own values; for a report written before T766 the summary derives them from the report's kept genes by the same rule).
+
+    Added by T790 (``None`` in a summary written before it): ``evidence_models``, for a tool of role ``protein_evidence`` the number of models its run
+    record holds (MetaEuk's ``predictions``, miniprot's ``candidates``: ``gene_prediction/genes_per_tool.py`` ``EVIDENCE_MODEL_KEYS``, the one table).
+    Those models are never genes; ``None`` for every other tool and where the run record holds no such count, never ``0``."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -7645,8 +7931,40 @@ class GenePredictorSummary(BaseModel):
     genes_called: int | None = Field(default=None, ge=0)
     genes_kept: int | None = Field(default=None, ge=0)
     genes_supported: int | None = Field(default=None, ge=0)
+    evidence_models: int | None = Field(default=None, ge=0)
     method: MethodLabel | None = None
     note: str | None = None
+
+
+#: Whether the flag ``weak_gene_model`` of a summary is the producer's (the report's metadata carries ``weak_gene_model``: Gene Prediction stamped it) or derived from the recorded counts when the summary was made
+#: (a report written before policy 1.21.0: ``weak_gene_model.flags_of_gene``).
+WeakFlagSource = Literal["recorded", "derived"]
+
+
+class GeneModelSupport(BaseModel):
+    """What backs one kept gene model, as the dataset summarises it (``GenePredictionSummary.gene_support``, T790): the facts of the report's gene record that the Starship dashboard's
+    support figure reads, in the report's order, and the verdict of the one function that reads them (``weak_gene_model.py``).
+
+    ``locus_tag``, ``start`` and ``end`` (1-based inclusive) place the gene; ``sources`` are the tool ids of the models that became the gene (a predictor, ``host_models``,
+    ``homology_projected``); ``predictors_agreeing`` and ``protein_alignments_intact`` are the two counts of ``PredictedGeneSupport``, each ``None`` where the report records none (not
+    assessed, never ``0``); ``curation`` is the gene's own curation kind; ``host_supported`` says whether a lifted host-genome model backs the gene
+    (``weak_gene_model.host_supports``: the reading of that module, not a copy of it) and ``projected`` whether a related species' protein gave the gene. ``flags`` are the gene's flags with
+    ``weak_gene_model`` derived (``weak_gene_model.flags_of_gene``) for a report written before the flag existed, so they equal the producer's where the report records them. ``weak`` is the
+    verdict of :func:`~funsuite_bgc_np.weak_gene_model.weak_gene_model`: ``True`` weak, ``False`` assessed and supported (or proposed by no predictor), ``None`` not assessed (a count is ``None``)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    locus_tag: str
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+    sources: list[str] = Field(default_factory=list)
+    predictors_agreeing: int | None = Field(default=None, ge=0)
+    protein_alignments_intact: int | None = Field(default=None, ge=0)
+    curation: CurationKind | None = None
+    host_supported: bool = False
+    projected: bool = False
+    flags: list[GenePredictionGeneFlag] = Field(default_factory=list)
+    weak: bool | None = None
 
 
 class GeneRejectionSummary(BaseModel):
@@ -7714,6 +8032,11 @@ class GenePredictionSummary(BaseModel):
     records by kind: empty when the report holds none); and ``read_by_bgc_mining`` (``True`` when the dataset's BGC Mining report records
     that it read this very Gene Prediction output - ``metadata.input_from_step`` and the sha256 of this report -, ``False`` when it records
     something else, ``None`` when the merge did not compare).
+
+    Added by T790, for the Starship dashboard (``None`` in a summary written before it): ``gene_support`` (one :class:`GeneModelSupport` for each kept gene, in the report's order;
+    ``None`` as well when the report holds no kept gene) and ``weak_flag_source`` (``recorded`` when the report's metadata carries the flag's key, so Gene Prediction stamped
+    ``weak_gene_model`` itself; ``derived`` when the flag was derived from the recorded counts as the summary was made, a report written before policy 1.21.0). Both are made from the report
+    as the server merges it, so a results tree written before T790 gets them with no step run again.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -7744,3 +8067,5 @@ class GenePredictionSummary(BaseModel):
     # built, whose reason is ``starship_components_error``; ``[]`` = recorded, none), carried unchanged so the Gene Prediction page can list them and every captain with its family.
     starship_components: list[StarshipComponent] | None = None
     starship_components_error: str | None = None
+    gene_support: list[GeneModelSupport] | None = None
+    weak_flag_source: WeakFlagSource | None = None

@@ -16,6 +16,7 @@
         "genes_called": 4,
         "genes_kept": 3,
         "genes_supported": null,
+        "evidence_models": null,
         "method": "upstream:geneml@1.3.2",
         "note": null
       },
@@ -28,6 +29,7 @@
         "genes_called": 3,
         "genes_kept": 3,
         "genes_supported": null,
+        "evidence_models": null,
         "method": "upstream:tiberius@2.0.9",
         "note": null
       },
@@ -40,6 +42,7 @@
         "genes_called": null,
         "genes_kept": null,
         "genes_supported": null,
+        "evidence_models": 12,
         "method": "upstream:metaeuk@7-bba0d80",
         "note": null
       },
@@ -52,6 +55,7 @@
         "genes_called": null,
         "genes_kept": null,
         "genes_supported": 3,
+        "evidence_models": 9,
         "method": "upstream:miniprot@0.18-r281",
         "note": null
       },
@@ -64,6 +68,7 @@
         "genes_called": null,
         "genes_kept": 4,
         "genes_supported": null,
+        "evidence_models": null,
         "method": "upstream:tsebra@1.1.2.5",
         "note": "2 predictors combined; 1 candidate without support set aside"
       },
@@ -76,6 +81,7 @@
         "genes_called": 1,
         "genes_kept": 1,
         "genes_supported": null,
+        "evidence_models": null,
         "method": "funsuite-heuristic:related-species-projection",
         "note": "closeness ranked; 7 complete intact projected model(s): 5 overlap a kept model (protein evidence only), 0 rejected by the gate, 1 lost to a better projection, 1 adopted; NCBI fallback used"
       },
@@ -88,6 +94,7 @@
         "genes_called": null,
         "genes_kept": null,
         "genes_supported": null,
+        "evidence_models": null,
         "method": "upstream:starfish@1.1.0",
         "note": "2 family locus/loci; 1 candidate captain(s) on 1 Gene Prediction gene(s) and 0 empty locus/loci; no starfish model is written as a gene"
       },
@@ -100,6 +107,7 @@
         "genes_called": null,
         "genes_kept": null,
         "genes_supported": null,
+        "evidence_models": null,
         "method": "upstream:pyhmmer@0.12.3",
         "note": "1,204 six-frame segment(s) of at least 30 aa (71,800 residues); 4 domain(s) at the gathering thresholds"
       }
@@ -113,7 +121,8 @@
     "locus_tag_scheme": null,
     "gene_flags": {
       "boundary_partial": 2,
-      "ambiguous_residues": 1
+      "ambiguous_residues": 1,
+      "weak_gene_model": 1
     },
     "rejected_count": 1,
     "rejected_by_rule": [
@@ -162,7 +171,94 @@
     },
     "read_by_bgc_mining": true,
     "starship_components": null,
-    "starship_components_error": null
+    "starship_components_error": null,
+    "gene_support": [
+      {
+        "locus_tag": "SYN000001.1_g00010",
+        "start": 1,
+        "end": 420,
+        "sources": [
+          "geneml"
+        ],
+        "predictors_agreeing": 1,
+        "protein_alignments_intact": 0,
+        "curation": null,
+        "host_supported": false,
+        "projected": false,
+        "flags": [
+          "boundary_partial",
+          "weak_gene_model"
+        ],
+        "weak": true
+      },
+      {
+        "locus_tag": "SYN000001.1_g00020",
+        "start": 1200,
+        "end": 2100,
+        "sources": [
+          "geneml",
+          "tiberius"
+        ],
+        "predictors_agreeing": 2,
+        "protein_alignments_intact": 3,
+        "curation": null,
+        "host_supported": false,
+        "projected": false,
+        "flags": [],
+        "weak": false
+      },
+      {
+        "locus_tag": "SYN000001.1_g00030",
+        "start": 5000,
+        "end": 5900,
+        "sources": [
+          "geneml",
+          "tiberius"
+        ],
+        "predictors_agreeing": 2,
+        "protein_alignments_intact": 1,
+        "curation": null,
+        "host_supported": false,
+        "projected": false,
+        "flags": [
+          "ambiguous_residues"
+        ],
+        "weak": false
+      },
+      {
+        "locus_tag": "SYN000001.1_g00040",
+        "start": 79400,
+        "end": 80000,
+        "sources": [
+          "tiberius"
+        ],
+        "predictors_agreeing": 1,
+        "protein_alignments_intact": null,
+        "curation": null,
+        "host_supported": false,
+        "projected": false,
+        "flags": [
+          "boundary_partial"
+        ],
+        "weak": null
+      },
+      {
+        "locus_tag": "SYN000001.1_g00050",
+        "start": 60600,
+        "end": 61200,
+        "sources": [
+          "homology_projected"
+        ],
+        "predictors_agreeing": 0,
+        "protein_alignments_intact": 2,
+        "curation": "homology_projected",
+        "host_supported": false,
+        "projected": true,
+        "flags": [],
+        "weak": false
+      }
+    ],
+    "weak_flag_source": "derived"
   },
   "degraded": {
     "strategy": "combined",
@@ -181,6 +277,7 @@
         "genes_called": 1,
         "genes_kept": 1,
         "genes_supported": null,
+        "evidence_models": null,
         "method": "upstream:geneml@1.3.2",
         "note": null
       },
@@ -193,6 +290,7 @@
         "genes_called": null,
         "genes_kept": null,
         "genes_supported": null,
+        "evidence_models": null,
         "method": "upstream:tiberius@2.0.9",
         "note": null
       }
@@ -213,7 +311,25 @@
     "curation_by_kind": {},
     "read_by_bgc_mining": true,
     "starship_components": null,
-    "starship_components_error": null
+    "starship_components_error": null,
+    "gene_support": [
+      {
+        "locus_tag": "SYN000002.1_g00010",
+        "start": 2000,
+        "end": 3500,
+        "sources": [
+          "geneml"
+        ],
+        "predictors_agreeing": null,
+        "protein_alignments_intact": null,
+        "curation": null,
+        "host_supported": false,
+        "projected": false,
+        "flags": [],
+        "weak": null
+      }
+    ],
+    "weak_flag_source": "derived"
   },
   "zero_genes": {
     "strategy": "geneml",
@@ -232,6 +348,7 @@
         "genes_called": 0,
         "genes_kept": 0,
         "genes_supported": null,
+        "evidence_models": null,
         "method": "upstream:geneml@1.3.2",
         "note": null
       }
@@ -254,7 +371,9 @@
     "curation_by_kind": {},
     "read_by_bgc_mining": true,
     "starship_components": null,
-    "starship_components_error": null
+    "starship_components_error": null,
+    "gene_support": null,
+    "weak_flag_source": "derived"
   },
   "failed": {
     "strategy": "tiberius",
@@ -273,6 +392,7 @@
         "genes_called": null,
         "genes_kept": null,
         "genes_supported": null,
+        "evidence_models": null,
         "method": null,
         "note": null
       }
@@ -293,6 +413,8 @@
     "curation_by_kind": {},
     "read_by_bgc_mining": true,
     "starship_components": null,
-    "starship_components_error": null
+    "starship_components_error": null,
+    "gene_support": null,
+    "weak_flag_source": "derived"
   }
 }

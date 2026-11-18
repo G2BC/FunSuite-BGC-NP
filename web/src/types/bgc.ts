@@ -408,7 +408,10 @@ export interface GeneAnnotation {
   bgc_ids: string[];
   role: AnnotationRole;
   protein_class: string | null;
+  /** The gene's family within its class. For a CAZyme class (T810) its catalytic family (`GH`, `CE`, `PL`; `AA`), or its carbohydrate-binding module when it has none. */
   subclass: string | null;
+  /** Every CAZy family the gene carries (T810, the user's decision of 2026-11-18): dbCAN's families and the families of the CAZy consensus, each once, the catalytic families first (`AA`, `CE`, `GH`, `GT`, `PL`) and then the carbohydrate-binding modules (`CBM`), whatever the gene's class. `[]`: assessed, none. Null or absent: not assessed (dbCAN did not run and no family reached the consensus), or the report was written before T810 (not recorded). */
+  cazy_families?: string[] | null;
   reaction_class: string | null;
   /** Why a gene at the level E1 has no `reaction_class` (T468, decision 61): every E1 reference it rests on has experimental evidence of its function and none shows an activity (a phenotype, a pathway, a knock-out ...; T526: a localisation alone gives no level). Null or absent: the function transfers, the gene is not E1, or the report was written before T468 (not recorded). */
   function_withheld?: string | null;
@@ -1050,6 +1053,140 @@ export interface ResistanceRunRecord {
     note: string;
   };
   note: string;
+}
+
+/**
+ * The kinds of family `metadata.reconciliation.family_names` names (T791, data dictionary §8.O): a regulator's family (`tf_family`: an InterPro, Pfam, PANTHER or CDD accession of the package's list), a TCDB
+ * family or subfamily (`tc_family`), a P450's PANTHER family or subfamily (`panther_family`), a MEROPS family (`merops_family`), a CAZy family (`cazy_family`) and one of the six CAZy classes (`cazy_class`).
+ */
+export type FamilyNameKind = 'tf_family' | 'tc_family' | 'panther_family' | 'merops_family' | 'cazy_family' | 'cazy_class';
+
+/**
+ * The name of one family id that a gene or BGC summary cites (`FamilyNameEntry` of `models.py`, T791). `name` is what a row of the run or the package's list records, `null` where nothing does (never made up);
+ * `source` the method of the row (or the package table) the facts were read from; `release` the release the source states; `parent` the id of the entry this one is a part of (a PANTHER or TCDB subfamily of its
+ * family, a CAZy family of its class; a subfamily has no name of its own); `status` the family list's word for a regulator's accession (`current`, `deleted`: InterPro has deleted it); `catalytic_type` and
+ * `clan` a MEROPS family's.
+ */
+export interface FamilyNameEntry {
+  id: string;
+  kind: FamilyNameKind;
+  name: string | null;
+  source: string | null;
+  release: string | null;
+  parent: string | null;
+  status: string | null;
+  catalytic_type: string | null;
+  clan: string | null;
+}
+
+/**
+ * The names of the families a report cites (`metadata.reconciliation.family_names` of the dataset, T791: the server's pass-through of BGC Annotate's own record, which reconciliation's runner derives on every run
+ * from every evidence row of the run and the package's list of regulator families; `FamilyNamesRecord` of `models.py`). `utils/familyNames.ts` is its one reader. Absent for a report written before the card
+ * and for a dataset opened from a file written before it: a view then shows the id alone.
+ */
+export interface FamilyNamesRecord {
+  method: string;
+  rule_version: string;
+  families: FamilyNameEntry[];
+}
+
+/** The three aspects of the Gene Ontology: the unit within which `metadata.reconciliation.go_terms` corrects its p-values (T792, data dictionary §8.Q). */
+export type GoNamespace = 'biological_process' | 'molecular_function' | 'cellular_component';
+
+/** Whether the GO block was made (`assessed`) or not (`not_assessed`: no GO source finished in the run, the pinned ontology cannot be read; `reason` says which). */
+export type GoTermsStatus = 'assessed' | 'not_assessed';
+
+/** `genome`: a whole genome (BGC Annotate annotates the genes of its clusters); `starship`: a Gene Prediction input (every gene of the element is annotated). */
+export type GoInputKind = 'genome' | 'starship';
+
+/** The genes the test is made against: the genes of the clusters that carry a term (`cluster_genes`, a genome) or the genes of the element that carry one (`element_genes`, a Gene Prediction input). */
+export type GoReferenceSet = 'cluster_genes' | 'element_genes';
+
+/** A group of genes tested: the clusters of one consensus class (`class`, a genome) or one detected cluster (`cluster`, a Gene Prediction input). */
+export type GoGroupKind = 'class' | 'cluster';
+
+/** The `go_term` rows the counts were made from (`GoRowCounts` of `models.py`): `read` by annotator, of which `not_current`, `tagged` and `used` add up to the total. */
+export interface GoRowCounts {
+  read: Record<string, number>;
+  not_current: number;
+  tagged: number;
+  used: number;
+}
+
+/** The numbers and choices the block was made with, as applied (`GoTermsParameters` of `models.py`; `TOOL_DEFAULTS["bgc_annotate"]["go_enrichment"]`). */
+export interface GoTermsParameters {
+  alpha: number;
+  min_genes: number;
+  slim_subset: string;
+  lowest_listed: number;
+  test: 'hypergeometric_upper_tail';
+  correction: 'benjamini_hochberg_within_group_and_namespace';
+}
+
+/** One GO term tested for one group (`GoTermTest` of `models.py`): the counts, the p-value and its Benjamini-Hochberg adjustment, and `lead` (the first term of its line of descent). */
+export interface GoTermTest {
+  id: string;
+  name: string;
+  namespace: GoNamespace;
+  group_genes: number;
+  group_size: number;
+  set_genes: number;
+  set_size: number;
+  p: number;
+  p_adjusted: number;
+  lead: boolean;
+}
+
+/** The test of one group of genes (`GoGroupTest` of `models.py`): `terms` are the terms below alpha, `lowest` the lowest p-values of a group with none. */
+export interface GoGroupTest {
+  group: string;
+  group_kind: GoGroupKind;
+  clusters: number;
+  genes: number;
+  annotated: number;
+  terms_tested: number;
+  significant: number;
+  terms: GoTermTest[];
+  lowest: GoTermTest[];
+}
+
+/** One term of the GO slim and the genes that carry it (`GoSlimTerm` of `models.py`): `cluster` of them lie in a detected cluster, `rest` do not. */
+export interface GoSlimTerm {
+  id: string;
+  name: string;
+  namespace: GoNamespace;
+  cluster: number;
+  rest: number;
+}
+
+/** The genes by term of one GO slim (`GoSlimCounts` of `models.py`). */
+export interface GoSlimCounts {
+  subset: string;
+  terms: GoSlimTerm[];
+}
+
+/**
+ * The GO terms of the genes of a report, counted by GO slim and tested for over-representation (`metadata.reconciliation.go_terms` of the dataset, T792: the server's pass-through of BGC Annotate's own
+ * record, which the run derives after reconciliation from the stamped GO rows of eggNOG-mapper and InterProScan; `GoTermsRecord` of `models.py`, data dictionary §8.Q). It informs nothing and holds no
+ * gene. `utils/goTerms.ts` is its one reader. Absent for a report written before the card and for a dataset opened from a file written before it.
+ */
+export interface GoTermsRecord {
+  method: string;
+  rule_version: string;
+  status: GoTermsStatus;
+  reason: string | null;
+  kind: GoInputKind;
+  reference_set: GoReferenceSet;
+  go_release: string | null;
+  go_data_version: string | null;
+  ontology_sha256: string | null;
+  sources: string[];
+  rows: GoRowCounts | null;
+  genes: number | null;
+  annotated_genes: number | null;
+  parameters: GoTermsParameters;
+  tests: GoGroupTest[];
+  slim: GoSlimCounts | null;
 }
 
 /**
@@ -4056,7 +4193,7 @@ export interface GenePredictionReport {
   step_status: StepStatus | null;
 }
 
-// One tool of the strategy as the dataset summarises it. `genes_called`, `method` and `note` are the run record's (added by T553; absent in a summary written before it); `genes_kept` and `genes_supported` are T766's.
+// One tool of the strategy as the dataset summarises it. `genes_called`, `method` and `note` are the run record's (added by T553; absent in a summary written before it); `genes_kept` and `genes_supported` are T766's; `evidence_models` is T790's.
 export interface GenePredictorSummary {
   tool: string;
   label: string;
@@ -4067,8 +4204,29 @@ export interface GenePredictorSummary {
   /** T766 (absent in a summary written before it): the two counts of the kept genes of `GenePredictorRun`, counted by the producer. */
   genes_kept?: number | null;
   genes_supported?: number | null;
+  /** T790 (absent in a summary written before it): for a protein-evidence tool the number of models its run record holds (MetaEuk's `predictions`, miniprot's `candidates`); never genes. `null`: not recorded or not such a tool. */
+  evidence_models?: number | null;
   method?: string | null;
   note?: string | null;
+}
+
+// Whether the flag `weak_gene_model` of a summary is the producer's or derived from the recorded counts when the summary was made (T790; data dictionary §14.R).
+export type WeakFlagSource = 'recorded' | 'derived';
+
+// What backs one kept gene model (`GenePredictionSummary.gene_support`, T790; data dictionary §14.AL): the gene record's own facts and the verdict of `weak_gene_model.py`'s one function.
+// A count the report does not record is `null` (not assessed, never 0); `weak` is `true` (weak), `false` (supported, or proposed by no predictor) or `null` (not assessed).
+export interface GeneModelSupport {
+  locus_tag: string;
+  start: number;
+  end: number;
+  sources: string[];
+  predictors_agreeing: number | null;
+  protein_alignments_intact: number | null;
+  curation: CurationKind | null;
+  host_supported: boolean;
+  projected: boolean;
+  flags: GenePredictionGeneFlag[];
+  weak: boolean | null;
 }
 
 // The gate's rejections of one rule (T553): the rule's id, how many models it rejected and the sentence the report gives the first of them.
@@ -4138,6 +4296,10 @@ export interface GenePredictionSummary {
   /** The report's Starship components (T628). Absent or `null` is "not recorded" (a report written before T628, or components that could not be built: see `starship_components_error`), `[]` recorded and none. */
   starship_components?: StarshipComponent[] | null;
   starship_components_error?: string | null;
+  /** T790 (absent or `null` in a summary written before it, and `null` when the report holds no kept gene): what backs each kept gene model, in the report's order. Read by `utils/genePrediction.ts` `geneSupportView` alone. */
+  gene_support?: GeneModelSupport[] | null;
+  /** T790: `recorded` when Gene Prediction stamped the flag `weak_gene_model` itself, `derived` when the summary derived it from the recorded counts (a report written before the flag). */
+  weak_flag_source?: WeakFlagSource | null;
 }
 
 // One Gene Prediction file the server offers as a download (T553; `GET /api/results/gene-prediction-files`).

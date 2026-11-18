@@ -99,6 +99,8 @@ def readme_lines(data: dict[str, Any]) -> list[str]:
         "'window' (one of the non-overlapping windows of a Gene Prediction sequence of more than 127 CDS) or 'bgc' (one input per BGC), empty without a label.",
         "weak_gene_model (genes.tsv; genes_weak_gene_model in genome_summary and starship_summary): 'yes' for a gene Gene Prediction flagged weak_gene_model, a weak gene model: one predictor proposed it "
         "and neither an intact protein alignment nor a host-genome model supports it; 'no' for a gene it recorded without the flag; empty when the report records no Gene Prediction flags for the gene. The flag removes no gene and changes no role, level, class or name.",
+        "cazy_families (genes.tsv; fs_cazy_families in the GenBank and the GFF3): every CAZy family BGC Annotate recorded for the gene, comma separated in the recorded order, the catalytic families "
+        "(GH, CE, PL, AA, GT) first and the carbohydrate-binding modules (CBM) after them (GH55,CBM50); empty when the gene carries no CAZy family or none was assessed. fs_subclass is the catalytic family alone.",
         f"GenBank and GFF3: every annotated gene, in a BGC or not, carries BGC Annotate's fs_* qualifiers and attributes (fs_role, fs_class, fs_level, fs_integrity, fs_method ...), its product and, "
         f"when CoreFinder labelled it, {COREFINDER_QUALIFIER}; bgc=<ids> only on a gene of a BGC.",
     ]

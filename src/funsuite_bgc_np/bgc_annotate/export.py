@@ -11,7 +11,7 @@ the evidence tables (``evidence/``) and the tools' own files (``raw/``) are neve
 - ``fungi_bgc_annotated.tsv``: the consolidation's BGC table (``fungi_bgc_consolidated.tsv``, its columns and bytes)
   with each BGC's summary in ``BGC_ANNOTATION_EXPORT_FIELDS`` after them;
 - ``fungi_bgc_annotated.gff3``: the consolidation's GFF3 with each gene's summary on its ``CDS`` line (its input
-  ``protein_id``, its ``product`` and ``product_source``, ``GENE_ANNOTATION_EXPORT_FIELDS`` and the template summary as ``Note``); with Gene Prediction
+  ``protein_id``, its ``product`` and ``product_source``, ``GENE_ANNOTATION_EXPORT_FIELDS`` (``fs_subclass`` the catalytic family of a CAZyme and ``fs_cazy_families`` every CAZy family of the gene, T811) and the template summary as ``Note``); with Gene Prediction
   (T614) also one ``CDS`` line, with no ``Parent``, for each gene no BGC lists;
 - ``fungi_bgc_annotated_genes.tsv``: the gene table, one row per gene of each BGC, ``ANNOTATION_FEATURE_COLUMNS``
   (the sample, the BGC, the input ``locus_tag`` and ``protein_id`` first; spec §2.1), and, with Gene Prediction (T614), one row with an empty BGC for each
@@ -62,6 +62,7 @@ from ..consolidation.models import (
     CuratedMatchRecord,
     ConsolidatedSampleReport,
     GeneAnnotation,
+    cazy_families_text,
     ec_support_words,
     gene_name_and_source,
     self_resistance_export_facts,
@@ -133,6 +134,7 @@ ANNOTATION_FEATURE_COLUMNS: tuple[str, ...] = (
     "role",
     "protein_class",
     "subclass",
+    "cazy_families",
     "level",
     "level_independent",
     "integrity",
@@ -177,7 +179,8 @@ class AnnotationFeature:
     """One gene of one consolidated BGC with its BGC Annotate summary: a row of the gene table.
 
     The values are the report's ``GeneAnnotation`` (data dictionary §8.B), lists as tuples: ``level_independent`` the level without the hits to references of the genome's own strain or species (T731: ``None``, an
-    empty cell, when not assessed or in a report written before T437), ``gene_name`` the input's (``gene_name_source`` ``input_annotation``) or, where the input gave none, the symbol of a characterized gene
+    empty cell, when not assessed or in a report written before T437), ``cazy_families`` every CAZy family of the gene in the recorded order, the catalytic families first and the carbohydrate-binding modules after them (T811: ``None``, an empty cell, when not assessed or in a report written
+    before T810; ``()``, also an empty cell, for a gene that carries none), ``gene_name`` the input's (``gene_name_source`` ``input_annotation``) or, where the input gave none, the symbol of a characterized gene
     of the same species with its source (``swissprot_fungi:<accession>`` or ``funbgcs:<protein id>``, T782), ``product``
     with its ``product_source`` and the ``predicted_product`` beside it (T475; ``None`` in a report written before it), ``ec`` the accepted EC numbers and
     ``ec_support`` each with the method families that support it (``EC:1.14.14.-[ORTH+ML]``, policy P17, card T474), ``flags`` the names of the
@@ -200,6 +203,7 @@ class AnnotationFeature:
     role: str
     protein_class: str | None
     subclass: str | None
+    cazy_families: tuple[str, ...] | None
     level: str
     level_independent: str | None
     integrity: str | None
@@ -246,6 +250,7 @@ class AnnotationFeature:
             role=gene.role,
             protein_class=gene.protein_class,
             subclass=gene.subclass,
+            cazy_families=None if gene.cazy_families is None else tuple(gene.cazy_families),  # T811: every CAZy family of the gene, modules included; None = not assessed or a report written before T810
             level=gene.level,
             level_independent=gene.level_independent,  # T731 (T437, T535): the level without the hits to references of the same strain or species; empty = not assessed, never a copy of `level`
             integrity=gene.integrity,
@@ -289,6 +294,8 @@ class AnnotationFeature:
                 cells.append("")
             elif column == "effector_candidate":  # T686: lower case like the GFF3's fs_effector_candidate (the older boolean columns keep Python's spelling)
                 cells.append(str(value).lower())
+            elif column == "cazy_families":  # T811: comma separated like the GFF3's fs_cazy_families (`GH55,CBM50`), where the other lists of the table are ;-joined
+                cells.append(cazy_families_text(value))
             elif isinstance(value, tuple):
                 cells.append(";".join(value))
             else:
