@@ -1021,6 +1021,12 @@ class GeneAnnotation(BaseModel):
     role: AnnotationRole
     protein_class: str | None = None
     subclass: str | None = None
+    #: T810 (class map 1.16.0, the user's decision of 2026-11-18: "both catalytic family (GH, CE, PL or AA) AND CBM are important to be presented"): every CAZy family the gene
+    #: carries, from dbCAN's ``cazy_family`` rows and the families of the CAZy consensus (P8, T395), each once: the catalytic families first (``AA``, ``CE``, ``GH``, ``GT``, ``PL``;
+    #: by the letters and the number), then the carbohydrate-binding modules (``CBM``). Whatever the gene's class (an auxiliary-activity family on an SM oxidoreductase is listed
+    #: too; P8 keeps its class). ``[]``: assessed, none. ``null``: not assessed (dbCAN did not run on the run and no family reached the consensus), or the report was written before
+    #: T810 ("not recorded", never inferred from ``subclass``). For a gene of a CAZyme class ``subclass`` is its catalytic family, or its module when it has no catalytic family.
+    cazy_families: list[str] | None = None
     reaction_class: str | None = None
     #: T468 (policies 1.23.0, board decision 61): why a gene at the level E1 has no ``reaction_class`` (and its references no EC number or
     #: name to give): every E1 reference it rests on has experimental evidence of its function and none shows an activity (the
@@ -1218,6 +1224,8 @@ class GeneAnnotation(BaseModel):
             raise ValueError("function_withheld says why an E1 gene has no reaction class: it is set only on an E1 gene without one (P1, T468)")
         if self.subclass is not None and self.protein_class is None:
             raise ValueError("a subclass is a subclass of the gene's protein_class")
+        if self.cazy_families is not None and (len(set(self.cazy_families)) != len(self.cazy_families) or any(not family.strip() for family in self.cazy_families)):
+            raise ValueError("cazy_families lists each CAZy family once, none blank (T810)")
         if self.level == "E1" and self.integrity == "degraded":
             raise ValueError("E1 needs no degraded catalytic domain (P16, T438: a gene no residue rule read keeps its E1 and carries a flag)")
         if self.integrity_checked is not None and self.level != "E1":

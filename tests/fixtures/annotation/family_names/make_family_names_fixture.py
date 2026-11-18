@@ -29,7 +29,8 @@ from funsuite_bgc_np.consolidation.models import AnnotationEvidence, AnnotationT
 SUBCLASS_KINDS = {"tf_dbd_family": "tf_family", "transporter_tc": "tc_family", "cyp_clade": "panther_family", "peptidase_family": "merops_family", "cazy_family": "cazy_family"}
 
 
-def main(tree: Path, out: Path) -> None:
+def replay(tree: Path):
+    """Run ``runner._reconcile`` on the kept tree, read-only; returns ``(scope, result)`` (``make_cazy_families_fixture.py`` reuses it, T810)."""
     scope = runner.load_scope(tree / "c_step1_bgc_mining" / "bgc_mining.json")
     report = json.loads((tree / "d_step2_bgc_annotate" / "bgc_annotate.json").read_text(encoding="utf-8"))
     runs = [AnnotationToolRun.model_validate(run) for run in report["tool_runs"] if run["annotator"] != "annotation_reconcile"]
@@ -54,7 +55,11 @@ def main(tree: Path, out: Path) -> None:
         below_floor_by_bgc(reference.get("mibig_entry_similarity")), summary_floor_by_bgc(funbgcs), summary_derived(funbgcs), report["metadata"].get("host_context", "unknown"),
     )
     assert reconciled.result is not None, reconciled.warning
-    result = reconciled.result
+    return scope, reconciled.result
+
+
+def main(tree: Path, out: Path) -> None:
+    scope, result = replay(tree)
     subclass_from = {entry.id: entry.subclass_from for entry in runner.load_reconcile_resources().classes if entry.subclass_from}
     cited: dict[str, dict[str, dict[str, int]]] = {}
     for gene in result.genes:

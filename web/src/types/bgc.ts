@@ -408,7 +408,10 @@ export interface GeneAnnotation {
   bgc_ids: string[];
   role: AnnotationRole;
   protein_class: string | null;
+  /** The gene's family within its class. For a CAZyme class (T810) its catalytic family (`GH`, `CE`, `PL`; `AA`), or its carbohydrate-binding module when it has none. */
   subclass: string | null;
+  /** Every CAZy family the gene carries (T810, the user's decision of 2026-11-18): dbCAN's families and the families of the CAZy consensus, each once, the catalytic families first (`AA`, `CE`, `GH`, `GT`, `PL`) and then the carbohydrate-binding modules (`CBM`), whatever the gene's class. `[]`: assessed, none. Null or absent: not assessed (dbCAN did not run and no family reached the consensus), or the report was written before T810 (not recorded). */
+  cazy_families?: string[] | null;
   reaction_class: string | null;
   /** Why a gene at the level E1 has no `reaction_class` (T468, decision 61): every E1 reference it rests on has experimental evidence of its function and none shows an activity (a phenotype, a pathway, a knock-out ...; T526: a localisation alone gives no level). Null or absent: the function transfers, the gene is not E1, or the report was written before T468 (not recorded). */
   function_withheld?: string | null;

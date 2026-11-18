@@ -21964,3 +21964,52 @@ describe('The GO terms of the genes are read in one place (T792)', () => {
     assert.deepStrictEqual(readerFindings({ [HELPER]: base[HELPER], 'types/bgc.ts': 'export interface X { go_terms: string; p_adjusted: number }' }), []);
   });
 });
+
+describe('The CAZy families of a gene are read in one place (T810)', () => {
+  // T810: `GeneAnnotation.cazy_families` lists every CAZy family a gene carries (the catalytic families first, the carbohydrate-binding modules after them) and a CAZyme's `subclass` is its catalytic
+  // family. `utils/annotationRecord.ts` (`cazyFamiliesView`, `GeneSummaryView.cazyFamilies`) is the ONE reader, and `types/bgc.ts` types it. The browser sorts, counts and classifies nothing (the run
+  // did): a view that reads the key itself would be a second reader that could re-order the list, drop a module or take the module for a catalytic family.
+  const ts = createRequire(import.meta.url)('typescript');
+  const HELPER = 'utils/annotationRecord.ts';
+  const sourceFiles = () => Object.fromEntries(getAllFiles(webSrcDir, ['.ts', '.tsx']).filter((f) => !path.relative(webSrcDir, f).startsWith('tests')).map((f) => [path.relative(webSrcDir, f), fs.readFileSync(f, 'utf-8')]));
+
+  function readerFindings(all) {
+    const found = [];
+    if (!/export function cazyFamiliesView\(value: unknown\): CazyFamiliesView \{/.test(all[HELPER] ?? '')) found.push(`${HELPER}: the one reader exports cazyFamiliesView(value)`);
+    for (const [name, code] of Object.entries(all)) {
+      if (name === HELPER || name === 'types/bgc.ts') continue;
+      const sf = ts.createSourceFile(name, code, ts.ScriptTarget.Latest, true, name.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+      const visit = (node) => {
+        const named = (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && node.text === 'cazy_families';
+        if (named) found.push(`${name}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1} reads cazy_families: ask ${HELPER} (cazyFamiliesView)`);
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+    }
+    return found;
+  }
+
+  it('reads the CAZy families of a gene through utils/annotationRecord.ts alone', () => {
+    assert.deepStrictEqual(readerFindings(sourceFiles()), []);
+  });
+
+  it('keeps the reader pure: it sorts nothing and fetches nothing', () => {
+    const all = sourceFiles()[HELPER];
+    const reader = all.slice(all.indexOf('export function cazyFamiliesView'), all.indexOf('function ecVoteViews('));
+    assert.ok(reader.length > 100 && !/\.sort\(|\bfetch\(|localStorage|sessionStorage|Math\.random/.test(reader), 'the list keeps the order the report wrote');
+  });
+
+  it('fails a source that reads the key itself, destructures it or drops the reader (mutants)', () => {
+    const base = sourceFiles();
+    const caught = (extra, text) => {
+      const found = readerFindings({ ...base, ...extra });
+      assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    caught({ 'components/Other.tsx': 'export const f = (g) => g.annotation?.cazy_families;' }, 'reads cazy_families');
+    caught({ 'components/Other.tsx': "export const f = (g) => g.annotation['cazy_families'];" }, 'reads cazy_families');
+    caught({ 'pages/Other.tsx': 'export const g = (a) => { const { cazy_families } = a; return cazy_families; };' }, 'reads cazy_families');
+    caught({ [HELPER]: base[HELPER].replace('export function cazyFamiliesView(', 'function cazyFamiliesView(') }, 'the one reader exports cazyFamiliesView');
+    // the helper, the types and the tests may name the key
+    assert.deepStrictEqual(readerFindings({ [HELPER]: base[HELPER], 'types/bgc.ts': 'export interface X { cazy_families: string[] }' }), []);
+  });
+});

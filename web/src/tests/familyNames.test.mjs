@@ -129,7 +129,7 @@ describe('The names of the families a summary cites, from one reader (T791)', ()
 
   it('holds the real record of the kept Fusarium run: every entry is a kind of the contract, once', () => {
     const families = record.family_names.families;
-    assert.strictEqual(families.length, 153);
+    assert.strictEqual(families.length, 161); // T810: the 153 of T791 and the eight CAZy families the genes' lists cite (AA1, AA3, AA7, CE1, GH15, GH55, GH76, GH142)
     assert.strictEqual(new Set(families.map((e) => `${e.kind}\u0000${e.id}`)).size, families.length);
     for (const e of families) {
       assert.ok(names.FAMILY_NAME_KINDS.includes(e.kind), e.kind);

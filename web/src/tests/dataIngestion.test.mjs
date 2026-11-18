@@ -4396,3 +4396,38 @@ describe('CoreFinder evidence-only record is the same in models.py, bgc.ts and t
     assert.ok(!/write_text\([^)]*structure_path|open\([^)]*structure_path[^)]*"w"/.test(join), 'the join never writes Chemical Structure\'s report');
   });
 });
+
+// T810: a gene summary lists every CAZy family the gene carries (`GeneAnnotation.cazy_families`: the catalytic families first, the carbohydrate-binding modules after them) and a CAZyme's `subclass` is its
+// catalytic family. models.py declares the field, bgc.ts types it, the dictionary (§8.B) documents it, and `utils/annotationRecord.ts` (`cazyFamiliesView`) is its one reader.
+describe('A gene summary lists the CAZy families the gene carries, in all three places (T810)', () => {
+  const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+  const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+  const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+  const reader = fs.readFileSync(path.join(webDir, 'src', 'utils', 'annotationRecord.ts'), 'utf-8');
+  const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'cazyFamilies.records.json'), 'utf-8'));
+
+  it('declares cazy_families in models.py (null by default: an older report loads), in bgc.ts (optional and nullable) and in the dictionary', () => {
+    assert.ok(pydanticFields(models, 'GeneAnnotation').includes('cazy_families'));
+    assert.match(models, /\n {4}cazy_families: list\[str\] \| None = None\n/);
+    assert.ok(tsInterfaceFields(types, 'GeneAnnotation').includes('cazy_families'));
+    assert.match(types, /\n {2}cazy_families\?: string\[\] \| null;/);
+    assert.ok(dictionarySection(dictionary, 'GeneAnnotation').includes('| `cazy_families` |'), 'data dictionary §8.B documents cazy_families');
+  });
+
+  it('keeps the field after subclass in the model and the interface, and reads it through one function', () => {
+    const order = (names) => names.indexOf('cazy_families') - names.indexOf('subclass');
+    assert.strictEqual(order(pydanticFields(models, 'GeneAnnotation')), 1);
+    assert.strictEqual(order(tsInterfaceFields(types, 'GeneAnnotation')), 1);
+    assert.match(reader, /export function cazyFamiliesView\(value: unknown\): CazyFamiliesView \{/);
+    assert.match(reader, /cazyFamilies: cazyFamiliesView\(raw\.cazy_families\),/);
+  });
+
+  it('holds in the real summaries of the kept Fusarium run: each key a declared field of GeneAnnotation, the families a list of text', () => {
+    const declared = pydanticFields(models, 'GeneAnnotation');
+    for (const gene of fixture.genes) {
+      for (const key of Object.keys(gene)) assert.ok(declared.includes(key), `${gene.locus_tag}: ${key} is a field of GeneAnnotation`);
+      assert.ok(Array.isArray(gene.cazy_families) && gene.cazy_families.every((family) => typeof family === 'string' && family.trim() !== ''), gene.locus_tag);
+      assert.strictEqual(new Set(gene.cazy_families).size, gene.cazy_families.length, `${gene.locus_tag}: each family once`);
+    }
+  });
+});

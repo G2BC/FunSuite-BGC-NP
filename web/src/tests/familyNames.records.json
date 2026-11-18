@@ -51,10 +51,7 @@
     "3.A.1.208": 2
    },
    "carbohydrate_active_enzyme": {
-    "CBM1": 1,
-    "CBM13": 1,
-    "CBM20": 1,
-    "CBM50": 1,
+    "CE1": 1,
     "CE16": 1,
     "CE3": 1,
     "CE4": 1,
@@ -62,6 +59,8 @@
     "GH10": 1,
     "GH115": 1,
     "GH13": 2,
+    "GH142": 1,
+    "GH15": 1,
     "GH16": 2,
     "GH18": 1,
     "GH2": 1,
@@ -71,6 +70,7 @@
     "GH31": 1,
     "GH35": 1,
     "GH5": 2,
+    "GH55": 1,
     "GH78": 1,
     "GH92": 1,
     "PL1": 2,
@@ -1441,7 +1441,40 @@
    {
     "catalytic_type": null,
     "clan": null,
+    "id": "AA1",
+    "kind": "cazy_family",
+    "name": null,
+    "parent": "AA",
+    "release": null,
+    "source": null,
+    "status": null
+   },
+   {
+    "catalytic_type": null,
+    "clan": null,
+    "id": "AA3",
+    "kind": "cazy_family",
+    "name": null,
+    "parent": "AA",
+    "release": null,
+    "source": null,
+    "status": null
+   },
+   {
+    "catalytic_type": null,
+    "clan": null,
     "id": "AA5",
+    "kind": "cazy_family",
+    "name": null,
+    "parent": "AA",
+    "release": null,
+    "source": null,
+    "status": null
+   },
+   {
+    "catalytic_type": null,
+    "clan": null,
+    "id": "AA7",
     "kind": "cazy_family",
     "name": null,
     "parent": "AA",
@@ -1533,6 +1566,17 @@
     "kind": "cazy_family",
     "name": null,
     "parent": "CBM",
+    "release": null,
+    "source": null,
+    "status": null
+   },
+   {
+    "catalytic_type": null,
+    "clan": null,
+    "id": "CE1",
+    "kind": "cazy_family",
+    "name": null,
+    "parent": "CE",
     "release": null,
     "source": null,
     "status": null
@@ -1639,6 +1683,17 @@
    {
     "catalytic_type": null,
     "clan": null,
+    "id": "GH15",
+    "kind": "cazy_family",
+    "name": null,
+    "parent": "GH",
+    "release": null,
+    "source": null,
+    "status": null
+   },
+   {
+    "catalytic_type": null,
+    "clan": null,
     "id": "GH16",
     "kind": "cazy_family",
     "name": null,
@@ -1705,6 +1760,28 @@
    {
     "catalytic_type": null,
     "clan": null,
+    "id": "GH55",
+    "kind": "cazy_family",
+    "name": null,
+    "parent": "GH",
+    "release": null,
+    "source": null,
+    "status": null
+   },
+   {
+    "catalytic_type": null,
+    "clan": null,
+    "id": "GH76",
+    "kind": "cazy_family",
+    "name": null,
+    "parent": "GH",
+    "release": null,
+    "source": null,
+    "status": null
+   },
+   {
+    "catalytic_type": null,
+    "clan": null,
     "id": "GH78",
     "kind": "cazy_family",
     "name": null,
@@ -1728,6 +1805,17 @@
     "catalytic_type": null,
     "clan": null,
     "id": "GH115",
+    "kind": "cazy_family",
+    "name": null,
+    "parent": "GH",
+    "release": null,
+    "source": null,
+    "status": null
+   },
+   {
+    "catalytic_type": null,
+    "clan": null,
+    "id": "GH142",
     "kind": "cazy_family",
     "name": null,
     "parent": "GH",
@@ -1894,6 +1982,6 @@
   "rule_version": "1"
  },
  "made_by": "tests/fixtures/annotation/family_names/make_family_names_fixture.py: runner._reconcile on the kept evidence tables of the sample (no tool, no search)",
- "reconciliation_version": "f4778eace03ccb77b88ba624320ddab759287a6e5c63ab93a2e8742aa226f158-f954c9213b48f9dbf8b6e6970a7ec96e8e5cd9749004b696df99a31d304b3d49-1.26.0",
+ "reconciliation_version": "f4778eace03ccb77b88ba624320ddab759287a6e5c63ab93a2e8742aa226f158-62d2906e4d31878e7380859facd70c2e429fd1b7270f49958537bed2646aa2a4-1.26.0",
  "sample": "GCA_012959155.1"
 }

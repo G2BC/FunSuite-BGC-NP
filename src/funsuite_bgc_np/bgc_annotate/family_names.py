@@ -86,7 +86,7 @@ def build_family_names(
 ) -> FamilyNamesRecord:
     """The record of ``metadata.reconciliation.family_names`` (module docstring).
 
-    ``genes`` are the gene summaries (``protein_class``, ``subclass``), ``bgcs`` the BGC summaries (``tf_families``, ``tc_families``), ``rows`` every evidence
+    ``genes`` are the gene summaries (``protein_class``, ``subclass``, ``cazy_families``), ``bgcs`` the BGC summaries (``tf_families``, ``tc_families``), ``rows`` every evidence
     row of the run, ``subclass_feature_of_class`` the class map's ``subclass_from`` of each class that has one (class id -> feature type) and ``tf_list`` the
     entries of the package's list of transcription-factor families (``accession``, ``name``, ``status``, ``interpro_release``).
     """
@@ -96,6 +96,8 @@ def build_family_names(
         kind = KIND_OF_SUBCLASS_FEATURE.get(subclass_feature_of_class.get(protein_class or "", ""))
         if kind is not None and subclass:
             cited[(kind, subclass)] = None
+        for family in getattr(gene, "cazy_families", None) or ():  # T810: every CAZy family of a gene, the modules (CBM) too, whatever its class
+            cited[("cazy_family", family)] = None
     for bgc in bgcs:
         for family in getattr(bgc, "tf_families", None) or ():
             cited[("tf_family", family)] = None
