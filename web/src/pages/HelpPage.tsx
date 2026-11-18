@@ -171,7 +171,7 @@ export const HelpPage: React.FC = () => {
               <Lead>{stepTitle(GENE_PREDICTION)}.</Lead> Only for a dataset that records it: the tools of the strategy, the candidate models the gate rejected, the Starship components with their state (intact, truncated, disrupted or remnant), the host-genome models and the curation of the predictions.
             </li>
             <li>
-              <Lead>{stepTitle(BGC_ANNOTATE)}.</Lead> The page <Code>#/bgc-annotate</Code> has one row for each cluster: its genes per role and per evidence level, how many of the genes assessed for catalytic integrity are competent, the transcription-factor and transporter families, and the annotators that failed. A cluster&apos;s id opens its page on the BGC Annotate tab, <Code>#/bgcs/&lt;cluster id&gt;?tab=annotate</Code>. A cluster with no annotation summary shows none: an absent annotation is never drawn as a finding. To annotate a sample, run <Code>{BGC_ANNOTATE_COMMAND}</Code> and load it again.
+              <Lead>{stepTitle(BGC_ANNOTATE)}.</Lead> The page <Code>#/s/&lt;sample&gt;/all/bgc-annotate</Code> has one row for each cluster: its genes per role and per evidence level, how many of the genes assessed for catalytic integrity are competent, the transcription-factor and transporter families, and the annotators that failed. A cluster&apos;s id opens its page on the BGC Annotate view, <Code>#/s/&lt;sample&gt;/&lt;cluster id&gt;/bgc-annotate</Code>. A cluster with no annotation summary shows none: an absent annotation is never drawn as a finding. To annotate a sample, run <Code>{BGC_ANNOTATE_COMMAND}</Code> and load it again.
             </li>
             <li>
               <Lead>Annotated TSV, GFF3 and GenBank.</Lead> Below the table, each file BGC Annotate writes with its summaries added is a download: the BGC table, the GFF3, the gene table, one GenBank per cluster, or all of them in one ZIP. They are copies of the consolidation&apos;s files; the files in <Code>consolidated/</Code> stay as BGC Mining wrote them, because Chemical Structure and BGC Annotate read them.
@@ -208,7 +208,7 @@ export const HelpPage: React.FC = () => {
       content: (
         <div className={SECTION_TEXT}>
           <p>
-            Open a cluster with <Code>Inspect</Code> in the Explorer, from the id in a table, or from the BGC Visualizer. Its page has the genomic track on top and seven tabs under it; a tab has an address, <Code>#/bgcs/&lt;cluster id&gt;?tab=&lt;tab&gt;</Code>, and Previous / Next BGC keep the tab you are on.
+            Open a cluster with <Code>Inspect</Code> in the Explorer, from the id in a table, or from the BGC Visualizer. Its page has the genomic track on top and seven views under it; each view has an address, <Code>#/s/&lt;sample&gt;/&lt;cluster id&gt;/&lt;view&gt;</Code>, so a reload, Back and Forward return to it and a copied address opens the same place in another browser; Previous / Next BGC keep the view you are on.
           </p>
           <ul className={LIST}>
             <li>

@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as views from '../utils/sampleViews.ts';
 import { BGC_TAB_IDS } from '../utils/bgcRoute.ts';
 import { clusterRoute, parseViewRoute, wholeSampleRoute } from '../utils/viewRoute.ts';
+import { stepLabel } from '../utils/steps.ts';
 
 // T795: `utils/sampleViews.ts` decides what an address of the results means for the sample it names (which place it shows, which it sends the person to instead and in what words),
 // sends every address the app had before T795 to its new place by kind of sample (the table of `docs/redesign/proposal.md` §6.6), says which of today's pages draws a place, and
@@ -196,7 +197,7 @@ function findings(mod) {
   check('a genome dashboard with an organism and no strain', words(dash, S, 'genome', 'Aspergillus fumigatus', '').heading, 'Aspergillus fumigatus');
   check('a cluster view', words({ cluster: GENOME_CLUSTER, view: 'chemical-structure', query: {} }, S, 'genome'), { title: `${GENOME_CLUSTER} · Step 3: Chemical Structure · ${S} · FunSuite-BGC-NP`, heading: GENOME_CLUSTER, live: `${GENOME_CLUSTER}, Step 3: Chemical Structure, ${S}` });
   check('a view of the whole sample elsewhere is named by its view', words({ cluster: null, view: 'clusters', query: {} }, S, 'genome').heading, 'Clusters');
-  check('Gene Prediction of a Starship', words({ cluster: null, view: 'gene-prediction', query: {} }, S, 'starship').title, `Whole Starship · Step 0: Gene Prediction · ${S} · FunSuite-BGC-NP`);
+  check('Gene Prediction of a Starship', words({ cluster: null, view: 'gene-prediction', query: {} }, S, 'starship').title, `Whole Starship · ${stepLabel('gene-prediction')} · ${S} · FunSuite-BGC-NP`);
   check('synteny', mod.viewName('synteny'), 'MIBiG & FunBGCs Synteny');
   check('a view the app has no name for is printed as it is', mod.viewName('nonsense'), 'nonsense');
   check('the scope word of a cluster, a genome and a Starship', [mod.scopeWords('BGC_001', 'genome'), mod.scopeWords(null, 'genome'), mod.scopeWords(null, 'starship')], ['BGC_001', 'Whole genome', 'Whole Starship']);

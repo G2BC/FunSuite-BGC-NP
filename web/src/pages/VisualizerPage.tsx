@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -28,7 +28,7 @@ import { BioactivityTab } from '../components/bioactivity/BioactivityTab';
 import { BGC_ANNOTATE, BGC_MINING, BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, stepLabel } from '../utils/steps';
 import { BgcAnnotationPanel } from '../components/annotation/BgcAnnotationPanel';
 import { hasStructure } from '../utils/structureRoute';
-import { revealFocused } from '../utils/focusScroll';
+import { revealFocused, revealInStrip } from '../utils/focusScroll';
 import { selectionForRoute } from '../utils/bgcRoute';
 import type { BgcTabId } from '../utils/bgcRoute';
 import { bgcLinkProps, bgcOpener, viewLinkProps } from '../utils/openBgc';
@@ -70,6 +70,14 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
   // The view shown is the address's (T795): a click on another view changes the address, and a reload, Back and Forward restore it. The page opens on BGC Mining's
   // view when the address names none.
   const shownTab: TabId = routeTab ?? 'consensus';
+  // The view the address names is brought into its strip when it changes (T795): a reload or a link opens the page on a view the strip may have scrolled out of sight at a narrow width
+  // (the strip's own `scrollLeft` moves, never the page).
+  const viewStripRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const strip = viewStripRef.current;
+    const current = strip?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (strip && current) revealInStrip(strip, current);
+  }, [shownTab, currentBgc?.consolidated_id]);
   const [selectedGene, setSelectedGene] = useState<GeneFeature | null>(null);
   // The domain picked in the assembly ribbon or in the catalytic domain table (T175): one id shared by both, so a module and
   // its row are selected together whichever was clicked. A domain id belongs to one BGC, so the selection ends with it.
@@ -246,6 +254,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
 
       {/* The views of the cluster, each a link to its own address (T795): a click changes the address, so a reload, Back and Forward restore the view and a link can be copied */}
       <nav
+        ref={viewStripRef}
         aria-label="Views of this cluster"
         className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-1 overflow-x-auto"
       >

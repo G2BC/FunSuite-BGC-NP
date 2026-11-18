@@ -42,7 +42,8 @@ export function withServedSample(
   const { organism, strain } = sampleDisplayFields(report);
   if (prev.some((s) => s.id === key)) {
     // It loaded, so it is readable now: drop a stale unreadable mark.
-    return prev.map((s) => (s.id === key ? { id: s.id, name: s.name, organism, strain, isReal: s.isReal } : s));
+    // a sample of an opened results folder keeps the folder it came from: dropping it listed the sample among the server's own runs (T795: the sample is opened from its address now)
+    return prev.map((s) => (s.id === key ? { id: s.id, name: s.name, organism, strain, isReal: s.isReal, ...(s.folder !== undefined ? { folder: s.folder, folderPath: s.folderPath, relative: s.relative } : {}) } : s));
   }
   return [{ id: key, name: key, organism, strain, isReal: true }, ...prev];
 }

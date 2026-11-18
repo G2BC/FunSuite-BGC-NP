@@ -102,8 +102,8 @@ after(async () => {
 });
 
 /** Renders the whole app at `hash`, with the data context `context`. */
-async function renderApp(hash, context) {
-  const store = new Map();
+async function renderApp(hash, context, stored = {}) {
+  const store = new Map(Object.entries(stored));
   const storage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
   globalThis.window = { location: { hash }, history: { replaceState: () => {} }, addEventListener: () => {}, removeEventListener: () => {}, matchMedia: () => ({ matches: false }) };
   globalThis.sessionStorage = storage;
@@ -184,6 +184,10 @@ describe('The address decides what the app shows (T795)', () => {
   it('an old address with the sample held is the frame before the redirect, and one with no sample at all is the no-sample page', async () => {
     const redirecting = await renderApp(`#/bgcs/${GENOME_CLUSTER}`, contextOf(GENOME_REPORT, GENOME_KEY));
     assert.match(redirecting, /Loading Consolidated Fungal BGC Dataset/);
+    // a tab that stored a sample (a started job, the last load) but showed no place yet: the old address waits for that sample, it does not say it names none
+    const stored = await renderApp('#/dashboard', contextOf(GENOME_REPORT, null), { funsuite_active_sample: GENOME_KEY });
+    assert.match(stored, /Loading Consolidated Fungal BGC Dataset/);
+    assert.doesNotMatch(stored, /data-testid="no-sample-page"/);
     const none = await renderApp('#/bgcs', contextOf(GENOME_REPORT, null));
     assert.match(none, /data-testid="no-sample-page"/);
     assert.match(none, /The address names no sample\./);

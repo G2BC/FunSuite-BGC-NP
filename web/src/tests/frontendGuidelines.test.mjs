@@ -3540,6 +3540,9 @@ describe('The progress page shows the server\'s cards, artifacts and times; the 
     assert.deepStrictEqual(reopened.map((s) => s.id), ['renamed_copy']);
     assert.strictEqual(reopened[0].unreadable, undefined);
     assert.ok(!listed.some((s) => s.id === report.sample_id));
+    // A sample of an opened results folder keeps its folder when it is served (T795: it is opened from its address): it stays in its folder's group, never among the server's own runs.
+    const inFolder = { id: 'ab5f1d891200/SSB000683.1', name: 'SSB000683.1', organism: '', strain: '', isReal: true, folder: 'ab5f1d891200', folderPath: '/data/batch', relative: 'SSB000683.1' };
+    assert.deepStrictEqual(withServedSample([inFolder], inFolder.id, { sample_id: 'SSB000683.1', species: 'Aspergillus', strain: 'S1', bgcs: [] }), [{ ...inFolder, organism: 'Aspergillus', strain: 'S1' }]);
     // A sample the list did not have goes first, the rest keep their order.
     const other = { id: 'other', name: 'other', organism: '', strain: '', isReal: true };
     assert.deepStrictEqual(withServedSample([other], 'renamed_copy', report).map((s) => s.id), ['renamed_copy', 'other']);
@@ -9354,7 +9357,7 @@ describe('A tab or module of a strip that scrolls sideways is brought wholly int
 
   it('keeps the inspector\'s tab with its inset ring, its outline inside and its reveal', () => {
     const page = read('pages/VisualizerPage.tsx');
-    assert.match(page, /import \{ revealFocused \} from '\.\.\/utils\/focusScroll';/);
+    assert.match(page, /import \{ revealFocused, revealInStrip \} from '\.\.\/utils\/focusScroll';/);
     const tab = /<a\s+\{\.\.\.bgcLinkProps\(currentBgc\.consolidated_id, tab\.id\)\}\s+aria-current=\{isActive \? 'page' : undefined\}[\s\S]*?className=\{`([^`]*)`/.exec(page);
     assert.ok(tab, 'the inspector\'s view link (T795: the tabs are links to their views\' addresses)');
     assert.match(tab[0], /onFocus=\{revealFocused\}/);
@@ -9362,7 +9365,7 @@ describe('A tab or module of a strip that scrolls sideways is brought wholly int
     // the strip has no padding: the ring stays inside the tab (T161), and the room the margin leaves is the strip's own
     assert.match(tab[1], /focus-visible:ring-inset/);
     assert.match(tab[1], /focus-visible:-outline-offset-2/);
-    assert.match(page, /<nav\s+aria-label="Views of this cluster"\s+className="[^"]*\boverflow-x-auto\b/);
+    assert.match(page, /<nav\s+ref=\{viewStripRef\}\s+aria-label="Views of this cluster"\s+className="[^"]*\boverflow-x-auto\b/);
     // the helper moves the scroll position on a keyboard focus only: a click focuses the tab too, and must not move the strip
     const util = read('utils/focusScroll.ts');
     assert.match(util, /if \(el\.matches\(':focus-visible'\)\) el\.scrollIntoView\(\{ block: 'nearest', inline: 'nearest' \}\)/);
@@ -16047,8 +16050,8 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
   it('says on the Help page what the page lists, how a cluster opens, what "not computed" means and that the strip scrolls', () => {
     const help = read(HELP);
     assert.match(help, /import \{ BGC_ANNOTATE_COMMAND \} from '\.\.\/utils\/annotationRecord';/);
-    assert.match(help, /<Code>#\/bgc-annotate<\/Code>/);
-    assert.match(help, /#\/bgcs\/&lt;cluster id&gt;\?tab=annotate/);
+    assert.match(help, /<Code>#\/s\/&lt;sample&gt;\/all\/bgc-annotate<\/Code>/);
+    assert.match(help, /#\/s\/&lt;sample&gt;\/&lt;cluster id&gt;\/bgc-annotate/);
     assert.match(help, /<Code>\{BGC_ANNOTATE_COMMAND\}<\/Code>/);
     assert.match(help, /the tab of the page you are on is brought into view when the page opens\. With the step tabs and the other pages the strip is wider than any window, so it scrolls sideways/);
     assert.deepStrictEqual([...help.matchAll(/id: '([a-z]+)',\s*title: '\d\. /g)].map((m) => m[1]), ['run', 'open', 'progress', 'pages', 'bgc', 'exports', 'keyboard'], 'the sections keep their ids in order');
@@ -22148,5 +22151,134 @@ describe("A characterized gene's name is written in italics with its source, and
     }
     const scan = src('tests/frontendGuidelines.test.mjs');
     for (const field of ['gene_symbol', 'gene_symbol_source', 'gene_symbol_evidence_ids', 'gene_symbol_inferences', 'characterized_references']) assert.ok(scan.includes(`'${field}'`), `${field} is in the one-reader scan`);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// T795: one address names the sample, the cluster and the view
+// ---------------------------------------------------------------------------------------------
+describe('One address names the sample, the scope and the view, and the app says every change of place (T795)', () => {
+  // The address is `#/s/<sample>/<cluster or all>/<view>?<query>` (`utils/viewRoute.ts`, `viewRoute.test.mjs`); what it means for a sample is `utils/sampleViews.ts`
+  // (`sampleViews.test.mjs`); the sample is read from it and loaded by `utils/useResultsPlace.ts`. This block pins how the app is wired to them, over the real sources and over
+  // mutated copies of them: the loader, the replace of a wrong address, the one top heading, the live line, the focus rule, the links built for the sample the page shows,
+  // the cluster's views as links, the sample lists as links, and the no-sample page. The rendered behaviour is `resultsPlaceRender.test.mjs`.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const FILES = [
+    'App.tsx', 'utils/useResultsPlace.ts', 'context/BgcDataContext.tsx', 'pages/VisualizerPage.tsx', 'pages/HomePage.tsx', 'pages/ProgressPage.tsx', 'components/common/NoSamplePage.tsx',
+    'components/common/RouteNotice.tsx', 'components/common/RunRow.tsx', 'components/layout/Navbar.tsx', 'utils/openBgc.ts',
+  ];
+  const real = () => Object.fromEntries(FILES.map((rel) => [rel, read(rel)]));
+  const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/^\s*\/\/.*$/gm, '');
+
+  /** What is wrong with how the app is wired to the address: sentences, empty when nothing is. */
+  function wiringFindings(src) {
+    const found = [];
+    const must = (rel, pattern, what) => {
+      if (!pattern.test(stripComments(src[rel] ?? ''))) found.push(`${rel}: ${what}`);
+    };
+    const mustNot = (rel, pattern, what) => {
+      if (pattern.test(stripComments(src[rel] ?? ''))) found.push(`${rel}: ${what}`);
+    };
+    const app = 'App.tsx';
+    // the place is the hook's, the replace is the browser's history, never a push
+    must(app, /const place = useResultsPlace\(currentRoute, data, replaceRoute\);/, 'the place of the results is read by useResultsPlace from the address');
+    must(app, /const replaceRoute = useCallback\(\(to: string, text: string \| null\) => \{\s*window\.history\.replaceState\(null, '', to\);\s*setNotice\(text === null \? null : \{ route: to, text \}\);\s*setCurrentRoute\(to\);\s*\}, \[\]\);/, 'a wrong address is REPLACED in the history (Back never returns to it), with its line kept with the new address');
+    mustNot(app, /window\.location\.hash = to|location\.replace\(/, 'a redirect pushes an entry or reloads');
+    // the links of the page are built for the sample it shows, before it is drawn
+    must(app, /setLinkedSample\(place\.stage === 'none' \? data\.servedSampleId : place\.asked !== '' \? place\.asked : data\.servedSampleId\);/, 'the links are built for the sample the address names, else the one the app holds');
+    if (stripComments(src[app] ?? '').indexOf('setLinkedSample(') > stripComments(src[app] ?? '').indexOf('return (\n    <div className="min-h-screen')) found.push(`${app}: the sample the links are built for is told before anything is drawn`);
+    // every change of place is said: title, one top heading, one polite line, the focus
+    must(app, /if \(words !== null\) document\.title = words\.title;/, 'the page title follows the place');
+    must(app, /<h1 id=\{PLACE_HEADING_ID\} tabIndex=\{-1\} className="sr-only">\s*\{words\.heading\}\s*<\/h1>/, 'a results page has one top heading, the place\'s, which a script can focus');
+    must(app, /<p role="status" aria-live="polite" className="sr-only" data-testid="place-announcement">/, 'one polite line says the new place');
+    must(app, /if \(active === null \|\| active === document\.body \|\| !active\.isConnected\) document\.getElementById\(PLACE_HEADING_ID\)\?\.focus\(\{ preventScroll: true \}\);/, 'the focus moves to the top heading only when the page that held it has gone, and never scrolls');
+    must(app, /if \(previous === null \|\| previous === placeKey\) return;/, 'the first place shown after a load leaves the focus alone');
+    must(app, /case 'failed':\s*return <NoSamplePage asked=\{place\.asked\} reason=\{place\.reason\} \/>;/, 'an address that names no sample is the page that says so, never the launcher');
+    must(app, /\{notice !== null && notice\.route === currentRoute && <RouteNotice text=\{notice\.text\} \/>\}/, 'the line is shown for the address it belongs to only');
+    mustNot(app, /useState<string \| null>\(null\);[\s\S]{0,60}sample/i, 'the app keeps a sample of its own');
+    // the loader: the latest request wins, a replaced request still ends its own loading state, a remembered sample is not asked for in place of the address's
+    const ctx = 'context/BgcDataContext.tsx';
+    must(ctx, /const latestRequest = useRef\(0\);/, 'the loader counts its requests');
+    must(ctx, /const request = \+\+latestRequest\.current;/, 'each request takes a number');
+    must(ctx, /if \(request !== latestRequest\.current\) return;\s*\n\s*setReport\(loadedData\);/, 'an answer that a later request replaced changes nothing');
+    must(ctx, /\} catch \(err: unknown\) \{\s*if \(request !== latestRequest\.current\) return;/, 'a failure of a replaced request changes nothing');
+    must(ctx, /visibleRequests\.current -= 1;\s*if \(visibleRequests\.current === 0\) setIsLoading\(false\);/, 'a replaced request still ends its own loading state');
+    // the hook: one request for each address that names the sample, none again after a failure until the address changes
+    const hook = 'utils/useResultsPlace.ts';
+    must(hook, /if \(attempted === asked\) return;\s*setAttempted\(asked\);\s*void loadSampleById\(asked\);/, 'the sample is asked for once for each address that names it');
+    must(hook, /if \(asked === servedSampleId\) \{\s*if \(attempted !== null\) setAttempted\(null\);\s*return;\s*\}/, 'a sample that was loaded clears the mark, so coming back to it after another was loaded asks again');
+    must(hook, /sampleAvailability\(\{ asked, served: servedSampleId, loading: isLoading, attempted, error \}\)/, 'ready, loading or failed is the pure function\'s');
+    // the cluster page: no tab state, every view a link to its address, the shown one in the strip
+    const page = 'pages/VisualizerPage.tsx';
+    mustNot(page, /role="tab"|role="tablist"|setActiveTab|useState<TabId/, 'the cluster\'s views are tabs with a state of their own');
+    must(page, /\{\.\.\.bgcLinkProps\(currentBgc\.consolidated_id, tab\.id\)\}\s+aria-current=\{isActive \? 'page' : undefined\}/, 'each view is a link to its address, the shown one marked');
+    must(page, /if \(shownTab !== 'annotate'\) navigate\(bgcLinkProps\(currentBgc\.consolidated_id, 'annotate'\)\.href\);/, 'a gene picked on the track opens BGC Annotate\'s view by its address');
+    // the sample lists are links
+    mustNot('pages/HomePage.tsx', /loadSampleById|openRun/, 'the Home page loads a sample itself: a run is a link to its address');
+    must('components/common/RunRow.tsx', /<a\s+\{\.\.\.pageLinkProps\(wholeSampleRoute\(s\.id, 'dashboard'\)\)\}/, 'a completed run is a link to its sample\'s dashboard');
+    mustNot('pages/ProgressPage.tsx', /handleViewResults/, 'the results of a job are opened by a handler that loads the sample');
+    // the no-sample page: its own words, the samples as links, the notice a polite status
+    must('components/common/NoSamplePage.tsx', /<h1 id="no-sample-heading"[^>]*>\s*No results at this address\s*<\/h1>/, 'the page says it names no results, in a heading');
+    must('components/common/NoSamplePage.tsx', /<RunRow key=\{s\.id\} sample=\{s\} label=\{splitSampleKey\(s\.id\)\.name\} from=\{s\.folderPath\} \/>/, 'the samples are links');
+    must('components/common/RouteNotice.tsx', /role="status"[\s\S]*bg-slate-100 dark:bg-dark-900[\s\S]*text-slate-800 dark:text-slate-200/, 'the line is a polite status with its dark pair');
+    // the strip's links are the places of the sample
+    must('components/layout/Navbar.tsx', /path: wholeSampleRoute\(runSample, wholeSampleViewOfStep\(step\.id\)\),/, 'a step tab is the sample\'s view of that step');
+    must('components/layout/Navbar.tsx', /const currentTab = place !== null && place\.view !== null \? stripTabOfPlace\(\{ cluster: place\.cluster, view: place\.view, query: place\.query \}\) : null;/, 'the current tab is the place the address names');
+    // the helper: the linked sample is module state set by the app alone
+    const setters = Object.entries(src).filter(([, code]) => /\bsetLinkedSample\(/.test(stripComments(code)) && !/export function setLinkedSample/.test(code)).map(([rel]) => rel);
+    if (JSON.stringify(setters) !== JSON.stringify([app])) found.push(`the sample the links are built for is set by App.tsx alone, found ${JSON.stringify(setters)}`);
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(wiringFindings(real()), []);
+  });
+
+  it('keeps the title, the heading and the replace of an address out of every other source', () => {
+    const offenders = [];
+    for (const file of getAllFiles(webSrcDir, ['.ts', '.tsx'])) {
+      const rel = path.relative(webSrcDir, file).split(path.sep).join('/');
+      if (rel.startsWith('tests/')) continue;
+      const code = stripComments(fs.readFileSync(file, 'utf-8'));
+      if (/document\.title\s*=/.test(code) && rel !== 'App.tsx') offenders.push(`${rel}: sets the page title`);
+      if (/history\.replaceState|history\.pushState/.test(code) && rel !== 'App.tsx') offenders.push(`${rel}: changes the browser's history`);
+      if (/PLACE_HEADING_ID|id="place-heading"/.test(code) && rel !== 'App.tsx') offenders.push(`${rel}: names the top heading of a place`);
+    }
+    assert.deepStrictEqual(offenders, []);
+  });
+
+  it('can fail: each rule is caught on a mutated source', () => {
+    const base = real();
+    const mutate = (rel, from, to) => {
+      assert.ok(base[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      return { ...base, [rel]: base[rel].replace(from, to) };
+    };
+    const MUTANTS = [
+      ['a redirect pushes an entry', 'App.tsx', "window.history.replaceState(null, '', to);", 'window.location.hash = to;'],
+      ['the title is not set', 'App.tsx', 'if (words !== null) document.title = words.title;', ''],
+      ['the heading is a visible, unfocusable element', 'App.tsx', '<h1 id={PLACE_HEADING_ID} tabIndex={-1} className="sr-only">', '<h1 id={PLACE_HEADING_ID} className="sr-only">'],
+      ['the live line is assertive', 'App.tsx', 'aria-live="polite"', 'aria-live="assertive"'],
+      ['the focus always moves', 'App.tsx', 'if (active === null || active === document.body || !active.isConnected) document.getElementById', 'if (true) document.getElementById'],
+      ['the focus scrolls the page', 'App.tsx', '.focus({ preventScroll: true })', '.focus()'],
+      ['the first place steals the focus', 'App.tsx', 'if (previous === null || previous === placeKey) return;', 'if (previous === placeKey) return;'],
+      ['no sample opens the launcher', 'App.tsx', "case 'failed':\n        return <NoSamplePage asked={place.asked} reason={place.reason} />;", "case 'failed':\n        return <HomePage navigate={navigate} />;"],
+      ['the notice follows every address', 'App.tsx', '{notice !== null && notice.route === currentRoute && <RouteNotice', '{notice !== null && <RouteNotice'],
+      ['the links are built for no sample', 'App.tsx', "setLinkedSample(place.stage === 'none' ? data.servedSampleId : place.asked !== '' ? place.asked : data.servedSampleId);", 'setLinkedSample(null);'],
+      ['an answer of a replaced request is used', 'context/BgcDataContext.tsx', 'if (request !== latestRequest.current) return;\n\n      setReport(loadedData);', 'setReport(loadedData);'],
+      ['a replaced request leaves the loading state on', 'context/BgcDataContext.tsx', 'visibleRequests.current -= 1;\n        if (visibleRequests.current === 0) setIsLoading(false);', 'if (request === latestRequest.current) setIsLoading(false);'],
+      ['the sample is asked for again after a failure', 'utils/useResultsPlace.ts', 'if (attempted === asked) return;\n    setAttempted(asked);', 'setAttempted(asked);'],
+      ['a held sample leaves the mark', 'utils/useResultsPlace.ts', 'if (asked === servedSampleId) {\n      if (attempted !== null) setAttempted(null);\n      return;\n    }', 'if (asked === servedSampleId) return;'],
+      ['the cluster\'s views are tabs again', 'pages/VisualizerPage.tsx', "aria-current={isActive ? 'page' : undefined}\n              key={tab.id}", "role=\"tab\" aria-current={isActive ? 'page' : undefined}\n              key={tab.id}"],
+      ['a gene opens BGC Annotate by state', 'pages/VisualizerPage.tsx', "if (shownTab !== 'annotate') navigate(bgcLinkProps(currentBgc.consolidated_id, 'annotate').href);", "setActiveTab('annotate');"],
+      ['the Home page loads a sample itself', 'pages/HomePage.tsx', 'const { availableSamples, resultsFolders, openResultsFolder, removeResultsFolder } = useBgcData();', 'const { loadSampleById, availableSamples, resultsFolders, openResultsFolder, removeResultsFolder } = useBgcData();'],
+      ['a run is a button again', 'components/common/RunRow.tsx', "{...pageLinkProps(wholeSampleRoute(s.id, 'dashboard'))}", 'href="#/"'],
+      ['the no-sample page has no heading', 'components/common/NoSamplePage.tsx', '<h1 id="no-sample-heading"', '<h2 id="no-sample-heading"'],
+      ['the notice is not a status', 'components/common/RouteNotice.tsx', 'role="status"', 'role="alert"'],
+      ['a step tab links to its old address', 'components/layout/Navbar.tsx', 'path: wholeSampleRoute(runSample, wholeSampleViewOfStep(step.id)),', "path: '#/bgc-mining',"],
+      ['the current tab is the old route', 'components/layout/Navbar.tsx', 'const currentTab = place !== null && place.view !== null ?', 'const currentTab = place !== null && place.view === null ?'],
+    ];
+    for (const [name, rel, from, to] of MUTANTS) assert.ok(wiringFindings(mutate(rel, from, to)).length > 0, `the scan must catch "${name}"`);
+    // a second place that tells the helper which sample the links are built for
+    assert.ok(wiringFindings({ ...base, 'pages/ExplorerPage.tsx': 'setLinkedSample(null);' }).some((f) => /set by App\.tsx alone/.test(f)));
   });
 });

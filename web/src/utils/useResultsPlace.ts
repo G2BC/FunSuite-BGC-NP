@@ -42,9 +42,10 @@ export function useResultsPlace(route: string, data: ResultsData, replaceRoute: 
   const { report, servedSampleId, isLoading, error, loadSampleById } = data;
   const view = useMemo(() => parseViewRoute(route), [route]);
   const legacy = useMemo(() => (view === null ? parseLegacyRoute(route) : null), [route, view]);
-  // an old address names no sample: it goes to the sample this tab was last looking at, else the one the app holds
+  // an old address names no sample: it goes to the sample this tab was last looking at, else the one the app holds, else the one a started job or the last load stored for the tab
   const recalled = legacy !== null ? recallPlace(sessionStorage) : null;
-  const asked = view !== null ? view.sample : legacy !== null ? (recalled?.sample ?? servedSampleId ?? '') : null;
+  const stored = legacy !== null ? sessionStorage.getItem('funsuite_active_sample') : null;
+  const asked = view !== null ? view.sample : legacy !== null ? recalled?.sample || servedSampleId || stored || '' : null;
   const lastCluster = recalled !== null && recalled.sample === asked ? recalled.cluster : null;
 
   // The sample is asked for once for each address that names it. A request that failed is not made again until the address names another sample (or the route leaves the

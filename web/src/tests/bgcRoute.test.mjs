@@ -121,9 +121,11 @@ describe('The old address of a BGC page and of its tab is still read: #/bgcs/<id
     assert.match(page, /tab: routeTab = null, navigate \}\) => \{/);
     assert.match(page, /const shownTab: TabId = routeTab \?\? 'consensus';/, 'the page opens on Step 1, the first of the five steps in their order (T629)');
     assert.doesNotMatch(page, /useState<TabId \| null>|setActiveTab|activeTab/, 'no tab state: a click changes the address, and a reload, Back and Forward restore the view');
-    assert.match(page, /<nav\s+aria-label="Views of this cluster"/);
+    assert.match(page, /<nav\s+ref=\{viewStripRef\}\s+aria-label="Views of this cluster"/);
     assert.match(page, /\{\.\.\.bgcLinkProps\(currentBgc\.consolidated_id, tab\.id\)\}\s+aria-current=\{isActive \? 'page' : undefined\}/);
     assert.doesNotMatch(page, /role="tablist"|role="tab"/);
+    // the view the address names is brought into the strip when it changes, by the strip's own scroll (a reload at 390 px opened on a view that was out of sight)
+    assert.match(page, /useLayoutEffect\(\(\) => \{\s*const strip = viewStripRef\.current;\s*const current = strip\?\.querySelector<HTMLElement>\('\[aria-current="page"\]'\);\s*if \(strip && current\) revealInStrip\(strip, current\);\s*\}, \[shownTab, currentBgc\?\.consolidated_id\]\);/);
   });
 });
 
