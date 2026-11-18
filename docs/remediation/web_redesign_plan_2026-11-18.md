@@ -64,7 +64,7 @@ run at the same time. A milestone is integrated on one branch, checked with `scr
 November 2026) and opened as one pull request.
 
 ```
-Lane P (Python)   T790 ── T791 ── T792 ── T810        T793 (done: W1 = A)
+Lane P (Python)   T790 ── T791 ── T792 ── T810 ── T811        T793 (done: W1 = A)
                     │       │       │            │
                     │       └───────┼────────┐   │
                     └───────────────┤        │   │
@@ -90,6 +90,7 @@ Effort uses the board's scale: S under a day, M one to three days, L three to se
 | [T791](tasks/T791-family-names-in-the-dataset.md) | BGC Annotate writes the name of every family a summary cites (regulator, TCDB, PANTHER, MEROPS, CAZy class), and a glycosyltransferase records its CAZy family | M | nothing |
 | [T792](tasks/T792-go-term-summary-and-over-representation.md) | BGC Annotate counts the genes by GO slim term and tests which terms are over-represented: by cluster class on a genome, in the cluster against the rest of the element on a Starship | M to L | nothing |
 | [T810](tasks/T810-cazymes-record-catalytic-family-and-cbm-modules.md) | A CAZyme records its catalytic family as its family and every CAZy family it carries, CBM modules included (the user's decision of 2026-11-18) | S | T791, after T792 |
+| [T811](tasks/T811-exports-carry-every-cazy-family-of-a-gene.md) | The exports (gene tables, GFF3, GenBank, the final output) carry every CAZy family of a gene, CBM modules included | S | T810 |
 | [T793](tasks/T793-resistance-summary-and-the-release-gate.md) | The dashboard's self-resistance summary follows the release gate (W1 = A) | S | done |
 | **Lane W, structure (M1)** | | | |
 | [T794](tasks/T794-navigation-controls-become-links.md) | Every control that goes to another place is a link. Nothing looks different | M | nothing |
