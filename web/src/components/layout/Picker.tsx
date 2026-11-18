@@ -46,13 +46,15 @@ export interface PickerShellProps {
   /** The line shown instead of the list when nothing matches. */
   noMatch: string;
   footer?: React.ReactNode;
+  /** The panel is open when the picker is first drawn: for the render tests, which cannot press the button. The app never passes it. */
+  initiallyOpen?: boolean;
   children: (query: string) => PickerView;
 }
 
 const SAME_LINE = 'Type to filter. Down and Up move through the list, Enter opens, Esc closes.';
 
-export const PickerShell: React.FC<PickerShellProps> = ({ kind, name, caption, value, mono = true, idChars, title, filterName, placeholder, noMatch, footer, children }) => {
-  const [open, setOpen] = useState(false);
+export const PickerShell: React.FC<PickerShellProps> = ({ kind, name, caption, value, mono = true, idChars, title, filterName, placeholder, noMatch, footer, initiallyOpen = false, children }) => {
+  const [open, setOpen] = useState(initiallyOpen);
   const [query, setQuery] = useState('');
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -197,7 +199,7 @@ export const PickerShell: React.FC<PickerShellProps> = ({ kind, name, caption, v
             <span>{SAME_LINE}</span>
             <span role="status">{view.status}</span>
           </p>
-          <div ref={listRef} onClick={onListClick} className="mt-1.5 max-h-[420px] scroll-pt-8 overflow-y-auto border-t border-slate-200 dark:border-slate-800">
+          <div ref={listRef} tabIndex={-1} onClick={onListClick} className="mt-1.5 max-h-[420px] scroll-pt-8 overflow-y-auto border-t border-slate-200 dark:border-slate-800">
             {view.count === 0 && <p className="m-0 px-2 py-2 text-xs text-slate-600 dark:text-slate-400">{noMatch}</p>}
             {view.list}
           </div>

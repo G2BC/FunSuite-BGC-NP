@@ -124,8 +124,9 @@ html:has(header :focus-visible) {
 /*
  * The context bar (T796, `docs/redesign/proposal.md` §6.2, §6.7 and §6.10; Navbar.tsx, Picker.tsx): the wordmark, the path (sample, scope, cluster), the running job and the application's own
  * pages in ONE row that never scrolls sideways. Colours, type and focus are Tailwind classes on the elements; this layer holds the layout rules that need `calc()`, `min()` and a media
- * query. What gives way when the row is short, in this order: the label of the running job (below 1440 px), the wordmark (below 1280 px, and at any width where the path is squeezed:
- * `useBarTightness` sets `data-tight` on the bar from a measurement), then the ids, cut in the middle with their last 9 characters kept. Below 1100 px the row wraps.
+ * query. What gives way when the row is short, in this order: the label of the running job (below 1440 px, and at any width where the path is squeezed), the wordmark (below 1280 px,
+ * and where the path is still squeezed once the label has gone: `useBarTightness` sets `data-tight` on the bar from a measurement), then the ids, cut in the middle with their last 9
+ * characters kept. Below 1100 px the row wraps.
  */
 @layer components {
   .ctx-bar {
@@ -171,7 +172,8 @@ html:has(header :focus-visible) {
       display: none;
     }
   }
-  .ctx-bar[data-tight] .ctx-wordmark {
+  .ctx-bar[data-tight] .ctx-job-label,
+  .ctx-bar[data-tight='wordmark'] .ctx-wordmark {
     display: none;
   }
   @media (width < 1440px) {

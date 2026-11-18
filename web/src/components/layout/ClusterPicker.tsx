@@ -26,7 +26,7 @@ export const ClassSwatch: React.FC<{ className: string }> = ({ className }) => (
  * cluster keeps the view the person is on (`view`, from `utils/contextBar.ts` `viewForClusterChoice`); from the whole sample it opens the cluster's BGC Mining view. With no cluster
  * chosen the button says how many there are.
  */
-export const ClusterPicker: React.FC<{ sample: string; entries: ClusterEntry[]; current: ClusterEntry | null; view: ClusterView }> = ({ sample, entries, current, view }) => {
+export const ClusterPicker: React.FC<{ sample: string; entries: ClusterEntry[]; current: ClusterEntry | null; view: ClusterView; initiallyOpen?: boolean }> = ({ sample, entries, current, view, initiallyOpen }) => {
   const total = entries.length;
   const tab = TAB_OF_CLUSTER_VIEW[view];
   return (
@@ -49,6 +49,7 @@ export const ClusterPicker: React.FC<{ sample: string; entries: ClusterEntry[]; 
       filterName="Filter the clusters"
       placeholder={filterPlaceholder(total, 'cluster', 'id, class or scaffold')}
       noMatch="No cluster matches the words typed."
+      initiallyOpen={initiallyOpen}
     >
       {(query): PickerView => {
         const shown = filterClusters(entries, query);

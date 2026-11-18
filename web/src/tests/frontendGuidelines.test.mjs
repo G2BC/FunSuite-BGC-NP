@@ -3960,7 +3960,11 @@ describe('A compact header on a phone, accessible names that hold the visible wo
     assert.match(css, /\.ctx-bar \{\s*display: flex;\s*align-items: center;\s*gap: 12px;\s*min-height: 48px;\s*\}/);
     assert.match(css, /@media \(width < 1100px\) \{\s*\.ctx-bar \{\s*flex-wrap: wrap;/);
     assert.match(css, /@media \(width < 1280px\) \{\s*\.ctx-pick \{\s*--id-keep: 24;\s*\}\s*\.ctx-wordmark \{\s*display: none;\s*\}/);
-    assert.match(css, /\.ctx-bar\[data-tight\] \.ctx-wordmark \{\s*display: none;\s*\}/);
+    // the order in which the bar gives way when it measures itself squeezed: the label of the running job first, then the wordmark (`utils/useBarTightness.ts`)
+    assert.match(css, /\.ctx-bar\[data-tight\] \.ctx-job-label,\s*\.ctx-bar\[data-tight='wordmark'\] \.ctx-wordmark \{\s*display: none;\s*\}/);
+    const hook = read('utils', 'useBarTightness.ts');
+    assert.match(hook, /barElement\.setAttribute\('data-tight', 'job'\);[^\n]*\n\s*if \(!squeezed\(\)\) return;\s*barElement\.setAttribute\('data-tight', 'wordmark'\);/, 'the label goes first, the wordmark only if the path is still squeezed');
+    assert.match(navbar, /useBarTightness\(barRef, trailRef\);/);
     assert.match(css, /--id-keep: 32;\s*position: relative;\s*min-width: calc\(min\(var\(--id-ch, 12\), var\(--id-keep\)\) \* 8px \+ 42px\);\s*max-width: 460px;/);
     // The strip is still the second row (T797 replaces it), in the page's own width.
     assert.match(navbar, /px-4 sm:px-6 lg:px-8 py-1 md:py-2">\s*<nav ref=\{stripRef\} aria-label="Main Pipeline Navigation"/, 'strip row: 4 px, 8 px from md');
@@ -12846,6 +12850,7 @@ describe('The context bar holds a long sample id, a long cluster id and a list o
     must(picker, /const \{ head, tail \} = mono \? splitId\(value\) : \{ head: value, tail: '' \};/, 'the id is split by contextBar.splitId, the one place that decides the cut');
     must(picker, /className=\{`flex h-10 w-full items-center gap-2 overflow-hidden rounded-md border/, 'the button clips what the head does not show, inside its own box');
     must(picker, /aria-label=\{name\}/, 'the whole id is in the button\'s accessible name');
+    must(picker, /<div ref=\{listRef\} tabIndex=\{-1\} onClick=\{onListClick\} className="mt-1\.5 max-h-\[420px\] scroll-pt-8 overflow-y-auto/, 'the list scrolls and is no tab stop (Chrome makes a scroller with no tabindex one: Tab would stop on the list before it left the panel)');
     must(picker, /style=\{\{ '--id-ch': idChars \} as React\.CSSProperties\}/, 'the picker tells the stylesheet how long its id is');
     // a panel's words break anywhere and never clip
     must(picker, /<p className="mx-1 mb-1\.5 text-caption font-semibold text-slate-600 \[overflow-wrap:anywhere\]/, 'the panel title breaks anywhere');
@@ -12886,6 +12891,7 @@ describe('The context bar holds a long sample id, a long cluster id and a list o
     some(mutated('picker', 'const { head, tail } = mono ? splitId(value) : { head: value, tail: \'\' };', 'const { head, tail } = { head: value.slice(0, 20), tail: value.slice(-9) };'), 'contextBar.splitId');
     some(mutated('picker', 'items-center gap-2 overflow-hidden rounded-md border', 'items-center gap-2 rounded-md border'), 'clips what the head does not show');
     some(mutated('picker', 'aria-label={name}', 'aria-label="Sample"'), 'accessible name');
+    some(mutated('picker', '<div ref={listRef} tabIndex={-1} onClick={onListClick}', '<div ref={listRef} onClick={onListClick}'), 'no tab stop');
     some(mutated('picker', "style={{ '--id-ch': idChars } as React.CSSProperties}", ''), 'how long its id is');
     some(mutated('picker', 'text-caption font-semibold text-slate-600 [overflow-wrap:anywhere]', 'text-caption font-semibold text-slate-600'), 'panel title');
     some(mutated('samples', 'text-caption font-semibold text-slate-600 [overflow-wrap:anywhere] dark:bg-dark-800', 'text-caption font-semibold text-slate-600 dark:bg-dark-800'), 'folder path');

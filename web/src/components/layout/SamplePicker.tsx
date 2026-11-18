@@ -31,7 +31,7 @@ const OrganismWords: React.FC<{ sample: Pick<SampleEntry, 'organism' | 'strain'>
  * where the samples are (the server's own results, each opened results folder). Every sample opens on its DASHBOARD: the server's list says no kind, so no other view can be promised,
  * and a cluster and a cluster's view are never carried over to another sample.
  */
-export const SamplePicker: React.FC<{ current: SampleEntry; groups: SampleGroup[] }> = ({ current, groups }) => {
+export const SamplePicker: React.FC<{ current: SampleEntry; groups: SampleGroup[]; initiallyOpen?: boolean }> = ({ current, groups, initiallyOpen }) => {
   const total = sampleCount(groups);
   return (
     <PickerShell
@@ -45,6 +45,7 @@ export const SamplePicker: React.FC<{ current: SampleEntry; groups: SampleGroup[
       placeholder={filterPlaceholder(total, 'sample', 'id, organism or strain')}
       noMatch="No sample matches the words typed."
       footer={<HomeFootLink />}
+      initiallyOpen={initiallyOpen}
     >
       {(query): PickerView => {
         const shown = filterSamples(groups, query);
