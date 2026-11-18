@@ -1418,7 +1418,7 @@ ANNOTATED_CLUSTERS_DIR = "clusters"
 
 def add_gene_annotation_qualifiers(feature: SeqFeature, annotation: GeneAnnotation) -> None:
     """Write a gene's BGC Annotate summary on its CDS ``feature`` (T280): each of ``GENE_ANNOTATION_EXPORT_FIELDS``
-    the summary holds as one qualifier (``/fs_role``, ``/fs_class``, ``/fs_subclass``, ``/fs_level``,
+    the summary holds as one qualifier (``/fs_role``, ``/fs_class``, ``/fs_subclass``, ``/fs_cazy_families``, ``/fs_level``,
     ``/fs_integrity``, ``/fs_method``) and its template summary as one more ``/note``. The qualifiers the feature
     carried stay as they were (a ``/note`` it had keeps its place, first). Every value is a new list: a feature cut
     from a record (``record[start:end]``) shares its qualifier lists with the record's feature, so appending to one

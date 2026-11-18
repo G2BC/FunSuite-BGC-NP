@@ -927,7 +927,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const gene = models.match(/GENE_ANNOTATION_EXPORT_FIELDS = \(([^)]*)\)/);
     assert.ok(gene, 'models.py must define GENE_ANNOTATION_EXPORT_FIELDS');
     const names = [...gene[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
-    assert.deepStrictEqual(names, ['fs_role', 'fs_class', 'fs_subclass', 'fs_level', 'fs_level_independent', 'fs_integrity', 'fs_ec', 'fs_ec_support', 'fs_method']);
+    assert.deepStrictEqual(names, ['fs_role', 'fs_class', 'fs_subclass', 'fs_cazy_families', 'fs_level', 'fs_level_independent', 'fs_integrity', 'fs_ec', 'fs_ec_support', 'fs_method']);
     for (const name of names) {
       assert.ok(section.includes(`| \`${name}\` |`), `data dictionary 8.K must document ${name}`);
     }

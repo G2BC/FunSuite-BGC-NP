@@ -14,7 +14,7 @@
   (:mod:`~funsuite_bgc_np.final_gff3`), BGC Annotate's ``fs_*`` attributes and ``bgc=<ids>`` on a BGC gene: valid GFF3 1.26;
 * ``<sample>.bgc_summary.tsv``: one row per BGC across all five steps (the curated-match label and the structure of record included);
 * ``<sample>.compounds.tsv``: one row per BGC and structure, curated (the join's ``structure_of_record.json``) or predicted;
-* ``<sample>.genes.tsv``: one row per gene of a BGC and, for a Gene Prediction sequence, one row per gene no BGC lists (T636), each with CoreFinder's label, status and scope, and the gene's name with where it comes from (``gene_name_source``: the input's, or the symbol of a characterized gene of the same species, T782);
+* ``<sample>.genes.tsv``: one row per gene of a BGC and, for a Gene Prediction sequence, one row per gene no BGC lists (T636), each with CoreFinder's label, status and scope, the gene's name with where it comes from (``gene_name_source``: the input's, or the symbol of a characterized gene of the same species, T782) and its CAZy families (``cazy_families``, T811);
 * ``<sample>.genome_summary.tsv``: one wide row (D-O4 = A), so a cohort's files concatenate;
 * ``README.txt`` (what each file and column is) and ``manifest.tsv`` (every file with size and sha256).
 
@@ -35,7 +35,7 @@ from typing import Any
 from . import __version__, provenance
 from .consolidation.corefinder_evidence import COREFINDER_EVIDENCE_KEY, COREFINDER_NAME
 from .consolidation.etl import BGC_GFF3_TYPE, LEGACY_BGC_GFF3_TYPES
-from .consolidation.models import annotator_tool_names, detector_tool_names, tool_key
+from .consolidation.models import annotator_tool_names, cazy_families_text, detector_tool_names, tool_key
 from .final_detection import DETECTION_COLUMNS, STARSHIP_DETECTION_COLUMNS, detection_cells, no_bgc_detected
 from .final_detection import readme_lines as detection_readme_lines
 from .final_genes import (
@@ -79,7 +79,7 @@ BGC_SUMMARY_COLUMNS = (
 COMPOUND_COLUMNS = ("sample", "bgc_id", "basis", "name", "key", "smiles", "inchikey", "formula", "mass", "origin", "curated_label", "record_id")
 GENE_COLUMNS = (
     "sample", "bgc_id", "locus_tag", "gene_name", "gene_name_source", "product", "product_source", "start", "end", "strand", "role", "level", "level_independent", "protein_class",
-    "ec", "localization", "secretion_class", "virulence_association", "virulence_level", "virulence_evidence_kinds", "effector_candidate", "predicted_virulence_role", "self_resistance_candidate", "busco_model", "target_family", "integrity", "flags", WEAK_GENE_MODEL_GENE_COLUMN, "origins", "in_bgc", "corefinder_label", "corefinder_status", "corefinder_scope",
+    "cazy_families", "ec", "localization", "secretion_class", "virulence_association", "virulence_level", "virulence_evidence_kinds", "effector_candidate", "predicted_virulence_role", "self_resistance_candidate", "busco_model", "target_family", "integrity", "flags", WEAK_GENE_MODEL_GENE_COLUMN, "origins", "in_bgc", "corefinder_label", "corefinder_status", "corefinder_scope",
 )
 GENOME_COLUMNS = (
     "sample", "organism", "strain", "tax_id", "assembly_id", "bgcs", "tier_multi_evidence", "tier_single_evidence", "tier_anchor_only", "tier_no_detector", "classes",
@@ -383,7 +383,9 @@ def gene_rows(data: dict[str, Any]) -> list[dict[str, Any]]:
             "sample": sample, "bgc_id": bgc_id, "locus_tag": gene.get("locus_tag"),
             "gene_name": name, "gene_name_source": name_source, "product": ann.get("product") or gene.get("product"),
             "product_source": ann.get("product_source"), "start": gene.get("start"), "end": gene.get("end"), "strand": gene.get("strand"),
-            "role": ann.get("role"), "level": ann.get("level"), "level_independent": ann.get("level_independent"), "protein_class": ann.get("protein_class"), "ec": _join(ann.get("ec")),
+            "role": ann.get("role"), "level": ann.get("level"), "level_independent": ann.get("level_independent"), "protein_class": ann.get("protein_class"),
+            "cazy_families": cazy_families_text(ann.get("cazy_families")),  # T811: every CAZy family of the gene in the recorded order, comma separated (`GH55,CBM50`); empty for none and for not assessed
+            "ec": _join(ann.get("ec")),
             "localization": ann.get("localization"), "secretion_class": ann.get("secretion_class"),
             "virulence_association": axis.get("association"), "virulence_level": axis.get("association_level"), "virulence_evidence_kinds": _join(axis.get("evidence_kinds")),
             "effector_candidate": None if axis.get("effector_candidate") is None else str(axis["effector_candidate"]).lower(), "predicted_virulence_role": axis.get("predicted_virulence_role"),

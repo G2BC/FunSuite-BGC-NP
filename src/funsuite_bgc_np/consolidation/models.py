@@ -2989,11 +2989,23 @@ RESISTANCE_GENE_EXPORT_FIELDS = (
 )
 #: What ``fs_self_resistance_candidate`` says when the test could not be made for the gene's input.
 SELF_RESISTANCE_NOT_ASSESSABLE = "not_assessable"
+#: How the CAZy families of a gene are written in an export (T811): the ids in the recorded order, comma separated (``GH55,CBM50``). The gene table, the annotated and the final
+#: ``genes.tsv`` use it too, so the one value reads the same in every file; ``;`` stays the separator of the other lists of those tables.
+CAZY_FAMILIES_SEPARATOR = ","
+
+
+def cazy_families_text(families: Sequence[str] | None) -> str:
+    """The CAZy families of a gene as one export value (T811): ``GeneAnnotation.cazy_families`` in the recorded order (catalytic families first, then the carbohydrate-binding modules),
+    comma separated; ``""`` for ``[]`` (assessed, none) and for ``None`` (not assessed, or a report written before T810): an export writes no value for either."""
+    return CAZY_FAMILIES_SEPARATOR.join(families or ())
+
+
 #: The names of a gene's summary in the GFF3 (``CDS`` line) and the GenBank (CDS qualifier), in this order.
 GENE_ANNOTATION_EXPORT_FIELDS = (
     "fs_role",
     "fs_class",
     "fs_subclass",
+    "fs_cazy_families",
     "fs_level",
     "fs_level_independent",
     "fs_integrity",
@@ -3064,7 +3076,7 @@ def gene_annotation_export_facts(annotation: GeneAnnotation | None) -> dict[str,
     """A gene's summary as the export values of ``GENE_ANNOTATION_EXPORT_FIELDS``, in their order.
 
     Exactly the report's values and only the ones it holds: ``fs_class`` / ``fs_subclass`` are left out when
-    reconciliation gave no class, ``fs_integrity`` when the catalytic-integrity annotator did not run on the gene
+    reconciliation gave no class, ``fs_cazy_families`` when the gene carries no CAZy family (``[]``) or none was assessed (``null``), ``fs_integrity`` when the catalytic-integrity annotator did not run on the gene
     (``integrity`` ``null``: "not run" is never written as a verdict). ``{}`` for a gene with no summary.
     """
     if annotation is None:
@@ -3074,6 +3086,9 @@ def gene_annotation_export_facts(annotation: GeneAnnotation | None) -> dict[str,
         facts["fs_class"] = annotation.protein_class
     if annotation.subclass is not None:
         facts["fs_subclass"] = annotation.subclass
+    if annotation.cazy_families:
+        # T811: every CAZy family of the gene, the carbohydrate-binding modules too, where ``fs_subclass`` holds the catalytic family alone; ``[]`` (none) and ``null`` (not assessed) write nothing
+        facts["fs_cazy_families"] = cazy_families_text(annotation.cazy_families)
     facts["fs_level"] = annotation.level
     if annotation.level_independent is not None:
         # T535: the level without the hits to references of the same strain or species (T437, decision 56: both numbers are shown); "not assessed" and a report written before

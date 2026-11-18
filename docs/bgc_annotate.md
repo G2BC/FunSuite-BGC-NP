@@ -144,7 +144,7 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
      run (from the cache too) from the report and the BGC Mining report only, and removed when the run has no summary:
      `fungi_bgc_annotated.tsv` (the consolidation's BGC table with each BGC's counts, fractions, tailoring profile, TF
      and TC families after its columns), `fungi_bgc_annotated.gff3` (the consolidation's GFF3 with each gene's
-     `protein_id`, `product`, `product_source`, `fs_role`, `fs_class`, `fs_subclass`, `fs_level`, `fs_level_independent` (T535), `fs_integrity`, `fs_method` and `Note` on its
+     `protein_id`, `product`, `product_source`, `fs_role`, `fs_class`, `fs_subclass`, `fs_cazy_families` (T811: every CAZy family of the gene, the catalytic families first and the modules after them, comma separated; none for a gene with no family or none assessed), `fs_level`, `fs_level_independent` (T535), `fs_integrity`, `fs_method` and `Note` on its
      `CDS` line), `fungi_bgc_annotated_genes.tsv` (the gene table) and `clusters/<consolidated_id>.gbk` (one GenBank
      per BGC, cut from the consolidation's GenBank over the span widened to the BGC's genes, the same qualifiers, a
      `/product` and a `/note` on each gene's CDS, matched by `/locus_tag`, for clinker and BiG-SCAPE). The product is the input's own when
@@ -1259,6 +1259,12 @@ it changes no gene or BGC summary, and the server's merge copies it into the dat
    replay of the kept *Fusarium avenaceum* run (1,685 genes, 81 BGCs) differs from the base in the `subclass` and the `summary` of the four genes above and in no other field of any gene or BGC
    (76 genes carry at least one family, 52 of them CAZyme-class genes, 4 with a module; the 8 further families the lists cite, AA1, AA3, AA7, CE1, GH15, GH55, GH76 and GH142, have their
    entries). The product names read the rows, not the subclass (`product_names._cazy_name`), so no name moves.
+   **The exports carry the whole list (T811, the same decision):** `fs_subclass` is the catalytic family alone, so a file opened outside the app would lose the module. Every export therefore writes
+   `GeneAnnotation.cazy_families` as well (`models.cazy_families_text`, the one function): `fs_cazy_families` on the `CDS` line of the annotated GFF3 and the final GFF3 and as a qualifier of the
+   per-BGC GenBank files and the final GenBank (`GENE_ANNOTATION_EXPORT_FIELDS`, right after `fs_subclass`), and the column `cazy_families` of the gene table
+   (`fungi_bgc_annotated_genes.tsv`, right after `subclass`) and of the final `genes.tsv` (after `protein_class`): the ids in the recorded order, comma separated (`GH55,CBM50`; in the GFF3 one
+   value with the comma escaped as `%2C`, like `fs_ec`). A gene that carries none (`[]`) and a gene with none assessed (`null`: a report written before T810) write nothing (an attribute with no
+   value is not written, an empty cell is empty); the reader (`AnnotationFeature.cazy_families`) keeps the difference (`()` and `None`). Nothing else in any export moves.
 
 
 ### 6.4 The GO terms of the genes, counted by GO slim and tested for over-representation (T792)
