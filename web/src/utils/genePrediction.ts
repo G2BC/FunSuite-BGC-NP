@@ -16,6 +16,7 @@
  */
 import type {
   ConsolidatedSampleReport,
+  GeneModelSupport,
   GenePredictionHostSummary,
   GenePredictionSummary,
   GenePredictorSummary,
@@ -24,6 +25,7 @@ import type {
   HostLookupSource,
   HostModelsStatus,
   StepStatusLevel,
+  WeakFlagSource,
 } from '../types/bgc';
 import { starshipComponentsView, type StarshipComponentsView } from './starshipComponents.ts';
 import { GENE_PREDICTION, stepTitle } from './steps.ts';
@@ -234,6 +236,8 @@ export interface PredictorRow {
   genesCalled: string;
   /** How many of the KEPT genes resulted from the tool, or which it supports ("Genes kept"): the producer's count, in the words of its role. */
   genesKept: string;
+  /** T790: for a protein-evidence tool, the number of models its run record holds (MetaEuk's predictions, miniprot's candidates: never genes); `null` for every other tool and where the summary records none. */
+  evidenceModels: number | null;
   method: string;
   note: string | null;
 }
@@ -472,9 +476,167 @@ function predictorRows(summary: GenePredictionSummary): PredictorRow[] {
     stateKey: run.state,
     genesCalled: modelsProposedWords(run),
     genesKept: genesKeptWords(run, summary.host_models),
+    evidenceModels: isCount(run.evidence_models) ? run.evidence_models : null,
     method: run.method ?? 'not recorded',
     note: run.note ?? null,
   }));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// How the kept gene models are supported (T790)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** The verdict of `weak_gene_model.py`'s one function on a kept gene (`GeneModelSupport.weak`): weak, supported (or proposed by no predictor), or not assessed (a count the report does not record). */
+export type GeneVerdict = 'weak' | 'not_weak' | 'not_assessed';
+
+/** One kept gene as the support figure reads it: the producer's own facts and verdict, renamed for a view and never counted or judged here. */
+export interface GeneSupportRow {
+  locusTag: string;
+  /** 1-based inclusive span of the CDS. */
+  start: number;
+  end: number;
+  /** The tool ids of the models that became the gene (a predictor, `host_models`, `homology_projected`). */
+  sources: string[];
+  /** `null`: the report records no count (not assessed), never zero. */
+  predictorsAgreeing: number | null;
+  alignmentsIntact: number | null;
+  curation: string | null;
+  hostSupported: boolean;
+  projected: boolean;
+  flags: string[];
+  verdict: GeneVerdict;
+}
+
+/** The two columns of the grid that hold a recorded count (`none`: no intact protein alignment, `some`: one or more) and the one for a count the report does not record. */
+export type SupportGridColumn = 'none' | 'some' | 'not_recorded';
+
+/** One cell of the grid: how many kept genes it holds and how many of them are weak (the others are `genes - weak`). */
+export interface SupportGridCell {
+  genes: number;
+  weak: number;
+}
+
+/** One row of the grid: the number of predictors that proposed the very gene model (`null`: the report records no count) and a cell for each column. */
+export interface SupportGridRow {
+  predictorsAgreeing: number | null;
+  cells: SupportGridCell[];
+}
+
+export type GeneSupportView =
+  /** The summary holds no support list although it holds genes: a summary written before T790. */
+  | { state: 'not_recorded'; geneCount: number | null }
+  /** The report holds no kept gene: nothing to draw. */
+  | { state: 'none' }
+  | {
+      state: 'recorded';
+      total: number;
+      /** The three figures. `weak + notWeak + notAssessed` is `total`. */
+      weak: number;
+      notWeak: number;
+      notAssessed: number;
+      /** `recorded`: Gene Prediction stamped the flag; `derived`: the summary derived it from the recorded counts (a report written before the flag); `null`: not stated. */
+      flagSource: WeakFlagSource | null;
+      /** The predictors of the run that answered, in the strategy's order: the rows of the dots of the figure. */
+      predictors: { tool: string; label: string }[];
+      /** The kept genes, weakest first: weak before the others, then the fewest predictors agreeing, then the fewest intact alignments (a count not recorded first), then the start. */
+      genes: GeneSupportRow[];
+      /** The grid of the same genes: predictors agreeing (rows, the most first, a row for a count not recorded last) against intact protein alignments (columns). */
+      grid: { columns: SupportGridColumn[]; rows: SupportGridRow[]; largestCell: number };
+    };
+
+const optionalCount = (value: unknown): number | null | undefined => (value === null ? null : count(value) ?? undefined);
+
+/** A support entry as the contract states it, or `null` when it does not follow it (a list holding one is not read: it is not repaired). */
+function supportEntry(raw: unknown): GeneModelSupport | null {
+  if (!isObject(raw)) return null;
+  const agreeing = optionalCount(raw.predictors_agreeing);
+  const intact = optionalCount(raw.protein_alignments_intact);
+  if (
+    text(raw.locus_tag) === null ||
+    count(raw.start) === null ||
+    count(raw.end) === null ||
+    !Array.isArray(raw.sources) ||
+    !raw.sources.every((source) => typeof source === 'string') ||
+    !Array.isArray(raw.flags) ||
+    !raw.flags.every((flag) => typeof flag === 'string') ||
+    agreeing === undefined ||
+    intact === undefined ||
+    typeof raw.host_supported !== 'boolean' ||
+    typeof raw.projected !== 'boolean' ||
+    (raw.weak !== null && typeof raw.weak !== 'boolean') ||
+    (raw.curation !== null && typeof raw.curation !== 'string')
+  ) {
+    return null;
+  }
+  return raw as unknown as GeneModelSupport;
+}
+
+const verdictOf = (weak: boolean | null): GeneVerdict => (weak === true ? 'weak' : weak === false ? 'not_weak' : 'not_assessed');
+
+/** The sort key of the figure: weak genes first, then the fewest predictors agreeing, then the fewest intact alignments (a count not recorded first), then the start. */
+const weakestFirst = (a: GeneSupportRow, b: GeneSupportRow): number => {
+  const key = (row: GeneSupportRow): number[] => [row.verdict === 'weak' ? 0 : 1, row.predictorsAgreeing ?? 99, row.alignmentsIntact ?? -1, row.start];
+  const left = key(a);
+  const right = key(b);
+  for (let i = 0; i < left.length; i += 1) if (left[i] !== right[i]) return left[i] - right[i];
+  return 0;
+};
+
+/**
+ * How the kept gene models are supported (T790, `GenePredictionSummary.gene_support`, data dictionary §14.AL; the Starship dashboard's support figure): the three figures (weak, not
+ * weak, not assessed), the genes weakest first and the grid of predictors agreeing against intact protein alignments. Every fact and every verdict is the producer's (`weak_gene_model.py`
+ * is the one function that judges, in Python); this reads them, orders the genes and tallies the verdicts, and a count the summary does not hold is "not recorded", never `0`. A summary
+ * with no list although it holds genes is `not_recorded` (written before T790), a report with no kept gene is `none`, and a list that does not follow the contract is not read.
+ */
+export function geneSupportView(summary: GenePredictionSummary | null | undefined): GeneSupportView {
+  if (!summary) return { state: 'not_recorded', geneCount: null };
+  const raw: unknown = summary.gene_support;
+  const entries = Array.isArray(raw) ? raw.map(supportEntry) : null;
+  if (entries === null || entries.length === 0 || entries.some((entry) => entry === null)) {
+    return summary.gene_count === 0 ? { state: 'none' } : { state: 'not_recorded', geneCount: summary.gene_count };
+  }
+  const genes: GeneSupportRow[] = (entries as GeneModelSupport[])
+    .map((entry) => ({
+      locusTag: entry.locus_tag,
+      start: entry.start,
+      end: entry.end,
+      sources: entry.sources,
+      predictorsAgreeing: entry.predictors_agreeing,
+      alignmentsIntact: entry.protein_alignments_intact,
+      curation: entry.curation,
+      hostSupported: entry.host_supported,
+      projected: entry.projected,
+      flags: entry.flags,
+      verdict: verdictOf(entry.weak),
+    }))
+    .sort(weakestFirst);
+  const weak = genes.filter((gene) => gene.verdict === 'weak').length;
+  const notAssessed = genes.filter((gene) => gene.verdict === 'not_assessed').length;
+  const predictors = summary.predictors.filter((run) => run.role === 'predictor' && run.state === 'answered').map((run) => ({ tool: run.tool, label: run.label }));
+  const top = Math.max(predictors.length, ...genes.map((gene) => gene.predictorsAgreeing ?? 0));
+  const columns: SupportGridColumn[] = genes.some((gene) => gene.alignmentsIntact === null) ? ['none', 'some', 'not_recorded'] : ['none', 'some'];
+  const inColumn = (gene: GeneSupportRow, column: SupportGridColumn): boolean =>
+    column === 'none' ? gene.alignmentsIntact === 0 : column === 'some' ? (gene.alignmentsIntact ?? 0) > 0 : gene.alignmentsIntact === null;
+  const levels: (number | null)[] = Array.from({ length: top + 1 }, (_, i) => top - i);
+  if (genes.some((gene) => gene.predictorsAgreeing === null)) levels.push(null);
+  const rows: SupportGridRow[] = levels.map((level) => ({
+    predictorsAgreeing: level,
+    cells: columns.map((column) => {
+      const here = genes.filter((gene) => gene.predictorsAgreeing === level && inColumn(gene, column));
+      return { genes: here.length, weak: here.filter((gene) => gene.verdict === 'weak').length };
+    }),
+  }));
+  return {
+    state: 'recorded',
+    total: genes.length,
+    weak,
+    notWeak: genes.length - weak - notAssessed,
+    notAssessed,
+    flagSource: summary.weak_flag_source ?? null,
+    predictors,
+    genes,
+    grid: { columns, rows, largestCell: Math.max(0, ...rows.flatMap((row) => row.cells.map((cell) => cell.genes))) },
+  };
 }
 
 /** The Gene Prediction page's view of a dataset: the record, or why there is none. */

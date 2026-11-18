@@ -4056,7 +4056,7 @@ export interface GenePredictionReport {
   step_status: StepStatus | null;
 }
 
-// One tool of the strategy as the dataset summarises it. `genes_called`, `method` and `note` are the run record's (added by T553; absent in a summary written before it); `genes_kept` and `genes_supported` are T766's.
+// One tool of the strategy as the dataset summarises it. `genes_called`, `method` and `note` are the run record's (added by T553; absent in a summary written before it); `genes_kept` and `genes_supported` are T766's; `evidence_models` is T790's.
 export interface GenePredictorSummary {
   tool: string;
   label: string;
@@ -4067,8 +4067,29 @@ export interface GenePredictorSummary {
   /** T766 (absent in a summary written before it): the two counts of the kept genes of `GenePredictorRun`, counted by the producer. */
   genes_kept?: number | null;
   genes_supported?: number | null;
+  /** T790 (absent in a summary written before it): for a protein-evidence tool the number of models its run record holds (MetaEuk's `predictions`, miniprot's `candidates`); never genes. `null`: not recorded or not such a tool. */
+  evidence_models?: number | null;
   method?: string | null;
   note?: string | null;
+}
+
+// Whether the flag `weak_gene_model` of a summary is the producer's or derived from the recorded counts when the summary was made (T790; data dictionary §14.R).
+export type WeakFlagSource = 'recorded' | 'derived';
+
+// What backs one kept gene model (`GenePredictionSummary.gene_support`, T790; data dictionary §14.AL): the gene record's own facts and the verdict of `weak_gene_model.py`'s one function.
+// A count the report does not record is `null` (not assessed, never 0); `weak` is `true` (weak), `false` (supported, or proposed by no predictor) or `null` (not assessed).
+export interface GeneModelSupport {
+  locus_tag: string;
+  start: number;
+  end: number;
+  sources: string[];
+  predictors_agreeing: number | null;
+  protein_alignments_intact: number | null;
+  curation: CurationKind | null;
+  host_supported: boolean;
+  projected: boolean;
+  flags: GenePredictionGeneFlag[];
+  weak: boolean | null;
 }
 
 // The gate's rejections of one rule (T553): the rule's id, how many models it rejected and the sentence the report gives the first of them.
@@ -4138,6 +4159,10 @@ export interface GenePredictionSummary {
   /** The report's Starship components (T628). Absent or `null` is "not recorded" (a report written before T628, or components that could not be built: see `starship_components_error`), `[]` recorded and none. */
   starship_components?: StarshipComponent[] | null;
   starship_components_error?: string | null;
+  /** T790 (absent or `null` in a summary written before it, and `null` when the report holds no kept gene): what backs each kept gene model, in the report's order. Read by `utils/genePrediction.ts` `geneSupportView` alone. */
+  gene_support?: GeneModelSupport[] | null;
+  /** T790: `recorded` when Gene Prediction stamped the flag `weak_gene_model` itself, `derived` when the summary derived it from the recorded counts (a report written before the flag). */
+  weak_flag_source?: WeakFlagSource | null;
 }
 
 // One Gene Prediction file the server offers as a download (T553; `GET /api/results/gene-prediction-files`).

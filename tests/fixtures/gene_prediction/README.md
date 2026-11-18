@@ -78,6 +78,17 @@ tag, `curation`, `host_source`, stored `flags` and `support`. One or two genes o
 protein evidence favours it), and two `family_domain_choice` genes with no `host_source` and no alignment count. `tests/test_weak_gene_model.py` runs the rule over them; the cases the
 batch does not hold (a conflict gene with no alignment, a family choice with a `host_source`) are derived from these records in the test, which says so. No sequence and no path.
 
+## `web/src/tests/genePrediction.support.json` (T790)
+
+The Gene Prediction summaries of two real Starships of the kept 368-Starship EBC batch, SSB002279.1 (46 kept genes) and SSB000683.1 (58), as the server's merge puts them in the dataset
+(`gene_prediction_summary`, the code under test), cut down by `make_gene_support_fixture.py` to what the support figure and the tools table read: the strategy, policy version, limit,
+input record and length, gene count, level, flags, `gene_flags`, the tools (tool, label, role, state, version, `genes_called`, `genes_kept`, `genes_supported`, `evidence_models`),
+`gene_support` whole (one entry for each kept gene) and `weak_flag_source`. Both reports are of policy 1.18.0, written before the flag `weak_gene_model`, so `weak_flag_source` is
+`derived`. Their numbers are the approved mock-ups' (8 weak, 36 not weak and 2 not assessed genes, MetaEuk 68 and miniprot 79 models; 12, 42, 4, 61 and 41), and
+`tests/test_gene_prediction_report.py` compares every gene to the snapshots `docs/redesign/mockups/data/support_starship_example.json` and `support_starship_typical.json`. No sequence and no path.
+`PYTHONPATH=src python tests/fixtures/gene_prediction/make_gene_support_fixture.py web/src/tests/genePrediction.support.json SSB002279.1=<results>/SSB002279.1/b_step0_gene_prediction/gene_prediction.json SSB000683.1=<results>/SSB000683.1/b_step0_gene_prediction/gene_prediction.json`
+(read-only on the results folder).
+
 ## `starships/` (T554)
 
 Three real **Starbase** Starships, exported unchanged by the user's Starbase export profile `starbase-genbank-funsuite-step0 1` (Starbase 0.4.0-pre, 2026-10-29): one

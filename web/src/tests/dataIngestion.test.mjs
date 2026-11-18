@@ -3804,6 +3804,8 @@ describe('the Gene Prediction report is the same in models.py, bgc.ts and the da
     'PredictedGeneFamily', 'FamilyLocusRecord', 'FamilyCandidateScore', 'FamilyChoice', 'UncuratedDomain', 'FamilyDomainRecord',
     // T553: what the dataset summarises of the rejections and the host models, and the listing of the files the web offers
     'GeneRejectionSummary', 'GenePredictionHostSummary', 'GenePredictionFile', 'GenePredictionFiles',
+    // T790: what backs each kept gene model, in the summary the dataset carries (the Starship dashboard's support figure)
+    'GeneModelSupport',
   ];
 
   // The words of a `Name = Literal[...]` in models.py and of an `export type Name = ...;` in bgc.ts.
@@ -3818,7 +3820,7 @@ describe('the Gene Prediction report is the same in models.py, bgc.ts and the da
     return [...types.slice(start, types.indexOf(';', start)).matchAll(/'([^']+)'/g)].map((m) => m[1]);
   };
 
-  it('declares the same fields of all 37 entities in models.py and bgc.ts, and documents each one', () => {
+  it('declares the same fields of all 38 entities in models.py and bgc.ts, and documents each one', () => {
     for (const entity of ENTITIES) {
       const fields = pydanticFields(models, entity);
       assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
@@ -3851,6 +3853,7 @@ describe('the Gene Prediction report is the same in models.py, bgc.ts and the da
       ['StarfishFamilyKey', 'StarfishFamilyKey'], ['StarfishLocusLink', 'StarfishLocusLink'], ['PfamLocusStatus', 'PfamLocusStatus'],
       ['FamilyChoiceKind', 'FamilyChoiceKind'], ['FamilyCandidateSource', 'FamilyCandidateSource'], ['FamilyChoiceOutcome', 'FamilyChoiceOutcome'],
       ['UncuratedDomainKind', 'UncuratedDomainKind'], ['CaptainFamilyState', 'CaptainFamilyState'],
+      ['WeakFlagSource', 'WeakFlagSource'],
     ];
     for (const [py, ts] of vocabularies) {
       const words = pyWords(py);
@@ -4002,6 +4005,39 @@ describe('the Gene Prediction report is the same in models.py, bgc.ts and the da
       }
       for (const flag of report.flags) assert.ok(tsWords('GenePredictionReportFlag').includes(flag));
       assert.ok(['complete', 'degraded', 'failed'].includes(report.step_status.level));
+    }
+  });
+
+  // T790: the summary's support of each kept gene, the models of the two evidence tools and the source of the flag (data dictionary §14.R, §14.S, §14.AL). The goldens are the real models'
+  // output (the testkit's, and two real Starships cut down by `make_gene_support_fixture.py`): every key must be a field of the entity it sits in.
+  it('carries the support of each kept gene in the summary: the same fields in models.py, bgc.ts and the dictionary, in the goldens and in two real Starships', () => {
+    const summaries = JSON.parse(fs.readFileSync(path.join(__dirname, 'genePrediction.summary.json'), 'utf-8'));
+    const real = JSON.parse(fs.readFileSync(path.join(__dirname, 'genePrediction.support.json'), 'utf-8'));
+    assert.ok(pydanticFields(models, 'GenePredictionSummary').includes('gene_support') && pydanticFields(models, 'GenePredictionSummary').includes('weak_flag_source'));
+    assert.ok(pydanticFields(models, 'GenePredictorSummary').includes('evidence_models'));
+    assert.deepStrictEqual(pydanticFields(models, 'GeneModelSupport'), [
+      'locus_tag', 'start', 'end', 'sources', 'predictors_agreeing', 'protein_alignments_intact', 'curation', 'host_supported', 'projected', 'flags', 'weak',
+    ]);
+    const check = (summary, entity, where) => {
+      for (const key of Object.keys(summary)) assert.ok(tsInterfaceFields(types, entity).includes(key), `${where}: ${key} is a field of ${entity}`);
+      for (const tool of summary.predictors) for (const key of Object.keys(tool)) assert.ok(tsInterfaceFields(types, 'GenePredictorSummary').includes(key), `${where}.${tool.tool}: ${key}`);
+      for (const g of summary.gene_support ?? []) {
+        assert.deepStrictEqual(Object.keys(g).sort(), [...tsInterfaceFields(types, 'GeneModelSupport')].sort(), `${where}.${g.locus_tag}`);
+        for (const flag of g.flags) assert.ok(tsWords('GenePredictionGeneFlag').includes(flag), `${where}.${g.locus_tag}: ${flag}`);
+        assert.ok(g.curation === null || tsWords('CurationKind').includes(g.curation), `${where}.${g.locus_tag}: ${g.curation}`);
+        // the verdict and the flag say the same thing: a weak gene carries the flag and an assessed, supported one does not
+        assert.strictEqual(g.flags.includes('weak_gene_model'), g.weak === true, `${where}.${g.locus_tag}`);
+        assert.ok(g.weak !== null || g.predictors_agreeing === null || g.protein_alignments_intact === null, `${where}.${g.locus_tag}: a gene is not assessed only for a count the report does not record`);
+      }
+      assert.ok(summary.weak_flag_source === null || tsWords('WeakFlagSource').includes(summary.weak_flag_source), where);
+    };
+    for (const [name, summary] of Object.entries(summaries)) check(summary, 'GenePredictionSummary', `golden ${name}`);
+    for (const [name, summary] of Object.entries(real)) check(summary, 'GenePredictionSummary', `real ${name}`);
+    assert.strictEqual(summaries.zero_genes.gene_support, null, 'a report with no kept gene has no support list');
+    assert.deepStrictEqual(Object.keys(summaries.complete.gene_support[0]).length, 11);
+    // the flag counts of the summary follow the support list
+    for (const summary of [...Object.values(summaries), ...Object.values(real)]) {
+      assert.strictEqual(summary.gene_flags.weak_gene_model ?? 0, (summary.gene_support ?? []).filter((g) => g.weak === true).length);
     }
   });
 

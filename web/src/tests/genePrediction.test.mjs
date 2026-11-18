@@ -25,6 +25,9 @@ const real = JSON.parse(fs.readFileSync(path.join(here, 'genePrediction.real.jso
 const golden = JSON.parse(fs.readFileSync(path.join(here, 'genePrediction.summary.json'), 'utf-8'));
 // T766: the summary of the REAL report of the Starship SSB000429.1 (strategy combined, EBC workstation, 2026-11-07), made by tests/fixtures/gene_prediction/make_tool_genes_fixture.py
 const ssb = JSON.parse(fs.readFileSync(path.join(here, 'genePrediction.ssb000429.summary.json'), 'utf-8'));
+// T790: the summaries of two REAL Starships of the kept 368-Starship batch (SSB002279.1 and SSB000683.1; reports of policy 1.18.0, written before the flag `weak_gene_model`, so the support is
+// derived), cut down by tests/fixtures/gene_prediction/make_gene_support_fixture.py to what the support figure and the tools table read.
+const support = JSON.parse(fs.readFileSync(path.join(here, 'genePrediction.support.json'), 'utf-8'));
 
 const pyWords = (name) => {
   const match = models.match(new RegExp(`\\n${name} = Literal\\[([^\\]]*)\\]`));
@@ -35,7 +38,9 @@ const reportOf = (summary, extra = {}) => ({ metadata: { gene_prediction: summar
 const withoutNew = (summary) => {
   const old = { ...summary };
   for (const key of ['input_format', 'input_organism', 'input_strain', 'non_acgt_bp', 'locus_tag_scheme', 'gene_flags', 'rejected_count', 'rejected_by_rule', 'deferred_lesion_loci', 'unsupported_candidates', 'host_models', 'curation_by_kind', 'read_by_bgc_mining']) delete old[key];
-  old.predictors = old.predictors.map(({ genes_called, genes_kept, genes_supported, method, note, ...rest }) => rest);
+  old.predictors = old.predictors.map(({ genes_called, genes_kept, genes_supported, evidence_models, method, note, ...rest }) => rest);
+  delete old.gene_support;
+  delete old.weak_flag_source;
   return old;
 };
 
@@ -142,7 +147,7 @@ function battery(mod) {
 
   check('the complete scenario: flags, set-aside loci, curation by kind and the rejected rule', () => {
     const view = mod.stepZeroView(reportOf(golden.complete));
-    assert.deepStrictEqual(view.geneFlags, ['2 genes cut by the end of the sequence (partial)', '1 gene holds a codon with an ambiguity code']);
+    assert.deepStrictEqual(view.geneFlags, ['2 genes cut by the end of the sequence (partial)', '1 gene holds a codon with an ambiguity code', '1 gene weakly supported (one predictor, no intact protein alignment, no host-genome model)']); // T790: the flag is derived for a report written before it
     assert.strictEqual(view.setAside.length, 2);
     assert.ok(view.setAside[0].startsWith('1 locus with a lesion') && view.setAside[1] === '1 candidate passed the gate and was not kept.');
     assert.deepStrictEqual(view.curation, { state: 'lines', lines: [{ kind: 'host_recovered', words: 'Host model adopted where the consensus had none', count: 1 }, { kind: 'homology_projected', words: 'Intact projection from a related species', count: 1 }] });
@@ -327,6 +332,139 @@ function battery(mod) {
     assert.strictEqual(mod.GENE_FLAG_WORDS.lesion_in_intron, 'a called lesion lies in one of its introns');
   });
 
+  // T790: how the kept gene models are supported. The figures, the order and the grid are read from the producer's per-gene facts and verdicts (`gene_support`).
+  const supportOf = (tag, patch = {}) => ({ ...support[tag], ...patch });
+  const entry = (tag, agreeing, intact, weak, extra = {}) => ({
+    locus_tag: tag, start: 100, end: 400, sources: ['geneml'], predictors_agreeing: agreeing, protein_alignments_intact: intact, curation: null, host_supported: false, projected: false, flags: [], weak, ...extra,
+  });
+
+  check('the support of the two real Starships: the three figures are the approved mock-ups\' numbers', () => {
+    const example = mod.geneSupportView(supportOf('SSB002279.1'));
+    const typical = mod.geneSupportView(supportOf('SSB000683.1'));
+    assert.deepStrictEqual([example.state, example.total, example.weak, example.notWeak, example.notAssessed], ['recorded', 46, 8, 36, 2]);
+    assert.deepStrictEqual([typical.state, typical.total, typical.weak, typical.notWeak, typical.notAssessed], ['recorded', 58, 12, 42, 4]);
+    assert.strictEqual(example.flagSource, 'derived');
+    assert.deepStrictEqual(example.predictors.map((p) => p.tool), ['geneml', 'tiberius', 'vipsania', 'helixer', 'annevo']);
+    assert.strictEqual(example.genes.length, 46);
+  });
+
+  check('the genes are weakest first: weak, then the fewest predictors agreeing, then the fewest intact alignments (a count not recorded first), then the start', () => {
+    for (const tag of Object.keys(support)) {
+      const view = mod.geneSupportView(supportOf(tag));
+      const weak = view.genes.filter((g) => g.verdict === 'weak').length;
+      assert.ok(view.genes.slice(0, weak).every((g) => g.verdict === 'weak') && view.genes.slice(weak).every((g) => g.verdict !== 'weak'), `${tag}: weak genes come first`);
+      const key = (g) => [g.verdict === 'weak' ? 0 : 1, g.predictorsAgreeing ?? 99, g.alignmentsIntact ?? -1, g.start];
+      for (let i = 1; i < view.genes.length; i += 1) {
+        const a = key(view.genes[i - 1]);
+        const b = key(view.genes[i]);
+        const first = a.findIndex((v, k) => v !== b[k]);
+        assert.ok(first === -1 || a[first] < b[first], `${tag}: gene ${i} is not before gene ${i - 1}`);
+      }
+      assert.deepStrictEqual([...view.genes.map((g) => g.locusTag)].sort(), support[tag].gene_support.map((g) => g.locus_tag).sort(), `${tag}: every gene once`);
+    }
+  });
+
+  check('the order breaks a tie by the predictors agreeing (a count not recorded last), the alignments (a count not recorded first) and then the start', () => {
+    const order = (entries) => mod.geneSupportView({ ...support['SSB002279.1'], gene_count: entries.length, gene_support: entries }).genes.map((g) => g.locusTag);
+    // not weak, one rank: 3 predictors before a count not recorded; weak before both
+    assert.deepStrictEqual(order([entry('none', null, 0, null), entry('three', 3, 0, false), entry('weak', 1, 0, true)]), ['weak', 'three', 'none']);
+    // not weak, the same predictors: a count of alignments not recorded before a recorded zero before more
+    assert.deepStrictEqual(order([entry('two', 2, 2, false), entry('zero', 2, 0, false), entry('unknown', 2, null, null)]), ['unknown', 'zero', 'two']);
+    // everything equal: by start, whatever the order they were given in
+    assert.deepStrictEqual(order([entry('late', 2, 1, false, { start: 900 }), entry('early', 2, 1, false, { start: 100 }), entry('middle', 2, 1, false, { start: 500 })]), ['early', 'middle', 'late']);
+  });
+
+  check('the order and the grid of the two real Starships are the approved mock-ups\' (docs/redesign/tools/build_sections.py support_figure over the server\'s snapshots)', () => {
+    for (const [tag, name] of [['SSB002279.1', 'example'], ['SSB000683.1', 'typical']]) {
+      const snapshot = JSON.parse(read('docs', 'redesign', 'mockups', 'data', `support_starship_${name}.json`));
+      const view = mod.geneSupportView(supportOf(tag));
+      const key = (g) => [g.weak ? 0 : 1, g.predictors_agreeing ?? 99, g.protein_alignments_intact ?? -1, g.start];
+      const sorted = [...snapshot.genes].sort((a, b) => {
+        const left = key(a);
+        const right = key(b);
+        const at = left.findIndex((v, i) => v !== right[i]);
+        return at === -1 ? 0 : left[at] - right[at];
+      });
+      assert.deepStrictEqual(view.genes.map((g) => g.locusTag), sorted.map((g) => g.locus_tag), `${tag}: the mock-up's order`);
+      const top = Math.max(snapshot.predictors.length, ...snapshot.genes.map((g) => g.predictors_agreeing ?? 0));
+      assert.strictEqual(view.grid.rows[0].predictorsAgreeing, top, `${tag}: the grid starts at the most predictors`);
+      const cell = (k, test) => { const here = snapshot.genes.filter((g) => g.predictors_agreeing === k && test(g)); return { genes: here.length, weak: here.filter((g) => g.weak).length }; };
+      const tests = { none: (g) => g.protein_alignments_intact === 0, some: (g) => (g.protein_alignments_intact ?? 0) > 0, not_recorded: (g) => g.protein_alignments_intact === null };
+      for (const row of view.grid.rows) view.grid.columns.forEach((column, i) => assert.deepStrictEqual(row.cells[i], cell(row.predictorsAgreeing, tests[column]), `${tag}: row ${row.predictorsAgreeing}, ${column}`));
+    }
+  });
+
+  check('a gene is the producer\'s facts and verdict, renamed and not judged: a host-supported or projected gene keeps its marks, a count not recorded stays null', () => {
+    const view = mod.geneSupportView({ ...support['SSB002279.1'], gene_count: 4, gene_support: [
+      entry('a', 1, 0, true), entry('b', 1, null, null), entry('c', 0, 2, false, { projected: true, sources: ['homology_projected'], curation: 'homology_projected' }),
+      entry('d', 1, 0, false, { host_supported: true, curation: 'host_confirmed', flags: ['single_source'] }),
+    ] });
+    const byTag = Object.fromEntries(view.genes.map((g) => [g.locusTag, g]));
+    assert.deepStrictEqual([byTag.a.verdict, byTag.b.verdict, byTag.c.verdict, byTag.d.verdict], ['weak', 'not_assessed', 'not_weak', 'not_weak']);
+    assert.deepStrictEqual([byTag.b.alignmentsIntact, byTag.b.predictorsAgreeing], [null, 1]);
+    assert.deepStrictEqual([byTag.c.projected, byTag.c.curation, byTag.c.sources], [true, 'homology_projected', ['homology_projected']]);
+    assert.deepStrictEqual([byTag.d.hostSupported, byTag.d.flags], [true, ['single_source']]);
+    assert.deepStrictEqual([view.weak, view.notWeak, view.notAssessed, view.total], [1, 2, 1, 4]);
+  });
+
+  check('the grid tallies the same genes: predictors agreeing against intact alignments, a count not recorded in its own column and row, weak apart', () => {
+    const view = mod.geneSupportView({ ...support['SSB002279.1'], gene_count: 6, gene_support: [
+      entry('a', 1, 0, true), entry('b', 1, 0, true), entry('c', 1, 0, false, { host_supported: true }), entry('d', 2, 4, false), entry('e', 1, null, null), entry('f', null, 0, null),
+    ] });
+    assert.deepStrictEqual(view.grid.columns, ['none', 'some', 'not_recorded']);
+    const rows = Object.fromEntries(view.grid.rows.map((r) => [String(r.predictorsAgreeing), r.cells]));
+    assert.deepStrictEqual(view.grid.rows.map((r) => r.predictorsAgreeing), [5, 4, 3, 2, 1, 0, null], 'the most first (the answered predictors of the run), a count not recorded last');
+    assert.deepStrictEqual(rows['1'], [{ genes: 3, weak: 2 }, { genes: 0, weak: 0 }, { genes: 1, weak: 0 }]);
+    assert.deepStrictEqual(rows['2'], [{ genes: 0, weak: 0 }, { genes: 1, weak: 0 }, { genes: 0, weak: 0 }]);
+    assert.deepStrictEqual(rows.null, [{ genes: 1, weak: 0 }, { genes: 0, weak: 0 }, { genes: 0, weak: 0 }]);
+    assert.strictEqual(view.grid.largestCell, 3);
+    const complete = mod.geneSupportView(supportOf('SSB000683.1'));
+    assert.strictEqual(complete.grid.rows.flatMap((r) => r.cells).reduce((n, c) => n + c.genes, 0), 58, 'every gene is in one cell');
+    assert.strictEqual(complete.grid.rows.flatMap((r) => r.cells).reduce((n, c) => n + c.weak, 0), 12);
+    const noMissing = mod.geneSupportView({ ...support['SSB002279.1'], gene_count: 1, gene_support: [entry('a', 1, 0, true)] });
+    assert.deepStrictEqual(noMissing.grid.columns, ['none', 'some']);
+    assert.ok(!noMissing.grid.rows.some((r) => r.predictorsAgreeing === null), 'no row for a count nobody lacks');
+  });
+
+  check('only a predictor that answered sets the rows of the grid', () => {
+    const failed = { ...support['SSB002279.1'], gene_count: 1, gene_support: [entry('a', 1, 0, true)], predictors: support['SSB002279.1'].predictors.map((p) => (p.tool === 'annevo' ? { ...p, state: 'failed' } : p)) };
+    const view = mod.geneSupportView(failed);
+    assert.deepStrictEqual(view.predictors.map((p) => p.tool), ['geneml', 'tiberius', 'vipsania', 'helixer']);
+    assert.strictEqual(view.grid.rows[0].predictorsAgreeing, 4);
+  });
+
+  check('no list is "not recorded" for a summary that holds genes and "none" for one that holds none; a list that breaks the contract is not read', () => {
+    assert.deepStrictEqual(mod.geneSupportView(withoutNew(support['SSB002279.1'])), { state: 'not_recorded', geneCount: 46 });
+    assert.deepStrictEqual(mod.geneSupportView({ ...support['SSB002279.1'], gene_count: 0, gene_support: null }), { state: 'none' });
+    assert.deepStrictEqual(mod.geneSupportView({ ...support['SSB002279.1'], gene_support: 'x' }), { state: 'not_recorded', geneCount: 46 });
+    const broken = [entry('a', 1, 0, true), { ...entry('b', 1, 0, false), weak: 'yes' }];
+    assert.deepStrictEqual(mod.geneSupportView({ ...support['SSB002279.1'], gene_count: 2, gene_support: broken }), { state: 'not_recorded', geneCount: 2 });
+    assert.deepStrictEqual(mod.geneSupportView({ ...support['SSB002279.1'], gene_count: 1, gene_support: [{ ...entry('a', 1, 0, true), predictors_agreeing: -1 }] }), { state: 'not_recorded', geneCount: 1 });
+    assert.deepStrictEqual(mod.geneSupportView(null), { state: 'not_recorded', geneCount: null });
+    assert.strictEqual(mod.geneSupportView({ ...support['SSB002279.1'], weak_flag_source: undefined }).flagSource, null);
+    assert.strictEqual(mod.geneSupportView({ ...support['SSB002279.1'], weak_flag_source: 'recorded' }).flagSource, 'recorded');
+  });
+
+  check('the models of the evidence tools are the run record\'s counts, never genes, and "not recorded" is null', () => {
+    const rows = Object.fromEntries(mod.stepZeroView(reportOf(support['SSB002279.1'])).predictors.map((p) => [p.tool, p.evidenceModels]));
+    assert.strictEqual(rows.metaeuk, 68);
+    assert.strictEqual(rows.miniprot, 79);
+    assert.ok(Object.entries(rows).filter(([tool]) => !['metaeuk', 'miniprot'].includes(tool)).every(([, n]) => n === null));
+    const typical = Object.fromEntries(mod.stepZeroView(reportOf(support['SSB000683.1'])).predictors.map((p) => [p.tool, p.evidenceModels]));
+    assert.deepStrictEqual([typical.metaeuk, typical.miniprot], [61, 41]);
+    const older = Object.fromEntries(mod.stepZeroView(reportOf(withoutNew(support['SSB002279.1']))).predictors.map((p) => [p.tool, p.evidenceModels]));
+    assert.ok(Object.values(older).every((n) => n === null), 'a summary written before T790 records none');
+    const zero = mod.stepZeroView(reportOf({ ...support['SSB002279.1'], predictors: support['SSB002279.1'].predictors.map((p) => (p.tool === 'metaeuk' ? { ...p, evidence_models: 0 } : p)) })).predictors.find((p) => p.tool === 'metaeuk');
+    assert.strictEqual(zero.evidenceModels, 0, 'a recorded zero is a zero');
+  });
+
+  check('the golden summaries carry the support the producer derived (the complete report: one weak gene, one not assessed, one proposed by no predictor)', () => {
+    const view = mod.geneSupportView(golden.complete);
+    assert.deepStrictEqual([view.state, view.total, view.weak, view.notWeak, view.notAssessed, view.flagSource], ['recorded', 5, 1, 3, 1, 'derived']);
+    assert.deepStrictEqual(mod.geneSupportView(golden.zero_genes), { state: 'none' });
+    assert.deepStrictEqual(Object.fromEntries(mod.stepZeroView(reportOf(golden.complete)).predictors.map((p) => [p.tool, p.evidenceModels])).metaeuk, 12);
+  });
+
   check('a curation kind the page has no words for is printed as recorded', () => {
     const view = mod.stepZeroView(reportOf({ ...golden.complete, curation_by_kind: { future_kind: 2 } }));
     assert.deepStrictEqual(view.curation, { state: 'lines', lines: [{ kind: 'future_kind', words: 'future_kind', count: 2 }] });
@@ -421,6 +559,29 @@ describe('The battery can fail: mutated copies of utils/genePrediction.ts disagr
     ['the producer\'s reason for no components is not handed over', 'components: starshipComponentsView(summary.starship_components, summary.starship_components_error),', 'components: starshipComponentsView(summary.starship_components, null),'],
     ['the intron lesion flag is worded as the single-source one', "  lesion_in_intron: 'a called lesion lies in one of its introns',", "  lesion_in_intron: 'the only predictor with a model here',"],
     ['a curation event the page has no words for is dropped', "words: CURATION_WORDS[kind] ?? kind", "words: CURATION_WORDS[kind] ?? ''"],
+    // T790: the support figure
+    ['a weak gene is not put first', "row.verdict === 'weak' ? 0 : 1, row.predictorsAgreeing", "1, row.predictorsAgreeing"],
+    ['a count not recorded sorts as the most predictors', "row.predictorsAgreeing ?? 99", "row.predictorsAgreeing ?? -1"],
+    ['a count of alignments not recorded sorts last', "row.alignmentsIntact ?? -1", "row.alignmentsIntact ?? 99"],
+    ['genes of one rank are not ordered by their start', "row.alignmentsIntact ?? -1, row.start]", "row.alignmentsIntact ?? -1, 0]"],
+    ['a gene not assessed is weak', "weak === true ? 'weak' : weak === false ? 'not_weak' : 'not_assessed'", "weak === false ? 'not_weak' : 'weak'"],
+    ['a gene not assessed is not weak', "weak === true ? 'weak' : weak === false ? 'not_weak' : 'not_assessed'", "weak === true ? 'weak' : 'not_weak'"],
+    ['the genes not assessed are counted as not weak', "notWeak: genes.length - weak - notAssessed,", "notWeak: genes.length - weak,"],
+    ['the figures count the verdicts the wrong way', "const weak = genes.filter((gene) => gene.verdict === 'weak').length;", "const weak = genes.filter((gene) => gene.verdict !== 'not_weak').length;"],
+    ['a predictor that failed sets the rows of the grid', "run.role === 'predictor' && run.state === 'answered'", "run.role === 'predictor'"],
+    ['the grid has no column for a count not recorded', "genes.some((gene) => gene.alignmentsIntact === null) ? ['none', 'some', 'not_recorded'] : ['none', 'some']", "['none', 'some']"],
+    ['the grid has a column nobody needs', "genes.some((gene) => gene.alignmentsIntact === null) ? ['none', 'some', 'not_recorded'] : ['none', 'some']", "['none', 'some', 'not_recorded']"],
+    ['a count not recorded is a zero in the grid', "column === 'none' ? gene.alignmentsIntact === 0 :", "column === 'none' ? (gene.alignmentsIntact ?? 0) === 0 :"],
+    ['the grid has no row for a count not recorded', "if (genes.some((gene) => gene.predictorsAgreeing === null)) levels.push(null);", ""],
+    ['the grid starts below the most predictors', "Array.from({ length: top + 1 }, (_, i) => top - i)", "Array.from({ length: top }, (_, i) => top - 1 - i)"],
+    ['a cell counts the weak genes wrong', "weak: here.filter((gene) => gene.verdict === 'weak').length }", "weak: here.length }"],
+    ['a summary with no list is read as no gene', "return summary.gene_count === 0 ? { state: 'none' } : { state: 'not_recorded', geneCount: summary.gene_count };", "return { state: 'none' };"],
+    ['a summary with no gene is "not recorded"', "return summary.gene_count === 0 ? { state: 'none' } : { state: 'not_recorded', geneCount: summary.gene_count };", "return { state: 'not_recorded', geneCount: summary.gene_count };"],
+    ['a list with a broken entry is read', "entries.some((entry) => entry === null)", "false"],
+    ['a count not recorded makes the whole list unreadable', "const optionalCount = (value: unknown): number | null | undefined => (value === null ? null : count(value) ?? undefined);", "const optionalCount = (value: unknown): number | null | undefined => count(value) ?? undefined;"],
+    ['the source of the flag is not handed over', "flagSource: summary.weak_flag_source ?? null,", "flagSource: null,"],
+    ['the models of an evidence tool are read as genes kept', "evidenceModels: isCount(run.evidence_models) ? run.evidence_models : null,", "evidenceModels: isCount(run.genes_kept) ? run.genes_kept : null,"],
+    ['a model count not recorded is a zero', "evidenceModels: isCount(run.evidence_models) ? run.evidence_models : null,", "evidenceModels: isCount(run.evidence_models) ? run.evidence_models : 0,"],
   ];
   for (const [name, from, to] of MUTANTS) {
     it(`notices: ${name}`, async () => {

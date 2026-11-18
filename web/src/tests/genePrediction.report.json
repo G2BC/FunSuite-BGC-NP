@@ -163,7 +163,10 @@
         "model_name": null,
         "model_sha256": null,
         "argv": [],
-        "parameters": {},
+        "parameters": {
+          "threads": 3,
+          "predictions": 12
+        },
         "genes_called": null,
         "genes_kept": null,
         "genes_supported": null,
@@ -184,7 +187,10 @@
         "model_name": null,
         "model_sha256": null,
         "argv": [],
-        "parameters": {},
+        "parameters": {
+          "threads": 3,
+          "candidates": 9
+        },
         "genes_called": null,
         "genes_kept": null,
         "genes_supported": 3,

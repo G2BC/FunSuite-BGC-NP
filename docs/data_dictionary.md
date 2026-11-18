@@ -3992,7 +3992,7 @@ One fetch of host-genome data at run time (T564; the exception to the rule of no
 
 ### R. In the dataset the web loads: `GenePredictionSummary`
 
-The server's merge (`merge_step_reports`) validates a sample's `gene_prediction/gene_prediction.json` whole against `GenePredictionReport` and puts, derived from it and nothing else (`read_by_bgc_mining` apart), `metadata.gene_prediction` (`GenePredictionSummary`, below) and, when the report records a level, `metadata.step_status.gene_prediction` (§13.E; first among the steps). A report that breaks the contract is a merge failure naming the report, and none of it is merged. A sample with no Gene Prediction report merges exactly as before. The web reads both in one place (`utils/genePrediction.ts`, T553): the Gene Prediction page, the launcher and the Progress page word what the summary records and nothing else. **Added by T553** (each has a default, so a summary written before it loads): everything after `status_level`.
+The server's merge (`merge_step_reports`) validates a sample's `gene_prediction/gene_prediction.json` whole against `GenePredictionReport` and puts, derived from it and nothing else (`read_by_bgc_mining` apart), `metadata.gene_prediction` (`GenePredictionSummary`, below) and, when the report records a level, `metadata.step_status.gene_prediction` (§13.E; first among the steps). A report that breaks the contract is a merge failure naming the report, and none of it is merged. A sample with no Gene Prediction report merges exactly as before. The web reads both in one place (`utils/genePrediction.ts`, T553): the Gene Prediction page, the launcher and the Progress page word what the summary records and nothing else. **Added by T553** (each has a default, so a summary written before it loads): everything after `status_level`. **Added by T790** (the same): `gene_support` and `weak_flag_source`, made from the report as the server merges it, so a results tree written before T790 gets them with no step run again.
 
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
@@ -4010,7 +4010,7 @@ The server's merge (`merge_step_reports`) validates a sample's `gene_prediction/
 | `input_strain` | `string \| null` | No | Its strain. |
 | `non_acgt_bp` | `integer \| null` | No | The bases of the input that are N or an ambiguity code. |
 | `locus_tag_scheme` | `string \| null` | No | The scheme of the genes' locus tags (`SSB000004.1_g<NNNNN>`), from the report's `metadata.locus_tags`. |
-| `gene_flags` | `dict[string, integer]` | No | How many kept genes carry each flag (`boundary_partial`, `ambiguous_residues`, `possible_truncation_at_lesion`, `single_source`, `lesion_in_intron`); a flag no gene carries is absent. |
+| `gene_flags` | `dict[string, integer]` | No | How many kept genes carry each flag (`boundary_partial`, `ambiguous_residues`, `possible_truncation_at_lesion`, `single_source`, `lesion_in_intron`, `weak_gene_model`); a flag no gene carries is absent. Since T790 the count of `weak_gene_model` follows `gene_support`: derived from the recorded counts for a report written before the flag (`weak_flag_source` `derived`), the report's own for one that records it. |
 | `rejected_count` | `integer` | No | How many candidate gene models the gate rejected. |
 | `rejected_by_rule` | `list[GeneRejectionSummary]` | No | The rejections by gate rule (§14.AA). |
 | `deferred_lesion_loci` | `integer` | No | How many loci with a lesion and no intact model the report lists. |
@@ -4020,6 +4020,8 @@ The server's merge (`merge_step_reports`) validates a sample's `gene_prediction/
 | `read_by_bgc_mining` | `boolean \| null` | No | The merge's own comparison with the BGC Mining report of the dataset: `true` when it records `input_from_step` `gene_prediction` and the sha256 of this very Gene Prediction report (`gene_prediction_report_sha256`), `false` when it records another input or another report (an unticked job on a sample that holds an older Gene Prediction run; Gene Prediction run again after BGC Mining read it), `null` when nothing compared. |
 | `starship_components` | `list[StarshipComponent] \| null` | No | T628: the report's Starship components (§14.AJ), carried unchanged for the Gene Prediction page. `null`: not recorded (see `starship_components_error`); `[]`: recorded, none. |
 | `starship_components_error` | `string \| null` | No | T628: why the report records no components when the step tried (`metadata.starship_components.reason`); `null` otherwise. |
+| `gene_support` | `list[GeneModelSupport] \| null` | No | T790: what backs each kept gene model, one entry for each kept gene in the report's order (§14.AL), for the Starship dashboard's support figure. `null`: not recorded (a summary written before T790) or the report holds no kept gene (`gene_count` 0). |
+| `weak_flag_source` | `string \| null` | No | T790: `recorded` when the report's `metadata` carries the key `weak_gene_model` (Gene Prediction stamped the flag itself, policy 1.21.0), `derived` when the flag was derived from the recorded counts as the summary was made (`weak_gene_model.flags_of_gene`: a report written before it, e.g. all 368 Starships of the kept batch); `null` in a summary written before T790. |
 
 ### S. Sub-Entity: `GenePredictorSummary`
 
@@ -4033,6 +4035,7 @@ The server's merge (`merge_step_reports`) validates a sample's `gene_prediction/
 | `genes_called` | `integer \| null` | No | (T553) The gene models the tool proposed, before the gate; `null`: not recorded. |
 | `genes_kept` | `integer \| null` | No | (T766) The run record's `genes_kept` (the kept genes that resulted from the tool, §14.D); for a report written before T766 the summary derives it from the report's kept genes by the same rule. `null`: not recorded or nothing to count. |
 | `genes_supported` | `integer \| null` | No | (T766) The run record's `genes_supported` (miniprot, host-genome models; §14.D), derived the same way. |
+| `evidence_models` | `integer \| null` | No | (T790) For a tool of role `protein_evidence`, the number of models its run record holds: `parameters.predictions` for MetaEuk, `parameters.candidates` for miniprot (`gene_prediction/genes_per_tool.py` `EVIDENCE_MODEL_KEYS`, the one table). Those models are never genes, so the count is apart from `genes_kept`. `null` for every other tool and where the run record holds none (a tool that did not answer, an older report): not recorded, never `0`. |
 | `method` | `string \| null` | No | (T553) The run record's `method` (`upstream:<tool>@<version>`, or `funsuite-heuristic:<name>` for a FunSuite rule). |
 | `note` | `string \| null` | No | (T553) The run record's own sentence. |
 
@@ -4488,6 +4491,24 @@ One component of a Starship sequence (`GenePredictionReport.starship_components`
 | `intron_start` | `integer \| null` | No | The model's intron it lies in (`intron`). |
 | `intron_end` | `integer \| null` | No | End of that intron. |
 | `alignments` | `integer` | No | How many protein alignments flagged exactly this site. |
+
+### AL. Sub-Entity: `GeneModelSupport` (T790)
+
+What backs one kept gene model, as the dataset summarises it (`GenePredictionSummary.gene_support`, one entry for each kept gene in the report's order, `gene_prediction/report.py` `gene_support`): the facts of the report's gene record that the Starship dashboard's support figure reads, and the verdict of the one function that reads them (`weak_gene_model.py`, `docs/gene_prediction.md` §4.11, rule GP-18). Every value is the gene record's own; none is measured again. A count the report does not record is `null` (not assessed), never `0`.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `locus_tag` | `string` | Yes | The gene's locus tag (`PredictedGene.locus_tag`). |
+| `start` | `integer` | Yes | 1-based inclusive start of the CDS. |
+| `end` | `integer` | Yes | 1-based inclusive end. |
+| `sources` | `list[string]` | No | The tool ids of the models that became the gene (`PredictedGene.sources[].tool`): predictors, and `host_models` or `homology_projected` for a gene no predictor proposed. |
+| `predictors_agreeing` | `integer \| null` | No | `PredictedGene.support.predictors_agreeing`: how many predictors proposed this very CDS structure; `null`: the report records none. |
+| `protein_alignments_intact` | `integer \| null` | No | `PredictedGene.support.protein_alignments_intact`: the intact miniprot alignments that support the gene; `null`: the report records none (the aligner did not answer, a single-predictor strategy, an older report). |
+| `curation` | `string \| null` | No | The gene's `curation` kind (§14.E), or `null`. |
+| `host_supported` | `boolean` | No | Whether a lifted host-genome model backs the gene: `weak_gene_model.host_supports` (`host_confirmed`, `host_recovered`, `host_corrected`, or `family_domain_choice` with a `host_source`; `host_model_conflict` is no support). Default `false`. |
+| `projected` | `boolean` | No | Whether the gene was projected from a related species' protein (`PredictedGene.projected_from` is set). Default `false`. |
+| `flags` | `list[string]` | No | The gene's flags (§14.E) with `weak_gene_model` derived by `weak_gene_model.flags_of_gene` for a report written before the flag existed (a report that records the flag is unchanged). |
+| `weak` | `boolean \| null` | No | The verdict of `weak_gene_model.weak_gene_model`: `true` (no intact protein alignment, exactly one predictor, no host-genome model behind the gene), `false` (assessed and supported, or proposed by no predictor), `null` (not assessed: a count is `null`). Equal to `weak_gene_model` being in `flags`, except that a gene not assessed carries no flag. |
 
 ## 15. Curated BGC reference tables (T596, T597)
 

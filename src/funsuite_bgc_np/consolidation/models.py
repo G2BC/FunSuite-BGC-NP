@@ -7633,7 +7633,11 @@ class GenePredictorSummary(BaseModel):
 
     Added by T766 (``None`` in a summary written before it, and where a tool has nothing to count): ``genes_kept`` and ``genes_supported``, the
     two counts of the kept genes of :class:`GenePredictorRun`, counted by the one rule of ``gene_prediction/genes_per_tool.py`` (the run
-    record's own values; for a report written before T766 the summary derives them from the report's kept genes by the same rule)."""
+    record's own values; for a report written before T766 the summary derives them from the report's kept genes by the same rule).
+
+    Added by T790 (``None`` in a summary written before it): ``evidence_models``, for a tool of role ``protein_evidence`` the number of models its run
+    record holds (MetaEuk's ``predictions``, miniprot's ``candidates``: ``gene_prediction/genes_per_tool.py`` ``EVIDENCE_MODEL_KEYS``, the one table).
+    Those models are never genes; ``None`` for every other tool and where the run record holds no such count, never ``0``."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -7645,8 +7649,40 @@ class GenePredictorSummary(BaseModel):
     genes_called: int | None = Field(default=None, ge=0)
     genes_kept: int | None = Field(default=None, ge=0)
     genes_supported: int | None = Field(default=None, ge=0)
+    evidence_models: int | None = Field(default=None, ge=0)
     method: MethodLabel | None = None
     note: str | None = None
+
+
+#: Whether the flag ``weak_gene_model`` of a summary is the producer's (the report's metadata carries ``weak_gene_model``: Gene Prediction stamped it) or derived from the recorded counts when the summary was made
+#: (a report written before policy 1.21.0: ``weak_gene_model.flags_of_gene``).
+WeakFlagSource = Literal["recorded", "derived"]
+
+
+class GeneModelSupport(BaseModel):
+    """What backs one kept gene model, as the dataset summarises it (``GenePredictionSummary.gene_support``, T790): the facts of the report's gene record that the Starship dashboard's
+    support figure reads, in the report's order, and the verdict of the one function that reads them (``weak_gene_model.py``).
+
+    ``locus_tag``, ``start`` and ``end`` (1-based inclusive) place the gene; ``sources`` are the tool ids of the models that became the gene (a predictor, ``host_models``,
+    ``homology_projected``); ``predictors_agreeing`` and ``protein_alignments_intact`` are the two counts of ``PredictedGeneSupport``, each ``None`` where the report records none (not
+    assessed, never ``0``); ``curation`` is the gene's own curation kind; ``host_supported`` says whether a lifted host-genome model backs the gene
+    (``weak_gene_model.host_supports``: the reading of that module, not a copy of it) and ``projected`` whether a related species' protein gave the gene. ``flags`` are the gene's flags with
+    ``weak_gene_model`` derived (``weak_gene_model.flags_of_gene``) for a report written before the flag existed, so they equal the producer's where the report records them. ``weak`` is the
+    verdict of :func:`~funsuite_bgc_np.weak_gene_model.weak_gene_model`: ``True`` weak, ``False`` assessed and supported (or proposed by no predictor), ``None`` not assessed (a count is ``None``)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    locus_tag: str
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+    sources: list[str] = Field(default_factory=list)
+    predictors_agreeing: int | None = Field(default=None, ge=0)
+    protein_alignments_intact: int | None = Field(default=None, ge=0)
+    curation: CurationKind | None = None
+    host_supported: bool = False
+    projected: bool = False
+    flags: list[GenePredictionGeneFlag] = Field(default_factory=list)
+    weak: bool | None = None
 
 
 class GeneRejectionSummary(BaseModel):
@@ -7714,6 +7750,11 @@ class GenePredictionSummary(BaseModel):
     records by kind: empty when the report holds none); and ``read_by_bgc_mining`` (``True`` when the dataset's BGC Mining report records
     that it read this very Gene Prediction output - ``metadata.input_from_step`` and the sha256 of this report -, ``False`` when it records
     something else, ``None`` when the merge did not compare).
+
+    Added by T790, for the Starship dashboard (``None`` in a summary written before it): ``gene_support`` (one :class:`GeneModelSupport` for each kept gene, in the report's order;
+    ``None`` as well when the report holds no kept gene) and ``weak_flag_source`` (``recorded`` when the report's metadata carries the flag's key, so Gene Prediction stamped
+    ``weak_gene_model`` itself; ``derived`` when the flag was derived from the recorded counts as the summary was made, a report written before policy 1.21.0). Both are made from the report
+    as the server merges it, so a results tree written before T790 gets them with no step run again.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -7744,3 +7785,5 @@ class GenePredictionSummary(BaseModel):
     # built, whose reason is ``starship_components_error``; ``[]`` = recorded, none), carried unchanged so the Gene Prediction page can list them and every captain with its family.
     starship_components: list[StarshipComponent] | None = None
     starship_components_error: str | None = None
+    gene_support: list[GeneModelSupport] | None = None
+    weak_flag_source: WeakFlagSource | None = None
