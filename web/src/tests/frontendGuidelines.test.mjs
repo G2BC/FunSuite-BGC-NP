@@ -16968,6 +16968,8 @@ describe('A BGC Mining tool that did not run is said in the web, and no mining c
     const NOT_A_RESULT = new Set([
       'components/dashboard/BgcAnnotateCard.tsx', // BGC Annotate: card T432
       'components/dashboard/ClassDistribution.tsx', // the class chart of the consolidation: drawn for every dataset with a BGC
+      'components/dashboard/DashboardSection.tsx', // a section of the dashboards (T800): draws nothing for no figure, no panel and no line; its own block at the end of this file pins it
+      'components/dashboard/Panel.tsx', // a panel of a dashboard (T800): draws nothing for no body
       'components/dashboard/KpiBanner.tsx', // tiles, guarded one by one (see findings)
       'components/dashboard/SequenceGenesSection.tsx', // the Gene Prediction sequence's genes (T639): drawn for a Gene Prediction dataset alone, nothing for a genome; its own block below pins it
       'components/dashboard/SequenceTrack.tsx', // the section's whole-sequence track (T639): drawn only over genes
@@ -22282,5 +22284,306 @@ describe('One address names the sample, the scope and the view, and the app says
     for (const [name, rel, from, to] of MUTANTS) assert.ok(wiringFindings(mutate(rel, from, to)).length > 0, `the scan must catch "${name}"`);
     // a second place that tells the helper which sample the links are built for
     assert.ok(wiringFindings({ ...base, 'pages/ExplorerPage.tsx': 'setLinkedSample(null);' }).some((f) => /set by App\.tsx alone/.test(f)));
+  });
+});
+
+describe("The dashboard's parts: tokens that hold their contrast in both themes, parts that draw nothing empty, colours from tokens only (T800)", async () => {
+  // `docs/redesign/proposal.md` sections 6.8 and 6.14. The seven section colours, the evidence-level scale, the outline of a filled part, the neutral ramp, the five shades of a heat cell, the
+  // colours of the compounds and of the two kinds of compound are tokens of `tailwind.config.js`, read through the variables of the `dashboard parts` block of `index.css`. Every pair is
+  // computed here from the files; nothing is typed twice. No page uses the parts yet, so the checks are of the tokens and the sources.
+  const config = (await import(pathToFileURL(path.join(webDir, 'tailwind.config.js')).href)).default;
+  const colours = config.theme.extend.colors;
+  const cssText = fs.readFileSync(path.join(webSrcDir, 'index.css'), 'utf-8');
+  const blockStart = cssText.indexOf('The dashboard\'s parts (T800');
+  const dashboardCss = cssText.slice(cssText.lastIndexOf('/*', blockStart));
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/([^:\w'"`])\/\/[^\n]*/g, '$1');
+
+  const toLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const lin = (hex) => [1, 3, 5].map((i) => toLinear(parseInt(hex.slice(i, i + 2), 16) / 255));
+  const luminance = (hex) => {
+    const [r, g, b] = lin(hex);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const ratio = (a, b) => {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+  /** The colour the browser gives `color-mix(in srgb, a share%, b)`. */
+  const mix = (a, share, b) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * share + parseInt(b.slice(i, i + 2), 16) * (1 - share)).toString(16).padStart(2, '0')).join('');
+  const oklab = ([r, g, b]) => {
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+  };
+  const deltaE = (a, b) => {
+    const x = oklab(lin(a));
+    const y = oklab(lin(b));
+    return 100 * Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
+  };
+  const SURFACES = {
+    light: { white: '#ffffff', 'slate-50': '#f8fafc', 'slate-100': '#f1f5f9' },
+    dark: { 'dark-950': colours.dark[950], 'dark-900': colours.dark[900], 'dark-800': colours.dark[800] },
+  };
+  const isHex = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/.test(v);
+
+  /** What is wrong with the tokens of a config (empty = right); run on the real config and on mutants of it. */
+  function tokenProblems(c) {
+    const wrong = [];
+    const SECTION_IDS = ['gene-prediction', 'gene-annotation', 'bgc-prediction', 'bgc-annotation', 'chemical-structures', 'chemical-classification', 'bioactivities'];
+    const pair = (group, name, minLight, minDark, what) => {
+      const entry = c[group]?.[name];
+      if (!entry || !isHex(entry.DEFAULT) || !isHex(entry.dark)) {
+        wrong.push(`${group}.${name}: a light tone and its dark pair, both #rrggbb`);
+        return null;
+      }
+      for (const [surface, hex] of Object.entries(SURFACES.light)) if (ratio(entry.DEFAULT, hex) < minLight) wrong.push(`${group}.${name}: ${what} ${entry.DEFAULT} on ${surface} ${ratio(entry.DEFAULT, hex).toFixed(2)}:1, under ${minLight}`);
+      for (const [surface, hex] of Object.entries(SURFACES.dark)) if (ratio(entry.dark, hex) < minDark) wrong.push(`${group}.${name}: ${what} ${entry.dark} on ${surface} ${ratio(entry.dark, hex).toFixed(2)}:1, under ${minDark}`);
+      return entry;
+    };
+    // the seven sections: white text on the fill (4.5), the bar on a light card (3), the dark pair as text and bar on a dark card (4.5)
+    for (const id of SECTION_IDS) {
+      const entry = pair('section', id, 3, 4.5, 'a section\'s tone');
+      if (entry && ratio(entry.DEFAULT, '#ffffff') < 4.5) wrong.push(`section.${id}: white text on the number holds ${ratio(entry.DEFAULT, '#ffffff').toFixed(2)}:1, under 4.5`);
+      if (entry && entry.DEFAULT === entry.dark) wrong.push(`section.${id}: the dark pair is the light tone`);
+    }
+    if (Object.keys(c.section ?? {}).length !== SECTION_IDS.length) wrong.push('section: seven sections and no other');
+    if (new Set(SECTION_IDS.map((id) => c.section?.[id]?.DEFAULT)).size !== 7) wrong.push('section: two sections share a colour');
+    // the outline of a filled part, the bar, the compounds and the kinds: 3:1 on a card in both themes
+    pair('chart', 'edge', 3, 3, 'the outline of a part');
+    pair('chart', 'bar', 3, 3, 'a bar');
+    for (const n of [1, 2, 3, 4, 5, 6]) pair('mark', `compound-${n}`, 3, 3, 'a compound\'s mark');
+    pair('mark', 'curated', 3, 3, 'the curated kind');
+    pair('mark', 'predicted', 3, 3, 'the predicted kind');
+    // the chip of a family's id: white text (4.5) and 3:1 on a card in both themes (one tone)
+    for (const name of ['ipr', 'pfam', 'other']) {
+      const hex = c.family?.[name];
+      if (!isHex(hex)) wrong.push(`family.${name}: a #rrggbb`);
+      else {
+        if (ratio(hex, '#ffffff') < 4.5) wrong.push(`family.${name}: white text on it ${ratio(hex, '#ffffff').toFixed(2)}:1, under 4.5`);
+        // a chip sits on a card and the page behind it (the pale hover surfaces carry no chip)
+        for (const [surface, s] of [['white', '#ffffff'], ['slate-50', '#f8fafc'], ['dark-900', colours.dark[900]], ['dark-950', colours.dark[950]]]) if (ratio(hex, s) < 3) wrong.push(`family.${name}: ${hex} on ${surface} ${ratio(hex, s).toFixed(2)}:1, under 3`);
+      }
+    }
+    // the five heat steps: the text of each holds 4.5:1 on it in both themes (ink on the three palest, paper on the two darkest)
+    const heat = (theme, n) => (theme === 'light' ? c.chart?.[`heat-${n}`]?.DEFAULT : c.chart?.[`heat-${n}`]?.dark);
+    for (const theme of ['light', 'dark']) {
+      const ink = theme === 'light' ? c.chart?.ink?.DEFAULT : c.chart?.ink?.dark;
+      const paper = theme === 'light' ? c.chart?.paper?.DEFAULT : c.chart?.paper?.dark;
+      if (!isHex(ink) || !isHex(paper)) wrong.push(`chart.ink and chart.paper: #rrggbb in the ${theme} theme`);
+      for (let n = 0; n < 5; n += 1) {
+        const fill = heat(theme, n);
+        if (!isHex(fill) || !isHex(ink) || !isHex(paper)) continue;
+        const text = n <= 2 ? ink : paper;
+        if (ratio(text, fill) < 4.5) wrong.push(`chart.heat-${n} (${theme}): its text ${text} on ${fill} ${ratio(text, fill).toFixed(2)}:1, under 4.5`);
+      }
+      const lums = [0, 1, 2, 3, 4].map((n) => (isHex(heat(theme, n)) ? luminance(heat(theme, n)) : NaN));
+      for (let n = 1; n < 5; n += 1) if (!(theme === 'light' ? lums[n] < lums[n - 1] : lums[n] > lums[n - 1])) wrong.push(`chart.heat: step ${n} is not ${theme === 'light' ? 'darker' : 'lighter'} than step ${n - 1} in the ${theme} theme`);
+    }
+    // the level scale: the strongest the most contrasting with the card, steps told apart (OKLab delta E >= 8) in each theme
+    for (const theme of ['light', 'dark']) {
+      const tones = [1, 2, 3, 4, 5].map((n) => (theme === 'light' ? c.level?.[`e${n}`]?.DEFAULT : c.level?.[`e${n}`]?.dark));
+      if (!tones.every(isHex)) {
+        wrong.push(`level: five #rrggbb tones in the ${theme} theme`);
+        continue;
+      }
+      const card = theme === 'light' ? '#ffffff' : colours.dark[900];
+      const cr = tones.map((t) => ratio(t, card));
+      for (let n = 1; n < 5; n += 1) {
+        // E1 to E4 are one teal ramp, each step weaker; E5 is the neutral grey (no evidence of its own): told apart from E4 by hue, so only the first four are ordered by lightness
+        if (n < 4 && !(theme === 'light' ? luminance(tones[n]) > luminance(tones[n - 1]) : luminance(tones[n]) < luminance(tones[n - 1]))) wrong.push(`level: E${n + 1} is not ${theme === 'light' ? 'lighter' : 'darker'} than E${n} in the ${theme} theme`);
+        if (deltaE(tones[n - 1], tones[n]) < 8) wrong.push(`level: E${n} and E${n + 1} are ${deltaE(tones[n - 1], tones[n]).toFixed(1)} apart in the ${theme} theme, under 8`);
+      }
+      const channels = [1, 3, 5].map((i) => parseInt(tones[4].slice(i, i + 2), 16));
+      if (Math.max(...channels) - Math.min(...channels) > 45) wrong.push(`level: E5 is the neutral grey in the ${theme} theme, not a hue`);
+      if (!(cr[0] > cr[1] && cr[1] > cr[2])) wrong.push(`level: the strongest levels are not the most contrasting with the ${theme} card`);
+    }
+    // the compounds: six marks told apart by colour as well as by shape (normal-vision delta E >= 9) in each theme
+    for (const theme of ['light', 'dark']) {
+      const tones = [1, 2, 3, 4, 5, 6].map((n) => (theme === 'light' ? c.mark?.[`compound-${n}`]?.DEFAULT : c.mark?.[`compound-${n}`]?.dark));
+      if (!tones.every(isHex)) continue;
+      for (let i = 0; i < 6; i += 1) for (let j = i + 1; j < 6; j += 1) if (deltaE(tones[i], tones[j]) < 9) wrong.push(`mark: compounds ${i + 1} and ${j + 1} are ${deltaE(tones[i], tones[j]).toFixed(1)} apart in the ${theme} theme, under 9`);
+    }
+    // the icicle: paper text on the section's tone itself, ink on each lighter mix, 4.5:1, in both themes and for every section
+    const MIXES = [1, 0.45, 0.3, 0.2, 0.12];
+    for (const theme of ['light', 'dark']) {
+      const surface = theme === 'light' ? '#ffffff' : colours.dark[900];
+      const ink = theme === 'light' ? c.chart?.ink?.DEFAULT : c.chart?.ink?.dark;
+      const paper = theme === 'light' ? c.chart?.paper?.DEFAULT : c.chart?.paper?.dark;
+      for (const id of SECTION_IDS) {
+        const tone = theme === 'light' ? c.section?.[id]?.DEFAULT : c.section?.[id]?.dark;
+        if (!isHex(tone) || !isHex(ink) || !isHex(paper)) continue;
+        MIXES.forEach((share, level) => {
+          const fill = mix(tone, share, surface);
+          const text = level === 0 ? paper : ink;
+          if (ratio(text, fill) < 4.5) wrong.push(`icicle: ${id} level ${level} (${theme}): ${text} on ${fill} ${ratio(text, fill).toFixed(2)}:1, under 4.5`);
+        });
+      }
+    }
+    return wrong;
+  }
+
+  it('holds every token pair: a section\'s number, bar and dark pair, the outline, the level scale, the heat steps, the compounds, the icicle, the family chips', () => {
+    assert.deepStrictEqual(tokenProblems(colours), []);
+  });
+
+  it('can fail: each rule is caught on a mutated config', () => {
+    const clone = () => JSON.parse(JSON.stringify(colours));
+    const mutants = [
+      ['a section too light for white text', (c) => { c.section['gene-prediction'].DEFAULT = '#a78bfa'; }],
+      ['a section dark pair too dark for the dark card', (c) => { c.section['bgc-prediction'].dark = '#4338ca'; }],
+      ['a section with no dark pair', (c) => { delete c.section.bioactivities.dark; }],
+      ['two sections sharing a colour', (c) => { c.section['gene-annotation'].DEFAULT = c.section['bgc-annotation'].DEFAULT; }],
+      ['an eighth section', (c) => { c.section.extra = { DEFAULT: '#000000', dark: '#ffffff' }; }],
+      ['an outline under 3:1', (c) => { c.chart.edge.DEFAULT = '#cbd5e1'; }],
+      ['an outline too dark on the dark card', (c) => { c.chart.edge.dark = '#334155'; }],
+      ['a bar too pale', (c) => { c.chart.bar.dark = '#334155'; }],
+      ['a compound too pale on white', (c) => { c.mark['compound-2'].DEFAULT = '#fdba74'; }],
+      ['a compound too dark on the dark card', (c) => { c.mark['compound-6'].dark = '#1d4ed8'; }],
+      ['two compounds the same colour', (c) => { c.mark['compound-4'].DEFAULT = c.mark['compound-1'].DEFAULT; }],
+      ['a kind too pale', (c) => { c.mark.predicted.DEFAULT = '#fde68a'; }],
+      ['a family chip too pale for white text', (c) => { c.family.pfam = '#c4b5fd'; }],
+      ['a heat step whose text is under 4.5:1', (c) => { c.chart['heat-2'].DEFAULT = '#64748b'; }],
+      ['a heat step out of order', (c) => { c.chart['heat-3'].DEFAULT = '#e2e8f0'; }],
+      ['the paper of the dark theme is white', (c) => { c.chart.paper.dark = '#ffffff'; }],
+      ['two levels the same', (c) => { c.level.e5.DEFAULT = c.level.e4.DEFAULT; }],
+      ['E5 a hue instead of the neutral grey', (c) => { c.level.e5.dark = '#c026d3'; }],
+      ['a level scale turned the wrong way on a dark page', (c) => { c.level.e1.dark = '#0f766e'; c.level.e4.dark = '#ccfbf1'; }],
+    ];
+    for (const [name, change] of mutants) {
+      const mutated = clone();
+      change(mutated);
+      assert.ok(tokenProblems(mutated).length > 0, `the token check must catch "${name}"`);
+    }
+  });
+
+  it('gives every token a variable in the stylesheet, a dark pair where it has one, and names no token the config lacks', () => {
+    const refs = [...dashboardCss.matchAll(/--(dv-[a-z0-9-]+):\s*theme\('colors\.([^']+)'\)/g)].map((m) => ({ variable: m[1], dark: false, path: m[2] }));
+    assert.ok(refs.length >= 70, `the block declares the tokens' variables (found ${refs.length})`);
+    const light = dashboardCss.slice(dashboardCss.indexOf(':root {'), dashboardCss.indexOf('.dark {'));
+    const dark = dashboardCss.slice(dashboardCss.indexOf('.dark {'), dashboardCss.indexOf('@layer components'));
+    const resolve = (p) => p.split('.').reduce((node, key) => (node === undefined ? undefined : node[key]), colours);
+    for (const { variable, path: tokenPath } of refs) assert.ok(isHex(resolve(tokenPath)), `--${variable}: theme('colors.${tokenPath}') is a token of tailwind.config.js`);
+    // every colour entry the dashboards define has a variable, light and (where it has a pair) dark
+    const need = [];
+    for (const group of ['section', 'level', 'chart', 'mark']) for (const [name, entry] of Object.entries(colours[group])) need.push([group, name, entry]);
+    for (const [group, name, entry] of need) {
+      assert.ok(light.includes(`theme('colors.${group}.${name}.DEFAULT')`), `${group}.${name} has its light variable`);
+      if (group === 'section') assert.ok(dark.includes(`theme('colors.${group}.${name}.dark')`), `${group}.${name} has its dark variable`);
+      else if (entry.dark !== undefined && !['ink', 'paper', 'line', 'surface', 'edge', 'bar'].includes(name) === true) assert.ok(dark.includes(`theme('colors.${group}.${name}.dark')`), `${group}.${name} has its dark variable`);
+    }
+    for (const name of ['edge', 'bar', 'ink', 'paper', 'line', 'surface']) assert.ok(dark.includes(`theme('colors.chart.${name}.dark')`), `chart.${name} has its dark variable`);
+    for (const name of ['ipr', 'pfam', 'other']) assert.ok(light.includes(`theme('colors.family.${name}')`), `family.${name} has its variable`);
+  });
+
+  it('names a variable only the stylesheet defines: every var(--dv-...) of the parts and of the block is declared', () => {
+    const declared = new Set([...dashboardCss.matchAll(/(--dv-[a-z0-9-]+):/g)].map((m) => m[1]));
+    const used = new Set();
+    const files = getAllFiles(path.join(webSrcDir, 'components', 'dashboard'), ['.tsx', '.ts']).concat(getAllFiles(path.join(webSrcDir, 'utils'), ['.ts']).filter((f) => /(compoundMarks|dashboardSections|chartGeometry)\.ts$/.test(f)), [path.join(webSrcDir, 'components', 'common', 'CompoundMark.tsx')]);
+    for (const file of files) for (const m of stripComments(fs.readFileSync(file, 'utf-8')).matchAll(/var\((--dv-[a-z0-9-]+)\)/g)) used.add(m[1]);
+    for (const m of dashboardCss.matchAll(/var\((--dv-[a-z0-9-]+)\)/g)) used.add(m[1]);
+    // the variables built from a section id or a compound number: `--dv-sec-${id}`, `--dv-bar-${id}`, `--dv-compound-${n}`
+    for (const id of ['gene-prediction', 'gene-annotation', 'bgc-prediction', 'bgc-annotation', 'chemical-structures', 'chemical-classification', 'bioactivities']) {
+      used.add(`--dv-sec-${id}`);
+      used.add(`--dv-bar-${id}`);
+    }
+    const wanted = [...used].filter((v) => !declared.has(v) && !/^--dv-(?:sec|bar)$|^--dv-tone$/.test(v));
+    assert.deepStrictEqual(wanted, [], 'a variable used and never declared');
+  });
+
+  it('has a class in the stylesheet for every dv- class the parts name, a shape for every mark and a step for every heat shade', () => {
+    const defined = new Set([...dashboardCss.matchAll(/\.(dv-[a-z0-9-]+)/g)].map((m) => m[1]));
+    const sources = getAllFiles(path.join(webSrcDir, 'components', 'dashboard'), ['.tsx']).concat([path.join(webSrcDir, 'components', 'common', 'CompoundMark.tsx')]);
+    const missing = [];
+    for (const file of sources) {
+      for (const m of stripComments(fs.readFileSync(file, 'utf-8')).matchAll(/(?<![\w$-])(dv-[a-z0-9]+(?:-[a-z0-9]+)*)(?![\w-]*\()/g)) {
+        if (m[1] === 'dv-heat') continue; // `dv-heat-${step}`: the five classes are checked below
+        if (!defined.has(m[1])) missing.push(`${path.relative(webSrcDir, file)}: .${m[1]}`);
+      }
+    }
+    assert.deepStrictEqual([...new Set(missing)], []);
+    for (const shape of ['circle', 'square', 'diamond', 'triangle', 'triangle-down', 'cross', 'ring', 'frame']) assert.ok(defined.has(`dv-mk-${shape}`), `the shape ${shape} has its class`);
+    for (let n = 0; n < 5; n += 1) {
+      assert.ok(defined.has(`dv-heat-${n}`), `heat step ${n}`);
+      const rule = new RegExp(`\\.dv-heat-${n}\\s*\\{[^}]*background:[^}]*color:`).exec(dashboardCss);
+      assert.ok(rule, `.dv-heat-${n} sets the background and the text colour together`);
+    }
+    assert.ok(/\.dv-edge\s*\{\s*box-shadow:\s*inset 0 0 0 1px var\(--dv-edge\)/.test(dashboardCss), 'the outline of a filled part');
+  });
+
+  it('draws every filled part with the outline, takes its colours from tokens and carries no number of its own: no hex, no opacity, no font size, no HTML sink in the parts', () => {
+    const files = getAllFiles(path.join(webSrcDir, 'components', 'dashboard', 'charts'), ['.tsx']).concat([
+      path.join(webSrcDir, 'components', 'dashboard', 'Panel.tsx'),
+      path.join(webSrcDir, 'components', 'dashboard', 'DashboardSection.tsx'),
+      path.join(webSrcDir, 'components', 'common', 'CompoundMark.tsx'),
+    ]);
+    assert.ok(files.length >= 18, `the parts are found (${files.length})`);
+    const found = [];
+    for (const file of files) {
+      const rel = path.relative(webSrcDir, file);
+      const code = stripComments(fs.readFileSync(file, 'utf-8'));
+      if (/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b(?![\w-])/.test(code.replace(/&#x?[0-9a-fA-F]+;/g, ''))) found.push(`${rel}: a hex colour in a part (use a token of tailwind.config.js)`);
+      if (/\bopacity-|animate-pulse|\bfontSize\b|text-\[\d|text-\[length/.test(code)) found.push(`${rel}: an opacity, a font size of its own or a pulse`);
+      if (/dangerouslySetInnerHTML|innerHTML|insertAdjacentHTML/.test(code)) found.push(`${rel}: an HTML sink`);
+      if (/\bSSB\d{6}|GCA_\d{9}|JABCRA|BGC_\d{3}_/.test(code)) found.push(`${rel}: a record of a result written into a part`);
+      if (/from '[./]*\/?tests\/|docs\/redesign|\.records\.json/.test(code)) found.push(`${rel}: imports test data`);
+      if (/<RuleLink\b/.test(code)) found.push(`${rel}: names a rule itself: a panel is given its rule link by the page that knows it`);
+    }
+    assert.deepStrictEqual(found, []);
+  });
+
+  it('registers every chart: each draws nothing for no data, names itself, and a new one has to be looked at', () => {
+    const PARTS = {
+      'Columns.tsx': { guard: /if \(kept\.length === 0\) return null;/, named: /aria-label=\{name\}/ },
+      'CrossTable.tsx': { guard: /if \(rows\.length === 0 \|\| cols\.length === 0\) return null;/, named: /<caption className="sr-only">\{caption\}<\/caption>/ },
+      'Donut.tsx': { guard: /if \(shown\.length === 0\) return null;/, named: /aria-label=\{`\$\{name\}: /, outline: /stroke="var\(--dv-edge\)"/ },
+      'FamilyRows.tsx': { guard: /if \(rows\.length === 0\) return null;/, named: /aria-label=\{name\}/ },
+      'HeatTable.tsx': { guard: /if \(rows\.length === 0 \|\| cols\.length === 0\) return null;/, named: /<caption className="sr-only">\{caption\}<\/caption>/ },
+      'Icicle.tsx': { guard: /if \(columns\.length === 0\) return null;/, named: /aria-label=\{`\$\{name\}: /, outline: /dv-edge/ },
+      'RankedBars.tsx': { guard: /if \(rows\.length === 0\) return null;/, named: /<caption className="sr-only">\{name\}<\/caption>/, outline: /dv-edge/ },
+      'Rings.tsx': { guard: /if \(shown\.length === 0\) return null;/, named: /aria-label=\{`\$\{name\}: /, outline: /stroke="var\(--dv-edge\)"/ },
+      'Scatter.tsx': { guard: /if \(points\.length === 0\) return null;/, named: /aria-label=\{name\}/ },
+      'Spans.tsx': { guard: /if \(rows\.length === 0 \|\| !\(high > low\)\) return null;/, named: /aria-label=\{`\$\{name\}\. /, outline: /dv-edge/ },
+      'StackedBars.tsx': { guard: /if \(kept\.length === 0\) return null;/, named: /aria-label=\{name\}/ },
+      'WholeBar.tsx': { guard: /if \(shown\.length === 0\) return null;/, named: /aria-label=\{`\$\{name\}: /, outline: /dv-edge/ },
+    };
+    const HELPERS = new Set(['ChartKeys.tsx', 'ChartScroller.tsx', 'PartsBar.tsx']); // no chart of their own: a legend, a scroll region, the bar the charts share
+    const dir = path.join(webSrcDir, 'components', 'dashboard', 'charts');
+    const present = fs.readdirSync(dir).filter((f) => f.endsWith('.tsx'));
+    assert.deepStrictEqual(present.filter((f) => !PARTS[f] && !HELPERS.has(f)), [], 'a new chart: register its guard, its name and its outline here');
+    assert.deepStrictEqual(Object.keys(PARTS).filter((f) => !present.includes(f)), [], 'a registered chart that is gone');
+    for (const [file, rules] of Object.entries(PARTS)) {
+      const code = stripComments(fs.readFileSync(path.join(dir, file), 'utf-8'));
+      assert.match(code, rules.guard, `${file}: draws nothing for no data`);
+      assert.match(code, rules.named, `${file}: names itself`);
+      if (rules.outline) assert.match(code, rules.outline, `${file}: outlines what it fills`);
+    }
+    const bar = stripComments(fs.readFileSync(path.join(dir, 'PartsBar.tsx'), 'utf-8'));
+    assert.ok(/className="dv-edge /.test(bar) && /role="img"/.test(bar), 'the bar the stacked charts share is one image, outlined');
+    // a part of 0 has no segment: the drawn parts are filtered by a count above zero
+    for (const file of ['PartsBar.tsx', 'StackedBars.tsx', 'Columns.tsx']) assert.ok(/> 0/.test(stripComments(fs.readFileSync(path.join(dir, file), 'utf-8'))), `${file}: a part of 0 is not drawn`);
+    // every link a part draws has an address; a chart that is a table scrolls inside a named region
+    for (const file of present) for (const tag of findOpeningTags(fs.readFileSync(path.join(dir, file), 'utf-8'), 'a')) assert.ok(/\bhref=/.test(tag.attributes), `${file}: a link with no address`);
+    assert.match(stripComments(fs.readFileSync(path.join(dir, 'ChartScroller.tsx'), 'utf-8')), /role="region"[\s\S]*tabIndex=\{0\}/);
+  });
+
+  it('draws a section and a panel nothing when there is nothing, takes the rule as a node and never explains it, and its chips scroll without changing the address', () => {
+    const section = stripComments(read('components/dashboard/DashboardSection.tsx'));
+    const panel = stripComments(read('components/dashboard/Panel.tsx'));
+    assert.match(panel, /if \(isBlank\(children\)\) return null;/, 'a panel with no body');
+    assert.match(section, /if \(shown\.length === 0 && placed\.length === 0 && !hasLead && \(empty === undefined \|\| empty === ''\)\) return null;/, 'a section with nothing');
+    assert.match(section, /flowPanels\(panels, \(panel\) => isBlank\(panel\.body\)\)/, 'the flow leaves out a panel with no body');
+    assert.match(panel, /rule\?: React\.ReactNode/, 'the rule is a node written at the call site');
+    assert.ok(!/RuleLink|ruleRoute|rules\?rule/.test(panel + section), 'the parts name no rule: the page does, as a string the rules test can read');
+    assert.match(section, /aria-labelledby=\{sectionHeadingId\(section\)\}/);
+    assert.match(section, /tabIndex=\{-1\}/, 'the heading takes the focus when its chip is followed');
+    assert.match(section, /event\.preventDefault\(\);\s*heading\.scrollIntoView\(\{ block: 'start' \}\);\s*heading\.focus\(\{ preventScroll: true \}\);/, 'the chip scrolls and focuses');
+    assert.match(section, /if \(!isPlainLeftClick\(event\)\) return;/, 'a modified click is the browser\'s');
+    assert.ok(!/location\.hash|history\./.test(section), 'a chip never changes the address');
+    assert.match(section, /<nav aria-label="Sections of this dashboard">/);
+    assert.match(panel, /aria-labelledby=\{headingId\}/);
+    assert.match(panel, /col-span-12 /, 'the whole width below 1100 px');
+    assert.match(panel, /min-\[1100px\]:col-span-12/, 'a span is spelled whole for the class scanner');
   });
 });
