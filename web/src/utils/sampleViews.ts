@@ -247,14 +247,15 @@ export type WholeSamplePage =
   | { page: 'dashboard' }
   | { page: 'explorer' }
   | { page: 'bgc-annotate' }
+  | { page: 'starship-genes' }
   | { page: 'discovery'; focus: DiscoveryPageFocus }
   | { page: 'network' }
   | { page: 'gene-prediction' };
 
 /**
  * Which page draws the view `view` of the whole sample. The views that have a page of their own are drawn by it; the three views of the design whose pages are built later are
- * drawn by the nearest of today's: `clusters` by the Explorer (its `columns` switch chooses BGC Annotate's table or the chemistry pages, which the lists of T806 replace), `genes`
- * (a Starship's) by BGC Annotate's page, which lists the genes, and `compounds` by the page of every step after BGC Mining.
+ * drawn by the nearest of today's: `clusters` by the Explorer (its `columns` switch chooses BGC Annotate's table or the chemistry pages, which the lists of T806 replace) and `compounds`
+ * by the page of every step after BGC Mining. `genes` (a Starship's) has its own page since T803 (`pages/StarshipGenesPage.tsx`: the one table of every gene Gene Prediction kept).
  */
 export function pageOfWholeSampleView(view: WholeSampleView, query: ViewQuery): WholeSamplePage {
   switch (view) {
@@ -268,6 +269,7 @@ export function pageOfWholeSampleView(view: WholeSampleView, query: ViewQuery): 
       return { page: 'explorer' };
     }
     case 'genes':
+      return { page: 'starship-genes' };
     case 'bgc-annotate':
       return { page: 'bgc-annotate' };
     case 'compounds':

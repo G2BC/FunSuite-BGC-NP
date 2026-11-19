@@ -1,0 +1,1562 @@
+{
+ "made_by": "tests/fixtures/web/starship_dashboard/make_strip_oracle.py: the function strip of docs/redesign/tools/build_sections.py over hand-written strips and the real Deep-PK answers of SSB002279.1",
+ "cases": {
+  "one compound": {
+   "pairs": [
+    [
+     0,
+     3.5
+    ]
+   ],
+   "low": "3.5",
+   "high": "3.5",
+   "beyond": false,
+   "log": false,
+   "marks": [
+    {
+     "index": 0,
+     "left": 0.0,
+     "lane": 0
+    }
+   ],
+   "past": [],
+   "lanes": 1
+  },
+  "two compounds": {
+   "pairs": [
+    [
+     0,
+     1.0
+    ],
+    [
+     1,
+     4.0
+    ]
+   ],
+   "low": "1",
+   "high": "4",
+   "beyond": false,
+   "log": false,
+   "marks": [
+    {
+     "index": 0,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 1,
+     "left": 100.0,
+     "lane": 0
+    }
+   ],
+   "past": [],
+   "lanes": 1
+  },
+  "equal values": {
+   "pairs": [
+    [
+     0,
+     2.0
+    ],
+    [
+     1,
+     2.0
+    ],
+    [
+     2,
+     2.0
+    ]
+   ],
+   "low": "2",
+   "high": "2",
+   "beyond": false,
+   "log": false,
+   "marks": [
+    {
+     "index": 0,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 1,
+     "left": 0.0,
+     "lane": 1
+    },
+    {
+     "index": 2,
+     "left": 0.0,
+     "lane": 2
+    }
+   ],
+   "past": [],
+   "lanes": 3
+  },
+  "three compounds, a middle value of 120 keeps the scale linear": {
+   "pairs": [
+    [
+     0,
+     0.5
+    ],
+    [
+     1,
+     120.0
+    ],
+    [
+     2,
+     90000.0
+    ]
+   ],
+   "low": "0.5",
+   "high": "90000",
+   "beyond": false,
+   "log": false,
+   "marks": [
+    {
+     "index": 0,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 1,
+     "left": 0.1,
+     "lane": 1
+    },
+    {
+     "index": 2,
+     "left": 100.0,
+     "lane": 0
+    }
+   ],
+   "past": [],
+   "lanes": 2
+  },
+  "three compounds, a spread of a thousand times is logarithmic": {
+   "pairs": [
+    [
+     0,
+     0.5
+    ],
+    [
+     1,
+     2.0
+    ],
+    [
+     2,
+     90000.0
+    ]
+   ],
+   "low": "0.5",
+   "high": "90000",
+   "beyond": false,
+   "log": true,
+   "marks": [
+    {
+     "index": 0,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 1,
+     "left": 6.3,
+     "lane": 0
+    },
+    {
+     "index": 2,
+     "left": 100.0,
+     "lane": 0
+    }
+   ],
+   "past": [],
+   "lanes": 1
+  },
+  "three compounds, negative to positive on a log scale": {
+   "pairs": [
+    [
+     0,
+     -50000.0
+    ],
+    [
+     1,
+     3.0
+    ],
+    [
+     2,
+     2.0
+    ]
+   ],
+   "low": "-50000",
+   "high": "3",
+   "beyond": false,
+   "log": true,
+   "marks": [
+    {
+     "index": 0,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 2,
+     "left": 97.6,
+     "lane": 0
+    },
+    {
+     "index": 1,
+     "left": 100.0,
+     "lane": 1
+    }
+   ],
+   "past": [],
+   "lanes": 2
+  },
+  "four compounds, a spread of a thousand times is logarithmic, never broken": {
+   "pairs": [
+    [
+     0,
+     0.2
+    ],
+    [
+     1,
+     0.9
+    ],
+    [
+     2,
+     3.0
+    ],
+    [
+     3,
+     7000.0
+    ]
+   ],
+   "low": "0.2",
+   "high": "7000",
+   "beyond": false,
+   "log": true,
+   "marks": [
+    {
+     "index": 0,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 1,
+     "left": 5.3,
+     "lane": 0
+    },
+    {
+     "index": 2,
+     "left": 13.9,
+     "lane": 0
+    },
+    {
+     "index": 3,
+     "left": 100.0,
+     "lane": 0
+    }
+   ],
+   "past": [],
+   "lanes": 1
+  },
+  "marks that cover each other take lanes": {
+   "pairs": [
+    [
+     0,
+     1.0
+    ],
+    [
+     1,
+     1.2
+    ],
+    [
+     2,
+     1.3
+    ],
+    [
+     3,
+     5.0
+    ],
+    [
+     4,
+     5.1
+    ],
+    [
+     5,
+     9.0
+    ]
+   ],
+   "low": "1",
+   "high": "9",
+   "beyond": false,
+   "log": false,
+   "marks": [
+    {
+     "index": 0,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 1,
+     "left": 2.5,
+     "lane": 1
+    },
+    {
+     "index": 2,
+     "left": 3.8,
+     "lane": 2
+    },
+    {
+     "index": 3,
+     "left": 50.0,
+     "lane": 0
+    },
+    {
+     "index": 4,
+     "left": 51.2,
+     "lane": 1
+    },
+    {
+     "index": 5,
+     "left": 100.0,
+     "lane": 0
+    }
+   ],
+   "past": [],
+   "lanes": 3
+  },
+  "five compounds, one far above": {
+   "pairs": [
+    [
+     0,
+     1.0
+    ],
+    [
+     1,
+     1.2
+    ],
+    [
+     2,
+     1.4
+    ],
+    [
+     3,
+     1.6
+    ],
+    [
+     4,
+     800.0
+    ]
+   ],
+   "low": "1",
+   "high": "1.6",
+   "beyond": true,
+   "log": false,
+   "marks": [
+    {
+     "index": 0,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 1,
+     "left": 33.3,
+     "lane": 0
+    },
+    {
+     "index": 2,
+     "left": 66.7,
+     "lane": 0
+    },
+    {
+     "index": 3,
+     "left": 100.0,
+     "lane": 0
+    }
+   ],
+   "past": [
+    {
+     "index": 4,
+     "side": "r"
+    }
+   ],
+   "lanes": 1
+  },
+  "five compounds, one far below and one far above": {
+   "pairs": [
+    [
+     0,
+     -900.0
+    ],
+    [
+     1,
+     4.0
+    ],
+    [
+     2,
+     4.4
+    ],
+    [
+     3,
+     4.8
+    ],
+    [
+     4,
+     5.0
+    ],
+    [
+     5,
+     5200.0
+    ]
+   ],
+   "low": "4",
+   "high": "5",
+   "beyond": true,
+   "log": false,
+   "marks": [
+    {
+     "index": 1,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 2,
+     "left": 40.0,
+     "lane": 0
+    },
+    {
+     "index": 3,
+     "left": 80.0,
+     "lane": 0
+    },
+    {
+     "index": 4,
+     "left": 100.0,
+     "lane": 0
+    }
+   ],
+   "past": [
+    {
+     "index": 0,
+     "side": "l"
+    },
+    {
+     "index": 5,
+     "side": "r"
+    }
+   ],
+   "lanes": 1
+  },
+  "five compounds, no spread to measure from (median absolute deviation 0)": {
+   "pairs": [
+    [
+     0,
+     2.0
+    ],
+    [
+     1,
+     2.0
+    ],
+    [
+     2,
+     2.0
+    ],
+    [
+     3,
+     2.0
+    ],
+    [
+     4,
+     8000000.0
+    ]
+   ],
+   "low": "2",
+   "high": "8.0e6",
+   "beyond": false,
+   "log": true,
+   "marks": [
+    {
+     "index": 0,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 1,
+     "left": 0.0,
+     "lane": 1
+    },
+    {
+     "index": 2,
+     "left": 0.0,
+     "lane": 2
+    },
+    {
+     "index": 3,
+     "left": 0.0,
+     "lane": 3
+    },
+    {
+     "index": 4,
+     "left": 100.0,
+     "lane": 0
+    }
+   ],
+   "past": [],
+   "lanes": 4
+  },
+  "five compounds, all alike": {
+   "pairs": [
+    [
+     0,
+     1.0
+    ],
+    [
+     1,
+     1.1
+    ],
+    [
+     2,
+     1.2
+    ],
+    [
+     3,
+     1.3
+    ],
+    [
+     4,
+     1.4
+    ]
+   ],
+   "low": "1",
+   "high": "1.4",
+   "beyond": false,
+   "log": false,
+   "marks": [
+    {
+     "index": 0,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 1,
+     "left": 25.0,
+     "lane": 0
+    },
+    {
+     "index": 2,
+     "left": 50.0,
+     "lane": 0
+    },
+    {
+     "index": 3,
+     "left": 75.0,
+     "lane": 0
+    },
+    {
+     "index": 4,
+     "left": 100.0,
+     "lane": 0
+    }
+   ],
+   "past": [],
+   "lanes": 1
+  },
+  "values of a million and more": {
+   "pairs": [
+    [
+     0,
+     3.0
+    ],
+    [
+     1,
+     2400000.0
+    ],
+    [
+     2,
+     1500000000.0
+    ]
+   ],
+   "low": "3",
+   "high": "1.5e9",
+   "beyond": false,
+   "log": false,
+   "marks": [
+    {
+     "index": 0,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 1,
+     "left": 0.2,
+     "lane": 1
+    },
+    {
+     "index": 2,
+     "left": 100.0,
+     "lane": 0
+    }
+   ],
+   "past": [],
+   "lanes": 2
+  }
+ },
+ "real": {
+  "Absorption: Caco-2 (logPaap)": {
+   "pairs": [
+    [
+     0,
+     -4.81
+    ],
+    [
+     1,
+     -5.39
+    ],
+    [
+     2,
+     -5.92
+    ]
+   ],
+   "low": "-5.92",
+   "high": "-4.81",
+   "beyond": false,
+   "log": false,
+   "marks": [
+    {
+     "index": 2,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 1,
+     "left": 47.7,
+     "lane": 0
+    },
+    {
+     "index": 0,
+     "left": 100.0,
+     "lane": 0
+    }
+   ],
+   "past": [],
+   "lanes": 1
+  },
+  "Absorption: Madin-Darby Canine Kidney": {
+   "pairs": [
+    [
+     0,
+     -4.46
+    ],
+    [
+     1,
+     -4.71
+    ],
+    [
+     2,
+     -5.18
+    ]
+   ],
+   "low": "-5.18",
+   "high": "-4.46",
+   "beyond": false,
+   "log": false,
+   "marks": [
+    {
+     "index": 2,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 1,
+     "left": 65.3,
+     "lane": 0
+    },
+    {
+     "index": 0,
+     "left": 100.0,
+     "lane": 0
+    }
+   ],
+   "past": [],
+   "lanes": 1
+  },
+  "Absorption: Skin Permeability": {
+   "pairs": [
+    [
+     0,
+     -2.67
+    ],
+    [
+     1,
+     -2.26
+    ],
+    [
+     2,
+     25.92
+    ]
+   ],
+   "low": "-2.67",
+   "high": "25.92",
+   "beyond": false,
+   "log": false,
+   "marks": [
+    {
+     "index": 0,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 1,
+     "left": 1.4,
+     "lane": 1
+    },
+    {
+     "index": 2,
+     "left": 100.0,
+     "lane": 0
+    }
+   ],
+   "past": [],
+   "lanes": 2
+  },
+  "Distribution: Blood-Brain Barrier (Central Nervous System)": {
+   "pairs": [
+    [
+     0,
+     -1.99
+    ],
+    [
+     1,
+     -2.23
+    ],
+    [
+     2,
+     -3.75
+    ]
+   ],
+   "low": "-3.75",
+   "high": "-1.99",
+   "beyond": false,
+   "log": false,
+   "marks": [
+    {
+     "index": 2,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 1,
+     "left": 86.4,
+     "lane": 0
+    },
+    {
+     "index": 0,
+     "left": 100.0,
+     "lane": 0
+    }
+   ],
+   "past": [],
+   "lanes": 1
+  },
+  "Distribution: Fraction Unbound (Human)": {
+   "pairs": [
+    [
+     0,
+     1.37
+    ],
+    [
+     1,
+     1.67
+    ],
+    [
+     2,
+     1.13
+    ]
+   ],
+   "low": "1.13",
+   "high": "1.67",
+   "beyond": false,
+   "log": false,
+   "marks": [
+    {
+     "index": 2,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 0,
+     "left": 44.4,
+     "lane": 0
+    },
+    {
+     "index": 1,
+     "left": 100.0,
+     "lane": 0
+    }
+   ],
+   "past": [],
+   "lanes": 1
+  },
+  "Distribution: Plasma Protein Binding": {
+   "pairs": [
+    [
+     0,
+     86.31
+    ],
+    [
+     1,
+     94.86
+    ],
+    [
+     2,
+     109.35
+    ]
+   ],
+   "low": "86.31",
+   "high": "109.3",
+   "beyond": false,
+   "log": false,
+   "marks": [
+    {
+     "index": 0,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 1,
+     "left": 37.1,
+     "lane": 0
+    },
+    {
+     "index": 2,
+     "left": 100.0,
+     "lane": 0
+    }
+   ],
+   "past": [],
+   "lanes": 1
+  },
+  "Distribution: Steady State Volume of Distribution": {
+   "pairs": [
+    [
+     0,
+     1.49
+    ],
+    [
+     1,
+     0.44
+    ],
+    [
+     2,
+     0.45
+    ]
+   ],
+   "low": "0.44",
+   "high": "1.49",
+   "beyond": false,
+   "log": false,
+   "marks": [
+    {
+     "index": 1,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 2,
+     "left": 1.0,
+     "lane": 1
+    },
+    {
+     "index": 0,
+     "left": 100.0,
+     "lane": 0
+    }
+   ],
+   "past": [],
+   "lanes": 2
+  },
+  "Excretion: Clearance": {
+   "pairs": [
+    [
+     0,
+     11.37
+    ],
+    [
+     1,
+     2.68
+    ],
+    [
+     2,
+     3.28
+    ]
+   ],
+   "low": "2.68",
+   "high": "11.37",
+   "beyond": false,
+   "log": false,
+   "marks": [
+    {
+     "index": 1,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 2,
+     "left": 6.9,
+     "lane": 0
+    },
+    {
+     "index": 0,
+     "left": 100.0,
+     "lane": 0
+    }
+   ],
+   "past": [],
+   "lanes": 1
+  },
+  "General Properties: Boiling Point": {
+   "pairs": [
+    [
+     0,
+     398.13
+    ],
+    [
+     1,
+     471.57
+    ],
+    [
+     2,
+     2859.38
+    ]
+   ],
+   "low": "398.1",
+   "high": "2859",
+   "beyond": false,
+   "log": false,
+   "marks": [
+    {
+     "index": 0,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 1,
+     "left": 3.0,
+     "lane": 1
+    },
+    {
+     "index": 2,
+     "left": 100.0,
+     "lane": 0
+    }
+   ],
+   "past": [],
+   "lanes": 2
+  },
+  "General Properties: Hydration Free Energy": {
+   "pairs": [
+    [
+     0,
+     -2.62
+    ],
+    [
+     1,
+     -2.91
+    ],
+    [
+     2,
+     -2.92
+    ]
+   ],
+   "low": "-2.92",
+   "high": "-2.62",
+   "beyond": false,
+   "log": false,
+   "marks": [
+    {
+     "index": 2,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 1,
+     "left": 3.3,
+     "lane": 1
+    },
+    {
+     "index": 0,
+     "left": 100.0,
+     "lane": 0
+    }
+   ],
+   "past": [],
+   "lanes": 2
+  },
+  "General Properties: Log S": {
+   "pairs": [
+    [
+     0,
+     -6.91
+    ],
+    [
+     1,
+     -6.04
+    ],
+    [
+     2,
+     -4.0
+    ]
+   ],
+   "low": "-6.91",
+   "high": "-4",
+   "beyond": false,
+   "log": false,
+   "marks": [
+    {
+     "index": 0,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 1,
+     "left": 29.9,
+     "lane": 0
+    },
+    {
+     "index": 2,
+     "left": 100.0,
+     "lane": 0
+    }
+   ],
+   "past": [],
+   "lanes": 1
+  },
+  "General Properties: Log(D) at pH=7.4": {
+   "pairs": [
+    [
+     0,
+     7.1
+    ],
+    [
+     1,
+     4.7
+    ],
+    [
+     2,
+     2.63
+    ]
+   ],
+   "low": "2.63",
+   "high": "7.1",
+   "beyond": false,
+   "log": false,
+   "marks": [
+    {
+     "index": 2,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 1,
+     "left": 46.3,
+     "lane": 0
+    },
+    {
+     "index": 0,
+     "left": 100.0,
+     "lane": 0
+    }
+   ],
+   "past": [],
+   "lanes": 1
+  },
+  "General Properties: Log(P)": {
+   "pairs": [
+    [
+     0,
+     6.71
+    ],
+    [
+     1,
+     5.55
+    ],
+    [
+     2,
+     2.58
+    ]
+   ],
+   "low": "2.58",
+   "high": "6.71",
+   "beyond": false,
+   "log": false,
+   "marks": [
+    {
+     "index": 2,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 1,
+     "left": 71.9,
+     "lane": 0
+    },
+    {
+     "index": 0,
+     "left": 100.0,
+     "lane": 0
+    }
+   ],
+   "past": [],
+   "lanes": 1
+  },
+  "General Properties: Log(Vapor Pressure)": {
+   "pairs": [
+    [
+     0,
+     -8.45
+    ],
+    [
+     1,
+     -10.22
+    ],
+    [
+     2,
+     -54.17
+    ]
+   ],
+   "low": "-54.17",
+   "high": "-8.45",
+   "beyond": false,
+   "log": false,
+   "marks": [
+    {
+     "index": 2,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 1,
+     "left": 96.1,
+     "lane": 0
+    },
+    {
+     "index": 0,
+     "left": 100.0,
+     "lane": 1
+    }
+   ],
+   "past": [],
+   "lanes": 2
+  },
+  "General Properties: Melting Point": {
+   "pairs": [
+    [
+     0,
+     266.75
+    ],
+    [
+     1,
+     291.1
+    ],
+    [
+     2,
+     267.23
+    ]
+   ],
+   "low": "266.8",
+   "high": "291.1",
+   "beyond": false,
+   "log": false,
+   "marks": [
+    {
+     "index": 0,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 2,
+     "left": 2.0,
+     "lane": 1
+    },
+    {
+     "index": 1,
+     "left": 100.0,
+     "lane": 0
+    }
+   ],
+   "past": [],
+   "lanes": 2
+  },
+  "General Properties: pKa Acid": {
+   "pairs": [
+    [
+     0,
+     12.54
+    ],
+    [
+     1,
+     5.77
+    ],
+    [
+     2,
+     2.98
+    ]
+   ],
+   "low": "2.98",
+   "high": "12.54",
+   "beyond": false,
+   "log": false,
+   "marks": [
+    {
+     "index": 2,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 1,
+     "left": 29.2,
+     "lane": 0
+    },
+    {
+     "index": 0,
+     "left": 100.0,
+     "lane": 0
+    }
+   ],
+   "past": [],
+   "lanes": 1
+  },
+  "General Properties: pKa Basic": {
+   "pairs": [
+    [
+     0,
+     8.51
+    ],
+    [
+     1,
+     8.23
+    ],
+    [
+     2,
+     6.87
+    ]
+   ],
+   "low": "6.87",
+   "high": "8.51",
+   "beyond": false,
+   "log": false,
+   "marks": [
+    {
+     "index": 2,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 1,
+     "left": 82.9,
+     "lane": 0
+    },
+    {
+     "index": 0,
+     "left": 100.0,
+     "lane": 0
+    }
+   ],
+   "past": [],
+   "lanes": 1
+  },
+  "Toxicity: Bioconcentration Factor": {
+   "pairs": [
+    [
+     0,
+     -0.16
+    ],
+    [
+     1,
+     -1.49
+    ],
+    [
+     2,
+     -5.05
+    ]
+   ],
+   "low": "-5.05",
+   "high": "-0.16",
+   "beyond": false,
+   "log": false,
+   "marks": [
+    {
+     "index": 2,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 1,
+     "left": 72.8,
+     "lane": 0
+    },
+    {
+     "index": 0,
+     "left": 100.0,
+     "lane": 0
+    }
+   ],
+   "past": [],
+   "lanes": 1
+  },
+  "Toxicity: Daphnia Maga": {
+   "pairs": [
+    [
+     0,
+     5.33
+    ],
+    [
+     1,
+     5.54
+    ],
+    [
+     2,
+     5.73
+    ]
+   ],
+   "low": "5.33",
+   "high": "5.73",
+   "beyond": false,
+   "log": false,
+   "marks": [
+    {
+     "index": 0,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 1,
+     "left": 52.5,
+     "lane": 0
+    },
+    {
+     "index": 2,
+     "left": 100.0,
+     "lane": 0
+    }
+   ],
+   "past": [],
+   "lanes": 1
+  },
+  "Toxicity: Fathead Minnow": {
+   "pairs": [
+    [
+     0,
+     3.86
+    ],
+    [
+     1,
+     3.87
+    ],
+    [
+     2,
+     79.18
+    ]
+   ],
+   "low": "3.86",
+   "high": "79.18",
+   "beyond": false,
+   "log": false,
+   "marks": [
+    {
+     "index": 0,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 1,
+     "left": 0.0,
+     "lane": 1
+    },
+    {
+     "index": 2,
+     "left": 100.0,
+     "lane": 0
+    }
+   ],
+   "past": [],
+   "lanes": 2
+  },
+  "Toxicity: Maximum Tolerated Dose": {
+   "pairs": [
+    [
+     0,
+     1.87
+    ],
+    [
+     1,
+     1.7
+    ],
+    [
+     2,
+     0.29
+    ]
+   ],
+   "low": "0.29",
+   "high": "1.87",
+   "beyond": false,
+   "log": false,
+   "marks": [
+    {
+     "index": 2,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 1,
+     "left": 89.2,
+     "lane": 0
+    },
+    {
+     "index": 0,
+     "left": 100.0,
+     "lane": 0
+    }
+   ],
+   "past": [],
+   "lanes": 1
+  },
+  "Toxicity: Rat (Acute)": {
+   "pairs": [
+    [
+     0,
+     2.29
+    ],
+    [
+     1,
+     2.48
+    ],
+    [
+     2,
+     2.69
+    ]
+   ],
+   "low": "2.29",
+   "high": "2.69",
+   "beyond": false,
+   "log": false,
+   "marks": [
+    {
+     "index": 0,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 1,
+     "left": 47.5,
+     "lane": 0
+    },
+    {
+     "index": 2,
+     "left": 100.0,
+     "lane": 0
+    }
+   ],
+   "past": [],
+   "lanes": 1
+  },
+  "Toxicity: Rat (Chronic Oral)": {
+   "pairs": [
+    [
+     0,
+     1.45
+    ],
+    [
+     1,
+     2.39
+    ],
+    [
+     2,
+     3.21
+    ]
+   ],
+   "low": "1.45",
+   "high": "3.21",
+   "beyond": false,
+   "log": false,
+   "marks": [
+    {
+     "index": 0,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 1,
+     "left": 53.4,
+     "lane": 0
+    },
+    {
+     "index": 2,
+     "left": 100.0,
+     "lane": 0
+    }
+   ],
+   "past": [],
+   "lanes": 1
+  },
+  "Toxicity: T. Pyriformis": {
+   "pairs": [
+    [
+     0,
+     -57.15
+    ],
+    [
+     1,
+     -254.86
+    ],
+    [
+     2,
+     -50743.79
+    ]
+   ],
+   "low": "-50744",
+   "high": "-57.15",
+   "beyond": false,
+   "log": false,
+   "marks": [
+    {
+     "index": 2,
+     "left": 0.0,
+     "lane": 0
+    },
+    {
+     "index": 1,
+     "left": 99.6,
+     "lane": 0
+    },
+    {
+     "index": 0,
+     "left": 100.0,
+     "lane": 1
+    }
+   ],
+   "past": [],
+   "lanes": 2
+  }
+ },
+ "short_numbers": {
+  "0": "0",
+  "0.004": "0",
+  "0.5": "0.5",
+  "1.0": "1",
+  "12.3456": "12.35",
+  "99.995": "100",
+  "100.0": "100.0",
+  "123.456": "123.5",
+  "999.9": "999.9",
+  "1000.4": "1000",
+  "25000.0": "25000",
+  "-4.81": "-4.81",
+  "-0.1": "-0.1",
+  "-54.17": "-54.17",
+  "999999.0": "999999",
+  "1000000.0": "1.0e6",
+  "2400000.0": "2.4e6",
+  "-330000000.0": "-3.3e8",
+  "1500000000.0": "1.5e9",
+  "79.18": "79.18",
+  "2859.0": "2859"
+ }
+}

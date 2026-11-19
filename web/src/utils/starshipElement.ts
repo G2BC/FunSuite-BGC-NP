@@ -22,7 +22,46 @@ export interface ElementView {
   /** The sample of the row (the Starship's own id). */
   sample: string;
   fields: ElementField[];
+  /** What the Starship dashboard's head and its element record read from the same row (T801); `elementRecord`. */
+  record: ElementRecord;
 }
+
+/** One line of the dashboard's element record: the column, its label, the value as the file holds it and whether it is an identifier or a sequence (drawn in the monospace face, breaking anywhere). */
+export interface ElementRecordRow {
+  column: string;
+  label: string;
+  value: string;
+  mono: boolean;
+}
+
+/**
+ * What the Starship dashboard reads of the row (T801; the head and the `Element record` of `docs/redesign/proposal.md` section 6.4): `head` is the family, navis and haplotype
+ * Starbase records, printed beside the element's id (a cell the file writes as `not recorded` is not in it); `rows` is the record below the sections, in the order of the mock-up. Each is
+ * a field the file holds a value for and nothing else: no field is defaulted and none is computed.
+ */
+export interface ElementRecord {
+  head: { column: string; label: string; value: string }[];
+  rows: ElementRecordRow[];
+}
+
+/** The head: what Starbase says of the element. */
+export const ELEMENT_HEAD_COLUMNS: readonly { column: string; label: string }[] = [
+  { column: 'family', label: 'Family' },
+  { column: 'navis', label: 'Navis' },
+  { column: 'haplotype', label: 'Haplotype' },
+];
+
+/** The element record, in the order of the approved page: the three fields the app showed before, then the five of the same file that it did not. */
+export const ELEMENT_RECORD_COLUMNS: readonly { column: string; label: string; mono: boolean }[] = [
+  { column: 'starship_id', label: 'StarshipID', mono: true },
+  { column: 'direct_repeats', label: 'Direct repeats (DR)', mono: true },
+  { column: 'terminal_inverted_repeats', label: 'Terminal inverted repeats (TIR)', mono: true },
+  { column: 'host_assembly', label: 'Host assembly', mono: true },
+  { column: 'curation_status', label: 'Curation status', mono: false },
+  { column: 'evidence', label: 'Evidence', mono: false },
+  { column: 'source_dataset', label: 'Source dataset', mono: false },
+  { column: 'starbase_release', label: 'Starbase release', mono: false },
+];
 
 /** The columns the tab shows, in the order it shows them, with their labels. */
 export const ELEMENT_COLUMNS: readonly { column: string; label: string; unit?: string }[] = [
@@ -40,6 +79,24 @@ const cell = (value: string | undefined): string | null => {
   const text = (value ?? '').trim();
   return text === '' || text === NOT_RECORDED_CELL ? null : text;
 };
+
+/** The head and the record of one row of the file: the fields that hold a value. */
+function elementRecord(header: readonly string[], cells: readonly string[]): ElementRecord {
+  const value = (column: string): string | null => {
+    const index = header.indexOf(column);
+    return index < 0 ? null : cell(cells[index]);
+  };
+  return {
+    head: ELEMENT_HEAD_COLUMNS.flatMap(({ column, label }) => {
+      const found = value(column);
+      return found === null ? [] : [{ column, label, value: found }];
+    }),
+    rows: ELEMENT_RECORD_COLUMNS.flatMap(({ column, label, mono }) => {
+      const found = value(column);
+      return found === null ? [] : [{ column, label, value: found, mono }];
+    }),
+  };
+}
 
 const withUnit = (value: string, unit: string | undefined): string => {
   if (unit === undefined) return value;
@@ -66,7 +123,7 @@ export function elementRows(tsv: string): ElementView[] {
         const value = index < 0 ? null : cell(cells[index]);
         if (value !== null) fields.push({ column, label, value: withUnit(value, unit) });
       }
-      return { sample: cell(cells[at('sample')]) ?? '', fields };
+      return { sample: cell(cells[at('sample')]) ?? '', fields, record: elementRecord(header, cells) };
     })
     .filter((row) => row.fields.length > 0);
 }

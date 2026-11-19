@@ -15,7 +15,7 @@
  * - THE KEYS of the `More` list (`moreKeyAction`): Down opens it and moves through it, Up and Down, Home and End move, Escape closes and returns the focus to the button.
  *
  * TEMPORARY (T808 retires it): until the dashboards and the lists exist (T801 to T807) the whole-sample menu ends with today's step pages, `INTERIM_STEP_PAGES`, each offered when a
- * detector called a cluster (a sample without one has nothing to show on them), and `Dashboard` is BGC Mining's page.
+ * detector called a cluster (a sample without one has nothing to show on them), and `Dashboard` is the Starship dashboard for a Starship (T801, `pages/StarshipDashboardPage.tsx`) and BGC Mining's page for a genome until its dashboard is built (T804).
  *
  * Pure: types and the catalogue of the steps are the only imports (a type-only import of `sampleViews.ts`, which imports this file, so there is no cycle).
  */

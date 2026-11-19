@@ -968,6 +968,12 @@ export interface CuratedSourceView {
   /** The matched genes' mean identity (`98 %`) and whether a gene order was measured for this source (a Kendall tau), as the record has them. */
   meanIdentity: string | null;
   orderMeasured: boolean;
+  /** The same numbers as recorded (T802: a dashboard's gauge): the mean identity of the paired genes, 0 to 1; the reference's genes and how many were matched; the absolute Kendall tau of the gene order and the pairs it was measured over. `null` where the record has none. */
+  identity: number | null;
+  referenceGenes: number | null;
+  referenceGenesMatched: number | null;
+  orderTau: number | null;
+  orderPairs: number | null;
   /** The matched reference genes of the genes judged, and the mean identity. */
   matchWords: string;
   backboneWords: string;
@@ -1118,6 +1124,11 @@ function curatedSourceView(raw: unknown): CuratedSourceView | null {
     relationWords: text(taxon.relation_name) !== null || text(taxon.relation) !== null ? relation.replace(/_/g, ' ') : null,
     meanIdentity: percent(identity),
     orderMeasured: tau !== null,
+    identity,
+    referenceGenes: total,
+    referenceGenesMatched: matched,
+    orderTau: tau,
+    orderPairs: collinearity === null ? null : count(collinearity.pairs),
     matchWords,
     backboneWords,
     missingWords: byRole.length === 0 ? null : byRole.map(([role, n]) => `${n} ${role}`).join(', '),
@@ -1862,6 +1873,8 @@ export interface GeneSummaryView {
   classId: string | null;
   classWord: string | null;
   subclass: string | null;
+  /** The CAZy families the gene carries, as recorded (T810; `cazyFamiliesView`). */
+  cazyFamilies: CazyFamiliesView;
   reactionClass: string | null;
   /** Why a gene at the level E1 has no reaction class: the references it rests on show no activity (T468); null where the function transfers, the gene is not E1 or the report predates the field. */
   functionWithheld: string | null;
@@ -1905,6 +1918,28 @@ export type GeneAnnotationView =
   | { state: 'no_annotator'; note: string }
   | { state: 'not_in_summary'; note: string }
   | { state: 'annotated'; gene: GeneSummaryView };
+
+/**
+ * The CAZy families of a gene (T810, the user's decision of 2026-11-18: "both catalytic family (GH, CE, PL or AA) AND CBM are important to be presented"), as `GeneAnnotation.cazy_families`
+ * records them: each once, the catalytic families first and the carbohydrate-binding modules after them, in the order the report wrote (the browser sorts nothing and counts nothing).
+ * `not_recorded`: the key is null or absent (a report written before T810, or a run in which dbCAN did not run and no family reached the consensus); `families`: the list, empty included
+ * (an assessed gene with no CAZy family).
+ */
+export interface CazyFamiliesView {
+  state: 'not_recorded' | 'families';
+  /** Every family, in the recorded order. */
+  all: string[];
+  /** The catalytic families (every family that is not a carbohydrate-binding module), in the recorded order. */
+  catalytic: string[];
+  /** The carbohydrate-binding modules (`CBM<n>`), in the recorded order. */
+  modules: string[];
+}
+
+export function cazyFamiliesView(value: unknown): CazyFamiliesView {
+  if (!Array.isArray(value)) return { state: 'not_recorded', all: [], catalytic: [], modules: [] };
+  const all = value.filter((family): family is string => typeof family === 'string' && family.trim() !== '');
+  return { state: 'families', all, catalytic: all.filter((family) => !/^CBM\d/.test(family)), modules: all.filter((family) => /^CBM\d/.test(family)) };
+}
 
 function ecVoteViews(value: unknown): EcVoteView[] {
   return (Array.isArray(value) ? value : []).filter(isObject).flatMap((entry) => {
@@ -2022,6 +2057,7 @@ function geneSummary(raw: Record<string, unknown>, bgcRun: readonly string[], ca
     classId,
     classWord: classId === null ? null : captain ? classWordFor(classId, captain) : classWord(classId),
     subclass: text(raw.subclass),
+    cazyFamilies: cazyFamiliesView(raw.cazy_families),
     reactionClass: text(raw.reaction_class),
     functionWithheld: text(raw.function_withheld),
     ec: strings(raw.ec),

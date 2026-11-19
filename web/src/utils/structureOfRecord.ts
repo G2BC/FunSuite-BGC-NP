@@ -31,6 +31,8 @@ export interface CuratedStructureView {
   name: string;
   smiles: string;
   formula: string | null;
+  /** The monoisotopic mass of the compound as the join recorded it (RDKit's, from the SMILES), `null` where it holds none (T802: the compound cards of a dashboard). */
+  mass: number | null;
   origin: string;
   /** Whose structure it is, as recorded (`mibig`, `mibig_retired`, `pubchem_name`; one the page does not know is printed as recorded). */
   structureSource: string;
@@ -115,6 +117,7 @@ function structureView(structure: CuratedStructure): CuratedStructureView {
     name: structure.name,
     smiles: structure.smiles,
     formula: structure.formula ?? null,
+    mass: typeof structure.mass === 'number' && Number.isFinite(structure.mass) ? structure.mass : null,
     origin: structure.structure_origin,
     structureSource: structure.structure_source,
     conflict: structure.structure_conflict === true,

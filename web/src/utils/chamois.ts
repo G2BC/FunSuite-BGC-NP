@@ -71,3 +71,21 @@ export const CHAMOIS_HOW_TO_ENABLE =
 
 /** The reference every CHAMOIS surface cites. */
 export const CHAMOIS_CITATION = 'Larralde & Zeller (2025) bioRxiv, doi:10.1101/2025.03.13.642868';
+
+export interface ChamoisProbabilityRow {
+  name: string;
+  /** CHAMOIS' own probability, 0 to 1. */
+  probability: number;
+  /** The class counts as CHAMOIS' prediction for the cluster: its probability reaches `CHAMOIS_MIN_PROBABILITY`. */
+  counts: boolean;
+}
+
+/**
+ * Every class the report holds for the cluster, most probable first, each with whether it counts (T802: the dashboard draws the classes the report holds with the floor as a line, so a class under
+ * it is seen to be under it). A report written under the floor of 0.9 holds only classes that count; one written under upstream's 0.5 holds the lower ones too.
+ */
+export function chamoisProbabilityRows(prediction: ChamoisPrediction): ChamoisProbabilityRow[] {
+  return prediction.classes
+    .map((c) => ({ name: c.name, probability: c.probability, counts: c.probability >= CHAMOIS_MIN_PROBABILITY }))
+    .sort((a, b) => b.probability - a.probability || a.name.localeCompare(b.name));
+}

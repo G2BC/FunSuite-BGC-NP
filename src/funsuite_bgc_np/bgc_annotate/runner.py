@@ -66,7 +66,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from ..annotation_contract import BGC_EVIDENCE_COLUMNS, GENE_EVIDENCE_COLUMNS, NoUsableTranslation, normalize_translation
 from ..annotation_contract import sequence_key as protein_sequence_key
@@ -82,6 +82,7 @@ from ..consolidation.models import (
     BgcAnnotateReport,
     CaptainProximity,
     ConsolidatedSampleReport,
+    GoTermsRecord,
 )
 from ..host_context import DEFAULT_HOST_CONTEXT, HOST_CONTEXT_OPTION, check_host_context
 from .reference_holdout import REFERENCE_HOLDOUT_OPTION, HoldoutRequest, HoldoutTally, kcb_not_applied
@@ -112,6 +113,8 @@ from .mibig_entry_similarity import below_floor_by_bgc
 from .syntenic_ortholog import stamp_rows as stamp_syntenic_rows
 from .syntenic_ortholog import syntenic_genes
 from .curated_match import ANNOTATOR as CURATED_MATCH_NAME
+from .family_names import FAMILY_NAMES_SUMMARY_KEY, build_family_names
+from .go_summary import GO_TERM_FEATURE, GO_TERMS_SUMMARY_KEY, NO_SOURCE_REASON, GoSettings, build_go_terms, groups_of, not_assessed
 from .reconcile import RECONCILE_ANNOTATOR, BgcContext, ReconcileResult, reconcile, resource_databases
 from .reconcile import GeneInput as ReconcileGene
 from .reconcile import load_resources as load_reconcile_resources
@@ -346,6 +349,8 @@ def load_scope(consolidated_json: Path) -> AnnotationScope:
                 core_locus_tags=tuple(dict.fromkeys(gene.locus_tag for gene in bgc.genes if gene.is_core)),
                 core_extent_locus_tags=core_extent,
                 gene_coordinates={gene.locus_tag: (gene.start, gene.end, gene.strand) for gene in bgc.genes},
+                consensus_class=bgc.consensus_class,  # T792: the groups of the GO test
+                whole_sequence=bgc.whole_sequence is not None,
                 # T598: FunBGCeX's call as the report records it (a part of a split BGC takes the call of the FunBGCeX cluster that holds its anchor, T473)
                 funbgcex_similar_bgc=None
                 if funbgcex is None
@@ -1705,6 +1710,29 @@ class _Reconciled:
     warning: str | None = None
 
 
+def _go_terms(scope: AnnotationScope, runs: Sequence[AnnotationToolRun], rows_by_key: Mapping[str, Mapping[str, AnnotationEvidence]]) -> GoTermsRecord:
+    """The record of ``metadata.reconciliation.go_terms`` (T792, ``bgc_annotate/go_summary.py``): the stamped ``go_term`` rows of the annotators that finished in this run, by gene, against the pinned
+    Gene Ontology. **Not assessed, with its reason, when no annotator that carries GO terms finished** (``Annotator.go_terms``: a run that left them out or failed them says nothing of GO) **or the
+    ontology cannot be read**; a run whose sources finished and found no term is assessed with no annotated gene. Each row is read once for every gene that carries its protein."""
+    settings = GoSettings.from_defaults()
+    kind: Literal["genome", "starship"] = "starship" if scope.input_from_step == STEP_0_INPUT else "genome"
+    sources = sorted({run.annotator for run in runs if run.status == "done" and run.annotator in ANNOTATORS and ANNOTATORS[run.annotator].go_terms})
+    if not sources:
+        return not_assessed(kind, NO_SOURCE_REASON, settings)
+    try:
+        ontology = go_ontology.open_installed()
+    except go_ontology.GoError as exc:  # the run's own GO check opened it already: this is a release that vanished or no longer reads
+        return not_assessed(kind, f"the pinned Gene Ontology cannot be read: {exc}", settings, sources)
+    rows_by_gene: dict[str, list[AnnotationEvidence]] = {}
+    for key, rows in rows_by_key.items():
+        go_rows = [row for row in rows.values() if row.feature_type == GO_TERM_FEATURE]
+        protein = scope.proteins.get(key)
+        if go_rows and protein is not None:
+            for locus_tag in protein.locus_tags:
+                rows_by_gene.setdefault(locus_tag, []).extend(go_rows)
+    return build_go_terms(ontology, kind, sources, rows_by_gene, scope.genes.keys(), groups_of(kind, scope.bgcs), settings)
+
+
 def _reconcile(
     scope: AnnotationScope,
     runs: Sequence[AnnotationToolRun],
@@ -1753,6 +1781,18 @@ def _reconcile(
             step_0=scope.input_from_step == STEP_0_INPUT,  # T634: a starfish YR call is a captain on a Starship sequence, a candidate captain on a genome
             host_context=host_context,  # T686: the virulence axis copies it (host_track); it changes no role, class or level
         )
+        # T791: the names of the families the summaries cite, read from every row of the run and the PI's list of regulator families; derived on every run, never cached, and no gene or BGC summary changes
+        from .tf import load_tf_list  # here, not at the top: importing an annotator's module registers it, and the registry's order is the run's (the package's __init__ imports them in order)
+
+        result.summary[FAMILY_NAMES_SUMMARY_KEY] = build_family_names(
+            result.genes,
+            result.bgcs,
+            (row for rows in rows_by_key.values() for row in rows.values()),
+            {entry.id: entry.subclass_from for entry in resources_.classes if entry.subclass_from},
+            load_tf_list(),
+        ).model_dump(mode="json")
+        # T792: the GO terms of the genes counted by GO slim and tested for over-representation; derived on every run, never cached; it informs nothing (no summary above reads it)
+        result.summary[GO_TERMS_SUMMARY_KEY] = _go_terms(scope, runs, rows_by_key).model_dump(mode="json")
     except Exception as exc:  # recorded in reconciliation's tool run, as an annotator's failure is
         reason = f"reconciliation failed: {type(exc).__name__}: {exc}"
         say(reason)

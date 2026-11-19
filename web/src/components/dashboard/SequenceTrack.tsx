@@ -8,10 +8,10 @@ import { useElementWidth } from '../../utils/useElementWidth';
 type GenesView = Extract<SequenceGenesView, { state: 'genes' }>;
 
 /**
- * The whole-sequence track of BGC Mining's step page (T639): every gene Gene Prediction kept on one axis from base 1 to the sequence's length, the BGCs as bands over it
+ * The whole-sequence track of the dashboard's sequence section (T639; BGC Mining's page until the dashboards): every gene Gene Prediction kept on one axis from base 1 to the sequence's length, the BGCs as bands over it
  * (the whole-sequence BGC a dashed band worded as a unit of analysis, never a detection) and the Starship machinery marked under the genes. The geometry is
  * `utils/sequenceTrack.ts` (pure, tested); this file only draws it. The drawing is as wide as its box times the zoom, one unit a CSS px, inside a scrolling region, so the pan is the
- * browser's own scroll (pointer, touch, or the arrow keys of the focused region) and every text keeps its 12.33 px size. Nothing in the figure is a control: the table below
+ * browser's own scroll (pointer, touch, or the arrow keys of the focused region) and every text keeps its 12.33 px size. Nothing in the figure is a control: the `Genes` view (T803)
  * lists the same genes with the same values, and a hover shows a gene's words.
  */
 

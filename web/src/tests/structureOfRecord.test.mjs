@@ -55,7 +55,7 @@ describe('the structure of record (T602)', () => {
     assert.strictEqual(view.reason, CURATED.reason, 'the reason is the join\'s, unchanged');
     assert.strictEqual(view.superseded, true);
     assert.deepStrictEqual(view.compoundNames, ['gliotoxin']);
-    assert.deepStrictEqual(view.structures, [{ key: 'gliotoxin', name: 'gliotoxin', smiles: STRUCTURE.smiles, formula: 'C13H14N2O4S2', origin: 'curated:mibig:BGC0003307', structureSource: 'mibig', conflict: false, stereoDiscrepancy: false, sources: [], curatedClasses: [], bioactivities: [], evidence: [], drawing: { state: 'not_recorded' } }]);
+    assert.deepStrictEqual(view.structures, [{ key: 'gliotoxin', name: 'gliotoxin', smiles: STRUCTURE.smiles, formula: 'C13H14N2O4S2', mass: null, origin: 'curated:mibig:BGC0003307', structureSource: 'mibig', conflict: false, stereoDiscrepancy: false, sources: [], curatedClasses: [], bioactivities: [], evidence: [], drawing: { state: 'not_recorded' } }]);
     // T769: the page says no sentence about the benchmark: the view carries the flag, the switch says "superseded"
   });
 

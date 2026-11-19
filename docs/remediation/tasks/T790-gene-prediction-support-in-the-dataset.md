@@ -1,6 +1,6 @@
 # T790 · Gene Prediction in the dataset: per-gene support, the evidence tools' model counts, and the weak flag of a report written before it
 
-**Status:** todo
+**Status:** done (t790-gene-prediction-support-in-the-dataset, the branch's single commit; unit tier 14,406 passed in three shards under a machine load of about 35, plus 8 time-limit and Ctrl-C process tests that failed under that load and pass alone (141 passed); ruff 0 findings; npm test 3647 passed, 0 failed; npm run build; live check of the server built from this branch on SSB002279.1 and SSB000683.1 equals the approved mock-ups; not run: `scripts/local_ci.py` (the host was overloaded; its web and Python jobs repeat the gates above) and a browser render, because no page changed)
 
 **Feature:** Gene Prediction · back-end for the Starship dashboard
 
@@ -79,3 +79,12 @@ npm --prefix web test
 npm --prefix web run build
 python scripts/local_ci.py --ref <branch>
 ```
+
+## Outcome
+
+Built on `origin/main` `df9a3ad2`, branch `t790-gene-prediction-support-in-the-dataset`.
+
+- `GenePredictionSummary.gene_support` (`GeneModelSupport`, data dictionary §14.AL) and `weak_flag_source`; `GenePredictorSummary.evidence_models`; `genes_per_tool.EVIDENCE_MODEL_KEYS` is the one table of the two keys. The three readings (`weak_gene_model`, `host_supports`, `flags_of_gene`) are `weak_gene_model.py`'s own functions, called on each gene record.
+- Live check (the server built from this branch, port 8790, a scratch copy of `SSB002279.1` and `SSB000683.1` opened through `POST /api/results/folders`): `GET /api/results` gives 46 genes (8 weak, 36 not weak, 2 not assessed, MetaEuk 68, miniprot 79) and 58 genes (12, 42, 4, 61, 41), `weak_flag_source` `derived`; every gene equals the approved mock-ups' snapshots and `geneSupportView` gives the order and the grid of `build_sections.support_figure`.
+- Choices the card left open: each entry also carries `start` and `end` (the mock-up's hover text and sort read them, and the dataset has no cheaper join); `gene_support` is `null` for a report with no kept gene, as the card says (`gene_count` 0 tells it from a summary written before); `geneSupportView` counts only the predictors that answered for the rows of the grid; `PredictorRow.evidenceModels` hands the two model counts to the page; and `gene_flags` of the summary now counts the derived `weak_gene_model` of an older report too, which keeps it equal to `gene_support` (the Gene Prediction page of an older tree then lists "N genes weakly supported"; two existing tests that named the old counts were updated).
+- Not done: no page draws it (T801); `docs/redesign/mockups/data/*.json` are not refreshed.

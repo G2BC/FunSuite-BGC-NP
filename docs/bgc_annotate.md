@@ -54,13 +54,15 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
      has a `CDS` line for each, with no `Parent` and the same `fs_*` attributes; no per-BGC GenBank holds them
      (`exports/clusters/` is per BGC) and `fungi_bgc_annotated.tsv` is the BGC table. `load_annotation_features` returns their rows
      with `bgc_id` `""` (`outside_bgcs()`).
-   - The web lists them in a section "Genes outside every BGC" of the BGC Annotate step page, with the gene table and the evidence
-     drawer of a cluster (`GET /api/results/annotation-evidence?bgc=outside-bgcs` answers their rows). Since T640 the page also
-     reconciles the counts in one line ("Gene Prediction kept N genes; BGC Annotate annotated N (X in BGCs, Y outside every BGC);
-     CoreFinder labelled N", an amber line naming the locus tags of a shortfall) and lists every gene in one coordinate-ordered
-     "All genes" table with a BGC column (a link to the BGC's BGC Annotate tab, or "none"), beside the genes outside every BGC (a
-     switch); each gene of a Gene Prediction dataset shows CoreFinder's label and the scope of its run, in the BGC page's gene table
-     too. The evidence drawer asks the rows of a gene under its own BGC, or under `outside-bgcs`.
+   - The web lists them in the Starship's `Genes` view (T803), in one coordinate-ordered table with the genes of the BGCs: the gene,
+     its product, role and level, protein class and integrity, localization and secretion, the cluster a detector called and the
+     detectors that put the gene in it (only when a detector called one), CoreFinder's label (its scope once, in the column heading)
+     and the Starship machinery on the gene, with the evidence drawer of a cluster's gene above the table (`GET
+     /api/results/annotation-evidence?bgc=outside-bgcs` answers the rows of the genes no BGC lists; a gene of a BGC is asked under its
+     own BGC). A switch chooses the genes outside every BGC when there are genes of both kinds. A shortfall of the genes (a gene
+     with no summary of its own, no CoreFinder label, or missing from the written files) is one amber line that names the locus tags;
+     a CoreFinder run that went well says nothing, one that was skipped or failed says why. The BGC page's gene table shows
+     CoreFinder's label for a Gene Prediction dataset too. Rule WB-14 of `docs/features_and_rules.md`.
 3. **One genome per sample** (decisions 7 and 36). Nothing is compared across genomes.
 4. **Identity comes from the input files, function from the pipeline** (decision 34). From the input annotation and proteome
    files BGC Annotate takes only identifiers (locus tag, protein id), coordinates, strand, the gene model, the translation and the
@@ -144,7 +146,7 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
      run (from the cache too) from the report and the BGC Mining report only, and removed when the run has no summary:
      `fungi_bgc_annotated.tsv` (the consolidation's BGC table with each BGC's counts, fractions, tailoring profile, TF
      and TC families after its columns), `fungi_bgc_annotated.gff3` (the consolidation's GFF3 with each gene's
-     `protein_id`, `product`, `product_source`, `fs_role`, `fs_class`, `fs_subclass`, `fs_level`, `fs_level_independent` (T535), `fs_integrity`, `fs_method` and `Note` on its
+     `protein_id`, `product`, `product_source`, `fs_role`, `fs_class`, `fs_subclass`, `fs_cazy_families` (T811: every CAZy family of the gene, the catalytic families first and the modules after them, comma separated; none for a gene with no family or none assessed), `fs_level`, `fs_level_independent` (T535), `fs_integrity`, `fs_method` and `Note` on its
      `CDS` line), `fungi_bgc_annotated_genes.tsv` (the gene table) and `clusters/<consolidated_id>.gbk` (one GenBank
      per BGC, cut from the consolidation's GenBank over the span widened to the BGC's genes, the same qualifiers, a
      `/product` and a `/note` on each gene's CDS, matched by `/locus_tag`, for clinker and BiG-SCAPE). The product is the input's own when
@@ -1212,6 +1214,100 @@ ingested at all since T370).
   existence.** The BGC summary carries the Starship cargo position (`starship_cargo`, a position only). Numbers and switches are data (`policies.P19`); `metadata.reconciliation.virulence` records the
   host context, what became of each annotator of the axis (the reasons of the ones that did not run), the release gate, the counts by association and by evidence kind.
 
+
+### 6.3 The names of the families the summaries cite (T791)
+
+A gene summary names a family by its id only (`GeneAnnotation.subclass` and, since T810, the ids of `GeneAnnotation.cazy_families`, item 5: a regulator's InterPro, Pfam, PANTHER or CDD accession, a transporter's TCDB number, a P450's PANTHER subfamily, a
+peptidase's MEROPS family, a CAZy family), and so does a BGC summary (`tf_families`, `tc_families`). The name is in the evidence rows of the run, and the rows endpoint serves a gene's rows
+only where its summary cites them, one cluster at a time: a dashboard of 81 clusters would ask 81 times and still lack the name of a family whose row nobody cites. After reconciliation
+the runner therefore writes **`metadata.reconciliation.family_names`** (`bgc_annotate/family_names.py`, `FamilyNamesRecord` of `consolidation/models.py`, `funsuite-heuristic:family-names`
+rule version 1, data dictionary §8.P, rule BA-47 of `docs/features_and_rules.md`), by one pure function from the summaries, **every evidence row of the run** (cited or not), the table that says
+which feature type each class's subclass is read from (the class map's `subclass_from`) and the package's list of regulator families (`resources/tf/tf_domains.tsv`). It is derived on every
+run and never cached (like the entry-similarity rows: the cache key is unchanged), so a kept tree gets it when BGC Annotate is run on it again, which is served from the annotators' caches;
+it changes no gene or BGC summary, and the server's merge copies it into the dataset beside `secretion`, `virulence` and `resistance`.
+
+1. **One entry for every id a summary names** (`kind` `tf_family`, `tc_family`, `panther_family`, `merops_family`, `cazy_family`): the `subclass` of a gene whose class reads its subclass from
+   `tf_dbd_family`, `transporter_tc`, `cyp_clade`, `peptidase_family` or `cazy_family`, every id of a gene's `cazy_families` (T810: the carbohydrate-binding modules too, whatever the gene's class), and each id of a BGC summary's `tf_families` and `tc_families`; the parent of a subfamily (a PANTHER
+   subfamily's family from the row's `family` qualifier, a TCDB subfamily's family from `tc_family`; a CAZy family's class); and the six CAZy classes (`cazy_class`), always.
+2. **Where a name comes from, in this order**: a row of the run (a regulator's `feature_label`; a TCDB row's `tc_family_name`, read from any row whose `tc_family` is the family, the row
+   of a subfamily included; a P450 row's `family_name`, the name of the PANTHER family; a MEROPS row's `family_name`, with its `catalytic_type` and `clan`), then, for a regulator's family
+   only, the list (`current_name`, else `name_user`). Among rows that name the same id the one with the smallest evidence id is read, so two runs agree. A family with no recorded name has
+   its entry with `name: null` and `source: null`: no name is made up, none is read from the network, and a subfamily has none of its own (TCDB names families; InterProScan records the
+   name of the PANTHER family, which equals the subfamily row's `panther_name` on every row of the kept *Fusarium avenaceum* run). The six class names are cazy.org's, in sentence case
+   (`bgc_annotate/cazy_families.py`, `CAZY_CLASS_NAMES`); no row records the name of a CAZy family.
+3. **What the list says of an accession itself** is `status` (`current`, or `deleted`: InterPro has deleted the entry since the list was checked against the InterPro release the entry states
+   as its `release`) whichever source named it; the web words `deleted` as "deleted from InterPro". The list keeps such an accession because a family the annotator already recorded must
+   stay named.
+4. **The glycosyltransferase's family.** The class map's key `subclass_prefixes` (class map 1.15.0, `reconcile.ProteinClass.subclass_prefixes`) keeps only the rows of `subclass_from` whose
+   feature id starts with one of the prefixes: the class `glycosyltransferase` reads `cazy_family` with `[GT]`, so its subclass is the `GT` family dbCAN recorded for the gene (the CAZy
+   consensus' GT families too, as for every CAZy class) and never a `GH`, `AA`, `CE`, `PL` or `CBM` family the gene also carries; a glycosyltransferase whose class comes from PF00201 alone
+   has no `cazy_family` row and keeps an empty subclass. The class map's version and `reconciliation_version` move; no role, class, level, EC, flag, conflict or name does (the summary
+   text of a gene with a GT family quotes it: `Class: glycosyltransferase (GT2).`). On the kept *Fusarium avenaceum* run the 13 glycosyltransferases carry GT1 (5), GT2 (3), GT32 (2), GT8,
+   GT21 and GT50 and nothing else differs.
+5. **A CAZyme's catalytic family, and every CAZy family a gene carries** (T810, the user's decision of 2026-11-18: "both catalytic family (GH, CE, PL or AA) AND CBM are important to be
+   presented"). Before it a CAZyme class took the longest family id among the gene's `cazy_family` rows as its `subclass`, so a gene dbCAN gave a catalytic family and a
+   carbohydrate-binding module recorded the module (four genes of the kept *Fusarium avenaceum* run: HG530_001462 CE1 and CBM1, HG530_003977 GH55 and CBM50, HG530_006912 GH15 and CBM20,
+   HG530_015202 GH142 and CBM13) and the other family was lost. Now (a) the class map (1.16.0) gives `carbohydrate_active_enzyme` `subclass_prefixes: [GH, CE, PL]` and
+   `cazy_auxiliary_activity` `[AA]`, so the `subclass` is the gene's catalytic family (the longest id among them, then the first in order, as for every subclass), and the new key
+   **`subclass_fallback_prefixes`** (`[CBM]` for both, `reconcile.ProteinClass.subclass_fallback_prefixes`, refused without `subclass_prefixes`) is read only when no row of the gene (and no
+   family of the consensus) has a prefix of `subclass_prefixes`: a CAZyme with a module and no catalytic family keeps the module as its subclass; (b) `GeneAnnotation.cazy_families` lists **every
+   CAZy family the gene carries**, from dbCAN's `cazy_family` rows and the families of the CAZy consensus (P8), each once, the catalytic families first (`AA`, `CE`, `GH`, `GT`, `PL`, by the letters and
+   then the number as a number: `GH5` before `GH16`) and then the carbohydrate-binding modules (`CBM`), whatever the gene's class (an auxiliary-activity family on an SM oxidoreductase is listed
+   too: P8 keeps the class; a module on a gene no class of the map names, such as a CBM alone, which opens no class, is listed and the gene has no CAZy class). `[]` is assessed and none; `null` is
+   not assessed (dbCAN did not run and no family reached the consensus) or a report written before T810 (`bgc_annotate/cazy_families.ordered_families` is the one order); (c) the summary text of
+   a CAZyme class names the families of its own kind and the modules, the catalytic family first: `Class: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or
+   polysaccharide lyase) (GH55, CBM50).` (a family of another kind is in `cazy_families` and, as a class, in "Other classes in its evidence"); (d) `family_names` (item 1) cites every id of the
+   lists, so each has an entry, the modules with the parent `CBM`. The class map's version and `reconciliation_version` move. **No role, class, level, EC, flag, conflict or name changes**: the
+   replay of the kept *Fusarium avenaceum* run (1,685 genes, 81 BGCs) differs from the base in the `subclass` and the `summary` of the four genes above and in no other field of any gene or BGC
+   (76 genes carry at least one family, 52 of them CAZyme-class genes, 4 with a module; the 8 further families the lists cite, AA1, AA3, AA7, CE1, GH15, GH55, GH76 and GH142, have their
+   entries). The product names read the rows, not the subclass (`product_names._cazy_name`), so no name moves.
+   **The exports carry the whole list (T811, the same decision):** `fs_subclass` is the catalytic family alone, so a file opened outside the app would lose the module. Every export therefore writes
+   `GeneAnnotation.cazy_families` as well (`models.cazy_families_text`, the one function): `fs_cazy_families` on the `CDS` line of the annotated GFF3 and the final GFF3 and as a qualifier of the
+   per-BGC GenBank files and the final GenBank (`GENE_ANNOTATION_EXPORT_FIELDS`, right after `fs_subclass`), and the column `cazy_families` of the gene table
+   (`fungi_bgc_annotated_genes.tsv`, right after `subclass`) and of the final `genes.tsv` (after `protein_class`): the ids in the recorded order, comma separated (`GH55,CBM50`; in the GFF3 one
+   value with the comma escaped as `%2C`, like `fs_ec`). A gene that carries none (`[]`) and a gene with none assessed (`null`: a report written before T810) write nothing (an attribute with no
+   value is not written, an empty cell is empty); the reader (`AnnotationFeature.cazy_families`) keeps the difference (`()` and `None`). Nothing else in any export moves.
+
+
+### 6.4 The GO terms of the genes, counted by GO slim and tested for over-representation (T792)
+
+The dataset holds no GO term, and the rows endpoint serves a gene's rows only where its summary cites them (18 of the 11,109 GO rows of the kept *Fusarium avenaceum* run); the web also computes no
+statistic. After reconciliation the runner therefore writes **`metadata.reconciliation.go_terms`** (`bgc_annotate/go_summary.py`, `GoTermsRecord` of `consolidation/models.py`,
+`funsuite-heuristic:go-over-representation` rule version 1, data dictionary §8.Q, rule BA-48 of `docs/features_and_rules.md`) by one pure function from the stamped `go_term` rows of the annotators
+that finished (`Annotator.go_terms`: `eggnog_mapper` and `interproscan_ingest`, §18 and §12), the pinned Gene Ontology release (§28, T483) and `TOOL_DEFAULTS["bgc_annotate"]["go_enrichment"]`. It is
+derived on every run and never cached (the annotators' cache keys are unchanged), it holds no gene, **it informs nothing** (no role, class, level, EC, flag, conflict or product reads it;
+`reconciliation_version` is the same with and without it, and a test fails if a module that decides a gene reads the key), and the server's merge copies it into the dataset beside `secretion`,
+`virulence`, `resistance` and `family_names`.
+
+1. **A gene's terms.** The rows whose `go_status` is `current` (an id the pinned release holds as a term; obsolete, do-not-annotate and not-in-release rows are counted in `rows.not_current` and
+   left out), without the rows the over-propagation rules tagged (`go_tags`: compound-specific, symbiont-interaction and bulk-transfer; `rows.tagged`), each by its primary id (`go_primary_id`, an
+   `alt_id` resolved), with every ancestor by `is_a` and `part_of` (`GoOntology.ancestors`) and without the three roots (GO:0003674, GO:0008150, GO:0005575). A row is read once for every gene that
+   carries its protein, like the rows of the evidence tables, so `rows.read` equals the number of `go_term` lines of the two tables. A gene **carries a term** when it has at least one such row
+   (a gene whose only term is a root carries one and has none to count).
+2. **The reference set** is the genes that carry a term. A genome: the genes of the clusters (`reference_set` `cluster_genes`: BGC Annotate annotates no other gene of a genome). A Gene Prediction
+   input (`kind` `starship`): every gene of the element, in a cluster or not (`element_genes`). `genes` counts the genes of the scope and `annotated_genes` those that carry a term.
+3. **The groups.** A genome: the genes of the clusters of each consensus class, in the order the classes first appear (`group_kind` `class`, `clusters` the number of clusters). A Gene Prediction
+   input: the genes of each detected cluster (`cluster`), never the whole-sequence BGC no detector called (`ConsolidatedBGC.whole_sequence`; `BgcInput.whole_sequence`), so an element with no detected
+   cluster has no test. A gene that two clusters of one class share is one gene of the class.
+4. **The test.** For each group and each term at least `min_genes` annotated genes of the group carry (`min_genes_genome` 3 for the clusters of a class, `min_genes_sequence` 2 for a cluster of a
+   Gene Prediction input), the one-sided hypergeometric test, `scipy.stats.hypergeom.sf(k - 1, M, n, N)` with `k` the group's genes with the term (`group_genes`), `N` the group's annotated genes
+   (`group_size`), `n` the reference set's genes with the term (`set_genes`) and `M` the reference set (`set_size`): the upper tail of Fisher's exact test (the test equals
+   `scipy.stats.fisher_exact(..., alternative="greater")` on the same 2 x 2 table). The p-values of a group are corrected by Benjamini and Hochberg within the group and the aspect (biological
+   process, molecular function, cellular component: `p_adjusted`). `terms` lists the terms below `alpha` (0.05) by p-value, then by id; `terms_tested` counts every term tested and `significant` those
+   listed. `lead` marks, in that order, the first term of each line of descent: a term that is neither an ancestor nor a descendant of a lead before it. A group with no term below `alpha`
+   keeps its `lowest_listed` (6) lowest p-values in `lowest`, with `lead` false, so a result of none is seen with its numbers.
+5. **The GO slim.** The terms of the subset `slim_subset` (`goslim_yeast`, the `subset:` lines of the pinned `go-basic.obo`; the generic slim counts terms no fungus has, such as photosynthesis
+   and plastid) that at least one annotated gene carries, with the number of those genes in a detected cluster (`cluster`) and outside every cluster (`rest`), by aspect, then by number of genes
+   (descending), then by id. A gene is counted once for a term, whatever the number of its terms the term is an ancestor of. On a genome every annotated gene is in a cluster, so `rest` is 0; on a
+   Gene Prediction input with no detected cluster `cluster` is 0 and the genes are all `rest`. A release with no term in the subset is a block that was **not assessed**, with that reason, never a slim of nothing.
+6. **Not assessed.** `status` `not_assessed` with its `reason` and no count: no annotator that carries GO terms finished in the run (it left them out or failed: a failed run says nothing of GO),
+   or the pinned ontology cannot be read. A run whose sources finished and found no term is `assessed` with `annotated_genes` 0: the sources ran and found none, which is a result.
+7. **Not built, by decision:** an enrichment of the clusters against the whole genome (it needs GO terms for every gene, which BGC Annotate does not produce for a genome), and a comparison of a
+   single Starship with anything outside itself (the batch is kept out of a dashboard). The numbers are provisional until calibrated and have no option and no config key.
+
+On the kept *Fusarium avenaceum* run (`GCA_012959155.1`) 963 of 1,685 genes carry a term and the significant terms are NRPS 18, PKS 23, terpene 14, isocyanide 4, alkaloid 1 and Other 11, none for
+the hybrid PKS-NRPS and RiPP classes; on the kept Starship `SSB002279.1` 19 of 46 genes carry a term and none of the 35 terms tested for its cluster is below `alpha`. The record equals, term for term,
+`docs/redesign/mockups/data/go_*.json`, made from the same tables by `docs/redesign/tools/snapshot_go_data.py`. The web reads it in `utils/goTerms.ts` alone.
 
 ## 7. Declared overlaps
 
@@ -5395,7 +5491,10 @@ is a `failed` tool run with the reason and a warning, and the report then has no
    most specific feature id of the class's `subclass_from` type (a P450's PANTHER family, or its subfamily when TreeGrafter assigned one (T344), a transporter's TC subfamily, a
    TF's DNA-binding family, a peptidase's MEROPS family, a CAZyme's family); the longest id, then the first in order, among the rows
    the class's `subclass_prefer` keeps when one does (T779: the transcription factor takes a domain or family row of the list before a
-   homologous-superfamily one, `homologous_superfamily_only`; class map 1.11.0). The three CAZy classes also match a family
+   homologous-superfamily one, `homologous_superfamily_only`; class map 1.11.0; a class with `subclass_prefixes` reads only the rows whose
+   feature id starts with one of them: the glycosyltransferase's subclass is the `GT` family dbCAN recorded, never the `GH`, `AA`, `CE`,
+   `PL` or `CBM` family the gene also carries, class map 1.15.0, §6.3; a CAZyme class's is its catalytic family, and its `CBM` module only when `subclass_fallback_prefixes` reaches it
+   because the gene has no catalytic family, class map 1.16.0, T810; every family the gene carries is `GeneAnnotation.cazy_families`, §6.3 item 5). The three CAZy classes also match a family
    that at least two of dbCAN, CUPP and eggNOG-mapper name (`cazy_consensus`, item 11).
 3. **Integrity** (§4.4): the most severe label of the gene's `integrity_status` rows (`degraded`, `truncated_model`,
    `not_assessed`, `competent`); without a row, `not_applicable` for a class that is no enzyme family (transporters,
@@ -5597,7 +5696,7 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     naming the rows; a CBM family (no class of the map) gives none. An AA1, AA3, AA4 or AA7 family of the consensus is a P8
     label like dbCAN's own: an SM oxidoreductase class stands and the label is a P8 conflict whose evidence lists the
     agreeing rows. The `subclass` of a CAZy class (`subclass_from` `cazy_family`) takes the consensus family where no dbCAN
-    row names it (a glycosyltransferase has no subclass in the map). P14 counts the same CAZy family from two annotators
+    row names it (a glycosyltransferase's is a `GT` family, §6.3). P14 counts the same CAZy family from two annotators
     as one support item (`same_cazy_family_from`). `metadata.reconciliation.cazy_consensus` says what it found
     (`genes_with_consensus`, `genes_by_family`, `families_by_annotators`, `classes_added`: the genes whose class the
     consensus gave beyond the rows' own). **With P4's class vote** (decision 44, card T392; this card was rebased onto it): the
@@ -8098,7 +8197,7 @@ measurement behind it (kept: `min_outside_copies` 1, `count_fragmented_matches` 
 only while the gate is **open**: `surface_requires` (measurements 1, 2, 3) are recorded in `release_gate.recorded` (each with the sha256 of its record, kept equal by the test) AND `release_gate.error_rate.approved` holds the
 approval of the error rate of measurement 1 (`{by, date, record_sha256, statement_sha256}`, the sha256 of the current record and of the statement `resistance_calibration.error_statement` writes from it; a stale approval is refused
 and a re-measurement closes the gate). `approved` is `null`: **the gate is closed**, and **the user declined to approve the error rate on 2026-11-05 (board decision 82, T718 item 2)**: MIBiG curates a function for about 4 % of its Ascomycota genes, so the floor's interval reaches 28 %, and measurements 3 and 4 say the candidates are mostly flank genes. `error_rate.declined` records who, when, the sha256 of the record declined and the reason; it is a record, not a state (the gate is closed by `approved` being `null`), a re-measurement needs a new answer, and `approved` and `declined` are never both set. Reconciliation writes `gate_state` into `metadata.reconciliation.resistance.release_gate`; the web
-reads it in `utils/annotationRecord.ts` `resistanceGate` alone. Closed (or a report written before T696): the cluster's "Resistance candidates", the step page's value and the overview column are not drawn; the genes' own
+reads it in `utils/annotationRecord.ts` `resistanceGate` alone. Closed (or a report written before T696): the cluster's "Resistance candidates", the step page's value, the overview column and the genome dashboard's `Self resistance` summary (the user's answer of 2026-11-18 to W1 of the web redesign plan, option A, card T793) are not drawn; the genes' own
 Resistance cell and drawer rows (evidence rows) are. Open: all of them.
 
 **A candidate's position is a field, and the test keeps the whole region (T718 item 3, option C, the user's answer of 2026-11-05).** Measurement 4 found 65 of 66 candidates outside the BGC's core extent (the antiSMASH relaxed region is wide: median 12.4 kb from its boundary), and **both documented positives are flank genes** (fellutamide `inpE`, `ANIA_03493`, 26.4 kb and lovastatin's HMG-CoA reductase, `ATEG_09965`, 44.5 kb from the nearer boundary of the region, outside the core extent), so a rule that counted only genes inside the core would lose every documented case: the two-allele test is unchanged and `TOOL_DEFAULTS["self_resistance"]["rule_version"]` does not move. What a reader needs instead is where the gene lies: `in_core_extent` (and `nearest_boundary_distance`, `boundary_side`, `genes_from_boundary`) are lifted from the row's `contexts[]` (T692 computes them once, from the BGC's core extent; nothing is recomputed or duplicated) onto the cluster's candidate record (`ResistanceCandidate`, §8.E24) and onto the gene's `self_resistance` block (§8.B4); `null` means the report records no core, which is not "outside"; a report written before T718 has no key on the gene block. The web words it "Inside the core extent" / "Outside the core extent" on the candidate card and in the drawer's "Core extent" line (`utils/annotationRecord.ts`, the one reader). **A gene outside the core is the same candidate at the same level (E3), not a weaker one.**

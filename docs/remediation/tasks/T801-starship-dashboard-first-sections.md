@@ -1,6 +1,6 @@
 # T801 · Web: the Starship dashboard: head, element map, Gene Prediction, Gene Annotation, BGC Prediction
 
-**Status:** todo
+**Status:** done (t801-starship-dashboard-first-sections; `npm --prefix web test` passes (a new block of `frontendGuidelines.test.mjs` and three new test files: `elementMap`, `starshipDashboard`, `starshipDashboardRender`), `npm run build`, `python scripts/local_ci.py --ref t801-starship-dashboard-first-sections --jobs web` passed, the Python tests that read docs or web sources pass (`test_step_words`, `test_docs_layout`, `test_starship_cargo`, the virulence and resistance foundations, `test_features_and_rules`, `test_local_ci`: 695 passed on the base plus the one fixed here), `ruff check src workflow tests` clean; the page was run in headless Chrome on the real results `SSB002279.1` and `SSB000683.1` at 1280, 1440, 1920, 1100, 768, 390 and 320 px in both themes; not run: the longest Starship of the batch, and the genome pages beyond checking that a genome still opens BGC Mining's page)
 
 **Feature:** Web app · the Starship half of stage 3
 
@@ -74,3 +74,31 @@ Then build and run the app (`funsuite view --host 127.0.0.1 --port <a free port,
 real browser at 1280, 1440 and 1920 px and at 390 and 320 px, light and dark, on the genome `GCA_012959155.1` and on the Starships
 `SSB002279.1` (one cluster) and `SSB000683.1` (no cluster) of the opened batch folder: no sideways page scroll, nothing wider than its box,
 every text at 12.33 px or more, a visible focus ring on every control. If a page was not run in a browser, say so in the Outcome.
+
+## Outcome
+
+**What was built.** A Starship's view `dashboard` (`#/s/<sample>/all/dashboard`) draws `pages/StarshipDashboardPage.tsx` (`App.tsx`: `isStarship` decides; a genome keeps BGC Mining's page until T804). Everything the page shows comes from one view model, `utils/starshipDashboard.ts` `starshipDashboardView(report, element)`, which joins the readers the app already has (none of them was duplicated and the one-reader scans pass):
+
+- `utils/genePrediction.ts` gained `toolBars` (the bars of every tool, MetaEuk's and miniprot's evidence models behind a rule, T790's `evidence_models`), `miniprotSupportedGenes` and `hostModelsUsed`; `utils/goTerms.ts` gained `goSlimView` (T792's slim, the unit line with the test's result); `utils/starshipComponents.ts` rows gained the numeric span and strand of the locus; `utils/starshipElement.ts` gained `ElementRecord` (the head's family, navis and haplotype and the eight rows of the element record; `elementRows` and its tests are unchanged).
+- New pure modules: `dashboardGenes.ts` (the flat `DashboardGene` row read through `geneAnnotation` / `geneProduct` and the tallies of Gene Annotation), `supportFigure.ts` (which rows the support figure has), `elementMap.ts` and `flagLayout.ts` (the map's geometry and the lanes of its labels, a port of the mock-up tool's `element_map` and `place_flags`).
+- Components: `components/dashboard/ElementMap.tsx`, `FilesMenu.tsx`, and `components/dashboard/starship/` (`StarshipDashboard`, `StarshipHead`, `GenePredictionSection`, `GeneAnnotationSection`, `BgcPredictionSection`, `ElementRecord`, `ToolBars`, `MachineryTable`, `SupportFigure`, `StateMark`, `RoleSwatch`) over T800's frame and chart parts. `StarshipDashboard` has an `after` slot for T802's sections 4 to 7 and `extraAnnotationPanels` for the catalytic integrity and gene-family panels of a Starship with no detected cluster.
+- `index.css` / `tailwind.config.js`: the three alignment shades (`alignment` tokens with a dark pair), the two hatchings and the flag stem.
+
+**The numbers.** `SSB002279.1`: 46 genes kept, 54 %, 35, 8 weak, 2 of 3; Gene Annotation 46, 11, 8, 18, 2 and 5 regulation genes; one cluster, Terpene. `SSB000683.1`: 58, 61 %, 34, 12, 5 of 7; 58, 11, 5, 19, 0 and 4; no cluster, with its one line. The panels have the titles and the order of `f2` and `f3`; the support grid, the tool bars, the GO rows and the annotator coverage equal the approved pages cell for cell (asserted in `starshipDashboard.test.mjs`). The map's rows, ticks, gene outlines (365 genes of the longest element included), flags with their lane and side, and brackets equal what `docs/redesign/tools/build_dashboards.py` `element_map` drew (`elementMap.oracle.json`, made by `tests/fixtures/web/starship_dashboard/make_map_oracle.py`).
+
+**Where the page differs from the mock-ups, and why.** The genome-independent readers say: starfish's families are listed in the app's order (the Myb row before NLR); a gene named by no rung is "No name found" (the app never spells the producer's placeholder); a gene's class is "Starship captain (tyrosine recombinase)" on a Starship (T634), not "candidate"; the legend of the curation marks uses the app's `CURATION_WORDS`; the detectors that ran are listed in the order of `MINING_PRODUCERS`; the ruler of the cluster's spans has fewer ticks (T800's `Spans`); the id in the head is text, not a heading (the app owns the one `h1`); `Files` lists the server's own listing, in the order of the Final output card. The element map was not grown from `SequenceTrack.tsx`: that track is a zoomable strip in pixels, this one is drawn in percentages of its row (as the mock-up is) and keeps its own geometry; `SequenceTrack` is unchanged.
+
+**What the page does with a result that lacks a block.** No support list: no support panel, no weak figure (null is never zero), miniprot's own count for the genes with an intact alignment. No evidence-model count: no MetaEuk bar. No GO block: no GO panel. No gene summary: no Gene Annotation section and the map draws outlines. No genes outside the BGCs recorded: no map. No Gene Prediction record: no section 1 and no map. Each is a test (`starshipDashboard.test.mjs`, `starshipDashboardRender.test.mjs`).
+
+**Left for the next cards.** A column of the support figure does not open its gene (a row of 365 tab stops is worse than none: the flags of the map do link to the Genes view with `gene=<locus tag>`, which T803 reads). The page's sections 4 to 7 and the Starship's catalytic-integrity and gene-family panels are T802's. `docs/web_app.md`, the `WB-` rules and the two help pages are T809's; `CLAUDE.md` has the paragraph for this page.
+
+**Live check.** A scratch results root with copies of `SSB002279.1` and `SSB000683.1` (the batch folder was only read); their `bgc_annotate.json` carried no `go_terms` or `family_names`, so the replay of `tests/fixtures/annotation/go_terms/make_go_terms_fixture.py` (`replay`) wrote both into the copies. The server of this branch ran on port 8801; per width and theme the document had no sideways scroll, nothing wider than its box, no text under 12.33 px, every text at 4.5:1 or more by its rendered colours, no two flags meeting, a visible ring on all 19 tab stops of the page, and the Files menu answered Down, Escape and Tab as the view menu's `More` does.
+
+**The command to see it.**
+
+```bash
+npm --prefix web ci && npm --prefix web run build
+funsuite view --upload-dir /tmp/funsuite-uploads --host 127.0.0.1 --port 8801 --no-browser
+# then open the folder of Starship results from the Home page (Open a results folder), or
+#   http://127.0.0.1:8801/#/s/<folder id>%2FSSB002279.1/all/dashboard
+```

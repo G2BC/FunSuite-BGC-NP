@@ -41,6 +41,7 @@ from funsuite_bgc_np.consolidation.models import (
     GENE_PREDICTION_NO_GENE_FLAG,
     GENE_PREDICTION_ROLES,
     ConsolidatedSampleReport,
+    GeneModelSupport,
     GenePredictionInput,
     GenePredictionReport,
     GenePredictionRole,
@@ -48,13 +49,16 @@ from funsuite_bgc_np.consolidation.models import (
     GenePredictionSegment,
     GenePredictionSummary,
     PredictedGene,
+    PredictedGeneSupport,
     StepStatus,
 )
 from funsuite_bgc_np.gene_prediction import check_single_sequence_input, finalize_report, gene_prediction_summary, input_block as guard_input_block
+from funsuite_bgc_np.gene_prediction.genes_per_tool import EVIDENCE_MODEL_KEYS, evidence_models
 from funsuite_bgc_np.gene_prediction.input_guard import GUARD_METHOD
-from funsuite_bgc_np.gene_prediction.report import GENE_PREDICTION_SUMMARY_KEY
+from funsuite_bgc_np.gene_prediction.report import GENE_PREDICTION_SUMMARY_KEY, gene_support, weak_flag_source
 from funsuite_bgc_np.pipeline_steps import GENE_PREDICTION
 from funsuite_bgc_np.server import pipeline_runner
+from funsuite_bgc_np.weak_gene_model import WEAK_GENE_MODEL_FLAG, WEAK_GENE_MODEL_KEY, flags_of_gene
 
 REPO = Path(__file__).resolve().parents[1]
 FIXTURES = REPO / "tests" / "fixtures" / "gene_prediction"
@@ -391,6 +395,158 @@ class TestTheSummary:
     def test_it_is_a_valid_model_and_json_clean(self) -> None:
         summary = gene_prediction_summary(complete_report())
         assert GenePredictionSummary.model_validate(summary.model_dump(mode="json")) == summary
+
+
+def _with_genes(*genes: PredictedGene, metadata: dict[str, Any] | None = None) -> GenePredictionReport:
+    """The complete report with other kept genes (and, when given, other metadata); the report is not validated again, the summary reads only what it holds."""
+    base = complete_report()
+    return base.model_copy(update={"genes": list(genes), "metadata": metadata if metadata is not None else base.metadata})
+
+
+def _kept(tag: str, start: int, agreeing: int | None, intact: int | None, *, sources: tuple[str, ...] = ("geneml",), record: bool = True, **fields: Any) -> PredictedGene:
+    """A kept gene of the invented input with a support record of its own."""
+    from funsuite_bgc_np.consolidation.models import PredictedGeneSource
+
+    return gene(
+        f"SYN000001.1_{tag}", start, start + 299, 1, "MSTNPKPQRKTKRNT",
+        sources=[PredictedGeneSource(tool=tool, method=f"upstream:{tool}@1") for tool in sources],
+        support=PredictedGeneSupport(predictors_agreeing=agreeing, protein_alignments_intact=intact) if record else None,
+        **fields,
+    )
+
+
+class TestTheSupportOfTheKeptGenes:
+    """T790: what backs each kept gene, in the summary the dataset carries (``GenePredictionSummary.gene_support``)."""
+
+    @staticmethod
+    def _eight() -> GenePredictionReport:
+        return _with_genes(
+            _kept("g00010", 100, 1, 0),  # weak: one predictor, no intact alignment, no host model
+            _kept("g00020", 500, 2, 0, sources=("geneml", "tiberius")),  # not weak: a second predictor
+            _kept("g00030", 900, 1, 3),  # not weak: an intact alignment
+            _kept("g00040", 1300, 1, 0, curation="host_confirmed", host_source="refseq"),  # not weak: a host model has this very structure
+            _kept("g00050", 1700, 1, 0, curation="host_model_conflict", host_source="refseq"),  # weak: the host model contradicts the gene
+            _kept("g00060", 2100, 1, None),  # not assessed: no alignment count
+            _kept("g00070", 2500, 0, 2, sources=("homology_projected",), curation="homology_projected", projected_from=complete_report().genes[-1].projected_from),  # no predictor proposed it
+            _kept("g00080", 2900, None, None, record=False),  # no support record at all: not assessed
+        )
+
+    def test_a_gene_of_each_verdict_is_read_by_the_one_function(self) -> None:
+        entries = {entry.locus_tag.split("_")[-1]: entry for entry in gene_support(self._eight())}
+        assert {tag: entry.weak for tag, entry in entries.items()} == {
+            "g00010": True, "g00020": False, "g00030": False, "g00040": False, "g00050": True, "g00060": None, "g00070": False, "g00080": None,
+        }
+        assert {tag: entry.host_supported for tag, entry in entries.items() if entry.host_supported} == {"g00040": True}
+        assert not entries["g00050"].host_supported and entries["g00050"].curation == "host_model_conflict"
+        assert [tag for tag, entry in entries.items() if entry.projected] == ["g00070"]
+        assert entries["g00070"].sources == ["homology_projected"] and entries["g00070"].predictors_agreeing == 0
+        assert entries["g00020"].sources == ["geneml", "tiberius"]
+
+    def test_a_count_the_report_does_not_record_stays_none(self) -> None:
+        entries = {entry.locus_tag.split("_")[-1]: entry for entry in gene_support(self._eight())}
+        assert entries["g00060"].protein_alignments_intact is None and entries["g00060"].predictors_agreeing == 1
+        assert (entries["g00080"].predictors_agreeing, entries["g00080"].protein_alignments_intact) == (None, None)
+        assert entries["g00010"].protein_alignments_intact == 0, "a recorded zero is a zero"
+
+    def test_the_entries_are_in_the_reports_order_and_place_the_gene(self) -> None:
+        report = self._eight()
+        entries = gene_support(report)
+        assert [e.locus_tag for e in entries] == [g.locus_tag for g in report.genes]
+        assert [(e.start, e.end) for e in entries] == [(g.start, g.end) for g in report.genes]
+
+    def test_the_flags_equal_the_ones_function_for_every_gene(self) -> None:
+        for report in (self._eight(), complete_report()):
+            for entry, gene_ in zip(gene_support(report), report.genes, strict=True):
+                assert entry.flags == flags_of_gene(gene_.model_dump(mode="json")), entry.locus_tag
+                assert (WEAK_GENE_MODEL_FLAG in entry.flags) == (entry.weak is True)
+
+    def test_a_report_written_before_the_flag_has_it_derived_and_says_so(self) -> None:
+        report = self._eight()
+        assert WEAK_GENE_MODEL_KEY not in report.metadata and all(WEAK_GENE_MODEL_FLAG not in g.flags for g in report.genes)
+        summary = gene_prediction_summary(report)
+        assert summary.weak_flag_source == "derived"
+        assert [e.weak for e in summary.gene_support or []].count(True) == 2
+        assert summary.gene_flags[WEAK_GENE_MODEL_FLAG] == 2, "the page's flag counts follow the support list"
+
+    def test_a_report_that_records_the_flag_is_read_as_recorded_and_unchanged(self) -> None:
+        genes = [
+            _kept("g00010", 100, 1, 0, flags=[WEAK_GENE_MODEL_FLAG]),
+            _kept("g00020", 500, 2, 0, sources=("geneml", "tiberius")),
+        ]
+        report = _with_genes(*genes, metadata={**complete_report().metadata, WEAK_GENE_MODEL_KEY: {"method": "funsuite-heuristic:weak-gene-model", "rule_version": 1}})
+        summary = gene_prediction_summary(report)
+        assert summary.weak_flag_source == "recorded" == weak_flag_source(report)
+        assert [e.flags for e in summary.gene_support or []] == [[WEAK_GENE_MODEL_FLAG], []]
+        assert summary.gene_flags == {WEAK_GENE_MODEL_FLAG: 1}
+
+    def test_a_report_with_no_kept_gene_has_no_support_list(self) -> None:
+        summary = gene_prediction_summary(zero_genes_report())
+        assert summary.gene_count == 0 and summary.gene_support is None
+        assert gene_prediction_summary(complete_report()).gene_support is not None
+
+    def test_the_summary_is_a_valid_model_json_clean_and_an_older_summary_loads(self) -> None:
+        summary = gene_prediction_summary(self._eight())
+        assert GenePredictionSummary.model_validate(summary.model_dump(mode="json")) == summary
+        older = summary.model_dump(mode="json")
+        for key in ("gene_support", "weak_flag_source"):
+            del older[key]
+        for tool in older["predictors"]:
+            del tool["evidence_models"]
+        loaded = GenePredictionSummary.model_validate(older)
+        assert loaded.gene_support is None and loaded.weak_flag_source is None and all(t.evidence_models is None for t in loaded.predictors)
+
+    def test_an_entry_refuses_a_field_the_contract_does_not_name(self) -> None:
+        with pytest.raises(ValidationError):
+            GeneModelSupport.model_validate({"locus_tag": "x", "start": 1, "end": 2, "extra": 1})
+
+    def test_the_support_of_two_real_starships_equals_the_approved_mockups_gene_by_gene(self) -> None:
+        """``web/src/tests/genePrediction.support.json`` holds the summaries of SSB002279.1 and SSB000683.1 (``make_gene_support_fixture.py``); the mock-ups' snapshots are the
+        server's older answers read with the same functions, so every gene must agree, and the figures are the numbers the mock-ups print."""
+        fixture = json.loads((REPO / "web" / "src" / "tests" / "genePrediction.support.json").read_text(encoding="utf-8"))
+        expected = {"SSB002279.1": ("example", 46, 8, 36, 2, 68, 79), "SSB000683.1": ("typical", 58, 12, 42, 4, 61, 41)}
+        assert set(fixture) == set(expected)
+        for tag, (name, total, weak, not_weak, not_assessed, metaeuk, miniprot) in expected.items():
+            summary = GenePredictionSummary.model_validate(fixture[tag])
+            support = summary.gene_support or []
+            verdicts = [entry.weak for entry in support]
+            assert (len(support), verdicts.count(True), verdicts.count(False), verdicts.count(None)) == (total, weak, not_weak, not_assessed), tag
+            assert {t.tool: t.evidence_models for t in summary.predictors if t.evidence_models is not None} == {"metaeuk": metaeuk, "miniprot": miniprot}, tag
+            assert summary.weak_flag_source == "derived"
+            mockup = json.loads((REPO / "docs" / "redesign" / "mockups" / "data" / f"support_starship_{name}.json").read_text(encoding="utf-8"))
+            assert len(mockup["genes"]) == total
+            for entry, oracle in zip(support, mockup["genes"], strict=True):
+                assert (entry.locus_tag, entry.start, entry.end, entry.sources) == (oracle["locus_tag"], oracle["start"], oracle["end"], oracle["sources"])
+                assert (entry.predictors_agreeing, entry.protein_alignments_intact, entry.curation, entry.projected) == (
+                    oracle["predictors_agreeing"], oracle["protein_alignments_intact"], oracle["curation"], oracle["projected"],
+                )
+                assert (entry.flags, entry.weak) == (oracle["flags"], oracle["weak"]), entry.locus_tag
+            assert mockup["evidence_tools"]["metaeuk"]["predictions"] == metaeuk and mockup["evidence_tools"]["miniprot"]["candidates"] == miniprot
+
+
+class TestTheEvidenceToolsModels:
+    """T790: the number of models the two protein-evidence tools made, from their run records (``GenePredictorSummary.evidence_models``)."""
+
+    def test_metaeuk_and_miniprot_carry_their_counts_and_no_other_tool_does(self) -> None:
+        summary = gene_prediction_summary(complete_report())
+        assert {p.tool: p.evidence_models for p in summary.predictors if p.evidence_models is not None} == {"metaeuk": 12, "miniprot": 9}
+        assert EVIDENCE_MODEL_KEYS == {"metaeuk": "predictions", "miniprot": "candidates"}
+
+    def test_a_run_that_records_none_has_none_never_zero(self) -> None:
+        by_tool = {p.tool: p.evidence_models for p in gene_prediction_summary(degraded_report()).predictors}
+        assert set(by_tool.values()) == {None}
+        bare = run("metaeuk", "MetaEuk", "protein_evidence")
+        assert evidence_models(bare) is None
+
+    def test_a_count_that_is_no_whole_number_or_a_tool_that_did_not_answer_has_none(self) -> None:
+        for value in (True, "12", 3.5, -1, None):
+            assert evidence_models(run("metaeuk", "MetaEuk", "protein_evidence", parameters={"predictions": value})) is None, value
+        assert evidence_models(run("metaeuk", "MetaEuk", "protein_evidence", state="failed", parameters={"predictions": 4})) is None
+        assert evidence_models(run("metaeuk", "MetaEuk", "protein_evidence", parameters={"predictions": 0})) == 0, "a recorded zero is a zero"
+
+    def test_the_keys_of_the_other_tool_or_of_another_role_are_not_read(self) -> None:
+        assert evidence_models(run("miniprot", "miniprot", "protein_evidence", parameters={"predictions": 5})) is None
+        assert evidence_models(run("geneml", "geneML", "predictor", parameters={"predictions": 5, "candidates": 5})) is None
+        assert evidence_models(run("metaeuk", "MetaEuk", "predictor", parameters={"predictions": 5})) is None
 
 
 class TestTheMerge:

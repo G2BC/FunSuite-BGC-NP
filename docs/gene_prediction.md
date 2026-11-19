@@ -1366,6 +1366,10 @@ have a dotted locus tag). The antiSMASH, FunBGCeX and CASSIS runs are integratio
     A report written before this rule has no count in its run records (`null`, loaded unchanged); the summary the dataset carries derives the counts from that report's kept
     genes by the same function, so the page shows them. On SSB000429.1 (80 kept genes): geneML 34, Tiberius 23, Vipsania 25, Helixer 37, ANNEVO 23; TSEBRA 39; projection 16; 55
     supported by miniprot; the host run failed (the sequence did not place on the host assembly).
+  - **Models of the evidence tools** (T790; `genes_per_tool.EVIDENCE_MODEL_KEYS` and `evidence_models`, the one table). The two tools of role `protein_evidence` also say how many models their
+    run made, read from their run record's `parameters`: MetaEuk's `predictions` (its unified exon sets) and miniprot's `candidates` (the candidate gene models it made from its complete
+    intact alignments). The summary carries it as `GenePredictorSummary.evidence_models`; it is a count of models, never of genes, and is `null` for every other tool and where the run record
+    holds none (an older report, a tool that did not answer). On SSB002279.1: MetaEuk 68, miniprot 79; on SSB000683.1: 61 and 41.
   - `genes`: the intact models kept (locus tag, 1-based coordinates, strand, CDS segments with their GFF3 phase, `codon_start`, `partial_5`,
     `partial_3`, the protein's sequence key, the tools that proposed it, its support and its flags: `boundary_partial`, `ambiguous_residues`,
     `possible_truncation_at_lesion`, §5: a called lesion beyond the CDS, at the terminal stop codon or a frameshift inside the CDS; `lesion_in_intron`, T628, §5: a called frameshift or stop inside one of the model's own introns; `single_source`, §4.11; `weak_gene_model`, T783, §4.11: no intact protein alignment and exactly one predictor). `support.predictors_agreeing` is 1 for a model one predictor proposed; the protein-alignment counts stay `null` until T559 combines miniprot's alignments (T558 writes them: `evidence/miniprot_alignments.tsv`);
@@ -1404,6 +1408,15 @@ have a dotted locus tag). The antiSMASH, FunBGCeX and CASSIS runs are integratio
   one, validates it whole and puts a summary (`GenePredictionSummary`: strategy, policy version, limit, input record, gene count,
   the tools with their versions, flags, level) in `metadata.gene_prediction` and the level in `metadata.step_status.gene_prediction`.
   A tree with no Gene Prediction report merges unchanged. The web reads both in one place, `utils/genePrediction.ts` (§9.4, T553).
+  **The support of each kept gene (T790).** The summary also carries `gene_support`, one entry for each kept gene in the report's order (`GeneModelSupport`, data dictionary §14.AL):
+  the locus tag and span, the `sources` (the tools that proposed the model), the two counts of its `support` (`predictors_agreeing`, `protein_alignments_intact`, each `null` where the
+  report records none), its `curation`, whether a host-genome model backs it (`host_supported`) or a related species projected it, its `flags` and the verdict `weak` (§4.11, rule GP-18).
+  The verdict, the host reading and the flags are `weak_gene_model.py`'s own functions called on the gene record, never a second copy of the rule, and `weak_flag_source` says whether
+  the report recorded the flag (`recorded`: Gene Prediction stamped it, policy 1.21.0) or the summary derived it from the same two counts (`derived`: a report written before it, such
+  as the 368 Starships of the kept batch). The summary is made as the server merges the dataset and writes nothing, so a results tree written before T790 gets the support at once, with no
+  step run again; `gene_flags` follows it, so a derived `weak_gene_model` is counted there too. A report with no kept gene has no list (`null`, `gene_count` 0). The web reads it in
+  `utils/genePrediction.ts` `geneSupportView` (the three figures weak, not weak and not assessed, the genes weakest first, the grid of predictors agreeing against intact protein
+  alignments). On SSB002279.1 (46 genes): 8 weak, 36 not weak, 2 not assessed; on SSB000683.1 (58 genes): 12, 42 and 4.
 - **Directories.** `gene_prediction/` is in `step_reports.REPORT_DIRECTORIES` and in `base.NON_MINING_RESULT_DIRS`: BGC Mining's
   scan for the mining tools' outputs skips it, so the predictors' own files (geneML's GFF3 among them) are never read as a mining
   tool's.

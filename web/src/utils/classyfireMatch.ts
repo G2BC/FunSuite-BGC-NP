@@ -68,3 +68,21 @@ export function showsStereoFreeClass(classification: Pick<ChemicalClassification
   if (!classification || classification.npclassifier_class || !classification.classyfire_class) return false;
   return classyfireMatch(classification).state === 'stereo_free';
 }
+
+/** What ClassyFire's answer holds beyond the four ranks (T802: the dashboard's Substituents and Alternative parents panels): the names as the service wrote them, in its order; empty where the record has none. */
+export interface ClassyFireFacts {
+  substituents: string[];
+  alternativeParents: string[];
+}
+
+export function classyfireFacts(classification: Pick<ChemicalClassification, 'metadata'> | null | undefined): ClassyFireFacts {
+  const metadata = classification?.metadata;
+  const block = isObject(metadata) ? metadata.classyfire : undefined;
+  if (!isObject(block)) return { substituents: [], alternativeParents: [] };
+  const names = (value: unknown, pick: (entry: unknown) => unknown): string[] =>
+    (Array.isArray(value) ? value : []).map(pick).filter((name): name is string => typeof name === 'string' && name.trim() !== '');
+  return {
+    substituents: names(block.substituents, (entry) => entry),
+    alternativeParents: names(block.alternative_parents, (entry) => (isObject(entry) ? entry.name : undefined)),
+  };
+}

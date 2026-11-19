@@ -9,6 +9,7 @@ and the registry keeps the order of the imports).
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from importlib import resources
 from typing import Any
 
@@ -31,6 +32,45 @@ def policy_sm_overlap_families() -> frozenset[str]:
 #: P8 (spec §6.2): the AA families that overlap SM oxidoreductase classes (AA1, AA3, AA4 and AA7; AA4 since T488).
 SM_OVERLAP_FAMILIES: frozenset[str] = policy_sm_overlap_families()
 SM_OVERLAP_POLICY = f"P8: CAZy labels never override SM oxidoreductase classes ({', '.join(sorted(SM_OVERLAP_FAMILIES))})"
+
+
+#: The six CAZy classes and their names (T791), as cazy.org lists them on its home page (read 2026-11-18: "Glycoside Hydrolases (GHs)", "GlycosylTransferases (GTs)", "Polysaccharide Lyases (PLs)",
+#: "Carbohydrate Esterases (CEs)", "Auxiliary Activities (AAs)", "Carbohydrate-Binding Modules (CBMs)"), in sentence case and without the abbreviation. The one place the six are written:
+#: ``family_names.py`` writes them as the entries of kind ``cazy_class`` of ``metadata.reconciliation.family_names``. No class of the class map is CBM (a module, not an enzyme).
+CAZY_CLASS_NAMES: dict[str, str] = {
+    "GH": "Glycoside hydrolases",
+    "GT": "Glycosyltransferases",
+    "PL": "Polysaccharide lyases",
+    "CE": "Carbohydrate esterases",
+    "AA": "Auxiliary activities",
+    "CBM": "Carbohydrate-binding modules",
+}
+#: Where those names are read from: the entries' ``source``.
+CAZY_CLASS_NAMES_SOURCE = "cazy.org (CAZy class names)"
+
+
+def class_of_family(family: str) -> str | None:
+    """The CAZy class of a family id: the letters before its number (``GT2`` -> ``GT``, ``CBM13`` -> ``CBM``), when they name one of the six classes of :data:`CAZY_CLASS_NAMES`; else ``None``."""
+    letters = family.rstrip("0123456789")
+    return letters if letters in CAZY_CLASS_NAMES and letters != family else None
+
+
+#: The CAZy class of the carbohydrate-binding modules (T810): a module binds a carbohydrate and has no catalytic activity of its own; every other class of :data:`CAZY_CLASS_NAMES` is catalytic.
+CAZY_MODULE_CLASS = "CBM"
+
+
+def _family_key(family: str) -> tuple[str, int, str]:
+    """Sort key of a family id that reads its number as a number: ``GH5`` before ``GH16`` (the letters, the number, any rest)."""
+    letters = family.rstrip("0123456789")
+    digits = family[len(letters) :]
+    return (letters, int(digits), "") if digits else (family, 0, "")
+
+
+def ordered_families(families: Iterable[str]) -> list[str]:
+    """The families of one gene as ``GeneAnnotation.cazy_families`` lists them (T810): each once, the catalytic families first (``AA``, ``CE``, ``GH``, ``GT``, ``PL``: by the letters, then the number as a number),
+    then the carbohydrate-binding modules (``CBM``, by number)."""
+    unique = sorted(set(families), key=_family_key)
+    return [*(f for f in unique if class_of_family(f) != CAZY_MODULE_CLASS), *(f for f in unique if class_of_family(f) == CAZY_MODULE_CLASS)]
 
 
 def family_of(name: str) -> str:

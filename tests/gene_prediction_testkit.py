@@ -187,8 +187,9 @@ def complete_report() -> GenePredictionReport:
                 "tiberius", "Tiberius", method="upstream:tiberius@2.0.9", version="2.0.9", model_name="fungi", model_sha256=sha("tiberius fungi"),
                 parameters={"chunk_length": 100_080, "gzip_input": True}, genes_called=3, wall_time_s=88.0, raw_dir="raw/tiberius",
             ),
-            run("metaeuk", "MetaEuk", "protein_evidence", method="upstream:metaeuk@7-bba0d80", version="7-bba0d80"),  # evidence only: a MetaEuk model is never a gene, so it proposes no count (T563)
-            run("miniprot", "miniprot", "protein_evidence", method="upstream:miniprot@0.18-r281", version="0.18-r281"),
+            # evidence only: a MetaEuk model is never a gene, so it proposes no count (T563); its run record holds the number of models it made (``predictions``, T790)
+            run("metaeuk", "MetaEuk", "protein_evidence", method="upstream:metaeuk@7-bba0d80", version="7-bba0d80", parameters={"threads": 3, "predictions": 12}),
+            run("miniprot", "miniprot", "protein_evidence", method="upstream:miniprot@0.18-r281", version="0.18-r281", parameters={"threads": 3, "candidates": 9}),
             run(
                 "tsebra", "TSEBRA", "consensus", required=True, method="upstream:tsebra@1.1.2.5", version="1.1.2.5",
                 note="2 predictors combined; 1 candidate without support set aside",
@@ -469,6 +470,13 @@ def summary_golden_text() -> str:
 
 
 if __name__ == "__main__":
+    # the unit tier builds the goldens with the code's provenance unread (``tests/conftest.py``: ``not_available``); do the same here, or the files would name this checkout's commit
+    from funsuite_bgc_np import __version__, provenance
+
+    _unavailable = provenance.Provenance(
+        provenance.NOT_AVAILABLE, None, None, __version__, provenance.NOT_AVAILABLE, "unit tests do not read the git checkout they run from"
+    )
+    provenance.current_provenance = lambda: _unavailable  # type: ignore[assignment]
     GOLDEN.write_text(golden_text(), encoding="utf-8")
     print(f"wrote {GOLDEN}")
     SUMMARY_GOLDEN.write_text(summary_golden_text(), encoding="utf-8")
