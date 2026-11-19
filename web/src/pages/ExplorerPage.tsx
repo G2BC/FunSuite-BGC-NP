@@ -1,16 +1,38 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { TableProperties, Loader2 } from 'lucide-react';
 import { FacetedFilters } from '../components/explorer/FacetedFilters';
 import { BgcDataGrid } from '../components/explorer/BgcDataGrid';
 import { useBgcData } from '../context/BgcDataContext';
-import { sampleNameOfKey } from '../utils/resultsFolders';
 import { NoBgcNotice } from '../components/common/NoBgcNotice';
-import { bgcOpener, pageLinkProps } from '../utils/openBgc';
-import { wholeSampleRoute } from '../utils/viewRoute';
+import { NoDatasetScreen } from '../components/common/NoDatasetScreen';
+import { StepStatusPanel } from '../components/common/StepStatusNote';
+import { ExplorerStatesNote } from '../components/common/MiningToolStates';
+import { AnnotationNotComputed } from '../components/annotation/BgcAnnotationPanel';
+import { AnnotatorStatesPanel } from '../components/annotation/AnnotatorStates';
+import { AnnotationExportsCard } from '../components/common/AnnotationExports';
+import { annotationAbsenceNote, annotationOverview, bgcAnnotateStates } from '../utils/annotationRecord';
+import { columnSetOf, tableFacts } from '../utils/clusterTable';
+import { useAnnotationExports } from '../utils/useAnnotationExports';
+import { useViewChoices } from '../utils/useViewChoices';
+import { bgcOpener } from '../utils/openBgc';
+import { BGC_ANNOTATE, BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE } from '../utils/steps';
 
-export const ExplorerPage: React.FC<{ navigate: (route: string) => void }> = ({ navigate }) => {
-  const { report, setSelectedBgcId, isLoading, availableSamples } = useBgcData();
+/**
+ * The view `Clusters` of a genome, `#/s/<sample>/all/clusters` (T806, `docs/redesign/proposal.md` §6.3 and §6.5, mock-ups `a3` and `a10`): ONE table of its clusters in place of the four the app had (the BGC
+ * Explorer, the BGC Annotate page, the Chemical Classification page and the Bioactivity & Properties page). The heading carries the sample, its organism and strain and how many clusters and scaffolds
+ * there are; under it the filters (with the switch between the three sets of columns, `Overview`, `Annotation` and `Chemistry`, which is the address's `columns`) and the table, fifty rows a page with the
+ * page in the address. Beside the table is said only what is wrong, for the set shown: the columns whose tool failed (Overview and Chemistry), the annotators that failed (Annotation) and the steps
+ * that ended degraded or failed. The Annotation set also offers the annotated TSV, GFF3 and GenBank, and says once, instead of the table, that no cluster has a BGC Annotate summary.
+ */
+export const ExplorerPage: React.FC<{ navigate: (route: string) => void; headingId: string }> = ({ navigate, headingId }) => {
+  const { report, setSelectedBgcId, isLoading, servedSampleId } = useBgcData();
+  const { query } = useViewChoices();
+  const set = columnSetOf(query);
   const bgcs = report.bgcs || [];
+  // every hook runs before the early returns below (a reload renders once without the dataset and again with it, error #310, T83)
+  const overview = useMemo(() => annotationOverview(bgcs), [bgcs]);
+  const states = useMemo(() => bgcAnnotateStates(report.metadata, servedSampleId !== null), [report.metadata, servedSampleId]);
+  const { exports: annotatedExports, retry: retryExports } = useAnnotationExports(servedSampleId, bgcs.length > 0 && set === 'annotation');
 
   if (isLoading) {
     return (
@@ -18,12 +40,8 @@ export const ExplorerPage: React.FC<{ navigate: (route: string) => void }> = ({ 
         <div className="w-16 h-16 rounded-3xl bg-cyan-500/10 dark:bg-cyan-500/20 text-cyan-700 dark:text-cyan-400 flex items-center justify-center mx-auto border border-cyan-500/30 shadow-xl animate-pulse">
           <Loader2 className="w-8 h-8 animate-spin" aria-hidden="true" />
         </div>
-        <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
-          Loading Consolidated Dataset…
-        </h2>
-        <p className="text-caption text-slate-600 dark:text-slate-400 font-mono">
-          Fetching multi-omics BGC annotations, chemical structures, and bioactivities.
-        </p>
+        <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">Loading Consolidated Dataset…</h2>
+        <p className="text-caption text-slate-600 dark:text-slate-400 font-mono">Fetching multi-omics BGC annotations, chemical structures, and bioactivities.</p>
       </div>
     );
   }
@@ -37,70 +55,59 @@ export const ExplorerPage: React.FC<{ navigate: (route: string) => void }> = ({ 
     );
   }
 
-  if (bgcs.length === 0) {
-    return (
-      <div className="py-16 max-w-2xl mx-auto text-center space-y-6">
-        <div className="w-20 h-20 rounded-3xl bg-cyan-500/10 dark:bg-cyan-500/20 text-cyan-700 dark:text-cyan-500 flex items-center justify-center mx-auto border border-cyan-500/30 shadow-xl">
-          <TableProperties className="w-10 h-10" />
-        </div>
-        <div className="space-y-2">
-          <h2 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-            No Consolidated Dataset Loaded
-          </h2>
-          <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed max-w-lg mx-auto">
-            To search, filter, and inspect biosynthetic gene clusters across genomic scaffolds and consensus tiers, please upload a fungal genome sequence or launch the pipeline from the Home page.
-          </p>
-        </div>
-        <div>
-          <a
-            {...pageLinkProps('#/')}
-            className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-400 hover:from-cyan-400 hover:to-indigo-500 text-slate-950 font-black text-sm shadow-lg shadow-cyan-500/25 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none"
-          >
-            <span>Go to Home (Upload &amp; Execute) &rarr;</span>
-          </a>
-        </div>
-
-        {availableSamples.length > 0 && (
-          <div className="pt-6 border-t border-slate-200 dark:border-slate-800 space-y-3">
-            <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-              Or load an available processed dataset:
-            </p>
-            <div className="flex flex-wrap items-center justify-center gap-2.5">
-              {availableSamples.map((s) => (
-                <a
-                  key={s.id}
-                  {...pageLinkProps(wholeSampleRoute(s.id, 'dashboard'))}
-                  className={`inline-flex max-w-full items-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-dark-900 border border-slate-300 dark:border-slate-700 hover:border-cyan-500 hover:bg-cyan-50/50 dark:hover:bg-dark-800 text-xs font-mono font-bold text-slate-900 dark:text-slate-100 transition cursor-pointer shadow-sm focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none${s.unreadable ? ' flex-wrap' : ''}`}
-                >
-                  <span className="text-cyan-700 dark:text-cyan-400 max-w-full break-words">{sampleNameOfKey(s.id)}</span>
-                  {s.organism && (
-                    <span className="font-sans font-normal text-slate-600 dark:text-slate-400 max-w-full break-words">
-                      ({s.organism})
-                    </span>
-                  )}
-                  <span className="inline-flex max-w-full items-center gap-2">
-                    {s.unreadable && (
-                      <span className="font-sans font-normal text-rose-800 dark:text-rose-300 min-w-0 [overflow-wrap:anywhere] text-left">
-                        (unreadable: {s.error})
-                      </span>
-                    )}
-                    <span className="text-cyan-700 dark:text-cyan-400 font-bold">&rarr;</span>
-                  </span>
-                </a>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-    );
-  }
+  if (bgcs.length === 0) return <NoDatasetScreen icon={TableProperties} to="search, filter, and inspect biosynthetic gene clusters across genomic scaffolds and consensus tiers" />;
 
   const handleInspectBgc = bgcOpener(navigate, setSelectedBgcId);
+  const facts = tableFacts(report, servedSampleId);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3" data-testid="clusters-page">
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1" data-testid="clusters-head">
+        <h1 id={headingId} tabIndex={-1} className="text-base font-semibold text-slate-900 dark:text-slate-100">
+          Clusters
+        </h1>
+        <span className="min-w-0 font-mono text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]" data-testid="clusters-sample">
+          {facts.sample}
+        </span>
+        {(facts.organism !== '' || facts.strain !== '') && (
+          <span className="min-w-0 text-xs text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]" data-testid="clusters-organism">
+            {facts.organism !== '' && <i>{facts.organism}</i>}
+            {facts.organism !== '' && facts.strain !== '' && ' '}
+            {facts.strain}
+          </span>
+        )}
+        <span className="text-xs text-slate-600 dark:text-slate-400" data-testid="clusters-count">
+          {facts.clusters}
+        </span>
+        {facts.scaffolds !== null && <span className="text-xs text-slate-600 dark:text-slate-400">{facts.scaffolds}</span>}
+      </div>
+
       <FacetedFilters />
-      <BgcDataGrid onInspectBgc={handleInspectBgc} />
+
+      {/* what is wrong, for the set shown: a failed tool is one line, and nothing else is said (decision 73) */}
+      {set === 'overview' && <ExplorerStatesNote report={report} set="overview" />}
+      {set === 'annotation' && (
+        <>
+          <StepStatusPanel report={report} step={BGC_ANNOTATE} reasons={false} />
+          <AnnotatorStatesPanel states={states} heading="Annotators that did not run, or ran without all their tools" as="h3" />
+        </>
+      )}
+      {set === 'chemistry' && (
+        <>
+          <ExplorerStatesNote report={report} set="chemistry" />
+          <StepStatusPanel report={report} step={CHEMICAL_STRUCTURE} reasons={false} />
+          <StepStatusPanel report={report} step={CHEMICAL_CLASSIFICATION} reasons={false} />
+          <StepStatusPanel report={report} step={BIOACTIVITY_PROPERTIES} reasons={false} />
+        </>
+      )}
+
+      {set === 'annotation' && overview.state !== 'rows' ? (
+        <AnnotationNotComputed note={annotationAbsenceNote(states, overview.state, overview.note)} command states={states} />
+      ) : (
+        <BgcDataGrid onInspectBgc={handleInspectBgc} />
+      )}
+
+      {set === 'annotation' && <AnnotationExportsCard sampleId={servedSampleId} view={annotatedExports} onRetry={retryExports} />}
     </div>
   );
 };

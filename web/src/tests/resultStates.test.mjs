@@ -891,7 +891,8 @@ describe('the BGC Mining pages and tabs name every tool that did not run, and dr
   it('draws the Explorer\'s optional columns only when their tool gave a value, and says nothing for the others unless their tool failed (T630)', async () => {
     const full = await explorer(dataset('full', 'cfok'));
     const heads = (html) => [...html.matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1].trim());
-    assert.ok(heads(full).includes('GCF ID') && heads(full).includes('QED'));
+    // T806: QED and the top bioactivity are the Chemistry set's columns (`clusterChemistry.test.mjs`, `clustersView.test.mjs`), not the Overview's
+    assert.ok(heads(full).includes('GCF ID') && !heads(full).includes('QED'));
     // T772b (the user's request of 2026-11-08): the table has no captain, route, structure or BGC-MAP column
     assert.ok(!heads(full).some((h) => /Nearest|Structure|BGC-MAP/.test(h)), `no column of the four: ${heads(full).join(' | ')}`);
     assert.ok(!heads(full).includes('Top Bioactivity'), 'no score exists for any cluster: the column is not drawn');
@@ -979,7 +980,7 @@ describe('the BGC Mining pages and tabs name every tool that did not run, and dr
     for (const b of none.bgcs) b.mibig_top_hit = null;
     const html = await explorer(none);
     assert.doesNotMatch(html, /Minimum MIBiG hit score percentage/);
-    assert.match(textOf(html), /No MIBiG hit score is recorded for any BGC in this dataset/);
+    assert.doesNotMatch(textOf(html), /No MIBiG hit score is recorded/, 'T806: no sentence explains the missing slider (decision 73)');
     assert.deepStrictEqual(empties(html), []);
   });
 

@@ -1640,14 +1640,17 @@ export function overviewWords(counts: OverviewCounts): string {
   return `${counts.clusters} ${counts.clusters === 1 ? 'cluster' : 'clusters'}: ${parts.join(', ')}.`;
 }
 
+/** The row of one cluster: its summary, or the state that says why it has none (the cluster table's Annotation set draws one row for each cluster of its page, T806). */
+export function overviewRow(bgc: Pick<ConsolidatedBGC, 'consolidated_id' | 'consensus_class' | 'annotation' | 'genes'>): OverviewRow {
+  const view = bgcAnnotation(bgc);
+  const head = { bgcId: bgc.consolidated_id, consensusClass: text(bgc.consensus_class) ?? '' };
+  if (view.state === 'annotated') return { state: 'annotated', ...head, summary: view.summary };
+  return { state: view.state, ...head, note: view.note };
+}
+
 /** The BGC Annotate summaries of `bgcs`, one row per cluster, in the words of the BGC page's tab. Empty `bgcs` is the caller's case. */
 export function annotationOverview(bgcs: readonly Pick<ConsolidatedBGC, 'consolidated_id' | 'consensus_class' | 'annotation' | 'genes'>[]): AnnotationOverview {
-  const rows: OverviewRow[] = bgcs.map((bgc) => {
-    const view = bgcAnnotation(bgc);
-    const head = { bgcId: bgc.consolidated_id, consensusClass: text(bgc.consensus_class) ?? '' };
-    if (view.state === 'annotated') return { state: 'annotated', ...head, summary: view.summary };
-    return { state: view.state, ...head, note: view.note };
-  });
+  const rows: OverviewRow[] = bgcs.map(overviewRow);
   const counts: OverviewCounts = {
     clusters: rows.length,
     annotated: rows.filter((row) => row.state === 'annotated').length,
