@@ -11280,7 +11280,7 @@ describe('A gene whose arrow has no room for its locus tag has none, selected, h
     assert.match(trackSource, /aria-label="Zoom in genomic track"/);
     // The Help page says so, in the words of the rule (the least room, the three ways to the locus tag).
     const help = fs.readFileSync(path.join(webSrcDir, 'pages', 'HelpPage.tsx'), 'utf-8');
-    assert.match(help, /An arrow carries its locus tag only when its body \(the arrow without its head\) is wide enough to hold it, and a narrower gene has none, selected or not\. Hover it or Tab onto it for its popover, select it \(click, Enter or Space\) to open it on the BGC Annotate tab with its evidence, or zoom in until the arrow is wide enough\./);
+    assert.match(help, /An arrow carries its locus tag only when its body \(the arrow without its head\) is wide enough to hold it, and a narrower gene has none, selected or not\. Hover it or Tab onto it for its popover, select it \(click, Enter or Space\) to open it in the BGC Annotate view with its evidence, or zoom in until the arrow is wide enough\./);
   });
 
   it('flags a rule that keeps a tag no arrow has room for, repeats it in the canvas, or loses a way to name the gene (the scan itself)', () => {
@@ -15608,12 +15608,12 @@ describe('The no-dataset screen and the Help page of the BGC Annotate view (T351
   it('says on the Help page what the page lists, how a cluster opens, what "not computed" means and that the view menu never scrolls', () => {
     const help = read(HELP);
     assert.match(help, /import \{ BGC_ANNOTATE_COMMAND \} from '\.\.\/utils\/annotationRecord';/);
-    assert.match(help, /<Code>#\/s\/&lt;sample&gt;\/all\/bgc-annotate<\/Code>/);
-    assert.match(help, /#\/s\/&lt;sample&gt;\/&lt;cluster id&gt;\/bgc-annotate/);
+    assert.match(help, /<Code>#\/s\/&lt;sample&gt;\/&lt;cluster or all&gt;\/&lt;view&gt;<\/Code>/);
+    assert.match(help, /#\/s\/&lt;sample&gt;\/&lt;cluster id&gt;\/&lt;view&gt;/);
     assert.match(help, /<Code>\{BGC_ANNOTATE_COMMAND\}<\/Code>/);
     assert.match(help, /The menu never scrolls sideways: what does not fit is in the <Code>More<\/Code> button, which Down or Enter opens, Down and Up move through, and Escape closes and gives the focus back\./);
-    assert.deepStrictEqual([...help.matchAll(/id: '([a-z]+)',\s*title: '\d\. /g)].map((m) => m[1]), ['run', 'open', 'progress', 'pages', 'bgc', 'exports', 'keyboard'], 'the sections keep their ids in order');
-    assert.deepStrictEqual([...help.matchAll(/title: '(\d)\. /g)].map((m) => m[1]), ['1', '2', '3', '4', '5', '6', '7'], 'the sections stay numbered in order');
+    assert.deepStrictEqual([...help.matchAll(/id: '([a-z]+)',\s*title: '\d\. /g)].map((m) => m[1]), ['run', 'open', 'progress', 'place', 'dashboards', 'pages', 'bgc', 'exports', 'keyboard'], 'the sections keep their ids in order');
+    assert.deepStrictEqual([...help.matchAll(/title: '(\d)\. /g)].map((m) => m[1]), ['1', '2', '3', '4', '5', '6', '7', '8', '9'], 'the sections stay numbered in order');
   });
 
   it('spells no step number in the no-dataset screen or the header (no Step <digit>)', () => {

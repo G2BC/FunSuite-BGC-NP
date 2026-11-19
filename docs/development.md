@@ -194,8 +194,8 @@ FunSuite-BGC-NP/
 └── web/                        # FunSuite-BGC-NP React / Vite interactive web studio
     ├── package.json
     ├── src/
-    │   ├── pages/              # Studio views: Home, Progress, About, Help, Dashboard, Explorer, Visualizer, Network
-    │   ├── components/         # Multi-track visualizer, GCF graph, DataGrid, Navbar, Footer
+    │   ├── pages/              # Studio views: Home, Progress, About, How to Use, Rules, the two dashboards, Clusters, Compounds, Genes, GCF Network, Gene Prediction, a cluster's page
+    │   ├── components/         # Dashboard sections and charts, multi-track visualizer, GCF graph, cluster table, context bar and view menu, Footer
     │   ├── types/bgc.ts        # Strict TypeScript interfaces matching Pydantic schemas
     │   └── tests/              # Frontend schema ingestion & export tests
     └── vite.config.ts

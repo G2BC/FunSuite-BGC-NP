@@ -275,7 +275,7 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.strictEqual(built('virulence_families'), true);
     assert.match(t, /Virulence: Two Host Tracks/);
     assert.match(t, /No validated host-matched effector predictor exists for human or animal-pathogenic fungi: on the animal track the evidence shown is curated-reference \(PHI-base\) and family evidence\./);
-    assert.match(t, /the host context shown on the BGC Annotate page lists, as a tooltip, the tools that were not requested/);
+    assert.match(t, /The unit line of the virulence panel on a dashboard names the host context the run declared, and that panel charts only the genes the run grades as supported\./);
     for (const phrase of FORBIDDEN) assert.ok(!t.toLowerCase().includes(phrase));
     assert.doesNotMatch(t, /\b[Cc]ards? T\d+/, 'the About page names no internal card');
     // docs/tools.md carries the same statuses (the project keeps the two in sync)

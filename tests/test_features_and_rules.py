@@ -3,7 +3,8 @@
 The document is the official reference of the features and the rules by which FunSuite-BGC-NP decides. A reader trusts its numbers, so
 each one is written as a token ``<section>.<key> = <value>`` (``TOOL_DEFAULTS``), ``timeouts.<tool> = value`` (``TOOL_TIMEOUTS_MIN``) or
 ``policies:<policy>.<path> = value`` (``annotation_policies.yaml``), and these tests read every such token and compare it with the code.
-They also keep the document's shape: unique rule ids that every reference resolves to, no task or card number, no repeated heading, and
+A number that only the web app holds (the break of a strip of measured values, the page of a table) is written ``web:<module>.<NAME> = <value>`` and read from the
+``export const <NAME> = <value>;`` of ``web/src/utils/<module>.ts``. They also keep the document's shape: unique rule ids that every reference resolves to, no task or card number, no repeated heading, and
 the release pins and counts it states.
 """
 
@@ -25,11 +26,12 @@ from funsuite_bgc_np.gene_prediction import evidence_sets
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DOC = REPO_ROOT / "docs" / "features_and_rules.md"
 RESOURCES = REPO_ROOT / "src" / "funsuite_bgc_np" / "resources"
+WEB_UTILS = REPO_ROOT / "web" / "src" / "utils"
 
 #: The rule-id families, one per step (and the cross-cutting and web families).
 RULE_ID = r"(?:GP|BM|BA|VX|RS|CS|CJ|CC|BP|X|N|WB)-\d+"
-#: A constant written in the document: ``<section>.<key> = <value>``.
-CONSTANT = re.compile(r"`((?:policies:)?[a-z_][a-z_0-9]*(?:\.[A-Za-z_0-9]+)+) = ([^`]+)`")
+#: A constant written in the document: ``<section>.<key> = <value>``, or ``web:<module>.<NAME> = <value>`` for a number of the web app.
+CONSTANT = re.compile(r"`((?:policies:)?[a-z_][a-z_0-9]*(?:\.[A-Za-z_0-9]+)+|web:[A-Za-z0-9]+\.[A-Z][A-Z0-9_]*) = ([^`]+)`")
 #: Nothing in a user-facing document names a task, a card or a board decision.
 FORBIDDEN = re.compile(r"\bT\d{2,4}\b|\b[Cc]ards?\b|\b[Tt]asks?\b|[Bb]oard decision|\b[Dd]ecision \d+")
 
@@ -49,6 +51,13 @@ def _literal(raw: str):
 
 def _resolve(path: str):
     """The value of ``section.key`` in the code (a ``KeyError`` when the document names something that does not exist)."""
+    if path.startswith("web:"):
+        module, name = path[len("web:"):].split(".")
+        source = (WEB_UTILS / f"{module}.ts").read_text(encoding="utf-8")
+        found = re.search(rf"^export const {name}(?::\s*[A-Za-z]+)?\s*=\s*([^;]+);", source, flags=re.MULTILINE)
+        if found is None:
+            raise KeyError(f"web/src/utils/{module}.ts has no `export const {name} = <literal>;`")
+        return _literal(found.group(1))
     if path.startswith("policies:"):
         node = yaml.safe_load((RESOURCES / "annotation_policies.yaml").read_text(encoding="utf-8"))["policies"]
         parts = path[len("policies:"):].split(".")
@@ -75,6 +84,25 @@ def _same(a, b) -> bool:
 def test_the_document_states_its_constants():
     tokens = CONSTANT.findall(_text())
     assert len(tokens) >= 150, f"the scan found only {len(tokens)} constants: has the token format changed?"
+
+
+def test_the_web_numbers_of_the_dashboards_are_stated_and_read_from_their_modules():
+    """The numbers the dashboard rules (WB-16 to WB-20) and the tables' pages state are the web app's own constants, so a change of one fails here."""
+    stated = {path: raw for path, raw in CONSTANT.findall(_text()) if path.startswith("web:")}
+    assert sorted(stated) == [
+        "web:clusterTable.CLUSTER_PAGE_SIZE",
+        "web:compoundMarks.FEW_COMPOUNDS",
+        "web:genomeBgcPrediction.ATLAS_MAX_CLUSTERS",
+        "web:starshipGenes.GENES_PAGE_SIZE",
+        "web:stripScale.BREAK_MADS",
+        "web:stripScale.LOG_RATIO",
+        "web:stripScale.MIN_FOR_BREAK",
+    ]
+    assert _resolve("web:stripScale.BREAK_MADS") == 10
+    assert _resolve("web:stripScale.MIN_FOR_BREAK") == 5
+    assert _resolve("web:stripScale.LANE_GAP") == 4.5
+    with pytest.raises(KeyError):
+        _resolve("web:stripScale.NOT_A_CONSTANT")
 
 
 @pytest.mark.parametrize(("path", "raw"), sorted(set(CONSTANT.findall(_text()))))
