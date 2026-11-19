@@ -663,3 +663,32 @@ html:has(header :focus-visible) {
     scroll-padding-top: calc(var(--header-height, 0px) + var(--thead-height, 0px) + 0.5rem);
   }
 }
+
+/*
+ * The cluster table of a genome, the view `Clusters` (T806, `docs/redesign/proposal.md` §6.3, mock-up `a3`; `components/explorer/BgcDataGrid.tsx`). The table lists up to fifty clusters a page, so its header
+ * row sticks to the page's header while the rows scroll, as the Starship's gene table's does (the block above): at least 1280 px wide and more than 500 px high (`CLUSTERS_TABLE_WIDE_QUERY` of
+ * `utils/clusterTable.ts` spells the same query, and a test keeps the two equal), where the table fits its region, so the region has no sideways scroll of its own and the header sticks to the
+ * PAGE and not to a scroller. The table's layout is automatic: the cells wrap (an id breaks anywhere), so the sets of columns share the width by what each asks for.
+ * Below that window the region scrolls sideways (a labelled, focusable region, a tab stop only then) and the header row scrolls with the table. The sticky header covers what the browser
+ * scrolls under it, so the page's scroll padding grows by the header row's height (`--thead-height`, which the table writes from a ResizeObserver, never typed); a control of the page's own
+ * header zeroes the padding (`html:has(header :focus-visible)` above has the higher specificity).
+ */
+@layer components {
+  .clusters-region {
+    position: relative;
+    overflow-x: auto;
+  }
+}
+@media (min-width: 1280px) and (min-height: 501px) {
+  .clusters-region {
+    overflow-x: visible;
+  }
+  .clusters-region thead th {
+    position: sticky;
+    top: var(--header-height, 0px);
+    z-index: 1;
+  }
+  html:has(.clusters-region) {
+    scroll-padding-top: calc(var(--header-height, 0px) + var(--thead-height, 0px) + 0.5rem);
+  }
+}

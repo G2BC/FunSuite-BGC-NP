@@ -2514,7 +2514,7 @@ describe('The battery can fail: mutated copies of utils/annotationRecord.ts disa
     ['the overview lists a sample with no summary as rows', 'if (rows.length > 0 && counts.notInDataset === rows.length) return', 'if (false) return'],
     ['the overview lists a sample with no annotator as rows', 'if (rows.length > 0 && counts.noAnnotator === rows.length) return', 'if (false) return'],
     ['the overview hides a mix of the two states without a summary', 'counts.noAnnotator === rows.length', 'counts.noAnnotator + counts.notInDataset === rows.length'],
-    ['the overview drops a cluster without a summary', 'const rows: OverviewRow[] = bgcs.map((bgc) => {', 'const rows: OverviewRow[] = bgcs.filter((bgc) => bgcAnnotation(bgc).state === \'annotated\').map((bgc) => {'],
+    ['the overview drops a cluster without a summary', 'const rows: OverviewRow[] = bgcs.map(overviewRow);', 'const rows: OverviewRow[] = bgcs.filter((bgc) => bgcAnnotation(bgc).state === \'annotated\').map(overviewRow);'],
     ['the overview takes a method from a cluster without a summary', 'const summaries = rows.flatMap((row) => (row.state === \'annotated\' ? [row.summary] : []));', 'const summaries = rows.flatMap((row) => (row.state === \'annotated\' ? [row.summary] : [{ method: \'funsuite-heuristic:invented\' } as never]));'],
     ['the overview invents a class', "consensusClass: text(bgc.consensus_class) ?? ''", "consensusClass: text(bgc.consensus_class) ?? 'Unknown'"],
     ['the overview lists a method twice', 'const methods = [...new Set(summaries.map((summary) => summary.method).filter((method) => method !== \'\'))];', 'const methods = summaries.map((summary) => summary.method).filter((method) => method !== \'\');'],

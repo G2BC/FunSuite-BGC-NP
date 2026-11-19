@@ -2551,7 +2551,7 @@ describe('a loaded dataset with no BGC is not "no dataset", and no evidence row 
   // The five views that list, draw or score BGCs, each with the screen it shows for "no dataset".
   const PAGES = [
     ['pages/DashboardPage.tsx', 'No Consolidated Dataset Loaded'],
-    ['pages/ExplorerPage.tsx', 'No Consolidated Dataset Loaded'],
+    ['pages/ExplorerPage.tsx', '<NoDatasetScreen'],
     ['pages/DiscoveryPage.tsx', 'No Consolidated Dataset Loaded'],
     ['pages/VisualizerPage.tsx', 'No biosynthetic gene cluster selected'],
     ['components/network/GcfNetworkGraph.tsx', 'No Consolidated Dataset Loaded'],
@@ -3281,9 +3281,12 @@ describe('a SMILES with a wildcard atom is a partial structure: flagged, kept, n
     assert.match(discovery, /<ToolStateCell step="bioactivity_properties" state=\{admetState\} \/>/);
     assert.match(discovery, /Their cells read "Not asked", never 0\./);
     const grid = read('components/explorer/BgcDataGrid.tsx');
-    // T772b: the Explorer has no Structure and no BGC-MAP column (the four columns of the user's request); its QED cell keeps the withheld reason
+    // T772b: the Explorer has no Structure and no BGC-MAP column (the four columns of the user's request); T806: the properties are the Chemistry set's, whose compound with none says which tool gave
+    // none and why, from the tool's state (a withheld reason is that state's reason), never a zero
     assert.doesNotMatch(grid, /structureToolState|Partial model|2D Model|bgc_map_match_score/, 'the Explorer draws no Structure and no BGC-MAP cell');
-    assert.match(grid, /withheldReason\(bgc\.bioactivity_properties, 'admet_ai'\)/);
+    assert.match(read('utils/clusterChemistry.ts'), /bioactivityToolState\(bgc\.bioactivity_properties, tool\)/);
+    assert.match(read('components/explorer/ClusterChemistryTable.tsx'), /\{compound\.missing\}/);
+    assert.doesNotMatch(read('components/explorer/ClusterChemistryTable.tsx'), /structureToolState|Partial model|2D Model|bgc_map_match_score/);
   });
 
   it('counts a fragment in no aggregate as a zero: the summaries and the scatter say how many are left out', () => {
@@ -3455,7 +3458,7 @@ describe('A job that finished with problems, or failed, says so; an unreadable s
     const lists = [
       'pages/DashboardPage.tsx',
       'pages/DiscoveryPage.tsx',
-      'pages/ExplorerPage.tsx',
+      'components/common/NoDatasetScreen.tsx', // the Clusters view's "no dataset" screen (T806) is this component's
       'components/network/GcfNetworkGraph.tsx',
     ];
     for (const rel of lists) {
@@ -4215,7 +4218,6 @@ describe('A compact header on a phone, accessible names that hold the visible wo
       'components/layout/Picker.tsx',
       'pages/HomePage.tsx',
       'components/dashboard/ClassDistribution.tsx',
-      'components/explorer/BgcDataGrid.tsx',
       'components/annotation/GeneRoleTable.tsx',
       'components/structure/CatalyticDomainTable.tsx',
       'components/structure/AssemblyRibbon.tsx',
@@ -4297,8 +4299,8 @@ describe('A focused control is never left under the sticky header (T170, WCAG 2.
 
   it('is not overridden: no other scroll padding on the root, no overflow on the root that would move the scroller', () => {
     const declared = [...code.matchAll(/([^{}]+)\{[^{}]*\bscroll-padding(?:-[a-z]+)?\s*:/g)].map((m) => m[1].replace(/\s+/g, ' ').trim());
-    // the fifth is the Starship's gene table (T803): in the window its header sticks in, the padding grows by the header row's height (its own block below)
-    assert.deepStrictEqual(declared, ['html', 'html:has(header :focus-visible)', 'html', 'html', 'html:has(.genes-region)'], 'the four rules above (the last two inside the short-window and the narrow-window queries) and the gene table\'s are the only scroll padding of the stylesheet');
+    // the fifth is the Starship's gene table (T803) and the sixth the genome's cluster table (T806): in the window their header sticks in, the padding grows by the header row's height (their own blocks below)
+    assert.deepStrictEqual(declared, ['html', 'html:has(header :focus-visible)', 'html', 'html', 'html:has(.genes-region)', 'html:has(.clusters-region)'], 'the four rules above (the last two inside the short-window and the narrow-window queries) and the two tables\' are the only scroll padding of the stylesheet');
     assert.doesNotMatch(code, /(?:^|\n)(?:html|body|#root)\s*\{[^}]*\boverflow(?:-y)?\s*:\s*(?:auto|scroll|hidden)/, 'the root must stay the scroller: the padding is set on it');
     assert.doesNotMatch(read('App.tsx'), /scroll-p[a-z]*-|scrollPadding/);
     const index = fs.readFileSync(path.join(webDir, 'index.html'), 'utf-8');
@@ -4310,9 +4312,9 @@ describe('A focused control is never left under the sticky header (T170, WCAG 2.
     // scrolls with its header and its tab stops are the Evidence buttons, so there is nothing to give room to.
     const table = read('components', 'annotation', 'GeneRoleTable.tsx');
     assert.doesNotMatch(table, /sticky|--thead-height|useHeightVariable/);
-    // the one table whose header row sticks is the Starship's gene table (T803, its own block at the end of this file): it alone writes the header-row variable
+    // the two tables whose header row sticks are the Starship's gene table (T803) and the genome's cluster table (T806, their own blocks at the end of this file): they alone write the header-row variable
     for (const file of tsxFiles) {
-      if (file.endsWith(path.join('components', 'genes', 'StarshipGenesTable.tsx'))) continue;
+      if (file.endsWith(path.join('components', 'genes', 'StarshipGenesTable.tsx')) || file.endsWith(path.join('components', 'explorer', 'BgcDataGrid.tsx'))) continue;
       assert.ok(!fs.readFileSync(file, 'utf-8').includes('--thead-height'), `${path.relative(webSrcDir, file)} must not spell the header-row variable`);
     }
     assert.ok(!fs.existsSync(path.join(webSrcDir, 'components', 'inspector', 'GeneFeatureTable.tsx')), 'the Gene & Domain Features table is gone');
@@ -6166,7 +6168,7 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
     const buttons = [
       ['pages/DashboardPage.tsx', 'Go to Home'],
       ['pages/DiscoveryPage.tsx', 'Go to Home'],
-      ['pages/ExplorerPage.tsx', 'Go to Home'],
+      ['components/common/NoDatasetScreen.tsx', 'Go to Home'], // the Clusters view's (and BGC Annotate's) "no dataset" screen
       ['pages/HomePage.tsx', 'Start Pipeline'],
     ];
     for (const [file, name] of buttons) {
@@ -7553,8 +7555,6 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
     // its entry follows.
     const ROOM_REVIEWED = [
       { file: 'components/dashboard/TopHitsTable.tsx', match: /View candidate cluster/, uses: 1, why: 'the last cell of a row (`pr-2`, `py-3`): the table\'s other columns are to its left' },
-      { file: 'components/explorer/BgcDataGrid.tsx', match: /Export \$\{bgc\.consolidated_id\} JSON/, uses: 1, why: 'the last cell of a row (`pr-4`, `py-3.5`): the other columns are to its left' },
-      { file: 'components/explorer/BgcDataGrid.tsx', match: /Inspect \$\{bgc\.consolidated_id\}`/, uses: 1, why: 'the last cell of a row (`pr-4`, `py-3.5`): the other columns are to its left' },
       { file: 'components/structure/CatalyticDomainTable.tsx', match: /toggle the alternative substrates/, uses: 1, why: 'the last cell of a row (`pr-4`, `py-3`): the other columns are to its left' },
       { file: 'components/network/GcfNetworkGraph.tsx', match: /show details/, uses: 1, why: 'a member button under its family heading, in a list with `px-4 pb-4`: the heading, not the container\'s top edge, is above it' },
       { file: 'components/structure/AssemblyRibbon.tsx', match: /Module \$\{idx \+ 1\}/, uses: 1, why: 'a module between the Initiation and Termination caps of the chain, which are not focusable: none touches an edge at rest, and when the keyboard focus scrolls one to the scroller\'s edge `scroll-m-1.5` (T180) leaves the 6 px that hold its 2 px ring (4 px with the selected offset)' },
@@ -7632,7 +7632,7 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       }
       // rows, links with no ring: the global outline moved inside, the one indicator
       for (const [rel, needle, name, label] of [
-        ['components/explorer/BgcDataGrid.tsx', 'Inspect BGC ${bgc.consolidated_id}', 'a', 'the explorer\'s row link (T794: the row is no tab stop, its cluster id is the link)'],
+        ['components/explorer/ClusterTableParts.tsx', 'Inspect BGC ${bgc.consolidated_id}', 'a', 'the cluster table\'s row link (T794: the row is no tab stop, its cluster id is the link)'],
         ['components/structure/CatalyticDomainTable.tsx', 'Domain ${dom.domain_id}, ${view ?', 'tr', 'the domain table\'s rows'],
       ]) {
         const t = tag(read(rel), needle, name);
@@ -8958,33 +8958,35 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
     // (6b) T772b (the user's request of 2026-11-08): the BGC Explorer's table has no Nearest captain, Structure route, Structure and BGC-MAP columns. The captain is the Starship Machinery tab's
     // and the dashboard's top hits', the route the Chemical Structure tab's and step page's, the structure and the BGC-MAP score the structure card's and the gallery's.
     it('draws no Nearest captain, Structure route, Structure or BGC-MAP column in the Explorer\'s table, in the head or in a row', () => {
+      // T806: the Explorer's table is the cluster table's Overview set (BgcDataGrid.tsx); the route and the structure of a cluster are the Chemistry set's own columns (ClusterChemistryTable.tsx)
       const grid = stripComments(read('components/explorer/BgcDataGrid.tsx'));
-      const heads = [...grid.slice(grid.indexOf('<thead>'), grid.indexOf('</thead>')).matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1].trim());
-      assert.deepStrictEqual(heads, ['Cluster ID', 'Biosynthetic Class', 'QED', 'Top Bioactivity', 'Coordinates & Length', 'Consensus Tier', 'BGC Annotate', 'Curated reference match', 'GCF ID', 'MIBiG reference family', 'Actions']);
+      const headsOf = (code) => [...code.slice(code.indexOf('<thead'), code.indexOf('</thead>')).matchAll(/<th scope="col"[^>]*>([\s\S]*?)<\/th>/g)].map((m) => m[1].replace(/<[^>]*>/g, '').trim());
+      const heads = headsOf(grid);
+      assert.deepStrictEqual(heads, ['Cluster ID', 'Biosynthetic class', 'Coordinates (bp)', 'Length', 'Consensus tier', 'BGC Annotate', 'Curated reference match', 'GCF ID', 'MIBiG reference family', 'Export']);
       assert.doesNotMatch(grid, /NearestCaptainCell|StructureRouteBadge|StructureScopeChip|ToolStateInline|structureToolState|structure_prediction|BgcMapCaveat|RouteNotRecordedNote|routeGroups|captainWords/, 'no cell, helper or note of the four columns is imported');
       assert.doesNotMatch(grid, /Nearest|Structure route|>Structure<|BGC-MAP|columns\.captain/, 'no head or cell of the four columns');
       assert.doesNotMatch(grid, /\{\/\* (?:Nearest|Structure|BGC-MAP)/, 'no cell comment of the four columns');
-      // T431: four columns are drawn only when their tool gave a value (QED, Top Bioactivity, GCF ID, MIBiG reference family) and BGC Annotate's (T755) when some row has something to say,
-      // so the empty row spans the columns drawn: the 11 less one for each of those that is not
+      // T431: four columns are drawn only when their tool gave a value (BGC Annotate's when some row has something to say, T755; the GCF ID and the MIBiG reference family) so the empty row
+      // spans the columns drawn: the 7 that are always there and one more for each of those that is
       assert.match(grid, /<td colSpan=\{columnCount\}/, 'the empty row spans the columns drawn');
-      assert.match(grid, /const columnCount = 11 - \(columns\.gcf \? 0 : 1\) - \(columns\.reference \? 0 : 1\) - \(columns\.qed \? 0 : 1\) - \(columns\.topBioactivity \? 0 : 1\) - \(showAnnotate \? 0 : 1\);/);
-      assert.strictEqual(heads.length, 11, 'the head has 11 columns when every optional one is drawn');
+      assert.match(grid, /const columnCount = 7 \+ \(showAnnotate \? 1 : 0\) \+ \(columns\.gcf \? 1 : 0\) \+ \(columns\.reference \? 1 : 0\);/);
+      assert.strictEqual(heads.length, 10, 'the head has 10 columns when every optional one is drawn');
+      // the Annotation and Chemistry sets draw no captain column either, and the Chemistry set has no BGC Annotate column (the user's request of 2026-11-08 for the chemistry pages)
+      for (const rel of ['components/explorer/ClusterAnnotationTable.tsx', 'components/explorer/ClusterChemistryTable.tsx', 'components/explorer/ClusterTableParts.tsx']) {
+        assert.doesNotMatch(stripComments(read(rel)), /NearestCaptainCell|captainWords|Nearest captain|BGC-MAP|BgcMapCaveat/, `${rel}: no captain or BGC-MAP column`);
+      }
+      assert.doesNotMatch(stripComments(read('components/explorer/ClusterChemistryTable.tsx')), /BgcAnnotateCell|ClusterAnnotateCell|BGC Annotate|annotateColumnShown/, 'the Chemistry set has no BGC Annotate column');
       // the helper and its note know no captain column either
       const mining = stripComments(read('components/common/MiningToolStates.tsx'));
       assert.doesNotMatch(mining.slice(mining.indexOf('export function explorerColumns'), mining.indexOf('interface ColumnNote')), /captain/i, 'explorerColumns decides no captain column');
       assert.doesNotMatch(mining.slice(mining.indexOf('export const ExplorerStatesNote'), mining.indexOf('export const NoQedCell')), /captain/i, 'the Explorer\'s note has no row for the captain column');
       // the table's mutants: each of the four columns coming back is a finding
-      for (const [from, to] of [
-        ['<th scope="col" className="py-3.5">QED</th>', '<th scope="col" className="py-3.5 px-3">Nearest captain</th><th scope="col" className="py-3.5">QED</th>'],
-        ['<th scope="col" className="py-3.5">QED</th>', '<th scope="col" className="py-3.5">Structure route</th><th scope="col" className="py-3.5">QED</th>'],
-        ['<th scope="col" className="py-3.5">QED</th>', '<th scope="col" className="py-3.5">Structure</th><th scope="col" className="py-3.5">QED</th>'],
-        ['<th scope="col" className="py-3.5">QED</th>', '<th scope="col" className="py-3.5">BGC-MAP</th><th scope="col" className="py-3.5">QED</th>'],
-      ]) {
+      const ANCHOR = '<th scope="col" className={HEAD_CELL}>Biosynthetic class</th>';
+      for (const word of ['Nearest captain', 'Structure route', 'Structure', 'BGC-MAP']) {
         const raw = read('components/explorer/BgcDataGrid.tsx');
-        assert.ok(raw.includes(from), `mutation anchor: ${from}`);
-        const mutated = stripComments(raw.replace(from, to));
-        const mutantHeads = [...mutated.slice(mutated.indexOf('<thead>'), mutated.indexOf('</thead>')).matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1].trim());
-        assert.notStrictEqual(mutantHeads.length, 11, `the head count notices ${to}`);
+        assert.ok(raw.includes(ANCHOR), `mutation anchor: ${ANCHOR}`);
+        const mutated = stripComments(raw.replace(ANCHOR, `${ANCHOR}<th scope="col" className={HEAD_CELL}>${word}</th>`));
+        assert.notStrictEqual(headsOf(mutated).length, 10, `the head count notices ${word}`);
       }
     });
 
@@ -11925,8 +11927,8 @@ describe('The structure route is read in one place and said in plain words (T231
     some(mutated('discovery', 'return matchesRouteFilter(b, activeStage);', "return b.structure_prediction?.tractability_tier === 'Tier A';"), 'matchesRouteFilter()');
     some(mutated('discovery', 'emptyReason={routeFilterEmptyNote(activeStage, filteredBgcs.length)}', ''), 'why the chosen route holds no structure');
     some(mutated('gallery', '{emptyReason ?? ', '{'), 'route reason');
-    some(mutated('grid', '<th scope="col" className="py-3.5">QED</th>', '<th scope="col" className="py-3.5">Structure route</th><th scope="col" className="py-3.5">QED</th>'), 'no Structure route column');
-    some(mutated('grid', '<th scope="col" className="py-3.5">QED</th>', '<th scope="col" className="py-3.5">QED</th><td><StructureRouteBadge /></td>'), 'no Structure route column');
+    some(mutated('grid', '<th scope="col" className={HEAD_CELL}>Biosynthetic class</th>', '<th scope="col" className={HEAD_CELL}>Structure route</th><th scope="col" className={HEAD_CELL}>Biosynthetic class</th>'), 'no Structure route column');
+    some(mutated('grid', '<th scope="col" className={HEAD_CELL}>Biosynthetic class</th>', '<th scope="col" className={HEAD_CELL}>Biosynthetic class</th><td><StructureRouteBadge /></td>'), 'no Structure route column');
     some(mutated('viewer', 'variant="badge"', 'variant="chip"'), 'route badge');
     some(mutated('badge', "((variant === 'badge' ? status : null) ?? routeLabel(prediction))", 'routeLabel(prediction)'), 'status it stored');
     some(mutated('viewer', NOTE_ANCHOR, '<StructureRouteNote prediction={prediction} />' + NOTE_ANCHOR), 'route note');
@@ -12926,7 +12928,7 @@ describe("An unreadable sample's reason wraps inside its button, so the sample l
   // held the reason (a `w-full` button, a `min-w-0` text holder, `break-words`): measured, 0 px of overflow at 390 and 320 px, so it
   // is pinned, not changed.
   const ts = createRequire(import.meta.url)('typescript');
-  const LISTS = ['pages/DashboardPage.tsx', 'pages/DiscoveryPage.tsx', 'pages/ExplorerPage.tsx', 'components/network/GcfNetworkGraph.tsx'];
+  const LISTS = ['pages/DashboardPage.tsx', 'pages/DiscoveryPage.tsx', 'components/common/NoDatasetScreen.tsx', 'components/network/GcfNetworkGraph.tsx'];
   // Home's row is the `RunRow` component since T759 (the server's own runs and the runs of an opened folder share it): it is the file this block reads for Home.
   const HOME = 'components/common/RunRow.tsx';
   const sourceOf = (rel) => fs.readFileSync(path.join(webSrcDir, ...rel.split('/')), 'utf-8');
@@ -13078,17 +13080,19 @@ describe("An unreadable sample's reason wraps inside its button, so the sample l
 
   it('flags a button that can widen the page, squeeze the id or cut the reason (the scan itself)', () => {
     const some = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    // an anchor spells its line breaks, not the indentation that follows them (the lists are nested differently in the pages that draw them: T806 moved the Clusters view's into `NoDatasetScreen`)
+    const flexible = (text) => new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\n +/g, '\\n\\s*'));
     for (const rel of LISTS) {
       const source = sourceOf(rel);
       const mutated = (from, to) => {
-        assert.ok(source.includes(from), `mutation anchor missing in ${rel}: ${from}`);
-        return sampleButtonFindings(source.replace(from, to), rel);
+        assert.ok(flexible(from).test(source), `mutation anchor missing in ${rel}: ${from}`);
+        return sampleButtonFindings(source.replace(flexible(from), () => to), rel);
       };
       // The base's markup (T395 tip): the reason is `break-words` in a nowrap button, the id and the arrow are bare.
       const base = source
-        .replace('inline-flex max-w-full items-center gap-2 px-4', 'inline-flex items-center gap-2 px-4')
-        .replace("${s.unreadable ? ' flex-wrap' : ''}", '')
-        .replace('min-w-0 [overflow-wrap:anywhere] text-left">\n                        (unreadable:', 'break-words text-left">\n                        (unreadable:');
+        .replace(flexible('inline-flex max-w-full items-center gap-2 px-4'), () => 'inline-flex items-center gap-2 px-4')
+        .replace(flexible("${s.unreadable ? ' flex-wrap' : ''}"), () => '')
+        .replace(flexible('min-w-0 [overflow-wrap:anywhere] text-left">\n                        (unreadable:'), () => 'break-words text-left">\n                        (unreadable:');
       assert.notStrictEqual(base, source);
       const baseFindings = sampleButtonFindings(base, rel);
       for (const text of ['never outgrows its row', 'wraps (flex-wrap when s.unreadable)', 'can shrink below its longest word', 'breaks a path anywhere']) some(baseFindings, text);
@@ -16223,12 +16227,13 @@ describe('BGC Annotate\'s results reach the pages that list clusters or summaris
     must(found, hits, /<td colSpan=\{columnCount\} className="py-8/, 'the empty row spans the columns drawn (T431, T755)');
     must(found, hits, /\{showAnnotate && \(\s*<td className="py-3 px-3 align-top">\s*<BgcAnnotateCell bgc=\{bgc\} \/>\s*<\/td>\s*\)\}/, 'each top hit shows the cell when the column is drawn');
     const grid = s[GRID];
-    must(found, grid, /\{showAnnotate && <th scope="col" className="py-3\.5 px-3">BGC Annotate<\/th>\}/, 'the Explorer has a BGC Annotate column header, drawn when some row has something to say (T755)');
-    must(found, grid, /const showAnnotate = annotateColumnShown\(effectiveBgcs, report\.metadata\);/, 'the Explorer decides the column with the one helper, over every row it lists (all pages)');
-    must(found, grid, /- \(columns\.topBioactivity \? 0 : 1\) - \(showAnnotate \? 0 : 1\);/, 'the empty row spans the columns drawn, BGC Annotate\'s included (T755)');
-    must(found, grid, /\{showAnnotate && \(\s*<td className="py-3\.5 px-3 align-top">\s*<BgcAnnotateCell bgc=\{bgc\} \/>\s*<\/td>\s*\)\}/, 'each Explorer row shows the cell when the column is drawn');
-    const heads = [...grid.slice(grid.indexOf('<thead>'), grid.indexOf('</thead>')).matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1].trim());
-    if (heads.indexOf('BGC Annotate') !== heads.indexOf('Consensus Tier') + 1) found.push('the BGC Annotate column follows Consensus Tier');
+    // T806: the Explorer is the cluster table's Overview set; its BGC Annotate cell is the inline form of the same view (`ClusterAnnotateCell`, swatches in place of the chips)
+    must(found, grid, /\{showAnnotate && <th scope="col" className=\{HEAD_CELL\}>BGC Annotate<\/th>\}/, 'the Explorer has a BGC Annotate column header, drawn when some row has something to say (T755)');
+    must(found, grid, /const showAnnotate = annotateColumnShown\(all, report\.metadata\);/, 'the Explorer decides the column with the one helper, over every row it lists (all pages)');
+    must(found, grid, /const columnCount = 7 \+ \(showAnnotate \? 1 : 0\)/, 'the empty row spans the columns drawn, BGC Annotate\'s included (T755)');
+    must(found, grid, /\{showAnnotate && \(\s*<td className=\{`\$\{CELL_BASE\} min-w-\[14rem\]`\}>\s*<ClusterAnnotateCell bgc=\{bgc\} \/>\s*<\/td>\s*\)\}/, 'each Explorer row shows the cell when the column is drawn');
+    const heads = [...grid.slice(grid.indexOf('<thead'), grid.indexOf('</thead>')).matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1].trim());
+    if (heads.indexOf('BGC Annotate') !== heads.indexOf('Consensus tier') + 1) found.push('the BGC Annotate column follows Consensus tier');
     // T772b (the user's requests of 2026-11-08): neither table of the two Discovery step pages (Chemical Classification, Bioactivity & Properties) has a BGC Annotate column, in the head, in a row or
     // in a curated compound's rows; the BGC Explorer and the dashboard's top hits keep theirs
     const discovery = stripComments(s[DISCOVERY]);
@@ -16253,11 +16258,9 @@ describe('BGC Annotate\'s results reach the pages that list clusters or summaris
 
   it('keeps the tables\' other columns, their order and their scroll regions (the BGC Annotate column is one more)', () => {
     const grid = read(GRID);
-    const heads = [...grid.slice(grid.indexOf('<thead>'), grid.indexOf('</thead>')).matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1].trim());
-    assert.deepStrictEqual(heads, [
-      'Cluster ID', 'Biosynthetic Class', 'QED', 'Top Bioactivity',
-      'Coordinates & Length', 'Consensus Tier', 'BGC Annotate', 'Curated reference match', 'GCF ID', 'MIBiG reference family', 'Actions',
-    ]);
+    const heads = [...grid.slice(grid.indexOf('<thead'), grid.indexOf('</thead>')).matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1].trim());
+    // T806: the Overview set (the Export column's heading is a visually hidden word inside a span, so this head pattern skips it)
+    assert.deepStrictEqual(heads, ['Cluster ID', 'Biosynthetic class', 'Coordinates (bp)', 'Length', 'Consensus tier', 'BGC Annotate', 'Curated reference match', 'GCF ID', 'MIBiG reference family']);
     for (const rel of [TOP_HITS, DISCOVERY]) assert.match(read(rel), /role="region"\s+aria-label="[^"]+\(scrolls sideways on a narrow screen\)"\s+tabIndex=\{0\}/, `${rel} keeps its labelled scroll region`);
   });
 
@@ -16324,12 +16327,12 @@ describe('BGC Annotate\'s results reach the pages that list clusters or summaris
       ['the top hits decide the column on the whole dataset (T755)', mutate(TOP_HITS, 'annotateColumnShown(topHits, report.metadata)', 'annotateColumnShown(allBgcs, report.metadata)')],
       ['the top hits\' empty row spans the old width', mutate(TOP_HITS, '<td colSpan={columnCount} className="py-8', '<td colSpan={7} className="py-8')],
       ['the top hits\' span ignores the BGC Annotate column (T755)', mutate(TOP_HITS, ' + (showAnnotate ? 1 : 0);', ';')],
-      ['the Explorer loses the column header', mutate(GRID, '{showAnnotate && <th scope="col" className="py-3.5 px-3">BGC Annotate</th>}', '')],
-      ['the Explorer loses the cell', mutate(GRID, '<BgcAnnotateCell bgc={bgc} />', '')],
-      ['the Explorer draws the column whatever the rows say (T755)', mutate(GRID, '{showAnnotate && <th scope="col" className="py-3.5 px-3">BGC Annotate</th>}', '<th scope="col" className="py-3.5 px-3">BGC Annotate</th>')],
-      ['the Explorer decides the column on this page only (T755)', mutate(GRID, 'annotateColumnShown(effectiveBgcs, report.metadata)', 'annotateColumnShown(paginatedBgcs, report.metadata)')],
-      ['the Explorer\'s span ignores the BGC Annotate column (T755)', mutate(GRID, ' - (showAnnotate ? 0 : 1);', ';')],
-      ['the Explorer\'s BGC Annotate header moves before Consensus Tier', mutate(GRID, '<th scope="col" className="py-3.5">Consensus Tier</th>\n              {showAnnotate && <th scope="col" className="py-3.5 px-3">BGC Annotate</th>}', '{showAnnotate && <th scope="col" className="py-3.5 px-3">BGC Annotate</th>}\n              <th scope="col" className="py-3.5">Consensus Tier</th>')],
+      ['the Explorer loses the column header', mutate(GRID, '{showAnnotate && <th scope="col" className={HEAD_CELL}>BGC Annotate</th>}', '')],
+      ['the Explorer loses the cell', mutate(GRID, '<ClusterAnnotateCell bgc={bgc} />', '')],
+      ['the Explorer draws the column whatever the rows say (T755)', mutate(GRID, '{showAnnotate && <th scope="col" className={HEAD_CELL}>BGC Annotate</th>}', '<th scope="col" className={HEAD_CELL}>BGC Annotate</th>')],
+      ['the Explorer decides the column on this page only (T755)', mutate(GRID, 'annotateColumnShown(all, report.metadata)', 'annotateColumnShown(page, report.metadata)')],
+      ['the Explorer\'s span ignores the BGC Annotate column (T755)', mutate(GRID, '7 + (showAnnotate ? 1 : 0) + ', '7 + ')],
+      ['the Explorer\'s BGC Annotate header moves before Consensus tier', mutate(GRID, '<th scope="col" className={HEAD_CELL}>Consensus tier</th>\n          {showAnnotate && <th scope="col" className={HEAD_CELL}>BGC Annotate</th>}', '{showAnnotate && <th scope="col" className={HEAD_CELL}>BGC Annotate</th>}\n          <th scope="col" className={HEAD_CELL}>Consensus tier</th>')],
       // T772b: a BGC Annotate column coming back on either Discovery page, or in the rows of a curated compound, is a finding
       ['the classification table draws the BGC Annotate cell again', mutate(DISCOVERY, "import { NoBgcNotice } from '../components/common/NoBgcNotice';", "import { NoBgcNotice } from '../components/common/NoBgcNotice';\nimport { BgcAnnotateCell } from '../components/annotation/BgcAnnotateCell';")],
       ['a step page draws the column header again', { ...base, [DISCOVERY]: base[DISCOVERY].replace('<th scope="col" className="py-2.5 px-3 text-right">Action</th>', '<th scope="col" className="py-2.5 px-3">BGC Annotate</th><th scope="col" className="py-2.5 px-3 text-right">Action</th>') }],
@@ -16646,7 +16649,7 @@ describe('The Chemical Structure page and tab say which tool could not run and d
     catches(mutated('components/discovery/MoleculeGallery.tsx', '<ToolStateCell state={mapState!} step="chemical_structure" />', "'N/A'"), 'BGC-MAP tile prints its state word');
     catches(mutated('components/discovery/MoleculeGallery.tsx', '{hasQed && (', '{true && ('), 'a tile only for a value');
     catches(mutated('components/discovery/MoleculeGallery.tsx', 'data-testid="gallery-empty-reason"', 'className="animate-pulse"'), 'one plain statement');
-    catches(mutated('components/explorer/BgcDataGrid.tsx', "import { ArrowUpRight, FileJson } from 'lucide-react';", "import { ArrowUpRight, FileJson } from 'lucide-react';\nimport { structureToolState } from '../../utils/toolStates';"), 'no Structure and no BGC-MAP column');
+    catches(mutated('components/explorer/BgcDataGrid.tsx', "import React, { useRef } from 'react';", "import React, { useRef } from 'react';\nimport { structureToolState } from '../../utils/toolStates';"), 'no Structure and no BGC-MAP column');
     // the states stop knowing a tool
     catches(mutated('utils/toolStates.ts', "export type ToolStep = 'chemical_classification' | 'bioactivity_properties' | 'chemical_structure';", "export type ToolStep = 'chemical_classification' | 'bioactivity_properties';"), 'is a ToolStep');
   });
@@ -16735,15 +16738,17 @@ describe('A BGC Mining tool that did not run is said in the web, and no mining c
     const top = stripComments(sources['components/dashboard/TopHitsTable.tsx'] ?? '');
     if (!/const showCaptain = starfishRan\(starfishRunState\(report\)\);/.test(top) || (top.match(/\{showCaptain && /g) ?? []).length !== 2) found.push('components/dashboard/TopHitsTable.tsx: the captain column is drawn (head and cells) only when starfish ran');
     if (!/<KnownClusterCell bgc=\{bgc\} report=\{report\} \/>/.test(top)) found.push('components/dashboard/TopHitsTable.tsx: the MIBiG cell says the status of the hit, or what the search did for a cluster with no hit (<KnownClusterCell/>)');
+    // T806: the Overview set (BgcDataGrid.tsx) draws the GCF ID and the MIBiG reference family only when their tool gave a value; QED and the top bioactivity are the Chemistry set's columns
     const grid = stripComments(sources['components/explorer/BgcDataGrid.tsx'] ?? '');
-    for (const col of ['qed', 'topBioactivity', 'gcf']) {
+    for (const col of ['gcf', 'reference']) {
       if ((grid.match(new RegExp(`\\{columns\\.${col} && `, 'g')) ?? []).length !== 2) found.push(`components/explorer/BgcDataGrid.tsx: the ${col} column is drawn (head and cells) only when its tool gave a value`);
     }
-    if (!/<ExplorerStatesNote report=\{report\} \/>/.test(grid)) found.push('components/explorer/BgcDataGrid.tsx: the columns it does not draw are said above the table (<ExplorerStatesNote/>)');
-    if (!/<NoGcfCell report=\{report\} \/>/.test(grid) || !/<KnownClusterCell bgc=\{bgc\} report=\{report\} \/>/.test(grid) || !/<NoQedCell bgc=\{bgc\} \/>/.test(grid)) found.push('components/explorer/BgcDataGrid.tsx: a cell with no value prints its tool\'s state word');
-    if (/>—<|>-<\/span>/.test(grid.slice(grid.indexOf('{columns.qed && ('), grid.indexOf('{/* Coordinates & Length */}')))) found.push('components/explorer/BgcDataGrid.tsx: no bare dash stands for ADMET-AI or the scores');
+    const page = stripComments(sources['pages/ExplorerPage.tsx'] ?? '');
+    if (!/<ExplorerStatesNote report=\{report\} set="overview" \/>/.test(page) || !/<ExplorerStatesNote report=\{report\} set="chemistry" \/>/.test(page)) found.push('pages/ExplorerPage.tsx: the columns it does not draw are said above the table (<ExplorerStatesNote/>), for the Overview and for the Chemistry set');
+    if (!/<NoGcfCell report=\{report\} \/>/.test(grid) || !/<KnownClusterCell bgc=\{bgc\} report=\{report\} \/>/.test(grid)) found.push('components/explorer/BgcDataGrid.tsx: a cell with no value prints its tool\'s state word');
+    if (/>—<|>-<\/span>/.test(grid)) found.push('components/explorer/BgcDataGrid.tsx: no bare dash stands for a tool');
     const filters = stripComments(sources['components/explorer/FacetedFilters.tsx'] ?? '');
-    if (!/const hasHitScores = bgcs\.some\(\(b\) => mibigHitScore\(knownClusterHit\(b\)\) !== null\);/.test(filters) || !/\{hasHitScores \? \(/.test(filters)) found.push('components/explorer/FacetedFilters.tsx: the score slider is drawn only when a BGC has a hit score');
+    if (!/const hasHitScores = bgcs\.some\(\(b\) => mibigHitScore\(knownClusterHit\(b\)\) !== null\);/.test(filters) || !/\{hasHitScores && \(/.test(filters)) found.push('components/explorer/FacetedFilters.tsx: the score slider is drawn only when a BGC has a hit score');
     const cell = stripComments(sources['components/common/NearestCaptainCell.tsx'] ?? '');
     if (/<span aria-hidden="true">—<\/span>/.test(cell)) found.push('components/common/NearestCaptainCell.tsx: no bare dash stands for starfish');
     if (!/starfishCellWord\(runState, words\)/.test(cell)) found.push('components/common/NearestCaptainCell.tsx: the cell prints the state word of starfish');
@@ -16800,6 +16805,11 @@ describe('A BGC Mining tool that did not run is said in the web, and no mining c
       'components/dashboard/SequenceTrack.tsx', // the section's whole-sequence track (T639): drawn only over genes
       'components/dashboard/TopHitsTable.tsx', // columns guarded (see findings)
       'components/explorer/BgcDataGrid.tsx', // columns guarded (see findings)
+      'components/explorer/ClusterAnnotateCell.tsx', // BGC Annotate's summary in a cell of the Overview set (T806): a cluster with no summary draws nothing
+      'components/explorer/ClusterAnnotationTable.tsx', // the Annotation set of the cluster table (T806): its optional columns are decided over the rows, `annotationColumns`
+      'components/explorer/ClusterChemistryTable.tsx', // the Chemistry set of the cluster table (T806): its columns are decided over the rows, `chemistryColumns`; its own block at the end of this file pins it
+      'components/explorer/ClusterTableParts.tsx', // the cells the three sets share (T806): the id, the class, the export button, the pager
+      'components/explorer/ClusterTierCell.tsx', // the tier in a cell of the Overview set (T806): the recorded word, read by the one reader
       'components/explorer/FacetedFilters.tsx', // the slider is guarded (see findings)
       'components/inspector/MobilomeDeepDive.tsx', // the shared words and the one empty-state component the dashboard draws (T629: the tab is StarshipMachineryTab, guarded in findings)
       'components/inspector/ToolConsensusMatrix.tsx', // see findings
@@ -16839,11 +16849,11 @@ describe('A BGC Mining tool that did not run is said in the web, and no mining c
     catches(mutated('components/dashboard/KpiBanner.tsx', "value: statusRecorded ? `${knownCounts.curated_match} of ${totalBgcs} curated` : '—'", 'value: `${knownCounts.curated_match} of ${totalBgcs} curated`'), 'draws no count for a report that records none');
     catches(mutated('components/dashboard/TopHitsTable.tsx', '{showCaptain && <th scope="col" className="pb-3">Nearest {captainWords(report).singular}</th>}', '<th scope="col" className="pb-3">Nearest {captainWords(report).singular}</th>'), 'only when starfish ran');
     catches(mutated('components/dashboard/TopHitsTable.tsx', '<KnownClusterCell bgc={bgc} report={report} />', '<span className="italic">Novel candidate</span>'), 'what the search did');
-    catches(mutated('components/explorer/BgcDataGrid.tsx', '{columns.gcf && <th scope="col" className="py-3.5">GCF ID</th>}', '<th scope="col" className="py-3.5">GCF ID</th>'), 'the gcf column');
-    catches(mutated('components/explorer/BgcDataGrid.tsx', '{columns.topBioactivity && <th scope="col" className="py-3.5">Top Bioactivity</th>}', '<th scope="col" className="py-3.5">Top Bioactivity</th>'), 'the topBioactivity column');
-    catches(mutated('components/explorer/BgcDataGrid.tsx', '<ExplorerStatesNote report={report} />', ''), 'said above the table');
-    catches(mutated('components/explorer/BgcDataGrid.tsx', '<NoQedCell bgc={bgc} />', '<span>—</span>'), 'prints its tool');
-    catches(mutated('components/explorer/FacetedFilters.tsx', '{hasHitScores ? (', '{true ? ('), 'only when a BGC has a hit score');
+    catches(mutated('components/explorer/BgcDataGrid.tsx', '{columns.gcf && <th scope="col" className={HEAD_CELL}>GCF ID</th>}', '<th scope="col" className={HEAD_CELL}>GCF ID</th>'), 'the gcf column');
+    catches(mutated('components/explorer/BgcDataGrid.tsx', '{columns.reference && <th scope="col" className={HEAD_CELL}>MIBiG reference family</th>}', '<th scope="col" className={HEAD_CELL}>MIBiG reference family</th>'), 'the reference column');
+    catches(mutated('pages/ExplorerPage.tsx', '{set === \'overview\' && <ExplorerStatesNote report={report} set="overview" />}', ''), 'said above the table');
+    catches(mutated('components/explorer/BgcDataGrid.tsx', '<NoGcfCell report={report} />', '<span>—</span>'), 'prints its tool');
+    catches(mutated('components/explorer/FacetedFilters.tsx', '{hasHitScores && (', '{true && ('), 'only when a BGC has a hit score');
     catches(mutated('components/common/NearestCaptainCell.tsx', '{word}\n      </span>', '—\n      </span>').concat(mutated('components/common/NearestCaptainCell.tsx', 'starfishCellWord(runState, words)', "'—'")), 'state word of starfish');
     catches(mutated('components/inspector/ToolConsensusMatrix.tsx', '<MiningCallsNote report={report} bgc={bgc} />\n    </div>\n  );', '</div>\n  );'), 'the tools that gave the cluster nothing are listed');
     catches(mutated('components/inspector/StarshipMachineryTab.tsx', 'const line = starshipMachineryLine(view);', 'const line = null as string | null;'), 'one line');
@@ -17345,7 +17355,7 @@ describe('BGC-MAC is retired from the web, and a BGC-MAP score is never shown wi
     // a view that shows a score without the caveat, a copy of the sentence, a caveat that does not print the constant
     caught(mutated('components/discovery/MoleculeGallery.tsx', '<BgcMapCaveat />', 'null', caveatFindings), 'MoleculeGallery.tsx');
     caught(mutated('components/structure/BgcMapScorecard.tsx', '<BgcMapCaveat className="pt-3 border-t border-slate-100 dark:border-slate-800" />', '', caveatFindings), 'BgcMapScorecard.tsx');
-    caught(mutated('components/explorer/BgcDataGrid.tsx', "import { ArrowUpRight, FileJson } from 'lucide-react';", "import { ArrowUpRight, FileJson } from 'lucide-react';\nimport { BgcMapCaveat } from '../common/BgcMapCaveat';", caveatFindings), 'BgcDataGrid.tsx');
+    caught(mutated('components/explorer/BgcDataGrid.tsx', "import React, { useRef } from 'react';", "import React, { useRef } from 'react';\nimport { BgcMapCaveat } from '../common/BgcMapCaveat';", caveatFindings), 'BgcDataGrid.tsx');
     // T769: a BGC-MAP tile back in the structure card (the score again, with no caveat) is a score shown without the caveat
     caught(caveatFindings({ ...sources, 'components/structure/ChemicalStructureViewer.tsx': `${sources['components/structure/ChemicalStructureViewer.tsx']}\nexport const Tile = (p) => <span>{p.prediction.bgc_map_match_score}</span>;` }), 'ChemicalStructureViewer.tsx: shows a BGC-MAP score');
     caught(mutated('components/common/BgcMapCaveat.tsx', '{BGC_MAP_TRAINING_CAVEAT}', 'BGC-MAP is trained on MIBiG 4.0.', caveatFindings), 'must print the one constant');
@@ -17651,7 +17661,7 @@ describe('One genome reports MIBiG reference families, never GCFs, and a dataset
     must(NETWORK, /const singleGenome = singleGenomeRun\(bigscape\);/, 'the network asks the one reader whether the run was of one genome');
     must(NETWORK, /\? singleGenome\.reason \?\? NO_REASON_RECORDED/, 'the page says why in the producer\'s words (the recorded reason, never a typed one)');
     must(NETWORK, /\{singleGenome && <ReferenceFamilyTable report=\{report\} \/>\}/, 'a single genome shows the reference families in place of the families');
-    must(GRID, /\{columns\.reference && <th scope="col" className="py-3\.5 pr-3">MIBiG reference family<\/th>\}/, 'the Explorer has the MIBiG reference family column');
+    must(GRID, /\{columns\.reference && <th scope="col" className=\{HEAD_CELL\}>MIBiG reference family<\/th>\}/, 'the Explorer has the MIBiG reference family column');
     must(GRID, /<ReferenceFamilyCell report=\{report\} bgc=\{bgc\} \/>/, 'every row prints the cell');
     must(STATES, /gcf: gcfRan === true && singleGenomeRun\(run\) === null,/, 'one genome draws no GCF ID column');
     must(STATES, /reference: referenceRun\(run\) !== null,/, 'the reference column is drawn for a run that compared with MIBiG');
@@ -17692,7 +17702,7 @@ describe('One genome reports MIBiG reference families, never GCFs, and a dataset
     };
     caught(drop(NETWORK, '{singleGenome && <ReferenceFamilyTable report={report} />}'), 'a single genome shows the reference families');
     caught(drop(NETWORK, 'singleGenome.reason ?? NO_REASON_RECORDED', "'A single genome has no families'"), 'in the producer\'s words');
-    caught(drop(GRID, '{columns.reference && <th scope="col" className="py-3.5 pr-3">MIBiG reference family</th>}'), 'the Explorer has the MIBiG reference family column');
+    caught(drop(GRID, '{columns.reference && <th scope="col" className={HEAD_CELL}>MIBiG reference family</th>}'), 'the Explorer has the MIBiG reference family column');
     caught(drop(STATES, 'gcf: gcfRan === true && singleGenomeRun(run) === null,', 'gcf: gcfRan === true,'), 'one genome draws no GCF ID column');
     caught(drop(TABLE, '<th scope="row"', '<th'), 'a row names its BGC');
     caught(drop(TABLE, 'tabIndex={0}', ''), 'named, focusable region');
@@ -17711,7 +17721,7 @@ describe('A BGC cut out of a larger consensus BGC says so on the BGC page and in
   const HELPER = 'utils/bgcSplit.ts';
   const NOTE = 'components/common/SplitFromNote.tsx';
   const PAGE = 'components/visualizer/ClusterHeading.tsx';
-  const GRID = 'components/explorer/BgcDataGrid.tsx';
+  const GRID = 'components/explorer/ClusterTableParts.tsx'; // T806: the cluster's id cell, with the tag under it, is shared by the three sets of the cluster table
   const allRels = () => {
     const out = [];
     const visit = (dir) => {
@@ -17757,13 +17767,13 @@ describe('A BGC cut out of a larger consensus BGC says so on the BGC page and in
     must(PAGE, /import \{ SplitFromNote \} from '\.\.\/common\/SplitFromNote';/, 'the BGC page imports the note');
     must(PAGE, /<SplitFromNote bgc=\{bgc\} \/>/, 'the BGC page says what the BGC was cut from');
     must(GRID, /import \{ SplitFromTag \} from '\.\.\/common\/SplitFromNote';/, 'the Explorer imports the tag');
-    must(GRID, /\{bgc\.consolidated_id\}\s*<\/a>\s*<SplitFromTag bgc=\{bgc\} \/>/, 'the Explorer shows the tag under the id (T794: the id is the row\'s link, the tag beside it)');
+    must(GRID, /<Breakable text=\{bgc\.consolidated_id\} \/>\s*<\/span>\s*<\/a>\s*<SplitFromTag bgc=\{bgc\} \/>/, 'the Explorer shows the tag under the id (T794: the id is the row\'s link, the tag beside it)');
     must(GRID, /\$\{splitLabel\(bgc\)\}`\}/, 'the row\'s accessible name says it too');
     must(NOTE, /const view = splitView\(bgc\);\s*if \(view === null\) return null;[\s\S]*?role="note"/, 'the note draws nothing for a whole BGC and is a note');
     must(NOTE, /data-testid="split-from-note"/, 'the note has its test id');
     must(NOTE, /data-testid="split-from-tag"/, 'the tag has its test id');
     must(NOTE, /\{view\.rest\}/, 'the note prints the helper\'s sentence');
-    must(NOTE, /\{view\.tag\}/, 'the tag prints the helper\'s words');
+    must(NOTE, /<Breakable text=\{view\.tag\} \/>/, 'the tag prints the helper\'s words');
     must(NOTE, /\[overflow-wrap:anywhere\]/, 'a recorded id breaks anywhere (T205)');
     const note = all[NOTE] ?? '';
     for (const m of note.matchAll(/className="([^"]*)"/g)) {
@@ -18342,6 +18352,7 @@ describe('A BGC that is the whole Gene Prediction sequence says it is no detecti
   const NOTE = 'components/common/WholeSequenceNote.tsx';
   const PAGE = 'components/visualizer/ClusterHeading.tsx';
   const GRID = 'components/explorer/BgcDataGrid.tsx';
+  const PARTS = 'components/explorer/ClusterTableParts.tsx'; // T806: the row's accessible name is the id cell's, shared by the three sets of the cluster table
   const TOP = 'components/dashboard/TopHitsTable.tsx';
   const KPI = 'components/dashboard/KpiBanner.tsx';
   const TRACK = 'components/visualizer/GenomicTrackCanvas.tsx';
@@ -18387,9 +18398,10 @@ describe('A BGC that is the whole Gene Prediction sequence says it is no detecti
     };
     must(PAGE, /import \{ WholeSequenceNote \} from '\.\.\/common\/WholeSequenceNote';/, 'the BGC page imports the note');
     must(PAGE, /<WholeSequenceNote bgc=\{bgc\} \/>/, 'the BGC page says the BGC is the whole sequence');
-    must(GRID, /import \{ ConsensusCell \} from '\.\.\/common\/WholeSequenceNote';/, 'the Explorer imports the tier cell');
-    must(GRID, /<ConsensusCell bgc=\{bgc\} \/>/, 'the Explorer shows the badge in place of the tier');
-    must(GRID, /\$\{wholeSequenceLabel\(bgc\)\}\$\{splitLabel\(bgc\)\}`\}/, 'the row\'s accessible name says it too');
+    must(GRID, /import \{ ClusterTierCell \} from '\.\/ClusterTierCell';/, 'the Explorer imports the tier cell');
+    must(GRID, /<ClusterTierCell bgc=\{bgc\} \/>/, 'the Explorer shows the badge in place of the tier');
+    must('components/explorer/ClusterTierCell.tsx', /if \(wholeSequenceView\(bgc\) !== null\) return <WholeSequenceBadge bgc=\{bgc\} \/>;/, 'the Explorer\'s tier cell shows the badge in place of the tier');
+    must(PARTS, /\$\{wholeSequenceLabel\(bgc\)\}\$\{splitLabel\(bgc\)\}`\}/, 'the row\'s accessible name says it too');
     must(TOP, /import \{ ConsensusCell \} from '\.\.\/common\/WholeSequenceNote';/, 'the dashboard table imports the tier cell');
     must(TOP, /<ConsensusCell bgc=\{bgc\} \/>/, 'the dashboard table shows the badge in place of the tier');
     must(KPI, /\$\{wholeSequenceTileNote\(bgcs\)\}/, 'the BGC count tile says how many are the whole sequence');
@@ -18434,8 +18446,9 @@ describe('A BGC that is the whole Gene Prediction sequence says it is no detecti
       return wiringFindings({ ...all, [rel]: all[rel].replace(from, to) });
     };
     caught(drop(PAGE, '<WholeSequenceNote bgc={bgc} />'), 'the BGC page says the BGC is the whole sequence');
-    caught(drop(GRID, '<ConsensusCell bgc={bgc} />'), 'the Explorer shows the badge in place of the tier');
-    caught(drop(GRID, '${wholeSequenceLabel(bgc)}', ''), 'the row\'s accessible name says it too');
+    caught(drop(GRID, '<ClusterTierCell bgc={bgc} />'), 'the Explorer shows the badge in place of the tier');
+    caught(drop('components/explorer/ClusterTierCell.tsx', 'if (wholeSequenceView(bgc) !== null) return <WholeSequenceBadge bgc={bgc} />;'), 'the Explorer\'s tier cell shows the badge');
+    caught(drop(PARTS, '${wholeSequenceLabel(bgc)}', ''), 'the row\'s accessible name says it too');
     caught(drop(TOP, '<ConsensusCell bgc={bgc} />', '<ConsensusBadge tier={bgc.consensus_tier} />'), 'never ConsensusBadge directly');
     caught(drop(KPI, '${wholeSequenceTileNote(bgcs)}', ''), 'the BGC count tile says how many');
     caught(drop(TRACK, 'wholeSequenceSubtitle(bgc) ?? `Consensus:', '`Consensus:'), 'a consensus of tools');
@@ -19875,7 +19888,7 @@ describe('A structure without tailoring is labelled a core scaffold wherever it,
     caught(drop('utils/curatedClassification.ts', "scope: structureScope(benchmark, 'classes'),", "scope: structureScope(benchmark, 'properties'),"), 'the benchmark of the classes asks the one reader');
     caught(drop('utils/curatedProfile.ts', "scope: structureScope(benchmark, 'properties')", "scope: structureScope(benchmark, 'classes')"), 'the benchmark of the properties asks the one reader');
     caught(drop('utils/curatedClassification.ts', "scope: structureScope(benchmark, 'classes'),", 'scope: null,'), 'the benchmark of the classes asks the one reader');
-    caught(drop('components/explorer/BgcDataGrid.tsx', "import { ArrowUpRight, FileJson } from 'lucide-react';", "import { ArrowUpRight, FileJson } from 'lucide-react';\nimport { StructureScopeChip } from '../common/StructureScopeChip';"), 'draws no scope chip');
+    caught(drop('components/explorer/BgcDataGrid.tsx', "import React, { useRef } from 'react';", "import React, { useRef } from 'react';\nimport { StructureScopeChip } from '../common/StructureScopeChip';"), 'draws no scope chip');
     caught(readerFindings({ ...all, 'utils/curatedProfile.ts': all['utils/curatedProfile.ts'].replace("scope: structureScope(benchmark, 'properties')", 'scope: benchmark.structure_scope') }), 'reads .structure_scope');
     caught(drop(CHIP, 'if (!view) return null;'), 'a record with no scope draws nothing');
     caught(drop(CHIP, 'title={view.meaning}'), 'the sentence is the tooltip');
@@ -20498,8 +20511,8 @@ describe('Every control that only goes to another place is a real link (T794)', 
     must('components/common/RunRow.tsx', /<a\s+\{\.\.\.pageLinkProps\(wholeSampleRoute\(s\.id, 'dashboard'\)\)\}/, 'a completed run is a link to its sample\'s dashboard');
     assert.strictEqual((sources['pages/ProgressPage.tsx'].match(/<a\s+\{\.\.\.pageLinkProps\(resultsRoute\)\}/g) ?? []).length, 4, 'the four ways to the results of a job are links');
     // the pages that list clusters: the id (or the Inspect / View / Open control) is the link
-    must('components/explorer/BgcDataGrid.tsx', /<a\s+\{\.\.\.bgcLinkProps\(bgc\.consolidated_id\)\}\s+aria-label=\{`Inspect BGC \$\{bgc\.consolidated_id\}, /, "the Explorer's row has one link, the cluster id, named as the row was");
-    must('components/explorer/BgcDataGrid.tsx', /<a\s+\{\.\.\.bgcLinkProps\(bgc\.consolidated_id\)\}\s+className=[^>]*aria-label=\{`Inspect \$\{bgc\.consolidated_id\}`\}/, "the Explorer's Inspect control");
+    // T806: a cluster's row of the cluster table (any set of columns) has one link, the cluster id, named as the row was; the Overview's Inspect control is gone (the id is the link)
+    must('components/explorer/ClusterTableParts.tsx', /<a\s+\{\.\.\.bgcLinkProps\(bgc\.consolidated_id\)\}\s+aria-label=\{`Inspect BGC \$\{bgc\.consolidated_id\}, /, "the cluster table's row has one link, the cluster id, named as the row was");
     must('components/dashboard/TopHitsTable.tsx', /<a\s+\{\.\.\.bgcLinkProps\(bgc\.consolidated_id\)\}\s+aria-label=\{`View candidate cluster /, "the top hits' View control");
     must('components/annotation/BgcAnnotateTable.tsx', /<a\s+\{\.\.\.bgcLinkProps\(row\.bgcId, 'annotate'\)\}/, "BGC Annotate's table opens the cluster on its BGC Annotate tab");
     // T803: a gene's cluster, in the Starship's one table of genes, opens the cluster on its BGC Annotate view; the dashboard's section links to that table
@@ -20521,7 +20534,7 @@ describe('Every control that only goes to another place is a real link (T794)', 
     must('components/layout/Picker.tsx', /href=\{step\.link\.href\}\s+onClick=\{step\.link\.onClick\}/, 'Prev and Next are links, or a disabled stand-in with no address');
     assert.doesNotMatch(sources['pages/VisualizerPage.tsx'], /Prev BGC|Next BGC|Back to Explorer/, 'the cluster page has none of them any more');
     // the "Go to Home" and "Back to Home" controls of the pages and of the empty states
-    for (const file of ['components/common/NoBgcNotice.tsx', 'components/common/NoDatasetScreen.tsx', 'pages/ExplorerPage.tsx', 'pages/DashboardPage.tsx', 'pages/DiscoveryPage.tsx', 'pages/ProgressPage.tsx', 'components/network/GcfNetworkGraph.tsx']) {
+    for (const file of ['components/common/NoBgcNotice.tsx', 'components/common/NoDatasetScreen.tsx', 'pages/DashboardPage.tsx', 'pages/DiscoveryPage.tsx', 'pages/ProgressPage.tsx', 'components/network/GcfNetworkGraph.tsx']) {
       must(file, /\{\.\.\.pageLinkProps\('#\/'\)\}/, 'the way back to Home is a link');
     }
   });
@@ -20576,7 +20589,7 @@ describe('Every control that only goes to another place is a real link (T794)', 
       const cases = [
         ['components/layout/ViewMenu.tsx', '<a\n              {...pageLinkProps(hrefOf(item))}', `<button type="button" onClick={() => navigate(hrefOf(item))}`, 'a view of the menu'],
         ['components/common/NoBgcNotice.tsx', "<a\n        {...pageLinkProps('#/')}", '<button type="button" onClick={() => navigate(\'#/\')}', 'Back to Home'],
-        ['components/explorer/BgcDataGrid.tsx', '<a\n                          {...bgcLinkProps(bgc.consolidated_id)}\n                          className="inline-flex', `${OLD_BUTTON('onInspectBgc(bgc.consolidated_id)')}\n                          className="inline-flex`, "the Explorer's Inspect"],
+        ['components/explorer/ClusterTableParts.tsx', '<a\n      {...bgcLinkProps(bgc.consolidated_id)}\n      aria-label={`Inspect BGC', `${OLD_BUTTON('onInspectBgc(bgc.consolidated_id)')}\n      aria-label={\`Inspect BGC`, "the cluster table's id link"],
         ['components/dashboard/TopHitsTable.tsx', '<a\n                      {...bgcLinkProps(bgc.consolidated_id)}\n                      aria-label={`View', `${OLD_BUTTON('onInspectBgc(bgc.consolidated_id)')}\n                      aria-label={\`View`, "the top hits' View"],
         ['components/annotation/BgcAnnotateTable.tsx', "<a\n                  {...bgcLinkProps(row.bgcId, 'annotate')}", `${OLD_BUTTON('onOpen(row.bgcId)')}`, "BGC Annotate's table"],
         ['components/layout/Navbar.tsx', "<a\n                      {...pageLinkProps(trail.scope.link)}", `${OLD_BUTTON("navigate('#/')")}`, 'the scope link'],
@@ -20590,7 +20603,7 @@ describe('Every control that only goes to another place is a real link (T794)', 
       }
     });
     it('is the real sources with a row that is a tab stop again, or a pointer click that navigates twice: each mutant is found', () => {
-      const grid = mutated('components/explorer/BgcDataGrid.tsx', '                    onClick={(e) => {\n                      // a click anywhere on the row', '                    tabIndex={0}\n                    onClick={(e) => {\n                      // a click anywhere on the row');
+      const grid = mutated('components/explorer/BgcDataGrid.tsx', '              data-testid="cluster-row"\n              onClick={(e) => {', '              data-testid="cluster-row"\n              tabIndex={0}\n              onClick={(e) => {');
       assert.ok(unlisted(grid).some((line) => /BgcDataGrid\.tsx.*<tr>/.test(line) && /tab stop/.test(line)));
       const twice = mutated('components/dashboard/TopHitsTable.tsx', 'if (!clickedControl(e)) onInspectBgc(bgc.consolidated_id);', 'onInspectBgc(bgc.consolidated_id);');
       assert.ok(unlisted(twice).some((line) => /TopHitsTable\.tsx.*gives way/.test(line)));
@@ -20867,7 +20880,7 @@ describe('Opening a results folder on the Home page is drawn, asked and keyed in
     need(/s\.loadable === false\) continue;/.test(reader), 'a sample this version will not load is not a run');
     need(/export function splitSampleKey/.test(reader) && /key\.indexOf\('\/'\)/.test(reader), 'the key is split at its first slash, in the reader');
     // every page that prints a sample prints its name
-    for (const key of ['dashboard', 'discovery', 'explorer', 'network', 'noDataset']) {
+    for (const key of ['dashboard', 'discovery', 'network', 'noDataset']) {
       const src = files[key];
       need(/\{sampleNameOfKey\(s\.id\)\}<\/span>/.test(src), `${SRC_FILES[key]} prints a sample by its name`);
       need(!/\{s\.id\}<\/span>/.test(src), `${SRC_FILES[key]} prints the key of a sample`);
@@ -21972,7 +21985,7 @@ describe('One address names the sample, the scope and the view, and the app says
     must(app, /<h1 id=\{PLACE_HEADING_ID\} tabIndex=\{-1\} className="sr-only">\s*\{words\.heading\}\s*<\/h1>/, 'a results page has one top heading, the place\'s, which a script can focus');
     // T798: the page of a cluster draws its own visible heading (the cluster's id), under the same id, so a place never has two top headings
     // T803: and the Starship's `Genes` view, whose heading is the view's name
-    must(app, /const placeDrawsItsHeading =\s*place\.stage === 'show' && \(\(place\.place\.cluster !== null && isClusterView\(place\.place\.view\)\) \|\| \(place\.place\.cluster === null && place\.place\.view === 'genes'\)\);/, 'the page of a cluster and the Starship\'s Genes view are the places that draw their own top heading');
+    must(app, /const placeDrawsItsHeading =\s*place\.stage === 'show' &&\s*\(\(place\.place\.cluster !== null && isClusterView\(place\.place\.view\)\) \|\| \(place\.place\.cluster === null && \(place\.place\.view === 'genes' \|\| place\.place\.view === 'clusters'\)\)\);/, 'the page of a cluster, the Starship\'s Genes view and the genome\'s Clusters view are the places that draw their own top heading');
     must(app, /\{words !== null && !placeDrawsItsHeading && \(\s*<h1 id=\{PLACE_HEADING_ID\}/, 'the app draws its screen-reader heading for every other place, and not under a heading the page draws itself');
     must(app, /<VisualizerPage bgcId=\{shown\.cluster\} tab=\{TAB_OF_CLUSTER_VIEW\[shown\.view\]\} navigate=\{navigate\} headingId=\{PLACE_HEADING_ID\} \/>/, 'the cluster page is told the id of the top heading, which App alone names');
     must(app, /<p role="status" aria-live="polite" className="sr-only" data-testid="place-announcement">/, 'one polite line says the new place');
@@ -22381,10 +22394,11 @@ describe('One switch for the app, and what a person chooses inside a view is in 
   const TRACK = 'components/visualizer/GenomicTrackCanvas.tsx';
   const NETWORK = 'components/network/GcfNetworkGraph.tsx';
   const GRID = 'components/explorer/BgcDataGrid.tsx';
+  const GRID_PARTS = 'components/explorer/ClusterTableParts.tsx'; // T806: the pager the three sets of the cluster table share
   const FILTERS = 'components/explorer/FacetedFilters.tsx';
   const CONTEXT = 'context/BgcDataContext.tsx';
   const DASHBOARD = 'pages/DashboardPage.tsx';
-  const FILES = [SWITCH, PANEL, PARTS, SYNTENY, GENES, TRACK, NETWORK, GRID, FILTERS, CONTEXT, DASHBOARD, GENES_PAGE, 'components/genes/StarshipGenesTable.tsx', 'pages/VisualizerPage.tsx', 'utils/useViewChoices.ts', 'utils/useSelectedGene.ts'];
+  const FILES = [SWITCH, PANEL, PARTS, SYNTENY, GENES, TRACK, NETWORK, GRID, GRID_PARTS, FILTERS, CONTEXT, DASHBOARD, GENES_PAGE, 'components/genes/StarshipGenesTable.tsx', 'pages/VisualizerPage.tsx', 'utils/useViewChoices.ts', 'utils/useSelectedGene.ts'];
   const real = () => Object.fromEntries(FILES.map((rel) => [rel, read(rel)]));
   /** The files that hold an `aria-pressed` today: a filter or a toggle, never a choice of what a view shows. */
   const PRESSED_ALLOWED = ['components/discovery/TractabilityFunnel.tsx', 'pages/ProgressPage.tsx', 'utils/exportSheet.ts'];
@@ -22442,11 +22456,14 @@ describe('One switch for the app, and what a person chooses inside a view is in 
     must(CONTEXT, /const setClassFilter = useCallback\(\(value: string\) => replaceQuery\(filterPatch\('class', value\)\), \[replaceQuery\]\);/, 'a filter is written to the address, by filterPatch, which drops the page');
     mustNot(CONTEXT, /useState\((?:''|'All'|0)\)/, 'a filter held in a state of the context');
     mustNot(FILTERS, /useState/, 'the filters have a state of their own');
-    must(GRID, /const \{ page, totalPages \} = pageShown\(number\('page'\), effectiveBgcs\.length, pageSize\);/, 'the page is the address\'s, kept inside the pages there are');
-    must(GRID, /<PagerLink name="Previous page" label="Previous" href=\{page > 1 \? hrefWith\(\{ page: page - 1 \}\) : null\} \/>/, 'Previous is a link to the page before the one shown');
-    must(GRID, /<PagerLink name="Next page" label="Next" href=\{page < totalPages \? hrefWith\(\{ page: page \+ 1 \}\) : null\} \/>/, 'Next is a link to the page after the one shown');
+    // T806: the page shown is `clusterPage` of `utils/clusterTable.ts` (the address's `page`, kept inside the pages there are); the pager is `ClusterPager` of the shared parts: two links
+    must(GRID, /const page = clusterPage\(number\('page'\), all\.length\);/, 'the page is the address\'s, kept inside the pages there are');
+    must(GRID, /hrefOfPage=\{\(next\) => hrefWith\(\{ page: next \}\)\}/, 'the pager\'s links are the address with the page named');
+    must(GRID_PARTS, /<PagerStep name=\{page\.page > 1 \? 'Previous page' : 'No previous page'\} direction="previous" href=\{page\.page > 1 \? hrefOfPage\(page\.page - 1\) : null\} \/>/, 'Previous is a link to the page before the one shown');
+    must(GRID_PARTS, /<PagerStep name=\{page\.page < page\.pages \? 'Next page' : 'No next page'\} direction="next" href=\{page\.page < page\.pages \? hrefOfPage\(page\.page \+ 1\) : null\} \/>/, 'Next is a link to the page after the one shown');
     mustNot(GRID, /useState|setPage|<button[^>]*(?:Previous|Next)/, 'the page is a state of the table, or the pager a pair of buttons');
-    must(GRID, /role="link" aria-disabled="true"/, 'the word at the end of the list is dashed and `aria-disabled`, not a removed control');
+    mustNot(GRID_PARTS, /useState|setPage|<button[^>]*(?:Previous|Next)/, 'the pager a pair of buttons, or a state of the page');
+    must(GRID_PARTS, /role="link" aria-disabled="true"/, 'the control at the end of the list is dashed and `aria-disabled`, not a removed control');
     // the dashboard's class is the cluster table's address, not a state set on the app
     must(DASHBOARD, /navigate\(viewLinkProps\('clusters', \{ class: c \}\)\.href\);/, 'a class chosen on the dashboard opens the cluster table filtered by its address');
     mustNot(DASHBOARD, /setClassFilter/, 'the dashboard sets a filter on the app');
@@ -22507,10 +22524,10 @@ describe('One switch for the app, and what a person chooses inside a view is in 
       ['Reset leaves the address as it is', CONTEXT, 'const resetFilters = () => replaceQuery(CLEARED_FILTERS);', 'const resetFilters = () => undefined;'],
       ['a filter keeps the page', CONTEXT, "const setClassFilter = useCallback((value: string) => replaceQuery(filterPatch('class', value)), [replaceQuery]);", "const setClassFilter = useCallback((value: string) => replaceQuery({ class: value }), [replaceQuery]);"],
       ['the filters keep a state', FILTERS, "export const FacetedFilters: React.FC = () => {", "export const FacetedFilters: React.FC = () => {\n  const [x, setX] = React.useState(0);"],
-      ['the page is a state again', GRID, "const { page, totalPages } = pageShown(number('page'), effectiveBgcs.length, pageSize);", "const [page, setPage] = React.useState(1);\n  const totalPages = Math.ceil(effectiveBgcs.length / pageSize);"],
-      ['Next is a button again', GRID, '<PagerLink name="Next page" label="Next" href={page < totalPages ? hrefWith({ page: page + 1 }) : null} />', '<button type="button" aria-label="Next page">Next</button>'],
-      ['Previous goes to the page asked for', GRID, 'href={page > 1 ? hrefWith({ page: page - 1 }) : null}', 'href={hrefWith({ page: number(\'page\') - 1 })}'],
-      ['the end of the list is a removed control', GRID, 'role="link" aria-disabled="true"', 'aria-hidden="true"'],
+      ['the page is a state again', GRID, "const page = clusterPage(number('page'), all.length);", "const [pageNumber, setPage] = React.useState(1);\n  const page = clusterPage(pageNumber, all.length);"],
+      ['Next is a button again', GRID_PARTS, "<PagerStep name={page.page < page.pages ? 'Next page' : 'No next page'} direction=\"next\" href={page.page < page.pages ? hrefOfPage(page.page + 1) : null} />", '<button type="button" aria-label="Next page">Next</button>'],
+      ['Previous goes to the page asked for', GRID_PARTS, "href={page.page > 1 ? hrefOfPage(page.page - 1) : null}", "href={hrefOfPage(page.page - 2)}"],
+      ['the end of the list is a removed control', GRID_PARTS, 'role="link" aria-disabled="true"', 'aria-hidden="true"'],
       ['the dashboard sets a filter on the app', DASHBOARD, "navigate(viewLinkProps('clusters', { class: c }).href);", "setClassFilter(c);\n    navigate(viewLinkProps('clusters').href);"],
       ['the hook reads the address once', 'utils/useViewChoices.ts', 'useSyncExternalStore(subscribeToHash, currentHash, currentHash)', 'useState(currentHash())'],
       ['a replace is made from the address of the render', 'utils/useViewChoices.ts', 'replaceHash(routeWithQuery(currentHash(), patch)), [])', 'replaceHash(routeWithQuery(route, patch)), [route])'],
@@ -23396,9 +23413,9 @@ describe('The Starship\'s Genes view is ONE table of every gene, read in one pla
       ['CoreFinder\'s line for a run that went well', NOTE, "if (view.state !== 'skipped' && view.state !== 'failed') return null;", ''],
       ['the stylesheet\'s window', CSS, '@media (min-width: 1280px) and (min-height: 501px) {\n  .genes-region {', '@media (min-width: 1100px) and (min-height: 501px) {\n  .genes-region {'],
       ['a header that does not stick', CSS, '  .genes-region thead th {\n    position: sticky;', '  .genes-region thead th {\n    position: static;'],
-      ['a header that sticks to the top of the window', CSS, 'top: var(--header-height, 0px);\n    z-index: 1;', 'top: 0;\n    z-index: 1;'],
-      ['no room for the header row in the scroll padding', CSS, 'scroll-padding-top: calc(var(--header-height, 0px) + var(--thead-height, 0px) + 0.5rem);', 'scroll-padding-top: calc(var(--header-height, 0px) + 0.5rem);'],
-      ['a region that never scrolls sideways', CSS, '    position: relative;\n    overflow-x: auto;\n  }\n}\n@media (min-width: 1280px)', '    position: relative;\n    overflow-x: visible;\n  }\n}\n@media (min-width: 1280px)'],
+      ['a header that sticks to the top of the window', CSS, '  .genes-region thead th {\n    position: sticky;\n    top: var(--header-height, 0px);\n    z-index: 1;', '  .genes-region thead th {\n    position: sticky;\n    top: 0;\n    z-index: 1;'],
+      ['no room for the header row in the scroll padding', CSS, 'html:has(.genes-region) {\n    scroll-padding-top: calc(var(--header-height, 0px) + var(--thead-height, 0px) + 0.5rem);', 'html:has(.genes-region) {\n    scroll-padding-top: calc(var(--header-height, 0px) + 0.5rem);'],
+      ['a region that never scrolls sideways', CSS, '  .genes-region {\n    position: relative;\n    overflow-x: auto;\n  }\n}\n@media (min-width: 1280px)', '  .genes-region {\n    position: relative;\n    overflow-x: visible;\n  }\n}\n@media (min-width: 1280px)'],
       ['the genes view drawn by BGC Annotate\'s page', 'utils/sampleViews.ts', "case 'genes':\n      return { page: 'starship-genes' };", "case 'genes':\n      return { page: 'bgc-annotate' };"],
       ['the page not named by the app', 'App.tsx', 'return <StarshipGenesPage headingId={PLACE_HEADING_ID} />;', 'return <StarshipGenesPage headingId="genes" />;'],
       ['a table back in the dashboard', 'components/dashboard/SequenceGenesSection.tsx', '      {view.rows.length > 0 && <SequenceTrack view={view} />}', '      {view.rows.length > 0 && <SequenceTrack view={view} />}\n      <table></table>'],
@@ -23413,7 +23430,8 @@ describe('The Starship\'s Genes view is ONE table of every gene, read in one pla
     const spells = getAllFiles(webSrcDir, ['.tsx'])
       .filter((file) => !file.includes(`${path.sep}tests${path.sep}`) && fs.readFileSync(file, 'utf-8').includes('--thead-height'))
       .map((file) => path.relative(webSrcDir, file).split(path.sep).join('/'));
-    assert.deepStrictEqual(spells, [TABLE]);
+    // T806: the genome's cluster table is the other table whose header row sticks (`.clusters-region`, its own block of the stylesheet and of this file)
+    assert.deepStrictEqual(spells, ['components/explorer/BgcDataGrid.tsx', TABLE]);
     assert.doesNotMatch(stripComments(read(TABLE)), /(?<![\w:-])sticky(?![\w-])/, 'the table\'s classes do not spell sticky: the stylesheet\'s `.genes-region thead th` does, in the window it names');
   });
 });
@@ -23663,4 +23681,197 @@ describe('The genome dashboard\'s chemistry sections: many compounds, the CHAMOI
     sources[file] = base[file].replace(from, to);
     return findings(sources);
   }
+});
+
+describe('A genome\'s Clusters view is ONE table of its clusters in three sets of columns, chosen by the address, with a header that sticks where the page has room (T806)', () => {
+  // The app had four tables of a genome's clusters (the BGC Explorer, BGC Annotate's page, the Chemical Classification page and the Bioactivity & Properties page). The approved design
+  // (`docs/redesign/proposal.md` §6.3 and §6.5, mock-ups `a3` and `a10`) has one view, `Clusters`: `pages/ExplorerPage.tsx` over `components/explorer/` (the shell and the Overview set, the Annotation
+  // and the Chemistry sets, the parts they share, the filters with the switch) and `utils/clusterTable.ts` / `utils/clusterChemistry.ts` (the page, the columns, the rows: the readers).
+  // `clustersView.test.mjs` renders the three sets over real records, `clusterTable.test.mjs` and `clusterChemistry.test.mjs` run the readers; this block pins what a source scan can: the
+  // choices that are the address's, the table's semantics, the header that sticks (the stylesheet's query equal to the reader's), the columns the user removed on 2026-11-08 and the column
+  // the Chemistry set must not have. It runs over the real sources and over mutated copies of them.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/^\s*\/\/.*$/gm, '');
+  const READER = 'utils/clusterTable.ts';
+  const CHEM = 'utils/clusterChemistry.ts';
+  const PAGE = 'pages/ExplorerPage.tsx';
+  const GRID = 'components/explorer/BgcDataGrid.tsx';
+  const PARTS = 'components/explorer/ClusterTableParts.tsx';
+  const ANNOTATION = 'components/explorer/ClusterAnnotationTable.tsx';
+  const CHEMISTRY = 'components/explorer/ClusterChemistryTable.tsx';
+  const FILTERS = 'components/explorer/FacetedFilters.tsx';
+  const CSS = 'index.css';
+  const FILES = [READER, CHEM, PAGE, GRID, PARTS, ANNOTATION, CHEMISTRY, FILTERS, CSS, 'App.tsx', 'utils/sampleViews.ts', 'components/layout/Navbar.tsx'];
+  const real = () => Object.fromEntries(FILES.map((rel) => [rel, read(rel)]));
+
+  function findings(src) {
+    const found = [];
+    const code = (rel) => (rel === CSS ? (src[rel] ?? '').replace(/\/\*[\s\S]*?\*\//g, '') : stripComments(src[rel] ?? ''));
+    const must = (rel, pattern, what) => {
+      if (!pattern.test(code(rel))) found.push(`${rel}: ${what}`);
+    };
+    const mustNot = (rel, pattern, what) => {
+      if (pattern.test(code(rel))) found.push(`${rel}: ${what}`);
+    };
+    // the reader: pure, the page of fifty, the window of the sticky header, the set the address names
+    must(READER, /export const CLUSTER_PAGE_SIZE = 50;/, 'a page is fifty clusters: a genome of 49 is one page, one of 392 is eight (mock-up a3)');
+    must(READER, /export const CLUSTERS_TABLE_WIDE_QUERY = '\(min-width: 1280px\) and \(min-height: 501px\)';/, 'the window the header sticks in');
+    must(READER, /choiceOf\(query, 'columns'\) as ColumnSet/, 'the set is the address\'s `columns`, a word the name does not allow being the default');
+    must(READER, /\{ overview: 'Overview', annotation: 'Annotation', chemistry: 'Chemistry' \}/, 'the three sets are worded as the mock-up words them');
+    must(READER, /const \{ page, totalPages \} = pageShown\(requested, count, CLUSTER_PAGE_SIZE\);/, 'the page shown is kept in range when a filter narrows the list');
+    mustNot(READER, /useBgcData|fetch\(|localStorage|document\.|window\./, 'reads a context, a request, a storage or the window: the readers it joins do');
+    must(CHEM, /export const PROPERTY_IDS = \['mw', 'logp', 'tpsa', 'qed', 'lipinski'\] as const;/, 'the properties of a compound, in the order of the columns');
+    must(CHEM, /properties: PROPERTY_IDS\.filter\(\(id\) => compounds\.some\(\(compound\) => compound\[id\] !== null\)\),/, 'a property column no compound has a value for is not drawn');
+    mustNot(CHEM, /useBgcData|fetch\(|localStorage|document\.|window\./, 'reads a context, a request, a storage or the window');
+    // the page: the address's choices, one top heading, the facts, the states of the set shown, the statement instead of an empty table
+    must(PAGE, /const set = columnSetOf\(query\);/, 'the set is the address\'s');
+    if (((src[PAGE] ?? '').match(/<h1 id=\{headingId\} tabIndex=\{-1\}/g) ?? []).length !== 1) found.push(`${PAGE}: one top heading, the one the app names (headingId), which a script can focus`);
+    must(PAGE, /Clusters\s*<\/h1>/, 'the heading is the view\'s name');
+    must(PAGE, /const facts = tableFacts\(report, servedSampleId\);/, 'the sample, its organism and strain and the counts are the reader\'s');
+    must(PAGE, /\{set === 'overview' && <ExplorerStatesNote report=\{report\} set="overview" \/>\}/, 'the Overview says the columns whose tool failed');
+    must(PAGE, /<ExplorerStatesNote report=\{report\} set="chemistry" \/>/, 'the Chemistry set says the columns whose tool failed');
+    must(PAGE, /\{set === 'annotation' && overview\.state !== 'rows' \? \(\s*<AnnotationNotComputed/, 'where no cluster has a BGC Annotate summary the page says so once, in place of a table of rows that all say it');
+    must(PAGE, /useAnnotationExports\(servedSampleId, bgcs\.length > 0 && set === 'annotation'\)/, 'the annotated exports are asked for only in the Annotation set');
+    must(PAGE, /\{set === 'annotation' && <AnnotationExportsCard/, 'the annotated exports are offered only in the Annotation set');
+    must(PAGE, /<NoBgcNotice nothingTo="list, filter or inspect" \/>/, 'a dataset with no cluster says so (T140)');
+    mustNot(PAGE, /useState|window\.scrollTo|dangerouslySetInnerHTML|BgcAnnotateTable|DiscoveryPage|\.annotation\b|\.resistance\b|\bStep \d|\bopacity-/, 'a state of its own, a scroll, injected markup, a table of the old pages, a read of the record, a step number or an opacity');
+    // the filters: the switch is links (the one SegmentedControl), the filters stay when the set changes, the page does not
+    must(FILTERS, /<SegmentedControl\s+label=\{COLUMN_SWITCH_LABEL\}\s+caption=\{COLUMN_SWITCH_CAPTION\}\s+testId="cluster-columns-switch"\s+value=\{set\}/, 'the switch is the one SegmentedControl, a labelled group of links, the set the address names current');
+    must(FILTERS, /COLUMN_SETS\.map\(\(id\) => \(\{ id, label: COLUMN_SET_WORDS\[id\], href: hrefWith\(\{ columns: id, page: null \}\) \}\)\)/, 'a set is the address with `columns` changed, every filter kept and the page dropped (the rows of page 3 are not those of the other set)');
+    must(FILTERS, /role="status" data-testid="cluster-count"/, 'the count the filters leave is a polite status');
+    must(FILTERS, /\{showingWords\(filteredBgcs\.length, bgcs\.length\)\}/, 'the count is the reader\'s words');
+    must(FILTERS, /type="search"/, 'the search is a search field');
+    must(FILTERS, /\{hasHitScores && \(/, 'the score slider needs a hit score (T431)');
+    must(FILTERS, /\]\.filter\(\(facet\) => facet\.options\.length > 0\);/, 'a facet no cluster records a value for is not drawn (T431)');
+    mustNot(FILTERS, /aria-pressed|<button[^>]*>\s*(?:Overview|Annotation|Chemistry)\b|useState|window\.scrollTo|\btext-white\b|\bopacity-/, 'a choice of set that is a button, a state of its own, a scroll, white text or an opacity');
+    // the shell: a real table in a labelled region, the header that sticks, the set drawn by its own component, the pager in the address
+    if (((src[GRID] ?? '').match(/<table\b/g) ?? []).length !== 1) found.push(`${GRID}: one table`);
+    must(GRID, /<caption className="sr-only">/, 'the table has a caption');
+    must(GRID, /role="region"\s+aria-label=\{`Cluster table, \$\{COLUMN_SET_WORDS\[set\]\} columns \(scrolls sideways on a narrow screen\)`\}\s+tabIndex=\{sideways \? 0 : undefined\}/, 'the table is in a labelled region that is a tab stop only where it can scroll sideways');
+    must(GRID, /className="clusters-region rounded-2xl px-3 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"/, 'the region takes the stylesheet\'s rules and the ring pair');
+    must(GRID, /const sideways = !useMediaMatch\(CLUSTERS_TABLE_WIDE_QUERY\);/, 'the region scrolls sideways where the header does not stick');
+    must(GRID, /useHeightVariable\(head, '--thead-height'\);/, 'the header row\'s height is measured for the page\'s scroll padding, never typed');
+    must(GRID, /<table data-testid="cluster-table" data-columns=\{set\} className="w-full border-separate border-spacing-0 text-left text-xs">/, 'the rules of a table whose header sticks are the cells\', not a collapsed border that scrolls away');
+    must(GRID, /\{set === 'annotation' \? <ClusterAnnotationRows \{\.\.\.props\} \/> : set === 'chemistry' \? <ClusterChemistryRows \{\.\.\.props\} \/> : <OverviewRows \{\.\.\.props\} \/>\}/, 'each set draws its own head and cells, the Overview being the default');
+    must(GRID, /const page = clusterPage\(number\('page'\), all\.length\);/, 'the page shown is the address\'s, kept in range');
+    must(GRID, /hrefOfPage=\{\(next\) => hrefWith\(\{ page: next \}\)\}/, 'a page link is the address with the page changed and every filter kept');
+    must(GRID, /\{showAnnotate && <th scope="col" className=\{HEAD_CELL\}>BGC Annotate<\/th>\}/, 'BGC Annotate\'s column is drawn only when some row has something to say (T755)');
+    must(GRID, /\{columns\.gcf && <th scope="col" className=\{HEAD_CELL\}>GCF ID<\/th>\}/, 'the GCF column needs a BiG-SCAPE run over more than one genome (T431)');
+    must(GRID, /\{columns\.reference && <th scope="col" className=\{HEAD_CELL\}>MIBiG reference family<\/th>\}/, 'the reference family column needs a run that compared with MIBiG (T451)');
+    mustNot(GRID, />\s*(?:Nearest captain|Structure route|Structure|BGC-MAP|QED|Top Bioactivity|Inspect|Actions)\s*</, 'a column the user removed from the Explorer on 2026-11-08, or one of the Chemistry set\'s, or a button that is not the cluster\'s link');
+    mustNot(GRID, /\.genes_outside_bgcs|dangerouslySetInnerHTML|\bStep \d|\btext-white\b|\bopacity-|useState/, 'a read of the record, injected markup, a step number, white text, an opacity or a state');
+    // the parts: the id is the row's one link; a head is opaque in both themes; the pager is two links
+    must(PARTS, /export const HEAD_CELL = 'border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-dark-900 /, 'a header cell is opaque in both themes: the rows scroll under it');
+    must(PARTS, /<th scope="row" rowSpan=\{rowSpan\} className=\{`\$\{CELL_BASE\} pl-2 text-left font-normal`\}>/, 'the cluster id is a row header');
+    must(PARTS, /\{\.\.\.bgcLinkProps\(bgc\.consolidated_id\)\}/, 'the cluster\'s id is the link to its page');
+    must(PARTS, /<Breakable text=\{bgc\.consolidated_id\} \/>/, 'an id breaks after an underscore, so a long one does not squeeze its neighbours');
+    must(PARTS, /<a \{\.\.\.pageLinkProps\(href\)\} aria-label=\{name\}/, 'a page link lands the window at the top: fifty rows are a tall page');
+    must(PARTS, /role="link" aria-disabled="true"/, 'the end of the list is a dashed `aria-disabled` stand-in, not a removed control');
+    must(PARTS, /if \(page\.pages <= 1\) return null;/, 'no pager for one page');
+    mustNot(PARTS, /useState|window\.scrollTo|\btext-white\b|\bopacity-/, 'a state, a scroll, white text or an opacity');
+    // the Annotation set: the value columns are drawn only for a value, the rows say "not computed" in one cell
+    must(ANNOTATION, /\{columns\.integrity && <th scope="col" className=\{HEAD_CELL\}>Catalytic integrity<\/th>\}/, 'the integrity column needs a residue check');
+    must(ANNOTATION, /\{columns\.tfFamilies && <th scope="col" className=\{HEAD_CELL\}>Transcription-factor families<\/th>\}/, 'the family columns need a name');
+    must(ANNOTATION, /\{columns\.failedAnnotators && <th scope="col" className=\{HEAD_CELL\}>Failed annotators<\/th>\}/, 'the annotators that ran are a method list, not data: only a failure has a column (T630)');
+    must(ANNOTATION, /<td colSpan=\{columnCount - 2\} className=\{CELL\} data-testid="bgc-annotate-row-note">/, 'a cluster with no summary says so in one cell and shows no count');
+    mustNot(ANNOTATION, /\.annotation\b|\.resistance\b|\.tf_families|\.tc_families|\.role_counts|\.level_counts/, 'a read of the record: `annotationRecord.ts` is the one reader (T281)');
+    mustNot(ANNOTATION, /useState|window\.scrollTo|\btext-white\b|\bopacity-/, 'a state, a scroll, white text or an opacity');
+    // the Chemistry set: no BGC Annotate column (the user, 2026-11-08), the dagger beside the class of a compound without stereochemistry, one footnote
+    mustNot(CHEMISTRY, /BGC Annotate|BgcAnnotateCell|ClusterAnnotateCell|annotationCell|annotationOverview/, 'a BGC Annotate column on the Chemistry set: the user removed them from the chemistry pages on 2026-11-08');
+    must(CHEMISTRY, /\{columns\.structure && <th scope="col" className=\{HEAD_CELL\}>Structure<\/th>\}/, 'the structure column is drawn only when some cluster has a route');
+    must(CHEMISTRY, /\{columns\.topBioactivity && <th scope="col" className=\{HEAD_CELL\}>Top predicted bioactivity<\/th>\}/, 'the top bioactivity needs a score a predictor wrote');
+    must(CHEMISTRY, /<span title=\{STEREO_FREE_CLASS_TEXT\} className="ml-0\.5 align-super text-caption font-bold text-amber-800 dark:text-amber-300">/, 'the dagger is a span of the page\'s size, not a superscript the browser shrinks below the floor');
+    must(CHEMISTRY, /\{anyStereoFree && \(\s*<tfoot>/, 'the footnote is drawn only where a class is of the compound without stereochemistry');
+    if ((code(CHEMISTRY).match(/onClick=\{\(e\) => \{\s*if \(!clickedControl\(e\)\) onInspectBgc\(bgc\.consolidated_id\);\s*\}\}/g) ?? []).length !== 2) found.push(`${CHEMISTRY}: a click on either row of a cluster opens it (the keyboard has the id's link)`);
+    mustNot(CHEMISTRY, /useState|window\.scrollTo|\btext-white\b|\bopacity-|<sup\b|\.chemical_classification|\.bioactivity_properties/, 'a state, a scroll, white text, an opacity, a superscript, or a read of the record: `utils/clusterChemistry.ts` is the one reader');
+    // the stylesheet: the header sticks in the window the reader names, with the room the page's scroll padding needs
+    const css = code(CSS);
+    const query = (src[READER] ?? '').match(/CLUSTERS_TABLE_WIDE_QUERY = '\(min-width: (\d+)px\) and \(min-height: (\d+)px\)'/);
+    if (query === null || !css.includes(`@media (min-width: ${query[1]}px) and (min-height: ${query[2]}px) {\n  .clusters-region {\n    overflow-x: visible;\n  }`)) found.push(`${CSS}: the rules of the cluster table are in the window the reader names (CLUSTERS_TABLE_WIDE_QUERY)`);
+    if (!/\.clusters-region thead th \{\s*position: sticky;\s*top: var\(--header-height, 0px\);\s*z-index: 1;\s*\}/.test(css)) found.push(`${CSS}: the header row sticks below the page's header (z-index under the header's 40)`);
+    if (!/html:has\(\.clusters-region\) \{\s*scroll-padding-top: calc\(var\(--header-height, 0px\) \+ var\(--thead-height, 0px\) \+ 0\.5rem\);\s*\}/.test(css)) found.push(`${CSS}: the page's scroll padding takes the header row's height beside the page header's, so a focused link is not left under either`);
+    if (!/@layer components \{\s*\.clusters-region \{\s*position: relative;\s*overflow-x: auto;\s*\}\s*\}/.test(css)) found.push(`${CSS}: below that window the region scrolls sideways, and is positioned (an absolute sr-only child is clipped with its table, T124)`);
+    if (query !== null) {
+      const header = (src['components/layout/Navbar.tsx'] ?? '').match(/\[@media\(max-height:(\d+)px\)\]:relative/);
+      const narrow = (src['components/layout/Navbar.tsx'] ?? '').match(/max-\[(\d+)px\]:relative/);
+      if (header === null || Number(query[2]) !== Number(header[1]) + 1) found.push(`${READER}: the height of the sticky header's window is the header's own short-window height plus one`);
+      if (narrow === null || Number(query[1]) <= Number(narrow[1])) found.push(`${READER}: the width of the sticky header's window is one where the page's header is sticky`);
+    }
+    // the wiring: the view is the explorer page and owns its heading; the old tables are not drawn by it
+    must('utils/sampleViews.ts', /case 'clusters':\s*return \{ page: 'explorer' \};/, 'the Clusters view is the explorer page, whatever its columns');
+    must('App.tsx', /return <ExplorerPage navigate=\{navigate\} headingId=\{PLACE_HEADING_ID\} \/>;/, 'the app draws the page and names its heading');
+    must('App.tsx', /\(place\.place\.cluster === null && \(place\.place\.view === 'genes' \|\| place\.place\.view === 'clusters'\)\)/, 'the Clusters view draws its own top heading, so the app\'s is not drawn twice');
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(findings(real()), []);
+  });
+
+  it('can fail: each rule is caught on a mutated source', () => {
+    const base = real();
+    const mutate = (rel, from, to) => {
+      assert.strictEqual(base[rel].split(from).length, 2, `the mutant applies once in ${rel}: ${from.slice(0, 80)}`);
+      return { ...base, [rel]: base[rel].replace(from, to) };
+    };
+    const MUTANTS = [
+      ['a page of fifteen', READER, 'export const CLUSTER_PAGE_SIZE = 50;', 'export const CLUSTER_PAGE_SIZE = 15;'],
+      ['another window for the sticky header', READER, "'(min-width: 1280px) and (min-height: 501px)'", "'(min-width: 1100px) and (min-height: 501px)'"],
+      ['a page past the end', READER, 'const { page, totalPages } = pageShown(requested, count, CLUSTER_PAGE_SIZE);', 'const page = requested; const totalPages = 1;'],
+      ['the set read by hand', READER, "choiceOf(query, 'columns') as ColumnSet", "(query.columns ?? 'overview') as ColumnSet"],
+      ['the reader reads the window', READER, 'export const COLUMN_SWITCH_CAPTION = \'Columns\';', 'export const COLUMN_SWITCH_CAPTION = window.name;'],
+      ['every property is a column', CHEM, 'properties: PROPERTY_IDS.filter((id) => compounds.some((compound) => compound[id] !== null)),', 'properties: [...PROPERTY_IDS],'],
+      ['a second top heading', PAGE, '        <h1 id={headingId} tabIndex={-1}', '        <h1 id={headingId} tabIndex={-1} data-x="1">x</h1><h1 id={headingId} tabIndex={-1}'],
+      ['the heading named otherwise', PAGE, '          Clusters\n        </h1>', '          BGC Explorer\n        </h1>'],
+      ['the set read by hand', PAGE, 'const set = columnSetOf(query);', "const set = (query.columns ?? 'overview');"],
+      ['the exports offered in every set', PAGE, "{set === 'annotation' && <AnnotationExportsCard", '{<AnnotationExportsCard'],
+      ['the exports asked for in every set', PAGE, "useAnnotationExports(servedSampleId, bgcs.length > 0 && set === 'annotation')", 'useAnnotationExports(servedSampleId, bgcs.length > 0)'],
+      ['an empty table instead of the statement', PAGE, "{set === 'annotation' && overview.state !== 'rows' ? (", "{false ? ("],
+      ['the page keeps a state', PAGE, 'const bgcs = report.bgcs || [];', "const bgcs = report.bgcs || [];\n  const [kept] = React.useState(0);"],
+      ['the old table back on the page', PAGE, "{set === 'overview' && <ExplorerStatesNote report={report} set=\"overview\" />}", "{set === 'overview' && <BgcAnnotateTable />}"],
+      ['the switch is buttons', FILTERS, '<SegmentedControl\n          label={COLUMN_SWITCH_LABEL}', '<div role="group" aria-pressed="false"\n          aria-label={COLUMN_SWITCH_LABEL}'],
+      ['a set keeps the page', FILTERS, 'href: hrefWith({ columns: id, page: null })', 'href: hrefWith({ columns: id })'],
+      ['the count is not a status', FILTERS, 'role="status" data-testid="cluster-count"', 'data-testid="cluster-count"'],
+      ['the slider always drawn', FILTERS, '{hasHitScores && (', '{true && ('],
+      ['a facet always drawn', FILTERS, '].filter((facet) => facet.options.length > 0);', '];'],
+      ['a search that is not a search', FILTERS, 'type="search"', 'type="text"'],
+      ['a region that is always a tab stop', GRID, 'tabIndex={sideways ? 0 : undefined}', 'tabIndex={0}'],
+      ['a region that is never a tab stop', GRID, 'tabIndex={sideways ? 0 : undefined}', ''],
+      ['the header row\'s height typed', GRID, "useHeightVariable(head, '--thead-height');", ''],
+      ['a collapsed border', GRID, 'border-separate border-spacing-0', 'border-collapse'],
+      ['a table without its caption', GRID, '<caption className="sr-only">', '<caption>'],
+      ['the page forgotten', GRID, 'hrefOfPage={(next) => hrefWith({ page: next })}', 'hrefOfPage={(next) => `#/${next}`}'],
+      ['the page not kept in range', GRID, "const page = clusterPage(number('page'), all.length);", "const page = { page: number('page') ?? 1, pages: 1, first: 1, last: all.length };"],
+      ['the annotation column always drawn', GRID, '{showAnnotate && <th scope="col" className={HEAD_CELL}>BGC Annotate</th>}', '<th scope="col" className={HEAD_CELL}>BGC Annotate</th>'],
+      ['the GCF column always drawn', GRID, '{columns.gcf && <th scope="col" className={HEAD_CELL}>GCF ID</th>}', '<th scope="col" className={HEAD_CELL}>GCF ID</th>'],
+      ['the captain column back', GRID, '<th scope="col" className={HEAD_CELL}>Consensus tier</th>', '<th scope="col" className={HEAD_CELL}>Consensus tier</th><th scope="col" className={HEAD_CELL}>Nearest captain</th>'],
+      ['the structure column back in the Overview', GRID, '<th scope="col" className={HEAD_CELL}>Coordinates (bp)</th>', '<th scope="col" className={HEAD_CELL}>Coordinates (bp)</th><th scope="col" className={HEAD_CELL}>Structure</th>'],
+      ['an Inspect button', GRID, '<th scope="col" className={`${HEAD_CELL} text-right pr-2`}>', '<th scope="col" className={`${HEAD_CELL} text-right pr-2`}><button type="button">Inspect</button>'],
+      ['a second table', GRID, '</table>', '</table><table></table>'],
+      ['a head with no surface', PARTS, "export const HEAD_CELL = 'border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-dark-900 ", "export const HEAD_CELL = 'border-b border-slate-200 dark:border-slate-800 "],
+      ['the id not a link', PARTS, '{...bgcLinkProps(bgc.consolidated_id)}', 'href="#"'],
+      ['an id that cannot break', PARTS, '<Breakable text={bgc.consolidated_id} />', '{bgc.consolidated_id}'],
+      ['a page link that keeps the window where it was', PARTS, '<a {...pageLinkProps(href)} aria-label={name}', '<a href={href} aria-label={name}'],
+      ['the end of the list removed', PARTS, 'role="link" aria-disabled="true"', 'aria-hidden="true"'],
+      ['a pager for one page', PARTS, 'if (page.pages <= 1) return null;', ''],
+      ['the integrity column always drawn', ANNOTATION, '{columns.integrity && <th scope="col" className={HEAD_CELL}>Catalytic integrity</th>}', '<th scope="col" className={HEAD_CELL}>Catalytic integrity</th>'],
+      ['the family column always drawn', ANNOTATION, '{columns.tfFamilies && <th scope="col" className={HEAD_CELL}>Transcription-factor families</th>}', '<th scope="col" className={HEAD_CELL}>Transcription-factor families</th>'],
+      ['the annotators that ran back', ANNOTATION, '{columns.failedAnnotators && <th scope="col" className={HEAD_CELL}>Failed annotators</th>}', '<th scope="col" className={HEAD_CELL}>Failed annotators</th>'],
+      ['a row of counts for a cluster with no summary', ANNOTATION, '<td colSpan={columnCount - 2} className={CELL} data-testid="bgc-annotate-row-note">', '<td colSpan={1} className={CELL} data-testid="bgc-annotate-row-note">'],
+      ['the record read by the cell', ANNOTATION, 'const { summary } = row;', 'const { summary } = row; const raw = (row as { summary: { bgc?: { annotation?: unknown } } }).summary.bgc?.annotation;'],
+      ['BGC Annotate back on the chemistry set', CHEMISTRY, '          {columns.structure && <th scope="col" className={HEAD_CELL}>Structure</th>}', '          <th scope="col" className={HEAD_CELL}>BGC Annotate</th>\n          {columns.structure && <th scope="col" className={HEAD_CELL}>Structure</th>}'],
+      ['the structure column always drawn', CHEMISTRY, '{columns.structure && <th scope="col" className={HEAD_CELL}>Structure</th>}', '<th scope="col" className={HEAD_CELL}>Structure</th>'],
+      ['the top bioactivity always drawn', CHEMISTRY, '{columns.topBioactivity && <th scope="col" className={HEAD_CELL}>Top predicted bioactivity</th>}', '<th scope="col" className={HEAD_CELL}>Top predicted bioactivity</th>'],
+      ['a superscript dagger', CHEMISTRY, '<span title={STEREO_FREE_CLASS_TEXT} className="ml-0.5 align-super text-caption font-bold text-amber-800 dark:text-amber-300">', '<sup title={STEREO_FREE_CLASS_TEXT} className="ml-0.5 text-caption font-bold text-amber-800 dark:text-amber-300">'],
+      ['a footnote for every table', CHEMISTRY, '{anyStereoFree && (', '{true && ('],
+      ['the stylesheet\'s window', CSS, '@media (min-width: 1280px) and (min-height: 501px) {\n  .clusters-region {', '@media (min-width: 1100px) and (min-height: 501px) {\n  .clusters-region {'],
+      ['a header that does not stick', CSS, '  .clusters-region thead th {\n    position: sticky;', '  .clusters-region thead th {\n    position: static;'],
+      ['no room for the header row in the scroll padding', CSS, 'html:has(.clusters-region) {\n    scroll-padding-top: calc(var(--header-height, 0px) + var(--thead-height, 0px) + 0.5rem);', 'html:has(.clusters-region) {\n    scroll-padding-top: calc(var(--header-height, 0px) + 0.5rem);'],
+      ['a region that never scrolls sideways', CSS, '  .clusters-region {\n    position: relative;\n    overflow-x: auto;\n  }\n}\n@media (min-width: 1280px)', '  .clusters-region {\n    position: relative;\n    overflow-x: visible;\n  }\n}\n@media (min-width: 1280px)'],
+      ['the Clusters view drawn by BGC Annotate\'s page', 'utils/sampleViews.ts', "      return { page: 'explorer' };", "      return { page: 'bgc-annotate' };"],
+      ['the page not named by the app', 'App.tsx', 'return <ExplorerPage navigate={navigate} headingId={PLACE_HEADING_ID} />;', 'return <ExplorerPage navigate={navigate} headingId="clusters" />;'],
+      ['two top headings for the view', 'App.tsx', "(place.place.view === 'genes' || place.place.view === 'clusters')", "place.place.view === 'genes'"],
+    ];
+    for (const [name, rel, from, to] of MUTANTS) assert.ok(findings(mutate(rel, from, to)).length > 0, `the scan must catch "${name}"`);
+  });
 });

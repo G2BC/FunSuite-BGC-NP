@@ -243,7 +243,7 @@ function summaryReason(summary: ToolSummary): string | null {
  * reason the dataset recorded. A column whose tool was not asked for, was skipped or gave no value says nothing here (the cells that have no value print the tool's
  * state word). `null` when no tool of a column failed.
  */
-export const ExplorerStatesNote: React.FC<{ report: ConsolidatedSampleReport }> = ({ report }) => {
+export const ExplorerStatesNote: React.FC<{ report: ConsolidatedSampleReport; set?: 'overview' | 'chemistry' }> = ({ report, set }) => {
   const headingId = useId();
   const bgcs = report.bgcs ?? [];
   if (bgcs.length === 0) return null;
@@ -252,14 +252,19 @@ export const ExplorerStatesNote: React.FC<{ report: ConsolidatedSampleReport }> 
   const byTool = (tool: MiningToolId) => mining.find((s) => s.tool === tool) as MiningToolState;
   const notes: ColumnNote[] = [];
 
-  const mibig = byTool('mibig_blast');
-  if (mibig.kind === 'failed') notes.push(miningNote('mibig', 'MIBiG reference match', mibig));
-  if (!columns.gcf && byTool('bigscape').kind === 'failed') notes.push(miningNote('gcf', 'GCF ID', byTool('bigscape')));
-  const bioactivity = summarizeStep(bgcs, 'bioactivity_properties');
-  const admet = bioactivity.find((s) => s.tool === 'admet_ai') as ToolSummary;
-  const scores = bioactivity.find((s) => s.tool === 'bioactivity_scores') as ToolSummary;
-  if (admet.counts.failed > 0) notes.push(summaryNote('qed', 'QED', admet, 'bioactivity_properties'));
-  if (!columns.topBioactivity && scores.counts.failed > 0) notes.push(summaryNote('topbio', 'Top Bioactivity', scores, 'bioactivity_properties'));
+  // The cluster table's sets (T806): the MIBiG match and the GCF ID are columns of the Overview, QED and the top bioactivity of the Chemistry set; no set is named, all four are said
+  if (set !== 'chemistry') {
+    const mibig = byTool('mibig_blast');
+    if (mibig.kind === 'failed') notes.push(miningNote('mibig', 'MIBiG reference match', mibig));
+    if (!columns.gcf && byTool('bigscape').kind === 'failed') notes.push(miningNote('gcf', 'GCF ID', byTool('bigscape')));
+  }
+  if (set !== 'overview') {
+    const bioactivity = summarizeStep(bgcs, 'bioactivity_properties');
+    const admet = bioactivity.find((s) => s.tool === 'admet_ai') as ToolSummary;
+    const scores = bioactivity.find((s) => s.tool === 'bioactivity_scores') as ToolSummary;
+    if (admet.counts.failed > 0) notes.push(summaryNote('qed', 'QED', admet, 'bioactivity_properties'));
+    if (!columns.topBioactivity && scores.counts.failed > 0) notes.push(summaryNote('topbio', 'Top Bioactivity', scores, 'bioactivity_properties'));
+  }
   if (notes.length === 0) return null;
   return (
     <div className="border-b border-slate-200 px-4 py-3 dark:border-slate-800">

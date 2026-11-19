@@ -696,7 +696,7 @@ export const BgcDataProvider = ({ children }) => children;`;
   it('the Explorer and the dashboard\'s top hits draw the BGC Annotate column only when a row has something to say, and the empty row spans the columns drawn (T755)', async () => {
     const explorer = (name, ctx = contextOf(name)) => render('components/explorer/BgcDataGrid.tsx', 'BgcDataGrid', { bgcs: ctx.report.bgcs, onInspectBgc: () => {} }, { ...ctx, filteredBgcs: ctx.report.bgcs });
     const topHits = (name, ctx = contextOf(name)) => render('components/dashboard/TopHitsTable.tsx', 'TopHitsTable', { bgcs: ctx.report.bgcs, onInspectBgc: () => {} }, ctx);
-    const heads = (html) => [...html.slice(html.indexOf('<thead>'), html.indexOf('</thead>')).matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1].trim());
+    const heads = (html) => [...html.slice(html.indexOf('<thead'), html.indexOf('</thead>')).matchAll(/<th scope="col"[^>]*>(.*?)<\/th>/g)].map((m) => m[1].replace(/<[^>]*>/g, '').trim());
     const cells = (html) => (html.match(/data-testid="bgc-annotate-cell"/g) ?? []).length;
     const stripped = (name) => ({ ...contextOf(name), report: { ...contextOf(name).report, bgcs: scenarios[name].bgcs.map((b) => ({ ...b, annotation: null })) } });
     for (const [label, render_] of [['Explorer', explorer], ['top hits', topHits]]) {
@@ -720,7 +720,8 @@ export const BgcDataProvider = ({ children }) => children;`;
       for (const [name, ctx] of [['normal', contextOf('normal')], ['noann', contextOf('noann')]]) {
         const html = await render_(name, ctx);
         const firstRow = html.slice(html.indexOf('<tbody'), html.indexOf('</tr>', html.indexOf('<tbody')));
-        assert.strictEqual((firstRow.match(/<td[ >]/g) ?? []).length, heads(html).length, `${label} ${name}: the head and the row have the same columns`);
+        // the cluster's id is the row's header cell (a `<th scope="row">`), the rest are `<td>`
+        assert.strictEqual((firstRow.match(/<t[dh][ >]/g) ?? []).length, heads(html).length, `${label} ${name}: the head and the row have the same columns`);
       }
     }
     // the empty row spans the columns drawn: the top hits with no row at all (a table with no row has no BGC Annotate column)
@@ -728,7 +729,7 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.deepStrictEqual(heads(noRow).includes('BGC Annotate'), false);
     assert.match(noRow, new RegExp(`<td colSpan="${heads(noRow).length}" class="py-8`));
     const noRowExplorer = await render('components/explorer/BgcDataGrid.tsx', 'BgcDataGrid', { bgcs: [], onInspectBgc: () => {} }, { ...contextOf('normal'), report: { ...contextOf('normal').report, bgcs: [] }, filteredBgcs: [] });
-    assert.match(noRowExplorer, new RegExp(`<td colSpan="${heads(noRowExplorer).length}" class="py-12`));
+    assert.match(noRowExplorer, new RegExp(`<td colSpan="${heads(noRowExplorer).length}" class="[^"]*py-10`));
   });
 
   it('every recorded reason of a FAILED tool is printed on the page, verbatim, and the reasons of the tools that were not requested are not (T630)', async () => {

@@ -152,6 +152,9 @@ export const CLASS_COLORS: Record<string, string> = {
   Other: '#64748b',
 };
 
+/** The swatch of a consensus class (the cluster table's class cell, T806): the palette's colour, or the neutral `Other` one for a class the palette does not hold. */
+export const classSwatchColour = (word: string): string => (Object.prototype.hasOwnProperty.call(CLASS_COLORS, word) ? CLASS_COLORS[word] : CLASS_COLORS.Other);
+
 export const TOOL_COLORS: Record<string, string> = {
   antiSMASH: '#3b82f6',
   antiSMASH_8: '#3b82f6',

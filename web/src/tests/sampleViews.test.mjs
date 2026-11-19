@@ -188,8 +188,9 @@ function findings(mod) {
   const page = (view, query = {}) => mod.pageOfWholeSampleView(view, query);
   check('dashboard', page('dashboard'), { page: 'dashboard' });
   check('clusters', page('clusters'), { page: 'explorer' });
-  check('clusters, columns annotation', page('clusters', { columns: 'annotation' }), { page: 'bgc-annotate' });
-  check('clusters, columns chemistry', page('clusters', { columns: 'chemistry' }), { page: 'discovery', focus: 'all' });
+  // T806: the one table of the genome's clusters draws every set of columns (the address's `columns` is the table's own)
+  check('clusters, columns annotation', page('clusters', { columns: 'annotation' }), { page: 'explorer' });
+  check('clusters, columns chemistry', page('clusters', { columns: 'chemistry' }), { page: 'explorer' });
   check('clusters, another columns value', page('clusters', { columns: 'overview' }), { page: 'explorer' });
   check('genes', page('genes'), { page: 'starship-genes' });
   check('compounds', page('compounds'), { page: 'discovery', focus: 'all' });
@@ -322,8 +323,8 @@ describe('The battery can fail: mutated copies of utils/sampleViews.ts disagree 
     ['a tab names no view', 'const view = legacy.tab === null ? DEFAULT_CLUSTER_VIEW : CLUSTER_VIEW_OF_TAB[legacy.tab];', 'const view = DEFAULT_CLUSTER_VIEW;'],
     ['#/visualizer opens any cluster', 'return lastCluster !== null && facts.clusterIds.includes(lastCluster)', 'return lastCluster !== null'],
     ['#/visualizer forgets the cluster', 'return lastCluster !== null && facts.clusterIds.includes(lastCluster)', 'return false'],
-    ['the Explorer shows annotation', "if (columns === 'annotation') return { page: 'bgc-annotate' };", ''],
-    ['chemistry is a page of its own step', "if (columns === 'chemistry') return { page: 'discovery', focus: 'all' };", "if (columns === 'chemistry') return { page: 'discovery', focus: 'chemical-structure' };"],
+    ['the cluster table is a page of the BGC Annotate step', "case 'clusters':\n      // the one table of the genome's clusters, whatever set of columns the address's `columns` names (T806: the set is the table's own, `utils/clusterTable.ts`)\n      return { page: 'explorer' };", "case 'clusters':\n      return { page: 'bgc-annotate' };"],
+    ['the cluster table is the chemistry pages', "case 'clusters':\n      // the one table of the genome's clusters, whatever set of columns the address's `columns` names (T806: the set is the table's own, `utils/clusterTable.ts`)\n      return { page: 'explorer' };", "case 'clusters':\n      return { page: 'discovery', focus: 'all' };"],
     ['the genes view is BGC Annotate\'s page', "case 'genes':\n      return { page: 'starship-genes' };", "case 'genes':\n      return { page: 'bgc-annotate' };"],
     ['compounds is one step', "case 'compounds':\n      return { page: 'discovery', focus: 'all' };", "case 'compounds':\n      return { page: 'discovery', focus: 'chemical-structure' };"],
     ['the title is another order', 'const title = `${scope} · ${view} · ${name} · ${TITLE_BRAND}`;', 'const title = `${view} · ${scope} · ${name} · ${TITLE_BRAND}`;'],

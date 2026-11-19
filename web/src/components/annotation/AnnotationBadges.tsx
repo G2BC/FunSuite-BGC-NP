@@ -25,6 +25,25 @@ export const AnnotationRoleChip: React.FC<{ role: string }> = ({ role }) => {
   );
 };
 
+/**
+ * A role as a swatch and its words, for a table that has no room for chips (the cluster table's cells, T806, mock-up `a3`): the words are the role, the swatch a second cue (never colour alone), a
+ * gene of unknown role an outline. The same palette as the chip.
+ */
+export const AnnotationRoleSwatch: React.FC<{ role: string }> = ({ role }) => {
+  const colour = annotationRoleColor(role);
+  const open = role === 'unknown';
+  return (
+    <span data-testid="annotation-role-swatch" className="inline-flex items-baseline gap-1.5">
+      <span
+        aria-hidden="true"
+        className={`inline-block h-2.5 w-2.5 shrink-0 self-center rounded-sm border-[1.5px] ${open ? 'border-dashed border-slate-600 dark:border-slate-400 bg-transparent' : ''}`}
+        style={open ? undefined : { backgroundColor: colour.bg, borderColor: colour.border }}
+      />
+      {roleWord(role)}
+    </span>
+  );
+};
+
 /** Each level's outline, fill and text in both themes: E1 the strongest evidence, E5 none that informs a role. */
 const LEVEL_TONES: Readonly<Record<EvidenceLevel, string>> = {
   E1: 'border-emerald-700 dark:border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300',
