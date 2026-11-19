@@ -52,6 +52,11 @@ real browser at 1280, 1440 and 1920 px and at 390 and 320 px, light and dark, on
 `SSB002279.1` (one cluster) and `SSB000683.1` (no cluster) of the opened batch folder: no sideways page scroll, nothing wider than its box,
 every text at 12.33 px or more, a visible focus ring on every control. If a page was not run in a browser, say so in the Outcome.
 
+## Decided (the user, 2026-11-20)
+
+"keep both as built": the two readings this card took are confirmed. A click on a switch option or on the pager adds a history entry, and
+the switch is made of links with `aria-current`, not buttons with `aria-pressed`.
+
 ## Outcome
 
 **What was built.** What a person chooses inside a view is in the address, and the app has one switch. `utils/viewRoute.ts` holds the query (`CHOICE_SPECS`: `columns`, `show`, `ref`, `entry`, `genes`, `gene`, `track`, `colour`, `layout`, `q`, `scaffold`, `class`, `tier`, `label`, `source`, `basis`, `score`, `page`; each with its words and a default that is left out; `choiceOf`, `patchQuery`, `routeWithQuery`, `carriedQuery`). `utils/hashRoute.ts` makes the address an external store and is the one file that replaces a history entry (it also fires the `hashchange` that `replaceState` does not). `utils/useViewChoices.ts` and `utils/useSelectedGene.ts` are what a view asks. `components/common/SegmentedControl.tsx` replaced the curated chemistry's `Show`, the synteny `Compare with`, the genes' `All genes / Outside every BGC`, the track's `Colour by` and the network's `Orbits / Grid`. The full-track choice of T798 is `track=full` (and its way back a link); the cluster table's filters (`BgcDataContext` keeps its API but reads the address, only in the `clusters` view, through `utils/explorerFilters.ts`) and its page (`BgcDataGrid`, a pager of two links) are the address's; the open gene (`gene`) is the address's on the cluster page, the genes' tables and the outside list; the dashboard's class button opens `clusters?class=<class>`; `sampleViews.ts` reads `columns` through `choiceOf`. Links to another cluster or another view carry `track` and `colour` and drop the rest (`openBgc.ts` `setLinkedCarry`, the view menu's `carried`).
