@@ -637,6 +637,96 @@ export function geneSupportView(summary: GenePredictionSummary | null | undefine
   };
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// The tools' bars of the Starship dashboard (T801)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** One bar of the figure of the tools: what it counts decides its colour. */
+export type ToolBarKind = 'proposed' | 'kept' | 'supported' | 'evidence';
+
+export interface ToolBar {
+  value: number;
+  kind: ToolBarKind;
+  title: string;
+}
+
+export interface ToolBarGroup {
+  tool: string;
+  /** The label under the bars: the short word of a tool the page abbreviates. */
+  label: string;
+  full: string;
+  bars: ToolBar[];
+  /** The first of the evidence tools: a dashed rule stands before it. */
+  evidenceFirst: boolean;
+}
+
+export interface ToolBarsView {
+  groups: ToolBarGroup[];
+  /** The tallest bar: every bar is a share of it. */
+  top: number;
+  /** The kinds the figure draws, for its legend. */
+  kinds: ToolBarKind[];
+}
+
+const SHORT_TOOL_LABEL: Readonly<Record<string, string>> = { projection: 'Projection', host_curation: 'Host models' };
+
+/**
+ * The gene models each tool of the strategy proposed and the kept genes that resulted from it, in the order the genes are made: the predictors, the consensus, the related-species
+ * projection, the host-genome models; then, behind a rule, the two protein-evidence tools (their models are never genes). A tool that failed or was not asked has no bar: the head's line
+ * names a failure. The numbers are the producer's (`genes_called`, `genes_kept`, `genes_supported`, `evidence_models` of the summary).
+ */
+export function toolBars(summary: GenePredictionSummary): ToolBarsView | null {
+  const groups: ToolBarGroup[] = [];
+  const total = summary.gene_count;
+  for (const role of ['predictor', 'consensus', 'projection', 'host_curation'] as const) {
+    for (const run of summary.predictors.filter((p: GenePredictorSummary) => p.role === role)) {
+      if (run.state !== 'answered' || !isCount(run.genes_called) || !isCount(run.genes_kept)) continue;
+      const proposed = {
+        predictor: `${run.label}: ${thousands(run.genes_called)} gene models proposed`,
+        consensus: `${run.label}: ${thousands(run.genes_called)} models selected from the predictors' transcripts`,
+        projection: `${run.label}: ${thousands(run.genes_called)} projected models adopted`,
+        host_curation: `${run.label}: ${thousands(run.genes_called)} host models lifted onto the sequence`,
+      }[role];
+      const bars: ToolBar[] = [
+        { value: run.genes_called, kind: 'proposed', title: proposed },
+        { value: run.genes_kept, kind: 'kept', title: `${run.label}: ${thousands(run.genes_kept)} kept genes resulted from it` },
+      ];
+      if (isCount(run.genes_supported)) bars.push({ value: run.genes_supported, kind: 'supported', title: `${run.label}: a host model agrees with ${thousands(run.genes_supported)} more kept genes` });
+      groups.push({ tool: run.tool, label: SHORT_TOOL_LABEL[role] ?? run.label, full: run.label, bars, evidenceFirst: false });
+    }
+  }
+  let first = true;
+  for (const run of summary.predictors.filter((p: GenePredictorSummary) => p.role === 'protein_evidence')) {
+    if (run.state !== 'answered') continue;
+    const bars: ToolBar[] = [];
+    if (isCount(run.evidence_models)) {
+      bars.push({
+        value: run.evidence_models,
+        kind: 'evidence',
+        title: `${run.label}: ${thousands(run.evidence_models)} ${run.tool === 'metaeuk' ? 'predictions; it selects the proteins miniprot aligns' : 'candidate models'}, and none of its models is a gene`,
+      });
+    }
+    if (run.tool === 'miniprot' && isCount(run.genes_supported)) {
+      bars.push({ value: run.genes_supported, kind: 'supported', title: `${run.label}: an intact alignment supports ${thousands(run.genes_supported)} of the ${thousands(total)} kept genes` });
+    }
+    if (bars.length === 0) continue;
+    groups.push({ tool: run.tool, label: run.label, full: run.label, bars, evidenceFirst: first });
+    first = false;
+  }
+  if (groups.length === 0) return null;
+  const kinds = (['proposed', 'kept', 'supported', 'evidence'] as const).filter((kind) => groups.some((group) => group.bars.some((bar) => bar.kind === kind)));
+  return { groups, top: Math.max(1, ...groups.flatMap((group) => group.bars.map((bar) => bar.value))), kinds };
+}
+
+/** The number of kept genes an intact protein alignment of miniprot supports, as the summary counts them (`genes_supported` of the miniprot run); `null` when it is not recorded or miniprot did not answer. */
+export function miniprotSupportedGenes(summary: GenePredictionSummary | null | undefined): number | null {
+  const run = summary?.predictors.find((p) => p.tool === 'miniprot');
+  return run !== undefined && run.state === 'answered' && isCount(run.genes_supported) ? run.genes_supported : null;
+}
+
+/** Did the run use host-genome models? (`host_models.status` is `used`): the support figure draws the row of the host model only then. */
+export const hostModelsUsed = (summary: GenePredictionSummary | null | undefined): boolean => summary?.host_models?.status === 'used';
+
 /** The Gene Prediction page's view of a dataset: the record, or why there is none. */
 export function stepZeroView(report: Pick<ConsolidatedSampleReport, 'metadata'> | null | undefined): StepZeroView {
   const summary = genePredictionSummary(report);

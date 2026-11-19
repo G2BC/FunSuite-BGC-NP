@@ -141,6 +141,10 @@ export interface ComponentRow {
   geneWords: string;
   /** `locus 622–3,185 (+ strand)`, then the gene's own span when the record has it. */
   locus: string;
+  /** The locus' own span and strand as recorded (1-based inclusive; `strand` is `null` where the record gives none): what a map places the component by, never read back from `locus`. */
+  locusStart: number;
+  locusEnd: number;
+  locusStrand: number | null;
   genePlace: string | null;
   profiles: ProfileLine[];
   coverage: CoverageView;
@@ -312,6 +316,9 @@ function row(raw: unknown): ComponentRow | null {
     gene,
     geneWords: gene ?? (state === 'remnant' ? NO_GENE_REMNANT : NO_GENE_RECORDED),
     locus: `locus ${spanWords(start, end)} (${strandClause(strand)})`,
+    locusStart: start,
+    locusEnd: end,
+    locusStrand: strand,
     genePlace: geneStart !== null && geneEnd !== null ? `gene ${spanWords(geneStart, geneEnd)}` : null,
     profiles: (Array.isArray(raw.profiles) ? raw.profiles : []).map(profileLine).filter((line): line is ProfileLine => line !== null),
     coverage: coverageView(raw, gene !== null),

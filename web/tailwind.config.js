@@ -92,6 +92,13 @@ export default {
           curated: { DEFAULT: '#0e7490', dark: '#22d3ee' }, // a curated compound
           predicted: { DEFAULT: '#b45309', dark: '#fbbf24' }, // a predicted core scaffold
         },
+        // The shade of an intact protein alignment count of a kept gene (T801, the support figure of the Starship dashboard): 1 to 9, 10 to 99, 100 or more. The light page runs from the palest to the
+        // darkest, the dark page the other way, so the strongest is always the most contrasting with its card; every cell draws the `chart.edge` outline, which holds 3:1 where the palest tone does not.
+        alignment: {
+          'step-1': { DEFAULT: '#99f6e4', dark: '#115e59' }, // teal-200 / teal-800
+          'step-2': { DEFAULT: '#2dd4bf', dark: '#14b8a6' }, // teal-400 / teal-500
+          'step-3': { DEFAULT: '#0f766e', dark: '#99f6e4' }, // teal-700 / teal-200
+        },
         // The chip that carries a family's id, by the database of the id: white text on it (4.5:1 or more), 3:1 or more against a card in both themes (one tone for both).
         family: { ipr: '#0e7490', pfam: '#7c3aed', other: '#64748b' }, // cyan-700 (InterPro), violet-600 (Pfam), slate-500
       },

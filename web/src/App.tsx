@@ -4,6 +4,7 @@ import { Navbar } from './components/layout/Navbar';
 import { Footer } from './components/layout/Footer';
 import { HomePage } from './pages/HomePage';
 import { DashboardPage } from './pages/DashboardPage';
+import { StarshipDashboardPage } from './pages/StarshipDashboardPage';
 import { DiscoveryPage } from './pages/DiscoveryPage';
 import { ExplorerPage } from './pages/ExplorerPage';
 import { BgcAnnotatePage } from './pages/BgcAnnotatePage';
@@ -19,6 +20,7 @@ import { ThemeProvider } from './context/ThemeContext';
 import { NoSamplePage } from './components/common/NoSamplePage';
 import { RouteNotice } from './components/common/RouteNotice';
 import { setLinkedSample } from './utils/openBgc';
+import { isStarship } from './utils/sampleKind';
 import { parseRulesRoute } from './utils/rulesRoute';
 import { pageOfWholeSampleView, TITLE_BRAND } from './utils/sampleViews';
 import type { Place } from './utils/sampleViews';
@@ -127,7 +129,8 @@ const AppContent: React.FC = () => {
     const page = pageOfWholeSampleView(shown.view, shown.query);
     switch (page.page) {
       case 'dashboard':
-        return <DashboardPage navigate={navigate} />;
+        // a Starship opens on its own dashboard (T801); a genome keeps BGC Mining's page until its dashboard is built (T804)
+        return isStarship(data.report) ? <StarshipDashboardPage /> : <DashboardPage navigate={navigate} />;
       case 'explorer':
         return <ExplorerPage navigate={navigate} />;
       case 'bgc-annotate':

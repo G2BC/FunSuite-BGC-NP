@@ -10082,6 +10082,7 @@ describe('The text of a figure that is scaled to its container is drawn at 12.33
     assert.deepStrictEqual(unlisted.map((p) => `${p.file}:${p.line} ${p.why}`), [], 'write the text with svgTextMetrics(pxPerUnit) (utils/svgText), as the GCF network does');
     // the scan meets the figures that scale: if a figure is added or loses its scaling, this list says so
     assert.deepStrictEqual(scaled.map((s) => s.file).sort(), [
+      'components/dashboard/ElementMap.tsx', // T801: the Starship dashboard's map draws no text in its SVG (the ruler, the flags and the brackets are HTML), so it has no size to keep
       'components/discovery/ChemicalSpaceScatter.tsx',
       networkFile,
       'components/visualizer/GenomicTrackCanvas.tsx',
@@ -16766,6 +16767,8 @@ describe('A BGC Mining tool that did not run is said in the web, and no mining c
     const NOT_A_RESULT = new Set([
       'components/dashboard/BgcAnnotateCard.tsx', // BGC Annotate: card T432
       'components/dashboard/ClassDistribution.tsx', // the class chart of the consolidation: drawn for every dataset with a BGC
+      'components/dashboard/ElementMap.tsx', // the Starship dashboard's element map (T801): drawn only over a sequence's genes; its own block at the end of this file pins it
+      'components/dashboard/FilesMenu.tsx', // the Files menu of a dashboard's head (T801): a control, drawn only for a listing the server gave
       'components/dashboard/DashboardSection.tsx', // a section of the dashboards (T800): draws nothing for no figure, no panel and no line; its own block at the end of this file pins it
       'components/dashboard/Panel.tsx', // a panel of a dashboard (T800): draws nothing for no body
       'components/dashboard/KpiBanner.tsx', // tiles, guarded one by one (see findings)
@@ -22680,5 +22683,108 @@ describe('The CAZy families of a gene are read in one place (T810)', () => {
     caught({ [HELPER]: base[HELPER].replace('export function cazyFamiliesView(', 'function cazyFamiliesView(') }, 'the one reader exports cazyFamiliesView');
     // the helper, the types and the tests may name the key
     assert.deepStrictEqual(readerFindings({ [HELPER]: base[HELPER], 'types/bgc.ts': 'export interface X { cazy_families: string[] }' }), []);
+  });
+});
+
+describe('The Starship dashboard: its page, its pure readers, its map, its menu and its colours (T801)', () => {
+  // T801: a Starship opens on `StarshipDashboardPage` (`#/s/<sample>/all/dashboard`); a genome keeps BGC Mining's page until its dashboard exists. The page reads nothing from a record: the view model is
+  // `utils/starshipDashboard.ts` (pure), the components draw it. `starshipDashboardRender.test.mjs` renders it over the real records of two Starships; this block pins what a source scan can.
+  const read = (...parts) => fs.readFileSync(path.join(webSrcDir, ...parts), 'utf-8');
+  const strip = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const PURE = ['utils/flagLayout.ts', 'utils/elementMap.ts', 'utils/starshipDashboard.ts', 'utils/dashboardGenes.ts', 'utils/supportFigure.ts'];
+  const STARSHIP_DIR = 'components/dashboard/starship';
+  const starshipFiles = () => fs.readdirSync(path.join(webSrcDir, STARSHIP_DIR)).filter((f) => f.endsWith('.tsx')).map((f) => `${STARSHIP_DIR}/${f}`);
+
+  function findings(sources) {
+    const found = [];
+    const app = strip(sources['App.tsx'] ?? '');
+    if (!/isStarship\(data\.report\) \? <StarshipDashboardPage \/> : <DashboardPage navigate=\{navigate\} \/>/.test(app)) found.push("App.tsx: a Starship's dashboard view draws StarshipDashboardPage and a genome's keeps DashboardPage");
+    for (const name of PURE) {
+      const code = strip(sources[name] ?? '');
+      if (/from 'react'|from "react"|\bfetch\(|localStorage|sessionStorage|document\.|window\.|Math\.random/.test(code)) found.push(`${name}: a pure reader imports no React and touches no browser, storage or network`);
+    }
+    const page = strip(sources['pages/StarshipDashboardPage.tsx'] ?? '');
+    if (!/starshipDashboardView\(report, element\)/.test(page) || /\.metadata|\.bgcs\b|\.annotation\b/.test(page)) found.push('pages/StarshipDashboardPage.tsx: the page builds the view with starshipDashboardView and reads no record itself');
+    for (const name of [...starshipFiles(), 'components/dashboard/ElementMap.tsx', 'components/dashboard/FilesMenu.tsx']) {
+      const code = strip(sources[name] ?? '');
+      if (/\.metadata\b|\.bgcs\b|\.annotation\b|dangerouslySetInnerHTML|innerHTML/.test(code)) found.push(`${name}: a component draws a view and reads no record, and injects no markup`);
+      if (/<h1[\s>]/.test(code)) found.push(`${name}: the app owns the one h1 of a page`);
+      if (/<(?:button|a)\b/.test(code) && /<button\b(?![^>]*type=)/.test(code)) found.push(`${name}: a button names its type`);
+    }
+    const head = strip(sources[`${STARSHIP_DIR}/StarshipHead.tsx`] ?? '');
+    if (!/<FilesMenu sampleId=\{sampleId\} view=\{files\} \/>/.test(head) || !/role="note"/.test(head)) found.push('StarshipHead.tsx: the head carries the Files menu and the one line of each degraded or failed step');
+    const menu = strip(sources['components/dashboard/FilesMenu.tsx'] ?? '');
+    if (!/aria-expanded=\{open\}/.test(menu) || !/aria-controls=\{panelId\}/.test(menu) || !/moreKeyAction\(/.test(menu) || !/sampleId === null \|\| view\.state !== 'listed'\) return null/.test(menu)) {
+      found.push('FilesMenu.tsx: a button that names the list it opens, the view menu\'s keys, and no control for a listing the server did not give');
+    }
+    const map = strip(sources['components/dashboard/ElementMap.tsx'] ?? '');
+    if (/<text\b/.test(map)) found.push('ElementMap.tsx: the map draws no SVG text (its ruler, labels and brackets are HTML in the type scale)');
+    if (!/viewLinkProps\('genes', \{ gene: flag\.locusTag \}\)/.test(map) || !/bgcLinkProps\(bracket\.clusterId\)/.test(map)) found.push('ElementMap.tsx: a flag links to its gene in the Genes view and a bracket to its cluster, by the one link helpers');
+    if (!/role="img" aria-label=\{`Genes of the element, \$\{row\.words\}`\}/.test(map) || !/aria-label="Map of the element"/.test(map)) found.push('ElementMap.tsx: the genes of a row are one labelled image in a labelled region');
+    const marks = strip(sources[`${STARSHIP_DIR}/StateMark.tsx`] ?? '');
+    for (const state of ['intact', 'disrupted', 'truncated']) if (!new RegExp(`case '${state}'`).test(marks)) found.push(`StateMark.tsx: a shape for ${state}`);
+    if ((marks.match(/aria-hidden="true"/g) ?? []).length < 4) found.push('StateMark.tsx: every glyph is decorative: the words carry the state');
+    const support = strip(sources[`${STARSHIP_DIR}/SupportFigure.tsx`] ?? '');
+    if (!/'dv-hatch-na'/.test(support) || !/'dv-edge'/.test(support)) found.push('SupportFigure.tsx: a count the report does not record is hatched, every filled cell is outlined');
+    if (/<a\b/.test(support)) found.push('SupportFigure.tsx: a column of 365 genes is no row of tab stops: it is no link');
+    const css = sources['index.css'] ?? '';
+    for (const n of [1, 2, 3]) if (!new RegExp(`--dv-aln-${n}: theme\\('colors\\.alignment\\.step-${n}\\.DEFAULT'\\)`).test(css) || !new RegExp(`--dv-aln-${n}: theme\\('colors\\.alignment\\.step-${n}\\.dark'\\)`).test(css)) found.push(`index.css: --dv-aln-${n} has a light and a dark value from the config`);
+    if (!/\.dv-flag::after/.test(css) || !/\.dv-hatch-ev/.test(css) || !/\.dv-hatch-na/.test(css)) found.push('index.css: the flag stem and the two hatchings');
+    return found;
+  }
+  const sourcesNow = () => {
+    const sources = Object.fromEntries([...PURE, 'App.tsx', 'pages/StarshipDashboardPage.tsx', 'components/dashboard/ElementMap.tsx', 'components/dashboard/FilesMenu.tsx', ...starshipFiles()].map((name) => [name, read(name)]));
+    sources['index.css'] = read('index.css');
+    return sources;
+  };
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(findings(sourcesNow()), []);
+  });
+
+  it('the alignment tones of the support figure hold their text and the outline holds 3:1 with the card in both themes', () => {
+    // a filled cell is outlined with `chart.edge` (T800 pins its 3:1); the three steps are told apart by their own luminance in each theme: darkest on a light card, lightest on a dark one
+    const config = fs.readFileSync(path.join(webSrcDir, '..', 'tailwind.config.js'), 'utf-8');
+    const hex = (name, which) => new RegExp(`'step-${name}': \\{ DEFAULT: '(#[0-9a-f]{6})', dark: '(#[0-9a-f]{6})' \\}`).exec(config)[which];
+    const luminance = (colour) => {
+      const channel = (i) => {
+        const c = parseInt(colour.slice(1 + 2 * i, 3 + 2 * i), 16) / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      };
+      return 0.2126 * channel(0) + 0.7152 * channel(1) + 0.0722 * channel(2);
+    };
+    const light = [1, 2, 3].map((n) => luminance(hex(n, 1)));
+    const dark = [1, 2, 3].map((n) => luminance(hex(n, 2)));
+    assert.ok(light[0] > light[1] && light[1] > light[2], 'on a light card the steps get darker as the count grows');
+    assert.ok(dark[0] < dark[1] && dark[1] < dark[2], 'on a dark card they get lighter');
+  });
+
+  it('every filled cell of the support figure that carries a colour is outlined or hatched (the pale tones hold no 3:1 alone)', () => {
+    const support = strip(read(STARSHIP_DIR, 'SupportFigure.tsx'));
+    assert.ok(/on \? 'dv-edge' : EMPTY/.test(support) && /cell === null \? EMPTY : 'dv-edge'/.test(support) && /tone === null \? EMPTY : 'dv-edge'/.test(support));
+  });
+
+  it('runs its scan over mutated sources (the scan itself)', () => {
+    const base = sourcesNow();
+    const mutated = (file, from, to) => {
+      assert.ok(base[file].includes(from), `mutation anchor missing in ${file}: ${from}`);
+      return findings({ ...base, [file]: base[file].replace(from, to) });
+    };
+    const catches = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    catches(mutated('App.tsx', '<StarshipDashboardPage /> : <DashboardPage', '<DashboardPage navigate={navigate} /> : <DashboardPage'), 'a Starship\'s dashboard view draws StarshipDashboardPage');
+    catches(mutated('utils/elementMap.ts', 'export const MAP_ROW_BP', "import React from 'react';\nexport const MAP_ROW_BP"), 'imports no React');
+    catches(mutated('utils/starshipDashboard.ts', 'const n0 =', 'const x = () => fetch("/api");\nconst n0 ='), 'touches no browser');
+    catches(mutated('components/dashboard/starship/StarshipHead.tsx', '<FilesMenu sampleId={sampleId} view={files} />', ''), 'carries the Files menu');
+    catches(mutated('components/dashboard/starship/StarshipHead.tsx', '<p\n        key={alert.step}', '<h1 key={alert.step}></h1><p\n        key={alert.step}'), 'one h1');
+    catches(mutated('components/dashboard/FilesMenu.tsx', 'aria-controls={panelId}', ''), 'names the list it opens');
+    catches(mutated('components/dashboard/FilesMenu.tsx', "if (sampleId === null || view.state !== 'listed') return null;", ''), 'no control for a listing');
+    catches(mutated('components/dashboard/ElementMap.tsx', '<line x1="0"', '<text>x</text><line x1="0"'), 'draws no SVG text');
+    catches(mutated('components/dashboard/ElementMap.tsx', "viewLinkProps('genes', { gene: flag.locusTag })", "'#/x'"), 'a flag links to its gene');
+    catches(mutated('components/dashboard/starship/StateMark.tsx', "case 'truncated':", "case 'half':"), 'a shape for truncated');
+    catches(mutated('components/dashboard/starship/SupportFigure.tsx', "'dv-hatch-na'", "'x'"), 'hatched');
+    catches(mutated('components/dashboard/starship/SupportFigure.tsx', '<Stats view={view} />', '<a href="#x">x</a><Stats view={view} />'), 'no link');
+    catches(findings({ ...base, 'components/dashboard/starship/StateMark.tsx': base['components/dashboard/starship/StateMark.tsx'].replaceAll('aria-hidden="true" ', '') }), 'decorative');
+    catches(mutated('index.css', '--dv-aln-2: theme(\'colors.alignment.step-2.dark\');', ''), '--dv-aln-2');
+    catches(mutated('pages/StarshipDashboardPage.tsx', 'starshipDashboardView(report, element)', 'report.metadata'), 'builds the view with starshipDashboardView');
   });
 });

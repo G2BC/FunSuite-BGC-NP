@@ -390,8 +390,14 @@ html:has(header :focus-visible) {
   --dv-family-ipr: theme('colors.family.ipr');
   --dv-family-pfam: theme('colors.family.pfam');
   --dv-family-other: theme('colors.family.other');
+  --dv-aln-1: theme('colors.alignment.step-1.DEFAULT');
+  --dv-aln-2: theme('colors.alignment.step-2.DEFAULT');
+  --dv-aln-3: theme('colors.alignment.step-3.DEFAULT');
 }
 .dark {
+  --dv-aln-1: theme('colors.alignment.step-1.dark');
+  --dv-aln-2: theme('colors.alignment.step-2.dark');
+  --dv-aln-3: theme('colors.alignment.step-3.dark');
   --dv-bar-gene-prediction: theme('colors.section.gene-prediction.dark');
   --dv-bar-gene-annotation: theme('colors.section.gene-annotation.dark');
   --dv-bar-bgc-prediction: theme('colors.section.bgc-prediction.dark');
@@ -575,5 +581,29 @@ html:has(header :focus-visible) {
   .dv-id {
     background: var(--c);
     color: #ffffff;
+  }
+  /* The Starship dashboard (T801). A bar of evidence models (MetaEuk's and miniprot's: none of their models is a gene) is hatched, and a count the report does not record is hatched with the neutral tone:
+     a pattern, not a colour, says "not a gene" and "not recorded". Each has the chart outline, so it is an object of 3:1 on either card. */
+  .dv-hatch-ev {
+    background: repeating-linear-gradient(135deg, #5eead4 0 3px, #ccfbf1 3px 6px);
+    box-shadow: inset 0 0 0 1px #0f766e;
+  }
+  .dv-hatch-na {
+    background: repeating-linear-gradient(135deg, var(--dv-tone-2) 0 2px, var(--dv-surface) 2px 5px);
+    box-shadow: inset 0 0 0 1px var(--dv-edge);
+  }
+  /* The flag of the element map: a stem rises from the gene to the flag's lane. `--lane` is the lane (0 is the lowest); the label hangs right of the stem, or left of it with `dv-flag-left`. */
+  .dv-flag::after {
+    content: '';
+    position: absolute;
+    left: 6px;
+    top: calc(100% - 4px);
+    width: 1px;
+    height: calc(var(--lane) * 24px + 10px);
+    background: var(--dv-edge);
+  }
+  .dv-flag-left::after {
+    left: auto;
+    right: 6px;
   }
 }

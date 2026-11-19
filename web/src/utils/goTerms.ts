@@ -213,3 +213,71 @@ export function slimTerms(record: GoTermsRecord, namespace: GoNamespace, limit?:
 export function slimIsSplit(record: GoTermsRecord): boolean {
   return (record.slim?.terms ?? []).some((term) => term.cluster > 0);
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The Starship dashboard's panel (T801)
+// ---------------------------------------------------------------------------------------------------------------------
+
+const n0 = (n: number): string => n.toLocaleString('en-US');
+
+/** How the unit line names the pipeline's test of the terms (the record's `test` is `hypergeometric_upper_tail`, the one-sided Fisher exact test): words only, the web computes no statistic. */
+const TEST_WORDS = 'Fisher\'s exact test';
+
+export interface GoSlimRow {
+  id: string;
+  name: string;
+  /** The genes of the term in the cluster and outside it (only `rest` when the slim is not split). */
+  cluster: number;
+  rest: number;
+}
+
+export interface GoSlimBlock {
+  namespace: string;
+  words: string;
+  rows: GoSlimRow[];
+  /** `the 6 most frequent of 12` when the aspect has more terms than the rows. */
+  of: number | null;
+}
+
+export interface GoView {
+  blocks: GoSlimBlock[];
+  /** The slim separates the genes of a cluster from the others. */
+  split: boolean;
+  /** `genes by term of the yeast GO slim (SGD); 19 of 46 genes carry a term (eggNOG-mapper, InterProScan); against the rest ...`. */
+  unit: string;
+}
+
+/** The GO slims the pipeline can count by, in the words of a unit line. */
+const SLIM_WORDS: Readonly<Record<string, string>> = { goslim_yeast: 'the yeast GO slim (SGD)', goslim_generic: 'the generic GO slim' };
+const GO_SOURCE_WORDS: Readonly<Record<string, string>> = { eggnog_mapper: 'eggNOG-mapper', interproscan_ingest: 'InterProScan' };
+/** How many terms of one aspect the panel lists. */
+export const GO_TERMS_SHOWN = 6;
+
+/**
+ * The panel of a Starship dashboard that counts the genes by term of a GO slim, in the cluster and outside it (T801, the function `go_item` of `docs/redesign/tools/build_sections.py`): at most
+ * `GO_TERMS_SHOWN` terms of each aspect, the unit line with the number of genes that carry a term and the result of the test of the cluster against the rest of the element. `null` for a result that
+ * carries no block, one the run could not make, one in which no gene carries a term and a block that is not a Starship's (a genome's terms are tested by class of cluster, a chart of its own).
+ */
+export function goSlimView(metadata: unknown): GoView | null {
+  const view = goTerms(metadata);
+  if (view.state !== 'assessed') return null;
+  const record = view.record;
+  if (record.annotated_genes === null || record.annotated_genes === 0 || record.genes === null || record.kind !== 'starship') return null;
+  const split = slimIsSplit(record);
+  const blocks: GoSlimBlock[] = GO_NAMESPACES.flatMap((namespace) => {
+    const { shown, total } = slimTerms(record, namespace, GO_TERMS_SHOWN);
+    return shown.length === 0 ? [] : [{ namespace, words: GO_NAMESPACE_WORDS[namespace].long, rows: shown.map((term) => ({ id: term.id, name: term.name, cluster: term.cluster, rest: term.rest })), of: total > shown.length ? total : null }];
+  });
+  if (blocks.length === 0) return null;
+  const test = record.tests[0];
+  const tested =
+    test !== undefined && test.terms_tested > 0
+      ? `; against the rest of the element, ${test.significant === 0 ? 'none' : n0(test.significant)} of the ${n0(test.terms_tested)} terms tested is over-represented in the cluster (${TEST_WORDS}, adjusted p below ${record.parameters.alpha})`
+      : '';
+  const sources = record.sources.map((source) => GO_SOURCE_WORDS[source] ?? source);
+  return {
+    blocks,
+    split,
+    unit: `genes by term of ${SLIM_WORDS[record.parameters.slim_subset] ?? record.parameters.slim_subset}; ${n0(record.annotated_genes)} of ${n0(record.genes)} genes carry a term${sources.length > 0 ? ` (${sources.join(', ')})` : ''}${tested}`,
+  };
+}
