@@ -21985,7 +21985,7 @@ describe('One address names the sample, the scope and the view, and the app says
     must(app, /<h1 id=\{PLACE_HEADING_ID\} tabIndex=\{-1\} className="sr-only">\s*\{words\.heading\}\s*<\/h1>/, 'a results page has one top heading, the place\'s, which a script can focus');
     // T798: the page of a cluster draws its own visible heading (the cluster's id), under the same id, so a place never has two top headings
     // T803: and the Starship's `Genes` view, whose heading is the view's name
-    must(app, /const placeDrawsItsHeading =\s*place\.stage === 'show' &&\s*\(\(place\.place\.cluster !== null && isClusterView\(place\.place\.view\)\) \|\| \(place\.place\.cluster === null && \(place\.place\.view === 'genes' \|\| place\.place\.view === 'clusters'\)\)\);/, 'the page of a cluster, the Starship\'s Genes view and the genome\'s Clusters view are the places that draw their own top heading');
+    must(app, /const placeDrawsItsHeading =\s*place\.stage === 'show' &&\s*\(\(place\.place\.cluster !== null && isClusterView\(place\.place\.view\)\) \|\| \(place\.place\.cluster === null && \(place\.place\.view === 'genes' \|\| place\.place\.view === 'clusters' \|\| place\.place\.view === 'compounds'\)\)\);/, 'the page of a cluster, the Starship\'s Genes view, the genome\'s Clusters view and its Compounds view are the places that draw their own top heading');
     must(app, /\{words !== null && !placeDrawsItsHeading && \(\s*<h1 id=\{PLACE_HEADING_ID\}/, 'the app draws its screen-reader heading for every other place, and not under a heading the page draws itself');
     must(app, /<VisualizerPage bgcId=\{shown\.cluster\} tab=\{TAB_OF_CLUSTER_VIEW\[shown\.view\]\} navigate=\{navigate\} headingId=\{PLACE_HEADING_ID\} \/>/, 'the cluster page is told the id of the top heading, which App alone names');
     must(app, /<p role="status" aria-live="polite" className="sr-only" data-testid="place-announcement">/, 'one polite line says the new place');
@@ -23800,7 +23800,7 @@ describe('A genome\'s Clusters view is ONE table of its clusters in three sets o
     // the wiring: the view is the explorer page and owns its heading; the old tables are not drawn by it
     must('utils/sampleViews.ts', /case 'clusters':\s*return \{ page: 'explorer' \};/, 'the Clusters view is the explorer page, whatever its columns');
     must('App.tsx', /return <ExplorerPage navigate=\{navigate\} headingId=\{PLACE_HEADING_ID\} \/>;/, 'the app draws the page and names its heading');
-    must('App.tsx', /\(place\.place\.cluster === null && \(place\.place\.view === 'genes' \|\| place\.place\.view === 'clusters'\)\)/, 'the Clusters view draws its own top heading, so the app\'s is not drawn twice');
+    must('App.tsx', /\(place\.place\.cluster === null && \(place\.place\.view === 'genes' \|\| place\.place\.view === 'clusters' \|\| place\.place\.view === 'compounds'\)\)/, 'the Clusters view draws its own top heading, so the app\'s is not drawn twice');
     return found;
   }
 
@@ -23870,7 +23870,163 @@ describe('A genome\'s Clusters view is ONE table of its clusters in three sets o
       ['a region that never scrolls sideways', CSS, '  .clusters-region {\n    position: relative;\n    overflow-x: auto;\n  }\n}\n@media (min-width: 1280px)', '  .clusters-region {\n    position: relative;\n    overflow-x: visible;\n  }\n}\n@media (min-width: 1280px)'],
       ['the Clusters view drawn by BGC Annotate\'s page', 'utils/sampleViews.ts', "      return { page: 'explorer' };", "      return { page: 'bgc-annotate' };"],
       ['the page not named by the app', 'App.tsx', 'return <ExplorerPage navigate={navigate} headingId={PLACE_HEADING_ID} />;', 'return <ExplorerPage navigate={navigate} headingId="clusters" />;'],
-      ['two top headings for the view', 'App.tsx', "(place.place.view === 'genes' || place.place.view === 'clusters')", "place.place.view === 'genes'"],
+      ['two top headings for the view', 'App.tsx', "(place.place.view === 'genes' || place.place.view === 'clusters' || place.place.view === 'compounds')", "place.place.view === 'genes'"],
+    ];
+    for (const [name, rel, from, to] of MUTANTS) assert.ok(findings(mutate(rel, from, to)).length > 0, `the scan must catch "${name}"`);
+  });
+});
+
+describe('A genome\'s Compounds view is the list of its structures of record, with the dashboard\'s compounds and marks, filters that are the address\'s and a plot column that keeps its place (T807)', () => {
+  // The view with no approved mock-up (`docs/redesign/proposal.md` §6.1, §6.5): `pages/CompoundsPage.tsx` over `components/compounds/` (a card for each compound, the panel of filters) and `utils/compoundsView.ts`
+  // (the view model: the dashboard's compounds joined to the classes and properties of the Chemistry set, the facets, the filters). `compoundsView.test.mjs` runs the reader over the real records of GCA_012959155.1,
+  // `compoundsPage.test.mjs` renders the page over them; this block pins what a source scan can: the one reader of every record, the choices that are the address's, the card's one control, the drawing as an
+  // image, the plot column's window (the stylesheet's query equal to the reader's), and the wiring. It runs over the real sources and over mutated copies of them.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/^\s*\/\/.*$/gm, '');
+  const READER = 'utils/compoundsView.ts';
+  const PAGE = 'pages/CompoundsPage.tsx';
+  const CARD = 'components/compounds/CompoundCard.tsx';
+  const FILTERS = 'components/compounds/CompoundFilters.tsx';
+  const CSS = 'index.css';
+  const FILES = [READER, PAGE, CARD, FILTERS, CSS, 'App.tsx', 'utils/sampleViews.ts', 'utils/viewRoute.ts', 'components/dashboard/sections/ChemicalStructuresSection.tsx'];
+  const real = () => Object.fromEntries(FILES.map((rel) => [rel, read(rel)]));
+
+  function findings(src) {
+    const found = [];
+    const code = (rel) => (rel === CSS ? (src[rel] ?? '').replace(/\/\*[\s\S]*?\*\//g, '') : stripComments(src[rel] ?? ''));
+    const must = (rel, pattern, what) => {
+      if (!pattern.test(code(rel))) found.push(`${rel}: ${what}`);
+    };
+    const mustNot = (rel, pattern, what) => {
+      if (pattern.test(code(rel))) found.push(`${rel}: ${what}`);
+    };
+    // the reader: the dashboard's list, the position that decides a mark, the facets that can change the list, an address read as the dataset allows
+    must(READER, /const cards = structureCards\(cluster\);/, 'the compounds are the dashboard\'s cards (`structureCards`), so a compound has the same name and drawing here as there');
+    must(READER, /index: entries\.length,/, 'a compound\'s index is its place among every compound of the sample, which decides its mark');
+    must(READER, /marks: compoundMarks\(kinds\),/, 'the marks are decided over every compound, not the ones a filter leaves');
+    must(READER, /const kinds = all\.map\(\(entry\) => entry\.kind\);/, 'what each compound is, in the order of all of them');
+    must(READER, /if \(options\.length < 2\) continue;/, 'a facet that cannot change the list is not drawn (and an address that names it filters nothing)');
+    must(READER, /options\.some\(\(option\) => option\.value === wanted\)/, 'an address names a value the dataset has, or reads as All');
+    must(READER, /const passes = \(bgc: ConsolidatedBGC, facets: readonly CompoundFacet\[\]\): boolean => facets\.every\(/, 'the facets are an AND over the cluster a compound comes from');
+    must(READER, /export const COMPOUNDS_STICKY_QUERY = '\(min-width: 1100px\) and \(min-height: 760px\)';/, 'the window of the plot column');
+    must(READER, /export const COMPOUND_FACETS = \['class', 'basis', 'route', 'label', 'source'\] as const;/, 'the five facets of the view');
+    mustNot(READER, /useBgcData|fetch\(|localStorage|document\.|window\.|\.chemical_classification|\.structure_of_record|\.curated_structures|\.structure_route\b/, 'reads a context, a request, a storage, the window or a field of the record the readers own (the radar\'s scores are asked of `bioactivityScores`, which reads the field)');
+    // the page: the heading the app names, the reader called before any early return, two columns only with a plot, the plots as they were, the status after the data
+    if (((src[PAGE] ?? '').match(/<h1 id=\{headingId\} tabIndex=\{-1\}/g) ?? []).length !== 1) found.push(`${PAGE}: one top heading, the one the app names (headingId), which a script can focus`);
+    must(PAGE, /\{COMPOUNDS_TITLE\}\s*<\/h1>/, 'the heading is the view\'s name');
+    if (!/useMemo\(\(\) => compoundsView\(report, query, servedSampleId\), \[report, query, servedSampleId\]\);[\s\S]*if \(isLoading\)/.test(code(PAGE))) found.push(`${PAGE}: the view is made before any early return (a reload renders once without the dataset, T83)`);
+    must(PAGE, /const twoColumns = view\.scatter \|\| view\.radar;/, 'two columns only where there is a plot for the first');
+    must(PAGE, /min-\[1100px\]:grid-cols-\[minmax\(0,30rem\)_minmax\(0,1fr\)\]/, 'the plots at 30 rem from 1100 px, the cards beside them');
+    must(PAGE, /<div className="compounds-space min-w-0 space-y-3" data-sticky=\{view\.radar \? 'false' : 'true'\} data-testid="compounds-space">/, 'the plot column takes the stylesheet\'s rule, and a column with the radar below the scatter is not sticky');
+    must(PAGE, /\{view\.scatter && <ChemicalSpaceScatter bgcs=\{view\.clusters\} \/>\}/, 'the scatter is the component the Chemical Structure page had, fed the clusters the filters leave');
+    must(PAGE, /\{view\.radar && <GenomeBioactivityRadar bgcs=\{view\.clusters\} \/>\}/, 'the radar is the component the Bioactivity & Properties page had, fed the same clusters');
+    must(PAGE, /<Panel title="Structures of record" rule=\{<RuleLink id="CJ-1" \/>\} span=\{12\}>/, 'the cards are the dashboard\'s panel, citing the rule of the structure of record by its id');
+    must(PAGE, /<CompoundCard key=\{entry\.key\} entry=\{entry\} mark=\{marks\[entry\.index\]\} \/>/, 'a card takes the mark of its index among all the compounds');
+    must(PAGE, /\{view\.legend && <CompoundLegend /, 'the legend of the kinds is drawn when the colour alone would not say which compound a mark is');
+    if (!/<\/Panel>[\s\S]*<StepStatusPanel report=\{report\} step=\{CHEMICAL_STRUCTURE\} reasons=\{false\} \/>\s*<StepStatusPanel report=\{report\} step=\{CHEMICAL_CLASSIFICATION\} reasons=\{false\} \/>\s*<StepStatusPanel report=\{report\} step=\{BIOACTIVITY_PROPERTIES\} reasons=\{false\} \/>\s*<\/div>\s*\);\s*\};/.test(code(PAGE))) found.push(`${PAGE}: what is wrong with the three steps this view reads is one note each, said after the data`);
+    if (/<StepStatusPanel\b/.test(code(PAGE).split('<Panel title=')[0])) found.push(`${PAGE}: no status note stands before the data`);
+    must(PAGE, /<NoBgcNotice nothingTo="draw a compound of" \/>/, 'a dataset with no cluster says so (T140)');
+    must(PAGE, /No compound matches the filters\./, 'a filter that leaves nothing says so, with a way back');
+    mustNot(PAGE, /useState|window\.scrollTo|dangerouslySetInnerHTML|--header-height|\.structure_prediction|\.bioactivity_properties|\.chemical_classification|\.consensus_class|\bStep \d|\bopacity-|\btext-white\b|DiscoveryPage|MoleculeGallery|TractabilityFunnel/, 'a state of its own, a scroll, injected markup, the header\'s variable, a read of a record, a step number, an opacity, white text or a part of the old page');
+    // the card: named by its heading, one control, the drawing as an image through the dashboard's component, nothing empty
+    must(CARD, /<article\s+aria-labelledby=\{nameId\}/, 'a card is an article named by its heading');
+    must(CARD, /<h4 id=\{nameId\}/, 'the compound\'s name is the card\'s heading, under the panel\'s');
+    if (((src[CARD] ?? '').match(/<a\b/g) ?? []).length !== 1) found.push(`${CARD}: the card has one control, the link to its cluster`);
+    must(CARD, /const link = bgcLinkProps\(entry\.clusterId, 'structure'\);/, 'the link goes to the cluster\'s Chemical Structure view');
+    must(CARD, /aria-label=\{`Open cluster \$\{entry\.clusterId\}, its Chemical Structure view`\}/, 'the link\'s name holds its visible text (the cluster id)');
+    must(CARD, /focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none/, 'the keyboard ring pair');
+    must(CARD, /<Drawing markup=\{entry\.drawing\} alt=\{entry\.alt\} \/>/, 'the drawing is the dashboard\'s image (an <img> through structureImageSrc, never markup)');
+    must(CARD, /style=\{\{ borderTopColor: mark\.tone \}\}/, 'the top border is the compound\'s mark colour, the one it has on the dashboard');
+    must(CARD, /\{hasChips && \(/, 'a row of chips with no chip is not drawn');
+    must(CARD, /\{\(hasProperties \|\| entry\.topBioactivity !== null\) && \(/, 'a line of properties with no property is not drawn');
+    must(CARD, /\{entry\.qed !== null && \(/, 'a property a tool did not compute is no line, never a dash and never 0');
+    mustNot(CARD, /dangerouslySetInnerHTML|<img\b|useState|\.structure_prediction|\.bioactivity_properties|\.chemical_classification|\bopacity-|\btext-white\b|window\./, 'injected markup, an image of its own, a state, a read of a record, an opacity, white text or the window');
+    // the filters: a list for each facet, the address's choice replaced (not pushed), no state of its own
+    must(FILTERS, /if \(view\.facets\.length === 0\) return null;/, 'no panel where no facet can change the list');
+    must(FILTERS, /onChange=\{\(event\) => replace\(\{ \[facet\.name\]: event\.target\.value === NO_FILTER \? null : event\.target\.value \}\)\}/, 'a choice replaces the address\'s entry (Back leaves the page and does not step through each choice)');
+    must(FILTERS, /aria-label=\{facet\.ariaLabel\}/, 'every list is named');
+    must(FILTERS, /role="status" data-testid="compound-count"/, 'the count the filters leave is a polite status');
+    must(FILTERS, /\{view\.filtered && \(\s*<button\s+type="button"\s+onClick=\{\(\) => replace\(CLEARED_COMPOUND_FILTERS\)\}/, 'Reset is a button with a type, drawn while a filter is on, and it clears the address\'s entries');
+    mustNot(FILTERS, /useState|window\.scrollTo|\bopacity-|\btext-white\b|\.consensus_class|\.structure_prediction/, 'a state of its own, a scroll, an opacity, white text or a read of a record');
+    // the address knows the route facet; the stylesheet's window is the reader's
+    must('utils/viewRoute.ts', /basis: \{ kind: text, default: '' \},\s*route: \{ kind: text, default: '' \},\s*score:/, 'the structure route is a choice of the address, after the basis and before the score');
+    const css = code(CSS);
+    const query = (src[READER] ?? '').match(/COMPOUNDS_STICKY_QUERY = '\(min-width: (\d+)px\) and \(min-height: (\d+)px\)'/);
+    if (query === null || !css.includes(`@media (min-width: ${query[1]}px) and (min-height: ${query[2]}px) {\n  .compounds-space[data-sticky='true'] {\n    position: sticky;\n    top: calc(var(--header-height, 0px) + 0.5rem);\n  }\n}`)) found.push(`${CSS}: the plot column sticks in the window the reader names, below the page's header`);
+    if (/\.compounds-space[^{]*\{[^}]*scroll-padding/.test(css)) found.push(`${CSS}: the plot column covers no card, so it needs no scroll padding (the stylesheet's other rules are the only ones, T170)`);
+    // the wiring
+    must('utils/sampleViews.ts', /case 'compounds':\s*return \{ page: 'compounds' \};/, 'the Compounds view is its own page, not the step pages\'');
+    must('utils/sampleViews.ts', /\| \{ page: 'compounds' \}/, 'the page is a kind of page of the whole sample');
+    must('App.tsx', /case 'compounds':\s*return <CompoundsPage headingId=\{PLACE_HEADING_ID\} \/>;/, 'the app draws the page and names its heading');
+    must('App.tsx', /place\.place\.view === 'clusters' \|\| place\.place\.view === 'compounds'\)\)/, 'the view draws its own top heading, so the app\'s is not drawn twice');
+    must('components/dashboard/sections/ChemicalStructuresSection.tsx', /export const Drawing: React\.FC</, 'the dashboard\'s drawing is one component, shared');
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(findings(real()), []);
+  });
+
+  it('can fail: each rule is caught on a mutated source', () => {
+    const base = real();
+    const mutate = (rel, from, to) => {
+      assert.strictEqual(base[rel].split(from).length, 2, `the mutant applies once in ${rel}: ${from.slice(0, 80)}`);
+      return { ...base, [rel]: base[rel].replace(from, to) };
+    };
+    const MUTANTS = [
+      ['its own list of compounds', READER, 'const cards = structureCards(cluster);', 'const cards = structureCards(cluster).slice(0, 1);'],
+      ['a mark decided by the filter', READER, 'marks: compoundMarks(kinds),', 'marks: compoundMarks(shown.map((entry) => entry.kind)),'],
+      ['an index among the shown', READER, 'index: entries.length,', 'index: 0,'],
+      ['a facet with one value drawn', READER, 'if (options.length < 2) continue;', 'if (options.length < 1) continue;'],
+      ['a value the dataset lacks hides compounds', READER, 'options.some((option) => option.value === wanted)', 'wanted !== \'\''],
+      ['the facets are an OR', READER, 'facets.every(', 'facets.some('],
+      ['another window for the plot column', READER, "'(min-width: 1100px) and (min-height: 760px)'", "'(min-width: 1100px) and (min-height: 500px)'"],
+      ['a sixth facet', READER, "['class', 'basis', 'route', 'label', 'source'] as const", "['class', 'basis', 'route', 'label', 'source', 'tier'] as const"],
+      ['the reader reads a record field', READER, 'const row = chemistryRow(cluster.bgc);', 'const row = chemistryRow(cluster.bgc); const raw = (cluster.bgc as { chemical_classification?: unknown }).chemical_classification;'],
+      ['the reader reads the window', READER, 'export const COMPOUNDS_TITLE = \'Compounds\';', 'export const COMPOUNDS_TITLE = window.name;'],
+      ['a second top heading', PAGE, '        <h1 id={headingId} tabIndex={-1}', '        <h1 id={headingId} tabIndex={-1} data-x="1">x</h1><h1 id={headingId} tabIndex={-1}'],
+      ['the heading named otherwise', PAGE, '          {COMPOUNDS_TITLE}\n        </h1>', '          BGC Explorer\n        </h1>'],
+      ['the view made after an early return', PAGE, 'const view = useMemo(() => compoundsView(report, query, servedSampleId), [report, query, servedSampleId]);', 'const view = compoundsView(report, query, servedSampleId);'],
+      ['two columns with no plot', PAGE, 'const twoColumns = view.scatter || view.radar;', 'const twoColumns = true;'],
+      ['another width for the plot column', PAGE, 'min-[1100px]:grid-cols-[minmax(0,30rem)_minmax(0,1fr)]', 'min-[1100px]:grid-cols-[minmax(0,34rem)_minmax(0,1fr)]'],
+      ['a plot column that always sticks', PAGE, "data-sticky={view.radar ? 'false' : 'true'}", 'data-sticky="true"'],
+      ['the scatter fed every cluster', PAGE, '<ChemicalSpaceScatter bgcs={view.clusters} />', '<ChemicalSpaceScatter bgcs={bgcs} />'],
+      ['the radar drawn with no score', PAGE, '{view.radar && <GenomeBioactivityRadar bgcs={view.clusters} />}', '{<GenomeBioactivityRadar bgcs={view.clusters} />}'],
+      ['a card with another mark', PAGE, 'mark={marks[entry.index]}', 'mark={marks[0]}'],
+      ['the legend always', PAGE, '{view.legend && <CompoundLegend ', '{<CompoundLegend '],
+      ['the rule not cited', PAGE, 'rule={<RuleLink id="CJ-1" />} ', ''],
+      ['the status said before the data', PAGE, '      {view.all.length === 0 && (', '      <StepStatusPanel report={report} step={CHEMICAL_STRUCTURE} reasons={false} />\n      {view.all.length === 0 && ('],
+      ['no way back from an empty filter', PAGE, 'No compound matches the filters.', 'Nothing.'],
+      ['the page keeps a state', PAGE, 'const bgcs = report.bgcs || [];', "const bgcs = report.bgcs || [];\n  const [kept] = React.useState(0);"],
+      ['the page reads the header\'s variable', PAGE, 'data-testid="compounds-layout"', 'data-testid="compounds-layout" style={{ top: \'var(--header-height)\' }}'],
+      ['the page reads a record', PAGE, 'const bgcs = report.bgcs || [];', 'const bgcs = report.bgcs || []; const x = bgcs[0]?.chemical_classification;'],
+      ['the old gallery back', PAGE, "import { CompoundCard } from '../components/compounds/CompoundCard';", "import { CompoundCard } from '../components/compounds/CompoundCard';\nimport { MoleculeGallery } from '../components/discovery/MoleculeGallery';"],
+      ['a card that is not an article', CARD, '<article\n        aria-labelledby={nameId}', '<div\n        aria-labelledby={nameId}'],
+      ['the name is not a heading', CARD, '<h4 id={nameId}', '<span id={nameId}'],
+      ['a second control in the card', CARD, '</article>', '<a href="#x">x</a></article>'],
+      ['the link goes to the cluster\'s first view', CARD, "bgcLinkProps(entry.clusterId, 'structure')", 'bgcLinkProps(entry.clusterId)'],
+      ['a link named otherwise', CARD, 'aria-label={`Open cluster ${entry.clusterId}, its Chemical Structure view`}', 'aria-label="Open"'],
+      ['no ring', CARD, 'focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none', 'focus-visible:outline-none'],
+      ['an image of its own', CARD, '<Drawing markup={entry.drawing} alt={entry.alt} />', '<img src={entry.drawing} alt="" />'],
+      ['no mark colour', CARD, 'style={{ borderTopColor: mark.tone }}', ''],
+      ['an empty chip row', CARD, '{hasChips && (', '{true && ('],
+      ['an empty property line', CARD, '{(hasProperties || entry.topBioactivity !== null) && (', '{true && ('],
+      ['a dash for a value no tool computed', CARD, '{entry.qed !== null && (', '{true && ('],
+      ['the card keeps a state', CARD, 'const nameId = useId();', 'const nameId = useId();\n  const [kept] = React.useState(0);'],
+      ['a panel with no facet', FILTERS, 'if (view.facets.length === 0) return null;', ''],
+      ['a choice that pushes a history entry', FILTERS, 'onChange={(event) => replace({ [facet.name]: event.target.value === NO_FILTER ? null : event.target.value })}', 'onChange={(event) => { window.location.hash = event.target.value; }}'],
+      ['a list with no name', FILTERS, 'aria-label={facet.ariaLabel}', ''],
+      ['a count that is not a status', FILTERS, 'role="status" data-testid="compound-count"', 'data-testid="compound-count"'],
+      ['a reset with no type', FILTERS, '          <button\n            type="button"\n            onClick={() => replace(CLEARED_COMPOUND_FILTERS)}', '          <button\n            onClick={() => replace(CLEARED_COMPOUND_FILTERS)}'],
+      ['the filters keep a state', FILTERS, 'const { replace } = useViewChoices();', 'const { replace } = useViewChoices();\n  const [kept] = React.useState(0);'],
+      ['the route is not a choice of the address', 'utils/viewRoute.ts', "  route: { kind: text, default: '' },\n", ''],
+      ['the stylesheet\'s window', CSS, '@media (min-width: 1100px) and (min-height: 760px) {\n  .compounds-space', '@media (min-width: 1100px) and (min-height: 500px) {\n  .compounds-space'],
+      ['a plot column that never sticks', CSS, '  .compounds-space[data-sticky=\'true\'] {\n    position: sticky;', '  .compounds-space[data-sticky=\'true\'] {\n    position: static;'],
+      ['a plot column under the header', CSS, '    top: calc(var(--header-height, 0px) + 0.5rem);\n  }\n}\n', '    top: 0;\n  }\n}\n'],
+      ['the Compounds view drawn by the step pages', 'utils/sampleViews.ts', "      return { page: 'compounds' };", "      return { page: 'discovery', focus: 'all' };"],
+      ['the page not named by the app', 'App.tsx', 'return <CompoundsPage headingId={PLACE_HEADING_ID} />;', 'return <CompoundsPage headingId="compounds" />;'],
+      ['two top headings for the view', 'App.tsx', "place.place.view === 'clusters' || place.place.view === 'compounds'))", "place.place.view === 'clusters'))"],
+      ['the drawing not shared', 'components/dashboard/sections/ChemicalStructuresSection.tsx', 'export const Drawing: React.FC<', 'const Drawing: React.FC<'],
     ];
     for (const [name, rel, from, to] of MUTANTS) assert.ok(findings(mutate(rel, from, to)).length > 0, `the scan must catch "${name}"`);
   });

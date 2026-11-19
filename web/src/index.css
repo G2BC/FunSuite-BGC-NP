@@ -692,3 +692,16 @@ html:has(header :focus-visible) {
     scroll-padding-top: calc(var(--header-height, 0px) + var(--thead-height, 0px) + 0.5rem);
   }
 }
+
+/*
+ * The chemical-space column of the view `Compounds` of a genome (T807, `pages/CompoundsPage.tsx`). Beside the cards, the scatter keeps its place while they scroll, so a person reading the twelfth
+ * card still has the plot of all of them in view. It sticks in the window `COMPOUNDS_STICKY_QUERY` of `utils/compoundsView.ts` names (and a test keeps the two equal): two columns need 1100 px, and the
+ * column needs about 710 px of height with the page's header above it, so a shorter window scrolls it away with the page. A column that holds the radar too is taller than any window and is
+ * marked `data-sticky="false"`. It stands in its own column and covers no card, so it needs no scroll padding of its own (the rules above are the only ones of the stylesheet).
+ */
+@media (min-width: 1100px) and (min-height: 760px) {
+  .compounds-space[data-sticky='true'] {
+    position: sticky;
+    top: calc(var(--header-height, 0px) + 0.5rem);
+  }
+}

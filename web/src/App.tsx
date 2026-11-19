@@ -5,6 +5,7 @@ import { Footer } from './components/layout/Footer';
 import { HomePage } from './pages/HomePage';
 import { GenomeDashboardPage } from './pages/GenomeDashboardPage';
 import { StarshipDashboardPage } from './pages/StarshipDashboardPage';
+import { CompoundsPage } from './pages/CompoundsPage';
 import { DiscoveryPage } from './pages/DiscoveryPage';
 import { ExplorerPage } from './pages/ExplorerPage';
 import { BgcAnnotatePage } from './pages/BgcAnnotatePage';
@@ -142,6 +143,8 @@ const AppContent: React.FC = () => {
         return <BgcAnnotatePage navigate={navigate} />;
       case 'starship-genes':
         return <StarshipGenesPage headingId={PLACE_HEADING_ID} />;
+      case 'compounds':
+        return <CompoundsPage headingId={PLACE_HEADING_ID} />;
       case 'discovery':
         return <DiscoveryPage navigate={navigate} stageFocus={page.focus} />;
       case 'network':
@@ -199,11 +202,11 @@ const AppContent: React.FC = () => {
 
   // A page of the results is a DATA page: its column is wide (`--page-max` of `index.css`, about 1,600 px, T798); Home, Progress, About, How to Use and the rules are prose, and keep the narrow column.
   const dataPage = place.stage !== 'none';
-  // The page of a cluster draws its own visible top heading, the cluster's id (`ClusterHeading`), a Starship's `Genes` view its own, `Genes` (T803), and a genome's `Clusters` view its own, `Clusters` (T806);
-  // every other place has the app's, which a screen reader lands on and a script can focus.
+  // The page of a cluster draws its own visible top heading, the cluster's id (`ClusterHeading`), a Starship's `Genes` view its own, `Genes` (T803), a genome's `Clusters` view its own, `Clusters` (T806),
+  // and its `Compounds` view its own, `Compounds` (T807); every other place has the app's, which a screen reader lands on and a script can focus.
   const placeDrawsItsHeading =
     place.stage === 'show' &&
-    ((place.place.cluster !== null && isClusterView(place.place.view)) || (place.place.cluster === null && (place.place.view === 'genes' || place.place.view === 'clusters')));
+    ((place.place.cluster !== null && isClusterView(place.place.view)) || (place.place.cluster === null && (place.place.view === 'genes' || place.place.view === 'clusters' || place.place.view === 'compounds')));
 
   return (
     <div

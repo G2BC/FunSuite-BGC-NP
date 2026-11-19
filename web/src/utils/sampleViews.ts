@@ -13,8 +13,7 @@
  * - `parseLegacyRoute` and `legacyRedirect`: every address the app had before this card (`#/bgcs/<id>?tab=<tab>`, `#/dashboard`, the step pages ...) goes to its new place,
  *   by kind: the table of `proposal.md` §6.6.
  * - `pageOfPlace`: which of today's pages draws a place. TEMPORARY: until the two dashboards and the lists exist (T801 to T807) a view is drawn by the page that held its
- *   content, and T808 retires those pages. The views of the table of §6.6 that have no page of their own yet (`clusters` columns, `compounds`, `genes`) are drawn by the nearest
- *   page, and each such place is marked below.
+ *   content, and T808 retires those pages. Every view of the table of §6.6 has a page of its own since T807 (`clusters`, `genes` and `compounds`); the step pages stay until T808.
  * - `placeWords`: the page title, the top heading and the live line of a place.
  * - `sampleAvailability`: whether the sample an address names is ready, loading or failed, from what the app holds (the one state machine of the loader).
  *
@@ -245,6 +244,7 @@ export type DiscoveryPageFocus = 'all' | typeof CHEMICAL_STRUCTURE | typeof CHEM
 export type WholeSamplePage =
   | { page: 'dashboard' }
   | { page: 'explorer' }
+  | { page: 'compounds' }
   | { page: 'bgc-annotate' }
   | { page: 'starship-genes' }
   | { page: 'discovery'; focus: DiscoveryPageFocus }
@@ -253,8 +253,8 @@ export type WholeSamplePage =
 
 /**
  * Which page draws the view `view` of the whole sample. The views that have a page of their own are drawn by it; the three views of the design whose pages are built later are
- * drawn by the nearest of today's: `clusters` by the Explorer (its `columns` switch chooses BGC Annotate's table or the chemistry pages, which the lists of T806 replace) and `compounds`
- * by the page of every step after BGC Mining. `genes` (a Starship's) has its own page since T803 (`pages/StarshipGenesPage.tsx`: the one table of every gene Gene Prediction kept).
+ * drawn by the nearest of today's: `clusters` by the Explorer (its `columns` switch chooses BGC Annotate's table or the chemistry pages, which the lists of T806 replace). `genes` (a Starship's)
+ * has its own page since T803 (`pages/StarshipGenesPage.tsx`: the one table of every gene Gene Prediction kept), and `compounds` (a genome's) since T807 (`pages/CompoundsPage.tsx`).
  */
 export function pageOfWholeSampleView(view: WholeSampleView, query: ViewQuery): WholeSamplePage {
   switch (view) {
@@ -268,7 +268,8 @@ export function pageOfWholeSampleView(view: WholeSampleView, query: ViewQuery): 
     case 'bgc-annotate':
       return { page: 'bgc-annotate' };
     case 'compounds':
-      return { page: 'discovery', focus: 'all' };
+      // a genome's list of compounds, the whole-sample half of the Chemical Structure, Chemical Classification and Bioactivity & Properties pages (T807)
+      return { page: 'compounds' };
     case 'chemical-structure':
     case 'chemical-classification':
     case 'bioactivity-properties':

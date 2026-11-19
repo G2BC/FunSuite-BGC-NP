@@ -17,7 +17,7 @@ import { RankedBars } from '../charts/RankedBars';
 import { SubHeading } from './SectionParts';
 
 /** A drawing of the pipeline (PIKAChU's or RAIChU's) as an image: never injected markup, inverted in the dark theme with the structure canvas. */
-const Drawing: React.FC<{ markup: string; alt: string; maxHeight?: number }> = ({ markup, alt, maxHeight = 170 }) => (
+export const Drawing: React.FC<{ markup: string; alt: string; maxHeight?: number }> = ({ markup, alt, maxHeight = 170 }) => (
   <img src={structureImageSrc(markup)} alt={alt} draggable={false} style={{ maxHeight }} className="block h-auto w-auto max-w-full object-contain dark:filter dark:invert dark:hue-rotate-180" />
 );
 

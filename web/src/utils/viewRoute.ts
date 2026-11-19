@@ -187,6 +187,8 @@ export function parseViewRoute(route: string): ViewRoute | null {
  *   thing of one cluster, so they are carried when the person goes to another cluster or another view of it (`carriedQuery`).
  * - `layout`: the gene cluster family network's arrangement (`orbits` or `grid`).
  * - the cluster table's filters (`q`, `scaffold`, `class`, `tier`, `label`, `source`, `basis`, `score`) and its page (`page`): free words, the value a facet records, an integer.
+ * - `route`: the structure route of the cluster a compound or a cluster comes from (the value of a group of `utils/structureRoute.ts` `routeGroups`). The `Compounds` view filters by it (T807);
+ *   it is a facet like `class` and `basis`, written here once so every view that filters by route names it the same way.
  *
  * Pure: this module imports a type only.
  */
@@ -228,6 +230,7 @@ export const CHOICE_SPECS = {
   label: { kind: text, default: '' },
   source: { kind: text, default: '' },
   basis: { kind: text, default: '' },
+  route: { kind: text, default: '' },
   score: { kind: { type: 'integer', min: 0, max: 100 }, default: '0' },
   page: { kind: { type: 'integer', min: 1, max: 1_000_000 }, default: '1' },
 } as const satisfies Readonly<Record<string, ChoiceSpec>>;

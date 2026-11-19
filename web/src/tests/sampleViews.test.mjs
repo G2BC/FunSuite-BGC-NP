@@ -193,7 +193,7 @@ function findings(mod) {
   check('clusters, columns chemistry', page('clusters', { columns: 'chemistry' }), { page: 'explorer' });
   check('clusters, another columns value', page('clusters', { columns: 'overview' }), { page: 'explorer' });
   check('genes', page('genes'), { page: 'starship-genes' });
-  check('compounds', page('compounds'), { page: 'discovery', focus: 'all' });
+  check('compounds', page('compounds'), { page: 'compounds' });
   check('gcf-network', page('gcf-network'), { page: 'network' });
   check('gene-prediction', page('gene-prediction'), { page: 'gene-prediction' });
   check('bgc-annotate', page('bgc-annotate'), { page: 'bgc-annotate' });
@@ -326,7 +326,7 @@ describe('The battery can fail: mutated copies of utils/sampleViews.ts disagree 
     ['the cluster table is a page of the BGC Annotate step', "case 'clusters':\n      // the one table of the genome's clusters, whatever set of columns the address's `columns` names (T806: the set is the table's own, `utils/clusterTable.ts`)\n      return { page: 'explorer' };", "case 'clusters':\n      return { page: 'bgc-annotate' };"],
     ['the cluster table is the chemistry pages', "case 'clusters':\n      // the one table of the genome's clusters, whatever set of columns the address's `columns` names (T806: the set is the table's own, `utils/clusterTable.ts`)\n      return { page: 'explorer' };", "case 'clusters':\n      return { page: 'discovery', focus: 'all' };"],
     ['the genes view is BGC Annotate\'s page', "case 'genes':\n      return { page: 'starship-genes' };", "case 'genes':\n      return { page: 'bgc-annotate' };"],
-    ['compounds is one step', "case 'compounds':\n      return { page: 'discovery', focus: 'all' };", "case 'compounds':\n      return { page: 'discovery', focus: 'chemical-structure' };"],
+    ['compounds is the step page', "case 'compounds':\n      // a genome's list of compounds, the whole-sample half of the Chemical Structure, Chemical Classification and Bioactivity & Properties pages (T807)\n      return { page: 'compounds' };", "case 'compounds':\n      return { page: 'discovery', focus: 'chemical-structure' };"],
     ['the title is another order', 'const title = `${scope} · ${view} · ${name} · ${TITLE_BRAND}`;', 'const title = `${view} · ${scope} · ${name} · ${TITLE_BRAND}`;'],
     ['the title has no brand', 'const title = `${scope} · ${view} · ${name} · ${TITLE_BRAND}`;', 'const title = `${scope} · ${view} · ${name}`;'],
     ['the sample key of a folder is shown', 'const name = sampleNameOfKey(sample);', 'const name = sample;'],
