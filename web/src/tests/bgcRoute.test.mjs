@@ -117,7 +117,7 @@ describe('The old address of a BGC page and of its tab is still read: #/bgcs/<id
 
   it('draws the view the address names (T795, T797): the page keeps no tab state of its own and no strip of views; the links are the view menu\'s', () => {
     const page = read('pages', 'VisualizerPage.tsx');
-    assert.match(page, /tab: routeTab = null, navigate \}\) => \{/);
+    assert.match(page, /tab: routeTab = null, navigate, headingId \}\) => \{/);
     assert.match(page, /const shownTab: TabId = routeTab \?\? 'consensus';/, 'the page opens on Step 1, the first of the five steps in their order (T629)');
     assert.doesNotMatch(page, /useState<TabId \| null>|setActiveTab|activeTab/, 'no tab state: a click changes the address, and a reload, Back and Forward restore the view');
     assert.doesNotMatch(page, /Views of this cluster|viewStripRef|revealInStrip|role="tablist"|role="tab"/, 'the cluster page\'s own tab strip is gone: the views are the header\'s view menu');

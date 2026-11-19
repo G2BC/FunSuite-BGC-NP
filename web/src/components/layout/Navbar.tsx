@@ -112,7 +112,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute }) => {
     >
       {/* THE CONTEXT BAR: the wordmark, the sample, the scope, the cluster, the running job and the application's own pages (T796). It is the first row of the header on every page. */}
       <div className="border-b border-slate-200 dark:border-slate-800">
-        <div ref={barRef} className="ctx-bar relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div ref={barRef} className="ctx-bar relative mx-auto max-w-[var(--page-max)] px-4 sm:px-6 lg:px-8">
           <a
             {...pageLinkProps('#/')}
             className="ctx-brand flex shrink-0 items-center gap-2 rounded-md p-1 text-sm font-semibold whitespace-nowrap text-slate-900 no-underline dark:text-slate-100 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
@@ -259,7 +259,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute }) => {
 
       {/* THE VIEW MENU: the views of the place, links, with what does not fit in More (T797). It replaces the strip of today's pages and the cluster page's own tab strip. */}
       {menu !== null && place !== null && (
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-[var(--page-max)] px-4 sm:px-6 lg:px-8">
           <ViewMenu sample={place.sample} cluster={place.cluster} label={menu.label} items={menu.items} current={menu.current} />
         </div>
       )}

@@ -238,6 +238,15 @@ describe('Which views a place offers, in what order, and what goes into More (T7
     assert.deepStrictEqual(items.map((item) => TAB_OF_CLUSTER_VIEW[item.view]), ['consensus', 'annotate', 'structure', 'classification', 'bioactivity', 'mobilome', 'synteny']);
   });
 
+  it('titles a view\'s page with the words of its menu item, a step\'s without its number (T798)', () => {
+    const wanted = { 'bgc-mining': 'BGC Mining', 'bgc-annotate': 'BGC Annotate', 'chemical-structure': 'Chemical Structure', 'chemical-classification': 'Chemical Classification', 'bioactivity-properties': 'Bioactivity & Properties', 'starship-machinery': 'Starship Machinery', synteny: 'MIBiG & FunBGCs Synteny' };
+    for (const view of CLUSTER_VIEWS) assert.strictEqual(menu.viewTitle(view), wanted[view], view);
+    // the page's title is its menu item's title: one set of words
+    for (const item of menu.viewMenuItems('c', FACTS.genomeBare)) assert.strictEqual(menu.viewTitle(item.view), item.title, `${item.view}: the menu and the page say the same`);
+    assert.strictEqual(menu.viewTitle('dashboard'), 'Dashboard');
+    assert.strictEqual(menu.viewTitle('no-such-view'), 'no-such-view', 'a view the app does not know is printed as it is');
+  });
+
   it('names the step of every view that is a step, from the catalogue (no step number or title is typed here)', () => {
     const code = read('utils', 'viewMenu.ts').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
     assert.doesNotMatch(code, /'Step \d|"Step \d|BGC Mining'|'Chemical Structure'|'BGC Annotate'/, 'the titles come from utils/steps.ts');

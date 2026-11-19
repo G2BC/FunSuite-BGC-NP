@@ -86,10 +86,11 @@ import { useSvgPxPerUnit } from '../../utils/useSvgPxPerUnit';
 import { useBgcData } from '../../context/BgcDataContext';
 import { ExportButton } from '../common/ExportButton';
 import { ReferenceHost, useReferenceFrame } from '../common/ReferenceFrame';
-import { AnchorOnlyNote } from '../common/AnchorOnlyNote';
 import { SvgFocusRing } from '../common/SvgFocusRing';
 import { NO_FAMILY_HIT, StarfishRunState, captainsOnContig, starfishRunState } from '../inspector/MobilomeDeepDive';
 import { MiniMap } from './MiniMap';
+import { TrackToggle } from './TrackToggle';
+import { SHOW_STRIP_WORDS } from '../../utils/geneStrip';
 
 interface GenomicTrackCanvasProps {
   bgc: ConsolidatedBGC;
@@ -97,6 +98,10 @@ interface GenomicTrackCanvasProps {
   onSelectGene: (gene: GeneFeature) => void;
   onPrevBgc?: () => void;
   onNextBgc?: () => void;
+  /** The cluster page opens on a one-row strip and shows this figure when the person asks (T798): the card then holds the button that returns to the strip. */
+  onShowStrip?: () => void;
+  /** The card takes the keyboard focus when it is mounted: the person's own click on `Show the full track` removed the button that held it, and the track's keys act only while the focus is in this card (T206). */
+  focusOnMount?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -786,9 +791,15 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   onSelectGene,
   onPrevBgc,
   onNextBgc,
+  onShowStrip,
+  focusOnMount = false,
 }) => {
   const { report } = useBgcData();
   const containerRef = useRef<HTMLDivElement>(null);
+  // Opened by the person's own click (T798): the focus is the card's, where the track's keys act (T206), not <body>.
+  useEffect(() => {
+    if (focusOnMount) containerRef.current?.focus({ preventScroll: true });
+  }, [focusOnMount]);
   const canvasBoxRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const rafIdRef = useRef<number | null>(null);
@@ -1597,22 +1608,14 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
       tabIndex={-1}
       className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900 shadow-sm dark:shadow-xl backdrop-blur-sm p-5 transition-all duration-500 select-none focus:outline-none"
     >
-      {/* Top Header / View Controls */}
+      {/* Top Header / View Controls. The cluster's id, class, span and gene count are the page's heading (T798), said once above the strip; the card holds the way back to the strip and the controls. */}
       <div className="flex flex-wrap items-center justify-between gap-4 mb-4 pb-3 border-b border-slate-100 dark:border-slate-800/80">
         <div>
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <span className="font-mono text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 [overflow-wrap:anywhere]">
-              {bgc.consolidated_id}
-            </span>
-            <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border border-cyan-500/20">
-              {bgc.consensus_class}
-            </span>
-          </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-mono [overflow-wrap:anywhere]">
-            {bgc.scaffold}:{bgc.max_start.toLocaleString()}–{bgc.max_end.toLocaleString()} bp (
-            {formatBp(clusterSpan)}) • {bgc.genes.length} Genes
-          </p>
-          <AnchorOnlyNote predictions={bgc.tool_predictions} />
+          {onShowStrip && (
+            <TrackToggle expanded onToggle={onShowStrip} testId="show-strip">
+              {SHOW_STRIP_WORDS}
+            </TrackToggle>
+          )}
         </div>
 
         {/* Action Buttons: Zoom, Reset, Export */}

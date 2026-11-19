@@ -318,7 +318,7 @@ describe('A link to a cluster lands at one place (T456, T795)', () => {
     // the app tells the module which sample a page shows, before the page is drawn (App.tsx), and a link names no other
     const app = read('App.tsx');
     assert.match(app, /setLinkedSample\(place\.stage === 'none' \? data\.servedSampleId : place\.asked !== '' \? place\.asked : data\.servedSampleId\);/);
-    assert.ok(app.indexOf('setLinkedSample(') < app.indexOf('return (\n    <div className="min-h-screen'), 'before anything is drawn');
+    assert.ok(app.indexOf('setLinkedSample(') < app.indexOf('return (\n    <div\n      data-page-width='), 'before anything is drawn');
   });
 });
 

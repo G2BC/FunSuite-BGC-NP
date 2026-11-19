@@ -57,6 +57,12 @@ const own = (table: Readonly<Record<string, unknown>>, key: string): boolean => 
 /** The step a view is the page of, or `null` for a view that is no step's. */
 export const stepOfView = (view: string): StepId | null => (own(STEP_OF_VIEW, view) ? STEP_OF_VIEW[view] : null);
 
+/** The title a view's page carries above its content (T798): the menu's title without the step's number (`BGC Mining`, `Chemical Structure`, `Starship Machinery`, `MIBiG & FunBGCs Synteny`). An unknown view is printed as it is. */
+export function viewTitle(view: string): string {
+  const step = stepOfView(view);
+  return step !== null ? pipelineStep(step).title : viewName(view);
+}
+
 /** The name of a view of a place, as a person reads it: a step's view uses the step catalogue's label (its badge and title, as the catalogue's `stepLabel` words them), a word of the app's own the rest. An unknown view is printed as it is. */
 export function viewName(view: string): string {
   const step = stepOfView(view);
