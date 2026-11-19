@@ -20,6 +20,7 @@ BGC_KEEP = {"consolidated_id", "scaffold", "consensus_class", "consensus_tier", 
 BGC_ANNOTATION_DROP = {"context_rows", "curated_match", "mibig_analogue", "curated_match_lookup", "funbgcs_entry", "mibig_entry"}
 METADATA_KEEP = {"input_from_step", "gene_prediction", "bgc_annotate", "tool_runs", "whole_starship_bgc", "captain_max_distance_bp"}
 STEPS_KEEP = {"gene_prediction", "bgc_mining"}
+RECORDS_NOTE = "tests/fixtures/web/starship_dashboard/make_records.py: the served merged dataset of each Starship, cut down to what the dashboard reads"
 
 
 def scrub(value):
@@ -74,7 +75,7 @@ def main(base: str, out: str, pairs: list[str]) -> None:
         with urllib.request.urlopen(file_url, timeout=60) as response:
             records[tag]["starship_summary_tsv"] = response.read().decode("utf-8")
         print(f"{tag}: {len(records[tag]['bgcs'])} bgcs, {sum(len(b['genes']) for b in records[tag]['bgcs'])} genes in them, {len(records[tag]['genes_outside_bgcs'])} outside")
-    made_by = "tests/fixtures/web/starship_dashboard/make_records.py: the served merged dataset of each Starship, cut down to what the dashboard reads"
+    made_by = RECORDS_NOTE
     body = ",\n".join(f"  {json.dumps(tag)}: {json.dumps(record, ensure_ascii=False, sort_keys=True, separators=(',', ':'))}" for tag, record in records.items())
     with open(out, "w", encoding="utf-8") as handle:
         handle.write('{\n "made_by": ' + json.dumps(made_by) + ',\n "records": {\n' + body + "\n }\n}\n")

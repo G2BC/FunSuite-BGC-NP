@@ -13,6 +13,14 @@
  */
 import type { ConsolidatedBGC, ConsolidatedSampleReport, GenePredictionSummary } from '../types/bgc';
 import { bgcAnnotateStates, classWordFor } from './annotationRecord.ts';
+import { bgcAnnotationView, elementPanels } from './bgcAnnotationDashboard.ts';
+import type { BgcAnnotationPanel, BgcAnnotationView, ClusterInput } from './bgcAnnotationDashboard.ts';
+import { bioactivitiesView } from './bioactivitiesDashboard.ts';
+import type { BioactivitiesView } from './bioactivitiesDashboard.ts';
+import { chemicalClassificationView } from './chemicalClassificationDashboard.ts';
+import type { ChemicalClassificationView } from './chemicalClassificationDashboard.ts';
+import { chemicalStructuresView } from './chemicalStructuresDashboard.ts';
+import type { ChemicalStructuresView } from './chemicalStructuresDashboard.ts';
 import { captainWords } from './captainOrientation.ts';
 import { CLASS_COLORS, formatToolDisplayName } from './colorScales.ts';
 import { basesCoveredOnce, tallyBy } from './dashboardTallies.ts';
@@ -424,6 +432,14 @@ export interface StarshipDashboardView {
   genePrediction: GenePredictionView | null;
   geneAnnotation: GeneAnnotationView | null;
   bgcPrediction: BgcPredictionView;
+  /** Section 4 (T802): `null` for an element with no detected cluster. */
+  bgcAnnotation: BgcAnnotationView | null;
+  /** Sections 5 to 7 (T802): `null` for an element with no detected cluster. */
+  chemicalStructures: ChemicalStructuresView | null;
+  chemicalClassification: ChemicalClassificationView | null;
+  bioactivities: BioactivitiesView | null;
+  /** The catalytic-integrity and gene-family panels of an element with no detected cluster, drawn in Gene Annotation (an element with a cluster draws them in section 4); empty for one with a cluster. */
+  geneFamilies: BgcAnnotationPanel[];
   elementRecord: ElementRecord['rows'];
 }
 
@@ -434,12 +450,19 @@ export const isStarshipDataset = (report: { metadata?: unknown } | null | undefi
 export function starshipDashboardView(report: ConsolidatedSampleReport, element: ElementRecord | null): StarshipDashboardView {
   const genes = readDashboardGenes(report);
   const summary = genePredictionSummary(report);
+  const clusters: ClusterInput[] = detectedClusters(report).map((bgc) => ({ bgc, shortId: shortClusterId(bgc.consolidated_id), classWord: classWordOf(bgc) }));
+  const dashboardGenes = genes.state === 'genes' ? genes.genes : [];
   return {
     head: headView(report, element),
     map: mapFigure(report, genes, summary),
     genePrediction: genePredictionView(report, genes),
     geneAnnotation: geneAnnotationView(report, genes),
     bgcPrediction: bgcPredictionView(report),
+    bgcAnnotation: bgcAnnotationView({ metadata: report.metadata, clusters, genes: dashboardGenes }),
+    chemicalStructures: chemicalStructuresView({ clusters }),
+    chemicalClassification: chemicalClassificationView({ clusters }),
+    bioactivities: bioactivitiesView({ clusters }),
+    geneFamilies: clusters.length === 0 && genes.state === 'genes' && genes.genes.some((gene) => gene.summarised) ? elementPanels(report.metadata, dashboardGenes, null) : [],
     elementRecord: element?.rows ?? [],
   };
 }

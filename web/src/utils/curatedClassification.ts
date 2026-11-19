@@ -17,7 +17,7 @@
  * Pure (types only imported): `curatedClassification.test.mjs` runs it without a browser.
  */
 import type { ChemicalClassification, CuratedCompoundClassification } from '../types/bgc';
-import { classyfireMatch } from './classyfireMatch.ts';
+import { classyfireFacts, classyfireMatch } from './classyfireMatch.ts';
 import { isSkippedReason, serviceReason } from './serviceReasons.ts';
 import { structureScope, type StructureScopeView } from './structureCompleteness.ts';
 
@@ -137,6 +137,12 @@ export interface ClassRowView {
   npclassifier: string[];
   /** ClassyFire: superclass / class / subclass, each as the service answered it. Empty when it gave no label. */
   classyfire: string[];
+  /** NP-Classifier's pathway of the compound (T802: the dashboard names the pathways); `null` where it gave none. A compound that several pathways fit has them joined with `; ` as the tool answered. */
+  npPathway: string | null;
+  /** ClassyFire's whole hierarchy, the kingdom first (T802: the dashboard's icicle), and the names its answer holds beyond the ranks: the substituents and the alternative parents. */
+  classyfireTree: string[];
+  substituents: string[];
+  alternativeParents: string[];
   /** The class is of the compound without stereochemistry (the service has no entry for this stereoisomer), with the two InChIKeys when the record holds them. */
   stereoFree: { keys: string | null } | null;
   /** MIBiG's own classes of the compound, as recorded. */
@@ -169,6 +175,11 @@ function stereoFreeOf(record: { metadata?: unknown }): ClassRowView['stereoFree'
   return match.state === 'stereo_free' ? { keys: match.keys } : null;
 }
 
+function facts(record: { metadata?: unknown }): Pick<ClassRowView, 'substituents' | 'alternativeParents'> {
+  const { substituents, alternativeParents } = classyfireFacts(record as Pick<ChemicalClassification, 'metadata'>);
+  return { substituents, alternativeParents };
+}
+
 function curatedRow(compound: CuratedCompoundClassification): ClassRowView {
   return {
     key: compound.key,
@@ -176,6 +187,9 @@ function curatedRow(compound: CuratedCompoundClassification): ClassRowView {
     origin: compound.structure_origin,
     npclassifier: levels(compound.npclassifier_pathway, compound.npclassifier_superclass, compound.npclassifier_class),
     classyfire: levels(compound.classyfire_superclass, compound.classyfire_class, compound.classyfire_subclass),
+    npPathway: text(compound.npclassifier_pathway),
+    classyfireTree: levels(compound.classyfire_kingdom, compound.classyfire_superclass, compound.classyfire_class, compound.classyfire_subclass),
+    ...facts(compound),
     stereoFree: stereoFreeOf(compound),
     curatedClasses: [...(compound.curated_classes ?? [])],
     failures: [failureOf(compound, 'npclassifier', 'NP-Classifier'), failureOf(compound, 'classyfire', 'ClassyFire')].filter((f): f is { tool: string; why: string } => f !== null),
@@ -208,7 +222,7 @@ export function classificationTableView(classification: ChemicalClassification |
   const stereoFree = cf.length > 0 ? stereoFreeOf(classification) : null;
   return {
     basis: 'predicted',
-    rows: [{ key: PREDICTED_STRUCTURE_ROW, name: PREDICTED_STRUCTURE_ROW, origin: null, npclassifier: np, classyfire: cf, stereoFree, curatedClasses: [], failures: [] }],
+    rows: [{ key: PREDICTED_STRUCTURE_ROW, name: PREDICTED_STRUCTURE_ROW, origin: null, npclassifier: np, classyfire: cf, npPathway: text(classification.npclassifier_pathway), classyfireTree: levels(classification.classyfire_kingdom, ...cf), ...facts(classification), stereoFree, curatedClasses: [], failures: [] }],
     scope: structureScope(classification, 'classes'),
     hasCuratedClasses: false,
     anyStereoFree: stereoFree !== null,

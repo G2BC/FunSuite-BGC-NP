@@ -2020,7 +2020,8 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const full = path.join(dir, entry.name);
         if (entry.isDirectory()) walk(full);
-        else if (/\.tsx?$/.test(entry.name) && entry.name !== 'bgc.ts' && /\b(?:structure_alternatives|alternatives_search)\b/.test(fs.readFileSync(full, 'utf-8')))
+        // T802: `utils/predictedStructure.ts` counts the ranked alternatives of a predicted scaffold for the Starship dashboard's card ("2 alternatives"); a count is no alternative drawn as the structure
+        else if (/\.tsx?$/.test(entry.name) && entry.name !== 'bgc.ts' && entry.name !== 'predictedStructure.ts' && /\b(?:structure_alternatives|alternatives_search)\b/.test(fs.readFileSync(full, 'utf-8')))
           readers.push(path.relative(webDir, full));
       }
     };

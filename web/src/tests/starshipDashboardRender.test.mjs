@@ -69,10 +69,10 @@ describe('the dashboard of SSB002279.1 (one cluster) has the panels of the appro
     assert.deepStrictEqual(emptyDashboardParts(html), []);
   });
 
-  it('the sections are Gene Prediction, Gene Annotation and BGC Prediction, with the chips of those three in the navigation', () => {
-    assert.deepStrictEqual(titles(html, 'h2').filter((t) => ['Gene Prediction', 'Gene Annotation', 'BGC Prediction', 'Element record'].includes(t)), ['Gene Prediction', 'Gene Annotation', 'BGC Prediction', 'Element record']);
+  it('the sections of these records are Gene Prediction, Gene Annotation, BGC Prediction and, since T802, BGC Annotation, with the chips of those four in the navigation (the records of this file hold no structure, class or profile of the cluster: sections 5 to 7 are the next file\'s)', () => {
+    assert.deepStrictEqual(titles(html, 'h2').filter((t) => ['Gene Prediction', 'Gene Annotation', 'BGC Prediction', 'BGC Annotation', 'Chemical Structures', 'Element record'].includes(t)), ['Gene Prediction', 'Gene Annotation', 'BGC Prediction', 'BGC Annotation', 'Element record']);
     const nav = find(html, (n) => n.tag === 'nav' && n.attrs['aria-label'] === 'Sections of this dashboard')[0];
-    assert.deepStrictEqual(findIn(nav, (n) => n.tag === 'a').length, 3);
+    assert.deepStrictEqual(findIn(nav, (n) => n.tag === 'a').length, 4);
   });
 
   it('the panels of each section are the page\'s, in order', () => {

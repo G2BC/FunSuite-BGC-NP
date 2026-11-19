@@ -402,6 +402,14 @@ export interface CoreView {
   iterativeRisk: string | null;
   /** The predictors' calls on the core's own A / AT domains (`a_domains` of the record); [] when none was recorded for it. */
   domains: CoreDomainCalls[];
+  /** The domain architecture of the core as the tools recorded it, left to right (`domain_architecture`, T802); [] for a core with none (a terpene synthase, a core of a report that recorded none). */
+  architecture: CoreArchitectureDomain[];
+}
+
+/** One domain of a core's architecture: antiSMASH's or FunBGCeX's own name for it (`PKS_KS`, `AMP-binding`) and the subtype the tool gave it (`Iterative-KS`), `null` where it gave none. */
+export interface CoreArchitectureDomain {
+  name: string;
+  subtype: string | null;
 }
 
 export type CoreEvidenceView =
@@ -519,6 +527,10 @@ function coreView(prediction: TierAStructurePrediction, raw: Record<string, unkn
     leftOut: reasons.some((reason) => reason.code === 'excluded_from_roll_up'),
     iterativeRisk: nonEmptyString(raw.iterative_risk),
     domains: coreDomainCalls(prediction, locusTag),
+    architecture: (Array.isArray(raw.domain_architecture) ? (raw.domain_architecture as unknown[]) : [])
+      .filter(isObject)
+      .map((domain) => ({ name: nonEmptyString(domain.name) ?? '', subtype: nonEmptyString(domain.subtype) }))
+      .filter((domain) => domain.name !== ''),
   };
 }
 
@@ -581,6 +593,9 @@ export interface AnalogHitView {
   clusterType: string | null;
   /** The tool's number, unchanged (a KnownClusterBlast one with its `%`); null when the source has none. */
   similarity: string | null;
+  /** The same number as a number, and the source as recorded (`mibig_knownclusterblast`, `funbgcex_similar_bgc`): a dashboard draws a bar for each source apart, never one scale for the two (T802). */
+  similarityValue: number | null;
+  sourceKey: string | null;
   /** Which number that is; the two sources' numbers are never compared. */
   basis: string | null;
 }
@@ -605,6 +620,8 @@ export function analogHits(prediction?: TierAStructurePrediction | null): Analog
       name: nonEmptyString(hit.name),
       clusterType: nonEmptyString(hit.cluster_type),
       similarity: similarity === null ? null : `${similarity}${basis === 'knownclusterblast_cluster_similarity' ? '%' : ''}`,
+      similarityValue: similarity,
+      sourceKey: source,
       basis: similarity === null ? null : basis === null ? 'basis not recorded' : (ANALOG_BASIS_WORDS[basis] ?? basis),
     };
   });

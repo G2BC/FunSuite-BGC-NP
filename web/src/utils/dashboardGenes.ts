@@ -12,8 +12,8 @@
  */
 import type { AnnotationRole, ConsolidatedBGC, ConsolidatedSampleReport, GeneFeature, OutsideBgcGene } from '../types/bgc';
 import { captainWords } from './captainOrientation.ts';
-import { ANNOTATION_ROLES, CLASS_LABELS, EVIDENCE_LEVELS, FLAG_NAMES, PRODUCT_RUNG_LABELS, ROLE_WORDS, classWordFor, geneAnnotation, geneProduct, stepZeroGenes } from './annotationRecord.ts';
-import type { GeneScope } from './annotationRecord.ts';
+import { ANNOTATION_ROLES, CLASS_LABELS, EVIDENCE_LEVELS, FLAG_NAMES, PRODUCT_RUNG_LABELS, ROLE_WORDS, classWordFor, geneAnnotation, geneProduct, geneSelfResistance, geneVirulence, stepZeroGenes } from './annotationRecord.ts';
+import type { CazyFamiliesView, GeneScope } from './annotationRecord.ts';
 import { readsStepZeroOutput } from './genePrediction.ts';
 import { tally, tallyBy } from './dashboardTallies.ts';
 import type { Counted } from './dashboardTallies.ts';
@@ -46,6 +46,16 @@ export interface DashboardGene {
   flags: string[];
   /** The accepted EC numbers. */
   ec: string[];
+  /** Catalytic integrity (T277's residue check, antiSMASH's active-site finder for a PKS domain), as `competent`, `degraded`, `truncated_model`, `not_assessed` or `not_applicable`; `null` where the annotator did not run on the gene or the gene has no summary. */
+  integrity: string | null;
+  /** The CAZy families the gene carries (T810): `not_recorded` for a result written before them, and for a gene with no summary. */
+  cazy: CazyFamiliesView;
+  /** The classical-secretion class the summary records (T481), `null` where none is recorded. */
+  secretionClass: string | null;
+  /** The gene's virulence statement (T686, policy P19), `null` where the summary carries no block. A statement is a claim only by `claims`. */
+  virulenceAxis: { association: string | null; claims: boolean; level: string | null; kinds: string[]; predictedRole: string | null } | null;
+  /** The gene's resistance-track block (T694, policy P6): the candidate flag, the copies of its marker outside every cluster and its place against the core extent; `null` where the summary carries none. */
+  selfResistance: { candidate: boolean | null; copiesOutside: number | null; inCoreExtent: boolean | null; targetPanelStatus: string | null } | null;
 }
 
 export type DashboardGenes = { state: 'genes'; genes: DashboardGene[] } | { state: 'not_recorded' };
@@ -57,10 +67,30 @@ function rowOf(gene: GeneFeature | OutsideBgcGene, scope: GeneScope, clusterIds:
   const view = geneAnnotation(gene, scope, captainWords(report));
   const base = { locusTag: gene.locus_tag, start: gene.start, end: gene.end, strand: typeof gene.strand === 'number' ? gene.strand : null, clusterIds };
   if (view.state !== 'annotated') {
-    return { ...base, summarised: false, role: null, level: null, proteinClass: null, classWord: null, subclass: null, productName: null, productSource: null, localization: null, flags: [], ec: [] };
+    return {
+      ...base,
+      summarised: false,
+      role: null,
+      level: null,
+      proteinClass: null,
+      classWord: null,
+      subclass: null,
+      productName: null,
+      productSource: null,
+      localization: null,
+      flags: [],
+      ec: [],
+      integrity: null,
+      cazy: { state: 'not_recorded', all: [], catalytic: [], modules: [] },
+      secretionClass: null,
+      virulenceAxis: null,
+      selfResistance: null,
+    };
   }
   const summary = view.gene;
   const product = geneProduct(gene);
+  const virulence = geneVirulence(summary);
+  const resistance = geneSelfResistance(summary);
   return {
     ...base,
     summarised: true,
@@ -74,6 +104,22 @@ function rowOf(gene: GeneFeature | OutsideBgcGene, scope: GeneScope, clusterIds:
     localization: summary.localizationRecord.top,
     flags: summary.flags.map((flag) => flag.flag),
     ec: summary.ec,
+    integrity: summary.integrity.state === 'value' ? summary.integrity.value.status : null,
+    cazy: summary.cazyFamilies,
+    secretionClass: summary.localizationRecord.secretionClass,
+    virulenceAxis:
+      virulence.state === 'block'
+        ? { association: virulence.block.association, claims: virulence.block.claims, level: virulence.block.level, kinds: virulence.block.kinds.map((kind) => kind.key), predictedRole: virulence.block.predictedRole }
+        : null,
+    selfResistance:
+      resistance.state === 'block' && summary.selfResistanceRecord !== null
+        ? {
+            candidate: summary.selfResistanceRecord.candidate,
+            copiesOutside: summary.selfResistanceRecord.copiesOutside,
+            inCoreExtent: summary.selfResistanceRecord.inCoreExtent,
+            targetPanelStatus: summary.selfResistanceRecord.targetPanelStatus,
+          }
+        : null,
   };
 }
 

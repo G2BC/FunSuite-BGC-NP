@@ -4498,7 +4498,7 @@ describe('A structure drawing is an image, never markup injected into the page: 
       if (!/import \{ [^}]*\bstructureImageSrc\b[^}]* \} from '\.\.\/\.\.\/utils\/structureSvg';/.test(code)) found.push(`${site}: structureImageSrc is not imported from utils/structureSvg`);
       if (/withoutAtomLinks/.test(code)) found.push(`${site}: withoutAtomLinks is gone with the injected copy it rewrote`);
     }
-    if (images !== 5) found.push(`${images} structure images in the app: the structure canvas, the molecule gallery, the hint block, the curated drawing (T618) and the gallery's curated compounds (T768) are the five`);
+    if (images !== 6) found.push(`${images} structure images in the app: the structure canvas, the molecule gallery, the hint block, the curated drawing (T618), the gallery's curated compounds (T768) and the Starship dashboard's drawing (T802) are the six`);
     return found;
   }
 
@@ -4538,7 +4538,7 @@ describe('A structure drawing is an image, never markup injected into the page: 
     some(mutated(SITES.viewer, 'const handleCopySmiles = () => {', 'const openDrawing = () => window.open(structureImageSrc(svgContent ?? \'\'));\n  const handleCopySmiles = () => {'), 'other than the src of an <img>');
     // a second image, or none
     some(mutated(SITES.hint, HINT_IMG, '<img src={structureImageSrc(markup)} alt="" draggable={false} className="dark:filter dark:invert dark:hue-rotate-180" />' + HINT_IMG), 'hint: 2 drawings');
-    some(mutated(SITES.hint, HINT_IMG, '<img src={structureImageSrc(markup)} alt="" draggable={false} className="dark:filter dark:invert dark:hue-rotate-180" />' + HINT_IMG), '6 structure images');
+    some(mutated(SITES.hint, HINT_IMG, '<img src={structureImageSrc(markup)} alt="" draggable={false} className="dark:filter dark:invert dark:hue-rotate-180" />' + HINT_IMG), '7 structure images');
     some(mutated(SITES.curated, 'src={structureImageSrc(markup)}', 'src={`data:image/svg+xml,${markup}`}'), 'curated: 0 drawings');
     some(mutated(SITES.curated, 'draggable={false}', ''), 'is draggable');
     some(mutated(SITES.curatedGallery, 'src={structureImageSrc(markup)}', 'src={`data:image/svg+xml,${markup}`}'), 'curatedGallery: 0 drawings');
@@ -10083,6 +10083,7 @@ describe('The text of a figure that is scaled to its container is drawn at 12.33
     // the scan meets the figures that scale: if a figure is added or loses its scaling, this list says so
     assert.deepStrictEqual(scaled.map((s) => s.file).sort(), [
       'components/dashboard/ElementMap.tsx', // T801: the Starship dashboard's map draws no text in its SVG (the ruler, the flags and the brackets are HTML), so it has no size to keep
+      'components/dashboard/charts/Radar.tsx', // T802: the radar's axis labels are HTML in the type scale, around a drawing that has no text
       'components/discovery/ChemicalSpaceScatter.tsx',
       networkFile,
       'components/visualizer/GenomicTrackCanvas.tsx',
@@ -17242,6 +17243,7 @@ describe('BGC-MAC is retired from the web, and a BGC-MAP score is never shown wi
   const COVERED = {
     'components/structure/ChemicalStructureTab.tsx': 'it only decides whether the gauge is drawn; the gauge (BgcMapScorecard.tsx) alone draws the score and the caveat (T769: the structure card has no BGC-MAP tile)',
     'utils/toolStates.ts': 'it reads the score to say whether BGC-MAP answered, and draws nothing',
+    'utils/predictedStructure.ts': "it reads the score for the Starship dashboard's BGC-MAP panel and draws nothing; the section that draws it (ChemicalStructuresSection.tsx) draws <BgcMapCaveat />, which this file's own block pins (T802)",
   };
 
   function bgcMacFindings(all) {
@@ -22486,12 +22488,18 @@ describe("The dashboard's parts: tokens that hold their contrast in both themes,
 
   it('registers every chart: each draws nothing for no data, names itself, and a new one has to be looked at', () => {
     const PARTS = {
+      'Bullets.tsx': { guard: /if \(rows\.length === 0\) return null;/, named: /aria-label=\{name\}/ }, // T802
       'Columns.tsx': { guard: /if \(kept\.length === 0\) return null;/, named: /aria-label=\{name\}/ },
       'CrossTable.tsx': { guard: /if \(rows\.length === 0 \|\| cols\.length === 0\) return null;/, named: /<caption className="sr-only">\{caption\}<\/caption>/ },
       'Donut.tsx': { guard: /if \(shown\.length === 0\) return null;/, named: /aria-label=\{`\$\{name\}: /, outline: /stroke="var\(--dv-edge\)"/ },
+      'DeepPkStrips.tsx': { guard: /if \(groups\.length === 0\) return null;/, named: /aria-label=\{`\$\{row\.name\}/ }, // T802
       'FamilyRows.tsx': { guard: /if \(rows\.length === 0\) return null;/, named: /aria-label=\{name\}/ },
+      'Fingerprint.tsx': { guard: /if \(shown\.length === 0 \|\| rows\.length === 0\) return null;/, named: /<caption className="sr-only">\{caption\}<\/caption>/, outline: /dv-edge/ }, // T802
       'HeatTable.tsx': { guard: /if \(rows\.length === 0 \|\| cols\.length === 0\) return null;/, named: /<caption className="sr-only">\{caption\}<\/caption>/ },
       'Icicle.tsx': { guard: /if \(columns\.length === 0\) return null;/, named: /aria-label=\{`\$\{name\}: /, outline: /dv-edge/ },
+      'Lollipop.tsx': { guard: /if \(rows\.length === 0\) return null;/, named: /<caption className="sr-only">\{name\}<\/caption>/, outline: /dv-edge/ }, // T802
+      'PropertyMatrix.tsx': { guard: /if \(rows\.length === 0 \|\| columns\.length === 0\) return null;/, named: /<caption className="sr-only">\{caption\}<\/caption>/, outline: /dv-edge/ }, // T802
+      'Radar.tsx': { guard: /if \(polygons\.length === 0 \|\| axes\.length < 3\) return null;/, named: /aria-label=\{`\$\{name\}\. / }, // T802
       'RankedBars.tsx': { guard: /if \(rows\.length === 0\) return null;/, named: /<caption className="sr-only">\{name\}<\/caption>/, outline: /dv-edge/ },
       'Rings.tsx': { guard: /if \(shown\.length === 0\) return null;/, named: /aria-label=\{`\$\{name\}: /, outline: /stroke="var\(--dv-edge\)"/ },
       'Scatter.tsx': { guard: /if \(points\.length === 0\) return null;/, named: /aria-label=\{name\}/ },
@@ -22499,7 +22507,7 @@ describe("The dashboard's parts: tokens that hold their contrast in both themes,
       'StackedBars.tsx': { guard: /if \(kept\.length === 0\) return null;/, named: /aria-label=\{name\}/ },
       'WholeBar.tsx': { guard: /if \(shown\.length === 0\) return null;/, named: /aria-label=\{`\$\{name\}: /, outline: /dv-edge/ },
     };
-    const HELPERS = new Set(['ChartKeys.tsx', 'ChartScroller.tsx', 'PartsBar.tsx']); // no chart of their own: a legend, a scroll region, the bar the charts share
+    const HELPERS = new Set(['ChartKeys.tsx', 'ChartScroller.tsx', 'CompoundLegend.tsx', 'PartsBar.tsx']); // no chart of their own: a legend, a scroll region, the bar the charts share
     const dir = path.join(webSrcDir, 'components', 'dashboard', 'charts');
     const present = fs.readdirSync(dir).filter((f) => f.endsWith('.tsx'));
     assert.deepStrictEqual(present.filter((f) => !PARTS[f] && !HELPERS.has(f)), [], 'a new chart: register its guard, its name and its outline here');
@@ -22786,5 +22794,117 @@ describe('The Starship dashboard: its page, its pure readers, its map, its menu 
     catches(findings({ ...base, 'components/dashboard/starship/StateMark.tsx': base['components/dashboard/starship/StateMark.tsx'].replaceAll('aria-hidden="true" ', '') }), 'decorative');
     catches(mutated('index.css', '--dv-aln-2: theme(\'colors.alignment.step-2.dark\');', ''), '--dv-aln-2');
     catches(mutated('pages/StarshipDashboardPage.tsx', 'starshipDashboardView(report, element)', 'report.metadata'), 'builds the view with starshipDashboardView');
+  });
+});
+
+describe('Sections 4 to 7 of the Starship dashboard: pure view models, charts that name their marks, one reader of every record, the gate of the self-resistance panel (T802)', () => {
+  // T802: BGC Annotation, Chemical Structures, Chemical Classification and Bioactivities of a Starship with a detected cluster. The view models (`utils/*Dashboard.ts`) read the records through the readers the
+  // app already has and hand the components data; the components read no record. `starshipClusterSections.test.mjs` and `starshipClusterSectionsRender.test.mjs` check the numbers over real records;
+  // this block pins what a source scan can.
+  const read = (name) => fs.readFileSync(path.join(webSrcDir, name), 'utf-8');
+  const strip = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const MODELS = ['utils/bgcAnnotationDashboard.ts', 'utils/chemicalStructuresDashboard.ts', 'utils/chemicalClassificationDashboard.ts', 'utils/bioactivitiesDashboard.ts', 'utils/stripScale.ts', 'utils/radarGeometry.ts', 'utils/predictedStructure.ts'];
+  const SECTIONS = ['BgcAnnotationSection', 'ChemicalStructuresSection', 'ChemicalClassificationSection', 'BioactivitiesSection'];
+  const SECTION_DIR = 'components/dashboard/sections';
+  const MARKED_CHARTS = ['Radar', 'Bullets', 'PropertyMatrix', 'Fingerprint', 'DeepPkStrips', 'CompoundLegend'];
+  const RECORD_FIELDS = /\.metadata\b|\.bgcs\b|\.annotation\b|\.structure_prediction\b|\.chemical_classification\b|\.bioactivity_properties\b|\.curated_compounds\b|\.curated_structures\b|\.deeppk\b|\.cazy_families\b|\.virulence\b|\.self_resistance\b|\.resistance_candidates\b/;
+
+  function findings(sources) {
+    const found = [];
+    for (const name of MODELS) {
+      const code = strip(sources[name] ?? '');
+      if (/from 'react'|from "react"|\bfetch\(|localStorage|sessionStorage|document\.|window\.|Math\.random/.test(code)) found.push(`${name}: a view model imports no React and touches no browser, storage or network`);
+    }
+    for (const section of SECTIONS) {
+      const code = strip(sources[`${SECTION_DIR}/${section}.tsx`] ?? '');
+      if (!new RegExp(`export const ${section}: React\\.FC<\\{ view: \\w+ \\| null \\}> = \\(\\{ view \\}\\) => \\{\\n  if \\(view === null \\|\\| view\\.panels\\.length === 0\\) return null;`).test(code)) found.push(`${section}.tsx: a section draws nothing for no view and for a view with no panel`);
+      if (RECORD_FIELDS.test(code) || /dangerouslySetInnerHTML|innerHTML/.test(code)) found.push(`${section}.tsx: a component draws a view and reads no record, and injects no markup`);
+      if (/<h1[\s>]/.test(code) || /<button\b(?![^>]*type=)/.test(code)) found.push(`${section}.tsx: the app owns the one h1, and a button names its type`);
+    }
+    for (const chart of MARKED_CHARTS) {
+      const code = strip(sources[`components/dashboard/charts/${chart}.tsx`] ?? '');
+      if (RECORD_FIELDS.test(code)) found.push(`${chart}.tsx: a chart reads no record`);
+      if (chart !== 'CompoundLegend' && chart !== 'Radar' && !/<CompoundMark\b/.test(code)) found.push(`${chart}.tsx: a compound is told by its mark (colour AND shape), never by colour alone`);
+      if (chart === 'Radar' && /<text\b/.test(code)) found.push('Radar.tsx: the radar draws no SVG text: its labels are HTML in the type scale');
+    }
+    // the rules the panels cite: the view models name them as strings and PanelRule writes each as a link (the rules document checks the ids)
+    const panelRule = strip(sources[`${SECTION_DIR}/PanelRule.tsx`] ?? '');
+    const written = new Set([...panelRule.matchAll(/<RuleLink id="([A-Z]+-\d+)" \/>/g)].map((m) => m[1]));
+    for (const name of MODELS.slice(0, 4)) {
+      for (const m of strip(sources[name] ?? '').matchAll(/\brule: '([A-Z]+-\d+)'/g)) if (!written.has(m[1])) found.push(`${name}: names the rule ${m[1]} and PanelRule.tsx writes no link for it`);
+      if (/<RuleLink/.test(strip(sources[name] ?? ''))) found.push(`${name}: a view model names a rule as a string; PanelRule writes the link`);
+    }
+    for (const section of SECTIONS) if (!/panelRule\(panel\.rule\)/.test(strip(sources[`${SECTION_DIR}/${section}.tsx`] ?? ''))) found.push(`${section}.tsx: a panel's rule is its link, from panelRule`);
+    // the self-resistance summary exists only while the release gate of the track is open (rule RS-6); the virulence axis charts the supported genes only (rule VX-5)
+    const annotation = strip(sources['utils/bgcAnnotationDashboard.ts'] ?? '');
+    if (!/if \(!resistanceGate\(metadata\)\.surfaced\) return null;/.test(annotation)) found.push('bgcAnnotationDashboard.ts: the self-resistance panel exists only while resistanceGate(metadata).surfaced (rule RS-6)');
+    if (!/const supported = read\.filter\(\(gene\) => gene\.virulenceAxis\?\.association === 'supported'\);/.test(annotation) || !/by_family|byFamily/.test(annotation) || /candidate.*byFamily|byFamily.*candidate/.test(annotation.replace(/\n/g, ' ').slice(annotation.indexOf('for (const gene of supported)')).slice(0, 400))) found.push('bgcAnnotationDashboard.ts: the virulence axis charts the genes the run grades supported by family and counts the rest in one line (rule VX-5)');
+    // BGC-MAP's score is drawn with its training-set caveat (the one component of the web that words it)
+    const structures = strip(sources[`${SECTION_DIR}/ChemicalStructuresSection.tsx`] ?? '');
+    if (!/import \{ BgcMapCaveat \} from '\.\.\/\.\.\/common\/BgcMapCaveat';/.test(structures) || !/<BgcMapCaveat className="mt-2" \/>/.test(structures)) found.push('ChemicalStructuresSection.tsx: the BGC-MAP panel draws <BgcMapCaveat />');
+    // a structure is an image through the helper; the strips use the strip scale; the radar the radar geometry
+    if (!/structureImageSrc\(markup\)/.test(structures) || /<svg\b/.test(structures)) found.push('ChemicalStructuresSection.tsx: a drawing is an <img> of structureImageSrc, never inline markup');
+    if (!/stripScale|shortNumber/.test(strip(sources['components/dashboard/charts/DeepPkStrips.tsx'] ?? '')) || !/scale\.marks/.test(strip(sources['components/dashboard/charts/DeepPkStrips.tsx'] ?? ''))) found.push('DeepPkStrips.tsx: a strip is drawn from utils/stripScale.ts');
+    if (!/\.dv-upright/.test(sources['index.css'] ?? '') || !/dv-upright/.test(strip(sources['components/dashboard/charts/Fingerprint.tsx'] ?? ''))) found.push('Fingerprint.tsx: the column names stand upright (dv-upright)');
+    // the page draws the four sections after BGC Prediction and lists them in the navigation
+    const dashboard = strip(sources['components/dashboard/starship/StarshipDashboard.tsx'] ?? '');
+    const order = ['<BgcPredictionSection', '<BgcAnnotationSection', '<ChemicalStructuresSection', '<ChemicalClassificationSection', '<BioactivitiesSection'].map((tag) => dashboard.indexOf(tag));
+    if (order.some((at) => at < 0) || order.some((at, i) => i > 0 && at < order[i - 1])) found.push('StarshipDashboard.tsx: the sections are drawn in the order of the analysis, from BGC Prediction to Bioactivities');
+    for (const id of ['bgc-annotation', 'chemical-structures', 'chemical-classification', 'bioactivities']) if (!new RegExp(`sections\\.push\\('${id}'\\)`).test(dashboard)) found.push(`StarshipDashboard.tsx: the navigation lists ${id}`);
+    return found;
+  }
+  const sourcesNow = () => {
+    const sources = Object.fromEntries(
+      [
+        ...MODELS,
+        'index.css',
+        `${SECTION_DIR}/PanelRule.tsx`,
+        ...SECTIONS.map((s) => `${SECTION_DIR}/${s}.tsx`),
+        ...MARKED_CHARTS.map((c) => `components/dashboard/charts/${c}.tsx`),
+        'components/dashboard/starship/StarshipDashboard.tsx',
+      ].map((name) => [name, read(name)]),
+    );
+    return sources;
+  };
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(findings(sourcesNow()), []);
+  });
+
+  it('every file of the sections folder is one of the four sections or a part they share', () => {
+    const present = fs.readdirSync(path.join(webSrcDir, SECTION_DIR)).filter((f) => f.endsWith('.tsx')).sort();
+    assert.deepStrictEqual(present, [...SECTIONS.map((s) => `${s}.tsx`), 'PanelRule.tsx', 'SectionParts.tsx'].sort(), 'a new file of the folder is a section or a shared part: register it here');
+  });
+
+  it('a mark that is the only way to tell a compound is never a colour alone: the shapes are the three of the first six compounds', () => {
+    const marks = strip(read('utils/compoundMarks.ts'));
+    assert.match(marks, /const OWN_SHAPES: readonly MarkShape\[\] = \['circle', 'square', 'diamond'\];/);
+  });
+
+  it('runs its scan over mutated sources (the scan itself)', () => {
+    const base = sourcesNow();
+    const mutated = (file, from, to) => {
+      assert.ok(base[file].includes(from), `mutation anchor missing in ${file}: ${from}`);
+      return findings({ ...base, [file]: base[file].replace(from, to) });
+    };
+    const catches = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    catches(mutated('utils/bgcAnnotationDashboard.ts', 'const n0 =', 'const x = () => fetch("/api");\nconst n0 ='), 'touches no browser');
+    catches(mutated('utils/stripScale.ts', 'export const MIN_FOR_BREAK', "import React from 'react';\nexport const MIN_FOR_BREAK"), 'imports no React');
+    catches(mutated(`${SECTION_DIR}/BioactivitiesSection.tsx`, 'if (view === null || view.panels.length === 0) return null;', ''), 'draws nothing for no view');
+    catches(mutated(`${SECTION_DIR}/BgcAnnotationSection.tsx`, '<BgcAnnotationBody panel={panel} />', '<BgcAnnotationBody panel={panel} /><i>{report.metadata}</i>'), 'reads no record');
+    catches(mutated(`${SECTION_DIR}/ChemicalClassificationSection.tsx`, '<FactRows', '<h1>x</h1><FactRows'), 'one h1');
+    catches(mutated('components/dashboard/charts/Bullets.tsx', '<CompoundMark key={mark.index}', '<i key={mark.index}'), 'never by colour alone');
+    catches(mutated('components/dashboard/charts/Radar.tsx', '<g key={polygon.key}>', '<g key={polygon.key}><text>x</text>'), 'no SVG text');
+    catches(mutated(`${SECTION_DIR}/PanelRule.tsx`, '<RuleLink id="CC-10" />', '<RuleLink id="CC-11" />'), 'PanelRule.tsx writes no link');
+    catches(mutated('utils/chemicalStructuresDashboard.ts', "rule: 'CS-9',\n    span: 4,\n    groups,", "rule: 'CS-99',\n    span: 4,\n    groups,"), 'CS-99');
+    catches(mutated(`${SECTION_DIR}/ChemicalStructuresSection.tsx`, 'rule: panelRule(panel.rule)', 'rule: undefined'), 'its link, from panelRule');
+    catches(mutated('utils/bgcAnnotationDashboard.ts', 'if (!resistanceGate(metadata).surfaced) return null;', ''), 'while resistanceGate(metadata).surfaced');
+    catches(mutated('utils/bgcAnnotationDashboard.ts', "const supported = read.filter((gene) => gene.virulenceAxis?.association === 'supported');", "const supported = read.filter((gene) => gene.virulenceAxis?.association !== 'none');"), 'virulence axis charts');
+    catches(mutated(`${SECTION_DIR}/ChemicalStructuresSection.tsx`, '<BgcMapCaveat className="mt-2" />', ''), '<BgcMapCaveat />');
+    catches(mutated(`${SECTION_DIR}/ChemicalStructuresSection.tsx`, 'src={structureImageSrc(markup)}', 'src={markup}'), 'an <img> of structureImageSrc');
+    catches(findings({ ...base, 'components/dashboard/charts/DeepPkStrips.tsx': base['components/dashboard/charts/DeepPkStrips.tsx'].replaceAll('scale.marks', 'marks') }), 'utils/stripScale.ts');
+    catches(mutated('components/dashboard/charts/Fingerprint.tsx', 'dv-upright', 'dv-flat'), 'stand upright');
+    catches(mutated('components/dashboard/starship/StarshipDashboard.tsx', '<BioactivitiesSection view={view.bioactivities} />', ''), 'order of the analysis');
+    catches(mutated('components/dashboard/starship/StarshipDashboard.tsx', "sections.push('bioactivities')", "sections.push('x')"), 'lists bioactivities');
   });
 });

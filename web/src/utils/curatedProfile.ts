@@ -326,3 +326,86 @@ export function profileTableView(bioactivity: BioactivityProperties | null | und
     benchmark: curated?.benchmark ?? null,
   };
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The measures of each compound, as numbers (T802: the dashboard's radar, bullets, fingerprints and strips)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** The numbers of the rule of five and its companions, as PIKAChU and ADMET-AI wrote them; `null` where a tool gave none. */
+export interface PhysChem {
+  mw: number | null;
+  logp: number | null;
+  hbd: number | null;
+  hba: number | null;
+  tpsa: number | null;
+  qed: number | null;
+  lipinski: number | null;
+}
+
+/** One compound of the structure of record with every number the tools gave it. */
+export interface CompoundMeasures {
+  key: string;
+  name: string;
+  /** `curated` (a compound of the curated match) or `predicted` (the cluster's own predicted core scaffold). */
+  kind: 'curated' | 'predicted';
+  physchem: PhysChem;
+  /** ADMET-AI's value of each endpoint, by its own key (`Caco2_Wang`), and the percentile of the value among DrugBank's approved drugs (0 to 100) under the same key. */
+  admet: Record<string, number>;
+  percentiles: Record<string, number>;
+  /** The percentile of each of the seven properties of the radar, by ADMET-AI's property key (`molecular_weight`, `logP` ...). */
+  propertyPercentiles: Record<string, number>;
+  /** Deep-PK's answer, `null` where the service gave none. */
+  deeppk: DeepPKProfile | null;
+}
+
+const isObjectValue = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+function numbersOf(value: unknown): Record<string, number> {
+  if (!isObjectValue(value)) return {};
+  return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, number] => typeof entry[1] === 'number' && Number.isFinite(entry[1])));
+}
+
+const PERCENTILE_SUFFIX = '_drugbank_approved_percentile';
+
+function measuresOf(
+  key: string,
+  name: string,
+  kind: CompoundMeasures['kind'],
+  record: { molecular_weight?: number | null; logp?: number | null; hbd?: number | null; hba?: number | null; tpsa?: number | null; qed?: number | null; lipinski_violations?: number | null; deeppk?: DeepPKProfile | null; metadata?: unknown },
+): CompoundMeasures {
+  const meta = isObjectValue(record.metadata) ? record.metadata : {};
+  const admet = isObjectValue(meta.admet_ai) ? meta.admet_ai : {};
+  const percentiles = numbersOf(admet.drugbank_percentiles);
+  const byEndpoint: Record<string, number> = {};
+  const byProperty: Record<string, number> = {};
+  for (const [id, value] of Object.entries(percentiles)) {
+    if (!id.endsWith(PERCENTILE_SUFFIX)) continue;
+    const base = id.slice(0, -PERCENTILE_SUFFIX.length);
+    byEndpoint[base] = value;
+    byProperty[base] = value;
+  }
+  return {
+    key,
+    name,
+    kind,
+    physchem: { mw: finite(record.molecular_weight), logp: finite(record.logp), hbd: finite(record.hbd), hba: finite(record.hba), tpsa: finite(record.tpsa), qed: finite(record.qed), lipinski: finite(record.lipinski_violations) },
+    admet: numbersOf(admet.admet),
+    percentiles: byEndpoint,
+    propertyPercentiles: byProperty,
+    deeppk: record.deeppk ?? null,
+  };
+}
+
+/**
+ * The measures of every compound of the cluster's structure of record, in the record's order: the curated compounds, or the cluster's predicted structure (named by `predictedName`, which the
+ * caller gives because a predicted structure has no name of its own). `[]` where the record profiles none. The values are the tools' own numbers: ADMET-AI's percentile is the percentile
+ * among DrugBank's approved drugs it computed, never one made here.
+ */
+export function compoundMeasures(bioactivity: BioactivityProperties | null | undefined, predictedName: string): CompoundMeasures[] {
+  if (!bioactivity) return [];
+  const curated = bioactivity.curated_compounds ?? [];
+  if (curated.length > 0) return curated.map((compound) => measuresOf(compound.key, compound.name, 'curated', compound));
+  const values = valuesOf(bioactivity);
+  if (Object.values(values).every((v) => v === null) && !bioactivity.deeppk) return [];
+  return [measuresOf(PREDICTED_PROFILE_ROW, predictedName, 'predicted', bioactivity)];
+}

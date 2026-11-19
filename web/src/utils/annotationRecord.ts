@@ -968,6 +968,12 @@ export interface CuratedSourceView {
   /** The matched genes' mean identity (`98 %`) and whether a gene order was measured for this source (a Kendall tau), as the record has them. */
   meanIdentity: string | null;
   orderMeasured: boolean;
+  /** The same numbers as recorded (T802: a dashboard's gauge): the mean identity of the paired genes, 0 to 1; the reference's genes and how many were matched; the absolute Kendall tau of the gene order and the pairs it was measured over. `null` where the record has none. */
+  identity: number | null;
+  referenceGenes: number | null;
+  referenceGenesMatched: number | null;
+  orderTau: number | null;
+  orderPairs: number | null;
   /** The matched reference genes of the genes judged, and the mean identity. */
   matchWords: string;
   backboneWords: string;
@@ -1118,6 +1124,11 @@ function curatedSourceView(raw: unknown): CuratedSourceView | null {
     relationWords: text(taxon.relation_name) !== null || text(taxon.relation) !== null ? relation.replace(/_/g, ' ') : null,
     meanIdentity: percent(identity),
     orderMeasured: tau !== null,
+    identity,
+    referenceGenes: total,
+    referenceGenesMatched: matched,
+    orderTau: tau,
+    orderPairs: collinearity === null ? null : count(collinearity.pairs),
     matchWords,
     backboneWords,
     missingWords: byRole.length === 0 ? null : byRole.map(([role, n]) => `${n} ${role}`).join(', '),
