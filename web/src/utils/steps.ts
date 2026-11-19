@@ -89,9 +89,9 @@ export function stepLabel(id: StepId): string {
 }
 
 /**
- * The page of a step in this app (`docs/pipeline_five_steps.md` §3.8), or null for a step with no page. Every step has one
- * since BGC Annotate's (T351; its tab on the BGC page is T281's), so the navigation offers all five; the type stays partial so
- * a step added to the catalogue without a page is a null here, not a wrong route.
+ * The OLD address of a step's page (`docs/pipeline_five_steps.md` §3.8), or null for a step with no page: kept to READ the addresses the app wrote before T795 (an old link, a
+ * bookmark), which `utils/sampleViews.ts` `legacyRedirect` sends to the new address of the place (`#/s/<sample>/all/<view>`, written by `utils/viewRoute.ts` only). Every step has a
+ * page since BGC Annotate's (T351; its tab on the BGC page is T281's); the type stays partial so a step added to the catalogue without a page is a null here, not a wrong route.
  */
 export const STEP_ROUTES: Readonly<Partial<Record<StepId, string>>> = {
   [GENE_PREDICTION]: '#/gene-prediction',
@@ -102,25 +102,20 @@ export const STEP_ROUTES: Readonly<Partial<Record<StepId, string>>> = {
   [BIOACTIVITY_PROPERTIES]: '#/bioactivity-properties',
 };
 
-/** `#/dashboard`, the BGC Mining overview's older address, stays a route of that page (§3.8). */
+/** `#/dashboard`, the BGC Mining overview's older address, is an old address of that page too (§3.8). */
 const ROUTE_ALIASES: Readonly<Record<string, StepId>> = { '#/dashboard': BGC_MINING };
 
-/** The route of a step's page, or null when the step has no page. */
+/** The old route of a step's page, or null when the step has no page. */
 export function stepRoute(id: StepId): string | null {
   return STEP_ROUTES[id] ?? null;
 }
 
-/** The step whose page `route` shows, or null for any other route. */
+/** The step whose page the OLD route `route` showed, or null for any other route. */
 export function stepOfRoute(route: string): StepId | null {
   const alias = ROUTE_ALIASES[route];
   if (alias) return alias;
   for (const step of STEPS) if (STEP_ROUTES[step.id] === route) return step.id;
   return null;
-}
-
-/** The steps that have a page, in their order (the navigation's step items; the navigation shows opt-in Gene Prediction's tab only for a dataset that records it). */
-export function stepsWithPages(): readonly PipelineStep[] {
-  return STEPS.filter((step) => stepRoute(step.id) !== null);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

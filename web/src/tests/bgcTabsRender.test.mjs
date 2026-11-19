@@ -12,6 +12,10 @@ import { createServer } from 'vite';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { emptyComponents, fullText, parseHtml } from './htmlReader.mjs';
+import { clusterRoute } from '../utils/viewRoute.ts';
+
+// the sample the links of this file are built for
+const SAMPLE = 'NC_007199.1';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(here, '..', '..');
@@ -37,6 +41,8 @@ before(async () => {
     css: { postcss: { plugins: [] } },
   });
   load = (file) => vite.ssrLoadModule(`/src/${file}`);
+  // the links a component builds are built for the sample the page shows (T795, `utils/openBgc.ts`)
+  (await load('utils/openBgc.ts')).setLinkedSample(SAMPLE);
 });
 after(async () => {
   await vite?.close();
@@ -209,7 +215,7 @@ describe('the Step 5 tab: one table of the properties, then every Deep-PK endpoi
     const text = textOf(html);
     assert.match(text, /Curated bioactivities/);
     assert.match(html, /<th scope="col" title="observed \(curated\)"/);
-    assert.match(html, /<a href="#\/bgcs\/BGC_001_SSB001884\.1\?tab=structure" aria-label="2 curated bioactivities of fumihopaside A, listed on the Step 3: Chemical Structure tab"/);
+    assert.match(html, new RegExp(`<a href="${clusterRoute(SAMPLE, 'BGC_001_SSB001884.1', 'chemical-structure').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}" aria-label="2 curated bioactivities of fumihopaside A, listed on the Step 3: Chemical Structure tab"`));
     assert.doesNotMatch(text, /antifungal|cytotoxic/, 'the observations are listed on the Step 3 tab, once');
     assert.match(text, /fumihopaside A ?: Compared 1 pair of curated observation and predicted endpoint: none contradicts\./);
     assert.strictEqual(count(text, 'Compared'), 1, 'only the compound a rule compared');

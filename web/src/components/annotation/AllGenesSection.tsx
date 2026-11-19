@@ -1,6 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { Rows3 } from 'lucide-react';
-import type { GeneFeature } from '../../types/bgc';
 import { useBgcData } from '../../context/BgcDataContext';
 import { bgcAnnotateStates, corefinderLabels, secretionRecord, stepZeroGenes, type OutsideGenesView } from '../../utils/annotationRecord';
 import { captainWords } from '../../utils/captainOrientation';
@@ -9,6 +8,9 @@ import { coverageShortfall } from '../../utils/geneCoverage';
 import { geneCountView } from '../../utils/sequenceGenes';
 import { useFinalOutputFiles } from '../../utils/useFinalOutputFiles';
 import { useGeneCoverage } from '../../utils/useGeneCoverage';
+import { useSelectedGene } from '../../utils/useSelectedGene';
+import { useViewChoices } from '../../utils/useViewChoices';
+import { SegmentedControl } from '../common/SegmentedControl';
 import { ALL_GENES_SUBJECT, GeneRoleTable, OUTSIDE_GENES_SUBJECT } from './GeneRoleTable';
 import { CorefinderSequenceNote, OutsideGenesSection } from './OutsideGenesSection';
 
@@ -46,43 +48,22 @@ export const GeneCountLine: React.FC = () => {
 
 type Which = 'all' | 'outside';
 
-const SWITCH_BUTTON =
-  'min-h-6 px-3 py-1 rounded-xl border text-xs font-semibold text-slate-900 dark:text-slate-100 transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none';
-
-export const StepZeroGenesSection: React.FC<{ outside: OutsideGenesView; onOpenBgc: (bgcId: string) => void }> = ({ outside, onOpenBgc }) => {
+export const StepZeroGenesSection: React.FC<{ outside: OutsideGenesView }> = ({ outside }) => {
   const { report, servedSampleId } = useBgcData();
   const fromGenePrediction = readsStepZeroOutput(report);
   const all = useMemo(() => stepZeroGenes(report, fromGenePrediction), [report, fromGenePrediction]);
   const states = useMemo(() => bgcAnnotateStates(report.metadata, servedSampleId !== null), [report.metadata, servedSampleId]);
   const secretion = useMemo(() => secretionRecord(report.metadata), [report.metadata]);
   const labels = useMemo(() => corefinderLabels(report.metadata, fromGenePrediction), [report.metadata, fromGenePrediction]);
-  const [which, setWhich] = useState<Which>('all');
-  const [selectedGene, setSelectedGene] = useState<GeneFeature | null>(null);
+  // which table is shown (`genes`) and the gene whose evidence is open (`gene`) are the address's (T799): a link made for either opens on it, and the open gene is the table's own
+  const { choice, hrefWith } = useViewChoices();
+  const both = outside.state === 'genes';
+  const shown: Which = both ? (choice('genes') as Which) : 'all';
+  const shownGenes = shown === 'all' ? (all.state === 'genes' ? all.scope.genes : []) : outside.state === 'genes' ? outside.scope.genes : [];
+  const [selectedGene, setSelectedGene] = useSelectedGene(shownGenes);
 
   // not a Gene Prediction dataset (nothing), a report that predates the genes outside the BGCs (its note), or every gene outside a BGC (that list is the whole sequence)
   if (all.state !== 'genes' || (outside.state === 'genes' && all.inBgcs === 0)) return <OutsideGenesSection view={outside} />;
-
-  const both = outside.state === 'genes';
-  const shown: Which = both ? which : 'all';
-  const choose = (next: Which) => {
-    setWhich(next);
-    setSelectedGene(null);
-  };
-  const switchButton = (id: Which, label: string) => (
-    <button
-      key={id}
-      type="button"
-      aria-pressed={shown === id}
-      onClick={() => choose(id)}
-      className={`${SWITCH_BUTTON} ${
-        shown === id
-          ? 'bg-cyan-50 dark:bg-cyan-950/40 border-cyan-700 dark:border-cyan-500 ring-2 ring-cyan-700 dark:ring-cyan-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900'
-          : 'bg-white dark:bg-dark-900 border-slate-500 dark:border-slate-500 hover:border-slate-700 dark:hover:border-slate-300'
-      }`}
-    >
-      {label}
-    </button>
-  );
 
   return (
     <section aria-labelledby="step-zero-genes-heading" data-testid="step-zero-genes-section" className="space-y-4">
@@ -95,10 +76,16 @@ export const StepZeroGenesSection: React.FC<{ outside: OutsideGenesView; onOpenB
             </h3>
           </div>
           {both && (
-            <div role="group" aria-label="Genes shown" data-testid="step-zero-genes-switch" className="flex flex-wrap items-center gap-2">
-              {switchButton('all', `All genes (${all.genes.length})`)}
-              {switchButton('outside', `Outside every BGC (${all.outside})`)}
-            </div>
+            <SegmentedControl
+              label="Genes shown"
+              testId="step-zero-genes-switch"
+              value={shown}
+              options={[
+                // a choice of table drops the open gene: it belongs to the table it was opened in
+                { id: 'all', label: `All genes (${all.genes.length})`, href: hrefWith({ genes: null, gene: null }) },
+                { id: 'outside', label: `Outside every BGC (${all.outside})`, href: hrefWith({ genes: 'outside', gene: null }) },
+              ]}
+            />
           )}
         </div>
         <CorefinderSequenceNote view={all.corefinder} />
@@ -114,7 +101,7 @@ export const StepZeroGenesSection: React.FC<{ outside: OutsideGenesView; onOpenB
           selectedGene={selectedGene}
           onSelectGene={setSelectedGene}
           corefinder={labels}
-          onOpenBgc={onOpenBgc}
+          linkBgcs
         />
       ) : (
         outside.state === 'genes' && (

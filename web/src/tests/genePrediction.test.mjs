@@ -370,6 +370,7 @@ describe('The battery can fail: mutated copies of utils/genePrediction.ts disagr
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-geneprediction-'));
   // the copy imports its sibling by a relative path: put the step catalogue beside it
   fs.copyFileSync(path.join(here, '..', 'utils', 'steps.ts'), path.join(dir, 'steps.ts'));
+  fs.copyFileSync(path.join(here, '..', 'utils', 'sampleKind.ts'), path.join(dir, 'sampleKind.ts'));
   after(() => fs.rmSync(dir, { recursive: true, force: true }));
   let n = 0;
   const load = async (from, to) => {

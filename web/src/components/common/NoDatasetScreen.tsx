@@ -2,6 +2,8 @@ import React from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { useBgcData } from '../../context/BgcDataContext';
 import { sampleNameOfKey } from '../../utils/resultsFolders';
+import { pageLinkProps } from '../../utils/openBgc';
+import { wholeSampleRoute } from '../../utils/viewRoute';
 
 /**
  * "No Consolidated Dataset Loaded": what a page shows when no dataset is open at all (no sample id), with the way to Home and the
@@ -9,12 +11,11 @@ import { sampleNameOfKey } from '../../utils/resultsFolders';
  * (BGC Annotate's, T351) uses this one. A dataset that IS loaded but holds no BGC is `NoBgcNotice`'s case, not this one's.
  */
 export const NoDatasetScreen: React.FC<{
-  navigate: (route: string) => void;
   icon: LucideIcon;
   /** Completes "To ...": what the person wants to do with a dataset. */
   to: string;
-}> = ({ navigate, icon: Icon, to }) => {
-  const { availableSamples, loadSampleById } = useBgcData();
+}> = ({ icon: Icon, to }) => {
+  const { availableSamples } = useBgcData();
   return (
     <div className="py-16 max-w-2xl mx-auto text-center space-y-6">
       <div className="w-20 h-20 rounded-3xl bg-cyan-500/10 dark:bg-cyan-500/20 text-cyan-700 dark:text-cyan-500 flex items-center justify-center mx-auto border border-cyan-500/30 shadow-xl">
@@ -27,13 +28,12 @@ export const NoDatasetScreen: React.FC<{
         </p>
       </div>
       <div>
-        <button
-          type="button"
-          onClick={() => navigate('#/')}
+        <a
+          {...pageLinkProps('#/')}
           className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-400 hover:from-cyan-400 hover:to-indigo-500 text-slate-950 font-black text-sm shadow-lg shadow-cyan-500/25 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none"
         >
           <span>Go to Home (Upload &amp; Execute) &rarr;</span>
-        </button>
+        </a>
       </div>
 
       {availableSamples.length > 0 && (
@@ -41,10 +41,9 @@ export const NoDatasetScreen: React.FC<{
           <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">Or load an available processed dataset:</p>
           <div className="flex flex-wrap items-center justify-center gap-2.5">
             {availableSamples.map((s) => (
-              <button
-                type="button"
+              <a
                 key={s.id}
-                onClick={() => loadSampleById(s.id)}
+                {...pageLinkProps(wholeSampleRoute(s.id, 'dashboard'))}
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-dark-900 border border-slate-300 dark:border-slate-700 hover:border-cyan-500 hover:bg-cyan-50/50 dark:hover:bg-dark-800 text-xs font-mono font-bold text-slate-900 dark:text-slate-100 transition cursor-pointer shadow-sm focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
               >
                 <span className="text-cyan-700 dark:text-cyan-400">{sampleNameOfKey(s.id)}</span>
@@ -53,7 +52,7 @@ export const NoDatasetScreen: React.FC<{
                   <span className="font-sans font-normal text-rose-800 dark:text-rose-300 break-words text-left">(unreadable: {s.error})</span>
                 )}
                 <span className="text-cyan-700 dark:text-cyan-400 font-bold">&rarr;</span>
-              </button>
+              </a>
             ))}
           </div>
         </div>

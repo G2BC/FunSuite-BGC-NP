@@ -14,12 +14,14 @@ import { FinalOutputCard } from '../components/common/FinalOutputCard';
 import { useFinalOutputFiles } from '../utils/useFinalOutputFiles';
 import { starfishRunState } from '../utils/toolStates';
 import { useBgcData } from '../context/BgcDataContext';
+import { isStarship } from '../utils/sampleKind';
 import { sampleNameOfKey } from '../utils/resultsFolders';
-import { BGC_ANNOTATE, BGC_MINING, stepRoute } from '../utils/steps';
-import { bgcOpener } from '../utils/openBgc';
+import { BGC_MINING } from '../utils/steps';
+import { bgcOpener, pageLinkProps, viewLinkProps } from '../utils/openBgc';
+import { wholeSampleRoute } from '../utils/viewRoute';
 
 export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({ navigate }) => {
-  const { report, setSelectedBgcId, setClassFilter, isLoading, availableSamples, loadSampleById, servedSampleId } = useBgcData();
+  const { report, setSelectedBgcId, isLoading, availableSamples, servedSampleId } = useBgcData();
   const finalOutput = useFinalOutputFiles(servedSampleId);
   const bgcs = report.bgcs || [];
 
@@ -48,9 +50,9 @@ export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({
   if (bgcs.length === 0 && report.sample_id) {
     return (
       <div className="space-y-6">
-        <NoBgcNotice navigate={navigate} nothingTo="classify, score or draw" />
+        <NoBgcNotice nothingTo="classify, score or draw" />
         {/* a Gene Prediction sequence with no BGC still lists every gene it kept (T639) */}
-        <SequenceGenesSection onInspectBgc={handleInspectBgc} />
+        <SequenceGenesSection />
         <MobilomeRadar />
       </div>
     );
@@ -71,13 +73,12 @@ export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({
           </p>
         </div>
         <div>
-          <button
-            type="button"
-            onClick={() => navigate('#/')}
+          <a
+            {...pageLinkProps('#/')}
             className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-400 hover:from-cyan-400 hover:to-indigo-500 text-slate-950 font-black text-sm shadow-lg shadow-cyan-500/25 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none"
           >
             <span>Go to Home (Upload &amp; Execute) &rarr;</span>
-          </button>
+          </a>
         </div>
 
         {availableSamples.length > 0 && (
@@ -87,10 +88,9 @@ export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2.5">
               {availableSamples.map((s) => (
-                <button
-                  type="button"
+                <a
                   key={s.id}
-                  onClick={() => loadSampleById(s.id)}
+                  {...pageLinkProps(wholeSampleRoute(s.id, 'dashboard'))}
                   className={`inline-flex max-w-full items-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-dark-900 border border-slate-300 dark:border-slate-700 hover:border-cyan-500 hover:bg-cyan-50/50 dark:hover:bg-dark-800 text-xs font-mono font-bold text-slate-900 dark:text-slate-100 transition cursor-pointer shadow-sm focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none${s.unreadable ? ' flex-wrap' : ''}`}
                 >
                   <span className="text-cyan-700 dark:text-cyan-400 max-w-full break-words">{sampleNameOfKey(s.id)}</span>
@@ -107,7 +107,7 @@ export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({
                     )}
                     <span className="text-cyan-700 dark:text-cyan-400 font-bold">&rarr;</span>
                   </span>
-                </button>
+                </a>
               ))}
             </div>
           </div>
@@ -116,14 +116,16 @@ export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({
     );
   }
 
-  const openAnnotateStep = () => {
-    const route = stepRoute(BGC_ANNOTATE);
-    if (route !== null) navigate(route);
-  };
-
   const handleSelectClass = (c: string) => {
-    setClassFilter(c);
-    navigate('#/bgcs');
+    // A Starship has no list of clusters (`utils/viewMenu.ts`: its clusters are chosen in the picker of the context bar), so a class opens its first cluster; a genome sets the shared
+    // class filter and shows its list.
+    if (isStarship(report)) {
+      const first = bgcs.find((bgc) => (bgc.consensus_class || 'Other') === c);
+      if (first) handleInspectBgc(first.consolidated_id);
+      return;
+    }
+    // the class is part of the address of the list (`class=`, T799): the filter is the list's own, not a state the dashboard sets on the app
+    navigate(viewLinkProps('clusters', { class: c }).href);
   };
 
   // The candidate-captain chart is drawn when starfish gave captains (T431); without it the class chart takes the row.
@@ -135,7 +137,7 @@ export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({
       <KpiBanner />
 
       {/* With Gene Prediction, every gene of the sequence, not only the genes of the BGCs (T639): drawn for a Gene Prediction dataset alone */}
-      <SequenceGenesSection onInspectBgc={handleInspectBgc} />
+      <SequenceGenesSection />
 
       {/* Row 1: Donut Class Distribution & Starship Mobilome Radar */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -160,7 +162,7 @@ export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({
 
       {/* Row 3: BGC Annotate's results for the sample (T368) */}
       <div>
-        <BgcAnnotateCard onOpenStep={openAnnotateStep} />
+        <BgcAnnotateCard />
       </div>
 
       {/* The sample's final output as downloads (T621) */}

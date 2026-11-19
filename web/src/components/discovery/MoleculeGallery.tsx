@@ -15,6 +15,7 @@ import { structureToolState } from '../../utils/toolStates';
 import { galleryEntries, type GalleryEntry } from '../../utils/structureGallery';
 import { CuratedClusterCard } from './CuratedClusterCard';
 import { ClustersWithoutStructure } from './ClustersWithoutStructure';
+import { bgcLinkProps, clickedControl } from '../../utils/openBgc';
 
 interface MoleculeGalleryProps {
   bgcs: ConsolidatedBGC[];
@@ -99,7 +100,7 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
       {drawn.length > 0 && (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
         {drawn.map((entry) => {
-          if (entry.kind === 'curated') return <CuratedClusterCard key={entry.bgc.consolidated_id} entry={entry} onInspectBgc={onInspectBgc} />;
+          if (entry.kind === 'curated') return <CuratedClusterCard key={entry.bgc.consolidated_id} entry={entry} />;
           const b = entry.bgc;
           const sp = b.structure_prediction!;
           const bp = b.bioactivity_properties;
@@ -120,27 +121,25 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
           const metrics = [hasMapScore || mapState !== null, hasQed, topBio !== null].filter(Boolean).length;
 
           return (
+            // a click anywhere on the card opens the cluster; the keyboard and the middle button have the cluster's id, a real link (T794)
             <div
               key={b.consolidated_id}
-              role="button"
-              tabIndex={0}
-              aria-label={`Inspect molecule for cluster ${b.consolidated_id}`}
-              onClick={() => onInspectBgc(b.consolidated_id)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  onInspectBgc(b.consolidated_id);
-                }
+              onClick={(e) => {
+                if (!clickedControl(e)) onInspectBgc(b.consolidated_id);
               }}
-              className="group rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 hover:border-cyan-400 dark:hover:border-cyan-600 hover:shadow-lg transition-all p-5 flex flex-col justify-between cursor-pointer relative overflow-hidden focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+              className="group rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 hover:border-cyan-400 dark:hover:border-cyan-600 hover:shadow-lg transition-all p-5 flex flex-col justify-between cursor-pointer relative overflow-hidden"
             >
               {/* Card Header: BGC ID, Class Badge, Inspect Arrow */}
               <div>
                 <div className="flex items-center justify-between gap-2 mb-3">
                   <div>
-                    <span className="font-mono text-xs font-bold text-cyan-700 dark:text-cyan-300 group-hover:underline block">
+                    <a
+                      {...bgcLinkProps(b.consolidated_id)}
+                      aria-label={`Inspect molecule for cluster ${b.consolidated_id}`}
+                      className="font-mono text-xs font-bold text-cyan-700 dark:text-cyan-300 group-hover:underline block w-fit rounded-sm focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+                    >
                       {b.consolidated_id}
-                    </span>
+                    </a>
                     <span className="text-caption font-medium text-slate-600 dark:text-slate-400">
                       {b.scaffold}
                     </span>
@@ -265,7 +264,7 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
       )}
 
       {/* the clusters a chosen route holds that have no structure: one compact row each, with the route's word and reason (T768) */}
-      <ClustersWithoutStructure entries={withoutStructure} onInspectBgc={onInspectBgc} />
+      <ClustersWithoutStructure entries={withoutStructure} />
     </div>
   );
 };

@@ -24,6 +24,7 @@ import {
 import type { CaptainWords } from '../../utils/captainOrientation';
 import { geneRole } from '../../utils/geneColour';
 import { strandMark } from '../../utils/geneStrand';
+import { bgcLinkProps } from '../../utils/openBgc';
 import { geneDetectorSupport, geneModelFlag } from '../../utils/sequenceGenes';
 import { useBgcGeneEvidenceRows } from '../../utils/useBgcGeneEvidenceRows';
 import { AnnotationRoleChip, EvidenceLevelBadge, SecretionChip } from './AnnotationBadges';
@@ -94,8 +95,9 @@ export const GeneRoleTable: React.FC<{
   /** CoreFinder's labels (`corefinderLabels(...)`): given, each gene shows its label in a CoreFinder column whose heading says the scope of the run; `null` / absent for a genome. */
   corefinder?: CorefinderLabels | null;
   /** Makes a BGC id of the BGC column a button (the step page opens the BGC on its BGC Annotate tab); without it the ids are text. */
-  onOpenBgc?: (bgcId: string) => void;
-}> = ({ bgc, subject = CLUSTER_GENES_SUBJECT, states, captain, secretion, servedSampleId, selectedGene, onSelectGene, corefinder = null, onOpenBgc }) => {
+  /** The BGC ids of a gene are links to the cluster's BGC Annotate tab (T794); left out, they are plain text. */
+  linkBgcs?: boolean;
+}> = ({ bgc, subject = CLUSTER_GENES_SUBJECT, states, captain, secretion, servedSampleId, selectedGene, onSelectGene, corefinder = null, linkBgcs = false }) => {
   const genes = bgc.genes || [];
   const [searchTerm, setSearchTerm] = useState('');
   const columns = geneColumns(bgc, states);
@@ -264,7 +266,7 @@ export const GeneRoleTable: React.FC<{
                   </th>
                   {placement && (
                     <td data-testid="gene-bgc" className="py-2.5 pr-3 min-w-[8rem] text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
-                      <BgcIds ids={placement.bgcIds(gene.locus_tag)} onOpenBgc={onOpenBgc} />
+                      <BgcIds ids={placement.bgcIds(gene.locus_tag)} link={linkBgcs} />
                     </td>
                   )}
                   <td className="py-2.5 pr-3 min-w-[12rem] max-w-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
@@ -362,22 +364,21 @@ export const GeneRoleTable: React.FC<{
   );
 };
 
-/** The BGCs that list a gene ("none": it lies in no BGC); a button that opens the BGC where the page offers it. */
-const BgcIds: React.FC<{ ids: readonly string[]; onOpenBgc?: (bgcId: string) => void }> = ({ ids, onOpenBgc }) => {
+/** The BGCs that list a gene ("none": it lies in no BGC); a link that opens the BGC where the page offers it. */
+const BgcIds: React.FC<{ ids: readonly string[]; link: boolean }> = ({ ids, link }) => {
   if (ids.length === 0) return <span>none</span>;
   return (
     <div className="flex flex-col items-start gap-0.5">
       {ids.map((id) =>
-        onOpenBgc ? (
-          <button
+        link ? (
+          <a
             key={id}
-            type="button"
-            onClick={() => onOpenBgc(id)}
+            {...bgcLinkProps(id, 'annotate')}
             aria-label={`Open ${id} on its BGC Annotate tab`}
             className="inline-flex items-center min-h-6 px-1 -mx-1 rounded-sm font-mono font-bold underline underline-offset-2 text-left text-cyan-800 hover:text-cyan-950 dark:text-cyan-300 dark:hover:text-cyan-200 cursor-pointer [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
           >
             {id}
-          </button>
+          </a>
         ) : (
           <span key={id} className="font-mono font-bold [overflow-wrap:anywhere]">
             {id}

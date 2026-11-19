@@ -84,8 +84,12 @@ const bgcOf = (name, { withRows = true, mutate } = {}) => {
 };
 const rowsOf = (bgc) => Object.values(bgc.annotation.context_rows);
 
-const renderTab = async (bgc, context = contextOf(), props = {}) => {
+// The reference the figure compares the cluster with is the address's `ref` (T799): `initialReference` renders the tab at `...?ref=<reference>`.
+const renderTab = async (bgc, context = contextOf(), { initialReference, entry, ...props } = {}) => {
   const mod = await load('components/inspector/SyntenyTab.tsx');
+  const { setRenderedRoute } = await load('utils/hashRoute.ts');
+  const query = [initialReference ? `ref=${initialReference}` : null, entry ? `entry=${entry}` : null].filter(Boolean).join('&');
+  setRenderedRoute(`#/s/NC_007199.1/${bgc.consolidated_id}/synteny${query ? `?${query}` : ''}`);
   globalThis.__bgcTestContext = context;
   return renderToStaticMarkup(React.createElement(mod.SyntenyTab, { bgc, ...props }));
 };
@@ -128,9 +132,10 @@ describe('the Synteny tab with a MIBiG hit and a FunBGCs entry (T599)', () => {
     const root = parseHtml(html);
     const [switcher] = byTestId(root, 'synteny-source-switch');
     assert.ok(switcher, 'a source switch when both references exist');
-    const buttons = find(switcher, (n) => n.tag === 'button');
-    assert.deepStrictEqual(buttons.map((b) => b.attrs['aria-pressed']), ['true', 'false']);
-    assert.deepStrictEqual(buttons.map((b) => b.attrs.type), ['button', 'button']);
+    const buttons = find(switcher, (n) => n.tag === 'a');
+    assert.deepStrictEqual(buttons.map((b) => b.attrs['aria-current']), ['true', undefined]);
+    // every option is a real link to the address of the cluster's synteny view with the choice made: the reference the cluster opens on leaves `ref` out
+    assert.deepStrictEqual(buttons.map((b) => b.attrs.href), ['#/s/NC_007199.1/BGC_007a_NC_007199.1/synteny', '#/s/NC_007199.1/BGC_007a_NC_007199.1/synteny?ref=funbgcs']);
     assert.match(fullText(buttons[0]), /MIBiG/);
     assert.match(fullText(buttons[1]), /FunBGCs/);
     assert.strictEqual(recordOf(root).attrs['data-source'], 'mibig');
@@ -149,7 +154,7 @@ describe('the Synteny tab with a MIBiG hit and a FunBGCs entry (T599)', () => {
     const html = await renderTab(bgcOf('gliotoxin_both_sources'), contextOf(), { initialReference: 'funbgcs' });
     const root = parseHtml(html);
     const [switcher] = byTestId(root, 'synteny-source-switch');
-    assert.deepStrictEqual(find(switcher, (n) => n.tag === 'button').map((b) => b.attrs['aria-pressed']), ['false', 'true']);
+    assert.deepStrictEqual(find(switcher, (n) => n.tag === 'a').map((b) => b.attrs['aria-current']), [undefined, 'true']);
     assert.doesNotMatch(html, /MIBiG record/, 'one reference at a time');
     assert.doesNotMatch(html, /No MIBiG hit is recorded/, 'the MIBiG hit exists: nothing is said of its absence');
     assert.strictEqual(recordOf(root).attrs['data-source'], 'funbgcs');
@@ -427,8 +432,8 @@ describe('the Synteny tab draws a MIBiG 5.0rc1 entry as a third reference (T615)
     const html = await renderTab(withEntries(), contextOf(), { initialReference: 'mibig_entry' });
     const root = parseHtml(html);
     const [switcher] = byTestId(root, 'synteny-source-switch');
-    const buttons = find(switcher, (n) => n.tag === 'button');
-    assert.deepStrictEqual(buttons.map((b) => b.attrs['aria-pressed']), ['false', 'true', 'false']);
+    const buttons = find(switcher, (n) => n.tag === 'a');
+    assert.deepStrictEqual(buttons.map((b) => b.attrs['aria-current']), [undefined, 'true', undefined]);
     assert.match(fullText(recordOf(root)), /MIBiG entry record/);
     assert.doesNotMatch(html, /MIBiG record|FunBGCs record/, 'one reference at a time');
     assert.strictEqual(polygons(root).filter((p) => p.attrs.fill === '#8b5cf6').length, 0, 'no reference gene is drawn at a position: there is none');

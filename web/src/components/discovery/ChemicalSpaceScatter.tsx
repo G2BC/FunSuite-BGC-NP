@@ -16,10 +16,10 @@ import { svgTextMetrics } from '../../utils/svgText';
 import type { SvgTextMetrics } from '../../utils/svgText';
 import { useElementWidth } from '../../utils/useElementWidth';
 import { useSvgPxPerUnit } from '../../utils/useSvgPxPerUnit';
+import { bgcLinkProps } from '../../utils/openBgc';
 
 interface ChemicalSpaceScatterProps {
   bgcs: ConsolidatedBGC[];
-  onInspectBgc: (id: string) => void;
 }
 
 // A point is coloured by the NP-Classifier pathway its record holds (`utils/pathwayColours.ts`: the table, the colour of several pathways and of none, the legend). The fill is
@@ -64,7 +64,6 @@ interface ScatterFrame {
 
 export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
   bgcs,
-  onInspectBgc,
 }) => {
   const svgRef = useRef<SVGSVGElement>(null);
   // The export draws a second instance of the SVG at the reference canvas (T202, utils/exportFrame), off screen, for one synchronous task.
@@ -124,7 +123,7 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
 
   // A point's centre in the box the card's `absolute` offsets are measured from (inside its border), from the point's own box on the screen, and its
   // radius as it is drawn while hovered or focused: the radius in the figure's measured scale, grown by FOCUS_SCALE.
-  const pointInCard = (circle: SVGCircleElement, point: SpacePoint, r: number, source: 'hover' | 'focus') => {
+  const pointInCard = (circle: Element, point: SpacePoint, r: number, source: 'hover' | 'focus') => {
     const card = cardRef.current;
     if (!card) return null;
     const box = circle.getBoundingClientRect();
@@ -304,20 +303,26 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
 
           // The hover card of a point (T210) shows for the keyboard focus as it does for the pointer (WCAG 2.2 SC 1.4.13), not for a click, and
           // Escape dismisses it without moving the pointer or the focus; it comes back with the next hover or focus.
+          // A point that opens its cluster is a real link (T794): an `<a href>` in the SVG, so it opens in a new tab with the middle button and shows its
+          // address; the circle inside grows with the link (`group-hover`, `group-focus-visible`). The reference instance of the export (T202) draws the
+          // circle alone, named as the exported file has always named it (`role="img"` and its label): a link means nothing in a file.
+          const name = `BGC ${b.bgcId}${b.compound !== null ? `, compound ${b.compound}` : ''}: MW ${mw.toFixed(1)} Da, QED ${qed.toFixed(2)}, ${pathwayLine(pathway)}${b.consensusClass !== null ? `, Class: ${b.consensusClass}` : ''}`;
+          const point = {
+            cx,
+            cy,
+            r,
+            fill: color,
+            fillOpacity: hasMapScore ? SCORED_FILL_OPACITY : HOLLOW_FILL_OPACITY,
+            stroke: hasMapScore ? '#ffffff' : color,
+            strokeWidth: POINT_STROKE_PX,
+          };
+          if (!live) return <circle key={b.key} {...point} role="img" aria-label={name} />;
           return (
-            <circle
+            <a
               key={b.key}
-              cx={cx}
-              cy={cy}
-              r={r}
-              fill={color}
-              fillOpacity={hasMapScore ? SCORED_FILL_OPACITY : HOLLOW_FILL_OPACITY}
-              stroke={hasMapScore ? '#ffffff' : color}
-              strokeWidth={POINT_STROKE_PX}
-              role="button"
-              tabIndex={0}
-              aria-label={`BGC ${b.bgcId}${b.compound !== null ? `, compound ${b.compound}` : ''}: MW ${mw.toFixed(1)} Da, QED ${qed.toFixed(2)}, ${pathwayLine(pathway)}${b.consensusClass !== null ? `, Class: ${b.consensusClass}` : ''}`}
-              className="svg-own-focus-ring cursor-pointer origin-center [transform-box:fill-box] hover:scale-[1.3] focus-visible:scale-[1.3] transition-transform duration-150 motion-reduce:transition-none"
+              {...bgcLinkProps(b.bgcId)}
+              aria-label={name}
+              className="group svg-own-focus-ring cursor-pointer"
               onFocus={(e) => {
                 const keyboard = e.currentTarget.matches(':focus-visible');
                 setFocusRing(keyboard ? { cx, cy, r: r * FOCUS_SCALE + 5 } : null);
@@ -327,17 +332,18 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
                 setFocusRing(null);
                 setHoveredPoint((shown) => (shown?.source === 'focus' ? null : shown));
               }}
-              onClick={() => onInspectBgc(b.bgcId)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  onInspectBgc(b.bgcId);
-                }
                 if (e.key === 'Escape') setHoveredPoint(null);
               }}
               onMouseEnter={(e) => setHoveredPoint(pointInCard(e.currentTarget, b, r, 'hover'))}
               onMouseLeave={() => setHoveredPoint(null)}
-            />
+            >
+              <circle
+                {...point}
+                aria-hidden="true"
+                className="origin-center [transform-box:fill-box] group-hover:scale-[1.3] group-focus-visible:scale-[1.3] transition-transform duration-150 motion-reduce:transition-none"
+              />
+            </a>
           );
         })}
 

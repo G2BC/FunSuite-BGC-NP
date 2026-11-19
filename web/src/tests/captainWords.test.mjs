@@ -163,8 +163,8 @@ describe('the views that name a captain hold no literal of the other word (T634 
     const helper = strip(read('web', 'src', 'utils', 'captainOrientation.ts'));
     assert.match(helper, /singular: 'captain'/);
     assert.match(helper, /singular: 'candidate captain'/);
-    assert.match(helper, /readsStepZeroOutput\(report\) \? CAPTAIN_WORDS : CANDIDATE_CAPTAIN_WORDS/);
-    assert.doesNotMatch(helper, /input_from_step/, 'the one reader of the record is genePrediction.ts');
+    assert.match(helper, /isStarship\(report\) \? CAPTAIN_WORDS : CANDIDATE_CAPTAIN_WORDS/);
+    assert.doesNotMatch(helper, /input_from_step/, 'the one reader of the record is sampleKind.ts (T795)');
   });
 
   it('takes the words of the Dashboard and the Explorer from the one helper, the genome constants staying for the views that do not know the input (T630)', () => {

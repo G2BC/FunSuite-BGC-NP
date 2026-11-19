@@ -129,12 +129,12 @@ describe('the home page has six step cards of one size with one short line each 
 });
 
 describe('the completed runs list fills its box in whole rows and scrolls inside only when the runs do not fit (T630)', () => {
-  it('draws one whole button for each run in one line, with the organism and strain after the id and an arrow at the end', async () => {
+  it('draws one whole link for each run in one line, with the organism and strain after the id and an arrow at the end', async () => {
     const html = await home(SIX);
     const root = parseHtml(html);
     const rows = [];
     const walk = (node) => {
-      if (node.tag === 'button' && /^Load completed run for sample /.test(node.attrs?.['aria-label'] ?? '')) rows.push(node);
+      if (node.tag === 'a' && /^Load completed run for sample /.test(node.attrs?.['aria-label'] ?? '')) rows.push(node);
       for (const child of node.children ?? []) walk(child);
     };
     walk(root);
@@ -146,6 +146,7 @@ describe('the completed runs list fills its box in whole rows and scrolls inside
       assert.match(text, /Load →$/);
       assert.match(row.attrs.class, /\bmin-h-8\b/, 'a row is at least 32 px high: never a 24 px sliver, never cut by a fixed box');
       assert.match(row.attrs.class, /\bw-full\b/);
+      assert.strictEqual(row.attrs.href, `#/s/${encodeURIComponent(SIX[index].id)}/all/dashboard`, 'a run is a link to its sample\'s dashboard (T795)');
     }
     assert.ok(html.includes('6 datasets'));
     assert.deepStrictEqual(emptyComponents(html), []);
@@ -206,7 +207,8 @@ describe('the home page source keeps what the measurement rests on (T630)', () =
     assert.match(block, /text-slate-800 dark:text-slate-200/);
     assert.match(block, /text-slate-600 dark:text-slate-400/);
     assert.match(block, /text-cyan-700 dark:text-cyan-400/);
-    assert.match(block, /<button\s+type="button"/);
+    assert.match(block, /<a\s+\{\.\.\.pageLinkProps\(wholeSampleRoute\(s\.id, 'dashboard'\)\)\}/, 'a run is a real link to its sample\'s dashboard (T795)');
+    assert.doesNotMatch(block, /<button\s+type="button"\s+onClick=\{onOpen\}/);
     assert.match(block, /focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none focus-visible:-outline-offset-2/);
   });
 

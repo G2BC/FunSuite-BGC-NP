@@ -6,11 +6,13 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import * as route from '../utils/bgcRoute.ts';
+import { viewMenuItems } from '../utils/viewMenu.ts';
+import { TAB_OF_CLUSTER_VIEW } from '../utils/viewRoute.ts';
 
-// T351: `utils/bgcRoute.ts` is the address of a BGC's page and of one of its tabs (`#/bgcs/<id>?tab=<tab>`), so BGC Annotate's step
-// page can open each cluster on its BGC Annotate tab. This file checks it three ways:
-//   1. against the page that uses it: the tab ids are the ones `VisualizerPage` lists, in its order, and the page and `App.tsx`
-//      read the route through this module only;
+// T351, T795: `utils/bgcRoute.ts` READS the old address of a BGC's page and of one of its tabs (`#/bgcs/<id>?tab=<tab>`), which `utils/sampleViews.ts` sends to the new address
+// (`#/s/<sample>/<cluster>/<view>`, `utils/viewRoute.ts`); nothing builds the old shape any more. It also holds the ids of the page's tabs. This file checks it three ways:
+//   1. against the menu that lists the views: the tab ids are the ones the view menu lists for a cluster, in its order (T797: the cluster page's own strip went), and the page and
+//      `App.tsx` read the route through this module only;
 //   2. against hand-written cases: every route form, the ids that hold a dot, an underscore, a space or a `?`, a tab the page does
 //      not have, the routes that are not a BGC page's;
 //   3. against mutants: every rule is changed in a copy of the module, and the battery must notice.
@@ -19,13 +21,10 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const src = path.resolve(here, '..');
 const read = (...parts) => fs.readFileSync(path.join(src, ...parts), 'utf-8');
 
-/** The ids of the tabs `VisualizerPage` builds, in its order. */
+/** The ids of the tabs the view menu lists for a cluster of a genome (all seven views), in its order (`utils/viewMenu.ts`, T797). */
 function visualizerTabIds() {
-  const page = read('pages', 'VisualizerPage.tsx');
-  const start = page.indexOf('const tabs: TabItem[] = [');
-  assert.ok(start >= 0, 'VisualizerPage builds its tabs in a `const tabs: TabItem[]`');
-  const block = page.slice(start, page.indexOf('\n  ];', start));
-  return [...block.matchAll(/\n {6}id: '(\w+)',/g)].map((m) => m[1]);
+  const genome = { kind: 'genome', clusterIds: ['BGC_001_x'], wholeSequenceIds: [], hasCompounds: false, hasGcfNetwork: false, hasGenePrediction: false };
+  return viewMenuItems('BGC_001_x', genome).map((item) => TAB_OF_CLUSTER_VIEW[item.view]);
 }
 
 /** Checks of a copy of the module (the real one, or a mutant): the list of what is wrong, empty when nothing is. */
@@ -37,9 +36,8 @@ function findings(mod) {
   // 1. the tab ids are the page's, in its order
   check('the tab ids', [...mod.BGC_TAB_IDS], visualizerTabIds());
   check('the prefix', mod.BGC_ROUTE_PREFIX, '#/bgcs/');
-  // 2. building a route
-  check('a route with no tab', mod.bgcRoute('BGC_003_NC_007199.1'), '#/bgcs/BGC_003_NC_007199.1');
-  check('a route with a tab', mod.bgcRoute('BGC_003_NC_007199.1', 'annotate'), '#/bgcs/BGC_003_NC_007199.1?tab=annotate');
+  // 2. nothing builds the old shape any more (T795)
+  check('no builder of the old address is left', typeof mod.bgcRoute, 'undefined');
   // 3. reading one
   const P = (r) => mod.parseBgcRoute(r);
   check('the bare route', P('#/bgcs/BGC_003_NC_007199.1'), { bgcId: 'BGC_003_NC_007199.1', tab: null });
@@ -66,10 +64,10 @@ function findings(mod) {
   for (const other of ['#/bgcs', '#/bgc-annotate', '#/', '', '#/visualizer', '#/gcf-network', '#/bgcs?tab=annotate', '#bgcs/x', '#/BGCS/x']) {
     check(`${JSON.stringify(other)} is no BGC page`, P(other), null);
   }
-  // 4. what is built is read back, for every tab and ids of the shapes consolidation writes
+  // 4. an old address of every tab, for ids of the shapes consolidation writes, is read
   for (const id of ['BGC_001_NC_007199.1', 'BGC_012_scaffold_5', 'BGC_007_JAJEVL010000012.1', 'a.b-c_d']) {
-    check(`${id} with no tab`, P(mod.bgcRoute(id)), { bgcId: id, tab: null });
-    for (const tab of mod.BGC_TAB_IDS) check(`${id} on ${tab}`, P(mod.bgcRoute(id, tab)), { bgcId: id, tab });
+    check(`${id} with no tab`, P(`#/bgcs/${id}`), { bgcId: id, tab: null });
+    for (const tab of mod.BGC_TAB_IDS) check(`${id} on ${tab}`, P(`#/bgcs/${id}?tab=${tab}`), { bgcId: id, tab });
   }
   // 5. the guard
   // 6. the address decides the selection (T739): a cluster of the dataset that is not the selected one, and nothing else
@@ -87,22 +85,24 @@ function findings(mod) {
   return found;
 }
 
-describe('A BGC page and its tab have an address: #/bgcs/<id>?tab=<tab> (T351)', () => {
+describe('The old address of a BGC page and of its tab is still read: #/bgcs/<id>?tab=<tab> (T351, T795)', () => {
   it('holds on the real module: the page\'s tab ids, every route form, the ids and the routes that are not a BGC page\'s', () => {
     assert.deepStrictEqual(findings(route), []);
   });
 
-  it('is the only reader of the route: App.tsx and VisualizerPage build and read it through the module', () => {
+  it('is read by the redirect alone: App.tsx never reads the old shape, and the pages build no address of it', () => {
     const app = read('App.tsx');
     const page = read('pages', 'VisualizerPage.tsx');
     const annotatePage = read('pages', 'BgcAnnotatePage.tsx');
-    assert.match(app, /const bgcPage = parseBgcRoute\(currentRoute\);\s*if \(bgcPage\) \{\s*return <VisualizerPage bgcId=\{bgcPage\.bgcId\} tab=\{bgcPage\.tab\} navigate=\{navigate\} \/>;/);
-    assert.doesNotMatch(app, /startsWith\('#\/bgcs\/'\)|replace\('#\/bgcs\/'/, 'App.tsx no longer takes the id from the route by hand');
-    // T456: the address is built in ONE place, `utils/openBgc.ts`, which every link goes through (openBgc.test.mjs pins the callers)
-    assert.match(page, /if \(prevBgc\) openBgc\(prevBgc\.consolidated_id\);/);
-    assert.match(page, /if \(nextBgc\) openBgc\(nextBgc\.consolidated_id\);/);
-    assert.match(annotatePage, /const openBgc = \(bgcId: string\) => openBgcOn\(bgcId, 'annotate'\);/);
-    assert.match(read('utils', 'openBgc.ts'), /deps\.navigate\(bgcRoute\(bgcId, tab\)\);/);
+    assert.doesNotMatch(app, /parseBgcRoute|bgcRoute/, 'App.tsx asks utils/sampleViews.ts (useResultsPlace) what an old address means');
+    assert.match(read('utils', 'sampleViews.ts'), /const bgc = parseBgcRoute\(route\);\s*if \(bgc !== null\) return \{ page: 'bgc', bgcId: decodeRoutePart\(bgc\.bgcId\), tab: bgc\.tab \};/);
+    // T456: the address is built in ONE place, `utils/openBgc.ts`, which every link goes through (openBgc.test.mjs pins the callers); Prev / Next keep the view (T795)
+    assert.match(page, /if \(prevBgc\) openBgc\(prevBgc\.consolidated_id, shownTab\);/);
+    assert.match(page, /if \(nextBgc\) openBgc\(nextBgc\.consolidated_id, shownTab\);/);
+    // T794: BGC Annotate's table is a table of real links, each `bgcLinkProps(id, 'annotate')`: the page builds no address and calls no opener
+    assert.doesNotMatch(annotatePage, /bgcOpener|openBgc|navigate\(/);
+    assert.match(read('components', 'annotation', 'BgcAnnotateTable.tsx'), /\{\.\.\.bgcLinkProps\(row\.bgcId, 'annotate'\)\}/);
+    assert.match(read('utils', 'openBgc.ts'), /deps\.navigate\(clusterRoute\(sampleOf\(deps\.sample\), bgcId, viewOf\(tab\), linkedCarry\)\);/);
   });
 
   it('selects the cluster the address names when the route changes AND when the dataset arrives, never from the selection itself (T739)', () => {
@@ -115,15 +115,14 @@ describe('A BGC page and its tab have an address: #/bgcs/<id>?tab=<tab> (T351)',
     assert.doesNotMatch(effect, /\[[^\]]*selectedBgc/, 'the selection is not a dependency of the effect');
   });
 
-  it('opens VisualizerPage on the tab the route names, and again when a route names one while it is open', () => {
+  it('draws the view the address names (T795, T797): the page keeps no tab state of its own and no strip of views; the links are the view menu\'s', () => {
     const page = read('pages', 'VisualizerPage.tsx');
-    assert.match(page, /tab: routeTab = null, navigate \}\) => \{/);
-    assert.match(page, /const \[activeTab, setActiveTab\] = useState<TabId \| null>\(routeTab\);\s*useEffect\(\(\) => \{\s*if \(routeTab\) setActiveTab\(routeTab\);\s*\}, \[routeTab\]\);/);
-    // a route with no tab leaves the state alone: Prev / Next BGC keep the tab the person is on
-    assert.doesNotMatch(page, /setActiveTab\(routeTab \?\?|setActiveTab\(routeTab \|\|/);
-    assert.match(page, /const shownTab: TabId = activeTab \?\? 'consensus';/, 'the page opens on Step 1, the first of the five steps in their order (T629)');
-    // every hook above the early returns (T83): the state and its effect come before `if (bgcs.length === 0 ...)`
-    assert.ok(page.indexOf('useState<TabId | null>(routeTab)') < page.indexOf('if (bgcs.length === 0 && report.sample_id)'), 'the tab state is declared before the early returns');
+    assert.match(page, /tab: routeTab = null, navigate, headingId \}\) => \{/);
+    assert.match(page, /const shownTab: TabId = routeTab \?\? 'consensus';/, 'the page opens on Step 1, the first of the five steps in their order (T629)');
+    assert.doesNotMatch(page, /useState<TabId \| null>|setActiveTab|activeTab/, 'no tab state: a click changes the address, and a reload, Back and Forward restore the view');
+    assert.doesNotMatch(page, /Views of this cluster|viewStripRef|revealInStrip|role="tablist"|role="tab"/, 'the cluster page\'s own tab strip is gone: the views are the header\'s view menu');
+    assert.doesNotMatch(page, /const tabs: TabItem\[\]|<nav[\s>]/);
+    assert.match(read('components', 'layout', 'Navbar.tsx'), /<ViewMenu sample=\{place\.sample\} cluster=\{place\.cluster\} label=\{menu\.label\} items=\{menu\.items\} current=\{menu\.current\} carried=\{carriedQuery\(place\.query\)\} \/>/);
   });
 });
 
@@ -146,8 +145,8 @@ describe('The battery can fail: mutated copies of utils/bgcRoute.ts disagree wit
     ['the merged tab\'s address is lost', "{ genes: 'annotate' }", '{}'],
     ['an alias is read from the prototype', 'Object.prototype.hasOwnProperty.call(BGC_TAB_ALIASES, value) ? BGC_TAB_ALIASES[value] : null', 'BGC_TAB_ALIASES[value] ?? null'],
     ['the prefix changes', "export const BGC_ROUTE_PREFIX = '#/bgcs/';", "export const BGC_ROUTE_PREFIX = '#/bgc/';"],
-    ['the tab key changes', '`${BGC_ROUTE_PREFIX}${bgcId}?tab=${tab}`', '`${BGC_ROUTE_PREFIX}${bgcId}?view=${tab}`'],
-    ['a route with a tab loses its tab', 'tab === undefined ? `${BGC_ROUTE_PREFIX}${bgcId}` : `${BGC_ROUTE_PREFIX}${bgcId}?tab=${tab}`', '`${BGC_ROUTE_PREFIX}${bgcId}`'],
+    ['the tab key changes', "const query = /^(.*)\\?tab=([a-z]+)$/.exec(rest);", "const query = /^(.*)\\?view=([a-z]+)$/.exec(rest);"],
+    ['a builder of the old address comes back', "/** What a BGC page's route names", "export const bgcRoute = (bgcId: string): string => `${BGC_ROUTE_PREFIX}${bgcId}`;\n\n/** What a BGC page's route names"],
     ['the id is no longer trimmed', "return { bgcId: rest.trim(), tab: null };", "return { bgcId: rest, tab: null };"],
     ['the id of a tab route is no longer trimmed', "return { bgcId: query[1].trim(), tab: tabOfRoute(query[2]) };", "return { bgcId: query[1], tab: tabOfRoute(query[2]) };"],
     ['an unknown tab is kept', 'tab: tabOfRoute(query[2])', 'tab: query[2] as BgcTabId'],

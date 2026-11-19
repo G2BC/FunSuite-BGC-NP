@@ -4,13 +4,14 @@ import { RESISTANCE_CLARIFICATION, RESISTANCE_HEADING, SUMMARY_LISTS_NO_GENE_CEL
 import { BGC_ANNOTATE, stepTitle } from '../../utils/steps';
 import { AnnotationRoleChip, EvidenceLevelBadge } from './AnnotationBadges';
 import { FamilyList, IntegrityWords, unknownWords } from './BgcAnnotationCard';
+import { bgcLinkProps } from '../../utils/openBgc';
 
 /**
  * One row per BGC of the dataset with BGC Annotate's summary of it (T351, spec §2.2, data dictionary §8.E): its genes per role
  * and per evidence level, the catalytic-integrity and unknown-role shares, the transcription-factor and transporter families and
  * the annotators that ran. Every value is the summary's (`utils/annotationRecord.ts` makes the rows; the cells are the BGC page's
  * tab, `BgcAnnotationCard`, in a row). A cluster with no summary, or the summary of a run that ran no annotator, says so in one
- * cell, in the words of that tab, and shows no role, level or count. The cluster's id is a button that opens the BGC page on its
+ * cell, in the words of that tab, and shows no role, level or count. The cluster's id is a link that opens the BGC page on its
  * BGC Annotate tab, where the genes and the evidence behind each role are.
  */
 
@@ -21,7 +22,7 @@ const Count: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">{children}</span>
 );
 
-export const BgcAnnotateTable: React.FC<{ rows: OverviewRow[]; states: AnnotateStatesView; onOpen: (bgcId: string) => void; resistanceSurfaced: boolean }> = ({ rows, states, onOpen, resistanceSurfaced }) => {
+export const BgcAnnotateTable: React.FC<{ rows: OverviewRow[]; states: AnnotateStatesView; resistanceSurfaced: boolean }> = ({ rows, states, resistanceSurfaced }) => {
   // A cluster with no summary says so in a note under its id, as wide as the scroller shows (never wider than the page): the scroller is a
   // size container ONLY while such a note exists, as in the assembly table's note (T239), so a table of annotated clusters is as it was.
   const hasNote = rows.some((row) => row.state !== 'annotated');
@@ -71,15 +72,14 @@ export const BgcAnnotateTable: React.FC<{ rows: OverviewRow[]; states: AnnotateS
           {rows.map((row) => (
             <tr key={row.bgcId} data-testid="bgc-annotate-row">
               <th scope="row" colSpan={row.state === 'annotated' ? 1 : columnCount} className="py-2.5 pr-3 pl-2 text-left font-normal min-w-[12rem]">
-                <button
-                  type="button"
-                  onClick={() => onOpen(row.bgcId)}
+                <a
+                  {...bgcLinkProps(row.bgcId, 'annotate')}
                   aria-label={`Open ${row.bgcId} on its ${stepTitle(BGC_ANNOTATE)} tab`}
                   className="inline-flex min-h-[24px] items-center gap-1 rounded text-left font-mono font-bold text-cyan-800 dark:text-cyan-300 hover:underline cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
                 >
                   <span className="min-w-0 [overflow-wrap:anywhere]">{row.bgcId}</span>
                   <ArrowUpRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                </button>
+                </a>
                 <div className="mt-0.5 text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">
                   {row.consensusClass}
                   {row.state === 'annotated' && (

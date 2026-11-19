@@ -5,6 +5,7 @@ import { hasAnyProperty, type CompoundPropertiesRow } from '../../utils/curatedP
 import { NO_REASON_RECORDED, bioactivityToolState } from '../../utils/toolStates';
 import { topBioactivityScore } from '../../utils/bioactivityScores';
 import { ToolStateCell } from '../common/ToolStateNote';
+import { bgcLinkProps } from '../../utils/openBgc';
 
 /** The QED value as the page has always shown it: a green chip from 0.50 (the funnel's drug-like threshold), a grey one under it. */
 export const QedChip: React.FC<{ qed: number }> = ({ qed }) => (
@@ -37,7 +38,6 @@ interface CuratedPropertyRowsProps {
   compounds: CompoundPropertiesRow[];
   /** The page draws the "Top Predicted Bioactivity" column. */
   scoresAnswered: boolean;
-  onInspectBgc: (id: string) => void;
 }
 
 /**
@@ -46,7 +46,7 @@ interface CuratedPropertyRowsProps {
  * cluster by design, so the table drew "Not asked" under a cluster whose compounds were profiled. The cluster's id, class, annotation and button span its compounds; a compound
  * with no value says which tool gave none and why, in one cell.
  */
-export const CuratedPropertyRows: React.FC<CuratedPropertyRowsProps> = ({ bgc, compounds, scoresAnswered, onInspectBgc }) => {
+export const CuratedPropertyRows: React.FC<CuratedPropertyRowsProps> = ({ bgc, compounds, scoresAnswered }) => {
   const span = compounds.length;
   const topBio = topBioactivityScore(bgc.bioactivity_properties);
   return (
@@ -99,15 +99,14 @@ export const CuratedPropertyRows: React.FC<CuratedPropertyRowsProps> = ({ bgc, c
             )}
             {first && (
               <td rowSpan={span} className="py-2.5 px-3 align-top text-right">
-                <button
-                  type="button"
-                  onClick={() => onInspectBgc(bgc.consolidated_id)}
+                <a
+                  {...bgcLinkProps(bgc.consolidated_id)}
                   aria-label={`Inspect ${bgc.consolidated_id}`}
                   className="inline-flex items-center gap-1 text-caption font-bold text-cyan-700 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none rounded px-1"
                 >
                   <span>Inspect</span>
                   <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
-                </button>
+                </a>
               </td>
             )}
           </tr>

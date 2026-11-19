@@ -60,6 +60,8 @@ import { StageStatusLine, StepStatusChip } from '../components/common/StepStatus
 import { GenePredictionRequestNote } from '../components/genePrediction/GenePredictionNotes';
 import { GENE_PREDICTION } from '../utils/steps';
 import { useModalDialog } from '../utils/useModalDialog';
+import { pageLinkProps } from '../utils/openBgc';
+import { wholeSampleRoute } from '../utils/viewRoute';
 
 // No list of tools lives in this page (T122). Before a job exists the cards come from the server's
 // own list (`GET /api/pipeline/tools`), the one a job is built from; once a job exists they are the
@@ -316,20 +318,15 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
     document.body.removeChild(a);
   };
 
-  const handleViewResults = async () => {
-    const sampleId =
-      activeJob?.sample_name ||
-      activeSampleName ||
-      sessionStorage.getItem('funsuite_active_sample') ||
-      sessionStorage.getItem('funsuite_active_sample_name') ||
-      '';
-    try {
-      await loadSampleById(sampleId);
-    } catch {
-      // ignore
-    }
-    navigate('#/dashboard');
-  };
+  // The results of the job's sample are a link to the sample's dashboard (T795: the sample is read from the address, and the app loads it); a job that names no sample goes to the old
+  // address of the dashboard, which is sent to the sample this tab last showed, else says the address names none.
+  const resultsSampleId =
+    activeJob?.sample_name ||
+    activeSampleName ||
+    sessionStorage.getItem('funsuite_active_sample') ||
+    sessionStorage.getItem('funsuite_active_sample_name') ||
+    '';
+  const resultsRoute = resultsSampleId === '' ? '#/dashboard' : wholeSampleRoute(resultsSampleId, 'dashboard');
 
   // The cards: the job's own once the server has a job, else the server's list of cards, none of
   // them started (T122). The stages, their badges, titles and descriptions come from the same list (T253).
@@ -473,13 +470,12 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
                 <span>Download Results &amp; Logs (.zip)</span>
               </button>
 
-              <button
-                type="button"
-                onClick={handleViewResults}
+              <a
+                {...pageLinkProps(resultsRoute)}
                 className="inline-flex items-center justify-center gap-1.5 px-4 py-3 [@media(max-height:500px)]:py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 dark:bg-dark-800 dark:hover:bg-dark-750 dark:text-slate-200 dark:hover:text-white border border-slate-300 dark:border-slate-700 text-xs font-bold transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
               >
                 <span>Explore Results &rarr;</span>
-              </button>
+              </a>
             </div>
 
             {/* Content Box: the one part that scrolls, a labelled region with a tab stop (T154) */}
@@ -560,13 +556,12 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
           </div>
 
           {jobStatus === 'idle' && (
-            <button
-              type="button"
-              onClick={() => navigate('#/')}
+            <a
+              {...pageLinkProps('#/')}
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-500 hover:from-cyan-400 hover:to-indigo-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-cyan-500/25 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none"
             >
               <span>Start Pipeline on Home &rarr;</span>
-            </button>
+            </a>
           )}
 
           {jobStatus === 'running' && (
@@ -592,13 +587,12 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
                 <Download className="w-4 h-4" aria-hidden="true" />
                 <span>Download .zip</span>
               </button>
-              <button
-                type="button"
-                onClick={handleViewResults}
+              <a
+                {...pageLinkProps(resultsRoute)}
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-cyan-500/25 transition cursor-pointer transform hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none"
               >
                 <span>View Results &rarr;</span>
-              </button>
+              </a>
             </div>
           )}
         </div>
@@ -701,14 +695,13 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
               <Download className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Download Results &amp; Logs (.zip)</span>
             </button>
-            <button
-              type="button"
-              onClick={handleViewResults}
+            <a
+              {...pageLinkProps(resultsRoute)}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 dark:bg-dark-800 dark:hover:bg-dark-750 dark:text-slate-200 dark:hover:text-white border border-slate-300 dark:border-slate-700 text-xs font-bold transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
             >
               <span>Explore Dataset</span>
               <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
+            </a>
           </div>
         </div>
       )}
@@ -747,14 +740,13 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
           </div>
           <div className="flex items-center gap-2.5 shrink-0 max-w-full sm:max-w-[50%]">
             {sampleDisplayName && (
-              <button
-                type="button"
-                onClick={handleViewResults}
+              <a
+                {...pageLinkProps(resultsRoute)}
                 className="inline-flex items-center gap-1.5 min-w-0 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 dark:bg-dark-800 dark:hover:bg-dark-750 dark:text-slate-200 dark:hover:text-white border border-slate-300 dark:border-slate-700 text-xs font-bold transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
               >
                 <span className="min-w-0 [overflow-wrap:anywhere]">Open results of {sampleDisplayName}</span>
                 <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
+              </a>
             )}
           </div>
         </div>

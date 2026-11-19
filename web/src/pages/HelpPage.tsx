@@ -161,7 +161,7 @@ export const HelpPage: React.FC = () => {
       content: (
         <div className={SECTION_TEXT}>
           <p>
-            The tab strip lists a page for each step the dataset holds, then the BGC Explorer, the BGC Visualizer and the GCF Network. A page shows data: a tool that failed gets one short line with the reason its step recorded, what was not requested or did not run is not described, and a chart, column or tile that nothing fills is not drawn. A step that completed says nothing about itself; a degraded or failed one shows its level and the tools that lack a result. A result of a REST service (ClassyFire, Deep-PK) carries the label <em>online service, not reproducible</em>.
+            The view menu under the context bar lists the views of the place you are on: for the whole sample its dashboard, the lists it has and the pages of the steps, for one cluster the five steps, Starship Machinery (a genome&apos;s cluster) and the MIBiG &amp; FunBGCs Synteny. What does not fit the row is in a <Code>More</Code> button, and the view you are on is never in it. A page shows data: a tool that failed gets one short line with the reason its step recorded, what was not requested or did not run is not described, and a chart, column or tile that nothing fills is not drawn. A step that completed says nothing about itself; a degraded or failed one shows its level and the tools that lack a result. A result of a REST service (ClassyFire, Deep-PK) carries the label <em>online service, not reproducible</em>.
           </p>
           <ul className={LIST}>
             <li>
@@ -171,7 +171,7 @@ export const HelpPage: React.FC = () => {
               <Lead>{stepTitle(GENE_PREDICTION)}.</Lead> Only for a dataset that records it: the tools of the strategy, the candidate models the gate rejected, the Starship components with their state (intact, truncated, disrupted or remnant), the host-genome models and the curation of the predictions.
             </li>
             <li>
-              <Lead>{stepTitle(BGC_ANNOTATE)}.</Lead> The page <Code>#/bgc-annotate</Code> has one row for each cluster: its genes per role and per evidence level, how many of the genes assessed for catalytic integrity are competent, the transcription-factor and transporter families, and the annotators that failed. A cluster&apos;s id opens its page on the BGC Annotate tab, <Code>#/bgcs/&lt;cluster id&gt;?tab=annotate</Code>. A cluster with no annotation summary shows none: an absent annotation is never drawn as a finding. To annotate a sample, run <Code>{BGC_ANNOTATE_COMMAND}</Code> and load it again.
+              <Lead>{stepTitle(BGC_ANNOTATE)}.</Lead> The page <Code>#/s/&lt;sample&gt;/all/bgc-annotate</Code> has one row for each cluster: its genes per role and per evidence level, how many of the genes assessed for catalytic integrity are competent, the transcription-factor and transporter families, and the annotators that failed. A cluster&apos;s id opens its page on the BGC Annotate view, <Code>#/s/&lt;sample&gt;/&lt;cluster id&gt;/bgc-annotate</Code>. A cluster with no annotation summary shows none: an absent annotation is never drawn as a finding. To annotate a sample, run <Code>{BGC_ANNOTATE_COMMAND}</Code> and load it again.
             </li>
             <li>
               <Lead>Annotated TSV, GFF3 and GenBank.</Lead> Below the table, each file BGC Annotate writes with its summaries added is a download: the BGC table, the GFF3, the gene table, one GenBank per cluster, or all of them in one ZIP. They are copies of the consolidation&apos;s files; the files in <Code>consolidated/</Code> stay as BGC Mining wrote them, because Chemical Structure and BGC Annotate read them.
@@ -208,11 +208,14 @@ export const HelpPage: React.FC = () => {
       content: (
         <div className={SECTION_TEXT}>
           <p>
-            Open a cluster with <Code>Inspect</Code> in the Explorer, from the id in a table, or from the BGC Visualizer. Its page has the genomic track on top and seven tabs under it; a tab has an address, <Code>#/bgcs/&lt;cluster id&gt;?tab=&lt;tab&gt;</Code>, and Previous / Next BGC keep the tab you are on.
+            Open a cluster with <Code>Inspect</Code> in the Explorer, from the id in a table, or from the cluster picker of the bar. Its page opens with the cluster&apos;s heading (its id, class, evidence tier, place and gene count) and a one-row strip of its genes; its views are in the view menu above it, each with an address, <Code>#/s/&lt;sample&gt;/&lt;cluster id&gt;/&lt;view&gt;</Code>, so a reload, Back and Forward return to it and a copied address opens the same place in another browser; Previous / Next BGC keep the view you are on.
           </p>
           <ul className={LIST}>
             <li>
-              <Lead>The track.</Lead> Zoom with the buttons (<Code>+</Code> / <Code>-</Code>), the mini-map or by dragging. Gene arrows show strand and are coloured by role, taken from {stepTitle(BGC_ANNOTATE)} where it has a summary of the gene and from the BGC Mining tools otherwise; a &ldquo;Colour by&rdquo; switch can show the BGC Mining tools alone. An arrow carries its locus tag only when its body (the arrow without its head) is wide enough to hold it, and a narrower gene has none, selected or not. Hover it or Tab onto it for its popover, select it (click, Enter or Space) to open it on the BGC Annotate tab with its evidence, or zoom in until the arrow is wide enough. Track 2 marks the starfish captains on the cluster&apos;s contig, and the prediction of each detector is drawn below it.
+              <Lead>The gene strip.</Lead> Every gene of the cluster on one axis, to scale, coloured by role, with a legend that counts the genes of each role; a dashed outline is a gene of unknown role. Hover a gene for its words, or open the {stepTitle(BGC_ANNOTATE)} view for the table of genes. <Code>Show the full track</Code> opens the three-track figure below it, and <Code>Show the one-row strip</Code> brings the strip back. What you choose in a view (the full track, the colour of its genes, the chemistry shown, the reference of the synteny figure, the gene whose evidence is open, a filter, a page) is in the address: copy it to open the same thing elsewhere. A switch and a page are entries of the browser&apos;s history, so Back and Forward step through them; what you type, and the filters you pick from a list, replace the entry.
+            </li>
+            <li>
+              <Lead>The full track.</Lead> Zoom with the buttons (<Code>+</Code> / <Code>-</Code>), the mini-map or by dragging. Gene arrows show strand and are coloured by role, taken from {stepTitle(BGC_ANNOTATE)} where it has a summary of the gene and from the BGC Mining tools otherwise; a &ldquo;Colour by&rdquo; switch can show the BGC Mining tools alone. An arrow carries its locus tag only when its body (the arrow without its head) is wide enough to hold it, and a narrower gene has none, selected or not. Hover it or Tab onto it for its popover, select it (click, Enter or Space) to open it on the BGC Annotate tab with its evidence, or zoom in until the arrow is wide enough. Track 2 marks the starfish captains on the cluster&apos;s contig, and the prediction of each detector is drawn below it.
             </li>
             <li>
               <Lead>{stepLabel(BGC_MINING)}.</Lead> The tool consensus matrix: one row for each tool that predicted the cluster, with its original id, class, coordinates, boundaries, length and its own score captioned as that tool defines it, and how far it agrees with the consensus.
@@ -270,10 +273,10 @@ export const HelpPage: React.FC = () => {
         <div className={SECTION_TEXT}>
           <ul className={LIST}>
             <li>
-              <Lead>Moving about.</Lead> The first Tab stop is a link that skips the header. Tab and Shift+Tab walk the tab strip and bring each tab into view, and the tab of the page you are on is brought into view when the page opens. With the step tabs and the other pages the strip is wider than any window, so it scrolls sideways. A dialog or drawer closes with Escape and gives the focus back.
+              <Lead>Moving about.</Lead> The first Tab stop is a link that skips the header. Tab and Shift+Tab walk the bar and the view menu. The menu never scrolls sideways: what does not fit is in the <Code>More</Code> button, which Down or Enter opens, Down and Up move through, and Escape closes and gives the focus back. A dialog or drawer closes with Escape and gives the focus back.
             </li>
             <li>
-              <Lead>The track.</Lead> Click it or Tab into it first: while the focus is in the track, <Code>+</Code> / <Code>-</Code> zoom, <Code>0</Code> resets the view, and the left / right arrows open the previous / next BGC (on a gene they move along the cluster instead). With the focus anywhere else these keys do nothing.
+              <Lead>The full track.</Lead> Click it or Tab into it first: while the focus is in the track, <Code>+</Code> / <Code>-</Code> zoom, <Code>0</Code> resets the view, and the left / right arrows open the previous / next BGC (on a gene they move along the cluster instead). With the focus anywhere else these keys do nothing.
             </li>
             <li>
               <Lead>The GCF network.</Lead> Tab to a node, move between nodes with the arrow keys, Home and End, open its details with Enter or Space and close them with Escape.

@@ -8,7 +8,6 @@ import {
 } from 'lucide-react';
 import { useBgcData } from '../context/BgcDataContext';
 import { sampleNameOfKey } from '../utils/resultsFolders';
-import { OrganismPanel } from '../components/common/OrganismPanel';
 import { NoBgcNotice } from '../components/common/NoBgcNotice';
 import { TractabilityFunnel } from '../components/discovery/TractabilityFunnel';
 import { MoleculeGallery } from '../components/discovery/MoleculeGallery';
@@ -23,7 +22,8 @@ import { bioactivityToolState, hasAnyAnswer, stepNotRun, summarizeStep } from '.
 import { matchesRouteFilter, routeFilterEmptyNote, routeFilterGroup } from '../utils/structureRoute';
 import { galleryEntry, listsClustersWithoutStructure, structureCount } from '../utils/structureGallery';
 import { BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, stepBadge, stepTitle } from '../utils/steps';
-import { bgcOpener } from '../utils/openBgc';
+import { bgcLinkProps, bgcOpener, pageLinkProps } from '../utils/openBgc';
+import { wholeSampleRoute } from '../utils/viewRoute';
 import { curatedPropertyRows, hasAnyProperty } from '../utils/curatedProfile';
 import { chemicalSpacePoints, drugLikeBasis } from '../utils/chemicalSpace';
 import { CuratedPropertyRows, LipinskiChip, QedChip } from '../components/discovery/CuratedPropertyRows';
@@ -37,7 +37,7 @@ interface DiscoveryPageProps {
 }
 
 export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFocus = 'all' }) => {
-  const { report, setSelectedBgcId, isLoading, availableSamples, loadSampleById } = useBgcData();
+  const { report, setSelectedBgcId, isLoading, availableSamples } = useBgcData();
   const [focus, setFocus] = useState<DiscoveryFocus>(stageFocus);
   const [activeStage, setActiveStage] = useState<string | null>(null);
 
@@ -68,8 +68,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
   if (bgcs.length === 0 && report.sample_id) {
     return (
       <div className="space-y-6">
-        <OrganismPanel />
-        <NoBgcNotice navigate={navigate} nothingTo="predict a structure for, classify or score" />
+        <NoBgcNotice nothingTo="predict a structure for, classify or score" />
       </div>
     );
   }
@@ -90,13 +89,12 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
           </p>
         </div>
         <div>
-          <button
-            type="button"
-            onClick={() => navigate('#/')}
+          <a
+            {...pageLinkProps('#/')}
             className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-400 hover:from-cyan-400 hover:to-indigo-500 text-slate-950 font-black text-sm shadow-lg shadow-cyan-500/25 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none"
           >
             <span>Go to Home (Upload &amp; Execute) &rarr;</span>
-          </button>
+          </a>
         </div>
 
         {availableSamples.length > 0 && (
@@ -106,10 +104,9 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2.5">
               {availableSamples.map((s) => (
-                <button
-                  type="button"
+                <a
                   key={s.id}
-                  onClick={() => loadSampleById(s.id)}
+                  {...pageLinkProps(wholeSampleRoute(s.id, 'dashboard'))}
                   className={`inline-flex max-w-full items-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-dark-900 border border-slate-300 dark:border-slate-700 hover:border-cyan-500 hover:bg-cyan-50/50 dark:hover:bg-dark-800 text-xs font-mono font-bold text-slate-900 dark:text-slate-100 transition cursor-pointer shadow-sm focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none${s.unreadable ? ' flex-wrap' : ''}`}
                 >
                   <span className="text-cyan-700 dark:text-cyan-400 max-w-full break-words">{sampleNameOfKey(s.id)}</span>
@@ -126,7 +123,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
                     )}
                     <span className="text-cyan-700 dark:text-cyan-400 font-bold">&rarr;</span>
                   </span>
-                </button>
+                </a>
               ))}
             </div>
           </div>
@@ -155,6 +152,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
     return true;
   });
 
+  // The cards of the gallery open their cluster on a click anywhere on the card; every other control that opens a cluster is a link (T794)
   const handleInspectBgc = bgcOpener(navigate, setSelectedBgcId);
 
   const synthesizedCount = bgcs.filter(
@@ -196,9 +194,6 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
 
   return (
     <div className="space-y-6">
-      {/* Organism / taxonomy panel — shared across all steps */}
-      <OrganismPanel />
-
       {/* CHEMICAL STRUCTURE VIEW: Structure routes & Chemical Structure Synthesis */}
       {(focus === 'all' || focus === CHEMICAL_STRUCTURE) && (
         <TractabilityFunnel
@@ -235,7 +230,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
           {showScatter && (
             <div className={focus === BIOACTIVITY_PROPERTIES ? 'lg:col-span-6' : 'lg:col-span-5'}>
-              <ChemicalSpaceScatter bgcs={bgcs} onInspectBgc={handleInspectBgc} />
+              <ChemicalSpaceScatter bgcs={bgcs} />
             </div>
           )}
 
@@ -339,15 +334,14 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
                           )}
                         </td>
                         <td className="py-2.5 px-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => handleInspectBgc(b.consolidated_id)}
+                          <a
+                            {...bgcLinkProps(b.consolidated_id)}
                             aria-label={`Inspect ${b.consolidated_id}`}
                             className="inline-flex items-center gap-1 text-caption font-bold text-cyan-700 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none rounded px-1"
                           >
                             <span>Inspect</span>
                             <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
-                          </button>
+                          </a>
                         </td>
                       </tr>
                     );
@@ -421,7 +415,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
                     const bp = b.bioactivity_properties;
                     const compounds = curatedProperties.get(b.consolidated_id) ?? [];
                     if (compounds.length > 0) {
-                      return <CuratedPropertyRows key={b.consolidated_id} bgc={b} compounds={compounds} scoresAnswered={scoresAnswered} onInspectBgc={handleInspectBgc} />;
+                      return <CuratedPropertyRows key={b.consolidated_id} bgc={b} compounds={compounds} scoresAnswered={scoresAnswered} />;
                     }
                     const topBio = topBioactivityScore(bp);
                     const mwState = bioactivityToolState(bp, 'pikachu');
@@ -492,15 +486,14 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
                           </td>
                         )}
                         <td className="py-2.5 px-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => handleInspectBgc(b.consolidated_id)}
+                          <a
+                            {...bgcLinkProps(b.consolidated_id)}
                             aria-label={`Inspect ${b.consolidated_id}`}
                             className="inline-flex items-center gap-1 text-caption font-bold text-cyan-700 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none rounded px-1"
                           >
                             <span>Inspect</span>
                             <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
-                          </button>
+                          </a>
                         </td>
                       </tr>
                     );

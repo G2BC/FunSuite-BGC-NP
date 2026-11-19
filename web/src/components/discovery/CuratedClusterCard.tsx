@@ -3,16 +3,17 @@ import { ArrowUpRight } from 'lucide-react';
 import { CURATED_BADGE_WORDS, drawingMissingWords, type GalleryEntry } from '../../utils/structureGallery';
 import { curatedDrawingName } from '../../utils/structureOfRecord';
 import { naturalSize, structureImageSrc } from '../../utils/structureSvg';
+import { bgcLinkProps } from '../../utils/openBgc';
 
 type CuratedEntry = Extract<GalleryEntry, { kind: 'curated' }>;
 
 /**
  * A cluster whose structure of record is curated, in the Chemical Structure page's gallery (T768, the review of 2026-11-08): its curated compounds with a structure,
  * drawn from the join (PIKAChU's drawing the server embedded, shown as an `<img>` like every structure drawing, T246), each under its name and formula. The badge says whose
- * structure it is (S1 the compound set of the same cluster, S2 an analogue) and the join's reason is its tooltip; the cluster id is a real button to its page.
+ * structure it is (S1 the compound set of the same cluster, S2 an analogue) and the join's reason is its tooltip; the cluster id is a real link to its page.
  * Chemical Structure's own prediction of a cluster like this is a benchmark: it is not drawn here (it is on the cluster's page).
  */
-export const CuratedClusterCard: React.FC<{ entry: CuratedEntry; onInspectBgc: (id: string) => void }> = ({ entry, onInspectBgc }) => {
+export const CuratedClusterCard: React.FC<{ entry: CuratedEntry }> = ({ entry }) => {
   const { bgc, record } = entry;
   const basis = record.basis === 'curated_analogue' ? 'curated_analogue' : 'curated';
   return (
@@ -23,15 +24,14 @@ export const CuratedClusterCard: React.FC<{ entry: CuratedEntry; onInspectBgc: (
     >
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <div className="min-w-0">
-          <button
-            type="button"
-            onClick={() => onInspectBgc(bgc.consolidated_id)}
+          <a
+            {...bgcLinkProps(bgc.consolidated_id)}
             aria-label={`Inspect cluster ${bgc.consolidated_id}`}
             className="group inline-flex items-center gap-1 rounded font-mono text-xs font-bold text-cyan-700 dark:text-cyan-300 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none [overflow-wrap:anywhere]"
           >
             <span>{bgc.consolidated_id}</span>
             <ArrowUpRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-          </button>
+          </a>
           <span className="block text-caption font-medium text-slate-600 dark:text-slate-400">{bgc.scaffold}</span>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">

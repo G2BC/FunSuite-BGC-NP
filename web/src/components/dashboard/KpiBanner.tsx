@@ -1,7 +1,6 @@
 import React from 'react';
 import { Layers, CheckCircle2, Dna, Compass } from 'lucide-react';
 import { useBgcData } from '../../context/BgcDataContext';
-import { OrganismPanel } from '../common/OrganismPanel';
 import { KNOWN_CLUSTER_WORDS, curatedMatchSources, knownClusterCounts } from '../../utils/knownCluster';
 import { evidenceBasis } from '../../utils/boundaryProvenance';
 import { detectorToolNames } from '../../utils/detectorTools';
@@ -134,9 +133,6 @@ export const KpiBanner: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      {/* Shared organism/taxonomy panel */}
-      <OrganismPanel />
-
       {/* KPI Cards */}
       <div className={`grid grid-cols-1 sm:grid-cols-2 ${cards.length === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-4`}>
         {cards.map((card, i) => {

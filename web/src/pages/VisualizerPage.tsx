@@ -1,23 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import {
-  ChevronLeft,
-  ChevronRight,
-  Rocket,
-  Layers,
-  Award,
-  ArrowLeft,
-  Atom,
-  Compass,
-  Shield,
-  Activity,
-  ClipboardList,
-} from 'lucide-react';
 import { useBgcData } from '../context/BgcDataContext';
 import { ADomainFeature, GeneFeature } from '../types/bgc';
-import { knownClusterHit } from '../utils/knownCluster';
-import { OrganismPanel } from '../components/common/OrganismPanel';
 import { NoBgcNotice } from '../components/common/NoBgcNotice';
-import { GenomicTrackCanvas } from '../components/visualizer/GenomicTrackCanvas';
+import { ClusterHeading } from '../components/visualizer/ClusterHeading';
+import { ClusterTrack } from '../components/visualizer/ClusterTrack';
 import { CassisBoundariesCard } from '../components/inspector/CassisBoundariesCard';
 import { StarshipMachineryTab } from '../components/inspector/StarshipMachineryTab';
 import { ToolConsensusMatrix } from '../components/inspector/ToolConsensusMatrix';
@@ -25,57 +11,46 @@ import { SyntenyTab } from '../components/inspector/SyntenyTab';
 import { ChemicalStructureTab } from '../components/structure/ChemicalStructureTab';
 import { ClassificationTab } from '../components/classification/ClassificationTab';
 import { BioactivityTab } from '../components/bioactivity/BioactivityTab';
-import { BGC_ANNOTATE, BGC_MINING, BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, stepLabel } from '../utils/steps';
 import { BgcAnnotationPanel } from '../components/annotation/BgcAnnotationPanel';
-import { hasStructure } from '../utils/structureRoute';
-import { revealFocused } from '../utils/focusScroll';
 import { selectionForRoute } from '../utils/bgcRoute';
 import type { BgcTabId } from '../utils/bgcRoute';
-import { bgcOpener } from '../utils/openBgc';
-import { SplitFromNote } from '../components/common/SplitFromNote';
-import { WholeSequenceNote } from '../components/common/WholeSequenceNote';
+import { bgcLinkProps, bgcOpener, viewLinkProps } from '../utils/openBgc';
+import { CLUSTER_VIEW_OF_TAB, routeWithQuery } from '../utils/viewRoute';
+import { useSelectedGene } from '../utils/useSelectedGene';
+import { viewTitle } from '../utils/viewMenu';
 
 interface VisualizerPageProps {
+  /** The cluster the address names (`#/s/<sample>/<cluster>/<view>`, `utils/viewRoute.ts`, T795). */
   bgcId?: string;
-  /** The tab the route names (`#/bgcs/<id>?tab=<tab>`, `utils/bgcRoute.ts`, T351): the page opens on it; null/absent: its usual tab. */
+  /** The view of the cluster the address names, as the tab it was (`utils/viewRoute.ts` `TAB_OF_CLUSTER_VIEW`); absent: BGC Mining's. A click on another view changes the address. */
   tab?: BgcTabId | null;
   navigate: (route: string) => void;
+  /** The id the app names the top heading of a place by (`App.tsx`): this page draws its own visible one, the cluster's id, and the app draws none (T798). */
+  headingId: string;
 }
 
-// The tab ids are the route's (`BGC_TAB_IDS`, in the order the tabs are listed below: bgcRoute.test.mjs compares the two).
+// The view shown is the address's, as the tab id it was (`utils/bgcRoute.ts` `BGC_TAB_IDS`, `utils/viewRoute.ts` `TAB_OF_CLUSTER_VIEW`); the views and their links are the view menu's (T797,
+// `components/layout/ViewMenu.tsx`), in the second row of the header, and this page draws the content of the one the address names.
 type TabId = BgcTabId;
 
-interface TabItem {
-  id: TabId;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-  count?: number;
-  highlight?: boolean;
-}
-
-export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: routeTab = null, navigate }) => {
+export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: routeTab = null, navigate, headingId }) => {
   const { report, selectedBgc, setSelectedBgcId } = useBgcData();
 
   const bgcs = report.bgcs || [];
   const currentBgc = (bgcId && bgcs.find((b) => b.consolidated_id === bgcId)) || selectedBgc || bgcs[0];
 
-  // The address decides the selection (T739): when the route changes, and when the dataset does (a reload of #/bgcs/<id> renders this page before
-  // the dataset arrives, and the dataset's loader then selects its first cluster, which the navigation strip's BGC Visualizer tab would open).
+  // The address decides the selection (T739): when the route changes, and when the dataset does (a reload of a cluster's address renders this page before
+  // the dataset arrives, and the dataset's loader then selects its first cluster, which a link that names no cluster would open).
   useEffect(() => {
     const wanted = selectionForRoute(bgcId, (report.bgcs || []).map((b) => b.consolidated_id), selectedBgc?.consolidated_id);
     if (wanted !== null) setSelectedBgcId(wanted);
   }, [bgcId, report.bgcs]);
 
-  // Every hook runs before the early return below: a reload of #/bgcs/<id> renders once without
-  // the dataset and again with it, and React needs the same hooks both times (error #310, T83).
-  // `null` means no tab picked yet: the default below then follows the BGC on screen.
-  // A tab named by the route (`?tab=`) is where the page opens, and again when the route names a tab while the page is already open
-  // (a link, or the browser's Back); Prev / Next BGC go to a route with no tab and keep the tab the person is on.
-  const [activeTab, setActiveTab] = useState<TabId | null>(routeTab);
-  useEffect(() => {
-    if (routeTab) setActiveTab(routeTab);
-  }, [routeTab]);
-  const [selectedGene, setSelectedGene] = useState<GeneFeature | null>(null);
+  // The view shown is the address's (T795): a click on another view changes the address, and a reload, Back and Forward restore it. The page opens on BGC Mining's
+  // view when the address names none.
+  const shownTab: TabId = routeTab ?? 'consensus';
+  // The gene whose evidence is open is the address's `gene` (T799): chosen on the track or in BGC Annotate's table, kept by a reload and a copied link, and dropped by a link to another cluster.
+  const [selectedGene, setSelectedGene] = useSelectedGene(currentBgc?.genes ?? []);
   // The domain picked in the assembly ribbon or in the catalytic domain table (T175): one id shared by both, so a module and
   // its row are selected together whichever was clicked. A domain id belongs to one BGC, so the selection ends with it.
   const [selectedDomainId, setSelectedDomainId] = useState<string | null>(null);
@@ -89,8 +64,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
   if (bgcs.length === 0 && report.sample_id) {
     return (
       <div className="space-y-6">
-        <OrganismPanel />
-        <NoBgcNotice navigate={navigate} nothingTo="show here" />
+        <NoBgcNotice nothingTo="show here" />
       </div>
     );
   }
@@ -99,13 +73,12 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
     return (
       <div className="py-20 text-center text-slate-500 dark:text-slate-400">
         <p>No biosynthetic gene cluster selected.</p>
-        <button
-          type="button"
-          onClick={() => navigate('#/bgcs')}
-          className="mt-4 px-4 py-2 rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white text-xs sm:text-sm font-semibold cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900"
+        <a
+          {...viewLinkProps('clusters')}
+          className="mt-4 inline-block px-4 py-2 rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white text-xs sm:text-sm font-semibold cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900"
         >
           Return to BGC Explorer
-        </button>
+        </a>
       </div>
     );
   }
@@ -114,207 +87,70 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
   const prevBgc = currentIndex > 0 ? bgcs[currentIndex - 1] : null;
   const nextBgc = currentIndex < bgcs.length - 1 ? bgcs[currentIndex + 1] : null;
 
-  // Prev / Next BGC (the buttons and the track's Left / Right keys) go to a route with no tab, keeping the tab the person is on, and leave the
-  // window where it is: they are on this page already and read the next cluster in the same place (`bgcLanding`, utils/openBgc.ts, T456).
+  // The track's Left / Right keys go to the other cluster's address in the view the person is on, and leave the window where it is: they are on this page
+  // already and read the next cluster in the same place (`bgcLanding`, utils/openBgc.ts, T456). The links that do the same are in the context bar (T796:
+  // Prev and Next of the clusters); the keys have no address, so they call the opener.
   const openBgc = bgcOpener(navigate, setSelectedBgcId);
   const handlePrev = () => {
-    if (prevBgc) openBgc(prevBgc.consolidated_id);
+    if (prevBgc) openBgc(prevBgc.consolidated_id, shownTab);
   };
 
   const handleNext = () => {
-    if (nextBgc) openBgc(nextBgc.consolidated_id);
+    if (nextBgc) openBgc(nextBgc.consolidated_id, shownTab);
   };
 
   // A gene picked on the track, or by the Starship Machinery tab's first-gene link, is the page's one gene selection (T193): it opens on
-  // BGC Annotate's tab, which holds the gene table and the open gene's evidence (T629: the former gene-features tab is merged into it).
+  // BGC Annotate's view, which holds the gene table and the open gene's evidence (T629: the former gene-features tab is merged into it).
+  // (From another view the gene is part of the address of BGC Annotate's view, a place of its own: one history entry; there the choice replaces the entry it came from.)
   const selectGeneAndShow = (gene: GeneFeature) => {
-    setSelectedGene(gene);
-    setActiveTab('annotate');
+    if (shownTab !== 'annotate') navigate(routeWithQuery(bgcLinkProps(currentBgc.consolidated_id, 'annotate').href, { gene: gene.locus_tag }));
+    else setSelectedGene(gene);
   };
 
-  // T231: the Chemical Structure tab is marked when the Chemical Structure step holds a structure for the cluster (an Assembled record with a SMILES); a Partial
-  // record is not "Tier A" any more, it holds building blocks only.
-  const structureHeld = hasStructure(currentBgc.structure_prediction);
-  const qed = currentBgc.bioactivity_properties?.qed;
-  // T629: the page opens on the BGC Mining tab, the first of the five steps in their order.
-  const shownTab: TabId = activeTab ?? 'consensus';
-
-  // T629 (board decision 73): the five steps in their order, then Starship Machinery and the MIBiG & FunBGCs synteny. The step labels are the
-  // catalogue's (`stepLabel`), never typed here. `utils/bgcRoute.ts` `BGC_TAB_IDS` lists the same ids in the same order (bgcRoute.test.mjs).
-  const tabs: TabItem[] = [
-    {
-      id: 'consensus',
-      label: stepLabel(BGC_MINING),
-      icon: Layers,
-      count: currentBgc.tool_predictions.length,
-    },
-    {
-      id: 'annotate',
-      label: stepLabel(BGC_ANNOTATE),
-      icon: ClipboardList,
-      count: currentBgc.genes.length || undefined,
-    },
-    {
-      id: 'structure',
-      label: stepLabel(CHEMICAL_STRUCTURE),
-      icon: Atom,
-      // T430: a count of 0 is not drawn (a Partial or RiPP record has no A or AT domain; the tab says nothing for it)
-      count: currentBgc.structure_prediction?.a_domains?.length || undefined,
-      highlight: structureHeld,
-    },
-    {
-      id: 'classification',
-      label: stepLabel(CHEMICAL_CLASSIFICATION),
-      icon: Compass,
-    },
-    {
-      id: 'bioactivity',
-      label: stepLabel(BIOACTIVITY_PROPERTIES),
-      icon: Shield,
-      highlight: qed !== null && qed !== undefined && qed >= 0.5,
-    },
-    {
-      id: 'mobilome',
-      label: 'Starship Machinery',
-      icon: Rocket,
-    },
-    {
-      id: 'synteny',
-      label: 'MIBiG & FunBGCs Synteny',
-      icon: Award,
-      highlight: knownClusterHit(currentBgc) !== null,
-    },
-  ];
-
   return (
-    <div className="space-y-6">
-      {/* Organism / taxonomy panel */}
-      <OrganismPanel />
+    <div className="space-y-3">
+      {/* The cluster's id, class, tier, place and gene count are said once, here (T798: the page's one top heading; the context bar says the sample, the cluster picker its place among the clusters);
+          the track's card no longer repeats them. The context bar's Prev and Next step, and so do the track's Left / Right keys while the focus is in the full track. */}
+      <ClusterHeading bgc={currentBgc} headingId={headingId} />
 
-      {/* Top Header & Breadcrumbs */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <button
-            type="button"
-            onClick={() => navigate('#/bgcs')}
-            className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-900 text-slate-700 dark:text-slate-300 hover:text-cyan-700 dark:hover:text-cyan-400 hover:border-cyan-500/40 transition-colors shadow-sm cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
-            title="Back to Explorer"
-            aria-label="Back to BGC Explorer"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          {/* A recorded id and an uploaded sample name break anywhere, and the id drops under "BGC Explorer /" when the two do not
-              fit one line, so the row never sets the page width (T247: 2 px past a 320 px window in desktop emulation). */}
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0">
-              <span className="text-xs text-slate-600 dark:text-slate-400">BGC Explorer</span>
-              <span className="text-slate-500 dark:text-slate-400" aria-hidden="true">/</span>
-              <span className="min-w-0 text-xs font-mono text-cyan-700 dark:text-cyan-300 font-semibold [overflow-wrap:anywhere]">{currentBgc.consolidated_id}</span>
+      {/* A one-row gene strip, or the full three-track figure when the person asks (components/visualizer/ClusterTrack) */}
+      <ClusterTrack bgc={currentBgc} selectedGene={selectedGene} onSelectGene={selectGeneAndShow} onPrevBgc={handlePrev} onNextBgc={handleNext} />
+
+      {/* The title of the view the address names, then its content; the views themselves are the header's view menu (T797) */}
+      <section aria-labelledby="cluster-view-title" className="space-y-2 pt-2">
+        <h2 id="cluster-view-title" className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+          {viewTitle(CLUSTER_VIEW_OF_TAB[shownTab])}
+        </h2>
+        <div>
+          {shownTab === 'consensus' && (
+            <div className="space-y-6">
+              <ToolConsensusMatrix bgc={currentBgc} />
+              {/* T318: the CASSIS predictions of the BGC's borders, of both implementations; they belong to BGC Mining (T798); drawn only when the BGC has the list, collapsed until opened */}
+              <CassisBoundariesCard key={currentBgc.consolidated_id} bgc={currentBgc} onSelectGene={selectGeneAndShow} />
             </div>
-            <div className="text-xs text-slate-600 dark:text-slate-400 font-medium [overflow-wrap:anywhere]">
-              Cluster {currentIndex + 1} of {bgcs.length} in {report.sample_id}
-            </div>
-            <SplitFromNote bgc={currentBgc} />
-            <WholeSequenceNote bgc={currentBgc} />
-          </div>
+          )}
+
+          {shownTab === 'annotate' && (
+            <BgcAnnotationPanel bgc={currentBgc} selectedGene={selectedGene} onSelectGene={setSelectedGene} />
+          )}
+
+          {/* T430: a card for a result, one list of the tools that gave this cluster nothing (components/structure/ChemicalStructureTab) */}
+          {shownTab === 'structure' && (
+            <ChemicalStructureTab bgc={currentBgc} selectedDomainId={selectedDomainId} onSelectDomain={selectDomain} />
+          )}
+
+          {shownTab === 'classification' && <ClassificationTab bgc={currentBgc} />}
+
+          {/* T429: the Chemical Classification and Bioactivity & Properties tabs draw a card for a tool that answered and list every other tool
+              with its state and the recorded reason (components/classification/ClassificationTab, components/bioactivity/BioactivityTab). */}
+          {shownTab === 'bioactivity' && <BioactivityTab bgc={currentBgc} />}
+
+          {/* A genome's cluster only: a Starship's machinery is on its dashboard, and the address of this view for a Starship opens the dashboard (`decideRoute`, T797) */}
+          {shownTab === 'mobilome' && <StarshipMachineryTab bgc={currentBgc} onSelectGene={selectGeneAndShow} />}
+
+          {shownTab === 'synteny' && <SyntenyTab bgc={currentBgc} />}
         </div>
-
-        {/* Previous / Next Cluster Switcher: never squeezed by a long id beside it (the id breaks instead). */}
-        <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
-          <button
-            type="button"
-            disabled={!prevBgc}
-            onClick={handlePrev}
-            aria-label="Prev BGC: open the previous cluster"
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-900 hover:bg-slate-50 dark:hover:bg-dark-850 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
-          >
-            <ChevronLeft className="w-3.5 h-3.5" />
-            <span>Prev BGC</span>
-          </button>
-          <button
-            type="button"
-            disabled={!nextBgc}
-            onClick={handleNext}
-            aria-label="Next BGC"
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-900 hover:bg-slate-50 dark:hover:bg-dark-850 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
-          >
-            <span>Next BGC</span>
-            <ChevronRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </div>
-
-      {/* Multi-Track Interactive SVG Canvas */}
-      <GenomicTrackCanvas
-        bgc={currentBgc}
-        selectedGene={selectedGene}
-        onSelectGene={selectGeneAndShow}
-        onPrevBgc={handlePrev}
-        onNextBgc={handleNext}
-      />
-
-      {/* T318: the CASSIS predictions of the BGC's borders, of both implementations; drawn only when the BGC has the list, collapsed until opened */}
-      <CassisBoundariesCard key={currentBgc.consolidated_id} bgc={currentBgc} onSelectGene={selectGeneAndShow} />
-
-      {/* Inspection Tabs Navigation */}
-      <div
-        role="tablist"
-        aria-label="BGC inspection tabs"
-        className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-1 overflow-x-auto"
-      >
-        {tabs.map((tab) => {
-          const Icon = tab.icon;
-          const isActive = shownTab === tab.id;
-
-          return (
-            <button
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              onFocus={revealFocused}
-              className={`flex items-center gap-2 px-4 py-2 rounded-t-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap scroll-m-1.5 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:-outline-offset-2 ${
-                isActive
-                  ? 'bg-white dark:bg-dark-850 text-cyan-700 dark:text-cyan-300 border-t-2 border-t-cyan-700 dark:border-t-cyan-500 border-x border-slate-200 dark:border-slate-800 shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-dark-900'
-              } ${tab.highlight ? 'text-amber-700 dark:text-amber-400' : ''}`}
-            >
-              <Icon className={`w-4 h-4 ${tab.highlight ? 'text-amber-700 dark:text-amber-400' : ''}`} />
-              <span>{tab.label}</span>
-              {tab.count !== undefined && (
-                <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 dark:bg-dark-950 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-mono">
-                  {tab.count}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Active Tab Content */}
-      <div>
-        {shownTab === 'consensus' && <ToolConsensusMatrix bgc={currentBgc} />}
-
-        {shownTab === 'annotate' && (
-          <BgcAnnotationPanel bgc={currentBgc} selectedGene={selectedGene} onSelectGene={setSelectedGene} />
-        )}
-
-        {/* T430: a card for a result, one list of the tools that gave this cluster nothing (components/structure/ChemicalStructureTab) */}
-        {shownTab === 'structure' && (
-          <ChemicalStructureTab bgc={currentBgc} selectedDomainId={selectedDomainId} onSelectDomain={selectDomain} />
-        )}
-
-        {shownTab === 'classification' && <ClassificationTab bgc={currentBgc} />}
-
-        {/* T429: the Chemical Classification and Bioactivity & Properties tabs draw a card for a tool that answered and list every other tool
-            with its state and the recorded reason (components/classification/ClassificationTab, components/bioactivity/BioactivityTab). */}
-        {shownTab === 'bioactivity' && <BioactivityTab bgc={currentBgc} />}
-
-        {shownTab === 'mobilome' && <StarshipMachineryTab bgc={currentBgc} onSelectGene={selectGeneAndShow} />}
-
-        {shownTab === 'synteny' && <SyntenyTab bgc={currentBgc} />}
-      </div>
+      </section>
     </div>
   );
 };

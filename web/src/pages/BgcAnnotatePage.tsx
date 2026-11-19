@@ -1,7 +1,6 @@
 import React, { useMemo } from 'react';
 import { ClipboardList } from 'lucide-react';
 import { useBgcData } from '../context/BgcDataContext';
-import { OrganismPanel } from '../components/common/OrganismPanel';
 import { NoBgcNotice } from '../components/common/NoBgcNotice';
 import { NoDatasetScreen } from '../components/common/NoDatasetScreen';
 import { AnnotationNotComputed } from '../components/annotation/BgcAnnotationPanel';
@@ -13,7 +12,6 @@ import { VirulenceRunLine } from '../components/annotation/VirulenceAxis';
 import { StepStatusPanel } from '../components/common/StepStatusNote';
 import { AnnotationExportsCard } from '../components/common/AnnotationExports';
 import { annotationAbsenceNote, annotationOverview, bgcAnnotateStates, outsideBgcGenes, overviewWords, resistanceRun, virulenceRun } from '../utils/annotationRecord';
-import { bgcOpener } from '../utils/openBgc';
 import { readsStepZeroOutput } from '../utils/genePrediction';
 import { useAnnotationExports } from '../utils/useAnnotationExports';
 import { BGC_ANNOTATE, stepLabel, stepTitle } from '../utils/steps';
@@ -30,8 +28,8 @@ import { BGC_ANNOTATE, stepLabel, stepTitle } from '../utils/steps';
  * none failed, and an annotator that was not requested, an opt-in one left out or a tool that was not installed is not said. The table's
  * "Failed annotators" column is drawn only when some cluster's summary lists a failed annotator.
  */
-export const BgcAnnotatePage: React.FC<{ navigate: (route: string) => void }> = ({ navigate }) => {
-  const { report, setSelectedBgcId, servedSampleId } = useBgcData();
+export const BgcAnnotatePage: React.FC<{ navigate: (route: string) => void }> = () => {
+  const { report, servedSampleId } = useBgcData();
   const bgcs = report.bgcs || [];
   // every hook runs before the early returns below (a reload renders once without the dataset and again with it, error #310, T83)
   const overview = useMemo(() => annotationOverview(bgcs), [bgcs]);
@@ -45,31 +43,23 @@ export const BgcAnnotatePage: React.FC<{ navigate: (route: string) => void }> = 
   // With Gene Prediction the genes no BGC lists are annotated too (T614): the dataset's record of them, read by the one reader
   const outside = useMemo(() => outsideBgcGenes(report, readsStepZeroOutput(report)), [report]);
 
-  // A row opens the cluster on its BGC Annotate tab. The window lands where `utils/openBgc.ts` says (the top, from this page): a route
-  // change keeps the scroll position, so the BGC page would otherwise open as far down as the row (measured: 1,345 to 1,959 px, T351).
-  const openBgcOn = bgcOpener(navigate, setSelectedBgcId);
-  const openBgc = (bgcId: string) => openBgcOn(bgcId, 'annotate');
-
   // A dataset is loaded but no tool called a BGC: there is no cluster to list (T140).
   if (bgcs.length === 0 && report.sample_id) {
     return (
       <div className="space-y-6">
-        <OrganismPanel />
-        <NoBgcNotice navigate={navigate} nothingTo="annotate or list" />
+        <NoBgcNotice nothingTo="annotate or list" />
         <GeneCountLine />
-        <StepZeroGenesSection outside={outside} onOpenBgc={openBgc} />
+        <StepZeroGenesSection outside={outside} />
       </div>
     );
   }
 
   if (bgcs.length === 0) {
-    return <NoDatasetScreen navigate={navigate} icon={ClipboardList} to={`see ${stepTitle(BGC_ANNOTATE)}'s summary of each cluster`} />;
+    return <NoDatasetScreen icon={ClipboardList} to={`see ${stepTitle(BGC_ANNOTATE)}'s summary of each cluster`} />;
   }
 
   return (
     <div className="space-y-6" data-testid="bgc-annotate-page">
-      <OrganismPanel />
-
       <section
         aria-labelledby="bgc-annotate-page-heading"
         className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 shadow-sm p-4 sm:p-6 space-y-4"
@@ -96,14 +86,14 @@ export const BgcAnnotatePage: React.FC<{ navigate: (route: string) => void }> = 
         {overview.state === 'rows' ? (
           <>
             <AnnotatorStatesPanel states={states} heading="Annotators that did not run, or ran without all their tools" as="h3" />
-            <BgcAnnotateTable rows={overview.rows} states={states} onOpen={openBgc} resistanceSurfaced={resistance.state === 'recorded' && resistance.surfaced} />
+            <BgcAnnotateTable rows={overview.rows} states={states} resistanceSurfaced={resistance.state === 'recorded' && resistance.surfaced} />
           </>
         ) : (
           <AnnotationNotComputed note={annotationAbsenceNote(states, overview.state, overview.note)} command states={states} />
         )}
       </section>
 
-      <StepZeroGenesSection outside={outside} onOpenBgc={openBgc} />
+      <StepZeroGenesSection outside={outside} />
 
       <AnnotationExportsCard sampleId={servedSampleId} view={annotatedExports} onRetry={retryExports} />
     </div>

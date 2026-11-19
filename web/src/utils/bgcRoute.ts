@@ -1,9 +1,9 @@
 /**
- * The address of a BGC's page, and of one of its tabs (T351).
+ * The OLD address of a BGC's page, and of one of its tabs (T351): kept only to READ the addresses the app wrote before T795 (T795, `docs/redesign/proposal.md` §6.6).
  *
- * The app routes by `location.hash` (no router library). A BGC's page is `#/bgcs/<consolidated id>`; its inspection tabs were
- * local state, so a link could never open the page on a tab. BGC Annotate's step page (`#/bgc-annotate`) opens each cluster on
- * its BGC Annotate tab, so a tab now has an address: the same route with a query part, `#/bgcs/<id>?tab=<tab>`.
+ * A BGC's page was `#/bgcs/<consolidated id>` and its tab `#/bgcs/<id>?tab=<tab>`; the address now is `#/s/<sample>/<cluster>/<view>` (`utils/viewRoute.ts`, the only
+ * file that writes an address), and `utils/sampleViews.ts` sends every old address to its new place. Nothing builds the old shape any more, and an old link opens through
+ * the redirect.
  *
  * - `<tab>` is one of `BGC_TAB_IDS`, the ids of the BGC page's tabs, in their order on the page (`VisualizerPage` builds its tabs
  *   in this order, and `bgcRoute.test.mjs` compares the two), or one of `BGC_TAB_ALIASES`, an id of a tab the page no longer has
@@ -11,8 +11,7 @@
  *   names no tab of the page is ignored: the page opens on the tab it opens on without one.
  * - The query part is read only when the route ENDS with `?tab=<letters>`: any other route is an id as a whole, exactly as before
  *   (an id that happens to hold a `?` keeps working; only one that ends with a `?tab=<letters>` of its own could be misread).
- * - A tab in the route is where the page OPENS: clicking another tab, or Prev / Next BGC, changes the page's state and not the
- *   address. Prev / Next BGC go to `#/bgcs/<id>` and keep the tab the person is on.
+ * - The tab ids are also the names the BGC page and its components give their views (`BgcTabId`): `utils/viewRoute.ts` maps each to the view's name in the address.
  *
  * Pure: nothing is imported, so `bgcRoute.test.mjs` runs it without a browser.
  */
@@ -28,7 +27,7 @@ export type BgcTabId = (typeof BGC_TAB_IDS)[number];
 /** The ids of tabs the page no longer has, and the tab each one's address opens: a link made before T629 still lands on the content it named. */
 export const BGC_TAB_ALIASES: Readonly<Record<string, BgcTabId>> = { genes: 'annotate' };
 
-/** The start of every BGC page's route. */
+/** The start of every old BGC page's route. */
 export const BGC_ROUTE_PREFIX = '#/bgcs/';
 
 /** Is `value` the id of one of the BGC page's tabs? */
@@ -40,11 +39,6 @@ export function isBgcTabId(value: unknown): value is BgcTabId {
 export function tabOfRoute(value: string): BgcTabId | null {
   if (isBgcTabId(value)) return value;
   return Object.prototype.hasOwnProperty.call(BGC_TAB_ALIASES, value) ? BGC_TAB_ALIASES[value] : null;
-}
-
-/** The route of a BGC's page, opening on `tab` when one is given: `#/bgcs/<id>` or `#/bgcs/<id>?tab=<tab>`. */
-export function bgcRoute(bgcId: string, tab?: BgcTabId): string {
-  return tab === undefined ? `${BGC_ROUTE_PREFIX}${bgcId}` : `${BGC_ROUTE_PREFIX}${bgcId}?tab=${tab}`;
 }
 
 /** What a BGC page's route names: the cluster, and the tab to open on (null: none named, or one the page does not have). */
