@@ -15,7 +15,8 @@ import { BgcAnnotationPanel } from '../components/annotation/BgcAnnotationPanel'
 import { selectionForRoute } from '../utils/bgcRoute';
 import type { BgcTabId } from '../utils/bgcRoute';
 import { bgcLinkProps, bgcOpener, viewLinkProps } from '../utils/openBgc';
-import { CLUSTER_VIEW_OF_TAB } from '../utils/viewRoute';
+import { CLUSTER_VIEW_OF_TAB, routeWithQuery } from '../utils/viewRoute';
+import { useSelectedGene } from '../utils/useSelectedGene';
 import { viewTitle } from '../utils/viewMenu';
 
 interface VisualizerPageProps {
@@ -48,7 +49,8 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
   // The view shown is the address's (T795): a click on another view changes the address, and a reload, Back and Forward restore it. The page opens on BGC Mining's
   // view when the address names none.
   const shownTab: TabId = routeTab ?? 'consensus';
-  const [selectedGene, setSelectedGene] = useState<GeneFeature | null>(null);
+  // The gene whose evidence is open is the address's `gene` (T799): chosen on the track or in BGC Annotate's table, kept by a reload and a copied link, and dropped by a link to another cluster.
+  const [selectedGene, setSelectedGene] = useSelectedGene(currentBgc?.genes ?? []);
   // The domain picked in the assembly ribbon or in the catalytic domain table (T175): one id shared by both, so a module and
   // its row are selected together whichever was clicked. A domain id belongs to one BGC, so the selection ends with it.
   const [selectedDomainId, setSelectedDomainId] = useState<string | null>(null);
@@ -99,9 +101,10 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
 
   // A gene picked on the track, or by the Starship Machinery tab's first-gene link, is the page's one gene selection (T193): it opens on
   // BGC Annotate's view, which holds the gene table and the open gene's evidence (T629: the former gene-features tab is merged into it).
+  // (From another view the gene is part of the address of BGC Annotate's view, a place of its own: one history entry; there the choice replaces the entry it came from.)
   const selectGeneAndShow = (gene: GeneFeature) => {
-    setSelectedGene(gene);
-    if (shownTab !== 'annotate') navigate(bgcLinkProps(currentBgc.consolidated_id, 'annotate').href);
+    if (shownTab !== 'annotate') navigate(routeWithQuery(bgcLinkProps(currentBgc.consolidated_id, 'annotate').href, { gene: gene.locus_tag }));
+    else setSelectedGene(gene);
   };
 
   return (

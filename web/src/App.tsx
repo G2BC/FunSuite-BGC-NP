@@ -18,12 +18,13 @@ import { Loader2 } from 'lucide-react';
 import { ThemeProvider } from './context/ThemeContext';
 import { NoSamplePage } from './components/common/NoSamplePage';
 import { RouteNotice } from './components/common/RouteNotice';
-import { setLinkedSample } from './utils/openBgc';
+import { setLinkedCarry, setLinkedSample } from './utils/openBgc';
+import { replaceHash } from './utils/hashRoute';
 import { parseRulesRoute } from './utils/rulesRoute';
 import { pageOfWholeSampleView, TITLE_BRAND } from './utils/sampleViews';
 import type { Place } from './utils/sampleViews';
 import { useResultsPlace } from './utils/useResultsPlace';
-import { TAB_OF_CLUSTER_VIEW, isClusterView, isWholeSampleView } from './utils/viewRoute';
+import { TAB_OF_CLUSTER_VIEW, isClusterView, isWholeSampleView, parseViewRoute } from './utils/viewRoute';
 
 /** The element the top heading of a results page is, which takes the keyboard focus when the page a link was on has gone (`useResultsPlace`'s caller, below). */
 const PLACE_HEADING_ID = 'place-heading';
@@ -71,9 +72,10 @@ const AppContent: React.FC = () => {
   };
 
   // Replaces the address in the browser's history (Back does not return to the one that was wrong) and in the app, with the line to say when there is one.
+  // `replaceHash` tells every reader of the address, the filters of the cluster table in `BgcDataContext` among them (`history.replaceState` fires no `hashchange` of its own).
   const replaceRoute = useCallback((to: string, text: string | null) => {
-    window.history.replaceState(null, '', to);
     setNotice(text === null ? null : { route: to, text });
+    replaceHash(to);
     setCurrentRoute(to);
   }, []);
 
@@ -82,6 +84,8 @@ const AppContent: React.FC = () => {
 
   // Every link a page builds to a cluster is built for the sample the page shows: the address's, else the one the app holds (the Home page's links back to the results).
   setLinkedSample(place.stage === 'none' ? data.servedSampleId : place.asked !== '' ? place.asked : data.servedSampleId);
+  // ... and carries to a cluster what the page's address chose that names nothing of one cluster: the full track and the colour of its genes (T799)
+  setLinkedCarry(parseViewRoute(currentRoute)?.query ?? {});
 
   // The page title follows the place; the top heading and the live line say it (T795).
   const words = place.stage === 'show' ? place.words : null;

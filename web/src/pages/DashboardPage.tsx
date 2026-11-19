@@ -21,7 +21,7 @@ import { bgcOpener, pageLinkProps, viewLinkProps } from '../utils/openBgc';
 import { wholeSampleRoute } from '../utils/viewRoute';
 
 export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({ navigate }) => {
-  const { report, setSelectedBgcId, setClassFilter, isLoading, availableSamples, servedSampleId } = useBgcData();
+  const { report, setSelectedBgcId, isLoading, availableSamples, servedSampleId } = useBgcData();
   const finalOutput = useFinalOutputFiles(servedSampleId);
   const bgcs = report.bgcs || [];
 
@@ -124,8 +124,8 @@ export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({
       if (first) handleInspectBgc(first.consolidated_id);
       return;
     }
-    setClassFilter(c);
-    navigate(viewLinkProps('clusters').href);
+    // the class is part of the address of the list (`class=`, T799): the filter is the list's own, not a state the dashboard sets on the app
+    navigate(viewLinkProps('clusters', { class: c }).href);
   };
 
   // The candidate-captain chart is drawn when starfish gave captains (T431); without it the class chart takes the row.

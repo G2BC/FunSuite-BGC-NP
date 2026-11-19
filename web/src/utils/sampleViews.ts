@@ -38,6 +38,7 @@ import {
   CLUSTER_VIEW_OF_TAB,
   DEFAULT_CLUSTER_VIEW,
   buildViewRoute,
+  choiceOf,
   decodeRoutePart,
   isClusterView,
   isWholeSampleView,
@@ -259,10 +260,13 @@ export function pageOfWholeSampleView(view: WholeSampleView, query: ViewQuery): 
   switch (view) {
     case 'dashboard':
       return { page: 'dashboard' };
-    case 'clusters':
-      if (query.columns === 'annotation') return { page: 'bgc-annotate' };
-      if (query.columns === 'chemistry') return { page: 'discovery', focus: 'all' };
+    case 'clusters': {
+      // the set of columns is the address's `columns` (T799: a word the name does not allow is the default, `overview`)
+      const columns = choiceOf(query, 'columns');
+      if (columns === 'annotation') return { page: 'bgc-annotate' };
+      if (columns === 'chemistry') return { page: 'discovery', focus: 'all' };
       return { page: 'explorer' };
+    }
     case 'genes':
     case 'bgc-annotate':
       return { page: 'bgc-annotate' };

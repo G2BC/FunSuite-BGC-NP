@@ -12,7 +12,7 @@ import { sampleDisplayFields } from '../../utils/sampleKey';
 import { sampleKind } from '../../utils/sampleKind';
 import { parseLegacyRoute, sampleFacts } from '../../utils/sampleViews';
 import { currentItemIndex, viewMenuItems, viewMenuLabel } from '../../utils/viewMenu';
-import { TAB_OF_CLUSTER_VIEW, parseViewRoute, wholeSampleRoute } from '../../utils/viewRoute';
+import { TAB_OF_CLUSTER_VIEW, carriedQuery, parseViewRoute, wholeSampleRoute } from '../../utils/viewRoute';
 import { ClusterPicker } from './ClusterPicker';
 import { Stepper } from './Picker';
 import type { StepLink } from './Picker';
@@ -260,7 +260,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute }) => {
       {/* THE VIEW MENU: the views of the place, links, with what does not fit in More (T797). It replaces the strip of today's pages and the cluster page's own tab strip. */}
       {menu !== null && place !== null && (
         <div className="mx-auto max-w-[var(--page-max)] px-4 sm:px-6 lg:px-8">
-          <ViewMenu sample={place.sample} cluster={place.cluster} label={menu.label} items={menu.items} current={menu.current} />
+          <ViewMenu sample={place.sample} cluster={place.cluster} label={menu.label} items={menu.items} current={menu.current} carried={carriedQuery(place.query)} />
         </div>
       )}
     </header>

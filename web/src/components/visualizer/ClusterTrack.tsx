@@ -1,7 +1,10 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import type { ConsolidatedBGC, GeneFeature } from '../../types/bgc';
 import { ClusterGeneStrip } from './ClusterGeneStrip';
 import { GenomicTrackCanvas } from './GenomicTrackCanvas';
+import { useViewChoices } from '../../utils/useViewChoices';
+import { isPlainLeftClick } from '../../utils/openBgc';
+import type { ClickLike } from '../../utils/openBgc';
 
 /**
  * The track of a cluster page (T798, `docs/redesign/proposal.md` §6.12, default 12): a ONE-ROW GENE STRIP by default and, when the person asks (`Show the full track`), today's three-track figure,
@@ -17,12 +20,19 @@ export const ClusterTrack: React.FC<{
   onPrevBgc?: () => void;
   onNextBgc?: () => void;
 }> = ({ bgc, selectedGene, onSelectGene, onPrevBgc, onNextBgc }) => {
-  const [full, setFull] = useState(false);
-  // Set by a click on either button, never by the first render: the focus moves only when the person's own action removed the button that held it.
+  // The track shown is the address's `track` (T799): `?track=full` is the three-track figure, none is the strip. A link with the choice opens on it, a reload keeps it, and Back steps
+  // through it. The links of the context bar and the view menu carry it to another cluster or another view (`utils/viewRoute.ts` `carriedQuery`).
+  const { choice, hrefWith } = useViewChoices();
+  const full = choice('track') === 'full';
+  // Set by a click on either link, never by an address: the focus moves only when the person's own click removed the control that held it (Back and Forward leave the focus where it was).
   const toggledByPerson = useRef(false);
-  const toggle = (next: boolean) => {
-    toggledByPerson.current = true;
-    setFull(next);
+  const movedFocus = toggledByPerson.current;
+  useEffect(() => {
+    toggledByPerson.current = false;
+  }, [full]);
+  // (a click with Ctrl or Cmd opens the choice in another tab and changes nothing here)
+  const asked = (event: ClickLike) => {
+    if (isPlainLeftClick(event)) toggledByPerson.current = true;
   };
   if (full) {
     return (
@@ -32,10 +42,10 @@ export const ClusterTrack: React.FC<{
         onSelectGene={onSelectGene}
         onPrevBgc={onPrevBgc}
         onNextBgc={onNextBgc}
-        onShowStrip={() => toggle(false)}
-        focusOnMount={toggledByPerson.current}
+        showStrip={{ href: hrefWith({ track: null }), onClick: asked }}
+        focusOnMount={movedFocus}
       />
     );
   }
-  return <ClusterGeneStrip bgc={bgc} selectedGene={selectedGene} onShowFull={() => toggle(true)} focusButtonOnMount={toggledByPerson.current} />;
+  return <ClusterGeneStrip bgc={bgc} selectedGene={selectedGene} showFullHref={hrefWith({ track: 'full' })} onShowFull={asked} focusButtonOnMount={movedFocus} />;
 };

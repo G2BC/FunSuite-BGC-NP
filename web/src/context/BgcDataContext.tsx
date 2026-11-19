@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef, useSyncExternalStore } from 'react';
 import { geneProductMatches } from '../utils/annotationRecord';
 import { referenceFamilyView } from '../utils/bigscapeNetwork';
 import { ConsolidatedSampleReport, ConsolidatedBGC } from '../types/bgc';
@@ -10,7 +10,10 @@ import { fetchResultsFolders, openResultsFolder as openResultsFolderRequest, rem
 import { availableSamplesOf, belongsToFolder } from '../utils/resultsFolders';
 import type { OpenedFolder, ResultsFolder } from '../utils/resultsFolders';
 import { withServedSample } from '../utils/sampleKey';
-import { SAMPLE_ROUTE_PREFIX } from '../utils/viewRoute';
+import { SAMPLE_ROUTE_PREFIX, parseViewRoute, routeWithQuery } from '../utils/viewRoute';
+import type { ChoicePatch, ViewQuery } from '../utils/viewRoute';
+import { currentHash, replaceHash, subscribeToHash } from '../utils/hashRoute';
+import { CLEARED_FILTERS, explorerFilters, filterPatch } from '../utils/explorerFilters';
 
 /** A processed sample the server lists; `unreadable` is set when its consolidated JSON cannot be read (T116). */
 export interface AvailableSample {
@@ -126,15 +129,25 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [error, setError] = useState<string | null>(null);
   const [selectedBgcId, setSelectedBgcId] = useState<string | null>(null);
 
-  // Filters
-  const [searchQuery, setSearchQuery] = useState('');
-  const [scaffoldFilter, setScaffoldFilter] = useState('All');
-  const [classFilter, setClassFilter] = useState('All');
-  const [tierFilter, setTierFilter] = useState('All');
-  const [curatedLabelFilter, setCuratedLabelFilter] = useState('All');
-  const [curatedSourceFilter, setCuratedSourceFilter] = useState('All');
-  const [structureBasisFilter, setStructureBasisFilter] = useState('All');
-  const [minSimilarity, setMinSimilarity] = useState(0);
+  // The filters of the cluster table are the address's (T799): `#/s/<sample>/all/clusters?class=Terpene&tier=multi_evidence&q=...`. A link made for a filter opens on it, a reload and Back keep
+  // it, and a value the dataset does not have for a facet is no filter (`utils/explorerFilters.ts`). They are read only in the place that lists the clusters: no other view is filtered by
+  // them. Typing and choosing in a list REPLACE the address (no history entry for each letter); the table's page is dropped by every change of filter.
+  const route = useSyncExternalStore(subscribeToHash, currentHash, currentHash);
+  const tableQuery = useMemo<ViewQuery>(() => {
+    const place = parseViewRoute(route);
+    return place !== null && place.cluster === null && place.view === 'clusters' ? place.query : {};
+  }, [route]);
+  const filters = useMemo(() => explorerFilters(tableQuery, report.bgcs), [tableQuery, report.bgcs]);
+  const { searchQuery, scaffoldFilter, classFilter, tierFilter, curatedLabelFilter, curatedSourceFilter, structureBasisFilter, minSimilarity } = filters;
+  const replaceQuery = useCallback((patch: ChoicePatch) => replaceHash(routeWithQuery(currentHash(), patch)), []);
+  const setSearchQuery = useCallback((q: string) => replaceQuery(filterPatch('q', q)), [replaceQuery]);
+  const setScaffoldFilter = useCallback((value: string) => replaceQuery(filterPatch('scaffold', value)), [replaceQuery]);
+  const setClassFilter = useCallback((value: string) => replaceQuery(filterPatch('class', value)), [replaceQuery]);
+  const setTierFilter = useCallback((value: string) => replaceQuery(filterPatch('tier', value)), [replaceQuery]);
+  const setCuratedLabelFilter = useCallback((value: string) => replaceQuery(filterPatch('label', value)), [replaceQuery]);
+  const setCuratedSourceFilter = useCallback((value: string) => replaceQuery(filterPatch('source', value)), [replaceQuery]);
+  const setStructureBasisFilter = useCallback((value: string) => replaceQuery(filterPatch('basis', value)), [replaceQuery]);
+  const setMinSimilarity = useCallback((value: number) => replaceQuery(filterPatch('score', value)), [replaceQuery]);
 
   // Truthful empty state: nothing stays "active" unless the server actually returned it.
   const clearActiveSample = useCallback(() => {
@@ -361,16 +374,7 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return report.bgcs.find((b) => b.consolidated_id === selectedBgcId) || report.bgcs[0] || null;
   }, [report, selectedBgcId]);
 
-  const resetFilters = () => {
-    setSearchQuery('');
-    setScaffoldFilter('All');
-    setClassFilter('All');
-    setTierFilter('All');
-    setCuratedLabelFilter('All');
-    setCuratedSourceFilter('All');
-    setStructureBasisFilter('All');
-    setMinSimilarity(0);
-  };
+  const resetFilters = () => replaceQuery(CLEARED_FILTERS);
 
   const filteredBgcs = useMemo(() => {
     return report.bgcs.filter((b) => {

@@ -168,3 +168,143 @@ export function parseViewRoute(route: string): ViewRoute | null {
     extra,
   };
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The choices inside a view, and the page of a table (T799, `docs/redesign/proposal.md` §6.2 and §6.6)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * THE QUERY. What a person chooses INSIDE a view, so that it survives a reload, can be linked and is stepped through by Back and Forward. Each name has a default that is left out of
+ * the address, so a view that shows its default has the address it always had, and a value the name does not allow is the default when read (an address is typed and shared by
+ * hand: it is never an error). The names are the ones of §6.6:
+ *
+ * - `columns`: the set of columns of the cluster table (`overview`, `annotation`, `chemistry`); the pages that draw a table of clusters read it (`utils/sampleViews.ts`).
+ * - `show`: the chemistry the Chemical Structure view shows (`curated` compounds, or the `predicted` structure the curated ones supersede).
+ * - `ref`, `entry`: the reference the Synteny view compares the cluster with (a MIBiG hit, MIBiG entries, FunBGCs entries), and the entry of that source. `ref` has no fixed default:
+ *   a cluster opens on the best reference it has (`utils/syntenyRecord.ts` `pickReference`), so the link to that reference leaves the name out.
+ * - `genes`, `gene`: the table of genes (all of them, or the ones outside every cluster) and the locus tag of the gene whose evidence is open.
+ * - `track`, `colour`: the cluster's track (the one-row `strip`, or the `full` three-track figure) and what colours its genes (`role`, or the BGC Mining `mining` tools'). These name no
+ *   thing of one cluster, so they are carried when the person goes to another cluster or another view of it (`carriedQuery`).
+ * - `layout`: the gene cluster family network's arrangement (`orbits` or `grid`).
+ * - the cluster table's filters (`q`, `scaffold`, `class`, `tier`, `label`, `source`, `basis`, `score`) and its page (`page`): free words, the value a facet records, an integer.
+ *
+ * Pure: this module imports a type only.
+ */
+
+export const COLUMN_SETS = ['overview', 'annotation', 'chemistry'] as const;
+export const SHOW_MODES = ['curated', 'predicted'] as const;
+export const REFERENCE_SOURCES = ['mibig', 'mibig_entry', 'funbgcs'] as const;
+export const GENE_TABLES = ['all', 'outside'] as const;
+export const TRACK_MODES = ['strip', 'full'] as const;
+export const COLOUR_MODES = ['role', 'mining'] as const;
+export const NETWORK_LAYOUTS = ['orbits', 'grid'] as const;
+
+/** How a name is checked: an enumeration, any word, or a whole number in a range. */
+type ChoiceKind = { type: 'one-of'; values: readonly string[] } | { type: 'text' } | { type: 'integer'; min: number; max: number };
+
+interface ChoiceSpec {
+  kind: ChoiceKind;
+  /** The value the view shows when the address has none: left out of the address when written. */
+  default: string;
+}
+
+const text: ChoiceKind = { type: 'text' };
+
+/** Every name of the query, in the order an address writes them. */
+export const CHOICE_SPECS = {
+  columns: { kind: { type: 'one-of', values: COLUMN_SETS }, default: 'overview' },
+  show: { kind: { type: 'one-of', values: SHOW_MODES }, default: 'curated' },
+  ref: { kind: { type: 'one-of', values: REFERENCE_SOURCES }, default: '' },
+  entry: { kind: text, default: '' },
+  genes: { kind: { type: 'one-of', values: GENE_TABLES }, default: 'all' },
+  gene: { kind: text, default: '' },
+  track: { kind: { type: 'one-of', values: TRACK_MODES }, default: 'strip' },
+  colour: { kind: { type: 'one-of', values: COLOUR_MODES }, default: 'role' },
+  layout: { kind: { type: 'one-of', values: NETWORK_LAYOUTS }, default: 'orbits' },
+  q: { kind: text, default: '' },
+  scaffold: { kind: text, default: '' },
+  class: { kind: text, default: '' },
+  tier: { kind: text, default: '' },
+  label: { kind: text, default: '' },
+  source: { kind: text, default: '' },
+  basis: { kind: text, default: '' },
+  score: { kind: { type: 'integer', min: 0, max: 100 }, default: '0' },
+  page: { kind: { type: 'integer', min: 1, max: 1_000_000 }, default: '1' },
+} as const satisfies Readonly<Record<string, ChoiceSpec>>;
+
+export type ChoiceName = keyof typeof CHOICE_SPECS;
+
+/** The names in the order an address writes them. */
+export const CHOICE_NAMES = Object.keys(CHOICE_SPECS) as readonly ChoiceName[];
+
+export const isChoiceName = (name: string): name is ChoiceName => Object.prototype.hasOwnProperty.call(CHOICE_SPECS, name);
+
+/** A value to write for a name: a word, a number, or `null` / `undefined` for none. */
+export type ChoiceValue = string | number | null | undefined;
+
+/**
+ * The form a value of `name` is kept in, or `null` when the name does not allow it (an enumeration's other word, a number outside its range or with a fraction). Free text is kept
+ * as written (an empty text is no value).
+ */
+function normalised(name: ChoiceName, value: ChoiceValue): string | null {
+  if (value === null || value === undefined) return null;
+  const spec: ChoiceSpec = CHOICE_SPECS[name];
+  const word = typeof value === 'number' ? String(value) : value;
+  switch (spec.kind.type) {
+    case 'one-of':
+      return spec.kind.values.includes(word) ? word : null;
+    case 'integer': {
+      if (!/^[0-9]+$/.test(word)) return null;
+      const number = Number(word);
+      return number >= spec.kind.min && number <= spec.kind.max ? String(number) : null;
+    }
+    case 'text':
+      return word === '' ? null : word;
+  }
+}
+
+/** What the view shows for `name` when the address holds `value` for it: the value when the name allows it, else the default. */
+export function choiceOf(query: ViewQuery, name: ChoiceName): string {
+  const kept = Object.prototype.hasOwnProperty.call(query, name) ? normalised(name, query[name]) : null;
+  return kept ?? CHOICE_SPECS[name].default;
+}
+
+/** `choiceOf` as a whole number, for the names that are one (`score`, `page`). */
+export const choiceNumber = (query: ViewQuery, name: 'score' | 'page'): number => Number(choiceOf(query, name));
+
+/** What `patchQuery` takes: a value for some of the names. A value that is the name's default, empty, `null`, `undefined` or not allowed removes the name from the address. */
+export type ChoicePatch = Partial<Record<ChoiceName, ChoiceValue>>;
+
+/**
+ * The query after `patch`. A known name is written as the address writes it: its value is kept only when the name allows it and it is not the default, and the names stand in the
+ * order of `CHOICE_SPECS`; a name this module does not know is kept as it was, after them (an address from a later version loses nothing here).
+ */
+export function patchQuery(query: ViewQuery, patch: ChoicePatch): ViewQuery {
+  const next: Record<string, string> = {};
+  for (const name of CHOICE_NAMES) {
+    const value = Object.prototype.hasOwnProperty.call(patch, name) ? normalised(name, patch[name]) : normalised(name, Object.prototype.hasOwnProperty.call(query, name) ? query[name] : null);
+    if (value !== null && value !== CHOICE_SPECS[name].default) next[name] = value;
+  }
+  for (const [key, value] of Object.entries(query)) {
+    if (!isChoiceName(key)) next[key] = value;
+  }
+  return next;
+}
+
+/**
+ * The address `route` with `patch` applied to its query. A route that is not the address of a place that names a view is returned as it is (nothing to change), and a place that is
+ * written back is the one the module writes: the query normalised, the segments encoded once.
+ */
+export function routeWithQuery(route: string, patch: ChoicePatch): string {
+  const parsed = parseViewRoute(route);
+  if (parsed === null || parsed.view === null) return route;
+  return buildViewRoute({ sample: parsed.sample, cluster: parsed.cluster, view: parsed.view, query: patchQuery(parsed.query, patch) });
+}
+
+/** The names that name no thing of one cluster: they stay when the person goes to another cluster, or to another view of the same one. */
+export const CARRIED_CHOICES = ['track', 'colour'] as const satisfies readonly ChoiceName[];
+
+/** The part of `query` a link to another cluster or another view of the cluster keeps (`proposal.md` §6.2: `show`, `ref`, `gene` and the rest name things of one cluster and are dropped). */
+export function carriedQuery(query: ViewQuery): ViewQuery {
+  return patchQuery({}, Object.fromEntries(CARRIED_CHOICES.map((name) => [name, Object.prototype.hasOwnProperty.call(query, name) ? query[name] : null])));
+}

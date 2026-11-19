@@ -164,8 +164,9 @@ describe('The page of a cluster says the cluster once, opens on a one-row gene s
     assert.strictEqual(svg.attrs.height, '56');
     const button = byTestId(html, 'show-full-track');
     assert.strictEqual(button.length, 1);
-    assert.strictEqual(button[0].tag, 'button');
-    assert.strictEqual(button[0].attrs.type, 'button');
+    // the choice is the address's `track` (T799): the toggle is a real link to the place with the full track chosen
+    assert.strictEqual(button[0].tag, 'a');
+    assert.strictEqual(button[0].attrs.href, clusterRoute(GENOME_KEY, ANNOTATED_ID, 'bgc-mining', { track: 'full' }));
     assert.strictEqual(button[0].attrs['aria-expanded'], 'false');
     assert.strictEqual(fullText(button[0]).trim(), 'Show the full track');
     // the full track is not mounted: none of its tracks, its mini-map or its shortcuts are in the page
@@ -233,10 +234,12 @@ describe('The full track keeps its card, without a heading of its own, and the w
   it('draws the card with `Show the one-row strip` (expanded) and the controls, and no cluster id, class or coordinates line', async () => {
     install(clusterRoute(GENOME_KEY, ANNOTATED_ID), contextOf(GENOME_REPORT, GENOME_KEY));
     const { GenomicTrackCanvas } = await load('components/visualizer/GenomicTrackCanvas.tsx');
-    const html = renderToStaticMarkup(React.createElement(GenomicTrackCanvas, { bgc: annotated, selectedGene: null, onSelectGene: () => {}, onShowStrip: () => {}, focusOnMount: false }));
+    const html = renderToStaticMarkup(React.createElement(GenomicTrackCanvas, { bgc: annotated, selectedGene: null, onSelectGene: () => {}, showStrip: { href: clusterRoute(GENOME_KEY, ANNOTATED_ID, 'bgc-mining'), onClick: () => {} }, focusOnMount: false }));
     const toggle = byTestId(html, 'show-strip');
     assert.strictEqual(toggle.length, 1);
     assert.strictEqual(toggle[0].attrs['aria-expanded'], 'true');
+    assert.strictEqual(toggle[0].tag, 'a');
+    assert.strictEqual(toggle[0].attrs.href, clusterRoute(GENOME_KEY, ANNOTATED_ID, 'bgc-mining'), 'the way back is the address without `track`: the default is left out');
     assert.strictEqual(fullText(toggle[0]).trim(), 'Show the one-row strip');
     assert.match(html, /aria-label="Zoom in genomic track"/);
     assert.match(html, /Export/);
@@ -261,5 +264,86 @@ describe('The page column is wide on a page of the results and narrow on a page 
     const html = data;
     assert.strictEqual((html.match(/max-w-\[var\(--page-max\)\]/g) ?? []).length, 4, 'the context bar, the view menu row, the page and the footer');
     assert.doesNotMatch(html, /max-w-7xl/);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// T799: what a person chose inside the page is the address's: the full track, the colour of its genes, the gene whose evidence is open
+// ---------------------------------------------------------------------------------------------
+describe('The track, its colour and the open gene are read from the address and carried by the links of the page (T799)', () => {
+  // an attribute is read as the HTML writes it: `&amp;` between the names of a query
+  const hrefOf = (a) => a.attrs.href.replace(/&amp;/g, '&');
+  const hrefsIn = (node) => everyNode(node).filter((n) => n.tag === 'a').map(hrefOf);
+  const menuOf = (html, cluster = ANNOTATED_ID) => find(html, (n) => n.tag === 'nav' && n.attrs?.['aria-label'] === `Views of ${cluster}`)[0];
+
+  it('opens on the full track when the address says `track=full`: the card, the way back as a link to the plain address, no strip', async () => {
+    const html = await renderApp(clusterRoute(GENOME_KEY, ANNOTATED_ID, 'bgc-mining', { track: 'full' }), contextOf(GENOME_REPORT, GENOME_KEY));
+    assert.strictEqual(byTestId(html, 'cluster-gene-strip').length, 0, 'no strip under the full track');
+    const back = byTestId(html, 'show-strip');
+    assert.strictEqual(back.length, 1);
+    assert.strictEqual(back[0].tag, 'a');
+    assert.strictEqual(back[0].attrs.href, clusterRoute(GENOME_KEY, ANNOTATED_ID, 'bgc-mining'));
+    assert.match(html, /aria-label="Zoom in genomic track"/);
+  });
+
+  it('opens on the strip for any other word, and its link to the full track carries nothing else it does not need', async () => {
+    const html = await renderApp(clusterRoute(GENOME_KEY, ANNOTATED_ID, 'bgc-mining', { track: 'wide' }), contextOf(GENOME_REPORT, GENOME_KEY));
+    assert.strictEqual(byTestId(html, 'cluster-gene-strip').length, 1);
+    assert.strictEqual(hrefOf(byTestId(html, 'show-full-track')[0]), clusterRoute(GENOME_KEY, ANNOTATED_ID, 'bgc-mining', { track: 'full' }), 'the unknown word is dropped from the link it writes');
+  });
+
+  it('keeps the other choices of the place in the link to the full track (the open gene stays open)', async () => {
+    const tag = annotated.genes[3].locus_tag;
+    const html = await renderApp(clusterRoute(GENOME_KEY, ANNOTATED_ID, 'bgc-annotate', { gene: tag }), contextOf(GENOME_REPORT, GENOME_KEY));
+    assert.strictEqual(hrefOf(byTestId(html, 'show-full-track')[0]), clusterRoute(GENOME_KEY, ANNOTATED_ID, 'bgc-annotate', { gene: tag, track: 'full' }));
+  });
+
+  it('draws the colour switch of the full track as the one SegmentedControl: links, the shown option current, `colour=mining` read from the address', async () => {
+    const plain = await renderApp(clusterRoute(GENOME_KEY, ANNOTATED_ID, 'bgc-mining', { track: 'full' }), contextOf(GENOME_REPORT, GENOME_KEY));
+    const group = byTestId(plain, 'gene-colour-modes')[0];
+    assert.strictEqual(group.attrs.role, 'group');
+    assert.strictEqual(group.attrs['aria-label'], 'Colour the genes by');
+    const options = everyNode(group).filter((n) => n.tag === 'a');
+    assert.deepStrictEqual(options.map((a) => fullText(a).trim()), ['Role', 'BGC Mining tools only']);
+    assert.deepStrictEqual(options.map((a) => a.attrs['aria-current']), ['true', undefined]);
+    assert.deepStrictEqual(options.map(hrefOf), [clusterRoute(GENOME_KEY, ANNOTATED_ID, 'bgc-mining', { track: 'full' }), clusterRoute(GENOME_KEY, ANNOTATED_ID, 'bgc-mining', { track: 'full', colour: 'mining' })]);
+    const mining = await renderApp(clusterRoute(GENOME_KEY, ANNOTATED_ID, 'bgc-mining', { track: 'full', colour: 'mining' }), contextOf(GENOME_REPORT, GENOME_KEY));
+    assert.deepStrictEqual(everyNode(byTestId(mining, 'gene-colour-modes')[0]).filter((n) => n.tag === 'a').map((a) => a.attrs['aria-current']), [undefined, 'true']);
+  });
+
+  it('a cluster BGC Annotate has no summary of offers the role alone: `colour=mining` is not followed, and there is no switch to choose it', async () => {
+    const html = await renderApp(clusterRoute(GENOME_KEY, UNSUMMARISED_ID, 'bgc-mining', { track: 'full', colour: 'mining' }), contextOf(GENOME_REPORT, GENOME_KEY));
+    assert.strictEqual(everyNode(byTestId(html, 'gene-colour-modes')[0]).filter((n) => n.tag === 'a').length, 0);
+    assert.match(fullText(byTestId(html, 'gene-colour-modes')[0]), /Coloured by the role the BGC Mining tools record/);
+  });
+
+  it('the links to another cluster and to another view of this one carry the full track and the colour, and nothing else of the place', async () => {
+    const tag = annotated.genes[3].locus_tag;
+    const html = await renderApp(clusterRoute(GENOME_KEY, ANNOTATED_ID, 'bgc-annotate', { gene: tag, track: 'full', colour: 'mining' }), contextOf(GENOME_REPORT, GENOME_KEY));
+    const views = hrefsIn(menuOf(html));
+    assert.ok(views.length >= 6, 'the view menu has its links');
+    assert.ok(views.every((href) => href.endsWith('?track=full&colour=mining')), `every view link carries the track and the colour and not the gene: ${JSON.stringify(views)}`);
+    assert.ok(views.includes(clusterRoute(GENOME_KEY, ANNOTATED_ID, 'synteny', { track: 'full', colour: 'mining' })));
+    const next = find(html, (n) => n.tag === 'a' && /^Next cluster/.test(n.attrs?.['aria-label'] ?? ''));
+    assert.strictEqual(next.length, 1);
+    assert.strictEqual(hrefOf(next[0]), clusterRoute(GENOME_KEY, CASSIS_ID, 'bgc-annotate', { track: 'full', colour: 'mining' }), 'Next keeps the view and the track, drops the open gene');
+  });
+
+  it('a place with the strip carries nothing: the links are the plain addresses', async () => {
+    const html = await renderApp(clusterRoute(GENOME_KEY, ANNOTATED_ID, 'bgc-annotate', { gene: annotated.genes[3].locus_tag }), contextOf(GENOME_REPORT, GENOME_KEY));
+    assert.ok(hrefsIn(menuOf(html)).every((href) => !href.includes('?')), 'no query on a view link');
+  });
+
+  it('opens the gene the address names: its Evidence button is expanded and the strip outlines it; an unknown tag selects nothing', async () => {
+    const tag = annotated.genes[3].locus_tag;
+    const open = await renderApp(clusterRoute(GENOME_KEY, ANNOTATED_ID, 'bgc-annotate', { gene: tag }), contextOf(GENOME_REPORT, GENOME_KEY));
+    const button = find(open, (n) => n.tag === 'button' && n.attrs?.['aria-label']?.startsWith(`Evidence of ${tag}:`));
+    assert.strictEqual(button.length, 1);
+    assert.strictEqual(button[0].attrs['aria-expanded'], 'true');
+    assert.match(open, /id="annotation-evidence-drawer"/);
+    assert.strictEqual(find(open, (n) => n.tag === 'polygon' && n.attrs?.['data-locus-tag'] === tag && n.attrs['stroke-width'] === '4').length, 1, 'the strip draws the selected gene with the heavy outline');
+    const unknown = await renderApp(clusterRoute(GENOME_KEY, ANNOTATED_ID, 'bgc-annotate', { gene: 'NOT_A_GENE' }), contextOf(GENOME_REPORT, GENOME_KEY));
+    assert.doesNotMatch(unknown, /id="annotation-evidence-drawer"/);
+    assert.strictEqual(find(unknown, (n) => n.tag === 'polygon' && n.attrs['stroke-width'] === '4').length, 0);
   });
 });

@@ -24,12 +24,14 @@ function polygonClass(open: boolean, selected: boolean): string | undefined {
 export const ClusterGeneStrip: React.FC<{
   bgc: ConsolidatedBGC;
   selectedGene: GeneFeature | null;
-  onShowFull: () => void;
+  /** The address of the place with the full track chosen (`track=full`), and the note that the person asked for it. */
+  showFullHref: string;
+  onShowFull: (event: React.MouseEvent<HTMLAnchorElement>) => void;
   /** The strip is shown by the person's own click on the full track's `Show the one-row strip`: the focus returns to its button, which that click removed. */
   focusButtonOnMount?: boolean;
-}> = ({ bgc, selectedGene, onShowFull, focusButtonOnMount = false }) => {
+}> = ({ bgc, selectedGene, showFullHref, onShowFull, focusButtonOnMount = false }) => {
   const svgRef = useRef<SVGSVGElement>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
+  const buttonRef = useRef<HTMLAnchorElement>(null);
   const boxWidth = useElementWidth(svgRef);
   const view = useMemo(() => geneStripView(bgc, selectedGene?.locus_tag ?? null, stripCanvasWidth(boxWidth)), [bgc, selectedGene?.locus_tag, boxWidth]);
   useEffect(() => {
@@ -37,7 +39,7 @@ export const ClusterGeneStrip: React.FC<{
   }, [focusButtonOnMount]);
 
   const button = (
-    <TrackToggle ref={buttonRef} expanded={false} onToggle={onShowFull} testId="show-full-track">
+    <TrackToggle ref={buttonRef} expanded={false} href={showFullHref} onToggle={onShowFull} testId="show-full-track">
       {SHOW_FULL_TRACK_WORDS}
     </TrackToggle>
   );
