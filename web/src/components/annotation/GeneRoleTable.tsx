@@ -16,7 +16,6 @@ import {
   TM_NOT_ASSESSED_CAPTION,
   type AnnotateStatesView,
   type CorefinderLabels,
-  type GenePlacement,
   type GeneScope,
   type GeneSummaryView,
   type SecretionRecordView,
@@ -24,7 +23,6 @@ import {
 import type { CaptainWords } from '../../utils/captainOrientation';
 import { geneRole } from '../../utils/geneColour';
 import { strandMark } from '../../utils/geneStrand';
-import { bgcLinkProps } from '../../utils/openBgc';
 import { geneDetectorSupport, geneModelFlag } from '../../utils/sequenceGenes';
 import { useBgcGeneEvidenceRows } from '../../utils/useBgcGeneEvidenceRows';
 import { AnnotationRoleChip, EvidenceLevelBadge, SecretionChip } from './AnnotationBadges';
@@ -47,8 +45,9 @@ import { VirulenceCell } from './VirulenceAxis';
  */
 
 /**
- * What the table is the genes of: a BGC (the BGC page's tab, the default), with Gene Prediction the genes no BGC lists (T614) or every gene Gene Prediction kept (T640), both on
- * BGC Annotate's step page. The rows, the columns, the evidence drawer and the hook are the same for all; only the nouns differ. CoreFinder's label is a column (its run's scope in the heading, once) when the caller passes `corefinder` (a Gene Prediction dataset: CoreFinder read the whole sequence, so every gene carries a label of its own, a gene of a BGC too).
+ * What the table is the genes of: a BGC (the BGC page's tab). The nouns are the subject's, so a table of other genes could name them; the only one drawn is a cluster's, since T803 gave a Starship's genes one
+ * table of their own (`components/genes/StarshipGenesTable.tsx`, which draws the cells of this one for every gene Gene Prediction kept). CoreFinder's label is a column (its run's scope in the heading,
+ * once) when the caller passes `corefinder` (a Gene Prediction dataset: CoreFinder read the whole sequence, so every gene carries a label of its own, a gene of a BGC too).
  */
 export interface GeneTableSubject {
   testId: string;
@@ -63,20 +62,8 @@ export const CLUSTER_GENES_SUBJECT: GeneTableSubject = {
   genes: 'Genes of this cluster',
 };
 
-export const OUTSIDE_GENES_SUBJECT: GeneTableSubject = {
-  testId: 'outside-genes-table',
-  heading: 'Gene table',
-  genes: 'Genes outside every BGC',
-};
-
-export const ALL_GENES_SUBJECT: GeneTableSubject = {
-  testId: 'all-genes-table',
-  heading: 'All genes',
-  genes: 'Every gene Gene Prediction kept',
-};
-
-/** A table of genes: a BGC, the genes no BGC lists (`outsideBgcGenes`) or every gene (`stepZeroGenes`, which adds the `placement` of each gene: its BGCs and the key of its evidence rows). */
-export type GeneTableScope = Omit<GeneScope, 'genes'> & { consolidated_id: string; genes: readonly GeneFeature[]; placement?: GenePlacement };
+/** A table of genes: a BGC. */
+export type GeneTableScope = Omit<GeneScope, 'genes'> & { consolidated_id: string; genes: readonly GeneFeature[] };
 
 /** The part of a gene's summary the merged class cell shows: the class, its subclass and, where a residue check assessed it, the catalytic integrity. */
 const integrityShown = (gene: GeneSummaryView): boolean => gene.integrity.state === 'value' && gene.integrity.value.assessed === true;
@@ -94,10 +81,7 @@ export const GeneRoleTable: React.FC<{
   onSelectGene: (gene: GeneFeature | null) => void;
   /** CoreFinder's labels (`corefinderLabels(...)`): given, each gene shows its label in a CoreFinder column whose heading says the scope of the run; `null` / absent for a genome. */
   corefinder?: CorefinderLabels | null;
-  /** Makes a BGC id of the BGC column a button (the step page opens the BGC on its BGC Annotate tab); without it the ids are text. */
-  /** The BGC ids of a gene are links to the cluster's BGC Annotate tab (T794); left out, they are plain text. */
-  linkBgcs?: boolean;
-}> = ({ bgc, subject = CLUSTER_GENES_SUBJECT, states, captain, secretion, servedSampleId, selectedGene, onSelectGene, corefinder = null, linkBgcs = false }) => {
+}> = ({ bgc, subject = CLUSTER_GENES_SUBJECT, states, captain, secretion, servedSampleId, selectedGene, onSelectGene, corefinder = null }) => {
   const genes = bgc.genes || [];
   const [searchTerm, setSearchTerm] = useState('');
   const columns = geneColumns(bgc, states);
@@ -111,9 +95,7 @@ export const GeneRoleTable: React.FC<{
   const openTag = selectedGene && genes.some((g) => g.locus_tag === selectedGene.locus_tag) ? selectedGene.locus_tag : null;
   const openGene = openTag ? genes.find((g) => g.locus_tag === openTag) ?? null : null;
   const openView = openGene ? geneAnnotation(openGene, bgc, captain) : null;
-  // a table of every gene asks the rows under the open gene's own BGC (or the genes outside every BGC): one request answers for all the genes of that key
-  const evidenceScope = bgc.placement && openGene ? bgc.placement.evidenceScope(openGene.locus_tag) : bgc;
-  const { rows: evidence, retry: retryEvidence } = useBgcGeneEvidenceRows(evidenceScope, servedSampleId, openView?.state === 'annotated');
+  const { rows: evidence, retry: retryEvidence } = useBgcGeneEvidenceRows(bgc, servedSampleId, openView?.state === 'annotated');
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const drawerRef = useRef<HTMLElement>(null);
   // The drawer is revealed when a gene is opened from here, never at mount (coming back to the tab does not move the page). Opened
@@ -157,10 +139,9 @@ export const GeneRoleTable: React.FC<{
 
   const term = searchTerm.trim().toLowerCase();
   const shownGenes = term === '' ? genes : genes.filter((g) => g.locus_tag.toLowerCase().includes(term) || (g.gene_name && g.gene_name.toLowerCase().includes(term)) || geneProductMatches(g, term));
-  const placement = bgc.placement;
   // CoreFinder's label is a column of its own, its scope said once in the heading (T772b)
   const showCorefinder = corefinder !== null && genes.some((g) => corefinderCell(g, corefinder) !== null);
-  const columnCount = 3 + (placement ? 1 : 0) + (showCorefinder ? 1 : 0) + (showClass ? 1 : 0) + (showVirulence ? 1 : 0) + (showResistance ? 1 : 0) + (showWhere ? 1 : 0);
+  const columnCount = 3 + (showCorefinder ? 1 : 0) + (showClass ? 1 : 0) + (showVirulence ? 1 : 0) + (showResistance ? 1 : 0) + (showWhere ? 1 : 0);
 
   return (
     <section
@@ -202,7 +183,6 @@ export const GeneRoleTable: React.FC<{
           <thead>
             <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-semibold uppercase tracking-wider text-caption">
               <th scope="col" className="py-2 pr-3">Gene</th>
-              {placement && <th scope="col" className="py-2 pr-3">BGC</th>}
               <th scope="col" className="py-2 pr-3">Product</th>
               <th scope="col" className="py-2 pr-3">Role and level</th>
               {showCorefinder && <th scope="col" className="py-2 pr-3">{corefinderHeading(corefinder)}</th>}
@@ -264,11 +244,6 @@ export const GeneRoleTable: React.FC<{
                       </div>
                     )}
                   </th>
-                  {placement && (
-                    <td data-testid="gene-bgc" className="py-2.5 pr-3 min-w-[8rem] text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
-                      <BgcIds ids={placement.bgcIds(gene.locus_tag)} link={linkBgcs} />
-                    </td>
-                  )}
                   <td className="py-2.5 pr-3 min-w-[12rem] max-w-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
                     <div data-testid="gene-product-name">{product.name}</div>
                     {product.state === 'recorded' && product.kind !== 'none' && (
@@ -364,33 +339,8 @@ export const GeneRoleTable: React.FC<{
   );
 };
 
-/** The BGCs that list a gene ("none": it lies in no BGC); a link that opens the BGC where the page offers it. */
-const BgcIds: React.FC<{ ids: readonly string[]; link: boolean }> = ({ ids, link }) => {
-  if (ids.length === 0) return <span>none</span>;
-  return (
-    <div className="flex flex-col items-start gap-0.5">
-      {ids.map((id) =>
-        link ? (
-          <a
-            key={id}
-            {...bgcLinkProps(id, 'annotate')}
-            aria-label={`Open ${id} on its BGC Annotate tab`}
-            className="inline-flex items-center min-h-6 px-1 -mx-1 rounded-sm font-mono font-bold underline underline-offset-2 text-left text-cyan-800 hover:text-cyan-950 dark:text-cyan-300 dark:hover:text-cyan-200 cursor-pointer [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
-          >
-            {id}
-          </a>
-        ) : (
-          <span key={id} className="font-mono font-bold [overflow-wrap:anywhere]">
-            {id}
-          </span>
-        ),
-      )}
-    </div>
-  );
-};
-
 /** Where the protein goes: the localization call, the transmembrane count and the classical-secretion class, each only where the summary has a value for it. */
-const WhereCell: React.FC<{ gene: GeneSummaryView; states: AnnotateStatesView; record: SecretionRecordView }> = ({ gene, states, record }) => {
+export const WhereCell: React.FC<{ gene: GeneSummaryView; states: AnnotateStatesView; record: SecretionRecordView }> = ({ gene, states, record }) => {
   const secretion = geneSecretion(gene, states, record);
   return (
     <>

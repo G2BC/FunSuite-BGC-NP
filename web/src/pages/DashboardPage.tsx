@@ -51,7 +51,7 @@ export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({
     return (
       <div className="space-y-6">
         <NoBgcNotice nothingTo="classify, score or draw" />
-        {/* a Gene Prediction sequence with no BGC still lists every gene it kept (T639) */}
+        {/* a Gene Prediction sequence with no BGC still draws every gene it kept, on its track (T639); the table of them is the Genes view (T803) */}
         <SequenceGenesSection />
         <MobilomeRadar />
       </div>
@@ -136,7 +136,7 @@ export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({
       {/* Top Analytical KPI Banner */}
       <KpiBanner />
 
-      {/* With Gene Prediction, every gene of the sequence, not only the genes of the BGCs (T639): drawn for a Gene Prediction dataset alone */}
+      {/* With Gene Prediction, every gene of the sequence on one track, not only the genes of the BGCs (T639), and the link to the table of them (T803): drawn for a Gene Prediction dataset alone */}
       <SequenceGenesSection />
 
       {/* Row 1: Donut Class Distribution & Starship Mobilome Radar */}

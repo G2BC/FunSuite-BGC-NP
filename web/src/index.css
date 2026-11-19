@@ -619,3 +619,39 @@ html:has(header :focus-visible) {
     right: 6px;
   }
 }
+
+/*
+ * The Starship's gene table (T803, `docs/redesign/proposal.md` §6.4, mock-up `a7`; `components/genes/StarshipGenesTable.tsx`). The table lists up to a hundred genes a page, so its header row sticks to the
+ * page's header while the rows scroll: at least 1280 px wide and more than 500 px high (`GENES_TABLE_WIDE_QUERY` of `utils/starshipGenes.ts` spells the same query, and a test keeps the two equal; the
+ * short-window height is the app's one, the header's), where the table fits its region and the region has no sideways scroll of its own, so the header sticks to the PAGE and not to a scroller. To
+ * fit whatever columns the table has (seven, or ten with the virulence, the resistance and the cluster columns) the table has a FIXED layout there, each `<col>` taking the share
+ * `columnWidths` of `utils/starshipGenes.ts` gives it (`--genes-col`), and a long word breaks inside its cell.
+ * Below that window the region scrolls sideways (a labelled, focusable region, a tab stop only then) and the header row scrolls with the table. The sticky header covers what the browser scrolls under
+ * it, so the page's scroll padding grows by the header row's height (`--thead-height`, which the table writes from a ResizeObserver, never typed): a gene link that takes the focus is left below both rows.
+ * A control of the page's own header zeroes the padding (`html:has(header :focus-visible)` above has the higher specificity).
+ */
+@layer components {
+  .genes-region {
+    position: relative;
+    overflow-x: auto;
+  }
+}
+@media (min-width: 1280px) and (min-height: 501px) {
+  .genes-region {
+    overflow-x: visible;
+  }
+  .genes-region table {
+    table-layout: fixed;
+  }
+  .genes-region .genes-col {
+    width: var(--genes-col);
+  }
+  .genes-region thead th {
+    position: sticky;
+    top: var(--header-height, 0px);
+    z-index: 1;
+  }
+  html:has(.genes-region) {
+    scroll-padding-top: calc(var(--header-height, 0px) + var(--thead-height, 0px) + 0.5rem);
+  }
+}

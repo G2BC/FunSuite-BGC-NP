@@ -4,15 +4,13 @@ import { useBgcData } from '../context/BgcDataContext';
 import { NoBgcNotice } from '../components/common/NoBgcNotice';
 import { NoDatasetScreen } from '../components/common/NoDatasetScreen';
 import { AnnotationNotComputed } from '../components/annotation/BgcAnnotationPanel';
-import { GeneCountLine, StepZeroGenesSection } from '../components/annotation/AllGenesSection';
 import { BgcAnnotateTable } from '../components/annotation/BgcAnnotateTable';
 import { AnnotatorStatesPanel } from '../components/annotation/AnnotatorStates';
 import { ResistanceRunLine } from '../components/annotation/ResistanceCandidates';
 import { VirulenceRunLine } from '../components/annotation/VirulenceAxis';
 import { StepStatusPanel } from '../components/common/StepStatusNote';
 import { AnnotationExportsCard } from '../components/common/AnnotationExports';
-import { annotationAbsenceNote, annotationOverview, bgcAnnotateStates, outsideBgcGenes, overviewWords, resistanceRun, virulenceRun } from '../utils/annotationRecord';
-import { readsStepZeroOutput } from '../utils/genePrediction';
+import { annotationAbsenceNote, annotationOverview, bgcAnnotateStates, overviewWords, resistanceRun, virulenceRun } from '../utils/annotationRecord';
 import { useAnnotationExports } from '../utils/useAnnotationExports';
 import { BGC_ANNOTATE, stepLabel, stepTitle } from '../utils/steps';
 
@@ -21,8 +19,8 @@ import { BGC_ANNOTATE, stepLabel, stepTitle } from '../utils/steps';
  * dataset with BGC Annotate's summary of it, each opening the BGC page on its BGC Annotate tab (`#/bgcs/<id>?tab=annotate`, where
  * the genes and the evidence behind each role are). It shows only what the dataset holds: when no cluster has a summary, or the
  * run ran no annotator, it says which, in the words of the BGC page's tab (`utils/annotationRecord.ts`, the one reader of the
- * records), and lists nothing; a cluster with no summary among clusters that have one says so in its own row. With Gene Prediction the genes no BGC lists
- * are annotated too, and a section below the table lists them (T614, `OutsideGenesSection`). Above the table `AnnotatorStatesPanel`
+ * records), and lists nothing; a cluster with no summary among clusters that have one says so in its own row. The genes of a Starship, those of its clusters and the ones no
+ * cluster lists, are the `Genes` view's (T803), never listed here. Above the table `AnnotatorStatesPanel`
  * names the annotators that FAILED, once for each reason the report records, a failed reconciliation and summaries the merge could not
  * place (T432, T630, board decisions 52 and 73: the dataset's `metadata.bgc_annotate`, read by the same helper); it draws nothing when
  * none failed, and an annotator that was not requested, an opt-in one left out or a tool that was not installed is not said. The table's
@@ -40,16 +38,12 @@ export const BgcAnnotatePage: React.FC<{ navigate: (route: string) => void }> = 
   // the number of self-resistance candidates of the run, or that the test is not assessable for the input (T695): the run's own record, read by the one reader
   const resistance = useMemo(() => resistanceRun(report.metadata), [report.metadata]);
   const { exports: annotatedExports, retry: retryExports } = useAnnotationExports(servedSampleId, bgcs.length > 0);
-  // With Gene Prediction the genes no BGC lists are annotated too (T614): the dataset's record of them, read by the one reader
-  const outside = useMemo(() => outsideBgcGenes(report, readsStepZeroOutput(report)), [report]);
 
   // A dataset is loaded but no tool called a BGC: there is no cluster to list (T140).
   if (bgcs.length === 0 && report.sample_id) {
     return (
       <div className="space-y-6">
         <NoBgcNotice nothingTo="annotate or list" />
-        <GeneCountLine />
-        <StepZeroGenesSection outside={outside} />
       </div>
     );
   }
@@ -75,7 +69,6 @@ export const BgcAnnotatePage: React.FC<{ navigate: (route: string) => void }> = 
           <p className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]" data-testid="bgc-annotate-counts">
             {overviewWords(overview.counts)}
           </p>
-          <GeneCountLine />
           <VirulenceRunLine run={virulence} />
           <ResistanceRunLine run={resistance} />
         </div>
@@ -92,8 +85,6 @@ export const BgcAnnotatePage: React.FC<{ navigate: (route: string) => void }> = 
           <AnnotationNotComputed note={annotationAbsenceNote(states, overview.state, overview.note)} command states={states} />
         )}
       </section>
-
-      <StepZeroGenesSection outside={outside} />
 
       <AnnotationExportsCard sampleId={servedSampleId} view={annotatedExports} onRetry={retryExports} />
     </div>

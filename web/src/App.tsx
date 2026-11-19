@@ -9,6 +9,7 @@ import { DiscoveryPage } from './pages/DiscoveryPage';
 import { ExplorerPage } from './pages/ExplorerPage';
 import { BgcAnnotatePage } from './pages/BgcAnnotatePage';
 import { GenePredictionPage } from './pages/GenePredictionPage';
+import { StarshipGenesPage } from './pages/StarshipGenesPage';
 import { VisualizerPage } from './pages/VisualizerPage';
 import { NetworkPage } from './pages/NetworkPage';
 import { ProgressPage } from './pages/ProgressPage';
@@ -139,6 +140,8 @@ const AppContent: React.FC = () => {
         return <ExplorerPage navigate={navigate} />;
       case 'bgc-annotate':
         return <BgcAnnotatePage navigate={navigate} />;
+      case 'starship-genes':
+        return <StarshipGenesPage headingId={PLACE_HEADING_ID} />;
       case 'discovery':
         return <DiscoveryPage navigate={navigate} stageFocus={page.focus} />;
       case 'network':
@@ -196,8 +199,10 @@ const AppContent: React.FC = () => {
 
   // A page of the results is a DATA page: its column is wide (`--page-max` of `index.css`, about 1,600 px, T798); Home, Progress, About, How to Use and the rules are prose, and keep the narrow column.
   const dataPage = place.stage !== 'none';
-  // The page of a cluster draws its own visible top heading, the cluster's id (`ClusterHeading`); every other place has the app's, which a screen reader lands on and a script can focus.
-  const placeDrawsItsHeading = place.stage === 'show' && place.place.cluster !== null && isClusterView(place.place.view);
+  // The page of a cluster draws its own visible top heading, the cluster's id (`ClusterHeading`), and a Starship's `Genes` view its own, `Genes` (T803); every other place has the app's, which a screen
+  // reader lands on and a script can focus.
+  const placeDrawsItsHeading =
+    place.stage === 'show' && ((place.place.cluster !== null && isClusterView(place.place.view)) || (place.place.cluster === null && place.place.view === 'genes'));
 
   return (
     <div
