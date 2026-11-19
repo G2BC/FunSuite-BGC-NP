@@ -191,7 +191,7 @@ function findings(mod) {
   check('clusters, columns annotation', page('clusters', { columns: 'annotation' }), { page: 'bgc-annotate' });
   check('clusters, columns chemistry', page('clusters', { columns: 'chemistry' }), { page: 'discovery', focus: 'all' });
   check('clusters, another columns value', page('clusters', { columns: 'overview' }), { page: 'explorer' });
-  check('genes', page('genes'), { page: 'bgc-annotate' });
+  check('genes', page('genes'), { page: 'starship-genes' });
   check('compounds', page('compounds'), { page: 'discovery', focus: 'all' });
   check('gcf-network', page('gcf-network'), { page: 'network' });
   check('gene-prediction', page('gene-prediction'), { page: 'gene-prediction' });
@@ -324,7 +324,7 @@ describe('The battery can fail: mutated copies of utils/sampleViews.ts disagree 
     ['#/visualizer forgets the cluster', 'return lastCluster !== null && facts.clusterIds.includes(lastCluster)', 'return false'],
     ['the Explorer shows annotation', "if (columns === 'annotation') return { page: 'bgc-annotate' };", ''],
     ['chemistry is a page of its own step', "if (columns === 'chemistry') return { page: 'discovery', focus: 'all' };", "if (columns === 'chemistry') return { page: 'discovery', focus: 'chemical-structure' };"],
-    ['the genes view is the Explorer', "case 'genes':\n    case 'bgc-annotate':", "case 'bgc-annotate':"],
+    ['the genes view is BGC Annotate\'s page', "case 'genes':\n      return { page: 'starship-genes' };", "case 'genes':\n      return { page: 'bgc-annotate' };"],
     ['compounds is one step', "case 'compounds':\n      return { page: 'discovery', focus: 'all' };", "case 'compounds':\n      return { page: 'discovery', focus: 'chemical-structure' };"],
     ['the title is another order', 'const title = `${scope} · ${view} · ${name} · ${TITLE_BRAND}`;', 'const title = `${view} · ${scope} · ${name} · ${TITLE_BRAND}`;'],
     ['the title has no brand', 'const title = `${scope} · ${view} · ${name} · ${TITLE_BRAND}`;', 'const title = `${scope} · ${view} · ${name}`;'],

@@ -4297,7 +4297,8 @@ describe('A focused control is never left under the sticky header (T170, WCAG 2.
 
   it('is not overridden: no other scroll padding on the root, no overflow on the root that would move the scroller', () => {
     const declared = [...code.matchAll(/([^{}]+)\{[^{}]*\bscroll-padding(?:-[a-z]+)?\s*:/g)].map((m) => m[1].replace(/\s+/g, ' ').trim());
-    assert.deepStrictEqual(declared, ['html', 'html:has(header :focus-visible)', 'html', 'html'], 'the four rules above (the last two inside the short-window and the narrow-window queries) are the only scroll padding of the stylesheet');
+    // the fifth is the Starship's gene table (T803): in the window its header sticks in, the padding grows by the header row's height (its own block below)
+    assert.deepStrictEqual(declared, ['html', 'html:has(header :focus-visible)', 'html', 'html', 'html:has(.genes-region)'], 'the four rules above (the last two inside the short-window and the narrow-window queries) and the gene table\'s are the only scroll padding of the stylesheet');
     assert.doesNotMatch(code, /(?:^|\n)(?:html|body|#root)\s*\{[^}]*\boverflow(?:-y)?\s*:\s*(?:auto|scroll|hidden)/, 'the root must stay the scroller: the padding is set on it');
     assert.doesNotMatch(read('App.tsx'), /scroll-p[a-z]*-|scrollPadding/);
     const index = fs.readFileSync(path.join(webDir, 'index.html'), 'utf-8');
@@ -4309,7 +4310,11 @@ describe('A focused control is never left under the sticky header (T170, WCAG 2.
     // scrolls with its header and its tab stops are the Evidence buttons, so there is nothing to give room to.
     const table = read('components', 'annotation', 'GeneRoleTable.tsx');
     assert.doesNotMatch(table, /sticky|--thead-height|useHeightVariable/);
-    for (const file of tsxFiles) assert.ok(!fs.readFileSync(file, 'utf-8').includes('--thead-height'), `${path.relative(webSrcDir, file)} must not spell the header-row variable`);
+    // the one table whose header row sticks is the Starship's gene table (T803, its own block at the end of this file): it alone writes the header-row variable
+    for (const file of tsxFiles) {
+      if (file.endsWith(path.join('components', 'genes', 'StarshipGenesTable.tsx'))) continue;
+      assert.ok(!fs.readFileSync(file, 'utf-8').includes('--thead-height'), `${path.relative(webSrcDir, file)} must not spell the header-row variable`);
+    }
     assert.ok(!fs.existsSync(path.join(webSrcDir, 'components', 'inspector', 'GeneFeatureTable.tsx')), 'the Gene & Domain Features table is gone');
   });
 
@@ -13285,17 +13290,18 @@ describe('A gene shows what the input file names it and no functional annotation
     const headers = [...code.matchAll(/<th scope="col"[^>]*>([^<]+)<\/th>/g)].map((m) => m[1].trim());
     // T629: the gene table is BGC Annotate's (the old Gene & Domain Features table is merged into it): the gene, its product, role and level in one cell, protein class and integrity in
     // one, localization and secretion in one; nothing of the input file's functional annotation
-    // T640: the table of every gene (Gene Prediction) adds one column after the gene, "BGC", drawn only for a table that has the placement of its genes
+    // T640: the table of every gene (Gene Prediction) had a "BGC" column after the gene, drawn only for a table that had the placement of its genes; T803 gave a Starship's genes one table of their own
+    // (`StarshipGenesTable`, its own block at the end of this file), so this one is a cluster's: no BGC column
     // T772b: and, for a Gene Prediction dataset, CoreFinder's label in a column of its own whose heading says the scope of the run once (`CoreFinder (whole sequence)`)
-    if (JSON.stringify(headers) !== JSON.stringify(['Gene', 'BGC', 'Product', 'Role and level', '{corefinderHeading(corefinder)}', 'Protein class and integrity', 'Virulence', 'Resistance', 'Localization and secretion'])) {
+    if (JSON.stringify(headers) !== JSON.stringify(['Gene', 'Product', 'Role and level', '{corefinderHeading(corefinder)}', 'Protein class and integrity', 'Virulence', 'Resistance', 'Localization and secretion'])) {
       found.push(`the gene table has the gene, its product and the merged role, class and localization cells only, got ${JSON.stringify(headers)}`);
     }
     // one cell per column after the gene's own (the one `<td colSpan=...>` is the row a search that matches no gene shows: a filter state, not a column)
     // T687: the Virulence column (drawn only when some gene has a claim on the axis) is the sixth; T695: the Resistance column (drawn only when some gene is a candidate or has a bacterial AMR profile) the seventh
-    if ((code.match(/<td (?!colSpan)/g) ?? []).length !== 8) found.push('one cell per column after the gene cell: eight <td> (CoreFinder\'s label is the fifth, T772b)');
+    if ((code.match(/<td (?!colSpan)/g) ?? []).length !== 7) found.push('one cell per column after the gene cell: seven <td> (CoreFinder\'s label is the fourth, T772b)');
     if (ANNOTATION_LINKS.test(code) || ANNOTATION_LINKS.test(stripComments(track))) found.push('no link of a gene to an annotation database');
-    // T794: the one link is the BGC id of a gene of every-gene table, to the cluster's own BGC Annotate tab; none leads to an annotation database
-    if (/<a\s/.test(code.replace(/<a\s+key=\{id\}\s+\{\.\.\.bgcLinkProps\(id, 'annotate'\)\}[\s\S]*?<\/a>/, ''))) found.push('the gene table and its drawer hold no link');
+    // T794, T803: the BGC id of a gene was the one link, in the table of every gene; that table is the Starship's (components/genes/StarshipGenesTable.tsx), and this one holds no link
+    if (/<a\s/.test(code)) found.push('the gene table and its drawer hold no link');
     if (!/placeholder="Search locus tag, gene name, product\.\.\."\s*aria-label="Search locus tag, gene name, product"/.test(code)) {
       found.push('the table search says what it searches: the identity');
     }
@@ -14313,9 +14319,9 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
       if (/\btext-white\b/.test(code)) found.push(`${name} writes white text: a chip takes its ink from readableTextColor`);
     }
     const table = sources[`${ANNOTATION_DIR}/GeneRoleTable.tsx`] ?? '';
-    // T614: the table is the table of a BGC's genes and of the genes no BGC lists; its region is named by the subject's noun phrase ("Genes of this cluster" / "Genes outside every BGC")
+    // T614, T803: the table is the table of a BGC's genes (the genes no BGC lists are the Starship's Genes view's); its region is named by the subject's noun phrase ("Genes of this cluster")
     if (!/role="region"\s+aria-label=\{`\$\{subject\.genes\} with their product, role, evidence level, protein class, catalytic integrity, localization and secretion \(scrolls on a narrow screen\)`\}\s+tabIndex=\{0\}\s+className="overflow-auto max-h-\[32rem\][^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"/.test(table)
-      || !/genes: 'Genes of this cluster',/.test(table) || !/genes: 'Genes outside every BGC',/.test(table)) {
+      || !/genes: 'Genes of this cluster',/.test(table) || /genes: 'Genes outside every BGC',/.test(table)) {
       found.push('the gene role table is a labelled scroll region with the ring pair');
     }
     if (!/<caption className="sr-only">/.test(table)) found.push('the gene role table has a caption');
@@ -14573,7 +14579,7 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     if (!hook.includes('if (servedSampleId === null) return { rows: GENE_EVIDENCE_NOT_SERVED_VIEW, retry };')) found.push('a dataset opened from a file says so and asks nothing');
     if (!hook.includes('if (answered) return { rows: answer.view, retry };') || !hook.includes('return { rows: GENE_EVIDENCE_LOADING_VIEW, retry };')) found.push('until the answer is in, the rows are loading, nothing else');
     if (!hook.includes('}, [needed, bgc, bgcId, servedSampleId, attempt]);')) found.push('the effect depends on everything the request is for');
-    if (!/const evidenceScope = bgc\.placement && openGene \? bgc\.placement\.evidenceScope\(openGene\.locus_tag\) : bgc;\s*const \{ rows: evidence, retry: retryEvidence \} = useBgcGeneEvidenceRows\(evidenceScope, servedSampleId, openView\?\.state === 'annotated'\);/.test(table)) found.push('the gene table asks for the rows when an annotated gene is open');
+    if (!/const \{ rows: evidence, retry: retryEvidence \} = useBgcGeneEvidenceRows\(bgc, servedSampleId, openView\?\.state === 'annotated'\);/.test(table)) found.push('the gene table asks for the rows when an annotated gene is open');
     if (!/evidence=\{evidence\}\s+states=\{states\}\s+secretion=\{secretion\}\s+onRetryEvidence=\{askAgain\}/.test(table)) found.push('the gene table hands the drawer the rows and the way to ask again');
     if (!/const askAgain = \(\) => \{\s*retryEvidence\(\);\s*drawerRef\.current\?\.focus\(\);\s*\};/.test(table)) found.push('asking again gives the focus to the drawer, which the refusal\'s button leaves behind');
     if (/contextRows|ContextRowsView/.test(table)) found.push('the gene table reads the BGC-level rows: a gene\'s rows are the server\'s own');
@@ -14612,7 +14618,7 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
       ['nothing is loading before the answer', mutate(HOOK, 'return { rows: GENE_EVIDENCE_LOADING_VIEW, retry };', "return { rows: { state: 'rows', byGene: new Map() }, retry };")],
       ['the answer taken as it comes', mutate(HOOK, 'settle(geneEvidenceFromResponse(payload, bgcId))', 'settle(payload as never)')],
       ['the effect not tied to the attempt', mutate(HOOK, '[needed, bgc, bgcId, servedSampleId, attempt]', '[needed, bgc, bgcId, servedSampleId]')],
-      ['the gene table asking for the rows with no gene open', mutate(TABLE, "useBgcGeneEvidenceRows(evidenceScope, servedSampleId, openView?.state === 'annotated')", 'useBgcGeneEvidenceRows(evidenceScope, servedSampleId, true)')],
+      ['the gene table asking for the rows with no gene open', mutate(TABLE, "useBgcGeneEvidenceRows(bgc, servedSampleId, openView?.state === 'annotated')", 'useBgcGeneEvidenceRows(bgc, servedSampleId, true)')],
       ['the way to ask again not handed on', mutate(TABLE, 'onRetryEvidence={askAgain}\n', '')],
       ['asking again leaving the focus on a button that goes', mutate(TABLE, 'retryEvidence();\n    drawerRef.current?.focus();', 'retryEvidence();')],
       ['asking again not asking', mutate(TABLE, 'retryEvidence();\n    drawerRef.current?.focus();', 'drawerRef.current?.focus();')],
@@ -14666,7 +14672,9 @@ describe('The role a view shows for a gene is read in one place, utils/geneColou
   const ts = createRequire(import.meta.url)('typescript');
   const HELPER = 'utils/geneColour.ts';
   const MINING = 'utils/colorScales.ts';
+  // BGC Annotate's own record is shown in components/annotation/ and, for a Starship's genes, in components/genes/ (T803): the same record, in the table of every gene
   const ANNOTATE_TAB = 'components/annotation/';
+  const ANNOTATE_RECORD_DIRS = [ANNOTATE_TAB, 'components/genes/'];
   const KIND_FIELDS = new Set(['function', 'is_core']);
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const sources = () =>
@@ -14697,7 +14705,7 @@ describe('The role a view shows for a gene is read in one place, utils/geneColou
         if (rel !== HELPER && rel !== MINING && ts.isIdentifier(node) && node.text === 'getGeneRoleColor') found.push(`${at(node)} names getGeneRoleColor: ask ${HELPER} geneRole`);
         if (
           rel !== HELPER &&
-          !rel.startsWith(ANNOTATE_TAB) &&
+          !ANNOTATE_RECORD_DIRS.some((dir) => rel.startsWith(dir)) &&
           ts.isPropertyAccessExpression(node) &&
           node.name.text === 'role' &&
           ts.isPropertyAccessExpression(node.expression) &&
@@ -16957,7 +16965,7 @@ describe('BGC Annotate says which annotator did not run, with the reason the rep
   it('knows every component of the annotation folder: a new one is checked by the T281 scan and listed here', () => {
     const known = new Set([
       'AnnotationBadges.tsx', 'AnnotationEvidenceDrawer.tsx', 'AnnotatorStates.tsx', 'BgcAnnotateCell.tsx', 'BgcAnnotateTable.tsx', 'BgcAnnotationCard.tsx',
-      'BgcAnnotationPanel.tsx', 'BgcEvidenceRows.tsx', 'AllGenesSection.tsx', 'EvidenceRowsTable.tsx', 'GeneProductDetails.tsx', 'GeneRoleTable.tsx', 'LocalizationSecretion.tsx', 'OutsideGenesSection.tsx', 'RowsStateNote.tsx',
+      'BgcAnnotationPanel.tsx', 'BgcEvidenceRows.tsx', 'EvidenceRowsTable.tsx', 'GeneProductDetails.tsx', 'GeneRoleTable.tsx', 'LocalizationSecretion.tsx', 'RowsStateNote.tsx',
       'VirulenceAxis.tsx', 'ResistanceCandidates.tsx', 'CharacterizedReferences.tsx',
     ]);
     // CharacterizedReferences.tsx (T782) draws nothing for a gene with no characterized reference (`geneCharacterizedReferences` is empty: a gene that is not the same protein as a characterized gene of
@@ -16967,11 +16975,7 @@ describe('BGC Annotate says which annotator did not run, with the reason the rep
     // ResistanceCandidates.tsx (T695) draws nothing for a cluster that is not annotated or has no candidate (an assessed cluster with none, a test that is not assessable and a summary that
     // records no block all write nothing), nothing in a cell for a gene that is not a candidate and has no bacterial AMR profile, and nothing for a run that records no resistance track
     // (`resistanceRun` is `not_in_dataset`) or whose annotator did not run (an annotator that FAILED is the tab's annotator-failure line)
-    // AllGenesSection.tsx (T640): the count line and the table of every gene (GeneRoleTable) draw nothing for a dataset whose input did not come from Gene Prediction, and the
-    // annotators' states are the table's own per gene (the same states as OutsideGenesSection's)
-    // OutsideGenesSection.tsx (T614) draws nothing for a dataset whose input did not come from Gene Prediction (`not_applicable`), says "not recorded" for a Gene Prediction dataset
-    // whose BGC Mining report predates the record of the genes outside the BGCs, and otherwise the table of those genes (GeneRoleTable, with the annotators' states of T432), so a
-    // sample BGC Annotate did not run on shows the table's own not-run words per gene, never an empty component
+    // T803: AllGenesSection.tsx (T640) and OutsideGenesSection.tsx (T614) are gone: a Starship's genes are ONE table, the `Genes` view, in components/genes/ (the block at the end of this file)
     // GeneProductDetails.tsx (T509) draws nothing for a gene whose summary records no product (`geneProduct` is `not_recorded`: BGC Annotate has no
     // summary of the gene, or its report was written before T475), so a sample BGC Annotate did not run on shows the input's label as before
     for (const name of fs.readdirSync(path.join(webSrcDir, ANNOTATION_DIR))) assert.ok(known.has(name), `${name} is new: say in this block what it draws when its annotator did not run (T432)`);
@@ -18440,15 +18444,15 @@ describe('A BGC that is the whole Gene Prediction sequence says it is no detecti
 });
 
 
-describe('With Gene Prediction BGC Annotate annotates every protein, and CoreFinder always runs: the page lists the genes no BGC lists (T614)', () => {
-  // T614 (decided 2026-10-31): the genes outside every BGC are annotated like the others and have no BGC. They are listed on BGC Annotate's step page by one section
-  // (`OutsideGenesSection`), whose table is the gene table of a cluster with the nouns changed (`GeneRoleTable` with `OUTSIDE_GENES_SUBJECT`), so the evidence drawer, the
-  // columns, the annotators' states and the rows request are the ones already pinned. The records are read by `outsideBgcGenes()` alone (the T281 scan lists
-  // `genes_outside_bgcs`), and the launcher shows CoreFinder ticked and fixed while the Gene Prediction box is ticked.
+describe('With Gene Prediction BGC Annotate annotates every protein, and CoreFinder always runs: the genes no BGC lists are the Genes view\'s (T614, T803)', () => {
+  // T614 (decided 2026-10-31): the genes outside every BGC are annotated like the others and have no BGC. Until T803 BGC Annotate's step page listed them in one section
+  // (`OutsideGenesSection`); a Starship's genes are ONE table now, the `Genes` view (`StarshipGenesTable`, its own block at the end of this file), so BGC Annotate's page lists no gene, says
+  // nothing of the sequence's genes and reads no record of them. What stays here is CoreFinder's line (drawn only where it skipped or failed), the cluster table's CoreFinder column, the rows hook's
+  // scope and the launcher, which shows CoreFinder ticked and fixed while the Gene Prediction box is ticked. The records are read by `outsideBgcGenes()` alone (the T281 scan lists `genes_outside_bgcs`).
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const sources = () => ({
     'pages/BgcAnnotatePage.tsx': read('pages/BgcAnnotatePage.tsx'),
-    'components/annotation/OutsideGenesSection.tsx': read('components/annotation/OutsideGenesSection.tsx'),
+    'components/genes/CorefinderSequenceNote.tsx': read('components/genes/CorefinderSequenceNote.tsx'),
     'components/annotation/GeneRoleTable.tsx': read('components/annotation/GeneRoleTable.tsx'),
     'pages/HomePage.tsx': read('pages/HomePage.tsx'),
     'utils/useBgcGeneEvidenceRows.ts': read('utils/useBgcGeneEvidenceRows.ts'),
@@ -18465,26 +18469,17 @@ describe('With Gene Prediction BGC Annotate annotates every protein, and CoreFin
       if (pattern.test(src[rel] ?? '')) found.push(`${rel}: ${what}`);
     };
     const PAGE = 'pages/BgcAnnotatePage.tsx';
-    const SECTION = 'components/annotation/OutsideGenesSection.tsx';
+    const NOTE = 'components/genes/CorefinderSequenceNote.tsx';
     const TABLE = 'components/annotation/GeneRoleTable.tsx';
-    // the page: the reader's view, in a hook above the early returns, shown beside the table and in the zero-BGC state (a sequence may have no BGC at all)
-    must(PAGE, /const outside = useMemo\(\(\) => outsideBgcGenes\(report, readsStepZeroOutput\(report\)\), \[report\]\);/, 'the page takes the genes no BGC lists from the one reader, and asks the Gene Prediction reader whether the input came from it');
-    must(PAGE, /<NoBgcNotice nothingTo="annotate or list" \/>\s*<GeneCountLine \/>\s*<StepZeroGenesSection outside=\{outside\} \/>/, 'a sequence with no BGC still lists its genes');
-    must(PAGE, /<StepZeroGenesSection outside=\{outside\} \/>\s*<AnnotationExportsCard/, 'the section follows the BGC table');
-    if (src[PAGE] && src[PAGE].indexOf('const outside = useMemo') > src[PAGE].indexOf('if (bgcs.length === 0 && report.sample_id)')) found.push(`${PAGE}: the hook runs after an early return`);
-    // the section: nothing for a dataset that did not come from Gene Prediction, a note for each state with no genes, the shared table for the rest, no table of its own
-    must(SECTION, /if \(view\.state === 'not_applicable'\) return null;/, 'a dataset that did not come from Gene Prediction draws nothing');
-    must(SECTION, /view\.state === 'not_recorded' \|\| view\.state === 'none'/, 'the two states with no genes are a note');
-    must(SECTION, /role="note"/, 'a state with no genes is a note');
-    must(SECTION, /<GeneRoleTable\s+bgc=\{view\.scope\}\s+subject=\{OUTSIDE_GENES_SUBJECT\}/, 'the genes are the shared gene table with the outside nouns');
-    must(SECTION, /<CorefinderSequenceNote view=\{view\.corefinder\} \/>/, 'CoreFinder\'s run over the sequence is said');
-    mustNot(SECTION, /<table|<th\b/, 'a table of its own: the genes use the gene table');
-    mustNot(SECTION, /\.genes_outside_bgcs|metadata\??\.corefinder|input_from_step/, 'reads the record itself: outsideBgcGenes does');
-    mustNot(SECTION, /\bStep \d|\btext-white\b|\bopacity-/, 'a step number, white text or an opacity');
-    // CoreFinder's words are the record's: its reason and error unchanged, never a sentence typed here
-    must(SECTION, /\{view\.reason\}/, 'a skipped or failed run prints the recorded reason');
-    must(SECTION, /\{view\.words\}/, 'a run prints the record\'s words');
-    // the gene table keeps one component for both subjects: nouns from the subject, CoreFinder's label only where asked
+    // the page lists no gene of the sequence and reads no record of them: the Genes view does
+    mustNot(PAGE, /GeneCountLine|StepZeroGenesSection|OutsideGenesSection|outsideBgcGenes|readsStepZeroOutput/, 'the page lists the sequence\'s genes or reads their record: they are the Genes view\'s (T803)');
+    // CoreFinder's line: only a skipped or failed run, in the record's words
+    must(NOTE, /if \(view\.state !== 'skipped' && view\.state !== 'failed'\) return null;/, 'a run that went well, or none recorded, says nothing');
+    must(NOTE, /\{view\.reason\}/, 'a skipped or failed run prints the recorded reason');
+    must(NOTE, /text-amber-900 dark:text-amber-200/, 'the line is a degraded one, in its dark pair');
+    mustNot(NOTE, /\.genes_outside_bgcs|metadata\??\.corefinder|input_from_step/, 'reads the record itself: outsideBgcGenes does');
+    mustNot(NOTE, /\bStep \d|\btext-white\b|\bopacity-/, 'a step number, white text or an opacity');
+    // the cluster table keeps one component for its subject: nouns from the subject, CoreFinder's label only where asked
     // T772b: CoreFinder's label is a column (its scope said once, in the heading), read through the helper and drawn only for a table given `corefinder` (a cluster's table of a genome is what it was)
     must(TABLE, /const showCorefinder = corefinder !== null && genes\.some\(\(g\) => corefinderCell\(g, corefinder\) !== null\);/, 'CoreFinder\'s column is drawn only for a table given `corefinder` and some gene that has a label');
     must(TABLE, /\{showCorefinder && <th scope="col" className="py-2 pr-3">\{corefinderHeading\(corefinder\)\}<\/th>\}/, 'the scope of CoreFinder\'s run is the column heading, said once');
@@ -18515,16 +18510,15 @@ describe('With Gene Prediction BGC Annotate annotates every protein, and CoreFin
       const found = findings({ ...base, [rel]: base[rel].replace(from, to) });
       assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
     };
-    caught('components/annotation/OutsideGenesSection.tsx', "if (view.state === 'not_applicable') return null;", '', 'draws nothing');
-    caught('components/annotation/OutsideGenesSection.tsx', 'role="note"', '', 'is a note');
-    caught('components/annotation/OutsideGenesSection.tsx', '{view.reason}', 'a sentence typed here', 'prints the recorded reason');
-    caught('components/annotation/OutsideGenesSection.tsx', '{view.words}', 'a sentence typed here', 'record\'s words');
-    caught('components/annotation/OutsideGenesSection.tsx', '<GeneRoleTable', '<table><tbody></tbody></table><GeneRoleTable', 'a table of its own');
-    caught('components/annotation/OutsideGenesSection.tsx', 'dark:text-slate-100 tracking-tight', 'text-white tracking-tight', 'white text');
+    const NOTE = 'components/genes/CorefinderSequenceNote.tsx';
+    caught(NOTE, "if (view.state !== 'skipped' && view.state !== 'failed') return null;", '', 'says nothing');
+    caught(NOTE, '{view.reason}', 'a sentence typed here', 'prints the recorded reason');
+    caught(NOTE, 'text-amber-900 dark:text-amber-200', 'text-amber-900', 'degraded one');
+    caught(NOTE, 'text-xs text-amber-900', 'text-xs text-white text-amber-900', 'white text');
+    caught(NOTE, 'data-testid="outside-genes-corefinder">', 'data-testid="outside-genes-corefinder" data-n={view.metadata?.corefinder}>', 'reads the record itself');
+    caught('pages/BgcAnnotatePage.tsx', "import { BgcAnnotateTable }", "import { GeneCountLine } from '../components/genes/GeneCountShortfall';\nimport { BgcAnnotateTable }", 'lists the sequence\'s genes');
     caught('components/annotation/GeneRoleTable.tsx', 'const showCorefinder = corefinder !== null && genes.some', 'const showCorefinder = genes.some', 'CoreFinder\'s column is drawn only for a table given');
     caught('components/annotation/GeneRoleTable.tsx', '{corefinderHeading(corefinder)}', 'CoreFinder', 'the column heading, said once');
-    caught('pages/BgcAnnotatePage.tsx', '<StepZeroGenesSection outside={outside} />\n\n      <AnnotationExportsCard', '<AnnotationExportsCard', 'the section follows the BGC table');
-    caught('pages/BgcAnnotatePage.tsx', '<GeneCountLine />\n        <StepZeroGenesSection outside={outside} />', '', 'a sequence with no BGC still lists its genes');
     caught('pages/HomePage.tsx', '|| alwaysWithGenePrediction;', ';', 'cannot be unticked');
     caught('pages/HomePage.tsx', "(id === 'corefinder' && genePrediction) || ", '', 'selected while Gene Prediction is');
   });
@@ -19244,21 +19238,20 @@ describe('The Starship components of Gene Prediction: one reader, a section that
   });
 });
 
-describe('Every gene of a Gene Prediction sequence is shown on the BGC Mining and the BGC Annotate pages, read in one place and drawn as data (T639, T640)', () => {
-  // The user's requirement of 2026-11-01: every gene Gene Prediction kept is annotated (CoreFinder and BGC Annotate) and shown on the Step 1 and Step 2 pages. BGC Mining's page gets a section
-  // (`SequenceGenesSection`: the whole-sequence track `SequenceTrack` and a paged table), BGC Annotate's a count line, an "All genes" table (`GeneRoleTable` with a BGC column) beside the
-  // genes outside every BGC, and CoreFinder's label under every gene of a Gene Prediction dataset. The records are read by `utils/sequenceGenes.ts` and `stepZeroGenes` of
-  // `utils/annotationRecord.ts` alone; the geometry of the track is `utils/sequenceTrack.ts`. A genome draws nothing new.
+describe('The dashboard\'s section of a Gene Prediction sequence is its track and a link to the Genes view, read in one place and drawn as data (T639, T803)', () => {
+  // The user's requirement of 2026-11-01: every gene Gene Prediction kept is annotated (CoreFinder and BGC Annotate) and shown. T639 and T640 showed them twice, on BGC Mining's page (a section: the
+  // whole-sequence track `SequenceTrack` and a paged table) and on BGC Annotate's (a count line and an "All genes" table); T803 made them ONE table, the Starship's `Genes` view (its own block at the end
+  // of this file), so the dashboard's section keeps the track and links to the table. The records are read by `utils/sequenceGenes.ts` and `stepZeroGenes` of `utils/annotationRecord.ts` alone;
+  // the geometry of the track is `utils/sequenceTrack.ts`. A genome draws nothing new.
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const FILES = [
     'pages/DashboardPage.tsx',
-    'pages/BgcAnnotatePage.tsx',
     'components/dashboard/SequenceGenesSection.tsx',
     'components/dashboard/SequenceTrack.tsx',
-    'components/annotation/AllGenesSection.tsx',
-    'components/annotation/GeneRoleTable.tsx',
     'components/annotation/BgcAnnotationPanel.tsx',
-    'components/annotation/OutsideGenesSection.tsx',
+    'components/genes/StarshipGenesTable.tsx',
+    'pages/StarshipGenesPage.tsx',
+    'utils/starshipGenes.ts',
     'utils/sequenceGenes.ts',
     'utils/sequenceTrack.ts',
     'utils/annotationRecord.ts',
@@ -19275,11 +19268,8 @@ describe('Every gene of a Gene Prediction sequence is shown on the BGC Mining an
       if (pattern.test(code(src[rel] ?? ''))) found.push(`${rel}: ${what}`);
     };
     const DASH = 'pages/DashboardPage.tsx';
-    const PAGE = 'pages/BgcAnnotatePage.tsx';
     const SECTION = 'components/dashboard/SequenceGenesSection.tsx';
     const TRACK = 'components/dashboard/SequenceTrack.tsx';
-    const ALL = 'components/annotation/AllGenesSection.tsx';
-    const TABLE = 'components/annotation/GeneRoleTable.tsx';
     const PANEL = 'components/annotation/BgcAnnotationPanel.tsx';
     const READER = 'utils/sequenceGenes.ts';
     const GEOMETRY = 'utils/sequenceTrack.ts';
@@ -19288,7 +19278,7 @@ describe('Every gene of a Gene Prediction sequence is shown on the BGC Mining an
     must(DASH, /<KpiBanner \/>\s*(?:\{\/\*(?:(?!\*\/)[\s\S])*\*\/\}\s*)?<SequenceGenesSection \/>/, 'the sequence section follows the banner');
     must(DASH, /<NoBgcNotice nothingTo="classify, score or draw" \/>\s*(?:\{\/\*(?:(?!\*\/)[\s\S])*\*\/\}\s*)?<SequenceGenesSection \/>/, 'a sequence with no BGC still lists its genes');
     if (src[DASH] && src[DASH].indexOf('const handleInspectBgc') > src[DASH].indexOf('if (isLoading)')) found.push(`${DASH}: the BGC link handler is defined after an early return`);
-    // the section: nothing for a genome, the existing note for a report that predates the record, one reader, a paged table, real controls
+    // the section: nothing for a genome, the existing note for a report that predates the record, one reader, the track, and one link to the Genes view
     must(SECTION, /const view = useMemo\(\(\) => sequenceGenesView\(report\), \[report\]\);/, 'the section reads the dataset through the one reader');
     must(SECTION, /if \(view\.state === 'not_applicable'\) return null;/, 'a dataset that did not come from Gene Prediction draws nothing');
     must(SECTION, /role="note"/, 'a report that predates the genes outside the BGCs is a note');
@@ -19296,22 +19286,12 @@ describe('Every gene of a Gene Prediction sequence is shown on the BGC Mining an
     must(SECTION, /\{view\.heading\}/, 'the heading is the reader\'s');
     must(SECTION, /\{view\.noBgcDetected\}/, 'a sequence no detector called a BGC on says so as one line');
     must(SECTION, /view\.noBgcDetected !== null && \(/, '"No BGC detected" is drawn only when the reader says it');
-    must(SECTION, /export const SEQUENCE_PAGE_SIZE = 50;/, 'the table pages its rows');
-    must(SECTION, /\{pageRows\.map\(\(row\) => \(/, 'the table draws one page of rows');
-    must(SECTION, /<caption className="sr-only">/, 'the table has a caption');
-    must(SECTION, /<th scope="col" className="py-2 pr-3">Gene<\/th>/, 'column headers declare their scope');
-    must(SECTION, /<th scope="row"/, 'the gene cell is a row header');
-    must(SECTION, /role="region" aria-label="Genes of the sequence in coordinate order[^"]*" tabIndex=\{0\}/, 'the table scrolls in a labelled, focusable region');
-    must(SECTION, /aria-label="Search locus tag or BGC id"/, 'the search is labelled');
-    must(SECTION, /<nav aria-label="Pages of genes"/, 'the pager is a labelled navigation');
-    must(SECTION, /<a\s+key=\{id\}\s+\{\.\.\.bgcLinkProps\(id\)\}\s+aria-label=\{`Open \$\{id\} on its BGC page`\}/, 'a BGC id is a named, real link to its page (T794)');
-    must(SECTION, /\{row\.corefinder !== null && <div className="\[overflow-wrap:anywhere\]">\{row\.corefinder\}<\/div>\}/, 'CoreFinder\'s label is the record\'s (T772b: the scope of its run is the column heading, said once)');
-    must(SECTION, /\{view\.corefinderHeading\}/, 'the scope of CoreFinder\'s run is the heading of its column');
-    mustNot(SECTION, /\.scope\b|scope<\/div>/, 'the scope of the run under every label');
-    must(SECTION, /\{row\.marks\.length > 0 && \(\s*<ul/, 'an empty list is never drawn');
     must(SECTION, /<SequenceTrack view=\{view\} \/>/, 'the track is drawn over the same view');
+    must(SECTION, /<a\s+\{\.\.\.viewLinkProps\('genes'\)\}\s+data-testid="sequence-genes-link"/, 'the section links to the Genes view, a real link to its address (T794, T803)');
+    must(SECTION, /All \{view\.counts\.total\.toLocaleString\('en-US'\)\} \{view\.counts\.total === 1 \? 'gene' : 'genes'\} in one table/, 'the link says how many genes the table lists, from the reader\'s count');
+    mustNot(SECTION, /<table|<th\b|useState|SEQUENCE_PAGE_SIZE|aria-label="Search/, 'a table, a pager or a search of its own: the genes are the Genes view\'s (T803)');
     mustNot(SECTION, /\.genes_outside_bgcs|metadata\??\.|input_from_step|\.starfish_captains|\.detector_support|\.annotations?\b/, 'reads the record itself: sequenceGenesView does');
-    mustNot(SECTION, /<a\s(?!\s*key=\{id\}\s+\{\.\.\.bgcLinkProps\(id\)\})|dangerouslySetInnerHTML|\bStep \d|\btext-white\b|\bopacity-|\banimate-/, 'another link, injected markup, a step number, white text, an opacity or an animation (the one link is a gene\'s BGC id, T794)');
+    mustNot(SECTION, /<a\s(?!\s*\{\.\.\.viewLinkProps\('genes'\)\})|dangerouslySetInnerHTML|\bStep \d|\btext-white\b|\bopacity-|\banimate-/, 'another link, injected markup, a step number, white text, an opacity or an animation (the one link is a gene\'s BGC id, T794)');
     mustNot(SECTION, /\bsticky\b/, 'a sticky bar');
     // the track: a named figure, nothing scaled, every text a px at the 12.33 floor, a scroller the keyboard reaches, controls, both themes, no colour alone
     must(TRACK, /<svg\s+role="img"\s+aria-label=\{label\}\s+width=\{geometry\.width\}\s+height=\{geometry\.height\}\s+viewBox=\{`0 0 \$\{geometry\.width\} \$\{geometry\.height\}`\}/, 'the figure is named and drawn at its pixel size: a unit is a CSS px');
@@ -19344,33 +19324,10 @@ describe('Every gene of a Gene Prediction sequence is shown on the BGC Mining an
     must(READER, /detected === 0 \?/, '"No BGC detected" is read from the BGCs the report lists');
     mustNot(READER, /useBgcData|fetch\(|localStorage/, 'a context, a request or a storage');
     // BGC Annotate's page: the count line in the header, the genes section after the table and in the zero-BGC state
-    must(PAGE, /<GeneCountLine \/>/, 'the count line');
-    must(PAGE, /<StepZeroGenesSection outside=\{outside\} \/>\s*<AnnotationExportsCard/, 'the genes section follows the BGC table');
-    must(ALL, /export const GeneCountLine/, 'the count line component');
-    must(ALL, /role="alert" data-testid="gene-count-shortfall"[^>]*text-amber-900 dark:text-amber-200/, 'a shortfall is a degraded line (amber with its pair), not a failure');
-    must(ALL, /\{view\.line\}/, 'the line is the reader\'s');
-    must(ALL, /const exported = coverageShortfall\(useGeneCoverage\(servedSampleId, finalOutput\.files, view !== null\)\);/, 'the final output\'s own coverage sentence is read through the helper, asked only for a Gene Prediction dataset');
-    must(ALL, /useFinalOutputFiles\(view === null \? null : servedSampleId\)/, 'the final output is listed only for a Gene Prediction dataset');
-    must(ALL, /\{warning\}/, 'a warning is the reader\'s');
-    must(ALL, /if \(all\.state !== 'genes' \|\| \(outside\.state === 'genes' && all\.inBgcs === 0\)\) return <OutsideGenesSection view=\{outside\} \/>;/, 'a genome, a report that predates the record and a sequence with no gene in a BGC keep the section that was');
     // T799: the switch is the one SegmentedControl (links to the address's `genes`), and the open gene is the address's `gene`, dropped by a change of table
-    must(ALL, /<SegmentedControl\s+label="Genes shown"\s+testId="step-zero-genes-switch"/, 'the switch is the one SegmentedControl, a labelled group of links');
-    must(ALL, /href: hrefWith\(\{ genes: 'outside', gene: null \}\)/, 'the table chosen is the address\'s genes, and the open gene is dropped with it');
-    mustNot(ALL, /aria-pressed|useState/, 'no pressed button and no state of its own: the address decides');
-    must(ALL, /subject=\{ALL_GENES_SUBJECT\}/, 'the all-genes table is the shared gene table');
-    must(ALL, /corefinder=\{labels\}\s+linkBgcs\s+\/>/, 'a BGC id of the all-genes table is a link to its BGC Annotate tab (T794)');
-    if (((src[ALL] ?? '').match(/corefinder=\{labels\}/g) ?? []).length !== 2) found.push(`${ALL}: CoreFinder's label under every gene, in the all-genes table and in the outside table`);
-    mustNot(ALL, /<table|<th\b|\.genes_outside_bgcs|metadata\??\.corefinder|input_from_step/, 'a table of its own or a read of the record: the shared table and the readers do');
-    mustNot(ALL, /\bStep \d|\btext-white\b|\bopacity-/, 'a step number, white text or an opacity');
     // the shared table: the BGC column only for a table that has the placement of its genes, the rows asked under the gene's own BGC, CoreFinder's line from the helper
-    must(TABLE, /\{placement && <th scope="col" className="py-2 pr-3">BGC<\/th>\}/, 'the BGC column exists only for a table of every gene');
-    must(TABLE, /\{placement && \(\s*<td data-testid="gene-bgc"/, 'and so does its cell');
-    must(TABLE, /const evidenceScope = bgc\.placement && openGene \? bgc\.placement\.evidenceScope\(openGene\.locus_tag\) : bgc;/, 'a gene\'s rows are asked under its own BGC, or the genes outside every BGC');
-    must(TABLE, /if \(ids\.length === 0\) return <span>none<\/span>;/, 'a gene in no BGC says none');
-    must(TABLE, /\{\.\.\.bgcLinkProps\(id, 'annotate'\)\}\s+aria-label=\{`Open \$\{id\} on its BGC Annotate tab`\}/, 'a BGC id is a named, real link (T794)');
     // the BGC page's tab: CoreFinder's labels only for a Gene Prediction dataset
     if (((src[PANEL] ?? '').match(/corefinderLabels\(report\.metadata, readsStepZeroOutput\(report\)\)/g) ?? []).length !== 2) found.push(`${PANEL}: a cluster's table (annotated or not) shows CoreFinder's label for a Gene Prediction dataset only`);
-    must('components/annotation/OutsideGenesSection.tsx', /corefinder=\{labels\}/, 'the genes outside every BGC keep their label');
     must('utils/annotationRecord.ts', /export function stepZeroGenes\(/, 'the join of the genes exists');
     must('utils/annotationRecord.ts', /export function corefinderLabels\(metadata: unknown, fromGenePrediction: boolean\): CorefinderLabels \| null \{/, 'CoreFinder\'s labels are asked with the Gene Prediction flag');
     return found;
@@ -19389,21 +19346,15 @@ describe('Every gene of a Gene Prediction sequence is shown on the BGC Mining an
     };
     const SECTION = 'components/dashboard/SequenceGenesSection.tsx';
     const TRACK = 'components/dashboard/SequenceTrack.tsx';
-    const ALL = 'components/annotation/AllGenesSection.tsx';
-    const TABLE = 'components/annotation/GeneRoleTable.tsx';
     caught('pages/DashboardPage.tsx', '<KpiBanner />\n\n      {/* With Gene Prediction', '<KpiBanner />\n\n      <p /> {/* With Gene Prediction', 'follows the banner');
     caught('pages/DashboardPage.tsx', '<SequenceGenesSection />\n        <MobilomeRadar />', '<MobilomeRadar />', 'still lists its genes');
     caught(SECTION, "if (view.state === 'not_applicable') return null;", '', 'draws nothing');
     caught(SECTION, 'role="note"', '', 'is a note');
+    caught(SECTION, "{...viewLinkProps('genes')}", 'href="#/genes"', 'links to the Genes view');
+    caught(SECTION, 'in one table\n', 'in one table <table></table>\n', 'a table, a pager or a search of its own');
+    caught(SECTION, "All {view.counts.total.toLocaleString('en-US')} {view.counts.total === 1 ? 'gene' : 'genes'} in one table", 'All genes in one table', 'how many genes the table lists');
     caught(SECTION, '{view.heading}', 'The sequence', 'heading is the reader');
     caught(SECTION, '{view.noBgcDetected}', 'No BGC detected', 'says so as one line');
-    caught(SECTION, 'export const SEQUENCE_PAGE_SIZE = 50;', 'export const SEQUENCE_PAGE_SIZE = 5000;', 'pages its rows');
-    caught(SECTION, '<caption className="sr-only">', '<caption>', 'has a caption');
-    caught(SECTION, '<th scope="col" className="py-2 pr-3">Gene</th>', '<th className="py-2 pr-3">Gene</th>', 'declare their scope');
-    caught(SECTION, 'tabIndex={0} className="overflow-x-auto', 'className="overflow-x-auto', 'labelled, focusable region');
-    caught(SECTION, 'aria-label="Search locus tag or BGC id"', 'placeholder="x"', 'search is labelled');
-    caught(SECTION, '{row.corefinder !== null && <div className="[overflow-wrap:anywhere]">{row.corefinder}</div>}', 'other', 'label is the record');
-    caught(SECTION, '{row.marks.length > 0 && (', '{true && (', 'empty list');
     caught(SECTION, 'const view = useMemo(() => sequenceGenesView(report), [report]);', 'const view = useMemo(() => report.genes_outside_bgcs, [report]);', 'one reader');
     caught(SECTION, 'text-slate-900 dark:text-slate-100 tracking-tight [overflow-wrap:anywhere]">', 'text-white tracking-tight [overflow-wrap:anywhere]">', 'white text');
     caught(TRACK, 'role="img"\n            aria-label={label}', 'aria-label={label}', 'figure is named');
@@ -19415,14 +19366,6 @@ describe('Every gene of a Gene Prediction sequence is shown on the BGC Mining an
     caught(TRACK, "strokeDasharray={band.whole ? '6 4' : undefined}", 'strokeDasharray={undefined}', 'band is dashed');
     caught(TRACK, "outside: 'fill-transparent stroke-slate-600 dark:stroke-slate-400'", "outside: 'fill-transparent stroke-slate-600'", 'dark pair');
     caught(TRACK, 'className="block max-w-none"', 'className="block max-w-none opacity-80"', 'an opacity');
-    caught(ALL, 'text-amber-900 dark:text-amber-200', 'text-rose-800 dark:text-rose-300', 'degraded line');
-    caught(ALL, 'useGeneCoverage(servedSampleId, finalOutput.files, view !== null)', 'useGeneCoverage(servedSampleId, finalOutput.files, true)', 'asked only for a Gene Prediction dataset');
-    caught(ALL, "if (all.state !== 'genes' || (outside.state === 'genes' && all.inBgcs === 0)) return <OutsideGenesSection view={outside} />;", '', 'keep the section that was');
-    caught(ALL, '<SegmentedControl\n              label="Genes shown"', '<div role="group"\n              aria-label="Genes shown"', 'one SegmentedControl');
-    caught(ALL, "href: hrefWith({ genes: 'outside', gene: null })", "href: hrefWith({ genes: 'outside' })", 'dropped with it');
-    caught(ALL, 'corefinder={labels}\n          linkBgcs', 'linkBgcs', "label under every gene");
-    caught(TABLE, '{placement && <th scope="col" className="py-2 pr-3">BGC</th>}', '<th scope="col" className="py-2 pr-3">BGC</th>', 'BGC column exists only');
-    caught(TABLE, 'const evidenceScope = bgc.placement && openGene ? bgc.placement.evidenceScope(openGene.locus_tag) : bgc;', 'const evidenceScope = bgc;', "gene's rows are asked under its own BGC");
     caught('components/annotation/BgcAnnotationPanel.tsx', 'corefinderLabels(report.metadata, readsStepZeroOutput(report))', 'corefinderLabels(report.metadata, true)', "for a Gene Prediction dataset only");
     caught('utils/sequenceGenes.ts', 'wholeSequenceView(bgc) !== null', 'bgc.whole_sequence !== null', 'whole-sequence BGC is read through');
     caught('utils/sequenceGenes.ts', 'detected === 0 ?', 'detected < 0 ?', '"No BGC detected" is read');
@@ -19433,7 +19376,7 @@ describe('Every gene of a Gene Prediction sequence is shown on the BGC Mining an
     const helper = read('utils/annotationRecord.ts');
     assert.match(helper, /report\.genes_outside_bgcs/);
     assert.match(helper, /metadata\.corefinder|record\.sequences/);
-    for (const rel of ['utils/sequenceGenes.ts', 'utils/sequenceTrack.ts', 'components/dashboard/SequenceGenesSection.tsx', 'components/dashboard/SequenceTrack.tsx', 'components/annotation/AllGenesSection.tsx']) {
+    for (const rel of ['utils/sequenceGenes.ts', 'utils/sequenceTrack.ts', 'components/dashboard/SequenceGenesSection.tsx', 'components/dashboard/SequenceTrack.tsx', 'utils/starshipGenes.ts', 'pages/StarshipGenesPage.tsx', 'components/genes/StarshipGenesTable.tsx']) {
       assert.doesNotMatch(code(read(rel)), /\.genes_outside_bgcs|metadata\??\.corefinder|\.corefinder_function/, `${rel} reads the record through the helpers`);
     }
   });
@@ -20550,8 +20493,9 @@ describe('Every control that only goes to another place is a real link (T794)', 
     must('components/explorer/BgcDataGrid.tsx', /<a\s+\{\.\.\.bgcLinkProps\(bgc\.consolidated_id\)\}\s+className=[^>]*aria-label=\{`Inspect \$\{bgc\.consolidated_id\}`\}/, "the Explorer's Inspect control");
     must('components/dashboard/TopHitsTable.tsx', /<a\s+\{\.\.\.bgcLinkProps\(bgc\.consolidated_id\)\}\s+aria-label=\{`View candidate cluster /, "the top hits' View control");
     must('components/annotation/BgcAnnotateTable.tsx', /<a\s+\{\.\.\.bgcLinkProps\(row\.bgcId, 'annotate'\)\}/, "BGC Annotate's table opens the cluster on its BGC Annotate tab");
-    must('components/annotation/GeneRoleTable.tsx', /<a\s+key=\{id\}\s+\{\.\.\.bgcLinkProps\(id, 'annotate'\)\}/, "a gene's BGC ids on the BGC Annotate page");
-    must('components/dashboard/SequenceGenesSection.tsx', /<a\s+key=\{id\}\s+\{\.\.\.bgcLinkProps\(id\)\}/, "a gene's BGC ids on the dashboard");
+    // T803: a gene's cluster, in the Starship's one table of genes, opens the cluster on its BGC Annotate view; the dashboard's section links to that table
+    must('components/genes/StarshipGenesTable.tsx', /<a\s+key=\{id\}\s+\{\.\.\.bgcLinkProps\(id, 'annotate'\)\}/, "a gene's cluster on the Genes view");
+    must('components/dashboard/SequenceGenesSection.tsx', /<a\s+\{\.\.\.viewLinkProps\('genes'\)\}/, "the dashboard's link to the Starship's Genes view");
     must('components/dashboard/BgcAnnotateCard.tsx', /\{\.\.\.pageLinkProps\(stepPage\)\}/, "the dashboard's BGC Annotate card opens the step page");
     must('components/discovery/MoleculeGallery.tsx', /<a\s+\{\.\.\.bgcLinkProps\(b\.consolidated_id\)\}\s+aria-label=\{`Inspect molecule for cluster /, "a gallery card's cluster id");
     must('components/discovery/CuratedClusterCard.tsx', /<a\s+\{\.\.\.bgcLinkProps\(bgc\.consolidated_id\)\}\s+aria-label=\{`Inspect cluster /, "a curated card's cluster id");
@@ -22018,7 +21962,8 @@ describe('One address names the sample, the scope and the view, and the app says
     must(app, /if \(words !== null\) document\.title = words\.title;/, 'the page title follows the place');
     must(app, /<h1 id=\{PLACE_HEADING_ID\} tabIndex=\{-1\} className="sr-only">\s*\{words\.heading\}\s*<\/h1>/, 'a results page has one top heading, the place\'s, which a script can focus');
     // T798: the page of a cluster draws its own visible heading (the cluster's id), under the same id, so a place never has two top headings
-    must(app, /const placeDrawsItsHeading = place\.stage === 'show' && place\.place\.cluster !== null && isClusterView\(place\.place\.view\);/, 'the page of a cluster is the one place that draws its own top heading');
+    // T803: and the Starship's `Genes` view, whose heading is the view's name
+    must(app, /const placeDrawsItsHeading =\s*place\.stage === 'show' && \(\(place\.place\.cluster !== null && isClusterView\(place\.place\.view\)\) \|\| \(place\.place\.cluster === null && place\.place\.view === 'genes'\)\);/, 'the page of a cluster and the Starship\'s Genes view are the places that draw their own top heading');
     must(app, /\{words !== null && !placeDrawsItsHeading && \(\s*<h1 id=\{PLACE_HEADING_ID\}/, 'the app draws its screen-reader heading for every other place, and not under a heading the page draws itself');
     must(app, /<VisualizerPage bgcId=\{shown\.cluster\} tab=\{TAB_OF_CLUSTER_VIEW\[shown\.view\]\} navigate=\{navigate\} headingId=\{PLACE_HEADING_ID\} \/>/, 'the cluster page is told the id of the top heading, which App alone names');
     must(app, /<p role="status" aria-live="polite" className="sr-only" data-testid="place-announcement">/, 'one polite line says the new place');
@@ -22422,14 +22367,15 @@ describe('One switch for the app, and what a person chooses inside a view is in 
   const PANEL = 'components/structure/CuratedChemistryPanel.tsx';
   const PARTS = 'components/inspector/SyntenySourceParts.tsx';
   const SYNTENY = 'components/inspector/SyntenyTab.tsx';
-  const GENES = 'components/annotation/AllGenesSection.tsx';
+  const GENES = 'components/genes/StarshipGenesFilters.tsx';
+  const GENES_PAGE = 'pages/StarshipGenesPage.tsx';
   const TRACK = 'components/visualizer/GenomicTrackCanvas.tsx';
   const NETWORK = 'components/network/GcfNetworkGraph.tsx';
   const GRID = 'components/explorer/BgcDataGrid.tsx';
   const FILTERS = 'components/explorer/FacetedFilters.tsx';
   const CONTEXT = 'context/BgcDataContext.tsx';
   const DASHBOARD = 'pages/DashboardPage.tsx';
-  const FILES = [SWITCH, PANEL, PARTS, SYNTENY, GENES, TRACK, NETWORK, GRID, FILTERS, CONTEXT, DASHBOARD, 'components/annotation/OutsideGenesSection.tsx', 'pages/VisualizerPage.tsx', 'utils/useViewChoices.ts', 'utils/useSelectedGene.ts'];
+  const FILES = [SWITCH, PANEL, PARTS, SYNTENY, GENES, TRACK, NETWORK, GRID, FILTERS, CONTEXT, DASHBOARD, GENES_PAGE, 'components/genes/StarshipGenesTable.tsx', 'pages/VisualizerPage.tsx', 'utils/useViewChoices.ts', 'utils/useSelectedGene.ts'];
   const real = () => Object.fromEntries(FILES.map((rel) => [rel, read(rel)]));
   /** The files that hold an `aria-pressed` today: a filter or a toggle, never a choice of what a view shows. */
   const PRESSED_ALLOWED = ['components/discovery/TractabilityFunnel.tsx', 'pages/ProgressPage.tsx', 'utils/exportSheet.ts'];
@@ -22459,12 +22405,17 @@ describe('One switch for the app, and what a person chooses inside a view is in 
     must(GENES, /<SegmentedControl\s+label="Genes shown"/, 'the genes shown are chosen by the one switch');
     must(TRACK, /<SegmentedControl\s+label="Colour the genes by"/, 'the colour of the genes is chosen by the one switch');
     must(NETWORK, /<SegmentedControl\s+label="Network layout"/, 'the network\'s layout is chosen by the one switch');
-    for (const rel of [PANEL, PARTS, GENES, TRACK, NETWORK]) {
+    // T803: the genes' switch is drawn by the filters, whose options are the page's `hrefWith` (a choice of table drops the gene and the page)
+    must(GENES_PAGE, /hrefOfTable=\{\(next\) => hrefWith\(\{ genes: next === 'all' \? null : next, gene: null, page: null \}\)\}/, 'the genes\' options link to the address with the table chosen, the open gene and the page dropped');
+    must(GENES_PAGE, /onQuery=\{\(q\) => replace\(\{ q, page: null \}\)\}/, 'the words typed in the genes\' filter replace the address (no entry for each letter) and drop the page');
+    for (const rel of [PANEL, PARTS, GENES_PAGE, TRACK, NETWORK]) {
       must(rel, /hrefWith\(|hrefOf\(/, 'the options link to the address with the choice made');
+    }
+    for (const rel of [PANEL, PARTS, GENES, GENES_PAGE, TRACK, NETWORK]) {
       mustNot(rel, /aria-pressed|<button[^>]*onClick=\{\(\) => set(?:Mode|Which|ColourMode|LayoutMode)/, 'a pressed button that sets a state of its own');
     }
     mustNot(PANEL, /useState/, 'the pane has a state of its own: it is the address\'s `show`');
-    mustNot(GENES, /useState/, 'the table and the gene open have a state of their own: they are the address\'s `genes` and `gene`');
+    for (const rel of [GENES, GENES_PAGE, 'components/genes/StarshipGenesTable.tsx']) mustNot(rel, /useState/, 'the table, the filter, the page and the gene open have a state of their own: they are the address\'s `genes`, `q`, `page` and `gene`');
     mustNot(SYNTENY, /useState|setPicked/, 'the reference has a state of its own: it is the address\'s `ref` and `entry`');
     mustNot(TRACK, /setColourMode|useState<GeneColourMode/, 'the colour has a state of its own: it is the address\'s `colour`');
     mustNot(NETWORK, /setLayoutMode|useState<'concentric'|useState<string>\(''\)|useState<string>\('All'\)/, 'the layout, the class filter or the search have a state of their own: they are the address\'s `layout`, `class` and `q`');
@@ -22473,7 +22424,7 @@ describe('One switch for the app, and what a person chooses inside a view is in 
     must(NETWORK, /const setSearchQuery = \(words: string\) => replace\(\{ q: words \}\);/, 'the words typed replace the address');
     // the open gene: the address's, through one hook, in the page, the genes' tables and the outside list
     must('utils/useSelectedGene.ts', /replace\(\{ gene: gene === null \? null : gene\.locus_tag \}\)/, 'choosing or closing a gene replaces the address');
-    for (const rel of ['pages/VisualizerPage.tsx', GENES, 'components/annotation/OutsideGenesSection.tsx']) {
+    for (const rel of ['pages/VisualizerPage.tsx', GENES_PAGE]) {
       must(rel, /useSelectedGene\(/, 'the gene whose evidence is open is the address\'s');
       mustNot(rel, /useState<GeneFeature \| null>/, 'a state of the open gene of its own');
     }
@@ -22509,7 +22460,8 @@ describe('One switch for the app, and what a person chooses inside a view is in 
   });
 
   it('keeps every link a switch builds free of a landing at the top: a choice lands where the page was (the landing rules of utils/openBgc.ts are the pages\' and the cluster\'s)', () => {
-    for (const rel of [SWITCH, PANEL, PARTS, GENES, 'utils/useViewChoices.ts']) assert.doesNotMatch(stripComments(read(rel)), /pageLinkProps|bgcLinkProps|viewLinkProps|window\.scrollTo/, rel);
+    // T803: the gene table's pager lands at the top (a page of a hundred rows is read from its first row; it is `pageLinkProps`'), so its file is not in this list; the switch beside it is the one SegmentedControl
+    for (const rel of [SWITCH, PANEL, PARTS, GENES_PAGE, 'utils/useViewChoices.ts']) assert.doesNotMatch(stripComments(read(rel)), /pageLinkProps|bgcLinkProps|viewLinkProps|window\.scrollTo/, rel);
   });
 
   it('can fail: each rule is caught on a mutated source', () => {
@@ -22532,10 +22484,11 @@ describe('One switch for the app, and what a person chooses inside a view is in 
       ['the chemistry switch is its own markup', PANEL, '<SegmentedControl\n              label="Chemistry shown"', '<div role="group"\n              aria-label="Chemistry shown"'],
       ['the synteny switch is its own markup', PARTS, '<SegmentedControl\n    label="Reference of the synteny figure"', '<div role="group"\n    aria-label="Reference of the synteny figure"'],
       ['the synteny reference is a state again', SYNTENY, "const chosenSource = choice('ref') === ''", "const [picked, setPicked] = React.useState(null);\n  const chosenSource = choice('ref') === ''"],
-      ['the genes switch is its own markup', GENES, '<SegmentedControl\n              label="Genes shown"', '<div role="group"\n              aria-label="Genes shown"'],
-      ['the open gene is a state again', GENES, 'const [selectedGene, setSelectedGene] = useSelectedGene(shownGenes);', 'const [selectedGene, setSelectedGene] = useState<GeneFeature | null>(null);'],
+      ['the genes switch is its own markup', GENES, '<SegmentedControl\n            label="Genes shown"', '<div role="group"\n            aria-label="Genes shown"'],
+      ['the open gene of the genes view is a state again', GENES_PAGE, "const [selectedGene] = useSelectedGene(view.state === 'genes' ? view.scope.genes : []);", 'const [selectedGene] = useState<GeneFeature | null>(null);'],
       ['the open gene of the page is a state again', 'pages/VisualizerPage.tsx', 'const [selectedGene, setSelectedGene] = useSelectedGene(currentBgc?.genes ?? []);', 'const [selectedGene, setSelectedGene] = useState<GeneFeature | null>(null);'],
-      ['the outside list keeps its own open gene', 'components/annotation/OutsideGenesSection.tsx', "useSelectedGene(view.state === 'genes' ? view.scope.genes : [])", 'useState<GeneFeature | null>(null)'],
+      ['the filter of the genes view is a state again', GENES_PAGE, "onQuery={(q) => replace({ q, page: null })}", 'onQuery={(q) => setQ(q)}'],
+      ['the genes\' options keep the open gene', GENES_PAGE, 'hrefOfTable={(next) => hrefWith({ genes: next === \'all\' ? null : next, gene: null, page: null })}', 'hrefOfTable={(next) => hrefWith({ genes: next === \'all\' ? null : next })}'],
       ['the colour is a state again', TRACK, "const chosenColourMode = chosenChoice('colour') as GeneColourMode;", "const [chosenColourMode, setColourMode] = useState<GeneColourMode | null>(null);"],
       ['the network layout is a state again', NETWORK, "const layoutMode: 'concentric' | 'grid' = choice('layout') === 'grid' ? 'grid' : 'concentric';", "const [layoutMode, setLayoutMode] = useState<'concentric' | 'grid'>('concentric');"],
       ['the network class filter is a state again', NETWORK, "const setClassFilter = (name: string) => replace({ class: name === 'All' ? null : name });", "const [classFilter2, setClassFilter] = useState<string>('All');"],
@@ -22554,5 +22507,218 @@ describe('One switch for the app, and what a person chooses inside a view is in 
       ['a replace is made from the address of the render', 'utils/useViewChoices.ts', 'replaceHash(routeWithQuery(currentHash(), patch)), [])', 'replaceHash(routeWithQuery(route, patch)), [route])'],
     ];
     for (const [name, rel, from, to] of MUTANTS) assert.ok(findings(mutate(rel, from, to)).length > 0, `the scan must catch "${name}"`);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// T803: the Starship's `Genes` view, one table of every gene
+// ---------------------------------------------------------------------------------------------
+describe('The Starship\'s Genes view is ONE table of every gene, read in one place, chosen by the address and with a header that sticks where the page has room (T803)', () => {
+  // A Starship's genes were listed twice, on BGC Mining's page (with the detectors and the Starship marks) and on BGC Annotate's (with the roles and the evidence), with different columns. The
+  // approved design (`docs/redesign/proposal.md` §6.4, mock-up `a7`) has one view, `Genes`: `pages/StarshipGenesPage.tsx` over `components/genes/` (the table, the filter and its pager, the
+  // shortfall lines, CoreFinder's line) and `utils/starshipGenes.ts` (the rows, the columns, the page: the one reader). `starshipGenesRender.test.mjs` renders it over real records, `starshipGenes.test.mjs`
+  // runs the reader; this block pins what a source scan can: the one reader, the choices that are the address's, the table's semantics, the header that sticks (the stylesheet's query equal to the
+  // component's) and the old tables that are gone. It runs over the real sources and over mutated copies of them.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/^\s*\/\/.*$/gm, '');
+  const READER = 'utils/starshipGenes.ts';
+  const PAGE = 'pages/StarshipGenesPage.tsx';
+  const TABLE = 'components/genes/StarshipGenesTable.tsx';
+  const FILTERS = 'components/genes/StarshipGenesFilters.tsx';
+  const SHORTFALL = 'components/genes/GeneCountShortfall.tsx';
+  const NOTE = 'components/genes/CorefinderSequenceNote.tsx';
+  const MEDIA = 'utils/useMediaMatch.ts';
+  const CSS = 'index.css';
+  const FILES = [READER, PAGE, TABLE, FILTERS, SHORTFALL, NOTE, MEDIA, CSS, 'App.tsx', 'utils/sampleViews.ts', 'components/dashboard/SequenceGenesSection.tsx', 'pages/BgcAnnotatePage.tsx', 'components/annotation/GeneRoleTable.tsx', 'components/layout/Navbar.tsx'];
+  const real = () => Object.fromEntries(FILES.map((rel) => [rel, read(rel)]));
+
+  function findings(src) {
+    const found = [];
+    const code = (rel) => (rel === CSS ? (src[rel] ?? '').replace(/\/\*[\s\S]*?\*\//g, '') : stripComments(src[rel] ?? ''));
+    const must = (rel, pattern, what) => {
+      if (!pattern.test(code(rel))) found.push(`${rel}: ${what}`);
+    };
+    const mustNot = (rel, pattern, what) => {
+      if (pattern.test(code(rel))) found.push(`${rel}: ${what}`);
+    };
+    // the reader: the join of the genes and the detectors and marks, the flag, the page size and the window of the sticky header, nothing read from the record itself
+    must(READER, /const all = stepZeroGenes\(report, readsStepZeroOutput\(report\)\);/, 'the genes are the record\'s join, asked whether the input came from Gene Prediction');
+    must(READER, /const sequence = sequenceGenesView\(report\);/, 'the detectors and the Starship marks are the sequence reader\'s');
+    must(READER, /modelFlag: geneModelFlag\(entry\.gene\),/, 'the weak-model flag is the one reader\'s');
+    must(READER, /export const GENES_PAGE_SIZE = 100;/, 'a page is a hundred genes: a Starship of the batch has 20 to about 400, and the mock-up lists 58 at once');
+    must(READER, /export const GENES_TABLE_WIDE_QUERY = '\(min-width: 1280px\) and \(min-height: 501px\)';/, 'the window the header sticks in');
+    must(READER, /showClusterColumn: rows\.some\(\(row\) => row\.clusterIds\.length > 0\),/, 'the cluster column exists only when a detector called a cluster');
+    must(READER, /clusterIds: entry\.bgcIds\.filter\(\(id\) => !wholeIds\.has\(id\)\),/, 'the whole-sequence BGC, which no detector called, is no cluster of a gene');
+    must(READER, /const wanted = choice\.page \?\? \(atGene >= 0 \? Math\.floor\(atGene \/ pageSize\) \+ 1 : 1\);/, 'a gene the address names on no page is shown on the page that holds it');
+    mustNot(READER, /\.genes_outside_bgcs|input_from_step|\.detector_support|\.annotations?\b|gene_prediction_flags|\.starfish_captains|useBgcData|fetch\(|localStorage/, 'reads the record itself, a context, a request or a storage: the readers it joins do');
+    // the page: the address's choices, one top heading in each state, the shortfall and CoreFinder's line, no state of its own, no landing
+    must(PAGE, /const \{ choice, number, query, hrefWith, replace \} = useViewChoices\(\);/, 'the choices are the address\'s');
+    must(PAGE, /const \[selectedGene\] = useSelectedGene\(view\.state === 'genes' \? view\.scope\.genes : \[\]\);/, 'the open gene is the address\'s');
+    must(PAGE, /const shown = shownGenes\(view\.rows, \{ table, q: choice\('q'\), page: named, gene: choice\('gene'\) \}\);/, 'the rows shown are the reader\'s, from the address');
+    must(PAGE, /const named = Object\.prototype\.hasOwnProperty\.call\(query, 'page'\) \? number\('page'\) : null;/, 'a page the address names is told from one it does not');
+    must(PAGE, /const selectGene = \(gene: GeneFeature \| null\) => replace\(\{ gene: gene === null \? null : gene\.locus_tag, page: shown\.page \}\);/, 'opening or closing a gene replaces the address and keeps the page shown');
+    must(PAGE, /hrefOfGene=\{\(tag\) => hrefWith\(\{ gene: tag, page: shown\.page \}\)\}/, 'a gene\'s link keeps the page shown');
+    if (((src[PAGE] ?? '').match(/hrefOfPage=\{\(page\) => hrefWith\(\{ page, gene: null \}\)\}/g) ?? []).length !== 2) found.push(`${PAGE}: a page link, above the table and below it, closes the evidence: the gene belongs to the page it was opened on`);
+    must(PAGE, /<GeneCountShortfall \/>/, 'a shortfall of the genes is said');
+    must(PAGE, /<CorefinderSequenceNote view=\{view\.corefinder\} \/>/, 'CoreFinder\'s run is said where it did not do its job');
+    if (((src[PAGE] ?? '').match(/<h1 id=\{headingId\} tabIndex=\{-1\}/g) ?? []).length !== 2) found.push(`${PAGE}: one top heading in each of the page's two states, the one the app names (headingId), which a script can focus`);
+    mustNot(PAGE, /useState|window\.scrollTo|\.genes_outside_bgcs|input_from_step|gene_prediction_flags|dangerouslySetInnerHTML|\bStep \d|\btext-white\b|\bopacity-|\banimate-/, 'a state of its own, a scroll, a read of the record, injected markup, a step number, white text, an opacity or an animation');
+    // the table: a real table in a region, scoped headers, the gene a link, the evidence above it, the header that sticks, the columns only for a value
+    if (((src[TABLE] ?? '').match(/<table\b/g) ?? []).length !== 1) found.push(`${TABLE}: one table`);
+    must(TABLE, /<caption className="sr-only">/, 'the table has a caption');
+    must(TABLE, /<th\s+scope="row"/, 'the gene cell is a row header');
+    if ((code(TABLE).match(/<th(?![a-z])(?![^>]*scope="(?:col|row)")/g) ?? []).length > 0) found.push(`${TABLE}: a header cell without its scope`);
+    must(TABLE, /role="region"\s+aria-label="Gene table: every gene Gene Prediction kept, in coordinate order"\s+tabIndex=\{sideways \? 0 : undefined\}/, 'the table is in a labelled region that is a tab stop only where it can scroll sideways');
+    must(TABLE, /className="genes-region rounded-2xl px-3 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"/, 'the region takes the stylesheet\'s rules and the ring pair');
+    must(TABLE, /const sideways = !useMediaMatch\(GENES_TABLE_WIDE_QUERY\);/, 'the region scrolls sideways where the header does not stick');
+    must(TABLE, /useHeightVariable\(head, '--thead-height'\);/, 'the header row\'s height is measured for the page\'s scroll padding, never typed');
+    must(TABLE, /<thead ref=\{head\}>/, 'the measured element is the header row');
+    must(TABLE, /const HEAD_CELL = 'border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-dark-900 /, 'a header cell is opaque in both themes: the rows scroll under it');
+    must(TABLE, /<table [^>]*border-separate border-spacing-0/, 'the rules of a table whose header sticks are the cells\', not a collapsed border that scrolls away');
+    must(TABLE, /\{view\.showClusterColumn && <th scope="col" className=\{HEAD_CELL\}>Cluster and detectors<\/th>\}/, 'the cluster column is drawn only when a detector called a cluster');
+    must(TABLE, /\{view\.showCorefinderColumn && <th scope="col" className=\{HEAD_CELL\}>\{view\.corefinderHeading\}<\/th>\}/, 'CoreFinder\'s column is drawn only for a gene that has a label, its scope the heading');
+    must(TABLE, /\{view\.showStarshipColumn && <th scope="col" className=\{HEAD_CELL\}>Starship<\/th>\}/, 'the Starship column is drawn only when some gene has a mark');
+    must(TABLE, /\{showClass && <th scope="col" className=\{HEAD_CELL\}>Protein class and integrity<\/th>\}/, 'the class column is drawn only when some gene has a value');
+    must(TABLE, /\{showWhere && <th scope="col" className=\{HEAD_CELL\}>Localization and secretion<\/th>\}/, 'the localization column is drawn only when some gene has a value');
+    must(TABLE, /href=\{hrefOfGene\(isOpen \? null : row\.locusTag\)\}/, 'a gene\'s link is the address with the gene open, or closed when it is the open one');
+    must(TABLE, /aria-expanded=\{isOpen\}\s+aria-controls=\{isOpen \? DRAWER_ID : undefined\}\s+aria-current=\{isOpen \? 'true' : undefined\}/, 'the link says whether its evidence is open');
+    must(TABLE, /if \(!isPlainLeftClick\(event\)\) return;\s*event\.preventDefault\(\);/, 'a modified click is the browser\'s (a new tab); the plain one opens the evidence here');
+    must(TABLE, /onSelectGene\(openTag === gene\.locus_tag \? null : gene\);/, 'a click on the open gene closes it');
+    must(TABLE, /if \(tag\) links\.current\.get\(tag\)\?\.focus\(\);/, 'closing the evidence gives the focus back to the gene\'s link');
+    must(TABLE, /if \(!how \|\| !openTag\) return;/, 'the evidence is revealed when a gene is opened from the table, never at mount');
+    must(TABLE, /if \(how === 'key'\) drawerRef\.current\?\.focus\(\);/, 'opened by a key, the evidence takes the focus');
+    must(TABLE, /useBgcGeneEvidenceRows\(evidenceScope, servedSampleId, openView\?\.state === 'annotated'\);/, 'the rows are the server\'s, asked for the open gene\'s own cluster');
+    must(TABLE, /scope\.placement\.evidenceScope\(openGene\.locus_tag\)/, 'under the gene\'s own BGC, or the genes outside every one');
+    must(TABLE, /\{row\.modelFlag && \(/, 'the weak-model flag is drawn on a flagged gene only');
+    must(TABLE, /\{weakModelWords\(row\.modelFlag\)\}/, 'the flag\'s words are the reader\'s');
+    must(TABLE, /border-amber-700 dark:border-amber-500 bg-amber-50 dark:bg-amber-950\/40 px-1\.5 py-0\.5 text-caption font-semibold text-amber-900 dark:text-amber-200/, 'the flag has its dark pair');
+    must(TABLE, /\{\.\.\.bgcLinkProps\(id, 'annotate'\)\}/, 'a gene\'s cluster is a link to the cluster\'s BGC Annotate view');
+    must(TABLE, /\{openGene && openView\?\.state === 'annotated' && \(\s*<AnnotationEvidenceDrawer/, 'the evidence is drawn for the open gene, and only for a gene that has a summary');
+    if ((code(TABLE).indexOf('<AnnotationEvidenceDrawer') < 0) || code(TABLE).indexOf('<AnnotationEvidenceDrawer') > code(TABLE).indexOf('<table ')) found.push(`${TABLE}: the evidence opens above the table, where a table of a hundred rows keeps it in view`);
+    mustNot(TABLE, /<button|useState|useEffect\(\(\) => \{\s*window|dangerouslySetInnerHTML|\.genes_outside_bgcs|input_from_step|gene_prediction_flags|\.detector_support|\bStep \d|\btext-white\b|\bopacity-|\banimate-/, 'a button, a state, an effect on the window, injected markup, a read of the record, a step number, white text, an opacity or an animation');
+    mustNot(TABLE, />\s*Weak gene model\s*<|>\s*Gene model\s*</, 'a column or a term of the flag: it is a chip on the gene (the drawer\'s line has the term)');
+    // the filter: a search, the switch (the one SegmentedControl), the count, the pager (two links)
+    must(FILTERS, /type="search"/, 'the filter is a search field');
+    must(FILTERS, /aria-label="Search locus tag, gene name, product, cluster or Starship mark"/, 'the search is labelled and says what it reads');
+    must(FILTERS, /const both = outsideCount > 0 && outsideCount < allCount;/, 'the switch is drawn when there are genes of both kinds');
+    must(FILTERS, /<SegmentedControl\s+label="Genes shown"\s+testId="starship-genes-switch"/, 'the switch is the one SegmentedControl, a labelled group of links');
+    must(FILTERS, /\{showingWords\(shown\)\}/, 'how many genes the table shows is the reader\'s');
+    must(FILTERS, /role="status" data-testid="starship-genes-showing"/, 'the count is a polite status');
+    must(FILTERS, /<a \{\.\.\.pageLinkProps\(href\)\} aria-label=\{name\}/, 'a page link lands the window at the top: the pager is under a hundred rows and the next page is read from its first');
+    must(FILTERS, /<PagerLink name="Previous page of genes" label="Previous" href=\{shown\.page > 1 \? hrefOfPage\(shown\.page - 1\) : null\} \/>/, 'Previous is a link to the page before');
+    must(FILTERS, /<PagerLink name="Next page of genes" label="Next" href=\{shown\.page < shown\.pages \? hrefOfPage\(shown\.page \+ 1\) : null\} \/>/, 'Next is a link to the page after');
+    must(FILTERS, /role="link" aria-disabled="true"/, 'the end of the list is a dashed `aria-disabled` stand-in, not a removed control');
+    mustNot(FILTERS, /<button|aria-pressed|useState|window\.scrollTo|\btext-white\b|\bopacity-/, 'a button, a pressed state, a state of its own, a scroll, white text or an opacity');
+    // the shortfall: the degraded lines it always had
+    must(SHORTFALL, /role="alert" data-testid="gene-count-shortfall" className="text-xs font-semibold text-amber-900 dark:text-amber-200/, 'a shortfall is a degraded line (amber with its pair), not a failure');
+    must(SHORTFALL, /const exported = coverageShortfall\(useGeneCoverage\(servedSampleId, finalOutput\.files, view !== null\)\);/, 'the final output\'s own coverage sentence is read through the helper, asked only for a Gene Prediction dataset');
+    must(SHORTFALL, /useFinalOutputFiles\(view === null \? null : servedSampleId\)/, 'the final output is listed only for a Gene Prediction dataset');
+    must(SHORTFALL, /if \(warnings\.length === 0\) return null;/, 'nothing when every gene is accounted for');
+    must(NOTE, /if \(view\.state !== 'skipped' && view\.state !== 'failed'\) return null;/, 'CoreFinder says something only where it skipped or failed the sequence');
+    // the stylesheet: the header sticks in the window the component names, with the room the page's scroll padding needs
+    const css = code(CSS);
+    const query = (src[READER] ?? '').match(/GENES_TABLE_WIDE_QUERY = '\(min-width: (\d+)px\) and \(min-height: (\d+)px\)'/);
+    if (query === null || !css.includes(`@media (min-width: ${query[1]}px) and (min-height: ${query[2]}px) {\n  .genes-region {\n    overflow-x: visible;\n  }`)) found.push(`${CSS}: the rules of the gene table are in the window the component names (GENES_TABLE_WIDE_QUERY), where the region has no sideways scroll`);
+    if (!/\.genes-region thead th \{\s*position: sticky;\s*top: var\(--header-height, 0px\);\s*z-index: 1;\s*\}/.test(css)) found.push(`${CSS}: the header row sticks below the page's header (z-index under the header's 40)`);
+    if (!/html:has\(\.genes-region\) \{\s*scroll-padding-top: calc\(var\(--header-height, 0px\) \+ var\(--thead-height, 0px\) \+ 0\.5rem\);\s*\}/.test(css)) found.push(`${CSS}: the page's scroll padding takes the header row's height beside the page header's, so a focused link is not left under either`);
+    if (!/@layer components \{\s*\.genes-region \{\s*position: relative;\s*overflow-x: auto;\s*\}\s*\}/.test(css)) found.push(`${CSS}: below that window the region scrolls sideways, and is positioned (an absolute sr-only child is clipped with its table, T124)`);
+    if (query !== null) {
+      // 501 is the app's one short-window query plus one (the header is `relative` at 500 px and below), 1280 is above the width where the header becomes sticky (Navbar: `max-[1099px]:relative`)
+      const header = (src['components/layout/Navbar.tsx'] ?? '').match(/\[@media\(max-height:(\d+)px\)\]:relative/);
+      const narrow = (src['components/layout/Navbar.tsx'] ?? '').match(/max-\[(\d+)px\]:relative/);
+      if (header === null || Number(query[2]) !== Number(header[1]) + 1) found.push(`${READER}: the height of the sticky header's window is the header's own short-window height plus one`);
+      if (narrow === null || Number(query[1]) <= Number(narrow[1])) found.push(`${READER}: the width of the sticky header's window is one where the page's header is sticky`);
+    }
+    // the wiring: the view is drawn by its page and owns its heading; the old gene tables are gone
+    must('utils/sampleViews.ts', /case 'genes':\s*return \{ page: 'starship-genes' \};/, 'the genes view is the Starship\'s Genes page');
+    must('App.tsx', /case 'starship-genes':\s*return <StarshipGenesPage headingId=\{PLACE_HEADING_ID\} \/>;/, 'the app draws the page and names its heading');
+    must(MEDIA, /return useSyncExternalStore\(subscribe, read, \(\) => false\);/, 'the media query is an external store, `false` with no window');
+    mustNot('components/dashboard/SequenceGenesSection.tsx', /<table|<th\b|useState|SEQUENCE_PAGE_SIZE/, 'the dashboard\'s section has a table of its own again');
+    mustNot('pages/BgcAnnotatePage.tsx', /GeneCountLine|StepZeroGenesSection|OutsideGenesSection/, 'BGC Annotate\'s page lists the sequence\'s genes again');
+    mustNot('components/annotation/GeneRoleTable.tsx', /placement|linkBgcs|BgcIds|OUTSIDE_GENES_SUBJECT|ALL_GENES_SUBJECT/, 'the cluster table is the table of every gene again');
+    for (const gone of ['components/annotation/AllGenesSection.tsx', 'components/annotation/OutsideGenesSection.tsx']) {
+      if (fs.existsSync(path.join(webSrcDir, gone))) found.push(`${gone}: one of the two gene tables the Genes view replaced is back`);
+    }
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(findings(real()), []);
+  });
+
+  it('can fail: each rule is caught on a mutated source', () => {
+    const base = real();
+    const mutate = (rel, from, to) => {
+      assert.strictEqual(base[rel].split(from).length, 2, `the mutant applies once in ${rel}: ${from.slice(0, 80)}`);
+      return { ...base, [rel]: base[rel].replace(from, to) };
+    };
+    const MUTANTS = [
+      ['the genes are not the record\'s join', READER, 'const all = stepZeroGenes(report, readsStepZeroOutput(report));', 'const all = { state: "genes", genes: [] };'],
+      ['the flag read from the record', READER, 'modelFlag: geneModelFlag(entry.gene),', 'modelFlag: (entry.gene.gene_prediction_flags ?? []).length > 0 ? null : null,'],
+      ['a page of fifty', READER, 'export const GENES_PAGE_SIZE = 100;', 'export const GENES_PAGE_SIZE = 50;'],
+      ['another window for the sticky header', READER, "'(min-width: 1280px) and (min-height: 501px)'", "'(min-width: 1100px) and (min-height: 501px)'"],
+      ['the cluster column for every Starship', READER, 'showClusterColumn: rows.some((row) => row.clusterIds.length > 0),', 'showClusterColumn: true,'],
+      ['the whole-sequence BGC is a cluster', READER, 'clusterIds: entry.bgcIds.filter((id) => !wholeIds.has(id)),', 'clusterIds: entry.bgcIds,'],
+      ['a gene opens on the first page', READER, 'const wanted = choice.page ?? (atGene >= 0 ? Math.floor(atGene / pageSize) + 1 : 1);', 'const wanted = choice.page ?? 1;'],
+      ['the reader reads the record', READER, 'detectors: found?.detectors ?? [],', 'detectors: found?.detectors ?? entry.gene.detector_support?.detectors.map((d) => d.tool_name) ?? [],'],
+      ['the open gene is a state', PAGE, "const [selectedGene] = useSelectedGene(view.state === 'genes' ? view.scope.genes : []);", 'const [selectedGene] = React.useState(null);'],
+      ['the page forgets the page', PAGE, 'replace({ gene: gene === null ? null : gene.locus_tag, page: shown.page })', 'replace({ gene: gene === null ? null : gene.locus_tag })'],
+      ['a page link keeps the gene', PAGE, 'hrefOfPage={(page) => hrefWith({ page, gene: null })}\n          />', 'hrefOfPage={(page) => hrefWith({ page })}\n          />'],
+      ['the shortfall is not said', PAGE, '      <GeneCountShortfall />\n', ''],
+      ['CoreFinder\'s line is not said', PAGE, '      <CorefinderSequenceNote view={view.corefinder} />\n', ''],
+      ['a second top heading', PAGE, '          No gene records for {name}.', '          <h1 id={headingId} tabIndex={-1}>x</h1>No gene records for {name}.'],
+      ['a table without its caption', TABLE, '<caption className="sr-only">', '<caption>'],
+      ['a header without its scope', TABLE, '<th scope="col" className={HEAD_CELL}>Role and level</th>', '<th className={HEAD_CELL}>Role and level</th>'],
+      ['a region that is always a tab stop', TABLE, 'tabIndex={sideways ? 0 : undefined}', 'tabIndex={0}'],
+      ['a region that is never a tab stop', TABLE, 'tabIndex={sideways ? 0 : undefined}', ''],
+      ['the header row\'s height typed', TABLE, "useHeightVariable(head, '--thead-height');", ''],
+      ['a header cell with no surface', TABLE, "const HEAD_CELL = 'border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-dark-900 ", "const HEAD_CELL = 'border-b border-slate-200 dark:border-slate-800 "],
+      ['a header cell with no dark surface', TABLE, 'bg-white dark:bg-dark-900 py-2 pr-3 text-left', 'bg-white py-2 pr-3 text-left'],
+      ['a collapsed border', TABLE, 'border-separate border-spacing-0', 'border-collapse'],
+      ['a cluster column always drawn', TABLE, '{view.showClusterColumn && <th scope="col" className={HEAD_CELL}>Cluster and detectors</th>}', '<th scope="col" className={HEAD_CELL}>Cluster and detectors</th>'],
+      ['the Starship column always drawn', TABLE, '{view.showStarshipColumn && <th scope="col" className={HEAD_CELL}>Starship</th>}', '<th scope="col" className={HEAD_CELL}>Starship</th>'],
+      ['a gene link that does not close the open gene', TABLE, 'href={hrefOfGene(isOpen ? null : row.locusTag)}', 'href={hrefOfGene(row.locusTag)}'],
+      ['a link that does not say whether it is open', TABLE, "aria-current={isOpen ? 'true' : undefined}", ''],
+      ['a modified click taken from the browser', TABLE, 'if (!isPlainLeftClick(event)) return;\n    event.preventDefault();', 'event.preventDefault();'],
+      ['the focus not given back', TABLE, 'if (tag) links.current.get(tag)?.focus();', ''],
+      ['the evidence revealed at mount', TABLE, 'if (!how || !openTag) return;', 'if (!openTag) return;'],
+      ['the evidence left unfocused after a key', TABLE, "if (how === 'key') drawerRef.current?.focus();", ''],
+      ['the rows asked for every render', TABLE, "useBgcGeneEvidenceRows(evidenceScope, servedSampleId, openView?.state === 'annotated')", 'useBgcGeneEvidenceRows(evidenceScope, servedSampleId, true)'],
+      ['the flag drawn for every gene', TABLE, '{row.modelFlag && (', '{true && ('],
+      ['the flag without its dark pair', TABLE, 'dark:border-amber-500 bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.5 text-caption font-semibold text-amber-900 dark:text-amber-200', 'bg-amber-50 px-1.5 py-0.5 text-caption font-semibold text-amber-900'],
+      ['a column of the flag', TABLE, '<th scope="col" className={HEAD_CELL}>Product</th>', '<th scope="col" className={HEAD_CELL}>Product</th><th scope="col" className={HEAD_CELL}>Weak gene model</th>'],
+      ['the evidence below the table', TABLE, '      {openGene && openView?.state === \'annotated\' && (\n        <AnnotationEvidenceDrawer', '      {false && (\n        <AnnotationEvidenceDrawer'],
+      ['a button in the table', TABLE, '<td data-testid="gene-corefinder"', '<button>x</button><td data-testid="gene-corefinder"'],
+      ['a search that is not a search', FILTERS, 'type="search"', 'type="text"'],
+      ['a switch that is its own markup', FILTERS, '<SegmentedControl\n            label="Genes shown"', '<div role="group"\n            aria-label="Genes shown"'],
+      ['a switch always drawn', FILTERS, 'const both = outsideCount > 0 && outsideCount < allCount;', 'const both = true;'],
+      ['a page link that keeps the window where it was', FILTERS, '<a {...pageLinkProps(href)} aria-label={name}', '<a href={href} aria-label={name}'],
+      ['a pager of buttons', FILTERS, '<PagerLink name="Next page of genes" label="Next" href={shown.page < shown.pages ? hrefOfPage(shown.page + 1) : null} />', '<button type="button">Next</button>'],
+      ['the end of the list removed', FILTERS, 'role="link" aria-disabled="true"', 'aria-hidden="true"'],
+      ['a shortfall that is a failure', SHORTFALL, 'text-xs font-semibold text-amber-900 dark:text-amber-200', 'text-xs font-semibold text-rose-800 dark:text-rose-300'],
+      ['a shortfall line when none', SHORTFALL, 'if (warnings.length === 0) return null;', ''],
+      ['the final output listed for every dataset', SHORTFALL, 'useFinalOutputFiles(view === null ? null : servedSampleId)', 'useFinalOutputFiles(servedSampleId)'],
+      ['CoreFinder\'s line for a run that went well', NOTE, "if (view.state !== 'skipped' && view.state !== 'failed') return null;", ''],
+      ['the stylesheet\'s window', CSS, '@media (min-width: 1280px) and (min-height: 501px) {\n  .genes-region {', '@media (min-width: 1100px) and (min-height: 501px) {\n  .genes-region {'],
+      ['a header that does not stick', CSS, '  .genes-region thead th {\n    position: sticky;', '  .genes-region thead th {\n    position: static;'],
+      ['a header that sticks to the top of the window', CSS, 'top: var(--header-height, 0px);\n    z-index: 1;', 'top: 0;\n    z-index: 1;'],
+      ['no room for the header row in the scroll padding', CSS, 'scroll-padding-top: calc(var(--header-height, 0px) + var(--thead-height, 0px) + 0.5rem);', 'scroll-padding-top: calc(var(--header-height, 0px) + 0.5rem);'],
+      ['a region that never scrolls sideways', CSS, '    position: relative;\n    overflow-x: auto;\n  }\n}\n@media (min-width: 1280px)', '    position: relative;\n    overflow-x: visible;\n  }\n}\n@media (min-width: 1280px)'],
+      ['the genes view drawn by BGC Annotate\'s page', 'utils/sampleViews.ts', "case 'genes':\n      return { page: 'starship-genes' };", "case 'genes':\n      return { page: 'bgc-annotate' };"],
+      ['the page not named by the app', 'App.tsx', 'return <StarshipGenesPage headingId={PLACE_HEADING_ID} />;', 'return <StarshipGenesPage headingId="genes" />;'],
+      ['a table back in the dashboard', 'components/dashboard/SequenceGenesSection.tsx', '      {view.rows.length > 0 && <SequenceTrack view={view} />}', '      {view.rows.length > 0 && <SequenceTrack view={view} />}\n      <table></table>'],
+      ['the genes back on BGC Annotate\'s page', 'pages/BgcAnnotatePage.tsx', '          <VirulenceRunLine run={virulence} />', '          <GeneCountLine />\n          <VirulenceRunLine run={virulence} />'],
+      ['the placement back in the cluster table', 'components/annotation/GeneRoleTable.tsx', "  const genes = bgc.genes || [];", "  const placement = (bgc as { placement?: unknown }).placement;\n  const genes = bgc.genes || [];"],
+    ];
+    for (const [name, rel, from, to] of MUTANTS) assert.ok(findings(mutate(rel, from, to)).length > 0, `the scan must catch "${name}"`);
+  });
+
+  it('keeps `--thead-height` and the header\'s sticking out of every other component, and the sticky header\'s one place in the list of bars', () => {
+    // the one table whose header row sticks to the page: the stylesheet's rule, and the one component that measures its row; no class of a component spells `sticky` for it
+    const spells = getAllFiles(webSrcDir, ['.tsx'])
+      .filter((file) => !file.includes(`${path.sep}tests${path.sep}`) && fs.readFileSync(file, 'utf-8').includes('--thead-height'))
+      .map((file) => path.relative(webSrcDir, file).split(path.sep).join('/'));
+    assert.deepStrictEqual(spells, [TABLE]);
+    assert.doesNotMatch(stripComments(read(TABLE)), /(?<![\w:-])sticky(?![\w-])/, 'the table\'s classes do not spell sticky: the stylesheet\'s `.genes-region thead th` does, in the window it names');
   });
 });

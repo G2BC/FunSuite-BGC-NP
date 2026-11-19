@@ -151,56 +151,55 @@ export const BgcDataProvider = ({ children }) => children;`;
     return renderToStaticMarkup(React.createElement(mod[name], props));
   };
 
-  // -- the genes of a Gene Prediction sequence: `genes` and `gene`
+  // -- the genes of a Gene Prediction sequence: `genes` and `gene` (the Starship's Genes view, T803: its own render test, `starshipGenesRender.test.mjs`, holds the table, the filter and the page)
   const genesContext = () => ({ report: { ...clone(GENES), taxonomy: GENES.taxonomy ?? [] }, availableSamples: [], isLoading: false, servedSampleId: SAMPLE, setSelectedBgcId: () => {}, loadSampleById: () => {} });
-  const genesPage = (query) => render(routeWithQuery(`#/s/${SAMPLE}/all/genes`, query), 'pages/BgcAnnotatePage.tsx', 'BgcAnnotatePage', { navigate: () => {} }, genesContext());
+  const genesPage = (query) => render(routeWithQuery(`#/s/${SAMPLE}/all/genes`, query), 'pages/StarshipGenesPage.tsx', 'StarshipGenesPage', { headingId: 'place-heading' }, genesContext());
   const OUTSIDE = GENES.genes_outside_bgcs.map((g) => g.locus_tag);
+  const rowsOf = (html) => html.split('data-testid="starship-gene-row"').slice(1);
+  const opened = (html) => find(html, (n) => n.tag === 'a' && n.attrs?.['aria-expanded'] === 'true' && / the evidence its summary rests on$/.test(n.attrs['aria-label'] ?? ''));
 
   it('shows the table of every gene by default, its switch linking to the plain address and to `genes=outside`', async () => {
     const html = await genesPage({});
-    assert.match(html, /data-testid="all-genes-table"/);
-    assert.doesNotMatch(html, /data-testid="outside-genes-table"/);
-    const switchNode = find(html, (n) => n.attrs?.['data-testid'] === 'step-zero-genes-switch')[0];
+    assert.strictEqual(rowsOf(html).length, 8);
+    const switchNode = find(html, (n) => n.attrs?.['data-testid'] === 'starship-genes-switch')[0];
     const links = everyNode(switchNode).filter((n) => n.tag === 'a');
-    assert.deepStrictEqual(links.map((a) => fullText(a).trim()), ['All genes (8)', 'Outside every BGC (3)']);
+    assert.deepStrictEqual(links.map((a) => fullText(a).trim()), ['All genes (8)', 'Outside every cluster (3)']);
     assert.deepStrictEqual(links.map((a) => a.attrs['aria-current']), ['true', undefined]);
     assert.deepStrictEqual(links.map(hrefOf), [`#/s/${SAMPLE}/all/genes`, `#/s/${SAMPLE}/all/genes?genes=outside`]);
   });
 
-  it('shows the genes outside every BGC when the address says `genes=outside`, with the other option current and linking back to the plain address', async () => {
+  it('shows the genes outside every cluster when the address says `genes=outside`, with the other option current and linking back to the plain address', async () => {
     const html = await genesPage({ genes: 'outside' });
     const t = fullText(parseHtml(html));
-    assert.doesNotMatch(html, /data-testid="all-genes-table"/);
+    assert.strictEqual(rowsOf(html).length, 3);
     for (const tag of OUTSIDE) assert.ok(t.includes(tag), `${tag} is listed`);
-    const links = everyNode(find(html, (n) => n.attrs?.['data-testid'] === 'step-zero-genes-switch')[0]).filter((n) => n.tag === 'a');
+    const links = everyNode(find(html, (n) => n.attrs?.['data-testid'] === 'starship-genes-switch')[0]).filter((n) => n.tag === 'a');
     assert.deepStrictEqual(links.map((a) => a.attrs['aria-current']), [undefined, 'true']);
   });
 
   it('opens the gene the address names in the table it names, and a gene of the other table opens nothing', async () => {
     const [outsideTag] = OUTSIDE;
     const open = await genesPage({ genes: 'outside', gene: outsideTag });
-    const buttons = find(open, (n) => n.tag === 'button' && /^Evidence of /.test(n.attrs?.['aria-label'] ?? ''));
-    const expanded = buttons.filter((b) => b.attrs['aria-expanded'] === 'true');
+    const expanded = opened(open);
     assert.strictEqual(expanded.length, 1);
-    assert.match(expanded[0].attrs['aria-label'], new RegExp(`^Evidence of ${outsideTag}:`));
+    assert.match(expanded[0].attrs['aria-label'], new RegExp(`^${outsideTag}: close the evidence`));
     assert.match(open, /id="annotation-evidence-drawer"/);
-    // the same tag in the table of the BGC's genes (the default): the gene is not in that table's list... it is in the list of all genes, so it opens there too
-    const inAll = await genesPage({ gene: outsideTag });
-    assert.strictEqual(find(inAll, (n) => n.tag === 'button' && n.attrs?.['aria-expanded'] === 'true' && /^Evidence of /.test(n.attrs['aria-label'] ?? '')).length, 1);
+    // the same tag in the table of every gene (the default): it is one of them, so it opens there too
+    assert.strictEqual(opened(await genesPage({ gene: outsideTag })).length, 1);
     const none = await genesPage({ genes: 'outside', gene: 'NOT_A_GENE' });
     assert.doesNotMatch(none, /id="annotation-evidence-drawer"/);
   });
 
   it('the links of the switch drop the open gene: it belongs to the table it was opened in', async () => {
     const html = await genesPage({ genes: 'outside', gene: OUTSIDE[0] });
-    const links = everyNode(find(html, (n) => n.attrs?.['data-testid'] === 'step-zero-genes-switch')[0]).filter((n) => n.tag === 'a');
+    const links = everyNode(find(html, (n) => n.attrs?.['data-testid'] === 'starship-genes-switch')[0]).filter((n) => n.tag === 'a');
     assert.deepStrictEqual(links.map(hrefOf), [`#/s/${SAMPLE}/all/genes`, `#/s/${SAMPLE}/all/genes?genes=outside`]);
   });
 
   it('draws nothing empty for any address of the genes, and falls to the default for a word it does not know', async () => {
     for (const query of [{}, { genes: 'outside' }, { genes: 'outside', gene: OUTSIDE[1] }, { gene: 'NOT_A_GENE' }]) assert.deepStrictEqual(emptyComponents(await genesPage(query)), []);
-    const unknown = await render(`#/s/${SAMPLE}/all/genes?genes=everything&gene=%E0%A4%A`, 'pages/BgcAnnotatePage.tsx', 'BgcAnnotatePage', { navigate: () => {} }, genesContext());
-    assert.match(unknown, /data-testid="all-genes-table"/, 'an unknown table is the default one');
+    const unknown = await render(`#/s/${SAMPLE}/all/genes?genes=everything&gene=%E0%A4%A`, 'pages/StarshipGenesPage.tsx', 'StarshipGenesPage', { headingId: 'place-heading' }, genesContext());
+    assert.strictEqual(rowsOf(unknown).length, 8, 'an unknown table is the default one');
   });
 
   // -- the gene cluster family network: `layout`, `class` and `q` (the report `full` of the mining scenarios holds two BGCs in a family each)
