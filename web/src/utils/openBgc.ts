@@ -42,8 +42,8 @@
  * page and the only caller of `window.scrollTo`.
  */
 import type { BgcTabId } from './bgcRoute.ts';
-import { CLUSTER_VIEW_OF_TAB, DEFAULT_CLUSTER_VIEW, clusterRoute, parseViewRoute, wholeSampleRoute } from './viewRoute.ts';
-import type { ClusterView, ViewRouteParts, WholeSampleView } from './viewRoute.ts';
+import { CLUSTER_VIEW_OF_TAB, DEFAULT_CLUSTER_VIEW, carriedQuery, clusterRoute, parseViewRoute, wholeSampleRoute } from './viewRoute.ts';
+import type { ClusterView, ViewQuery, ViewRouteParts, WholeSampleView } from './viewRoute.ts';
 
 /** The sample the links of the page being rendered are built for; `null` when the page shows none. */
 let linkedSample: string | null = null;
@@ -58,6 +58,17 @@ export function setLinkedSample(sample: string | null): void {
 
 /** The sample the links are built for now. */
 export const getLinkedSample = (): string | null => linkedSample;
+
+/** What a link to a cluster keeps of the query of the page it is on (T799: `track` and `colour`, the choices that name nothing of one cluster; `utils/viewRoute.ts` `carriedQuery`). */
+let linkedCarry: ViewQuery = {};
+
+/** Tells the module what the page being rendered carries to a link to a cluster: `App.tsx` gives it the query of the address at every render, and only the names of `carriedQuery` are kept. */
+export function setLinkedCarry(query: ViewQuery): void {
+  linkedCarry = carriedQuery(query);
+}
+
+/** The query a link to a cluster (another cluster, or another view of this one) carries. */
+export const getLinkedCarry = (): ViewQuery => linkedCarry;
 
 /** The view of a cluster a link to `tab` names (`undefined` or `null`: BGC Mining's, where a cluster opens). */
 const viewOf = (tab: BgcTabId | null | undefined): ClusterView => (tab === null || tab === undefined ? DEFAULT_CLUSTER_VIEW : CLUSTER_VIEW_OF_TAB[tab]);
@@ -108,7 +119,7 @@ const sampleOf = (override: string | null | undefined): string => override ?? li
 export function openBgc(deps: OpenBgcDeps, bgcId: string, tab?: BgcTabId, from: OpenedFrom = 'link'): void {
   const landing: BgcLanding = from === 'strip' ? 'top' : bgcLanding((deps.currentRoute ?? browserRoute)(), bgcId, tab);
   deps.selectBgc(bgcId);
-  deps.navigate(clusterRoute(sampleOf(deps.sample), bgcId, viewOf(tab)));
+  deps.navigate(clusterRoute(sampleOf(deps.sample), bgcId, viewOf(tab), linkedCarry));
   if (landing === 'top') (deps.scrollToTop ?? browserScrollToTop)();
 }
 
@@ -157,7 +168,7 @@ export function bgcLinkProps(
   deps: Pick<OpenBgcDeps, 'currentRoute' | 'scrollToTop' | 'sample'> & { from?: OpenedFrom } = {},
 ): { href: string; onClick: (event: ClickLike) => void } {
   return {
-    href: clusterRoute(sampleOf(deps.sample), bgcId, viewOf(tab)),
+    href: clusterRoute(sampleOf(deps.sample), bgcId, viewOf(tab), linkedCarry),
     onClick: (event) => {
       if (!isPlainLeftClick(event)) return;
       // a tab of the navigation strip lands at the top even on the cluster's own page (T734); any other link follows `bgcLanding`

@@ -318,7 +318,7 @@ describe('A link to a cluster lands at one place (T456, T795)', () => {
     // the app tells the module which sample a page shows, before the page is drawn (App.tsx), and a link names no other
     const app = read('App.tsx');
     assert.match(app, /setLinkedSample\(place\.stage === 'none' \? data\.servedSampleId : place\.asked !== '' \? place\.asked : data\.servedSampleId\);/);
-    assert.ok(app.indexOf('setLinkedSample(') < app.indexOf('return (\n    <div className="min-h-screen'), 'before anything is drawn');
+    assert.ok(app.indexOf('setLinkedSample(') < app.indexOf('return (\n    <div\n      data-page-width='), 'before anything is drawn');
   });
 });
 
@@ -346,10 +346,10 @@ describe('The battery can fail: mutated copies of utils/openBgc.ts disagree with
     ['the same cluster with no view named lands at the top', "if (tab === undefined || tab === null) return 'stay';", "if (tab === undefined || tab === null) return 'top';"],
     ['a view of null is a named view', "if (tab === undefined || tab === null) return 'stay';", "if (tab === undefined) return 'stay';"],
     ['the cluster is compared by prefix', 'if (from.cluster !== bgcId) return', 'if (!from.cluster.startsWith(bgcId)) return'],
-    ['the scroll comes before the route is read', "const landing: BgcLanding = from === 'strip' ? 'top' : bgcLanding((deps.currentRoute ?? browserRoute)(), bgcId, tab);\n  deps.selectBgc(bgcId);\n  deps.navigate(clusterRoute(sampleOf(deps.sample), bgcId, viewOf(tab)));", "deps.selectBgc(bgcId);\n  deps.navigate(clusterRoute(sampleOf(deps.sample), bgcId, viewOf(tab)));\n  const landing: BgcLanding = from === 'strip' ? 'top' : bgcLanding((deps.currentRoute ?? browserRoute)(), bgcId, tab);"],
+    ['the scroll comes before the route is read', "const landing: BgcLanding = from === 'strip' ? 'top' : bgcLanding((deps.currentRoute ?? browserRoute)(), bgcId, tab);\n  deps.selectBgc(bgcId);\n  deps.navigate(clusterRoute(sampleOf(deps.sample), bgcId, viewOf(tab), linkedCarry));", "deps.selectBgc(bgcId);\n  deps.navigate(clusterRoute(sampleOf(deps.sample), bgcId, viewOf(tab), linkedCarry));\n  const landing: BgcLanding = from === 'strip' ? 'top' : bgcLanding((deps.currentRoute ?? browserRoute)(), bgcId, tab);"],
     ['the cluster is not selected', '  deps.selectBgc(bgcId);\n', ''],
-    ['the route loses its view', 'deps.navigate(clusterRoute(sampleOf(deps.sample), bgcId, viewOf(tab)));', 'deps.navigate(clusterRoute(sampleOf(deps.sample), bgcId));'],
-    ['the route names another sample', 'deps.navigate(clusterRoute(sampleOf(deps.sample), bgcId, viewOf(tab)));', "deps.navigate(clusterRoute('', bgcId, viewOf(tab)));"],
+    ['the route loses its view', 'deps.navigate(clusterRoute(sampleOf(deps.sample), bgcId, viewOf(tab), linkedCarry));', 'deps.navigate(clusterRoute(sampleOf(deps.sample), bgcId));'],
+    ['the route names another sample', 'deps.navigate(clusterRoute(sampleOf(deps.sample), bgcId, viewOf(tab), linkedCarry));', "deps.navigate(clusterRoute('', bgcId, viewOf(tab)));"],
     ['a caller\'s sample is ignored', 'const sampleOf = (override: string | null | undefined): string => override ?? linkedSample ?? \'\';', 'const sampleOf = (override: string | null | undefined): string => linkedSample ?? override ?? \'\';'],
     ['a page with no sample links to a made-up one', "linkedSample ?? ''", "linkedSample ?? 'sample'"],
     ['the linked sample is not set', 'linkedSample = sample;', ''],
@@ -374,8 +374,8 @@ describe('The battery can fail: mutated copies of utils/openBgc.ts disagree with
     ['a link inside a row is not a control', "target.closest('a, button, input, select, textarea, summary')", "target.closest('button, input, select, textarea, summary')"],
     ['a button inside a row is not a control', "target.closest('a, button, input, select, textarea, summary')", "target.closest('a, input, select, textarea, summary')"],
     ['the opener drops the view', 'return (bgcId, tab) => openBgc({ navigate, selectBgc }, bgcId, tab);', 'return (bgcId) => openBgc({ navigate, selectBgc }, bgcId);'],
-    ['the link has another address', 'href: clusterRoute(sampleOf(deps.sample), bgcId, viewOf(tab)),', 'href: clusterRoute(sampleOf(deps.sample), bgcId),'],
-    ['the link names no sample', 'href: clusterRoute(sampleOf(deps.sample), bgcId, viewOf(tab)),', 'href: clusterRoute(\'\', bgcId, viewOf(tab)),'],
+    ['the link has another address', 'href: clusterRoute(sampleOf(deps.sample), bgcId, viewOf(tab), linkedCarry),', 'href: clusterRoute(sampleOf(deps.sample), bgcId),'],
+    ['the link names no sample', 'href: clusterRoute(sampleOf(deps.sample), bgcId, viewOf(tab), linkedCarry),', 'href: clusterRoute(\'\', bgcId, viewOf(tab)),'],
     ['a modified click lands the window', '      if (!isPlainLeftClick(event)) return;\n', ''],
     ['a middle click is plain', 'event.button === 0', 'event.button >= 0'],
     ['a click with Ctrl is plain', ' && !event.ctrlKey', ''],

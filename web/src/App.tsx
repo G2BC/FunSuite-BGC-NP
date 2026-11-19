@@ -19,13 +19,14 @@ import { Loader2 } from 'lucide-react';
 import { ThemeProvider } from './context/ThemeContext';
 import { NoSamplePage } from './components/common/NoSamplePage';
 import { RouteNotice } from './components/common/RouteNotice';
-import { setLinkedSample } from './utils/openBgc';
+import { setLinkedCarry, setLinkedSample } from './utils/openBgc';
 import { isStarship } from './utils/sampleKind';
+import { replaceHash } from './utils/hashRoute';
 import { parseRulesRoute } from './utils/rulesRoute';
 import { pageOfWholeSampleView, TITLE_BRAND } from './utils/sampleViews';
 import type { Place } from './utils/sampleViews';
 import { useResultsPlace } from './utils/useResultsPlace';
-import { TAB_OF_CLUSTER_VIEW, isClusterView, isWholeSampleView } from './utils/viewRoute';
+import { TAB_OF_CLUSTER_VIEW, isClusterView, isWholeSampleView, parseViewRoute } from './utils/viewRoute';
 
 /** The element the top heading of a results page is, which takes the keyboard focus when the page a link was on has gone (`useResultsPlace`'s caller, below). */
 const PLACE_HEADING_ID = 'place-heading';
@@ -73,9 +74,10 @@ const AppContent: React.FC = () => {
   };
 
   // Replaces the address in the browser's history (Back does not return to the one that was wrong) and in the app, with the line to say when there is one.
+  // `replaceHash` tells every reader of the address, the filters of the cluster table in `BgcDataContext` among them (`history.replaceState` fires no `hashchange` of its own).
   const replaceRoute = useCallback((to: string, text: string | null) => {
-    window.history.replaceState(null, '', to);
     setNotice(text === null ? null : { route: to, text });
+    replaceHash(to);
     setCurrentRoute(to);
   }, []);
 
@@ -84,6 +86,8 @@ const AppContent: React.FC = () => {
 
   // Every link a page builds to a cluster is built for the sample the page shows: the address's, else the one the app holds (the Home page's links back to the results).
   setLinkedSample(place.stage === 'none' ? data.servedSampleId : place.asked !== '' ? place.asked : data.servedSampleId);
+  // ... and carries to a cluster what the page's address chose that names nothing of one cluster: the full track and the colour of its genes (T799)
+  setLinkedCarry(parseViewRoute(currentRoute)?.query ?? {});
 
   // The page title follows the place; the top heading and the live line say it (T795).
   const words = place.stage === 'show' ? place.words : null;
@@ -123,7 +127,7 @@ const AppContent: React.FC = () => {
   // The page of today's app that draws a place (utils/sampleViews.ts: TEMPORARY, until the dashboards and the lists exist and the whole-sample step pages retire).
   const renderPlace = (shown: Place) => {
     if (shown.cluster !== null && isClusterView(shown.view)) {
-      return <VisualizerPage bgcId={shown.cluster} tab={TAB_OF_CLUSTER_VIEW[shown.view]} navigate={navigate} />;
+      return <VisualizerPage bgcId={shown.cluster} tab={TAB_OF_CLUSTER_VIEW[shown.view]} navigate={navigate} headingId={PLACE_HEADING_ID} />;
     }
     if (!isWholeSampleView(shown.view)) return null;
     const page = pageOfWholeSampleView(shown.view, shown.query);
@@ -190,12 +194,20 @@ const AppContent: React.FC = () => {
     return <HomePage navigate={navigate} />;
   };
 
+  // A page of the results is a DATA page: its column is wide (`--page-max` of `index.css`, about 1,600 px, T798); Home, Progress, About, How to Use and the rules are prose, and keep the narrow column.
+  const dataPage = place.stage !== 'none';
+  // The page of a cluster draws its own visible top heading, the cluster's id (`ClusterHeading`); every other place has the app's, which a screen reader lands on and a script can focus.
+  const placeDrawsItsHeading = place.stage === 'show' && place.place.cluster !== null && isClusterView(place.place.view);
+
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 dark:bg-dark-950 dark:text-slate-100 selection:bg-cyan-500/30 selection:text-cyan-200 transition-colors duration-200">
+    <div
+      data-page-width={dataPage ? 'data' : 'prose'}
+      className="min-h-screen flex flex-col bg-slate-50 text-slate-900 dark:bg-dark-950 dark:text-slate-100 selection:bg-cyan-500/30 selection:text-cyan-200 transition-colors duration-200"
+    >
       <a href="#main-content" onClick={skipToMain} className="skip-link">Skip to main content</a>
       <Navbar currentRoute={currentRoute} />
-      <main id="main-content" tabIndex={-1} className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3 focus:outline-none">
-        {words !== null && (
+      <main id="main-content" tabIndex={-1} className="flex-1 max-w-[var(--page-max)] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3 focus:outline-none">
+        {words !== null && !placeDrawsItsHeading && (
           <h1 id={PLACE_HEADING_ID} tabIndex={-1} className="sr-only">
             {words.heading}
           </h1>

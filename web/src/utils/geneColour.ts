@@ -168,3 +168,43 @@ export function roleLegend(
     .sort((a, b) => rank(a) - rank(b) || a.named.localeCompare(b.named))
     .map((role) => ({ label: role.named, color: role.bg }));
 }
+
+/** The words of the roles whose gene is drawn as an outline and not as a filled shape: BGC Annotate's `unknown` (no informative evidence) and the BGC Mining tools' "Unknown". */
+const OPEN_ROLE_LABELS: ReadonlySet<string> = new Set([roleWord('unknown'), ROLE_COLORS.other.label]);
+
+/**
+ * Is the gene of this role drawn as a dashed outline (the one-row gene strip, T798)? A second cue beside the hue: the role's words are the legend's, and an unknown gene is the one shape that is
+ * open, so a role is never told by colour alone. Unknown, conserved is a filled shape: it has a family or an orthology assignment.
+ */
+export const isOpenRole = (role: Pick<GeneRole, 'label'>): boolean => OPEN_ROLE_LABELS.has(role.label);
+
+/** One role of a set of genes: the entry of `roleLegend` with how many genes have it, and what its shape is drawn with. */
+export interface RoleTally {
+  /** The role and its source in words, as `roleLegend` names it. */
+  named: string;
+  /** The role's words alone. */
+  label: string;
+  source: RoleSource;
+  bg: string;
+  border: string;
+  open: boolean;
+  count: number;
+}
+
+/** The roles `genes` are shown with, in the legend's order (`roleLegend`: one entry per role and source), each with the number of genes that have it. Every gene is in exactly one entry. */
+export function roleTally(
+  genes: readonly Pick<GeneFeature, 'locus_tag' | 'annotation' | 'function' | 'is_core'>[],
+  bgc: Pick<ConsolidatedBGC, 'annotation'>,
+): RoleTally[] {
+  const found = new Map<string, { role: GeneRole; count: number }>();
+  for (const gene of genes) {
+    const role = geneRole(gene, bgc);
+    const entry = found.get(role.named);
+    if (entry) entry.count += 1;
+    else found.set(role.named, { role, count: 1 });
+  }
+  return roleLegend(genes, bgc).flatMap((entry) => {
+    const hit = found.get(entry.label);
+    return hit ? [{ named: hit.role.named, label: hit.role.label, source: hit.role.source, bg: hit.role.bg, border: hit.role.border, open: isOpenRole(hit.role), count: hit.count }] : [];
+  });
+}

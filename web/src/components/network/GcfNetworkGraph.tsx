@@ -37,6 +37,8 @@ import { monoTextBox, svgTextMetrics } from '../../utils/svgText';
 import type { SvgTextMetrics } from '../../utils/svgText';
 import { useSvgPxPerUnit } from '../../utils/useSvgPxPerUnit';
 import { ExportButton } from '../common/ExportButton';
+import { SegmentedControl } from '../common/SegmentedControl';
+import { useViewChoices } from '../../utils/useViewChoices';
 import { NoBgcNotice } from '../common/NoBgcNotice';
 import { ReferenceHost, useReferenceFrame } from '../common/ReferenceFrame';
 import { SvgFocusRing } from '../common/SvgFocusRing';
@@ -145,10 +147,13 @@ export const GcfNetworkGraph: React.FC = () => {
   const [selectedNode, setSelectedNode] = useState<NetworkNode | null>(null);
   const [hoveredNode, setHoveredNode] = useState<NetworkNode | null>(null);
   const [hoveredGcfId, setHoveredGcfId] = useState<string | null>(null);
-  const [classFilter, setClassFilter] = useState<string>('All');
-  const [searchQuery, setSearchQuery] = useState<string>('');
+  // The arrangement, the class filter and the search words are the address's `layout`, `class` and `q` (T799): a link with a choice opens on it, a reload keeps it, and Back steps through
+  // the arrangement; a choice in the class list and the words typed replace the entry (no history entry for each letter).
+  const { choice, hrefWith, replace } = useViewChoices();
+  const searchQuery = choice('q');
+  const setSearchQuery = (words: string) => replace({ q: words });
+  const layoutMode: 'concentric' | 'grid' = choice('layout') === 'grid' ? 'grid' : 'concentric';
   const [zoomLevel, setZoomLevel] = useState<number>(1);
-  const [layoutMode, setLayoutMode] = useState<'concentric' | 'grid'>('concentric');
 
   // Keyboard and assistive-technology access to the nodes (T125). One node is the tab stop (roving
   // tabindex) and the arrows move between nodes; a focused node mirrors the hover styling; the
@@ -353,7 +358,10 @@ export const GcfNetworkGraph: React.FC = () => {
     };
   }, [bgcs, layoutMode, collapsed]);
 
-  // 2. Filter nodes and edges based on user selections
+  // 2. Filter nodes and edges based on user selections. A class the address names that no node has is no filter (the list shows "All Classes").
+  const classWanted = choice('class');
+  const classFilter = classWanted !== '' && allNodes.some((node) => node.cluster_class === classWanted) ? classWanted : 'All';
+  const setClassFilter = (name: string) => replace({ class: name === 'All' ? null : name });
   const { filteredNodes, filteredEdges, classCounts } = useMemo(() => {
     let resultNodes = allNodes;
 
@@ -1144,36 +1152,33 @@ export const GcfNetworkGraph: React.FC = () => {
             )}
           </div>
 
-          {/* Layout Mode Selector */}
-          <div className="inline-flex rounded-lg border border-slate-300 dark:border-slate-700 p-0.5 bg-slate-100 dark:bg-dark-950 text-xs font-medium">
-            <button
-              type="button"
-              onClick={() => setLayoutMode('concentric')}
-              className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 ${
-                layoutMode === 'concentric'
-                  ? 'bg-white dark:bg-dark-800 text-cyan-700 dark:text-cyan-300 font-bold shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-              title="Concentric Orbit Layout — GCFs arranged in concentric rings by family size"
-              aria-label="Orbits: concentric orbit layout"
-            >
-              Orbits
-            </button>
-            <button
-              type="button"
-              onClick={() => setLayoutMode('grid')}
-              className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer flex items-center gap-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 ${
-                layoutMode === 'grid'
-                  ? 'bg-white dark:bg-dark-800 text-cyan-700 dark:text-cyan-300 font-bold shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-              title="Grid Matrix Layout — GCF families arranged in a regular grid"
-              aria-label="Grid matrix layout"
-            >
-              <LayoutGrid className="w-3 h-3" />
-              <span>Grid</span>
-            </button>
-          </div>
+          {/* Layout Mode Selector: the address's `layout` (T799) */}
+          <SegmentedControl
+            label="Network layout"
+            testId="gcf-layout-switch"
+            value={layoutMode === 'grid' ? 'grid' : 'orbits'}
+            options={[
+              {
+                id: 'orbits',
+                label: 'Orbits',
+                href: hrefWith({ layout: 'orbits' }),
+                ariaLabel: 'Orbits: concentric orbit layout',
+                title: 'Concentric Orbit Layout — GCFs arranged in concentric rings by family size',
+              },
+              {
+                id: 'grid',
+                label: (
+                  <span className="inline-flex items-center gap-1">
+                    <LayoutGrid className="w-3 h-3" aria-hidden="true" />
+                    <span>Grid</span>
+                  </span>
+                ),
+                href: hrefWith({ layout: 'grid' }),
+                ariaLabel: 'Grid matrix layout',
+                title: 'Grid Matrix Layout — GCF families arranged in a regular grid',
+              },
+            ]}
+          />
 
           {/* Biosynthetic Class Filter */}
           <select

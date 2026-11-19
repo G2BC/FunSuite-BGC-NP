@@ -257,12 +257,18 @@ const tab = (b) => render('components/structure/ChemicalStructureTab.tsx', 'Chem
 const panelPredicted = async (b) => {
   const { curatedChemistryView } = await load('utils/curatedChemistry.ts');
   const { structureOfRecordView } = await load('utils/structureOfRecord.ts');
-  return render('components/structure/CuratedChemistryPanel.tsx', 'CuratedChemistryPanel', {
-    view: curatedChemistryView(b),
-    record: structureOfRecordView(b.structure_prediction),
-    predicted: React.createElement('div', { 'data-testid': 'predicted-stub' }),
-    initialMode: 'predicted',
-  });
+  // the pane shown is the address's `show` (T799)
+  const { setRenderedRoute } = await load('utils/hashRoute.ts');
+  setRenderedRoute('#/s/NC_007199.1/BGC_007a_NC_007199.1/chemical-structure?show=predicted');
+  try {
+    return await render('components/structure/CuratedChemistryPanel.tsx', 'CuratedChemistryPanel', {
+      view: curatedChemistryView(b),
+      record: structureOfRecordView(b.structure_prediction),
+      predicted: React.createElement('div', { 'data-testid': 'predicted-stub' }),
+    });
+  } finally {
+    setRenderedRoute('#/');
+  }
 };
 
 describe('the Chemical Structure tab links the route, the closest characterised cluster, the hint and the curated compounds (CS-5, CS-9, BA-36)', () => {

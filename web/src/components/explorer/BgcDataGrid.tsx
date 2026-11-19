@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { ArrowUpRight, FileJson } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { ConsensusCell } from '../common/WholeSequenceNote';
@@ -17,19 +17,37 @@ import { useBgcData } from '../../context/BgcDataContext';
 import { WithheldValue } from '../common/PartialStructure';
 import { withheldReason } from '../../utils/structureCompleteness';
 import { bgcLinkProps, clickedControl } from '../../utils/openBgc';
+import { pageShown } from '../../utils/explorerFilters';
+import { useViewChoices } from '../../utils/useViewChoices';
 
 interface BgcDataGridProps {
   bgcs?: ConsolidatedBGC[];
   onInspectBgc: (bgcId: string) => void;
 }
 
+const PAGER_CLASS =
+  'inline-flex min-h-6 items-center px-2.5 py-1 rounded-lg border text-slate-700 dark:text-slate-200 no-underline focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none';
+
+/** Previous or Next: a real link to the address of the other page, or, at the end of the list, the same word dashed and `aria-disabled` (no link to follow, no wrap-around). */
+const PagerLink: React.FC<{ name: string; label: string; href: string | null }> = ({ name, label, href }) =>
+  href !== null ? (
+    <a href={href} aria-label={name} className={`${PAGER_CLASS} border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-800 hover:bg-slate-100 dark:hover:bg-dark-750 cursor-pointer`}>
+      {label}
+    </a>
+  ) : (
+    <span role="link" aria-disabled="true" aria-label={name} className={`${PAGER_CLASS} border-dashed border-slate-500 dark:border-slate-400 text-slate-600 dark:text-slate-400 cursor-not-allowed`}>
+      {label}
+    </span>
+  );
+
 export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) => {
   const { filteredBgcs, report } = useBgcData();
   const effectiveBgcs = bgcs || filteredBgcs || report.bgcs || [];
-  const [page, setPage] = useState<number>(1);
+  // The page of the table is the address's `page` (T799): Back and Forward step through the pages, a reload keeps it, and a filter that shortens the list leaves no page past its end
+  // (the page asked for is kept inside the pages there are, and a change of filter drops it).
+  const { number, hrefWith } = useViewChoices();
   const pageSize = 15;
-
-  const totalPages = Math.ceil(effectiveBgcs.length / pageSize);
+  const { page, totalPages } = pageShown(number('page'), effectiveBgcs.length, pageSize);
   const paginatedBgcs = effectiveBgcs.slice((page - 1) * pageSize, page * pageSize);
 
   const handleExportClusterJson = (bgc: ConsolidatedBGC, e: React.MouseEvent) => {
@@ -232,24 +250,8 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
             <span className="text-slate-900 dark:text-slate-200 font-bold">{totalPages}</span>
           </div>
           <div className="flex items-center gap-1">
-            <button
-              type="button"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-800 text-slate-700 dark:text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-dark-750 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
-              aria-label="Previous page"
-            >
-              Previous
-            </button>
-            <button
-              type="button"
-              disabled={page >= totalPages}
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-800 text-slate-700 dark:text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-dark-750 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
-              aria-label="Next page"
-            >
-              Next
-            </button>
+            <PagerLink name="Previous page" label="Previous" href={page > 1 ? hrefWith({ page: page - 1 }) : null} />
+            <PagerLink name="Next page" label="Next" href={page < totalPages ? hrefWith({ page: page + 1 }) : null} />
           </div>
         </div>
       )}

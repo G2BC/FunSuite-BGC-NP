@@ -16,6 +16,8 @@ import {
   formatToolDisplayName,
   readableTextColor,
 } from '../../utils/colorScales';
+import { useViewChoices } from '../../utils/useViewChoices';
+import { SegmentedControl } from '../common/SegmentedControl';
 import { COLOUR_MODE_WORDS, GeneColour, GeneColourMode, MINING_LEGEND_ROLES, colourModes, geneColour, roleLegend } from '../../utils/geneColour';
 import { geneIdentity, geneProduct, geneSymbol } from '../../utils/annotationRecord';
 import { wholeSequenceSubtitle } from '../../utils/wholeSequence';
@@ -86,10 +88,11 @@ import { useSvgPxPerUnit } from '../../utils/useSvgPxPerUnit';
 import { useBgcData } from '../../context/BgcDataContext';
 import { ExportButton } from '../common/ExportButton';
 import { ReferenceHost, useReferenceFrame } from '../common/ReferenceFrame';
-import { AnchorOnlyNote } from '../common/AnchorOnlyNote';
 import { SvgFocusRing } from '../common/SvgFocusRing';
 import { NO_FAMILY_HIT, StarfishRunState, captainsOnContig, starfishRunState } from '../inspector/MobilomeDeepDive';
 import { MiniMap } from './MiniMap';
+import { TrackToggle } from './TrackToggle';
+import { SHOW_STRIP_WORDS } from '../../utils/geneStrip';
 
 interface GenomicTrackCanvasProps {
   bgc: ConsolidatedBGC;
@@ -97,6 +100,11 @@ interface GenomicTrackCanvasProps {
   onSelectGene: (gene: GeneFeature) => void;
   onPrevBgc?: () => void;
   onNextBgc?: () => void;
+  /** The cluster page opens on a one-row strip and shows this figure when the person asks (T798): the card then holds the button that returns to the strip. */
+  /** The way back to the one-row strip: the address of the place with it chosen, and the note that the person asked (`ClusterTrack`). Absent: the card has no way back. */
+  showStrip?: { href: string; onClick: (event: React.MouseEvent<HTMLAnchorElement>) => void };
+  /** The card takes the keyboard focus when it is mounted: the person's own click on `Show the full track` removed the button that held it, and the track's keys act only while the focus is in this card (T206). */
+  focusOnMount?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -786,9 +794,15 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   onSelectGene,
   onPrevBgc,
   onNextBgc,
+  showStrip,
+  focusOnMount = false,
 }) => {
   const { report } = useBgcData();
   const containerRef = useRef<HTMLDivElement>(null);
+  // Opened by the person's own click (T798): the focus is the card's, where the track's keys act (T206), not <body>.
+  useEffect(() => {
+    if (focusOnMount) containerRef.current?.focus({ preventScroll: true });
+  }, [focusOnMount]);
   const canvasBoxRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const rafIdRef = useRef<number | null>(null);
@@ -863,9 +877,11 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   // T281, T371: what the genes are coloured by. The role shown (the first mode, so the one the track starts in: BGC Annotate's where it
   // has a summary of the gene, else the BGC Mining tools', utils/geneColour), and, beside a BGC Annotate summary, the BGC Mining tools'
   // role alone; a mode chosen on one BGC that the next does not offer falls back to the first it does.
-  const [chosenColourMode, setColourMode] = useState<GeneColourMode | null>(null);
+  // what colours the genes is the address's `colour` (T799): a link with the choice opens on it, and the other clusters and views of the page keep it (`carriedQuery`)
+  const { choice: chosenChoice, hrefWith } = useViewChoices();
+  const chosenColourMode = chosenChoice('colour') as GeneColourMode;
   const modes = useMemo(() => colourModes(bgc), [bgc]);
-  const colourMode: GeneColourMode = chosenColourMode && modes.includes(chosenColourMode) ? chosenColourMode : modes[0];
+  const colourMode: GeneColourMode = modes.includes(chosenColourMode) ? chosenColourMode : modes[0];
   const colours = useMemo(() => new Map(bgc.genes.map((gene) => [gene.locus_tag, geneColour(gene, bgc, colourMode)])), [bgc, colourMode]);
   const colourOf = (gene: GeneFeature): GeneColour => colours.get(gene.locus_tag) ?? geneColour(gene, bgc, colourMode);
   // T509: the product the popover prints, with where it comes from (BGC Annotate's, else the input file's label)
@@ -1597,22 +1613,14 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
       tabIndex={-1}
       className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900 shadow-sm dark:shadow-xl backdrop-blur-sm p-5 transition-all duration-500 select-none focus:outline-none"
     >
-      {/* Top Header / View Controls */}
+      {/* Top Header / View Controls. The cluster's id, class, span and gene count are the page's heading (T798), said once above the strip; the card holds the way back to the strip and the controls. */}
       <div className="flex flex-wrap items-center justify-between gap-4 mb-4 pb-3 border-b border-slate-100 dark:border-slate-800/80">
         <div>
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <span className="font-mono text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 [overflow-wrap:anywhere]">
-              {bgc.consolidated_id}
-            </span>
-            <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border border-cyan-500/20">
-              {bgc.consensus_class}
-            </span>
-          </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-mono [overflow-wrap:anywhere]">
-            {bgc.scaffold}:{bgc.max_start.toLocaleString()}–{bgc.max_end.toLocaleString()} bp (
-            {formatBp(clusterSpan)}) • {bgc.genes.length} Genes
-          </p>
-          <AnchorOnlyNote predictions={bgc.tool_predictions} />
+          {showStrip && (
+            <TrackToggle expanded href={showStrip.href} onToggle={showStrip.onClick} testId="show-strip">
+              {SHOW_STRIP_WORDS}
+            </TrackToggle>
+          )}
         </div>
 
         {/* Action Buttons: Zoom, Reset, Export */}
@@ -1771,27 +1779,13 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
           {/* T281, T371: what the gene colours say: the role shown, each legend entry naming its source; beside a BGC Annotate
               summary the BGC Mining tools' role alone can be chosen instead */}
           {modes.length > 1 ? (
-            <div role="group" aria-label="Colour the genes by" className="flex flex-wrap items-center gap-1.5" data-testid="gene-colour-modes">
-              <span className="text-slate-700 dark:text-slate-300 text-xs font-medium">Colour by:</span>
-              {modes.map((mode) => {
-                const isSelected = colourMode === mode;
-                return (
-                  <button
-                    key={mode}
-                    type="button"
-                    aria-pressed={isSelected}
-                    onClick={() => setColourMode(mode)}
-                    className={`px-2 py-0.5 rounded-md border text-xs transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 ${
-                      isSelected
-                        ? 'bg-cyan-50 dark:bg-cyan-950/40 border-cyan-700 dark:border-cyan-500 text-cyan-800 dark:text-cyan-200 font-bold'
-                        : 'bg-white dark:bg-dark-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium hover:bg-slate-50 dark:hover:bg-dark-800'
-                    }`}
-                  >
-                    {COLOUR_MODE_WORDS[mode]}
-                  </button>
-                );
-              })}
-            </div>
+            <SegmentedControl
+              label="Colour the genes by"
+              caption="Colour by"
+              testId="gene-colour-modes"
+              value={colourMode}
+              options={modes.map((mode) => ({ id: mode, label: COLOUR_MODE_WORDS[mode], href: hrefWith({ colour: mode }) }))}
+            />
           ) : (
             <span className="text-slate-700 dark:text-slate-300 text-xs font-medium" data-testid="gene-colour-modes">
               Coloured by the role the BGC Mining tools record

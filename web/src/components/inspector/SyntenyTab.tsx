@@ -1,4 +1,4 @@
-import React, { useRef, useMemo, useState } from 'react';
+import React, { useRef, useMemo } from 'react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { ExportButton } from '../common/ExportButton';
 import { INK_LIGHT, readableTextColor } from '../../utils/colorScales';
@@ -34,6 +34,7 @@ import { useBgcFunbgcsMatches } from '../../utils/useBgcFunbgcsMatches';
 import { curatedMatch, mibigReleaseWords } from '../../utils/annotationRecord';
 import { funbgcexRecord, funbgcsRecord, mibigEntryRecord, mibigHitRecord, type SyntenyRecordView } from '../../utils/syntenyRecord';
 import { useBgcData } from '../../context/BgcDataContext';
+import { useViewChoices } from '../../utils/useViewChoices';
 import {
   EntryChooser,
   FunbgcsRowsNote,
@@ -76,7 +77,7 @@ const fmtPosition = (n: number) => n.toLocaleString('en-US');
 const longest = (items: string[]) => items.reduce((m, s) => Math.max(m, s.length), 0);
 const boxWidth = (chars: number, extra: number) => Math.max(96, Math.min(300, Math.ceil(chars * CHAR_W) + extra));
 
-export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC; initialReference?: SyntenyReferenceKind }> = ({ bgc, initialReference }) => {
+export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
   const svgRef = useRef<SVGSVGElement>(null);
   const { report, servedSampleId } = useBgcData();
   // The MIBiG hit only: FunBGCeX's FunBGCs entry is a different reference and is shown apart (T134).
@@ -95,19 +96,21 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC; initialReference?: Syn
   const { matches: funbgcsRows, mibigEntries: mibigEntryRows, retry: retryFunbgcsRows } = useBgcFunbgcsMatches(bgc, servedSampleId);
   const entries = funbgcsRows.state === 'matches' ? funbgcsRows.matches : [];
   const mibigEntries = mibigEntryRows.state === 'matches' ? mibigEntryRows.matches : [];
-  const [picked, setPicked] = useState<{ bgcId: string; source: SyntenyReferenceKind | null; entry: string | null } | null>(
-    initialReference ? { bgcId: bgc.consolidated_id, source: initialReference, entry: null } : null,
-  );
-  const mine = picked !== null && picked.bgcId === bgc.consolidated_id ? picked : null;
+  // Which reference the figure draws, and which entry of it, are the address's `ref` and `entry` (T799): a choice survives a reload and a link, and Back steps through it.
+  const { choice, hrefWith, replace } = useViewChoices();
+  const chosenSource = choice('ref') === '' ? null : (choice('ref') as SyntenyReferenceKind);
+  const chosenEntry = choice('entry') === '' ? null : choice('entry');
   const hasMibig = hit !== null;
   const hasFunbgcs = entries.length > 0;
   const hasMibigEntry = mibigEntries.length > 0;
-  const reference = pickReference(mine?.source ?? null, hasMibig, hasFunbgcs, hasMibigEntry);
-  const match = reference === 'funbgcs' ? entries.find((entry) => entry.accession === mine?.entry) ?? entries[0] ?? null : null;
+  const reference = pickReference(chosenSource, hasMibig, hasFunbgcs, hasMibigEntry);
+  // the reference a cluster opens on has no `ref` in its address
+  const openingReference = pickReference(null, hasMibig, hasFunbgcs, hasMibigEntry);
+  const match = reference === 'funbgcs' ? entries.find((entry) => entry.accession === chosenEntry) ?? entries[0] ?? null : null;
   // a MIBiG 5.0rc1 entry: the one chosen, else BGC Annotate's analogue where it is such an entry, else the best row (the rows are best first)
   const entryMatch =
     reference === 'mibig_entry'
-      ? mibigEntries.find((entry) => entry.accession === mine?.entry) ?? mibigEntries.find((entry) => entry.isAnalogue) ?? mibigEntries[0] ?? null
+      ? mibigEntries.find((entry) => entry.accession === chosenEntry) ?? mibigEntries.find((entry) => entry.isAnalogue) ?? mibigEntries[0] ?? null
       : null;
   const sources: SyntenyReferenceKind[] = [...(hasMibig ? (['mibig'] as const) : []), ...(hasMibigEntry ? (['mibig_entry'] as const) : []), ...(hasFunbgcs ? (['funbgcs'] as const) : [])];
 
@@ -278,7 +281,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC; initialReference?: Syn
         label="FunBGCs entry"
         value={match.accession}
         options={entries.map((entry) => ({ accession: entry.accession, text: funbgcsOptionText(entry) }))}
-        onSelect={(entry) => setPicked({ bgcId: bgc.consolidated_id, source: 'funbgcs', entry })}
+        onSelect={(entry) => replace({ ref: openingReference === 'funbgcs' ? null : 'funbgcs', entry })}
       />
     ) : reference === 'mibig_entry' && entryMatch !== null && mibigEntries.length > 1 ? (
       <EntryChooser
@@ -286,7 +289,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC; initialReference?: Syn
         label="MIBiG entry"
         value={entryMatch.accession}
         options={mibigEntries.map((entry) => ({ accession: entry.accession, text: mibigEntryOptionText(entry) }))}
-        onSelect={(entry) => setPicked({ bgcId: bgc.consolidated_id, source: 'mibig_entry', entry })}
+        onSelect={(entry) => replace({ ref: openingReference === 'mibig_entry' ? null : 'mibig_entry', entry })}
       />
     ) : null;
   const skippedPairs =
@@ -309,7 +312,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC; initialReference?: Syn
           <SyntenySourceSwitch
             active={reference}
             available={sources}
-            onChange={(source) => setPicked({ bgcId: bgc.consolidated_id, source, entry: mine?.entry ?? null })}
+            hrefOf={(source) => hrefWith({ ref: source === openingReference ? null : source })}
           />
         )}
 

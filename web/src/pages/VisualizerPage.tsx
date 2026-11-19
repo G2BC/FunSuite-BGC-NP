@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useBgcData } from '../context/BgcDataContext';
 import { ADomainFeature, GeneFeature } from '../types/bgc';
 import { NoBgcNotice } from '../components/common/NoBgcNotice';
-import { GenomicTrackCanvas } from '../components/visualizer/GenomicTrackCanvas';
+import { ClusterHeading } from '../components/visualizer/ClusterHeading';
+import { ClusterTrack } from '../components/visualizer/ClusterTrack';
 import { CassisBoundariesCard } from '../components/inspector/CassisBoundariesCard';
 import { StarshipMachineryTab } from '../components/inspector/StarshipMachineryTab';
 import { ToolConsensusMatrix } from '../components/inspector/ToolConsensusMatrix';
@@ -14,8 +15,9 @@ import { BgcAnnotationPanel } from '../components/annotation/BgcAnnotationPanel'
 import { selectionForRoute } from '../utils/bgcRoute';
 import type { BgcTabId } from '../utils/bgcRoute';
 import { bgcLinkProps, bgcOpener, viewLinkProps } from '../utils/openBgc';
-import { SplitFromNote } from '../components/common/SplitFromNote';
-import { WholeSequenceNote } from '../components/common/WholeSequenceNote';
+import { CLUSTER_VIEW_OF_TAB, routeWithQuery } from '../utils/viewRoute';
+import { useSelectedGene } from '../utils/useSelectedGene';
+import { viewTitle } from '../utils/viewMenu';
 
 interface VisualizerPageProps {
   /** The cluster the address names (`#/s/<sample>/<cluster>/<view>`, `utils/viewRoute.ts`, T795). */
@@ -23,13 +25,15 @@ interface VisualizerPageProps {
   /** The view of the cluster the address names, as the tab it was (`utils/viewRoute.ts` `TAB_OF_CLUSTER_VIEW`); absent: BGC Mining's. A click on another view changes the address. */
   tab?: BgcTabId | null;
   navigate: (route: string) => void;
+  /** The id the app names the top heading of a place by (`App.tsx`): this page draws its own visible one, the cluster's id, and the app draws none (T798). */
+  headingId: string;
 }
 
 // The view shown is the address's, as the tab id it was (`utils/bgcRoute.ts` `BGC_TAB_IDS`, `utils/viewRoute.ts` `TAB_OF_CLUSTER_VIEW`); the views and their links are the view menu's (T797,
 // `components/layout/ViewMenu.tsx`), in the second row of the header, and this page draws the content of the one the address names.
 type TabId = BgcTabId;
 
-export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: routeTab = null, navigate }) => {
+export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: routeTab = null, navigate, headingId }) => {
   const { report, selectedBgc, setSelectedBgcId } = useBgcData();
 
   const bgcs = report.bgcs || [];
@@ -45,7 +49,8 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
   // The view shown is the address's (T795): a click on another view changes the address, and a reload, Back and Forward restore it. The page opens on BGC Mining's
   // view when the address names none.
   const shownTab: TabId = routeTab ?? 'consensus';
-  const [selectedGene, setSelectedGene] = useState<GeneFeature | null>(null);
+  // The gene whose evidence is open is the address's `gene` (T799): chosen on the track or in BGC Annotate's table, kept by a reload and a copied link, and dropped by a link to another cluster.
+  const [selectedGene, setSelectedGene] = useSelectedGene(currentBgc?.genes ?? []);
   // The domain picked in the assembly ribbon or in the catalytic domain table (T175): one id shared by both, so a module and
   // its row are selected together whichever was clicked. A domain id belongs to one BGC, so the selection ends with it.
   const [selectedDomainId, setSelectedDomainId] = useState<string | null>(null);
@@ -96,55 +101,56 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
 
   // A gene picked on the track, or by the Starship Machinery tab's first-gene link, is the page's one gene selection (T193): it opens on
   // BGC Annotate's view, which holds the gene table and the open gene's evidence (T629: the former gene-features tab is merged into it).
+  // (From another view the gene is part of the address of BGC Annotate's view, a place of its own: one history entry; there the choice replaces the entry it came from.)
   const selectGeneAndShow = (gene: GeneFeature) => {
-    setSelectedGene(gene);
-    if (shownTab !== 'annotate') navigate(bgcLinkProps(currentBgc.consolidated_id, 'annotate').href);
+    if (shownTab !== 'annotate') navigate(routeWithQuery(bgcLinkProps(currentBgc.consolidated_id, 'annotate').href, { gene: gene.locus_tag }));
+    else setSelectedGene(gene);
   };
 
   return (
-    <div className="space-y-6">
-      {/* The cluster's id, its place among the clusters, its class and the sample are said once, in the context bar (T796): the breadcrumb, the Back link, Prev / Next and the organism
-          card of this page went with it. What is said of this cluster alone stays here until the page's heading is drawn once (T798). The track's Left / Right keys still step. */}
-      <div className="min-w-0 space-y-1 empty:hidden">
-        <SplitFromNote bgc={currentBgc} />
-        <WholeSequenceNote bgc={currentBgc} />
-      </div>
+    <div className="space-y-3">
+      {/* The cluster's id, class, tier, place and gene count are said once, here (T798: the page's one top heading; the context bar says the sample, the cluster picker its place among the clusters);
+          the track's card no longer repeats them. The context bar's Prev and Next step, and so do the track's Left / Right keys while the focus is in the full track. */}
+      <ClusterHeading bgc={currentBgc} headingId={headingId} />
 
-      {/* Multi-Track Interactive SVG Canvas */}
-      <GenomicTrackCanvas
-        bgc={currentBgc}
-        selectedGene={selectedGene}
-        onSelectGene={selectGeneAndShow}
-        onPrevBgc={handlePrev}
-        onNextBgc={handleNext}
-      />
+      {/* A one-row gene strip, or the full three-track figure when the person asks (components/visualizer/ClusterTrack) */}
+      <ClusterTrack bgc={currentBgc} selectedGene={selectedGene} onSelectGene={selectGeneAndShow} onPrevBgc={handlePrev} onNextBgc={handleNext} />
 
-      {/* T318: the CASSIS predictions of the BGC's borders, of both implementations; drawn only when the BGC has the list, collapsed until opened */}
-      <CassisBoundariesCard key={currentBgc.consolidated_id} bgc={currentBgc} onSelectGene={selectGeneAndShow} />
+      {/* The title of the view the address names, then its content; the views themselves are the header's view menu (T797) */}
+      <section aria-labelledby="cluster-view-title" className="space-y-2 pt-2">
+        <h2 id="cluster-view-title" className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+          {viewTitle(CLUSTER_VIEW_OF_TAB[shownTab])}
+        </h2>
+        <div>
+          {shownTab === 'consensus' && (
+            <div className="space-y-6">
+              <ToolConsensusMatrix bgc={currentBgc} />
+              {/* T318: the CASSIS predictions of the BGC's borders, of both implementations; they belong to BGC Mining (T798); drawn only when the BGC has the list, collapsed until opened */}
+              <CassisBoundariesCard key={currentBgc.consolidated_id} bgc={currentBgc} onSelectGene={selectGeneAndShow} />
+            </div>
+          )}
 
-      {/* The content of the view the address names; the views themselves are the header's view menu (T797) */}
-      <div>
-        {shownTab === 'consensus' && <ToolConsensusMatrix bgc={currentBgc} />}
+          {shownTab === 'annotate' && (
+            <BgcAnnotationPanel bgc={currentBgc} selectedGene={selectedGene} onSelectGene={setSelectedGene} />
+          )}
 
-        {shownTab === 'annotate' && (
-          <BgcAnnotationPanel bgc={currentBgc} selectedGene={selectedGene} onSelectGene={setSelectedGene} />
-        )}
+          {/* T430: a card for a result, one list of the tools that gave this cluster nothing (components/structure/ChemicalStructureTab) */}
+          {shownTab === 'structure' && (
+            <ChemicalStructureTab bgc={currentBgc} selectedDomainId={selectedDomainId} onSelectDomain={selectDomain} />
+          )}
 
-        {/* T430: a card for a result, one list of the tools that gave this cluster nothing (components/structure/ChemicalStructureTab) */}
-        {shownTab === 'structure' && (
-          <ChemicalStructureTab bgc={currentBgc} selectedDomainId={selectedDomainId} onSelectDomain={selectDomain} />
-        )}
+          {shownTab === 'classification' && <ClassificationTab bgc={currentBgc} />}
 
-        {shownTab === 'classification' && <ClassificationTab bgc={currentBgc} />}
+          {/* T429: the Chemical Classification and Bioactivity & Properties tabs draw a card for a tool that answered and list every other tool
+              with its state and the recorded reason (components/classification/ClassificationTab, components/bioactivity/BioactivityTab). */}
+          {shownTab === 'bioactivity' && <BioactivityTab bgc={currentBgc} />}
 
-        {/* T429: the Chemical Classification and Bioactivity & Properties tabs draw a card for a tool that answered and list every other tool
-            with its state and the recorded reason (components/classification/ClassificationTab, components/bioactivity/BioactivityTab). */}
-        {shownTab === 'bioactivity' && <BioactivityTab bgc={currentBgc} />}
+          {/* A genome's cluster only: a Starship's machinery is on its dashboard, and the address of this view for a Starship opens the dashboard (`decideRoute`, T797) */}
+          {shownTab === 'mobilome' && <StarshipMachineryTab bgc={currentBgc} onSelectGene={selectGeneAndShow} />}
 
-        {shownTab === 'mobilome' && <StarshipMachineryTab bgc={currentBgc} onSelectGene={selectGeneAndShow} />}
-
-        {shownTab === 'synteny' && <SyntenyTab bgc={currentBgc} />}
-      </div>
+          {shownTab === 'synteny' && <SyntenyTab bgc={currentBgc} />}
+        </div>
+      </section>
     </div>
   );
 };

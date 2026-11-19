@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { BookMarked } from 'lucide-react';
 import { CURATED_TAB_LABEL, NAMED_ONLY_WORDS, PREDICTED_TAB_LABEL, referenceLink, type CuratedChemistryView, type CuratedCompoundCard } from '../../utils/curatedChemistry';
 import { OBSERVED_LABEL } from '../../utils/curatedProfile';
 import type { StructureOfRecordView } from '../../utils/structureOfRecord';
 import { RuleLink } from '../common/RuleLink';
+import { SegmentedControl } from '../common/SegmentedControl';
+import { useViewChoices } from '../../utils/useViewChoices';
 import { CuratedDrawing } from './CuratedDrawing';
 
 /**
@@ -111,22 +113,18 @@ const CompoundCard: React.FC<{ card: CuratedCompoundCard }> = ({ card }) => {
   );
 };
 
-const MODES: ReadonlyArray<{ id: 'curated' | 'predicted'; label: string }> = [
-  { id: 'curated', label: CURATED_TAB_LABEL },
-  { id: 'predicted', label: PREDICTED_TAB_LABEL },
-];
-
 /**
- * `initialMode` is the first thing shown (the page never passes it: the curated compounds come first; the render tests start on the other pane). `record` is the join's structure of
+ * The pane shown is the address's `show` (T799; the curated compounds come first, `show=predicted` the other). `record` is the join's structure of
  * record (`structureOfRecordView`), whose basis words are the heading and whose curated A-domain substrates are listed under it.
  */
 export const CuratedChemistryPanel: React.FC<{
   view: CuratedChemistryView | null;
   record: StructureOfRecordView | null;
   predicted: React.ReactNode;
-  initialMode?: 'curated' | 'predicted';
-}> = ({ view, record, predicted, initialMode = 'curated' }) => {
-  const [mode, setMode] = useState<'curated' | 'predicted'>(initialMode);
+}> = ({ view, record, predicted }) => {
+  // the pane shown is the address's `show` (T799): the curated compounds, or the predicted chemistry they supersede; Back and Forward step through the choice
+  const { choice, hrefWith } = useViewChoices();
+  const mode = choice('show') as 'curated' | 'predicted';
   // a cluster whose structure of record is not curated has no panel: the predicted chemistry is the tab
   if (!view || !view.curatedBasis || !record) return <>{predicted}</>;
   const showCurated = view.hasCurated && mode === 'curated';
@@ -165,27 +163,17 @@ export const CuratedChemistryPanel: React.FC<{
           </ul>
         )}
         {view.hasCurated && (
-          <div role="group" aria-label="Chemistry shown" data-testid="curated-chemistry-switch" className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">Show</span>
-            {MODES.map(({ id, label }) => {
-              const isSelected = mode === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => setMode(id)}
-                  className={`min-h-6 px-3 py-1 rounded-xl border text-xs font-semibold text-slate-900 dark:text-slate-100 transition-colors focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none ${
-                    isSelected
-                      ? 'bg-cyan-50 dark:bg-cyan-950/40 border-cyan-700 dark:border-cyan-500 ring-2 ring-cyan-700 dark:ring-cyan-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900'
-                      : 'bg-white dark:bg-dark-900 border-slate-500 dark:border-slate-500 hover:border-slate-700 dark:hover:border-slate-300'
-                  }`}
-                >
-                  {label}
-                  {id === 'curated' ? ` (${view.compounds.length})` : ''}
-                </button>
-              );
-            })}
+          <div className="flex flex-wrap items-center gap-2">
+            <SegmentedControl
+              label="Chemistry shown"
+              caption="Show"
+              testId="curated-chemistry-switch"
+              value={mode}
+              options={[
+                { id: 'curated', label: `${CURATED_TAB_LABEL} (${view.compounds.length})`, href: hrefWith({ show: 'curated' }) },
+                { id: 'predicted', label: PREDICTED_TAB_LABEL, href: hrefWith({ show: 'predicted' }) },
+              ]}
+            />
             <span className="text-xs">
               <RuleLink id="CJ-2" />
             </span>

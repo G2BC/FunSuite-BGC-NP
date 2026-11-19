@@ -1,6 +1,6 @@
 // T606: the curated-chemistry panel and the Explorer's curated facets, RENDERED (Vite's `ssrLoadModule` and `react-dom/server`, as `resultStates.test.mjs` does) over the real,
 // cut-down records of `curatedChemistry.records.json` (see `curatedChemistry.test.mjs`) and records derived from them (S2, a retired-entry structure, an entry with no gene
-// order). Only the BgcDataContext is stood in for. Nothing is clicked (a server render runs no event): the switch's second pane is reached through the panel's `initialMode`.
+// order). Only the BgcDataContext is stood in for. Nothing is clicked (a server render runs no event): the switch's second pane is reached through the address (`?show=predicted`, T799), which `setRenderedRoute` sets for the render.
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -15,6 +15,7 @@ import { clusterRoute } from '../utils/viewRoute.ts';
 
 // the sample the links of this file are built for
 const SAMPLE = 'NC_007199.1';
+const PLACE = '#/s/NC_007199.1/BGC_007a_NC_007199.1/chemical-structure';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(here, '..', '..');
@@ -59,6 +60,8 @@ export const BgcDataProvider = ({ children }) => children;`;
   load = (file) => vite.ssrLoadModule(`/src/${file}`);
   // the links a component builds are built for the sample the page shows (T795, `utils/openBgc.ts`)
   (await load('utils/openBgc.ts')).setLinkedSample(SAMPLE);
+  // the place the components are rendered at (the address's query is what a view reads, T799): the Chemical Structure view of the gliotoxin cluster
+  (await load('utils/hashRoute.ts')).setRenderedRoute(PLACE);
 });
 after(async () => {
   await vite?.close();
@@ -70,10 +73,17 @@ const render = async (file, name, props, context) => {
   return renderToStaticMarkup(React.createElement(mod[name], props));
 };
 const tab = (b) => render('components/structure/ChemicalStructureTab.tsx', 'ChemicalStructureTab', { bgc: b, selectedDomainId: null, onSelectDomain: () => {} }, null);
-const panel = async (b, initialMode) => {
+// the pane shown is the address's `show` (T799): `mode` 'predicted' renders the panel at `...?show=predicted`
+const panel = async (b, mode) => {
   const { curatedChemistryView } = await load('utils/curatedChemistry.ts');
   const { structureOfRecordView } = await load('utils/structureOfRecord.ts');
-  return render('components/structure/CuratedChemistryPanel.tsx', 'CuratedChemistryPanel', { view: curatedChemistryView(b), record: structureOfRecordView(b.structure_prediction), predicted: React.createElement('div', { 'data-testid': 'stand-in-predicted' }, 'predicted pane'), initialMode }, null);
+  const { setRenderedRoute } = await load('utils/hashRoute.ts');
+  setRenderedRoute(mode === 'predicted' ? `${PLACE}?show=predicted` : PLACE);
+  try {
+    return await render('components/structure/CuratedChemistryPanel.tsx', 'CuratedChemistryPanel', { view: curatedChemistryView(b), record: structureOfRecordView(b.structure_prediction), predicted: React.createElement('div', { 'data-testid': 'stand-in-predicted' }, 'predicted pane') }, null);
+  } finally {
+    setRenderedRoute(PLACE);
+  }
 };
 const textOf = (html) => fullText(parseHtml(html));
 const count = (html, needle) => html.split(needle).length - 1;
@@ -101,8 +111,8 @@ describe('the curated-chemistry panel on the Chemical Structure tab (T606)', () 
     assert.doesNotMatch(text, /the structure of the compound in its active MIBiG entry/);
     assert.match(text, /The sources differ in stereochemistry only/);
     assert.match(text, /Curated bioactivities \(observed \(curated\)\)/);
-    assert.match(html, /aria-pressed="true"[^>]*>Curated compounds \(1\)/);
-    assert.match(html, /aria-pressed="false"[^>]*>Predicted \(superseded\)/);
+    assert.match(html, /aria-current="true"[^>]*>Curated compounds \(1\)/);
+    assert.match(html, /\?show=predicted"[^>]*>Predicted \(superseded\)/);
     assert.doesNotMatch(html, /data-testid="predicted-chemistry"/, 'the predicted chemistry waits behind its switch');
     assert.ok(html.indexOf('structure-of-record') < html.indexOf('curated-compound-card'), 'the basis is said first, then the compounds');
     clean(html);
@@ -252,7 +262,8 @@ describe('the switch between curated and predicted chemistry (T606)', () => {
     const second = await panel(bgc(GLIOTOXIN), 'predicted');
     assert.match(second, /stand-in-predicted/);
     assert.doesNotMatch(second, /data-testid="curated-compound-card"/);
-    assert.match(second, /aria-pressed="true"[^>]*>Predicted \(superseded\)/);
+    assert.match(second, /<a href="#\/s\/NC_007199\.1\/BGC_007a_NC_007199\.1\/chemical-structure\?show=predicted" aria-current="true"[^>]*>Predicted \(superseded\)/);
+    assert.match(second, /<a href="#\/s\/NC_007199\.1\/BGC_007a_NC_007199\.1\/chemical-structure"[^>]*>Curated compounds \(1\)/, 'the other option links to the plain address of the place: the default is left out');
     assert.match(textOf(second), /Structure of record: Curated compound set of the same cluster \(S1\)/, 'the one heading stays above both panes');
     assert.doesNotMatch(textOf(second), /not the chemistry of this cluster|kept as a benchmark/, 'T769: the superseded sentence is not drawn, the switch says "superseded"');
     clean(second);

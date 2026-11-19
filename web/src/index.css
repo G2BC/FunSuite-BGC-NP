@@ -15,6 +15,18 @@
   --fs-3xl:     calc(30px + 1pt); /* 31.333px */
 }
 
+/*
+ * The width of the page column (T798, `docs/redesign/proposal.md` §8 item 2 and decision 12): the header's bars, the page and the footer take the same cap, so they line up. A page of the
+ * results is a DATA page and takes about 1,600 px, where its tables and figures use a wide screen (the 1,216 px column was 63 % of a 1,920 px one); Home, Progress, About, How to Use and the
+ * rules are prose and keep today's 80rem (1,280 px). `App.tsx` sets `data-page-width` on the app's root element; `Navbar.tsx`, `Footer.tsx` and `<main>` read the variable (`max-w-[var(--page-max)]`).
+ */
+:root {
+  --page-max: 80rem;
+}
+[data-page-width='data'] {
+  --page-max: 1600px;
+}
+
 @layer base {
   body {
     @apply bg-slate-50 text-slate-900 dark:bg-dark-950 dark:text-slate-100;

@@ -4,6 +4,7 @@ import type { FunbgcsMatchView, FunbgcsMatchesView, MibigEntryMatchView } from '
 import type { SyntenyRecordView, SyntenyRule } from '../../utils/syntenyRecord';
 import { KnownClusterChip } from '../common/KnownClusterCell';
 import { RuleLink } from '../common/RuleLink';
+import { SegmentedControl } from '../common/SegmentedControl';
 
 /**
  * The parts of the Synteny tab around its figure (T599, T771): the switch between the sources, the chooser of the entry when a cluster matches
@@ -16,9 +17,10 @@ export type SyntenySourceKind = 'mibig' | 'mibig_entry' | 'funbgcs';
 
 interface SwitchProps {
   active: SyntenySourceKind;
-  /** The references the report holds for this cluster (T615: up to three); only these get a button. */
+  /** The references the report holds for this cluster (T615: up to three); only these get an option. */
   available: readonly SyntenySourceKind[];
-  onChange: (kind: SyntenySourceKind) => void;
+  /** The address of the place with a reference chosen (`useViewChoices` `hrefWith`: the reference the cluster opens on has no `ref` in it). */
+  hrefOf: (kind: SyntenySourceKind) => string;
 }
 
 const SOURCES: ReadonlyArray<{ kind: SyntenySourceKind; label: string; detail: string | null }> = [
@@ -27,30 +29,24 @@ const SOURCES: ReadonlyArray<{ kind: SyntenySourceKind; label: string; detail: s
   { kind: 'funbgcs', label: 'FunBGCs', detail: null },
 ];
 
-/** Which reference the figure compares the BGC with, shown only when the report holds more than one reference for the cluster (a MIBiG hit, MIBiG 5.0rc1 entries, FunBGCs entries). */
-export const SyntenySourceSwitch: React.FC<SwitchProps> = ({ active, available, onChange }) => (
-  <div role="group" aria-label="Reference of the synteny figure" data-testid="synteny-source-switch" className="flex flex-wrap items-center gap-2">
-    <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">Compare with</span>
-    {SOURCES.filter(({ kind }) => available.includes(kind)).map(({ kind, label, detail }) => {
-      const isSelected = active === kind;
-      return (
-        <button
-          key={kind}
-          type="button"
-          aria-pressed={isSelected}
-          onClick={() => onChange(kind)}
-          className={`min-h-6 px-3 py-1 rounded-xl border text-xs font-semibold text-slate-900 dark:text-slate-100 transition-colors focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none ${
-            isSelected
-              ? 'bg-cyan-50 dark:bg-cyan-950/40 border-cyan-700 dark:border-cyan-500 ring-2 ring-cyan-700 dark:ring-cyan-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900'
-              : 'bg-white dark:bg-dark-900 border-slate-500 dark:border-slate-500 hover:border-slate-700 dark:hover:border-slate-300'
-          }`}
-        >
+/** Which reference the figure compares the BGC with, shown only when the report holds more than one reference for the cluster (a MIBiG hit, MIBiG 5.0rc1 entries, FunBGCs entries). The choice is the address's `ref` (T799). */
+export const SyntenySourceSwitch: React.FC<SwitchProps> = ({ active, available, hrefOf }) => (
+  <SegmentedControl
+    label="Reference of the synteny figure"
+    caption="Compare with"
+    testId="synteny-source-switch"
+    value={active}
+    options={SOURCES.filter(({ kind }) => available.includes(kind)).map(({ kind, label, detail }) => ({
+      id: kind,
+      label: (
+        <>
           {label}
-          {detail !== null && <span className="font-normal text-slate-700 dark:text-slate-300"> ({detail})</span>}
-        </button>
-      );
-    })}
-  </div>
+          {detail !== null && <span className="font-normal text-slate-700 dark:text-slate-300">&nbsp;({detail})</span>}
+        </>
+      ),
+      href: hrefOf(kind),
+    }))}
+  />
 );
 
 /** An entry's line in the chooser: its accession, its compound and how many of its genes matched. */

@@ -5,6 +5,7 @@ import { pageLinkProps } from '../../utils/openBgc';
 import { fitViews, moreKeyAction } from '../../utils/viewMenu';
 import type { Fit, MoreFocus, ViewItem } from '../../utils/viewMenu';
 import { buildViewRoute } from '../../utils/viewRoute';
+import type { ViewQuery } from '../../utils/viewRoute';
 
 /**
  * The view menu: the second row of the header (T797, `docs/redesign/proposal.md` §6.2, §6.7 and §6.8). One list of views for the scope the address names (the whole sample, or one cluster)
@@ -74,12 +75,14 @@ export interface ViewMenuBarProps {
   /** The row and the hidden layer, for the container that measures them. */
   navRef?: RefObject<HTMLElement>;
   layerRef?: RefObject<HTMLDivElement>;
+  /** What a link to a view of a cluster keeps of the address (the full track and the colour of the genes, `carriedQuery`, T799); none for the whole sample. */
+  carried?: ViewQuery;
   /** The `More` list is open when the bar is first drawn: for the render tests, which cannot press the button. The app never passes it. */
   moreInitiallyOpen?: boolean;
 }
 
-export const ViewMenuBar: React.FC<ViewMenuBarProps> = ({ sample, cluster, label, items, current, fit, navRef, layerRef, moreInitiallyOpen = false }) => {
-  const hrefOf = (item: ViewItem) => buildViewRoute({ sample, cluster, view: item.view });
+export const ViewMenuBar: React.FC<ViewMenuBarProps> = ({ sample, cluster, label, items, current, fit, navRef, layerRef, carried, moreInitiallyOpen = false }) => {
+  const hrefOf = (item: ViewItem) => buildViewRoute({ sample, cluster, view: item.view, query: cluster === null ? undefined : carried });
   return (
     <nav ref={navRef} aria-label={label} className={`relative flex min-h-10 min-w-0 items-center ${ROW_GAP}`}>
       {fit.row.map((index, position) => {
@@ -240,10 +243,11 @@ export interface ViewMenuProps {
   label: string;
   items: readonly ViewItem[];
   current: number | null;
+  carried?: ViewQuery;
 }
 
 /** The menu that measures its own row and chooses what goes into `More`. */
-export const ViewMenu: React.FC<ViewMenuProps> = ({ sample, cluster, label, items, current }) => {
+export const ViewMenu: React.FC<ViewMenuProps> = ({ sample, cluster, label, items, current, carried }) => {
   const navRef = useRef<HTMLElement>(null);
   const layerRef = useRef<HTMLDivElement>(null);
   const [measured, setMeasured] = useState<Measured | null>(null);
@@ -306,5 +310,5 @@ export const ViewMenu: React.FC<ViewMenuProps> = ({ sample, cluster, label, item
       ? { row: items.map((_, index) => index), more: [] }
       : fitViews({ widths: measured.widths, breaks: measured.breaks, more: measured.more, gap: measured.gap, available: measured.available, current });
 
-  return <ViewMenuBar sample={sample} cluster={cluster} label={label} items={items} current={current} fit={fit} navRef={navRef} layerRef={layerRef} />;
+  return <ViewMenuBar sample={sample} cluster={cluster} label={label} items={items} current={current} fit={fit} navRef={navRef} layerRef={layerRef} carried={carried} />;
 };

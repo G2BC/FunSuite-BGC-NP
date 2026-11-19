@@ -1,6 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { Info, Rows3 } from 'lucide-react';
-import type { GeneFeature } from '../../types/bgc';
 import { useBgcData } from '../../context/BgcDataContext';
 import {
   bgcAnnotateStates,
@@ -10,6 +9,7 @@ import {
   type OutsideGenesView,
 } from '../../utils/annotationRecord';
 import { captainWords } from '../../utils/captainOrientation';
+import { useSelectedGene } from '../../utils/useSelectedGene';
 import { GeneRoleTable, OUTSIDE_GENES_SUBJECT } from './GeneRoleTable';
 
 /**
@@ -48,7 +48,8 @@ export const OutsideGenesSection: React.FC<{ view: OutsideGenesView }> = ({ view
   const states = useMemo(() => bgcAnnotateStates(report.metadata, servedSampleId !== null), [report.metadata, servedSampleId]);
   const secretion = useMemo(() => secretionRecord(report.metadata), [report.metadata]);
   const labels = useMemo(() => corefinderLabels(report.metadata, true), [report.metadata]);
-  const [selectedGene, setSelectedGene] = useState<GeneFeature | null>(null);
+  // the gene whose evidence is open is the address's `gene` (T799)
+  const [selectedGene, setSelectedGene] = useSelectedGene(view.state === 'genes' ? view.scope.genes : []);
 
   if (view.state === 'not_applicable') return null;
   if (view.state === 'not_recorded' || view.state === 'none') {

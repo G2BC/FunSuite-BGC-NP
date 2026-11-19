@@ -2934,7 +2934,7 @@ describe('The Synteny tab draws a FunBGCs entry beside the MIBiG hit through the
     if (!/useBgcFunbgcsMatches\(bgc, servedSampleId\)/.test(tab)) found.push(`${TAB}: the FunBGCs matches come from useBgcFunbgcsMatches`);
     // the source switch exists only when the report holds both references, and the figure is one reference at a time
     if (!/\{sources\.length > 1 && \(\s*<SyntenySourceSwitch/.test(tab)) found.push(`${TAB}: the source switch is drawn only when the report holds more than one reference`);
-    if (!/const reference = pickReference\(mine\?\.source \?\? null, hasMibig, hasFunbgcs, hasMibigEntry\);/.test(tab)) found.push(`${TAB}: the reference drawn is pickReference's`);
+    if (!/const reference = pickReference\(chosenSource, hasMibig, hasFunbgcs, hasMibigEntry\);/.test(tab) || !/const chosenSource = choice\('ref'\) === '' \? null : \(choice\('ref'\) as SyntenyReferenceKind\);/.test(tab)) found.push(`${TAB}: the reference drawn is pickReference's, from the address's ref (T799)`);
     if (!/const placesInput = \{ mode: view\.mode, basis: view\.basis, positioned: view\.positioned, recorded: view\.recorded \} as const;/.test(tab) || !/places: syntenyPlaces\(placesInput\)/.test(tab)) found.push(`${TAB}: where the reference genes are is syntenyPlaces' words, from the view and the basis`);
     if (!/subtitle=\{syntenyExportSubtitle\(reference, toScale \? 'scale' : 'ladder', view\.basis, similarityWords\)\}/.test(tab)) found.push(`${TAB}: the export's subtitle says what is drawn`);
     if (!/\{referenceBoxLabel\(pair\)\}\s*<\/text>/.test(tab) || !/\{referenceLabel\(pair\)\}\s*<\/text>/.test(tab)) found.push(`${TAB}: the reference boxes carry the curated gene name (referenceBoxLabel, referenceLabel)`);
@@ -2948,8 +2948,9 @@ describe('The Synteny tab draws a FunBGCs entry beside the MIBiG hit through the
     if (!/reversed && blocks === 1/.test(helper)) found.push(`${HELPER}: the direction of the reference is said for one collinear block only`);
     // the parts: a real switch, a labelled chooser, an alert for a refusal, the focus kept for the retry, dual-theme classes
     const buttons = findOpeningTags(parts, 'button');
-    if (buttons.length < 2 || buttons.some((b) => !/type="button"/.test(b.attributes))) found.push(`${PARTS}: every button declares type="button"`);
-    if (!/aria-pressed=\{isSelected\}/.test(parts) || !/role="group" aria-label="Reference of the synteny figure"/.test(parts)) found.push(`${PARTS}: the switch is a labelled group of pressed buttons`);
+    // T799: the source switch is the one SegmentedControl, a labelled group of links (the address's `ref`); the buttons left are the entry chooser's neighbours' (none: the chooser is a select)
+    if (buttons.some((b) => !/type="button"/.test(b.attributes))) found.push(`${PARTS}: every button declares type="button"`);
+    if (!/<SegmentedControl\s+label="Reference of the synteny figure"\s+caption="Compare with"\s+testId="synteny-source-switch"/.test(parts) || /aria-pressed/.test(parts)) found.push(`${PARTS}: the switch is the one SegmentedControl, a labelled group of links`);
     if (!/<label htmlFor=\{id\}/.test(parts) || !/<select\s+id=\{id\}\s+aria-label=/.test(parts) || !/id="synteny-funbgcs-entry"\s+label="FunBGCs entry"/.test(tab)) found.push(`${PARTS}: the entry chooser has its label`);
     if (!/role=\{view\.state === 'error' \? 'alert' : 'status'\}/.test(parts) || !/noteRef\.current\?\.focus\(\)/.test(parts) || !/tabIndex=\{-1\}/.test(parts)) found.push(`${PARTS}: a refusal is an alert and the retry keeps the focus on the note`);
     if (!/rel="noreferrer"/.test(parts) || !/funbgcsEntryUrl\(match\.accession\)/.test(stripComments(src[SHOWN] ?? ''))) found.push(`${PARTS}: the entry's link is funbgcsEntryUrl's, opened with rel="noreferrer"`);
@@ -2982,7 +2983,7 @@ describe('The Synteny tab draws a FunBGCs entry beside the MIBiG hit through the
     catches({ ...base, 'components/inspector/Other.tsx': 'const c = hit.collinearity;' }, 'a view reading the collinearity record');
     catches({ ...base, 'components/inspector/Other.tsx': 'const c = q.funbgcs_accession;' }, 'a view reading a FunBGCs row');
     catches(mutated(TAB, '{sources.length > 1 && (', '{true && ('), 'a switch drawn with one reference');
-    catches(mutated(TAB, 'pickReference(mine?.source ?? null, hasMibig, hasFunbgcs, hasMibigEntry)', "mine?.source ?? 'mibig'"), 'the reference drawn chosen by the tab');
+    catches(mutated(TAB, 'pickReference(chosenSource, hasMibig, hasFunbgcs, hasMibigEntry)', "chosenSource ?? 'mibig'"), 'the reference drawn chosen by the tab');
     catches(mutated(TAB, 'places: syntenyPlaces(placesInput)', 'places: `${totalPairs} pairs`'), 'places of the tab\'s own');
     catches(mutated(TAB, '{referenceBoxLabel(pair)}', '{pair.target_locus}'), 'the box without the curated name');
     catches(mutated(TAB, '<FunbgcsUnmatchedGenes match={match} />', ''), 'the entry\'s genes with no pair unsaid');
@@ -2991,7 +2992,7 @@ describe('The Synteny tab draws a FunBGCs entry beside the MIBiG hit through the
     catches(mutated(HELPER, "the gene's place in the entry's own GenBank record in FunBGCs (1-based inclusive; the record of the entry, not a genome)", 'in bases of the reference cluster'), 'the wrong frame');
     catches(mutated(HELPER, 'schema !== CURATED_PAIR_SCHEMA', 'false'), 'a shape that is not read being drawn');
     catches(mutated(HELPER, 'reversed && blocks === 1', 'reversed'), 'a direction said of a tau near zero');
-    catches(mutated(PARTS, 'type="button"\n          aria-pressed', 'aria-pressed'), 'a button with no type');
+    catches(mutated(PARTS, '<SegmentedControl\n    label="Reference of the synteny figure"', '<div role="group"\n    aria-label="Reference of the synteny figure"'), 'a switch that is not the one SegmentedControl');
     catches(mutated(PARTS, '<label htmlFor={id}', '<span'), 'a chooser without its label');
     catches(mutated(PARTS, 'noteRef.current?.focus();', ''), 'the focus lost on the retry');
     catches(mutated(PARTS, "role={view.state === 'error' ? 'alert' : 'status'}", 'role="status"'), 'a refusal that is not an alert');
@@ -3912,9 +3913,11 @@ describe('Pages fit a 390 px and a 320 px viewport: nothing out of sight widens 
     assert.match(overlap, /flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs/);
     assert.match(overlap, /<div className="flex flex-wrap items-center gap-x-4 gap-y-1">/);
     assert.match(track, /<div className="flex flex-wrap items-center gap-2 text-xs[^"]*font-mono">\s*<span>Shortcuts:<\/span>/);
-    // The BGC id + class pill and the coordinates line of the visualizer header: an unbreakable id no longer pushes the pill out of its card.
-    assert.match(track, /<div className="flex flex-wrap items-center gap-x-2\.5 gap-y-1">\s*<span className="font-mono[^"]*\[overflow-wrap:anywhere\]">\s*\{bgc\.consolidated_id\}/);
-    assert.match(track, /mt-1 font-mono \[overflow-wrap:anywhere\]">\s*\{bgc\.scaffold\}/);
+    // The BGC id, class and coordinates line of the cluster page's heading (T798: said once, by `ClusterHeading`, not in the track's card): an unbreakable id no longer pushes the class out of its row.
+    const heading = fs.readFileSync(path.join(webSrcDir, 'components', 'visualizer', 'ClusterHeading.tsx'), 'utf-8');
+    assert.match(heading, /<div className="flex flex-wrap items-baseline gap-x-4 gap-y-1\.5">\s*<h1 id=\{headingId\} tabIndex=\{-1\} className="min-w-0 font-mono[^"]*\[overflow-wrap:anywhere\]">\s*\{view\.id\}/);
+    assert.match(heading, /font-mono text-xs[^"]*\[overflow-wrap:anywhere\]" data-testid="cluster-heading-location">\s*\{view\.location\}/);
+    assert.doesNotMatch(track, /\{bgc\.consolidated_id\}\s*<\/span>|\{bgc\.scaffold\}:\{bgc\.max_start/, 'the track card does not say the cluster again (T798)');
   });
 
   it('keeps the text floor and the dual-theme classes on everything this card touched', () => {
@@ -3940,7 +3943,7 @@ describe('A compact header on a phone, accessible names that hold the visible wo
     const bar = navbar.match(/<div ref=\{barRef\} className="([^"]*)">/);
     assert.ok(bar, 'the bar is the element the tightness hook measures');
     assert.match(bar[1], /\bctx-bar\b/);
-    assert.match(bar[1], /\bmx-auto max-w-7xl px-4 sm:px-6 lg:px-8\b/, 'the bar is as wide as the page below it');
+    assert.match(bar[1], /\bmx-auto max-w-\[var\(--page-max\)\] px-4 sm:px-6 lg:px-8\b/, 'the bar is as wide as the page below it: both read the page-width variable (T798)');
     // The children of the bar, in the order the mock-ups draw them and the keyboard visits them: brand, separator, path, link back, spacer, job, application pages.
     const order = ['<BrandMark />', 'ctx-sep', '<nav ref={trailRef}', 'ctx-back', 'ctx-spacer', 'ctx-job ', 'aria-label="Application"'].map((part) => navbar.indexOf(part));
     assert.ok(order.every((at) => at > 0) && order.every((at, i) => i === 0 || at > order[i - 1]), `the bar's children are in the order of the mock-ups (${order})`);
@@ -3963,7 +3966,7 @@ describe('A compact header on a phone, accessible names that hold the visible wo
     assert.match(navbar, /useBarTightness\(barRef, trailRef\);/);
     assert.match(css, /--id-keep: 32;\s*position: relative;\s*min-width: calc\(min\(var\(--id-ch, 12\), var\(--id-keep\)\) \* 8px \+ 42px\);\s*max-width: 460px;/);
     // The view menu is the second row (T797), in the page's own width, drawn only for a place of the results whose dataset is held.
-    assert.match(navbar, /\{menu !== null && place !== null && \(\s*<div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">\s*<ViewMenu sample=\{place\.sample\} cluster=\{place\.cluster\} label=\{menu\.label\} items=\{menu\.items\} current=\{menu\.current\} \/>/, 'the menu row is as wide as the page');
+    assert.match(navbar, /\{menu !== null && place !== null && \(\s*<div className="mx-auto max-w-\[var\(--page-max\)\] px-4 sm:px-6 lg:px-8">\s*<ViewMenu sample=\{place\.sample\} cluster=\{place\.cluster\} label=\{menu\.label\} items=\{menu\.items\} current=\{menu\.current\} carried=\{carriedQuery\(place\.query\)\} \/>/, 'the menu row is as wide as the page');
     assert.doesNotMatch(navbar, /Main Pipeline Navigation|stripRef|overflow-x-auto/, 'the strip that scrolled sideways is gone');
     assert.doesNotMatch(navbar, /text-2xl|py-2\.5 sm:py-3|w-11 h-11/, 'the phone-only sizes of the old header are gone');
   });
@@ -5387,7 +5390,10 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     assert.match(track, /Dashed Track \$\{toolTrackNumber\} marker: \$\{ANCHOR_ONLY_TEXT\}/);
     assert.match(track, /Track \{toolTrackNumber\} filled bar: the span the tool reported/);
     assert.match(track, /hasAnchorOnlyEvidence && \(/);
-    assert.match(track, /<AnchorOnlyNote predictions=\{bgc\.tool_predictions\} \/>/);
+    // the note of an all-anchor-only BGC is the cluster page's heading's (T798: said once, above the strip and the full track both)
+    const clusterHeading = fs.readFileSync(path.join(webSrcDir, 'components', 'visualizer', 'ClusterHeading.tsx'), 'utf-8');
+    assert.match(clusterHeading, /<AnchorOnlyNote predictions=\{bgc\.tool_predictions\} \/>/);
+    assert.doesNotMatch(track, /<AnchorOnlyNote /, 'the track card does not draw it again');
     assert.match(track, /Track \$\{captainTrack \? 3 : 2\}: Individual Tool Evidence/, 'Track 3, or Track 2 when starfish draws none (T431)');
     assert.doesNotMatch(track, /Boundary Comparison/, 'the track no longer calls every row a boundary');
     // Dual-theme dashed swatch.
@@ -8894,8 +8900,8 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
     function wiringFindings(files) {
       const found = [];
       const page = stripComments(files[PAGE]);
-      if ((page.match(/const selectGeneAndShow = \(gene: GeneFeature\) => \{\s*setSelectedGene\(gene\);\s*if \(shownTab !== 'annotate'\) navigate\(bgcLinkProps\(currentBgc\.consolidated_id, 'annotate'\)\.href\);\s*\};/g) ?? []).length !== 1) found.push('the page has one selectGeneAndShow: it selects the gene and opens BGC Annotate\'s view by its address (T795), which holds the gene table');
-      if (!/<GenomicTrackCanvas[^>]*onSelectGene=\{selectGeneAndShow\}/s.test(page)) found.push('the track selects a gene through selectGeneAndShow');
+      if ((page.match(/const selectGeneAndShow = \(gene: GeneFeature\) => \{\s*if \(shownTab !== 'annotate'\) navigate\(routeWithQuery\(bgcLinkProps\(currentBgc\.consolidated_id, 'annotate'\)\.href, \{ gene: gene\.locus_tag \}\)\);\s*else setSelectedGene\(gene\);\s*\};/g) ?? []).length !== 1) found.push('the page has one selectGeneAndShow: it opens BGC Annotate\'s view by its address with the gene in it (T795, T799), which holds the gene table, or selects the gene there');
+      if (!/<ClusterTrack[^>]*onSelectGene=\{selectGeneAndShow\}/s.test(page)) found.push('the track selects a gene through selectGeneAndShow');
       if (!/<StarshipMachineryTab bgc=\{currentBgc\} onSelectGene=\{selectGeneAndShow\} \/>/.test(page)) found.push('the Starship Machinery tab opens the first gene through the same selectGeneAndShow, never a selection of its own');
       const tab = stripComments(files[TAB]);
       if (!/<button\s+type="button"\s+onClick=\{\(\) => onSelectGene\(firstGene\)\}/.test(tab)) found.push('the first gene is a type="button" that calls onSelectGene(firstGene)');
@@ -8915,7 +8921,7 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
     it('fails a tab with a selection of its own, a table cell with no threshold, a first gene that is not a button (the scan itself)', () => {
       const files = wiringSources();
       only(wiringFindings({ ...files, [PAGE]: swap(files[PAGE], '<StarshipMachineryTab bgc={currentBgc} onSelectGene={selectGeneAndShow} />', '<StarshipMachineryTab bgc={currentBgc} onSelectGene={setSelectedGene} />') }), 'same selectGeneAndShow');
-      only(wiringFindings({ ...files, [PAGE]: swap(files[PAGE], 'onSelectGene={selectGeneAndShow}\n', 'onSelectGene={setSelectedGene}\n') }), 'the track selects');
+      only(wiringFindings({ ...files, [PAGE]: swap(files[PAGE], 'onSelectGene={selectGeneAndShow} onPrevBgc', 'onSelectGene={setSelectedGene} onPrevBgc') }), 'the track selects');
       only(wiringFindings({ ...files, [TAB]: swap(files[TAB], '<button\n              type="button"\n              onClick={() => onSelectGene(firstGene)}', '<div\n              onClick={() => onSelectGene(firstGene)}') }), 'type="button"');
       only(wiringFindings({ ...files, [CELL]: swap(files[CELL], 'captainThresholdBp(report.metadata)', 'null') }), `${CELL} reads the threshold`);
       only(wiringFindings({ ...files, [TRACK]: swap(files[TRACK], 'captainThresholdBp(report.metadata)', 'null') }), `${TRACK} reads the threshold`);
@@ -10086,6 +10092,7 @@ describe('The text of a figure that is scaled to its container is drawn at 12.33
       'components/dashboard/charts/Radar.tsx', // T802: the radar's axis labels are HTML in the type scale, around a drawing that has no text
       'components/discovery/ChemicalSpaceScatter.tsx',
       networkFile,
+      'components/visualizer/ClusterGeneStrip.tsx',
       'components/visualizer/GenomicTrackCanvas.tsx',
       'components/visualizer/MiniMap.tsx',
     ]);
@@ -10094,6 +10101,9 @@ describe('The text of a figure that is scaled to its container is drawn at 12.33
       assert.ok(problems.some((p) => p.file === allowed.file), `${allowed.file} still has the fault it is listed for: delete the entry when ${allowed.card} lands`);
       assert.ok(allowed.why.length > 100 && /^T\d+$/.test(allowed.card), 'say why the text may stay, and which card fixes it');
     }
+    // the one-row gene strip (T798) is a scaled figure that draws NO text in its SVG: its axis and caption are HTML, so there is no size to get wrong
+    assert.strictEqual(scaled.find((s) => s.file === 'components/visualizer/ClusterGeneStrip.tsx').texts, 0);
+    assert.deepStrictEqual(problems.filter((p) => p.file === 'components/visualizer/ClusterGeneStrip.tsx'), []);
     // the network itself, with its three texts, is clean
     assert.strictEqual(scaled.find((s) => s.file === networkFile).texts, 3, 'the family label, the selected id and the pointed id');
     assert.strictEqual(problems.filter((p) => p.file === networkFile).length, 0);
@@ -11408,7 +11418,7 @@ describe('A gene whose arrow has no room for its locus tag has none, selected, h
   it('keeps naming a gene whose arrow has no tag: its accessible name, its popover, the evidence drawer heading and the gene table', () => {
     // The selection opens the gene panel (the page's selectGeneAndShow is pinned by the T193 scan above), a hover and a keyboard focus open
     // the popover, and zooming in widens the arrow until it has the room.
-    assert.match(fs.readFileSync(path.join(webSrcDir, 'pages', 'VisualizerPage.tsx'), 'utf-8'), /const selectGeneAndShow = \(gene: GeneFeature\) => \{\s*setSelectedGene\(gene\);\s*if \(shownTab !== 'annotate'\) navigate\(bgcLinkProps\(currentBgc\.consolidated_id, 'annotate'\)\.href\);\s*\};/);
+    assert.match(fs.readFileSync(path.join(webSrcDir, 'pages', 'VisualizerPage.tsx'), 'utf-8'), /const selectGeneAndShow = \(gene: GeneFeature\) => \{\s*if \(shownTab !== 'annotate'\) navigate\(routeWithQuery\(bgcLinkProps\(currentBgc\.consolidated_id, 'annotate'\)\.href, \{ gene: gene\.locus_tag \}\)\);\s*else setSelectedGene\(gene\);\s*\};/);
     assert.match(trackSource, /aria-label="Zoom in genomic track"/);
     // The Help page says so, in the words of the rule (the least room, the three ways to the locus tag).
     const help = fs.readFileSync(path.join(webSrcDir, 'pages', 'HelpPage.tsx'), 'utf-8');
@@ -12432,7 +12442,8 @@ describe('The BGC page shows the CASSIS boundary evidence of a BGC in one collap
       if (instances[0].onSelectGene !== '{selectGeneAndShow}') found.push('the anchor gene opens through the page\'s one gene selection, selectGeneAndShow');
     }
     const at = (needle) => page.indexOf(needle);
-    if (!(at('<GenomicTrackCanvas') >= 0 && at('<GenomicTrackCanvas') < at('<CassisBoundariesCard') && at('<CassisBoundariesCard') < at('The content of the view the address names'))) found.push('the card sits between the track card and the content of the view');
+    // T798: the card belongs to BGC Mining's view, after the tool predictions whose borders it compares, and to no other view
+    if (!/\{shownTab === 'consensus' && \(\s*<div className="space-y-6">\s*<ToolConsensusMatrix bgc=\{currentBgc\} \/>[\s\S]*?<CassisBoundariesCard [^>]*\/>\s*<\/div>\s*\)\}/.test(page)) found.push('the card sits in the BGC Mining view, after the tool predictions');
     if (/cassisBoundaries\(|cassis_boundary_evidence/.test(strip(page))) found.push('the page reads the list: only the card asks the helper');
     // the card: every hook before the one early return, a BGC without the list renders nothing, collapsed until opened
     const hooks = ['const view = useMemo(() => cassisBoundaries(bgc), [bgc]);', 'const [open, setOpen] = useState(false);', 'const uid = useId();'];
@@ -12537,7 +12548,7 @@ describe('The BGC page shows the CASSIS boundary evidence of a BGC in one collap
     // (2) the page and the card
     const base = source();
     const ELEMENT = '<CassisBoundariesCard key={currentBgc.consolidated_id} bgc={currentBgc} onSelectGene={selectGeneAndShow} />';
-    const CONTENT_ANCHOR = "{/* The content of the view the address names; the views themselves are the header's view menu (T797) */}";
+    const CONTENT_ANCHOR = '<section aria-labelledby="cluster-view-title" className="space-y-2 pt-2">';
     const mutated = (key, from, to) => {
       assert.ok(base[key].includes(from), `mutation anchor missing in ${key}: ${from} (the source no longer has this shape)`);
       return findings({ ...base, [key]: base[key].replace(from, to) });
@@ -12551,7 +12562,8 @@ describe('The BGC page shows the CASSIS boundary evidence of a BGC in one collap
     some(page(ELEMENT, '<CassisBoundariesCard bgc={currentBgc} onSelectGene={selectGeneAndShow} />'), 'keyed by the BGC');
     some(page(ELEMENT, '<CassisBoundariesCard key={currentBgc.consolidated_id} bgc={selectedBgc} onSelectGene={selectGeneAndShow} />'), 'gets the BGC on screen');
     some(page(ELEMENT, '<CassisBoundariesCard key={currentBgc.consolidated_id} bgc={currentBgc} onSelectGene={setSelectedGene} />'), 'selectGeneAndShow');
-    some(findings({ ...base, page: base.page.replace(`      ${ELEMENT}\n`, '').replace(`      ${CONTENT_ANCHOR}`, `      ${CONTENT_ANCHOR}\n      ${ELEMENT}`) }), 'between the track card and the content of the view');
+    some(findings({ ...base, page: base.page.replace(ELEMENT, '').replace(CONTENT_ANCHOR, `${ELEMENT}\n      ${CONTENT_ANCHOR}`) }), 'in the BGC Mining view, after the tool predictions');
+    some(findings({ ...base, page: base.page.replace(ELEMENT, '').replace("{shownTab === 'annotate' && (", `${ELEMENT}\n          {shownTab === 'annotate' && (`) }), 'in the BGC Mining view, after the tool predictions');
     some(page(CONTENT_ANCHOR, `${CONTENT_ANCHOR}\n      {cassisBoundaries(currentBgc) && null}`), 'only the card asks the helper');
     // the card: hooks, the early return, collapsed, semantics
     some(card('  const uid = useId();\n', ''), 'declares const uid = useId();');
@@ -14613,16 +14625,17 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     for (const [name, sources] of mutants) assert.ok(geneRowsFindings(sources).length > 0, `the scan must catch: ${name}`);
   });
 
-  it('colours the track\'s genes, its minimap and its legend through utils/geneColour, the control a labelled group of pressed buttons (T281, T371)', () => {
+  it('colours the track\'s genes, its minimap and its legend through utils/geneColour, the control a labelled group of links (T281, T371, T799)', () => {
     const track = read('components/visualizer/GenomicTrackCanvas.tsx');
     assert.doesNotMatch(track, /getGeneRoleColor/, 'the track asks utils/geneColour for every colour');
     assert.match(track, /roleCol=\{colourOf\(gene\)\}/);
     assert.match(track, /const role = colourOf\(gene\);\s*if \(role\.hideTag\) return null;/);
     assert.match(track, /backgroundColor: colourOf\(hoveredGene\)\.bg,\s*color: colourOf\(hoveredGene\)\.text,/);
     assert.match(track, /fillOf=\{\(gene\) => colourOf\(gene\)\.bg\}/);
-    assert.match(track, /<div role="group" aria-label="Colour the genes by"/);
-    assert.match(track, /aria-pressed=\{isSelected\}/);
-    assert.match(track, /isSelected\s*\? 'bg-cyan-50 dark:bg-cyan-950\/40 border-cyan-700 dark:border-cyan-500 text-cyan-800 dark:text-cyan-200 font-bold'/);
+    // T799: the control is the one SegmentedControl, a labelled group of links to the address with the colour chosen (`colour`); the choice is the address's
+    assert.match(track, /<SegmentedControl\s+label="Colour the genes by"\s+caption="Colour by"\s+testId="gene-colour-modes"\s+value=\{colourMode\}\s+options=\{modes\.map\(\(mode\) => \(\{ id: mode, label: COLOUR_MODE_WORDS\[mode\], href: hrefWith\(\{ colour: mode \}\) \}\)\)\}/);
+    assert.match(track, /const chosenColourMode = chosenChoice\('colour'\) as GeneColourMode;/);
+    assert.doesNotMatch(track, /aria-pressed|setColourMode/, 'no pressed button, no state of its own: the address decides');
     assert.match(track, /Coloured by the role the BGC Mining tools record\s*<\/span>/, 'T629: the cause BGC Annotate gave no role is not said in the legend');
     assert.doesNotMatch(track, /annotateAbsence|annotationShortCause/);
     assert.match(track, /roleLegend\(bgc\.genes, bgc\)\.map\(\(entry\) => \(\{ \.\.\.entry, label: `\$\{COLOUR_MODE_WORDS\.role\}: \$\{entry\.label\}` \}\)\)/, 'the export\'s legend says what the colours are, each role with its source');
@@ -16783,8 +16796,12 @@ describe('A BGC Mining tool that did not run is said in the web, and no mining c
       'components/inspector/SyntenyTab.tsx', // see findings
       'components/inspector/MibigEntryParts.tsx', // the heading of a MIBiG entry's synteny figure (T615): drawn only for an entry the rows record
       'components/inspector/SyntenySourceParts.tsx', // the Synteny tab's source switch, FunBGCs heading and rows note (T599): each draws only for data, its states are the helper's words
+      'components/visualizer/ClusterGeneStrip.tsx', // the one-row strip (T798): drawn over the cluster's genes; a cluster with none says so in one line (its own block pins it)
+      'components/visualizer/ClusterHeading.tsx', // the cluster's id, class, tier, place and gene count (T798): facts of the report, no tool's result
+      'components/visualizer/ClusterTrack.tsx', // chooses between the strip and the full track (T798): draws nothing of its own
       'components/visualizer/GenomicTrackCanvas.tsx', // Track 2, Track 1 and Track 3 are guarded (see findings)
       'components/visualizer/MiniMap.tsx', // drawn by the track only with genes (see findings)
+      'components/visualizer/TrackToggle.tsx', // the button between the strip and the full track (T798)
     ]);
     const guarded = new Set(GUARDS.map(([file]) => file));
     const unregistered = FOLDERS.flatMap(filesOf).filter((f) => !guarded.has(f) && !NOT_A_RESULT.has(f));
@@ -17681,13 +17698,13 @@ describe('One genome reports MIBiG reference families, never GCFs, and a dataset
 
 describe('A BGC cut out of a larger consensus BGC says so on the BGC page and in the Explorer, read by ONE module (T443 c)', () => {
   // `split_from` / `anchors` / `split_rule_version` are read ONLY in `utils/bgcSplit.ts`; `components/common/SplitFromNote.tsx` draws the page's note and the Explorer's tag (nothing
-  // for a whole BGC or a report written before the split rule: decision 52), `VisualizerPage` shows the note under the cluster line and `BgcDataGrid` the tag under the id and in the row's
+  // for a whole BGC or a report written before the split rule: decision 52), `ClusterHeading` (the cluster page's heading, T798) shows the note under the cluster line and `BgcDataGrid` the tag under the id and in the row's
   // name. `bgcSplit.test.mjs` runs the reader over real records with mutants; this block pins the wiring, the one-reader rule and the dual-theme pairs over mutated sources.
   const ts = createRequire(import.meta.url)('typescript');
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const HELPER = 'utils/bgcSplit.ts';
   const NOTE = 'components/common/SplitFromNote.tsx';
-  const PAGE = 'pages/VisualizerPage.tsx';
+  const PAGE = 'components/visualizer/ClusterHeading.tsx';
   const GRID = 'components/explorer/BgcDataGrid.tsx';
   const allRels = () => {
     const out = [];
@@ -17731,8 +17748,8 @@ describe('A BGC cut out of a larger consensus BGC says so on the BGC page and in
     const must = (rel, pattern, message) => {
       if (!pattern.test(all[rel] ?? '')) found.push(`${rel}: ${message}`);
     };
-    must(PAGE, /import \{ SplitFromNote \} from '\.\.\/components\/common\/SplitFromNote';/, 'the BGC page imports the note');
-    must(PAGE, /<SplitFromNote bgc=\{currentBgc\} \/>/, 'the BGC page says what the BGC was cut from');
+    must(PAGE, /import \{ SplitFromNote \} from '\.\.\/common\/SplitFromNote';/, 'the BGC page imports the note');
+    must(PAGE, /<SplitFromNote bgc=\{bgc\} \/>/, 'the BGC page says what the BGC was cut from');
     must(GRID, /import \{ SplitFromTag \} from '\.\.\/common\/SplitFromNote';/, 'the Explorer imports the tag');
     must(GRID, /\{bgc\.consolidated_id\}\s*<\/a>\s*<SplitFromTag bgc=\{bgc\} \/>/, 'the Explorer shows the tag under the id (T794: the id is the row\'s link, the tag beside it)');
     must(GRID, /\$\{splitLabel\(bgc\)\}`\}/, 'the row\'s accessible name says it too');
@@ -17773,7 +17790,7 @@ describe('A BGC cut out of a larger consensus BGC says so on the BGC page and in
       assert.ok(all[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
       return wiringFindings({ ...all, [rel]: all[rel].replace(from, to) });
     };
-    caught(drop(PAGE, '<SplitFromNote bgc={currentBgc} />'), 'the BGC page says what the BGC was cut from');
+    caught(drop(PAGE, '<SplitFromNote bgc={bgc} />'), 'the BGC page says what the BGC was cut from');
     caught(drop(GRID, '<SplitFromTag bgc={bgc} />'), 'the Explorer shows the tag under the id');
     caught(drop(GRID, '${splitLabel(bgc)}', ''), 'the row\'s accessible name says it too');
     caught(drop(NOTE, 'if (view === null) return null;', ''), 'the note draws nothing for a whole BGC');
@@ -18317,7 +18334,7 @@ describe('A BGC that is the whole Gene Prediction sequence says it is no detecti
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const HELPER = 'utils/wholeSequence.ts';
   const NOTE = 'components/common/WholeSequenceNote.tsx';
-  const PAGE = 'pages/VisualizerPage.tsx';
+  const PAGE = 'components/visualizer/ClusterHeading.tsx';
   const GRID = 'components/explorer/BgcDataGrid.tsx';
   const TOP = 'components/dashboard/TopHitsTable.tsx';
   const KPI = 'components/dashboard/KpiBanner.tsx';
@@ -18362,8 +18379,8 @@ describe('A BGC that is the whole Gene Prediction sequence says it is no detecti
     const must = (rel, pattern, message) => {
       if (!pattern.test(all[rel] ?? '')) found.push(`${rel}: ${message}`);
     };
-    must(PAGE, /import \{ WholeSequenceNote \} from '\.\.\/components\/common\/WholeSequenceNote';/, 'the BGC page imports the note');
-    must(PAGE, /<WholeSequenceNote bgc=\{currentBgc\} \/>/, 'the BGC page says the BGC is the whole sequence');
+    must(PAGE, /import \{ WholeSequenceNote \} from '\.\.\/common\/WholeSequenceNote';/, 'the BGC page imports the note');
+    must(PAGE, /<WholeSequenceNote bgc=\{bgc\} \/>/, 'the BGC page says the BGC is the whole sequence');
     must(GRID, /import \{ ConsensusCell \} from '\.\.\/common\/WholeSequenceNote';/, 'the Explorer imports the tier cell');
     must(GRID, /<ConsensusCell bgc=\{bgc\} \/>/, 'the Explorer shows the badge in place of the tier');
     must(GRID, /\$\{wholeSequenceLabel\(bgc\)\}\$\{splitLabel\(bgc\)\}`\}/, 'the row\'s accessible name says it too');
@@ -18410,7 +18427,7 @@ describe('A BGC that is the whole Gene Prediction sequence says it is no detecti
       assert.ok(all[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
       return wiringFindings({ ...all, [rel]: all[rel].replace(from, to) });
     };
-    caught(drop(PAGE, '<WholeSequenceNote bgc={currentBgc} />'), 'the BGC page says the BGC is the whole sequence');
+    caught(drop(PAGE, '<WholeSequenceNote bgc={bgc} />'), 'the BGC page says the BGC is the whole sequence');
     caught(drop(GRID, '<ConsensusCell bgc={bgc} />'), 'the Explorer shows the badge in place of the tier');
     caught(drop(GRID, '${wholeSequenceLabel(bgc)}', ''), 'the row\'s accessible name says it too');
     caught(drop(TOP, '<ConsensusCell bgc={bgc} />', '<ConsensusBadge tier={bgc.consensus_tier} />'), 'never ConsensusBadge directly');
@@ -18952,18 +18969,17 @@ describe('The curated-chemistry panel, its switch and the Explorer facets (T606)
   const DRAWING = 'components/structure/CuratedDrawing.tsx';
   const CONTEXT = 'context/BgcDataContext.tsx';
   const FILTERS = 'components/explorer/FacetedFilters.tsx';
+  const EXPLORER_FILTERS = 'utils/explorerFilters.ts';
 
   function findings(src) {
     const found = [];
     const panel = src[PANEL];
-    // the switch: a labelled group of two real buttons that say which one is pressed, in the pair of the Synteny source switch
-    if (!/role="group" aria-label="Chemistry shown"/.test(panel)) found.push('the switch is a labelled role="group"');
-    if (!/<button[\s\S]{0,200}type="button"[\s\S]{0,200}aria-pressed=\{isSelected\}/.test(panel)) found.push('each switch button is a type="button" with aria-pressed');
-    if (!/focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/.test(panel)) found.push('the switch buttons carry the focus ring pair');
-    if (!/border-cyan-700 dark:border-cyan-500/.test(panel)) found.push('the pressed button has the 3:1 border pair');
+    // the switch: the one SegmentedControl (T799), a labelled group of two links to the address with the pane chosen (`show`); its look is that component's
+    if (!/<SegmentedControl\s+label="Chemistry shown"\s+caption="Show"\s+testId="curated-chemistry-switch"/.test(panel) || /aria-pressed|<button|useState/.test(panel)) found.push('the switch is the one SegmentedControl, a labelled group of links, and the pane has no state of its own');
+    if (!/href: hrefWith\(\{ show: 'curated' \}\)/.test(panel) || !/href: hrefWith\(\{ show: 'predicted' \}\)/.test(panel)) found.push('each option links to the address with its pane chosen');
     if (!panel.includes('CURATED_TAB_LABEL') || !panel.includes('PREDICTED_TAB_LABEL')) found.push('the two panes are named by the helper\'s labels (Curated compounds, Predicted (superseded))');
     // the curated pane is first, the predicted chemistry stays reachable
-    if (!panel.includes("useState<'curated' | 'predicted'>(initialMode)") || !panel.includes("initialMode = 'curated'")) found.push('the curated pane is the first one shown');
+    if (!panel.includes("const mode = choice('show') as 'curated' | 'predicted';")) found.push('the curated pane is the first one shown: the address\'s show, whose default is curated');
     if (!panel.includes("(!view.hasCurated || mode === 'predicted') && ")) found.push('the predicted chemistry is shown alone when there is no curated compound, and on its switch otherwise');
     // the facts come from the helper; a curated structure is text, never markup
     if (/dangerouslySetInnerHTML|innerHTML|<img|<svg|structureImageSrc/.test(panel)) found.push('the panel draws no image or markup itself: the drawing is the CuratedDrawing component (T618), the SMILES is text');
@@ -18996,14 +19012,16 @@ describe('The curated-chemistry panel, its switch and the Explorer facets (T606)
     // the Explorer: three facets, in the context, in the filter, in the control
     const ctx = src[CONTEXT];
     if (!ctx.includes('passesCuratedFacets(b, curatedLabelFilter, curatedSourceFilter, structureBasisFilter)')) found.push('the context filters on the three curated facets');
-    for (const set of ['setCuratedLabelFilter', 'setCuratedSourceFilter', 'setStructureBasisFilter']) if (!ctx.includes(`${set}('All')`)) found.push(`resetFilters resets ${set}`);
+    // T799: the filters are the address's; the reset removes each name, the curated facets' included
+    if (!ctx.includes('const resetFilters = () => replaceQuery(CLEARED_FILTERS);')) found.push('resetFilters clears the filters of the address');
+    for (const name of ['label: null', 'source: null', 'basis: null']) if (!src[EXPLORER_FILTERS].includes(name)) found.push(`resetFilters resets ${name.replace(': null', '')}`);
     const filters = src[FILTERS];
     if (!filters.includes('curatedFacetOptions(bgcs)') || !filters.includes('.filter((facet) => facet.options.length > 0)')) found.push('a facet nothing records is not drawn (T431)');
     for (const label of ['Filter by curated match label', 'Filter by curated match source', 'Filter by structure basis']) if (!filters.includes(`label: '${label}'`) || !filters.includes('aria-label={facet.label}')) found.push(`the select "${label}" is labelled`);
     if (!/curatedLabelFilter !== 'All' \|\|\s+curatedSourceFilter !== 'All' \|\|\s+structureBasisFilter !== 'All' \|\|/.test(filters)) found.push('the reset button knows the curated facets');
     return found;
   }
-  const FILES = [PANEL, TAB, UTIL, DRAWING, CONTEXT, FILTERS];
+  const FILES = [PANEL, TAB, UTIL, DRAWING, CONTEXT, FILTERS, EXPLORER_FILTERS];
   const now = () => Object.fromEntries(FILES.map((f) => [f, rd(f)]));
 
   it('holds on the real sources', () => {
@@ -19018,10 +19036,10 @@ describe('The curated-chemistry panel, its switch and the Explorer facets (T606)
       return findings(sources);
     };
     const caught = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
-    caught(mutate(PANEL, 'aria-pressed={isSelected}', ''), 'aria-pressed');
-    caught(mutate(PANEL, 'role="group" aria-label="Chemistry shown"', ''), 'labelled role="group"');
+    caught(mutate(PANEL, '<SegmentedControl\n              label="Chemistry shown"', '<div role="group" aria-label="Chemistry shown"'), 'one SegmentedControl');
+    caught(mutate(PANEL, "href: hrefWith({ show: 'predicted' })", "href: '#/'"), 'links to the address');
     caught(mutate(PANEL, "(!view.hasCurated || mode === 'predicted') && ", ''), 'predicted chemistry is shown alone');
-    caught(mutate(PANEL, "initialMode = 'curated'", "initialMode = 'predicted'"), 'curated pane is the first');
+    caught(mutate(PANEL, "choice('show') as 'curated' | 'predicted'", "choice('predicted') as 'curated' | 'predicted'"), 'curated pane is the first');
     caught(mutate(PANEL, '<code className="font-mono break-all">{structure.smiles}</code>', '<img alt="" src={structure.smiles} />'), 'draws no image or markup itself');
     caught(mutate(PANEL, '<CuratedDrawing structure={structure} />', '<CuratedMatchBlock view={view.match} /><CuratedDrawing structure={structure} />'), 'the annotation card says it once');
     caught(mutate(PANEL, '<CuratedDrawing structure={structure} />', ''), 'through CuratedDrawing');
@@ -19042,7 +19060,7 @@ describe('The curated-chemistry panel, its switch and the Explorer facets (T606)
     caught(mutate(PANEL, 'Structure of record: {record.basisWords}', 'A novel cluster'), 'no novelty claim');
     caught(mutate(TAB, 'predicted={', 'other={'), 'predicted chemistry as its predicted pane');
     caught(mutate(CONTEXT, 'passesCuratedFacets(b, curatedLabelFilter, curatedSourceFilter, structureBasisFilter)', 'true'), 'filters on the three curated facets');
-    caught(mutate(CONTEXT, "setStructureBasisFilter('All');", ''), 'resets setStructureBasisFilter');
+    caught(mutate(EXPLORER_FILTERS, 'source: null, basis: null,', 'source: null,'), 'resets basis');
     caught(mutate(FILTERS, '.filter((facet) => facet.options.length > 0)', ''), 'not drawn');
     caught(mutate(FILTERS, "label: 'Filter by structure basis'", "label: 'Filter'"), 'Filter by structure basis');
   });
@@ -19342,8 +19360,10 @@ describe('Every gene of a Gene Prediction sequence is shown on the BGC Mining an
     must(ALL, /useFinalOutputFiles\(view === null \? null : servedSampleId\)/, 'the final output is listed only for a Gene Prediction dataset');
     must(ALL, /\{warning\}/, 'a warning is the reader\'s');
     must(ALL, /if \(all\.state !== 'genes' \|\| \(outside\.state === 'genes' && all\.inBgcs === 0\)\) return <OutsideGenesSection view=\{outside\} \/>;/, 'a genome, a report that predates the record and a sequence with no gene in a BGC keep the section that was');
-    must(ALL, /role="group" aria-label="Genes shown"/, 'the switch is a labelled group');
-    must(ALL, /aria-pressed=\{shown === id\}/, 'the switch\'s buttons say which is pressed');
+    // T799: the switch is the one SegmentedControl (links to the address's `genes`), and the open gene is the address's `gene`, dropped by a change of table
+    must(ALL, /<SegmentedControl\s+label="Genes shown"\s+testId="step-zero-genes-switch"/, 'the switch is the one SegmentedControl, a labelled group of links');
+    must(ALL, /href: hrefWith\(\{ genes: 'outside', gene: null \}\)/, 'the table chosen is the address\'s genes, and the open gene is dropped with it');
+    mustNot(ALL, /aria-pressed|useState/, 'no pressed button and no state of its own: the address decides');
     must(ALL, /subject=\{ALL_GENES_SUBJECT\}/, 'the all-genes table is the shared gene table');
     must(ALL, /corefinder=\{labels\}\s+linkBgcs\s+\/>/, 'a BGC id of the all-genes table is a link to its BGC Annotate tab (T794)');
     if (((src[ALL] ?? '').match(/corefinder=\{labels\}/g) ?? []).length !== 2) found.push(`${ALL}: CoreFinder's label under every gene, in the all-genes table and in the outside table`);
@@ -19405,8 +19425,8 @@ describe('Every gene of a Gene Prediction sequence is shown on the BGC Mining an
     caught(ALL, 'text-amber-900 dark:text-amber-200', 'text-rose-800 dark:text-rose-300', 'degraded line');
     caught(ALL, 'useGeneCoverage(servedSampleId, finalOutput.files, view !== null)', 'useGeneCoverage(servedSampleId, finalOutput.files, true)', 'asked only for a Gene Prediction dataset');
     caught(ALL, "if (all.state !== 'genes' || (outside.state === 'genes' && all.inBgcs === 0)) return <OutsideGenesSection view={outside} />;", '', 'keep the section that was');
-    caught(ALL, 'role="group" aria-label="Genes shown"', 'role="group"', 'labelled group');
-    caught(ALL, 'aria-pressed={shown === id}', '', 'which is pressed');
+    caught(ALL, '<SegmentedControl\n              label="Genes shown"', '<div role="group"\n              aria-label="Genes shown"', 'one SegmentedControl');
+    caught(ALL, "href: hrefWith({ genes: 'outside', gene: null })", "href: hrefWith({ genes: 'outside' })", 'dropped with it');
     caught(ALL, 'corefinder={labels}\n          linkBgcs', 'linkBgcs', "label under every gene");
     caught(TABLE, '{placement && <th scope="col" className="py-2 pr-3">BGC</th>}', '<th scope="col" className="py-2 pr-3">BGC</th>', 'BGC column exists only');
     caught(TABLE, 'const evidenceScope = bgc.placement && openGene ? bgc.placement.evidenceScope(openGene.locus_tag) : bgc;', 'const evidenceScope = bgc;', "gene's rows are asked under its own BGC");
@@ -20362,7 +20382,7 @@ describe('A link to a BGC goes through utils/openBgc.ts: no second way to build 
       }
       const pageHasPrev = mutated('pages/VisualizerPage.tsx', '  const handlePrev = () => {', '  const prevLabel = "Prev BGC";\n  const handlePrev = () => {');
       assert.ok(wiringFindings(pageHasPrev).some((w) => /no Prev/.test(w)), 'a Prev control on the page is noticed');
-      const menuPath = mutated('components/layout/ViewMenu.tsx', 'const hrefOf = (item: ViewItem) => buildViewRoute({ sample, cluster, view: item.view });', 'const hrefOf = (item: ViewItem) => `#/bgcs/${cluster}?tab=${item.view}`;');
+      const menuPath = mutated('components/layout/ViewMenu.tsx', 'const hrefOf = (item: ViewItem) => buildViewRoute({ sample, cluster, view: item.view, query: cluster === null ? undefined : carried });', 'const hrefOf = (item: ViewItem) => `#/bgcs/${cluster}?tab=${item.view}`;');
       assert.ok(secondWays(menuPath).some((f) => f.file === 'components/layout/ViewMenu.tsx'));
       const navbarRead = mutated('components/layout/Navbar.tsx', 'const place = parseViewRoute(currentRoute);', "const place = currentRoute.startsWith('#/bgcs/') ? null : parseViewRoute(currentRoute);");
       assert.ok(secondWays(navbarRead).some((f) => f.file === 'components/layout/Navbar.tsx'));
@@ -20394,7 +20414,7 @@ describe('A link to a BGC goes through utils/openBgc.ts: no second way to build 
     it('is the helper with a second scroll or a second builder call: the wiring check notices', () => {
       assert.ok(wiringFindings(mutated('utils/openBgc.ts', "if (landing === 'top') (deps.scrollToTop ?? browserScrollToTop)();\n}", "if (landing === 'top') (deps.scrollToTop ?? browserScrollToTop)();\n  window.scrollTo(0, 0);\n}")).some((w) => /one scroll/.test(w)));
       assert.ok(wiringFindings(mutated('utils/openBgc.ts', "behavior: 'instant'", "behavior: 'smooth'")).some((w) => /instant/.test(w)));
-      assert.ok(wiringFindings(mutated('utils/openBgc.ts', 'href: clusterRoute(sampleOf(deps.sample), bgcId, viewOf(tab)),', "href: `#/bgcs/${bgcId}`,")).some((w) => /two calls/.test(w)));
+      assert.ok(wiringFindings(mutated('utils/openBgc.ts', 'href: clusterRoute(sampleOf(deps.sample), bgcId, viewOf(tab), linkedCarry),', "href: `#/bgcs/${bgcId}`,")).some((w) => /two calls/.test(w)));
     });
   });
 });
@@ -21995,14 +22015,19 @@ describe('One address names the sample, the scope and the view, and the app says
     const app = 'App.tsx';
     // the place is the hook's, the replace is the browser's history, never a push
     must(app, /const place = useResultsPlace\(currentRoute, data, replaceRoute\);/, 'the place of the results is read by useResultsPlace from the address');
-    must(app, /const replaceRoute = useCallback\(\(to: string, text: string \| null\) => \{\s*window\.history\.replaceState\(null, '', to\);\s*setNotice\(text === null \? null : \{ route: to, text \}\);\s*setCurrentRoute\(to\);\s*\}, \[\]\);/, 'a wrong address is REPLACED in the history (Back never returns to it), with its line kept with the new address');
+    // T799: the replace is `replaceHash` (utils/hashRoute.ts), which tells every reader of the address, the cluster table's filters among them
+    must(app, /const replaceRoute = useCallback\(\(to: string, text: string \| null\) => \{\s*setNotice\(text === null \? null : \{ route: to, text \}\);\s*replaceHash\(to\);\s*setCurrentRoute\(to\);\s*\}, \[\]\);/, 'a wrong address is REPLACED in the history (Back never returns to it), with its line kept with the new address');
     mustNot(app, /window\.location\.hash = to|location\.replace\(/, 'a redirect pushes an entry or reloads');
     // the links of the page are built for the sample it shows, before it is drawn
     must(app, /setLinkedSample\(place\.stage === 'none' \? data\.servedSampleId : place\.asked !== '' \? place\.asked : data\.servedSampleId\);/, 'the links are built for the sample the address names, else the one the app holds');
-    if (stripComments(src[app] ?? '').indexOf('setLinkedSample(') > stripComments(src[app] ?? '').indexOf('return (\n    <div className="min-h-screen')) found.push(`${app}: the sample the links are built for is told before anything is drawn`);
+    if (stripComments(src[app] ?? '').indexOf('setLinkedSample(') > stripComments(src[app] ?? '').indexOf('return (\n    <div\n      data-page-width=')) found.push(`${app}: the sample the links are built for is told before anything is drawn`);
     // every change of place is said: title, one top heading, one polite line, the focus
     must(app, /if \(words !== null\) document\.title = words\.title;/, 'the page title follows the place');
     must(app, /<h1 id=\{PLACE_HEADING_ID\} tabIndex=\{-1\} className="sr-only">\s*\{words\.heading\}\s*<\/h1>/, 'a results page has one top heading, the place\'s, which a script can focus');
+    // T798: the page of a cluster draws its own visible heading (the cluster's id), under the same id, so a place never has two top headings
+    must(app, /const placeDrawsItsHeading = place\.stage === 'show' && place\.place\.cluster !== null && isClusterView\(place\.place\.view\);/, 'the page of a cluster is the one place that draws its own top heading');
+    must(app, /\{words !== null && !placeDrawsItsHeading && \(\s*<h1 id=\{PLACE_HEADING_ID\}/, 'the app draws its screen-reader heading for every other place, and not under a heading the page draws itself');
+    must(app, /<VisualizerPage bgcId=\{shown\.cluster\} tab=\{TAB_OF_CLUSTER_VIEW\[shown\.view\]\} navigate=\{navigate\} headingId=\{PLACE_HEADING_ID\} \/>/, 'the cluster page is told the id of the top heading, which App alone names');
     must(app, /<p role="status" aria-live="polite" className="sr-only" data-testid="place-announcement">/, 'one polite line says the new place');
     must(app, /if \(active === null \|\| active === document\.body \|\| !active\.isConnected\) document\.getElementById\(PLACE_HEADING_ID\)\?\.focus\(\{ preventScroll: true \}\);/, 'the focus moves to the top heading only when the page that held it has gone, and never scrolls');
     must(app, /if \(previous === null \|\| previous === placeKey\) return;/, 'the first place shown after a load leaves the focus alone');
@@ -22025,7 +22050,7 @@ describe('One address names the sample, the scope and the view, and the app says
     const page = 'pages/VisualizerPage.tsx';
     mustNot(page, /role="tab"|role="tablist"|setActiveTab|useState<TabId|<nav[\s>]/, 'the cluster\'s views are tabs with a state of their own, or a strip on the page');
     must('components/layout/ViewMenu.tsx', /<a\s+\{\.\.\.pageLinkProps\(hrefOf\(item\)\)\}\s+aria-label=\{item\.badge !== null \? item\.name : undefined\}\s+aria-current=\{isCurrent \? 'page' : undefined\}/, 'each view is a link to its address, the shown one marked');
-    must(page, /if \(shownTab !== 'annotate'\) navigate\(bgcLinkProps\(currentBgc\.consolidated_id, 'annotate'\)\.href\);/, 'a gene picked on the track opens BGC Annotate\'s view by its address');
+    must(page, /if \(shownTab !== 'annotate'\) navigate\(routeWithQuery\(bgcLinkProps\(currentBgc\.consolidated_id, 'annotate'\)\.href, \{ gene: gene\.locus_tag \}\)\);/, 'a gene picked on the track opens BGC Annotate\'s view by its address, with the gene in it');
     // the sample lists are links
     mustNot('pages/HomePage.tsx', /loadSampleById|openRun/, 'the Home page loads a sample itself: a run is a link to its address');
     must('components/common/RunRow.tsx', /<a\s+\{\.\.\.pageLinkProps\(wholeSampleRoute\(s\.id, 'dashboard'\)\)\}/, 'a completed run is a link to its sample\'s dashboard');
@@ -22035,7 +22060,7 @@ describe('One address names the sample, the scope and the view, and the app says
     must('components/common/NoSamplePage.tsx', /<RunRow key=\{s\.id\} sample=\{s\} label=\{splitSampleKey\(s\.id\)\.name\} from=\{s\.folderPath\} \/>/, 'the samples are links');
     must('components/common/RouteNotice.tsx', /role="status"[\s\S]*bg-slate-100 dark:bg-dark-900[\s\S]*text-slate-800 dark:text-slate-200/, 'the line is a polite status with its dark pair');
     // the view menu's links are the places of the sample: built from the address's sample and the scope, the current one the view the address names (T797)
-    must('components/layout/ViewMenu.tsx', /const hrefOf = \(item: ViewItem\) => buildViewRoute\(\{ sample, cluster, view: item\.view \}\);/, 'a view is the sample\'s place at the scope the address names');
+    must('components/layout/ViewMenu.tsx', /const hrefOf = \(item: ViewItem\) => buildViewRoute\(\{ sample, cluster, view: item\.view, query: cluster === null \? undefined : carried \}\);/, 'a view is the sample\'s place at the scope the address names (a cluster\'s keeps the full track and the colour chosen)');
     must('components/layout/Navbar.tsx', /current: currentItemIndex\(items, place\.view\)/, 'the current view is the one the address names');
     // the helper: the linked sample is module state set by the app alone
     const setters = Object.entries(src).filter(([, code]) => /\bsetLinkedSample\(/.test(stripComments(code)) && !/export function setLinkedSample/.test(code)).map(([rel]) => rel);
@@ -22054,7 +22079,7 @@ describe('One address names the sample, the scope and the view, and the app says
       if (rel.startsWith('tests/')) continue;
       const code = stripComments(fs.readFileSync(file, 'utf-8'));
       if (/document\.title\s*=/.test(code) && rel !== 'App.tsx') offenders.push(`${rel}: sets the page title`);
-      if (/history\.replaceState|history\.pushState/.test(code) && rel !== 'App.tsx') offenders.push(`${rel}: changes the browser's history`);
+      if (/history\.replaceState|history\.pushState/.test(code) && rel !== 'utils/hashRoute.ts') offenders.push(`${rel}: changes the browser's history`);
       if (/PLACE_HEADING_ID|id="place-heading"/.test(code) && rel !== 'App.tsx') offenders.push(`${rel}: names the top heading of a place`);
     }
     assert.deepStrictEqual(offenders, []);
@@ -22067,10 +22092,12 @@ describe('One address names the sample, the scope and the view, and the app says
       return { ...base, [rel]: base[rel].replace(from, to) };
     };
     const MUTANTS = [
-      ['a redirect pushes an entry', 'App.tsx', "window.history.replaceState(null, '', to);", 'window.location.hash = to;'],
+      ['a redirect pushes an entry', 'App.tsx', 'replaceHash(to);', 'window.location.hash = to;'],
       ['the title is not set', 'App.tsx', 'if (words !== null) document.title = words.title;', ''],
       ['the heading is a visible, unfocusable element', 'App.tsx', '<h1 id={PLACE_HEADING_ID} tabIndex={-1} className="sr-only">', '<h1 id={PLACE_HEADING_ID} className="sr-only">'],
       ['the live line is assertive', 'App.tsx', 'aria-live="polite"', 'aria-live="assertive"'],
+      ['the app draws a second top heading over the cluster page\'s own', 'App.tsx', '{words !== null && !placeDrawsItsHeading && (', '{words !== null && ('],
+      ['the cluster page is not told the heading id', 'App.tsx', 'navigate={navigate} headingId={PLACE_HEADING_ID} />', 'navigate={navigate} headingId="top" />'],
       ['the focus always moves', 'App.tsx', 'if (active === null || active === document.body || !active.isConnected) document.getElementById', 'if (true) document.getElementById'],
       ['the focus scrolls the page', 'App.tsx', '.focus({ preventScroll: true })', '.focus()'],
       ['the first place steals the focus', 'App.tsx', 'if (previous === null || previous === placeKey) return;', 'if (previous === placeKey) return;'],
@@ -22082,18 +22109,177 @@ describe('One address names the sample, the scope and the view, and the app says
       ['the sample is asked for again after a failure', 'utils/useResultsPlace.ts', 'if (attempted === asked) return;\n    setAttempted(asked);', 'setAttempted(asked);'],
       ['a held sample leaves the mark', 'utils/useResultsPlace.ts', 'if (asked === servedSampleId) {\n      if (attempted !== null) setAttempted(null);\n      return;\n    }', 'if (asked === servedSampleId) return;'],
       ['the cluster\'s views are tabs again', 'components/layout/ViewMenu.tsx', "aria-current={isCurrent ? 'page' : undefined}\n              className", "role=\"tab\" aria-current={isCurrent ? 'page' : undefined}\n              className"],
-      ['the cluster page draws a strip of its own again', 'pages/VisualizerPage.tsx', '      {/* The content of the view the address names;', '      <nav aria-label="Views of this cluster" />\n      {/* The content of the view the address names;'],
-      ['a gene opens BGC Annotate by state', 'pages/VisualizerPage.tsx', "if (shownTab !== 'annotate') navigate(bgcLinkProps(currentBgc.consolidated_id, 'annotate').href);", "setActiveTab('annotate');"],
+      ['the cluster page draws a strip of its own again', 'pages/VisualizerPage.tsx', '      {/* The title of the view the address names, then its content;', '      <nav aria-label="Views of this cluster" />\n      {/* The title of the view the address names, then its content;'],
+      ['a gene opens BGC Annotate by state', 'pages/VisualizerPage.tsx', "if (shownTab !== 'annotate') navigate(routeWithQuery(bgcLinkProps(currentBgc.consolidated_id, 'annotate').href, { gene: gene.locus_tag }));", "setActiveTab('annotate');"],
       ['the Home page loads a sample itself', 'pages/HomePage.tsx', 'const { availableSamples, resultsFolders, openResultsFolder, removeResultsFolder } = useBgcData();', 'const { loadSampleById, availableSamples, resultsFolders, openResultsFolder, removeResultsFolder } = useBgcData();'],
       ['a run is a button again', 'components/common/RunRow.tsx', "{...pageLinkProps(wholeSampleRoute(s.id, 'dashboard'))}", 'href="#/"'],
       ['the no-sample page has no heading', 'components/common/NoSamplePage.tsx', '<h1 id="no-sample-heading"', '<h2 id="no-sample-heading"'],
       ['the notice is not a status', 'components/common/RouteNotice.tsx', 'role="status"', 'role="alert"'],
-      ['a view links to its old address', 'components/layout/ViewMenu.tsx', 'const hrefOf = (item: ViewItem) => buildViewRoute({ sample, cluster, view: item.view });', "const hrefOf = (item: ViewItem) => '#/bgc-mining';"],
+      ['a view links to its old address', 'components/layout/ViewMenu.tsx', 'const hrefOf = (item: ViewItem) => buildViewRoute({ sample, cluster, view: item.view, query: cluster === null ? undefined : carried });', "const hrefOf = (item: ViewItem) => '#/bgc-mining';"],
       ['the current view is not the address\'s', 'components/layout/Navbar.tsx', 'current: currentItemIndex(items, place.view)', 'current: currentItemIndex(items, null)'],
     ];
     for (const [name, rel, from, to] of MUTANTS) assert.ok(wiringFindings(mutate(rel, from, to)).length > 0, `the scan must catch "${name}"`);
     // a second place that tells the helper which sample the links are built for
     assert.ok(wiringFindings({ ...base, 'pages/ExplorerPage.tsx': 'setLinkedSample(null);' }).some((f) => /set by App\.tsx alone/.test(f)));
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// T798: the cluster page's body: its heading once, a one-row gene strip with `Show the full track`, the CASSIS card in BGC Mining's view, a wide page column
+// ---------------------------------------------------------------------------------------------
+describe('The cluster page says its place once, opens on a one-row gene strip, keeps the full track one button away and takes a wide column (T798)', () => {
+  // `geneStrip.test.mjs` and `clusterHeading.test.mjs` run the two pure modules over real records with mutants and `clusterPageRender.test.mjs` renders the page; this block pins what a source scan
+  // can: the wiring of the page, the heading and the strip, the toggle between the strip and the full track (the track keeps its keys, its card and its export), and the page-width variable.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const PAGE = 'pages/VisualizerPage.tsx';
+  const HEADING = 'components/visualizer/ClusterHeading.tsx';
+  const STRIP = 'components/visualizer/ClusterGeneStrip.tsx';
+  const TRACK_WRAP = 'components/visualizer/ClusterTrack.tsx';
+  const TOGGLE = 'components/visualizer/TrackToggle.tsx';
+  const TRACK = 'components/visualizer/GenomicTrackCanvas.tsx';
+  const APP = 'App.tsx';
+  const NAVBAR = 'components/layout/Navbar.tsx';
+  const FOOTER = 'components/layout/Footer.tsx';
+  const CSS = 'index.css';
+  const FILES = [PAGE, HEADING, STRIP, TRACK_WRAP, TOGGLE, TRACK, APP, NAVBAR, FOOTER, CSS];
+  const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/^\s*\/\/.*$/gm, '');
+  const real = () => Object.fromEntries(FILES.map((rel) => [rel, read(rel)]));
+
+  function findings(src) {
+    const found = [];
+    const must = (rel, pattern, what) => {
+      if (!pattern.test(stripComments(src[rel] ?? ''))) found.push(`${rel}: ${what}`);
+    };
+    const mustNot = (rel, pattern, what) => {
+      if (pattern.test(stripComments(src[rel] ?? ''))) found.push(`${rel}: ${what}`);
+    };
+    // the page: the heading, the track chooser, the view's own title, nothing else of the figure
+    must(PAGE, /<ClusterHeading bgc=\{currentBgc\} headingId=\{headingId\} \/>/, 'the page draws the cluster\'s heading once, under the id the app names');
+    must(PAGE, /<ClusterTrack bgc=\{currentBgc\} selectedGene=\{selectedGene\} onSelectGene=\{selectGeneAndShow\} onPrevBgc=\{handlePrev\} onNextBgc=\{handleNext\} \/>/, 'the page draws the track through the chooser, with the page\'s one gene selection and the keys\' steps');
+    mustNot(PAGE, /<GenomicTrackCanvas|<SplitFromNote|<WholeSequenceNote/, 'the page draws the full track or a note of the heading itself');
+    must(PAGE, /<h2 id="cluster-view-title"[^>]*>\s*\{viewTitle\(CLUSTER_VIEW_OF_TAB\[shownTab\]\)\}\s*<\/h2>/, 'the view is under its own title, the menu\'s words without the step number');
+    must(PAGE, /<section aria-labelledby="cluster-view-title"/, 'the view\'s content is a section labelled by its title');
+    mustNot(PAGE, /<h1/, 'the page\'s heading is ClusterHeading\'s, never a second one');
+    must(PAGE, /\{shownTab === 'mobilome' && <StarshipMachineryTab bgc=\{currentBgc\} onSelectGene=\{selectGeneAndShow\} \/>\}/, 'the Starship Machinery view is a genome cluster\'s: decideRoute sends a Starship\'s address to its dashboard');
+    // the heading: one <h1>, with the app's id, the facts from the helper, the notes of this cluster alone, none of them in the track
+    must(HEADING, /<h1 id=\{headingId\} tabIndex=\{-1\}/, 'the heading is the one <h1>, under the id the app names, focusable by a script');
+    if ((stripComments(src[HEADING] ?? '').match(/<h1/g) ?? []).length !== 1) found.push(`${HEADING}: exactly one <h1>`);
+    must(HEADING, /const view = clusterHeadingView\(bgc\);/, 'every fact is the helper\'s');
+    must(HEADING, /<AnchorOnlyNote predictions=\{bgc\.tool_predictions\} \/>[\s\S]*<SplitFromNote bgc=\{bgc\} \/>[\s\S]*<WholeSequenceNote bgc=\{bgc\} \/>/, 'what is said of this cluster alone (an anchor-only span, a split, a whole-sequence BGC) sits under the heading, once');
+    mustNot(HEADING, /bgc\.(?:consensus_class|consensus_tier|max_start|max_end|genes|scaffold)/, 'the heading reads the report itself: clusterHeadingView does');
+    for (const rel of [HEADING]) {
+      for (const m of stripComments(src[rel] ?? '').matchAll(/className="([^"]*)"/g)) {
+        const tokens = m[1].split(/\s+/);
+        if (tokens.some((t) => /^text-slate-[3-9]00$/.test(t)) && !tokens.some((t) => t.startsWith('dark:text-'))) found.push(`${rel}: a text colour has no dark: pair (${m[1]})`);
+        if (tokens.some((t) => /^text-slate-[45]00$/.test(t) || /^opacity-/.test(t))) found.push(`${rel}: a bare text-slate-400 or text-slate-500, or an opacity (${m[1]})`);
+      }
+    }
+    mustNot(TRACK, /<h1|\{bgc\.consolidated_id\}\s*<\/span>|AnchorOnlyNote|\{bgc\.scaffold\}:/, 'the track\'s card says the cluster again (its heading, its place or its anchor-only note)');
+    // the strip: a named image of shapes that are no controls, no text in the figure, the two cues beside the hue, the width measured, the selected gene's outline from the shared constants
+    must(STRIP, /<svg\s+ref=\{svgRef\}\s+role="img"\s+aria-label=\{view\.ariaLabel\}\s+width="100%"\s+height=\{view\.height\}\s+viewBox=\{`0 0 \$\{view\.width\} \$\{view\.height\}`\}/, 'the strip is one role="img" named by its counts, as wide as its box, in a viewBox of its measured width');
+    mustNot(STRIP, /<text[\s>]|<foreignObject|onClick|onKeyDown|tabIndex|role="button"|<a[\s>]/, 'the strip draws a text in its figure, or a shape that is a control');
+    must(STRIP, /const boxWidth = useElementWidth\(svgRef\);/, 'the width of the drawing is the measured width of its box');
+    must(STRIP, /stripCanvasWidth\(boxWidth\)/, 'the drawing is as wide as its box, rounded down, through the helper');
+    must(STRIP, /<title>\{shape\.title\}<\/title>/, 'every shape has its words in a title');
+    must(STRIP, /vectorEffect="non-scaling-stroke"\s+paintOrder="stroke"/, 'a shape\'s outline keeps its width and the selected one\'s is painted under its fill');
+    must(STRIP, /strokeWidth=\{shape\.selected \? SELECTED_GENE_STROKE_PX : 1\}/, 'the selected gene\'s outline is the shared constant');
+    must(STRIP, /selected \? 'stroke-slate-900 dark:stroke-white'/, 'the selected gene\'s outline is a class pair, light and dark');
+    must(STRIP, /open \? 'fill-white dark:fill-dark-900'/, 'an unknown gene is a surface-coloured outline with its own dark pair');
+    must(STRIP, /strokeDasharray=\{shape\.open && !shape\.selected \? '3 2' : undefined\}/, 'an unknown gene is dashed (a second cue beside the hue)');
+    must(STRIP, /<span\s+aria-hidden="true"\s+className=\{`inline-block h-2\.5 w-2\.5 shrink-0 rounded-sm border-\[1\.5px\] \$\{entry\.open \? 'border-dashed/, 'a legend swatch is decorative and dashed for an unknown role');
+    must(STRIP, /\{entry\.label\} \{entry\.count\}/, 'the legend names each role with its count');
+    must(STRIP, /<TrackToggle ref=\{buttonRef\} expanded=\{false\} href=\{showFullHref\} onToggle=\{onShowFull\} testId="show-full-track">/, '`Show the full track` is the one toggle, collapsed, a link to the address with `track=full` (T799)');
+    must(STRIP, /if \(focusButtonOnMount\) buttonRef\.current\?\.focus\(\);/, 'the button the person\'s click removed gets the focus back');
+    must(STRIP, /if \(view === null\) \{/, 'a cluster with no gene record draws no figure');
+    mustNot(STRIP, /localStorage|sessionStorage/, 'the strip keeps something in the browser');
+    for (const m of stripComments(src[STRIP] ?? '').matchAll(/className="([^"]*)"/g)) {
+      const tokens = m[1].split(/\s+/);
+      if (tokens.some((t) => /^text-slate-[3-9]00$/.test(t)) && !tokens.some((t) => t.startsWith('dark:text-'))) found.push(`${STRIP}: a text colour has no dark: pair (${m[1]})`);
+      if (tokens.some((t) => /^text-slate-[45]00$/.test(t) || /^opacity-/.test(t))) found.push(`${STRIP}: a bare text-slate-400 or text-slate-500, or an opacity (${m[1]})`);
+    }
+    // the toggle: a real link (T799: the choice is the address's `track`), one disclosure, the project's ring, 24 px
+    must(TOGGLE, /<a\s+ref=\{ref\}\s+href=\{href\}\s+onClick=\{onToggle\}\s+aria-expanded=\{expanded\}/, 'the toggle is a link to the address of the other state, with aria-expanded');
+    mustNot(TOGGLE, /<button|type="button"/, 'the toggle is a button again');
+    must(TOGGLE, /min-h-6[^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none/, 'the toggle is 24 px high and has the ring pair');
+    must(TOGGLE, /text-cyan-700[^"]*dark:text-cyan-400/, 'the toggle\'s text is the accent with its dark pair');
+    // the chooser: the strip by default, the full track only on request (the address's `track`, T799), the focus follows the person's click and not Back or Forward, nothing is stored
+    must(TRACK_WRAP, /const full = choice\('track'\) === 'full';/, 'the strip is the default: the full track is the address\'s `track=full`');
+    must(TRACK_WRAP, /showStrip=\{\{ href: hrefWith\(\{ track: null \}\), onClick: asked \}\}\s+focusOnMount=\{movedFocus\}/, 'the full track has the way back, a link to the address without `track`, and takes the focus only after the person\'s click');
+    must(TRACK_WRAP, /<ClusterGeneStrip bgc=\{bgc\} selectedGene=\{selectedGene\} showFullHref=\{hrefWith\(\{ track: 'full' \}\)\} onShowFull=\{asked\} focusButtonOnMount=\{movedFocus\} \/>/, 'the strip has the link and takes the focus only after the person\'s click');
+    must(TRACK_WRAP, /const asked = \(event: ClickLike\) => \{\s*if \(isPlainLeftClick\(event\)\) toggledByPerson\.current = true;\s*\};/, 'a plain click on either link marks the change as the person\'s (a click with Ctrl or Cmd opens another tab and changes nothing here)');
+    must(TRACK_WRAP, /useEffect\(\(\) => \{\s*toggledByPerson\.current = false;\s*\}, \[full\]\);/, 'the mark is spent once the change is drawn, so Back and Forward never move the focus');
+    mustNot(TRACK_WRAP, /localStorage|sessionStorage|useState|setFull\(/, 'the choice is kept in the browser or in a state of its own: the address decides');
+    // the full track: the same card, its focus on request, its way back; its keys and export are the existing blocks' (T189, T202, T206, T197)
+    must(TRACK, /if \(focusOnMount\) containerRef\.current\?\.focus\(\{ preventScroll: true \}\);/, 'the card takes the focus the click removed, where the track\'s keys act');
+    must(TRACK, /<TrackToggle expanded href=\{showStrip\.href\} onToggle=\{showStrip\.onClick\} testId="show-strip">/, 'the card holds the way back to the strip, a link');
+    // the page column: one variable, read by the bars, the page and the footer; wide for the results, 80rem for prose
+    must(CSS, /:root \{\s*--page-max: 80rem;\s*\}\s*\[data-page-width='data'\] \{\s*--page-max: 1600px;\s*\}/, 'the column is 80rem, and about 1,600 px on a data page');
+    must(APP, /const dataPage = place\.stage !== 'none';/, 'a place of the results is a data page, every other route prose');
+    must(APP, /data-page-width=\{dataPage \? 'data' : 'prose'\}/, 'the app marks its root with the kind of page');
+    must(APP, /<main id="main-content" tabIndex=\{-1\} className="flex-1 max-w-\[var\(--page-max\)\] w-full mx-auto/, 'the page takes the variable');
+    must(NAVBAR, /ctx-bar relative mx-auto max-w-\[var\(--page-max\)\]/, 'the context bar takes the variable');
+    must(NAVBAR, /<div className="mx-auto max-w-\[var\(--page-max\)\] px-4 sm:px-6 lg:px-8">/, 'the view menu row takes the variable');
+    must(FOOTER, /max-w-\[var\(--page-max\)\] mx-auto px-4/, 'the footer takes the variable');
+    for (const rel of [APP, NAVBAR, FOOTER]) mustNot(rel, /max-w-7xl/, 'a fixed 80rem cap beside the variable: the bars and the page would not line up');
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(findings(real()), []);
+  });
+
+  it('can fail: each rule is caught on a mutated source', () => {
+    const base = real();
+    const mutate = (rel, from, to) => {
+      assert.ok(base[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      return { ...base, [rel]: base[rel].replace(from, to) };
+    };
+    const MUTANTS = [
+      ['the page draws no heading', PAGE, '<ClusterHeading bgc={currentBgc} headingId={headingId} />', ''],
+      ['the page draws the heading under another id', PAGE, 'headingId={headingId} />', 'headingId="x" />'],
+      ['the page draws the full track itself again', PAGE, '<ClusterTrack bgc={currentBgc}', '<GenomicTrackCanvas bgc={currentBgc}'],
+      ['the page draws a second heading', PAGE, '<ClusterHeading bgc', '<h1>{currentBgc.consolidated_id}</h1><ClusterHeading bgc'],
+      ['the view has no title', PAGE, '<h2 id="cluster-view-title" className="text-sm font-semibold text-slate-900 dark:text-slate-100">\n          {viewTitle(CLUSTER_VIEW_OF_TAB[shownTab])}\n        </h2>', ''],
+      ['the Starship machinery is the page\'s for every sample', PAGE, "{shownTab === 'mobilome' && <StarshipMachineryTab bgc={currentBgc} onSelectGene={selectGeneAndShow} />}", "{shownTab === 'mobilome' && <StarshipMachineryTab bgc={currentBgc} onSelectGene={setSelectedGene} />}"],
+      ['the heading is not an h1', HEADING, '<h1 id={headingId} tabIndex={-1}', '<h2 id={headingId} tabIndex={-1}'],
+      ['the heading is not focusable by a script', HEADING, '<h1 id={headingId} tabIndex={-1}', '<h1 id={headingId}'],
+      ['the heading reads the report itself', HEADING, 'const view = clusterHeadingView(bgc);', 'const view = clusterHeadingView(bgc);\n  const klass = bgc.consensus_class;'],
+      ['the heading loses the split note', HEADING, '<SplitFromNote bgc={bgc} />', ''],
+      ['the heading has a light-only grey', HEADING, 'text-xs text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]" title={view.tier.title}', 'text-xs text-slate-600 [overflow-wrap:anywhere]" title={view.tier.title}'],
+      ['the track says the cluster again', TRACK, '<div>\n          {showStrip && (', '<div>\n          <span className="font-mono">{bgc.consolidated_id}</span>\n          {showStrip && ('],
+      ['the strip draws a text in its figure', STRIP, '</svg>', '<text>x</text></svg>'],
+      ['a shape is a control', STRIP, '            data-locus-tag={shape.locusTag}', '            data-locus-tag={shape.locusTag}\n            onClick={() => {}}'],
+      ['the strip is not named', STRIP, 'aria-label={view.ariaLabel}\n        width="100%"', 'width="100%"'],
+      ['the strip is not as wide as its box', STRIP, 'stripCanvasWidth(boxWidth)', 'stripCanvasWidth(null)'],
+      ['a shape has no title', STRIP, '<title>{shape.title}</title>', ''],
+      ['the selected outline is a typed width', STRIP, 'strokeWidth={shape.selected ? SELECTED_GENE_STROKE_PX : 1}', 'strokeWidth={shape.selected ? 4 : 1}'],
+      ['the selected outline has no dark pair', STRIP, "selected ? 'stroke-slate-900 dark:stroke-white'", "selected ? 'stroke-slate-900'"],
+      ['an unknown gene is not dashed', STRIP, "strokeDasharray={shape.open && !shape.selected ? '3 2' : undefined}", 'strokeDasharray={undefined}'],
+      ['the legend has no counts', STRIP, '{entry.label} {entry.count}', '{entry.label}'],
+      ['the toggle is expanded on the strip', STRIP, '<TrackToggle ref={buttonRef} expanded={false}', '<TrackToggle ref={buttonRef} expanded'],
+      ['the toggle of the strip links to nothing', STRIP, 'href={showFullHref}', 'href="#/"'],
+      ['the focus is not given back to the strip\'s button', STRIP, 'if (focusButtonOnMount) buttonRef.current?.focus();', ''],
+      ['the strip keeps its state in the browser', STRIP, 'const svgRef = useRef<SVGSVGElement>(null);', 'const svgRef = useRef<SVGSVGElement>(null);\n  const kept = localStorage.getItem("strip");'],
+      ['the toggle is a button again', TOGGLE, '<a\n      ref={ref}\n      href={href}\n      onClick={onToggle}', '<button\n      ref={ref}\n      type="button"\n      onClick={onToggle}'],
+      ['the toggle has no ring', TOGGLE, 'focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none', 'focus:outline-none'],
+      ['the toggle is a light-only accent', TOGGLE, 'text-cyan-700 hover:text-cyan-900 dark:text-cyan-400', 'text-cyan-700 hover:text-cyan-900'],
+      ['the full track is the default', TRACK_WRAP, "choice('track') === 'full'", "choice('track') !== 'strip'"],
+      ['the full track takes the focus at the first render', TRACK_WRAP, 'focusOnMount={movedFocus}', 'focusOnMount'],
+      ['the full track has no way back', TRACK_WRAP, "showStrip={{ href: hrefWith({ track: null }), onClick: asked }}\n        ", ''],
+      ['the way back keeps the full track in the address', TRACK_WRAP, 'hrefWith({ track: null })', "hrefWith({ track: 'full' })"],
+      ['a click with Ctrl marks the change as the person\'s', TRACK_WRAP, 'if (isPlainLeftClick(event)) toggledByPerson.current = true;', 'toggledByPerson.current = true;'],
+      ['the mark of the click is never spent', TRACK_WRAP, '    toggledByPerson.current = false;\n  }, [full]);', '  }, [full]);'],
+      ['the choice is kept in the browser', TRACK_WRAP, "const { choice, hrefWith } = useViewChoices();", "const { choice, hrefWith } = useViewChoices();\n  const kept = localStorage.getItem('full');"],
+      ['the track card does not take the focus', TRACK, 'if (focusOnMount) containerRef.current?.focus({ preventScroll: true });', ''],
+      ['the card has no way back', TRACK, '<TrackToggle expanded href={showStrip.href} onToggle={showStrip.onClick} testId="show-strip">', '<TrackToggle expanded href="#/" onToggle={() => {}} testId="show-strip">'],
+      ['the column is 1,600 px for every page', CSS, ":root {\n  --page-max: 80rem;\n}", ':root {\n  --page-max: 1600px;\n}'],
+      ['the data column is not wider', CSS, "--page-max: 1600px;\n}", '--page-max: 80rem;\n}'],
+      ['every page is data', APP, "const dataPage = place.stage !== 'none';", 'const dataPage = true;'],
+      ['the page has a cap of its own', APP, 'max-w-[var(--page-max)] w-full mx-auto', 'max-w-7xl w-full mx-auto'],
+      ['the bar has a cap of its own', NAVBAR, 'ctx-bar relative mx-auto max-w-[var(--page-max)]', 'ctx-bar relative mx-auto max-w-7xl'],
+      ['the footer has a cap of its own', FOOTER, 'max-w-[var(--page-max)] mx-auto', 'max-w-7xl mx-auto'],
+    ];
+    for (const [name, rel, from, to] of MUTANTS) assert.ok(findings(mutate(rel, from, to)).length > 0, `the scan must catch "${name}"`);
   });
 });
 
@@ -22155,7 +22341,7 @@ describe('The view menu is one nav of links that never scrolls, measures its own
     must(MENU, /measured === null \|\| measured\.widths\.length !== items\.length\s*\?/, 'widths measured for another list of items are not used');
     mustNot(MENU, /fitViews\(\{[^}]*\b\d+(?:\.\d+)?\b[^}]*\}\)/, 'a width is typed in the call of the More rule');
     // the header: the menu is drawn for a place of the results whose dataset is held, and the strip it replaced is gone
-    must(NAVBAR, /<ViewMenu sample=\{place\.sample\} cluster=\{place\.cluster\} label=\{menu\.label\} items=\{menu\.items\} current=\{menu\.current\} \/>/, 'the header draws the menu');
+    must(NAVBAR, /<ViewMenu sample=\{place\.sample\} cluster=\{place\.cluster\} label=\{menu\.label\} items=\{menu\.items\} current=\{menu\.current\} carried=\{carriedQuery\(place\.query\)\} \/>/, 'the header draws the menu, whose links to a cluster\'s views carry the full track and the colour chosen (T799)');
     mustNot(NAVBAR, /Main Pipeline Navigation|stripRef|revealInStrip|BGC Visualizer|BGC Explorer|label: 'Home'|homeItem/, 'the header still has the strip of pages, or a Home or Visualizer tab');
     mustNot('pages/VisualizerPage.tsx', /<nav[\s>]|Views of this cluster|viewStripRef|revealInStrip/, 'the cluster page still draws a strip of views');
     return found;
@@ -22224,7 +22410,155 @@ describe('The view menu is one nav of links that never scrolls, measures its own
       ['widths of another list are used', MENU, 'measured === null || measured.widths.length !== items.length', 'measured === null'],
       ['the header does not draw the menu', NAVBAR, '<ViewMenu sample={place.sample}', '<span data-x={place.sample}'],
       ['the strip comes back in the header', NAVBAR, '  const isPipelineActive =', '  const stripRef = React.useRef<HTMLElement>(null);\n  const isPipelineActive ='],
-      ['the cluster page draws a strip again', 'pages/VisualizerPage.tsx', '      {/* The content of the view the address names;', '      <nav aria-label="Views of this cluster" />\n      {/* The content of the view the address names;'],
+      ['the cluster page draws a strip again', 'pages/VisualizerPage.tsx', '      {/* The title of the view the address names, then its content;', '      <nav aria-label="Views of this cluster" />\n      {/* The title of the view the address names, then its content;'],
+    ];
+    for (const [name, rel, from, to] of MUTANTS) assert.ok(findings(mutate(rel, from, to)).length > 0, `the scan must catch "${name}"`);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// T799: one switch, and the choices inside a view are in the address
+// ---------------------------------------------------------------------------------------------
+describe('One switch for the app, and what a person chooses inside a view is in the address (T799)', () => {
+  // `viewChoices.test.mjs` runs the names, defaults and patches of `utils/viewRoute.ts` with mutants, `hashRoute.test.mjs` the store and the replace, `explorerFilters.test.mjs` the filters and
+  // the page, `choicesRender.test.mjs` and `clusterPageRender.test.mjs` the rendered markup. This block pins what a source scan can: the one component and the five places that use it, the
+  // states that are gone, the controls that are links, and the filters and the page that the cluster table no longer holds itself. It runs over the real sources and over mutated copies.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/^\s*\/\/.*$/gm, '');
+  const SWITCH = 'components/common/SegmentedControl.tsx';
+  const PANEL = 'components/structure/CuratedChemistryPanel.tsx';
+  const PARTS = 'components/inspector/SyntenySourceParts.tsx';
+  const SYNTENY = 'components/inspector/SyntenyTab.tsx';
+  const GENES = 'components/annotation/AllGenesSection.tsx';
+  const TRACK = 'components/visualizer/GenomicTrackCanvas.tsx';
+  const NETWORK = 'components/network/GcfNetworkGraph.tsx';
+  const GRID = 'components/explorer/BgcDataGrid.tsx';
+  const FILTERS = 'components/explorer/FacetedFilters.tsx';
+  const CONTEXT = 'context/BgcDataContext.tsx';
+  const DASHBOARD = 'pages/DashboardPage.tsx';
+  const FILES = [SWITCH, PANEL, PARTS, SYNTENY, GENES, TRACK, NETWORK, GRID, FILTERS, CONTEXT, DASHBOARD, 'components/annotation/OutsideGenesSection.tsx', 'pages/VisualizerPage.tsx', 'utils/useViewChoices.ts', 'utils/useSelectedGene.ts'];
+  const real = () => Object.fromEntries(FILES.map((rel) => [rel, read(rel)]));
+  /** The files that hold an `aria-pressed` today: a filter or a toggle, never a choice of what a view shows. */
+  const PRESSED_ALLOWED = ['components/discovery/TractabilityFunnel.tsx', 'pages/ProgressPage.tsx', 'utils/exportSheet.ts'];
+
+  function findings(src) {
+    const found = [];
+    const code = (rel) => stripComments(src[rel] ?? '');
+    const must = (rel, pattern, what) => {
+      if (!pattern.test(code(rel))) found.push(`${rel}: ${what}`);
+    };
+    const mustNot = (rel, pattern, what) => {
+      if (pattern.test(code(rel))) found.push(`${rel}: ${what}`);
+    };
+    // the component: a labelled group of links, the shown option current, never a button, 24 px, the ring pair, a pair for every colour
+    must(SWITCH, /<div role="group" aria-label=\{label\} data-testid=\{testId\}/, 'the switch is a group named by its label');
+    must(SWITCH, /<a\s+key=\{option\.id\}\s+href=\{option\.href\}\s+aria-current=\{isSelected \? 'true' : undefined\}/, 'each option is a link to its address, the one shown `aria-current`');
+    mustNot(SWITCH, /<button|aria-pressed|onClick|pageLinkProps|scrollTo|opacity-/, 'a button, a pressed state, a click handler, a landing at the top or an opacity: a choice is an address and the page stays where it is');
+    must(SWITCH, /min-h-6/, 'an option is 24 px high at least');
+    must(SWITCH, /focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none/, 'an option has the ring pair');
+    must(SWITCH, /border-cyan-700 dark:border-cyan-500 ring-2 ring-cyan-700 dark:ring-cyan-500/, 'the option shown has a 3:1 border and a ring in both themes (a second outline: never colour alone)');
+    must(SWITCH, /bg-white dark:bg-dark-900 border-slate-500 dark:border-slate-500/, 'the others have a surface and a border at 3:1 in both themes');
+    must(SWITCH, /text-slate-900 dark:text-slate-100/, 'the option\'s text has a dark pair');
+    must(SWITCH, /text-slate-700 dark:text-slate-300/, 'the caption has a dark pair');
+    // the five places that had a switch use it, link their options to the address and keep no state of their own
+    must(PANEL, /<SegmentedControl\s+label="Chemistry shown"/, 'the chemistry pane is chosen by the one switch');
+    must(PARTS, /<SegmentedControl\s+label="Reference of the synteny figure"/, 'the synteny reference is chosen by the one switch');
+    must(GENES, /<SegmentedControl\s+label="Genes shown"/, 'the genes shown are chosen by the one switch');
+    must(TRACK, /<SegmentedControl\s+label="Colour the genes by"/, 'the colour of the genes is chosen by the one switch');
+    must(NETWORK, /<SegmentedControl\s+label="Network layout"/, 'the network\'s layout is chosen by the one switch');
+    for (const rel of [PANEL, PARTS, GENES, TRACK, NETWORK]) {
+      must(rel, /hrefWith\(|hrefOf\(/, 'the options link to the address with the choice made');
+      mustNot(rel, /aria-pressed|<button[^>]*onClick=\{\(\) => set(?:Mode|Which|ColourMode|LayoutMode)/, 'a pressed button that sets a state of its own');
+    }
+    mustNot(PANEL, /useState/, 'the pane has a state of its own: it is the address\'s `show`');
+    mustNot(GENES, /useState/, 'the table and the gene open have a state of their own: they are the address\'s `genes` and `gene`');
+    mustNot(SYNTENY, /useState|setPicked/, 'the reference has a state of its own: it is the address\'s `ref` and `entry`');
+    mustNot(TRACK, /setColourMode|useState<GeneColourMode/, 'the colour has a state of its own: it is the address\'s `colour`');
+    mustNot(NETWORK, /setLayoutMode|useState<'concentric'|useState<string>\(''\)|useState<string>\('All'\)/, 'the layout, the class filter or the search have a state of their own: they are the address\'s `layout`, `class` and `q`');
+    must(NETWORK, /const layoutMode: 'concentric' \| 'grid' = choice\('layout'\) === 'grid' \? 'grid' : 'concentric';/, 'the layout is read from the address');
+    must(NETWORK, /const setClassFilter = \(name: string\) => replace\(\{ class: name === 'All' \? null : name \}\);/, 'a class chosen in the list replaces the address (no entry in the history for each choice)');
+    must(NETWORK, /const setSearchQuery = \(words: string\) => replace\(\{ q: words \}\);/, 'the words typed replace the address');
+    // the open gene: the address's, through one hook, in the page, the genes' tables and the outside list
+    must('utils/useSelectedGene.ts', /replace\(\{ gene: gene === null \? null : gene\.locus_tag \}\)/, 'choosing or closing a gene replaces the address');
+    for (const rel of ['pages/VisualizerPage.tsx', GENES, 'components/annotation/OutsideGenesSection.tsx']) {
+      must(rel, /useSelectedGene\(/, 'the gene whose evidence is open is the address\'s');
+      mustNot(rel, /useState<GeneFeature \| null>/, 'a state of the open gene of its own');
+    }
+    // the cluster table: filters and page are the address's; a pager is two links; a filter drops the page
+    must(CONTEXT, /const resetFilters = \(\) => replaceQuery\(CLEARED_FILTERS\);/, 'Reset removes the filters from the address');
+    must(CONTEXT, /const setClassFilter = useCallback\(\(value: string\) => replaceQuery\(filterPatch\('class', value\)\), \[replaceQuery\]\);/, 'a filter is written to the address, by filterPatch, which drops the page');
+    mustNot(CONTEXT, /useState\((?:''|'All'|0)\)/, 'a filter held in a state of the context');
+    mustNot(FILTERS, /useState/, 'the filters have a state of their own');
+    must(GRID, /const \{ page, totalPages \} = pageShown\(number\('page'\), effectiveBgcs\.length, pageSize\);/, 'the page is the address\'s, kept inside the pages there are');
+    must(GRID, /<PagerLink name="Previous page" label="Previous" href=\{page > 1 \? hrefWith\(\{ page: page - 1 \}\) : null\} \/>/, 'Previous is a link to the page before the one shown');
+    must(GRID, /<PagerLink name="Next page" label="Next" href=\{page < totalPages \? hrefWith\(\{ page: page \+ 1 \}\) : null\} \/>/, 'Next is a link to the page after the one shown');
+    mustNot(GRID, /useState|setPage|<button[^>]*(?:Previous|Next)/, 'the page is a state of the table, or the pager a pair of buttons');
+    must(GRID, /role="link" aria-disabled="true"/, 'the word at the end of the list is dashed and `aria-disabled`, not a removed control');
+    // the dashboard's class is the cluster table's address, not a state set on the app
+    must(DASHBOARD, /navigate\(viewLinkProps\('clusters', \{ class: c \}\)\.href\);/, 'a class chosen on the dashboard opens the cluster table filtered by its address');
+    mustNot(DASHBOARD, /setClassFilter/, 'the dashboard sets a filter on the app');
+    // the hooks that read and write the address
+    must('utils/useViewChoices.ts', /useSyncExternalStore\(subscribeToHash, currentHash, currentHash\)/, 'the address is read from the browser, so Back and Forward change what every view shows');
+    must('utils/useViewChoices.ts', /const replace = useCallback\(\(patch: ChoicePatch\) => replaceHash\(routeWithQuery\(currentHash\(\), patch\)\), \[\]\);/, 'a replace is made from the address when it is made');
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(findings(real()), []);
+  });
+
+  it('keeps `aria-pressed` for a filter and a toggle only: a choice of what a view shows is a link (§6.8 of the proposal)', () => {
+    const holders = getAllFiles(webSrcDir, ['.ts', '.tsx'])
+      .map((file) => path.relative(webSrcDir, file).split(path.sep).join('/'))
+      .filter((rel) => !rel.startsWith('tests/') && /aria-pressed/.test(stripComments(read(rel))))
+      .sort();
+    assert.deepStrictEqual(holders, [...PRESSED_ALLOWED].sort());
+  });
+
+  it('keeps every link a switch builds free of a landing at the top: a choice lands where the page was (the landing rules of utils/openBgc.ts are the pages\' and the cluster\'s)', () => {
+    for (const rel of [SWITCH, PANEL, PARTS, GENES, 'utils/useViewChoices.ts']) assert.doesNotMatch(stripComments(read(rel)), /pageLinkProps|bgcLinkProps|viewLinkProps|window\.scrollTo/, rel);
+  });
+
+  it('can fail: each rule is caught on a mutated source', () => {
+    const base = real();
+    const mutate = (rel, from, to) => {
+      assert.ok(base[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      return { ...base, [rel]: base[rel].replace(from, to) };
+    };
+    const MUTANTS = [
+      ['the switch is a button', SWITCH, '          <a\n            key={option.id}\n            href={option.href}', '          <button\n            key={option.id}\n            type="button"\n            href={option.href}'],
+      ['the shown option is not marked', SWITCH, "aria-current={isSelected ? 'true' : undefined}", ''],
+      ['the shown option is a pressed button', SWITCH, "aria-current={isSelected ? 'true' : undefined}", 'aria-pressed={isSelected}'],
+      ['the switch lands at the top', SWITCH, 'data-option={option.id}', 'data-option={option.id} onClick={() => window.scrollTo(0, 0)}'],
+      ['the group is not named', SWITCH, 'aria-label={label} data-testid={testId}', 'data-testid={testId}'],
+      ['an option is shorter than 24 px', SWITCH, 'inline-flex min-h-6 items-center', 'inline-flex items-center'],
+      ['an option has no ring', SWITCH, 'focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none', 'focus:outline-none'],
+      ['the shown option has no dark border', SWITCH, 'border-cyan-700 dark:border-cyan-500 ring-2', 'border-cyan-700 ring-2'],
+      ['an option is dimmed', SWITCH, 'bg-white dark:bg-dark-900 border-slate-500', 'opacity-60 bg-white dark:bg-dark-900 border-slate-500'],
+      ['the chemistry pane is a state again', PANEL, "const { choice, hrefWith } = useViewChoices();", "const { choice, hrefWith } = useViewChoices();\n  const [pane, setPane] = React.useState('curated');"],
+      ['the chemistry switch is its own markup', PANEL, '<SegmentedControl\n              label="Chemistry shown"', '<div role="group"\n              aria-label="Chemistry shown"'],
+      ['the synteny switch is its own markup', PARTS, '<SegmentedControl\n    label="Reference of the synteny figure"', '<div role="group"\n    aria-label="Reference of the synteny figure"'],
+      ['the synteny reference is a state again', SYNTENY, "const chosenSource = choice('ref') === ''", "const [picked, setPicked] = React.useState(null);\n  const chosenSource = choice('ref') === ''"],
+      ['the genes switch is its own markup', GENES, '<SegmentedControl\n              label="Genes shown"', '<div role="group"\n              aria-label="Genes shown"'],
+      ['the open gene is a state again', GENES, 'const [selectedGene, setSelectedGene] = useSelectedGene(shownGenes);', 'const [selectedGene, setSelectedGene] = useState<GeneFeature | null>(null);'],
+      ['the open gene of the page is a state again', 'pages/VisualizerPage.tsx', 'const [selectedGene, setSelectedGene] = useSelectedGene(currentBgc?.genes ?? []);', 'const [selectedGene, setSelectedGene] = useState<GeneFeature | null>(null);'],
+      ['the outside list keeps its own open gene', 'components/annotation/OutsideGenesSection.tsx', "useSelectedGene(view.state === 'genes' ? view.scope.genes : [])", 'useState<GeneFeature | null>(null)'],
+      ['the colour is a state again', TRACK, "const chosenColourMode = chosenChoice('colour') as GeneColourMode;", "const [chosenColourMode, setColourMode] = useState<GeneColourMode | null>(null);"],
+      ['the network layout is a state again', NETWORK, "const layoutMode: 'concentric' | 'grid' = choice('layout') === 'grid' ? 'grid' : 'concentric';", "const [layoutMode, setLayoutMode] = useState<'concentric' | 'grid'>('concentric');"],
+      ['the network class filter is a state again', NETWORK, "const setClassFilter = (name: string) => replace({ class: name === 'All' ? null : name });", "const [classFilter2, setClassFilter] = useState<string>('All');"],
+      ['the network search pushes an entry', NETWORK, 'const setSearchQuery = (words: string) => replace({ q: words });', 'const setSearchQuery = (words: string) => { window.location.hash = hrefWith({ q: words }); };'],
+      ['the network layout switch is its own markup', NETWORK, '<SegmentedControl\n            label="Network layout"', '<div role="group"\n            aria-label="Network layout"'],
+      ['a filter is a state of the context', CONTEXT, 'const resetFilters = () => replaceQuery(CLEARED_FILTERS);', "const [searchQuery2, setSearchQuery2] = useState('');\n  const resetFilters = () => replaceQuery(CLEARED_FILTERS);"],
+      ['Reset leaves the address as it is', CONTEXT, 'const resetFilters = () => replaceQuery(CLEARED_FILTERS);', 'const resetFilters = () => undefined;'],
+      ['a filter keeps the page', CONTEXT, "const setClassFilter = useCallback((value: string) => replaceQuery(filterPatch('class', value)), [replaceQuery]);", "const setClassFilter = useCallback((value: string) => replaceQuery({ class: value }), [replaceQuery]);"],
+      ['the filters keep a state', FILTERS, "export const FacetedFilters: React.FC = () => {", "export const FacetedFilters: React.FC = () => {\n  const [x, setX] = React.useState(0);"],
+      ['the page is a state again', GRID, "const { page, totalPages } = pageShown(number('page'), effectiveBgcs.length, pageSize);", "const [page, setPage] = React.useState(1);\n  const totalPages = Math.ceil(effectiveBgcs.length / pageSize);"],
+      ['Next is a button again', GRID, '<PagerLink name="Next page" label="Next" href={page < totalPages ? hrefWith({ page: page + 1 }) : null} />', '<button type="button" aria-label="Next page">Next</button>'],
+      ['Previous goes to the page asked for', GRID, 'href={page > 1 ? hrefWith({ page: page - 1 }) : null}', 'href={hrefWith({ page: number(\'page\') - 1 })}'],
+      ['the end of the list is a removed control', GRID, 'role="link" aria-disabled="true"', 'aria-hidden="true"'],
+      ['the dashboard sets a filter on the app', DASHBOARD, "navigate(viewLinkProps('clusters', { class: c }).href);", "setClassFilter(c);\n    navigate(viewLinkProps('clusters').href);"],
+      ['the hook reads the address once', 'utils/useViewChoices.ts', 'useSyncExternalStore(subscribeToHash, currentHash, currentHash)', 'useState(currentHash())'],
+      ['a replace is made from the address of the render', 'utils/useViewChoices.ts', 'replaceHash(routeWithQuery(currentHash(), patch)), [])', 'replaceHash(routeWithQuery(route, patch)), [route])'],
     ];
     for (const [name, rel, from, to] of MUTANTS) assert.ok(findings(mutate(rel, from, to)).length > 0, `the scan must catch "${name}"`);
   });
