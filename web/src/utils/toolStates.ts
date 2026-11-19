@@ -31,8 +31,8 @@
 import type { BioactivityProperties, ChemicalClassification, ConsolidatedBGC, TierAStructurePrediction } from '../types/bgc';
 import { bioactivityScores } from './bioactivityScores.ts';
 import { captainWords, type CaptainWords } from './captainOrientation.ts';
-import { CHAMOIS_HOW_TO_ENABLE, chamoisState } from './chamois.ts';
-import { DEEPPK_HOW_TO_ENABLE, deepPkState } from './deeppk.ts';
+import { chamoisState } from './chamois.ts';
+import { deepPkState } from './deeppk.ts';
 import { NO_SMILES_REASON, isSkippedReason, serviceReason } from './serviceReasons.ts';
 import { withheldReason } from './structureCompleteness.ts';
 import { problemsOfStages, routingFailureReason } from './chemicalStructureProblems.ts';
@@ -110,30 +110,6 @@ export const TOOL_LABELS: Readonly<Record<ToolId, string>> = {
   bgc_map: 'BGC-MAP (structure-to-BGC match)',
   ripp_hunter: 'RiPP precursor hunter',
   paras: 'PARAS (A-domain predictor)',
-};
-
-/** The tools a run asks for or turns off by choice (`--chamois`, `--deeppk`, `--no-paras`): their absence is a choice, never a failure. */
-export const OPT_IN_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['chamois', 'deeppk', 'paras']);
-
-/**
- * The tools of `OPT_IN_TOOLS` that are ON by default (T453, board decision 56: PARAS): a run that left one out turned it off (`--no-paras`),
- * which is not "opt-in", so the page words it as turned off and never as "Not requested (opt-in)".
- */
-export const DEFAULT_ON_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['paras']);
-
-/**
- * How a run has PARAS (T243; ON BY DEFAULT since T453, board decision 56), per execution path: the sentence the About page, the CLI help and
- * the config share. It says why a record can lack a PARAS call: the run turned PARAS off, or the report was written before T453, when PARAS
- * was opt-in.
- */
-export const PARAS_HOW_TO_ENABLE =
-  'run funsuite chemical-structure without --no-paras, leave chemical_structure.paras.enabled at its default (true) in the Snakemake config, or keep the PARAS box of the launcher ticked (PARAS is on by default: this run turned it off, or its report was written before PARAS became the default)';
-
-/** How a run asks for an opt-in tool, per execution path (the one sentence the launcher, the CLI help and the config share). */
-export const OPT_IN_HOW_TO: Readonly<Partial<Record<ToolId, string>>> = {
-  chamois: CHAMOIS_HOW_TO_ENABLE,
-  deeppk: DEEPPK_HOW_TO_ENABLE,
-  paras: PARAS_HOW_TO_ENABLE,
 };
 
 export interface ToolState {
@@ -276,9 +252,6 @@ export const unansweredStates = (states: readonly ToolState[]): ToolState[] =>
     .filter((s) => s.kind !== 'answered' && s.kind !== 'not_requested')
     .sort((a, b) => TOOL_STATE_KINDS.indexOf(a.kind) - TOOL_STATE_KINDS.indexOf(b.kind));
 
-/** The opt-in tools the run did not ask for: one plain line, never a component. */
-export const notRequestedOptIns = (states: readonly ToolState[]): ToolState[] => states.filter((s) => s.kind === 'not_requested');
-
 // ---------------------------------------------------------------------------------------------------------------------
 // The sample level: one statement per tool for the whole page
 // ---------------------------------------------------------------------------------------------------------------------
@@ -374,9 +347,6 @@ export function summarizeStep(bgcs: ReadonlyArray<Pick<ConsolidatedBGC, 'consoli
 /** The word of a summary: its state's word, or `Partly answered`. */
 export const summaryWord = (summary: Pick<ToolSummary, 'overall'>): string =>
   summary.overall === 'partial' ? 'Partly answered' : TOOL_STATE_WORDS[summary.overall];
-
-/** Did the tool answer for at least one cluster (so its chart, column or card has something to show)? */
-export const hasAnyAnswer = (summary: Pick<ToolSummary, 'counts'>): boolean => summary.counts.answered > 0;
 
 /** Every cluster's record of the step is missing: the step has no results for the sample. */
 export const stepNotRun = (summaries: readonly ToolSummary[]): boolean =>
@@ -540,7 +510,6 @@ export function groupSameStates(rows: readonly ToolState[]): StateGroupRow[] {
 import type { ConsolidatedSampleReport } from '../types/bgc';
 import { readBigscapeMetadata, bigscapeCutoff, referenceRunSummary, singleGenomeRun } from './bigscapeNetwork.ts';
 import { formatToolDisplayName } from './colorScales.ts';
-import { evidenceToolNames } from './detectorTools.ts';
 import { mibigHitOf } from './funbgcs.ts';
 import type { MibigSearchContext } from './knownCluster.ts';
 import { readToolRuns } from './toolRuns.ts';
@@ -710,25 +679,6 @@ export const STARFISH_RUN_STATE_TEXT: Readonly<Record<Exclude<StarfishRunState, 
   not_in_report: 'starfish is not in this report, and the report does not record whether the run asked for it.',
 };
 
-/** The few words a table cell prints for each of those states (the sentence is its title), in the dataset's words for a starfish YR call (T634). */
-export const starfishCellWord = (state: Exclude<StarfishRunState, 'captains'>, words: CaptainWords): string =>
-  ({
-    not_recorded: 'Captains not recorded',
-    no_captains: `No ${words.singular}`,
-    not_requested: 'Not requested',
-    not_found: 'No starfish output',
-    not_in_report: 'Not in this report',
-  })[state];
-
-/** The same words for a whole genome. */
-export const STARFISH_CELL_WORDS: Readonly<Record<Exclude<StarfishRunState, 'captains'>, string>> = {
-  not_recorded: 'Captains not recorded',
-  no_captains: 'No candidate captain',
-  not_requested: 'Not requested',
-  not_found: 'No starfish output',
-  not_in_report: 'Not in this report',
-};
-
 /** True when starfish ran for the report (a tile, a chart, a column or a track of it has something to say). */
 export const starfishRan = (state: StarfishRunState): boolean => state === 'captains' || state === 'no_captains' || state === 'not_recorded';
 
@@ -827,10 +777,6 @@ export const miningStates = (report: ConsolidatedSampleReport): MiningToolState[
 export const miningRows = (states: readonly MiningToolState[]): MiningToolState[] =>
   states.filter((s) => s.kind !== 'not_requested' && s.kind !== 'not_in_report').sort((a, b) => MINING_STATE_ORDER.indexOf(a.kind) - MINING_STATE_ORDER.indexOf(b.kind));
 
-/** The tools the report holds nothing of: they are a plain line, never a row, a tile, a chart or a track. */
-export const miningNotRequested = (states: readonly MiningToolState[]): MiningToolState[] => states.filter((s) => s.kind === 'not_requested');
-export const miningNotInReport = (states: readonly MiningToolState[]): MiningToolState[] => states.filter((s) => s.kind === 'not_in_report');
-
 /** The id the row of a mining tool carries on the page that lists it (a cell that prints only a state word points to it, `aria-describedby`). */
 export const miningRowId = (tool: MiningToolId): string => `mining-state-${tool.replace(/_/g, '-')}`;
 
@@ -879,17 +825,4 @@ export function noGcfWords(report: ConsolidatedSampleReport): { word: string; ti
   if (state.kind === 'ran') return { word: 'Unclustered', title: 'BiG-SCAPE ran and placed this BGC in no family (a singleton).', ran: true };
   if (state.kind === 'skipped') return { word: 'BiG-SCAPE skipped', title: `BiG-SCAPE skipped: ${state.reason ?? NO_REASON_RECORDED}`, ran: false };
   return { word: 'No BiG-SCAPE record', title: state.reason ?? NO_REASON_RECORDED, ran: false };
-}
-
-/**
- * The mining tools that called BGCs in the sample and have no evidence on THIS cluster (`tool_predictions`): "ran, none overlaps this BGC".
- * CoreFinder's answer for a BGC no detector called is kept as evidence only (T611: `metadata.corefinder_evidence`, no tool prediction): it
- * labelled this cluster's genes, so it is not listed as a tool that gave the cluster nothing.
- */
-export function toolsWithoutCallHere(report: ConsolidatedSampleReport, bgc: Pick<ConsolidatedBGC, 'tool_predictions' | 'metadata'>): MiningToolState[] {
-  const called = new Set(evidenceToolNames(bgc));
-  if (bgc.metadata?.corefinder_evidence) called.add(MINING_TOOL_LABELS.corefinder);
-  return miningStates(report).filter(
-    (s) => s.tool !== 'starfish' && (MINING_PRODUCERS.includes(s.tool) || s.tool === 'corefinder') && (s.kind === 'ran' || s.kind === 'ran_empty') && !called.has(s.label)
-  );
 }

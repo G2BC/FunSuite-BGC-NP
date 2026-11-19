@@ -50,7 +50,6 @@ describe('the dataset is the Starship the approved pages draw (T801)', () => {
   it('the roles, the levels and the classes are the page\'s, the commonest first', () => {
     const g = EX.geneAnnotation.genes;
     assert.deepStrictEqual(names(genes.roleTally(g)), [['unknown_conserved', 27], ['unknown', 8], ['regulation', 5], ['starship_machinery', 3], ['tailoring', 2], ['scaffold_biosynthesis', 1]]);
-    assert.deepStrictEqual(names(genes.levelTally(g)), [['E1', 6], ['E2', 2], ['E3', 30], ['E5', 8]]);
     assert.deepStrictEqual(genes.levelByRole(g).map((row) => [row.role, row.levels]), [
       ['unknown_conserved', { E1: 2, E3: 25 }],
       ['unknown', { E5: 8 }],
@@ -269,8 +268,6 @@ describe('a result written before the new blocks, and a result with no gene summ
 
   it('a genome is no Starship: its dataset is not read as one', () => {
     const genome = without(EXAMPLE, 'metadata.input_from_step');
-    assert.strictEqual(dash.isStarshipDataset(genome), false);
-    assert.strictEqual(dash.isStarshipDataset(EXAMPLE), true);
     assert.strictEqual(genes.readDashboardGenes(genome).state, 'not_recorded');
   });
 

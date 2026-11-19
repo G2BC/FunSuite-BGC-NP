@@ -12,7 +12,7 @@
  */
 import type { AnnotationRole, ConsolidatedBGC, ConsolidatedSampleReport, GeneFeature, OutsideBgcGene } from '../types/bgc';
 import { captainWords } from './captainOrientation.ts';
-import { ANNOTATION_ROLES, CLASS_LABELS, EVIDENCE_LEVELS, FLAG_NAMES, PRODUCT_RUNG_LABELS, ROLE_WORDS, SECRETION_CLASSES, SECRETION_CLASS_WORDS, classWordFor, geneAnnotation, geneProduct, geneSelfResistance, geneVirulence, stepZeroGenes } from './annotationRecord.ts';
+import { CLASS_LABELS, EVIDENCE_LEVELS, ROLE_WORDS, SECRETION_CLASSES, SECRETION_CLASS_WORDS, classWordFor, geneAnnotation, geneProduct, geneSelfResistance, geneVirulence, stepZeroGenes } from './annotationRecord.ts';
 import type { CazyFamiliesView, GeneScope } from './annotationRecord.ts';
 import { readsStepZeroOutput } from './genePrediction.ts';
 import { tally, tallyBy } from './dashboardTallies.ts';
@@ -278,9 +278,6 @@ export function levelByRole(genes: readonly DashboardGene[]): LevelByRoleRow[] {
   }));
 }
 
-/** The genes at each evidence level, over every role (the legend's totals). */
-export const levelTally = (genes: readonly DashboardGene[]): Counted<string> => tallyBy(genes, (gene) => gene.level).sort((a, b) => EVIDENCE_LEVELS.indexOf(a[0] as never) - EVIDENCE_LEVELS.indexOf(b[0] as never));
-
 export interface ProteinClassRow {
   classId: string;
   /** The class in the words of the dataset's input. */
@@ -369,6 +366,3 @@ export function topologyTable(genes: readonly DashboardGene[]): TopologyTable | 
     anchored: read.filter((gene) => gene.gpiProxy === 'positive').length,
   };
 }
-
-/** The roles and the flags and rungs this module words, for the tests that keep them equal to the app's tables. */
-export const WORDED = { roles: ANNOTATION_ROLES, flags: FLAG_NAMES, rungs: Object.keys(PRODUCT_RUNG_LABELS) };

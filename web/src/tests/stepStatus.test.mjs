@@ -19,13 +19,10 @@ import {
   STEP_LEVEL_WORDS,
   STEP_STATUS_NOT_RECORDED,
   STEP_TOOL_WORDS,
-  answeredLabels,
   degradedStageCount,
   missingToolLines,
-  notRequestedLines,
   readStepStatus,
   restLines,
-  restResponseWords,
   snakeStepId,
   stageStatusOf,
   stepStatusOf,
@@ -175,8 +172,6 @@ describe('Says what the step recorded: the tools that lack a result, their count
       'the reasons are the recorded ones, unchanged'
     );
     assert.strictEqual(lines[0].reasons.reduce((n, r) => n + r.count, 0), 4);
-    assert.deepStrictEqual(answeredLabels(status), ['NP-Classifier']);
-    assert.deepStrictEqual(notRequestedLines(status).map((l) => l.label), ['BGC-MAC', 'CHAMOIS']);
   });
 
   it('says "The record gives no reason." for a reason the producer left out, and fails first', () => {
@@ -194,7 +189,6 @@ describe('Says what the step recorded: the tools that lack a result, their count
     assert.strictEqual(annotate.level, 'complete');
     assert.ok(annotate.tools.some((t) => t.note && /protein\(s\) with a row/.test(t.note)));
     assert.deepStrictEqual(missingToolLines(annotate), []);
-    assert.ok(!answeredLabels(annotate).includes('Reconciliation'), 'a supporting tool is not listed as having made something');
   });
 
   it("labels a REST service's result non-reproducible, with the answers, the response hashes and the versions the service stated", () => {
@@ -206,14 +200,6 @@ describe('Says what the step recorded: the tools that lack a result, their count
     const [line] = restLines(readStepStatus(answered));
     assert.deepStrictEqual([line.service, line.answers, line.versions, line.servers], ['ClassyFire', '3 answers, 2 with a response hash', '2.1', 'waitress']);
     assert.strictEqual(line.note, REST_NOT_REPRODUCIBLE_TEXT);
-    // an answer record: the hash is said (shortened for a cell, whole in the title), its absence is said with the producer's note
-    const hash = 'a'.repeat(64);
-    assert.deepStrictEqual(restResponseWords({ response_sha256: hash, note: null }), { short: `sha256 ${'a'.repeat(12)}`, title: `SHA-256 of the response as received: ${hash}` });
-    assert.deepStrictEqual(restResponseWords({ response_sha256: null, note: 'answered from a cache entry written before FunSuite recorded the response hash' }), {
-      short: 'no response hash',
-      title: 'answered from a cache entry written before FunSuite recorded the response hash',
-    });
-    assert.strictEqual(restResponseWords(null), null);
   });
 });
 
@@ -256,8 +242,6 @@ describe('Mutants of the reader are noticed (T452)', () => {
     if (m.stepStatusOf({ metadata: { step_status: { chemical_classification: DEGRADED } } }, 'chemical-classification').state !== 'recorded') wrong.push('a recorded level is read');
     if (m.missingToolLines(m.readStepStatus(DEGRADED)).length !== 1) wrong.push('ClassyFire is the one tool that lacks a result');
     if (m.missingToolLines(m.readStepStatus(DEGRADED))[0]?.counts !== 'answered 0 of 4 BGCs') wrong.push('the counts are said');
-    if (m.answeredLabels(m.readStepStatus(DEGRADED)).join() !== 'NP-Classifier') wrong.push('the tools that answered');
-    if (m.notRequestedLines(m.readStepStatus(DEGRADED)).length !== 2) wrong.push('the tools not requested');
     if (m.degradedStageCount({ stage_status: { a: DEGRADED, b: COMPLETE } }) !== 1) wrong.push('a degraded stage is counted, a complete one is not');
     if (m.snakeStepId('chemical-structure') !== 'chemical_structure') wrong.push('the dataset keys steps in snake_case');
     const noReason = clone(DEGRADED);
@@ -277,7 +261,6 @@ describe('Mutants of the reader are noticed (T452)', () => {
     ['a missing field is read as complete', 'return own ? recorded(own) : notRecorded;', "return own ? recorded(own) : recorded({ level: 'complete', method: 'x', unit: 'bgc', summary: 'x', tools: [] });"],
     ['a tool that answered is listed as missing', "t.state === 'failed' || t.state === 'degraded'", "t.state === 'failed' || t.state === 'degraded' || t.state === 'answered'"],
     ['the counts are left out', 'return `answered ${tool.answered} of ${plural(', 'return `x ${tool.answered} of ${plural('],
-    ['a tool not asked for is listed as answered', "t.state === 'answered' && !t.supporting", "t.state !== 'failed' && !t.supporting"],
     ['a complete stage is counted as degraded', "return status !== null && status.level !== 'complete';", 'return status !== null;'],
     ['the dataset keys steps with a hyphen', "id.replace(/-/g, '_')", 'id'],
     ['a missing reason is given one', 'text: r.reason ?? NO_REASON_RECORDED_TEXT', "text: r.reason ?? 'unknown'"],

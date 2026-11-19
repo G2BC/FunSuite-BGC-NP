@@ -98,16 +98,7 @@ function findings(mod) {
   check('the current item is the view of the address', [mod.currentItemIndex(list, 'dashboard'), mod.currentItemIndex(list, 'clusters')], [0, 1]);
   check('no view, or one the place does not offer, is no current item', [mod.currentItemIndex(list, null), mod.currentItemIndex(list, 'genes'), mod.currentItemIndex(list, 'synteny'), mod.currentItemIndex(list, 'bgc-annotate')], [null, null, null, null]);
 
-  // 5. offered, in one function: every item of the menu is offered, every other view is not (also an unknown one)
-  const everyView = ['dashboard', 'clusters', 'genes', 'compounds', 'gcf-network', 'gene-prediction', ...RETIRED_STEP_VIEWS, ...CLUSTER_VIEWS, 'nonsense', 'constructor', '__proto__'];
-  for (const name of Object.keys(REPORTS)) {
-    for (const cluster of [null, 'BGC_001_x']) {
-      const listed = new Set(mod.viewMenuItems(cluster, facts[name]).map((entry) => entry.view));
-      const wrong = everyView.filter((view) => mod.isViewOffered(cluster, view, facts[name]) !== listed.has(view));
-      if (wrong.length > 0) found.push(`${name}, ${cluster === null ? 'whole sample' : 'cluster'}: isViewOffered disagrees with the menu on ${wrong.join(', ')}`);
-    }
-  }
-  check('a view of the other scope is not offered', [mod.isViewOffered(null, 'synteny', facts.genomeBare), mod.isViewOffered('c', 'dashboard', facts.genomeBare), mod.isViewOffered('c', 'clusters', facts.genomeBare)], [false, false, false]);
+  // 5. why a view is not offered
   check('the reason a view is not offered is a sentence, and null when it is', [
     mod.wholeSampleViewProblem('genes', facts.genomeBare),
     mod.wholeSampleViewProblem('clusters', facts.starshipCluster),
@@ -295,7 +286,6 @@ describe('The battery can fail: mutated copies of utils/viewMenu.ts disagree wit
     ['the current item is the first', 'const at = items.findIndex((item) => item.view === view);', 'const at = 0;'],
     ['the current item is never none', 'return at < 0 ? null : at;', 'return Math.max(at, 0);'],
     ['an unknown view is a name of the prototype', 'return own(PLAIN_VIEW_NAMES, view) ? PLAIN_VIEW_NAMES[view] : view;', 'return PLAIN_VIEW_NAMES[view] ?? view;'],
-    ['the whole-sample views are offered to a cluster', "if (cluster === null) return (viewsOfWholeSample(facts) as string[]).includes(view);", "if (cluster === null || !(CLUSTER_VIEWS as readonly string[]).includes(view)) return (viewsOfWholeSample(facts) as string[]).includes(view);"],
     ['everything that fits is still moved', 'if (rowWidth(input, everything, false) <= input.available + FIT_TOLERANCE) return { row: everything, more: [] };', 'if (rowWidth(input, everything, false) < 0) return { row: everything, more: [] };'],
     ['the current view may leave', 'if (kept[at] !== input.current) {', 'if (true) {'],
     ['the items leave from the start', 'for (let at = kept.length - 1; at >= 0; at -= 1) {', 'for (let at = 0; at < kept.length; at += 1) {'],

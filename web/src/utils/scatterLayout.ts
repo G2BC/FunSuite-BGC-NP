@@ -57,8 +57,6 @@ export function scatterCanvasFor(boxWidth: number | null | undefined): { width: 
 
 /** Where the ink of a text begins above its baseline (ascenders and capitals), in em, for the sans face of the axis titles. */
 export const ASCENT_EM = 0.76;
-/** How far the ink of a text goes below its baseline (the `g` and the parentheses of a title), in em. */
-export const DESCENT_EM = 0.24;
 /** The height of a digit above its baseline, in em: a tick label's ink. */
 export const DIGIT_EM = 0.73;
 /** The width of a character of an axis title, in em, a little wide (the widest of Inter semi-bold and the system faces): a title is left out when this estimate does not fit. */

@@ -39,26 +39,6 @@ const nonEmptyString = (value: unknown): string | null =>
 
 const value = (text: string, detail: string | null = null): CellText => ({ text, detail });
 
-/** Display text of a provenance label (`upstream:raichu@1.0.2` is "RAIChU 1.0.2"); null for `not_computed` and for no label. */
-function producerOf(method: unknown): string | null {
-  const label = nonEmptyString(method);
-  if (!label || label === 'not_computed') return null;
-  const upstream = label.match(/^upstream:([^@]+)@(.+)$/);
-  if (!upstream) return label;
-  return `${upstream[1].toLowerCase() === 'raichu' ? 'RAIChU' : upstream[1]} ${upstream[2]}`;
-}
-
-/** The line under the card's title: what the record says about the structure, not a claim about how it was made. */
-export function structureSubtitle(prediction: TierAStructurePrediction): string {
-  const noEngine = noEngineWords(prediction);
-  if (noEngine) return noEngine.subtitle;
-  if (!nonEmptyString(prediction.predicted_structure_smiles)) return 'No structure was recorded for this cluster.';
-  const producer = producerOf(prediction.method);
-  return producer
-    ? `Structure assembled by ${producer}.`
-    : 'Structure as the Chemical Structure step recorded it; the report names no producer for it.';
-}
-
 /** "Monomers": the length of the recorded list; null when the record holds none (an empty list is no finding: no tile is drawn for it). */
 export function monomersCell(prediction: TierAStructurePrediction): CellText | null {
   const monomers = prediction.predicted_monomer_sequence;

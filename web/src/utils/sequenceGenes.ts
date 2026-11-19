@@ -18,10 +18,8 @@ import { detectorTypeGlossary } from './evidenceTier.ts';
 import { isAnnotatorTool } from './detectorTools.ts';
 import {
   corefinderCell,
-  corefinderHeading,
   stepZeroGenes,
   type CorefinderLabels,
-  type CorefinderSequenceView,
   type StepZeroGene,
   type StepZeroGenesView,
 } from './annotationRecord.ts';
@@ -30,7 +28,7 @@ import { genePredictionSummary, readsStepZeroOutput, starshipComponentsOfDataset
 import { strandMark } from './geneStrand.ts';
 import { spanWords, type ComponentRow } from './starshipComponents.ts';
 import { BGC_ANNOTATE, GENE_PREDICTION, stepTitle } from './steps.ts';
-import { WHOLE_SEQUENCE_TAG, wholeSequenceView } from './wholeSequence.ts';
+import { wholeSequenceView } from './wholeSequence.ts';
 
 type SequenceReport = Pick<ConsolidatedSampleReport, 'bgcs' | 'genes_outside_bgcs' | 'metadata' | 'starfish_captains' | 'starship_captain_candidates' | 'starship_components'>;
 
@@ -61,17 +59,6 @@ export interface SequenceGeneRow {
   marks: SequenceMark[];
 }
 
-/** A BGC drawn as a band over the sequence. */
-export interface SequenceBand {
-  id: string;
-  start: number;
-  end: number;
-  /** The BGC is the whole sequence, which no detector called. */
-  whole: boolean;
-  /** The id, or the whole-sequence words for the whole-sequence BGC. */
-  label: string;
-}
-
 export interface SequenceCounts {
   total: number;
   /** Genes a detected BGC lists. */
@@ -84,22 +71,7 @@ export interface SequenceCounts {
 export type SequenceGenesView =
   | { state: 'not_applicable' }
   | { state: 'not_recorded'; note: string }
-  | {
-      state: 'genes';
-      sequenceId: string;
-      length: number;
-      /** `The sequence: 35 genes (1 in BGCs, 34 outside every BGC)` */
-      heading: string;
-      counts: SequenceCounts;
-      /** `No BGC detected: 0 of 30 genes in a detected BGC` when no BGC Mining detector called a BGC on the sequence (the whole-sequence BGC of T589, or none, is no detection); `null` when one did. */
-      noBgcDetected: string | null;
-      rows: SequenceGeneRow[];
-      bands: SequenceBand[];
-      /** The CoreFinder column's heading: the scope of the run is said here once (`CoreFinder (whole sequence)`). */
-      corefinderHeading: string;
-      corefinder: CorefinderSequenceView;
-      captainWords: CaptainWords;
-    };
+  | { state: 'genes'; rows: SequenceGeneRow[] };
 
 const GENE_PREDICTION_TITLE = stepTitle(GENE_PREDICTION);
 const BGC_ANNOTATE_TITLE = stepTitle(BGC_ANNOTATE);
@@ -250,45 +222,14 @@ function rowOf(entry: StepZeroGene, wholeIds: ReadonlySet<string>, labels: Coref
   };
 }
 
-/** The BGC Mining page's view of the sequence: every gene Gene Prediction kept, the BGCs as bands, the Starship machinery on them. */
+/** What BGC Mining records of each gene of the sequence: every gene Gene Prediction kept, the detectors that put it inside a prediction and the Starship machinery on it. */
 export function sequenceGenesView(report: SequenceReport | null | undefined): SequenceGenesView {
   if (!report) return { state: 'not_applicable' };
   const all: StepZeroGenesView = stepZeroGenes(report, readsStepZeroOutput(report));
   if (all.state !== 'genes') return all;
-  const bgcs: readonly ConsolidatedBGC[] = report.bgcs ?? [];
-  const wholeIds = wholeSequenceIds(bgcs);
-  const words = captainWords(report);
-  const marks = marksByGene(report, words);
-  const rows = all.genes.map((entry) => rowOf(entry, wholeIds, all.labels, marks));
-  const summary = genePredictionSummary(report);
-  const sequenceId = summary?.input_record_id ?? all.genes[0]?.scaffold ?? '';
-  const bands: SequenceBand[] = bgcs
-    .filter((bgc) => sequenceId === '' || bgc.scaffold === sequenceId)
-    .map((bgc) => ({
-      id: bgc.consolidated_id,
-      start: bgc.max_start,
-      end: bgc.max_end,
-      whole: wholeIds.has(bgc.consolidated_id),
-      label: wholeIds.has(bgc.consolidated_id) ? WHOLE_SEQUENCE_TAG : bgc.consolidated_id,
-    }))
-    .sort((a, b) => a.start - b.start || a.end - b.end);
-  const counts = countsOf(rows, wholeIds);
-  const farthest = Math.max(0, ...rows.map((row) => row.end), ...bands.map((band) => band.end));
-  const split = splitWords(counts);
-  const detected = bgcs.filter((bgc) => !wholeIds.has(bgc.consolidated_id)).length;
-  return {
-    state: 'genes',
-    noBgcDetected: detected === 0 ? `No BGC detected: 0 of ${plural(counts.total, 'gene', 'genes')} in a detected BGC` : null,
-    sequenceId,
-    length: summary?.input_length_bp ?? farthest,
-    heading: `The sequence: ${plural(counts.total, 'gene', 'genes')}${split === '' ? '' : ` (${split})`}`,
-    counts,
-    rows,
-    bands,
-    corefinderHeading: corefinderHeading(all.labels),
-    corefinder: all.corefinder,
-    captainWords: words,
-  };
+  const wholeIds = wholeSequenceIds(report.bgcs ?? []);
+  const marks = marksByGene(report, captainWords(report));
+  return { state: 'genes', rows: all.genes.map((entry) => rowOf(entry, wholeIds, all.labels, marks)) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

@@ -15,7 +15,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as sg from '../utils/sequenceGenes.ts';
 import { OUTSIDE_GENES_NOT_RECORDED, corefinderCell, corefinderHeading, corefinderLabels, stepZeroGenes } from '../utils/annotationRecord.ts';
 import { svgTextMetrics } from '../utils/svgText.ts';
-import { WHOLE_SEQUENCE_TAG } from '../utils/wholeSequence.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 import { R, clone, report, syntheticSequence, wholeSequenceReport } from './sequenceGenesFixtures.mjs';
@@ -27,16 +26,11 @@ describe('BGC Mining lists every gene of the Gene Prediction sequence, from the 
 
   it('reads all 35 genes of SSB000756.1 in coordinate order: one in BGC_001, 34 outside every BGC', () => {
     assert.strictEqual(view.state, 'genes');
-    assert.strictEqual(view.heading, 'The sequence: 35 genes (1 in BGCs, 34 outside every BGC)');
-    assert.deepStrictEqual(view.counts, { total: 35, inBgcs: 1, inWhole: 0, outside: 34 });
-    assert.strictEqual(view.sequenceId, 'SSB000756.1');
-    assert.strictEqual(view.length, 62_273);
     assert.strictEqual(view.rows.length, 35);
     assert.deepStrictEqual(view.rows.map((row) => row.start), [...view.rows.map((row) => row.start)].sort((a, b) => a - b), 'coordinate order');
     const inBgc = view.rows.filter((row) => row.bgcIds.length > 0);
     assert.deepStrictEqual(inBgc.map((row) => [row.locusTag, row.bgcIds]), [['SSB000756.1_g00090', ['BGC_001_SSB000756.1']]]);
     assert.strictEqual(view.rows.filter((row) => row.bgcIds.length === 0).length, 34);
-    assert.strictEqual(view.noBgcDetected, null, 'a detector called BGC_001');
   });
 
   it('names the BGC Mining detector of the gene in the BGC and none for the others', () => {
@@ -46,7 +40,6 @@ describe('BGC Mining lists every gene of the Gene Prediction sequence, from the 
 
   it('carries CoreFinder\'s label on all 35 genes, the gene of the BGC included, and the scope of its run once, in the heading (T772b)', () => {
     assert.ok(view.rows.every((row) => row.corefinder !== null && !/scope|sequence/.test(row.corefinder)));
-    assert.strictEqual(view.corefinderHeading, 'CoreFinder (whole sequence)');
     assert.strictEqual(rowOf(view, 'g00090').corefinder, 'other');
     assert.strictEqual(rowOf(view, 'g00100').corefinder, 'biosynthetic-additional');
   });
@@ -63,10 +56,6 @@ describe('BGC Mining lists every gene of the Gene Prediction sequence, from the 
     );
   });
 
-  it('draws the BGC as a band over the sequence and counts the BGC that no detector called apart', () => {
-    assert.deepStrictEqual(view.bands, [{ id: 'BGC_001_SSB000756.1', start: 19_996, end: 20_978, whole: false, label: 'BGC_001_SSB000756.1' }]);
-  });
-
   it('says a captain-family gene when starfish called none and the Pfam entry hit it, and uses the dataset\'s word', () => {
     const r = report((x) => {
       x.starfish_captains = [];
@@ -75,44 +64,13 @@ describe('BGC Mining lists every gene of the Gene Prediction sequence, from the 
     });
     const v = sg.sequenceGenesView(r);
     assert.deepStrictEqual(rowOf(v, 'g00010').marks, [{ kind: 'family_domain', text: 'Captain-family domain DUF3435', state: null }]);
-    assert.strictEqual(v.captainWords.singular, 'captain', 'a Starship sequence has captains, not candidate captains');
+    assert.ok(!rowOf(v, 'g00010').marks[0].text.startsWith('Candidate'), 'a Starship sequence has captains, not candidate captains');
   });
 
-  it('is a whole-sequence BGC, never a detection: all 35 genes under the dashed band, no detector, "No BGC detected" (DERIVED from the real record)', () => {
+  it('is a whole-sequence BGC, never a detection: all 35 genes lie in it alone and no detector put one there (DERIVED from the real record)', () => {
     const v = sg.sequenceGenesView(wholeSequenceReport());
     assert.strictEqual(v.state, 'genes');
-    assert.strictEqual(v.heading, 'The sequence: 35 genes (35 in the whole-sequence BGC, which no detector called)');
-    assert.deepStrictEqual(v.counts, { total: 35, inBgcs: 0, inWhole: 35, outside: 0 });
-    assert.strictEqual(v.noBgcDetected, 'No BGC detected: 0 of 35 genes in a detected BGC');
-    assert.deepStrictEqual(v.bands, [{ id: 'BGC_001_SSB000756.1', start: 1, end: 62_273, whole: true, label: WHOLE_SEQUENCE_TAG }]);
     assert.ok(v.rows.every((row) => row.wholeSequenceOnly && row.detectors.length === 0 && row.bgcIds.length === 1));
-  });
-
-  it('says "No BGC detected" when the sequence has no BGC at all (DERIVED: the whole-sequence rule did not apply)', () => {
-    const v = sg.sequenceGenesView(
-      report((r) => {
-        r.genes_outside_bgcs.push(...r.bgcs[0].genes.map((g) => ({ ...g, scaffold: 'SSB000756.1' })));
-        r.bgcs = [];
-      }),
-    );
-    assert.strictEqual(v.state, 'genes');
-    assert.strictEqual(v.heading, 'The sequence: 35 genes (35 outside every BGC)');
-    assert.strictEqual(v.noBgcDetected, 'No BGC detected: 0 of 35 genes in a detected BGC');
-    assert.deepStrictEqual(v.bands, []);
-  });
-
-  it('says "No BGC detected" when a lone f-BGM call was set aside as evidence (T641): the whole-sequence BGC is all the dataset has, though tool_runs still counts the call (DERIVED)', () => {
-    const r = wholeSequenceReport();
-    r.metadata.tool_runs = { 'f-BGM': { status: 'ran', predictions: 1 } };
-    r.metadata.fbgm_evidence_only = {
-      method: 'funsuite-heuristic:fbgm-step0-evidence-only',
-      rule_version: '1',
-      enabled: true,
-      records: [{ tool_name: 'f-BGM', original_id: 'BGC_1', scaffold: 'SSB000756.1', start: 19_996, end: 20_978, genes: ['SSB000756.1_g00090'], putative_core_enzyme: [] }],
-    };
-    const v = sg.sequenceGenesView(r);
-    assert.strictEqual(v.noBgcDetected, 'No BGC detected: 0 of 35 genes in a detected BGC');
-    assert.strictEqual(v.heading, 'The sequence: 35 genes (35 in the whole-sequence BGC, which no detector called)');
   });
 
   it('keeps the existing words for a Gene Prediction report that predates the genes outside the BGCs, and lists none (DERIVED)', () => {
@@ -150,7 +108,6 @@ describe('BGC Mining lists every gene of the Gene Prediction sequence, from the 
     // T772b: a row prints the label alone, and `window` only for a gene a window labelled; the run's scope is the column heading, said once
     assert.strictEqual(rowOf(v, 'g00010').corefinder, 'other (window)');
     assert.strictEqual(rowOf(v, 'g00020').corefinder, 'other');
-    assert.strictEqual(v.corefinderHeading, 'CoreFinder (whole sequence)');
     assert.strictEqual(corefinderCell(r.genes_outside_bgcs[0], corefinderLabels(r.metadata, true)), 'other (window)');
     assert.strictEqual(corefinderCell(r.genes_outside_bgcs[2], corefinderLabels(r.metadata, true)), 'other');
     assert.strictEqual(corefinderHeading(corefinderLabels({ corefinder: { scope: 'recorded-word' } }, true)), 'CoreFinder (recorded-word scope)');
@@ -243,9 +200,8 @@ describe('the reader keeps a long sequence usable (T639; SYNTHETIC: 400 genes ov
   const view = sg.sequenceGenesView(syntheticSequence());
 
   it('lists 400 genes, 10 of them in the one BGC, each once and in coordinate order', () => {
-    assert.strictEqual(view.counts.total, 400);
-    assert.strictEqual(view.counts.inBgcs, 10);
     assert.strictEqual(view.rows.length, 400);
+    assert.strictEqual(view.rows.filter((row) => row.bgcIds.length > 0).length, 10);
     const starts = view.rows.map((row) => row.start);
     assert.deepStrictEqual(starts, [...starts].sort((a, b) => a - b));
     assert.strictEqual(new Set(view.rows.map((row) => row.locusTag)).size, 400);
@@ -291,11 +247,8 @@ describe('the battery can fail: mutated copies of the readers disagree with it (
     ['a detector is read from the annotators too', ".filter((name) => !isAnnotatorTool(name))", ''],
     ['the detectors of a whole-sequence BGC are listed', 'detectors: detected.length > 0 ? detectorsOf(gene) : [],', 'detectors: detectorsOf(gene),'],
     ['the whole-sequence BGC is counted as detected', 'inBgcs: genes.filter((gene) => gene.bgcIds.length > 0 && !wholeOnly(gene.bgcIds)).length,', 'inBgcs: genes.filter((gene) => gene.bgcIds.length > 0).length,'],
-    ['"No BGC detected" is said for a detected BGC', 'detected === 0 ?', 'detected >= 0 ?'],
-    ['the whole-sequence band keeps the BGC id', 'label: wholeIds.has(bgc.consolidated_id) ? WHOLE_SEQUENCE_TAG : bgc.consolidated_id,', 'label: bgc.consolidated_id,'],
     ['the captain is worded as a candidate', 'text: captain.captain_family ? `${words.Singular} ${captain.captain_family}` : `${words.Singular}, no family hit`,', 'text: captain.captain_family ? `Candidate captain ${captain.captain_family}` : `Candidate captain, no family hit`,'],
     ['the YR component is not joined to the captain', "row.family === 'tyr' && row.gene === captain.gene_id", 'false'],
-    ['the length is the farthest gene, not the sequence', 'length: summary?.input_length_bp ?? farthest,', 'length: farthest,'],
     ['the kept count is not compared', 'if (kept !== null && kept !== total)', 'if (false)'],
     ['a label shortfall is said when CoreFinder skipped the sequence', "if (all.corefinder.state === 'ran' && all.withoutLabel.length > 0) {", 'if (all.withoutLabel.length > 0) {'],
     ['the names of a shortfall are not capped', 'tags.length <= NAMED_TAGS_MAX ?', 'true ?'],

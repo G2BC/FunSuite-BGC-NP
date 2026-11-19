@@ -65,10 +65,6 @@ export function chamoisProvenance(prediction: ChamoisPrediction): string {
 export const CHAMOIS_LOCAL_STATEMENT =
   'CHAMOIS is optional and runs locally on the server (the upstream chamois command in its own environment): nothing is sent to any external service.';
 
-/** How a run switches CHAMOIS on, per execution path. */
-export const CHAMOIS_HOW_TO_ENABLE =
-  'tick the CHAMOIS box when starting a job, run funsuite chemical-classification --chamois, or set chemical_classification.chamois.enabled: true in config/config.yaml';
-
 /** The reference every CHAMOIS surface cites. */
 export const CHAMOIS_CITATION = 'Larralde & Zeller (2025) bioRxiv, doi:10.1101/2025.03.13.642868';
 

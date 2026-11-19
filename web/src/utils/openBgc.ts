@@ -56,9 +56,6 @@ export function setLinkedSample(sample: string | null): void {
   linkedSample = sample;
 }
 
-/** The sample the links are built for now. */
-export const getLinkedSample = (): string | null => linkedSample;
-
 /** What a link to a cluster keeps of the query of the page it is on (T799: `track` and `colour`, the choices that name nothing of one cluster; `utils/viewRoute.ts` `carriedQuery`). */
 let linkedCarry: ViewQuery = {};
 
@@ -66,9 +63,6 @@ let linkedCarry: ViewQuery = {};
 export function setLinkedCarry(query: ViewQuery): void {
   linkedCarry = carriedQuery(query);
 }
-
-/** The query a link to a cluster (another cluster, or another view of this one) carries. */
-export const getLinkedCarry = (): ViewQuery => linkedCarry;
 
 /** The view of a cluster a link to `tab` names (`undefined` or `null`: BGC Mining's, where a cluster opens). */
 const viewOf = (tab: BgcTabId | null | undefined): ClusterView => (tab === null || tab === undefined ? DEFAULT_CLUSTER_VIEW : CLUSTER_VIEW_OF_TAB[tab]);

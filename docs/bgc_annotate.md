@@ -257,7 +257,7 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    command, and lists nothing; a cluster with none among clusters that have one says so in its own row.
 
    **The other pages (T368, decision 42 C223).** BGC Annotate's results reach every page that lists clusters or summarises the
-   sample, each through `annotationRecord.ts` (`annotationCell` for a cluster, `annotationSample` for the sample): the dashboard (the
+   sample, each through `annotationRecord.ts` (`annotationCell` for a cluster): the dashboard (the
    BGC Mining page) has a BGC Annotate card (clusters with a summary, genes per role and per evidence level added up, the genes of
    unknown role, the catalytic-integrity share where it can be added up, the reconciliation method, and a button to the step
    page) and a BGC Annotate column in its top hits; the BGC Explorer, the Chemical Classification table and the Bioactivity &

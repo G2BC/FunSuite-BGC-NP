@@ -111,9 +111,6 @@ export function colourModes(bgc: Pick<ConsolidatedBGC, 'annotation'>): GeneColou
   return hasAnnotatorSummary(bgc) ? ['role', 'mining'] : ['role'];
 }
 
-/** The mode the track starts in: the role shown. */
-export const defaultColourMode = (bgc: Pick<ConsolidatedBGC, 'annotation'>): GeneColourMode => colourModes(bgc)[0];
-
 /** The words of each mode, for the control and the export's legend. */
 export const COLOUR_MODE_WORDS: Readonly<Record<GeneColourMode, string>> = {
   role: 'Role',

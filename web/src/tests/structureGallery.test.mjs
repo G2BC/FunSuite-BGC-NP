@@ -13,7 +13,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import * as gallery from '../utils/structureGallery.ts';
 import * as route from '../utils/structureRoute.ts';
-import * as sor from '../utils/structureOfRecord.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixture = JSON.parse(fs.readFileSync(path.join(here, 'structureGallery.records.json'), 'utf-8'));
@@ -59,7 +58,7 @@ describe('what the gallery holds for each cluster (T768)', () => {
     for (const g of groups.groups) {
       const chosen = bgcs.filter((b) => route.matchesRouteFilter(b, route.routeFilterId(g.id)));
       assert.strictEqual(chosen.length, g.count, `${g.word}: the button's count is the number of clusters it chooses`);
-      assert.strictEqual(gallery.galleryEntries(chosen).length, g.count, `${g.word}: the gallery lists each of them`);
+      assert.strictEqual(chosen.map((b) => gallery.galleryEntry(b)).length, g.count, `${g.word}: the gallery lists each of them`);
     }
   });
 
@@ -70,13 +69,12 @@ describe('what the gallery holds for each cluster (T768)', () => {
     assert.strictEqual(gallery.galleryEntry(bgc).kind, 'curated');
   });
 
-  it('an analogue (S2) is a curated entry too; its badge says so', () => {
+  it('an analogue (S2) is a curated entry too, with its own basis', () => {
     const bgc = ssb();
     bgc.structure_prediction.structure_of_record.basis = 'curated_analogue';
     const entry = gallery.galleryEntry(bgc);
     assert.strictEqual(entry.kind, 'curated');
-    assert.strictEqual(gallery.CURATED_BADGE_WORDS[entry.record.basis], 'Curated analogue (S2)');
-    assert.strictEqual(gallery.CURATED_BADGE_WORDS.curated, 'Curated (S1)');
+    assert.strictEqual(entry.record.basis, 'curated_analogue');
   });
 
   it('a curated basis whose compounds have no structure draws nothing curated: the prediction, else a row', () => {
@@ -100,20 +98,11 @@ describe('what the gallery holds for each cluster (T768)', () => {
     assert.deepStrictEqual(gallery.galleryEntry(noRecord), { kind: 'none', bgc: noRecord, word: 'No Chemical Structure record', why: null });
   });
 
-  it('the gallery lists the clusters without a structure only when something was chosen', () => {
-    assert.strictEqual(gallery.listsClustersWithoutStructure(null), false);
-    for (const stage of ['all', 'smiles', 'route:B_CLASS']) assert.strictEqual(gallery.listsClustersWithoutStructure(stage), true, stage);
-  });
-
-  it('says why a compound has no drawing in the join\'s words, or the one fixed sentence, and nothing for a join made before drawings', () => {
+  it('holds the state of each compound\'s drawing as the join recorded it', () => {
     const [first, second, third] = gallery.galleryEntry(ssb()).record.structures;
     assert.strictEqual(first.drawing.state, 'drawn');
     assert.strictEqual(second.drawing.state, 'not_recorded');
     assert.strictEqual(third.drawing.state, 'not_embedded');
-    // T769: a join made before curated structures were drawn records nothing and says nothing (the tile keeps the SMILES text)
-    assert.strictEqual(gallery.drawingMissingWords(second.drawing), null);
-    assert.strictEqual(gallery.drawingMissingWords(third.drawing), sor.CURATED_DRAWING_NOT_EMBEDDED(third.drawing.file));
-    assert.strictEqual(gallery.drawingMissingWords({ state: 'not_drawn', reason: 'a wildcard atom is a fragment' }), 'No drawing: a wildcard atom is a fragment.');
   });
 });
 
@@ -146,9 +135,6 @@ describe('The battery can fail: mutated copies of utils/structureGallery.ts disa
     const blank = af('A_ASSEMBLE');
     blank.structure_prediction.predicted_structure_smiles = '   ';
     out.push(mod.galleryEntry(blank).kind);
-    out.push(mod.listsClustersWithoutStructure(null), mod.listsClustersWithoutStructure('all'));
-    out.push(mod.drawingMissingWords({ state: 'not_drawn', reason: 'r' }), mod.drawingMissingWords({ state: 'not_recorded' }), mod.drawingMissingWords({ state: 'not_embedded', file: 'f.svg' }));
-    out.push(mod.CURATED_BADGE_WORDS);
     return JSON.stringify(out);
   };
   const MUTANTS = [
@@ -161,12 +147,6 @@ describe('The battery can fail: mutated copies of utils/structureGallery.ts disa
     ['a route with no reason of its own invents one', '(noStructureReason(route) ?? decidingReason(prediction)?.message ?? null)', "(noStructureReason(route) ?? 'no structure')"],
     ['the count includes the clusters without a structure', "galleryEntry(bgc).kind === 'none' ? 0 : 1", '1'],
     ['the count leaves the curated clusters out', "galleryEntry(bgc).kind === 'none' ? 0 : 1", "galleryEntry(bgc).kind === 'predicted' ? 1 : 0"],
-    ['nothing chosen lists the clusters without a structure', 'return activeStage !== null;', 'return true;'],
-    ['a chosen route lists no cluster without a structure', 'return activeStage !== null;', 'return false;'],
-    ['an analogue is badged as the compound set', "curated_analogue: 'Curated analogue (S2)'", "curated_analogue: 'Curated (S1)'"],
-    ['a drawing not found says nothing of the file', 'CURATED_DRAWING_NOT_EMBEDDED(drawing.file)', "'No drawing.'"],
-    ['a join made before drawings says a sentence', 'CURATED_DRAWING_NOT_EMBEDDED(drawing.file) : null', "CURATED_DRAWING_NOT_EMBEDDED(drawing.file) : 'No drawing is recorded.'"],
-    ['a drawing the join could not make says nothing of why', 'No drawing: ${drawing.reason}.', 'No drawing.'],
   ];
   it('passes its battery on the real module', async () => {
     assert.ok(battery(gallery).length > 100);

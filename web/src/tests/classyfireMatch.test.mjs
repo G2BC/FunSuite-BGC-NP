@@ -15,7 +15,6 @@ import {
   MATCH_NOT_RECORDED_TEXT,
   STEREO_FREE_CLASS_TEXT,
   classyfireMatch,
-  showsStereoFreeClass,
 } from '../utils/classyfireMatch.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -68,22 +67,6 @@ describe('The match of a ClassyFire answer is read from the record, never inferr
       odd.metadata.classyfire.matched_on = value;
       assert.strictEqual(classyfireMatch(odd).state, 'not_recorded', String(value));
     }
-  });
-
-  it('the compact check is true only for a ClassyFire class of the compound without stereochemistry that the gallery actually prints', () => {
-    assert.strictEqual(showsStereoFreeClass(records.stereo_free), false, 'NP-Classifier has a class: the gallery prints that one');
-    const only = clone(records.stereo_free);
-    only.npclassifier_class = null;
-    assert.strictEqual(showsStereoFreeClass(only), true);
-    only.classyfire_class = null;
-    assert.strictEqual(showsStereoFreeClass(only), false, 'no ClassyFire class printed');
-    const exact = clone(records.exact);
-    exact.npclassifier_class = null;
-    assert.strictEqual(showsStereoFreeClass(exact), false);
-    const older = clone(records.before_t462);
-    older.npclassifier_class = null;
-    assert.strictEqual(showsStereoFreeClass(older), false);
-    assert.strictEqual(showsStereoFreeClass(null), false);
   });
 
   it('keeps the labels of a stereo-free record exactly as ClassyFire returned them', () => {
@@ -139,13 +122,6 @@ describe('Mutants of the reader are noticed (T462)', () => {
     const odd = clone(records.stereo_free);
     odd.metadata.classyfire.matched_on = 'nearly';
     if (m.classyfireMatch(odd).state !== 'not_recorded') wrong.push('an unknown value is not repaired');
-    const only = clone(records.stereo_free);
-    only.npclassifier_class = null;
-    if (m.showsStereoFreeClass(only) !== true) wrong.push('the gallery says it when ClassyFire\'s class is the one printed');
-    if (m.showsStereoFreeClass(records.stereo_free) !== false) wrong.push('the gallery says nothing when NP-Classifier\'s class is the one printed');
-    const exact = clone(records.exact);
-    exact.npclassifier_class = null;
-    if (m.showsStereoFreeClass(exact) !== false) wrong.push('an exact answer is not flagged');
     return wrong;
   };
 
@@ -159,8 +135,6 @@ describe('Mutants of the reader are noticed (T462)', () => {
     ['every answer is flagged', "return matched === 'stereo_free_inchikey' ?", "return matched !== 'xx' ?"],
     ['no answer is read as not recorded', "if (!isObject(block)) return { state: 'no_answer' };", "if (!isObject(block)) return { state: 'not_recorded', text: MATCH_NOT_RECORDED_TEXT };"],
     ['the answered key is left out', "if (asked !== null && answered !== null) return asked === answered ? `InChIKey ${asked}.` : `Asked for ${asked}; ClassyFire answered ${answered}.`;", 'if (asked !== null && answered !== null) return `Asked for ${asked}.`;'],
-    ['the gallery flags a class that is NP-Classifier\'s', 'if (!classification || classification.npclassifier_class || !classification.classyfire_class) return false;', 'if (!classification || !classification.classyfire_class) return false;'],
-    ['the gallery flags an exact answer', "return classyfireMatch(classification).state === 'stereo_free';", "return classyfireMatch(classification).state !== 'no_answer';"],
     ['the sentence is another', "export const STEREO_FREE_CLASS_TEXT = \"ClassyFire's class of the compound without stereochemistry (the service has no entry for this stereoisomer)\";", 'export const STEREO_FREE_CLASS_TEXT = "ClassyFire\'s class";'],
   ];
   for (const [name, from, to] of MUTANTS) {

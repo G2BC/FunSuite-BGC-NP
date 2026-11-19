@@ -25,11 +25,6 @@ import type { TierAStructurePrediction } from '../types/bgc';
 
 /** The block's title. */
 export const FUNBGCEX_RIPP_TITLE = "FunBGCeX's own RiPP precursor call";
-/** What the call is and what it is not (FunBGCeX 1.0.1's `BGfinder.RiPPppFinder` and `DefineBoundary`). */
-export const FUNBGCEX_RIPP_MEANING =
-  'FunBGCeX calls a protein a RiPP precursor when its model predicts a signal peptide and the protein repeats a sequence between ' +
-  'KexB sites (KR, KK, RK, RR), and keeps the call only beside a UstY homologue. These are its values, read from its own output: ' +
-  'FunBGCeX names no core peptide, family or cleavage position, and FunSuite computes none from them.';
 /** The record holds the field and FunBGCeX called no precursor in the BGC's clusters. */
 export const FUNBGCEX_RIPP_NONE = 'FunBGCeX called no RiPP precursor in the clusters of this BGC.';
 /** A cluster whose span holds no protein FunBGCeX's UstY test passes. */

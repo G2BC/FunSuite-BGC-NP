@@ -14,9 +14,6 @@ import type { ConsolidatedBGC } from '../types/bgc';
 import { curatedCompoundPathways } from './curatedClassification.ts';
 import { curatedPropertyRows } from './curatedProfile.ts';
 
-/** QED at or above which a cluster counts as a drug-like scaffold (the funnel's stage). */
-export const DRUG_LIKE_QED = 0.5;
-
 /** One point of the chemical-space scatter. */
 export interface SpacePoint {
   /** Unique over the plot: the cluster id, with the compound's key for a curated compound. */
@@ -77,39 +74,4 @@ export function clusterPoints(bgc: ConsolidatedBGC): SpacePoint[] {
 /** Every point of the plot, in the dataset's order. */
 export function chemicalSpacePoints(bgcs: readonly ConsolidatedBGC[]): SpacePoint[] {
   return bgcs.flatMap(clusterPoints);
-}
-
-/** How a cluster counts as drug-like: through its curated compounds (any with QED >= `DRUG_LIKE_QED`), through its own prediction, or not. */
-export function drugLikeBasis(bgc: ConsolidatedBGC): 'compounds' | 'own' | null {
-  const compounds = curatedPropertyRows(bgc.bioactivity_properties);
-  if (compounds.length > 0) return compounds.some((row) => row.qed !== null && row.qed >= DRUG_LIKE_QED) ? 'compounds' : null;
-  const qed = bgc.bioactivity_properties?.qed;
-  return finite(qed) && qed >= DRUG_LIKE_QED ? 'own' : null;
-}
-
-export interface DrugLikeCount {
-  /** Clusters that count, by either route. */
-  clusters: number;
-  /** Of them, the clusters that count through their curated compounds. */
-  viaCompounds: number;
-}
-
-export function drugLikeCount(bgcs: readonly ConsolidatedBGC[]): DrugLikeCount {
-  let clusters = 0;
-  let viaCompounds = 0;
-  for (const bgc of bgcs) {
-    const basis = drugLikeBasis(bgc);
-    if (basis === null) continue;
-    clusters += 1;
-    if (basis === 'compounds') viaCompounds += 1;
-  }
-  return { clusters, viaCompounds };
-}
-
-/** Has any cluster a QED value, its own or a curated compound's? (The stage says the tool's state when none has.) */
-export function anyQed(bgcs: readonly ConsolidatedBGC[]): boolean {
-  return bgcs.some((bgc) => {
-    const rows = curatedPropertyRows(bgc.bioactivity_properties);
-    return rows.length > 0 ? rows.some((row) => row.qed !== null) : finite(bgc.bioactivity_properties?.qed);
-  });
 }

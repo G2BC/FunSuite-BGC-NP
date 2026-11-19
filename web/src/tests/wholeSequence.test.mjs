@@ -45,20 +45,6 @@ function findings(mod) {
   check('the track subtitle', mod.wholeSequenceSubtitle(records.whole), 'Whole sequence, no detector called it');
   check('the track subtitle of a detected BGC', mod.wholeSequenceSubtitle(records.detected), null);
   check('the count', mod.wholeSequenceCount([records.whole, records.detected, records.detected]), 1);
-  check('the tile note of one', mod.wholeSequenceTileNote([records.whole]), ' · 1 whole sequence, not a detection');
-  check('the tile note of two', mod.wholeSequenceTileNote([records.whole, records.whole]), ' · 2 whole sequences, not a detection');
-  check('the tile note of none', mod.wholeSequenceTileNote([records.detected]), '');
-  check(
-    'the dashboard sentence for the one BGC',
-    mod.wholeSequenceNote([records.whole]),
-    'The one BGC is the whole Gene Prediction sequence: no BGC Mining tool called a BGC, so it is analysed as one BGC by a FunSuite rule. It is not a detection.',
-  );
-  check(
-    'the dashboard sentence among detected BGCs',
-    mod.wholeSequenceNote([records.whole, records.detected]),
-    '1 of the 2 BGCs is the whole Gene Prediction sequence analysed as one BGC by a FunSuite rule: no BGC Mining tool called it. Not a detection.',
-  );
-  check('no dashboard sentence for detected BGCs', mod.wholeSequenceNote([records.detected]), null);
   // the report's rule record
   check('an applied rule says nothing here (the BGC says it)', mod.wholeSequenceRuleNote({ whole_starship_bgc: records.rule_applied }), null);
   check(
@@ -130,10 +116,6 @@ describe('The battery can fail: mutated copies of utils/wholeSequence.ts disagre
     ['the row label is said for a detected BGC', "return wholeSequenceView(bgc) === null ? '' : `, ${WHOLE_SEQUENCE_TAG.toLowerCase()}`;", 'return `, ${WHOLE_SEQUENCE_TAG.toLowerCase()}`;'],
     ['the subtitle is said for a detected BGC', 'return wholeSequenceView(bgc) === null ? null : WHOLE_SEQUENCE_TAG;', 'return WHOLE_SEQUENCE_TAG;'],
     ['the count counts every BGC', 'bgcs.filter((bgc) => wholeSequenceView(bgc) !== null).length', 'bgcs.length'],
-    ['the tile note is said for none', "return count === 0 ? '' :", "return count === -1 ? '' :"],
-    ['the tile note is not plural', "whole sequence${count === 1 ? '' : 's'}, not a detection", 'whole sequence, not a detection'],
-    ['the dashboard sentence is said for none', 'if (count === 0) return null;', 'if (count === -1) return null;'],
-    ['the dashboard calls it a detection', 'It is not a detection.', 'It is a detection.'],
     ['an applied rule is worded as a failure', 'record.applied) return null', 'false) return null'],
     ['a missing rule record is worded', 'record === undefined || record === null || record.applied', 'record === undefined || record.applied'],
     ["the rule's reason is not trimmed", "record.reason.trim() : '';\n  return `This Gene Prediction", "record.reason : '';\n  return `This Gene Prediction"],

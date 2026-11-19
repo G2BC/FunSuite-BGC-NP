@@ -58,7 +58,6 @@ function findings(mod) {
   };
   // the links of the page are built for the sample it shows (App.tsx tells the module)
   mod.setLinkedSample(SAMPLE);
-  check('the linked sample', mod.getLinkedSample(), SAMPLE);
 
   // 1. the rule, from a hand-written table: [route being left, cluster opened, tab named, landing]
   const TABLE = [

@@ -24,7 +24,6 @@ import {
   bgcToolStates,
   bioactivityToolState,
   classificationToolState,
-  notRequestedOptIns,
   stateText,
   stepNotRun,
   summarizeStep,
@@ -128,8 +127,6 @@ describe('a record says, tool by tool, what happened, in the words the producer 
     assert.strictEqual(c.chamois.kind, 'not_requested');
     const b = states('cfdown', GLIOTOXIN_LIKE, 'bioactivity_properties');
     assert.strictEqual(b.deeppk.kind, 'not_requested');
-    assert.deepStrictEqual(notRequestedOptIns(Object.values(c)).map((s) => s.tool), ['chamois']);
-    assert.deepStrictEqual(notRequestedOptIns(Object.values(b)).map((s) => s.tool), ['deeppk']);
     // the list of what gave nothing leaves the opt-ins out: they get one plain line, never a row
     assert.ok(!unansweredStates(Object.values(c)).some((s) => s.tool === 'chamois'));
     assert.ok(!unansweredStates(Object.values(b)).some((s) => s.tool === 'deeppk'));
@@ -367,7 +364,6 @@ describe('The states can fail: mutated copies of utils/toolStates.ts disagree wi
 // ---------------------------------------------------------------------------------------------------------------------
 import {
   NO_DOMAINS_RECORDED,
-  PARAS_HOW_TO_ENABLE,
   RIPP_NO_CANDIDATE,
   STRUCTURE_TOOLS,
   TOOL_LABELS,
@@ -503,7 +499,6 @@ describe('a Chemical Structure record says, tool by tool, what happened, in the 
     assert.deepStrictEqual([structureToolState(asked, 'paras').kind, structureToolState(asked, 'paras').reason], ['no_answer', null]);
     asked.metadata.chemical_structure_warnings = [{ stage: 'paras', bgc_id: asked.bgc_id, message: 'PARAS gave no answer for L1_A1' }];
     assert.deepStrictEqual([structureToolState(asked, 'paras').kind, structureToolState(asked, 'paras').reason], ['failed', 'PARAS gave no answer for L1_A1']);
-    assert.match(PARAS_HOW_TO_ENABLE, /--no-paras/); // T453: PARAS is on by default; the sentence says how a run turned it off
   });
 
   it('says a cluster with no record of the step was not run, for the four tools that apply to every cluster', () => {
@@ -535,7 +530,6 @@ describe('a sample says, once per Chemical Structure tool, what it did over the 
     assert.strictEqual(s.bgc_map.groups[0].reasons[0].reason, 'skipped (--skip-bgc-map)');
     assert.strictEqual(s.raichu.overall, 'answered');
     assert.strictEqual(s.paras.overall, 'not_requested');
-    assert.deepStrictEqual(notRequestedOptIns([]).length, 0);
   });
 
   it('keeps the failure first and folds the route reasons into one group per state', () => {

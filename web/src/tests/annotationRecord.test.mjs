@@ -732,7 +732,6 @@ const OVERVIEW = [
     assert.deepStrictEqual(view.rows.map((r) => [r.state, r.bgcId, r.consensusClass]), bgcs.map((b) => ['annotated', b.consolidated_id, b.consensus_class]));
     for (const [i, row] of view.rows.entries()) assert.deepStrictEqual(row.summary, m.bgcAnnotation(bgcs[i]).summary);
     assert.deepStrictEqual(view.methods, ['funsuite-heuristic:annotation-reconcile']);
-    assert.strictEqual(m.overviewWords(view.counts), `${bgcs.length} clusters: ${bgcs.length} with a summary.`);
   }],
   ['a run that ran no annotator is the page-level not-computed state, not a list of unknown genes', (m) => {
     const view = m.annotationOverview([clone(FIXTURE.no_annotator_bgc), { ...clone(FIXTURE.no_annotator_bgc), consolidated_id: 'BGC_003_NC_007199.1' }]);
@@ -744,7 +743,6 @@ const OVERVIEW = [
       const bgcs = [{ consolidated_id: 'a', consensus_class: 'NRP', annotation, genes: [] }, { consolidated_id: 'b', consensus_class: 'NRP', annotation, genes: [] }];
       assert.deepStrictEqual(m.annotationOverview(bgcs), { state: 'not_in_dataset', note: m.ANNOTATION_NONE_IN_DATASET, counts: { clusters: 2, annotated: 0, noAnnotator: 0, notInDataset: 2 } });
     }
-    assert.strictEqual(m.overviewWords({ clusters: 2, annotated: 0, noAnnotator: 0, notInDataset: 2 }), '2 clusters: 0 with a summary, 2 with no summary in the loaded dataset.');
   }],
   ['clusters in different states are rows, each saying its own state in the BGC page\'s words, and the counts add up', (m) => {
     const annotated = { ...bgcOf('BGC_005_NC_007199.1'), consensus_class: 'Polyketide' };
@@ -756,7 +754,6 @@ const OVERVIEW = [
     assert.deepStrictEqual(view.rows[0], { state: 'not_in_dataset', bgcId: 'BGC_099_x', consensusClass: 'Terpene', note: m.ANNOTATION_NOT_IN_DATASET });
     assert.strictEqual(view.rows[1].state, 'annotated');
     assert.deepStrictEqual(view.rows[2], { state: 'no_annotator', bgcId: none.consolidated_id, consensusClass: 'NRP', note: m.ANNOTATION_NO_ANNOTATOR });
-    assert.strictEqual(m.overviewWords(view.counts), '3 clusters: 1 with a summary, 1 from a run that ran no annotator, 1 with no summary in the loaded dataset.');
   }],
   ['clusters without a summary in two ways, and none with one, are rows too (neither sentence stands for the other)', (m) => {
     const none = { ...clone(FIXTURE.no_annotator_bgc), consensus_class: 'NRP' };
@@ -767,7 +764,6 @@ const OVERVIEW = [
     assert.deepStrictEqual(view.methods, []);
   }],
   ['one cluster, none, and a missing class are said as they are', (m) => {
-    assert.strictEqual(m.overviewWords({ clusters: 1, annotated: 1, noAnnotator: 0, notInDataset: 0 }), '1 cluster: 1 with a summary.');
     const view = m.annotationOverview([]);
     assert.deepStrictEqual(view, { state: 'rows', rows: [], counts: { clusters: 0, annotated: 0, noAnnotator: 0, notInDataset: 0 }, methods: [] });
     const row = m.annotationOverview([{ consolidated_id: 'x', annotation: null, genes: [] }, bgcOf('BGC_005_NC_007199.1')]).rows[0];
@@ -859,63 +855,6 @@ const CELLS = [
   }],
 ];
 
-const SAMPLE = [
-  ['the real sample adds up: clusters, genes, roles in the vocabulary\'s order, levels E1 to E5 and the share of unknown genes', (m) => {
-    const view = m.annotationSample(clone(FIXTURE.bgcs));
-    assert.strictEqual(view.state, 'totals');
-    assert.deepStrictEqual(view.counts, { clusters: 7, annotated: 7, noAnnotator: 0, notInDataset: 0 });
-    assert.deepStrictEqual(view.methods, ['funsuite-heuristic:annotation-reconcile']);
-    const { totals } = view;
-    assert.strictEqual(totals.clusters, 7);
-    assert.strictEqual(totals.genes, 151);
-    assert.deepStrictEqual(totals.roles.map((r) => [r.key, r.count]), [
-      ['scaffold_biosynthesis', 11], ['tailoring', 27], ['transport', 12], ['regulation', 10], ['other_enzymatic', 17], ['te_derived', 1], ['unknown_conserved', 68], ['unknown', 5],
-    ]);
-    assert.strictEqual(totals.roles.reduce((sum, r) => sum + r.count, 0), totals.genes, 'every gene has one role');
-    assert.deepStrictEqual(totals.levels.map((l) => [l.key, l.count]), [['E1', 9], ['E2', 1], ['E3', 136], ['E4', 0], ['E5', 5]]);
-    assert.strictEqual(totals.levels.reduce((sum, l) => sum + l.count, 0), totals.genes, 'every gene has one level');
-    assert.deepStrictEqual(totals.unknown, { unknown: 73, genes: 151, words: '73 of 151 genes (48 %)' });
-    assert.strictEqual(totals.unknown.unknown, totals.roles.find((r) => r.key === 'unknown').count + totals.roles.find((r) => r.key === 'unknown_conserved').count);
-  }],
-  ['the integrity share is added over the clusters whose genes give the recorded fraction, and is left out when one does not', (m) => {
-    const bgcs = clone(FIXTURE.bgcs);
-    assert.strictEqual(m.annotationSample(bgcs).totals.integrity, null, 'three of the fixture\'s clusters have a fraction its trimmed genes do not give');
-    const withParts = bgcs.filter((b) => ['BGC_005_NC_007199.1', 'BGC_002_NC_007199.1', 'BGC_001_NC_007199.1', 'BGC_006_NC_007199.1'].includes(b.consolidated_id));
-    assert.deepStrictEqual(m.annotationSample(withParts).totals.integrity, { competent: 4, assessed: 4, clusters: 4, words: '4 of 4 assessed genes (100 %)' });
-    const one = [withParts[0]];
-    assert.deepStrictEqual(m.annotationSample(one).totals.integrity, { competent: 1, assessed: 1, clusters: 1, words: '1 of 1 assessed genes (100 %)' });
-    // a cluster whose integrity annotator did not run adds nothing and does not hide the others'
-    const noRun = clone(withParts[0]);
-    noRun.annotation.tools_run = noRun.annotation.tools_run.filter((name) => name !== 'catalytic_integrity');
-    noRun.consolidated_id = 'BGC_090_other';
-    assert.deepStrictEqual(m.annotationSample([...withParts, noRun]).totals.integrity.clusters, 4);
-  }],
-  ['a mix of clusters adds up the summaries only: a cluster without one adds no gene', (m) => {
-    const annotated = bgcOf('BGC_005_NC_007199.1');
-    const none = clone(FIXTURE.no_annotator_bgc);
-    const absent = { consolidated_id: 'BGC_099_x', consensus_class: 'Terpene', annotation: null, genes: [] };
-    const view = m.annotationSample([absent, annotated, none]);
-    assert.strictEqual(view.state, 'totals');
-    assert.deepStrictEqual(view.counts, { clusters: 3, annotated: 1, noAnnotator: 1, notInDataset: 1 });
-    assert.strictEqual(view.totals.clusters, 1);
-    assert.strictEqual(view.totals.genes, 3);
-    assert.deepStrictEqual(view.totals.unknown, { unknown: 1, genes: 3, words: '1 of 3 genes (33 %)' });
-  }],
-  ['a sample with no annotator run, or no summary at all, is the step page\'s sentence and no total', (m) => {
-    const noRun = m.annotationSample([clone(FIXTURE.no_annotator_bgc)]);
-    assert.deepStrictEqual(noRun, { state: 'no_annotator', note: m.ANNOTATION_NO_ANNOTATOR_ANY, counts: { clusters: 1, annotated: 0, noAnnotator: 1, notInDataset: 0 } });
-    const absent = m.annotationSample([{ consolidated_id: 'a', consensus_class: 'NRP', annotation: null, genes: [] }]);
-    assert.deepStrictEqual(absent, { state: 'not_in_dataset', note: m.ANNOTATION_NONE_IN_DATASET, counts: { clusters: 1, annotated: 0, noAnnotator: 0, notInDataset: 1 } });
-    for (const view of [noRun, absent]) assert.ok(!('totals' in view), 'nothing is added up');
-  }],
-  ['the sample and the step page agree: the counts and methods are the overview\'s', (m) => {
-    const bgcs = clone(FIXTURE.bgcs);
-    const overview = m.annotationOverview(bgcs);
-    const view = m.annotationSample(bgcs);
-    assert.deepStrictEqual(view.counts, overview.counts);
-    assert.deepStrictEqual(view.methods, overview.methods);
-  }],
-];
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Where a protein goes: the localization call and the classical-secretion class (T505, `docs/bgc_annotate.md` §14.10)
@@ -1131,7 +1070,7 @@ const LOCALIZATION = [
     const states = m.bgcAnnotateStates(derived, true);
     const gene = locView(m, 'BGC_043', 'AFUA_6G08430', (annotation) => Object.assign(annotation, { secretion_class: null, secretion_reasons: [], gpi_proxy: null }));
     assert.deepStrictEqual(m.geneSecretion(gene, states), { state: 'not_run', annotator: 'localization', tool: 'SignalP' });
-    const tool = m.annotatorToolNotRun(states, 'localization', 'SignalP');
+    const tool = m.annotatorTools(states, 'localization').find((candidate) => candidate.tool === 'SignalP');
     assert.deepStrictEqual([tool.tool, tool.status, tool.word, tool.reason], ['SignalP', 'not_requested', 'Not requested', 'a reason the report records']);
     const columns = m.geneColumns(Object.assign(locBgc('BGC_038'), {}), states);
     assert.deepStrictEqual(columns.secretion, { shown: true }, 'the genes that carry a class keep their column');
@@ -1139,11 +1078,9 @@ const LOCALIZATION = [
     for (const g of bare.genes) Object.assign(g.annotation, { secretion_class: null, secretion_reasons: [], gpi_proxy: null });
     assert.deepStrictEqual(m.geneColumns(bare, states).secretion, { shown: false, why: 'not_run', annotator: 'localization', tool: 'SignalP' });
     // the real record of a tool that did not run: Phobius, with the reason the report wrote
-    const phobius = m.annotatorToolNotRun(locStates(m), 'localization', 'Phobius');
+    const phobius = m.annotatorTools(locStates(m), 'localization').find((candidate) => candidate.tool === 'Phobius');
     assert.strictEqual(phobius.status, 'not_requested');
     assert.match(phobius.reason, /^Phobius was not part of the InterProScan run: Phobius: not installed/);
-    assert.strictEqual(m.annotatorToolNotRun(locStates(m), 'localization', 'SignalP'), null, 'a tool that ran is not listed as one that did not');
-    assert.strictEqual(m.annotatorToolNotRun(m.ANNOTATE_STATES_NOT_RECORDED_VIEW, 'localization', 'SignalP'), null);
     // the annotator did not search the gene at all: its own state, not SignalP's
     const unsearched = locView(m, 'BGC_043', 'AFUA_6G08430', (annotation) => Object.assign(annotation, { tools_run: annotation.tools_run.filter((n) => n !== 'localization'), secretion_class: null, secretion_reasons: [], gpi_proxy: null, localization: null, tm_count: null }));
     assert.deepStrictEqual(m.geneSecretion(unsearched, locStates(m)), { state: 'not_run', annotator: 'localization', tool: null });
@@ -1761,7 +1698,6 @@ const VIRULENCE = [
     assert.strictEqual(run.titleLines.at(-1), m.VIRULENCE_TWO_TRACK_WORDS);
     assert.match(m.VIRULENCE_TWO_TRACK_WORDS, /No validated host-matched effector predictor exists for human or animal-pathogenic fungi/);
     assert.deepStrictEqual(run.counts, [{ key: 'candidate', word: 'candidate', genes: 10 }]);
-    assert.strictEqual(m.virulenceCountWords(run), '10 candidate genes');
     assert.strictEqual(run.effectorCandidates, 0);
     // an undeclared host and a different run (DERIVED: the launcher's default, and the gated tools named by their reasons)
     const undeclared = virMetadata('SYN_AFUM');
@@ -1774,7 +1710,6 @@ const VIRULENCE = [
     assert.strictEqual(unknown.hostContext, 'unknown');
     assert.strictEqual(unknown.hostWords, 'Not declared (default)');
     assert.ok(unknown.titleLines.includes('effector_predict: Not requested — host context undeclared (funsuite bgc-annotate --host-context {plant,animal,both,unknown})'));
-    assert.strictEqual(m.virulenceCountWords(unknown), '1 supported gene, 1 candidate gene, 2 tested negative genes');
     assert.strictEqual(unknown.effectorCandidates, 2);
   }],
   ['the run\'s record edge cases: a host this build does not know is printed as recorded, a run with no annotator is not assessed, a closed tool is not listed, an open gate is not said, no claim is no counts', (m) => {
@@ -1793,9 +1728,6 @@ const VIRULENCE = [
     assert.ok(!m.virulenceRun(failed).titleLines.some((line) => line.includes('diamond exited 1')), 'a failed annotator is the failure line of the tab, not a tooltip');
     const none = m.virulenceRun(withRecord({ by_association: { supported: 0, candidate: 0, tested_negative: 0, none: 13, not_assessed: 0 } }));
     assert.deepStrictEqual(none.counts, []);
-    assert.strictEqual(m.virulenceCountWords(none), null);
-    assert.strictEqual(m.virulenceCountWords({ state: 'not_in_dataset' }), null);
-    assert.strictEqual(m.virulenceCountWords(m.virulenceRun(withRecord({ by_association: { tested_negative: 1 } }))), '1 tested negative gene');
   }],
   ['the axis is beside the role: a block moves no role, class, level or role shown, and the page words never say the forbidden things', (m) => {
     const bgc = virBgc('SYN_AFUM', 'BGC_B');
@@ -1905,7 +1837,6 @@ const RESISTANCE = [
     assert.strictEqual(m.amrProfileWords('<name>'), card.table.bacterial_amr_model_hit.replace('`<name>`', '<name>'));
     assert.strictEqual(m.targetFamilyWords('<compound>', '<species>'), card.table.target_family.replace('`<compound>`', '<compound>').replace('`<species>`', '<species>'));
     assert.strictEqual(m.RESISTANCE_CLARIFICATION, card.clarification, 'a tested string, not a free-text comment');
-    assert.strictEqual(m.RESISTANCE_NOT_ASSESSABLE_WORDS, card.notAssessable);
     assert.strictEqual(m.notAssessableWords('single_sequence_input'), card.notAssessable);
     assert.strictEqual(m.RESISTANCE_NO_CANDIDATE_WORDS, card.noCandidate);
     assert.strictEqual(m.RESISTANCE_HEADING, 'Resistance candidates');
@@ -2323,7 +2254,7 @@ const CHARACTERIZED = [
   }],
 ];
 
-const ALL = [...MIRRORS, ...SENTENCES, ...REAL, ...EDGES, ...OVERVIEW, ...CELLS, ...SAMPLE, ...LOCALIZATION, ...PRODUCT_MIRRORS, ...PRODUCT_REAL, ...PRODUCT_EDGES, ...GENE_IDENTITY, ...CHARACTERIZED, ...VIRULENCE, ...RESISTANCE];
+const ALL = [...MIRRORS, ...SENTENCES, ...REAL, ...EDGES, ...OVERVIEW, ...CELLS, ...LOCALIZATION, ...PRODUCT_MIRRORS, ...PRODUCT_REAL, ...PRODUCT_EDGES, ...GENE_IDENTITY, ...CHARACTERIZED, ...VIRULENCE, ...RESISTANCE];
 
 /** The checks a module fails, by name (an empty list for a module that keeps every rule). */
 function battery(m) {
@@ -2371,7 +2302,6 @@ describe('The step page lists one row per cluster, in the BGC page\'s words (T35
 
 describe('A cluster in one cell and the sample in one card, in the step page\'s words (T368)', () => {
   for (const [name, check] of CELLS) it(name, () => check(record));
-  for (const [name, check] of SAMPLE) it(name, () => check(record));
 });
 
 describe('Where a protein goes: the localization call, the partial-sequence flag and the classical-secretion class are read in the producer\'s words (T505)', () => {
@@ -2405,7 +2335,6 @@ describe('The track colours a gene by the role shown, BGC Annotate\'s where it h
     assert.deepStrictEqual(g.colourModes(bgcOf('BGC_005_NC_007199.1')), ['role', 'mining']);
     assert.deepStrictEqual(g.colourModes(clone(FIXTURE.no_annotator_bgc)), ['role']);
     assert.deepStrictEqual(g.colourModes({ annotation: null }), ['role']);
-    assert.strictEqual(g.defaultColourMode(bgcOf('BGC_005_NC_007199.1')), 'role');
     assert.deepStrictEqual(g.COLOUR_MODE_WORDS, { role: 'Role', mining: 'BGC Mining tools only' });
   });
   it('gives a gene its role\'s fill and words with its source, the BGC Mining tools\' unchanged, and a gene with no summary the tools\' role', () => {
@@ -2518,8 +2447,6 @@ describe('The battery can fail: mutated copies of utils/annotationRecord.ts disa
     ['the overview takes a method from a cluster without a summary', 'const summaries = rows.flatMap((row) => (row.state === \'annotated\' ? [row.summary] : []));', 'const summaries = rows.flatMap((row) => (row.state === \'annotated\' ? [row.summary] : [{ method: \'funsuite-heuristic:invented\' } as never]));'],
     ['the overview invents a class', "consensusClass: text(bgc.consensus_class) ?? ''", "consensusClass: text(bgc.consensus_class) ?? 'Unknown'"],
     ['the overview lists a method twice', 'const methods = [...new Set(summaries.map((summary) => summary.method).filter((method) => method !== \'\'))];', 'const methods = summaries.map((summary) => summary.method).filter((method) => method !== \'\');'],
-    ['the overview words a state with none', 'if (counts.noAnnotator > 0) parts.push', 'if (counts.noAnnotator >= 0) parts.push'],
-    ['the overview words one cluster in the plural', "counts.clusters === 1 ? 'cluster' : 'clusters'", "'clusters'"],
     ['the sample\'s no-annotator sentence stops saying it is no finding', 'every gene of every cluster the role Unknown at level E5 with no annotator run on it. That is the absence of an annotation, not a finding.', 'every gene of every cluster the role Unknown at level E5 with no annotator run on it.'],
     ['the no-annotator sentence stops saying it is no finding', ' That is the absence of an annotation, not a finding.', ''],
     ['the opened-from-a-file sentence names no file', 'they are in bgc_annotate/evidence/<annotator>.tsv of the sample\'s results, one row per feature, under the evidence ids listed here.`', 'they are in the sample\'s results.`'],
@@ -2532,23 +2459,8 @@ describe('The battery can fail: mutated copies of utils/annotationRecord.ts disa
     ['a failed annotator is a failed reconciliation', "states.reconciliation.state === 'failed' ? annotationShortCause", "states.annotators.some((a) => a.kind === 'failed') ? annotationShortCause"],
     ['the "Not computed" words come back', "export type AnnotationCellView =", "export const CELL_WORDS = { not_in_dataset: 'Not computed: no summary in the loaded dataset' } as const;\nexport type AnnotationCellView ="],
     ['one gene is plural', "`${n} ${n === 1 ? 'gene' : 'genes'}`", "`${n} genes`"],
-    ['the share rounds up', 'Math.round(fraction * 100)} %`;\nconst genesWord', 'Math.ceil(fraction * 100)} %`;\nconst genesWord'],
-    ['the share is a fraction', 'Math.round(fraction * 100)} %`;\nconst genesWord', 'Math.round(fraction)} %`;\nconst genesWord'],
     ['the cell says the unknown share again', "    roles: summary.roles,\n  };", "    roles: summary.roles,\n    unknownWords: `${summary.unknown?.unknown ?? 0} of ${genesWord(summary.genes)} of unknown role`,\n  };"],
     ['the cell lists a role with no gene', 'roles: summary.roles,\n  };', 'roles: ANNOTATION_ROLES.map((role) => ({ key: role, word: ROLE_WORDS[role], meaning: ROLE_MEANINGS[role], count: summary.roles.find((r) => r.key === role)?.count ?? 0 })),\n  };'],
-    ['the sample view adds up a run with no annotator', "  if (overview.state !== 'rows') return overview;\n  const summaries", "  const summaries"],
-    ['the sample adds the genes of the first cluster only', 'const genes = summaries.reduce((sum, summary) => sum + summary.genes, 0);', 'const genes = summaries[0]?.genes ?? 0;'],
-    ['the sample counts a role of the first cluster only', 'count: summaries.reduce((sum, summary) => sum + (summary.roles.find((entry) => entry.key === role)?.count ?? 0), 0),', 'count: summaries[0]?.roles.find((entry) => entry.key === role)?.count ?? 0,'],
-    ['the sample lists a role with no gene', ').filter((entry) => entry.count > 0);\n  const levels', ');\n  const levels'],
-    ['the sample drops a level', 'const levels = EVIDENCE_LEVELS.map((level) => ({', 'const levels = EVIDENCE_LEVELS.filter((level) => level !== \'E5\').map((level) => ({'],
-    ['the sample counts the genes of clusters with no summary into the share', 'const unknownOf = withUnknown.reduce((sum, entry) => sum + entry.genes, 0);', 'const unknownOf = genes + 1;'],
-    ['the sample\'s share rounds the wrong way', 'words: `${unknownGenes} of ${genesWord(unknownOf)} (${percentWords(unknownGenes / unknownOf)})`', 'words: `${unknownGenes} of ${genesWord(unknownOf)} (${percentWords(unknownOf / unknownGenes)})`'],
-    ['the integrity is printed when a cluster\'s parts are missing', 'const partsComplete = parts.length === fractions.length;', 'const partsComplete = true;'],
-    ['the integrity of a cluster with no parts is counted', 'const parts = fractions.flatMap((entry) => (entry.parts === null ? [] : [entry.parts]));', 'const parts = fractions.map((entry) => entry.parts ?? { competent: 0, assessed: 1 });'],
-    ['the integrity counts clusters that did not run the annotator', "summary.integrity.state === 'fraction' ? [summary.integrity] : []", "summary.integrity.state !== 'none_assessed' ? [summary.integrity as never] : []"],
-    ['the integrity says 100 % of nothing', '!partsComplete || parts.length === 0 || assessed === 0\n          ? null', 'false\n          ? null'],
-    ['the sample\'s counts are its own', 'counts: overview.counts,\n    methods: overview.methods,', 'counts: { clusters: summaries.length, annotated: summaries.length, noAnnotator: 0, notInDataset: 0 },\n    methods: overview.methods,'],
-    ['the sample drops the methods', 'counts: overview.counts,\n    methods: overview.methods,', 'counts: overview.counts,\n    methods: [],'],
     ['a null transmembrane count reads as zero helices', "state: 'not_assessed',\n            flagged: notAssessedFlag !== undefined,", "state: 'value',\n            value: 0,\n            flagged: notAssessedFlag !== undefined,"],
     ['a null transmembrane count of a gene localization did not search reads as not assessed', "        : { state: 'not_run', annotator: 'localization' };\n  const fraction", "        : { state: 'not_assessed', flagged: false, words: TM_NOT_ASSESSED_WORDS };\n  const fraction"],
     ['the not-assessed flag is not noticed', 'flagged: notAssessedFlag !== undefined,', 'flagged: false,'],
@@ -2585,8 +2497,6 @@ describe('The battery can fail: mutated copies of utils/annotationRecord.ts disa
     ['a flag that is no boolean is read as one', "partial: typeof raw.localization_partial_sequence === 'boolean' ? raw.localization_partial_sequence : null,", 'partial: raw.localization_partial_sequence === undefined ? null : Boolean(raw.localization_partial_sequence),'],
     ['the secretion column is drawn with no class', "if (secretions.some((view) => view.state === 'value')) secretion = { shown: true };", 'if (secretions.length > 0) secretion = { shown: true };'],
     ['a report that predates the class has a column of not run', "else if (secretions.length > 0 && secretions.every((view) => view.state === 'not_recorded')) {", 'else if (false) {'],
-    ['SignalP\'s recorded state is not looked up', 'annotatorTools(states, annotator)?.find((candidate) => candidate.tool === tool) ?? null;', 'null;'],
-    ['a tool that ran is listed as one that did not', "return entry !== null && entry.status !== 'done' ? entry : null;", 'return entry;'],
     ['the proxy\'s PPV is shown with another precision', '`PPV ${decimals(ppv, 2)}`', '`PPV ${decimals(ppv, 3)}`'],
     ['the run\'s sentences on the proxy\'s use are dropped', "(typeof genes === 'number' && Number.isFinite(genes) ? [{ sentence, genes }] : [])", '[]'],
     ['a proxy never measured reads as measured', 'calibration: isObject(proxy.calibration) ? calibrationView(proxy.calibration) : null,', 'calibration: calibrationView(isObject(proxy.calibration) ? proxy.calibration : {}),'],

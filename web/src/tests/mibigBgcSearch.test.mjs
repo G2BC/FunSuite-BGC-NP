@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { bgcKnownCluster, knownCluster, knownClusterCounts } from '../utils/knownCluster.ts';
+import { bgcKnownCluster, knownCluster } from '../utils/knownCluster.ts';
 import { NO_REASON_RECORDED, mibigBgcSearch } from '../utils/toolStates.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -93,11 +93,9 @@ describe('a BGC with no hit is told "no reference match" only when the search co
     assert.strictEqual(knownCluster(older, RAN).status, 'no_reference_match');
   });
 
-  it('is the status of the BGC for the dashboard\'s counts and the cells (bgcKnownCluster)', () => {
+  it('is the status of the BGC for the cells (bgcKnownCluster)', () => {
     const view = bgcKnownCluster(records.not_searched_untranslatable, RAN);
     assert.deepStrictEqual([view.status, view.named, view.hit.cause], ['not_assessed', null, 'Not searched: no protein to send']);
-    const counts = knownClusterCounts([records.searched, records.not_searched_untranslatable, records.not_searched_no_cds, records.skipped_parser_hit], RAN);
-    assert.deepStrictEqual(counts, { curated_match: 0, weak_similarity: 0, no_reference_match: 2, funbgcs_entry_only: 0, not_assessed: 2, not_recorded: 0 });
   });
 });
 
@@ -150,7 +148,6 @@ describe('The readers can fail: mutated copies of utils/toolStates.ts and utils/
     expect('a hit wins', m.knownCluster({ ...records.not_searched_no_cds, mibig_top_hit: { accession: 'a', description: 'b', label_eligible: true, known_cluster: 'curated_match' } }, RAN).status, 'curated_match');
     expect('older report', m.knownCluster({ mibig_top_hit: null }, RAN).status, 'no_reference_match');
     expect('the BGC level', m.bgcKnownCluster(records.not_searched_no_cds, RAN).status, 'not_assessed');
-    expect('the counts', Object.values(m.knownClusterCounts([records.searched, records.not_searched_no_cds], RAN)).join(','), '0,0,1,0,1,0');
     return wrong;
   };
   it('is clean when unmutated', async () => {

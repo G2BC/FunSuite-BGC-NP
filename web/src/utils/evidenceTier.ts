@@ -106,11 +106,6 @@ export function tierCode(bgc: TierSource): string {
   return tierView(bgc).code;
 }
 
-/** A sort key for the tier (higher is more evidence). */
-export function tierRank(bgc: TierSource): number {
-  return tierView(bgc).rank;
-}
-
 /** The tier codes of the detector-type rule, the strongest first: what a chart that stacks the tiers lists, in the producer's order. */
 export const EVIDENCE_TIER_CODES: readonly string[] = Object.keys(TIER_WORDS);
 

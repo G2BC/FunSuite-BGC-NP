@@ -172,7 +172,6 @@ function battery(m) {
     check(JSON.stringify(m.colourModes(bgc)) === '["role","mining"]', `a BGC with a summary offers ${JSON.stringify(m.colourModes(bgc))}`);
     check(JSON.stringify(m.colourModes({ annotation: null })) === '["role"]', 'a BGC with no summary offers the role shown only');
     check(JSON.stringify(m.colourModes(clone(NO_ANNOTATOR_BGC))) === '["role"]', 'a BGC of a run with no annotator offers the role shown only');
-    check(m.defaultColourMode(bgc) === 'role', 'the track starts on the role shown');
     check(JSON.stringify(m.COLOUR_MODE_WORDS) === JSON.stringify({ role: 'Role', mining: 'BGC Mining tools only' }), `the modes are worded ${JSON.stringify(m.COLOUR_MODE_WORDS)}`);
     check(JSON.stringify(m.ROLE_SOURCE_WORDS) === JSON.stringify({ annotate: 'BGC Annotate', mining: 'BGC Mining tools' }), `the sources are worded ${JSON.stringify(m.ROLE_SOURCE_WORDS)}`);
     // the real run with no annotator: every gene's role is the BGC Mining tools'

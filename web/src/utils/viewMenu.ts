@@ -108,12 +108,6 @@ export function clusterViewProblem(view: ClusterView, kind: SampleKind): string 
 /** Does a cluster of a sample of this kind offer the view `view`? */
 export const isClusterViewOffered = (view: ClusterView, kind: SampleKind): boolean => clusterViewProblem(view, kind) === null;
 
-/** Does the place (`cluster` null for the whole sample) offer the view `view`? A view that is of neither scope is not offered. */
-export function isViewOffered(cluster: string | null, view: string, facts: SampleFacts): boolean {
-  if (cluster === null) return (viewsOfWholeSample(facts) as string[]).includes(view);
-  return (CLUSTER_VIEWS as readonly string[]).includes(view) && isClusterViewOffered(view as ClusterView, facts.kind);
-}
-
 /** The views of the whole sample a sample with these facts offers, in the order the menu lists them. */
 export function viewsOfWholeSample(facts: SampleFacts): WholeSampleView[] {
   return WHOLE_SAMPLE_VIEWS.filter((view) => wholeSampleViewProblem(view, facts) === null);

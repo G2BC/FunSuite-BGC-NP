@@ -185,7 +185,6 @@ function battery(mod) {
     assert.strictEqual(mod.FUNBGCEX_RIPP_TITLE, "FunBGCeX's own RiPP precursor call");
     assert.strictEqual(mod.FUNBGCEX_RIPP_NONE, 'FunBGCeX called no RiPP precursor in the clusters of this BGC.');
     assert.strictEqual(mod.FUNBGCEX_USTY_NONE, 'FunBGCeX names no UstY homologue in this cluster.');
-    assert.ok(mod.FUNBGCEX_RIPP_MEANING.includes('FunBGCeX names no core peptide, family or cleavage position, and FunSuite computes none from them.'));
   });
 
   return wrong;
@@ -219,7 +218,7 @@ describe("FunBGCeX's own RiPP precursor call is read from the record in one plac
   });
 
   it("is quoted by the Chemical Structure guide: the block's title and sentences, and the real BGC_002 call", () => {
-    for (const text of [frc.FUNBGCEX_RIPP_TITLE, frc.FUNBGCEX_RIPP_MEANING, frc.FUNBGCEX_RIPP_NONE, frc.FUNBGCEX_USTY_NONE]) {
+    for (const text of [frc.FUNBGCEX_RIPP_TITLE, frc.FUNBGCEX_RIPP_NONE, frc.FUNBGCEX_USTY_NONE]) {
       assert.ok(guide.includes(text), `the guide must quote: ${text}`);
     }
     const view = frc.funbgcexRippCalls(record([REAL_CALL]));
@@ -260,7 +259,6 @@ describe('The battery can fail: mutated copies of utils/funbgcexRippCall.ts disa
     ['the provenance drops the method', '`FunBGCeX cluster ${cluster}${where}: ${method ?? \'no method recorded\'}`', '`FunBGCeX cluster ${cluster}${where}`'],
     ['the provenance invents a method', "${method ?? 'no method recorded'}", "${method ?? 'upstream:funbgcex@1.0.1'}"],
     ['strings are not trimmed', "typeof value === 'string' && value.trim() !== '' ? value.trim() : null", "typeof value === 'string' && value.trim() !== '' ? value : null"],
-    ['the scope sentence stops saying FunSuite computes nothing', 'FunBGCeX names no core peptide, family or cleavage position, and FunSuite computes none from them.', 'FunBGCeX names no core peptide.'],
   ];
   for (const [name, from, to] of MUTANTS) {
     it(`fails when ${name}`, async () => {

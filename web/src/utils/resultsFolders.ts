@@ -130,11 +130,6 @@ export function availableSamplesOf(raw: unknown): AvailableSample[] {
 
 // ----- the key of a sample ----------------------------------------------------------------------------------------------------------------
 
-/** The `sample` a request carries for `name` of the opened folder `folderId` (`<folder id>/<name>`). */
-export function folderSampleKey(folderId: string, name: string): string {
-  return `${folderId}/${name}`;
-}
-
 /** A key read back: `folder` is the opened folder's id, `null` for a sample of the server's own results; `name` the sample's name. */
 export function splitSampleKey(key: string): { folder: string | null; name: string } {
   const slash = key.indexOf('/');

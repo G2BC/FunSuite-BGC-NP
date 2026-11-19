@@ -72,9 +72,6 @@ export const ROLE_WORDS: Readonly<Record<string, string>> = {
 /** The state words of a tool of the strategy (`GenePredictorState`). */
 export const PREDICTOR_STATE_WORDS: Readonly<Record<string, string>> = { answered: 'Answered', failed: 'Failed', not_requested: 'Not requested' };
 
-/** The level words (`StepStatusLevel`). */
-export const LEVEL_WORDS: Readonly<Record<StepStatusLevel, string>> = { complete: 'Complete', degraded: 'Degraded', failed: 'Failed' };
-
 /** The words of the host-genome models' status (`HostModelsStatus`). */
 export const HOST_STATUS_WORDS: Readonly<Record<HostModelsStatus, string>> = {
   used: 'Used',
@@ -692,9 +689,6 @@ export function miniprotSupportedGenes(summary: GenePredictionSummary | null | u
   const run = summary?.predictors.find((p) => p.tool === 'miniprot');
   return run !== undefined && run.state === 'answered' && isCount(run.genes_supported) ? run.genes_supported : null;
 }
-
-/** Did the run use host-genome models? (`host_models.status` is `used`): the support figure draws the row of the host model only then. */
-export const hostModelsUsed = (summary: GenePredictionSummary | null | undefined): boolean => summary?.host_models?.status === 'used';
 
 /** The Gene Prediction page's view of a dataset: the record, or `null` for a dataset that holds none (the view is not offered for it, `utils/viewMenu.ts`). */
 export function stepZeroView(report: Pick<ConsolidatedSampleReport, 'metadata'> | null | undefined): StepZeroView | null {

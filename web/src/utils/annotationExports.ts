@@ -1,4 +1,3 @@
-import type { AnnotationExportsResponse } from '../types/bgc';
 import { BGC_ANNOTATE, stepTitle } from './steps.ts';
 
 /**
@@ -129,6 +128,3 @@ export function exportsFromResponse(payload: unknown): ExportsView {
 export function genbankOf(view: ExportsView, bgcId: string): ExportFileView | null {
   return view.state === 'listed' ? (view.genbank.find((entry) => entry.bgcId === bgcId) ?? null) : null;
 }
-
-/** The listing's typed shape, for the callers that build a view from a response they already hold. */
-export type ExportsResponse = AnnotationExportsResponse;

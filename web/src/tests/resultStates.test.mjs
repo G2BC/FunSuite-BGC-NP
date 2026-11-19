@@ -1107,7 +1107,6 @@ describe('a ClassyFire class of the compound without stereochemistry says so whe
 // consolidation of one genome made before T451, which holds `gcf_id` families and none of the new fields.
 import { scenarios as bigscapeScenarios } from './miningScenarios.mjs';
 import {
-  bgcsWithReferenceFamily,
   noReferenceFamilyWords,
   readBigscapeMetadata,
   referenceFamilyView,
@@ -1135,12 +1134,6 @@ describe('one genome shows the MIBiG reference families in place of GCFs, and an
     const ref = referenceRun(run);
     assert.deepStrictEqual([ref.version, ref.cutoff, ref.bgcsWithFamily, ref.entries], ['4.0', 0.3, 15, 16]);
     assert.match(referenceRunSummary(run), /^15 BGCs with a MIBiG 4\.0 reference family \(cutoff 0\.3\)$/);
-    const withFamily = bgcsWithReferenceFamily(report.bgcs);
-    assert.deepStrictEqual(withFamily.map((r) => r.bgcId), ['BGC_045_NC_007199.1', 'BGC_046_NC_007199.1']);
-    const gt = withFamily[0].family;
-    assert.strictEqual(gt.mibigVersion, '4.0');
-    assert.strictEqual(gt.method, 'upstream:big-scape@2.0.3');
-    assert.deepStrictEqual(gt.entries.map((e) => [e.accession, e.distance, e.viaTools]), [['BGC0000355', 0.01, ['antiSMASH_8']]]);
     assert.strictEqual(referenceFamilyView(report.bgcs[0]), null);
     assert.ok(report.bgcs.every((b) => !b.gcf_id), 'no BGC of one genome carries a gcf_id');
     assert.deepStrictEqual(noReferenceFamilyWords(run).word, 'None');
@@ -1154,7 +1147,6 @@ describe('one genome shows the MIBiG reference families in place of GCFs, and an
     assert.strictEqual(singleGenomeRun(run), null);
     assert.strictEqual(referenceRun(run), null);
     assert.strictEqual(referenceRunSummary(run), null);
-    assert.deepStrictEqual(bgcsWithReferenceFamily(report.bgcs), []);
     assert.ok(report.bgcs.some((b) => b.gcf_id), 'the older report holds gcf_id families');
     assert.strictEqual(noGcfWords(report).word, 'Unclustered', 'a singleton of an older report keeps its word');
   });

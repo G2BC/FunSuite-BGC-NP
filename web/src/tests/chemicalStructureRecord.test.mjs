@@ -9,7 +9,7 @@
 // writes every sentence of `noEngineWords()` down by hand, route by route.
 // T430 (decision 52: "do not show empty frontend components"): a cell exists only for a value the record holds (`null` otherwise: no tile with
 // "Not recorded", "Not run: Class only" or "0 units" in it), the Synthesis Engine is read from the record whatever the route, and the words of
-// a record that ran no structure engine shrink to the subtitle and the one sentence the tab's list of tools gives for all of them; a record
+// a record that ran no structure engine shrink to the one sentence the tab's list of tools gives for all of them; a record
 // whose route could not be computed says that, with the producer's own reason.
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert';
@@ -102,56 +102,56 @@ const FUSED_MODULE = routedNoEngine('B_HOMOLOGY', {
   a_domains: [{ domain_id: 'RICKED_000925_A1', locus_tag: 'RICKED_000925', domain_type: 'A', predicted_substrate: 'Pro', metadata: { low_confidence: true } }],
   metadata: { reason: 'FunBGCeX PKS-NRPS -> PKS_NRPS_FUSED: B_HOMOLOGY', tools_executed: ['Stachelhaus-NN'], engine: 'ensemble', total_domains_detected: 1 },
 });
-const routedCells = (word) => [`No structure: the ${word} route runs no structure engine.`, null, null, null];
+const routedCells = () => [null, null, null];
 const cell = (text, detail = null) => ({ text, detail });
 const merged = (over) => ({ ...NRPS, ...over });
 
-// record, subtitle, monomers, cyclization, engine: what each may say. A cell that holds a value is `recorded`; the others say why not.
+// record, monomers, cyclization, engine: what each may say. A cell that holds a value is `recorded`; the others say why not.
 const TABLE = [
-  ['a Bypassed record', BYPASSED, 'No structure: the Chemical Structure step bypassed this cluster.', null, null, null],
+  ['a Bypassed record', BYPASSED, null, null, null],
   // T233: a routed Bypassed record holds the evidence harvest, an analog hit and a hint, so the words never say "no engine ran";
   // T244: they say the route's word and that the route runs no structure engine
-  ['a Class only record of the structure route', BYPASSED_ROUTED, ...routedCells('Class only')],
-  ['a Homology analog record', routedNoEngine('B_HOMOLOGY'), ...routedCells('Homology analog')],
-  ['a Needs review record', routedNoEngine('REVIEW'), ...routedCells('Needs review')],
-  ['a Skipped record', routedNoEngine('SKIP', { cores: [] }), ...routedCells('Skipped')],
+  ['a Class only record of the structure route', BYPASSED_ROUTED, ...routedCells()],
+  ['a Homology analog record', routedNoEngine('B_HOMOLOGY'), ...routedCells()],
+  ['a Needs review record', routedNoEngine('REVIEW'), ...routedCells()],
+  ['a Skipped record', routedNoEngine('SKIP', { cores: [] }), ...routedCells()],
   // the predictors ran on the fused module's A domain, the structure engine did not: the engine cell says the route, not the predictors
-  ['a Homology analog record with the A-domain call of a fused PKS-NRPS module', FUSED_MODULE, 'No structure: the Homology analog route runs no structure engine.', null, null, cell('Stachelhaus-NN', 'engine: ensemble')],
+  ['a Homology analog record with the A-domain call of a fused PKS-NRPS module', FUSED_MODULE, null, null, cell('Stachelhaus-NN', 'engine: ensemble')],
   // the route decides, not a stale alias (T231)
-  ['a Class only record whose alias reads Tier A', routedNoEngine('B_CLASS', { tractability_tier: 'Tier A' }), ...routedCells('Class only')],
-  ['a Partial record whose alias reads Bypassed', { ...NRPS_LIKE, tractability_tier: 'Bypassed' }, 'No structure was recorded for this cluster.', null, null, cell('Stachelhaus-NN', 'engine: ensemble')],
+  ['a Class only record whose alias reads Tier A', routedNoEngine('B_CLASS', { tractability_tier: 'Tier A' }), ...routedCells()],
+  ['a Partial record whose alias reads Bypassed', { ...NRPS_LIKE, tractability_tier: 'Bypassed' }, null, null, cell('Stachelhaus-NN', 'engine: ensemble')],
   // a route value that is not one of the six is no route: the record keeps the words of its alias, as an older report does
-  ['a record with an unknown route value', routedNoEngine('A_FOO'), 'No structure: the Chemical Structure step bypassed this cluster.', null, null, null],
+  ['a record with an unknown route value', routedNoEngine('A_FOO'), null, null, null],
   // an A_PARTIAL record is Tier A by the alias: no structure, no monomers, and no RAIChU: it claims neither an engine nor an assembly
-  ['an NRPS-like record of the structure route (A_PARTIAL)', NRPS_LIKE, 'No structure was recorded for this cluster.', null, null, cell('Stachelhaus-NN', 'engine: ensemble')],
-  ['a RiPP record of the structure route (candidates only)', RIPP_CANDIDATES, 'No structure was recorded for this cluster.', null, null, cell('ripp_hunter')],
-  ['a collinear Tier A record', NRPS, 'Structure assembled by RAIChU 1.0.2.', cell('1 unit'), cell('oxidative'), cell('Stachelhaus-NN + RAIChU', 'engine: ensemble')],
-  ['a RiPP record of an older report, with a structure', RIPP, 'Structure assembled by RAIChU 1.0.2.', cell('3 units'), cell('Linear', 'RiPP core peptide: no macrocyclisation is applied'), cell('ripp_hunter_raichu')],
-  ['a RiPP record whose hunter did not run', RIPP_NOT_RUN, 'No structure was recorded for this cluster.', null, null, cell('ensemble', 'the RiPP hunter did not run')],
-  ['a Tier A record of an older report', OLD_REPORT, 'No structure was recorded for this cluster.', null, null, null],
-  ['a Tier A record with no monomer list', { ...OLD_REPORT, predicted_monomer_sequence: undefined }, 'No structure was recorded for this cluster.', null, null, null],
-  ['a structure with no producer named', merged({ method: null }), 'Structure as the Chemical Structure step recorded it; the report names no producer for it.', cell('1 unit'), cell('oxidative'), cell('Stachelhaus-NN + RAIChU', 'engine: ensemble')],
-  ['a structure whose method is not_computed', merged({ method: 'not_computed' }), 'Structure as the Chemical Structure step recorded it; the report names no producer for it.', cell('1 unit'), cell('oxidative'), cell('Stachelhaus-NN + RAIChU', 'engine: ensemble')],
-  ['a structure of another upstream tool', merged({ method: 'upstream:other@2.1' }), 'Structure assembled by other 2.1.', cell('1 unit'), cell('oxidative'), cell('Stachelhaus-NN + RAIChU', 'engine: ensemble')],
-  ['a structure of a FunSuite heuristic', merged({ method: 'funsuite-heuristic:x' }), 'Structure assembled by funsuite-heuristic:x.', cell('1 unit'), cell('oxidative'), cell('Stachelhaus-NN + RAIChU', 'engine: ensemble')],
-  ['a blank SMILES', merged({ predicted_structure_smiles: '   ' }), 'No structure was recorded for this cluster.', cell('1 unit'), cell('oxidative'), cell('Stachelhaus-NN + RAIChU', 'engine: ensemble')],
-  ['tools but no engine', merged({ metadata: { tools_executed: ['Stachelhaus-NN'] } }), 'Structure assembled by RAIChU 1.0.2.', cell('1 unit'), cell('oxidative'), cell('Stachelhaus-NN')],
-  ['an engine but no tools', merged({ metadata: { engine: 'maspr' } }), 'Structure assembled by RAIChU 1.0.2.', cell('1 unit'), cell('oxidative'), cell('maspr')],
-  ['tools with entries that are no names', merged({ metadata: { tools_executed: ['RAIChU', '', '  ', 7, null], engine: 'raichu' } }), 'Structure assembled by RAIChU 1.0.2.', cell('1 unit'), cell('oxidative'), cell('RAIChU', 'engine: raichu')],
-  ['an empty tool list and an engine', merged({ metadata: { tools_executed: [], engine: 'antismash' } }), 'Structure assembled by RAIChU 1.0.2.', cell('1 unit'), cell('oxidative'), cell('antismash')],
-  ['a tool list that is a string', merged({ metadata: { tools_executed: 'RAIChU' } }), 'Structure assembled by RAIChU 1.0.2.', cell('1 unit'), cell('oxidative'), null],
-  ['a blank engine', merged({ metadata: { engine: '  ' } }), 'Structure assembled by RAIChU 1.0.2.', cell('1 unit'), cell('oxidative'), null],
-  ['two monomers and no cyclisation type', merged({ predicted_monomer_sequence: ['A', 'B'], raichu_details: {} }), 'Structure assembled by RAIChU 1.0.2.', cell('2 units'), null, cell('Stachelhaus-NN + RAIChU', 'engine: ensemble')],
-  ['cyclic candidates but no type', merged({ predicted_structure_cyclic_smiles: ['C1CC1'], raichu_details: {} }), 'Structure assembled by RAIChU 1.0.2.', cell('1 unit'), null, cell('Stachelhaus-NN + RAIChU', 'engine: ensemble')],
-  ['a cyclisation type that is no text', merged({ raichu_details: { cyclisation_type: 7 } }), 'Structure assembled by RAIChU 1.0.2.', cell('1 unit'), null, cell('Stachelhaus-NN + RAIChU', 'engine: ensemble')],
-  ['a null cyclisation type', merged({ raichu_details: { cyclisation_type: null } }), 'Structure assembled by RAIChU 1.0.2.', cell('1 unit'), null, cell('Stachelhaus-NN + RAIChU', 'engine: ensemble')],
-  ['a RiPP record with no structure', { ...RIPP, predicted_structure_smiles: null, method: null }, 'No structure was recorded for this cluster.', cell('3 units'), null, cell('ripp_hunter_raichu')],
-  ['a RiPP record that does not say is_cyclic', { ...RIPP, raichu_details: { source_mode: 'fungal_ripp_hunter' } }, 'Structure assembled by RAIChU 1.0.2.', cell('3 units'), null, cell('ripp_hunter_raichu')],
-  ['a RiPP record that says is_cyclic', { ...RIPP, raichu_details: { source_mode: 'fungal_ripp_hunter', is_cyclic: true } }, 'Structure assembled by RAIChU 1.0.2.', cell('3 units'), null, cell('ripp_hunter_raichu')],
-  ['is_cyclic of another branch', merged({ raichu_details: { source_mode: 'antismash_region', is_cyclic: false } }), 'Structure assembled by RAIChU 1.0.2.', cell('1 unit'), null, cell('Stachelhaus-NN + RAIChU', 'engine: ensemble')],
+  ['an NRPS-like record of the structure route (A_PARTIAL)', NRPS_LIKE, null, null, cell('Stachelhaus-NN', 'engine: ensemble')],
+  ['a RiPP record of the structure route (candidates only)', RIPP_CANDIDATES, null, null, cell('ripp_hunter')],
+  ['a collinear Tier A record', NRPS, cell('1 unit'), cell('oxidative'), cell('Stachelhaus-NN + RAIChU', 'engine: ensemble')],
+  ['a RiPP record of an older report, with a structure', RIPP, cell('3 units'), cell('Linear', 'RiPP core peptide: no macrocyclisation is applied'), cell('ripp_hunter_raichu')],
+  ['a RiPP record whose hunter did not run', RIPP_NOT_RUN, null, null, cell('ensemble', 'the RiPP hunter did not run')],
+  ['a Tier A record of an older report', OLD_REPORT, null, null, null],
+  ['a Tier A record with no monomer list', { ...OLD_REPORT, predicted_monomer_sequence: undefined }, null, null, null],
+  ['a structure with no producer named', merged({ method: null }), cell('1 unit'), cell('oxidative'), cell('Stachelhaus-NN + RAIChU', 'engine: ensemble')],
+  ['a structure whose method is not_computed', merged({ method: 'not_computed' }), cell('1 unit'), cell('oxidative'), cell('Stachelhaus-NN + RAIChU', 'engine: ensemble')],
+  ['a structure of another upstream tool', merged({ method: 'upstream:other@2.1' }), cell('1 unit'), cell('oxidative'), cell('Stachelhaus-NN + RAIChU', 'engine: ensemble')],
+  ['a structure of a FunSuite heuristic', merged({ method: 'funsuite-heuristic:x' }), cell('1 unit'), cell('oxidative'), cell('Stachelhaus-NN + RAIChU', 'engine: ensemble')],
+  ['a blank SMILES', merged({ predicted_structure_smiles: '   ' }), cell('1 unit'), cell('oxidative'), cell('Stachelhaus-NN + RAIChU', 'engine: ensemble')],
+  ['tools but no engine', merged({ metadata: { tools_executed: ['Stachelhaus-NN'] } }), cell('1 unit'), cell('oxidative'), cell('Stachelhaus-NN')],
+  ['an engine but no tools', merged({ metadata: { engine: 'maspr' } }), cell('1 unit'), cell('oxidative'), cell('maspr')],
+  ['tools with entries that are no names', merged({ metadata: { tools_executed: ['RAIChU', '', '  ', 7, null], engine: 'raichu' } }), cell('1 unit'), cell('oxidative'), cell('RAIChU', 'engine: raichu')],
+  ['an empty tool list and an engine', merged({ metadata: { tools_executed: [], engine: 'antismash' } }), cell('1 unit'), cell('oxidative'), cell('antismash')],
+  ['a tool list that is a string', merged({ metadata: { tools_executed: 'RAIChU' } }), cell('1 unit'), cell('oxidative'), null],
+  ['a blank engine', merged({ metadata: { engine: '  ' } }), cell('1 unit'), cell('oxidative'), null],
+  ['two monomers and no cyclisation type', merged({ predicted_monomer_sequence: ['A', 'B'], raichu_details: {} }), cell('2 units'), null, cell('Stachelhaus-NN + RAIChU', 'engine: ensemble')],
+  ['cyclic candidates but no type', merged({ predicted_structure_cyclic_smiles: ['C1CC1'], raichu_details: {} }), cell('1 unit'), null, cell('Stachelhaus-NN + RAIChU', 'engine: ensemble')],
+  ['a cyclisation type that is no text', merged({ raichu_details: { cyclisation_type: 7 } }), cell('1 unit'), null, cell('Stachelhaus-NN + RAIChU', 'engine: ensemble')],
+  ['a null cyclisation type', merged({ raichu_details: { cyclisation_type: null } }), cell('1 unit'), null, cell('Stachelhaus-NN + RAIChU', 'engine: ensemble')],
+  ['a RiPP record with no structure', { ...RIPP, predicted_structure_smiles: null, method: null }, cell('3 units'), null, cell('ripp_hunter_raichu')],
+  ['a RiPP record that does not say is_cyclic', { ...RIPP, raichu_details: { source_mode: 'fungal_ripp_hunter' } }, cell('3 units'), null, cell('ripp_hunter_raichu')],
+  ['a RiPP record that says is_cyclic', { ...RIPP, raichu_details: { source_mode: 'fungal_ripp_hunter', is_cyclic: true } }, cell('3 units'), null, cell('ripp_hunter_raichu')],
+  ['is_cyclic of another branch', merged({ raichu_details: { source_mode: 'antismash_region', is_cyclic: false } }), cell('1 unit'), null, cell('Stachelhaus-NN + RAIChU', 'engine: ensemble')],
   // A Bypassed record says the cause whatever else it carries: nothing ran, so nothing it holds is a result.
-  ['a Bypassed record that carries an engine and a type', { ...BYPASSED, metadata: { reason: REASON, engine: 'ensemble', tools_executed: ['RAIChU'] }, raichu_details: { cyclisation_type: 'oxidative' }, predicted_monomer_sequence: ['Pro'] }, 'No structure: the Chemical Structure step bypassed this cluster.', cell('1 unit'), cell('oxidative'), cell('RAIChU', 'engine: ensemble')],
-  ['a Bypassed record without metadata', { ...BYPASSED, metadata: undefined }, 'No structure: the Chemical Structure step bypassed this cluster.', null, null, null],
+  ['a Bypassed record that carries an engine and a type', { ...BYPASSED, metadata: { reason: REASON, engine: 'ensemble', tools_executed: ['RAIChU'] }, raichu_details: { cyclisation_type: 'oxidative' }, predicted_monomer_sequence: ['Pro'] }, cell('1 unit'), cell('oxidative'), cell('RAIChU', 'engine: ensemble')],
+  ['a Bypassed record without metadata', { ...BYPASSED, metadata: undefined }, null, null, null],
 ];
 
 // T244, T430: every sentence of `noEngineWords()`, route by route, written down by hand (none is built from a template here).
@@ -251,15 +251,14 @@ function rippDisagreements(fns) {
 
 function disagreements(fns) {
   const found = [...wordDisagreements(fns), ...rippDisagreements(fns)];
-  for (const [name, prediction, subtitle, monomers, cyclization, engine] of TABLE) {
+  for (const [name, prediction, monomers, cyclization, engine] of TABLE) {
     try {
       const got = {
-        subtitle: fns.structureSubtitle(prediction),
         monomers: fns.monomersCell(prediction),
         cyclization: fns.cyclizationCell(prediction),
         engine: fns.synthesisEngineCell(prediction),
       };
-      assert.deepStrictEqual(got, { subtitle, monomers, cyclization, engine }, name);
+      assert.deepStrictEqual(got, { monomers, cyclization, engine }, name);
     } catch {   // a function that throws on a record disagrees with the table too
       found.push(name);
     }
@@ -283,10 +282,6 @@ describe('The Chemical Structure tab words each value from the prediction record
         assert.doesNotMatch(text, /bypass|Tractability Gate|did not search|did not look|predictors ran/i, text);
       }
     }
-    for (const [name, prediction, expected] of WORDS_TABLE) {
-      if (!expected) continue;
-      assert.strictEqual(record.structureSubtitle(prediction), expected.subtitle, name); // the same words drive the subtitle (one source)
-    }
   });
 
   it('gives a value a cell and a record without one none: no tile says "Not recorded", "Not run" or "0 units" (decision 52)', () => {
@@ -299,14 +294,6 @@ describe('The Chemical Structure tab words each value from the prediction record
     assert.strictEqual(record.monomersCell({ ...OLD_REPORT, predicted_monomer_sequence: undefined }), null);
     // the Synthesis Engine is the record's own, whatever the route: a Homology analog record that kept a fused module's calls names its predictors
     assert.deepStrictEqual(record.synthesisEngineCell(FUSED_MODULE), cell('Stachelhaus-NN', 'engine: ensemble'));
-    assert.doesNotMatch(record.structureSubtitle(OLD_REPORT), /RAIChU|ensemble|[Ss]tereochemically/, 'a producer nobody recorded');
-  });
-
-  it('names the producer of the structure only as the record names it', () => {
-    assert.strictEqual(record.structureSubtitle(NRPS), 'Structure assembled by RAIChU 1.0.2.');
-    assert.strictEqual(record.structureSubtitle(merged({ method: 'upstream:raichu@9.9.9' })), 'Structure assembled by RAIChU 9.9.9.');
-    assert.doesNotMatch(record.structureSubtitle(BYPASSED), /RAIChU/, 'RAIChU never ran for a Bypassed cluster');
-    assert.doesNotMatch(record.structureSubtitle(merged({ method: null })), /RAIChU/);
   });
 
   it('says why a diagram is missing as the record does, else that it gives no reason', () => {
@@ -323,7 +310,7 @@ describe('The Chemical Structure tab words each value from the prediction record
     }
     // T233: a routed record's cores carry a domain architecture and its route an analog hit, and a mixed locus read its A-domain calls (gate G5)
     // without keeping them: "no engine ran", "did not search" and "before the predictors ran" are no longer true
-    for (const text of [record.BYPASSED_SUBTITLE, record.BYPASSED_ENGINES, record.structureSubtitle(BYPASSED_ROUTED)]) {
+    for (const text of [record.BYPASSED_SUBTITLE, record.BYPASSED_ENGINES]) {
       assert.doesNotMatch(text, /no engine ran|did not search|did not look|before any prediction|predictors ran|Tractability Gate/, text);
     }
     assert.strictEqual(record.BYPASSED_SUBTITLE, OLD_WORDS.subtitle);
@@ -376,11 +363,6 @@ describe('The oracle can fail: mutated copies of utils/chemicalStructureRecord.t
   };
 
   const MUTANTS = [
-    ['the subtitle claims RAIChU for a Bypassed cluster', "if (noEngine) return noEngine.subtitle;", "if (noEngine) return 'Structure assembled by RAIChU.';"],
-    ['the subtitle is the old constant', "'Structure as the Chemical Structure step recorded it; the report names no producer for it.'", "'Stereochemically resolved structure synthesized by RAIChU ensemble'"],
-    ['the subtitle ignores a missing structure', "if (!nonEmptyString(prediction.predicted_structure_smiles)) return 'No structure was recorded for this cluster.';", ''],
-    ['not_computed is a producer', "if (!label || label === 'not_computed') return null;", 'if (!label) return null;'],
-    ['the version is dropped', '`${upstream[1].toLowerCase() === \'raichu\' ? \'RAIChU\' : upstream[1]} ${upstream[2]}`', "upstream[1].toLowerCase() === 'raichu' ? 'RAIChU' : upstream[1]"],
     ['an empty list is "0 units"', "if (!Array.isArray(monomers) || monomers.length === 0) return null;", 'if (!Array.isArray(monomers)) return null;'],
     ['a missing list is a cell', "if (!Array.isArray(monomers) || monomers.length === 0) return null;", "if (!Array.isArray(monomers)) return null;\n  if (monomers.length === 0) return value('0 units');\n  if (false) return null;"],
     ['one monomer is "1 units"', "monomers.length === 1 ? 'unit' : 'units'", "'units'"],
