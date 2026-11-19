@@ -16789,10 +16789,12 @@ describe('A BGC Mining tool that did not run is said in the web, and no mining c
     const NOT_A_RESULT = new Set([
       'components/dashboard/BgcAnnotateCard.tsx', // BGC Annotate: card T432
       'components/dashboard/ClassDistribution.tsx', // the class chart of the consolidation: drawn for every dataset with a BGC
+      'components/dashboard/ClusterAtlas.tsx', // the genome dashboard's gene map of every cluster (T804): drawn only for 40 clusters or fewer, over the cluster's genes; its own block at the end of this file pins it
       'components/dashboard/ElementMap.tsx', // the Starship dashboard's element map (T801): drawn only over a sequence's genes; its own block at the end of this file pins it
       'components/dashboard/FilesMenu.tsx', // the Files menu of a dashboard's head (T801): a control, drawn only for a listing the server gave
       'components/dashboard/DashboardSection.tsx', // a section of the dashboards (T800): draws nothing for no figure, no panel and no line; its own block at the end of this file pins it
       'components/dashboard/Panel.tsx', // a panel of a dashboard (T800): draws nothing for no body
+      'components/dashboard/StepAlerts.tsx', // the line of each degraded or failed step in a dashboard's head (T804): a step that completed says nothing
       'components/dashboard/KpiBanner.tsx', // tiles, guarded one by one (see findings)
       'components/dashboard/SequenceGenesSection.tsx', // the Gene Prediction sequence's genes (T639): drawn for a Gene Prediction dataset alone, nothing for a genome; its own block below pins it
       'components/dashboard/SequenceTrack.tsx', // the section's whole-sequence track (T639): drawn only over genes
@@ -22775,6 +22777,7 @@ describe("The dashboard's parts: tokens that hold their contrast in both themes,
 
   it('registers every chart: each draws nothing for no data, names itself, and a new one has to be looked at', () => {
     const PARTS = {
+      'Barcode.tsx': { guard: /if \(columns\.length === 0\) return null;/, named: /aria-label=\{`\$\{name\}: /, outline: /dv-edge/ }, // T804
       'Bullets.tsx': { guard: /if \(rows\.length === 0\) return null;/, named: /aria-label=\{name\}/ }, // T802
       'Columns.tsx': { guard: /if \(kept\.length === 0\) return null;/, named: /aria-label=\{name\}/ },
       'CrossTable.tsx': { guard: /if \(rows\.length === 0 \|\| cols\.length === 0\) return null;/, named: /<caption className="sr-only">\{caption\}<\/caption>/ },
@@ -22782,6 +22785,7 @@ describe("The dashboard's parts: tokens that hold their contrast in both themes,
       'DeepPkStrips.tsx': { guard: /if \(groups\.length === 0\) return null;/, named: /aria-label=\{`\$\{row\.name\}/ }, // T802
       'FamilyRows.tsx': { guard: /if \(rows\.length === 0\) return null;/, named: /aria-label=\{name\}/ },
       'Fingerprint.tsx': { guard: /if \(shown\.length === 0 \|\| rows\.length === 0\) return null;/, named: /<caption className="sr-only">\{caption\}<\/caption>/, outline: /dv-edge/ }, // T802
+      'GoEnrichment.tsx': { guard: /if \(view\.groups\.length === 0 \|\| view\.rows\.length === 0\) return null;/, named: /<caption className="sr-only">\{caption\}<\/caption>/, outline: /dv-edge/ }, // T804
       'HeatTable.tsx': { guard: /if \(rows\.length === 0 \|\| cols\.length === 0\) return null;/, named: /<caption className="sr-only">\{caption\}<\/caption>/ },
       'Icicle.tsx': { guard: /if \(columns\.length === 0\) return null;/, named: /aria-label=\{`\$\{name\}: /, outline: /dv-edge/ },
       'Lollipop.tsx': { guard: /if \(rows\.length === 0\) return null;/, named: /<caption className="sr-only">\{name\}<\/caption>/, outline: /dv-edge/ }, // T802
@@ -22792,6 +22796,7 @@ describe("The dashboard's parts: tokens that hold their contrast in both themes,
       'Scatter.tsx': { guard: /if \(points\.length === 0\) return null;/, named: /aria-label=\{name\}/ },
       'Spans.tsx': { guard: /if \(rows\.length === 0 \|\| !\(high > low\)\) return null;/, named: /aria-label=\{`\$\{name\}\. /, outline: /dv-edge/ },
       'StackedBars.tsx': { guard: /if \(kept\.length === 0\) return null;/, named: /aria-label=\{name\}/ },
+      'Upset.tsx': { guard: /if \(combos\.length === 0 \|\| members\.length === 0\) return null;/, named: /aria-label=\{`\$\{name\}\. /, outline: /dv-edge/ }, // T804
       'WholeBar.tsx': { guard: /if \(shown\.length === 0\) return null;/, named: /aria-label=\{`\$\{name\}: /, outline: /dv-edge/ },
     };
     const HELPERS = new Set(['ChartKeys.tsx', 'ChartScroller.tsx', 'CompoundLegend.tsx', 'PartsBar.tsx']); // no chart of their own: a legend, a scroll region, the bar the charts share
@@ -22993,7 +22998,7 @@ describe('The Starship dashboard: its page, its pure readers, its map, its menu 
   function findings(sources) {
     const found = [];
     const app = strip(sources['App.tsx'] ?? '');
-    if (!/isStarship\(data\.report\) \? <StarshipDashboardPage \/> : <DashboardPage navigate=\{navigate\} \/>/.test(app)) found.push("App.tsx: a Starship's dashboard view draws StarshipDashboardPage and a genome's keeps DashboardPage");
+    if (!/isStarship\(data\.report\) \? <StarshipDashboardPage \/> : <GenomeDashboardPage \/>/.test(app)) found.push("App.tsx: a Starship's dashboard view draws StarshipDashboardPage and a genome's draws GenomeDashboardPage (T804)");
     for (const name of PURE) {
       const code = strip(sources[name] ?? '');
       if (/from 'react'|from "react"|\bfetch\(|localStorage|sessionStorage|document\.|window\.|Math\.random/.test(code)) found.push(`${name}: a pure reader imports no React and touches no browser, storage or network`);
@@ -23066,7 +23071,7 @@ describe('The Starship dashboard: its page, its pure readers, its map, its menu 
       return findings({ ...base, [file]: base[file].replace(from, to) });
     };
     const catches = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
-    catches(mutated('App.tsx', '<StarshipDashboardPage /> : <DashboardPage', '<DashboardPage navigate={navigate} /> : <DashboardPage'), 'a Starship\'s dashboard view draws StarshipDashboardPage');
+    catches(mutated('App.tsx', '<StarshipDashboardPage /> : <GenomeDashboardPage', '<GenomeDashboardPage /> : <GenomeDashboardPage'), 'a Starship\'s dashboard view draws StarshipDashboardPage');
     catches(mutated('utils/elementMap.ts', 'export const MAP_ROW_BP', "import React from 'react';\nexport const MAP_ROW_BP"), 'imports no React');
     catches(mutated('utils/starshipDashboard.ts', 'const n0 =', 'const x = () => fetch("/api");\nconst n0 ='), 'touches no browser');
     catches(mutated('components/dashboard/starship/StarshipHead.tsx', '<FilesMenu sampleId={sampleId} view={files} />', ''), 'carries the Files menu');
@@ -23406,5 +23411,120 @@ describe('The Starship\'s Genes view is ONE table of every gene, read in one pla
       .map((file) => path.relative(webSrcDir, file).split(path.sep).join('/'));
     assert.deepStrictEqual(spells, [TABLE]);
     assert.doesNotMatch(stripComments(read(TABLE)), /(?<![\w:-])sticky(?![\w-])/, 'the table\'s classes do not spell sticky: the stylesheet\'s `.genes-region thead th` does, in the window it names');
+  });
+});
+
+describe('The genome dashboard: its page, its pure readers, its charts and the gate of the self-resistance panel (T804)', () => {
+  // T804: the page a whole genome opens on (Gene Annotation, BGC Prediction and BGC Annotation over every cluster). The view models (`utils/genomeDashboard.ts` and the three it joins) read the records through the readers the
+  // app already has and hand the components data; the components read no record. `genomeDashboard.test.mjs` and `genomeDashboardRender.test.mjs` check the numbers over the real records of the approved page; this block pins what
+  // a source scan can: the wiring, the purity, the gate of the self-resistance summary (a chart with a summary, never a table of genes), the tokens of the GO circles and the limit of the gene maps.
+  const read = (name) => fs.readFileSync(path.join(webSrcDir, name), 'utf-8');
+  const strip = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const PURE = ['utils/genomeDashboard.ts', 'utils/genomeBgcPrediction.ts', 'utils/genomeBgcAnnotation.ts', 'utils/clusterAtlas.ts'];
+  const GENOME_DIR = 'components/dashboard/genome';
+  const genomeFiles = () => fs.readdirSync(path.join(webSrcDir, GENOME_DIR)).filter((f) => f.endsWith('.tsx')).map((f) => `${GENOME_DIR}/${f}`);
+  const COMPONENTS = () => [...genomeFiles(), 'components/dashboard/ClusterAtlas.tsx', 'components/dashboard/StepAlerts.tsx', ...['Upset', 'Barcode', 'GoEnrichment'].map((c) => `components/dashboard/charts/${c}.tsx`)];
+
+  function findings(sources) {
+    const found = [];
+    const app = strip(sources['App.tsx'] ?? '');
+    if (!/isStarship\(data\.report\) \? <StarshipDashboardPage \/> : <GenomeDashboardPage \/>/.test(app)) found.push('App.tsx: a genome\'s dashboard view draws GenomeDashboardPage');
+    for (const name of PURE) {
+      const code = strip(sources[name] ?? '');
+      if (/from 'react'|from "react"|\bfetch\(|localStorage|sessionStorage|document\.|window\.|Math\.random/.test(code)) found.push(`${name}: a pure reader imports no React and touches no browser, storage or network`);
+      if (/hypergeom|binomial|logGamma|factorial/i.test(code)) found.push(`${name}: the web computes no statistic: the run did`);
+    }
+    const page = strip(sources['pages/GenomeDashboardPage.tsx'] ?? '');
+    if (!/genomeDashboardView\(report\)/.test(page) || /\.metadata|\.bgcs\b|\.annotation\b/.test(page)) found.push('pages/GenomeDashboardPage.tsx: the page builds the view with genomeDashboardView and reads no record itself');
+    for (const name of COMPONENTS()) {
+      const code = strip(sources[name] ?? '');
+      if (/\.metadata\b|\.bgcs\b|\.annotation\b|dangerouslySetInnerHTML|innerHTML/.test(code)) found.push(`${name}: a component draws a view and reads no record, and injects no markup`);
+      if (/<h1[\s>]/.test(code)) found.push(`${name}: the app owns the one h1 of a page`);
+      if (/<button\b(?![^>]*type=)/.test(code)) found.push(`${name}: a button names its type`);
+      if (/#[0-9a-fA-F]{6}\b/.test(code.replace(/&#x?[0-9a-fA-F]+;/g, ''))) found.push(`${name}: a colour of a genome part comes from a token, never a hex`);
+    }
+    const dashboard = strip(sources[`${GENOME_DIR}/GenomeDashboard.tsx`] ?? '');
+    const order = ['<GenomeHead', '<SectionNav', '<GenomeGeneAnnotationSection', '<GenomeBgcPredictionSection', '<GenomeBgcAnnotationSection', '{after}'].map((tag) => dashboard.indexOf(tag));
+    if (order.some((at) => at < 0) || order.some((at, i) => i > 0 && at < order[i - 1])) found.push('GenomeDashboard.tsx: the head, the navigation and the sections are drawn in the order of the analysis, with a slot after them');
+    for (const [file, section] of [['GenomeGeneAnnotationSection', 'gene-annotation'], ['GenomeBgcPredictionSection', 'bgc-prediction'], ['GenomeBgcAnnotationSection', 'bgc-annotation']]) {
+      if (!new RegExp(`<DashboardSection\\s+section="${section}"`).test(strip(sources[`${GENOME_DIR}/${file}.tsx`] ?? ''))) found.push(`${file}.tsx: the section frame of ${section}`);
+    }
+    // the self-resistance summary: built by the module that holds the release gate, never a table of genes
+    const annotation = strip(sources['utils/genomeBgcAnnotation.ts'] ?? '');
+    if (!/resistancePanel\(metadata, inputs, genes\)/.test(annotation)) found.push('genomeBgcAnnotation.ts: the self-resistance panel is the one of bgcAnnotationDashboard.ts, which draws it only while the gate of the track is open');
+    const shared = strip(sources['components/dashboard/sections/BgcAnnotationSection.tsx'] ?? '');
+    const resistance = /const Resistance:[\s\S]*?\n\);\n/.exec(shared)?.[0] ?? '';
+    if (resistance === '' || /<table|<tr\b|<td\b|locusTag|\.genes\b/.test(resistance)) found.push('BgcAnnotationSection.tsx: the self-resistance summary is a chart with a summary: no table and no gene named');
+    if (/\b(genes|rows|locusTags)\??:/.test(/export interface ResistancePanel[\s\S]*?\n}/.exec(strip(sources['utils/bgcAnnotationDashboard.ts'] ?? ''))?.[0] ?? '')) found.push('bgcAnnotationDashboard.ts: ResistancePanel holds no list of genes');
+    // the gene maps: one scale, drawn for 40 clusters or fewer, each map a link to its cluster
+    const prediction = strip(sources['utils/genomeBgcPrediction.ts'] ?? '');
+    if (!/export const ATLAS_MAX_CLUSTERS = 40;/.test(prediction) || !/atlas: clusters\.length <= ATLAS_MAX_CLUSTERS/.test(prediction)) found.push('genomeBgcPrediction.ts: the gene map of every cluster is drawn for 40 clusters or fewer');
+    if (!/\{\.\.\.bgcLinkProps\(map\.clusterId\)\}/.test(strip(sources['components/dashboard/ClusterAtlas.tsx'] ?? ''))) found.push('ClusterAtlas.tsx: a map is a link to its cluster, by the one link helper');
+    // the GO circles are decorative (their number is text), outlined, and take their shade from the tokens
+    const go = strip(sources['components/dashboard/charts/GoEnrichment.tsx'] ?? '');
+    if (!/aria-hidden="true"/.test(go) || !/dv-edge/.test(go) || !/var\(--dv-p-1\)/.test(go) || !/var\(--dv-p-4\)/.test(go)) found.push('GoEnrichment.tsx: a circle is decorative, outlined and shaded by the p-value tokens');
+    const css = sources['index.css'] ?? '';
+    for (const n of [1, 2, 3, 4]) if (!new RegExp(`--dv-p-${n}: theme\\('colors\\.pvalue\\.step-${n}\\.DEFAULT'\\)`).test(css) || !new RegExp(`--dv-p-${n}: theme\\('colors\\.pvalue\\.step-${n}\\.dark'\\)`).test(css)) found.push(`index.css: --dv-p-${n} has a light and a dark value from the config`);
+    // a class written whole: no template-built Tailwind class in the new parts
+    for (const name of COMPONENTS()) if (/className=\{`[^`]*\$\{[^}]*\}[^`]*\b(?:bg|text|border|w|h|grid-cols|col-span)-/.test(strip(sources[name] ?? ''))) found.push(`${name}: a Tailwind class built with a template is dropped by the build: write it whole`);
+    return found;
+  }
+  const sourcesNow = () => {
+    const names = [...PURE, 'App.tsx', 'pages/GenomeDashboardPage.tsx', 'index.css', ...COMPONENTS(), 'utils/bgcAnnotationDashboard.ts', 'components/dashboard/sections/BgcAnnotationSection.tsx'];
+    return Object.fromEntries(names.map((name) => [name, read(name)]));
+  };
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(findings(sourcesNow()), []);
+  });
+
+  it('the genome folder holds the head, the three sections, the captains table, the class link and the page that joins them', () => {
+    assert.deepStrictEqual(genomeFiles().map((f) => path.basename(f)).sort(), ['CaptainsTable.tsx', 'ClassLink.tsx', 'GenomeBgcAnnotationSection.tsx', 'GenomeBgcPredictionSection.tsx', 'GenomeDashboard.tsx', 'GenomeGeneAnnotationSection.tsx', 'GenomeHead.tsx']);
+  });
+
+  it('the shades of the adjusted p-value of a GO term get darker with the evidence on a light card and lighter on a dark one, so the strongest is always the most contrasting', () => {
+    const config = fs.readFileSync(path.join(webSrcDir, '..', 'tailwind.config.js'), 'utf-8');
+    const block = /pvalue: \{([\s\S]*?)\n        \},/.exec(config)[1];
+    const hex = (n, which) => new RegExp(`'step-${n}': \\{ DEFAULT: '(#[0-9a-f]{6})', dark: '(#[0-9a-f]{6})' \\}`).exec(block)[which];
+    const luminance = (colour) => {
+      const channel = (i) => {
+        const c = parseInt(colour.slice(1 + 2 * i, 3 + 2 * i), 16) / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      };
+      return 0.2126 * channel(0) + 0.7152 * channel(1) + 0.0722 * channel(2);
+    };
+    const light = [1, 2, 3, 4].map((n) => luminance(hex(n, 1)));
+    const dark = [1, 2, 3, 4].map((n) => luminance(hex(n, 2)));
+    for (let i = 1; i < 4; i += 1) {
+      assert.ok(light[i - 1] > light[i], `light step ${i} to ${i + 1} gets darker`);
+      assert.ok(dark[i - 1] < dark[i], `dark step ${i} to ${i + 1} gets lighter`);
+    }
+    // the darkest step holds 3:1 against a white card and the lightest against the dark card (the outline holds the palest ends)
+    const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    assert.ok(ratio(light[3], 1) >= 3 && ratio(dark[3], luminance('#0f172a')) >= 3);
+  });
+
+  it('runs its scan over mutated sources (the scan itself)', () => {
+    const base = sourcesNow();
+    const mutated = (file, from, to) => {
+      assert.ok(base[file].includes(from), `mutation anchor missing in ${file}: ${from}`);
+      return findings({ ...base, [file]: base[file].replace(from, to) });
+    };
+    const catches = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    catches(mutated('App.tsx', '<StarshipDashboardPage /> : <GenomeDashboardPage />', '<StarshipDashboardPage /> : <StarshipDashboardPage />'), 'draws GenomeDashboardPage');
+    catches(mutated('utils/genomeBgcPrediction.ts', 'export const ATLAS_MAX_CLUSTERS = 40;', 'export const ATLAS_MAX_CLUSTERS = 400;'), 'for 40 clusters or fewer');
+    catches(mutated('utils/clusterAtlas.ts', 'export const ATLAS_PX_PER_KB', "import React from 'react';\nexport const ATLAS_PX_PER_KB"), 'imports no React');
+    catches(mutated('utils/genomeDashboard.ts', 'export interface GenomeGeneAnnotationView', 'const x = () => fetch("/api");\nexport interface GenomeGeneAnnotationView'), 'touches no browser');
+    catches(mutated('utils/genomeBgcAnnotation.ts', 'resistancePanel(metadata, inputs, genes)', 'null'), 'self-resistance panel is the one of bgcAnnotationDashboard.ts');
+    catches(mutated('components/dashboard/sections/BgcAnnotationSection.tsx', '<FigureLine items={panel.figures} />', '<FigureLine items={panel.figures} /><table><tr><td>{panel.locusTag}</td></tr></table>'), 'no table and no gene named');
+    catches(findings({ ...base, 'components/dashboard/charts/GoEnrichment.tsx': base['components/dashboard/charts/GoEnrichment.tsx'].replaceAll('aria-hidden="true"', '') }), 'decorative');
+    catches(mutated('components/dashboard/genome/GenomeBgcPredictionSection.tsx', "'var(--dv-tone-3)'", "'#64748b'"), 'never a hex');
+    catches(mutated('components/dashboard/genome/GenomeHead.tsx', '<FilesMenu', '<h1>x</h1><FilesMenu'), 'one h1');
+    catches(mutated('components/dashboard/ClusterAtlas.tsx', '{...bgcLinkProps(map.clusterId)}', 'href="#x"'), 'a link to its cluster');
+    catches(mutated('components/dashboard/genome/GenomeDashboard.tsx', '<GenomeBgcPredictionSection view={view.bgcPrediction} atlas={view.atlas} />', ''), 'order of the analysis');
+    catches(mutated('components/dashboard/genome/GenomeBgcPredictionSection.tsx', '<DashboardSection\n      section="bgc-prediction"', '<DashboardSection\n      section="gene-annotation"'), 'section frame of bgc-prediction');
+    catches(mutated('index.css', "--dv-p-2: theme('colors.pvalue.step-2.dark');", ''), '--dv-p-2');
+    catches(mutated('components/dashboard/genome/CaptainsTable.tsx', '<table', '<button><table'), 'names its type');
+    catches(mutated('pages/GenomeDashboardPage.tsx', 'genomeDashboardView(report)', 'report.metadata'), 'builds the view with genomeDashboardView');
   });
 });

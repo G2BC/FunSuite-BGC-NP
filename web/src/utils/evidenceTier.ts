@@ -111,6 +111,32 @@ export function tierRank(bgc: TierSource): number {
   return tierView(bgc).rank;
 }
 
+/** The tier codes of the detector-type rule, the strongest first: what a chart that stacks the tiers lists, in the producer's order. */
+export const EVIDENCE_TIER_CODES: readonly string[] = Object.keys(TIER_WORDS);
+
+/** Whether the code says the genes of the core are supported by two or more detector types (the strongest tier of the rule). A word of an older report, an unknown word and no word are not. */
+export const hasTwoDetectorTypes = (code: string | null | undefined): boolean => code === 'multi_evidence';
+
+/** The shape that stands for an evidence tier beside its code, so the tier never rests on colour: a filled circle, a ring, a dashed ring. */
+export type TierMarkKind = 'filled' | 'ring' | 'dashed';
+
+/** The tier codes that have a mark, strongest first: a tool-count word of an older report is not comparable and has none, and `no_detector` is no tier. */
+export const MARKED_TIER_CODES: readonly string[] = ['multi_evidence', 'single_evidence', 'anchor_only'];
+
+/** The mark of a tier code, or `null` for a word that has none. */
+export function tierMarkOf(code: string | null | undefined): TierMarkKind | null {
+  switch (code) {
+    case 'multi_evidence':
+      return 'filled';
+    case 'single_evidence':
+      return 'ring';
+    case 'anchor_only':
+      return 'dashed';
+    default:
+      return null;
+  }
+}
+
 /** The words after "Consensus:" in the track's export subtitle. */
 export function tierSubtitle(bgc: TierSource): string {
   const code = tierCode(bgc);

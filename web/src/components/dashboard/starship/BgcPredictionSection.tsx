@@ -6,7 +6,7 @@ import type { PanelItem } from '../Panel';
 import { Spans } from '../charts/Spans';
 
 /** The colour of each detector's bar; the name is the row's label, so the colour only groups the detector's rows. */
-const DETECTOR_TONES: Readonly<Record<string, string>> = { antiSMASH: '#4338ca', FunBGCeX: '#0e7490', 'f-BGM': '#b45309', ICSBGC: '#be185d', CASSIS: '#047857' };
+export const DETECTOR_TONES: Readonly<Record<string, string>> = { antiSMASH: '#4338ca', FunBGCeX: '#0e7490', 'f-BGM': '#b45309', ICSBGC: '#be185d', CASSIS: '#047857' };
 
 /** The key and value rows of a cluster: its class, tier, genes, core genes and the captains of its contig. */
 const Facts: React.FC<{ cluster: ClusterView }> = ({ cluster }) => {

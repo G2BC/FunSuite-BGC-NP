@@ -12,7 +12,7 @@
  */
 import type { AnnotationRole, ConsolidatedBGC, ConsolidatedSampleReport, GeneFeature, OutsideBgcGene } from '../types/bgc';
 import { captainWords } from './captainOrientation.ts';
-import { ANNOTATION_ROLES, CLASS_LABELS, EVIDENCE_LEVELS, FLAG_NAMES, PRODUCT_RUNG_LABELS, ROLE_WORDS, classWordFor, geneAnnotation, geneProduct, geneSelfResistance, geneVirulence, stepZeroGenes } from './annotationRecord.ts';
+import { ANNOTATION_ROLES, CLASS_LABELS, EVIDENCE_LEVELS, FLAG_NAMES, PRODUCT_RUNG_LABELS, ROLE_WORDS, SECRETION_CLASSES, SECRETION_CLASS_WORDS, classWordFor, geneAnnotation, geneProduct, geneSelfResistance, geneVirulence, stepZeroGenes } from './annotationRecord.ts';
 import type { CazyFamiliesView, GeneScope } from './annotationRecord.ts';
 import { readsStepZeroOutput } from './genePrediction.ts';
 import { tally, tallyBy } from './dashboardTallies.ts';
@@ -52,6 +52,10 @@ export interface DashboardGene {
   cazy: CazyFamiliesView;
   /** The classical-secretion class the summary records (T481), `null` where none is recorded. */
   secretionClass: string | null;
+  /** The number of transmembrane helices (T501): `null` is NOT ASSESSED (no transmembrane source assessed the protein, or the gene has no summary), never 0. */
+  tmCount: number | null;
+  /** The GPI proxy's reading the summary records (`positive`, `negative`, ...), `null` where none is recorded. */
+  gpiProxy: string | null;
   /** The gene's virulence statement (T686, policy P19), `null` where the summary carries no block. A statement is a claim only by `claims`. */
   virulenceAxis: { association: string | null; claims: boolean; level: string | null; kinds: string[]; predictedRole: string | null } | null;
   /** The gene's resistance-track block (T694, policy P6): the candidate flag, the copies of its marker outside every cluster and its place against the core extent; `null` where the summary carries none. */
@@ -83,6 +87,8 @@ function rowOf(gene: GeneFeature | OutsideBgcGene, scope: GeneScope, clusterIds:
       integrity: null,
       cazy: { state: 'not_recorded', all: [], catalytic: [], modules: [] },
       secretionClass: null,
+      tmCount: null,
+      gpiProxy: null,
       virulenceAxis: null,
       selfResistance: null,
     };
@@ -107,6 +113,8 @@ function rowOf(gene: GeneFeature | OutsideBgcGene, scope: GeneScope, clusterIds:
     integrity: summary.integrity.state === 'value' ? summary.integrity.value.status : null,
     cazy: summary.cazyFamilies,
     secretionClass: summary.localizationRecord.secretionClass,
+    tmCount: summary.tmCount.state === 'value' ? summary.tmCount.value : null,
+    gpiProxy: summary.localizationRecord.gpiProxy,
     virulenceAxis:
       virulence.state === 'block'
         ? { association: virulence.block.association, claims: virulence.block.claims, level: virulence.block.level, kinds: virulence.block.kinds.map((kind) => kind.key), predictedRole: virulence.block.predictedRole }
@@ -134,6 +142,25 @@ export function readDashboardGenes(report: Pick<ConsolidatedSampleReport, 'bgcs'
   if (view.state !== 'genes') return { state: 'not_recorded' };
   const detected = new Set((report.bgcs ?? []).filter(isDetected).map((bgc) => bgc.consolidated_id));
   return { state: 'genes', genes: view.genes.map((row) => rowOf(row.gene, view.scope, row.bgcIds.filter((id) => detected.has(id)), report)) };
+}
+
+/**
+ * Every gene of a whole-genome result as a row: the genes the detected clusters list, once each (a gene two clusters list is in the first and says both in `clusterIds`), in the order of the
+ * clusters. BGC Annotate annotates the genes of the clusters of a genome and no others, so every annotated gene of a genome is a gene of a cluster. A result that records no cluster is
+ * `not_recorded`; a Starship (Gene Prediction's output) has its own reader, `readDashboardGenes`, which also holds the genes outside every cluster.
+ */
+export function readGenomeGenes(report: Pick<ConsolidatedSampleReport, 'bgcs' | 'metadata'>): DashboardGenes {
+  const clusters = (report.bgcs ?? []).filter(isDetected);
+  if (clusters.length === 0) return { state: 'not_recorded' };
+  const seen = new Map<string, { gene: GeneFeature; scope: ConsolidatedBGC; ids: string[] }>();
+  for (const bgc of clusters) {
+    for (const gene of bgc.genes ?? []) {
+      const known = seen.get(gene.locus_tag);
+      if (known === undefined) seen.set(gene.locus_tag, { gene, scope: bgc, ids: [bgc.consolidated_id] });
+      else if (!known.ids.includes(bgc.consolidated_id)) known.ids.push(bgc.consolidated_id);
+    }
+  }
+  return { state: 'genes', genes: [...seen.values()].map((entry) => rowOf(entry.gene, entry.scope, entry.ids, report)) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -296,6 +323,51 @@ export function namingTally(genes: readonly DashboardGene[]): { source: string; 
 /** The genes by review flag (a gene with two flags is in two rows), the commonest first. */
 export function flagTally(genes: readonly DashboardGene[]): Counted<string> {
   return tally(genes.flatMap((gene) => gene.flags));
+}
+
+export interface TopologyTable {
+  /** The secretion classes some gene has, in the order of the classes (the strongest claim first). */
+  rows: { key: string; label: string }[];
+  /** The numbers of membrane helices some gene has (`0`, `1`, `2–6`, `7–11`, `12+`), then `Not assessed` where a gene's count was not assessed. */
+  cols: { key: string; label: string }[];
+  /** `values[r][c]`: the genes of row r and column c. */
+  values: number[][];
+  /** The genes the GPI proxy reads as anchored: the proxy's own call (T481), counted once in a line under the table. */
+  anchored: number;
+}
+
+/** The bins of the number of membrane helices, as the table's columns: a short head each, because five columns and a total share a third of the page. */
+export const HELIX_BINS: readonly { key: string; label: string; low: number; high: number }[] = [
+  { key: '0', label: '0', low: 0, high: 0 },
+  { key: '1', label: '1', low: 1, high: 1 },
+  { key: '2-6', label: '2–6', low: 2, high: 6 },
+  { key: '7-11', label: '7–11', low: 7, high: 11 },
+  { key: '12+', label: '12+', low: 12, high: Number.POSITIVE_INFINITY },
+];
+
+const NOT_ASSESSED_COLUMN = 'not_assessed';
+
+/**
+ * The genes by secretion class and by the number of transmembrane helices: one table in place of two lists, because the two readings explain each other (rule BA-25). Only the genes the summary gives
+ * a secretion class are counted; a gene with no helix count is in the `Not assessed` column, never in `0`. `null` when the table would have one row and one column: there is nothing to cross.
+ */
+export function topologyTable(genes: readonly DashboardGene[]): TopologyTable | null {
+  const read = genes.filter((gene) => gene.secretionClass !== null);
+  if (read.length === 0) return null;
+  const binOf = (gene: DashboardGene): string => (gene.tmCount === null ? NOT_ASSESSED_COLUMN : (HELIX_BINS.find((bin) => gene.tmCount !== null && bin.low <= gene.tmCount && gene.tmCount <= bin.high)?.key ?? NOT_ASSESSED_COLUMN));
+  const cols = HELIX_BINS.filter((bin) => read.some((gene) => binOf(gene) === bin.key)).map(({ key, label }) => ({ key, label }));
+  if (read.some((gene) => binOf(gene) === NOT_ASSESSED_COLUMN)) cols.push({ key: NOT_ASSESSED_COLUMN, label: 'Not assessed' });
+  const known: readonly string[] = SECRETION_CLASSES;
+  const present = [...new Set(read.map((gene) => gene.secretionClass as string))];
+  const order = [...known.filter((key) => present.includes(key)), ...present.filter((key) => !known.includes(key)).sort()];
+  const rows = order.map((key) => ({ key, label: Object.prototype.hasOwnProperty.call(SECRETION_CLASS_WORDS, key) ? SECRETION_CLASS_WORDS[key as keyof typeof SECRETION_CLASS_WORDS] : key }));
+  if (rows.length < 2 && cols.length < 2) return null;
+  return {
+    rows,
+    cols,
+    values: rows.map((row) => cols.map((col) => read.filter((gene) => gene.secretionClass === row.key && binOf(gene) === col.key).length)),
+    anchored: read.filter((gene) => gene.gpiProxy === 'positive').length,
+  };
 }
 
 /** The roles and the flags and rungs this module words, for the tests that keep them equal to the app's tables. */
