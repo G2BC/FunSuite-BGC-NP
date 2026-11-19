@@ -970,6 +970,8 @@ export interface CuratedSourceView {
   orderMeasured: boolean;
   /** The same numbers as recorded (T802: a dashboard's gauge): the mean identity of the paired genes, 0 to 1; the reference's genes and how many were matched; the absolute Kendall tau of the gene order and the pairs it was measured over. `null` where the record has none. */
   identity: number | null;
+  /** The share of the reference's genes matched one to one (`reference_coverage`), 0 to 1; `null` where the record has none. */
+  coverage: number | null;
   referenceGenes: number | null;
   referenceGenesMatched: number | null;
   orderTau: number | null;
@@ -1125,6 +1127,7 @@ function curatedSourceView(raw: unknown): CuratedSourceView | null {
     meanIdentity: percent(identity),
     orderMeasured: tau !== null,
     identity,
+    coverage,
     referenceGenes: total,
     referenceGenesMatched: matched,
     orderTau: tau,

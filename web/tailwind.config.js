@@ -99,6 +99,14 @@ export default {
           'step-2': { DEFAULT: '#2dd4bf', dark: '#14b8a6' }, // teal-400 / teal-500
           'step-3': { DEFAULT: '#0f766e', dark: '#99f6e4' }, // teal-700 / teal-200
         },
+        // The shade of the adjusted p-value of a GO term in the genome dashboard (T804): below 0.05, 0.01, 0.001 and 0.00001. The light page runs from the palest to the darkest, the dark page the other
+        // way, so the strongest is always the most contrasting with its card; every circle draws the `chart.edge` outline, which holds 3:1 where the palest tone does not.
+        pvalue: {
+          'step-1': { DEFAULT: '#a7f3d0', dark: '#064e3b' }, // emerald-200 / emerald-900
+          'step-2': { DEFAULT: '#34d399', dark: '#059669' }, // emerald-400 / emerald-600
+          'step-3': { DEFAULT: '#059669', dark: '#34d399' }, // emerald-600 / emerald-400
+          'step-4': { DEFAULT: '#064e3b', dark: '#a7f3d0' }, // emerald-900 / emerald-200
+        },
         // The chip that carries a family's id, by the database of the id: white text on it (4.5:1 or more), 3:1 or more against a card in both themes (one tone for both).
         family: { ipr: '#0e7490', pfam: '#7c3aed', other: '#64748b' }, // cyan-700 (InterPro), violet-600 (Pfam), slate-500
       },

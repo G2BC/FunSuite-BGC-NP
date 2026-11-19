@@ -281,3 +281,116 @@ export function goSlimView(metadata: unknown): GoView | null {
     unit: `genes by term of ${SLIM_WORDS[record.parameters.slim_subset] ?? record.parameters.slim_subset}; ${n0(record.annotated_genes)} of ${n0(record.genes)} genes carry a term${sources.length > 0 ? ` (${sources.join(', ')})` : ''}${tested}`,
   };
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The genome dashboard's panel (T804)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** The steps of the adjusted p-value a circle is shaded by, the strongest first: `step` 4 is the darkest on a light card. */
+export const GO_P_STEPS: readonly { below: number; step: 1 | 2 | 3 | 4; words: string }[] = [
+  { below: 1e-5, step: 4, words: 'below 0.00001' },
+  { below: 1e-3, step: 3, words: 'below 0.001' },
+  { below: 1e-2, step: 2, words: 'below 0.01' },
+  { below: Number.POSITIVE_INFINITY, step: 1, words: 'below 0.05' },
+];
+
+/** How many lead terms of each class the table lists. */
+export const GO_LEAD_TERMS_SHOWN = 4;
+
+/** The circle's size in px: from 8 up to 24, the area growing with the number of genes (the largest circle of the table is the one with the most genes). */
+export const goCircleSize = (genes: number, most: number): number => Math.round(8 + 16 * Math.sqrt(most > 0 ? genes / most : 0));
+
+/** The step of an adjusted p-value (the first step whose limit it is under). */
+export const goPStep = (pAdjusted: number): 1 | 2 | 3 | 4 => GO_P_STEPS.find((step) => pAdjusted < step.below)?.step ?? 1;
+
+export interface GoEnrichmentCell {
+  /** The genes of the class that carry the term, printed beside the circle. */
+  genes: number;
+  /** The circle's size in px, and its shade (1 to 4: the adjusted p-value). */
+  size: number;
+  step: 1 | 2 | 3 | 4;
+  /** `22 of 300 genes of the class carry the term, 29 of 963 of all clusters; adjusted p 1.2e-9`, the record's counts. */
+  title: string;
+}
+
+export interface GoEnrichmentRow {
+  id: string;
+  name: string;
+  /** `BP`, `MF`, `CC` and the aspect in full. */
+  short: string;
+  long: string;
+  /** One cell for each group of the table, in the order of the groups; `null` where the term is not over-represented in the group. */
+  cells: (GoEnrichmentCell | null)[];
+}
+
+export interface GoEnrichmentGroup {
+  /** The consensus class of the clusters of the group, as recorded. */
+  group: string;
+  /** The genes of the group that carry a term, and its clusters. */
+  annotated: number;
+  clusters: number;
+}
+
+export interface GoEnrichmentView {
+  groups: GoEnrichmentGroup[];
+  rows: GoEnrichmentRow[];
+  /** The genes of the result and those that carry a term, the sources of the terms (`eggNOG-mapper`, `InterProScan`) and the adjusted p-value the test was cut at: what the panel's unit line says. */
+  genes: number;
+  annotated: number;
+  sources: string[];
+  alpha: number;
+}
+
+const p2 = (p: number): string => String(Number(p.toPrecision(2)));
+
+/**
+ * The terms over-represented among the genes of the clusters of each class of a GENOME, against the genes of all clusters (the function `go_item` of `docs/redesign/tools/build_sections.py`): a column for each
+ * class that has at least one term below alpha, the largest class first (ties in the recorded order); a row for each of the four most significant lead terms of each class (one for each line of descent), a term that
+ * two classes share once. The cells are the record's counts; the test is the pipeline's. `null` for a result that carries no block, one the run could not make, one in which no gene carries a term, a block that is a
+ * Starship's and a genome in which no class has a term below alpha.
+ */
+export function goEnrichmentView(metadata: unknown): GoEnrichmentView | null {
+  const view = goTerms(metadata);
+  if (view.state !== 'assessed') return null;
+  const record = view.record;
+  if (record.kind !== 'genome' || record.annotated_genes === null || record.annotated_genes === 0 || record.genes === null || record.genes === 0) return null;
+  const tests = groupsWithSignificantTerms(record)
+    .map((test, index) => ({ test, index }))
+    .sort((a, b) => b.test.clusters - a.test.clusters || a.index - b.index)
+    .map(({ test }) => test);
+  if (tests.length === 0) return null;
+  const chosen: GoTermTest[] = [];
+  for (const test of tests) {
+    const taken = new Set(chosen.map((term) => term.id));
+    chosen.push(...leadTerms(test, GO_LEAD_TERMS_SHOWN).filter((term) => !taken.has(term.id)));
+  }
+  const byGroup = tests.map((test) => new Map(test.terms.map((term) => [term.id, term] as const)));
+  const most = Math.max(1, ...tests.flatMap((_, g) => chosen.flatMap((term) => byGroup[g].get(term.id)?.group_genes ?? [])));
+  const rows = chosen.map((term): GoEnrichmentRow => {
+    const words = GO_NAMESPACE_WORDS[term.namespace];
+    return {
+      id: term.id,
+      name: term.name,
+      short: words.short,
+      long: words.long,
+      cells: byGroup.map((terms, g) => {
+        const hit = terms.get(term.id);
+        if (hit === undefined) return null;
+        return {
+          genes: hit.group_genes,
+          size: goCircleSize(hit.group_genes, most),
+          step: goPStep(hit.p_adjusted),
+          title: `${n0(hit.group_genes)} of ${n0(hit.group_size)} genes of ${tests[g].group} carry the term, ${n0(hit.set_genes)} of ${n0(hit.set_size)} of all clusters; adjusted p ${p2(hit.p_adjusted)}`,
+        };
+      }),
+    };
+  });
+  return {
+    groups: tests.map((test) => ({ group: test.group, annotated: test.annotated, clusters: test.clusters })),
+    rows,
+    genes: record.genes,
+    annotated: record.annotated_genes,
+    sources: record.sources.map((source) => GO_SOURCE_WORDS[source] ?? source),
+    alpha: record.parameters.alpha,
+  };
+}

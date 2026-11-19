@@ -3,7 +3,7 @@ import { BgcDataProvider, useBgcData } from './context/BgcDataContext';
 import { Navbar } from './components/layout/Navbar';
 import { Footer } from './components/layout/Footer';
 import { HomePage } from './pages/HomePage';
-import { DashboardPage } from './pages/DashboardPage';
+import { GenomeDashboardPage } from './pages/GenomeDashboardPage';
 import { StarshipDashboardPage } from './pages/StarshipDashboardPage';
 import { DiscoveryPage } from './pages/DiscoveryPage';
 import { ExplorerPage } from './pages/ExplorerPage';
@@ -133,8 +133,8 @@ const AppContent: React.FC = () => {
     const page = pageOfWholeSampleView(shown.view, shown.query);
     switch (page.page) {
       case 'dashboard':
-        // a Starship opens on its own dashboard (T801); a genome keeps BGC Mining's page until its dashboard is built (T804)
-        return isStarship(data.report) ? <StarshipDashboardPage /> : <DashboardPage navigate={navigate} />;
+        // a Starship opens on its own dashboard (T801) and a genome on its (T804)
+        return isStarship(data.report) ? <StarshipDashboardPage /> : <GenomeDashboardPage />;
       case 'explorer':
         return <ExplorerPage navigate={navigate} />;
       case 'bgc-annotate':

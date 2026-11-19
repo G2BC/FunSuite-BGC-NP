@@ -405,11 +405,19 @@ html:has(header :focus-visible) {
   --dv-aln-1: theme('colors.alignment.step-1.DEFAULT');
   --dv-aln-2: theme('colors.alignment.step-2.DEFAULT');
   --dv-aln-3: theme('colors.alignment.step-3.DEFAULT');
+  --dv-p-1: theme('colors.pvalue.step-1.DEFAULT');
+  --dv-p-2: theme('colors.pvalue.step-2.DEFAULT');
+  --dv-p-3: theme('colors.pvalue.step-3.DEFAULT');
+  --dv-p-4: theme('colors.pvalue.step-4.DEFAULT');
 }
 .dark {
   --dv-aln-1: theme('colors.alignment.step-1.dark');
   --dv-aln-2: theme('colors.alignment.step-2.dark');
   --dv-aln-3: theme('colors.alignment.step-3.dark');
+  --dv-p-1: theme('colors.pvalue.step-1.dark');
+  --dv-p-2: theme('colors.pvalue.step-2.dark');
+  --dv-p-3: theme('colors.pvalue.step-3.dark');
+  --dv-p-4: theme('colors.pvalue.step-4.dark');
   --dv-bar-gene-prediction: theme('colors.section.gene-prediction.dark');
   --dv-bar-gene-annotation: theme('colors.section.gene-annotation.dark');
   --dv-bar-bgc-prediction: theme('colors.section.bgc-prediction.dark');

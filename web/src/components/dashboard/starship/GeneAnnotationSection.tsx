@@ -2,6 +2,7 @@ import React from 'react';
 import { RuleLink } from '../../common/RuleLink';
 import { barWidth, formatCount, percentWords } from '../../../utils/chartGeometry';
 import { levelByRole, localizationTally, namingTally, flagTally, proteinClasses, reviewFlagWords, roleTally } from '../../../utils/dashboardGenes';
+import type { DashboardGene, GeneAnnotationFigures } from '../../../utils/dashboardGenes';
 import type { GeneAnnotationView, GoView } from '../../../utils/starshipDashboard';
 import { ANNOTATION_ROLE_COLORS, ANNOTATION_ROLE_FALLBACK } from '../../../utils/colorScales';
 import { roleWords } from '../../../utils/dashboardGenes';
@@ -80,94 +81,132 @@ const Coverage: React.FC<{ rows: GeneAnnotationView['coverage'] }> = ({ rows }) 
   </ul>
 );
 
+/** The panel of the genes by role (rule BA-11). */
+export function rolePanel(genes: readonly DashboardGene[]): PanelItem | false {
+  const roles = roleTally(genes);
+  if (roles.length === 0) return false;
+  return {
+    title: 'Role',
+    unit: 'genes',
+    rule: <RuleLink id="BA-11" />,
+    span: 4,
+    body: (
+      <Donut
+        name="Genes by role"
+        parts={roles.map(([role, n]) => ({ key: role, label: (<span className="inline-flex items-baseline gap-1.5"><RoleSwatch role={role} />{roleWords(role)}</span>), plain: roleWords(role), count: n, tone: (ANNOTATION_ROLE_COLORS[role] ?? ANNOTATION_ROLE_FALLBACK).bg }))}
+        centre={formatCount(roles.reduce((sum, [, n]) => sum + n, 0))}
+        centreLabel="genes"
+      />
+    ),
+  };
+}
+
+/** The panel of the genes at each evidence level, by role (rule BA-5). */
+export function levelPanel(genes: readonly DashboardGene[]): PanelItem | false {
+  if (roleTally(genes).length === 0) return false;
+  return {
+    title: 'Evidence level by role',
+    unit: 'genes',
+    rule: <RuleLink id="BA-5" />,
+    span: 4,
+    body: (
+      <StackedBars
+        name="Evidence level by role"
+        rows={levelByRole(genes).map((row) => ({ key: row.role, label: (<span className="inline-flex items-baseline gap-1.5"><RoleSwatch role={row.role} />{roleWords(row.role)}</span>), parts: row.levels }))}
+        tones={LEVEL_TONES}
+        words={LEVEL_WORDS}
+      />
+    ),
+  };
+}
+
+/** The panel of the 12 most frequent protein classes, each bar in the colour of the role the class gives. */
+export function classPanel(genes: readonly DashboardGene[]): PanelItem | false {
+  const classes = proteinClasses(genes);
+  if (classes.rows.length === 0) return false;
+  return {
+    title: 'Protein class',
+    unit: `the ${classes.rows.length} most frequent of ${classes.of}; colour is the role`,
+    span: 4,
+    body: <RankedBars name="Genes by protein class; the bar takes the colour of the role the class gives" rows={classes.rows.map((row) => ({ key: row.classId, label: row.word, count: row.genes, tone: roleTone(row.role) }))} />,
+  };
+}
+
+/** The panel of the genes by DeepLoc's predicted localization. */
+export function localizationPanel(genes: readonly DashboardGene[]): PanelItem | false {
+  const places = localizationTally(genes);
+  if (places.length === 0) return false;
+  return {
+    title: 'Localization',
+    unit: 'genes (DeepLoc)',
+    span: 4,
+    body: <Rings name="Genes by predicted localization" parts={places.map(([place, n]) => ({ key: place, label: place, count: n, tone: PLACE_TONES[place] ?? '#94a3b8' }))} />,
+  };
+}
+
+/** The panel of where each gene's product name comes from, in the order of the naming rules (rule BA-24). */
+export function namingPanel(genes: readonly DashboardGene[]): PanelItem | false {
+  const naming = namingTally(genes);
+  if (naming.length === 0) return false;
+  return {
+    title: 'Where a product name comes from',
+    unit: 'genes, in the order of the naming rules',
+    rule: <RuleLink id="BA-24" />,
+    span: 4,
+    body: <RankedBars name="Genes by the source of their product name" rows={naming.map((row) => ({ key: row.source, label: row.words, count: row.genes, tone: row.source === 'none' || row.source === 'input_annotation' ? '#94a3b8' : undefined }))} />,
+  };
+}
+
+/** The panel of the review flags the genes carry (rule BA-29). */
+export function flagsPanel(genes: readonly DashboardGene[]): PanelItem | false {
+  const flags = flagTally(genes);
+  if (flags.length === 0) return false;
+  return {
+    title: 'Review flags',
+    unit: 'genes carrying the flag',
+    rule: <RuleLink id="BA-29" />,
+    span: 4,
+    body: <RankedBars name="Genes that carry a review flag" rows={flags.map(([flag, n]) => ({ key: flag, label: reviewFlagWords(flag), count: n, tone: FLAG_TONE }))} />,
+  };
+}
+
+/** The panel of the share of the proteins each annotator gave an evidence row. */
+export function coveragePanel(coverage: GeneAnnotationView['coverage']): PanelItem | false {
+  return coverage.length > 0 && { title: 'Annotator coverage', unit: 'share of the proteins each annotator gave at least one evidence row', span: 12, body: <Coverage rows={coverage} /> };
+}
+
+/** The heading figures of Gene Annotation: the genes, those with an assigned role, at level E1 or E2, with a product name, with an EC number, the transporters and the regulation genes. */
+export const geneAnnotationFigureList = (figures: GeneAnnotationFigures): { value: number | null; label: string }[] => [
+  { value: figures.genes, label: 'genes' },
+  { value: figures.withRole, label: 'with an assigned role' },
+  { value: figures.atE1OrE2, label: 'at level E1 or E2' },
+  { value: figures.named, label: 'with a product name' },
+  { value: figures.withEc, label: 'with an EC number' },
+  { value: figures.transporters, label: 'transporters' },
+  { value: figures.regulation, label: 'regulation genes' },
+];
+
 /**
  * Section 2 of the Starship dashboard, Gene Annotation (T801; the function `gene_annotation` of `docs/redesign/tools/build_sections.py`): what the genes of the element are. Heading figures: the
  * genes, those with an assigned role, at level E1 or E2, with a product name, with an EC number, the transporters and the regulation genes. Panels, in this order: role, evidence level by role,
  * protein class (the 12 most frequent), localization, where a product name comes from, review flags, GO terms and annotator coverage. A panel is drawn only when the result has records for it:
  * a result with no GO block draws no GO panel, and a figure that no gene has a value for is not drawn. `extra` are the panels a Starship with no detected cluster draws here that a Starship with
- * one draws in the BGC Annotation section (the catalytic integrity and the families of the genes).
+ * one draws in the BGC Annotation section (the catalytic integrity and the families of the genes). The genome's section is `components/dashboard/genome/GenomeGeneAnnotationSection.tsx`, which
+ * shares these panels.
  */
 export const GeneAnnotationSection: React.FC<{ view: GeneAnnotationView | null; extra?: readonly PanelItem[] }> = ({ view, extra = [] }) => {
   if (view === null) return null;
   const { genes, figures, go, coverage } = view;
-  const roles = roleTally(genes);
-  const roleCount = roles.reduce((sum, [, n]) => sum + n, 0);
-  const classes = proteinClasses(genes);
-  const places = localizationTally(genes);
-  const naming = namingTally(genes);
-  const flags = flagTally(genes);
   const panels: (PanelItem | false)[] = [
-    roles.length > 0 && {
-      title: 'Role',
-      unit: 'genes',
-      rule: <RuleLink id="BA-11" />,
-      span: 4,
-      body: (
-        <Donut
-          name="Genes by role"
-          parts={roles.map(([role, n]) => ({ key: role, label: (<span className="inline-flex items-baseline gap-1.5"><RoleSwatch role={role} />{roleWords(role)}</span>), plain: roleWords(role), count: n, tone: (ANNOTATION_ROLE_COLORS[role] ?? ANNOTATION_ROLE_FALLBACK).bg }))}
-          centre={formatCount(roleCount)}
-          centreLabel="genes"
-        />
-      ),
-    },
-    roles.length > 0 && {
-      title: 'Evidence level by role',
-      unit: 'genes',
-      rule: <RuleLink id="BA-5" />,
-      span: 4,
-      body: (
-        <StackedBars
-          name="Evidence level by role"
-          rows={levelByRole(genes).map((row) => ({ key: row.role, label: (<span className="inline-flex items-baseline gap-1.5"><RoleSwatch role={row.role} />{roleWords(row.role)}</span>), parts: row.levels }))}
-          tones={LEVEL_TONES}
-          words={LEVEL_WORDS}
-        />
-      ),
-    },
-    classes.rows.length > 0 && {
-      title: 'Protein class',
-      unit: `the ${classes.rows.length} most frequent of ${classes.of}; colour is the role`,
-      span: 4,
-      body: <RankedBars name="Genes by protein class; the bar takes the colour of the role the class gives" rows={classes.rows.map((row) => ({ key: row.classId, label: row.word, count: row.genes, tone: roleTone(row.role) }))} />,
-    },
-    places.length > 0 && {
-      title: 'Localization',
-      unit: 'genes (DeepLoc)',
-      span: 4,
-      body: <Rings name="Genes by predicted localization" parts={places.map(([place, n]) => ({ key: place, label: place, count: n, tone: PLACE_TONES[place] ?? '#94a3b8' }))} />,
-    },
-    naming.length > 0 && {
-      title: 'Where a product name comes from',
-      unit: 'genes, in the order of the naming rules',
-      rule: <RuleLink id="BA-24" />,
-      span: 4,
-      body: <RankedBars name="Genes by the source of their product name" rows={naming.map((row) => ({ key: row.source, label: row.words, count: row.genes, tone: row.source === 'none' || row.source === 'input_annotation' ? '#94a3b8' : undefined }))} />,
-    },
-    flags.length > 0 && {
-      title: 'Review flags',
-      unit: 'genes carrying the flag',
-      rule: <RuleLink id="BA-29" />,
-      span: 4,
-      body: <RankedBars name="Genes that carry a review flag" rows={flags.map(([flag, n]) => ({ key: flag, label: reviewFlagWords(flag), count: n, tone: FLAG_TONE }))} />,
-    },
+    rolePanel(genes),
+    levelPanel(genes),
+    classPanel(genes),
+    localizationPanel(genes),
+    namingPanel(genes),
+    flagsPanel(genes),
     ...extra,
     go !== null && { title: 'GO terms', unit: go.unit, rule: <RuleLink id="BA-23" />, span: 12, body: <GoTerms go={go} /> },
-    coverage.length > 0 && { title: 'Annotator coverage', unit: 'share of the proteins each annotator gave at least one evidence row', span: 12, body: <Coverage rows={coverage} /> },
+    coveragePanel(coverage),
   ];
-  return (
-    <DashboardSection
-      section="gene-annotation"
-      figures={[
-        { value: figures.genes, label: 'genes' },
-        { value: figures.withRole, label: 'with an assigned role' },
-        { value: figures.atE1OrE2, label: 'at level E1 or E2' },
-        { value: figures.named, label: 'with a product name' },
-        { value: figures.withEc, label: 'with an EC number' },
-        { value: figures.transporters, label: 'transporters' },
-        { value: figures.regulation, label: 'regulation genes' },
-      ]}
-      panels={panels}
-    />
-  );
+  return <DashboardSection section="gene-annotation" figures={geneAnnotationFigureList(figures)} panels={panels} />;
 };

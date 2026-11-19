@@ -131,6 +131,9 @@ export function recordedProximities(bgc: Pick<ConsolidatedBGC, 'mobilome'>): Map
   return records;
 }
 
+/** Whether the BGC has a captain within the distance the report was consolidated with (`mobilome.nearest_captain`, a filter: a BGC whose captains are all farther has none). */
+export const hasNearestCaptain = (bgc: Pick<ConsolidatedBGC, 'mobilome'>): boolean => (bgc.mobilome?.nearest_captain ?? null) !== null;
+
 export function starshipMachineryView(report: ConsolidatedSampleReport, bgc: ConsolidatedBGC): StarshipMachineryView {
   const sequence = readsStepZeroOutput(report);
   const summary = genePredictionSummary(report);
