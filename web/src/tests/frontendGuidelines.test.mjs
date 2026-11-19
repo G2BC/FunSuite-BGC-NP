@@ -22779,6 +22779,7 @@ describe("The dashboard's parts: tokens that hold their contrast in both themes,
     const PARTS = {
       'Barcode.tsx': { guard: /if \(columns\.length === 0\) return null;/, named: /aria-label=\{`\$\{name\}: /, outline: /dv-edge/ }, // T804
       'Bullets.tsx': { guard: /if \(rows\.length === 0\) return null;/, named: /aria-label=\{name\}/ }, // T802
+      'ClusterMatrix.tsx': { guard: /if \(columns\.length === 0 \|\| rows\.length === 0\) return null;/, named: /<caption className="sr-only">\{caption\}<\/caption>/, outline: /dv-edge/ }, // T805
       'Columns.tsx': { guard: /if \(kept\.length === 0\) return null;/, named: /aria-label=\{name\}/ },
       'CrossTable.tsx': { guard: /if \(rows\.length === 0 \|\| cols\.length === 0\) return null;/, named: /<caption className="sr-only">\{caption\}<\/caption>/ },
       'Donut.tsx': { guard: /if \(shown\.length === 0\) return null;/, named: /aria-label=\{`\$\{name\}: /, outline: /stroke="var\(--dv-edge\)"/ },
@@ -23109,7 +23110,10 @@ describe('Sections 4 to 7 of the Starship dashboard: pure view models, charts th
     }
     for (const section of SECTIONS) {
       const code = strip(sources[`${SECTION_DIR}/${section}.tsx`] ?? '');
-      if (!new RegExp(`export const ${section}: React\\.FC<\\{ view: \\w+ \\| null \\}> = \\(\\{ view \\}\\) => \\{\\n  if \\(view === null \\|\\| view\\.panels\\.length === 0\\) return null;`).test(code)) found.push(`${section}.tsx: a section draws nothing for no view and for a view with no panel`);
+      // T805: the three chemistry sections take an `empty` line (a genome with clusters and no record says so in one line); without it, no view and a view with no panel draw nothing
+      const plain = new RegExp(`export const ${section}: React\\.FC<\\{ view: \\w+ \\| null \\}> = \\(\\{ view \\}\\) => \\{\\n  if \\(view === null \\|\\| view\\.panels\\.length === 0\\) return null;`);
+      const withEmpty = new RegExp(`export const ${section}: React\\.FC<\\{ view: \\w+ \\| null; empty\\?: string \\}> = \\(\\{ view, empty \\}\\) => \\{\\n  if \\(view === null \\|\\| \\(view\\.panels\\.length === 0 && empty === undefined\\)\\) return null;`);
+      if (!plain.test(code) && !withEmpty.test(code)) found.push(`${section}.tsx: a section draws nothing for no view and for a view with no panel`);
       if (RECORD_FIELDS.test(code) || /dangerouslySetInnerHTML|innerHTML/.test(code)) found.push(`${section}.tsx: a component draws a view and reads no record, and injects no markup`);
       if (/<h1[\s>]/.test(code) || /<button\b(?![^>]*type=)/.test(code)) found.push(`${section}.tsx: the app owns the one h1, and a button names its type`);
     }
@@ -23182,7 +23186,7 @@ describe('Sections 4 to 7 of the Starship dashboard: pure view models, charts th
     const catches = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
     catches(mutated('utils/bgcAnnotationDashboard.ts', 'const n0 =', 'const x = () => fetch("/api");\nconst n0 ='), 'touches no browser');
     catches(mutated('utils/stripScale.ts', 'export const MIN_FOR_BREAK', "import React from 'react';\nexport const MIN_FOR_BREAK"), 'imports no React');
-    catches(mutated(`${SECTION_DIR}/BioactivitiesSection.tsx`, 'if (view === null || view.panels.length === 0) return null;', ''), 'draws nothing for no view');
+    catches(mutated(`${SECTION_DIR}/BioactivitiesSection.tsx`, 'if (view === null || (view.panels.length === 0 && empty === undefined)) return null;', ''), 'draws nothing for no view');
     catches(mutated(`${SECTION_DIR}/BgcAnnotationSection.tsx`, '<BgcAnnotationBody panel={panel} />', '<BgcAnnotationBody panel={panel} /><i>{report.metadata}</i>'), 'reads no record');
     catches(mutated(`${SECTION_DIR}/ChemicalClassificationSection.tsx`, '<FactRows', '<h1>x</h1><FactRows'), 'one h1');
     catches(mutated('components/dashboard/charts/Bullets.tsx', '<CompoundMark key={mark.index}', '<i key={mark.index}'), 'never by colour alone');
@@ -23444,7 +23448,7 @@ describe('The genome dashboard: its page, its pure readers, its charts and the g
       if (/#[0-9a-fA-F]{6}\b/.test(code.replace(/&#x?[0-9a-fA-F]+;/g, ''))) found.push(`${name}: a colour of a genome part comes from a token, never a hex`);
     }
     const dashboard = strip(sources[`${GENOME_DIR}/GenomeDashboard.tsx`] ?? '');
-    const order = ['<GenomeHead', '<SectionNav', '<GenomeGeneAnnotationSection', '<GenomeBgcPredictionSection', '<GenomeBgcAnnotationSection', '{after}'].map((tag) => dashboard.indexOf(tag));
+    const order = ['<GenomeHead', '<SectionNav', '<GenomeGeneAnnotationSection', '<GenomeBgcPredictionSection', '<GenomeBgcAnnotationSection', '<ChemicalStructuresSection', '<GenomeChemicalClassificationSection', '<BioactivitiesSection', '{after}'].map((tag) => dashboard.indexOf(tag));
     if (order.some((at) => at < 0) || order.some((at, i) => i > 0 && at < order[i - 1])) found.push('GenomeDashboard.tsx: the head, the navigation and the sections are drawn in the order of the analysis, with a slot after them');
     for (const [file, section] of [['GenomeGeneAnnotationSection', 'gene-annotation'], ['GenomeBgcPredictionSection', 'bgc-prediction'], ['GenomeBgcAnnotationSection', 'bgc-annotation']]) {
       if (!new RegExp(`<DashboardSection\\s+section="${section}"`).test(strip(sources[`${GENOME_DIR}/${file}.tsx`] ?? ''))) found.push(`${file}.tsx: the section frame of ${section}`);
@@ -23478,8 +23482,8 @@ describe('The genome dashboard: its page, its pure readers, its charts and the g
     assert.deepStrictEqual(findings(sourcesNow()), []);
   });
 
-  it('the genome folder holds the head, the three sections, the captains table, the class link and the page that joins them', () => {
-    assert.deepStrictEqual(genomeFiles().map((f) => path.basename(f)).sort(), ['CaptainsTable.tsx', 'ClassLink.tsx', 'GenomeBgcAnnotationSection.tsx', 'GenomeBgcPredictionSection.tsx', 'GenomeDashboard.tsx', 'GenomeGeneAnnotationSection.tsx', 'GenomeHead.tsx']);
+  it('the genome folder holds the head, the four sections only a genome has, the captains table, the class link and the page that joins them', () => {
+    assert.deepStrictEqual(genomeFiles().map((f) => path.basename(f)).sort(), ['CaptainsTable.tsx', 'ClassLink.tsx', 'GenomeBgcAnnotationSection.tsx', 'GenomeBgcPredictionSection.tsx', 'GenomeChemicalClassificationSection.tsx', 'GenomeDashboard.tsx', 'GenomeGeneAnnotationSection.tsx', 'GenomeHead.tsx']);
   });
 
   it('the shades of the adjusted p-value of a GO term get darker with the evidence on a light card and lighter on a dark one, so the strongest is always the most contrasting', () => {
@@ -23527,4 +23531,136 @@ describe('The genome dashboard: its page, its pure readers, its charts and the g
     catches(mutated('components/dashboard/genome/CaptainsTable.tsx', '<table', '<button><table'), 'names its type');
     catches(mutated('pages/GenomeDashboardPage.tsx', 'genomeDashboardView(report)', 'report.metadata'), 'builds the view with genomeDashboardView');
   });
+});
+
+describe('The genome dashboard\'s chemistry sections: many compounds, the CHAMOIS table, one reader of every record, a line for a genome with nothing (T805)', () => {
+  // T805: sections 5 to 7 of the genome dashboard (Chemical Structures, Chemical Classification, Bioactivities) over many structures. The view models read the records through the readers the app already has and
+  // hand the components data; `genomeChemistry.test.mjs` and `genomeChemistryRender.test.mjs` check the numbers over the real records of the approved page; this block pins what a source scan can.
+  const read = (name) => fs.readFileSync(path.join(webSrcDir, name), 'utf-8');
+  const strip = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const FILES = [
+    'utils/genomeChemicalClassification.ts',
+    'utils/genomeDashboard.ts',
+    'utils/chemicalClassificationDashboard.ts',
+    'utils/chemicalStructuresDashboard.ts',
+    'utils/bioactivitiesDashboard.ts',
+    'utils/curatedClassification.ts',
+    'utils/structureRoute.ts',
+    'utils/predictedStructure.ts',
+    'utils/chartGeometry.ts',
+    'utils/tableWidths.ts',
+    'components/dashboard/charts/ClusterMatrix.tsx',
+    'components/dashboard/charts/Fingerprint.tsx',
+    'components/dashboard/charts/StackedBars.tsx',
+    'components/dashboard/charts/PropertyMatrix.tsx',
+    'components/dashboard/charts/HeatTable.tsx',
+    'components/dashboard/genome/GenomeChemicalClassificationSection.tsx',
+    'components/dashboard/genome/GenomeDashboard.tsx',
+    'components/dashboard/sections/ChemicalStructuresSection.tsx',
+    'components/dashboard/sections/ChemicalClassificationSection.tsx',
+    'components/dashboard/sections/BioactivitiesSection.tsx',
+  ];
+
+  function findings(sources) {
+    const found = [];
+    const code = (name) => strip(sources[name] ?? '');
+    // the view model of section 6 is pure and computes no statistic: the pipeline made every figure it counts
+    const view = code('utils/genomeChemicalClassification.ts');
+    if (/from 'react'|from "react"|\bfetch\(|localStorage|sessionStorage|document\.|window\.|Math\.random/.test(view)) found.push('genomeChemicalClassification.ts: a view model imports no React and touches no browser, storage or network');
+    if (/hypergeom|binomial|logGamma|factorial|Math\.log|Math\.exp/i.test(view)) found.push('genomeChemicalClassification.ts: the web computes no statistic; a cell is the probability CHAMOIS gave');
+    // the rule-based class is read in ONE place, and a cluster the step has no record for is counted nowhere (null is never "not assigned")
+    for (const [name, text] of Object.entries(sources)) {
+      if (name !== 'utils/curatedClassification.ts' && /\bfunsuite_rule_based_class\b/.test(strip(text))) found.push(`${name}: the rule-based class is read by ruleBasedClass of curatedClassification.ts alone`);
+    }
+    if (!/if \(!classification\) return null;\n  return text\(classification\.funsuite_rule_based_class\) \?\? RULE_NOT_ASSIGNED;/.test(code('utils/curatedClassification.ts'))) found.push('curatedClassification.ts: ruleBasedClass is null for a cluster the step has no record for and "not assigned" for one the rules gave no class');
+    // CHAMOIS: the heading figure counts the clusters it ANSWERED for (it ran), not the ones with a class; a class counts from the floor
+    const classification = code('utils/chemicalClassificationDashboard.ts');
+    if (!/chamoisState\(cluster\.bgc\.chemical_classification\)\?\.kind === 'available'/.test(classification)) found.push('chemicalClassificationDashboard.ts: a cluster with a CHAMOIS answer is one whose state is available');
+    if (!/chamoisClassesByProbability\(state\.prediction\)/.test(view)) found.push('genomeChemicalClassification.ts: the classes of the table are the ones at the floor (chamoisClassesByProbability)');
+    if (!/export const CHAMOIS_BANDED_ABOVE = 50;/.test(view)) found.push('genomeChemicalClassification.ts: the columns are a band, not an id, above 50 clusters');
+    // the table: a link for each column named by its cluster, a number for each filled cell, a caption, the outline of the chart edge
+    const matrix = code('components/dashboard/charts/ClusterMatrix.tsx');
+    if (!/aria-label=\{`\$\{col\.id\}, \$\{col\.title\}`\}/.test(matrix)) found.push('ClusterMatrix.tsx: a banded column is a link named by its cluster and its class');
+    if (!/<span className="sr-only">\{value\.toFixed\(2\)\}<\/span>/.test(matrix)) found.push('ClusterMatrix.tsx: every filled cell holds its number for a screen reader');
+    if (!/dv-edge \$\{HEAT_CLASS\[shadeAbove\(value, floor\)\]\}/.test(matrix)) found.push('ClusterMatrix.tsx: a filled cell is shaded from the floor and outlined, so its pale tones hold 3:1');
+    if (!/<ChartScroller label=\{caption\}>/.test(matrix) || /<th(?![^>]*scope=)[ >]/.test(matrix.replace(/<thead>/g, ''))) found.push('ClusterMatrix.tsx: a table scrolls inside its own labelled region and every head has a scope');
+    if (/#[0-9a-fA-F]{6}\b/.test(matrix)) found.push('ClusterMatrix.tsx: a colour of a chart comes from a token, never a hex');
+    // the wide tables take their widths from the one pure module a test checks against the panel of 1280 px
+    if (/from 'react'|from "react"|document\.|window\./.test(code('utils/tableWidths.ts'))) found.push('tableWidths.ts: a width is a pure number');
+    if (!/minWidth: clusterMatrixMinWidth\(columns\.length, banded\)/.test(matrix)) found.push('ClusterMatrix.tsx: the table\'s width is clusterMatrixMinWidth, which a test holds under the panel of 1280 px');
+    if (!/minWidth: fingerprintMinWidth\(shown, narrow\)/.test(code('components/dashboard/charts/Fingerprint.tsx'))) found.push('Fingerprint.tsx: the table\'s width is fingerprintMinWidth, which a test holds under the panel of 1280 px');
+    // the section component draws a view and reads no record
+    for (const name of ['components/dashboard/genome/GenomeChemicalClassificationSection.tsx', 'components/dashboard/charts/ClusterMatrix.tsx']) {
+      const text = code(name);
+      if (/\.metadata\b|\.bgcs\b|\.annotation\b|\.chemical_classification\b|dangerouslySetInnerHTML|innerHTML/.test(text)) found.push(`${name}: a component draws a view and reads no record, and injects no markup`);
+      if (/<h1[\s>]/.test(text) || /<button\b(?![^>]*type=)/.test(text)) found.push(`${name}: the app owns the one h1, and a button names its type`);
+    }
+    // a genome with clusters and nothing recorded says so in one line for each section, in the words of the approved page
+    const empties = { 'components/dashboard/sections/ChemicalStructuresSection.tsx': 'No structure, core enzyme or structure hint is recorded for this sample.', 'components/dashboard/sections/ChemicalClassificationSection.tsx': 'No class is recorded for this sample.', 'components/dashboard/sections/BioactivitiesSection.tsx': 'No cluster of this sample has a structure, so no property, pharmacokinetic or toxicity prediction was asked for.' };
+    for (const [name, sentence] of Object.entries(empties)) if (!code(name).includes(sentence)) found.push(`${name}: the line a genome with nothing says: "${sentence}"`);
+    const dashboard = code('components/dashboard/genome/GenomeDashboard.tsx');
+    for (const tag of ['<ChemicalStructuresSection view={view.chemicalStructures} empty={CHEMICAL_STRUCTURES_EMPTY} />', '<BioactivitiesSection view={view.bioactivities} empty={BIOACTIVITIES_EMPTY} />']) if (!dashboard.includes(tag)) found.push(`GenomeDashboard.tsx: ${tag}`);
+    if (!/<DashboardSection section="chemical-classification" figures=\{view\.figures\} panels=\{view\.panels\.map\(item\)\} empty=\{CHEMICAL_CLASSIFICATION_EMPTY\} \/>/.test(code('components/dashboard/genome/GenomeChemicalClassificationSection.tsx'))) found.push('GenomeChemicalClassificationSection.tsx: the section frame of chemical-classification with its empty line');
+    // the whole genome draws the three sections; a Starship's section 5 holds no domain architecture (it is in section 4)
+    if (!/chemicalStructuresView\(\{ clusters, kind: 'genome' \}\)/.test(code('utils/genomeDashboard.ts'))) found.push('genomeDashboard.ts: the genome asks for the structures with kind genome');
+    if (!/kind === 'genome' \? coreDomainsPanel\(/.test(code('utils/chemicalStructuresDashboard.ts'))) found.push('chemicalStructuresDashboard.ts: the domain architecture of the cores is a panel of section 5 for a genome only');
+    // every A domain of the record: the reader, not the cores' own list
+    if (!/aDomainsOfRecord\(cluster\.bgc\.structure_prediction\)/.test(code('utils/chemicalStructuresDashboard.ts'))) found.push('chemicalStructuresDashboard.ts: the A-domain panel reads every A domain of the record (aDomainsOfRecord)');
+    // RAIChU's own drawing begins with an XML declaration and a doctype: a drawing is any document whose root is an svg
+    if (!/<\\\?xml/.test(code('utils/predictedStructure.ts')) || !/<!DOCTYPE/.test(code('utils/predictedStructure.ts'))) found.push('predictedStructure.ts: the drawing test accepts the XML declaration and the doctype RAIChU writes');
+    // no bar of no size: a value of 0 has no bar
+    if (!/cell\.width > 0 &&/.test(code('components/dashboard/charts/PropertyMatrix.tsx'))) found.push('PropertyMatrix.tsx: a value of 0 draws no bar of no size');
+    // the toxicity bars of many compounds lie in columns, each bar whole
+    const stacked = code('components/dashboard/charts/StackedBars.tsx');
+    if (!/\[columns:3_22rem\]/.test(stacked) || !/break-inside-avoid/.test(stacked)) found.push('StackedBars.tsx: in columns, each bar stays whole (break-inside-avoid)');
+    // the order of the panels of section 7 for many compounds: the matrix leads, the toxicity calls and the strips close
+    if (!/if \(many\) panels\.push\(phys, drugs, admet, callsPanel, tox, strips\);/.test(code('utils/bioactivitiesDashboard.ts'))) found.push('bioactivitiesDashboard.ts: with many compounds the panels are the matrix, the drugs, ADMET-AI, the calls, the toxicity calls and the strips');
+    return found;
+  }
+  const sourcesNow = () => Object.fromEntries(FILES.map((name) => [name, read(name)]));
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(findings(sourcesNow()), []);
+  });
+
+  it('runs its scan over mutated sources (the scan itself)', () => {
+    const base = sourcesNow();
+    const mutated = (file, from, to) => {
+      assert.ok(base[file].includes(from), `mutation anchor missing in ${file}: ${from}`);
+      return findings({ ...base, [file]: base[file].replace(from, to) });
+    };
+    const catches = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    catches(mutated('utils/genomeChemicalClassification.ts', 'const n0 =', 'const x = () => fetch("/api");\nconst n0 ='), 'touches no browser');
+    catches(mutated('utils/genomeChemicalClassification.ts', 'const n0 =', 'const p = Math.log(2);\nconst n0 ='), 'computes no statistic');
+    catches(findIn(base, 'utils/genomeChemicalClassification.ts', 'ruleBasedClass(cluster.bgc.chemical_classification)', 'cluster.bgc.chemical_classification.funsuite_rule_based_class'), 'ruleBasedClass of curatedClassification.ts alone');
+    catches(mutated('utils/curatedClassification.ts', 'return text(classification.funsuite_rule_based_class) ?? RULE_NOT_ASSIGNED;', 'return text(classification.funsuite_rule_based_class);'), 'ruleBasedClass is null');
+    catches(mutated('utils/chemicalClassificationDashboard.ts', "chamoisState(cluster.bgc.chemical_classification)?.kind === 'available'", 'false'), 'state is available');
+    catches(mutated('utils/genomeChemicalClassification.ts', 'chamoisClassesByProbability(state.prediction)', 'state.prediction.classes'), 'at the floor');
+    catches(mutated('utils/genomeChemicalClassification.ts', 'export const CHAMOIS_BANDED_ABOVE = 50;', 'export const CHAMOIS_BANDED_ABOVE = 500;'), 'above 50 clusters');
+    catches(mutated('components/dashboard/charts/ClusterMatrix.tsx', 'minWidth: clusterMatrixMinWidth(columns.length, banded)', 'minWidth: 1500'), 'clusterMatrixMinWidth');
+    catches(mutated('components/dashboard/charts/Fingerprint.tsx', 'minWidth: fingerprintMinWidth(shown, narrow)', 'minWidth: 2000'), 'fingerprintMinWidth');
+    catches(mutated('utils/tableWidths.ts', 'export const PANEL_INNER_PX_AT_1280', "import React from 'react';\nexport const PANEL_INNER_PX_AT_1280"), 'a pure number');
+    catches(mutated('components/dashboard/charts/ClusterMatrix.tsx', 'aria-label={`${col.id}, ${col.title}`}', ''), 'named by its cluster');
+    catches(mutated('components/dashboard/charts/ClusterMatrix.tsx', '<span className="sr-only">{value.toFixed(2)}</span>', ''), 'holds its number');
+    catches(mutated('components/dashboard/charts/ClusterMatrix.tsx', 'dv-edge ${HEAT_CLASS[shadeAbove(value, floor)]}', '${HEAT_CLASS[shadeAbove(value, floor)]}'), 'outlined');
+    catches(mutated('components/dashboard/charts/ClusterMatrix.tsx', '<ChartScroller label={caption}>', '<div>'), 'labelled region');
+    catches(mutated('components/dashboard/charts/ClusterMatrix.tsx', 'style={{ background: col.band }}', 'style={{ background: "#7c3aed" }}'), 'never a hex');
+    catches(mutated('components/dashboard/genome/GenomeChemicalClassificationSection.tsx', '<DashboardSection', '<h1>x</h1><DashboardSection'), 'one h1');
+    catches(mutated('components/dashboard/sections/BioactivitiesSection.tsx', 'No cluster of this sample has a structure, so no property, pharmacokinetic or toxicity prediction was asked for.', 'Nothing.'), 'the line a genome with nothing says');
+    catches(mutated('components/dashboard/genome/GenomeDashboard.tsx', 'empty={CHEMICAL_STRUCTURES_EMPTY}', ''), 'CHEMICAL_STRUCTURES_EMPTY');
+    catches(mutated('utils/genomeDashboard.ts', "chemicalStructuresView({ clusters, kind: 'genome' })", 'chemicalStructuresView({ clusters })'), 'kind genome');
+    catches(mutated('utils/chemicalStructuresDashboard.ts', "kind === 'genome' ? coreDomainsPanel(", 'true ? coreDomainsPanel('), 'for a genome only');
+    catches(mutated('utils/chemicalStructuresDashboard.ts', 'aDomainsOfRecord(cluster.bgc.structure_prediction)', 'coreEvidence(cluster.bgc.structure_prediction)'), 'every A domain of the record');
+    catches(mutated('utils/predictedStructure.ts', '(?:<!DOCTYPE', '(?:<!doctype'), 'XML declaration and the doctype');
+    catches(mutated('components/dashboard/charts/PropertyMatrix.tsx', '{cell.width > 0 && (', '{(true) && ('), 'no bar of no size');
+    catches(mutated('components/dashboard/charts/StackedBars.tsx', 'break-inside-avoid ', ''), 'break-inside-avoid');
+    catches(mutated('utils/bioactivitiesDashboard.ts', 'if (many) panels.push(phys, drugs, admet, callsPanel, tox, strips);', 'if (many) panels.push(drugs, phys, tox, admet, callsPanel, strips);'), 'the matrix, the drugs');
+  });
+
+  function findIn(base, file, from, to) {
+    assert.ok(base[file].includes(from), `mutation anchor missing in ${file}: ${from}`);
+    const sources = { ...base, 'utils/genomeDashboard.ts': base['utils/genomeDashboard.ts'] + `\n${to}\n` };
+    sources[file] = base[file].replace(from, to);
+    return findings(sources);
+  }
 });

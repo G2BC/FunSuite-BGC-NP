@@ -71,10 +71,11 @@ describe('the dashboard of GCA_012959155.1 has the panels of the approved page f
     assert.deepStrictEqual(emptyDashboardParts(html), []);
   });
 
-  it('the sections are Gene Annotation, BGC Prediction and BGC Annotation, with the chips of those three in the navigation, and the app owns the one h1', () => {
-    assert.deepStrictEqual(titles(html, 'h2').filter((t) => ['Gene Prediction', 'Gene Annotation', 'BGC Prediction', 'BGC Annotation', 'Chemical Structures'].includes(t)), ['Gene Annotation', 'BGC Prediction', 'BGC Annotation']);
+  it('the sections are the six of the approved page (a genome has no Gene Prediction section), with a chip for each in the navigation, and the app owns the one h1', () => {
+    const SECTIONS = ['Gene Prediction', 'Gene Annotation', 'BGC Prediction', 'BGC Annotation', 'Chemical Structures', 'Chemical Classification', 'Bioactivities, Pharmacokinetics and ADMET'];
+    assert.deepStrictEqual(titles(html, 'h2').filter((t) => SECTIONS.includes(t)), SECTIONS.slice(1));
     const nav = find(html, (n) => n.tag === 'nav' && n.attrs['aria-label'] === 'Sections of this dashboard')[0];
-    assert.deepStrictEqual(findIn(nav, (n) => n.tag === 'a').map((n) => fullText(n).trim()), ['2 Gene Annotation', '3 BGC Prediction', '4 BGC Annotation']);
+    assert.deepStrictEqual(findIn(nav, (n) => n.tag === 'a').map((n) => fullText(n).trim()), ['2 Gene Annotation', '3 BGC Prediction', '4 BGC Annotation', '5 Chemical Structures', '6 Chemical Classification', '7 Bioactivities, Pharmacokinetics and ADMET']);
     assert.strictEqual(find(html, (n) => n.tag === 'h1').length, 0);
   });
 
@@ -126,7 +127,7 @@ describe('the dashboard of GCA_012959155.1 has the panels of the approved page f
     const head = html.slice(0, html.indexOf('Sections of this dashboard'));
     const text = readableOf(head);
     for (const part of ['Fusarium avenaceum', 'KA13', 'GCA_012959155.1', 'Genome', 'taxon:40199', 'Nectriaceae › Fusarium › Fusarium tricinctum species complex', 'Run of 13 Nov 2026', 'Chemical Structure: Degraded', 'PARAS: Partly answered, answered 18 of 19 BGCs', 'Chemical Classification: Degraded', 'ClassyFire']) assert.ok(text.includes(part), part);
-    assert.strictEqual(find(html, (n) => n.attrs?.role === 'note').length, 2);
+    assert.strictEqual(find(head, (n) => n.attrs?.role === 'note').length, 2);
     assert.ok(find(html, (n) => n.tag === 'em').some((n) => fullText(n) === 'Fusarium avenaceum'), 'the organism is in italics');
     assert.ok(find(html, (n) => n.tag === 'button' && fullText(n).includes('Files')).length === 1, 'the Files menu');
   });
@@ -168,7 +169,7 @@ describe('the dashboard of GCA_012959155.1 has the panels of the approved page f
   it('each class is a link to the clusters of that class in the donut, the tier chart and the roles by class; the points of the size chart and the columns of the role chart link to their cluster', () => {
     const clusters = find(html, (n) => n.tag === 'a' && /\/all\/clusters\?class=/.test(n.attrs.href ?? ''));
     const classes = ['NRPS', 'Terpene', 'PKS', 'Hybrid PKS-NRPS', 'Isocyanide', 'RiPP', 'Alkaloid', 'Other'];
-    assert.deepStrictEqual(clusters.map((n) => fullText(n).trim()), [...classes, ...classes, ...classes]);
+    assert.deepStrictEqual(clusters.map((n) => fullText(n).trim()), [...classes, ...classes, ...classes, ...classes], 'the donut, the tier chart, the roles by class and (T805) the consensus class against the rule-based class');
     assert.deepStrictEqual(clusters.slice(0, 8).map((n) => decodeURIComponent(n.attrs.href.split('class=')[1])), classes);
     const points = find(html, (n) => n.tag === 'a' && (n.attrs.class ?? '').includes('dv-point'));
     const size = points.filter((n) => /\/bgc-mining$/.test(n.attrs.href));

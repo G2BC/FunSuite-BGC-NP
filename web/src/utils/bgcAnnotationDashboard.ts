@@ -438,37 +438,42 @@ export function coreCountPanels(cores: readonly CoreView[], opts: { key: string;
   return out;
 }
 
+/**
+ * The domain architecture of the core enzymes of one or several clusters (T805: a genome draws it once over every cluster, in section 5): the 12 core enzymes with the most domains, the longest
+ * first (a core with one domain has no architecture to show), each with the cluster it lies in; `null` when no core has two domains or more. `where` gives the panel its key, title and width.
+ */
+export function coreDomainsPanel(clusters: readonly ClusterInput[], where: { key: string; title: string; span: number }): DomainsPanel | null {
+  const withDomains = clusters.flatMap((cluster) => {
+    const evidence = coreEvidence(cluster.bgc.structure_prediction);
+    return evidence === null || evidence.state !== 'rows' ? [] : evidence.rows.filter((core) => core.architecture.length > 1).map((core) => ({ cluster, core }));
+  });
+  if (withDomains.length === 0) return null;
+  const shown = [...withDomains].sort((a, b) => b.core.architecture.length - a.core.architecture.length).slice(0, 12);
+  return {
+    kind: 'domains',
+    key: where.key,
+    title: where.title,
+    unit:
+      (withDomains.length > shown.length ? `the ${shown.length} core enzymes with the most domains, of ${withDomains.length} with two or more` : `the ${plural(shown.length, 'core enzyme', 'core enzymes')} with two or more domains`) +
+      ', in order, as the tools recorded them',
+    rule: null,
+    span: where.span,
+    rows: shown.map(({ cluster, core }, i) => ({
+      key: `${core.locusTag ?? ''}:${i}`,
+      cluster: cluster.shortId,
+      locusTag: core.locusTag ?? '',
+      canonicalClass: core.canonicalClass,
+      domains: core.architecture.map((domain, k) => ({ key: `${domain.name}:${k}`, name: domain.name, short: domainShortName(domain.name), title: `${domain.name}${domain.subtype !== null ? ` (${domain.subtype})` : ''}` })),
+    })),
+  };
+}
+
 /** The core enzymes of the cluster (the Chemical Structure step's evidence): their classes, their active-site checks and the domain architecture of the longest. */
 function corePanels(cluster: ClusterInput, several: boolean): { classes: BarsPanel | null; checks: BarsPanel | null; domains: DomainsPanel | null } {
   const evidence = coreEvidence(cluster.bgc.structure_prediction);
   if (evidence === null || evidence.state !== 'rows') return { classes: null, checks: null, domains: null };
-  const cores = evidence.rows;
-  const out: { classes: BarsPanel | null; checks: BarsPanel | null; domains: DomainsPanel | null } = { classes: null, checks: null, domains: null };
-  const counts = coreCountPanels(cores, { key: cluster.shortId, title: (title) => titled(title, cluster, several), classesSpan: 4 });
-  out.classes = counts.classes;
-  out.checks = counts.checks;
-  const withDomains = cores.filter((core) => core.architecture.length > 1);
-  if (withDomains.length > 0) {
-    const shown = [...withDomains].sort((a, b) => b.architecture.length - a.architecture.length).slice(0, 12);
-    out.domains = {
-      kind: 'domains',
-      key: `domains:${cluster.shortId}`,
-      title: titled('Domain architecture of the cores', cluster, several),
-      unit:
-        (withDomains.length > shown.length ? `the ${shown.length} core enzymes with the most domains, of ${withDomains.length} with two or more` : `the ${plural(shown.length, 'core enzyme', 'core enzymes')} with two or more domains`) +
-        ', in order, as the tools recorded them',
-      rule: null,
-      span: 8,
-      rows: shown.map((core, i) => ({
-        key: `${core.locusTag ?? ''}:${i}`,
-        cluster: cluster.shortId,
-        locusTag: core.locusTag ?? '',
-        canonicalClass: core.canonicalClass,
-        domains: core.architecture.map((domain, k) => ({ key: `${domain.name}:${k}`, name: domain.name, short: domainShortName(domain.name), title: `${domain.name}${domain.subtype !== null ? ` (${domain.subtype})` : ''}` })),
-      })),
-    };
-  }
-  return out;
+  const counts = coreCountPanels(evidence.rows, { key: cluster.shortId, title: (title) => titled(title, cluster, several), classesSpan: 4 });
+  return { classes: counts.classes, checks: counts.checks, domains: coreDomainsPanel([cluster], { key: `domains:${cluster.shortId}`, title: titled('Domain architecture of the cores', cluster, several), span: 8 }) };
 }
 
 /** The short name a chip prints for a domain (`PKS_KS` is KS, `AMP-binding` is A), at most five characters. */

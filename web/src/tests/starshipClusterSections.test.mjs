@@ -600,13 +600,16 @@ describe('section 7 for more than four compounds and for a compound a tool did n
     return record;
   };
 
-  it('a row for each compound: the properties are a matrix of bars and the drugs a table of percentiles, no radar', () => {
+  it('a row for each compound: the properties are a matrix of bars, then the drugs a table of percentiles, no radar, then the calls and the toxicity calls in the full width (T805: the order of the approved page f1)', () => {
     const view = bioactivitiesView({ clusters: clustersOf(many()) });
-    assert.deepStrictEqual(view.panels.slice(0, 2).map((p) => [p.kind, p.variant ?? null, p.span]), [['fingerprint', 'drugs', 4], ['matrix', null, 8]]);
-    assert.strictEqual(view.panels[1].rows.length, 8);
-    assert.deepStrictEqual(view.panels[1].columns.map((c) => c.label).slice(0, 2), ['Mass, Da', 'LogP']);
-    assert.strictEqual(view.panels[1].columns.at(-1).label, 'Violations');
-    const over = view.panels[1].rows[0].cells.find((c) => c !== null && c.over);
+    assert.deepStrictEqual(view.panels.slice(0, 2).map((p) => [p.kind, p.variant ?? null, p.span]), [['matrix', null, 8], ['fingerprint', 'drugs', 4]]);
+    assert.deepStrictEqual(view.panels.map((p) => p.kind), ['matrix', 'fingerprint', 'fingerprint', 'fingerprint', 'tox', 'strips']);
+    const tox = view.panels.find((p) => p.kind === 'tox');
+    assert.deepStrictEqual([tox.span, tox.columns], [12, true], 'the toxicity bars of many compounds lie in columns');
+    assert.strictEqual(view.panels[0].rows.length, 8);
+    assert.deepStrictEqual(view.panels[0].columns.map((c) => c.label).slice(0, 2), ['Mass, Da', 'LogP']);
+    assert.strictEqual(view.panels[0].columns.at(-1).label, 'Violations');
+    const over = view.panels[0].rows[0].cells.find((c) => c !== null && c.over);
     assert.ok(over !== undefined, 'the first compound has a LogP past 5');
   });
 

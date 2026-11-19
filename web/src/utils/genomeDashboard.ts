@@ -1,6 +1,6 @@
 /**
- * What the GENOME dashboard draws, read from the dataset (T804; `docs/redesign/proposal.md` sections 6.3, 6.17 and 6.18, the function `genome_page` of `docs/redesign/tools/build_sections.py`): the head and the sections
- * Gene Annotation, BGC Prediction and BGC Annotation. The three chemistry sections (Chemical Structures, Chemical Classification, Bioactivities) are card T805.
+ * What the GENOME dashboard draws, read from the dataset (T804, T805; `docs/redesign/proposal.md` sections 6.3, 6.17 and 6.18, the function `genome_page` of `docs/redesign/tools/build_sections.py`): the head and the sections
+ * Gene Annotation, BGC Prediction, BGC Annotation and the three chemistry sections, Chemical Structures, Chemical Classification and Bioactivities, which hold many compounds (T805).
  *
  * This file joins the genome's readers into one view model, `GenomeDashboardView`: the head and the figures of the Starship page (`utils/starshipDashboard.ts`), the genes of the clusters
  * (`utils/dashboardGenes.ts` `readGenomeGenes`: every annotated gene of a genome is a gene of a cluster), the GO terms by class of cluster (`utils/goTerms.ts`), and the sections' own models
@@ -11,6 +11,11 @@
  * Pure: no rendering and no fetch, so `genomeDashboard.test.mjs` runs it without a browser over the real records of the approved page.
  */
 import type { ConsolidatedSampleReport } from '../types/bgc';
+import { EMPTY_BIOACTIVITIES, bioactivitiesView } from './bioactivitiesDashboard.ts';
+import type { BioactivitiesView } from './bioactivitiesDashboard.ts';
+import type { ChemicalClassificationView } from './chemicalClassificationDashboard.ts';
+import { chemicalStructuresView } from './chemicalStructuresDashboard.ts';
+import type { ChemicalStructuresView } from './chemicalStructuresDashboard.ts';
 import { atlasView } from './clusterAtlas.ts';
 import type { AtlasView } from './clusterAtlas.ts';
 import { geneAnnotationFigures, readGenomeGenes, topologyTable } from './dashboardGenes.ts';
@@ -18,6 +23,7 @@ import type { DashboardGene, GeneAnnotationFigures, TopologyTable } from './dash
 import type { SectionId } from './dashboardSections.ts';
 import { genomeBgcAnnotationView } from './genomeBgcAnnotation.ts';
 import type { GenomeBgcAnnotationView } from './genomeBgcAnnotation.ts';
+import { genomeChemicalClassificationView } from './genomeChemicalClassification.ts';
 import { genomeBgcPredictionView } from './genomeBgcPrediction.ts';
 import type { GenomeBgcPredictionView } from './genomeBgcPrediction.ts';
 import { goEnrichmentView } from './goTerms.ts';
@@ -55,6 +61,10 @@ export interface GenomeDashboardView {
   /** The gene map of every cluster: only for a genome of 40 clusters or fewer. */
   atlas: AtlasView | null;
   bgcAnnotation: GenomeBgcAnnotationView | null;
+  /** Sections 5 to 7 (T805): `null` for a genome with no detected cluster; with clusters and no record they have no panel and the page says so in one line. */
+  chemicalStructures: ChemicalStructuresView | null;
+  chemicalClassification: ChemicalClassificationView | null;
+  bioactivities: BioactivitiesView | null;
 }
 
 /** Whether the dataset is a whole genome: the page is drawn for one (a Starship has its own dashboard). */
@@ -66,6 +76,10 @@ export function genomeSectionsDrawn(view: GenomeDashboardView): SectionId[] {
   if (view.geneAnnotation !== null) sections.push('gene-annotation');
   if (view.bgcPrediction !== null) sections.push('bgc-prediction');
   if (view.bgcAnnotation !== null && view.bgcAnnotation.panels.length > 0) sections.push('bgc-annotation');
+  // a genome with clusters has sections 5 to 7 whether or not they have records: a section with none says so in one line
+  if (view.chemicalStructures !== null) sections.push('chemical-structures');
+  if (view.chemicalClassification !== null) sections.push('chemical-classification');
+  if (view.bioactivities !== null) sections.push('bioactivities');
   return sections;
 }
 
@@ -84,5 +98,8 @@ export function genomeDashboardView(report: ConsolidatedSampleReport): GenomeDas
     bgcPrediction,
     atlas: bgcPrediction !== null && bgcPrediction.atlas ? atlasView(clusters, genes) : null,
     bgcAnnotation: genomeBgcAnnotationView({ metadata: report.metadata, clusters, genes }),
+    chemicalStructures: chemicalStructuresView({ clusters, kind: 'genome' }),
+    chemicalClassification: genomeChemicalClassificationView(clusters),
+    bioactivities: clusters.length === 0 ? null : (bioactivitiesView({ clusters }) ?? EMPTY_BIOACTIVITIES),
   };
 }

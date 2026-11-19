@@ -13,9 +13,10 @@
  */
 import type { ConsolidatedBGC, StructureRoute } from '../types/bgc';
 import { CURATED_DRAWING_NOT_EMBEDDED, structureOfRecordView } from './structureOfRecord.ts';
-import type { ClusterInput } from './bgcAnnotationDashboard.ts';
+import { coreDomainsPanel } from './bgcAnnotationDashboard.ts';
+import type { ClusterInput, DomainsPanel } from './bgcAnnotationDashboard.ts';
 import { predictedStructure } from './predictedStructure.ts';
-import { ROUTE_WORDS, STRUCTURE_ROUTES, analogHits, coreEvidence, hintDrawingName, hintSmiles, recordedRoute } from './structureRoute.ts';
+import { ROUTE_WORDS, STRUCTURE_ROUTES, aDomainsOfRecord, analogHits, coreEvidence, hintDrawingName, hintSmiles, recordedRoute } from './structureRoute.ts';
 import type { HintGroupView } from './structureRoute.ts';
 import { tally, tallyBy } from './dashboardTallies.ts';
 import type { CompoundKind } from './compoundMarks.ts';
@@ -119,7 +120,7 @@ export interface HintsPanel {
   cards: { key: string; polymer: string; drawing: string; alt: string; clusters: string[] }[];
 }
 
-export type ChemicalStructuresPanel = StructuresPanel | RoutesPanel | SubstratesPanel | BgcMapPanel | AnalogsPanel | HintsPanel;
+export type ChemicalStructuresPanel = StructuresPanel | RoutesPanel | SubstratesPanel | BgcMapPanel | AnalogsPanel | DomainsPanel | HintsPanel;
 
 export interface ChemicalStructuresView {
   figures: { value: string | number | null; label: string }[];
@@ -178,11 +179,8 @@ export function structureCards(cluster: ClusterInput): StructureCardView[] {
 }
 
 function substratesPanel(clusters: readonly ClusterInput[]): SubstratesPanel | null {
-  const domains = clusters.flatMap((cluster) => {
-    const evidence = coreEvidence(cluster.bgc.structure_prediction);
-    if (evidence === null || evidence.state !== 'rows') return [];
-    return evidence.rows.flatMap((core) => core.domains.filter((domain) => domain.calls.length > 0).map((domain) => ({ cluster: cluster.shortId, locus: core.locusTag ?? '', domain })));
-  });
+  // every A domain of the record, on a core's gene or not (T805: the mock-up's 45 A domains of 19 clusters; the cores' own domains were 42 of 18)
+  const domains = clusters.flatMap((cluster) => aDomainsOfRecord(cluster.bgc.structure_prediction).map((domain) => ({ cluster: cluster.shortId, locus: domain.locusTag ?? '', domain })));
   if (domains.length === 0) return null;
   if (domains.length <= A_DOMAIN_TABLE_MAX) {
     const tools = TOOL_ORDER.filter((tool) => domains.some((entry) => entry.domain.calls.some((call) => call.tool === tool)));
@@ -200,8 +198,8 @@ function substratesPanel(clusters: readonly ClusterInput[]): SubstratesPanel | n
       bars: null,
     };
   }
-  const predictors = tally(domains.map((entry) => new Set(entry.domain.calls.map((call) => call.tool)).size));
-  const substrates = tally(domains.map((entry) => entry.domain.headline));
+  const predictors = tally(domains.flatMap((entry) => (entry.domain.calls.length === 0 ? [] : [new Set(entry.domain.calls.map((call) => call.tool)).size])));
+  const substrates = tally(domains.flatMap((entry) => (entry.domain.headline === null ? [] : [entry.domain.headline])));
   return {
     kind: 'substrates',
     key: 'substrates',
@@ -284,10 +282,11 @@ function holdsStructure(bgc: ConsolidatedBGC): boolean {
 
 /**
  * Section 5 of a dashboard. `null` for an element with no detected cluster. The panels are in the order of the approved page: the structures of record, the structure route (for more than one
- * cluster), A-domain substrates, BGC-MAP, the closest characterized clusters and antiSMASH's core structures.
+ * cluster), A-domain substrates, BGC-MAP, the closest characterized clusters, for a GENOME the domain architecture of the cores (a Starship draws it in section 4, beside the cores it counts)
+ * and antiSMASH's core structures.
  */
-export function chemicalStructuresView(input: { clusters: readonly ClusterInput[] }): ChemicalStructuresView | null {
-  const { clusters } = input;
+export function chemicalStructuresView(input: { clusters: readonly ClusterInput[]; kind?: 'genome' | 'starship' }): ChemicalStructuresView | null {
+  const { clusters, kind = 'starship' } = input;
   if (clusters.length === 0) return null;
   const cards = clusters.flatMap(structureCards);
   const curated = cards.filter((card) => card.kind === 'curated');
@@ -332,6 +331,7 @@ export function chemicalStructuresView(input: { clusters: readonly ClusterInput[
     substratesPanel(clusters),
     scores.length === 0 ? null : { kind: 'bgcmap', key: 'bgcmap', title: 'BGC-MAP match score', unit: 'predicted scaffolds', rule: 'CS-12', span: 4, rows: scores },
     analogsPanel(clusters),
+    kind === 'genome' ? coreDomainsPanel(clusters, { key: 'domains', title: 'Domain architecture of the cores', span: 12 }) : null,
     hints,
   ];
   const firstRoute = recordedRoute(clusters[0].bgc.structure_prediction);

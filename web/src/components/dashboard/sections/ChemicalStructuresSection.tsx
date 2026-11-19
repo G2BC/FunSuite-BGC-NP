@@ -7,6 +7,7 @@ import type { AnalogsPanel, BgcMapPanel, ChemicalStructuresPanel, ChemicalStruct
 import { bgcLinkProps } from '../../../utils/openBgc';
 import { structureImageSrc } from '../../../utils/structureSvg';
 import { DashboardSection } from '../DashboardSection';
+import { BgcAnnotationBody } from './BgcAnnotationSection';
 import { panelRule } from './PanelRule';
 import type { PanelItem } from '../Panel';
 import { ChartScroller } from '../charts/ChartScroller';
@@ -20,9 +21,15 @@ const Drawing: React.FC<{ markup: string; alt: string; maxHeight?: number }> = (
   <img src={structureImageSrc(markup)} alt={alt} draggable={false} style={{ maxHeight }} className="block h-auto w-auto max-w-full object-contain dark:filter dark:invert dark:hue-rotate-180" />
 );
 
+/** More cards than this and each is narrower (a genome's twelve structures lie six to a row at 1280 px). */
+const MANY_CARDS = 6;
+
 const Cards: React.FC<{ panel: StructuresPanel; marks: readonly CompoundMarkSpec[]; kinds: Parameters<typeof compoundMarks>[0] }> = ({ panel, marks, kinds }) => (
   <div>
-    <ul aria-label="Structures of record" className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(13.5rem,1fr))] gap-2.5 p-0">
+    <ul
+      aria-label="Structures of record"
+      className={`m-0 grid list-none gap-2.5 p-0 ${panel.cards.length > MANY_CARDS ? 'grid-cols-[repeat(auto-fill,minmax(11.5rem,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(13.5rem,1fr))]'}`}
+    >
       {panel.cards.map((card: StructureCardView, k) => {
         const mark = marks[k];
         const link = bgcLinkProps(card.clusterId, 'structure');
@@ -166,6 +173,8 @@ function body(panel: ChemicalStructuresPanel, marks: readonly CompoundMarkSpec[]
       return <BgcMap panel={panel} />;
     case 'analogs':
       return <Analogs panel={panel} />;
+    case 'domains':
+      return <BgcAnnotationBody panel={panel} />;
     case 'hints':
       return <Hints panel={panel} />;
   }
@@ -180,9 +189,12 @@ export function chemicalStructuresItems(view: ChemicalStructuresView): PanelItem
 /**
  * Section 5 of the Starship dashboard, Chemical Structures (T802; the function `chemical_structures` of `docs/redesign/tools/build_sections.py`): the structures of record (the pipeline's own
  * drawings, shown as images), the structure route for more than one cluster, the A-domain substrates, BGC-MAP's match score, the closest characterized clusters by source and antiSMASH's core
- * structures. Each panel is drawn only when the result has records for it.
+ * structures. Each panel is drawn only when the result has records for it; a Starship with none has no section, a genome (`empty`) says so in one line.
  */
-export const ChemicalStructuresSection: React.FC<{ view: ChemicalStructuresView | null }> = ({ view }) => {
-  if (view === null || view.panels.length === 0) return null;
-  return <DashboardSection section="chemical-structures" figures={view.figures} panels={chemicalStructuresItems(view)} />;
+export const ChemicalStructuresSection: React.FC<{ view: ChemicalStructuresView | null; empty?: string }> = ({ view, empty }) => {
+  if (view === null || (view.panels.length === 0 && empty === undefined)) return null;
+  return <DashboardSection section="chemical-structures" figures={view.figures} panels={chemicalStructuresItems(view)} empty={empty} />;
 };
+
+/** The one line a genome with clusters says when none has a structure, a core enzyme or a structure hint on record. */
+export const CHEMICAL_STRUCTURES_EMPTY = 'No structure, core enzyme or structure hint is recorded for this sample.';

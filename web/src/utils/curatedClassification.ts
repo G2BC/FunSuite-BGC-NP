@@ -253,3 +253,15 @@ export function clusterClassesView(classification: ChemicalClassification | null
   if (scaffold) rows.push({ id: 'scaffold', label: 'Structural Scaffold Topology', value: scaffold });
   return rows;
 }
+
+/** What a cluster is called where the pipeline's rules gave it no class: the producer's value is `null`, and a dashboard counts those clusters under this word, apart from the clusters with no Chemical Classification record. */
+export const RULE_NOT_ASSIGNED = 'not assigned';
+
+/**
+ * The rule-based class of a cluster (`funsuite_rule_based_class`, the class the backbone rule gives it; T805): the producer's word, `RULE_NOT_ASSIGNED` for a cluster the step recorded and the rules
+ * gave no class, and `null` for a cluster the step has no record for (a report written before it, a sample that was not classified): nothing is said of a cluster that was not asked.
+ */
+export function ruleBasedClass(classification: ChemicalClassification | null | undefined): string | null {
+  if (!classification) return null;
+  return text(classification.funsuite_rule_based_class) ?? RULE_NOT_ASSIGNED;
+}

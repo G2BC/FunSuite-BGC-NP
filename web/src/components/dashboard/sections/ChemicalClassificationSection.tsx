@@ -21,7 +21,8 @@ const Chips: React.FC<{ panel: ChipsPanel }> = ({ panel }) => (
   </ul>
 );
 
-function body(panel: ChemicalClassificationPanel): React.ReactNode {
+/** The body of a panel the Starship and the genome share; the three panels only a genome has are `genome/GenomeChemicalClassificationSection.tsx`'s. */
+export function chemicalClassificationBody(panel: ChemicalClassificationPanel): React.ReactNode {
   switch (panel.kind) {
     case 'icicle': {
       const { name, paths, tone } = panel as IciclePanel;
@@ -43,12 +44,19 @@ function body(panel: ChemicalClassificationPanel): React.ReactNode {
       return <Lollipop name={panel.title} rows={(panel as ChamoisPanel).rows.map((row) => ({ key: row.name, name: row.name, value: row.probability, counts: row.counts }))} floor={(panel as ChamoisPanel).floor} />;
     case 'classes':
       return <FactRows label="Classes of the cluster" rows={(panel as ClassesPanel).rows.map((row) => ({ label: row.label, value: row.value }))} />;
+    default:
+      return null;
   }
+}
+
+/** A panel of the section as the section frame places it: its title, unit, rule and span, and its body. */
+export function chemicalClassificationItem(panel: ChemicalClassificationPanel, body: React.ReactNode = chemicalClassificationBody(panel)): PanelItem {
+  return { key: panel.key, title: panel.title, unit: panel.unit === '' ? undefined : panel.unit, rule: panelRule(panel.rule), span: panel.span, body };
 }
 
 /** The panels of section 6 as the section frame places them. */
 export function chemicalClassificationItems(view: ChemicalClassificationView): PanelItem[] {
-  return view.panels.map((panel) => ({ key: panel.key, title: panel.title, unit: panel.unit === '' ? undefined : panel.unit, rule: panelRule(panel.rule), span: panel.span, body: body(panel) }));
+  return view.panels.map((panel) => chemicalClassificationItem(panel));
 }
 
 /**
@@ -56,7 +64,10 @@ export function chemicalClassificationItems(view: ChemicalClassificationView): P
  * hierarchies of the structures of record, ClassyFire's substituents and alternative parents, the CHAMOIS classes of the cluster and the classes of the cluster. Each panel is drawn only when the
  * result has records for it.
  */
-export const ChemicalClassificationSection: React.FC<{ view: ChemicalClassificationView | null }> = ({ view }) => {
-  if (view === null || view.panels.length === 0) return null;
-  return <DashboardSection section="chemical-classification" figures={view.figures} panels={chemicalClassificationItems(view)} />;
+export const ChemicalClassificationSection: React.FC<{ view: ChemicalClassificationView | null; empty?: string }> = ({ view, empty }) => {
+  if (view === null || (view.panels.length === 0 && empty === undefined)) return null;
+  return <DashboardSection section="chemical-classification" figures={view.figures} panels={chemicalClassificationItems(view)} empty={empty} />;
 };
+
+/** The one line a genome with clusters says when no structure or cluster has a class on record. */
+export const CHEMICAL_CLASSIFICATION_EMPTY = 'No class is recorded for this sample.';

@@ -30,6 +30,9 @@ export interface PredictedStructure {
   scope: StructureScopeView | null;
 }
 
+/** RAIChU's own file begins with an XML declaration and a doctype (`<?xml ...?>`, `<!DOCTYPE svg ...>`) before the `<svg` element: a drawing is any markup whose root is an `svg` element. */
+const SVG_DOCUMENT = /^\s*(?:<\?xml[^>]*\?>\s*)?(?:<!--[\s\S]*?-->\s*)*(?:<!DOCTYPE[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg[\s>]/;
+
 const finite = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 
 /** The predicted scaffold of a cluster when it is its structure of record, else `null`. */
@@ -41,7 +44,7 @@ export function predictedStructure(bgc: Pick<ConsolidatedBGC, 'structure_predict
   const basis = structureOfRecordView(prediction)?.basis ?? null;
   if (basis !== null && basis !== 'predicted') return null;
   const monomers = prediction.predicted_monomer_sequence;
-  const drawing = typeof prediction.raichu_product_svg_content === 'string' && /^\s*<svg[\s>]/.test(prediction.raichu_product_svg_content) ? prediction.raichu_product_svg_content : null;
+  const drawing = typeof prediction.raichu_product_svg_content === 'string' && SVG_DOCUMENT.test(prediction.raichu_product_svg_content) ? prediction.raichu_product_svg_content : null;
   return {
     drawing,
     smiles,

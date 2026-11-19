@@ -52,8 +52,8 @@ describe('the head and the kind of input (T804)', () => {
     assert.strictEqual(isGenomeDataset(record), false);
   });
 
-  it('the sections drawn are Gene Annotation, BGC Prediction and BGC Annotation, in the order of the analysis', () => {
-    assert.deepStrictEqual(genomeSectionsDrawn(VIEW), ['gene-annotation', 'bgc-prediction', 'bgc-annotation']);
+  it('the sections drawn are the six of the approved page, in the order of the analysis (the three chemistry sections are T805)', () => {
+    assert.deepStrictEqual(genomeSectionsDrawn(VIEW), ['gene-annotation', 'bgc-prediction', 'bgc-annotation', 'chemical-structures', 'chemical-classification', 'bioactivities']);
   });
 });
 
@@ -500,10 +500,10 @@ describe('a result with none of the new blocks, one with no annotator and one wi
     const regulators = view.bgcAnnotation.panels.find((p) => p.kind === 'regulators');
     assert.ok(regulators.rows.every((r) => r.name === ''), 'a family has its id and no name');
     assert.ok(view.bgcAnnotation.panels.find((p) => p.kind === 'cazy') !== undefined, 'the CAZymes are drawn by the class of their gene');
-    assert.deepStrictEqual(genomeSectionsDrawn(view), ['gene-annotation', 'bgc-prediction', 'bgc-annotation']);
+    assert.deepStrictEqual(genomeSectionsDrawn(view), ['gene-annotation', 'bgc-prediction', 'bgc-annotation', 'chemical-structures', 'chemical-classification', 'bioactivities']);
   });
 
-  it('a result with no annotator has the head and the BGC Prediction section and no Gene Annotation or BGC Annotation', () => {
+  it('a result with no annotator has the head, BGC Prediction and the chemistry sections of the later steps, and no Gene Annotation or BGC Annotation', () => {
     const none = clone(RECORD);
     for (const b of none.bgcs) {
       for (const g of b.genes) delete g.annotation;
@@ -513,7 +513,7 @@ describe('a result with none of the new blocks, one with no annotator and one wi
     assert.strictEqual(view.geneAnnotation, null);
     assert.strictEqual(view.bgcAnnotation, null);
     assert.strictEqual(view.bgcPrediction.figures.clusters, 81);
-    assert.deepStrictEqual(genomeSectionsDrawn(view), ['bgc-prediction']);
+    assert.deepStrictEqual(genomeSectionsDrawn(view), ['bgc-prediction', 'chemical-structures', 'chemical-classification', 'bioactivities']);
   });
 
   it('a zero-cluster report is a head and nothing else', () => {
@@ -524,6 +524,7 @@ describe('a result with none of the new blocks, one with no annotator and one wi
     assert.strictEqual(view.geneAnnotation, null);
     assert.strictEqual(view.bgcAnnotation, null);
     assert.strictEqual(view.atlas, null);
+    assert.deepStrictEqual([view.chemicalStructures, view.chemicalClassification, view.bioactivities], [null, null, null]);
     assert.deepStrictEqual(genomeSectionsDrawn(view), []);
   });
 

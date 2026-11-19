@@ -440,46 +440,68 @@ function coreContributions(raw: unknown): { part: string; route: StructureRoute 
   }));
 }
 
+/** One entry of the record's `a_domains` as the predictors' calls on it. */
+function domainCalls(domain: Record<string, unknown>): CoreDomainCalls {
+  return {
+    domainId: nonEmptyString(domain.domain_id),
+    domainType: nonEmptyString(domain.domain_type),
+    headline: nonEmptyString(domain.predicted_substrate),
+    headlineTool: nonEmptyString(domain.tool),
+    calls: (Array.isArray(domain.predictor_calls) ? (domain.predictor_calls as unknown[]) : [])
+      .filter(isObject)
+      .map((call) => {
+        const scoreKind = nonEmptyString(call.score_kind);
+        const scoreType = nonEmptyString(call.score_type);
+        const joinMethod = nonEmptyString(call.join_method);
+        const alternatives = (Array.isArray(call.alternatives) ? (call.alternatives as unknown[]) : [])
+          .filter(isObject)
+          .map((alt) => ({
+            substrate: nonEmptyString(alt.substrate) ?? '',
+            confidence: finiteNumber(alt.confidence),
+            rank: nonNegativeInteger(alt.rank),
+          }))
+          .filter((alt) => alt.substrate !== '');
+        return {
+          tool: nonEmptyString(call.tool) ?? '',
+          substrate: nonEmptyString(call.substrate) ?? '',
+          confidence: finiteNumber(call.confidence),
+          rank: nonNegativeInteger(call.rank),
+          // T243: only when the producer recorded them, so a call of the other predictors reads exactly as before
+          ...(scoreKind !== null && scoreType === null ? { scoreKind } : {}),
+          ...(scoreType !== null ? { scoreType } : {}),
+          ...(call.implausible_for_taxon === true ? { implausible: true } : {}),
+          ...(joinMethod !== null ? { joinMethod } : {}),
+          ...(alternatives.length > 0 ? { alternatives } : {}),
+        };
+      })
+      .filter((call) => call.tool !== '' && call.substrate !== ''),
+    selection: selectionLines(domainSelection(domain)),
+  };
+}
+
 function coreDomainCalls(prediction: TierAStructurePrediction, locusTag: string | null): CoreDomainCalls[] {
   if (locusTag === null || !Array.isArray(prediction.a_domains)) return [];
   return (prediction.a_domains as unknown[])
     .filter(isObject)
     .filter((domain) => domain.locus_tag === locusTag)
-    .map((domain) => ({
-      domainId: nonEmptyString(domain.domain_id),
-      domainType: nonEmptyString(domain.domain_type),
-      headline: nonEmptyString(domain.predicted_substrate),
-      headlineTool: nonEmptyString(domain.tool),
-      calls: (Array.isArray(domain.predictor_calls) ? (domain.predictor_calls as unknown[]) : [])
-        .filter(isObject)
-        .map((call) => {
-          const scoreKind = nonEmptyString(call.score_kind);
-          const scoreType = nonEmptyString(call.score_type);
-          const joinMethod = nonEmptyString(call.join_method);
-          const alternatives = (Array.isArray(call.alternatives) ? (call.alternatives as unknown[]) : [])
-            .filter(isObject)
-            .map((alt) => ({
-              substrate: nonEmptyString(alt.substrate) ?? '',
-              confidence: finiteNumber(alt.confidence),
-              rank: nonNegativeInteger(alt.rank),
-            }))
-            .filter((alt) => alt.substrate !== '');
-          return {
-            tool: nonEmptyString(call.tool) ?? '',
-            substrate: nonEmptyString(call.substrate) ?? '',
-            confidence: finiteNumber(call.confidence),
-            rank: nonNegativeInteger(call.rank),
-            // T243: only when the producer recorded them, so a call of the other predictors reads exactly as before
-            ...(scoreKind !== null && scoreType === null ? { scoreKind } : {}),
-            ...(scoreType !== null ? { scoreType } : {}),
-            ...(call.implausible_for_taxon === true ? { implausible: true } : {}),
-            ...(joinMethod !== null ? { joinMethod } : {}),
-            ...(alternatives.length > 0 ? { alternatives } : {}),
-          };
-        })
-        .filter((call) => call.tool !== '' && call.substrate !== ''),
-      selection: selectionLines(domainSelection(domain)),
-    }));
+    .map(domainCalls);
+}
+
+/** An A (or AT) domain of the record with the gene it lies on. */
+export interface ADomainOfRecord extends CoreDomainCalls {
+  locusTag: string | null;
+}
+
+/**
+ * EVERY A (or AT) domain of the record and the predictors' calls on it (T805), whether or not a core enzyme names its gene: the table of the cores (`coreEvidence`) holds the domains of the genes a
+ * routing tool nominated, and a domain on a gene no tool nominated is still a domain of the cluster that the predictors were asked about. `[]` for a record with none and for a report written before
+ * the domains were recorded.
+ */
+export function aDomainsOfRecord(prediction: TierAStructurePrediction | null | undefined): ADomainOfRecord[] {
+  if (!prediction || !Array.isArray(prediction.a_domains)) return [];
+  return (prediction.a_domains as unknown[])
+    .filter(isObject)
+    .map((domain) => ({ locusTag: nonEmptyString(domain.locus_tag), ...domainCalls(domain) }));
 }
 
 function coreView(prediction: TierAStructurePrediction, raw: Record<string, unknown>): CoreView {

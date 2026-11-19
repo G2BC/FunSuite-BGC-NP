@@ -1,10 +1,12 @@
-"""Cut the served dataset of a genome down to what the genome dashboard reads (T804): ``web/src/tests/genomeDashboard.records.json.gz``.
+"""Cut the served dataset of a genome down to what the genome dashboard reads (T804, T805): ``web/src/tests/genomeDashboard.records.json.gz``.
 
 ``python3 tests/fixtures/web/genome_dashboard/make_genome_records.py <server base URL> <out.json.gz> <tag>=<sample key> [<tag>=<sample key> ...]`` asks a running ``funsuite view`` for
 ``GET /api/results?sample=<key>`` (the merged dataset the web loads) of each sample, keeps the fields the page reads and writes them, gzipped, as they were served. Nothing is computed or
 edited (but the one scrubbed word of ``make_records.scrub``): a record is kept whole or left out. What is left out is what no part of the genome dashboard reads: the evidence of the BGC
-summaries, the sentences of the gene summaries and their fields that hold null, the CASSIS evidence, the MIBiG search, the drawings and the A-domain calls of the structure records, the
-classification and the bioactivity blocks (the dashboard's chemistry sections, card T805, add them), the job's parameters and the status of the steps that completed.
+summaries, the sentences of the gene summaries and their fields that hold null, the CASSIS evidence, the MIBiG search, the job's parameters and the status of the steps that completed. Since
+T805 the three chemistry sections read the structure, classification and bioactivity blocks of every cluster, so those are kept whole (the structure record, the curated structures with their
+drawings, the cores and their A-domain calls, antiSMASH's core structures, the classes, the profiles), but for what no reader of the web reads: the raw bodies of the two REST services
+(ClassyFire's and Deep-PK's ``response``) and RAIChU's pathway drawing and the copy of its product drawing.
 
 The record of the approved page ``f1`` is the real answer for ``GCA_012959155.1`` (*Fusarium avenaceum* KA13: 81 clusters, 1,685 genes), with the blocks of the back-end lane (the family
 names, the GO terms and the CAZy families of the BGC Annotate run replayed on a scratch copy of the kept tree: ``tests/fixtures/annotation/family_names``, ``.../go_terms``). The file is
@@ -41,12 +43,24 @@ BGC_KEEP = {
     "whole_sequence",
     "envelope",
     "split_from",
+    "chemical_classification",
+    "bioactivity_properties",
 }
-STRUCTURE_KEEP = {"structure_route", "cores"}
+RAW_BODIES = {"response"}
+UNREAD_DRAWINGS = {"raichu_pathway_svg_content", "raichu_svg"}
 TOOL_PREDICTION_KEEP = {"tool_name", "start", "end", "raw_class", "score"}
 METADATA_KEEP = {"tool_runs", "captain_max_distance_bp", "bgc_annotate", "gene_support"}
 RECONCILIATION_KEEP = ("secretion", "go_terms", "family_names", "virulence", "resistance")
 RECORDS_NOTE = "tests/fixtures/web/genome_dashboard/make_genome_records.py: the served merged dataset of the genome, cut down to what the genome dashboard reads"
+
+
+def without_raw_bodies(value):
+    """The raw answer of a REST service is no reader's: ``response`` of a ClassyFire or Deep-PK record."""
+    if isinstance(value, dict):
+        return {k: without_raw_bodies(v) for k, v in value.items() if k not in RAW_BODIES}
+    if isinstance(value, list):
+        return [without_raw_bodies(item) for item in value]
+    return value
 
 
 def trim(data: dict) -> dict:
@@ -58,8 +72,9 @@ def trim(data: dict) -> dict:
         kept["tool_predictions"] = [{k: v for k, v in p.items() if k in TOOL_PREDICTION_KEEP} for p in bgc.get("tool_predictions") or []]
         if isinstance(kept.get("annotation"), dict):
             kept["annotation"] = {k: v for k, v in kept["annotation"].items() if k != "context_rows"}
-        if isinstance(kept.get("structure_prediction"), dict):
-            kept["structure_prediction"] = {k: v for k, v in kept["structure_prediction"].items() if k in STRUCTURE_KEEP}
+        for key in ("structure_prediction", "chemical_classification", "bioactivity_properties"):
+            if isinstance(kept.get(key), dict):
+                kept[key] = without_raw_bodies({k: v for k, v in kept[key].items() if k not in UNREAD_DRAWINGS})
         out["bgcs"].append(kept)
     metadata = {k: v for k, v in data["metadata"].items() if k in METADATA_KEEP}
     reconciliation = data["metadata"].get("reconciliation") or {}
