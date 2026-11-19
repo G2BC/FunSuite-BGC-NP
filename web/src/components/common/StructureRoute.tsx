@@ -1,5 +1,4 @@
 import React from 'react';
-import { Info } from 'lucide-react';
 import type { StructureRoute, TierAStructurePrediction } from '../../types/bgc';
 import {
   ROUTE_NOT_RECORDED_NOTE,
@@ -7,7 +6,6 @@ import {
   decidingReason,
   recordedRoute,
   routeLabel,
-  routesNotRecordedNote,
   routingFailed,
 } from '../../utils/structureRoute';
 
@@ -65,21 +63,3 @@ export const StructureRouteBadge: React.FC<StructureRouteBadgeProps> = ({ predic
     </span>
   );
 };
-
-/**
- * One line for a list or a funnel whose records include some written before the routing: how many carry no route. A note, not an
- * alert: nothing failed, the report is older (design 7.5).
- */
-export const RouteNotRecordedNote: React.FC<{ unrouted: number }> = ({ unrouted }) =>
-  unrouted > 0 ? (
-    <p
-      role="note"
-      data-testid="route-not-recorded-note"
-      className="flex items-start gap-2 text-xs leading-relaxed text-slate-700 dark:text-slate-300"
-    >
-      <Info className="w-4 h-4 mt-0.5 shrink-0 text-slate-600 dark:text-slate-400" aria-hidden="true" />
-      <span className="min-w-0 break-words">
-        {routesNotRecordedNote(unrouted)}
-      </span>
-    </p>
-  ) : null;

@@ -13,6 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { createServer } from 'vite';
+import { withClusterFilters } from './clusterContext.mjs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { emptyComponents, fullText, parseHtml } from './htmlReader.mjs';
@@ -264,47 +265,35 @@ export const BgcDataProvider = ({ children }) => children;`;
     const report = withGate(edit({ ...clone(REAL.samples[sample]), taxonomy: [] }), gate);
     return { report, availableSamples: [], isLoading: false, servedSampleId: sample, setSelectedBgcId: () => {}, loadSampleById: () => {} };
   };
-  const page = (sample, edit, gate) => render('pages/BgcAnnotatePage.tsx', 'BgcAnnotatePage', { navigate: () => {} }, pageContext(sample, edit, gate));
+  // T808 retired the whole-sample BGC Annotate page, which drew the run's value (`ResistanceRunLine`) above its table: the table is the Annotation columns of the `Clusters` view (T806), and the dashboard's
+  // gated Self resistance panel (T793, T804) counts the candidates, so the line has no place left
+  const withFilters = withClusterFilters;
+  const page = async (sample, edit, gate) => {
+    const { setRenderedRoute } = await load('utils/hashRoute.ts');
+    setRenderedRoute(`#/s/${sample}/all/clusters?columns=annotation`);
+    return render('pages/ExplorerPage.tsx', 'ExplorerPage', { navigate: () => {}, headingId: 'place-heading' }, withFilters(pageContext(sample, edit, gate)));
+  };
 
-  it('shows the run\'s value on the step page, the candidate count, with the standing sentence and the empty clusters as a tooltip, and lists the candidates of each cluster in the overview table', async () => {
+  it('lists the candidates of each cluster in the Annotation columns of the Clusters view: the column is drawn because a cluster has a candidate, with the standing sentence as its tooltip (T695, T808)', async () => {
     const html = await page(R_REAL, (report) => {
       Object.assign(report.metadata.reconciliation.resistance, { bgcs_with_block: 53 });
       return report;
     });
-    const chip = html.match(/<span data-testid="resistance-run-value"[^>]*>[^<]*<\/span>/)?.[0];
-    assert.ok(chip, 'the run\'s value');
-    assert.match(chip, /data-status="assessed"/);
-    assert.match(chip, />Resistance candidates: 17 candidate genes in 14 clusters</);
-    const title = decode(chip.match(/title="([^"]*)"/)[1]);
-    assert.strictEqual(title, `No resistance candidate: 39 of 53 clusters\n${CLARIFICATION}`);
-    const describedBy = chip.match(/aria-describedby="([^"]+)"/)[1];
-    assert.ok(new RegExp(`<span id="${describedBy}" class="sr-only">No resistance candidate: 39 of 53 clusters Self-resistance candidates concern`).test(decode(html)), 'a screen reader reads the same words');
     const page_ = visible(html);
-    assert.match(page_, /Resistance candidates: 17 candidate genes in 14 clusters/);
     assert.doesNotMatch(page_, /Self-resistance candidates concern|antifungal-susceptibility|No resistance candidate|Not assessable/);
-    // the overview table: the column is drawn because a cluster has a candidate, and lists its genes
-    assert.match(html, /<th scope="col" class="py-2 pr-3" title="Self-resistance candidates concern a cluster&#x27;s own product\./);
+    assert.doesNotMatch(html, /resistance-run-value/, 'the run\'s value line went with the whole-sample page: the dashboard\'s gated panel counts the candidates');
+    assert.match(html, /<th scope="col" class="[^"]*" title="Self-resistance candidates concern a cluster&#x27;s own product\./);
     assert.match(html, /data-testid="bgc-annotate-resistance">AFUA_6G03470, AFUA_6G03570</);
     assert.strictEqual((html.match(/data-testid="bgc-annotate-resistance"/g) ?? []).length, 3, 'a cell for each cluster of the table once the column is drawn');
     assert.strictEqual((html.match(/data-testid="bgc-annotate-resistance">[^<]+</g) ?? []).length, 1, 'the two clusters without a candidate list nothing');
     assert.deepStrictEqual(emptyComponents(html), []);
   });
 
-  it('shows "not assessable" for a Gene Prediction single sequence, never 0, with the card\'s state and the recorded reason as the tooltip; no column, no sentence', async () => {
+  it('draws no Resistance column and no sentence for a Gene Prediction single sequence whose test is not assessable (never 0), on the Clusters view\'s page (T808)', async () => {
     const html = await page(R_STEP0);
-    const chip = html.match(/<span data-testid="resistance-run-value"[^>]*>[^<]*<\/span>/)?.[0];
-    assert.ok(chip);
-    assert.match(chip, /data-status="not_assessable"/);
-    assert.match(chip, />Resistance candidates: not assessable</);
-    assert.doesNotMatch(chip, />[^<]*: 0</);
-    const title = decode(chip.match(/title="([^"]*)"/)[1]);
-    const lines = title.split('\n');
-    assert.strictEqual(lines[0], 'Not assessable — single-sequence input');
-    assert.match(lines[1], /^the input is a single Gene Prediction sequence, so the second allele of a conserved gene is not in it/);
-    assert.strictEqual(lines[2], CLARIFICATION);
     const page_ = visible(html);
-    assert.doesNotMatch(page_, /Not assessable|single-sequence|second allele/);
-    assert.doesNotMatch(html, /bgc-annotate-resistance/);
+    assert.doesNotMatch(page_, /Not assessable|single-sequence|second allele|Resistance candidates: 0/);
+    assert.doesNotMatch(html, /bgc-annotate-resistance|resistance-run/);
     noForbidden(html);
   });
 
@@ -325,7 +314,7 @@ export const BgcDataProvider = ({ children }) => children;`;
       return report;
     });
     assert.match(text(failed), /pyhmmer raised an error on the BUSCO profiles/);
-    assert.doesNotMatch(failed, /data-testid="resistance-run"|resistance-run-value/, 'the value is not drawn for an annotator that did not finish: the failure line says why');
+    assert.doesNotMatch(failed, /data-testid="resistance-run"|resistance-run-value|bgc-annotate-resistance/, 'no value is drawn for an annotator that did not finish: the failure line says why');
   });
 
   it('draws none of the cluster-level block while the release gate is closed or not recorded, and keeps the genes\' own evidence (T696)', async () => {
@@ -334,7 +323,7 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.deepStrictEqual(emptyComponents(closedCard), []);
     for (const gate of ['closed', 'none']) {
       const html = await page(R_REAL, (report) => report, gate);
-      assert.doesNotMatch(html, /resistance-run|bgc-annotate-resistance/, `the step page's value and the overview column are not drawn (gate ${gate === 'none' ? 'not recorded' : gate})`);
+      assert.doesNotMatch(html, /resistance-run|bgc-annotate-resistance/, `the Annotation column is not drawn (gate ${gate === 'none' ? 'not recorded' : gate})`);
       assert.deepStrictEqual(emptyComponents(html), []);
     }
     // the gene table's Resistance cell is an evidence row of the gene, not a cluster ranking: it is drawn whatever the gate says
@@ -343,7 +332,7 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.match(t, /Duplicated conserved gene in this cluster \(self-resistance candidate\)/);
     // and open, everything is drawn
     assert.match(await card(bgcOf(R_REAL, WITH), true), /bgc-annotation-resistance/);
-    assert.match(await page(R_REAL, (report) => report, 'open'), /resistance-run-value/);
+    assert.match(await page(R_REAL, (report) => report, 'open'), /bgc-annotate-resistance/);
   });
 
   it('reads the gate in one place and treats a half-edited or absent record as closed (T696)', () => {

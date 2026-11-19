@@ -105,11 +105,6 @@ export const STEP_ROUTES: Readonly<Partial<Record<StepId, string>>> = {
 /** `#/dashboard`, the BGC Mining overview's older address, is an old address of that page too (§3.8). */
 const ROUTE_ALIASES: Readonly<Record<string, StepId>> = { '#/dashboard': BGC_MINING };
 
-/** The old route of a step's page, or null when the step has no page. */
-export function stepRoute(id: StepId): string | null {
-  return STEP_ROUTES[id] ?? null;
-}
-
 /** The step whose page the OLD route `route` showed, or null for any other route. */
 export function stepOfRoute(route: string): StepId | null {
   const alias = ROUTE_ALIASES[route];

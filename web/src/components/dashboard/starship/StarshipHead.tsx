@@ -2,6 +2,7 @@ import React from 'react';
 import type { FinalView } from '../../../utils/finalOutputFiles';
 import type { HeadView } from '../../../utils/starshipDashboard';
 import { FilesMenu } from '../FilesMenu';
+import { StepAlerts } from '../StepAlerts';
 
 /**
  * The head of the Starship dashboard (T801; `docs/redesign/proposal.md` section 6.4): the element's id, what Starbase records of it where it records it (family, navis, haplotype), its host organism and
@@ -34,17 +35,6 @@ export const StarshipHead: React.FC<{ head: HeadView; sampleId: string | null; f
       </div>
       <FilesMenu sampleId={sampleId} view={files} />
     </div>
-    {head.alerts.map((alert) => (
-      <p
-        key={alert.step}
-        role="note"
-        className="m-0 mt-3 flex flex-wrap gap-x-3 gap-y-0.5 rounded-md border border-amber-700 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900 dark:border-amber-500 dark:bg-amber-950/30 dark:text-amber-200"
-      >
-        <strong className="font-semibold">
-          {alert.title}: {alert.levelWord}
-        </strong>
-        {alert.tools.length > 0 && <span>{alert.tools.join('; ')}</span>}
-      </p>
-    ))}
+    <StepAlerts alerts={head.alerts} />
   </div>
 );

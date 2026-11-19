@@ -12,6 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { createServer } from 'vite';
+import { withClusterFilters } from './clusterContext.mjs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { emptyComponents, fullText, parseHtml } from './htmlReader.mjs';
@@ -223,49 +224,14 @@ export const BgcDataProvider = ({ children }) => children;`;
     const report = edit({ ...clone(REAL.samples[sample]), taxonomy: [] });
     return { report, availableSamples: [], isLoading: false, servedSampleId: sample, setSelectedBgcId: () => {}, loadSampleById: () => {} };
   };
-  const page = (sample, edit) => render('pages/BgcAnnotatePage.tsx', 'BgcAnnotatePage', { navigate: () => {} }, pageContext(sample, edit));
-
-  it('shows the declared host context as a value on the step page, with the tools that were not requested and the two tracks in its tooltip, never as a sentence', async () => {
-    const html = await page('SYN_AFUM');
-    const chip = html.match(/<span data-testid="host-context"[^>]*>[^<]*<\/span>/)?.[0];
-    assert.ok(chip, 'the host context chip');
-    assert.match(chip, /data-host="both"/);
-    assert.match(chip, />Host context: Both plant and animal hosts</);
-    const title = chip.match(/title="([^"]*)"/)?.[1].replace(/&#x27;/g, "'").replace(/&amp;/g, '&');
-    assert.match(title, /virulence_families: Not requested — not in this run's annotator list/);
-    assert.match(title, /No validated host-matched effector predictor exists for human or animal-pathogenic fungi/);
-    assert.match(title, /no gene is supported: the calibration measurements are not recorded/);
-    assert.match(chip, /aria-describedby="([^"]+)"/);
-    const describedBy = chip.match(/aria-describedby="([^"]+)"/)[1];
-    const description = html.match(new RegExp(`<span id="${describedBy}" class="sr-only">([^<]*)</span>`))?.[1];
-    assert.ok(description && description.includes('Not requested'), 'a screen reader reads the same words through the description');
-    const visible = text(html.replace(/ title="[^"]*"/g, ''));
-    assert.match(visible, /Host context: Both plant and animal hosts/);
-    assert.match(visible, /Virulence: 10 candidate genes/);
-    // the page itself says nothing of a tool that was not requested, of an undeclared host or of the two tracks (the user's decision 80)
-    const withoutDescription = text(html.replace(/ title="[^"]*"/g, '').replace(/<span id="[^"]*" class="sr-only">[^<]*<\/span>/g, ''));
-    assert.doesNotMatch(withoutDescription, /Not requested|host context undeclared|No validated host-matched|release gate|T688/);
-    assert.deepStrictEqual(emptyComponents(html), []);
-  });
-
-  it('shows an undeclared host as the launcher\'s own words, and a report written before T686 draws nothing of the axis (derived: the host context edited)', async () => {
-    const unknown = await page('SYN_AFUM', (report) => {
-      report.metadata.reconciliation.virulence.host_context = 'unknown';
-      return report;
-    });
-    assert.match(text(unknown.replace(/ title="[^"]*"/g, '')), /Host context: Not declared \(default\)/);
-    const before = await page('SYN_AFUM', (report) => {
-      delete report.metadata.reconciliation;
-      return report;
-    });
-    assert.doesNotMatch(before, /data-testid="virulence-run"|host-context|Host context/);
-    const none = await page('SYN_AFUM', (report) => {
-      report.metadata.reconciliation.virulence.by_association = { supported: 0, candidate: 0, tested_negative: 0, none: 13, not_assessed: 0 };
-      return report;
-    });
-    assert.match(none, /data-testid="host-context"/, 'the host context is a value of the run whether or not a gene has a claim');
-    assert.doesNotMatch(none, /data-testid="virulence-counts"/, 'no claim, no count');
-  });
+  // T808 retired the whole-sample BGC Annotate page, whose header drew the declared host context as a chip (`VirulenceRunLine`) and the virulence counts: the genome dashboard's Virulence axis panel
+  // says the host context and counts the genes by the strength of their evidence (`bgcAnnotationDashboard.test.mjs`), and the table is the Annotation columns of the `Clusters` view
+  const page = async (sample, edit) => {
+    const { setRenderedRoute } = await load('utils/hashRoute.ts');
+    setRenderedRoute(`#/s/${sample}/all/clusters?columns=annotation`);
+    const context = pageContext(sample, edit);
+    return render('pages/ExplorerPage.tsx', 'ExplorerPage', { navigate: () => {}, headingId: 'place-heading' }, withClusterFilters(context));
+  };
 
   it('keeps a failed virulence annotator in the one short failure line of the tab (derived: PHI-base failed)', async () => {
     const failed = await page('SYN_AFUM', (report) => {

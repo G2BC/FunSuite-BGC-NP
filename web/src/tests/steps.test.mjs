@@ -72,7 +72,7 @@ function findings(mod) {
     /* refused, as it must be */
   }
   // 2. the routes of the step pages (§3.8): the kebab id, `#/dashboard` kept for BGC Mining, and BGC Annotate's own page (T351)
-  const routes = Object.fromEntries(python.map((step) => [step.kebab, mod.stepRoute(step.kebab)]));
+  const routes = Object.fromEntries(python.map((step) => [step.kebab, mod.STEP_ROUTES[step.kebab] ?? null]));
   const wantRoutes = {
     'gene-prediction': '#/gene-prediction',
     'bgc-mining': '#/bgc-mining',
@@ -88,13 +88,13 @@ function findings(mod) {
   }
   for (const [id, route] of Object.entries(wantRoutes)) if (route && mod.stepOfRoute(route) !== id) found.push(`${route} does not open ${id}`);
   // every step has an old address (T351, T553), read by the redirect; the view menu lists the views of a sample (utils/viewMenu.ts, T797)
-  if (mod.stepRoute('gene-prediction') !== '#/gene-prediction' || mod.stepOfRoute('#/gene-prediction') !== 'gene-prediction') found.push('Gene Prediction has no page at #/gene-prediction');
+  if (mod.STEP_ROUTES['gene-prediction'] !== '#/gene-prediction' || mod.stepOfRoute('#/gene-prediction') !== 'gene-prediction') found.push('Gene Prediction has no page at #/gene-prediction');
   for (const other of ['#/gene-prediction/', '#/step0', '#/gene-prediction?x=1']) {
     if (mod.stepOfRoute(other) !== null) found.push(`${other} opens a step page`);
   }
   // the five analysis steps are the steps numbered 1 or more, as ANALYSIS_STEPS of pipeline_steps.py: Gene Prediction is not one of them
   if (mod.ANALYSIS_STEPS.map((step) => step.id).join(',') !== 'bgc-mining,bgc-annotate,chemical-structure,chemical-classification,bioactivity-properties') found.push('ANALYSIS_STEPS is not the five steps numbered 1 to 5');
-  if (mod.stepRoute('bgc-annotate') !== '#/bgc-annotate' || mod.stepOfRoute('#/bgc-annotate') !== 'bgc-annotate') found.push('BGC Annotate has no page at #/bgc-annotate');
+  if (mod.STEP_ROUTES['bgc-annotate'] !== '#/bgc-annotate' || mod.stepOfRoute('#/bgc-annotate') !== 'bgc-annotate') found.push('BGC Annotate has no page at #/bgc-annotate');
   // the BGC page's tab address is not a step page: `?tab=annotate` and the bare BGC route open no step
   for (const other of ['#/bgc-annotate?tab=annotate', '#/bgcs/BGC_001?tab=annotate', '#/bgc-annotate/', '#/bgc-annotate ']) {
     if (mod.stepOfRoute(other) !== null) found.push(`${other} opens a step page`);
@@ -185,7 +185,9 @@ describe('The five steps in the web: one catalogue, the same as the Python step 
     assert.doesNotMatch(app, /#\/step\d|#\/structures|#\/classification'|#\/bioactivity'/);
     // T795: the old routes of the step pages are read by `utils/steps.ts` (`stepOfRoute`) for `utils/sampleViews.ts`'s redirect alone; App draws a step's page by the view the address names
     assert.doesNotMatch(app, /stepOfRoute|STEP_ROUTES|stepRoute\(/);
-    assert.match(app, /case 'bgc-annotate':\s*return <BgcAnnotatePage navigate=\{navigate\} \/>;/);
+    // T808: the whole-sample step pages are retired, a step's old address goes to the view that holds what it held (`utils/sampleViews.ts`), and a view of the whole sample has one page
+    assert.doesNotMatch(app, /BgcAnnotatePage|DiscoveryPage|(?<![A-Za-z])DashboardPage|case 'bgc-annotate'|case 'chemical-structure'|case 'chemical-classification'|case 'bioactivity-properties'/);
+    assert.match(app, /case 'clusters':\s*return <ExplorerPage navigate=\{navigate\} headingId=\{PLACE_HEADING_ID\} \/>;/);
     assert.match(app, /case 'gene-prediction':\s*return <GenePredictionPage navigate=\{navigate\} \/>;/);
     // T553, T797: opt-in Gene Prediction has a view only for a dataset that records it, and the steps' views are the view menu's, from the catalogue (utils/viewMenu.ts); the header lists no step of its own
     assert.doesNotMatch(navbar, /stepsWithPages|wholeSampleViewOfStep|dashboardItems/);

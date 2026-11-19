@@ -194,26 +194,6 @@ export const hasGenePrediction = (report: Pick<ConsolidatedSampleReport, 'metada
  */
 export const readsStepZeroOutput = (report: { metadata?: unknown } | null | undefined): boolean => isStarship(report);
 
-/** What the job that made the dataset recorded of Gene Prediction (`metadata.parameters.gene_prediction`): asked, not asked, or nothing recorded. */
-export type JobRequest =
-  | { state: 'not_recorded' }
-  | { state: 'not_requested' }
-  | { state: 'requested'; strategy: string | null; hostModels: string | null; offline: boolean; hostModelsFile: string | null; maxSequenceBp: number | null };
-
-export function jobRequest(report: Pick<ConsolidatedSampleReport, 'metadata'> | null | undefined): JobRequest {
-  const raw: unknown = report?.metadata?.parameters?.gene_prediction;
-  if (!isObject(raw) || typeof raw.requested !== 'boolean') return { state: 'not_recorded' };
-  if (!raw.requested) return { state: 'not_requested' };
-  return {
-    state: 'requested',
-    strategy: text(raw.strategy),
-    hostModels: text(raw.host_models),
-    offline: raw.offline === true,
-    hostModelsFile: text(raw.host_models_file),
-    maxSequenceBp: count(raw.max_sequence_bp),
-  };
-}
-
 // ---------------------------------------------------------------------------------------------------------------------
 // The Gene Prediction page
 // ---------------------------------------------------------------------------------------------------------------------
@@ -298,18 +278,7 @@ export interface StepZeroRecorded {
   components: StarshipComponentsView;
 }
 
-export interface StepZeroAbsent {
-  state: 'absent';
-  /** Why the dataset holds no Gene Prediction record, in the dataset's own words (the job's request) or the plain fact that it records none. */
-  note: string;
-  request: JobRequest;
-}
-
-export type StepZeroView = StepZeroRecorded | StepZeroAbsent;
-
-export const ABSENT_NOT_REQUESTED = `${TITLE} did not run for this dataset: the job did not tick its box (the step is opt-in), so BGC Mining read the genome's own gene models.`;
-export const ABSENT_REQUESTED_WITHOUT_RECORD = `The job asked for ${TITLE}, but the dataset holds no Gene Prediction record. The step's report is in the sample's gene_prediction/ folder only if it ran.`;
-export const ABSENT_NOT_RECORDED = `This dataset records no ${TITLE} run. The step is opt-in (the launcher's box, funsuite gene-prediction, or gene_prediction.enabled in Snakemake); a dataset made without it has nothing to show here.`;
+export type StepZeroView = StepZeroRecorded;
 
 export const READ_BY_YES = 'BGC Mining read this output: the genes below are the ones it mined.';
 export const READ_BY_NO =
@@ -727,14 +696,10 @@ export function miniprotSupportedGenes(summary: GenePredictionSummary | null | u
 /** Did the run use host-genome models? (`host_models.status` is `used`): the support figure draws the row of the host model only then. */
 export const hostModelsUsed = (summary: GenePredictionSummary | null | undefined): boolean => summary?.host_models?.status === 'used';
 
-/** The Gene Prediction page's view of a dataset: the record, or why there is none. */
-export function stepZeroView(report: Pick<ConsolidatedSampleReport, 'metadata'> | null | undefined): StepZeroView {
+/** The Gene Prediction page's view of a dataset: the record, or `null` for a dataset that holds none (the view is not offered for it, `utils/viewMenu.ts`). */
+export function stepZeroView(report: Pick<ConsolidatedSampleReport, 'metadata'> | null | undefined): StepZeroView | null {
   const summary = genePredictionSummary(report);
-  if (summary === null) {
-    const request = jobRequest(report);
-    const note = request.state === 'not_requested' ? ABSENT_NOT_REQUESTED : request.state === 'requested' ? ABSENT_REQUESTED_WITHOUT_RECORD : ABSENT_NOT_RECORDED;
-    return { state: 'absent', note, request };
-  }
+  if (summary === null) return null;
   const facts: FactLine[] = [
     { label: 'Strategy', value: strategyName(summary.strategy) },
     { label: 'Policy version', value: summary.policy_version },

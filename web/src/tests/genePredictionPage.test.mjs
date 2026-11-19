@@ -207,25 +207,17 @@ describe('the Gene Prediction page shows the record of a real job and draws noth
     assert.ok(!fullText(parseHtml(html)).includes('the genes below are the ones it mined'));
   });
 
-  it('says why a dataset has no record: the unticked real job, a job that asked and a dataset that records nothing; no section, no table, no download', async () => {
-    for (const [metadata, sentence] of [
-      [real.unticked.metadata, 'did not run for this dataset: the job did not tick its box (the step is opt-in)'],
-      [{ parameters: { gene_prediction: { requested: true, strategy: 'geneml', host_models: 'ncbi', offline: false, host_models_file: null, max_sequence_bp: 1 } } }, 'The job asked for Gene Prediction, but the dataset holds no Gene Prediction record'],
-      [{}, 'This dataset records no Gene Prediction run.'],
+  it('draws nothing for a dataset with no record: the view is not offered for it, so the page has no empty state (T808; the unticked real job, a job that asked and a dataset that records nothing)', async () => {
+    for (const metadata of [
+      real.unticked.metadata,
+      { parameters: { gene_prediction: { requested: true, strategy: 'geneml', host_models: 'ncbi', offline: false, host_models_file: null, max_sequence_bp: 1 } } },
+      {},
     ]) {
       const html = await page(contextOf('SSB000004U', metadata));
-      assert.deepStrictEqual(emptyComponents(html), []);
-      const text = fullText(parseHtml(html));
-      assert.ok(text.includes(sentence), sentence);
-      assert.ok(!html.includes('<table') && !/<a [^>]*download/.test(html) && !text.includes('Tools of the strategy'));
-      assert.ok(html.includes('data-testid="step-zero-absent"'));
+      assert.strictEqual(html, '');
     }
-  });
-
-  it('with no dataset loaded it is the page every step shows: the no-dataset screen', async () => {
-    const html = await page({ ...contextOf('', {}), report: { sample_id: '', bgcs: [], metadata: undefined } });
-    assert.ok(fullText(parseHtml(html)).includes('No'), 'a screen of its own');
-    assert.ok(!html.includes('data-testid="gene-prediction-page"'));
+    const none = await page({ ...contextOf('', {}), report: { sample_id: '', bgcs: [], metadata: undefined } });
+    assert.strictEqual(none, '');
   });
 
   it('draws opt-in Gene Prediction\'s note on the progress page only for a job that asked for it', async () => {

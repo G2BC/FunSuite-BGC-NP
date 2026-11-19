@@ -3,7 +3,7 @@ import type { StepAlert } from '../../utils/starshipDashboard';
 
 /**
  * One line for each step that ended degraded or failed, with the tools that lack a result (`utils/starshipDashboard.ts` `stepAlerts`); a step that completed says nothing. A note, not an alert: the run
- * went on and the page draws what it has. The genome dashboard's head draws it; the Starship's head draws the same words in its own file.
+ * went on and the page draws what it has. Both dashboards' heads draw it (the genome's and the Starship's), so a degraded step is worded in one place.
  */
 export const StepAlerts: React.FC<{ alerts: readonly StepAlert[] }> = ({ alerts }) => (
   <>

@@ -56,6 +56,10 @@ real browser at 1280, 1440 and 1920 px and at 390 and 320 px, light and dark, on
 `SSB002279.1` (one cluster) and `SSB000683.1` (no cluster) of the opened batch folder: no sideways page scroll, nothing wider than its box,
 every text at 12.33 px or more, a visible focus ring on every control. If a page was not run in a browser, say so in the Outcome.
 
+## Decided (the user, 2026-11-20)
+
+The layout of the `Compounds` view was approved as built ("follow recommendation and continue"), so T808 may retire the whole-sample pages it replaces.
+
 ## Outcome
 
 **For the user to review: the layout is this card's own** (no mock-up was approved), so the pictures come first. Real records of the genome `GCA_012959155.1` (81 clusters, 12 structures of record: six curated compounds of S2 analogues and six predicted core scaffolds), served by `funsuite view`, headless Chrome 157.

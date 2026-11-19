@@ -1,8 +1,7 @@
-// T639 and, since T803, only the sequence's TRACK: the dashboard's `SequenceGenesSection` (the whole-sequence track, with the BGCs as bands and the Starship machinery under the genes, and the link to the
-// Starship's `Genes` view) RENDERED the way `starshipGenesRender.test.mjs` renders its page: the real components through Vite's `ssrLoadModule`, read as HTML for what a person sees; only the
-// BgcDataContext is stood in for. The table of every gene is the `Genes` view's (that file); this one keeps what the dashboard still draws, and that BGC Annotate's step page and a cluster's tab
-// draw no table of the sequence's genes. The records are the REAL ones of SSB000756.1 (`sequenceGenes.records.json`); the whole-sequence BGC, the report that predates the genes outside the BGCs,
-// the genome and the shortfall are DERIVED from it, and the 400-gene sequence is SYNTHETIC (`sequenceGenes.test.mjs` builds all of them).
+// T637, T640 and T642 (CoreFinder's windows and labels on a cluster's page of a Gene Prediction sequence) RENDERED the way `starshipGenesRender.test.mjs` renders its page: the real components through
+// Vite's `ssrLoadModule`, read as HTML for what a person sees; only the BgcDataContext is stood in for. Until T808 this file also rendered the dashboard's whole-sequence track and BGC Annotate's step page
+// of the sequence; both are retired (the Starship's element map and `Genes` view replace them). The records are the REAL ones of SSB000756.1 (`sequenceGenes.records.json`) and a genome's; the
+// variants are DERIVED from them (`sequenceGenes.test.mjs` builds all of them).
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -14,8 +13,6 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { emptyComponents, fullText, parseHtml } from './htmlReader.mjs';
 import { syntheticSequence, wholeSequenceReport } from './sequenceGenesFixtures.mjs';
-import { OUTSIDE_GENES_NOT_RECORDED } from '../utils/annotationRecord.ts';
-import { scenarios as miningScenarios } from './miningScenarios.mjs';
 
 // the sample the links of this file are built for
 const SAMPLE = 'NC_007199.1';
@@ -68,7 +65,7 @@ const scenarios = {
   long: syntheticSequence(),
 };
 
-describe('The dashboard draws the Gene Prediction sequence as a track and links to the one table of its genes (T639, T803)', () => {
+describe('The BGC page of a Gene Prediction sequence: CoreFinder\'s windows and labels (T637, T640, T642)', () => {
   let vite;
   let load;
   const render = async (file, name, props, context) => {
@@ -118,95 +115,9 @@ export const BgcDataProvider = ({ children }) => children;`;
     setSelectedBgcId: () => {},
     loadSampleById: () => {},
   });
-  const section = (name) => render('components/dashboard/SequenceGenesSection.tsx', 'SequenceGenesSection', { onInspectBgc: () => {} }, contextOf(name));
-  const page = (name) => render('pages/BgcAnnotatePage.tsx', 'BgcAnnotatePage', { navigate: () => {} }, contextOf(name));
   const tab = (name, bgc) => render('components/annotation/BgcAnnotationPanel.tsx', 'BgcAnnotationPanel', { bgc, selectedGene: null, onSelectGene: () => {} }, contextOf(name));
   const text = (html) => fullText(parseHtml(html)).replace(/\s+/g, ' ').replace(/ ([:.,;)])/g, '$1').replace(/\( /g, '(');
-  /** The opening tag of the button named `label`. */
-  const button = (html, label) => (html.match(new RegExp(`<button[^>]*aria-label="${label}"[^>]*>`)) ?? [''])[0];
-  const isDisabled = (tag) => /\sdisabled(="")?[\s>]/.test(tag);
   const count = (html, testid) => (html.match(new RegExp(`data-testid="${testid}"`, 'g')) ?? []).length;
-
-  it('draws the 35 genes of SSB000756.1 on the track, the BGC as a band, the two captains and the myb component, and a link to the one table of the genes', async () => {
-    const html = await section('real');
-    const t = text(html);
-    assert.match(t, /The sequence: 35 genes \(1 in BGCs, 34 outside every BGC\)/);
-    assert.match(t, /SSB000756\.1, 62,273 bp/);
-    assert.strictEqual(count(html, 'sequence-track-gene'), 35, 'the track draws all 35 genes');
-    assert.strictEqual(count(html, 'sequence-track-band'), 1);
-    assert.strictEqual(count(html, 'sequence-track-mark'), 3);
-    assert.strictEqual(count(html, 'sequence-gene-row'), 0, 'T803: the table of the genes is the Genes view\'s, not this section\'s');
-    assert.doesNotMatch(html, /<table|data-testid="sequence-genes-pager"|type="text" aria-label="Search locus tag or BGC id"/);
-    const link = html.match(/<a href="([^"]*)"[^>]*data-testid="sequence-genes-link"[^>]*>(.*?)<\/a>/s);
-    assert.ok(link, 'the section links to the Genes view');
-    assert.strictEqual(link[1], `#/s/${SAMPLE}/all/genes`);
-    assert.strictEqual(link[2], 'All 35 genes in one table');
-    for (const word of ['BGC_001_SSB000756.1']) assert.ok(t.includes(word) || html.includes(word), `the page says ${word}`);
-    assert.doesNotMatch(html, /data-testid="sequence-genes-no-bgc"/, 'a detector called BGC_001');
-    assert.deepStrictEqual(emptyComponents(html), []);
-  });
-
-  it('the figure is accessible: a named figure, a focusable scroll region, every text at the 12.33 px floor, real buttons for the zoom', async () => {
-    const html = await section('real');
-    assert.match(html, /<svg role="img" aria-label="SSB000756\.1, 62,273 bp: 35 genes \(1 in BGCs, 34 outside every BGC\)"/);
-    assert.match(html, /role="region" aria-label="Track of SSB000756\.1[^"]*" tabindex="0"/);
-    assert.ok(button(html, 'Zoom in') !== '' && !isDisabled(button(html, 'Zoom in')), 'zoom in is offered');
-    assert.ok(isDisabled(button(html, 'Zoom out')), 'at x1 nothing zooms out');
-    assert.ok(isDisabled(button(html, 'Fit the whole sequence')));
-    assert.ok(!/<button(?![^>]*type="button")/.test(html), 'every button has a type');
-    // every text of the figure is at least the 12.33 px floor, in user units of one px
-    const sizes = [...html.matchAll(/<text [^>]*font-size="([\d.]+)"/g)].map((m) => Number(m[1]));
-    assert.ok(sizes.length > 0 && sizes.every((size) => size >= 12.33), `SVG text sizes ${sizes}`);
-    assert.match(html, /viewBox="0 0 980 /, 'unmeasured, the drawing is 980 px wide, one unit a px');
-  });
-
-  it('a whole-sequence BGC is a dashed band worded as a unit of analysis, with "No BGC detected" as one line (DERIVED)', async () => {
-    const html = await section('whole');
-    const t = text(html);
-    assert.match(t, /The sequence: 35 genes \(35 in the whole-sequence BGC, which no detector called\)/);
-    assert.match(t, /No BGC detected: 0 of 35 genes in a detected BGC/);
-    assert.match(html, /data-testid="sequence-track-band" data-whole="true"/);
-    assert.match(html, /stroke-dasharray="6 4"/);
-    assert.ok(html.includes('Whole sequence, no detector called it'), 'the dashed band says what it is, in the figure (its words are SVG text)');
-    assert.strictEqual(count(html, 'sequence-track-gene'), 35);
-    assert.doesNotMatch(t, /\bdetected\b.*\btier\b/i);
-    assert.deepStrictEqual(emptyComponents(html), []);
-  });
-
-  it('a sequence with no BGC at all says "No BGC detected" and draws no band (DERIVED)', async () => {
-    const html = await section('no_bgc');
-    assert.match(text(html), /No BGC detected: 0 of 35 genes in a detected BGC/);
-    assert.strictEqual(count(html, 'sequence-track-band'), 0);
-    assert.strictEqual(count(html, 'sequence-track-gene'), 35);
-    assert.deepStrictEqual(emptyComponents(html), []);
-  });
-
-  it('says CoreFinder skipped the sequence, with the recorded reason (DERIVED), and says nothing of a run that went well', async () => {
-    const html = await section('skipped');
-    assert.match(text(html), /CoreFinder was not run on the sequence: CoreFinder was not run on sequence S: it has 130 CDS, above the 127-CDS cap/);
-    assert.doesNotMatch(text(await section('real')), /CoreFinder/);
-  });
-
-  it('a report that predates the genes outside the BGCs says so in the existing words and draws no track (DERIVED)', async () => {
-    const html = await section('not_recorded');
-    assert.ok(text(html).includes(OUTSIDE_GENES_NOT_RECORDED));
-    assert.match(html, /data-testid="sequence-genes-note"/);
-    assert.strictEqual(count(html, 'sequence-track-gene'), 0);
-    assert.strictEqual(count(html, 'sequence-genes-link'), 0, 'no gene to list: no link to the list');
-    assert.deepStrictEqual(emptyComponents(html), []);
-  });
-
-  it('draws nothing new for a genome (DERIVED)', async () => {
-    assert.strictEqual(await section('genome'), '');
-  });
-
-  it('the real consolidation of the genome NC_007199.1 draws nothing new on either page', async () => {
-    const genome = { ...miningScenarios.full, taxonomy: miningScenarios.full.taxonomy ?? [] };
-    const context = { report: genome, availableSamples: [], isLoading: false, servedSampleId: null, setSelectedBgcId: () => {}, loadSampleById: () => {} };
-    assert.strictEqual(await render('components/dashboard/SequenceGenesSection.tsx', 'SequenceGenesSection', { onInspectBgc: () => {} }, context), '');
-    const html = await render('pages/BgcAnnotatePage.tsx', 'BgcAnnotatePage', { navigate: () => {} }, context);
-    assert.doesNotMatch(html, /gene-count|all-genes-table|step-zero-genes|outside-genes/);
-  });
 
   it('the BGC page\'s tool predictions: a CoreFinder answer for a window is the window\'s, not the BGC\'s own span, and the recorded reason its class did not name the BGC\'s class is one line (T637, T642; DERIVED)', async () => {
     const reason = 'CoreFinder labelled no gene of this BGC biosynthetic';
@@ -225,24 +136,6 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.ok(t.includes('Whole sequence'));
     assert.strictEqual((t.match(/Tool's own span/g) ?? []).length, 0, 'T772b: a tool\'s own span says nothing in every row; only a window and the whole sequence are worded');
     assert.deepStrictEqual(emptyComponents(html), []);
-  });
-
-  it('a 400-gene sequence draws all 400 genes on the track and links to the table of all 400, which pages them (SYNTHETIC)', async () => {
-    const html = await section('long');
-    const t = text(html);
-    assert.match(t, /The sequence: 400 genes \(10 in BGCs, 390 outside every BGC\)/);
-    assert.strictEqual(count(html, 'sequence-track-gene'), 400);
-    assert.strictEqual(count(html, 'sequence-track-mark'), 2);
-    assert.match(t, /All 400 genes in one table/);
-    assert.doesNotMatch(html, /Genes 1–50 of 400|Page 1 of 8/, 'no table of its own, so no pager of its own');
-    assert.deepStrictEqual(emptyComponents(html), []);
-  });
-
-  it('BGC Annotate\'s step page draws no table of the sequence\'s genes, no count line and no switch: they are the Genes view\'s (T803)', async () => {
-    for (const name of ['real', 'whole', 'not_recorded', 'genome']) {
-      const html = await page(name);
-      assert.doesNotMatch(html, /gene-count|all-genes-table|step-zero-genes|outside-genes|gene-role-row/, name);
-    }
   });
 
   it('the BGC page\'s tab shows CoreFinder\'s label and scope under the gene of the BGC, and a genome\'s tab shows none (T640)', async () => {

@@ -2,7 +2,6 @@ import React from 'react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { wholeSequenceView, wholeSequenceRuleNote } from '../../utils/wholeSequence';
 import { useBgcData } from '../../context/BgcDataContext';
-import { ConsensusBadge } from './ConsensusBadge';
 
 /**
  * The BGC page's note for a BGC that is the whole Gene Prediction sequence, made by a FunSuite rule because no BGC Mining tool called a BGC (T589):
@@ -51,10 +50,4 @@ export function WholeSequenceRuleLine() {
       {note}
     </p>
   );
-}
-
-/** The Consensus Tier cell of a table row: the tier badge of a BGC the detectors called, `WholeSequenceBadge` for one made by the whole-sequence rule (no tier: nothing predicted it). */
-export function ConsensusCell({ bgc }: { bgc: ConsolidatedBGC }) {
-  if (wholeSequenceView(bgc) !== null) return <WholeSequenceBadge bgc={bgc} />;
-  return <ConsensusBadge bgc={bgc} />;
 }

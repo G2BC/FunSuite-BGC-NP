@@ -1,26 +1,16 @@
 import React, { useId } from 'react';
-import { Info } from 'lucide-react';
 import type { ConsolidatedBGC, ConsolidatedSampleReport } from '../../types/bgc';
 import { ToolStateChip } from './ToolStateNote';
 import { topBioactivityScore } from '../../utils/bioactivityScores';
-import { captainWords } from '../../utils/captainOrientation';
 import { noReferenceFamilyWords, readBigscapeMetadata, referenceFamilyView, referenceRun, singleGenomeRun } from '../../utils/bigscapeNetwork';
 import {
   MINING_CHIP_TONE,
-  MINING_NOT_IN_REPORT_TEXT,
-  MINING_NOT_REQUESTED_TEXT,
-  NO_REASON_RECORDED,
-  bioactivityToolState,
   stateText,
-  miningNotInReport,
-  miningNotRequested,
   miningRowId,
   miningRows,
   miningToolState,
   miningStates,
   noGcfWords,
-  starfishRunState,
-  starfishRunStateText,
   summarizeStep,
   summaryWord,
   toolRowId,
@@ -44,36 +34,6 @@ import {
 const BOX = 'rounded-xl border px-3 py-2 text-xs leading-relaxed [overflow-wrap:anywhere]';
 const NEUTRAL_BOX = `${BOX} border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-dark-950/40 text-slate-700 dark:text-slate-300`;
 const FAILED_ROW = 'border-l-2 border-rose-700 dark:border-rose-400 pl-2 text-rose-900 dark:text-rose-200';
-const DISCLOSURE =
-  'cursor-pointer rounded text-cyan-700 dark:text-cyan-300 underline focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none';
-
-const names = (states: readonly { label: string }[]): string => states.map((s) => s.label).join(', ');
-
-/**
- * The plain lines for the tools that gave the page nothing and are not a failure: the ones the job did not ask for, and the ones the
- * report cannot say anything about. A sentence, never a frame. Nothing is drawn when there are none.
- */
-export const MiningStateLines: React.FC<{ states: readonly MiningToolState[]; className?: string }> = ({ states, className = '' }) => {
-  const notRequested = miningNotRequested(states);
-  const notInReport = miningNotInReport(states);
-  if (notRequested.length === 0 && notInReport.length === 0) return null;
-  return (
-    <div data-testid="mining-state-lines" className={`space-y-1 text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere] ${className}`}>
-      {notRequested.length > 0 && (
-        <p data-testid="mining-not-requested-line">
-          <span className="font-semibold text-slate-900 dark:text-slate-100">Not requested: </span>
-          {names(notRequested)}. {MINING_NOT_REQUESTED_TEXT.replace(/\bit\b/, notRequested.length === 1 ? 'it' : 'them')}
-        </p>
-      )}
-      {notInReport.length > 0 && (
-        <p data-testid="mining-not-in-report-line">
-          <span className="font-semibold text-slate-900 dark:text-slate-100">Not in this report: </span>
-          {names(notInReport)}. {MINING_NOT_IN_REPORT_TEXT.replace(/\bit\b/, notInReport.length === 1 ? 'it' : 'them')}
-        </p>
-      )}
-    </div>
-  );
-};
 
 /** One tool: its name, the state word, what it produced, and the sentence the record gives. */
 const MiningRow: React.FC<{ state: MiningToolState }> = ({ state }) => (
@@ -293,12 +253,6 @@ export const ExplorerStatesNote: React.FC<{ report: ConsolidatedSampleReport; se
   );
 };
 
-/** The QED cell of a cluster ADMET-AI gave no value for: the state word, pointing at the Explorer note's row. */
-export const NoQedCell: React.FC<{ bgc: Pick<ConsolidatedBGC, 'bioactivity_properties'> }> = ({ bgc }) => {
-  const state = bioactivityToolState(bgc.bioactivity_properties, 'admet_ai');
-  return <MiningStateWord word={state.word} reason={state.reason ?? NO_REASON_RECORDED} describedBy={state.kind === 'failed' ? toolRowId('bioactivity_properties', 'admet_ai') : undefined} italic={false} />;
-};
-
 // ---------------------------------------------------------------------------------------------------------------------
 // The BGC page: the tools that ran in the sample and did not call this cluster
 // ---------------------------------------------------------------------------------------------------------------------
@@ -320,25 +274,5 @@ export const MiningCallsNote: React.FC<{ report: ConsolidatedSampleReport; bgc: 
         </li>
       ))}
     </ul>
-  );
-};
-
-
-/**
- * The starfish tab of the BGC page when starfish gave no captain: ONE statement (T431) in place of the three sections the
- * tab draws for captains (the nearest captain, the contig's captain table, the element context), each of which would say the same
- * sentence or nothing. `null` when starfish gave captains.
- */
-export const StarfishStateStatement: React.FC<{ report: ConsolidatedSampleReport }> = ({ report }) => {
-  const state = starfishRunState(report);
-  if (state === 'captains') return null;
-  return (
-    <section aria-label="starfish mobilome" data-testid="starfish-state-statement" data-state={state} className={`${NEUTRAL_BOX} flex items-start gap-2`}>
-      <Info className="mt-0.5 h-4 w-4 shrink-0 text-slate-600 dark:text-slate-400" aria-hidden="true" />
-      <p className="min-w-0">
-        <span className="font-semibold text-slate-900 dark:text-slate-100">starfish: </span>
-        {starfishRunStateText(state, captainWords(report))}
-      </p>
-    </section>
   );
 };

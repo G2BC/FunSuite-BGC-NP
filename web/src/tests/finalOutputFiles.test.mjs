@@ -63,12 +63,13 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const listing = JSON.parse(fs.readFileSync(path.join(here, 'finalOutput.listing.json'), 'utf-8'));
 let vite;
 let load;
+// T808 retired the Final output card with the whole-sample page that drew it: the dashboards' `Files` menu (`components/dashboard/FilesMenu.tsx`, T801) offers the same files, drawn open here
 const render = async (view, sampleId = 'SSB000756.1') => {
-  const mod = await load('components/common/FinalOutputCard.tsx');
-  return renderToStaticMarkup(React.createElement(mod.FinalOutputCard, { sampleId, view, onRetry: () => {} }));
+  const mod = await load('components/dashboard/FilesMenu.tsx');
+  return renderToStaticMarkup(React.createElement(mod.FilesMenu, { sampleId, view, initiallyOpen: true }));
 };
 
-describe('the final output card (T621)', () => {
+describe('the final output as the dashboards\' Files menu (T621, T801)', () => {
   before(async () => {
     vite = await createServer({
       root: path.resolve(here, '..', '..'), configFile: false, plugins: [], appType: 'custom', logLevel: 'silent',
@@ -84,7 +85,8 @@ describe('the final output card (T621)', () => {
     const html = await render(view);
     assert.deepEqual(emptyComponents(html), []);
     const links = [...html.matchAll(/<a href="([^"]+)" download/g)].map((m) => m[1]);
-    assert.deepEqual(links, listing.files.map((f) => `/api/results/final-output?sample=SSB000756.1&amp;file=${encodeURIComponent(f.name)}`));
+    // the menu lists the files in the order of the roles (`FINAL_ROLE_WORDS`), so the links are compared as a set
+    assert.deepEqual([...links].sort(), listing.files.map((f) => `/api/results/final-output?sample=SSB000756.1&amp;file=${encodeURIComponent(f.name)}`).sort());
     assert.ok(fullText(parseHtml(html)).includes('Whole sequence (GenBank)'));
     assert.ok(fullText(parseHtml(html)).includes('Starship components (TSV)'), 'the real listing of a Starship sequence holds the components table (T628)');
     assert.ok(listing.files.some((f) => f.role === 'starship_components' && /\.starship_components\.tsv$/.test(f.name)));
@@ -97,10 +99,10 @@ describe('the final output card (T621)', () => {
     const text = fullText(parseHtml(html));
     assert.ok(!text.includes('The deliverables of the sample are in'), 'no introduction');
     for (const file of view.files) {
+      assert.ok(text.includes(file.label), `${file.name} is named by its label`);
       assert.ok(!file.meaning || !text.includes(file.meaning), `the meaning of ${file.name} is not a line of the page`);
       if (file.meaning) assert.ok(html.includes(`title="${file.meaning.replace(/&/g, '&amp;').replace(/'/g, '&#x27;').replace(/"/g, '&quot;')}"`), `the meaning of ${file.name} is its label's tooltip`);
     }
-    assert.ok(text.includes('h_final_output/'), 'the folder is named once, beside the heading');
     assert.deepEqual(emptyComponents(html), []);
   });
 
@@ -128,10 +130,10 @@ describe('the final output card (T621)', () => {
     assert.ok(!finalHasGenbank(finalFailed('x')));
   });
 
-  spec('says why there is nothing to offer: loading, the refusal in the server words, a dataset opened from a file', async () => {
+  spec('draws no control for a download it cannot offer: the refusal in the server words, a dataset opened from a file, a listing the page has not got yet (T801)', async () => {
     const refused = await render(finalFailed("Sample 'S' has no final output (h_final_output/manifest.tsv): run `funsuite export S`"));
-    assert.ok(fullText(parseHtml(refused)).includes('run `funsuite export S`') && refused.includes('Ask the server again') && !/<a [^>]*download/.test(refused));
+    assert.equal(refused, '', 'no menu, and no empty component');
     const fromFile = await render(finalFromResponse(listing), null);
-    assert.ok(fullText(parseHtml(fromFile)).includes('opened from a file') && !/<a [^>]*download/.test(fromFile));
+    assert.equal(fromFile, '');
   });
 });

@@ -28,8 +28,8 @@ const DEEP_DIVE = 'components/inspector/MobilomeDeepDive.tsx';
 const STARSHIP_TAB = 'components/inspector/StarshipMachineryTab.tsx';
 const STARSHIP_READER = 'utils/starshipMachinery.ts';
 const TRACK_CANVAS = 'components/visualizer/GenomicTrackCanvas.tsx';
-const DASHBOARD_PANEL = 'components/dashboard/MobilomeRadar.tsx';
-const MOBILOME_VIEWS = [STARSHIP_TAB, TRACK_CANVAS, DASHBOARD_PANEL];
+// T808 retired the whole-sample page that drew the Mobilome radar; the genome dashboard's candidate captains are `utils/genomeBgcPrediction.ts` (read below)
+const MOBILOME_VIEWS = [STARSHIP_TAB, TRACK_CANVAS];
 
 function sourceFiles(dir) {
   const out = [];
@@ -167,8 +167,6 @@ describe('starfish single-genome scope in the web (T78)', () => {
 });
 
 describe('retired Starship-linked consumers (T83)', () => {
-  const KPI = 'components/dashboard/KpiBanner.tsx';
-  const TABLES = ['components/dashboard/TopHitsTable.tsx', 'components/explorer/BgcDataGrid.tsx'];
   const NETWORK = 'components/network/GcfNetworkGraph.tsx';
 
   it('names no Starship link, Starship-associated count, Starship cargo, mobilization or HGT in any view', () => {
@@ -183,30 +181,19 @@ describe('retired Starship-linked consumers (T83)', () => {
     assert.deepStrictEqual(hits, []);
   });
 
-  it('counts candidate captains in the KPI banner, never a share of BGCs', () => {
-    const code = read(KPI);
-    const start = code.indexOf('label: captainLabel(captainWords(report))');
-    assert.ok(start >= 0, 'the KPI tile must be labelled with the dataset\'s word for a captain (captainLabel(captainWords(report)), T634)');
-    const tile = code.slice(start, code.indexOf('},', start));
-    assert.match(tile, /captains\.length/, 'the tile must count report.starfish_captains');
-    assert.match(tile, /starfishRunStateText\(/, 'the tile must say why there is no count');
-    assert.doesNotMatch(tile, /%/, 'the tile must not show a percentage of BGCs');
-    assert.ok(code.includes('report.starfish_captains') && code.includes('starfishRunState('));
+  it('counts candidate captains on the genome dashboard in the dataset\'s word, never a share of BGCs', () => {
+    const code = withoutComments(read('utils/genomeBgcPrediction.ts'));
+    assert.match(code, /const captains = report\.starfish_captains \?\? \[\];/, 'the panel counts report.starfish_captains');
+    assert.match(code, /title: `\$\{captainWords\(report\)\.Plural\} \(\$\{n0\(captains\.length\)\}\)`/, 'the title is the dataset\'s word for a captain and the count');
+    assert.doesNotMatch(code.slice(code.indexOf('title: `${captainWords(report).Plural}'), code.indexOf('rows: captains.map')), /%/, 'the title shows no percentage of BGCs');
   });
 
-  it('replaces the Starship badge with the nearest-captain cell in both tables', () => {
+  it('has no Starship badge and no nearest-captain column in the Explorer\'s table, and the cell of the retired top hits is gone', () => {
     assert.ok(!fs.existsSync(path.join(webSrcDir, 'components/common/StarshipBadge.tsx')), 'StarshipBadge.tsx must be gone');
-    for (const table of TABLES) {
-      const code = read(table);
-      // T772b: the BGC Explorer's table has no captain column any more (the dashboard's top hits and the Starship Machinery tab show it)
-      if (table.includes('BgcDataGrid')) assert.doesNotMatch(code, /NearestCaptainCell|Nearest/, table);
-      else {
-        assert.match(code, /<th scope="col"[^>]*>Nearest \{captainWords\(report\)\.singular\}<\/th>/, table);
-        assert.match(code, /<NearestCaptainCell bgc=\{bgc\} \/>/, table);
-      }
-      assert.doesNotMatch(code, /StarshipBadge|Starship Mobilome/, table);
-    }
-    assert.ok(read('components/common/NearestCaptainCell.tsx').includes('captainBadge('));
+    assert.ok(!fs.existsSync(path.join(webSrcDir, 'components/common/NearestCaptainCell.tsx')), 'the nearest-captain cell went with the top hits of the retired whole-sample page (T808)');
+    // T772b: the BGC Explorer's table has no captain column any more (the Starship Machinery tab shows it)
+    const code = read('components/explorer/BgcDataGrid.tsx');
+    assert.doesNotMatch(code, /NearestCaptainCell|Nearest|StarshipBadge|Starship Mobilome/);
   });
 
   it('drops the Starship filter from the explorer', () => {

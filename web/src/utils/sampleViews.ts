@@ -11,9 +11,7 @@
  *   unknown cluster, or a view this scope, kind or sample does not have: the dashboard opens and one line at the top says what the address asked for. Never a silent
  *   change of page").
  * - `parseLegacyRoute` and `legacyRedirect`: every address the app had before this card (`#/bgcs/<id>?tab=<tab>`, `#/dashboard`, the step pages ...) goes to its new place,
- *   by kind: the table of `proposal.md` §6.6.
- * - `pageOfPlace`: which of today's pages draws a place. TEMPORARY: until the two dashboards and the lists exist (T801 to T807) a view is drawn by the page that held its
- *   content, and T808 retires those pages. Every view of the table of §6.6 has a page of its own since T807 (`clusters`, `genes` and `compounds`); the step pages stay until T808.
+ *   by kind: the table of `proposal.md` §6.6. The whole-sample step views that the menu listed from T795 to T807 (`#/s/<sample>/all/bgc-annotate` ...) are sent the same way (T808).
  * - `placeWords`: the page title, the top heading and the live line of a place.
  * - `sampleAvailability`: whether the sample an address names is ready, loading or failed, from what the app holds (the one state machine of the loader).
  *
@@ -39,6 +37,7 @@ import {
   buildViewRoute,
   decodeRoutePart,
   isClusterView,
+  isRetiredStepView,
   isWholeSampleView,
 } from './viewRoute.ts';
 import type { ClusterView, ViewQuery, ViewRoute, WholeSampleView } from './viewRoute.ts';
@@ -116,6 +115,11 @@ export function decideRoute(route: ViewRoute, facts: SampleFacts): PlaceDecision
   }
   if (route.cluster === null) {
     if (route.view === null) return redirect(sample, DASHBOARD, null);
+    // a step page the app listed while the dashboards were built (T795 to T807): it goes where the old address of the same step goes (`proposal.md` §6.6), with no line (it asked for nothing wrong)
+    if (isRetiredStepView(route.view)) {
+      const moved = legacyRedirect({ page: route.view }, sample, facts, null);
+      return { type: 'redirect', place: moved.place, to: moved.to, notice: moved.notice };
+    }
     if (!isWholeSampleView(route.view)) {
       return redirect(sample, DASHBOARD, `The address asked for the view "${route.view}", which the whole ${kindWord(facts.kind)} does not have. This is its dashboard.`);
     }
@@ -230,54 +234,6 @@ export function legacyRedirect(legacy: LegacyRoute, sample: string, facts: Sampl
       const view = legacy.tab === null ? DEFAULT_CLUSTER_VIEW : CLUSTER_VIEW_OF_TAB[legacy.tab];
       return hereTo(sample, { cluster: legacy.bgcId, view, query: {} }, null);
     }
-  }
-}
-
-// ---------------------------------------------------------------------------------------------------------------------
-// Which of today's pages draws a place (TEMPORARY, until T808)
-// ---------------------------------------------------------------------------------------------------------------------
-
-/** The step a page of the step views shows: the three steps after BGC Mining, or every one of them at once. */
-export type DiscoveryPageFocus = 'all' | typeof CHEMICAL_STRUCTURE | typeof CHEMICAL_CLASSIFICATION | typeof BIOACTIVITY_PROPERTIES;
-
-/** The page of today's app that draws a place of the whole sample. */
-export type WholeSamplePage =
-  | { page: 'dashboard' }
-  | { page: 'explorer' }
-  | { page: 'compounds' }
-  | { page: 'bgc-annotate' }
-  | { page: 'starship-genes' }
-  | { page: 'discovery'; focus: DiscoveryPageFocus }
-  | { page: 'network' }
-  | { page: 'gene-prediction' };
-
-/**
- * Which page draws the view `view` of the whole sample. The views that have a page of their own are drawn by it; the three views of the design whose pages are built later are
- * drawn by the nearest of today's: `clusters` by the Explorer (its `columns` switch chooses BGC Annotate's table or the chemistry pages, which the lists of T806 replace). `genes` (a Starship's)
- * has its own page since T803 (`pages/StarshipGenesPage.tsx`: the one table of every gene Gene Prediction kept), and `compounds` (a genome's) since T807 (`pages/CompoundsPage.tsx`).
- */
-export function pageOfWholeSampleView(view: WholeSampleView, query: ViewQuery): WholeSamplePage {
-  switch (view) {
-    case 'dashboard':
-      return { page: 'dashboard' };
-    case 'clusters':
-      // the one table of the genome's clusters, whatever set of columns the address's `columns` names (T806: the set is the table's own, `utils/clusterTable.ts`)
-      return { page: 'explorer' };
-    case 'genes':
-      return { page: 'starship-genes' };
-    case 'bgc-annotate':
-      return { page: 'bgc-annotate' };
-    case 'compounds':
-      // a genome's list of compounds, the whole-sample half of the Chemical Structure, Chemical Classification and Bioactivity & Properties pages (T807)
-      return { page: 'compounds' };
-    case 'chemical-structure':
-    case 'chemical-classification':
-    case 'bioactivity-properties':
-      return { page: 'discovery', focus: view };
-    case 'gcf-network':
-      return { page: 'network' };
-    case 'gene-prediction':
-      return { page: 'gene-prediction' };
   }
 }
 

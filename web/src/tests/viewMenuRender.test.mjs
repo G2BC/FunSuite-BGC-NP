@@ -207,13 +207,13 @@ describe('The view menu is the second row of the header (T797, mock-ups a1, a3 a
     assert.ok(!menu.children.filter((n) => n !== layerOf(menu)).some((n) => n.tag === 'span' && hasClass(n, 'w-px')), 'no break in a menu of three');
   });
 
-  it('a genome with no structure shows two whole-sample views, then today\'s step pages after a break (T808 retires them)', async () => {
+  it('a genome with no structure shows two whole-sample views and no break; the step pages of the whole sample are retired (T808)', async () => {
     const tree = parseHtml(await renderApp(wholeSampleRoute(GENOME_KEY, 'dashboard'), contextOf({ ...scenarios.minimal, sample_id: GENOME_KEY }, GENOME_KEY)));
     const menu = menuOf(tree);
     const links = rowLinks(menu);
-    assert.deepStrictEqual(links.map(nameOf), ['Dashboard', 'Clusters', 'Step 2: BGC Annotate', 'Step 3: Chemical Structure', 'Step 4: Chemical Classification', 'Step 5: Bioactivity & Properties']);
+    assert.deepStrictEqual(links.map(nameOf), ['Dashboard', 'Clusters']);
     const row = menu.children.filter((n) => n !== layerOf(menu));
-    assert.strictEqual(row.findIndex((n) => n.tag === 'span' && hasClass(n, 'w-px')), 2, 'the break stands before the step pages');
+    assert.ok(!row.some((n) => n.tag === 'span' && hasClass(n, 'w-px')), 'no break in a menu of two');
   });
 
   it('the hidden copy the widths are measured on is aria-hidden, holds no link, and is not in the way of the row', async () => {

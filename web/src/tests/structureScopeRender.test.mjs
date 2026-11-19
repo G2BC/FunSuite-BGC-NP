@@ -75,7 +75,6 @@ const DEEPPK = 'components/bioactivity/DeepPkProfileCard.tsx';
 // the views the tab hands its tables (T770): the one reader of each record
 const classesView = async (record) => (await load('utils/curatedClassification.ts')).classificationTableView(record);
 const profileView = async (record) => (await load('utils/curatedProfile.ts')).profileTableView(record);
-const GALLERY = 'components/discovery/MoleculeGallery.tsx';
 const SCAFFOLD = 'no tailoring reaction is modelled, so it is not the final metabolite';
 
 describe('the Core scaffold chip sits on the structure, its classes and its properties (T454)', () => {
@@ -115,14 +114,7 @@ describe('the Core scaffold chip sits on the structure, its classes and its prop
       assert.strictEqual(chips(deeppk).length, 1, 'the Deep-PK predictions are of the same scaffold');
     }
   });
-
-  it('the molecule gallery says it once, for the structures it holds', async () => {
-    const html = await render(GALLERY, 'MoleculeGallery', { bgcs: [scoped, { ...clone(scoped), consolidated_id: 'BGC_X' }], onInspectBgc: () => {} });
-    const found = chips(html);
-    assert.strictEqual(found.length, 1, 'one chip for one scope, not one for each card');
-    assert.strictEqual(found[0].attrs.title, `These structures are the predicted core scaffold: ${SCAFFOLD}.`);
-    assert.deepStrictEqual(emptyComponents(html), []);
-  });
+  // the molecule gallery, which said the scope once for its structures, went with the Chemical Structure page (T808): the `Compounds` view's cards each carry the chip (`compoundsPage.test.mjs`)
 });
 
 describe('a report written before T454 draws no chip and no sentence about its absence (T454, decision 73)', () => {
@@ -134,7 +126,6 @@ describe('a report written before T454 draws no chip and no sentence about its a
       [CLASSES, 'CompoundClassesTable', { view: await classesView(older.chemical_classification) }],
       [PROPERTIES, 'CompoundPropertiesTable', { view: await profileView(older.bioactivity_properties), bgcId: older.consolidated_id }],
       [DEEPPK, 'DeepPkProfileCard', { view: await profileView(older.bioactivity_properties) }],
-      [GALLERY, 'MoleculeGallery', { bgcs: [older], onInspectBgc: () => {} }],
     ]) {
       const html = await render(file, name, props);
       assert.strictEqual(chips(html).length, 0, name);

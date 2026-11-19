@@ -1,6 +1,6 @@
 // T639 and T640 (the user's requirement of 2026-11-01: every gene of a Gene Prediction sequence shown on the BGC Mining and the BGC Annotate pages): the readers
 // `utils/sequenceGenes.ts` (the sequence's genes for BGC Mining's page and the count line of BGC Annotate's), `stepZeroGenes` / `corefinderLabels` of `utils/annotationRecord.ts` (the
-// join of the genes of the BGCs and the genes outside them, with CoreFinder's label) and `utils/sequenceTrack.ts` (the geometry of the whole-sequence track), without a browser.
+// join of the genes of the BGCs and the genes outside them, with CoreFinder's label) without a browser (the geometry of the whole-sequence track was retired with its page, T808).
 // The records are REAL: `sequenceGenes.records.json` is the merged dataset of the reference Starship SSB000756.1 (62,273 bp, 35 genes, one f-BGM call on g00090 as BGC_001, CoreFinder over the
 // 35 CDS, made 2026-11-01 by the T632 code), each gene cut down to the fields the readers use, with the three components of `starshipComponents.records.json` (the same sequence).
 // DERIVED from it, by editing the record, and said so where used: a whole-sequence BGC (the tree of SSB000034.1 no longer exists), a report that predates `genes_outside_bgcs`, a genome, a
@@ -13,7 +13,6 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import * as sg from '../utils/sequenceGenes.ts';
-import * as st from '../utils/sequenceTrack.ts';
 import { OUTSIDE_GENES_NOT_RECORDED, corefinderCell, corefinderHeading, corefinderLabels, stepZeroGenes } from '../utils/annotationRecord.ts';
 import { svgTextMetrics } from '../utils/svgText.ts';
 import { WHOLE_SEQUENCE_TAG } from '../utils/wholeSequence.ts';
@@ -239,108 +238,17 @@ describe('BGC Annotate\'s step page reconciles the counts and lists every gene i
   });
 });
 
-describe('the whole-sequence track keeps a long sequence usable (T639; SYNTHETIC: 400 genes over 697,938 bp)', () => {
+// T808 retired the whole-sequence track (the page that drew it, `components/dashboard/SequenceTrack.tsx`, and its geometry, `utils/sequenceTrack.ts`): the Starship dashboard's element map is its replacement
+describe('the reader keeps a long sequence usable (T639; SYNTHETIC: 400 genes over 697,938 bp)', () => {
   const view = sg.sequenceGenesView(syntheticSequence());
-  const metrics = svgTextMetrics(1);
-  const boxes = (geometry) => geometry.ruler.ticks.map((tick) => tick.box).filter((box) => box !== null);
 
-  it('lists 400 genes, 10 of them in the one BGC, and draws a shape for each at every zoom', () => {
+  it('lists 400 genes, 10 of them in the one BGC, each once and in coordinate order', () => {
     assert.strictEqual(view.counts.total, 400);
-    for (const zoom of [1, 8, 32]) {
-      const geometry = st.sequenceTrackLayout(view, 1000 * zoom, metrics);
-      assert.strictEqual(geometry.genes.length, 400);
-      assert.ok(geometry.genes.every((gene) => Number.isFinite(gene.x1) && gene.x1 >= 0 && gene.x2 > gene.x1 && gene.x2 <= geometry.width + st.BOX_MIN_PX), `every gene lies inside the canvas at x${zoom}`);
-      assert.ok(geometry.genes.every((gene) => /^M [-\d. ]+( L [-\d. ]+)+ Z$/.test(gene.path)));
-    }
-  });
-
-  it('draws a gene narrower than an arrow head as a plain box and a wide one as an arrow in its direction', () => {
-    const narrow = st.sequenceTrackLayout(view, 1000, metrics).genes;
-    assert.ok(narrow.every((gene) => gene.x2 - gene.x1 < st.ARROW_MIN_PX));
-    assert.ok(narrow.every((gene) => (gene.path.match(/ L /g) ?? []).length === 3), 'four corners: a box');
-    const wide = st.sequenceTrackLayout(view, 32_000, metrics).genes;
-    assert.ok(wide.every((gene) => gene.x2 - gene.x1 >= st.ARROW_MIN_PX));
-    assert.ok(wide.every((gene) => (gene.path.match(/ L /g) ?? []).length === 4), 'five corners: an arrow');
-  });
-
-  it('keeps the ruler\'s labels apart and distinct at every zoom, and leaves out what does not fit', () => {
-    for (const zoom of [1, 4, 32]) {
-      const ruler = st.sequenceTrackLayout(view, 1000 * zoom, metrics).ruler;
-      const placed = ruler.ticks.filter((tick) => tick.box !== null);
-      assert.ok(placed.length >= 2, `a ruler at x${zoom} has labels`);
-      assert.strictEqual(new Set(placed.map((tick) => tick.label)).size, placed.length, 'no two labels read the same');
-      const sorted = boxes(st.sequenceTrackLayout(view, 1000 * zoom, metrics)).sort((a, b) => a.x1 - b.x1);
-      for (let i = 1; i < sorted.length; i += 1) assert.ok(sorted[i].x1 >= sorted[i - 1].x2, 'no label over another');
-    }
-  });
-
-  it('labels both captains under their marks without covering one another, at every zoom', () => {
-    for (const zoom of [1, 32]) {
-      const marks = st.sequenceTrackLayout(view, 1000 * zoom, metrics).marks;
-      assert.strictEqual(marks.length, 2);
-      const labels = marks.map((mark) => mark.label).filter((label) => label !== null).sort((a, b) => a.x1 - b.x1);
-      assert.ok(labels.length >= 1);
-      for (let i = 1; i < labels.length; i += 1) assert.ok(labels[i].x1 >= labels[i - 1].x2, 'no label over another');
-    }
-  });
-
-  it('steps the zoom through the levels a box can hold and never makes a drawing wider than 40,000 px', () => {
-    assert.deepStrictEqual(st.zoomLevels(1000), [1, 2, 4, 8, 16, 32]);
-    assert.deepStrictEqual(st.zoomLevels(1500), [1, 2, 4, 8, 16]);
-    assert.deepStrictEqual(st.zoomLevels(320), [1, 2, 4, 8, 16, 32]);
-    assert.strictEqual(st.canvasWidthAt(1000.7, 1), 1000, 'rounded down: the box does not scroll at rest');
-    assert.strictEqual(st.canvasWidthAt(1000.7, 4), 4000);
-    assert.strictEqual(st.canvasWidthAt(null, 1), 980);
-    assert.strictEqual(st.canvasWidthAt(100, 1), st.MIN_CANVAS_PX);
-    for (const width of [320, 390, 1000, 1280, 1600]) for (const level of st.zoomLevels(width)) assert.ok(st.canvasWidthAt(width, level) <= st.MAX_CANVAS_PX);
-  });
-
-  it('pages the table by 50: a sequence of 400 genes is eight pages and the real Starship is one', () => {
-    assert.strictEqual(Math.ceil(view.rows.length / 50), 8);
-    assert.strictEqual(Math.ceil(sg.sequenceGenesView(report()).rows.length / 50), 1);
-  });
-});
-
-describe('the whole-sequence track of the real Starship', () => {
-  const view = sg.sequenceGenesView(report());
-  const geometry = st.sequenceTrackLayout(view, 1000, svgTextMetrics(1));
-
-  it('draws 35 genes in three groups, the BGC as a band with its words beside it and the three marks labelled', () => {
-    assert.strictEqual(geometry.genes.length, 35);
-    assert.deepStrictEqual(
-      [...new Set(geometry.genes.map((gene) => gene.group))].sort(),
-      ['bgc', 'outside'],
-    );
-    assert.strictEqual(geometry.genes.filter((gene) => gene.group === 'bgc').length, 1);
-    assert.strictEqual(geometry.bands.length, 1);
-    assert.ok(geometry.bands[0].text !== null, 'a 983 bp band is 16 px wide: its id goes beside it');
-    assert.strictEqual(geometry.bands[0].text.anchor, 'start');
-    assert.deepStrictEqual(geometry.marks.map((mark) => mark.kind), ['captain', 'captain', 'component']);
-    assert.ok(geometry.marks.every((mark) => mark.label !== null));
-  });
-
-  it('puts a whole-sequence band over the whole axis and words it, not the id', () => {
-    const whole = sg.sequenceGenesView(wholeSequenceReport());
-    const g = st.sequenceTrackLayout(whole, 1000, svgTextMetrics(1));
-    assert.strictEqual(g.bands[0].x1, 0);
-    assert.ok(Math.abs(g.bands[0].x2 - 1000) < 1e-9);
-    assert.strictEqual(g.bands[0].text.value, WHOLE_SEQUENCE_TAG);
-    assert.ok(g.genes.every((gene) => gene.group === 'whole'));
-  });
-
-  it('is a plain figure: no band, no mark row when the sequence has none', () => {
-    const none = sg.sequenceGenesView(report((r) => {
-      r.genes_outside_bgcs.push(...r.bgcs[0].genes.map((g) => ({ ...g, scaffold: 'SSB000756.1' })));
-      r.bgcs = [];
-      r.starfish_captains = [];
-      r.starship_captain_candidates = [];
-      r.starship_components = null;
-    }));
-    const g = st.sequenceTrackLayout(none, 1000, svgTextMetrics(1));
-    assert.strictEqual(g.bandsY, null);
-    assert.strictEqual(g.marksY, null);
-    assert.strictEqual(g.genesY, st.RULER_HEIGHT);
-    assert.ok(g.height < geometry.height);
+    assert.strictEqual(view.counts.inBgcs, 10);
+    assert.strictEqual(view.rows.length, 400);
+    const starts = view.rows.map((row) => row.start);
+    assert.deepStrictEqual(starts, [...starts].sort((a, b) => a - b));
+    assert.strictEqual(new Set(view.rows.map((row) => row.locusTag)).size, 400);
   });
 });
 
@@ -449,28 +357,6 @@ describe('the battery can fail: mutated copies of the readers disagree with it (
     it(`notices in the join: ${name}`, async () => {
       const mutant = await loadMutant('annotationRecord.ts', from, to);
       assert.notStrictEqual(recordOutputs(mutant), recordReal, `the battery did not notice: ${name}`);
-    });
-  }
-
-  const TRACK = [
-    ['a narrow gene is an arrow', 'if (x2 - x1 >= ARROW_MIN_PX) return geneArrowShape(x1, x2, y, height, strand).path;', 'return geneArrowShape(x1, x2, y, height, strand).path;'],
-    ['the genes are not placed on the sequence\'s length', '(zeroBased / length) * canvasWidth', 'zeroBased * 0.01'],
-    ['a whole-sequence gene is drawn as a detected one', "row.wholeSequenceOnly ? 'whole' : 'bgc'", "'bgc'"],
-    ['a gene outside every BGC is drawn as one in a BGC', "row.bgcIds.length === 0 ? 'outside'", "false ? 'outside'"],
-    ['the marks are not labelled', 'label: labels[index],', 'label: null,'],
-    ['the zoom is not capped', 'Math.max(MIN_CANVAS_PX, Math.floor(viewWidth)) * level <= MAX_CANVAS_PX', 'true'],
-  ];
-  const trackOutputs = (m) => {
-    const real = sg.sequenceGenesView(report());
-    const long = sg.sequenceGenesView(syntheticSequence());
-    const whole = sg.sequenceGenesView(wholeSequenceReport());
-    return JSON.stringify([m.sequenceTrackLayout(real, 1000, svgTextMetrics(1)), m.sequenceTrackLayout(long, 1000, svgTextMetrics(1)), m.sequenceTrackLayout(long, 32_000, svgTextMetrics(1)), m.sequenceTrackLayout(whole, 1000, svgTextMetrics(1)), m.zoomLevels(1000), m.zoomLevels(1500)]);
-  };
-  const trackReal = trackOutputs(st);
-  for (const [name, from, to] of TRACK) {
-    it(`notices in the track: ${name}`, async () => {
-      const mutant = await loadMutant('sequenceTrack.ts', from, to);
-      assert.notStrictEqual(trackOutputs(mutant), trackReal, `the battery did not notice: ${name}`);
     });
   }
 });

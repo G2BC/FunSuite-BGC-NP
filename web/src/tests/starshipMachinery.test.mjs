@@ -9,8 +9,9 @@ import * as sm from '../utils/starshipMachinery.ts';
 import * as se from '../utils/starshipElement.ts';
 import { scenarios } from './miningScenarios.mjs';
 
-// T629 (board decision 73, "focus on data"): the Starship Machinery tab of the BGC page reads the dataset through `utils/starshipMachinery.ts` (captains, components, captain-family genes,
-// the one line a tab with nothing to list says) and the curated Starbase element through `utils/starshipElement.ts` (the final output's starship summary). Checked four ways, as
+// T629 (board decision 73, "focus on data"): the Starship Machinery tab of the BGC page reads the dataset through `utils/starshipMachinery.ts` (the starfish captains of the contig and
+// the one line a tab with nothing to list says; T808: the tab is a genome's, the Starship's element, components and captain-family genes are its dashboard's) and the curated Starbase element
+// through `utils/starshipElement.ts` (the final output's starship summary, read by the Starship dashboard). Checked four ways, as
 // `starshipComponents.test.mjs` checks the reader the tab builds on:
 //   1. against REAL records: `starshipMachinery.records.json` holds the two starfish captains, the two Pfam captain-family genes, the Gene Prediction summary's scalar fields and the one BGC
 //      of the 62 kb Starship SSB000756.1 as the pipeline wrote them, the three components being those of `starshipComponents.records.json`; the genome case is the real consolidation of
@@ -48,15 +49,13 @@ const SUMMARY_HEADER = 'sample\telement_length_bp\tstarbase_accession\tstarship_
 const SUMMARY_ROW = 'SSB000756.1\t62273\tSSB000756.1\tA-fum-AFUG-100413-0667_s00255\tA-fum-AFUG-100413-0667_s00255\tnot recorded\tnot recorded\tnot recorded\tauto_created\tstarfish\tgluck_thaler_2025\tnot recorded\t0.4.0-pre\t0\t\t\t\t35\t44\t44\tSSB000756.1_g00010;SSB000756.1_g00210\tdetails\tnot_comparable\t1\t1\tBGC_001_SSB000756.1\tTerpene\tcomplete';
 
 describe('the Starship Machinery view of a Gene Prediction sequence, from the real records of SSB000756.1 (T629)', () => {
-  it('lists every starfish captain of the contig in coordinate order with its family, scores, span and the state and coverage of its YR component', () => {
+  it('lists every starfish captain of the contig in coordinate order with its family, scores and span', () => {
     const view = starshipView();
-    assert.strictEqual(view.sequence, true);
-    assert.strictEqual(view.length, '62,273 bp');
     assert.deepStrictEqual(
-      view.captains.map((row) => [row.geneId, row.span, row.family, row.bitscore, row.evalue, row.coverage, row.state?.key, row.isNearest]),
+      view.captains.map((row) => [row.geneId, row.span, row.family, row.bitscore, row.evalue, row.isNearest]),
       [
-        ['SSB000756.1_g00010', '622–3,185 (+)', 'prometheusFam', '566.2', '3.9e-174', '100%', 'intact', false],
-        ['SSB000756.1_g00210', '35,581–36,430 (+)', 'prometheusFam', '280.3', '2.6e-87', '56%', 'disrupted', false],
+        ['SSB000756.1_g00010', '622–3,185 (+)', 'prometheusFam', '566.2', '3.9e-174', false],
+        ['SSB000756.1_g00210', '35,581–36,430 (+)', 'prometheusFam', '280.3', '2.6e-87', false],
       ],
     );
     assert.strictEqual(view.contigCount, 2);
@@ -64,17 +63,10 @@ describe('the Starship Machinery view of a Gene Prediction sequence, from the re
     assert.deepStrictEqual(view.captains.map((row) => row.origin), ['input gene model', 'input gene model']);
   });
 
-  it('keeps the three components of the record and the two Pfam captain-family genes, each as the producer wrote them', () => {
+  it('says no line for a tab with captains, and holds no component and no captain-family gene (the Starship dashboard\'s, T808)', () => {
     const view = starshipView();
-    assert.deepStrictEqual(view.components.map((row) => [row.id, row.family, row.state]), [['SC001', 'tyr', 'intact'], ['SC002', 'tyr', 'disrupted'], ['SC003', 'myb', 'intact']]);
-    assert.deepStrictEqual(
-      view.familyGenes.map((row) => [row.geneId, row.span, row.entry, row.coverage, row.source]),
-      [
-        ['SSB000756.1_g00010', '502–3,197 (+)', 'DUF3435 (PF11917.14)', '100 %', 'Pfam entry'],
-        ['SSB000756.1_g00210', '35,536–36,466 (+)', 'DUF3435 (PF11917.14)', '50 %', 'Pfam entry'],
-      ],
-    );
     assert.strictEqual(sm.starshipMachineryLine(view), null, 'a tab with rows says no line');
+    assert.deepStrictEqual(Object.keys(view).sort(), ['captains', 'contigCount', 'reportCount', 'scaffold', 'starfish', 'words']);
   });
 
   it('gives EVERY captain its distance, side and orientation to the BGC although none is within the threshold of the BGC (T632, board decision 74)', () => {
@@ -131,9 +123,6 @@ describe('the Starship Machinery view of a Gene Prediction sequence, from the re
     assert.strictEqual(bgc.mobilome.captains, undefined, 'the scenario was consolidated before T632');
     const nearest = bgc.mobilome.nearest_captain;
     const view = sm.starshipMachineryView(genome, bgc);
-    assert.strictEqual(view.sequence, false);
-    assert.strictEqual(view.length, null);
-    assert.deepStrictEqual([view.components, view.familyGenes], [[], []], 'a genome has neither components nor captain-family genes');
     assert.deepStrictEqual(view.captains.map((row) => row.geneId), ['AFUA_6G09300', 'AFUA_6G10150', 'tyr1'], 'every captain of the contig, in coordinate order');
     const withNearest = view.captains.filter((row) => row.proximity !== null);
     assert.deepStrictEqual(withNearest.map((row) => row.geneId), [nearest.gene_id]);
@@ -142,7 +131,6 @@ describe('the Starship Machinery view of a Gene Prediction sequence, from the re
     assert.strictEqual(withNearest[0].proximity.side, '3′ of captain');
     assert.strictEqual(withNearest[0].proximity.badge, 'FunSuite heuristic: distance and orientation');
     assert.strictEqual(withNearest[0].proximity.orientation.state, 'opposite');
-    for (const row of view.captains) assert.deepStrictEqual([row.state, row.coverage], [null, null], 'a genome has no YR component to join');
     assert.strictEqual(view.captains.find((row) => row.geneId === 'tyr1').origin, 'starfish gene');
   });
 
@@ -186,15 +174,6 @@ describe('the Starship Machinery view of a Gene Prediction sequence, from the re
     assert.deepStrictEqual(view.captains.map((row) => row.geneId), ['SSB000756.1_g00010', 'SSB000756.1_g00210']);
     assert.strictEqual(view.contigCount, 2);
     assert.strictEqual(view.reportCount, 3);
-  });
-
-  it('joins a captain to its YR component by the gene, never by order', () => {
-    const report = starshipReport();
-    report.starship_components = [clone(COMPONENTS[1]), clone(COMPONENTS[0]), clone(COMPONENTS[2])];
-    const rows = sm.starshipMachineryView(report, R.bgc).captains;
-    assert.deepStrictEqual(rows.map((row) => row.state?.key), ['intact', 'disrupted']);
-    report.starship_components = [clone(COMPONENTS[2])];
-    assert.deepStrictEqual(sm.starshipMachineryView(report, R.bgc).captains.map((row) => row.state), [null, null], 'a MYB component is no captain');
   });
 });
 
@@ -313,8 +292,6 @@ describe('the battery can fail: mutated copies of the two readers disagree with 
   const MACHINERY = [
     ['captains of another contig are listed', '.filter((captain) => captain.contig === contig)', '.filter(() => true)'],
     ['captains are not in coordinate order', '.sort((a, b) => a.start - b.start || a.end - b.end);', '.sort(() => 0);'],
-    ['a captain is joined to a component by position', "row.family === 'tyr' && row.gene === captain.gene_id", "row.family === 'tyr'"],
-    ['a MYB component is joined to a captain', "row.family === 'tyr' && row.gene === captain.gene_id", 'row.gene === captain.gene_id'],
     ['every captain carries the nearest record', 'proximities.get(captain.gene_id) ?? null', 'proximities.values().next().value ?? null'],
     ['the list of every captain is ignored', 'if (Array.isArray(listed)) {', 'if (false) {'],
     ['the list is read by position', 'records.set(proximity.gene_id,', 'records.set(String(records.size),'],
@@ -325,13 +302,8 @@ describe('the battery can fail: mutated copies of the two readers disagree with 
     ['a gene starfish predicted is an input gene model', "captain.gene_origin === 'predicted' ? 'starfish gene' : 'input gene model'", "'input gene model'"],
     ['a captain with no family hit shows nothing', 'captain.captain_family ?? NO_FAMILY_HIT', "captain.captain_family ?? ''"],
     ['a missing score is shown as zero', "typeof captain.family_bitscore === 'number' ? String(captain.family_bitscore) : null", "String(captain.family_bitscore ?? 0)"],
-    ['a coverage is shown whatever its state', "component !== null && component.coverage.state === 'value' ? component.coverage.percent : null", "component !== null ? 'n/a' : null"],
-    ['a genome shows a sequence length', 'length: sequence && summary !== null ?', 'length: summary !== null ?'],
-    ['the Pfam entry loses its accession', 'profile === null ? (accession ?? \'\') : accession === null ? profile : `${profile} (${accession})`', "profile ?? ''"],
-    ['the Pfam source is the raw word', 'SOURCE_WORDS[candidate.source] ?? candidate.source', 'candidate.source'],
-    ['a coverage is rounded down', 'Math.round(fraction * 100)', 'Math.floor(fraction * 100)'],
     ['a starfish that left no output has no line', "if (view.starfish === 'not_found') return 'starfish was asked for, and the report holds no output of it.';", ''],
-    ['a tab with rows says a line', 'if (view.captains.length > 0 || view.components.length > 0 || view.familyGenes.length > 0) return null;', 'if (false) return null;'],
+    ['a tab with rows says a line', 'if (view.captains.length > 0) return null;', 'if (false) return null;'],
     ['the line says the tool was not asked for', "if (view.starfish === 'no_captains') return `starfish found no ${view.words.singular}.`;", "if (view.starfish === 'no_captains') return 'starfish was not asked for.';"],
     ['the line ignores the input and says candidate captain', '`No ${view.words.singular} on ${view.scaffold}.`', '`No candidate captain on ${view.scaffold}.`'],
     ['the words ignore the input', 'words: captainWords(report),', 'words: { singular: "candidate captain", plural: "candidate captains", Singular: "Candidate captain", Plural: "Candidate captains", starship: false },'],
@@ -350,13 +322,7 @@ describe('the battery can fail: mutated copies of the two readers disagree with 
         missing.starfish_captains[1] = { ...missing.starfish_captains[1], captain_family: null, family_bitscore: null, family_evalue: null };
         const reordered = starshipReport();
         reordered.starfish_captains.reverse();
-        reordered.starship_components = [clone(COMPONENTS[1]), clone(COMPONENTS[0]), clone(COMPONENTS[2])];
         const empty = starshipReport({ starfish_captains: [], starship_captain_candidates: [], starship_components: [] });
-        // DERIVED: a MYB component on a captain's gene is no captain's component; a summary the dataset holds without Gene Prediction's input is no sequence; a coverage at .5051
-        const myb = starshipReport({ starship_components: [{ ...clone(COMPONENTS[2]), locus_tag: R.starfish_captains[0].gene_id }] });
-        const noStep0 = starshipReport({ metadata: { gene_prediction: clone(R.gene_prediction) } });
-        const rounded = starshipReport();
-        rounded.starship_captain_candidates[1].domain_coverage = 0.5051;
         const ranEmpty = { ...clone(scenarios.full), starfish_captains: [] };
         // T632: a genome BGC with the list, the same BGC with a recorded EMPTY list (the nearest captain's record stays alone), one with no nearest captain
         const listed = withCaptains(genomeBgc('BGC_007_NC_007199.1'));
@@ -371,16 +337,12 @@ describe('the battery can fail: mutated copies of the two readers disagree with 
           m.starshipMachineryView(other, R.bgc),
           m.starshipMachineryView(missing, R.bgc).captains[1],
           m.starshipMachineryView(reordered, R.bgc),
-          m.starshipMachineryView(genome, genome.bgcs[0]).length,
           m.starshipMachineryLine(real),
           m.starshipMachineryLine(m.starshipMachineryView(empty, R.bgc)),
           m.starshipMachineryLine(m.starshipMachineryView({ ...genome, starfish_captains: genome.starfish_captains.map((c) => ({ ...c, contig: 'elsewhere' })) }, genome.bgcs[0])),
           // T634: the same two lines on a Starship sequence say captain
           m.starshipMachineryLine(m.starshipMachineryView(starshipReport({ starship_captain_candidates: [], starship_components: [], starfish_captains: R.starfish_captains.map((c) => ({ ...clone(c), contig: 'elsewhere' })) }), R.bgc)),
           m.starshipMachineryLine(m.starshipMachineryView(starshipReport({ starship_captain_candidates: [], starship_components: [], starfish_captains: [], tools_detected: ['starfish'] }), R.bgc)),
-          m.starshipMachineryView(myb, R.bgc).captains,
-          m.starshipMachineryView(noStep0, R.bgc).length,
-          m.starshipMachineryView(rounded, R.bgc).familyGenes,
           m.starshipMachineryLine(m.starshipMachineryView(ranEmpty, ranEmpty.bgcs[0])),
         ]);
       };

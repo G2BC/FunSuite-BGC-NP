@@ -13,7 +13,6 @@ import {
   ZoomIn,
   ZoomOut,
   LayoutGrid,
-  Loader2,
 } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { CLASS_COLORS, readableTextColor } from '../../utils/colorScales';
@@ -23,7 +22,6 @@ import { funbgcsEntryOf, funbgcsEntryTitle, type FunbgcsEntryView } from '../../
 import {
   bigscapeCutoff,
   bigscapeVersion,
-  singleGenomeRun,
   collapseBgcEdges,
   formatDistance,
   readBigscapeMetadata,
@@ -39,16 +37,12 @@ import { useSvgPxPerUnit } from '../../utils/useSvgPxPerUnit';
 import { ExportButton } from '../common/ExportButton';
 import { SegmentedControl } from '../common/SegmentedControl';
 import { useViewChoices } from '../../utils/useViewChoices';
-import { NoBgcNotice } from '../common/NoBgcNotice';
 import { ReferenceHost, useReferenceFrame } from '../common/ReferenceFrame';
 import { SvgFocusRing } from '../common/SvgFocusRing';
 import { BgcAnnotateRow } from '../annotation/BgcAnnotateCell';
 import { useBgcData } from '../../context/BgcDataContext';
-import { sampleNameOfKey } from '../../utils/resultsFolders';
-import { ReferenceFamilyTable } from './ReferenceFamilyTable';
 import { tierCode } from '../../utils/evidenceTier';
-import { bgcLinkProps, pageLinkProps, viewLinkProps } from '../../utils/openBgc';
-import { wholeSampleRoute } from '../../utils/viewRoute';
+import { bgcLinkProps } from '../../utils/openBgc';
 
 interface NetworkNode {
   id: string;
@@ -138,7 +132,7 @@ interface GcfFrame {
 }
 
 export const GcfNetworkGraph: React.FC = () => {
-  const { report, isLoading, availableSamples } = useBgcData();
+  const { report } = useBgcData();
   const svgRef = useRef<SVGSVGElement>(null);
   // The export draws a second instance of the SVG at the reference scale (T202, utils/exportFrame), off screen, for one synchronous task.
   const reference = useReferenceFrame();
@@ -458,10 +452,9 @@ export const GcfNetworkGraph: React.FC = () => {
     return [...groups.entries()];
   }, [filteredNodes]);
 
-  const hasDrawing = allNodes.length > 0;
   // Screen pixels per drawing unit (measured, utils/useSvgPxPerUnit): keeps every node's invisible hit circle at 24 CSS px and
   // places the focus ring of the selected node outside its halo, whose stroke is a width in CSS px (T181).
-  const pxPerUnit = useSvgPxPerUnit(svgRef, [hasDrawing, isLoading, zoomLevel]);
+  const pxPerUnit = useSvgPxPerUnit(svgRef, [zoomLevel]);
 
   // Where each family's label goes (T187). A text is drawn at 12.33 CSS px whatever the figure's scale (`fontSize` of
   // `svgTextMetrics(pxPerUnit)` is 12.33 / pxPerUnit units), which is a box of a few hundred units on a phone: the label is
@@ -523,89 +516,7 @@ export const GcfNetworkGraph: React.FC = () => {
     if (!element || document.activeElement !== element) setRingNodeId(null);
   }, [ringNodeId, filteredNodes]);
 
-  // Every hook runs above these early returns: a reload renders once without the dataset and
-  // again with it, and React needs the same hooks both times (error #310, T83).
-  if (isLoading) {
-    return (
-      <div className="py-24 max-w-2xl mx-auto text-center space-y-4">
-        <div className="w-16 h-16 rounded-3xl bg-purple-500/10 dark:bg-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center mx-auto border border-purple-500/30 shadow-xl animate-pulse">
-          <Loader2 className="w-8 h-8 animate-spin" aria-hidden="true" />
-        </div>
-        <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
-          Loading Consolidated Dataset…
-        </h2>
-        <p className="text-caption text-slate-600 dark:text-slate-400 font-mono">
-          Fetching multi-omics BGC annotations, chemical structures, and bioactivities.
-        </p>
-      </div>
-    );
-  }
-
-  // A dataset is loaded but no tool called a BGC, so there is no node to draw: say so (T140).
-  if (bgcs.length === 0 && report.sample_id) {
-    return (
-      <NoBgcNotice nothingTo="place in a gene cluster family network" />
-    );
-  }
-
-  // If no dataset is loaded, show clean empty state
-  if (bgcs.length === 0) {
-    return (
-      <div className="py-16 max-w-2xl mx-auto text-center space-y-6">
-        <div className="w-20 h-20 rounded-3xl bg-purple-500/10 dark:bg-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center mx-auto border border-purple-500/30 shadow-xl">
-          <Network className="w-10 h-10" />
-        </div>
-        <div className="space-y-2">
-          <h2 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-            No Consolidated Dataset Loaded
-          </h2>
-          <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed max-w-lg mx-auto">
-            To explore the Gene Cluster Family (GCF) network and syntenic cluster associations, please upload a fungal genome sequence or launch the pipeline from the Home page.
-          </p>
-        </div>
-        <div>
-          <a
-            {...pageLinkProps('#/')}
-            className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-black text-sm shadow-lg shadow-purple-500/25 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-purple-500 dark:focus-visible:ring-purple-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none"
-          >
-            <span>Go to Home (Upload &amp; Execute) &rarr;</span>
-          </a>
-        </div>
-
-        {availableSamples.length > 0 && (
-          <div className="pt-6 border-t border-slate-200 dark:border-slate-800 space-y-3">
-            <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-              Or load an available processed dataset:
-            </p>
-            <div className="flex flex-wrap items-center justify-center gap-2.5">
-              {availableSamples.map((s) => (
-                <a
-                  key={s.id}
-                  {...pageLinkProps(wholeSampleRoute(s.id, 'dashboard'))}
-                  className={`inline-flex max-w-full items-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-dark-900 border border-slate-300 dark:border-slate-700 hover:border-purple-500 hover:bg-purple-50/50 dark:hover:bg-dark-800 text-xs font-mono font-bold text-slate-900 dark:text-slate-100 transition cursor-pointer shadow-sm focus-visible:ring-2 focus-visible:ring-purple-500 dark:focus-visible:ring-purple-400 focus-visible:outline-none${s.unreadable ? ' flex-wrap' : ''}`}
-                >
-                  <span className="text-purple-600 dark:text-purple-400 max-w-full break-words">{sampleNameOfKey(s.id)}</span>
-                  {s.organism && (
-                    <span className="font-sans font-normal text-slate-600 dark:text-slate-400 max-w-full break-words">
-                      ({s.organism})
-                    </span>
-                  )}
-                  <span className="inline-flex max-w-full items-center gap-2">
-                    {s.unreadable && (
-                      <span className="font-sans font-normal text-rose-800 dark:text-rose-300 min-w-0 [overflow-wrap:anywhere] text-left">
-                        (unreadable: {s.error})
-                      </span>
-                    )}
-                    <span className="text-purple-600 dark:text-purple-400 font-bold">&rarr;</span>
-                  </span>
-                </a>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-    );
-  }
+  // The view is offered, and so drawn, only for a genome that reports gene cluster families (`utils/viewMenu.ts`): the dataset is loaded and there is a node to draw.
 
   // The one tab stop of the graph: the node last focused or opened while it is still drawn, else the first.
   const tabStopId = filteredNodes.some((n) => n.id === rovingId) ? rovingId : filteredNodes[0]?.id;
@@ -775,17 +686,6 @@ export const GcfNetworkGraph: React.FC = () => {
       : bigscapeState.kind === 'skipped'
       ? `BiG-SCAPE skipped: ${bigscapeWhy}`
       : `No BiG-SCAPE record in this dataset: ${bigscapeWhy}`;
-  // One genome (T451, decision 56): BiG-SCAPE's families are the same locus seen by two tools, not GCFs; the page says so in the producer's words
-  // and shows the MIBiG reference families instead
-  const singleGenome = singleGenomeRun(bigscape);
-  const noFamiliesText = singleGenome
-    ? singleGenome.reason ?? NO_REASON_RECORDED
-    : bigscape?.status === 'completed'
-      ? `${bigscapeLabel} ran on ${bigscape.records_staged ?? 'the'} staged candidate records and placed none of the ${bgcs.length} consolidated BGCs in a family${cutoff !== null ? ` at cutoff ${cutoff}` : ''}, so every BGC is a singleton. A family forms only from record pairs whose distance is below the cutoff.`
-      : bigscape?.status === 'skipped'
-      ? `BiG-SCAPE was skipped for this dataset (${bigscape.reason ?? NO_REASON_RECORDED}), so no BGC has a GCF ID and there is no distance to draw.`
-      : `${bigscapeWhy} No BGC has a GCF ID, so there is no family to draw and no distance.`;
-
   // The SVG of the network at one frame (T202): the live figure's (`frame`, its measured scale) in the page, and the reference instance's
   // (`REFERENCE_PX_PER_UNIT`) in the host the export draws while it reads it. Both are the same JSX from the same state, so the file is the figure
   // the page shows, laid out at the scale the file is shown at. The reference instance registers no node ref (the live ones are the keyboard's) and
@@ -1057,49 +957,6 @@ export const GcfNetworkGraph: React.FC = () => {
       </svg>
     );
   };
-
-  // With no family there is no node to draw, filter, list or export (T431, decision 52: no empty component): the page says what the dataset
-  // records about BiG-SCAPE and shows nothing else, not a canvas, a search box, a class chart and a legend with nothing in them.
-  if (allNodes.length === 0) {
-    return (
-      <section
-        aria-labelledby="gcf-no-families-heading"
-        data-testid="gcf-no-families"
-        data-bigscape-state={bigscapeState.kind}
-        className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-6 shadow-sm space-y-3"
-      >
-        <div className="flex items-start gap-3">
-          <div className="p-2 rounded-xl bg-purple-500/10 border border-purple-500/30 text-purple-700 dark:text-purple-300 shrink-0">
-            <Network className="w-5 h-5" aria-hidden="true" />
-          </div>
-          <div className="min-w-0 space-y-1">
-            <h3 id="gcf-no-families-heading" className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight">
-              No Gene Cluster Families
-            </h3>
-            {/* T630 (board decision 73): one short line of the state; the producer's explanation is kept only for a BiG-SCAPE run that failed or that the job asked for and the report lacks */}
-            <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed [overflow-wrap:anywhere]">
-              {bigscapeState.kind === 'failed' || bigscapeState.kind === 'not_found'
-                ? noFamiliesText
-                : singleGenome
-                  ? 'One genome: no GCFs.'
-                  : bigscapeState.kind === 'skipped'
-                    ? 'BiG-SCAPE skipped.'
-                    : bigscapeState.kind === 'ran'
-                      ? 'BiG-SCAPE placed no BGC in a family.'
-                      : 'No BiG-SCAPE record.'}
-            </p>
-          </div>
-        </div>
-        {singleGenome && <ReferenceFamilyTable report={report} />}
-        <a
-          {...viewLinkProps('clusters')}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-purple-700 hover:bg-purple-800 text-white font-semibold text-xs transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none shadow-sm"
-        >
-          <span>Explore BGCs in Table View &rarr;</span>
-        </a>
-      </section>
-    );
-  }
 
   return (
     <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-sm dark:shadow-xl backdrop-blur-md space-y-4">

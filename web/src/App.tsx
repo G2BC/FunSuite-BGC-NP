@@ -6,9 +6,7 @@ import { HomePage } from './pages/HomePage';
 import { GenomeDashboardPage } from './pages/GenomeDashboardPage';
 import { StarshipDashboardPage } from './pages/StarshipDashboardPage';
 import { CompoundsPage } from './pages/CompoundsPage';
-import { DiscoveryPage } from './pages/DiscoveryPage';
 import { ExplorerPage } from './pages/ExplorerPage';
-import { BgcAnnotatePage } from './pages/BgcAnnotatePage';
 import { GenePredictionPage } from './pages/GenePredictionPage';
 import { StarshipGenesPage } from './pages/StarshipGenesPage';
 import { VisualizerPage } from './pages/VisualizerPage';
@@ -25,7 +23,7 @@ import { setLinkedCarry, setLinkedSample } from './utils/openBgc';
 import { isStarship } from './utils/sampleKind';
 import { replaceHash } from './utils/hashRoute';
 import { parseRulesRoute } from './utils/rulesRoute';
-import { pageOfWholeSampleView, TITLE_BRAND } from './utils/sampleViews';
+import { TITLE_BRAND } from './utils/sampleViews';
 import type { Place } from './utils/sampleViews';
 import { useResultsPlace } from './utils/useResultsPlace';
 import { TAB_OF_CLUSTER_VIEW, isClusterView, isWholeSampleView, parseViewRoute } from './utils/viewRoute';
@@ -126,28 +124,23 @@ const AppContent: React.FC = () => {
     document.getElementById('main-content')?.focus();
   };
 
-  // The page of today's app that draws a place (utils/sampleViews.ts: TEMPORARY, until the dashboards and the lists exist and the whole-sample step pages retire).
+  // The page that draws a place: a view of one cluster is the cluster page, a view of the whole sample has a page of its own (`utils/viewMenu.ts` says which views a sample offers).
   const renderPlace = (shown: Place) => {
     if (shown.cluster !== null && isClusterView(shown.view)) {
       return <VisualizerPage bgcId={shown.cluster} tab={TAB_OF_CLUSTER_VIEW[shown.view]} navigate={navigate} headingId={PLACE_HEADING_ID} />;
     }
     if (!isWholeSampleView(shown.view)) return null;
-    const page = pageOfWholeSampleView(shown.view, shown.query);
-    switch (page.page) {
+    switch (shown.view) {
       case 'dashboard':
         // a Starship opens on its own dashboard (T801) and a genome on its (T804)
         return isStarship(data.report) ? <StarshipDashboardPage /> : <GenomeDashboardPage />;
-      case 'explorer':
+      case 'clusters':
         return <ExplorerPage navigate={navigate} headingId={PLACE_HEADING_ID} />;
-      case 'bgc-annotate':
-        return <BgcAnnotatePage navigate={navigate} />;
-      case 'starship-genes':
+      case 'genes':
         return <StarshipGenesPage headingId={PLACE_HEADING_ID} />;
       case 'compounds':
         return <CompoundsPage headingId={PLACE_HEADING_ID} />;
-      case 'discovery':
-        return <DiscoveryPage navigate={navigate} stageFocus={page.focus} />;
-      case 'network':
+      case 'gcf-network':
         return <NetworkPage navigate={navigate} />;
       case 'gene-prediction':
         return <GenePredictionPage navigate={navigate} />;

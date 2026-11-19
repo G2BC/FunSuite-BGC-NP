@@ -29,18 +29,23 @@ export const SAMPLE_ROUTE_PREFIX = '#/s/';
 export const ALL_CLUSTERS = 'all';
 
 /**
- * The views of the whole sample that the design names (`proposal.md` §6.1): the dashboard (BGC Mining's page until the two dashboards exist), the list of clusters, a
- * Starship's list of genes, a genome's compounds, the GCF network and Gene Prediction's page.
+ * The views of the whole sample (`proposal.md` §6.1): the dashboard, a genome's list of clusters, a Starship's list of genes, a genome's compounds, the GCF network and Gene
+ * Prediction's page. A sample offers some of them (`utils/viewMenu.ts`).
  */
 export const WHOLE_SAMPLE_VIEWS = ['dashboard', 'clusters', 'genes', 'compounds', 'gcf-network', 'gene-prediction'] as const;
 
-/**
- * TEMPORARY: the whole-sample step pages of today's app, named by their step id. They are views of the whole sample until their content moves into the dashboards and
- * the lists (T801 to T807) and T808 retires them; until then the view menu lists them (`utils/viewMenu.ts`), so every page of the app has an address of its own.
- */
-export const STEP_PAGE_VIEWS = ['bgc-annotate', 'chemical-structure', 'chemical-classification', 'bioactivity-properties'] as const;
+export type WholeSampleView = (typeof WHOLE_SAMPLE_VIEWS)[number];
 
-export type WholeSampleView = (typeof WHOLE_SAMPLE_VIEWS)[number] | (typeof STEP_PAGE_VIEWS)[number];
+/**
+ * The names of the whole-sample step pages that the app listed in its menu from T795 to T807, one for each step after BGC Mining, before the dashboards and the lists took their
+ * content (T808 retired the pages). They are no view any more: an address that names one (`#/s/<sample>/all/bgc-annotate`) is read like the old address of the same step
+ * (`#/bgc-annotate`) and sent to the view that holds what the page held (`utils/sampleViews.ts`, the table of `proposal.md` §6.6).
+ */
+export const RETIRED_STEP_VIEWS = ['bgc-annotate', 'chemical-structure', 'chemical-classification', 'bioactivity-properties'] as const;
+
+export type RetiredStepView = (typeof RETIRED_STEP_VIEWS)[number];
+
+export const isRetiredStepView = (value: unknown): value is RetiredStepView => typeof value === 'string' && (RETIRED_STEP_VIEWS as readonly string[]).includes(value);
 
 /** The views of one cluster, in the order of the BGC page's tabs (`utils/bgcRoute.ts` `BGC_TAB_IDS` lists the same views by their old tab ids). */
 export const CLUSTER_VIEWS = [
@@ -80,8 +85,7 @@ export const TAB_OF_CLUSTER_VIEW: Readonly<Record<ClusterView, BgcTabId>> = {
 export const DEFAULT_CLUSTER_VIEW: ClusterView = 'bgc-mining';
 export const DEFAULT_WHOLE_SAMPLE_VIEW: WholeSampleView = 'dashboard';
 
-export const isWholeSampleView = (value: unknown): value is WholeSampleView =>
-  typeof value === 'string' && ((WHOLE_SAMPLE_VIEWS as readonly string[]).includes(value) || (STEP_PAGE_VIEWS as readonly string[]).includes(value));
+export const isWholeSampleView = (value: unknown): value is WholeSampleView => typeof value === 'string' && (WHOLE_SAMPLE_VIEWS as readonly string[]).includes(value);
 
 export const isClusterView = (value: unknown): value is ClusterView => typeof value === 'string' && (CLUSTER_VIEWS as readonly string[]).includes(value);
 

@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { Info } from 'lucide-react';
 import { useBgcData } from '../context/BgcDataContext';
 import type { GeneFeature } from '../types/bgc';
+import { AnnotationExportsCard } from '../components/common/AnnotationExports';
 import { GeneCountShortfall } from '../components/genes/GeneCountShortfall';
 import { StarshipGenesFilters, GenesPager } from '../components/genes/StarshipGenesFilters';
 import { StarshipGenesTable } from '../components/genes/StarshipGenesTable';
@@ -11,6 +12,7 @@ import { sampleNameOfKey } from '../utils/resultsFolders';
 import { sampleDisplayFields } from '../utils/sampleKey';
 import { geneCountView } from '../utils/sequenceGenes';
 import { shownGenes, starshipGenesView, type GenesTable } from '../utils/starshipGenes';
+import { useAnnotationExports } from '../utils/useAnnotationExports';
 import { useSelectedGene } from '../utils/useSelectedGene';
 import { useViewChoices } from '../utils/useViewChoices';
 
@@ -20,7 +22,8 @@ import { useViewChoices } from '../utils/useViewChoices';
  * how many genes there are; under it the filter and the table (`components/genes/`). The choices inside the view are the address's (`utils/viewRoute.ts`): the filter `q`, the table `genes`
  * (every gene, or the ones no cluster lists), the page `page` and the open gene `gene` (the dashboard's map links each flag here with the gene in it). `utils/starshipGenes.ts` decides the rows,
  * the columns and the page; a shortfall of the genes (a gene with no summary, no CoreFinder label or missing from the written files) is the only thing said beside the table, in the degraded lines of
- * `GeneCountShortfall`, and CoreFinder says something only where it was skipped or failed (decision 73: data first, no explanation of a rule).
+ * `GeneCountShortfall`, and CoreFinder says something only where it was skipped or failed (decision 73: data first, no explanation of a rule). After the table, the annotated TSV, GFF3 and GenBank of
+ * BGC Annotate are a strip of the view (T808: the home of the whole-sample BGC Annotate page's downloads; `AnnotationExportsCard`, the one the Clusters view's annotation set draws).
  */
 const NOTE_CLASSES = 'flex items-start gap-2 rounded-2xl border border-dashed border-slate-400 dark:border-slate-600 bg-slate-50 dark:bg-dark-950/40 p-4';
 
@@ -33,6 +36,8 @@ export const StarshipGenesPage: React.FC<{ headingId: string }> = ({ headingId }
   const secretion = useMemo(() => secretionRecord(report.metadata), [report.metadata]);
   const countLine = useMemo(() => geneCountView(report)?.line ?? null, [report]);
   const [selectedGene] = useSelectedGene(view.state === 'genes' ? view.scope.genes : []);
+  // the annotated TSV, GFF3 and GenBank of BGC Annotate: a strip of this view (proposal §6.5, as the Clusters view's annotation set draws it after its table)
+  const { exports: annotatedExports, retry: retryExports } = useAnnotationExports(servedSampleId, view.state === 'genes' && view.rows.length > 0);
 
   const name = sampleNameOfKey(servedSampleId ?? report.sample_id ?? '') || report.sample_id || '';
   const { organism, strain } = sampleDisplayFields(report);
@@ -118,6 +123,7 @@ export const StarshipGenesPage: React.FC<{ headingId: string }> = ({ headingId }
             hrefOfGene={(tag) => hrefWith({ gene: tag, page: shown.page })}
           />
           <GenesPager shown={shown} hrefOfPage={(page) => hrefWith({ page, gene: null })} label="Pages of genes, below the table" />
+          <AnnotationExportsCard sampleId={servedSampleId} view={annotatedExports} onRetry={retryExports} />
         </>
       )}
     </div>

@@ -93,15 +93,13 @@ describe('The old address of a BGC page and of its tab is still read: #/bgcs/<id
   it('is read by the redirect alone: App.tsx never reads the old shape, and the pages build no address of it', () => {
     const app = read('App.tsx');
     const page = read('pages', 'VisualizerPage.tsx');
-    const annotatePage = read('pages', 'BgcAnnotatePage.tsx');
     assert.doesNotMatch(app, /parseBgcRoute|bgcRoute/, 'App.tsx asks utils/sampleViews.ts (useResultsPlace) what an old address means');
     assert.match(read('utils', 'sampleViews.ts'), /const bgc = parseBgcRoute\(route\);\s*if \(bgc !== null\) return \{ page: 'bgc', bgcId: decodeRoutePart\(bgc\.bgcId\), tab: bgc\.tab \};/);
     // T456: the address is built in ONE place, `utils/openBgc.ts`, which every link goes through (openBgc.test.mjs pins the callers); Prev / Next keep the view (T795)
     assert.match(page, /if \(prevBgc\) openBgc\(prevBgc\.consolidated_id, shownTab\);/);
     assert.match(page, /if \(nextBgc\) openBgc\(nextBgc\.consolidated_id, shownTab\);/);
-    // T794: BGC Annotate's table is a table of real links, each `bgcLinkProps(id, 'annotate')`: the page builds no address and calls no opener
-    assert.doesNotMatch(annotatePage, /bgcOpener|openBgc|navigate\(/);
-    assert.match(read('components', 'annotation', 'BgcAnnotateTable.tsx'), /\{\.\.\.bgcLinkProps\(row\.bgcId, 'annotate'\)\}/);
+    // T794, T808: the cluster table's id cell is a real link (`bgcLinkProps(id)`), and the retired BGC Annotate page, whose table linked each row to its BGC Annotate view, is gone
+    assert.match(read('components', 'explorer', 'ClusterTableParts.tsx'), /\{\.\.\.bgcLinkProps\(bgc\.consolidated_id\)\}/);
     assert.match(read('utils', 'openBgc.ts'), /deps\.navigate\(clusterRoute\(sampleOf\(deps\.sample\), bgcId, viewOf\(tab\), linkedCarry\)\);/);
   });
 

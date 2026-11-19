@@ -9,7 +9,6 @@ import {
   type ResistanceCandidateView,
   type ResistanceFamilyView,
   type ResistanceReferenceView,
-  type ResistanceRunView,
 } from '../../utils/annotationRecord';
 import { EvidenceLevelBadge } from './AnnotationBadges';
 import { EvidenceRowsTable } from './EvidenceRowsTable';
@@ -281,32 +280,6 @@ export const ResistanceEvidenceSection: React.FC<{
           )}
         </>
       )}
-    </div>
-  );
-};
-
-/**
- * The run's value on the step page: the number of candidate genes ("17 candidate genes in 14 clusters"), "0" for a run that was assessed and found none, "not assessable" when the test is undefined
- * for the input. The tooltip holds the state in the card's words (an empty result, or a test that is undefined for the input, with the producer's reason) and the standing clarification, with the same
- * words for a screen reader (decision 80: never a sentence of the page). Drawn only for a run that records the track; an annotator that failed is the tab's annotator-failure line.
- */
-export const ResistanceRunLine: React.FC<{ run: ResistanceRunView }> = ({ run }) => {
-  const descriptionId = useId();
-  if (run.state !== 'recorded' || run.valueWords === null || !run.surfaced) return null;
-  return (
-    <div data-testid="resistance-run" className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-      <span
-        data-testid="resistance-run-value"
-        data-status={run.status}
-        title={run.titleLines.join('\n')}
-        aria-describedby={descriptionId}
-        className="inline-block max-w-full px-2 py-0.5 rounded-md border border-slate-500 dark:border-slate-400 bg-slate-50 dark:bg-dark-950 text-caption font-semibold text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]"
-      >
-        {RESISTANCE_HEADING}: {run.valueWords}
-      </span>
-      <span id={descriptionId} className="sr-only">
-        {run.titleLines.join(' ')}
-      </span>
     </div>
   );
 };

@@ -83,13 +83,13 @@ function findings(mod) {
   };
   const shown = (route) => ['show', route];
   // T797: a place is shown only when the sample offers the view (`utils/viewMenu.ts`, `proposal.md` §6.1): the menu and the address never disagree
-  const WHOLE_VIEWS = ['dashboard', 'clusters', 'genes', 'compounds', 'gcf-network', 'gene-prediction', 'bgc-annotate', 'chemical-structure', 'chemical-classification', 'bioactivity-properties'];
-  const STEPS_AFTER_MINING = ['bgc-annotate', 'chemical-structure', 'chemical-classification', 'bioactivity-properties'];
+  // T808: the whole-sample step pages that the menu listed while the dashboards and the lists were built are retired (`RETIRED_STEP_VIEWS`): no sample offers them
+  const WHOLE_VIEWS = ['dashboard', 'clusters', 'genes', 'compounds', 'gcf-network', 'gene-prediction'];
   const OFFERED = {
-    genome: ['dashboard', 'clusters', 'compounds', ...STEPS_AFTER_MINING],
-    bare: ['dashboard', 'clusters', ...STEPS_AFTER_MINING],
-    families: ['dashboard', 'clusters', 'compounds', 'gcf-network', ...STEPS_AFTER_MINING],
-    starship: ['dashboard', 'genes', 'gene-prediction', 'chemical-structure', 'chemical-classification', 'bioactivity-properties'],
+    genome: ['dashboard', 'clusters', 'compounds'],
+    bare: ['dashboard', 'clusters'],
+    families: ['dashboard', 'clusters', 'compounds', 'gcf-network'],
+    starship: ['dashboard', 'genes', 'gene-prediction'],
     whole: ['dashboard', 'genes'],
   };
   for (const [name, offered] of Object.entries(OFFERED)) {
@@ -154,6 +154,16 @@ function findings(mod) {
     check(`${route} of a genome that has none`, L(facts.bare, route), without);
     check(`${route} of a Starship`, L(facts.starship, route), starship);
   }
+  // T808: an address of a whole-sample step view, which the menu listed from T795 to T807 (`#/s/<sample>/all/bgc-annotate` ...), goes where the old address of the same step goes, with no line
+  // (it asked for nothing wrong), whatever query it carried; the four names are the ones `RETIRED_STEP_VIEWS` lists
+  for (const name of ['bgc-annotate', 'chemical-structure', 'chemical-classification', 'bioactivity-properties']) {
+    const row = TABLE.find(([route]) => route === `#/${name}`);
+    for (const [kind, expected] of [['genome', row[1]], ['bare', row[2]], ['starship', row[3]], ['whole', row[3]]]) {
+      check(`the retired view ${name} of ${kind} goes where #/${name} goes`, decide(facts[kind], R(name)), ['redirect', expected[0], expected[1]]);
+      check(`the retired view ${name} of ${kind}, with a query, drops it`, decide(facts[kind], R(name, { columns: 'chemistry', page: '3' })), ['redirect', expected[0], expected[1]]);
+    }
+  }
+  check('a retired step view of a cluster is no whole-sample view', decide(facts.genome, C(GENOME_CLUSTER, 'bgc-annotate')), shown(C(GENOME_CLUSTER, 'bgc-annotate')));
   check('#/gene-prediction of a genome with no record of it', L(facts.genome, '#/gene-prediction'), [R('dashboard'), 'This genome has no Gene Prediction view: the step did not run. This is its dashboard.']);
   check('#/gene-prediction of a Starship', L(facts.starship, '#/gene-prediction'), [R('gene-prediction'), NO]);
   check('#/gene-prediction of a Starship with no record of it', L(facts.whole, '#/gene-prediction'), [R('dashboard'), 'This Starship has no Gene Prediction view: the step did not run. This is its dashboard.']);
@@ -183,21 +193,6 @@ function findings(mod) {
     check(`${JSON.stringify(other)} is no old address of the results`, legacy(other), null);
   }
   for (const tab of BGC_TAB_IDS) check(`the old address of the ${tab} tab is read`, legacy(`#/bgcs/x?tab=${tab}`), { page: 'bgc', bgcId: 'x', tab });
-
-  // 4. which of today's pages draws a place (TEMPORARY, until the dashboards and the lists exist)
-  const page = (view, query = {}) => mod.pageOfWholeSampleView(view, query);
-  check('dashboard', page('dashboard'), { page: 'dashboard' });
-  check('clusters', page('clusters'), { page: 'explorer' });
-  // T806: the one table of the genome's clusters draws every set of columns (the address's `columns` is the table's own)
-  check('clusters, columns annotation', page('clusters', { columns: 'annotation' }), { page: 'explorer' });
-  check('clusters, columns chemistry', page('clusters', { columns: 'chemistry' }), { page: 'explorer' });
-  check('clusters, another columns value', page('clusters', { columns: 'overview' }), { page: 'explorer' });
-  check('genes', page('genes'), { page: 'starship-genes' });
-  check('compounds', page('compounds'), { page: 'compounds' });
-  check('gcf-network', page('gcf-network'), { page: 'network' });
-  check('gene-prediction', page('gene-prediction'), { page: 'gene-prediction' });
-  check('bgc-annotate', page('bgc-annotate'), { page: 'bgc-annotate' });
-  for (const step of ['chemical-structure', 'chemical-classification', 'bioactivity-properties']) check(step, page(step), { page: 'discovery', focus: step });
 
   // 5. words
   const words = (place, sample, kind, organism = 'Aspergillus fumigatus', strain = 'Af293') => mod.placeWords(place, sample, kind, organism, strain);
@@ -295,6 +290,9 @@ describe('The battery can fail: mutated copies of utils/sampleViews.ts disagree 
     ['a view of a cluster the Starship does not offer is shown', 'if (clusterProblem !== null) {', 'if (false) {'],
     ['an unknown cluster is shown', 'if (!facts.clusterIds.includes(route.cluster)) {', 'if (false) {'],
     ['an unknown view of the whole sample is shown', 'if (!isWholeSampleView(route.view)) {', 'if (false) {'],
+    ['a retired step view is shown', 'if (isRetiredStepView(route.view)) {', 'if (false) {'],
+    ['a retired step view says it asked for something wrong', "return { type: 'redirect', place: moved.place, to: moved.to, notice: moved.notice };\n    }\n    if (!isWholeSampleView(route.view)) {", "return { type: 'redirect', place: moved.place, to: moved.to, notice: 'x' };\n    }\n    if (!isWholeSampleView(route.view)) {"],
+    ['a retired step view goes to the dashboard', "const moved = legacyRedirect({ page: route.view }, sample, facts, null);\n      return { type: 'redirect', place: moved.place, to: moved.to, notice: moved.notice };", "return redirect(sample, DASHBOARD, null);"],
     ['an unknown view of a cluster is shown', 'if (!isClusterView(route.view)) {', 'if (false) {'],
     ['a sample alone says something', "if (route.view === null) return redirect(sample, DASHBOARD, null);", "if (route.view === null) return redirect(sample, DASHBOARD, 'x');"],
     ['a cluster with no view opens the dashboard', "if (route.view === null) return redirect(sample, { cluster: route.cluster, view: DEFAULT_CLUSTER_VIEW, query: {} }, null);", "if (route.view === null) return redirect(sample, DASHBOARD, null);"],
@@ -323,10 +321,6 @@ describe('The battery can fail: mutated copies of utils/sampleViews.ts disagree 
     ['a tab names no view', 'const view = legacy.tab === null ? DEFAULT_CLUSTER_VIEW : CLUSTER_VIEW_OF_TAB[legacy.tab];', 'const view = DEFAULT_CLUSTER_VIEW;'],
     ['#/visualizer opens any cluster', 'return lastCluster !== null && facts.clusterIds.includes(lastCluster)', 'return lastCluster !== null'],
     ['#/visualizer forgets the cluster', 'return lastCluster !== null && facts.clusterIds.includes(lastCluster)', 'return false'],
-    ['the cluster table is a page of the BGC Annotate step', "case 'clusters':\n      // the one table of the genome's clusters, whatever set of columns the address's `columns` names (T806: the set is the table's own, `utils/clusterTable.ts`)\n      return { page: 'explorer' };", "case 'clusters':\n      return { page: 'bgc-annotate' };"],
-    ['the cluster table is the chemistry pages', "case 'clusters':\n      // the one table of the genome's clusters, whatever set of columns the address's `columns` names (T806: the set is the table's own, `utils/clusterTable.ts`)\n      return { page: 'explorer' };", "case 'clusters':\n      return { page: 'discovery', focus: 'all' };"],
-    ['the genes view is BGC Annotate\'s page', "case 'genes':\n      return { page: 'starship-genes' };", "case 'genes':\n      return { page: 'bgc-annotate' };"],
-    ['compounds is the step page', "case 'compounds':\n      // a genome's list of compounds, the whole-sample half of the Chemical Structure, Chemical Classification and Bioactivity & Properties pages (T807)\n      return { page: 'compounds' };", "case 'compounds':\n      return { page: 'discovery', focus: 'chemical-structure' };"],
     ['the title is another order', 'const title = `${scope} · ${view} · ${name} · ${TITLE_BRAND}`;', 'const title = `${view} · ${scope} · ${name} · ${TITLE_BRAND}`;'],
     ['the title has no brand', 'const title = `${scope} · ${view} · ${name} · ${TITLE_BRAND}`;', 'const title = `${scope} · ${view} · ${name}`;'],
     ['the sample key of a folder is shown', 'const name = sampleNameOfKey(sample);', 'const name = sample;'],
