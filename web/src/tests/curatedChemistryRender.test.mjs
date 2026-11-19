@@ -286,6 +286,7 @@ describe('the Explorer facets (T606)', () => {
       curatedLabelFilter: 'All', setCuratedLabelFilter: () => {},
       curatedSourceFilter: 'All', setCuratedSourceFilter: () => {},
       structureBasisFilter: 'All', setStructureBasisFilter: () => {},
+      routeFilter: 'All', setRouteFilter: () => {},
       minSimilarity: 0, setMinSimilarity: () => {},
       resetFilters: () => {},
       filteredBgcs: bgcs,

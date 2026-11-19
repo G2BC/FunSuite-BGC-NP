@@ -23700,8 +23700,10 @@ describe('A genome\'s Clusters view is ONE table of its clusters in three sets o
   const ANNOTATION = 'components/explorer/ClusterAnnotationTable.tsx';
   const CHEMISTRY = 'components/explorer/ClusterChemistryTable.tsx';
   const FILTERS = 'components/explorer/FacetedFilters.tsx';
+  const EXPLORER_FILTERS = 'utils/explorerFilters.ts'; // T812: the filters the address holds, with the structure route's list and predicate
+  const CONTEXT = 'context/BgcDataContext.tsx';
   const CSS = 'index.css';
-  const FILES = [READER, CHEM, PAGE, GRID, PARTS, ANNOTATION, CHEMISTRY, FILTERS, CSS, 'App.tsx', 'utils/sampleViews.ts', 'components/layout/Navbar.tsx'];
+  const FILES = [READER, CHEM, PAGE, GRID, PARTS, ANNOTATION, CHEMISTRY, FILTERS, EXPLORER_FILTERS, CONTEXT, CSS, 'App.tsx', 'utils/sampleViews.ts', 'components/layout/Navbar.tsx'];
   const real = () => Object.fromEntries(FILES.map((rel) => [rel, read(rel)]));
 
   function findings(src) {
@@ -23744,6 +23746,23 @@ describe('A genome\'s Clusters view is ONE table of its clusters in three sets o
     must(FILTERS, /\{hasHitScores && \(/, 'the score slider needs a hit score (T431)');
     must(FILTERS, /\]\.filter\(\(facet\) => facet\.options\.length > 0\);/, 'a facet no cluster records a value for is not drawn (T431)');
     mustNot(FILTERS, /aria-pressed|<button[^>]*>\s*(?:Overview|Annotation|Chemistry)\b|useState|window\.scrollTo|\btext-white\b|\bopacity-/, 'a choice of set that is a button, a state of its own, a scroll, white text or an opacity');
+    // the structure route (T812): a list in the panel of every set, written to the address, read through the route strip's own helpers; no component reads the route itself (T231)
+    must(FILTERS, /const routeOptions = routeFacet\(bgcs\);/, 'the routes the list offers, each with its clusters, are the one helper\'s: the words and the counts the `Compounds` view\'s list has');
+    must(FILTERS, /\{routeOptions\.length > 0 && \(\s*<select value=\{routeFilter\} onChange=\{\(e\) => setRouteFilter\(e\.target\.value\)\} data-testid="route-facet" aria-label="Filter by structure route"/, 'the list is drawn only where some cluster has a route, is a named form control and writes the address (T431)');
+    must(FILTERS, /<option value="All">All structure routes<\/option>/, 'the list has the option that lets every cluster through');
+    must(FILTERS, /\{option\.words\} \(\{option\.count\}\)/, 'each route is its words and the number of clusters that have it');
+    must(FILTERS, /routeFilter !== 'All' \|\|/, 'a route is a filter: the count line and Reset Filters know it');
+    mustNot(FILTERS, /structure_route|structure_prediction|routeGroupOf|routeGroups|matchesRouteFilter/, 'a read of the route in the panel: `utils/structureRoute.ts` is the one reader and `explorerFilters.ts` its one use');
+    // the filters the address holds and the context that applies them
+    must(EXPLORER_FILTERS, /routeFilter: facet\('route', routeFacet\(bgcs\)\.map\(\(option\) => option\.value\)\),/, 'a route is a filter only where some cluster has it, as every facet is');
+    must(EXPLORER_FILTERS, /routeGroups\(bgcs\)\s*\.groups\.filter\(\(group\) => group\.count > 0\)/, 'the options are the route strip\'s groups that some cluster has');
+    must(EXPLORER_FILTERS, /return options\.some\(\(option\) => option\.value !== NO_RECORD_GROUP\) \? options : \[\];/, 'a cluster with no Chemical Structure record is an option only beside one that has a record');
+    must(EXPLORER_FILTERS, /routeFilter === NO_FILTER \|\| matchesRouteFilter\(bgc, routeFilterId\(routeFilter as RouteGroupId\)\)/, 'the predicate is the route strip\'s own over its own filter id');
+    must(EXPLORER_FILTERS, /basis: null, route: null, score: null, page: null \}/, 'Reset Filters removes the route');
+    mustNot(EXPLORER_FILTERS, /\.structure_route|\.structure_prediction|\.tractability_tier/, 'a read of the record: `utils/structureRoute.ts` is the one reader of the route');
+    must(CONTEXT, /if \(!passesRouteFilter\(b, routeFilter\)\) \{\s*return false;\s*\}/, 'the context filters the clusters by the route');
+    must(CONTEXT, /const setRouteFilter = useCallback\(\(value: string\) => replaceQuery\(filterPatch\('route', value\)\), \[replaceQuery\]\);/, 'the route is written to the address, replacing the entry (no history entry for a choice from a list), the page dropped');
+    mustNot(CONTEXT, /useState<string>\([^)]*[Rr]oute|\.structure_route|\.structure_prediction/, 'a state of the route of its own, or a read of the record');
     // the shell: a real table in a labelled region, the header that sticks, the set drawn by its own component, the pager in the address
     if (((src[GRID] ?? '').match(/<table\b/g) ?? []).length !== 1) found.push(`${GRID}: one table`);
     must(GRID, /<caption className="sr-only">/, 'the table has a caption');
@@ -23829,6 +23848,19 @@ describe('A genome\'s Clusters view is ONE table of its clusters in three sets o
       ['an empty table instead of the statement', PAGE, "{set === 'annotation' && overview.state !== 'rows' ? (", "{false ? ("],
       ['the page keeps a state', PAGE, 'const bgcs = report.bgcs || [];', "const bgcs = report.bgcs || [];\n  const [kept] = React.useState(0);"],
       ['the old table back on the page', PAGE, "{set === 'overview' && <ExplorerStatesNote report={report} set=\"overview\" />}", "{set === 'overview' && <BgcAnnotateTable />}"],
+      ['the route list always drawn', FILTERS, '{routeOptions.length > 0 && (', '{true && ('],
+      ['the route list without its count', FILTERS, '{option.words} ({option.count})', '{option.words}'],
+      ['the route list unnamed', FILTERS, 'aria-label="Filter by structure route"', ''],
+      ['the route list that writes nothing', FILTERS, 'onChange={(e) => setRouteFilter(e.target.value)}', ''],
+      ['the route not a filter for Reset', FILTERS, "routeFilter !== 'All' ||", ''],
+      ['the route read in the panel', FILTERS, 'const routeOptions = routeFacet(bgcs);', 'const routeOptions = routeFacet(bgcs).filter((o) => bgcs.some((b) => b.structure_prediction));'],
+      ['the route not a facet of the dataset', EXPLORER_FILTERS, "routeFilter: facet('route', routeFacet(bgcs).map((option) => option.value)),", "routeFilter: choiceOf(query, 'route') || NO_FILTER,"],
+      ['an option for a route no cluster has', EXPLORER_FILTERS, '.groups.filter((group) => group.count > 0)', '.groups'],
+      ['the cluster with no record offered alone', EXPLORER_FILTERS, 'return options.some((option) => option.value !== NO_RECORD_GROUP) ? options : [];', 'return options;'],
+      ['the predicate not the route strip\'s', EXPLORER_FILTERS, 'routeFilter === NO_FILTER || matchesRouteFilter(bgc, routeFilterId(routeFilter as RouteGroupId))', "routeFilter === NO_FILTER || bgc.structure_prediction?.structure_route === routeFilter"],
+      ['Reset keeps the route', EXPLORER_FILTERS, 'basis: null, route: null, score: null, page: null }', 'basis: null, score: null, page: null }'],
+      ['the context ignores the route', CONTEXT, 'if (!passesRouteFilter(b, routeFilter)) {', 'if (false) {'],
+      ['the route a state of the context', CONTEXT, "const setRouteFilter = useCallback((value: string) => replaceQuery(filterPatch('route', value)), [replaceQuery]);", "const [routeKept, setRouteKept] = useState<string>('route');\n  const setRouteFilter = useCallback((value: string) => setRouteKept(value), []);"],
       ['the switch is buttons', FILTERS, '<SegmentedControl\n          label={COLUMN_SWITCH_LABEL}', '<div role="group" aria-pressed="false"\n          aria-label={COLUMN_SWITCH_LABEL}'],
       ['a set keeps the page', FILTERS, 'href: hrefWith({ columns: id, page: null })', 'href: hrefWith({ columns: id })'],
       ['the count is not a status', FILTERS, 'role="status" data-testid="cluster-count"', 'data-testid="cluster-count"'],

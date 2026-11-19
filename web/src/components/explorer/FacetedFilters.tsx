@@ -6,6 +6,7 @@ import { knownClusterHit } from '../../utils/knownCluster';
 import { tierFacet } from '../../utils/evidenceTier';
 import { BASIS_FACET_WORDS, LABEL_FACET_WORDS, SOURCE_FACET_WORDS, curatedFacetOptions } from '../../utils/curatedChemistry';
 import { COLUMN_SETS } from '../../utils/viewRoute';
+import { routeFacet } from '../../utils/explorerFilters';
 import { COLUMN_SET_WORDS, COLUMN_SWITCH_CAPTION, COLUMN_SWITCH_LABEL, columnSetOf, showingWords } from '../../utils/clusterTable';
 import { useViewChoices } from '../../utils/useViewChoices';
 import { SegmentedControl } from '../common/SegmentedControl';
@@ -13,7 +14,8 @@ import { SegmentedControl } from '../common/SegmentedControl';
 /**
  * The filters of the cluster table, in one panel above it (T806, mock-up `a3`): the switch between the three sets of columns first (a group of links: the choice is the address's `columns`,
  * and the filters stay when the set changes), then the words searched, the facets (scaffold, class, evidence tier and, where some cluster records a value, the curated match's label and source and
- * the basis of the structure of record), the least MIBiG hit score, and how many clusters the filters leave. Every value is the address's (T799, `utils/explorerFilters.ts`): typing and
+ * the basis of the structure of record), the structure route of the cluster (T812: a list in every set of columns, each route with its number of clusters, as the `Compounds` view's list has it),
+ * the least MIBiG hit score, and how many clusters the filters leave. Every value is the address's (T799, `utils/explorerFilters.ts`): typing and
  * choosing in a list REPLACE the entry, and a value the dataset does not have for a facet reads as `All`. A facet no cluster records a value for is not drawn (T431), and the slider needs a hit score.
  */
 const FIELD =
@@ -36,6 +38,8 @@ export const FacetedFilters: React.FC = () => {
     setCuratedSourceFilter,
     structureBasisFilter,
     setStructureBasisFilter,
+    routeFilter,
+    setRouteFilter,
     minSimilarity,
     setMinSimilarity,
     resetFilters,
@@ -63,6 +67,9 @@ export const FacetedFilters: React.FC = () => {
     { id: 'basis', label: 'Filter by structure basis', all: 'All structure bases', value: structureBasisFilter, set: setStructureBasisFilter, options: facets.bases.map((v) => [v, BASIS_FACET_WORDS[v]] as const) },
   ].filter((facet) => facet.options.length > 0);
 
+  // The structure routes some cluster has, each with its clusters (T812): the words and the counts the `Compounds` view's list has; with no route recorded the list is not drawn (T431)
+  const routeOptions = routeFacet(bgcs);
+
   const isFiltered =
     searchQuery !== '' ||
     scaffoldFilter !== 'All' ||
@@ -71,6 +78,7 @@ export const FacetedFilters: React.FC = () => {
     curatedLabelFilter !== 'All' ||
     curatedSourceFilter !== 'All' ||
     structureBasisFilter !== 'All' ||
+    routeFilter !== 'All' ||
     minSimilarity > 0;
 
   return (
@@ -135,6 +143,18 @@ export const FacetedFilters: React.FC = () => {
             ))}
           </select>
         ))}
+
+        {/* The structure route of the cluster (T812): every set has it, the choice is the table's and not the Chemistry columns' */}
+        {routeOptions.length > 0 && (
+          <select value={routeFilter} onChange={(e) => setRouteFilter(e.target.value)} data-testid="route-facet" aria-label="Filter by structure route" className={`${FIELD} sm:max-w-[13.5rem]`}>
+            <option value="All">All structure routes</option>
+            {routeOptions.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.words} ({option.count})
+              </option>
+            ))}
+          </select>
+        )}
 
         {/* The least MIBiG hit score (FunSuite's synteny score, or upstream's similarity), only when a BGC carries one (T431) */}
         {hasHitScores && (

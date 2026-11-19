@@ -61,7 +61,10 @@ function findings(mod) {
   // free text is read as written; an empty one is none
   check('words searched', mod.choiceOf({ q: 'terpene synthase' }, 'q'), 'terpene synthase');
   check('an empty word is none', mod.choiceOf({ q: '' }, 'q'), '');
-  check('a structure route is a word of the dataset, kept as written (T807: the Compounds view filters by it)', mod.choiceOf({ route: 'B_CLASS' }, 'route'), 'B_CLASS');
+  check('a structure route is a word of the dataset, kept as written (T807: the Compounds view filters by it; T812: so does the cluster table)', mod.choiceOf({ route: 'B_CLASS' }, 'route'), 'B_CLASS');
+  check('the route of the cluster table is the address\'s, in the place the table is', mod.routeWithQuery(`#/s/${SAMPLE}/all/clusters?columns=chemistry&page=2`, { route: 'A_ASSEMBLE', page: null }), `#/s/${SAMPLE}/all/clusters?columns=chemistry&route=A_ASSEMBLE`);
+  check('the route is read back from that address', mod.parseViewRoute(`#/s/${SAMPLE}/all/clusters?columns=chemistry&route=A_ASSEMBLE`).query, { columns: 'chemistry', route: 'A_ASSEMBLE' });
+  check('no route is no pair in the address', mod.routeWithQuery(`#/s/${SAMPLE}/all/clusters?route=A_ASSEMBLE`, { route: null }), `#/s/${SAMPLE}/all/clusters`);
   check('an empty route is none', mod.choiceOf({ route: '' }, 'route'), '');
   check('the route is written after the basis and before the score', Object.keys(mod.patchQuery({ score: 5, route: 'REVIEW', basis: 'predicted' }, {})), ['basis', 'route', 'score']);
   check('a locus tag', mod.choiceOf({ gene: 'HG530_001313' }, 'gene'), 'HG530_001313');

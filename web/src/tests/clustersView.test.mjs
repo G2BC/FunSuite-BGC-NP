@@ -82,6 +82,7 @@ export const BgcDataProvider = ({ children }) => children;`;
     curatedLabelFilter: 'All', setCuratedLabelFilter: () => {},
     curatedSourceFilter: 'All', setCuratedSourceFilter: () => {},
     structureBasisFilter: 'All', setStructureBasisFilter: () => {},
+    routeFilter: 'All', setRouteFilter: () => {},
     minSimilarity: 0, setMinSimilarity: () => {},
     resetFilters: () => {},
     filteredBgcs: bgcs,
@@ -156,6 +157,59 @@ export const BgcDataProvider = ({ children }) => children;`;
     const filtered = await page({ class: 'NRPS' }, contextOf(SIX, { classFilter: 'NRPS', filteredBgcs: SIX.slice(0, 3) }));
     assert.strictEqual(fullText(find(filtered, (n) => n.attrs?.['data-testid'] === 'cluster-count')[0]).trim(), 'Showing 3 of 6 BGCs');
     assert.match(filtered, /Reset Filters/);
+  });
+
+  // -- the structure route (T812): a list in the panel of every set, each route with its clusters, the choice the address's `route`
+  const routeSelect = (html) => find(html, (n) => n.tag === 'select' && n.attrs?.['aria-label'] === 'Filter by structure route')[0];
+  const optionsOf = (select) => everyNode(select).filter((n) => n.tag === 'option').map((n) => [n.attrs.value, fullText(n).trim()]);
+  const selectedOf = (select) => everyNode(select).filter((n) => n.tag === 'option' && n.attrs.selected !== undefined).map((n) => n.attrs.value);
+
+  it('has a list of the structure routes in the panel of every set, each route with the clusters that have it, in the strip\'s order and the Compounds view\'s words', async () => {
+    for (const columns of ['overview', 'annotation', 'chemistry']) {
+      const select = routeSelect(await page({ columns }));
+      assert.ok(select, `the list is drawn in the ${columns} set: the choice is the table's`);
+      assert.strictEqual(select.attrs['data-testid'], 'route-facet');
+      assert.deepStrictEqual(optionsOf(select), [['All', 'All structure routes'], ['A_ASSEMBLE', 'Assembled (2)'], ['A_PARTIAL', 'Partial (1)'], ['B_CLASS', 'Class only (3)']], columns);
+      assert.deepStrictEqual(selectedOf(select), ['All'], columns);
+    }
+  });
+
+  it('shows the route the address chose, writes no word of a route no cluster has and counts the clusters whatever the other filters say', async () => {
+    const chosen = await page({ route: 'B_CLASS' }, contextOf(SIX, { routeFilter: 'B_CLASS', filteredBgcs: SIX.filter((b) => b.structure_prediction.structure_route === 'B_CLASS') }));
+    assert.deepStrictEqual(selectedOf(routeSelect(chosen)), ['B_CLASS']);
+    assert.strictEqual(fullText(find(chosen, (n) => n.attrs?.['data-testid'] === 'cluster-count')[0]).trim(), 'Showing 3 of 6 BGCs');
+    assert.match(chosen, /Reset Filters/, 'a route is a filter: Reset clears it');
+    // the counts are the dataset's: a class filter that narrows the list does not change them
+    const narrowed = await page({ class: 'Terpene' }, contextOf(SIX, { classFilter: 'Terpene', filteredBgcs: SIX.slice(0, 1) }));
+    assert.deepStrictEqual(optionsOf(routeSelect(narrowed)).map(([, words]) => words), ['All structure routes', 'Assembled (2)', 'Partial (1)', 'Class only (3)']);
+    const none = await page({});
+    assert.doesNotMatch(none, /Reset Filters/);
+  });
+
+  it('keeps the route in the links of the switch and the pager, and drops the page: a set of columns is the same filter on other columns', async () => {
+    const many = Array.from({ length: 125 }, (_, i) => ({ ...clone(SIX[i % SIX.length]), consolidated_id: `BGC_${String(i + 1).padStart(3, '0')}_${GENOME}` }));
+    const html = await page({ route: 'B_CLASS', page: 2 }, contextOf(many, { routeFilter: 'B_CLASS' }));
+    const links = everyNode(find(html, (n) => n.attrs?.['data-testid'] === 'cluster-columns-switch')[0]).filter((n) => n.tag === 'a');
+    assert.deepStrictEqual(links.map(hrefOf), [`${ROUTE}?route=B_CLASS`, `${ROUTE}?columns=annotation&route=B_CLASS`, `${ROUTE}?columns=chemistry&route=B_CLASS`]);
+  });
+
+  it('names a cluster with no Chemical Structure record as a route only beside a cluster that has one, and draws no list where none has (DERIVED)', async () => {
+    const withNone = SIX.map((b, i) => (i === 0 ? { ...clone(b), structure_prediction: null } : b));
+    const select = routeSelect(await page({}, contextOf(withNone)));
+    assert.deepStrictEqual(optionsOf(select).slice(-1), [['NO_CHEMICAL_STRUCTURE_RECORD', 'No Chemical Structure record (1)']]);
+    assert.deepStrictEqual(optionsOf(select).map(([value]) => value), ['All', 'A_ASSEMBLE', 'A_PARTIAL', 'B_CLASS', 'NO_CHEMICAL_STRUCTURE_RECORD']);
+    const bare = SIX.map((b) => ({ ...clone(b), structure_prediction: null }));
+    assert.strictEqual(routeSelect(await page({}, contextOf(bare))), undefined, 'a facet no cluster records a value for is not drawn');
+    assert.strictEqual(routeSelect(await page({}, contextOf([]))), undefined);
+  });
+
+  it('is a form control with a name, the project\'s ring pair and a dark pair for every colour', async () => {
+    const html = await page({});
+    const select = routeSelect(html);
+    assert.match(select.attrs.class, /focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/);
+    assert.match(select.attrs.class, /bg-white dark:bg-dark-950/);
+    assert.match(select.attrs.class, /text-slate-900 dark:text-slate-100/);
+    assert.deepStrictEqual(find(html, (n) => n.tag === 'select').filter((n) => !n.attrs?.['aria-label']), [], 'every list has its accessible name');
   });
 
   // -- the Overview set

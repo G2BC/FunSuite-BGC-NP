@@ -353,7 +353,7 @@ describe('The real BgcDataProvider filters the clusters by the address of the cl
     let seen = null;
     const Probe = () => {
       const ctx = useBgcData();
-      seen = { listed: ctx.filteredBgcs.length, searchQuery: ctx.searchQuery, classFilter: ctx.classFilter, tierFilter: ctx.tierFilter, minSimilarity: ctx.minSimilarity };
+      seen = { listed: ctx.filteredBgcs.length, searchQuery: ctx.searchQuery, classFilter: ctx.classFilter, tierFilter: ctx.tierFilter, routeFilter: ctx.routeFilter, minSimilarity: ctx.minSimilarity };
       return null;
     };
     renderToStaticMarkup(React.createElement(BgcDataProvider, null, React.createElement(Probe)));
@@ -367,13 +367,13 @@ describe('The real BgcDataProvider filters the clusters by the address of the cl
   });
 
   it('reads the words and the score of the cluster table\'s address, and a facet the dataset does not have as `All`', async () => {
-    assert.deepStrictEqual(await held(`#/s/${GENOME}/all/clusters`), { listed: 0, searchQuery: '', classFilter: 'All', tierFilter: 'All', minSimilarity: 0 });
-    assert.deepStrictEqual(await held(`#/s/${GENOME}/all/clusters?q=terpene%20synthase&class=NRPS&tier=Medium&score=25&page=2`), { listed: 0, searchQuery: 'terpene synthase', classFilter: 'All', tierFilter: 'All', minSimilarity: 25 });
+    assert.deepStrictEqual(await held(`#/s/${GENOME}/all/clusters`), { listed: 0, searchQuery: '', classFilter: 'All', tierFilter: 'All', routeFilter: 'All', minSimilarity: 0 });
+    assert.deepStrictEqual(await held(`#/s/${GENOME}/all/clusters?q=terpene%20synthase&class=NRPS&tier=Medium&route=A_ASSEMBLE&score=25&page=2`), { listed: 0, searchQuery: 'terpene synthase', classFilter: 'All', tierFilter: 'All', routeFilter: 'All', minSimilarity: 25 });
   });
 
   it('reads no filter anywhere but the cluster table of the whole sample: a cluster\'s view, the dashboard and a page with no sample are never filtered by a `q` or a `score`', async () => {
-    for (const route of [`#/s/${GENOME}/BGC_001_${GENOME}/synteny?q=x&score=30`, `#/s/${GENOME}/all/dashboard?q=x&score=30`, '#/', '#/progress', `#/s/${GENOME}/all/gcf-network?q=x`]) {
-      assert.deepStrictEqual(await held(route), { listed: 0, searchQuery: '', classFilter: 'All', tierFilter: 'All', minSimilarity: 0 }, route);
+    for (const route of [`#/s/${GENOME}/BGC_001_${GENOME}/synteny?q=x&score=30&route=B_CLASS`, `#/s/${GENOME}/all/dashboard?q=x&score=30&route=B_CLASS`, '#/', '#/progress', `#/s/${GENOME}/all/gcf-network?q=x`, `#/s/${GENOME}/all/compounds?route=B_CLASS`]) {
+      assert.deepStrictEqual(await held(route), { listed: 0, searchQuery: '', classFilter: 'All', tierFilter: 'All', routeFilter: 'All', minSimilarity: 0 }, route);
     }
   });
 });
@@ -386,13 +386,15 @@ describe('The clusters the filters leave, over the six real clusters of Af293 ch
     const { parseViewRoute } = await import('../utils/viewRoute.ts');
     const { passesCuratedFacets } = await import('../utils/curatedChemistry.ts');
     const { tierCode } = await import('../utils/evidenceTier.ts');
+    const { passesRouteFilter } = await import('../utils/explorerFilters.ts');
     filter = (query) => {
       const f = explorerFilters(parseViewRoute(`#/s/${GENOME}/all/clusters${query}`).query, CURATED);
       return CURATED.filter(
         (b) =>
           (f.classFilter === 'All' || b.consensus_class === f.classFilter) &&
           (f.tierFilter === 'All' || tierCode(b) === f.tierFilter) &&
-          passesCuratedFacets(b, f.curatedLabelFilter, f.curatedSourceFilter, f.structureBasisFilter),
+          passesCuratedFacets(b, f.curatedLabelFilter, f.curatedSourceFilter, f.structureBasisFilter) &&
+          passesRouteFilter(b, f.routeFilter),
       ).map((b) => b.consolidated_id);
     };
   });
@@ -402,5 +404,15 @@ describe('The clusters the filters leave, over the six real clusters of Af293 ch
     assert.deepStrictEqual(filter('?class=NRPS'), ['BGC_003_NC_007199.1', 'BGC_007a_NC_007199.1', 'BGC_007b_NC_007199.1', 'BGC_008_NC_007199.1']);
     assert.deepStrictEqual(filter('?class=NRPS&label=S1'), ['BGC_003_NC_007199.1', 'BGC_007a_NC_007199.1', 'BGC_008_NC_007199.1']);
     assert.deepStrictEqual(filter('?class=Terpene&label=S1'), [], 'two facets that no cluster has together list none');
+  });
+  it('lists the clusters of the structure route the address names (T812), with the other filters, and every cluster for a route the dataset does not have', () => {
+    assert.deepStrictEqual(filter('?route=A_ASSEMBLE'), ['BGC_007a_NC_007199.1', 'BGC_008_NC_007199.1']);
+    assert.deepStrictEqual(filter('?route=A_PARTIAL'), ['BGC_003_NC_007199.1']);
+    assert.deepStrictEqual(filter('?route=B_CLASS'), ['BGC_001_NC_007199.1', 'BGC_007b_NC_007199.1', 'BGC_009_NC_007199.1']);
+    assert.deepStrictEqual(filter('?route=B_CLASS&class=NRPS'), ['BGC_007b_NC_007199.1']);
+    assert.deepStrictEqual(filter('?route=A_ASSEMBLE&label=S1'), ['BGC_007a_NC_007199.1', 'BGC_008_NC_007199.1']);
+    assert.deepStrictEqual(filter('?route=A_ASSEMBLE&class=Terpene'), [], 'a route and a class that no cluster has together list none');
+    assert.strictEqual(filter('?route=SKIP').length, 6, 'a route no cluster has is no filter');
+    assert.strictEqual(filter('?route=Assembled').length, 6, 'the words of a route are not its address value');
   });
 });
