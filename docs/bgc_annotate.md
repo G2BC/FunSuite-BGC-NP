@@ -489,7 +489,7 @@ release tags; read on 2026-10-19).
 | `transport` | Transport | moves the product or an intermediate |
 | `regulation` | Regulation | pathway-specific or global regulator (P12) |
 | `resistance_immunity` | Resistance/immunity | self-resistance (P6) |
-| `other_enzymatic` | Other | an enzymatic class with no biosynthetic role above |
+| `other_enzymatic` | Other | an enzyme with no biosynthetic role above: an enzymatic class that gives none, or enzyme evidence with no class (P20) |
 | `starship_machinery` | — (FunSuite) | the candidate captain gene only (decision 36, P5): a starfish YR-profile call or, since T621 (board decision 70, D-O5), a Gene Prediction Pfam captain-family call whose `domain_coverage` reaches `starship_min_domain_coverage` (provisional 0.5): E3 from one source, E2 when both agree (the one E2 that needs no `competent` integrity); a primary-metabolism KO on the gene is a recorded P5 conflict, never a housekeeping role (policies 1.32.0, vocabulary 1.22.0). **The word follows the input (T634, board decision 74, the user's decision of 2026-11-01):** on a Starship sequence (Gene Prediction's output: `metadata.input_from_step` is `gene_prediction`, the run's `AnnotationScope.input_from_step`) a starfish YR call is a *captain*, on a whole genome a *candidate captain* (one genome delimits no element); `captain_words.py` is the one place that decides, the class map's `label_step_0` (`Starship captain (tyrosine recombinase)`, class map 1.9.0) replaces the class label and `Resources.captain_words` the word in the reconciliation's sentences (P4 keeps the captain's role; the P5 precedence conflict) for such a run; only words change, no role, level, class or checksum |
 | `te_derived` | — (FunSuite) | a transposable-element-derived gene (transposase, reverse transcriptase, integrase domains; a domesticated-transposase family too, T776) |
 | `housekeeping_likely` | — (FunSuite) | a primary-metabolism gene at a BGC edge (P4) |
@@ -600,7 +600,7 @@ Rules:
    (P4). Each policy has a unit test on synthetic evidence. The reconciliation version is
    `<sha256 of policies>-<sha256 of class map>-<vocabulary version>` and is recorded in the report.
 3. **Role.** The default role comes from the class map applied to the gene's strongest evidence; the policies below then
-   decide. A gene with family or orthology evidence but no role-giving class is `unknown_conserved`; a gene at `E5` is
+   decide. A gene with family or orthology evidence but no role-giving class is `unknown_conserved`, unless it has evidence that it is an enzyme (an accepted EC, a reference that shows an activity, a KofamScan KO or an InterPro2GO catalytic-activity term, P20): then it is `other_enzymatic`; a gene at `E5` is
    `unknown`; a gene whose class is a TE domain (transposase, reverse transcriptase, integrase) is `te_derived`. **The TE classes (T776,
    the user's decisions of 2026-11-11):** `transposable_element` matches the Pfam families of `resources/tf/te_domains.tsv` (the TF annotator's
    table, T276) and the transposable-element-specific signatures of the PI's table `resources/tf/te_signatures_added.tsv` (`signature_table`
@@ -713,6 +713,7 @@ ingested at all since T370).
   others have no class in the class map that fits (or, for gliK, a family line that contradicts the EC) and an empty `protein_class`. The entries
   that got no class are the report's **unmapped list** (`metadata.reconciliation.reference_class.unmapped`: by entry, with the genes it leaves
   classless, whether it shows an activity, and the table's row for it), so the PI sees what is left to sign (§23 item 20).
+  *T817:* a gene the enzyme rule (P20) moves, inside a detected cluster, takes `tailoring` from a confirmed E1 Swiss-Prot Fungi reference that states experimentally that the protein is part of a biosynthetic gene cluster (`cluster_membership`).
 - **P2 Structural hits** (T287 split (b), opt-in `structure_search`, §34; policies 1.48.0, the user's decision of 2026-11-12) are evidence at E4 at most (the cap of `structure_hit`) and **never give a role, a reaction class or an EC**: a role needs a
   class at E3 or better. A `structure_hit` row gives a **protein class only** through the class map's own Pfam and InterPro identifiers matched against the **family** units of its label (`family_units`: `pf:` and `ipf:`; the superfamily
   units name no class), and only for a gene that has no sequence class at all (a class from any other row, or from a characterized reference, wins); the gene is then `unknown_conserved` at E4 with that class and its summary says so ("The class rests on a
@@ -804,6 +805,7 @@ ingested at all since T370).
   TE-derived AFUA_6G09470 (`te_derived`), the FAD amine oxidase AFUA_6G08440 (`tailoring`, a likely protoporphyrinogen
   oxidase whose class role is card T348's question) and the serine palmitoyltransferase AFUA_6G00300 (`other_enzymatic`)
   keep their class's role with both flags.
+  *T817:* the edge is read over the **detected** clusters of the gene (`detected_clusters_only`): the whole-sequence BGC of a Gene Prediction input is a unit of analysis and not a cluster, so a gene whose only BGC is that one is never an edge gene and never `housekeeping_likely` (75 genes of the 368 kept Starships were, none on a Starship that has a detected cluster). The flag `housekeeping_candidate` and P13 read every BGC, as before. A `tailoring` role that P1's cluster membership gives (P20) is kept at an edge like a class's role (`p4_keeps_role`).
 - **P5 Starship machinery precedence** (decisions 36 and 72). A `starship_captain` row (T269) or, since T628 (board decision 72, D7), a `starship_family_gene` row gives the gene the role `starship_machinery`,
   over any other class: the genes of starfish's **six** families on a Starship sequence are Starship machinery (the YR captain family, DUF3723, FRE, MYB, NLR, PLP), a captain through the class `starship_captain` and
   the other five through `starship_family_component`. No other gene gets `starship_machinery`; the cargo and the element's position stay out. The BGC's captain proximity is context, never a role. A gene
@@ -1026,6 +1028,7 @@ ingested at all since T370).
   (the *R. edulis* pair REDUTMP_056730/056740) it also carries `possible_split_tf`; and a call whose only DNA-binding domain
   is the Zn(2)Cys(6) one, whose six cysteines have not the canonical spacing and whose PF00172 integrity is not `competent`
   (a missing verdict counts as not competent, as P16 reads it) carries `dbd_motif_noncanonical`. §15 item 12, §23 item 16.
+  *T817:* a transcription-factor call that rests on `tf_candidate` rows whose basis is the fungal-specific TF domains alone (`tf_specific_non_dbd`: no DNA-binding domain was found, no known-regulator ortholog supports it) **yields to an enzyme class** the gene also matches with a role at E3 or stronger (`yield_to_enzyme_class`): the enzyme class is the gene's class and gives the role, the transcription-factor call is a P12 conflict, the review flag stays. Nothing yields when an enzyme class already wins by its level or its place in the class map.
 - **P13 Membership support.** An edge gene (P4's definition) that P4 flags (whether P4 made it `housekeeping_likely` or kept
   its role, card T392), or that CoreFinder calls `other`, and has no co-evolution support (T290, when enabled) is flagged
   `membership_support_weak`: a flag, never a change of the BGC.
@@ -1213,7 +1216,24 @@ ingested at all since T370).
   rises** (T677 D3 = B) only to a measured constant of `classifier_calibration` once it exists (none does): a classifier never gives `supported`, whatever its level. **Secretion gates strength, never
   existence.** The BGC summary carries the Starship cargo position (`starship_cargo`, a position only). Numbers and switches are data (`policies.P19`); `metadata.reconciliation.virulence` records the
   host context, what became of each annotator of the axis (the reasons of the ones that did not run), the release gate, the counts by association and by evidence kind.
-
+- **P20 The enzyme rule: an enzyme with no role is other enzymatic.** *(Card T817, the user's decisions of 2026-11-20; policies 1.51.0, rule version 1, `method` `funsuite-heuristic:enzyme-role`;
+  `bgc_annotate/enzyme_role.py`.)* Until T817 a gene with evidence that it is an enzyme and no role-giving class was `unknown_conserved`: 52.3 % of the 25,294 genes of the 368 kept Starships and 43.4 % of the
+  1,685 cluster genes of the *Fusarium avenaceum* genome (main eda0da8e). A gene that would otherwise end `unknown_conserved` (no role vote, no captain row, a level below E5) now takes `other_enzymatic`
+  when at least one sign holds: **A1** an accepted EC (P17); **A2** a confirmed E1 characterised reference with a reaction class (a shown activity); **A3** a KofamScan `kegg_ko` row (a KO KofamScan assigned) whose
+  definition names an EC (`ec_from_definition`); **A4** an InterProScan `go_term` row (InterPro2GO; eggNOG-mapper's GO rows are a bulk orthology transfer and never count) that is `current` in the pinned release
+  (`go_status`, by its `go_primary_id`), carries no over-propagation tag (`go_hygiene`) and lies below `GO:0003824` catalytic activity (`GoOntology.ancestors`), less `policies.P20.signs.interpro_go.generic_terms`
+  (`GO:0003824` itself and the generic NTPase terms `GO:0016887`, `GO:0003924`, `GO:0017111`, `GO:0016462`, `GO:0016817`, `GO:0016818`: molecular switches and machines, not metabolic enzymes). **A protein kinase
+  is left out** (the user: a role of its own comes later): a gene that carries an InterProScan GO term at or under `policies.P20.kinase_roots` (`GO:0004672` protein kinase activity) is not moved by any sign and its
+  summary says so. The ontology is handed to `reconcile(ontology=...)` by the runner when an annotator that carries GO terms finished; without it A4 and the kinase check are **not assessed** (the run's record,
+  `metadata.reconciliation.enzyme_role.go_sign`, says so, data dictionary §8.R) and A1 to A3 still decide. The rule decides last (it reads the accepted EC and the reaction class): a role a class, a reference, a core call
+  or the captain gives stands, the level, class, EC and flags do not change, and P4's `housekeeping_likely` still applies after it. A policy id the pinned ontology lacks stops the run
+  (`enzyme_role.ontology_problems`). **P1 `cluster_membership`:** a gene the rule moves, inside a **detected cluster**, whose confirmed E1 `ref_hit` of Swiss-Prot Fungi has `pathway_membership` among its experimentally
+  evidenced `experimental_claims` and whose `function` text matches a pattern of `policies.P1.cluster_membership.patterns` (`curation_status: proposed`: "part of the gene cluster that mediates the biosynthesis of ...",
+  "part of the <name> cluster involved in the biosynthesis of ...", "part of the gene cluster that produces ..."; read from the 3,404 references of the kept runs that carry the claim) takes `tailoring`; it never applies to a gene
+  that has a class, reference or core-call role vote and never outside a detected cluster, no database or rows version moves, and P4 keeps the role at a cluster edge (`p4_keeps_role`). **`outside_cluster`:** a `tailoring`
+  role (a class, a MIBiG or MITE reference, a syntenic vote, or the rule above) on a gene that lies in no detected cluster becomes `other_enzymatic`, the class, level, reaction class and EC unchanged. A **detected
+  cluster** is a BGC that lists the gene and is not the whole-sequence BGC of a Gene Prediction input (`BgcContext.whole_sequence`, from `BgcInput.whole_sequence`); a genome input has none, so every annotated gene
+  of a genome is in one. A gene's anchoring of its BGC for P4 and P13 is what its own rows give (a core call or an E1-E3 biosynthetic role the call decides), not the role its place gives it afterwards.
 
 ### 6.3 The names of the families the summaries cite (T791)
 

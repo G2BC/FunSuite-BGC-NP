@@ -191,7 +191,7 @@ class TestThePolicy:
         res = unmeasured_resources()
         rule = res.virulence
         assert rule is not None and rule.rule_version == "1" and rule.method == "funsuite-heuristic:virulence-axis"
-        assert res.policy("P19")["rule"] and set(res.policies["policies"]) == {f"P{n}" for n in range(1, 20)}
+        assert res.policy("P19")["rule"] and set(res.policies["policies"]) == {f"P{n}" for n in range(1, 21)}
         assert rule.annotators == ("phibase", "virulence_families", "effector_predict", "funvfpred")
         # T688's release gate: nothing is recorded, so nothing can be supported and no classifier can rise
         assert dict(rule.gate.measurements) == {} and rule.gate.missing_for_supported("plant") == ("1", "2") and rule.gate.missing_for_supported("animal") == ("1", "3")

@@ -109,7 +109,7 @@ export const ROLE_MEANINGS: Readonly<Record<AnnotationRole, string>> = {
   transport: 'moves the product or an intermediate',
   regulation: 'pathway-specific or global regulator (P12)',
   resistance_immunity: 'self-resistance (P6)',
-  other_enzymatic: 'an enzymatic class with no biosynthetic role above',
+  other_enzymatic: 'an enzyme with no biosynthetic role above: an enzymatic class that gives none, or enzyme evidence with no class (P20)',
   starship_machinery: "the genes of starfish's six gene families on a Starship sequence (the YR captain family, DUF3723, FRE, MYB, NLR and PLP; decisions 36 and 72, P5)",
   te_derived: 'a transposable-element-derived gene',
   housekeeping_likely: 'a primary-metabolism gene at a BGC edge (P4)',
@@ -287,6 +287,7 @@ export const POLICY_TITLES: Readonly<Record<string, string>> = {
   P17: 'EC numbers need independent agreement',
   P18: 'Predicted product names: a ranked ladder, ENZYME names first',
   P19: 'The virulence axis: a property beside the role',
+  P20: 'The enzyme rule: an enzyme with no role is other enzymatic',
 };
 
 /** The method families of the EC consensus (P17, T474), as `resources/annotation_policies.yaml` labels them (`P17.families.<id>.label`). */

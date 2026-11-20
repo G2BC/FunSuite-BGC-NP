@@ -453,9 +453,10 @@ class TestTheClassOfAStructuralNeighbour:
         for unit in ("pf:PF00098", "ipf:IPR001878", "pf:PF00075", "ipf:IPR002156"):
             with_label = gene_of(run([reference, synthetic_row(family=(unit,))], tool_runs=RUNS))
             without = gene_of(run([reference], tool_runs=RUNS))
-            assert (with_label.protein_class, with_label.role, with_label.level) == (without.protein_class, without.role, without.level) == (None, "unknown_conserved", "E1"), unit
+            # T817 (P20, A2): the reference shows an activity with an EC, so the gene is an enzyme: other_enzymatic, with or without the label
+            assert (with_label.protein_class, with_label.role, with_label.level) == (without.protein_class, without.role, without.level) == (None, "other_enzymatic", "E1"), unit
         top = gene_of(run([reference, synthetic_row(family=("pf:PF00078",))], tool_runs=RUNS))  # the reverse transcriptase family of the Pfam table
-        assert top.protein_class == "transposable_element" and top.level == "E1" and top.role == "unknown_conserved"
+        assert top.protein_class == "transposable_element" and top.level == "E1" and top.role == "other_enzymatic"
 
     def test_the_flag_is_set_only_on_a_dark_gene_whatever_the_rank(self):
         dark = gene_of(run([synthetic_row(family=("pf:PF00098",))], tool_runs=RUNS))

@@ -2,7 +2,7 @@
 
 The reader (``go_ontology``), the setup tool (``go_db``), the stamps and tags (``go_ontology.stamp_rows``), what reconciliation
 does with them and the wiring of the two annotators that carry GO terms. The Gene Ontology is the small release of
-``tests/go_testkit.py`` (160 verbatim stanzas of the pinned ``go-basic.obo`` and everything they reach, GO release 2026-08-05) plus
+``tests/go_testkit.py`` (194 verbatim stanzas of the pinned ``go-basic.obo`` and everything they reach, GO release 2026-08-05) plus
 stanzas written in the tests for the cases the real release has none of; the runner-level tests (a stand-in annotator through
 ``run_bgc_annotate``) are ``TestTheGoChecks`` of ``test_annotation_runner.py``. The ``integration`` test reads the release
 ``funsuite setup --tools go`` installed.
@@ -52,7 +52,7 @@ def obo(*stanzas: str, header: str = f"format-version: 1.2\ndata-version: {DATA_
 class TestTheOntologyReader:
     def test_the_excerpt_is_real_stanzas_of_the_pinned_release(self, ontology):
         assert ontology.data_version == DATA_VERSION == go_db.DATA_VERSION and ontology.release == RELEASE == go_db.RELEASE
-        assert len(ontology) == 181 and ontology.counts()["alt_ids"] == 122
+        assert len(ontology) == 194 and ontology.counts()["alt_ids"] == 130
         term = ontology.terms["GO:1900812"]
         assert (term.name, term.namespace) == ("helvolic acid biosynthetic process", "biological_process")
         assert ontology.terms["GO:0000049"].alt_ids == ("GO:0000946",)
@@ -562,7 +562,7 @@ class TestSetup:
         manifest = go_db.build_installation(root, fetch=self.fake_fetch(text))
         assert sorted(p.name for p in root.iterdir()) == ["go-basic.obo", "manifest.json"]
         assert (root / "go-basic.obo").read_text(encoding="utf-8") == text
-        assert manifest["release"] == RELEASE and manifest["data_version"] == DATA_VERSION and manifest["counts"]["terms"] == 181
+        assert manifest["release"] == RELEASE and manifest["data_version"] == DATA_VERSION and manifest["counts"]["terms"] == 194
         assert manifest["counts"]["obsolete"] == 4 and manifest["licence"].startswith("CC BY 4.0") and manifest["files"][0]["sha256"] == sha256_text(text)
         monkeypatch.setenv("FUNSUITE_GO_DIR", str(root))
         assert check_tool_health("go")["ready"] is True
@@ -584,7 +584,7 @@ class TestSetup:
         monkeypatch.setattr(go_db, "build_installation", build)
         assert go_db.bootstrap_go() == root and fetches == [go_db.ONTOLOGY.url]
         out = capsys.readouterr().out
-        assert "installing the Gene Ontology" in out and "181 terms (4 obsolete, 41 do-not-annotate, 122 alt_ids)" in out
+        assert "installing the Gene Ontology" in out and "194 terms (4 obsolete, 42 do-not-annotate, 130 alt_ids)" in out
         assert go_db.bootstrap_go() == root and fetches == [go_db.ONTOLOGY.url]  # complete: nothing downloaded again
         assert "present in" in capsys.readouterr().out
 

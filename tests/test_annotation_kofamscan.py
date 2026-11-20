@@ -661,7 +661,8 @@ class TestTheAnnotator:
         _sample, report = annotated
         genes = {gene.locus_tag: gene for gene in report.genes}
         assigned = genes[GH75]
-        assert assigned.level == "E3" and assigned.role == "unknown_conserved" and len(assigned.evidence_ids) == 1
+        # T817 (P20, A3): the KO KofamScan assigned names an EC in its definition, so the gene is an enzyme and takes other_enzymatic (the same row is its only evidence)
+        assert assigned.level == "E3" and assigned.role == "other_enzymatic" and len(assigned.evidence_ids) == 1
         for tag in (GH3, CBM50, NO_HIT):  # a candidate is no ortholog: it informs no level
             assert (genes[tag].level, genes[tag].role) == ("E5", "unknown"), tag
             assert genes[tag].evidence_ids == [], tag

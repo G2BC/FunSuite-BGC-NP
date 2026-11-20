@@ -2624,7 +2624,7 @@ The machine-readable vocabulary of spec §4 and §5 (`src/funsuite_bgc_np/annota
 | `transport` | Transport | moves the product or an intermediate |
 | `regulation` | Regulation | pathway-specific or global regulator (P12) |
 | `resistance_immunity` | Resistance/immunity | self-resistance (P6) |
-| `other_enzymatic` | Other | an enzymatic class with no biosynthetic role above |
+| `other_enzymatic` | Other | an enzyme with no biosynthetic role above: an enzymatic class that gives none, or enzyme evidence with no class (P20) |
 | `starship_machinery` | none (a FunSuite role) | the genes of starfish's six gene families on a Starship sequence: the YR captain family, DUF3723, FRE, MYB, NLR and PLP (decisions 36 and 72, P5; T628) |
 | `te_derived` | none (a FunSuite role) | a transposable-element-derived gene |
 | `housekeeping_likely` | none (a FunSuite role) | a primary-metabolism gene at a BGC edge (P4) |
@@ -3283,6 +3283,27 @@ The dataset holds no GO term, and the rows endpoint (§8.M) serves a gene's rows
 | `rest` | `int` | Yes | Those that lie in no detected cluster (always 0 for a genome; all of them for a Gene Prediction input with no detected cluster). |
 
 On the kept *Fusarium avenaceum* run (`GCA_012959155.1`) 963 of 1,685 genes carry a term (11,109 rows read: 78 not current, 1,617 tagged, 9,414 used) and eight classes are tested: terpene 14 terms below `alpha` of 523 tested, PKS 23 of 605, isocyanide 4 of 135, NRPS 18 of 717, alkaloid 1 of 69, Other 11 of 77, hybrid PKS-NRPS none of 420 and RiPP none of 2. On the kept Starship `SSB002279.1` 19 of 46 genes carry a term (11 in its cluster), 35 terms are tested for the cluster and none is below `alpha`, and 27 terms of the yeast slim are carried. `utils/goTerms.ts` (`goTerms(metadata)`, `leadTerms`, `groupsWithSignificantTerms`, `slimTerms`, `slimIsSplit`) is the web's one reader.
+
+### R. The enzyme rule's record: `metadata.reconciliation.enzyme_role` (T817)
+
+The report's own record of the enzyme rule (policy P20, `docs/bgc_annotate.md` §6.2, rules BA-49 and BA-50 of `docs/features_and_rules.md`), written by every reconciliation. It holds no gene and is **not** copied into the dataset the web loads (the merge copies `secretion`, `virulence`, `resistance`, `family_names` and `go_terms` only); it says what the rule did in the run and, above all, whether its GO sign could be read.
+
+| Key | Type | Description |
+| :--- | :--- | :--- |
+| `method` | `string` | `funsuite-heuristic:enzyme-role`. |
+| `rule_version` | `string` | The rule's version (`policies.P20.rule_version`), `1`. |
+| `role` | `string` | The role the rule gives, `other_enzymatic`. |
+| `go_sign` | `object` | `{assessed: true, release, sha256, data_version}` of the pinned Gene Ontology when the sign A4 and the protein-kinase check were read, else `{assessed: false, reason}` (the ontology was not handed to reconciliation, or InterProScan did not finish in the run): the other three signs then decided alone. |
+| `genes_moved` | `int` | The genes the rule applied to (a sign and no protein-kinase term). |
+| `by_final_role` | `object` | The final role of each of them: `other_enzymatic`, `tailoring` (placed by P1's cluster membership) or `housekeeping_likely` (P4 at a cluster edge). |
+| `by_sign` | `object` | The genes by sign `A1` to `A4`; a gene with several signs is counted under each. |
+| `left_out_as_protein_kinase` | `int` | The genes with a sign that a protein-kinase GO term left out. |
+| `tailoring_outside_detected_cluster` | `int` | The genes whose `tailoring` role became `other_enzymatic` because they lie in no detected cluster. |
+| `tf_call_yielded_to_enzyme_class` | `int` | The genes whose transcription-factor call (no DNA-binding domain) yielded to an enzyme class (P12). |
+| `p4_edge_at_whole_sequence_bgc_not_counted` | `int` | The genes that P4 would have made `housekeeping_likely` at the edge of a Gene Prediction input's whole-sequence BGC, which is no cluster. |
+| `note` | `string` | The rule in words. |
+
+A report written before T817 has no such key (not recorded). The role meaning of `other_enzymatic` (§8.B, the vocabulary) is "an enzyme with no biosynthetic role above: an enzymatic class that gives none, or enzyme evidence with no class (P20)".
 
 ---
 

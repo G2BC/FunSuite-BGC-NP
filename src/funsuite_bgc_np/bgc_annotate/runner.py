@@ -1701,6 +1701,19 @@ def _ec_names(runs: Sequence[AnnotationToolRun], say: Callable[[str], None]) -> 
         return None
 
 
+def _go_ontology(runs: Sequence[AnnotationToolRun], say: Callable[[str], None]) -> go_ontology.GoOntology | None:
+    """The pinned Gene Ontology that P20's GO sign and its kinase check read (card T817), when an annotator that carries GO terms finished in this step run (the pre-flight verified the release
+    before it ran); ``None`` otherwise, and reconciliation then does not assess that sign and says so. A release that cannot be read now is said and costs that sign only, never the step."""
+    done = {run.annotator for run in runs if run.status == "done"}
+    if not any(ANNOTATORS[name].go_terms for name in done if name in ANNOTATORS):
+        return None
+    try:
+        return go_ontology.open_installed()
+    except go_ontology.GoError as exc:
+        say(f"The Gene Ontology is not read for the enzyme rule: {exc}")
+        return None
+
+
 @dataclass
 class _Reconciled:
     """Reconciliation's account of a step run: its tool run, its result (``None`` when it failed) and the warning."""
@@ -1768,7 +1781,7 @@ def _reconcile(
                 )
                 for gene in scope.genes.values()
             ],
-            [BgcContext(bgc.bgc_id, bgc.locus_tags, scope.nearest_captains.get(bgc.bgc_id)) for bgc in scope.bgcs],
+            [BgcContext(bgc.bgc_id, bgc.locus_tags, scope.nearest_captains.get(bgc.bgc_id), bgc.whole_sequence) for bgc in scope.bgcs],
             {key: list(rows.values()) for key, rows in rows_by_key.items()},
             bgc_rows,
             runs,
@@ -1780,6 +1793,7 @@ def _reconcile(
             funbgcs_derived=funbgcs_derived,
             step_0=scope.input_from_step == STEP_0_INPUT,  # T634: a starfish YR call is a captain on a Starship sequence, a candidate captain on a genome
             host_context=host_context,  # T686: the virulence axis copies it (host_track); it changes no role, class or level
+            ontology=_go_ontology(runs, say),  # T817: P20's GO sign and kinase check
         )
         # T791: the names of the families the summaries cite, read from every row of the run and the PI's list of regulator families; derived on every run, never cached, and no gene or BGC summary changes
         from .tf import load_tf_list  # here, not at the top: importing an annotator's module registers it, and the registry's order is the run's (the package's __init__ imports them in order)

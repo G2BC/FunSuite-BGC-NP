@@ -215,7 +215,7 @@ class TestThePolicy:
         assert (rule.candidate_type, rule.colocation_type, rule.amr_type, rule.role) == ("self_resistance_candidate", "bgc_colocation", "bacterial_amr_model_hit", "resistance_immunity")
         assert res.policy("P6")["rule"].startswith("resistance_immunity needs a confirmed E1 reference whose own role is resistance.")
         assert tuple(int(part) for part in res.versions["policies"].split(".")) >= (1, 37, 0)  # T694 took 1.37.0
-        assert set(res.policies["policies"]) == {f"P{n}" for n in range(1, 20)}
+        assert set(res.policies["policies"]) == {f"P{n}" for n in range(1, 21)}
 
     def test_every_type_of_the_track_is_guarded_capped_and_named_by_no_class(self):
         res = rc.load_resources()

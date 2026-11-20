@@ -60,7 +60,9 @@ How one gene is decided (§6.1):
 5. **Role**: a captain row first (P5); else the strongest of the role votes at E3 or better (a reference's own role, P1,
    with P6 and P12 applied; a rule-based miner's core call, P10, unless contradicted; the class's role), a reference
    before a core call before a class at the same level; else ``unknown_conserved`` (family or orthology evidence, no
-   role-giving class) or ``unknown`` (E5). Then, with the BGCs that list the gene, P4 (it keeps a role the gene's own
+   role-giving class) or ``unknown`` (E5); a gene that would be ``unknown_conserved`` and has evidence that it is an enzyme takes ``other_enzymatic`` (P20, card T817: an accepted EC, a
+   reference that shows an activity, a KofamScan KO whose definition names an EC, an InterPro2GO catalytic-activity term; a protein kinase is left out), and where the gene lies decides two roles
+   (P1's ``cluster_membership`` gives ``tailoring`` inside a detected cluster, P20's ``outside_cluster`` takes it away outside one). Then, with the BGCs that list the gene, P4 (it keeps a role the gene's own
    class gives at E3 or stronger, or the captain's, and only flags: decision 44, card T392), P9 and P13.
 
 Every value lists the evidence ids it rests on (``evidence_ids``), a conflict names the rows that disagree and nothing is
@@ -100,10 +102,12 @@ from ..ec_nomenclature import RELEASE_QUALIFIER, Nomenclature
 from ..host_context import DEFAULT_HOST_CONTEXT
 from .. import taxon_relation as taxrel
 from ..go_ontology import STATUS_KINDS as GO_STATUS_KINDS
+from ..go_ontology import GoOntology
 from ..go_ontology import TAGS as GO_TAGS
 from ..go_ontology import status_kind as go_status_kind
 from . import antismash_asf as asf_messages
 from . import ec_consensus as ec_con
+from . import enzyme_role as enz
 from . import ko_evidence as ko_ev
 from . import naming
 from . import product_names as pn
@@ -445,6 +449,8 @@ class Resources:
     virulence: vax.VirulenceRule | None = None
     #: P6's resistance-candidate block (card T694, decisions 79 and 80): the rule as data and the guarantee that no row of the resistance track can give a role, checked at load.
     resistance: rb.ResistanceRule | None = None
+    #: P20, the enzyme rule, and P1's ``cluster_membership`` (card T817, the user's decisions of 2026-11-20): the rule as data, read by :mod:`.enzyme_role`.
+    enzyme_role: enz.EnzymeRule | None = None
     #: P2's review flag ``structure_te_like`` (T785, the user's decision of 2026-11-12, option A): the units and target names that make a dark gene's structural neighbour a transposon protein
     #: (``resources/structure_search/te_like_units.tsv``, ``curation_status: proposed``, with the signed rows of the two TE tables). The flag changes no role, class, level or name; the naming code
     #: never reads this list.
@@ -676,7 +682,7 @@ def parse_resources(
     _require(isinstance(policies, Mapping) and isinstance(policies.get("policies"), Mapping), f"{POLICIES_FILE}: no policies")
     _require(tuple(policies.get("levels") or ()) == vocab.levels, f"{POLICIES_FILE}: levels must be the vocabulary's")
     named = set(policies["policies"])
-    _require(named == {f"P{n}" for n in range(1, 20)}, f"{POLICIES_FILE}: every policy P1-P19 is data, once ({sorted(named)})")
+    _require(named == {f"P{n}" for n in range(1, 21)}, f"{POLICIES_FILE}: every policy P1-P20 is data, once ({sorted(named)})")
     for name, entry in policies["policies"].items():
         _require(isinstance(entry, Mapping) and bool(entry.get("rule")), f"{POLICIES_FILE}: {name} states its rule")
     _require(policies.get("role_giving_max_level") in vocab.levels, f"{POLICIES_FILE}: role_giving_max_level")
@@ -1006,6 +1012,17 @@ def parse_resources(
     # only flags it; the switch is data so a reader of the policies sees the rule, and a test flips it (T346's rule).
     _require(isinstance(policies["policies"]["P4"].get("class_role_kept"), bool), "P4 class_role_kept is true or false (card T392)")
     _require(isinstance(policies["policies"]["P4"].get("require_ko_support"), bool), "P4 require_ko_support is true or false (card T493)")
+    _require(isinstance(policies["policies"]["P4"].get("detected_clusters_only"), bool), "P4 detected_clusters_only is true or false (card T817)")
+    _require(isinstance(policies["policies"]["P12"].get("yield_to_enzyme_class"), bool), "P12 yield_to_enzyme_class is true or false (card T817)")
+    try:
+        enzyme_rule = enz.parse_rule(
+            policies["policies"]["P20"],
+            policies["policies"]["P1"].get("cluster_membership"),
+            vocab=vocab,
+            go_hygiene=go,
+        )
+    except enz.EnzymeRoleError as exc:
+        raise ReconciliationResourceError(f"{POLICIES_FILE}: {exc}") from exc
     try:
         ko_rule = ko_ev.parse_rule(
             policies.get("ko_evidence"), vocab.feature_types, vocab.annotators, TOOL_DEFAULTS["bgc_annotate"]
@@ -1164,6 +1181,7 @@ def parse_resources(
         virulence=virulence,
         resistance=resistance,
         structure_te=structure_te,
+        enzyme_role=enzyme_rule,
     )
 
 
@@ -1557,6 +1575,11 @@ class ProteinCall:
     #: with no class that neither route gave one, its confirmed E1 references, best identity first (``class_gap_references``: the unmapped entry of the report).
     reference_class: refclass.ReferenceClass | None = None
     class_gap_references: tuple[Row, ...] = ()
+    #: T817 (P20, the enzyme rule): what the rule found on a gene that would otherwise end ``unknown_conserved`` (``None``: the rule did not apply, the gene has a role or none of the rows is evidence
+    #: of anything). When ``enzyme.moves`` the call's ``role`` is already the rule's.
+    enzyme: enz.EnzymeCall | None = None
+    #: T817 (P12's ``yield_to_enzyme_class``): the transcription-factor call rested on the fungal-specific TF domains alone and an enzyme class decided instead.
+    tf_yielded: bool = False
 
 
 def cazy_consensus(rows: Sequence[Row], res: Resources) -> dict[str, CazyConsensus]:
@@ -1643,9 +1666,34 @@ def fallback_matches(rows_with_levels: Sequence[tuple[Row, str]], res: Resources
     return found
 
 
-def _choose_class(matches: Sequence[ClassMatch]) -> ClassMatch | None:
-    """The gene's class: the strongest level first, then the class map's precedence (§6.1 rule 3)."""
-    return min(matches, key=lambda m: (_rank(m.level), m.klass.precedence)) if matches else None
+def _choose_class(matches: Sequence[ClassMatch], passed_over: frozenset[str] = frozenset()) -> ClassMatch | None:
+    """The gene's class: the strongest level first, then the class map's precedence (§6.1 rule 3). A class in ``passed_over`` (the class ids of
+    :func:`_tf_yields`) is not chosen while another class is."""
+    pool = [m for m in matches if m.klass.id not in passed_over]
+    return min(pool, key=lambda m: (_rank(m.level), m.klass.precedence)) if pool else None
+
+
+def _tf_yields(matches: Sequence[ClassMatch], res: Resources) -> frozenset[str]:
+    """P12's ``yield_to_enzyme_class`` (card T817, the orchestrator's recommendation): the class id of the transcription-factor call that yields, or nothing.
+
+    The call yields when the class rests only on ``tf_candidate`` rows whose basis is the fungal-specific TF domains alone (no DNA-binding domain found: the rows
+    ``tf_without_dbd_check_gene_model`` is raised for, and no known-regulator ortholog supports it) and the gene also matches a class that is an enzyme family and gives a role at
+    ``role_giving_max_level`` or stronger."""
+    p12 = res.policy("P12")
+    if not p12.get("yield_to_enzyme_class"):
+        return frozenset()
+    tf = next((m for m in matches if m.klass.id == p12["class"]), None)
+    if tf is None:
+        return frozenset()
+    review = p12["review"]
+    if not tf.rows or not all(
+        row.feature_type == review["candidate_feature_type"] and row.qualifiers.get(review["basis_qualifier"]) == review["non_dbd_basis"] for row in tf.rows
+    ):
+        return frozenset()
+    role_max = res.policies["role_giving_max_level"]
+    if not any(m is not tf and m.klass.enzyme and m.klass.role is not None and _rank(m.level) <= _rank(role_max) for m in matches):
+        return frozenset()
+    return frozenset({tf.klass.id})
 
 
 def _integrity(rows: Sequence[Row], res: Resources) -> tuple[str | None, dict[str, str], list[Row], list[Row]]:
@@ -2065,10 +2113,12 @@ def call_protein(
     tool_runs_done: frozenset[tuple[str, str]],
     nomenclature: Nomenclature | None = None,
     syntenic: Sequence[Any] = (),
+    ontology: GoOntology | None = None,
 ) -> ProteinCall:
     """Decide what one protein's rows say (spec §5, §6.2 except the BGC-level P4, P9 and P13). ``nomenclature`` is the pinned
     ENZYME release the EC consensus (P17) takes the names of its ECs from (``None``: the votes carry no name). ``syntenic`` are the pairs of S1 and S2 curated matches of the
-    protein's loci (card T605, :class:`~.syntenic_ortholog.SyntenicGene`): they add a role vote (P1's ``syntenic_ortholog`` block) and nothing else."""
+    protein's loci (card T605, :class:`~.syntenic_ortholog.SyntenicGene`): they add a role vote (P1's ``syntenic_ortholog`` block) and nothing else. ``ontology`` is the pinned Gene Ontology
+    (card T817): P20's GO sign and its kinase check read it, and are not assessed without it."""
     ignored_annotators = set(values.get("reconcile_ignored_annotators") or ())
     ignored_databases = set(values.get("reconcile_ignored_reference_databases") or ())
     ignored_members = frozenset(values.get("reconcile_ignored_interproscan_members") or ())
@@ -2280,8 +2330,23 @@ def call_protein(
         dropped = {row.evidence_id for row in mismatched}
         matches = [m for m in matches if not all(r.evidence_id in dropped for r in m.rows)]
 
-    chosen = _choose_class(matches)
+    # P12 (card T817, the orchestrator's recommendation): a transcription-factor call that rests on the fungal-specific TF domains alone, with no DNA-binding domain found, yields to an enzyme class the gene
+    # also matches with a role at E3 or stronger. The TF match stays in ``matches`` (the summary names it among the other classes) and is a P12 conflict; the review flag stays.
+    passed_over = _tf_yields(matches, res)
+    if passed_over and _choose_class(matches).klass.id not in passed_over:  # type: ignore[union-attr]
+        passed_over = frozenset()  # an enzyme class already wins by its level or its place in the class map: nothing yields, nothing is recorded
+    chosen = _choose_class(matches, passed_over)
     klass = chosen.klass if chosen else None
+    if passed_over and chosen is not None:
+        tf_match = next(m for m in matches if m.klass.id in passed_over)
+        conflicts.append(
+            _conflict(
+                "P12",
+                [*tf_match.rows, *chosen.rows],
+                f"the transcription-factor call rests on the fungal-specific TF domain(s) alone (no DNA-binding domain was found); the class {chosen.klass.label} ({chosen.level}) is an enzyme family "
+                "and decides, so the gene is not called a transcription factor",
+            )
+        )
 
     # Integrity (§4.4): None when catalytic_integrity did not run on the gene.
     integrity, by_pfam, integrity_rows, asf_left_out = _integrity(rows, res)
@@ -2452,7 +2517,7 @@ def call_protein(
     for match in matches:
         if not match.klass.all:
             match.level = _stronger(*(levels[r.evidence_id] for r in match.rows))
-    chosen = _choose_class(matches)
+    chosen = _choose_class(matches, passed_over)
     klass = chosen.klass if chosen else None
 
     # Role votes (§6.1 rule 3, P1, P5, P6, P10, P12).
@@ -2744,6 +2809,30 @@ def call_protein(
     )
     notes.extend(ec_decision.words)
     conflicts.extend(ec_decision.conflicts)
+    # P20 (card T817, the user's decision of 2026-11-20): the enzyme rule. A gene that would end unknown_conserved and has evidence that it is an enzyme takes other_enzymatic; the signs read the EC
+    # consensus and the reaction class decided above, so the rule decides last. A protein kinase is left out (the summary says so). Nothing else of the call changes.
+    enzyme_call: enz.EnzymeCall | None = None
+    if role == "unknown_conserved" and not captain_rows and res.enzyme_role is not None:
+        enzyme_call = enz.assess(
+            res.enzyme_role,
+            rows,
+            ec=ec_decision.ec,
+            reaction_class=reaction_class,
+            e1_rows=e1_rows,
+            reference_name=_row_name,
+            ontology=ontology,
+            go_source_ran=res.enzyme_role.go_annotator in tools_done,
+        )
+        if enzyme_call.moves:
+            role, role_source = res.enzyme_role.role, enzyme_call.words()
+            evidence.update(row.evidence_id for row in enzyme_call.evidence_rows())
+        elif enzyme_call.left_out_as_kinase:
+            listed = _and(sorted(enzyme_call.kinase_terms))
+            notes.append(
+                f"The enzyme rule (P20) leaves the gene out: it carries the InterPro2GO protein-kinase term {listed}, and a protein kinase keeps the role it has "
+                f"(evidence of an enzyme: {'; '.join(sign.words for sign in enzyme_call.signs)})."
+            )
+            evidence.update(row.evidence_id for row in enzyme_call.kinase_rows)
     loc = _localization(rows, res, values)
     secretion = _secretion(rows, res, values, tool_runs_done)
     if loc.partial:
@@ -2823,6 +2912,8 @@ def call_protein(
         integrity_checked=e1_gate.checked if level == "E1" and e1_rows else None,
         reference_class=reference_class,
         class_gap_references=class_gap_references,
+        enzyme=enzyme_call,
+        tf_yielded=bool(passed_over and chosen is not None),
     )
 
 
@@ -3553,6 +3644,9 @@ class BgcContext:
     bgc_id: str
     locus_tags: tuple[str, ...]
     nearest_captain: CaptainProximity | None = None
+    #: The BGC is the whole-sequence BGC of a Gene Prediction input (``BgcInput.whole_sequence``, card T614: no detector called a cluster, so the element is the BGC). It is a unit of analysis and
+    #: not a detected cluster (card T817): P4's edge, P20's ``outside_cluster`` and P1's ``cluster_membership`` read the detected clusters only.
+    whole_sequence: bool = False
 
 
 @dataclass
@@ -3572,6 +3666,47 @@ def _edge(tag: str, bgc: BgcContext, anchored: set[str]) -> bool:
     before = any(other in anchored for other in order[:index])
     after = any(other in anchored for other in order[index + 1 :])
     return not before or not after
+
+
+@dataclass(frozen=True)
+class _Placed:
+    """The role a gene takes in its place (card T817): the call's own, or the one that where the gene lies decides. ``rule`` is ``"B"`` (P1's cluster membership: a gene the enzyme rule moves, inside a
+    detected cluster, whose confirmed E1 Swiss-Prot Fungi reference states the membership experimentally, is ``tailoring``) or ``"C"`` (P20's ``outside_cluster``: ``tailoring`` on a gene that lies in no
+    detected cluster is ``other_enzymatic``); ``None``: the call's role stands. ``source`` is the words of the role's source and ``rows`` the reference that gave it."""
+
+    role: str
+    source: str | None = None
+    rule: str | None = None
+    rows: tuple[Row, ...] = ()
+
+
+def _placed_role(call: ProteinCall, in_detected_cluster: bool, res: Resources) -> _Placed:
+    """What the gene's place does to the role ``call`` decided from its rows. A detected cluster is a BGC that lists the gene and is not the whole-sequence BGC of a Gene Prediction input."""
+    rule = res.enzyme_role
+    if rule is None:
+        return _Placed(call.role)
+    enzyme = call.enzyme
+    if enzyme is not None and enzyme.moves and enzyme.membership is not None and in_detected_cluster and call.role == rule.role:
+        hit = enzyme.membership
+        return _Placed(
+            rule.membership.role,
+            f"the characterized reference {_row_name(hit.row)} ({rule.membership.database}), whose entry states experimentally that the protein is part of a biosynthetic gene cluster "
+            f"(\"{hit.matched}\"), on an enzyme with no role-giving class (P1, P20)",
+            "B",
+            (hit.row,),
+        )
+    if call.role == rule.outside_from_role and not in_detected_cluster:
+        return _Placed(
+            rule.outside_to_role,
+            f"{call.role_source}, which gives {call.role} only inside a detected cluster; the gene lies in none, so its role is {ROLE_WORDS[rule.outside_to_role].lower()} (P20)",
+            "C",
+        )
+    return _Placed(call.role)
+
+
+def _edge_in(tag: str, clusters: Sequence[BgcContext], anchored: set[str], is_core: bool) -> bool:
+    """P4's edge over ``clusters``: the gene lies in at least one, no miner calls it a core gene (``is_core``) and, in every one of them, it is an edge gene (:func:`_edge`)."""
+    return bool(clusters) and not is_core and all(_edge(tag, bgc, anchored - {tag}) for bgc in clusters)
 
 
 def _ko_words(rows: Sequence[Row], res: Resources) -> str:
@@ -3600,9 +3735,11 @@ def _summary_text(
     conflicts: Sequence[AnnotationConflict],
     tools_run: Sequence[str],
     p4: str | None = None,
+    role_source: str | None = None,
 ) -> str:
     """The template text of one gene (§6.1 rule 4): the decided values, in words, never generated. ``p4`` is what P4 did at a
-    BGC edge (the role it gave, or the role it kept, card T392), said after the role's source."""
+    BGC edge (the role it gave, or the role it kept, card T392), said after the role's source. ``role_source`` is the source of a role that
+    the gene's place decided (card T817: P1's cluster membership, P20's outside_cluster) in place of the call's own."""
     if call is None:
         if gene.seq_key is None:
             return f"{ROLE_WORDS['unknown']} (E5): no usable translation ({gene.no_key_reason}), so no annotator ran on it (§1.5)."
@@ -3626,7 +3763,7 @@ def _summary_text(
     if role == "housekeeping_likely" and p4:
         words.append(p4)
     else:
-        words.append(f"Role from {call.role_source}.")
+        words.append(f"Role from {role_source or call.role_source}.")
         if p4:
             words.append(p4)
     if call.e1_reference is not None:
@@ -3662,6 +3799,7 @@ def donor_independent_call(
     tools_done: frozenset[str],
     tool_runs_done: frozenset[tuple[str, str]],
     nomenclature: Nomenclature | None = None,
+    ontology: GoOntology | None = None,
 ) -> ProteinCall | None:
     """What reconciliation decides from the protein's rows without the hits to same-strain and same-species donors (T437), for
     ``GeneAnnotation.level_independent``. ``call`` itself when the gene rests on no such hit; ``None`` (not assessed) when the reference
@@ -3676,7 +3814,7 @@ def donor_independent_call(
     donors = {row.evidence_id for row in refs if _non_independent_donor(row)}
     if not donors:
         return call
-    return call_protein([row for row in rows if row.evidence_id not in donors], res, values, tools_done, tool_runs_done, nomenclature)
+    return call_protein([row for row in rows if row.evidence_id not in donors], res, values, tools_done, tool_runs_done, nomenclature, ontology=ontology)
 
 
 def reconcile(
@@ -3694,6 +3832,7 @@ def reconcile(
     funbgcs_derived: bool = False,
     step_0: bool = False,
     host_context: str = DEFAULT_HOST_CONTEXT,
+    ontology: GoOntology | None = None,
 ) -> ReconcileResult:
     """Every gene's and every BGC's summary (spec §2.2, §5, §6) from the rows of the annotators that are done.
 
@@ -3707,8 +3846,14 @@ def reconcile(
     not a ``candidate captain`` (:meth:`Resources.for_input`; only words change, never a role, level or the reconciliation version).
     ``host_context`` (T677 D2, T686) is the run's declared host (``plant`` | ``animal`` | ``both`` | ``unknown``): the virulence axis (policy P19) copies it onto each gene's block as ``host_track``
     and reads it for the plant-only ``effector_candidate`` and for T688's release gate; it changes no role, class or level.
+    ``ontology`` (card T817) is the pinned Gene Ontology: P20's GO sign (InterPro2GO catalytic-activity terms) and its kinase check read it and are **not assessed** without it
+    (``metadata.reconciliation.enzyme_role`` says so); a BGC with ``whole_sequence`` set is no detected cluster.
     Raises nothing for a gene: a gene with no row is E5/unknown."""
     res = (res or load_resources()).for_input(step_0)
+    if ontology is not None and res.enzyme_role is not None:
+        problems = enz.ontology_problems(res.enzyme_role, ontology)
+        if problems:
+            raise ReconciliationResourceError(f"{POLICIES_FILE}: P20 names GO terms the pinned Gene Ontology does not hold: {'; '.join(problems)}")
     values = thresholds()
     version = reconciliation_version(res, values)
     vocab = vocabulary()
@@ -3736,8 +3881,8 @@ def reconcile(
     independent_calls: dict[str, ProteinCall | None] = {}
     for key in sorted({gene.seq_key for gene in genes if gene.seq_key is not None}):
         rows = [Row.of(evidence) for evidence in gene_rows.get(key, ()) if evidence.annotator in tools_done]
-        calls[key] = call_protein(rows, res, values, tools_done, tool_runs_done, nomenclature, syntenic_by_key.get(key, ()))
-        independent_calls[key] = donor_independent_call(rows, calls[key], res, values, tools_done, tool_runs_done, nomenclature)  # T437
+        calls[key] = call_protein(rows, res, values, tools_done, tool_runs_done, nomenclature, syntenic_by_key.get(key, ()), ontology)
+        independent_calls[key] = donor_independent_call(rows, calls[key], res, values, tools_done, tool_runs_done, nomenclature, ontology)  # T437
 
     by_tag = {gene.locus_tag: gene for gene in genes}
     bgc_of = {bgc.bgc_id: bgc for bgc in bgcs}
@@ -3756,11 +3901,16 @@ def reconcile(
 
     # P4, P9, P13: the BGC-level policies, on the roles decided above.
     p4 = res.policy("P4")
+    # A gene anchors its BGC by what its own rows say (a core call, or an E1-E3 biosynthetic role the call decides): the role its place gives it afterwards (T817: P1's cluster membership, P20's
+    # outside_cluster) is not read here, so the edge of P4 and P13 is what it was for every gene the place does not concern.
     anchored = {
         tag
         for tag in by_tag
         if (call := call_of(tag)) is not None and (call.core_rows or call.biosynthetic)
     }
+    tally = enz.Tally()
+    tf_yielded = 0
+    p4_whole_sequence = 0
     kos = res.kos
     axis_rule = res.virulence  # P19 (T686): the virulence axis, a property beside the role that this function never lets touch role, class, reaction class, EC or level
     axis_decisions: dict[str, vax.AxisDecision] = {}
@@ -3820,8 +3970,14 @@ def reconcile(
             integrity_of[gene.locus_tag], class_of[gene.locus_tag] = None, None
             continue
         flags = dict(call.flags)
-        role = call.role
         gene_bgcs = [bgc_of[b] for b in gene.bgc_ids if b in bgc_of]
+        detected_bgcs = [bgc for bgc in gene_bgcs if not bgc.whole_sequence]
+        placed = _placed_role(call, bool(detected_bgcs), res)  # T817: where the gene lies decides P20's outside_cluster and P1's cluster_membership
+        role = placed.role
+        if placed.rule == "C":
+            tally.tailoring_outside_cluster += 1
+        if call.tf_yielded:
+            tf_yielded += 1
         # P12 (T484, row B23): a call that rests on a fungal-specific TF domain alone, beside a Zn2Cys6 gene on the same strand
         p12_review = res.policy("P12")["review"]
         if p12_review["without_dbd_flag"] in flags:
@@ -3836,12 +3992,9 @@ def reconcile(
             )
             if split is not None:
                 flags[split.flag] = split
-        # P4's edge, in every BGC that lists the gene; a gene a miner calls a core gene anchors its BGC and is no edge gene
-        is_edge = (
-            bool(gene_bgcs)
-            and not call.core_rows
-            and all(_edge(gene.locus_tag, bgc, anchored - {gene.locus_tag}) for bgc in gene_bgcs)
-        )
+        # P4's edge, in every detected cluster that lists the gene (T817); a gene a miner calls a core gene anchors its BGC and is no edge gene
+        is_edge_anywhere = _edge_in(gene.locus_tag, gene_bgcs, anchored, bool(call.core_rows))  # P13 reads the edge over every BGC that lists the gene, as before T817
+        is_edge = _edge_in(gene.locus_tag, detected_bgcs, anchored, bool(call.core_rows)) if p4["detected_clusters_only"] else is_edge_anywhere  # P4 (T817): the whole-sequence BGC is no cluster
         rows = [Row.of(evidence) for evidence in gene_rows.get(gene.seq_key or "", ()) if evidence.annotator in tools_done]
         # P4: a listed KEGG ortholog on a gene no miner calls a core gene is flagged with its orthologs and their maps; at a
         # BGC edge the gene becomes housekeeping_likely unless the candidate captain's role (P5) or a role its own class
@@ -3877,6 +4030,12 @@ def reconcile(
                     f"P4 keeps the role: {vote.what} gives {vote.role} at {vote.level} (card T392), at a BGC edge with the "
                     f"primary-metabolism KEGG ortholog {orthologs}."
                 )
+            elif is_edge and placed.rule == "B" and res.enzyme_role is not None and res.enzyme_role.membership.p4_keeps_role:
+                # T817: a reference that states, experimentally, that the protein is part of a biosynthetic gene cluster holds its role like a class's does
+                p4_words = (
+                    f"P4 keeps the role: {placed.source} gives {placed.role} at {call.level} (P1, card T817), at a BGC edge with the "
+                    f"primary-metabolism KEGG ortholog {orthologs}."
+                )
             elif is_edge and not corroborated:
                 p4_words = (
                     f"P4 keeps the role at a BGC edge with the primary-metabolism KEGG ortholog {orthologs}: it is an "
@@ -3885,7 +4044,9 @@ def reconcile(
             elif is_edge:
                 role = "housekeeping_likely"
                 p4_words = f"Role from P4: a primary-metabolism KEGG ortholog at a BGC edge, {_ko_words(corroborated, res)}."
-        if is_edge:
+            if is_edge_anywhere and not is_edge and corroborated and role != res.policy("P5")["role"] and placed.rule != "B" and not (p4["class_role_kept"] and call.class_vote):
+                p4_whole_sequence += 1  # T817: the gene would be housekeeping_likely at the edge of the whole-sequence BGC, which is no cluster
+        if is_edge_anywhere:
             # P13: every edge gene P4 flags (whether P4 gave its role or kept one, card T392) or CoreFinder calls other
             p13 = res.policy("P13")
             weak = [row for row in rows if row.feature_type == res.policy("P10")["corefinder_feature_type"] and row.feature_id == p13["corefinder_label"]]
@@ -3923,8 +4084,11 @@ def reconcile(
             te_call = ste.assess_gene(res.structure_te, [row.qualifiers for row in hit_rows]) if hit_rows else None
             if te_call:
                 flags[ste.FLAG] = _flag(ste.FLAG, [hit_rows[index] for index, _ in te_call.rows], ste.reason(te_call, [row.feature_id for row in hit_rows], res.structure_te))
+        if call.enzyme is not None:
+            tally.add(call.enzyme, role)  # T817: P20's record counts the role the gene ended with, after its place and P4
         flag_list = [flags[name] for name in res.policies["flags"] if name in flags]
         evidence_ids = set(call.evidence_ids)
+        evidence_ids.update(row.evidence_id for row in placed.rows)  # T817: the reference that places the gene in a cluster
         for flag in flag_list:
             evidence_ids.update(flag.evidence_ids)
         axis = (
@@ -3980,7 +4144,7 @@ def reconcile(
             virulence=axis.block if axis is not None else None,
             self_resistance=resistance_block,  # T694 (P6): a property beside the role; the summary text below is the function's, unchanged
             # T686: the conjunction of T685 (a cargo row and a virulence claim) is the one sentence the axis adds to the gene's summary; every other gene's summary is what it was
-            summary=_summary_text(call, gene, role, flag_list, call.conflicts, tools_run, p4_words)
+            summary=_summary_text(call, gene, role, flag_list, call.conflicts, tools_run, p4_words, placed.source)
             + (f" {axis.starship_sentence}" if axis is not None and axis.starship_sentence else ""),
             method=ANNOTATION_RECONCILE_METHOD,
             **decision.fields(),
@@ -4096,6 +4260,7 @@ def reconcile(
     summary = _run_summary(
         gene_summaries, res, values, version, [(gene, call_of(gene.locus_tag)) for gene in genes], tools_done, decisions, tool_runs_done, signature_audits
     )
+    summary["enzyme_role"] = _enzyme_summary(res, ontology, tools_done, tally, tf_yielded, p4_whole_sequence)
     if axis_rule is not None:
         summary["virulence"] = vax.run_summary(axis_rule, gene_summaries, bgc_summaries, axis_decisions, tool_runs, host_context)
     if resistance_rule is not None:
@@ -4111,6 +4276,39 @@ def reconcile(
     keys = {gene.seq_key for gene in genes if gene.seq_key is not None}
     with_evidence = {by_tag[s.locus_tag].seq_key for s in gene_summaries if s.evidence_ids}
     return ReconcileResult(gene_summaries, bgc_summaries, version, summary, len(keys), len(with_evidence - {None}))
+
+
+def _enzyme_summary(res: Resources, ontology: GoOntology | None, tools_done: frozenset[str], tally: enz.Tally, tf_yielded: int, p4_whole_sequence: int) -> dict[str, Any]:
+    """``metadata.reconciliation.enzyme_role`` (card T817): the enzyme rule (P20) as applied and what it found: the genes it moved by sign (a gene with several signs is counted under each), the protein
+    kinases it left out, the genes P1's cluster membership gave ``tailoring`` and P20's ``outside_cluster`` took it from, and the two rules of the orchestrator's recommendation (a transcription-factor
+    call that yielded to an enzyme class, a P4 edge at the whole-sequence BGC that no longer counts). **Whether the GO sign could be read**: without the pinned ontology, or with no InterProScan
+    run, A4 and the kinase check are not assessed and the other three signs decided alone; this record says so."""
+    rule = res.enzyme_role
+    if rule is None:
+        return {"status": "not_stated", "note": "the policies state no enzyme rule"}
+    if ontology is None:
+        go: dict[str, Any] = {"assessed": False, "reason": "the pinned Gene Ontology was not handed to reconciliation"}
+    elif rule.go_annotator not in tools_done:
+        go = {"assessed": False, "reason": f"{rule.go_annotator} did not finish in this run"}
+    else:
+        go = {"assessed": True, "release": ontology.release, "sha256": ontology.sha256, "data_version": ontology.data_version}
+    return {
+        "method": enz.METHOD,
+        "rule_version": rule.rule_version,
+        "role": rule.role,
+        "go_sign": go,
+        "genes_moved": tally.moved,
+        "by_final_role": dict(sorted(tally.by_final_role.items())),
+        "by_sign": {sign: tally.by_sign.get(sign, 0) for sign in enz.SIGN_IDS},
+        "left_out_as_protein_kinase": tally.left_out_as_kinase,
+        "tailoring_outside_detected_cluster": tally.tailoring_outside_cluster,
+        "tf_call_yielded_to_enzyme_class": tf_yielded,
+        "p4_edge_at_whole_sequence_bgc_not_counted": p4_whole_sequence,
+        "note": (
+            "a gene that would end unknown_conserved and has an accepted EC, a confirmed E1 reference with a reaction class, a KofamScan KO whose definition names an EC or an InterPro2GO "
+            f"catalytic-activity term takes {rule.role}; a protein kinase is left out; P1 and P20 say where a tailoring role needs a detected cluster"
+        ),
+    }
 
 
 def _cazy_summary(res: Resources, calls: Sequence[tuple[GeneInput, ProteinCall | None]]) -> dict[str, Any]:
