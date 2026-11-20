@@ -73,7 +73,7 @@ General Public License, as section 13 of the AGPL-3.0 provides.
   records of the entries 4.0 does not cover (NCBI places no restriction on its data; the submitters
   of the original data may claim rights) and builds a DIAMOND database of the active fungal entries'
   proteins in third_party/refhits; FunSuite does not redistribute it. The database is not shipped, but the trivial compound names of the
-  entries and of FunBGCs' entries (828 first words, e.g. gliotoxin; the FunBGCs names are from ydmatsd/funbgcex-data, MIT) are: src/funsuite_bgc_np/resources/naming/mibig_compound_stems.yaml (T476, T512, T735) lists them (names only, CC BY 4.0 for the MIBiG ones; since T735 it also lists KEGG COMPOUND names, see the KEGG entry below). src/funsuite_bgc_np/resources/chemical_structure/fungal_a_domain_substrates.tsv (T469) lists the substrate names MIBiG 5.0rc1 records for the adenylation domains of its active entries, with how many entries and domains name each and, for fungal entries, their accessions (names, counts and accessions only, CC BY 4.0). src/funsuite_bgc_np/resources/chemical_structure/antismash_substrate_names.tsv (T733) copies the 282 SubstrateName(long, short, norine) entries of antiSMASH 8.0.4's antismash/modules/nrps_pks/name_mappings.py (AGPL-3.0-or-later, the antiSMASH development team; names only), read with ast and never imported. The content manifest
+  entries and of FunBGCs' entries (828 first words, e.g. gliotoxin; the FunBGCs names are from ydmatsd/funbgcex-data, MIT) are: src/funsuite_bgc_np/resources/naming/mibig_compound_stems.yaml (T476, T512, T735) lists them (names only, CC BY 4.0 for the MIBiG ones; since T735 it also lists KEGG COMPOUND names, see the KEGG entry below, and NPAtlas' fungal compound names, see the NPAtlas entry below). src/funsuite_bgc_np/resources/chemical_structure/fungal_a_domain_substrates.tsv (T469) lists the substrate names MIBiG 5.0rc1 records for the adenylation domains of its active entries, with how many entries and domains name each and, for fungal entries, their accessions (names, counts and accessions only, CC BY 4.0). src/funsuite_bgc_np/resources/chemical_structure/antismash_substrate_names.tsv (T733) copies the 282 SubstrateName(long, short, norine) entries of antiSMASH 8.0.4's antismash/modules/nrps_pks/name_mappings.py (AGPL-3.0-or-later, the antiSMASH development team; names only), read with ast and never imported. The content manifest
   src/funsuite_bgc_np/resources/refhits/mibig_5.0rc1_fungi.tsv lists, per entry, its accession,
   version, loci and the sha256 of its protein sequences (no sequence). tests/fixtures/refhits/ copies
   six entries of the MIBiG 5.0rc1 archive and three NCBI records (AY838877.1, PV026309.1 and
@@ -622,6 +622,24 @@ licences. FunSuite's licence does not change any of these terms.
   holds 23 interaction records of the release file, 13 records of the FASTA and the UniProt entries read for
   four proteins, unchanged, reused under CC BY 4.0 with this attribution.
 
+- The Natural Products Atlas (NPAtlas; https://www.npatlas.org/), data download release v2024_03 (Zenodo record
+  10.5281/zenodo.8144459, "The Natural Products Atlas - data download", J. A. van Santen, R. G. Linington and NP Atlas
+  Contributors; file np_atlas_2024_03.tsv, 33,253,716 bytes, sha256 c3075b3c4f1ea9e6774540a37798809dbcdc55e6487ad787e0bc4b7311de4b3e).
+  src/funsuite_bgc_np/resources/naming/mibig_compound_stems.yaml (card T735 part B, the user's decision of 2026-11-12) lists,
+  among its 6,712 stems, the first words of the names of NPAtlas' fungal compounds (22,308 names of 22,942 fungal compounds, 5,667
+  stems, 5,136 of them in no other source; counted under `npatlas:v2024_03:compound_names` in `source.by_source`, with the file's size,
+  sha256 and md5 under `source.npatlas`), as its build_compound_stems.py wrote them from the pinned download (a maintainer's script
+  reads the file once; FunSuite downloads nothing of NPAtlas at setup or at run time); BGC Annotate's product names read the list to refuse a
+  name that carries a compound's name (rule P18). The names are changed (a stem is the first word of a name, in lower case); no structure,
+  formula, taxon or reference of NPAtlas is copied. Licence: the maintainer's statement of 2026-11-20 is that this release is under
+  Creative Commons Attribution 4.0 International (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/), which is what the
+  licence field of that Zenodo record says (cc-by-4.0). The current release, 2024_09 (Zenodo 10.5281/zenodo.13756408), is CC BY-NC 4.0
+  (https://www.npatlas.org/terms, read 2026-11-11, DB version 2024_09; the page does not mention v2024_03) and is NOT used. Attribution
+  (the two papers the Zenodo record asks to cite): van Santen, J. A. et al., "The Natural Products Atlas 2.0: a database of
+  microbially-derived natural products", Nucleic Acids Research 2022, 50(D1): D1317-D1323, DOI 10.1093/nar/gkab941; van Santen, J. A.
+  et al., "The Natural Products Atlas: An Open Access Knowledge Base for Microbial Natural Products Discovery", ACS Central Science
+  2019, 5(11): 1824-1833, DOI 10.1021/acscentsci.9b00806.
+
 - KEGG (Kanehisa Laboratories; https://www.kegg.jp/). Four package files copy KEGG identifiers or names, as
   KEGG's REST API answered the queries each file lists on 2026-10-21, 2026-10-28 and 2026-11-11; nothing else of KEGG is copied.
   src/funsuite_bgc_np/resources/p450/housekeeping.yaml (T278) records six KEGG Orthology identifiers
@@ -634,7 +652,7 @@ licences. FunSuite's licence does not change any of these terms.
   module or BRITE hierarchy or whose definition names a compound, the identifier, KEGG's definition and
   the four flags, as its build_ko_specificity.py wrote them; BGC Annotate's reconciliation reads it.
   src/funsuite_bgc_np/resources/naming/mibig_compound_stems.yaml (card T735, the user's decision of 2026-11-12) lists, among
-  its 1,576 stems, the first words of the first names of 2,328 KEGG COMPOUND entries of KEGG Release 120.0 that sit only on
+  its 6,712 stems, the first words of the first names of 2,328 KEGG COMPOUND entries of KEGG Release 120.0 that sit only on
   KEGG's secondary-metabolite maps (the file counts them under `kegg:list/compound` in `source.by_source`, and records the answers' sha256, size
   and lines and the day, 2026-11-11, under `source.kegg`), as its build_compound_stems.py wrote them; BGC Annotate's product names read it
   to refuse a name that carries a compound's name (rule P18).

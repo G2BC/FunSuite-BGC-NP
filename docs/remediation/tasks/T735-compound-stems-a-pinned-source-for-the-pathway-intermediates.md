@@ -1,6 +1,6 @@
 # T735 · Compound stems: a pinned second source for the pathway intermediates the curated tables do not name
 
-**Status:** part A done (branch `t735a-kegg-compound-stems`; KEGG COMPOUND narrowed as decided, list 1.2.0 with 1,576 stems and none of the 828 lost; the ladder replay on the kept 368-Starship batch changes the 1 name expected and no role, level or class; Af293 acceptance of T512 part 1 unverified: no Af293 tree with BGC Annotate's evidence is kept on this Mac). Part B (NPAtlas v2024_03) is NOT built: it waits for the NPAtlas curators to confirm that this release is under CC BY 4.0; see "Outcome"
+**Status:** done (part A: branch `t735a-kegg-compound-stems`, merged; part B: branch `t735b-npatlas-compound-stems`, one commit on `origin/main` 65c7c282; NPAtlas v2024_03 built as decided after the maintainer's licence statement of 2026-11-20, list 1.3.0 with 6,712 stems and none of the 1,576 lost; the ladder replay on the kept 368-Starship batch with BOTH sources changes 0 predicted names against the base (1 against the list before either source, the aerobactin name of part A) and no role, level or protein class; unit tests of the script and the list pass; Af293 acceptance of T512 part 1 unverified: no Af293 tree with BGC Annotate's evidence is kept on this Mac)
 
 **Feature:** BGC Annotate · naming · split off T512 part 2 (2026-11-07)
 
@@ -79,6 +79,10 @@ before decision 13 is settled.
 - **What B's build must handle, from the measurement above:** `peptide` would fail the test that no name a table writes carries a stem, and
   `structure`, `orotidine`, `ceramide` and `resorcinol` are not compound stems, so all five go to `GENERIC`. That also prevents the one
   harmful batch change ("orotidine-5'-phosphate decarboxylase" becoming "uridine monophosphate synthetase").
+- **Licence answer (the user, the maintainer, 2026-11-20), recorded here and in `docs/third_party_licenses.md` and `NOTICE`:** "it is CC BY 4.0. continue with the development". The
+  maintainer's statement is that NPAtlas v2024_03 (Zenodo 10.5281/zenodo.8144459) is under CC BY 4.0, which is what that Zenodo record's licence field says (`cc-by-4.0`, read again
+  2026-11-20 through Zenodo's API: title "The Natural Products Atlas - data download", version v2024_03, creators Jeffrey A. van Santen, Roger G. Linington and NP Atlas Contributors); the current release, 2024_09
+  (Zenodo 10.5281/zenodo.13756408), is CC BY-NC 4.0 and is NOT used. Nothing here says the NPAtlas curators wrote or confirmed anything: the statement is the maintainer's.
 - **The two sources were measured one at a time, never together.** The build replays the product-name ladder on the kept 368-Starship batch
   with both, by the method of `~/funsuite-batch/t735-study/`, and reports every changed name. It flips the versiconal assertion of
   `tests/test_product_name_rungs.py` (A covers versiconal; B does not).
@@ -111,8 +115,34 @@ before decision 13 is settled.
 - **What stays unverified.** (1) The acceptance of T512 part 1 on *A. fumigatus* Af293 under T441's hold-out mode ("no predicted name carries a compound or intermediate name outside N1's scaffold rule and N3 at R0"):
   no Af293 tree with BGC Annotate's evidence is kept on this Mac, so only the batch was replayed, and the batch holds none of the intermediates in a name (it can show no gain). (2) The card's example "5-dehydro-6-demethoxyfumagillol
   dioxygenase" is not fixed by a stem (the stem test matches whole words and `demethoxyfumagillol` is none); it stays refused by N1's `n1_specific_ecs` alone.
-- **Part B is not built.** NPAtlas v2024_03 (Zenodo 10.5281/zenodo.8144459, TSV of 33,253,716 bytes) waits for the NPAtlas curators to confirm that this release is under CC BY 4.0 (its Zenodo record says so, the site's terms
-  of the current release, DB version 2024_09, say CC BY-NC 4.0 and do not mention it); FunSuite asks no one, the maintainers put the question and record the answer here and in `docs/third_party_licenses.md`. When it is
-  built: `peptide`, `structure`, `orotidine`, `ceramide` and `resorcinol` go to `GENERIC` (`peptide` fails the test that no name a table writes carries a stem, the other four are not compound stems, and `orotidine` is the one harmful batch change,
-  "orotidine-5'-phosphate decarboxylase" -> "uridine monophosphate synthetase"), it adds `tryprostatin` only (already covered by A), and the build replays the ladder with both sources.
-  Measured alone, never together with A.
+- **Part B** was waiting for the licence answer when part A merged; it is built, see "Outcome, part B" below.
+
+## Outcome, part B
+
+**Part B is built (2026-11-20, branch `t735b-npatlas-compound-stems`).** `build_compound_stems.py` gains a fourth name source, NPAtlas v2024_03, and `mibig_compound_stems.yaml` is version 1.3.0 (6,712 stems; the
+1,576 of version 1.2.0 are all kept, 5,136 are new).
+
+- **Licence.** Answered by the maintainer on 2026-11-20: "it is CC BY 4.0. continue with the development" (see "Decided"). Recorded in `docs/third_party_licenses.md` (the row of `resources/naming/`), `NOTICE` (a new
+  NPAtlas entry with the attribution), the list's own header and `source.npatlas`, and stated as the maintainer's statement matching Zenodo's `cc-by-4.0` field; the current release 2024_09 (CC BY-NC 4.0) is not used. The two papers the
+  Zenodo record asks to cite are in all four places (Crossref-checked on 2026-11-20): van Santen et al., *Nucleic Acids Research* 2022, 50(D1):D1317-D1323, DOI 10.1093/nar/gkab941, and *ACS Central Science* 2019, 5(11):1824-1833, DOI 10.1021/acscentsci.9b00806.
+- **The source.** `--npatlas-tsv` (required, like `--kegg-cache`) is the pinned download: Zenodo 10.5281/zenodo.8144459, `np_atlas_2024_03.tsv`, 33,253,716 bytes, sha256
+  `c3075b3c4f1ea9e6774540a37798809dbcdc55e6487ad787e0bc4b7311de4b3e`, md5 `c3095777d62acb660298a0c589437de7` (Zenodo's own, checked as well): the script stops on any other bytes. The file used is the one the 2026-11-11 study
+  downloaded (`~/funsuite-batch/t735-study/downloads/npatlas/v2024_03/`), whose size and md5 equal the Zenodo record's (read again through the API on 2026-11-20); nothing was downloaded for this build. The names are every name
+  (`compound_names` split at `; `) of the 22,942 compounds whose `origin_type` is `Fungus` (36,395 compounds in the file, 36,396 lines): 22,308 names, 5,667 stems, 5,136 in no other source. The list records source, release, DOI, licence, sha256,
+  md5, size, lines, counts and citations under `source.npatlas`. The build reads the curated tables and the saved KEGG answers as for part A and first reproduced list 1.2.0 byte for byte (same tables' sha256, same KEGG answers: no diff).
+- **GENERIC.** `peptide`, `structure`, `orotidine`, `ceramide` and `resorcinol` (the user's decision of 2026-11-12). The names each keeps allowed, from the corpora: "nonribosomal peptide synthetase", "glutaminyl-peptide cyclotransferase",
+  "structure-specific endonuclease subunit SLX4", "orotidine-5'-phosphate decarboxylase", "ceramide glucosyltransferase", "resorcinol 4-hydroxylase".
+- **Measured on the built list** (no pipeline run; ENZYME 04-Nov-2026, 28,453 KOfam definitions, Swiss-Prot Fungi 2026_03, whole-word match). **Further names refused (ENZYME 7,010 / KO 28,453 / Swiss-Prot Fungi 38,451) by B on top of A: 26 / 47 / 47**
+  (the study measured B alone, before the five words went to `GENERIC`: 49 / 81 / 92); against list 1.1.0, A and B together 346 / 573 / 143. Of the 5,136 new stems, 52 occur in any protein name.
+  **Replay of the product-name ladder on the kept 368-Starship batch with both sources** (25,294 genes; the study's `replay_names.py` over `runner._reconcile` on the kept evidence tables, no `python -I`, the base commit `65c7c282` in a detached
+  worktree and the branch, one CPU each, ~100 s a version, nothing written in the batch): **0 predicted names change** between base (list 1.2.0, A) and branch (1.3.0, A + B), **0 genes change in role, level or protein class**, the rung counts are identical
+  (N0 1,544, N0b 68, N1 155, N2 28, N3 1, N4 1,647, N5 318, N6 5,726, N6c 624, none 15,183); the orotidine case, SSB0005289.1_g00010, keeps `orotidine-5'-phosphate decarboxylase` (rung N1). Against list 1.1.0 (neither source) exactly 1 name
+  changes, the aerobactin one part A reported, so **A + B together change 1 of 25,294 names**, none other, no role, level or class. The batch holds no name that carries an NPAtlas compound, so it can show no gain.
+- **Tests** (`tests/test_product_name_rungs.py`, 170 tests): the list is version 1.3.0 with more than 6,000 stems and the NPAtlas record, the licence statement and the citations in the committed file; NPAtlas-only stems refuse "amichalasine biosynthesis protein",
+  "chilenopeptin synthetase" and "aspersteroid A hydroxylase"; the five generic words are no stems and the six real names above stay allowed (the existing test that no name a table writes carries a stem still passes); a synthetic NPAtlas table (no network)
+  tests the fungal-only reading, the split at `;`, the blank piece, the pin check (other bytes, other size, a missing file, a table without the columns or without a fungal compound), `--npatlas-tsv` being required and the script end to end.
+- **What stays unverified.** (1) The T512 part 1 acceptance on *A. fumigatus* Af293 under T441's hold-out mode: no Af293 tree with BGC Annotate's evidence is kept on this Mac, so only the batch was replayed (it can show no gain). (2) The list is
+  `curation_status: auto`; the PI has not reviewed it.
+- **Decision needed, not blocking.** B's footprint holds words that look like ordinary protein vocabulary beyond the five the decision names: `striatin`, `plastin`, `emerin`, `cerebroside`, `wyosine`, `pyrrolysine`, and bacterial degradation enzymes named
+  for a compound (`naphthalene`, `styrene`, `pyrogallol`). Each now refuses the names that carry it away from R0 (26 ENZYME, 47 KOfam and 47 Swiss-Prot names in all, e.g. "Striatin Pro11", "plastin-1", "naphthalene 1,2-dioxygenase"); the batch shows no effect.
+  Moving any of them to `GENERIC` is a one-word edit of `build_compound_stems.py` and a rebuild.
