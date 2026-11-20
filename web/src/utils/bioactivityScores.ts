@@ -9,9 +9,6 @@ export const BIOACTIVITY_SCORE_AXES = [
   { key: 'immunosuppressive_score', label: 'Immunosuppressive', short: 'Immunosuppressive', color: '#ec4899' },
 ] as const;
 
-/** Propensity at or above which a BGC counts as a "high bioactivity hit". */
-export const HIGH_BIOACTIVITY_THRESHOLD = 0.6;
-
 export interface BioactivityScore {
   label: string;
   short: string;
@@ -47,7 +44,3 @@ export const topBioactivityScore = (bp?: BioactivityProperties | null): Bioactiv
   const scores = bioactivityScores(bp);
   return scores ? scores.reduce((top, s) => (s.val > top.val ? s : top)) : null;
 };
-
-/** True only for computed scores with at least one at or above the threshold. */
-export const isHighBioactivity = (bp?: BioactivityProperties | null): boolean =>
-  (bioactivityScores(bp) ?? []).some((s) => s.val >= HIGH_BIOACTIVITY_THRESHOLD);

@@ -14,12 +14,7 @@
  * Pure (the readers it joins are imported with their `.ts` names): `structureGallery.test.mjs` runs it without a browser.
  */
 import type { ConsolidatedBGC } from '../types/bgc';
-import {
-  CURATED_DRAWING_NOT_EMBEDDED,
-  structureOfRecordView,
-  type CuratedDrawingView,
-  type StructureOfRecordView,
-} from './structureOfRecord.ts';
+import { structureOfRecordView, type StructureOfRecordView } from './structureOfRecord.ts';
 import { GROUP_WORDS, asRoute, decidingReason, noStructureReason, routeGroupOf } from './structureRoute.ts';
 
 export type GalleryEntry =
@@ -43,40 +38,7 @@ export function galleryEntry(bgc: ConsolidatedBGC): GalleryEntry {
   return { kind: 'none', bgc, word: GROUP_WORDS[group], why };
 }
 
-/** The short badge of a curated structure of record; the join's own reason is its tooltip. */
-export const CURATED_BADGE_WORDS: Readonly<Record<'curated' | 'curated_analogue', string>> = {
-  curated: 'Curated (S1)',
-  curated_analogue: 'Curated analogue (S2)',
-};
-
-/**
- * What a curated compound with no drawing says in its tile: the join's own reason, or the one sentence of a file the server did not find. A join made before curated
- * structures were drawn records nothing and says nothing (`null`, T769: the tile keeps the SMILES text).
- */
-export function drawingMissingWords(drawing: Exclude<CuratedDrawingView, { state: 'drawn' }>): string | null {
-  if (drawing.state === 'not_drawn') return `No drawing: ${drawing.reason}.`;
-  return drawing.state === 'not_embedded' ? CURATED_DRAWING_NOT_EMBEDDED(drawing.file) : null;
-}
-
-/** The entries of the clusters, in the dataset's order. */
-export function galleryEntries(bgcs: readonly ConsolidatedBGC[]): GalleryEntry[] {
-  return bgcs.map(galleryEntry);
-}
-
 /** How many of the clusters have a structure to draw, curated or predicted. */
 export function structureCount(bgcs: readonly ConsolidatedBGC[]): number {
   return bgcs.reduce((n, bgc) => n + (galleryEntry(bgc).kind === 'none' ? 0 : 1), 0);
-}
-
-/** How many of the clusters draw their curated structure of record (T772b: the funnel's structure stage counts them and says how many it counted through curated compounds). */
-export function curatedStructureCount(bgcs: readonly ConsolidatedBGC[]): number {
-  return bgcs.reduce((n, bgc) => n + (galleryEntry(bgc).kind === 'curated' ? 1 : 0), 0);
-}
-
-/**
- * Does the gallery list the clusters that hold no structure beside the ones that do? Only when the person chose something: a route, or "all clusters" (the first
- * stage). With nothing chosen the gallery is the library of structures, as it was.
- */
-export function listsClustersWithoutStructure(activeStage: string | null): boolean {
-  return activeStage !== null;
 }

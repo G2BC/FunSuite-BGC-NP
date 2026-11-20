@@ -311,7 +311,6 @@ describe('The address of the rules page (utils/rulesRoute.ts)', () => {
     check('the route', mod.RULES_ROUTE, '#/rules');
     check('a rule route', mod.ruleRoute('CS-15'), '#/rules?rule=CS-15');
     check('a section route', mod.sectionRoute('42-bgc-annotate'), '#/rules?section=42-bgc-annotate');
-    check('no target', mod.rulesRouteFor(null), '#/rules');
     check('the page alone', mod.parseRulesRoute('#/rules'), { target: null });
     check('the page with an empty query', mod.parseRulesRoute('#/rules?'), { target: null });
     check('a rule', mod.parseRulesRoute('#/rules?rule=CS-15'), { target: { kind: 'rule', id: 'CS-15' } });
@@ -325,7 +324,6 @@ describe('The address of the rules page (utils/rulesRoute.ts)', () => {
     check('anchor of a section', mod.anchorIdOf({ kind: 'section', slug: 'contents' }), 'rules-doc-contents');
     check('an echo is cut', mod.echoOf('x'.repeat(100)).length, 61);
     check('a short echo is whole', mod.echoOf('GP-1'), 'GP-1');
-    check('the id pattern', ['GP-1', 'X-7', 'BA-12'].every((id) => mod.RULE_ID_PATTERN.test(id)) && !['gp-1', 'GPXX-1', 'X-', '1-X'].some((id) => mod.RULE_ID_PATTERN.test(id)), true);
     return found;
   };
 

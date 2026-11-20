@@ -65,21 +65,6 @@ export function wholeSequenceCount(bgcs: readonly ConsolidatedBGC[]): number {
   return bgcs.filter((bgc) => wholeSequenceView(bgc) !== null).length;
 }
 
-/** The tail of the dashboard tile of the BGC count (` · 1 whole sequence, not a detection`), `''` when every BGC was called by a detector. */
-export function wholeSequenceTileNote(bgcs: readonly ConsolidatedBGC[]): string {
-  const count = wholeSequenceCount(bgcs);
-  return count === 0 ? '' : ` · ${count} whole sequence${count === 1 ? '' : 's'}, not a detection`;
-}
-
-/** The dashboard's sentence beside the BGC count, `null` when every BGC was called by a detector. */
-export function wholeSequenceNote(bgcs: readonly ConsolidatedBGC[]): string | null {
-  const count = wholeSequenceCount(bgcs);
-  if (count === 0) return null;
-  return count === 1 && bgcs.length === 1
-    ? 'The one BGC is the whole Gene Prediction sequence: no BGC Mining tool called a BGC, so it is analysed as one BGC by a FunSuite rule. It is not a detection.'
-    : `${count} of the ${bgcs.length} BGCs ${count === 1 ? 'is' : 'are'} the whole Gene Prediction sequence analysed as one BGC by a FunSuite rule: no BGC Mining tool called ${count === 1 ? 'it' : 'them'}. Not a detection.`;
-}
-
 /**
  * What the report records of the rule (`metadata.whole_starship_bgc`) for a report that has NO BGC: why the rule did not make one for this
  * Gene Prediction input (switched off, or the input holds more than one sequence). `null` when the report records no rule (an input that did not come

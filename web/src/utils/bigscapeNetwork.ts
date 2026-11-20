@@ -158,13 +158,6 @@ export const referenceFamilyView = (bgc: Pick<ConsolidatedBGC, 'reference_family
   };
 };
 
-/** The BGCs of a dataset that have a reference family, in the dataset's order. */
-export const bgcsWithReferenceFamily = (bgcs: readonly ConsolidatedBGC[]): { bgcId: string; family: ReferenceFamilyView }[] =>
-  bgcs.flatMap((bgc) => {
-    const family = referenceFamilyView(bgc);
-    return family ? [{ bgcId: bgc.consolidated_id, family }] : [];
-  });
-
 /** What a BGC without a reference family says: the run compared with references and none shares its family, or the dataset does not say. */
 export function noReferenceFamilyWords(meta: BigscapeMetadata | null): { word: string; title: string } {
   const run = referenceRun(meta);

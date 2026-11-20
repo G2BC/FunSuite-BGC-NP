@@ -25,13 +25,13 @@ import {
   chamoisState,
 } from '../utils/chamois.ts';
 import { chemicalStructureProblems, CHEMICAL_STRUCTURE_STAGE_LABELS } from '../utils/chemicalStructureProblems.ts';
+import { COMPOUNDS_STICKY_QUERY } from '../utils/compoundsView.ts';
 import { bypassNote, isBypassed, iterativePksEvidence, DOCUMENTED_BYPASS_REASONS, NO_STRUCTURE_PREDICTED, normalizeGateClass } from '../utils/bypassReason.ts';
 import {
   BYPASSED_WORDS,
   cyclizationCell,
   monomersCell,
   noEngineWords,
-  structureSubtitle,
   synthesisEngineCell,
 } from '../utils/chemicalStructureRecord.ts';
 import {
@@ -1223,10 +1223,6 @@ describe('Deep-PK is opt-in everywhere: launcher box, stage card and Bioactivity
     assert.match(util, /const value = String\(endpoint\.prediction\);/);
     assert.match(util, /probability: typeof endpoint\.probability === 'number' \? String\(endpoint\.probability\) : null/);
     assert.match(util, /the University of Queensland[\s\S]*7 days/);
-    assert.match(util, /set deeppk\.enabled: true in config\/config\.yaml/);
-    assert.match(util, /funsuite bioactivity-properties --deeppk/);
-    // The line that names Deep-PK as not requested carries how to ask for it (the one sentence, from the util).
-    assert.match(read('utils/toolStates.ts'), /deeppk: DEEPPK_HOW_TO_ENABLE/);
   });
 
   it('puts the Deep-PK tables in the BGC tab and the tool statement above the Bioactivity & Properties table (T429, T770)', () => {
@@ -1433,14 +1429,8 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Chemical Cl
     assert.doesNotMatch(card, /\?\?\s*-?\d|\|\|\s*-?\d/);
     assert.match(util, /Larralde & Zeller \(2025\) bioRxiv, doi:10\.1101\/2025\.03\.13\.642868/);
     assert.match(util, /nothing is sent to any external service/);
-    assert.match(util, /set chemical_classification\.chamois\.enabled: true in config\/config\.yaml/);
-    assert.match(util, /funsuite chemical-classification --chamois/);
-    // T250: the how-to sentence names a config key of 40 characters with no space; the one line that prints it lets it break anywhere,
-    // or it pushes a 320 px page sideways (measured: 338 and 334 px wide without it).
-    // T630: the page no longer prints the how-to line (an opt-in tool the run left out is not said), so the helper keeps the sentence for the About page and the line is gone
     const noteLine = read('components/common/ToolStateNote.tsx');
     assert.doesNotMatch(noteLine, /not-requested-line|OPT_IN_HOW_TO/);
-    assert.match(read('utils/toolStates.ts'), /chamois: CHAMOIS_HOW_TO_ENABLE/);
   });
 
   it('puts the card in the BGC tab and the tool statement above the Chemical Classification table (T429)', () => {
@@ -16039,7 +16029,6 @@ describe('A tool that could not run is said in the web, and no result component 
     // board decision 73: the opt-in tools a run left out, and PARAS turned off, are not said; nothing but a failure keeps a line
     assert.doesNotMatch(note, /not-requested-line|turned-off-line|Not requested \(opt-in\)|Turned off \(on by default\)|DEFAULT_ON_TOOLS|OPT_IN_HOW_TO/);
     assert.match(note, /summary\.groups\.filter\(\(group\) => group\.kind === 'failed'\)/, 'the page statement keeps the failed groups of a tool');
-    assert.match(read('utils/toolStates.ts'), /DEFAULT_ON_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>\(\['paras'\]\)/);
     // a list and a panel are sections named by their heading; they are never a role="alert" (a page that loads with a failed tool is not an interruption)
     assert.doesNotMatch(note, /role="alert"|role="status"/);
     assert.match(note, /aria-labelledby=\{headingId\}/);
@@ -18710,7 +18699,6 @@ describe('The genes of a Gene Prediction sequence are read in one place, the hel
     must(READER, /wholeSequenceView\(bgc\) !== null/, 'the whole-sequence BGC is read through utils/wholeSequence.ts');
     must(READER, /stepZeroGenes\(report, readsStepZeroOutput\(report\)\)/, 'the genes are the record\'s join');
     must(READER, /starshipComponentsOfDataset\(report\)/, 'the components are read through the Gene Prediction reader');
-    must(READER, /detected === 0 \?/, '"No BGC detected" is read from the BGCs the report lists');
     mustNot(READER, /useBgcData|fetch\(|localStorage/, 'a context, a request or a storage');
     // BGC Annotate's page: the count line in the header, the genes section after the table and in the zero-BGC state
     // T799: the switch is the one SegmentedControl (links to the address's `genes`), and the open gene is the address's `gene`, dropped by a change of table
@@ -18735,7 +18723,6 @@ describe('The genes of a Gene Prediction sequence are read in one place, the hel
     };
     caught('components/annotation/BgcAnnotationPanel.tsx', 'corefinderLabels(report.metadata, readsStepZeroOutput(report))', 'corefinderLabels(report.metadata, true)', "for a Gene Prediction dataset only");
     caught('utils/sequenceGenes.ts', 'wholeSequenceView(bgc) !== null', 'bgc.whole_sequence !== null', 'whole-sequence BGC is read through');
-    caught('utils/sequenceGenes.ts', 'detected === 0 ?', 'detected < 0 ?', '"No BGC detected" is read');
   });
 
   it('reads the genes outside every BGC and the CoreFinder record through the helpers alone', () => {
@@ -18990,7 +18977,6 @@ describe('The resistance track is data first, told apart from antifungal suscept
     mustNot(RES, /role="button"|onClick/, 'a control of its own (the section draws data, not a way to select a gene)');
     // the helper: the words of the card, the states of the data, the guards
     must(HELPER, /export const RESISTANCE_CLARIFICATION =\s*"Self-resistance candidates concern a cluster's own product\. They are not antifungal-susceptibility predictions and say nothing about clinical resistance\.";/, 'the standing clarification is the card\'s sentence');
-    must(HELPER, /export const RESISTANCE_NOT_ASSESSABLE_WORDS = 'Not assessable — single-sequence input';/, 'the undefined-test words are the card\'s');
     must(HELPER, /valueWords: 'not assessable',/, 'an undefined test is never a count');
     must(HELPER, /const target = panel === 'matched' \? targetView\(raw\.predicted_target\) : null;/, 'a documented target is read only where the panel matched');
     must(HELPER, /inCell: record\.candidate === true \|\| record\.bacterialAmrProfile !== null,/, 'a co-location is not a statement of the cell');
@@ -23226,7 +23212,7 @@ describe('A genome\'s Compounds view is the list of its structures of record, wi
     // the address knows the route facet; the stylesheet's window is the reader's
     must('utils/viewRoute.ts', /basis: \{ kind: text, default: '' \},\s*route: \{ kind: text, default: '' \},\s*score:/, 'the structure route is a choice of the address, after the basis and before the score');
     const css = code(CSS);
-    const query = (src[READER] ?? '').match(/COMPOUNDS_STICKY_QUERY = '\(min-width: (\d+)px\) and \(min-height: (\d+)px\)'/);
+    const query = COMPOUNDS_STICKY_QUERY.match(/^\(min-width: (\d+)px\) and \(min-height: (\d+)px\)$/);
     if (query === null || !css.includes(`@media (min-width: ${query[1]}px) and (min-height: ${query[2]}px) {\n  .compounds-space[data-sticky='true'] {\n    position: sticky;\n    top: calc(var(--header-height, 0px) + 0.5rem);\n  }\n}`)) found.push(`${CSS}: the plot column sticks in the window the reader names, below the page's header`);
     if (/\.compounds-space[^{]*\{[^}]*scroll-padding/.test(css)) found.push(`${CSS}: the plot column covers no card, so it needs no scroll padding (the stylesheet's other rules are the only ones, T170)`);
     // the wiring

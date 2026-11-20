@@ -26,10 +26,7 @@ import {
   MINING_TOOLS,
   MINING_TOOL_LABELS,
   NO_REASON_RECORDED,
-  STARFISH_CELL_WORDS,
   STARFISH_RUN_STATE_TEXT,
-  miningNotInReport,
-  miningNotRequested,
   miningRowId,
   miningRows,
   miningStates,
@@ -38,7 +35,6 @@ import {
   noGcfWords,
   starfishRan,
   starfishRunState,
-  toolsWithoutCallHere,
 } from '../utils/toolStates.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -175,9 +171,6 @@ describe('the nine BGC Mining tools of a dataset, each in one of seven states (T
     assert.deepStrictEqual(rows('corefinder_failed').slice(0, 1), ['corefinder:failed']);
     assert.deepStrictEqual(rows('webjob_notfound').slice(0, 3), ['fbgm:not_found', 'starfish:not_found', 'corefinder:not_found']);
     const states = miningStates(scenarios.webjob);
-    assert.deepStrictEqual(miningNotRequested(states).map((s) => s.tool), ['fbgm', 'cassis', 'icsbgc', 'starfish', 'corefinder']);
-    assert.deepStrictEqual(miningNotInReport(states).map((s) => s.tool), []);
-    assert.deepStrictEqual(miningNotInReport(miningStates(scenarios.minimal)).map((s) => s.tool), ['funbgcex', 'fbgm', 'cassis', 'icsbgc', 'starfish', 'corefinder']);
     assert.ok(!miningRows(states).some((s) => s.kind === 'not_requested' || s.kind === 'not_in_report'));
     assert.strictEqual(miningRowId('mibig_blast'), 'mining-state-mibig-blast');
   });
@@ -196,7 +189,6 @@ describe('starfish: the one mining tool four views ask about (T431)', () => {
     delete older.starfish_captains;
     assert.strictEqual(starfishRunState(older), 'not_recorded');
     assert.deepStrictEqual(Object.keys(STARFISH_RUN_STATE_TEXT).sort(), ['no_captains', 'not_found', 'not_in_report', 'not_recorded', 'not_requested']);
-    assert.deepStrictEqual(Object.keys(STARFISH_CELL_WORDS).sort(), Object.keys(STARFISH_RUN_STATE_TEXT).sort());
     assert.strictEqual(STARFISH_RUN_STATE_TEXT.no_captains, 'starfish found no candidate captain in this genome.');
     assert.match(STARFISH_RUN_STATE_TEXT.not_recorded, /consolidated before FunSuite recorded candidate captains/);
     // "not run" is never said: a report with no starfish and no job does not say whether starfish was asked
@@ -241,30 +233,6 @@ describe('the words of a cell whose tool gave no value (T431)', () => {
     assert.deepStrictEqual([noGcfWords(scenarios.nobigscape).word, noGcfWords(scenarios.nobigscape).ran], ['BiG-SCAPE skipped', false]);
     assert.match(noGcfWords(scenarios.nobigscape).title, /--skip-bigscape/);
     assert.strictEqual(noGcfWords(scenarios.webjob_nomibig_noparams).word, 'No BiG-SCAPE record');
-  });
-
-  it('lists the callers that ran on the sample and have no prediction on a cluster, never a tool that did not run', () => {
-    const bgc = (name, id) => scenarios[name].bgcs.find((b) => b.consolidated_id === id);
-    // BGC_002 is called by FunBGCeX alone: antiSMASH ran (6 predictions elsewhere) and f-BGM ran (3), icsBGC ran and called nothing
-    const silent = toolsWithoutCallHere(scenarios.full, bgc('full', 'BGC_002_NC_007199.1'));
-    assert.deepStrictEqual(silent.map((s) => [s.tool, s.kind]), [['antismash', 'ran'], ['fbgm', 'ran'], ['icsbgc', 'ran_empty']]);
-    assert.ok(!silent.some((s) => s.tool === 'starfish'), 'starfish calls no BGC');
-    // a tool the report holds nothing of is not "silent here"
-    assert.deepStrictEqual(toolsWithoutCallHere(scenarios.twotools, bgc('twotools', 'BGC_002_NC_007199.1')).map((s) => s.tool), ['antismash']);
-    // BGC_007 is called by antiSMASH, FunBGCeX and f-BGM
-    assert.deepStrictEqual(toolsWithoutCallHere(scenarios.full, bgc('full', 'BGC_007_NC_007199.1')).map((s) => s.tool), ['icsbgc']);
-  });
-
-  it('does not list CoreFinder as silent on a cluster that keeps its answer as evidence only (T611)', () => {
-    // `old` holds a completed CoreFinder run: its state is `ran`. A BGC no detector called has no CoreFinder tool prediction, only the record.
-    assert.strictEqual(state('old', 'corefinder').kind, 'ran');
-    const bgc = structuredClone(scenarios.old.bgcs[0]);
-    bgc.tool_predictions = bgc.tool_predictions.filter((p) => p.tool_name !== 'CoreFinder');
-    assert.ok(toolsWithoutCallHere(scenarios.old, bgc).some((s) => s.tool === 'corefinder'), 'with no prediction and no record the run gave the cluster nothing');
-    bgc.metadata = { ...bgc.metadata, corefinder_evidence: { tool_name: 'CoreFinder', role: 'evidence_only', raw_class: 'Alkaloid' } };
-    assert.ok(!toolsWithoutCallHere(scenarios.old, bgc).some((s) => s.tool === 'corefinder'), 'its labels of the genes are evidence on the cluster');
-    // only CoreFinder is spared: the callers that ran and gave the cluster nothing are still listed
-    assert.deepStrictEqual(toolsWithoutCallHere(scenarios.old, bgc).map((s) => s.tool), toolsWithoutCallHere(scenarios.old, { ...bgc, metadata: {} }).map((s) => s.tool).filter((t) => t !== 'corefinder'));
   });
 
   it('uses the sentence "the record gives no reason" for a recorded status that carries none', () => {
@@ -329,11 +297,6 @@ describe('The mining states can fail: mutated copies of utils/toolStates.ts disa
     expect('the search a job asked for and the report does not record', m.mibigSearchContext(scenarios.webjob_nomibig_noparams).search, 'skipped');
     expect('the cell of a skipped BiG-SCAPE', m.noGcfWords(scenarios.nobigscape).word, 'BiG-SCAPE skipped');
     expect('the cell of a singleton', m.noGcfWords(scenarios.full).word, 'Unclustered');
-    expect('the silent callers of a cluster', m.toolsWithoutCallHere(scenarios.full, scenarios.full.bgcs[1]).map((s) => s.tool), ['antismash', 'fbgm', 'icsbgc']);
-    const evidenceOnly = structuredClone(scenarios.old.bgcs[0]);
-    evidenceOnly.tool_predictions = evidenceOnly.tool_predictions.filter((p) => p.tool_name !== 'CoreFinder');
-    evidenceOnly.metadata = { ...evidenceOnly.metadata, corefinder_evidence: { tool_name: 'CoreFinder', role: 'evidence_only' } };
-    expect('CoreFinder with an evidence-only answer is not silent', m.toolsWithoutCallHere(scenarios.old, evidenceOnly).some((s) => s.tool === 'corefinder'), false);
     expect('the rows', m.miningRows(m.miningStates(scenarios.webjob)).map((s) => s.tool), ['antismash', 'funbgcex', 'mibig_blast', 'bigscape']);
     return wrong;
   };
@@ -357,8 +320,6 @@ describe('The mining states can fail: mutated copies of utils/toolStates.ts disa
     ['starfish absent is "not requested"', "if (requested === null) return 'not_in_report';\n  return requested.has", "if (requested === null) return 'not_requested';\n  return requested.has"],
     ['starfish not requested is "not found"', "return requested.has(MINING_TOOL_LABELS.starfish) ? 'not_found' : 'not_requested';", "return requested.has(MINING_TOOL_LABELS.starfish) ? 'not_found' : 'not_found';"],
     ['the notes of a run are dropped', "const notes = key ? runs[key].notes : [];", "const notes: string[] = [];"],
-    ['a tool that ran is silent on a cluster it called', "(s.kind === 'ran' || s.kind === 'ran_empty') && !called.has(s.label)", "(s.kind === 'ran' || s.kind === 'ran_empty') && called.has(s.label)"],
-    ['CoreFinder with an evidence-only answer is silent on its cluster', "if (bgc.metadata?.corefinder_evidence) called.add(MINING_TOOL_LABELS.corefinder);", "if (bgc.metadata?.corefinder_evidence_never) called.add(MINING_TOOL_LABELS.corefinder);"],
     ['the rows keep the tools the report holds nothing of', "states.filter((s) => s.kind !== 'not_requested' && s.kind !== 'not_in_report')", "states.filter((s) => s.kind !== 'ran_never')"],
   ];
   for (const [name, from, to] of MUTANTS) {

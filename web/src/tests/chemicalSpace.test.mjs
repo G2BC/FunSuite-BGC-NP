@@ -9,8 +9,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { anyQed, chemicalSpacePoints, clusterPoints, drugLikeBasis, drugLikeCount, DRUG_LIKE_QED } from '../utils/chemicalSpace.ts';
-import { curatedStructureCount, structureCount } from '../utils/structureGallery.ts';
+import { chemicalSpacePoints, clusterPoints } from '../utils/chemicalSpace.ts';
+import { structureCount } from '../utils/structureGallery.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const records = JSON.parse(fs.readFileSync(path.join(here, 'bgcTabs.records.json'), 'utf-8'));
@@ -102,51 +102,6 @@ describe('the chemical-space scatter plots a curated cluster by its compounds (T
   });
 });
 
-describe('the funnel counts the clusters that are drug-like through their compounds too (T772b)', () => {
-  const qedOf = (bgc) => bgc.bioactivity_properties.qed;
-
-  it('QED 0.50 is the funnel\'s floor', () => {
-    assert.strictEqual(DRUG_LIKE_QED, 0.5);
-  });
-
-  it('SSB001884.1\'s three compounds are all under the floor, so it is not counted; one at the floor counts it once, through its compounds', () => {
-    assert.strictEqual(drugLikeBasis(ssb), null);
-    assert.deepStrictEqual(drugLikeCount([ssb]), { clusters: 0, viaCompounds: 0 });
-    const rec = clone(ssb);
-    rec.bioactivity_properties.curated_compounds[0].qed = 0.5;
-    rec.bioactivity_properties.curated_compounds[1].qed = 0.7;
-    assert.strictEqual(drugLikeBasis(rec), 'compounds');
-    assert.deepStrictEqual(drugLikeCount([rec]), { clusters: 1, viaCompounds: 1 }, 'a cluster counts once however many of its compounds qualify');
-  });
-
-  it('a cluster with a predicted structure counts by its own QED, and the two routes add up', () => {
-    const own = qedOf(af015) >= 0.5 ? 'own' : null;
-    assert.strictEqual(drugLikeBasis(af015), own);
-    const rec = clone(ssb);
-    rec.bioactivity_properties.curated_compounds[2].qed = 0.9;
-    const high = clone(af015);
-    high.bioactivity_properties.qed = 0.61;
-    const low = clone(af045);
-    low.bioactivity_properties.qed = 0.2;
-    assert.deepStrictEqual(drugLikeCount([rec, high, low]), { clusters: 2, viaCompounds: 1 });
-  });
-
-  it('a cluster with a curated profile is judged by its compounds alone, never by its own (null) value', () => {
-    const rec = clone(ssb);
-    rec.bioactivity_properties.qed = 0.99;
-    assert.strictEqual(drugLikeBasis(rec), null, 'the cluster\'s own value is that of a superseded prediction, not of its compounds');
-  });
-
-  it('a QED anywhere (a cluster\'s own or a curated compound\'s) is a value; none is none', () => {
-    assert.strictEqual(anyQed([ssb]), true);
-    assert.strictEqual(anyQed([af015]), qedOf(af015) !== null);
-    const bare = clone(ssb);
-    for (const c of bare.bioactivity_properties.curated_compounds) c.qed = null;
-    assert.strictEqual(anyQed([bare]), false);
-    assert.strictEqual(anyQed([]), false);
-  });
-});
-
 describe('the funnel\'s structure stage counts a curated structure of record (T772b)', () => {
   // REAL records (`structureGallery.records.json`, T768): SSB001884.1's BGC_001 (a Class only route, no SMILES, a curated structure of record) and one cluster of each route of Af293
   const gal = JSON.parse(fs.readFileSync(path.join(here, 'structureGallery.records.json'), 'utf-8'));
@@ -154,18 +109,15 @@ describe('the funnel\'s structure stage counts a curated structure of record (T7
   const assembled = clone(gal.af293.find((b) => b.structure_prediction.structure_route === 'A_ASSEMBLE'));
   const classOnly = clone(gal.af293.find((b) => b.structure_prediction.structure_route === 'B_CLASS'));
 
-  it('a Class only cluster with a curated structure of record holds a structure, and is counted as curated', () => {
+  it('a Class only cluster with a curated structure of record holds a structure', () => {
     assert.ok(!curated.structure_prediction.predicted_structure_smiles, 'its own prediction holds no SMILES, which is why the funnel counted none');
     assert.strictEqual(structureCount([curated]), 1);
-    assert.strictEqual(curatedStructureCount([curated]), 1);
   });
 
-  it('an Assembled cluster is a structure but not a curated one, and a Class only cluster with none is no structure', () => {
+  it('an Assembled cluster is a structure, and a Class only cluster with none is no structure', () => {
     assert.strictEqual(structureCount([assembled]), 1);
-    assert.strictEqual(curatedStructureCount([assembled]), 0);
     assert.strictEqual(structureCount([classOnly]), 0);
     assert.strictEqual(structureCount([curated, assembled, classOnly]), 2);
-    assert.strictEqual(curatedStructureCount([curated, assembled, classOnly]), 1);
   });
 });
 
@@ -202,24 +154,6 @@ describe('mutants of utils/chemicalSpace.ts are noticed', () => {
     const rec = clone(ssb);
     rec.bioactivity_properties.curated_compounds[0].qed = null;
     if (m.clusterPoints(rec).length !== 2) wrong.push('a compound with no QED is not plotted');
-    const edge = clone(ssb);
-    edge.bioactivity_properties.curated_compounds[0].qed = 0.5;
-    if (m.drugLikeBasis(edge) !== 'compounds') wrong.push('the floor is inclusive');
-    const drug = clone(ssb);
-    drug.bioactivity_properties.curated_compounds[0].qed = 0.5;
-    drug.bioactivity_properties.curated_compounds[1].qed = 0.9;
-    if (m.drugLikeBasis(drug) !== 'compounds') wrong.push('the floor is inclusive and compounds count');
-    const c = m.drugLikeCount([drug]);
-    if (c.clusters !== 1 || c.viaCompounds !== 1) wrong.push('a cluster counts once');
-    drug.bioactivity_properties.qed = 0.99;
-    for (const comp of drug.bioactivity_properties.curated_compounds) comp.qed = 0.1;
-    if (m.drugLikeBasis(drug) !== null) wrong.push('a curated cluster is judged by its compounds alone');
-    const high = clone(af015);
-    high.bioactivity_properties.qed = 0.61;
-    if (m.drugLikeBasis(high) !== 'own') wrong.push('a predicted structure counts by its own QED');
-    const bare = clone(ssb);
-    for (const comp of bare.bioactivity_properties.curated_compounds) comp.qed = null;
-    if (m.anyQed([bare]) !== false || m.anyQed([ssb]) !== true) wrong.push('a QED anywhere is a value');
     return wrong;
   };
   const MUTANTS = [
@@ -230,11 +164,6 @@ describe('mutants of utils/chemicalSpace.ts are noticed', () => {
     ['the pathway of a compound is the consensus class', 'pathway: recorded(classes.get(row.key)),', 'pathway: recorded(bgc.consensus_class),'],
     ['the pathway of a prediction falls back to the consensus class', 'pathway: recorded(bgc.chemical_classification?.npclassifier_pathway),', 'pathway: recorded(bgc.chemical_classification?.npclassifier_pathway) ?? recorded(bgc.consensus_class),'],
     ['a compound takes its cluster\'s pathway when it has none', 'pathway: recorded(classes.get(row.key)),', 'pathway: recorded(classes.get(row.key)) ?? recorded(bgc.chemical_classification?.npclassifier_pathway),'],
-    ['the floor is exclusive', 'row.qed >= DRUG_LIKE_QED', 'row.qed > DRUG_LIKE_QED'],
-    ['a curated cluster is judged by its own value as well', 'if (compounds.length > 0) return compounds.some', 'if (compounds.length > 0 && false) return compounds.some'],
-    ['a cluster counts once for each compound', '    clusters += 1;', '    clusters += basis === \'compounds\' ? 2 : 1;'],
-    ['the compounds are not counted apart', "if (basis === 'compounds') viaCompounds += 1;", ''],
-    ['a QED of the compounds is not a value', 'return rows.length > 0 ? rows.some((row) => row.qed !== null) : finite(bgc.bioactivity_properties?.qed);', 'return finite(bgc.bioactivity_properties?.qed);'],
   ];
   it('is clean when unmutated', async () => {
     assert.deepStrictEqual(checks(await import(pathToFileURL(path.join(dir, 'chemicalSpace.ts')).href)), []);

@@ -82,10 +82,6 @@ const NOT_RECORDED_DETAIL = 'this report was written before the structure routin
 /** The one line an older report gets wherever its route is missing (a single cluster's Chemical Structure tab). */
 export const ROUTE_NOT_RECORDED_NOTE = `Route not recorded: ${NOT_RECORDED_DETAIL}`;
 
-/** The same line for a list or a funnel that holds `count` such clusters. */
-export const routesNotRecordedNote = (count: number): string =>
-  `${count} ${count === 1 ? 'cluster has' : 'clusters have'} no structure route recorded: ${NOT_RECORDED_DETAIL}`;
-
 const nonEmptyString = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
 
@@ -106,10 +102,6 @@ export function asRoute(route: unknown): StructureRoute | null {
 /** The route the record carries; null for an older report and for no record. */
 export function recordedRoute(prediction?: TierAStructurePrediction | null): StructureRoute | null {
   return prediction ? asRoute(prediction.structure_route) : null;
-}
-
-export function routeWord(route: StructureRoute): string {
-  return ROUTE_WORDS[route];
 }
 
 /**
@@ -162,17 +154,6 @@ export function routeLabel(prediction?: TierAStructurePrediction | null): string
   if (routingFailed(prediction)) return ROUTING_FAILED_WORD;
   if (prediction.tractability_tier === LEGACY_TIER_A || prediction.tractability_tier === LEGACY_BYPASSED) return prediction.tractability_tier;
   return 'Route not recorded';
-}
-
-/**
- * Does the Chemical Structure step hold a structure for this cluster? The route is Assembled and a SMILES exists (a partial one with a wildcard atom
- * counts: it is flagged, not absent). An older report is read through its alias ("Tier A" and a SMILES): Partial, which the
- * alias folds into "Tier A", holds none and is not an assembled structure.
- */
-export function hasStructure(prediction?: TierAStructurePrediction | null): boolean {
-  if (!prediction || nonEmptyString(prediction.predicted_structure_smiles) === null) return false;
-  const route = recordedRoute(prediction);
-  return route !== null ? route === 'A_ASSEMBLE' : prediction.tractability_tier === LEGACY_TIER_A;
 }
 
 /**
@@ -905,16 +886,4 @@ export function routeFilterGroup(stage: string | null): RouteGroupId | null {
 export function matchesRouteFilter(bgc: Pick<ConsolidatedBGC, 'structure_prediction'>, stage: string | null): boolean {
   const group = routeFilterGroup(stage);
   return group !== null && routeGroupOf(bgc) === group;
-}
-
-/**
- * What the gallery says when a route filter is on and chooses no cluster at all: the route's word (null for a group the design gives no word for, where the gallery
- * keeps its generic sentence). A route that chooses clusters is listed by the gallery itself (`utils/structureGallery.ts`: each cluster is its curated compounds, its
- * prediction, or a row with the route's reason), so this says nothing about structures: since T768 a cluster of a route that holds no prediction may still hold a
- * curated structure of record, and "holds no structure" was false for it.
- */
-export function routeFilterEmptyNote(stage: string | null, count: number): string | null {
-  const route = asRoute(routeFilterGroup(stage));
-  if (route === null || count > 0) return null;
-  return `No cluster of this dataset is ${ROUTE_WORDS[route]}.`;
 }

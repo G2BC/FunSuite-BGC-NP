@@ -1,6 +1,6 @@
 # T813 · Web: the helpers that only the retired step pages read, and what T808 could not place
 
-**Status:** todo
+**Status:** in progress (items 1 and 2 done on t813-dead-helpers-of-the-retired-pages; item 3 waits for the user)
 
 **Feature:** Web app · the tail of stage 5
 
@@ -64,3 +64,33 @@ npm --prefix web test
 npm --prefix web run build
 python scripts/local_ci.py --ref <branch>
 ```
+
+## Outcome
+
+Items 1 and 2, on `t813-dead-helpers-of-the-retired-pages` (from the tip of #549). Item 3 is untouched: the three questions are the user's.
+
+**Item 1: the dead exports of `web/src/utils/` and the scan.**
+- `web/src/tests/deadExports.mjs` is the scan and `deadExports.test.mjs` runs it. It reads every `.ts` / `.tsx` and every test with the TypeScript compiler (a word in a comment
+  or a string is no reader; an import nothing uses is none). An export is live when an app file reads it, when a live declaration of its own file uses it (a type in a live
+  signature, a constant a live function reads: so a helper only another dead helper calls is dead too), or when a test of ANOTHER helper names it (a seam, a fixture, an oracle).
+  A test of the helper itself (`<helper>.test.mjs`, `<helper><More>.test.mjs`, and the batteries of eight helpers that have another name, listed in the test with their reasons) pins nothing.
+  The allow-list is empty. The test holds on the real sources, and 16 tests prove it can fail: a small tree with every way an export is read or not, and 8 mutants of the scan.
+- 86 exports removed (37 constants, 39 functions, 5 types, 5 re-exported names), in 34 files of `utils/`: the card's list at `b10457aa` was a starting point, and the scan found the rest
+  (for example `optInLeftOut`, `hasAnnotateStatesToSay`, `bgcLevelStates`, `structureSubtitle`, `isViewOffered`, `rectsClear`, `countMissing`, `where`, `takeTop`).
+  The imports and locals the deletions orphaned were removed too (`tsc --noUnusedLocals` reports nothing new).
+- The names of the card that stay, because something live reads them: `structureToolState` (read through `bgcToolStates(bgc, 'chemical_structure')` by the Chemical Structure view),
+  `captainCount`, `FINAL_DIR`, `FINAL_NOT_SERVED`, `splitWords`, `TextBox`, `GalleryEntry`, `SequenceGeneRow`, `SequenceGenesView` (each used by a live declaration of its file),
+  `starfishRunStateText`, `structureCount` and `galleryEntry` (read by the app). Seven exports that no app file reads stay because a test of another helper names them:
+  `setRenderedRoute` (the seam of 11 render tests), `ANALYSIS_STEPS`, `renderedTextPx`, `PANEL_INNER_PX_AT_1280`, `crossTally`, `groupDeepPkEndpoints`, and `COMPOUNDS_STICKY_QUERY`
+  (`frontendGuidelines.test.mjs` now reads the constant itself to compare it with `index.css`, instead of a pattern over its source).
+- 90 tests removed (`npm --prefix web test`: 4,857 tests, 4,839 pass, 0 fail, 18 skipped before; 4,783 tests, 4,765 pass, 0 fail, 18 skipped after, with the 16 tests of the scan
+  included), in 33 test files, with the mutants and checks of the deleted code; `rectsClear` moved into `labelPlacement.test.mjs` as the oracle of its scenes, and
+  `RECORDED_STATUSES` as a literal in the producer-equality check of `knownCluster.test.mjs`.
+- The fields of `sequenceGenesView` that only the retired track read (`bands`, `heading`, `counts`, `noBgcDetected`, `sequenceId`, `length`, `corefinderHeading`, `corefinder`,
+  `captainWords`) and the type `SequenceBand` are gone: the view is now `rows` (what `starshipGenes.ts` reads). `splitWords` stays: `geneCountView` uses it.
+- The bundle: `index-*.js` 1,408.67 kB to 1,407.88 kB (gzip 392.41 to 392.19 kB), the source map 4,935 to 4,899 kB, the stylesheet unchanged. Vite had already left the dead
+  exports out of the bundle, so the build is smaller by under a kilobyte: the gain is in the source and the tests.
+- Docs: the sentences of `CLAUDE.md`, `docs/web_app.md` and `docs/bgc_annotate.md` that named a deleted helper were changed, and `CLAUDE.md` says what the scan keeps.
+
+**Item 2: `GcfNetworkGraph.tsx`.** T808 had already removed the empty states and `noFamiliesText`; `bigscapeWhy`, `bigscapeLabel` and `cutoff` are still read by the JSX (the caption, the
+export's subtitle, the no-edge notes), so they stay. What no JSX read was five icon imports (`Filter`, `Info`, `Layers`, `Eye`, `Check`): removed (`tsc --noUnusedLocals` reports none for the file).

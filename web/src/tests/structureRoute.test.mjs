@@ -148,19 +148,6 @@ function battery(mod) {
   eq('routeLabel odd tier', mod.routeLabel(REC({ tractability_tier: 'tier a' })), 'Route not recorded');
   eq('routeLabel none', mod.routeLabel(null), null);
 
-  // a structure: Assembled with a SMILES; an older report reads its alias; a blank SMILES is none; Partial holds none
-  const smiles = 'CC(=O)N';
-  for (const r of ROUTES) {
-    eq(`hasStructure ${r}`, mod.hasStructure(REC({ structure_route: r, tractability_tier: 'Tier A', predicted_structure_smiles: smiles })), r === 'A_ASSEMBLE');
-    eq(`hasStructure ${r} no smiles`, mod.hasStructure(REC({ structure_route: r })), false);
-  }
-  eq('hasStructure old Tier A', mod.hasStructure(REC({ tractability_tier: 'Tier A', predicted_structure_smiles: smiles })), true);
-  eq('hasStructure old Bypassed', mod.hasStructure(REC({ tractability_tier: 'Bypassed', predicted_structure_smiles: smiles })), false);
-  eq('hasStructure blank', mod.hasStructure(REC({ structure_route: 'A_ASSEMBLE', predicted_structure_smiles: '  ' })), false);
-  eq('hasStructure null smiles', mod.hasStructure(REC({ structure_route: 'A_ASSEMBLE', predicted_structure_smiles: null })), false);
-  eq('hasStructure none', mod.hasStructure(null), false);
-  // a stale alias cannot make a Class only record an assembled one
-  eq('hasStructure alias disagrees', mod.hasStructure(REC({ structure_route: 'B_CLASS', tractability_tier: 'Tier A', predicted_structure_smiles: smiles })), false);
 
   // bypassed: no engine ran: the route decides, the alias only without a route, no record is not bypassed
   for (const r of ROUTES) eq(`isBypassedRecord ${r}`, mod.isBypassedRecord(REC({ structure_route: r, tractability_tier: 'Tier A' })), !['A_ASSEMBLE', 'A_PARTIAL'].includes(r));
@@ -237,6 +224,7 @@ function battery(mod) {
   const bypassed = REC({ structure_route: 'B_CLASS', mixed_locus: false, route_reasons: [decided, flag] });
   const partial = REC({ structure_route: 'A_PARTIAL', route_reasons: [flag, other] });
   eq('noStructureReason', ROUTES.map((r) => mod.noStructureReason(r)), [mod.NO_STRUCTURE_WHY.A_ASSEMBLE, mod.NO_STRUCTURE_WHY.A_PARTIAL, mod.NO_STRUCTURE_WHY.B_HOMOLOGY, mod.NO_STRUCTURE_WHY.B_CLASS, null, mod.NO_STRUCTURE_WHY.SKIP]);
+  const smiles = 'CC(=O)N';
   const assembled = REC({ structure_route: 'A_ASSEMBLE', mixed_locus: true, route_reasons: [flag, decided], predicted_structure_smiles: smiles });
 
   // groups: the six in the design's order when any record is routed, the old words only when none is, no record counted apart
@@ -266,18 +254,7 @@ function battery(mod) {
   eq('no filter matches nothing', mod.matchesRouteFilter(bgc(REC({ structure_route: 'REVIEW' })), 'all'), false);
   eq('no record matches its group', mod.matchesRouteFilter(bgc(null), 'route:NO_CHEMICAL_STRUCTURE_RECORD'), true);
   eq('an older Tier A matches its old group', mod.matchesRouteFilter(bgc(REC({ tractability_tier: 'Tier A' })), 'route:LEGACY_TIER_A'), true);
-  eq('empty note, none', mod.routeFilterEmptyNote('route:SKIP', 0), 'No cluster of this dataset is Skipped.');
-  eq('empty note, none, another route', mod.routeFilterEmptyNote('route:B_CLASS', 0), 'No cluster of this dataset is Class only.');
-  // a route that chooses clusters says nothing about structures (T768): the gallery lists each cluster (curated compounds, prediction, or a row with the reason)
-  eq('empty note, one', mod.routeFilterEmptyNote('route:A_PARTIAL', 1), null);
-  eq('empty note, many', mod.routeFilterEmptyNote('route:B_CLASS', 4), null);
-  eq('empty note, needs review names no table', mod.routeFilterEmptyNote('route:REVIEW', 10), null);
-  eq('empty note, an old word has none', mod.routeFilterEmptyNote('route:LEGACY_TIER_A', 0), null);
-  eq('empty note, no route filter', mod.routeFilterEmptyNote('druglike', 3), null);
 
-  // the notes of an older report
-  eq('note one', mod.routesNotRecordedNote(1).startsWith('1 cluster has no structure route recorded: '), true);
-  eq('note many', mod.routesNotRecordedNote(2).startsWith('2 clusters have no structure route recorded: '), true);
 
   // --- T236: the cores, the reasons, the analog hit and antiSMASH's hint ---------------------------------------------------
   const ev = (key) => EVIDENCE[key];
@@ -384,7 +361,6 @@ function battery(mod) {
   eq('hint BGC_007 the reason is the producer\'s', h7[0].withheldReasons[0].startsWith("hint_smiles is antiSMASH's own structure for an assumed collinear module order"), true);
   const h8 = hints('NC_007199.1/BGC_008')[0];
   eq('hint BGC_008 is a fragment, flagged by the producer\'s check', [h8.smiles, h8.completeness, h8.wildcardAtoms, h8.completenessReason.startsWith('incomplete structure: the SMILES has 1 wildcard atom')], ['NC(C)C(=O)NC([*])C(=O)NC(CC1=CNc2c1cccc2)C(=O)NC(C)C(=O)O', 'fragment', 1, true]);
-  eq('hint is never the predicted structure', mod.hasStructure(ev('NC_007199.1/BGC_008')), true);
   eq('hint distinct structures are distinct groups', hints('GCF_000585535.1/BGC_014').map((g) => g.candidateClusters), [[1, 2]]);
   const oddHints = mod.hintSmiles(withRoute({ hint_smiles: [
     { smiles: 'C', candidate_cluster: 1, structure_completeness: { status: 'partial', wildcard_atoms: 2, reason: 'r' } },
@@ -589,9 +565,6 @@ describe('The battery can fail: mutated copies of utils/structureRoute.ts disagr
     ['an unknown route string is a route', "(STRUCTURE_ROUTES as readonly string[]).includes(route)", 'true'],
     ['a route is read from the alias', "return prediction ? asRoute(prediction.structure_route) : null;", "return prediction ? asRoute(prediction.structure_route) ?? (prediction.tractability_tier === 'Tier A' ? 'A_PARTIAL' : null) : null;"],
     ['an odd tier is worded Tier A', "return 'Route not recorded';", "return 'Tier A';"],
-    ['a blank SMILES is a structure', "if (!prediction || nonEmptyString(prediction.predicted_structure_smiles) === null) return false;", 'if (!prediction) return false;'],
-    ['Partial holds a structure', "route !== null ? route === 'A_ASSEMBLE' : prediction.tractability_tier === LEGACY_TIER_A", "route !== null ? route === 'A_ASSEMBLE' || route === 'A_PARTIAL' : prediction.tractability_tier === LEGACY_TIER_A"],
-    ['an older Tier A holds no structure', "prediction.tractability_tier === LEGACY_TIER_A;\n}\n\n/**\n * Did the Chemical Structure step run no", "false;\n}\n\n/**\n * Did the Chemical Structure step run no"],
     ['the alias beats the route', "return route !== null ? route !== 'A_ASSEMBLE' && route !== 'A_PARTIAL' : prediction.tractability_tier === LEGACY_BYPASSED;", "return prediction.tractability_tier === LEGACY_BYPASSED;"],
     ['Partial is bypassed', "route !== 'A_ASSEMBLE' && route !== 'A_PARTIAL'", "route !== 'A_ASSEMBLE'"],
     ['a record with no record is bypassed', "export function isBypassedRecord(prediction?: TierAStructurePrediction | null): boolean {\n  if (!prediction) return false;", "export function isBypassedRecord(prediction?: TierAStructurePrediction | null): boolean {\n  if (!prediction) return true;"],
@@ -619,10 +592,7 @@ describe('The battery can fail: mutated copies of utils/structureRoute.ts disagr
     ['an unrouted record is counted routed', "const unrouted = LEGACY_GROUPS.reduce((sum, id) => sum + (tally.get(id) ?? 0), 0);", 'const unrouted = 0;'],
     ['a prototype key is a filter', "Object.prototype.hasOwnProperty.call(GROUP_WORDS, id)", '(id in GROUP_WORDS)'],
     ['a filter matches anything', "return group !== null && routeGroupOf(bgc) === group;", "return group === null || routeGroupOf(bgc) === group;"],
-    ['an old word has an empty note', "const route = asRoute(routeFilterGroup(stage));\n  if (route === null || count > 0) return null;", "const route = asRoute(routeFilterGroup(stage)) ?? 'SKIP';"],
-    ['a route that chooses clusters says a note of its own (T768)', "if (route === null || count > 0) return null;", "if (route === null) return null;"],
     ['Needs review points to a table', "return route === 'REVIEW' ? null : NO_STRUCTURE_WHY[route];", "return NO_STRUCTURE_WHY[route];"],
-    ['the note says the wrong route', "`No cluster of this dataset is ${ROUTE_WORDS[route]}.`", "`No cluster of this dataset is ${ROUTE_WORDS.SKIP}.`"],
     // --- T236 ---
     ['a record with no route gets evidence', "export function coreEvidence(prediction?: TierAStructurePrediction | null): CoreEvidenceView | null {\n  if (!prediction || recordedRoute(prediction) === null) return null;", "export function coreEvidence(prediction?: TierAStructurePrediction | null): CoreEvidenceView | null {\n  if (!prediction) return null;"],
     ['absent cores read as no core', "if (!Array.isArray(raw)) return { state: 'not_recorded' };\n  const rows = raw.filter(isObject)", "if (!Array.isArray(raw)) return { state: 'none' };\n  const rows = raw.filter(isObject)"],

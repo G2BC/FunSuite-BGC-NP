@@ -42,10 +42,7 @@ import {
   annotatorState,
   annotatorStateGroups,
   bgcAnnotateStates,
-  bgcLevelStates,
   geneColumns,
-  hasAnnotateStatesToSay,
-  optInLeftOut,
   splitNotRun,
 } from '../utils/annotationRecord.ts';
 
@@ -84,9 +81,6 @@ describe('The dataset records how BGC Annotate\'s run ended and the reader words
     assert.deepStrictEqual(groups[1].members.map((m) => m.annotator), ['antismash_harvest', 'interproscan_ingest', 'reference_homology', 'eggnog_mapper', 'dbcan', 'localization', 'transcription_factors', 'catalytic_integrity', 'p450'], 'the vocabulary\'s order');
     assert.match(groups[1].reason, /^not in this run's annotator list \(/);
     assert.ok(!groups.some((g) => g.members.some((m) => m.annotator === 'cupp')), 'cupp is no row');
-    const optIn = optInLeftOut(states('failed'));
-    assert.deepStrictEqual(optIn.map((o) => [o.annotator, o.tool]), [['cupp', 'CUPP']]);
-    assert.match(optIn[0].reason, /^opt-in, not asked for: funsuite bgc-annotate --cupp/);
   });
 
   it('hands on the producer\'s own reason of a default annotator with a switch of its own, and of one whose BGC Mining input is missing, unchanged (T527, T436 item 2)', () => {
@@ -130,7 +124,6 @@ describe('The dataset records how BGC Annotate\'s run ended and the reader words
     const groups = annotatorStateGroups(view);
     assert.strictEqual(groups.length, 1);
     assert.strictEqual(groups[0].members.length, 12);
-    assert.strictEqual(hasAnnotateStatesToSay(view), true);
   });
 
   it('reads reconciliation\'s failure with its reason: the dataset then has no summary', () => {
@@ -157,8 +150,6 @@ describe('The dataset records how BGC Annotate\'s run ended and the reader words
     assert.strictEqual(annotationShortCause(served, 'not_in_dataset'), 'the server found no BGC Annotate report for this sample');
     assert.strictEqual(bgcAnnotateStates(scenarios.failed.metadata, true).state, 'recorded', 'a recorded run is said whatever the source');
     assert.deepStrictEqual(annotatorStateGroups(none), []);
-    assert.deepStrictEqual(optInLeftOut(none), []);
-    assert.strictEqual(hasAnnotateStatesToSay(none), false);
     assert.deepStrictEqual(annotatorNotRun(none, 'catalytic_integrity'), { state: 'not_recorded' });
     for (const raw of [undefined, null, {}, { bgc_annotate: null }, { bgc_annotate: {} }, { bgc_annotate: { tool_runs: 'x' } }, 'text', 3]) {
       assert.strictEqual(bgcAnnotateStates(raw).state, 'not_recorded', JSON.stringify(raw));
@@ -196,9 +187,6 @@ describe('The dataset records how BGC Annotate\'s run ended and the reader words
   it('lists the annotators the cluster\'s summary does not list, by recorded state, and the ones that write BGC-level rows', () => {
     const split = splitNotRun(states('failed'), ['cupp', 'merops', 'dbcan', 'tcdb', 'unlisted_one']);
     assert.deepStrictEqual(split, { failed: ['merops'], notRequested: ['dbcan'], optIn: ['cupp'], notSearched: ['tcdb'], unlisted: ['unlisted_one'] });
-    const level = bgcLevelStates(states('failed'));
-    assert.deepStrictEqual(level.map((e) => [e.annotator, e.word]), [['antismash_harvest', 'Not requested'], ['context_ingest', 'Ran'], ['reference_homology', 'Not requested']]);
-    assert.strictEqual(bgcLevelStates(states('norecord')), null);
   });
 
   it('keeps the orders and the mirrors of the producer: the vocabulary\'s annotators, cupp the only opt-in one, three annotators with BGC rows (T480: reference_homology derives some)', () => {
@@ -255,7 +243,6 @@ describe('The reader can fail: mutated copies of utils/annotationRecord.ts disag
     if (m.annotatorStateGroups(failed)[0]?.kind !== 'failed') wrong.push('failures first');
     if (m.annotatorStateGroups(failed)[1]?.members.length !== 9) wrong.push('the same reason is one group');
     if (m.annotatorStateGroups(failed)[0]?.reason !== recordedRuns('failed').find((r) => r.annotator === 'merops').reason) wrong.push('the reason is the report\'s, unchanged');
-    if (m.optInLeftOut(failed).length !== 1) wrong.push('cupp left out is the opt-in line');
     if (m.annotatorStateGroups(failed).some((g) => g.members.some((x) => x.annotator === 'cupp'))) wrong.push('cupp is never a row');
     if (m.annotatorState(m.bgcAnnotateStates(meta('normal')), 'localization')?.kind !== 'partial') wrong.push('Phobius not requested makes localization Partly ran');
     if (m.annotatorState(m.bgcAnnotateStates(meta('normal')), 'eggnog_mapper')?.kind !== 'ran') wrong.push('a done annotator Ran');
@@ -286,7 +273,6 @@ describe('The reader can fail: mutated copies of utils/annotationRecord.ts disag
     ['the failures are not first', 'const rank = (kind: AnnotatorStateGroup[\'kind\']) => (kind === \'failed\' ? 0 : 1);', 'const rank = (kind: AnnotatorStateGroup[\'kind\']) => (kind === \'failed\' ? 1 : 0);'],
     ['the reasons are not grouped', 'const key = `${kind}\\u0000${reason}`;', 'const key = `${kind}\\u0000${reason}\\u0000${annotator.annotator}`;'],
     ['the opt-in left out is a row', "if (annotator.optIn && annotator.kind === 'not_requested') continue;", ''],
-    ['the opt-in line is empty', ".filter((entry) => entry.optIn && entry.kind === 'not_requested')", '.filter(() => false)'],
     ['a failed reconciliation is read as done', "reconciliation = view.status === 'done' ? { state: 'done' } : { state: 'failed', reason: view.reason ?? ANNOTATOR_NO_REASON_RECORDED };", "reconciliation = { state: 'done' };"],
     ['a dataset with no record names a state', "if (!isObject(raw) || !Array.isArray(raw.tool_runs)) return served ?", "if (!isObject(raw) || !Array.isArray(raw.tool_runs)) return { state: 'recorded', reportStatus: '', annotators: [], reconciliation: { state: 'done' }, notPlaced: null }; if (false) return served ?"],
     ['an unlisted annotator is Not run', 'if (entry === null) return { state: \'not_recorded\' };', "if (entry === null) return { state: 'recorded', kind: 'not_requested', word: 'Not requested', reasons: [] };"],

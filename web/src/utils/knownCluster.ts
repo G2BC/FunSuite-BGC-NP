@@ -39,9 +39,6 @@ export type KnownClusterStatus =
   | 'not_assessed'
   | 'not_recorded';
 
-/** The three statuses the consolidation and BGC Annotate record (decision 56); the other three are the reader's own: what the dataset cannot say. */
-export const RECORDED_STATUSES: readonly KnownClusterStatus[] = ['curated_match', 'weak_similarity', 'no_reference_match'];
-
 /** The word of each status, on a chip and in a tile. */
 export const KNOWN_CLUSTER_WORDS: Readonly<Record<KnownClusterStatus, string>> = {
   curated_match: 'Curated match',
@@ -461,39 +458,6 @@ function bgcKnownClusterBeforeTheLabel(
       : null;
   const bgcAside = analogue !== null && (analogue.state === 'none_eligible' || analogue.state === 'not_assessed') ? ` ${analogue.note}` : '';
   return { status: hit.status, word: hit.word, wording: `${hit.wording}${bgcAside}`, hit, analogue, named, otherHit: null };
-}
-
-/** How many BGCs of a dataset have each status (the BGC's level, T524), in the order the tile words them. */
-export function knownClusterCounts(
-  bgcs: readonly Pick<ConsolidatedBGC, 'mibig_top_hit' | 'funbgcs_similar_bgc' | 'mibig_search' | 'annotation'>[],
-  context: MibigSearchContext
-): Record<KnownClusterStatus, number> {
-  const counts: Record<KnownClusterStatus, number> = {
-    curated_match: 0,
-    weak_similarity: 0,
-    no_reference_match: 0,
-    funbgcs_entry_only: 0,
-    not_assessed: 0,
-    not_recorded: 0,
-  };
-  for (const bgc of bgcs) counts[bgcKnownCluster(bgc, context).status] += 1;
-  return counts;
-}
-
-/**
- * How many curated matches each source named (T598): the BGCs whose status is `curated_match`, by the source of the reference that names them
- * (`NamedReference.sourceId`). A source no BGC is named by is absent. The dashboard's tile says how many are named by an entry of FunBGCs.
- */
-export function curatedMatchSources(
-  bgcs: readonly Pick<ConsolidatedBGC, 'mibig_top_hit' | 'funbgcs_similar_bgc' | 'mibig_search' | 'annotation'>[],
-  context: MibigSearchContext
-): Record<string, number | undefined> {
-  const bySource: Record<string, number | undefined> = {};
-  for (const bgc of bgcs) {
-    const known = bgcKnownCluster(bgc, context);
-    if (known.status === 'curated_match' && known.named !== null) bySource[known.named.sourceId] = (bySource[known.named.sourceId] ?? 0) + 1;
-  }
-  return bySource;
 }
 
 /**

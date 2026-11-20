@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 import { arrowPoints, atlasMap, atlasView } from '../utils/clusterAtlas.ts';
 import { geneAnnotationFigures, readGenomeGenes, topologyTable } from '../utils/dashboardGenes.ts';
-import { genomeDashboardView, genomeSectionsDrawn, isGenomeDataset } from '../utils/genomeDashboard.ts';
+import { genomeDashboardView, genomeSectionsDrawn } from '../utils/genomeDashboard.ts';
 import { ATLAS_MAX_CLUSTERS, classesInOrder, genomeClusters, upsetView } from '../utils/genomeBgcPrediction.ts';
 import { goCircleSize, goEnrichmentView, goPStep } from '../utils/goTerms.ts';
 
@@ -33,7 +33,6 @@ const geneOf = (record, locusTag) => record.bgcs.flatMap((b) => b.genes).find((g
 
 describe('the head and the kind of input (T804)', () => {
   it('a result that BGC Mining read from a genome is a genome, and the head names the organism, the taxon, the lineage and the day of the run', () => {
-    assert.strictEqual(isGenomeDataset(RECORD), true);
     assert.deepStrictEqual(
       [VIEW.head.id, VIEW.head.organism, VIEW.head.strain, VIEW.head.taxon, VIEW.head.lineage.short, VIEW.head.runDay],
       ['GCA_012959155.1', 'Fusarium avenaceum', 'KA13', 'taxon:40199', 'Nectriaceae › Fusarium › Fusarium tricinctum species complex', '13 Nov 2026'],
@@ -44,12 +43,6 @@ describe('the head and the kind of input (T804)', () => {
   it('one line for each step that ended degraded: Chemical Structure (PARAS) and Chemical Classification (ClassyFire and NP-Classifier), nothing for a step that completed', () => {
     assert.deepStrictEqual(VIEW.head.alerts.map((a) => [a.step, a.level]), [['chemical-structure', 'degraded'], ['chemical-classification', 'degraded']]);
     assert.deepStrictEqual(VIEW.head.alerts[0].tools, ['PARAS: Partly answered, answered 18 of 19 BGCs']);
-  });
-
-  it('a Starship (BGC Mining read Gene Prediction\'s output) is no genome', () => {
-    const record = clone(RECORD);
-    record.metadata.input_from_step = 'gene_prediction';
-    assert.strictEqual(isGenomeDataset(record), false);
   });
 
   it('the sections drawn are the six of the approved page, in the order of the analysis (the three chemistry sections are T805)', () => {

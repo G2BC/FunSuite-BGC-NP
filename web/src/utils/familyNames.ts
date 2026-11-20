@@ -63,10 +63,9 @@ interface FamilyNameIndex {
   /** The record's entries by kind and id, and the first kind that names an id (an id is in one kind in practice; PANTHER ids are the one namespace two kinds share). */
   byKind: Map<string, FamilyNameEntry>;
   byId: Map<string, FamilyNameEntry>;
-  size: number;
 }
 
-const EMPTY_INDEX: FamilyNameIndex = { byKind: new Map(), byId: new Map(), size: 0 };
+const EMPTY_INDEX: FamilyNameIndex = { byKind: new Map(), byId: new Map() };
 const indexes = new WeakMap<Record<string, unknown>, FamilyNameIndex>();
 
 function indexOf(metadata: unknown): FamilyNameIndex {
@@ -76,13 +75,12 @@ function indexOf(metadata: unknown): FamilyNameIndex {
   const reconciliation = metadata.reconciliation;
   const record = isObject(reconciliation) ? reconciliation.family_names : undefined;
   const families = isObject(record) && Array.isArray(record.families) ? record.families : [];
-  const built: FamilyNameIndex = { byKind: new Map(), byId: new Map(), size: 0 };
+  const built: FamilyNameIndex = { byKind: new Map(), byId: new Map() };
   for (const raw of families) {
     const entry = entryOf(raw);
     if (entry === null) continue;
     built.byKind.set(`${entry.kind}\u0000${entry.id}`, entry);
     if (!built.byId.has(entry.id)) built.byId.set(entry.id, entry);
-    built.size += 1;
   }
   indexes.set(metadata, built);
   return built;
@@ -117,15 +115,4 @@ export function familyName(metadata: unknown, id: string, kind?: FamilyNameKind)
   const index = indexOf(metadata);
   const entry = kind === undefined ? index.byId.get(id) : index.byKind.get(`${kind}\u0000${id}`);
   return viewOf(index, id, entry, 0);
-}
-
-/** Whether the dataset carries the record at all (a report written before T791, or a dataset opened from an older file, does not). */
-export function hasFamilyNames(metadata: unknown): boolean {
-  return indexOf(metadata).size > 0;
-}
-
-/** The six CAZy classes the record always names, in the order it lists them (GH, GT, PL, CE, AA, CBM), each with its name; empty for a dataset with no record. */
-export function cazyClasses(metadata: unknown): FamilyNameView[] {
-  const index = indexOf(metadata);
-  return [...index.byKind.values()].filter((entry) => entry.kind === 'cazy_class').map((entry) => viewOf(index, entry.id, entry, 0));
 }

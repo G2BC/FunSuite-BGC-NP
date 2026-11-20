@@ -20,8 +20,8 @@ const toObject = (entries) => Object.fromEntries(entries);
 describe('the tallies agree with the counts the final output already holds (T800)', () => {
   it('counts the 46 genes the Starship keeps, as starship_summary.tsv does (genes_kept, genes_annotated)', () => {
     assert.strictEqual(SHIP.genes.length, Number(SHIP.summary.genes_kept));
-    assert.strictEqual(SHIP.genes.length - tallies.countMissing(SHIP.genes, (g) => g.role), Number(SHIP.summary.genes_annotated), 'every kept gene has a role: the annotated genes');
-    assert.strictEqual(SHIP.genes.length - tallies.countMissing(SHIP.genes, (g) => g.level), 46);
+    assert.strictEqual(tallies.tallyBy(SHIP.genes, (g) => g.role).reduce((sum, [, n]) => sum + n, 0), Number(SHIP.summary.genes_annotated), 'every kept gene has a role: the annotated genes');
+    assert.strictEqual(tallies.tallyBy(SHIP.genes, (g) => g.level).reduce((sum, [, n]) => sum + n, 0), 46);
   });
 
   it('counts the clusters by class as starship_summary.tsv writes classes_detected, and the cluster\'s own genes as the cluster does', () => {
@@ -29,9 +29,8 @@ describe('the tallies agree with the counts the final output already holds (T800
     assert.strictEqual(classes, SHIP.summary.classes_detected);
     assert.strictEqual(SHIP.clusters.length, Number(SHIP.summary.bgc_count));
     assert.strictEqual(SHIP.clusters.length, Number(SHIP.summary.bgcs_detected));
-    const inside = tallies.where(SHIP.genes, (g) => g.cluster, SHIP.clusters[0].id);
+    const inside = SHIP.genes.filter((g) => g.cluster === SHIP.clusters[0].id);
     assert.strictEqual(inside.length, SHIP.clusters[0].genes, 'the genes that name the cluster are as many as the cluster says');
-    assert.strictEqual(tallies.countMissing(SHIP.genes, (g) => g.cluster), SHIP.genes.length - SHIP.clusters[0].genes, 'the others have no cluster, and are counted as having none');
   });
 
   it('counts the Starship machinery by family and state as the summary writes its components', () => {
@@ -67,32 +66,6 @@ describe('tally and tallyBy (T800)', () => {
   it('counts the roles of the 46 real genes, the commonest first', () => {
     assert.deepStrictEqual(tallies.tallyBy(SHIP.genes, (g) => g.role), [['unknown_conserved', 27], ['unknown', 8], ['regulation', 5], ['starship_machinery', 3], ['tailoring', 2], ['scaffold_biosynthesis', 1]]);
     assert.deepStrictEqual(tallies.tallyBy(SHIP.genes, (g) => g.level), [['E3', 30], ['E5', 8], ['E1', 6], ['E2', 2]]);
-  });
-
-  it('says how many records have no value, apart from the tally', () => {
-    const genes = [{ tm: 0 }, { tm: null }, { tm: 3 }, {}];
-    assert.strictEqual(tallies.countMissing(genes, (g) => g.tm), 2, 'null and absent; a 0 is a value');
-    assert.deepStrictEqual(tallies.tallyBy(genes, (g) => g.tm), [[0, 1], [3, 1]]);
-  });
-
-  it('counts a real field that is null for some genes without calling the null a value', () => {
-    const withHelices = tallies.tallyBy(SHIP.genes, (g) => g.tm_count);
-    assert.strictEqual(tallies.countMissing(SHIP.genes, (g) => g.tm_count) + withHelices.reduce((sum, [, n]) => sum + n, 0), SHIP.genes.length, 'every gene is either counted or missing');
-  });
-});
-
-describe('where, the genes of a role (T800)', () => {
-  it('keeps the genes of one role, or of several, in their order', () => {
-    const regulators = tallies.where(SHIP.genes, (g) => g.role, 'regulation');
-    assert.strictEqual(regulators.length, 5);
-    assert.deepStrictEqual(regulators.map((g) => g.locus_tag), SHIP.genes.filter((g) => g.role === 'regulation').map((g) => g.locus_tag));
-    assert.strictEqual(tallies.where(SHIP.genes, (g) => g.role, 'tailoring', 'scaffold_biosynthesis').length, 3);
-    assert.deepStrictEqual(tallies.where(SHIP.genes, (g) => g.role), [], 'no value asked for, no gene');
-    assert.deepStrictEqual(tallies.where(SHIP.genes, (g) => g.role, 'transport'), []);
-  });
-  it('counts the genome\'s genes of a role as the tally does', () => {
-    const roles = toObject(tallies.tallyBy(GENOME.genes, (g) => g.role));
-    for (const [role, n] of Object.entries(roles)) assert.strictEqual(tallies.where(GENOME.genes, (g) => g.role, role).length, n, role);
   });
 });
 
@@ -187,19 +160,6 @@ describe('basesCoveredOnce: the bases under the genes, each once (T800)', () => 
   });
 });
 
-describe('takeTop: what is shown of how many (T800)', () => {
-  it('cuts a tally and says how many entries there were', () => {
-    const roles = tallies.tallyBy(SHIP.genes, (g) => g.role);
-    const top = tallies.takeTop(roles, 4);
-    assert.deepStrictEqual(top.shown, roles.slice(0, 4));
-    assert.strictEqual(top.of, 6);
-    assert.strictEqual(top.more, 2);
-    assert.deepStrictEqual(tallies.takeTop(roles, 10).shown, roles);
-    assert.strictEqual(tallies.takeTop(roles, 10).more, 0);
-    assert.deepStrictEqual(tallies.takeTop(roles, -3).shown, []);
-  });
-});
-
 describe('mutants of utils/dashboardTallies.ts are noticed', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dashboard-tallies-'));
   after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -217,9 +177,8 @@ describe('mutants of utils/dashboardTallies.ts are noticed', () => {
     if (roles !== JSON.stringify([['unknown_conserved', 27], ['unknown', 8], ['regulation', 5], ['starship_machinery', 3], ['tailoring', 2], ['scaffold_biosynthesis', 1]])) found.push('the roles of the real genes');
     if (JSON.stringify(m.tally(['y', 'x'])) !== '[["x",1],["y",1]]') found.push('a tie is in the order of the names');
     if (JSON.stringify(m.tally(['a', null, '', ' ', 'a'])) !== '[["a",2]]') found.push('a blank is no value');
+    if (JSON.stringify(m.tally(['a', undefined, 'a'])) !== '[["a",2]]') found.push('an undefined is no value');
     if (JSON.stringify(m.tally([0, 0, 1])) !== '[[0,2],[1,1]]') found.push('a 0 is a value');
-    if (m.countMissing([{ v: 0 }, { v: null }, {}], (r) => r.v) !== 2) found.push('countMissing');
-    if (JSON.stringify(m.where(SHIP.genes, (g) => g.role, 'regulation').length) !== '5') found.push('where');
     const cross = m.crossTally(SHIP.genes, (g) => g.role, (g) => g.level);
     if (cross.count('regulation', 'E1') !== SHIP.genes.filter((g) => g.role === 'regulation' && g.level === 'E1').length) found.push('a cell');
     if (cross.rowTotal('regulation') !== 5 || cross.colTotal('E2') !== 2 || cross.total !== 46) found.push('the totals');
@@ -232,7 +191,6 @@ describe('mutants of utils/dashboardTallies.ts are noticed', () => {
     if (m.basesCoveredOnce(SHIP.genes) !== tallies.basesCoveredOnce(SHIP.genes)) found.push('the real genes');
     if (m.basesCoveredOnce([{ start: 5, end: 4 }]) !== 0) found.push('a span with its end before its start');
     if (m.basesCoveredOnce([{ start: 1.5, end: 4 }]) !== 0 || m.basesCoveredOnce([{ start: 0, end: 4 }]) !== 0) found.push('a coordinate that is not a 1-based whole number covers nothing');
-    if (m.takeTop([['a', 2], ['b', 1]], 1).more !== 1) found.push('takeTop');
     return found;
   };
   it('the real module is right', () => assert.deepStrictEqual(wrong(tallies), []));
@@ -242,7 +200,6 @@ describe('mutants of utils/dashboardTallies.ts are noticed', () => {
     ['a blank is a value', "!(typeof value === 'string' && value.trim() === '')", 'true'],
     ['a null is a value', 'value !== null && value !== undefined &&', 'value !== null &&'],
     ['a 0 is no value', 'const isValue = (value: unknown): boolean =>', 'const isValue = (value: unknown): boolean => value !== 0 &&'],
-    ['the genes of a role include every gene', 'return value !== null && value !== undefined && wanted.has(value);', 'return true;'],
     ['a record that lacks a reading is counted', 'if (!isValue(r) || !isValue(c)) {', 'if (false) {'],
     ['the column totals count the rows', 'colCounts.set(c as C, (colCounts.get(c as C) ?? 0) + 1);', 'colCounts.set(c as C, (colCounts.get(c as C) ?? 0) + 2);'],
     ['the cells forget the column', 'return `${typeof r}:${String(r)}|${typeof c}:${String(c)}`', 'return `${typeof r}:${String(r)}`'],
@@ -251,7 +208,6 @@ describe('mutants of utils/dashboardTallies.ts are noticed', () => {
     ['the spans are not sorted', '.sort((a, b) => a.start - b.start || a.end - b.end);', ';'],
     ['a span from position 0 counts', 's.start >= 1 &&', ''],
     ['a fractional coordinate counts', 'Number.isInteger(s.start) && Number.isInteger(s.end) &&', ''],
-    ['takeTop forgets what it cut', 'more: Math.max(0, entries.length - n)', 'more: 0'],
   ];
   for (const [name, from, to] of MUTANTS) {
     it(`the table catches: ${name}`, async () => {

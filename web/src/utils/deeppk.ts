@@ -95,10 +95,6 @@ export function deepPkInterpretation(text?: string | null): string | null {
 export const DEEPPK_PRIVACY_STATEMENT =
   'Deep-PK is an external service: the predicted structures (SMILES) are sent to the Deep-PK server at the University of Queensland (biosig.lab.uq.edu.au/deeppk), which deletes stored data 7 days after the results are ready. Nothing is sent unless you ask for it.';
 
-/** How a run switches Deep-PK on, per execution path. */
-export const DEEPPK_HOW_TO_ENABLE =
-  'tick the Deep-PK box when starting a job, run funsuite bioactivity-properties --deeppk, or set deeppk.enabled: true in config/config.yaml';
-
 // ---------------------------------------------------------------------------------------------------------------------
 // The Deep-PK tables of a BGC's Bioactivity & Properties tab (T770): every endpoint, grouped, one column for each compound
 // ---------------------------------------------------------------------------------------------------------------------

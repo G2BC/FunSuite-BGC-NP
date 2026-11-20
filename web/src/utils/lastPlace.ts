@@ -45,12 +45,3 @@ export function recallPlace(storage: PlaceStorage): ViewRoute | null {
   const route = parseViewRoute(kept);
   return route !== null && route.sample !== '' ? route : null;
 }
-
-/** Forgets the last place (the sample it names was removed, or no longer exists). */
-export function forgetPlace(storage: PlaceStorage): void {
-  try {
-    storage.removeItem(LAST_PLACE_KEY);
-  } catch {
-    // nothing to forget
-  }
-}

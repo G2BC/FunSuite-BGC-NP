@@ -18,10 +18,8 @@ import {
   CHECK_WORDS_CORE,
   KNOWN_CLUSTER_NOTE,
   KNOWN_CLUSTER_WORDS,
-  RECORDED_STATUSES,
   coverageWords,
   knownCluster,
-  knownClusterCounts,
   knownClusterHit,
   knownClusterWording,
 } from '../utils/knownCluster.ts';
@@ -129,17 +127,6 @@ describe('the status of a BGC against the MIBiG reference clusters (T503)', () =
     assert.match(view.wording, /^The rule could not assess this hit: not recorded: /);
   });
 
-  it('counts the statuses of a dataset, one per BGC', () => {
-    const bgcs = Object.entries(records).filter(([key]) => !['source', 'mibig_blast'].includes(key)).map(([, record]) => record);
-    const counts = knownClusterCounts(bgcs, RAN);
-    assert.strictEqual(Object.values(counts).reduce((a, b) => a + b, 0), bgcs.length);
-    assert.deepStrictEqual(
-      counts,
-      { curated_match: 3, weak_similarity: 3, no_reference_match: 1, funbgcs_entry_only: 1, not_assessed: 1, not_recorded: 1 },
-    );
-    assert.deepStrictEqual([...RECORDED_STATUSES], ['curated_match', 'weak_similarity', 'no_reference_match']);
-  });
-
   it('uses the known_cluster a hit records, and the verdict of label_eligible when it records none', () => {
     const hit = { accession: 'BGC0000001.5', description: 'x', similarity: 90 };
     assert.strictEqual(knownCluster({ mibig_top_hit: { ...hit, label_eligible: true } }, RAN).status, 'curated_match');
@@ -181,7 +168,7 @@ describe('the words are the producer\'s (T503; consolidation/mibig_label.py)', (
     assert.strictEqual(Object.keys(python).length, 4);
     for (const [name, words] of Object.entries(python)) assert.strictEqual(CHECK_WORDS[codes[name]], words, `${codes[name]} is worded as the producer words it`);
     assert.deepStrictEqual(Object.keys(CHECK_WORDS).sort(), Object.values(codes).sort());
-    for (const status of RECORDED_STATUSES) assert.ok(labelPy.includes(`"${status}"`), `${status} is a producer's status`);
+    for (const status of ['curated_match', 'weak_similarity', 'no_reference_match']) assert.ok(labelPy.includes(`"${status}"`), `${status} is a producer's status`);
     assert.deepStrictEqual(Object.keys(KNOWN_CLUSTER_WORDS), ['curated_match', 'weak_similarity', 'no_reference_match', 'funbgcs_entry_only', 'not_assessed', 'not_recorded']);
   });
 
@@ -252,7 +239,6 @@ describe('The reader can fail: mutated copies of utils/knownCluster.ts disagree 
     expect('the wording of a weak hit', view('weak_small_reference').wording.startsWith('The best MIBiG 4.0 hit is weak similarity'), true);
     expect('the release of a report with none', m.knownCluster({ mibig_top_hit: null }, { search: 'completed', reason: null, release: null }).wording.startsWith('No qualifying match in MIBiG (release not recorded)'), true);
     expect('a FunBGCs-shaped hit of an old report is no MIBiG hit', m.knownCluster({ mibig_top_hit: { accession: 'FBGC00253', description: 'x' } }, RAN).status, 'funbgcs_entry_only');
-    expect('the counts', Object.values(m.knownClusterCounts([records.curated, records.weak_small_reference, records.no_hit], RAN)).join(','), '1,1,1,0,0,0');
     expect('the coverage words', m.coverageWords(view('curated').basis).includes('over all 27 genes of the BGC: 5'), true);
     expect('label_eligible false is weak, whatever the score', m.knownCluster({ mibig_top_hit: { accession: 'a', description: 'b', similarity: 100, label_eligible: false } }, RAN).status, 'weak_similarity');
     return wrong;
@@ -279,7 +265,6 @@ describe('The reader can fail: mutated copies of utils/knownCluster.ts disagree 
     ['the weak wording claims a name', "so it is kept as evidence and names nothing.", "so it names this BGC."],
     ['the note that denies novelty is dropped', "'Absence of a match is not evidence of novelty: the reference sets hold only the clusters curated so far, and KnownClusterBlast compares gene content, not chemistry.'", "''"],
     ['the release is not named', "const mibigName = (release: string | null): string => (release ? `MIBiG ${release}` : 'MIBiG (release not recorded)');", "const mibigName = (release: string | null): string => 'MIBiG';"],
-    ['the counts skip a status', "for (const bgc of bgcs) counts[bgcKnownCluster(bgc, context).status] += 1;", "for (const bgc of bgcs) if (bgcKnownCluster(bgc, context).status !== 'weak_similarity') counts[bgcKnownCluster(bgc, context).status] += 1;"],
     ['the coverage hides the envelope', "basis.basis === 'core' && basis.envelope.genes !== null && basis.envelope.paired !== null", "false"],
   ];
   for (const [name, from, to] of MUTANTS) {

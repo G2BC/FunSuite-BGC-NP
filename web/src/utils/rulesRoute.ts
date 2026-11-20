@@ -16,12 +16,6 @@
 /** The route of the page. */
 export const RULES_ROUTE = '#/rules';
 
-/** What a rule id looks like. The document's ids are checked against the document, never against this alone. */
-export const RULE_ID_PATTERN = /^[A-Z]{1,3}-\d+$/;
-
-/** What a section slug looks like: letters, digits, hyphens and underscores (what `slugify` leaves). */
-export const SECTION_SLUG_PATTERN = /^[\p{L}\p{N}_-]+$/u;
-
 /** The most characters of a target the page repeats back: a hostile address is cut, never printed whole. */
 export const TARGET_ECHO_MAX = 60;
 
@@ -44,12 +38,6 @@ export function ruleRoute(id: string): string {
 /** The route of one section: `#/rules?section=<slug>`. */
 export function sectionRoute(slug: string): string {
   return `${RULES_ROUTE}?section=${encodeURIComponent(slug)}`;
-}
-
-/** The rules page's route for a target (none: the page alone). */
-export function rulesRouteFor(target: RulesTarget | null): string {
-  if (target === null) return RULES_ROUTE;
-  return target.kind === 'rule' ? ruleRoute(target.id) : sectionRoute(target.slug);
 }
 
 /** What a rules route names: the target it scrolls to (null: none named). */

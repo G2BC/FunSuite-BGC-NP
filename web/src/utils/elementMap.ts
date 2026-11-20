@@ -8,13 +8,11 @@
  * real genes of two Starships. Nothing is invented: a gene is where the record puts it (1-based inclusive), a flag is a record's component, a bracket a detected cluster. The labels' lanes are
  * `utils/flagLayout.ts`'s, laid out for the map at a 1280 px window.
  */
-import { FLAG_CHAR_PX, FLAG_EXTRA_PX, LANE_PX, MAP_NOMINAL_PX, flagWidth, placeFlags } from './flagLayout.ts';
+import { LANE_PX, MAP_NOMINAL_PX, flagWidth, placeFlags } from './flagLayout.ts';
 
 /** An element longer than this many bases is drawn in several rows, all at one scale (the longest of the 368 Starships, 697,938 bp, takes three). */
 export const MAP_ROW_BP = 250_000;
 
-/** The height of the strip of genes, in the units of its view box (`0 0 1000 32`). */
-export const TRACK_HEIGHT = 32;
 const SCAFFOLD_BAND: readonly [number, number] = [2, 30];
 const PLAIN_BAND: readonly [number, number] = [7, 25];
 /** The longest an arrow's head is, in view-box units. */
@@ -233,5 +231,3 @@ export function buildElementMap(input: MapInput): ElementMap {
 
 /** The height of a row's strip of flags, in px: its lanes and the stem foot. */
 export const flagsHeight = (lanes: number): number => lanes * LANE_PX + 6;
-
-export { FLAG_CHAR_PX, FLAG_EXTRA_PX, LANE_PX };

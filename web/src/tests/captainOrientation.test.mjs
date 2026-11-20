@@ -19,7 +19,6 @@ import {
   captainNoneWithin,
   captainOrientation,
   captainThresholdBp,
-  captainThresholdSentence,
   formatBpCount,
   orientationDetail,
 } from '../utils/captainOrientation.ts';
@@ -183,8 +182,6 @@ describe('the heuristic stays a heuristic: no Starship call, no probability (T19
       ...Object.values(ORIENTATION_CHIP_TEXT),
       ...Object.values(CAPTAIN_SIDE_SHORT),
       ...Object.values(CAPTAIN_SIDE_SENTENCE),
-      captainThresholdSentence(1000),
-      captainThresholdSentence(null),
       captainNoneWithin(1000, 3, 'NC_1').text,
       captainNoneWithin(null, 3, 'NC_1').text,
     ];
@@ -247,15 +244,6 @@ describe('the distance threshold of a report (T193)', () => {
     assert.strictEqual(formatBpCount(1000), `${(1000).toLocaleString()} bp`);
     assert.strictEqual(formatBpCount(0), '0 bp');
     assert.strictEqual(formatBpCount(56506), `${(56506).toLocaleString()} bp`);
-  });
-
-  it('says the threshold the report records, or that it records none', () => {
-    assert.strictEqual(
-      captainThresholdSentence(1000),
-      `Distance threshold of this report: ${(1000).toLocaleString()} bp. A captain farther from the BGC than that is not reported as its nearest.`
-    );
-    assert.match(captainThresholdSentence(0), /Distance threshold of this report: 0 bp\./);
-    assert.match(captainThresholdSentence(null), /records no distance threshold: it was consolidated before FunSuite had one, so the nearest captain is shown at any distance/);
   });
 });
 

@@ -30,12 +30,11 @@ import { isAnnotatorTool } from './detectorTools.ts';
 import { buildElementMap } from './elementMap.ts';
 import type { ElementMap, MapComponent, MapGene } from './elementMap.ts';
 import { tierCode } from './evidenceTier.ts';
-import { genePredictionSummary, geneSupportView, hostModelsUsed, miniprotSupportedGenes, starshipComponentsOfDataset, toolBars } from './genePrediction.ts';
+import { genePredictionSummary, geneSupportView, miniprotSupportedGenes, starshipComponentsOfDataset, toolBars } from './genePrediction.ts';
 import type { GeneSupportView, ToolBarsView } from './genePrediction.ts';
 import { goSlimView } from './goTerms.ts';
 import type { GoView } from './goTerms.ts';
 import { MAP_NOMINAL_PX } from './flagLayout.ts';
-import { sampleKind } from './sampleKind.ts';
 import { recordedProximities } from './starshipMachinery.ts';
 import type { ElementRecord } from './starshipElement.ts';
 import { FAMILY_WORDS, STATE_ORDER, STATE_WORDS } from './starshipComponents.ts';
@@ -328,7 +327,7 @@ export function annotatorCoverage(metadata: unknown): CoverageRow[] {
 }
 
 export type { GoView } from './goTerms.ts';
-export type { ToolBarKind, ToolBarsView, ToolBarGroup, ToolBar } from './genePrediction.ts';
+export type { ToolBarKind, ToolBarsView } from './genePrediction.ts';
 
 export interface GeneAnnotationView {
   genes: readonly DashboardGene[];
@@ -442,9 +441,6 @@ export interface StarshipDashboardView {
   geneFamilies: BgcAnnotationPanel[];
   elementRecord: ElementRecord['rows'];
 }
-
-/** Whether the dataset is a Starship: the page is drawn only for one (a Starship analysed without Gene Prediction is a genome). */
-export const isStarshipDataset = (report: { metadata?: unknown } | null | undefined): boolean => sampleKind(report) === 'starship';
 
 /** The whole Starship dashboard of the dataset, with the element record the final output's Starship summary gave (`null` while it is not listed or not read). */
 export function starshipDashboardView(report: ConsolidatedSampleReport, element: ElementRecord | null): StarshipDashboardView {

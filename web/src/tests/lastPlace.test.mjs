@@ -43,8 +43,6 @@ function findings(mod) {
     check('the last one wins', mod.recallPlace(storage), { sample: 'GCF_000002655.1', cluster: null, view: 'clusters', query: { columns: 'annotation' }, extra: [] });
     for (const other of ['#/', '#/progress', '#/bgcs/BGC_001', '', '#/rules?rule=BA-1']) mod.rememberPlace(storage, other);
     check('an address that is no place of the results leaves what was kept', mod.recallPlace(storage)?.sample, 'GCF_000002655.1');
-    mod.forgetPlace(storage);
-    check('forgotten', mod.recallPlace(storage), null);
   }
   {
     const storage = memory();
@@ -59,7 +57,6 @@ function findings(mod) {
     try {
       mod.rememberPlace(storage, cluster);
       check('a storage that refuses is no place', mod.recallPlace(storage), null);
-      mod.forgetPlace(storage);
     } catch {
       threw = true;
     }
@@ -102,8 +99,6 @@ describe('The battery can fail: mutated copies of utils/lastPlace.ts disagree wi
     ['a refusing storage is an error on read', "  } catch {\n    return null;\n  }", "  } catch (error) {\n    throw error;\n  }"],
     ['a kept address that names no sample is a place', "return route !== null && route.sample !== '' ? route : null;", 'return route;'],
     ['nothing kept is a place', 'if (kept === null) return null;', ''],
-    ['forgetting forgets nothing', 'storage.removeItem(LAST_PLACE_KEY);', ''],
-    ['a refusing storage is an error on forget', "  } catch {\n    // nothing to forget\n  }", "  } catch (error) {\n    throw error;\n  }"],
   ];
   for (const [name, from, to] of MUTANTS) {
     it(`notices: ${name}`, async () => {

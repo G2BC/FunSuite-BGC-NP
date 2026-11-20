@@ -28,7 +28,6 @@ import { genomeBgcPredictionView } from './genomeBgcPrediction.ts';
 import type { GenomeBgcPredictionView } from './genomeBgcPrediction.ts';
 import { goEnrichmentView } from './goTerms.ts';
 import type { GoEnrichmentView } from './goTerms.ts';
-import { sampleKind } from './sampleKind.ts';
 import { annotatorCoverage, headView } from './starshipDashboard.ts';
 import type { CoverageRow, HeadView } from './starshipDashboard.ts';
 
@@ -66,9 +65,6 @@ export interface GenomeDashboardView {
   chemicalClassification: ChemicalClassificationView | null;
   bioactivities: BioactivitiesView | null;
 }
-
-/** Whether the dataset is a whole genome: the page is drawn for one (a Starship has its own dashboard). */
-export const isGenomeDataset = (report: { metadata?: unknown } | null | undefined): boolean => sampleKind(report) === 'genome';
 
 /** The sections this view draws, in the order of the analysis (the navigation lists these and no other). */
 export function genomeSectionsDrawn(view: GenomeDashboardView): SectionId[] {

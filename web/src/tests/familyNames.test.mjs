@@ -51,7 +51,6 @@ function battery(mod) {
   check('a dataset with no record is the id alone', () => {
     for (const metadata of [undefined, null, {}, { reconciliation: {} }, { reconciliation: { family_names: null } }, { reconciliation: { family_names: { families: 'x' } } }]) {
       assert.strictEqual(mod.familyName(metadata, 'IPR001138').recorded, false);
-      assert.strictEqual(mod.hasFamilyNames(metadata), false);
     }
   });
   check('a P450 subfamily has no name of its own and its family has', () => {
@@ -84,13 +83,7 @@ function battery(mod) {
     assert.strictEqual(mod.familyName(metadata, 'B').recorded, true);
     assert.strictEqual(mod.familyName(metadata, 'C').name, 'c');
     assert.strictEqual(mod.familyName(metadata, 'A').recorded, false);
-    assert.strictEqual(mod.hasFamilyNames(metadataOf([null, {}, entry('A', 'not_a_kind'), { kind: 'tf_family' }])), false, 'only a well-formed entry is a record');
-  });
-  check('the six CAZy classes come in the record\'s order with their names', () => {
-    assert.deepStrictEqual(mod.cazyClasses(real).map((view) => [view.id, view.name]), [
-      ['GH', 'Glycoside hydrolases'], ['GT', 'Glycosyltransferases'], ['PL', 'Polysaccharide lyases'], ['CE', 'Carbohydrate esterases'], ['AA', 'Auxiliary activities'], ['CBM', 'Carbohydrate-binding modules'],
-    ]);
-    assert.deepStrictEqual(mod.cazyClasses({}), []);
+    assert.strictEqual(mod.familyName(metadata, 'null', 'tf_family').recorded, false, 'an entry with no id is no entry');
   });
   check('a parent that is not in the record is no parent, and a cycle ends', () => {
     assert.strictEqual(mod.familyName(metadataOf([entry('P:SF1', 'panther_family', { parent: 'P' })]), 'P:SF1').parent, null);
@@ -105,7 +98,6 @@ function battery(mod) {
   });
   check('the index is built once for a dataset and answers the same twice', () => {
     assert.strictEqual(mod.familyName(real, 'IPR001138').name, mod.familyName(real, 'IPR001138').name);
-    assert.strictEqual(mod.hasFamilyNames(real), true);
   });
   return wrong;
 }
@@ -123,7 +115,7 @@ describe('The names of the families a summary cites, from one reader (T791)', ()
     const block = cazyFamilies.match(/CAZY_CLASS_NAMES: dict\[str, str\] = \{([^}]*)\}/)?.[1] ?? '';
     const classes = Object.fromEntries([...block.matchAll(/"([A-Z]+)": "([^"]+)"/g)].map((m) => [m[1], m[2]]));
     assert.deepStrictEqual(Object.keys(classes), ['GH', 'GT', 'PL', 'CE', 'AA', 'CBM']);
-    assert.deepStrictEqual(names.cazyClasses(real).map((view) => [view.id, view.name]), Object.entries(classes));
+    assert.deepStrictEqual(record.family_names.families.filter((e) => e.kind === 'cazy_class').map((e) => [e.id, e.name]), Object.entries(classes));
     assert.match(read('docs', 'redesign', 'tools', 'build_sections.py'), /CAZY = \{"GH": "Glycoside hydrolases", "GT": "Glycosyltransferases", "PL": "Polysaccharide lyases", "CE": "Carbohydrate esterases", "AA": "Auxiliary activities", "CBM": "Carbohydrate-binding modules"\}/);
   });
 
@@ -229,6 +221,8 @@ describe('The battery can fail: mutated copies of utils/familyNames.ts disagree 
     ['a family has no parent', "parent: parentEntry === undefined ? null : viewOf(index, parentEntry.id, parentEntry, depth + 1),", 'parent: null,'],
     ['a CAZy family looks for its parent among the families', "const parentKind: FamilyNameKind = entry.kind === 'cazy_family' ? 'cazy_class' : entry.kind;", 'const parentKind: FamilyNameKind = entry.kind;'],
     ['a cycle of parents does not end', 'entry.parent !== null && depth < 3 ?', 'entry.parent !== null && depth < 1000 ?'],
+    ['the name is read from the id', 'name: text(raw.name),', 'name: text(raw.id),'],
+    ['the status is not read', 'status: text(raw.status),', 'status: null,'],
     ['the kind the caller names is ignored', "const entry = kind === undefined ? index.byId.get(id) : index.byKind.get(`${kind}\\u0000${id}`);", 'const entry = index.byId.get(id);'],
     ['an entry of an unknown kind is read', 'FAMILY_NAME_KINDS.find((candidate) => candidate === raw.kind);', "raw.kind as FamilyNameKind | undefined;"],
     ['an entry with no id is read', 'if (id === null || kind === undefined) return null;', 'if (kind === undefined) return null;'],
@@ -239,8 +233,6 @@ describe('The battery can fail: mutated copies of utils/familyNames.ts disagree 
     ['the first entry of an id is not kept', 'if (!built.byId.has(entry.id)) built.byId.set(entry.id, entry);', 'built.byId.set(entry.id, entry);'],
     ['the record is read when it is no list', 'Array.isArray(record.families) ? record.families : [];', 'record.families as unknown[];'],
     ['the record is read from another key', 'reconciliation.family_names : undefined;', 'reconciliation.family_name : undefined;'],
-    ['the classes are not told apart', "entry.kind === 'cazy_class'", "entry.kind === 'cazy_family'"],
-    ['a record with no entry is a record', 'return indexOf(metadata).size > 0;', 'return true;'],
   ];
 
   for (const [name, from, to] of MUTANTS) {

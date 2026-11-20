@@ -8,7 +8,6 @@ import {
   distanceToRect,
   placeLabels,
   rectClearsDisc,
-  rectsClear,
   slideInto,
 } from '../utils/labelPlacement.ts';
 import { monoTextBox, svgTextMetrics } from '../utils/svgText.ts';
@@ -19,6 +18,9 @@ const ANCHOR = { x: 500, y: 400, r: 30 };
 const base = { bounds: BOUNDS, discs: [], gap: 4, clearance: 3 };
 const request = (over = {}) => ({ id: 'a', width: 100, height: 20, anchor: ANCHOR, towards: 0, ...over });
 const centre = (b) => [(b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2];
+// the oracle of the scenes below: two boxes are clear when they are at least `clearance` apart along an axis
+const rectsClear = (a, b, clearance) =>
+  a.x2 + clearance <= b.x1 + 1e-9 || b.x2 + clearance <= a.x1 + 1e-9 || a.y2 + clearance <= b.y1 + 1e-9 || b.y2 + clearance <= a.y1 + 1e-9;
 
 function generator(seed) {
   let state = seed;
@@ -37,15 +39,11 @@ describe('the geometry a label is judged with (T187)', () => {
     assert.strictEqual(distanceToRect(rect, 40, 30), Math.hypot(10, 10));
   });
 
-  it('clears a disc by its edge and a rectangle by an axis', () => {
+  it('clears a disc by its edge', () => {
     const rect = { x1: 10, y1: 10, x2: 30, y2: 20 };
     assert.ok(rectClearsDisc(rect, { x: 40, y: 15, r: 7 }, 3), 'exactly the clearance');
     assert.ok(!rectClearsDisc(rect, { x: 40, y: 15, r: 7.1 }, 3));
     assert.ok(!rectClearsDisc(rect, { x: 20, y: 15, r: 1 }, 0), 'a disc under the rectangle');
-    assert.ok(rectsClear(rect, { x1: 33, y1: 10, x2: 50, y2: 20 }, 3), 'exactly the clearance along x');
-    assert.ok(!rectsClear(rect, { x1: 32.9, y1: 10, x2: 50, y2: 20 }, 3));
-    assert.ok(rectsClear(rect, { x1: 12, y1: 23, x2: 20, y2: 30 }, 3), 'clear along y only');
-    assert.ok(!rectsClear(rect, { x1: 12, y1: 12, x2: 20, y2: 30 }, 0), 'overlapping');
   });
 
   it('slides a rectangle back into the bounds, and refuses one that is larger than they are', () => {

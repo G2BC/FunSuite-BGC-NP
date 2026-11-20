@@ -15,7 +15,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { MIBIG_ANALOGUE_SOURCES, MIBIG_ANALOGUE_SOURCE_WORDS, analogueReleaseWords, bgcAnnotation, mibigAnalogue, mibigReleaseWords } from '../utils/annotationRecord.ts';
-import { bgcKnownCluster, curatedMatchSources, knownCluster, knownClusterCounts } from '../utils/knownCluster.ts';
+import { bgcKnownCluster, knownCluster } from '../utils/knownCluster.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const records = JSON.parse(fs.readFileSync(path.join(here, 'mibigAnalogue.records.json'), 'utf-8'));
@@ -225,14 +225,6 @@ describe('bgcKnownCluster() joins the top hit and the analogue: what the cell sa
     assert.strictEqual(five.named.releaseWords, 'MIBiG 5.0rc1 (pre-release)');
     assert.strictEqual(bgcKnownCluster(withoutSummary('weak_4'), R4).named, null);
   });
-
-  it('counts the BGCs by what they say: a chosen analogue is a curated match', () => {
-    const names = ['gliotoxin_4', 'entry_no_hit_4', 'entry_over_hit_4', 'kcb_chosen_4', 'weak_4', 'no_hit_4'];
-    const withIt = knownClusterCounts(names.map(bgc), R4);
-    const without = knownClusterCounts(names.map(withoutSummary), R4);
-    assert.deepStrictEqual(without, { curated_match: 2, weak_similarity: 2, no_reference_match: 0, funbgcs_entry_only: 2, not_assessed: 0, not_recorded: 0 });
-    assert.deepStrictEqual(withIt, { curated_match: 4, weak_similarity: 1, no_reference_match: 0, funbgcs_entry_only: 1, not_assessed: 0, not_recorded: 0 });
-  });
 });
 
 describe('An entry of FunBGCs as the analogue (T598): the source and the release are FunBGCs\', never KnownClusterBlast\'s or MIBiG\'s', () => {
@@ -275,13 +267,6 @@ describe('An entry of FunBGCs as the analogue (T598): the source and the release
     const entry = view.alternatives.find((a) => a.source === 'funbgcs_entry');
     assert.deepStrictEqual([entry.accession, entry.sourceShort, entry.releaseWords, entry.oneToOne, entry.referenceGenes], ['FBGC00058', 'FunBGCs entries (reference_homology)', 'FunBGCs 2026-10-02+654b43f', 100, 12]);
     assert.match(entry.words, /; BGC Annotate's similarity to the FunBGCs entries \(reference_homology\), FunBGCs 2026-10-02\+654b43f\.$/);
-  });
-
-  it('counts the curated matches by the source that names them', () => {
-    const names = ['fumisoquin_funbgcs', 'gliotoxin_kcb_with_funbgcs_alternatives', 'terpene_part_mibig_with_funbgcs_judged', 'weak_three_sources'];
-    assert.deepStrictEqual(curatedMatchSources(names.map(fb), R5), { funbgcs_entry: 1, knownclusterblast: 1, reference_homology: 1 });
-    assert.deepStrictEqual(curatedMatchSources(names.map((name) => { const b = fb(name); delete b.annotation; return b; }), R5), { knownclusterblast: 1 }); // the consolidation alone: only the hit that may name a BGC
-    assert.deepStrictEqual(curatedMatchSources([], R5), {});
   });
 
   it('says "curated references" and names the three sources when none may name the BGC, and the entries below the floor of both searches', () => {
@@ -355,7 +340,6 @@ describe('The readers can fail: mutated copies of utils/annotationRecord.ts and 
     expect('a none_eligible analogue is said', m.bgcKnownCluster(bgc('weak_4'), R4).wording.includes('BGC Annotate judged 3 MIBiG references from KnownClusterBlast and the fungal MIBiG entries'), true);
     expect('no summary, no analogue words', m.bgcKnownCluster(withoutSummary('weak_4'), R4).wording, m.knownCluster(withoutSummary('weak_4'), R4).wording);
     expect('a consolidation naming says the release of the hit, not the report\'s', m.bgcKnownCluster(withoutSummary('kcb_chosen_4'), R5).named.releaseWords, 'MIBiG 4.0');
-    expect('the counts read the BGC level', m.knownClusterCounts([bgc('gliotoxin_4'), bgc('weak_4')], R4).curated_match, 1);
     const view = m.bgcKnownCluster(bgc('gliotoxin_5'), R5);
     expect('the 5.0rc1 KnownClusterBlast release', view.named.releaseWords, 'MIBiG 5.0rc1 (pre-release)');
     return wrong;
@@ -370,7 +354,6 @@ describe('The readers can fail: mutated copies of utils/annotationRecord.ts and 
     ['two spellings of one accession are two references', 'knownCluster.ts', 'bareAccession(hit.accession) !== bareAccession(chosen.accession)', 'hit.accession !== chosen.accession'],
     ['the hit is not said to be unable to name the BGC', 'knownCluster.ts', "${other.mayName ? '' : ': it may not name this BGC and is kept as evidence'}", "${''}"],
     ['the analogue that is none_eligible is not said', 'knownCluster.ts', "analogue.state === 'none_eligible' || analogue.state === 'not_assessed'", "analogue.state === 'not_assessed'"],
-    ['the counts read the top hit alone', 'knownCluster.ts', 'counts[bgcKnownCluster(bgc, context).status] += 1;', 'counts[knownCluster(bgc, context).status] += 1;'],
     ['the release of a consolidation naming is the search\'s, not the hit\'s', 'knownCluster.ts', 'mibigReleaseWords(hit.hit?.data_version ?? context.release ?? null, null)', 'mibigReleaseWords(context.release ?? null, null)'],
     ['a naming forgets the entry is of the same strain', 'knownCluster.ts', 'sameStrainOrSpecies: chosen.sameStrainOrSpecies,', 'sameStrainOrSpecies: null,'],
     ['the source of the naming is always KnownClusterBlast', 'knownCluster.ts', 'sourceShort: chosen.sourceShort,\n        sourceLong: chosen.sourceLong,', 'sourceShort: MIBIG_ANALOGUE_SOURCE_WORDS.knownclusterblast.short,\n        sourceLong: chosen.sourceLong,'],

@@ -41,22 +41,6 @@ export function tallyBy<T, K extends string | number>(items: Iterable<T>, key: (
   return tally(values);
 }
 
-/** How many records have no value for the reading: what `tallyBy` leaves out. */
-export function countMissing<T>(items: Iterable<T>, key: (item: T) => unknown): number {
-  let missing = 0;
-  for (const item of items) if (!isValue(key(item))) missing += 1;
-  return missing;
-}
-
-/** The records whose reading is one of `values` (for a role, the genes of that role), in their order. */
-export function where<T, K extends string | number>(items: readonly T[], key: (item: T) => K | null | undefined, ...values: readonly K[]): T[] {
-  const wanted = new Set<K>(values);
-  return items.filter((item) => {
-    const value = key(item);
-    return value !== null && value !== undefined && wanted.has(value);
-  });
-}
-
 export interface CrossTally<R, C> {
   /** The values of the first reading, the commonest first unless an order was given. */
   readonly rows: readonly R[];
@@ -133,19 +117,4 @@ export function basesCoveredOnce(spans: Iterable<BaseSpan>): number {
     reach = Math.max(reach, end);
   }
   return covered;
-}
-
-export interface Top<K> {
-  /** The first `limit` entries. */
-  readonly shown: Counted<K>;
-  /** How many entries there were before the cut. */
-  readonly of: number;
-  /** The entries cut. */
-  readonly more: number;
-}
-
-/** The first entries of a tally and how many there were, so a unit line can say what is shown of how many. */
-export function takeTop<K>(entries: Counted<K>, limit: number): Top<K> {
-  const n = Math.max(0, Math.floor(limit));
-  return { shown: entries.slice(0, n), of: entries.length, more: Math.max(0, entries.length - n) };
 }

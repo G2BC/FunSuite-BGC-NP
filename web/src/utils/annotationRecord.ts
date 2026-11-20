@@ -445,11 +445,6 @@ export const classWordFor = (id: string, captain: CaptainWords): string =>
 /** `P13: Membership support`; a policy the spec does not list as recorded. */
 export const policyWord = (policy: string): string => (POLICY_TITLES[policy] ? `${policy}: ${POLICY_TITLES[policy]}` : policy);
 
-/** A fraction of genes as a percentage with its parts (`3 of 4 genes (75 %)`). */
-export function fractionWords(fraction: number, part: number, whole: number): string {
-  return `${part} of ${whole} gene${whole === 1 ? '' : 's'} (${Math.round(fraction * 100)} %)`;
-}
-
 // ---------------------------------------------------------------------------------------------------------------------
 // The evidence rows the dataset holds (a BGC's own `context_rows`)
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1635,14 +1630,6 @@ export type AnnotationOverview =
   | { state: 'no_annotator'; note: string; counts: OverviewCounts }
   | { state: 'rows'; rows: OverviewRow[]; counts: OverviewCounts; methods: string[] };
 
-/** How many clusters are in each state, in words: `9 clusters: 7 with a summary, 2 from a run that ran no annotator.` (a state with none is left out). */
-export function overviewWords(counts: OverviewCounts): string {
-  const parts = [`${counts.annotated} with a summary`];
-  if (counts.noAnnotator > 0) parts.push(`${counts.noAnnotator} from a run that ran no annotator`);
-  if (counts.notInDataset > 0) parts.push(`${counts.notInDataset} with no summary in the loaded dataset`);
-  return `${counts.clusters} ${counts.clusters === 1 ? 'cluster' : 'clusters'}: ${parts.join(', ')}.`;
-}
-
 /** The row of one cluster: its summary, or the state that says why it has none (the cluster table's Annotation set draws one row for each cluster of its page, T806). */
 export function overviewRow(bgc: Pick<ConsolidatedBGC, 'consolidated_id' | 'consensus_class' | 'annotation' | 'genes'>): OverviewRow {
   const view = bgcAnnotation(bgc);
@@ -1689,7 +1676,6 @@ export type AnnotationCellView =
       roles: (CountView<AnnotationRole> & { meaning: string })[];
     };
 
-const percentWords = (fraction: number): string => `${Math.round(fraction * 100)} %`;
 const genesWord = (n: number): string => `${n} ${n === 1 ? 'gene' : 'genes'}`;
 
 /**
@@ -1728,72 +1714,6 @@ export function annotationCellSays(cell: AnnotationCellView): boolean {
 export function annotateColumnShown(bgcs: readonly Pick<ConsolidatedBGC, 'annotation' | 'genes'>[], metadata?: unknown): boolean {
   const states = bgcAnnotateStates(metadata);
   return bgcs.some((bgc) => annotationCellSays(annotationCell(bgc, states)));
-}
-
-/** The sample's clusters added up: what the dashboard's card says. Every figure is the sum of the clusters' own summaries. */
-export interface AnnotationTotals {
-  /** The clusters that have a summary of a run with an annotator. */
-  clusters: number;
-  genes: number;
-  roles: (CountView<AnnotationRole> & { meaning: string })[];
-  levels: CountView<EvidenceLevel>[];
-  unknown: { unknown: number; genes: number; words: string } | null;
-  /**
-   * Competent over assessed genes, added over the clusters where the integrity annotator assessed a gene (`clusters` says how many that
-   * is). `null` when a cluster's fraction has no parts to add (its genes' summaries do not give the recorded fraction: a figure that
-   * leaves some assessed genes out is not printed as the sample's) and when no gene was assessed.
-   */
-  integrity: { competent: number; assessed: number; clusters: number; words: string } | null;
-}
-
-/** The sample as the dashboard shows it: why there is nothing to add up (the step page's sentences), or the totals with the counts and methods. */
-export type AnnotationSampleView =
-  | { state: 'not_in_dataset'; note: string; counts: OverviewCounts }
-  | { state: 'no_annotator'; note: string; counts: OverviewCounts }
-  | { state: 'totals'; counts: OverviewCounts; totals: AnnotationTotals; methods: string[] };
-
-/** The totals of `bgcs` (a dataset with clusters: the empty case is the caller's), built on `annotationOverview` so the page and the card agree. */
-export function annotationSample(bgcs: readonly Pick<ConsolidatedBGC, 'consolidated_id' | 'consensus_class' | 'annotation' | 'genes'>[]): AnnotationSampleView {
-  const overview = annotationOverview(bgcs);
-  if (overview.state !== 'rows') return overview;
-  const summaries = overview.rows.flatMap((row) => (row.state === 'annotated' ? [row.summary] : []));
-  const roles = ANNOTATION_ROLES.map((role) => ({
-    key: role,
-    word: ROLE_WORDS[role],
-    meaning: ROLE_MEANINGS[role],
-    count: summaries.reduce((sum, summary) => sum + (summary.roles.find((entry) => entry.key === role)?.count ?? 0), 0),
-  })).filter((entry) => entry.count > 0);
-  const levels = EVIDENCE_LEVELS.map((level) => ({
-    key: level,
-    word: LEVEL_NAMES[level],
-    count: summaries.reduce((sum, summary) => sum + (summary.levels.find((entry) => entry.key === level)?.count ?? 0), 0),
-  }));
-  const genes = summaries.reduce((sum, summary) => sum + summary.genes, 0);
-  const withUnknown = summaries.flatMap((summary) => (summary.unknown === null ? [] : [summary.unknown]));
-  const unknownGenes = withUnknown.reduce((sum, entry) => sum + entry.unknown, 0);
-  const unknownOf = withUnknown.reduce((sum, entry) => sum + entry.genes, 0);
-  const fractions = summaries.flatMap((summary) => (summary.integrity.state === 'fraction' ? [summary.integrity] : []));
-  const parts = fractions.flatMap((entry) => (entry.parts === null ? [] : [entry.parts]));
-  const partsComplete = parts.length === fractions.length;
-  const competent = parts.reduce((sum, entry) => sum + entry.competent, 0);
-  const assessed = parts.reduce((sum, entry) => sum + entry.assessed, 0);
-  return {
-    state: 'totals',
-    counts: overview.counts,
-    methods: overview.methods,
-    totals: {
-      clusters: summaries.length,
-      genes,
-      roles,
-      levels,
-      unknown:
-        withUnknown.length === 0 ? null : { unknown: unknownGenes, genes: unknownOf, words: `${unknownGenes} of ${genesWord(unknownOf)} (${percentWords(unknownGenes / unknownOf)})` },
-      integrity:
-        !partsComplete || parts.length === 0 || assessed === 0
-          ? null
-          : { competent, assessed, clusters: parts.length, words: `${competent} of ${assessed} assessed genes (${percentWords(competent / assessed)})` },
-    },
-  };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -2650,22 +2570,6 @@ export function annotatorStateGroups(view: AnnotateStatesView): AnnotatorStateGr
   return [...groups.values()].sort((a, b) => rank(a.kind) - rank(b.kind));
 }
 
-/** The opt-in annotators the run did not ask for (`cupp`): one plain line, never a row, with the reason the report records. */
-export function optInLeftOut(view: AnnotateStatesView): { annotator: string; tool: string; reason: string }[] {
-  if (view.state !== 'recorded') return [];
-  return view.annotators
-    .filter((entry) => entry.optIn && entry.kind === 'not_requested')
-    .map((entry) => ({ annotator: entry.annotator, tool: entry.tools[0]?.tool ?? entry.annotator, reason: entry.notRun[0]?.reason ?? ANNOTATOR_NO_REASON_RECORDED }));
-}
-
-/** Is there anything to say about how the run ended: a tool that did not run, an opt-in left out, a failed reconciliation, summaries not placed? */
-export function hasAnnotateStatesToSay(view: AnnotateStatesView): boolean {
-  return (
-    view.state === 'recorded' &&
-    (annotatorStateGroups(view).length > 0 || optInLeftOut(view).length > 0 || view.reconciliation.state === 'failed' || view.notPlaced !== null)
-  );
-}
-
 /**
  * Is there a FAILURE to say about how the run ended: an annotator that failed, a failed reconciliation or summaries the merge could not place (T630, board
  * decision 73: the only things a statement about the annotators keeps)? `AnnotatorStatesPanel` draws exactly these, and the dashboard's card (T755) draws
@@ -2948,12 +2852,6 @@ export function geneSecretion(gene: GeneSummaryView, states: AnnotateStatesView,
       gpiProxy: record.gpiProxy,
     },
   };
-}
-
-/** One tool run of an annotator that did not run (`SignalP` of `localization`): its state word and the reason the report records, or `null` when it ran or the dataset records nothing of it. */
-export function annotatorToolNotRun(states: AnnotateStatesView, annotator: string, tool: string): AnnotatorToolView | null {
-  const entry = annotatorTools(states, annotator)?.find((candidate) => candidate.tool === tool) ?? null;
-  return entry !== null && entry.status !== 'done' ? entry : null;
 }
 
 /** The calibration of the GPI proxy as the run recorded it (`metadata.reconciliation.secretion.gpi_proxy.calibration`). */
@@ -3475,12 +3373,6 @@ export function virulenceRun(metadata?: unknown): VirulenceRunView {
   };
 }
 
-/** `10 candidate genes, 1 tested negative gene`: the counts of the run's axis, or `null` when no gene has a claim. */
-export function virulenceCountWords(run: VirulenceRunView): string | null {
-  if (run.state !== 'recorded' || run.counts.length === 0) return null;
-  return run.counts.map((entry) => `${entry.genes} ${entry.word} ${entry.genes === 1 ? 'gene' : 'genes'}`).join(', ');
-}
-
 // ---------------------------------------------------------------------------------------------------------------------
 // The resistance track: self-resistance candidates of a cluster (T694's contract, read since T695; `docs/bgc_annotate.md` §6.2 P6 and §33.10, data dictionary §8.B4, §8.E23-E25, §8.O)
 // ---------------------------------------------------------------------------------------------------------------------
@@ -3512,9 +3404,6 @@ export const RESISTANCE_HEADING = 'Resistance candidates';
 
 /** An assessed cluster with no candidate (a tooltip, never the page): the card's words. */
 export const RESISTANCE_NO_CANDIDATE_WORDS = 'No resistance candidate';
-
-/** The words of a test that is undefined for the input (a tooltip, never the page): the card's words for the code `single_sequence_input`. */
-export const RESISTANCE_NOT_ASSESSABLE_WORDS = 'Not assessable — single-sequence input';
 
 /** The reasons a test can be not assessable, in a few words (the code is the producer's; a code this build does not know is printed as recorded, its underscores read as spaces). */
 const RESISTANCE_NOT_ASSESSABLE_CODES: Readonly<Record<string, string>> = { single_sequence_input: 'single-sequence input' };
@@ -4010,16 +3899,6 @@ export function geneColumns(bgc: GeneScope, states: AnnotateStatesView = ANNOTAT
 // The words of a cell, a column or a note that has no summary or no value to show, from the recorded states (T432)
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** A gene the BGC's summary does not list, in a dataset that records how the run ended and no cause for it: the summary is silent, and so is the record. */
-export const GENE_NOT_IN_SUMMARY_NO_REASON = `${STEP}'s summary of this cluster does not list this gene. ${ANNOTATOR_NO_REASON_RECORDED}`;
-
-/** The note under a gene with no summary of its own (the gene panel, the gene table): the recorded cause where the dataset records one, else the fixed sentence. */
-export function geneAbsenceNote(states: AnnotateStatesView, view: { state: 'not_in_dataset' | 'no_annotator' | 'not_in_summary'; note: string }): string {
-  if (view.state !== 'not_in_summary') return annotationAbsenceNote(states, view.state, view.note);
-  if (states.state !== 'recorded') return view.note;
-  return states.notPlaced?.words ?? GENE_NOT_IN_SUMMARY_NO_REASON;
-}
-
 /** Why the cluster's genes have no BGC Annotate role, in a few words (the track's legend): the recorded cause, or what the state itself says. */
 export function annotationShortCause(states: AnnotateStatesView, state: 'not_in_dataset' | 'no_annotator'): string {
   if (state === 'no_annotator') return 'its run ran no annotator';
@@ -4053,16 +3932,6 @@ export function splitNotRun(states: AnnotateStatesView, names: readonly string[]
     else split.notSearched.push(name);
   }
   return split;
-}
-
-/** The states of the annotators that write BGC-level rows, for the section that has none to show (`null`: the dataset records none). */
-export function bgcLevelStates(states: AnnotateStatesView): { annotator: string; word: string; reasons: string[] }[] | null {
-  if (states.state !== 'recorded') return null;
-  const listed = BGC_LEVEL_ANNOTATORS.flatMap((name) => {
-    const entry = annotatorState(states, name);
-    return entry === null ? [] : [{ annotator: name, word: entry.word, reasons: entry.notRun.map((tool) => tool.reason ?? ANNOTATOR_NO_REASON_RECORDED) }];
-  });
-  return listed.length > 0 ? listed : null;
 }
 
 export const SUMMARY_LISTS_NO_GENE_CELL = 'No gene in the summary';

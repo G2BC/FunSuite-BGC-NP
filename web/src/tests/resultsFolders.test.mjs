@@ -21,7 +21,6 @@ import {
   folderCountWords,
   folderLabel,
   folderPathToOpen,
-  folderSampleKey,
   groupRuns,
   parseOpenedFolder,
   parseResultsFolder,
@@ -82,8 +81,7 @@ after(async () => {
 describe('a sample of an opened folder is named <folder id>/<name> (T759)', () => {
   const ID = 'b47c4a1e0001';
 
-  it('joins and splits at the first slash, and a plain name is the server\'s own sample', () => {
-    assert.strictEqual(folderSampleKey(ID, 'SSB000001.1'), `${ID}/SSB000001.1`);
+  it('splits at the first slash, and a plain name is the server\'s own sample', () => {
     assert.deepStrictEqual(splitSampleKey(`${ID}/SSB000001.1`), { folder: ID, name: 'SSB000001.1' });
     assert.deepStrictEqual(splitSampleKey('SSB000001.1'), { folder: null, name: 'SSB000001.1' });
     assert.deepStrictEqual(splitSampleKey(''), { folder: null, name: '' });

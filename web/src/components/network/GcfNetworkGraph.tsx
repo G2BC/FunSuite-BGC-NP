@@ -1,15 +1,10 @@
 import React, { useState, useRef, useMemo, useEffect } from 'react';
 import {
   Network,
-  Filter,
-  Info,
   ArrowUpRight,
   Compass,
   Search,
-  Layers,
   RotateCcw,
-  Eye,
-  Check,
   ZoomIn,
   ZoomOut,
   LayoutGrid,

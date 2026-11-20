@@ -13,7 +13,7 @@
  *
  * Pure (no rendering): `components/common/StepStatusNote.tsx` draws it; `stepStatus.test.mjs` runs it without a browser.
  */
-import type { ConsolidatedSampleReport, RestResponse, RestServiceSummary, StepStatus, StepStatusLevel, StepStatusReason, StepToolState, StepToolStatus } from '../types/bgc';
+import type { ConsolidatedSampleReport, RestServiceSummary, StepStatus, StepStatusLevel, StepStatusReason, StepToolState, StepToolStatus } from '../types/bgc';
 import type { StepId } from './steps.ts';
 
 /** The level words a page prints. */
@@ -209,14 +209,6 @@ export function missingToolLines(status: StepStatus): StepToolLine[] {
 export const caveatLines = (status: StepStatus): { tool: string; label: string; text: string }[] =>
   status.tools.flatMap((t) => (t.caveat ? [{ tool: t.tool, label: t.label, text: t.caveat }] : []));
 
-/** The tools that answered every eligible item, by label. */
-export const answeredLabels = (status: StepStatus): string[] => status.tools.filter((t) => t.state === 'answered' && !t.supporting).map((t) => t.label);
-
-/** The tools the run did not ask for, with the reason it recorded (a skip flag) where it recorded one. */
-export function notRequestedLines(status: StepStatus): StepToolLine[] {
-  return status.tools.filter((t) => t.state === 'not_requested').map((t) => toolLine(t, status.unit));
-}
-
 // ---------------------------------------------------------------------------------------------------------------------
 // REST services: never reproducible
 // ---------------------------------------------------------------------------------------------------------------------
@@ -256,12 +248,4 @@ export function restLines(status: StepStatus): RestLine[] {
         note: rest.note || REST_NOT_REPRODUCIBLE_TEXT,
       };
     });
-}
-
-/** The few words one REST answer prints: its hash (shortened for a cell, whole in the title) or why it has none. */
-export function restResponseWords(response: RestResponse | null | undefined): { short: string; title: string } | null {
-  if (!response) return null;
-  const hash = text(response.response_sha256);
-  if (hash === null) return { short: 'no response hash', title: text(response.note) ?? 'The record holds no response hash.' };
-  return { short: `sha256 ${hash.slice(0, 12)}`, title: `SHA-256 of the response as received: ${hash}` };
 }

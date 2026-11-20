@@ -89,13 +89,8 @@ describe('the sentences that name a captain, in both words (T634)', () => {
     for (const state of Object.keys(ts.STARFISH_RUN_STATE_TEXT)) {
       assert.strictEqual(ts.starfishRunStateText(state, cw.CANDIDATE_CAPTAIN_WORDS), ts.STARFISH_RUN_STATE_TEXT[state], state);
     }
-    for (const state of Object.keys(ts.STARFISH_CELL_WORDS)) {
-      assert.strictEqual(ts.starfishCellWord(state, cw.CANDIDATE_CAPTAIN_WORDS), ts.STARFISH_CELL_WORDS[state], state);
-    }
     assert.strictEqual(ts.starfishRunStateText('no_captains', cw.CAPTAIN_WORDS), 'starfish found no captain in this sequence.');
     assert.strictEqual(ts.starfishRunStateText('not_recorded', cw.CAPTAIN_WORDS), 'starfish ran, but this report was consolidated before FunSuite recorded captains. Re-run consolidation to show them.');
-    assert.strictEqual(ts.starfishCellWord('no_captains', cw.CAPTAIN_WORDS), 'No captain');
-    assert.strictEqual(ts.starfishCellWord('not_recorded', cw.CAPTAIN_WORDS), 'Captains not recorded');
     for (const state of ['not_requested', 'not_found', 'not_in_report']) {
       assert.strictEqual(ts.starfishRunStateText(state, cw.CAPTAIN_WORDS), ts.starfishRunStateText(state, cw.CANDIDATE_CAPTAIN_WORDS), `${state} names no captain`);
     }

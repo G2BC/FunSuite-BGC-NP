@@ -60,15 +60,6 @@ export function classyfireMatch(classification: Pick<ChemicalClassification, 'me
   return matched === 'stereo_free_inchikey' ? { state: 'stereo_free', text: STEREO_FREE_CLASS_TEXT, keys } : { state: 'exact', text: EXACT_MATCH_TEXT, keys };
 }
 
-/**
- * Whether the class a compact view shows is ClassyFire's AND of the compound without stereochemistry: the molecule gallery prints NP-Classifier's
- * class when it has one and ClassyFire's otherwise, so the sentence belongs there only in the second case.
- */
-export function showsStereoFreeClass(classification: Pick<ChemicalClassification, 'metadata' | 'npclassifier_class' | 'classyfire_class'> | null | undefined): boolean {
-  if (!classification || classification.npclassifier_class || !classification.classyfire_class) return false;
-  return classyfireMatch(classification).state === 'stereo_free';
-}
-
 /** What ClassyFire's answer holds beyond the four ranks (T802: the dashboard's Substituents and Alternative parents panels): the names as the service wrote them, in its order; empty where the record has none. */
 export interface ClassyFireFacts {
   substituents: string[];

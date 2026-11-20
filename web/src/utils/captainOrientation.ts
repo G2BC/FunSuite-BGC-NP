@@ -228,13 +228,6 @@ export function captainNoneWithin(
   };
 }
 
-/** The threshold of the report as a sentence for the BGC inspector. */
-export function captainThresholdSentence(thresholdBp: number | null): string {
-  return thresholdBp === null
-    ? 'This report records no distance threshold: it was consolidated before FunSuite had one, so the nearest captain is shown at any distance.'
-    : `Distance threshold of this report: ${formatBpCount(thresholdBp)}. A captain farther from the BGC than that is not reported as its nearest.`;
-}
-
 /**
  * What Track 2 prints after the name of the nearest captain's marker: the chip's words for a recorded orientation, nothing for a
  * report that does not record one (the marker's tooltip and accessible name still say so).

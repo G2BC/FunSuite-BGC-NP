@@ -73,7 +73,6 @@ function battery(mod) {
     same(mod.GENE_FLAG_WORDS, pyWords('GenePredictionGeneFlag'), 'GenePredictionGeneFlag');
     same(mod.HOST_NAMED_BY, pyWords('HostLookupSource'), 'HostLookupSource');
     same(mod.ANNOTATION_SOURCE_WORDS, pyWords('HostAnnotationSource'), 'HostAnnotationSource');
-    same(mod.LEVEL_WORDS, ['complete', 'degraded', 'failed'], 'levels');
   });
 
   check('a summary is read only when it has the shape every summary has', () => {

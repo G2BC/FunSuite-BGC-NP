@@ -46,14 +46,14 @@ function findings(mod) {
   const older = mod.tierView(records.older_report_medium);
   check('an older report: Medium is shown as recorded', [older.kind, older.code, older.ruleVersion, older.types, older.countWords], ['legacy', 'Medium', null, [], null]);
   check('an older report says it is the tool-count tier', /tool-count tier of a report written before the evidence tier: Medium counted two or three tools/.test(older.meaning), true);
-  check('Low and High rank with the nearest tiers', [mod.tierRank(records.older_report_low), mod.tierRank({ consensus_tier: 'High' })], [2, 4]);
+  check('Low and High rank with the nearest tiers', [mod.tierView(records.older_report_low).rank, mod.tierView({ consensus_tier: 'High' }).rank], [2, 4]);
   // nothing is invented for a BGC that records no tier or a word the build does not know
   check('no tier recorded', [mod.tierView({ consensus_tier: '' }).kind, mod.tierView({}).code, mod.tierSubtitle({ consensus_tier: '  ' })], ['unrecorded', '', 'tier not recorded']);
   const odd = mod.tierView({ consensus_tier: 'Gold' });
   check('an unknown word is shown as recorded and ranks last', [odd.kind, odd.code, odd.rank], ['other', 'Gold', 0]);
   check('a prototype-named word is not a tier', mod.tierView({ consensus_tier: 'constructor' }).kind, 'other');
   // the order a sort uses: more evidence first
-  const ordered = [records.whole_sequence, records.single, records.multi_two_types, records.anchor_only].sort((a, b) => mod.tierRank(b) - mod.tierRank(a)).map(mod.tierCode);
+  const ordered = [records.whole_sequence, records.single, records.multi_two_types, records.anchor_only].sort((a, b) => mod.tierView(b).rank - mod.tierView(a).rank).map(mod.tierCode);
   check('the sort order', ordered, ['multi_evidence', 'single_evidence', 'anchor_only', 'no_detector']);
   check('the track subtitle prints the word', mod.tierSubtitle(records.single), 'single_evidence');
   // the filter's options are the words some BGC records, in the producer's order, with their counts

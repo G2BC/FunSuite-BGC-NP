@@ -79,13 +79,6 @@ export const distanceToRect = (rect: Rect, x: number, y: number): number =>
 export const rectClearsDisc = (rect: Rect, disc: Disc, clearance: number): boolean =>
   distanceToRect(rect, disc.x, disc.y) >= disc.r + clearance - 1e-9;
 
-/** True when the two rectangles are at least `clearance` apart along an axis. */
-export const rectsClear = (a: Rect, b: Rect, clearance: number): boolean =>
-  a.x2 + clearance <= b.x1 + 1e-9 ||
-  b.x2 + clearance <= a.x1 + 1e-9 ||
-  a.y2 + clearance <= b.y1 + 1e-9 ||
-  b.y2 + clearance <= a.y1 + 1e-9;
-
 const around = (x: number, y: number, width: number, height: number): Rect => ({
   x1: x - width / 2,
   x2: x + width / 2,
