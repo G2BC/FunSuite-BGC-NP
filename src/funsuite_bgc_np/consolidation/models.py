@@ -163,8 +163,15 @@ AnnotationRole = Literal[
     "unknown_conserved",
     "unknown",
 ]
-#: Catalytic integrity (spec §4.4, T277).
+#: The verdict of the integrity check (spec §4.4, T277). Since T816 ``not_assessed`` is a gene whose protein class is known and
+#: whose domains no rule covers, and ``not_applicable`` a gene with no protein class and no domain a rule covers (no check
+#: applies); a report written before T816 (vocabulary below 1.27.0) says ``not_applicable`` for a class that is no enzyme
+#: family and ``not_assessed`` for every other gene without a verdict.
 IntegrityStatus = Literal["competent", "degraded", "truncated_model", "not_assessed", "not_applicable"]
+#: Which integrity check the verdict is of (T816, spec §4.4): ``catalytic`` (an enzyme: its catalytic residues and the
+#: ligands of its active site) or ``domain`` (a protein that is no enzyme: the residues a binding domain needs, or the
+#: completeness of a Starship component's domain).
+IntegrityKind = Literal["catalytic", "domain"]
 #: The flags reconciliation sets (spec §4.5).
 AnnotationFlagName = Literal[
     "no_usable_translation",
@@ -182,6 +189,7 @@ AnnotationFlagName = Literal[
     "transport_role_withheld",
     "e1_without_integrity_check",
     "e1_truncated_integrity",
+    "e1_degraded_as_reference",
     "structure_te_like",
 ]
 #: The classical-secretion class of a gene (T481, decision 58; spec §14.10; ``funsuite-heuristic:classical-secretion``): where the
@@ -230,6 +238,7 @@ BgcAnnotateStatus = Literal["annotated", "no_annotator_run"]
 EVIDENCE_LEVELS: tuple[str, ...] = get_args(EvidenceLevel)
 ANNOTATION_ROLES: tuple[str, ...] = get_args(AnnotationRole)
 INTEGRITY_STATUSES: tuple[str, ...] = get_args(IntegrityStatus)
+INTEGRITY_KINDS: tuple[str, ...] = get_args(IntegrityKind)
 #: The integrity values that are a verdict on the family's residues: the denominator of a BGC's integrity fraction.
 INTEGRITY_ASSESSED = frozenset({"competent", "degraded", "truncated_model"})
 
@@ -240,6 +249,9 @@ ANNOTATION_RECONCILE_METHOD = heuristic_method("annotation-reconcile")
 INTEGRITY_ANNOTATOR = "catalytic_integrity"
 #: The annotator whose rows of antiSMASH's active-site finder are integrity evidence too (T534): a gene may have an ``integrity`` from them alone.
 ASF_INTEGRITY_ANNOTATOR = "antismash_harvest"
+#: The annotator whose Starship component rows carry the state Gene Prediction recorded (intact, truncated, disrupted), which is the
+#: domain integrity of the component's gene (T816): a gene may have an ``integrity`` from them alone.
+COMPONENT_INTEGRITY_ANNOTATOR = "context_ingest"
 LOCALIZATION_ANNOTATOR = "localization"
 
 
@@ -1007,8 +1019,9 @@ class GeneAnnotation(BaseModel):
 
     It holds only what reconciliation decides, each value traceable to the rows in ``evidence_ids``.
     ``tools_run`` lists the annotators that searched the gene's protein, so "searched, no hit" (the annotator is
-    listed, no row) differs from "not run" (not listed). ``integrity`` is ``null`` when the catalytic-integrity
-    annotator did not run on the gene, ``localization`` / ``tm_count`` when nothing set them.
+    listed, no row) differs from "not run" (not listed). ``integrity`` is ``null`` when no integrity check ran on the
+    gene (the ``catalytic_integrity`` annotator did not run and no other source gave a verdict), ``localization`` /
+    ``tm_count`` when nothing set them.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -1049,7 +1062,14 @@ class GeneAnnotation(BaseModel):
     #: relation is not assessed, or the report was written before T437: "not recorded", never inferred as equal to ``level``).
     level_independent: EvidenceLevel | None = None
     integrity: IntegrityStatus | None = None
-    #: T438 (policies 1.26.0, board decision 56): whether a catalytic-integrity residue check read the gene of an E1 call. Set only on a gene at the
+    #: T816 (policies 1.51.0, vocabulary 1.27.0): which integrity check ``integrity`` is the verdict of. ``catalytic``: the residues an
+    #: enzyme's catalysis needs (a residue rule of that kind or antiSMASH's active-site finder read the gene, or, with no verdict, its
+    #: class is an enzyme family); ``domain``: the residues a non-enzyme domain needs, or a Starship component's state (a rule of that
+    #: kind or the component's state gave the verdict, or, with no verdict, its class is no enzyme family). When checks of both kinds
+    #: give the gene's label it is ``catalytic``. ``null``: no check applies (``integrity`` ``not_applicable``: no protein class and
+    #: no domain a rule covers), no check ran (``integrity`` ``null``) or a report written before T816 (not recorded, never inferred).
+    integrity_kind: IntegrityKind | None = None
+    #: T438 (policies 1.26.0, board decision 56): whether a residue check of the integrity check read the gene of an E1 call. Set only on a gene at the
     #: level E1: ``True`` when at least one of its domains was assessed (competent, truncated_model or, were it allowed, degraded: a degraded
     #: domain blocks E1), ``False`` when no residue rule covers it or ``catalytic_integrity`` did not run (``integrity`` ``not_assessed`` or ``null``:
     #: the flag ``e1_without_integrity_check`` says it), ``null`` for a gene that is not E1, whose class is no enzyme family (``not_applicable``) or
@@ -1226,8 +1246,13 @@ class GeneAnnotation(BaseModel):
             raise ValueError("a subclass is a subclass of the gene's protein_class")
         if self.cazy_families is not None and (len(set(self.cazy_families)) != len(self.cazy_families) or any(not family.strip() for family in self.cazy_families)):
             raise ValueError("cazy_families lists each CAZy family once, none blank (T810)")
-        if self.level == "E1" and self.integrity == "degraded":
-            raise ValueError("E1 needs no degraded catalytic domain (P16, T438: a gene no residue rule read keeps its E1 and carries a flag)")
+        if self.level == "E1" and self.integrity == "degraded" and "e1_degraded_as_reference" not in names:
+            raise ValueError(
+                "E1 needs no degraded catalytic domain (P16, T438: a gene no residue rule read keeps its E1 and carries a flag), unless its characterized "
+                "reference lacks the same residue and the gene carries the flag e1_degraded_as_reference (T816)"
+            )
+        if "e1_degraded_as_reference" in names and (self.level != "E1" or self.integrity != "degraded"):
+            raise ValueError("the flag e1_degraded_as_reference is of an E1 gene whose integrity is degraded (P16, T816)")
         if self.integrity_checked is not None and self.level != "E1":
             raise ValueError("integrity_checked says whether a residue check read the gene of an E1 call: it is set only on an E1 gene (P16, T438)")
         if (self.integrity_checked is False) != ("e1_without_integrity_check" in names):
@@ -1238,8 +1263,12 @@ class GeneAnnotation(BaseModel):
             raise ValueError("E2 needs integrity competent (spec §5)")
         if INTEGRITY_ANNOTATOR in self.tools_run and self.integrity is None:
             raise ValueError(f"integrity is set when {INTEGRITY_ANNOTATOR} ran on the gene (spec §4.4)")
-        if self.integrity is not None and INTEGRITY_ANNOTATOR not in self.tools_run and ASF_INTEGRITY_ANNOTATOR not in self.tools_run:
-            raise ValueError(f"integrity is set only when {INTEGRITY_ANNOTATOR} or {ASF_INTEGRITY_ANNOTATOR} ran on the gene (spec §4.4, T534)")
+        if self.integrity is not None and not {INTEGRITY_ANNOTATOR, ASF_INTEGRITY_ANNOTATOR, COMPONENT_INTEGRITY_ANNOTATOR} & set(self.tools_run):
+            raise ValueError(
+                f"integrity is set only when {INTEGRITY_ANNOTATOR}, {ASF_INTEGRITY_ANNOTATOR} or {COMPONENT_INTEGRITY_ANNOTATOR} ran on the gene (spec §4.4, T534, T816)"
+            )
+        if self.integrity_kind is not None and self.integrity in (None, "not_applicable"):
+            raise ValueError("integrity_kind names the check a verdict or a not_assessed is of: it is null when no check ran or none applies (spec §4.4, T816)")
         if (self.localization is not None or self.tm_count is not None) and LOCALIZATION_ANNOTATOR not in self.tools_run:
             raise ValueError(f"localization and tm_count come from the {LOCALIZATION_ANNOTATOR} annotator (T275)")
         localized = (
@@ -3009,6 +3038,7 @@ GENE_ANNOTATION_EXPORT_FIELDS = (
     "fs_level",
     "fs_level_independent",
     "fs_integrity",
+    "fs_integrity_kind",
     "fs_ec",
     "fs_ec_support",
     *VIRULENCE_GENE_EXPORT_FIELDS,
@@ -3076,8 +3106,8 @@ def gene_annotation_export_facts(annotation: GeneAnnotation | None) -> dict[str,
     """A gene's summary as the export values of ``GENE_ANNOTATION_EXPORT_FIELDS``, in their order.
 
     Exactly the report's values and only the ones it holds: ``fs_class`` / ``fs_subclass`` are left out when
-    reconciliation gave no class, ``fs_cazy_families`` when the gene carries no CAZy family (``[]``) or none was assessed (``null``), ``fs_integrity`` when the catalytic-integrity annotator did not run on the gene
-    (``integrity`` ``null``: "not run" is never written as a verdict). ``{}`` for a gene with no summary.
+    reconciliation gave no class, ``fs_cazy_families`` when the gene carries no CAZy family (``[]``) or none was assessed (``null``), ``fs_integrity`` when no integrity check ran on the gene
+    (``integrity`` ``null``: "not run" is never written as a verdict), ``fs_integrity_kind`` when no check applies or the report records no kind (T816). ``{}`` for a gene with no summary.
     """
     if annotation is None:
         return {}
@@ -3096,6 +3126,9 @@ def gene_annotation_export_facts(annotation: GeneAnnotation | None) -> dict[str,
         facts["fs_level_independent"] = annotation.level_independent
     if annotation.integrity is not None:
         facts["fs_integrity"] = annotation.integrity
+    if annotation.integrity_kind is not None:
+        # T816: which integrity check the verdict is of (catalytic or domain); a gene no check applies to, and a report written before T816, write nothing
+        facts["fs_integrity_kind"] = annotation.integrity_kind
     if annotation.ec and annotation.ec_rule_version is not None:
         # The accepted ECs, comma-separated (GFF3's separator for several values), and the families behind each (T474). A summary
         # written before the consensus holds the union of eggNOG's ECs, which no export calls accepted: it writes none.

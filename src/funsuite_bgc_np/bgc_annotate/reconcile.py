@@ -713,6 +713,41 @@ def parse_resources(
         bool(p16.get("e1_blocking_integrity")) and set(p16["e1_blocking_integrity"]) <= set(severity) - {"competent"},
         "P16 e1_blocking_integrity lists integrity labels that are not competent (T438)",
     )
+    # T816: the two kinds of integrity check, the Starship component states that are a domain-integrity verdict, and the label of a gene with no verdict
+    integrity_rule = policies.get("integrity") or {}
+    kinds_rule = integrity_rule.get("kinds")
+    _require(
+        isinstance(kinds_rule, Mapping)
+        and bool(kinds_rule.get("qualifier"))
+        and kinds_rule.get("default") in vocab.integrity_kinds
+        and sorted(kinds_rule.get("precedence") or ()) == sorted(vocab.integrity_kinds),
+        "integrity kinds names the qualifier of a row's kind, a default kind and the precedence of every kind of the vocabulary (T816)",
+    )
+    components = integrity_rule.get("component_states")
+    _require(
+        isinstance(components, Mapping)
+        and bool(components.get("feature_types"))
+        and set(components["feature_types"]) <= set(vocab.feature_types)
+        and bool(components.get("qualifier"))
+        and components.get("kind") in vocab.integrity_kinds
+        and isinstance(components.get("labels"), Mapping)
+        and bool(components["labels"])
+        and set(components["labels"].values()) <= {name for name, assessed in vocab.integrity.items() if assessed},
+        "integrity component_states names feature types, the qualifier of a component's state, a kind and the verdict each state is (T816)",
+    )
+    no_verdict = integrity_rule.get("no_verdict")
+    _require(
+        isinstance(no_verdict, Mapping)
+        and set(no_verdict) == {"enzyme_class", "other_class", "no_class"}
+        and all(
+            isinstance(entry, Mapping)
+            and entry.get("integrity") in vocab.integrity
+            and not vocab.integrity[entry["integrity"]]
+            and (entry.get("kind") is None or entry["kind"] in vocab.integrity_kinds)
+            for entry in no_verdict.values()
+        ),
+        "integrity no_verdict gives the label (never a verdict) and the kind of a gene with no verdict, by its class (T816)",
+    )
     truncated = p16.get("e1_truncated_blocks_when")
     _require(
         isinstance(truncated, Mapping) and truncated.get("status") in severity and bool(truncated.get("qualifiers")),
@@ -720,6 +755,11 @@ def parse_resources(
     )
     for key in ("e1_unchecked_flag", "e1_truncated_flag"):
         _require(p16.get(key) in vocab.flags, f"P16 {key} is no flag of the vocabulary (T438)")
+    as_reference = p16.get("e1_degraded_as_reference")
+    _require(
+        isinstance(as_reference, Mapping) and bool(as_reference.get("qualifier")) and as_reference.get("flag") in vocab.flags,
+        "P16 e1_degraded_as_reference names the qualifier of a degraded row that lists the proteins lacking the residue, and a flag of the vocabulary (T816)",
+    )
     asf_rule = p16.get("asf")
     _require(
         isinstance(asf_rule, Mapping) and asf_rule.get("annotator") in vocab.annotators and bool(asf_rule.get("integrity_domains")),
@@ -1553,6 +1593,8 @@ class ProteinCall:
     function_withheld: str | None = None
     #: T438 (P16): whether a residue check read the gene of an E1 call (None: the gene is not E1, or its class is no enzyme family).
     integrity_checked: bool | None = None
+    #: T816: the kind of integrity check ``integrity`` is the verdict of (catalytic or domain); None when no check applies or none ran.
+    integrity_kind: str | None = None
     #: T534 (P1): the class a characterized reference gave a gene that had none (by its EC, or by a signed row of the PI's table), or, for an E1 gene
     #: with no class that neither route gave one, its confirmed E1 references, best identity first (``class_gap_references``: the unmapped entry of the report).
     reference_class: refclass.ReferenceClass | None = None
@@ -1675,21 +1717,104 @@ def _integrity(rows: Sequence[Row], res: Resources) -> tuple[str | None, dict[st
     return min(by_pfam.values(), key=severity.index), by_pfam, used, left_out
 
 
+def _component_integrity(rows: Sequence[Row], res: Resources) -> tuple[str | None, list[Row]]:
+    """T816: the domain-integrity verdict that the state of the gene's Starship component is (``integrity.component_states`` of the policies), and the
+    rows that give it. Gene Prediction records the state of each component of a Starship sequence (intact, truncated, disrupted: T628) and
+    ``context_ingest`` carries it on the component's rows; a row with no state (a starfish call on a genome) gives no verdict. The most severe
+    verdict of the gene's components is the gene's."""
+    rule = res.policies["integrity"]["component_states"]
+    severity = list(res.policies["integrity"]["severity"])
+    found = [
+        (str(rule["labels"][state]), row)
+        for row in rows
+        if row.feature_type in rule["feature_types"] and (state := row.qualifiers.get(rule["qualifier"])) in rule["labels"]
+    ]
+    if not found:
+        return None, []
+    label = min((verdict for verdict, _ in found), key=severity.index)
+    return label, [row for verdict, row in found if verdict == label]
+
+
+@dataclass(frozen=True)
+class IntegrityCall:
+    """The gene's integrity (§4.4, T816): its label and the kind of integrity check the label is of (``None``: no check applies, or none ran)."""
+
+    label: str | None
+    kind: str | None
+
+
+def _integrity_call(integrity_rows: Sequence[Row], component_label: str | None, klass: ProteinClass | None, ran: bool, res: Resources) -> IntegrityCall:
+    """The gene's integrity label and its kind (T816, ``integrity`` of the policies). The label is the most severe verdict of the residue rows that count
+    (``integrity_rows``: ``catalytic_integrity``'s and the counted domains of antiSMASH's active-site finder) and of the gene's Starship component; the
+    kind is that of the check that gave it (a row names its kind in a qualifier, a row that names none is of the default kind, a component's state is
+    of the component rule's kind), the first of ``kinds.precedence`` when checks of both kinds give the label. With no verdict the class decides
+    (``no_verdict``): a check of the class's kind applies and no rule covers the gene's domains, or the gene has no class and no check applies.
+    ``ran``: whether the residue-rule annotator searched the gene; when it did not and nothing else gave a verdict, the label is ``None``."""
+    rule = res.policies["integrity"]
+    severity = list(rule["severity"])
+    kinds = rule["kinds"]
+    verdicts: dict[str, str] = {}
+
+    def note(kind: str, status: str) -> None:
+        if kind not in verdicts or severity.index(status) < severity.index(verdicts[kind]):
+            verdicts[kind] = status
+
+    for row in integrity_rows:
+        note(str(row.qualifiers.get(kinds["qualifier"]) or kinds["default"]), row.feature_id.split(":", 1)[1])
+    if component_label is not None:
+        note(str(rule["component_states"]["kind"]), component_label)
+    if verdicts:
+        label = min(verdicts.values(), key=severity.index)
+        return IntegrityCall(label, next(kind for kind in kinds["precedence"] if verdicts.get(kind) == label))
+    if not ran:
+        return IntegrityCall(None, None)
+    entry = rule["no_verdict"]["no_class" if klass is None else "enzyme_class" if klass.enzyme else "other_class"]
+    return IntegrityCall(str(entry["integrity"]), None if entry["kind"] is None else str(entry["kind"]))
+
+
 @dataclass(frozen=True)
 class E1IntegrityGate:
-    """What the gene's catalytic integrity says about an E1 call (P16, card T438): why it blocks E1 (``blocked``), whether a residue check
+    """What the gene's integrity says about an E1 call (P16, card T438): why it blocks E1 (``blocked``), whether a residue check
     read the gene (``checked``: ``None`` for a class that is no enzyme family) and the truncated domains it only warns about."""
 
     blocked: str | None
     checked: bool | None
     warned: tuple[Row, ...] = ()
+    #: T816: the part of ``blocked`` that is a degraded domain (an essential residue lost), the rows of those domains, and the rest of it (a truncation
+    #: that covers an essential site, a disrupted Starship component). A reference the degraded rows list as lacking the residue itself is not blocked by
+    #: the first part (:meth:`blocked_for`).
+    degraded: str | None = None
+    degraded_rows: tuple[Row, ...] = ()
+    other: tuple[str, ...] = ()
+
+    def excuses(self, reference: Row, qualifier: str) -> bool:
+        """Whether every degraded domain of the gene is of a rule that lists ``reference`` (a characterized protein, by the accession that ends its row's
+        ``feature_id``) among the reviewed entries that lack the same essential residue: the function was shown on a protein without it (P16, T816)."""
+        accession = reference.feature_id.rsplit(":", 1)[-1]
+        return bool(self.degraded_rows) and all(accession in (row.qualifiers.get(qualifier) or ()) for row in self.degraded_rows)
+
+    def blocked_for(self, reference: Row, qualifier: str) -> str | None:
+        """Why this reference is no E1 candidate for the gene's integrity, ``None`` when nothing blocks it."""
+        reasons = [*([self.degraded] if self.degraded and not self.excuses(reference, qualifier) else []), *self.other]
+        return "; ".join(reasons) or None
 
 
-def _e1_integrity_gate(integrity: str | None, by_pfam: Mapping[str, str], integrity_rows: Sequence[Row], res: Resources) -> E1IntegrityGate:
+def _e1_integrity_gate(
+    by_pfam: Mapping[str, str],
+    integrity_rows: Sequence[Row],
+    res: Resources,
+    *,
+    no_residue_check_applies: bool,
+    component_label: str | None = None,
+    component_rows: Sequence[Row] = (),
+) -> E1IntegrityGate:
     """P16 since T438 (board decision 56, Q2 D-A1 and D-A2): transfer reliability and catalytic integrity are two axes. E1 is blocked only by
     a ``degraded`` domain (an essential residue is lost) and by a ``truncated_model`` domain whose truncation covers the catalytic position
     (an essential site is not reached by the alignment or is lost); a truncated domain that still reaches every essential site warns. An
-    integrity that is ``not_assessed``, ``not_applicable`` or not recorded (``catalytic_integrity`` did not run) does not block it."""
+    integrity that is ``not_assessed``, ``not_applicable`` or not recorded (``catalytic_integrity`` did not run) does not block it.
+    ``no_residue_check_applies`` (T816: the class is no enzyme family and no residue row read the gene, what the label ``not_applicable`` said until
+    then) leaves ``checked`` ``None``. T816: a Starship component whose state is a blocking label (``disrupted``: a called frameshift or stop
+    lies in the gene) blocks E1 as a lost residue does; a component's state is no residue check, so it never makes ``checked`` true."""
     p16 = res.policy("P16")
     blocking = tuple(p16["e1_blocking_integrity"])
     rule = p16["e1_truncated_blocks_when"]
@@ -1701,19 +1826,26 @@ def _e1_integrity_gate(integrity: str | None, by_pfam: Mapping[str, str], integr
     covering = [row for row in truncated if sites_by_row[row.evidence_id]]
     warned = tuple(row for row in truncated if not sites_by_row[row.evidence_id])
     reasons = []
-    if degraded:
-        reasons.append(f"integrity {', '.join(blocking)} ({_and(degraded)}: an essential residue is lost) (P16)")
+    degraded_reason = f"integrity {', '.join(blocking)} ({_and(degraded)}: an essential residue is lost) (P16)" if degraded else None
+    degraded_rows = tuple(row for row in integrity_rows if row.feature_id.split(":", 1)[1] in blocking and row.feature_id.split(":", 1)[0] in degraded)
     if covering:
         sites = _and(sorted({site for row in covering for site in sites_by_row[row.evidence_id]}))
         reasons.append(
             f"integrity {rule['status']} ({_and(sorted({row.feature_id.split(':', 1)[0] for row in covering}))}: the truncation covers the catalytic position, "
             f"essential site(s) {sites} not reached or lost) (P16)"
         )
-    if integrity == "not_applicable":
+    if component_label in blocking:
+        component_rule = res.policies["integrity"]["component_states"]
+        families = _and(sorted({str(row.qualifiers.get(component_rule["family_qualifier"]) or "of no recorded family") for row in component_rows}))
+        states = _and(sorted({str(row.qualifiers.get(component_rule["qualifier"])) for row in component_rows}))
+        reasons.append(f"integrity {component_label} (the Starship component {families} is {states}: a called lesion lies in the gene) (P16)")
+    if no_residue_check_applies:
         checked = None
     else:
         checked = any(status in ("competent", rule["status"], *blocking) for status in by_pfam.values())
-    return E1IntegrityGate("; ".join(reasons) or None, checked, warned)
+    return E1IntegrityGate(
+        "; ".join([*([degraded_reason] if degraded_reason else []), *reasons]) or None, checked, warned, degraded=degraded_reason, degraded_rows=degraded_rows, other=tuple(reasons)
+    )
 
 
 def _stated_ecs(row: Row) -> tuple[list[str], list[str]]:
@@ -2283,13 +2415,14 @@ def call_protein(
     chosen = _choose_class(matches)
     klass = chosen.klass if chosen else None
 
-    # Integrity (§4.4): None when catalytic_integrity did not run on the gene.
-    integrity, by_pfam, integrity_rows, asf_left_out = _integrity(rows, res)
-    if INTEGRITY_ANNOTATOR not in tools_done and not integrity_rows:  # T534: antiSMASH's active-site finder writes integrity rows too
-        integrity, by_pfam, integrity_rows = None, {}, []
-    elif integrity is None:
-        integrity = "not_applicable" if klass is not None and not klass.enzyme else "not_assessed"
-    evidence.update(row.evidence_id for row in integrity_rows)
+    # Integrity (§4.4, T816): the label and the kind of the check that gave it (catalytic or domain); None when catalytic_integrity did not run on the gene
+    # and nothing else gave a verdict (T534: antiSMASH's active-site finder writes integrity rows too; T816: so does the state of a Starship component).
+    _, by_pfam, integrity_rows, asf_left_out = _integrity(rows, res)
+    component_label, component_rows = _component_integrity(rows, res)
+    integrity_ran = INTEGRITY_ANNOTATOR in tools_done
+    integrity_call = _integrity_call(integrity_rows, component_label, klass, integrity_ran, res)
+    integrity, integrity_kind = integrity_call.label, integrity_call.kind
+    evidence.update(row.evidence_id for row in [*integrity_rows, *component_rows])
     # T534: a domain of antiSMASH's active-site finder that lost its catalytic residues and that P16 does not count (a KR, a DH) is said, never a label of the gene.
     lost_domains = [row for row in asf_left_out if row.feature_id.split(":", 1)[1] == "degraded"]
     if lost_domains:
@@ -2312,7 +2445,15 @@ def call_protein(
     # E1 (P1, P16): a characterized reference, class-consistent, at the P450 identity on a P450, and no destroyed catalytic site (T438: an
     # integrity nothing assessed does not block it).
     p1 = res.policy("P1")
-    e1_gate = _e1_integrity_gate(integrity, by_pfam, integrity_rows, res)
+    e1_gate = _e1_integrity_gate(
+        by_pfam,
+        integrity_rows,
+        res,
+        # what the label not_applicable said until T816: the class is no enzyme family and no residue row read the gene
+        no_residue_check_applies=integrity_ran and not by_pfam and klass is not None and not klass.enzyme,
+        component_label=component_label,
+        component_rows=component_rows,
+    )
     is_p450 = any(match.klass.id == p1["p450_class"] for match in matches)
     e1_rows: list[Row] = []
     not_e1: dict[str, list[str]] = {}
@@ -2330,8 +2471,10 @@ def call_protein(
         if not consistent:
             reasons.append(why or "class-inconsistent")
             conflicts.append(_conflict("P1", [row, *(chosen.rows if chosen else [])], f"{why}: it counts as family evidence, not E1"))
-        if e1_gate.blocked:
-            reasons.append(e1_gate.blocked)
+        # T816: a degraded domain does not block a reference that the domain's rule lists as lacking the same residue itself
+        blocked = e1_gate.blocked_for(row, res.policy("P16")["e1_degraded_as_reference"]["qualifier"])
+        if blocked:
+            reasons.append(blocked)
         if reasons:
             not_e1.setdefault("; ".join(reasons), []).append(_row_name(row))
         else:
@@ -2454,6 +2597,10 @@ def call_protein(
             match.level = _stronger(*(levels[r.evidence_id] for r in match.rows))
     chosen = _choose_class(matches)
     klass = chosen.klass if chosen else None
+    # T816: a gene with no verdict takes its integrity label and kind from its final class, the one a fallback signature, a structural neighbour or a
+    # characterized reference may have given since the verdict was read (a verdict is the rows' and does not move; the E1 rule above read the class it had).
+    integrity_call = _integrity_call(integrity_rows, component_label, klass, integrity_ran, res)
+    integrity, integrity_kind = integrity_call.label, integrity_call.kind
 
     # Role votes (§6.1 rule 3, P1, P5, P6, P10, P12).
     role_max = res.policies["role_giving_max_level"]
@@ -2706,10 +2853,22 @@ def call_protein(
                 p16["e1_unchecked_flag"],
                 e1_rows,
                 (
-                    f"no catalytic-integrity residue check read the gene (integrity {integrity or 'not recorded'}: "
+                    "no residue check of the integrity check read the gene ("
                     + ("no residue rule covers its domains" if INTEGRITY_ANNOTATOR in tools_done else "catalytic_integrity did not run")
                     + "), so E1 rests on the characterized reference alone (P16)"
                 ),
+            )
+        if e1_gate.degraded_rows:
+            # T816: E1 beside a degraded domain: every E1 reference is a characterized protein the domain's rule lists without the residue
+            as_reference = p16["e1_degraded_as_reference"]
+            flags[as_reference["flag"]] = _flag(
+                as_reference["flag"],
+                [*e1_rows, *e1_gate.degraded_rows],
+                "a domain lacks an essential residue ("
+                + _and(sorted({row.feature_id.split(":", 1)[0] for row in e1_gate.degraded_rows}))
+                + ") and so does the characterized reference "
+                + _and(sorted({row.feature_id.rsplit(":", 1)[-1] for row in e1_rows}))
+                + ", which the rule lists among the reviewed proteins without it, so E1 stays (P16)",
             )
         if e1_gate.warned:
             flags[p16["e1_truncated_flag"]] = _flag(
@@ -2782,6 +2941,7 @@ def call_protein(
         subclass=subclass,
         other_classes=other,
         integrity=integrity,
+        integrity_kind=integrity_kind,
         integrity_by_pfam=by_pfam,
         reaction_class=reaction_class,
         ec=ec_decision.ec,
@@ -3636,7 +3796,8 @@ def _summary_text(
         )
     words.append(f"{call.support_items} support item(s) in {call.informing_rows} informative row(s) from {len(tools_run)} annotator(s).")
     if call.integrity is not None:
-        words.append(f"Integrity {call.integrity}.")
+        # T816: the sentence names the kind of integrity check the label is of ("Catalytic integrity competent.", "Domain integrity degraded."); a gene no check applies to has no kind
+        words.append(f"{vocabulary().integrity_kinds.get(call.integrity_kind or '', 'Integrity')} {call.integrity}.")
     if call.reaction_class:
         words.append(f"Reaction class {call.reaction_class}.")
     if call.other_classes:
@@ -3964,6 +4125,7 @@ def reconcile(
             level=call.level,
             level_independent=independent_level_of(gene.locus_tag),
             integrity=call.integrity,
+            integrity_kind=call.integrity_kind,
             localization=call.localization if LOCALIZATION_ANNOTATOR in tools_done else None,
             tm_count=call.tm_count if LOCALIZATION_ANNOTATOR in tools_done else None,
             localization_top=call.localization_top,

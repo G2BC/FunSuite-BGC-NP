@@ -1,11 +1,15 @@
-"""BGC Annotate: catalytic-site and integrity checks on HMM alignments (T277; spec ``docs/bgc_annotate.md``
-§3, §4.1, §4.4, §5, §7, §8, §9 and §16, "The catalytic-integrity annotator").
+"""BGC Annotate: the integrity check, residue rules on HMM alignments (T277, T816; spec ``docs/bgc_annotate.md``
+§3, §4.1, §4.4, §5, §7, §8, §9 and §16, "The integrity check").
 
-A family label is not a working enzyme: homology and EC predictors keep the original function on proteins whose
-catalytic residues are gone (spec §9 quotes the EnzymARC benchmark). The annotator ``catalytic_integrity`` checks, on
-the proteins of the consolidated BGCs, the residues a cited source makes essential for a family, and labels each
-domain's integrity. It writes evidence, never a role or a level (spec §3.3); reconciliation (T279) reads the labels
-(P9, P16; E2 needs integrity ``competent`` for the family).
+A family label is not a working protein: homology and EC predictors keep the original function on proteins whose
+catalytic residues are gone (spec §9 quotes the EnzymARC benchmark). The annotator ``catalytic_integrity`` (the
+identifier it has had since every rule was catalytic; the feature is the **integrity check**) checks, on the proteins
+in scope, the residues a cited source makes essential for a family, and labels each domain's integrity. A rule is of
+one of two kinds (T816, ``catalytic_rules.INTEGRITY_KINDS``): **catalytic integrity** for an enzyme's catalytic
+residues and active-site ligands, **domain integrity** for the residues a non-enzyme domain needs (the zinc ligands
+of the Zn2Cys6 DNA-binding domain); every row carries its rule's kind (``integrity_kind``). It writes evidence, never
+a role or a level (spec §3.3); reconciliation (T279) reads the labels (P9, P16; E2 needs integrity ``competent`` for
+the family).
 
 * **Which domains.** The Pfam matches of the InterProScan run of the BGC proteins that ``interproscan_ingest`` makes
   earlier in the same BGC Annotate run (decision 41, T316; read, never run again: ``AnnotatorContext.runs``), streamed
@@ -86,8 +90,9 @@ from .interproscan_ingest import (
 ANNOTATOR = "catalytic_integrity"
 TOOL = "funsuite"
 #: The version of this module's reading, alignment and labels: it is in the cache key, so a change assesses every
-#: protein again (2: the ``motif_canonical`` qualifier of the heme-thiolate Cys row, T488).
-CATALYTIC_VERSION = "2"
+#: protein again (2: the ``motif_canonical`` qualifier of the heme-thiolate Cys row, T488; 3: the ``integrity_kind``
+#: qualifier of every row, T816).
+CATALYTIC_VERSION = "3"
 
 CATALYTIC_SITE = "catalytic_site"
 INTEGRITY_STATUS = "integrity_status"
@@ -121,6 +126,11 @@ STATUS_RULE = (
     "not_assessed when the protein's stretch does not align to the model"
 )
 ALIGNER = "hmmalign"
+#: What each kind of integrity check is (T816, spec §4.4): the words of a row's ``integrity_kind_means``.
+INTEGRITY_KIND_MEANS = {
+    cr.CATALYTIC_KIND: "catalytic integrity: the residues an enzyme's catalysis needs (a catalytic residue, a cofactor or metal ligand of the active site)",
+    cr.DOMAIN_KIND: "domain integrity: the residues a domain that is no enzyme needs to fold or bind (the zinc ligands of a DNA-binding domain)",
+}
 
 
 @dataclass(frozen=True)
@@ -593,6 +603,7 @@ def domain_rows(
         "rule": rule.id,
         "family": rule.family,
         "kind": rule.kind,
+        "integrity_kind": rule.integrity_kind,
         "model": model.accession,
         "model_version": model.version,
         "model_name": model.name,
@@ -651,6 +662,9 @@ def domain_rows(
                 "lost_essential_sites": assessment.lost,
                 "uncovered_essential_sites": assessment.not_covered,
                 "degraded_means": "an essential residue of the family is not there; not a call that the protein is nonfunctional (spec §4.4, P9)",
+                "integrity_kind_means": INTEGRITY_KIND_MEANS[rule.integrity_kind],
+                # T816: the characterized proteins the rule's curation found without the residue; reconciliation keeps the E1 of a gene whose reference is one (P16)
+                **({"members_without": list(model.members_without)} if assessment.status == DEGRADED and model.members_without else {}),
             },
         )
     )
@@ -817,6 +831,7 @@ class CatalyticIntegrity(Annotator):
         """``metadata.annotator_summaries.catalytic_integrity``: the run read, the rules and models, the domains by label
         and by rule, the genes behind each label, and the rows per feature type."""
         by_status: dict[str, int] = {status: 0 for status in STATUSES}
+        by_kind: dict[str, dict[str, int]] = {kind: {} for kind in cr.INTEGRITY_KINDS}
         by_rule: dict[str, dict[str, int]] = {}
         genes_by_status: dict[str, set[str]] = {status: set() for status in STATUSES}
         gene_worst: dict[str, str] = {}
@@ -845,6 +860,9 @@ class CatalyticIntegrity(Annotator):
                 by_status[status] = by_status.get(status, 0) + len(tags)
                 by_rule.setdefault(rule, {}).setdefault(status, 0)
                 by_rule[rule][status] += len(tags)
+                kind = str(qualifiers.get("integrity_kind") or cr.CATALYTIC_KIND)
+                by_kind.setdefault(kind, {}).setdefault(status, 0)
+                by_kind[kind][status] += len(tags)
                 genes_by_status.setdefault(status, set()).update(tags)
                 for tag in tags:
                     previous = gene_worst.get(tag)
@@ -881,6 +899,7 @@ class CatalyticIntegrity(Annotator):
                 "version": rule_set.version,
                 "pfam_release": rule_set.pfam_release,
                 "active": [rule.id for rule in rule_set.active_rules()],
+                "by_integrity_kind": {kind: [rule.id for rule in rule_set.active_rules() if rule.integrity_kind == kind] for kind in cr.INTEGRITY_KINDS},
                 "draft": [rule.id for rule in rule_set.rules if not rule.active],
                 "left_out": [str(entry.get("rule") or entry.get("what") or "") for entry in rule_set.left_out],
                 "models": sorted(rule_set.active_models()),
@@ -897,6 +916,7 @@ class CatalyticIntegrity(Annotator):
                 "assessed": assessed,
                 "genes": len(gene_worst),
                 "by_status": dict(by_status),
+                "by_integrity_kind": {kind: dict(sorted(counts.items())) for kind, counts in by_kind.items()},
                 "by_rule": {rule: dict(sorted(counts.items())) for rule, counts in sorted(by_rule.items())},
                 "aligned_now": domains_now,
                 "wall_time_s": round(seconds, 3),

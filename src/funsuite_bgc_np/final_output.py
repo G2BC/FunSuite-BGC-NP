@@ -79,7 +79,7 @@ BGC_SUMMARY_COLUMNS = (
 COMPOUND_COLUMNS = ("sample", "bgc_id", "basis", "name", "key", "smiles", "inchikey", "formula", "mass", "origin", "curated_label", "record_id")
 GENE_COLUMNS = (
     "sample", "bgc_id", "locus_tag", "gene_name", "gene_name_source", "product", "product_source", "start", "end", "strand", "role", "level", "level_independent", "protein_class",
-    "cazy_families", "ec", "localization", "secretion_class", "virulence_association", "virulence_level", "virulence_evidence_kinds", "effector_candidate", "predicted_virulence_role", "self_resistance_candidate", "busco_model", "target_family", "integrity", "flags", WEAK_GENE_MODEL_GENE_COLUMN, "origins", "in_bgc", "corefinder_label", "corefinder_status", "corefinder_scope",
+    "cazy_families", "ec", "localization", "secretion_class", "virulence_association", "virulence_level", "virulence_evidence_kinds", "effector_candidate", "predicted_virulence_role", "self_resistance_candidate", "busco_model", "target_family", "integrity", "integrity_kind", "flags", WEAK_GENE_MODEL_GENE_COLUMN, "origins", "in_bgc", "corefinder_label", "corefinder_status", "corefinder_scope",
 )
 GENOME_COLUMNS = (
     "sample", "organism", "strain", "tax_id", "assembly_id", "bgcs", "tier_multi_evidence", "tier_single_evidence", "tier_anchor_only", "tier_no_detector", "classes",
@@ -391,6 +391,7 @@ def gene_rows(data: dict[str, Any]) -> list[dict[str, Any]]:
             "effector_candidate": None if axis.get("effector_candidate") is None else str(axis["effector_candidate"]).lower(), "predicted_virulence_role": axis.get("predicted_virulence_role"),
             "self_resistance_candidate": _self_resistance_cell(resistant), "busco_model": resistant.get("busco_model"), "target_family": resistant.get("target_family"),
             "integrity": ann.get("integrity"),
+            "integrity_kind": ann.get("integrity_kind"),  # T816: which integrity check the verdict is of (catalytic or domain); empty where no check applies or the report records none
             "flags": _join([f.get("flag") for f in ann.get("flags") or []]),
             WEAK_GENE_MODEL_GENE_COLUMN: weak_gene_model_cell(gene),  # T783: Gene Prediction's flag, apart from BGC Annotate's flags
             "origins": _join(sorted({o.get("tool") for o in gene.get("origins") or [] if isinstance(o, dict) and o.get("tool")})),

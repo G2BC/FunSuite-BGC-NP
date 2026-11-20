@@ -1,0 +1,3132 @@
+{
+ "made_by": "tests/fixtures/annotation/integrity_kinds/make_integrity_kinds_fixture.py: runner._reconcile on the kept evidence tables of each sample, the integrity rows made again from its kept InterProScan run (no tool, no search)",
+ "samples": {
+  "genome": {
+   "genes": [
+    {
+     "bgc_ids": [
+      "BGC_001_JABCRA010000001.1"
+     ],
+     "cazy_families": [],
+     "characterized_references": [],
+     "conflicts": [],
+     "ec": [],
+     "ec_rule_version": "2",
+     "ec_votes": [
+      {
+       "depth": 3,
+       "ec": "EC:3.2.1.-",
+       "enzyme_name": "Glycosidases, i.e. enzymes hydrolyzing O- and S-glycosyl compounds",
+       "families": [
+        "ML"
+       ],
+       "reason": null,
+       "sources": [
+        {
+         "annotator": "ec_predictor_hitec",
+         "ec": "EC:3.2.1.-",
+         "evidence_id": "84e2dcee97e078526e7b",
+         "family": "ML",
+         "note": null
+        }
+       ],
+       "status": "single_family"
+      }
+     ],
+     "evidence_ids": [
+      "4dafadbdfe95d8469d6c",
+      "57a2b02492b67fd64f8d",
+      "801ad4f0fece9b3ae866",
+      "84e2dcee97e078526e7b"
+     ],
+     "flags": [],
+     "function_withheld": null,
+     "gene_name": null,
+     "gene_symbol": null,
+     "gene_symbol_evidence_ids": [],
+     "gene_symbol_inferences": [],
+     "gene_symbol_source": null,
+     "gpi_proxy": null,
+     "integrity": "not_applicable",
+     "integrity_checked": null,
+     "integrity_kind": null,
+     "level": "E3",
+     "level_independent": "E3",
+     "localization": "Nucleus; Cytoplasm",
+     "localization_fraction_read": 1.0,
+     "localization_partial_sequence": false,
+     "localization_set": "Cytoplasm; Nucleus",
+     "localization_top": "Nucleus",
+     "locus_tag": "HG530_000574",
+     "method": "funsuite-heuristic:annotation-reconcile",
+     "predicted_product": "forkhead-associated (FHA) domain-containing protein",
+     "predicted_product_evidence_ids": [
+      "17a70233c7f3b202caf4",
+      "d71c908ea3b950683127"
+     ],
+     "predicted_product_inferences": [
+      "protein motif:InterPro:IPR000253",
+      "protein motif:Pfam:PF00498"
+     ],
+     "predicted_product_rule_version": "7",
+     "predicted_product_source": "funsuite:N6_interpro_name",
+     "product": "forkhead-associated (FHA) domain-containing protein",
+     "product_source": "funsuite:N6_interpro_name",
+     "protein_class": null,
+     "protein_id": "KAI6776629.1",
+     "reaction_class": null,
+     "role": "unknown_conserved",
+     "secretion_class": "not_secreted",
+     "secretion_reasons": [],
+     "self_resistance": null,
+     "subclass": null,
+     "summary": "Unknown, conserved (E3). Role from no role-giving class: family, orthology or support evidence only. 24 support item(s) in 26 informative row(s) from 21 annotator(s). Integrity not_applicable. Not accepted (one family): EC:3.2.1.- (ML).",
+     "tm_count": 0,
+     "tools_run": [
+      "antismash_harvest",
+      "catalytic_integrity",
+      "context_ingest",
+      "contp",
+      "cupp",
+      "curated_match",
+      "dbcan",
+      "ec_predictor_hitec",
+      "effector_predict",
+      "eggnog_mapper",
+      "interproscan_ingest",
+      "kofamscan",
+      "localization",
+      "merops",
+      "p450",
+      "phibase",
+      "reference_homology",
+      "self_resistance",
+      "tcdb",
+      "transcription_factors",
+      "virulence_families"
+     ],
+     "virulence": {
+      "association": "none",
+      "association_level": null,
+      "association_withheld": null,
+      "cargo_assembly_accession": null,
+      "cargo_element_family": null,
+      "cargo_element_id": null,
+      "conflicts_with_tested_negative": false,
+      "correlated_evidence_ids": [],
+      "effector_candidate": false,
+      "evidence_ids": [
+       "207a2d5ad4dbdf76aef7"
+      ],
+      "evidence_kinds": [],
+      "host_track": "plant",
+      "independent_supports": 0,
+      "level_raised_by_secretion": null,
+      "method": "funsuite-heuristic:virulence-axis",
+      "predicted_virulence_role": null,
+      "reference_host_kingdom": null,
+      "reference_phenotype": null,
+      "reference_pubmed": null,
+      "reference_species": null,
+      "rule_version": "1",
+      "summary": "Virulence axis: none (host track plant): no row of the 3 virulence annotator(s) that ran (phibase, virulence_families, effector_predict) makes a claim."
+     }
+    },
+    {
+     "bgc_ids": [
+      "BGC_001_JABCRA010000001.1"
+     ],
+     "cazy_families": [],
+     "characterized_references": [],
+     "conflicts": [],
+     "ec": [],
+     "ec_rule_version": "2",
+     "ec_votes": [],
+     "evidence_ids": [
+      "0133522578eef2461aa7",
+      "0c7612fcebad914823a7",
+      "29a2aedfc064ce610ca3",
+      "3441e12b7b85c4f4f4ca",
+      "3472cbb7e088decd1b30",
+      "37cd90070c5a519fbeaf",
+      "65326133be84c2b44ff1",
+      "7a02a2cb168e1a7847af",
+      "88210130931e93ae08b0",
+      "8ef3e583913e6c084430",
+      "9553a4011c29be5c08bc",
+      "a57f40d66781ef2faa95",
+      "b564d815707e8c763b8a",
+      "e65efed233048a3b6dfc",
+      "e99d4b44d74a9dc13d0d"
+     ],
+     "flags": [
+      {
+       "evidence_ids": [
+        "0133522578eef2461aa7"
+       ],
+       "flag": "membership_support_weak",
+       "reason": "an edge gene with a primary-metabolism KEGG ortholog (P4) or that CoreFinder calls other, with no co-evolution support (P13)"
+      }
+     ],
+     "function_withheld": null,
+     "gene_name": null,
+     "gene_symbol": null,
+     "gene_symbol_evidence_ids": [],
+     "gene_symbol_inferences": [],
+     "gene_symbol_source": null,
+     "gpi_proxy": null,
+     "integrity": "not_assessed",
+     "integrity_checked": null,
+     "integrity_kind": "domain",
+     "level": "E3",
+     "level_independent": "E3",
+     "localization": "Cell membrane; Lysosome/Vacuole",
+     "localization_fraction_read": 1.0,
+     "localization_partial_sequence": false,
+     "localization_set": "Cell membrane; Lysosome/Vacuole",
+     "localization_top": "Cell membrane",
+     "locus_tag": "HG530_000577",
+     "method": "funsuite-heuristic:annotation-reconcile",
+     "predicted_product": "AAAP family transporter",
+     "predicted_product_evidence_ids": [
+      "e99d4b44d74a9dc13d0d"
+     ],
+     "predicted_product_inferences": [
+      "similar to AA sequence:TCDB:2.A.18.4.2"
+     ],
+     "predicted_product_rule_version": "7",
+     "predicted_product_source": "funsuite:N4_family_name",
+     "product": "AAAP family transporter",
+     "product_source": "funsuite:N4_family_name",
+     "protein_class": "tcdb_transport_system",
+     "protein_id": "KAI6776632.1",
+     "reaction_class": null,
+     "role": "transport",
+     "secretion_class": "not_secreted",
+     "secretion_reasons": [],
+     "self_resistance": null,
+     "subclass": "2.A.18",
+     "summary": "Transport (E3). Class: transport system (TCDB family) (2.A.18). Role from the class transport system (TCDB family). 23 support item(s) in 24 informative row(s) from 21 annotator(s). Domain integrity not_assessed. Flags: membership_support_weak.",
+     "tm_count": 11,
+     "tools_run": [
+      "antismash_harvest",
+      "catalytic_integrity",
+      "context_ingest",
+      "contp",
+      "cupp",
+      "curated_match",
+      "dbcan",
+      "ec_predictor_hitec",
+      "effector_predict",
+      "eggnog_mapper",
+      "interproscan_ingest",
+      "kofamscan",
+      "localization",
+      "merops",
+      "p450",
+      "phibase",
+      "reference_homology",
+      "self_resistance",
+      "tcdb",
+      "transcription_factors",
+      "virulence_families"
+     ],
+     "virulence": {
+      "association": "none",
+      "association_level": null,
+      "association_withheld": null,
+      "cargo_assembly_accession": null,
+      "cargo_element_family": null,
+      "cargo_element_id": null,
+      "conflicts_with_tested_negative": false,
+      "correlated_evidence_ids": [],
+      "effector_candidate": false,
+      "evidence_ids": [
+       "76fa32aa53b8b9454e07"
+      ],
+      "evidence_kinds": [],
+      "host_track": "plant",
+      "independent_supports": 0,
+      "level_raised_by_secretion": null,
+      "method": "funsuite-heuristic:virulence-axis",
+      "predicted_virulence_role": null,
+      "reference_host_kingdom": null,
+      "reference_phenotype": null,
+      "reference_pubmed": null,
+      "reference_species": null,
+      "rule_version": "1",
+      "summary": "Virulence axis: none (host track plant): no row of the 3 virulence annotator(s) that ran (phibase, virulence_families, effector_predict) makes a claim."
+     }
+    },
+    {
+     "bgc_ids": [
+      "BGC_001_JABCRA010000001.1"
+     ],
+     "cazy_families": [],
+     "characterized_references": [],
+     "conflicts": [],
+     "ec": [],
+     "ec_rule_version": "2",
+     "ec_votes": [],
+     "evidence_ids": [
+      "085a6d96efd8f40623ed",
+      "0f4999144c82e907bf42",
+      "2c3b5401b5561a092fb1",
+      "319154f8f387afe3bd78",
+      "5951d7a1399ad69d88a0",
+      "5adaae4f4a6f285a9a76",
+      "622b028fc5de4ccfb295",
+      "7ea041196e27393fa02e",
+      "8b16935f9f2def3f4afe",
+      "a0d3bc8e90020c3a6202",
+      "b57954b8b15aeec35dbb",
+      "ca11d81e791feaee9ee8",
+      "dc13728eadbbdb57f8f3",
+      "ed368a479e6512bf9c50",
+      "f65e5ba86e549c784bed"
+     ],
+     "flags": [
+      {
+       "evidence_ids": [
+        "5adaae4f4a6f285a9a76",
+        "7ea041196e27393fa02e",
+        "ca11d81e791feaee9ee8"
+       ],
+       "flag": "core_disagreement",
+       "reason": "CoreFinder labels the core gene other (P10)"
+      }
+     ],
+     "function_withheld": null,
+     "gene_name": null,
+     "gene_symbol": null,
+     "gene_symbol_evidence_ids": [],
+     "gene_symbol_inferences": [],
+     "gene_symbol_source": null,
+     "gpi_proxy": null,
+     "integrity": "not_assessed",
+     "integrity_checked": null,
+     "integrity_kind": "catalytic",
+     "level": "E3",
+     "level_independent": "E3",
+     "localization": "Endoplasmic reticulum; Lysosome/Vacuole",
+     "localization_fraction_read": 1.0,
+     "localization_partial_sequence": false,
+     "localization_set": "Endoplasmic reticulum; Lysosome/Vacuole",
+     "localization_top": "Endoplasmic reticulum",
+     "locus_tag": "HG530_000579",
+     "method": "funsuite-heuristic:annotation-reconcile",
+     "predicted_product": "terpene cyclase",
+     "predicted_product_evidence_ids": [
+      "2c3b5401b5561a092fb1",
+      "319154f8f387afe3bd78",
+      "b57954b8b15aeec35dbb"
+     ],
+     "predicted_product_inferences": [
+      "profile:antiSMASH:TS_Pyr4",
+      "protein motif:Pfam:PF25129"
+     ],
+     "predicted_product_rule_version": "7",
+     "predicted_product_source": "funsuite:N2_core_architecture_name",
+     "product": "terpene cyclase",
+     "product_source": "funsuite:N2_core_architecture_name",
+     "protein_class": "terpene_cyclase",
+     "protein_id": "KAI6776634.1",
+     "reaction_class": null,
+     "role": "scaffold_biosynthesis",
+     "secretion_class": "not_secreted",
+     "secretion_reasons": [],
+     "self_resistance": null,
+     "subclass": null,
+     "summary": "Scaffold biosynthesis (E3). Class: terpene cyclase. Role from the core call FunBGCeX:TC (Pyr4), antiSMASH:terpene. 99 support item(s) in 99 informative row(s) from 21 annotator(s). Catalytic integrity not_assessed. Flags: core_disagreement.",
+     "tm_count": 7,
+     "tools_run": [
+      "antismash_harvest",
+      "catalytic_integrity",
+      "context_ingest",
+      "contp",
+      "cupp",
+      "curated_match",
+      "dbcan",
+      "ec_predictor_hitec",
+      "effector_predict",
+      "eggnog_mapper",
+      "interproscan_ingest",
+      "kofamscan",
+      "localization",
+      "merops",
+      "p450",
+      "phibase",
+      "reference_homology",
+      "self_resistance",
+      "tcdb",
+      "transcription_factors",
+      "virulence_families"
+     ],
+     "virulence": {
+      "association": "none",
+      "association_level": null,
+      "association_withheld": null,
+      "cargo_assembly_accession": null,
+      "cargo_element_family": null,
+      "cargo_element_id": null,
+      "conflicts_with_tested_negative": false,
+      "correlated_evidence_ids": [],
+      "effector_candidate": false,
+      "evidence_ids": [
+       "7dc51796f11a5d367622"
+      ],
+      "evidence_kinds": [],
+      "host_track": "plant",
+      "independent_supports": 0,
+      "level_raised_by_secretion": null,
+      "method": "funsuite-heuristic:virulence-axis",
+      "predicted_virulence_role": null,
+      "reference_host_kingdom": null,
+      "reference_phenotype": null,
+      "reference_pubmed": null,
+      "reference_species": null,
+      "rule_version": "1",
+      "summary": "Virulence axis: none (host track plant): no row of the 3 virulence annotator(s) that ran (phibase, virulence_families, effector_predict) makes a claim."
+     }
+    },
+    {
+     "bgc_ids": [
+      "BGC_002_JABCRA010000001.1"
+     ],
+     "cazy_families": [],
+     "characterized_references": [],
+     "conflicts": [],
+     "ec": [],
+     "ec_rule_version": "2",
+     "ec_votes": [
+      {
+       "depth": 4,
+       "ec": "EC:1.4.3.3",
+       "enzyme_name": "D-amino-acid oxidase",
+       "families": [
+        "ORTH"
+       ],
+       "reason": null,
+       "sources": [
+        {
+         "annotator": "eggnog_mapper",
+         "ec": "EC:1.4.3.3",
+         "evidence_id": "f58eabc7e09fd9e4c850",
+         "family": "ORTH",
+         "note": null
+        },
+        {
+         "annotator": "kofamscan",
+         "ec": "EC:1.4.3.3",
+         "evidence_id": "4087ab8ecdec0d065bb6",
+         "family": "ORTH",
+         "note": null
+        }
+       ],
+       "status": "single_family"
+      }
+     ],
+     "evidence_ids": [
+      "222ed021baf46ee5b112",
+      "4087ab8ecdec0d065bb6",
+      "653e2201e36cc4d74498",
+      "664410f5ff6ae71ad8f1",
+      "6e701bd28a5617cfd4ee",
+      "6f5bd1178dc65471fc5e",
+      "7c8d19990f185ffe021e",
+      "825aad4c6e7c6bb387dc",
+      "f58eabc7e09fd9e4c850"
+     ],
+     "flags": [
+      {
+       "evidence_ids": [
+        "4087ab8ecdec0d065bb6",
+        "6e701bd28a5617cfd4ee"
+       ],
+       "flag": "housekeeping_candidate",
+       "reason": "a primary-metabolism KEGG ortholog (P4): K00273 (map00260, map00330, map00470)"
+      },
+      {
+       "evidence_ids": [
+        "4087ab8ecdec0d065bb6",
+        "6e701bd28a5617cfd4ee"
+       ],
+       "flag": "membership_support_weak",
+       "reason": "an edge gene with a primary-metabolism KEGG ortholog (P4) or that CoreFinder calls other, with no co-evolution support (P13)"
+      },
+      {
+       "evidence_ids": [
+        "653e2201e36cc4d74498",
+        "825aad4c6e7c6bb387dc"
+       ],
+       "flag": "e1_without_integrity_check",
+       "reason": "no residue check of the integrity check read the gene (no residue rule covers its domains), so E1 rests on the characterized reference alone (P16)"
+      }
+     ],
+     "function_withheld": null,
+     "gene_name": null,
+     "gene_symbol": null,
+     "gene_symbol_evidence_ids": [],
+     "gene_symbol_inferences": [],
+     "gene_symbol_source": null,
+     "gpi_proxy": null,
+     "integrity": "not_assessed",
+     "integrity_checked": false,
+     "integrity_kind": "catalytic",
+     "level": "E1",
+     "level_independent": "E1",
+     "localization": "Cytoplasm; Nucleus",
+     "localization_fraction_read": 1.0,
+     "localization_partial_sequence": false,
+     "localization_set": "Cytoplasm; Nucleus",
+     "localization_top": "Cytoplasm",
+     "locus_tag": "HG530_001205",
+     "method": "funsuite-heuristic:annotation-reconcile",
+     "predicted_product": "FAD-dependent oxidoreductase",
+     "predicted_product_evidence_ids": [
+      "222ed021baf46ee5b112",
+      "6f5bd1178dc65471fc5e"
+     ],
+     "predicted_product_inferences": [
+      "protein motif:Pfam:PF01266"
+     ],
+     "predicted_product_rule_version": "7",
+     "predicted_product_source": "funsuite:N4_family_name",
+     "product": "FAD-dependent oxidoreductase",
+     "product_source": "funsuite:N4_family_name",
+     "protein_class": "flavin_amine_oxidase",
+     "protein_id": "KAI6777260.1",
+     "reaction_class": "EC 1.4.-.-",
+     "role": "tailoring",
+     "secretion_class": "not_secreted",
+     "secretion_reasons": [],
+     "self_resistance": null,
+     "subclass": null,
+     "summary": "Tailoring (E1). Class: FAD-dependent amine or amino-acid oxidase. Role from the class FAD-dependent amine or amino-acid oxidase. P4 keeps the role: the class FAD-dependent amine or amino-acid oxidase gives tailoring at E3 (card T392), at a BGC edge with the primary-metabolism KEGG ortholog K00273 (map00260, map00330, map00470). Level E1 from the characterized reference swissprot_fungi:A0A499UB99 (D-amino-acid oxidase) (Swiss-Prot Fungi, identity 0.53). 52 support item(s) in 58 informative row(s) from 21 annotator(s). Catalytic integrity not_assessed. Reaction class EC 1.4.-.-. GO terms: 1 obsolete or do-not-annotate (they inform no level) (card T483). The reaction class of swissprot_fungi:A0A499UB99 (D-amino-acid oxidase) (identity 0.53) is cut to 2 EC field(s) by decision 56's R4 row (relation R5, other, has no row of its own): EC 1.4.3.3 gives EC 1.4.-.- (P1, card T438). Not accepted (one family): EC:1.4.3.3 (ORTH). Flags: housekeeping_candidate, membership_support_weak, e1_without_integrity_check.",
+     "tm_count": 0,
+     "tools_run": [
+      "antismash_harvest",
+      "catalytic_integrity",
+      "context_ingest",
+      "contp",
+      "cupp",
+      "curated_match",
+      "dbcan",
+      "ec_predictor_hitec",
+      "effector_predict",
+      "eggnog_mapper",
+      "interproscan_ingest",
+      "kofamscan",
+      "localization",
+      "merops",
+      "p450",
+      "phibase",
+      "reference_homology",
+      "self_resistance",
+      "tcdb",
+      "transcription_factors",
+      "virulence_families"
+     ],
+     "virulence": {
+      "association": "none",
+      "association_level": null,
+      "association_withheld": null,
+      "cargo_assembly_accession": null,
+      "cargo_element_family": null,
+      "cargo_element_id": null,
+      "conflicts_with_tested_negative": false,
+      "correlated_evidence_ids": [],
+      "effector_candidate": false,
+      "evidence_ids": [
+       "2cbc808dc89bbfe78e47"
+      ],
+      "evidence_kinds": [],
+      "host_track": "plant",
+      "independent_supports": 0,
+      "level_raised_by_secretion": null,
+      "method": "funsuite-heuristic:virulence-axis",
+      "predicted_virulence_role": null,
+      "reference_host_kingdom": null,
+      "reference_phenotype": null,
+      "reference_pubmed": null,
+      "reference_species": null,
+      "rule_version": "1",
+      "summary": "Virulence axis: none (host track plant): no row of the 3 virulence annotator(s) that ran (phibase, virulence_families, effector_predict) makes a claim."
+     }
+    },
+    {
+     "bgc_ids": [
+      "BGC_002_JABCRA010000001.1"
+     ],
+     "cazy_families": [],
+     "characterized_references": [],
+     "conflicts": [],
+     "ec": [],
+     "ec_rule_version": "2",
+     "ec_votes": [
+      {
+       "depth": 4,
+       "ec": "EC:7.6.2.3",
+       "enzyme_name": "ABC-type glutathione-S-conjugate transporter",
+       "families": [
+        "ORTH"
+       ],
+       "reason": null,
+       "sources": [
+        {
+         "annotator": "eggnog_mapper",
+         "ec": "EC:7.6.2.3",
+         "evidence_id": "7864d87175e0ccaff519",
+         "family": "ORTH",
+         "note": null
+        }
+       ],
+       "status": "single_family"
+      }
+     ],
+     "evidence_ids": [
+      "083478974be09b168aca",
+      "0952e3c35c91ce26f8d2",
+      "35f885869298b067b4b5",
+      "61ad85321fe37ab0978e",
+      "6d9e79d597de68bd5f15",
+      "7864d87175e0ccaff519",
+      "7ebdffaa01d66b0e8902",
+      "83fb5d5ec0f908ee7b4a",
+      "939d0731fca6dd7360a1",
+      "9fc43c5c8818f6816b9b",
+      "a94b1e953778fc0a5ad7",
+      "ad5c42d90efe36b107cf",
+      "ba1963bf27ae7a697bf3",
+      "c5088c6b2f7d6662ebd8",
+      "d4147f7e8a1132aea612",
+      "dd074d075a1db069543d",
+      "e2cabc296302b86dba18",
+      "ec9b5809f303c7f01ab1",
+      "f095015cf8aed8854d26",
+      "f4b0355e43bfaedba3fc"
+     ],
+     "flags": [],
+     "function_withheld": null,
+     "gene_name": null,
+     "gene_symbol": null,
+     "gene_symbol_evidence_ids": [],
+     "gene_symbol_inferences": [],
+     "gene_symbol_source": null,
+     "gpi_proxy": null,
+     "integrity": "degraded",
+     "integrity_checked": null,
+     "integrity_kind": "catalytic",
+     "level": "E3",
+     "level_independent": "E3",
+     "localization": "Lysosome/Vacuole",
+     "localization_fraction_read": 0.793,
+     "localization_partial_sequence": false,
+     "localization_set": "Lysosome/Vacuole",
+     "localization_top": "Lysosome/Vacuole",
+     "locus_tag": "HG530_001214",
+     "method": "funsuite-heuristic:annotation-reconcile",
+     "predicted_product": "ABC transporter",
+     "predicted_product_evidence_ids": [
+      "6d9e79d597de68bd5f15",
+      "939d0731fca6dd7360a1",
+      "d4147f7e8a1132aea612"
+     ],
+     "predicted_product_inferences": [
+      "similar to AA sequence:TCDB:3.A.1.208.41"
+     ],
+     "predicted_product_rule_version": "7",
+     "predicted_product_source": "funsuite:N4_family_name",
+     "product": "ABC transporter",
+     "product_source": "funsuite:N4_family_name",
+     "protein_class": "abc_transporter",
+     "protein_id": "KAI6777269.1",
+     "reaction_class": null,
+     "role": "transport",
+     "secretion_class": "not_secreted",
+     "secretion_reasons": [],
+     "self_resistance": null,
+     "subclass": "3.A.1",
+     "summary": "Transport (E3). Class: ABC transporter (3.A.1). Role from the class ABC transporter. 449 support item(s) in 460 informative row(s) from 21 annotator(s). Catalytic integrity degraded. Other classes in its evidence: transport system (TCDB family). GO terms: 1 obsolete or do-not-annotate (they inform no level) (card T483). Not accepted (one family): EC:7.6.2.3 (ORTH).",
+     "tm_count": 13,
+     "tools_run": [
+      "antismash_harvest",
+      "catalytic_integrity",
+      "context_ingest",
+      "contp",
+      "cupp",
+      "curated_match",
+      "dbcan",
+      "ec_predictor_hitec",
+      "effector_predict",
+      "eggnog_mapper",
+      "interproscan_ingest",
+      "kofamscan",
+      "localization",
+      "merops",
+      "p450",
+      "phibase",
+      "reference_homology",
+      "self_resistance",
+      "tcdb",
+      "transcription_factors",
+      "virulence_families"
+     ],
+     "virulence": {
+      "association": "candidate",
+      "association_level": "E4",
+      "association_withheld": null,
+      "cargo_assembly_accession": null,
+      "cargo_element_family": null,
+      "cargo_element_id": null,
+      "conflicts_with_tested_negative": true,
+      "correlated_evidence_ids": [],
+      "effector_candidate": false,
+      "evidence_ids": [
+       "1b213997037188d01699",
+       "304c3f5be2afb2a7ff1a",
+       "564d5456dd2f09b06465",
+       "78b0241e454a4db1de64",
+       "87f49ab824edea90ffe2",
+       "ab18c31a37ae56210cca",
+       "e39b50f6e0777446c1df"
+      ],
+      "evidence_kinds": [
+       "curated_reference"
+      ],
+      "host_track": "plant",
+      "independent_supports": 5,
+      "level_raised_by_secretion": null,
+      "method": "funsuite-heuristic:virulence-axis",
+      "predicted_virulence_role": null,
+      "reference_host_kingdom": "plant",
+      "reference_phenotype": "reduced virulence",
+      "reference_pubmed": "29932228",
+      "reference_species": "Fusarium graminearum",
+      "rule_version": "1",
+      "summary": "Virulence axis: candidate at E4 (host track plant): PHI-base reduced virulence (E4), PHI-base reduced virulence (E4), PHI-base reduced virulence (E4) and PHI-base reduced virulence (E4) and 1 more row(s). A PHI-base tested negative also exists (conflicts_with_tested_negative)."
+     }
+    },
+    {
+     "bgc_ids": [
+      "BGC_002_JABCRA010000001.1"
+     ],
+     "cazy_families": [],
+     "characterized_references": [],
+     "conflicts": [],
+     "ec": [],
+     "ec_rule_version": "2",
+     "ec_votes": [
+      {
+       "depth": 3,
+       "ec": "EC:1.14.13.-",
+       "enzyme_name": "With NADH or NADPH as one donor, and incorporation of one atom of oxygen",
+       "families": [
+        "ML"
+       ],
+       "reason": null,
+       "sources": [
+        {
+         "annotator": "ec_predictor_hitec",
+         "ec": "EC:1.14.13.-",
+         "evidence_id": "73e9f23921ed7f6863c0",
+         "family": "ML",
+         "note": null
+        }
+       ],
+       "status": "single_family"
+      }
+     ],
+     "evidence_ids": [
+      "06540bc50a0814ca5f55",
+      "46064ece1ca740865a4b",
+      "48a6ec23c8c58f7c5dbd",
+      "6dba6f3c18b3a33c979b",
+      "73e9f23921ed7f6863c0",
+      "779f278eb6ee2eeabaad",
+      "95d99dc6d6897999e77a",
+      "b22a1f1bbffc725e2c4a",
+      "b38dfca1663a47da8303",
+      "c5d59c65d5193d04349c",
+      "dd3e05b175ed2ee76c3c",
+      "df38c40b1a6490ef3caf",
+      "f80787bcc739ca40e8be"
+     ],
+     "flags": [],
+     "function_withheld": null,
+     "gene_name": null,
+     "gene_symbol": null,
+     "gene_symbol_evidence_ids": [],
+     "gene_symbol_inferences": [],
+     "gene_symbol_source": null,
+     "gpi_proxy": null,
+     "integrity": "competent",
+     "integrity_checked": null,
+     "integrity_kind": "catalytic",
+     "level": "E2",
+     "level_independent": "E2",
+     "localization": "Endoplasmic reticulum",
+     "localization_fraction_read": 1.0,
+     "localization_partial_sequence": false,
+     "localization_set": "Endoplasmic reticulum",
+     "localization_top": "Endoplasmic reticulum",
+     "locus_tag": "HG530_001215",
+     "method": "funsuite-heuristic:annotation-reconcile",
+     "predicted_product": "cytochrome P450",
+     "predicted_product_evidence_ids": [
+      "06540bc50a0814ca5f55",
+      "46064ece1ca740865a4b",
+      "48a6ec23c8c58f7c5dbd",
+      "6dba6f3c18b3a33c979b",
+      "779f278eb6ee2eeabaad",
+      "95d99dc6d6897999e77a",
+      "b38dfca1663a47da8303",
+      "c5d59c65d5193d04349c",
+      "df38c40b1a6490ef3caf"
+     ],
+     "predicted_product_inferences": [
+      "profile:antiSMASH:p450",
+      "protein motif:InterPro:IPR001128",
+      "protein motif:Pfam:PF00067"
+     ],
+     "predicted_product_rule_version": "7",
+     "predicted_product_source": "funsuite:N4_family_name",
+     "product": "cytochrome P450",
+     "product_source": "funsuite:N4_family_name",
+     "protein_class": "cytochrome_p450",
+     "protein_id": "KAI6777270.1",
+     "reaction_class": null,
+     "role": "tailoring",
+     "secretion_class": "not_secreted",
+     "secretion_reasons": [],
+     "self_resistance": null,
+     "subclass": "PTHR46300:SF2",
+     "summary": "Tailoring (E2). Class: cytochrome P450 (PTHR46300:SF2). Role from the class cytochrome P450. 140 support item(s) in 148 informative row(s) from 21 annotator(s). Catalytic integrity competent. Not accepted (one family): EC:1.14.13.- (ML).",
+     "tm_count": 1,
+     "tools_run": [
+      "antismash_harvest",
+      "catalytic_integrity",
+      "context_ingest",
+      "contp",
+      "cupp",
+      "curated_match",
+      "dbcan",
+      "ec_predictor_hitec",
+      "effector_predict",
+      "eggnog_mapper",
+      "interproscan_ingest",
+      "kofamscan",
+      "localization",
+      "merops",
+      "p450",
+      "phibase",
+      "reference_homology",
+      "self_resistance",
+      "tcdb",
+      "transcription_factors",
+      "virulence_families"
+     ],
+     "virulence": {
+      "association": "candidate",
+      "association_level": "E4",
+      "association_withheld": null,
+      "cargo_assembly_accession": null,
+      "cargo_element_family": null,
+      "cargo_element_id": null,
+      "conflicts_with_tested_negative": true,
+      "correlated_evidence_ids": [],
+      "effector_candidate": false,
+      "evidence_ids": [
+       "16127bed253a2a336612",
+       "1f1326b54c60534570d6",
+       "1f52b1c2b6dd3de6534d",
+       "25bc06a69286e110a39b",
+       "275deea733a1a31efeef",
+       "3c153d7eaa11706c8c32",
+       "45520812cb53fd104fb1",
+       "4f78364f191874aed152",
+       "ab458d08843ad181e051",
+       "cb58be6bd54105f146f9"
+      ],
+      "evidence_kinds": [
+       "curated_reference"
+      ],
+      "host_track": "plant",
+      "independent_supports": 7,
+      "level_raised_by_secretion": null,
+      "method": "funsuite-heuristic:virulence-axis",
+      "predicted_virulence_role": null,
+      "reference_host_kingdom": "plant",
+      "reference_phenotype": "increased virulence (hypervirulence)",
+      "reference_pubmed": "19888824",
+      "reference_species": "Fusarium graminearum",
+      "rule_version": "1",
+      "summary": "Virulence axis: candidate at E4 (host track plant): PHI-base increased virulence (hypervirulence) (E4), PHI-base reduced virulence (E4), PHI-base reduced virulence (E4) and PHI-base reduced virulence (E4) and 3 more row(s). A PHI-base tested negative also exists (conflicts_with_tested_negative)."
+     }
+    },
+    {
+     "bgc_ids": [
+      "BGC_003_JABCRA010000001.1"
+     ],
+     "cazy_families": [],
+     "characterized_references": [],
+     "conflicts": [],
+     "ec": [],
+     "ec_rule_version": "2",
+     "ec_votes": [
+      {
+       "depth": 4,
+       "ec": "EC:4.3.1.19",
+       "enzyme_name": "threonine ammonia-lyase",
+       "families": [
+        "ORTH"
+       ],
+       "reason": null,
+       "sources": [
+        {
+         "annotator": "eggnog_mapper",
+         "ec": "EC:4.3.1.19",
+         "evidence_id": "a30c6dd579c88e45421c",
+         "family": "ORTH",
+         "note": null
+        }
+       ],
+       "status": "single_family"
+      }
+     ],
+     "evidence_ids": [
+      "27a7d3467b1b126e0f24",
+      "3151f042c36e1e507f28",
+      "4ec78d416dfd40ff7bf5",
+      "7fefd8a781b4e65aa07c",
+      "87c9e20fcb81b91443cf",
+      "a30c6dd579c88e45421c",
+      "e63083c38bd0db98b762"
+     ],
+     "flags": [
+      {
+       "evidence_ids": [
+        "87c9e20fcb81b91443cf"
+       ],
+       "flag": "housekeeping_candidate",
+       "reason": "a primary-metabolism KEGG ortholog (P4): K01754 (map00260, map00290)"
+      },
+      {
+       "evidence_ids": [
+        "3151f042c36e1e507f28",
+        "87c9e20fcb81b91443cf"
+       ],
+       "flag": "membership_support_weak",
+       "reason": "an edge gene with a primary-metabolism KEGG ortholog (P4) or that CoreFinder calls other, with no co-evolution support (P13)"
+      }
+     ],
+     "function_withheld": null,
+     "gene_name": null,
+     "gene_symbol": null,
+     "gene_symbol_evidence_ids": [],
+     "gene_symbol_inferences": [],
+     "gene_symbol_source": null,
+     "gpi_proxy": null,
+     "integrity": "truncated_model",
+     "integrity_checked": null,
+     "integrity_kind": "catalytic",
+     "level": "E3",
+     "level_independent": "E3",
+     "localization": "Cytoplasm; Nucleus",
+     "localization_fraction_read": 1.0,
+     "localization_partial_sequence": false,
+     "localization_set": "Cytoplasm; Nucleus",
+     "localization_top": "Cytoplasm",
+     "locus_tag": "HG530_001322",
+     "method": "funsuite-heuristic:annotation-reconcile",
+     "predicted_product": "serine/threonine dehydratase family protein",
+     "predicted_product_evidence_ids": [
+      "ec1e0002c920a6fcf53e"
+     ],
+     "predicted_product_inferences": [
+      "protein motif:InterPro:IPR050147"
+     ],
+     "predicted_product_rule_version": "7",
+     "predicted_product_source": "funsuite:N6_interpro_name",
+     "product": "serine/threonine dehydratase family protein",
+     "product_source": "funsuite:N6_interpro_name",
+     "protein_class": null,
+     "protein_id": "KAI6777377.1",
+     "reaction_class": null,
+     "role": "housekeeping_likely",
+     "secretion_class": "not_secreted",
+     "secretion_reasons": [],
+     "self_resistance": null,
+     "subclass": null,
+     "summary": "Housekeeping (likely) (E3). Role from P4: a primary-metabolism KEGG ortholog at a BGC edge, K01754 (map00260, map00290). 47 support item(s) in 51 informative row(s) from 21 annotator(s). Catalytic integrity truncated_model. GO terms: 1 obsolete or do-not-annotate (they inform no level) (card T483). Not accepted (one family): EC:4.3.1.19 (ORTH). Flags: housekeeping_candidate, membership_support_weak.",
+     "tm_count": 0,
+     "tools_run": [
+      "antismash_harvest",
+      "catalytic_integrity",
+      "context_ingest",
+      "contp",
+      "cupp",
+      "curated_match",
+      "dbcan",
+      "ec_predictor_hitec",
+      "effector_predict",
+      "eggnog_mapper",
+      "interproscan_ingest",
+      "kofamscan",
+      "localization",
+      "merops",
+      "p450",
+      "phibase",
+      "reference_homology",
+      "self_resistance",
+      "tcdb",
+      "transcription_factors",
+      "virulence_families"
+     ],
+     "virulence": {
+      "association": "candidate",
+      "association_level": "E4",
+      "association_withheld": null,
+      "cargo_assembly_accession": null,
+      "cargo_element_family": null,
+      "cargo_element_id": null,
+      "conflicts_with_tested_negative": false,
+      "correlated_evidence_ids": [],
+      "effector_candidate": false,
+      "evidence_ids": [
+       "64ffc496b60077dc0be9",
+       "81988187a15e28b94e92",
+       "899cef6af104ad65209c"
+      ],
+      "evidence_kinds": [
+       "curated_reference"
+      ],
+      "host_track": "plant",
+      "independent_supports": 2,
+      "level_raised_by_secretion": null,
+      "method": "funsuite-heuristic:virulence-axis",
+      "predicted_virulence_role": null,
+      "reference_host_kingdom": "plant",
+      "reference_phenotype": "reduced virulence",
+      "reference_pubmed": "25307542",
+      "reference_species": "Magnaporthe oryzae",
+      "rule_version": "1",
+      "summary": "Virulence axis: candidate at E4 (host track plant): PHI-base reduced virulence (E4) and PHI-base reduced virulence (E4)."
+     }
+    },
+    {
+     "bgc_ids": [
+      "BGC_030b_JABCRA010000002.1"
+     ],
+     "cazy_families": [],
+     "characterized_references": [],
+     "conflicts": [],
+     "ec": [],
+     "ec_rule_version": "2",
+     "ec_votes": [],
+     "evidence_ids": [
+      "71b7ad67867cb3f873e7",
+      "dfd369b92e752a8a6d5a",
+      "ea87052a72ba71c63286",
+      "f81e32fc442004989576"
+     ],
+     "flags": [],
+     "function_withheld": null,
+     "gene_name": null,
+     "gene_symbol": null,
+     "gene_symbol_evidence_ids": [],
+     "gene_symbol_inferences": [],
+     "gene_symbol_source": null,
+     "gpi_proxy": null,
+     "integrity": "competent",
+     "integrity_checked": null,
+     "integrity_kind": "domain",
+     "level": "E3",
+     "level_independent": "E3",
+     "localization": "Nucleus; Cytoplasm",
+     "localization_fraction_read": 1.0,
+     "localization_partial_sequence": false,
+     "localization_set": "Cytoplasm; Nucleus",
+     "localization_top": "Nucleus",
+     "locus_tag": "HG530_001468",
+     "method": "funsuite-heuristic:annotation-reconcile",
+     "predicted_product": "Zn(II)2Cys6 transcription factor",
+     "predicted_product_evidence_ids": [
+      "71b7ad67867cb3f873e7",
+      "af2258674107f76f6697"
+     ],
+     "predicted_product_inferences": [
+      "protein motif:InterPro:IPR001138"
+     ],
+     "predicted_product_rule_version": "7",
+     "predicted_product_source": "funsuite:N4_family_name",
+     "product": "Zn(II)2Cys6 transcription factor",
+     "product_source": "funsuite:N4_family_name",
+     "protein_class": "transcription_factor",
+     "protein_id": "KAI6774710.1",
+     "reaction_class": null,
+     "role": "regulation",
+     "secretion_class": "not_secreted",
+     "secretion_reasons": [],
+     "self_resistance": null,
+     "subclass": "IPR001138",
+     "summary": "Regulation (E3). Class: transcription factor (IPR001138). Role from the class transcription factor. 34 support item(s) in 38 informative row(s) from 21 annotator(s). Domain integrity competent.",
+     "tm_count": 0,
+     "tools_run": [
+      "antismash_harvest",
+      "catalytic_integrity",
+      "context_ingest",
+      "contp",
+      "cupp",
+      "curated_match",
+      "dbcan",
+      "ec_predictor_hitec",
+      "effector_predict",
+      "eggnog_mapper",
+      "interproscan_ingest",
+      "kofamscan",
+      "localization",
+      "merops",
+      "p450",
+      "phibase",
+      "reference_homology",
+      "self_resistance",
+      "tcdb",
+      "transcription_factors",
+      "virulence_families"
+     ],
+     "virulence": {
+      "association": "candidate",
+      "association_level": "E4",
+      "association_withheld": null,
+      "cargo_assembly_accession": null,
+      "cargo_element_family": null,
+      "cargo_element_id": null,
+      "conflicts_with_tested_negative": true,
+      "correlated_evidence_ids": [],
+      "effector_candidate": false,
+      "evidence_ids": [
+       "182b3df607f0a6351246",
+       "4874b83322dba281e9a9",
+       "4a6d1600ac76a3db62f7",
+       "4c276f4b5a956e097efa",
+       "4f5db7c8a7dbadebfd63",
+       "7230b03eddfadc45730e",
+       "7264aef2ce34b53b589c",
+       "7711a4aae82f50eb4006",
+       "ad620d8090b9db4fd5af",
+       "c1db1e876370f010eb2d",
+       "c9356f3d04b6fdaed785",
+       "dfcf76c4aebf9bc1ed50",
+       "e15a2ea7531b8fe205e6",
+       "e3a293a2326083abc092"
+      ],
+      "evidence_kinds": [
+       "curated_reference"
+      ],
+      "host_track": "plant",
+      "independent_supports": 2,
+      "level_raised_by_secretion": null,
+      "method": "funsuite-heuristic:virulence-axis",
+      "predicted_virulence_role": null,
+      "reference_host_kingdom": "plant",
+      "reference_phenotype": "reduced virulence",
+      "reference_pubmed": "40985441",
+      "reference_species": "Sclerotinia sclerotiorum",
+      "rule_version": "1",
+      "summary": "Virulence axis: candidate at E4 (host track plant): PHI-base reduced virulence (E4) and PHI-base reduced virulence (E4). A PHI-base tested negative also exists (conflicts_with_tested_negative)."
+     }
+    },
+    {
+     "bgc_ids": [
+      "BGC_064_JABCRA010000007.1"
+     ],
+     "cazy_families": [],
+     "characterized_references": [],
+     "conflicts": [],
+     "ec": [
+      "EC:1.14.14.-"
+     ],
+     "ec_rule_version": "2",
+     "ec_votes": [
+      {
+       "depth": 3,
+       "ec": "EC:1.14.14.-",
+       "enzyme_name": "With reduced flavin or flavoprotein as one donor, and incorporation of one atom of oxygen",
+       "families": [
+        "ORTH",
+        "ML"
+       ],
+       "reason": null,
+       "sources": [
+        {
+         "annotator": "eggnog_mapper",
+         "ec": "EC:1.14.14.139",
+         "evidence_id": "05adfa63b7272624cd18",
+         "family": "ORTH",
+         "note": null
+        },
+        {
+         "annotator": "eggnog_mapper",
+         "ec": "EC:1.14.14.23",
+         "evidence_id": "0f96ab31e720b897c5df",
+         "family": "ORTH",
+         "note": null
+        },
+        {
+         "annotator": "eggnog_mapper",
+         "ec": "EC:1.14.14.29",
+         "evidence_id": "c668d1ef658e1070baba",
+         "family": "ORTH",
+         "note": null
+        },
+        {
+         "annotator": "ec_predictor_hitec",
+         "ec": "EC:1.14.14.-",
+         "evidence_id": "29fe7bc16b19a63743a8",
+         "family": "ML",
+         "note": null
+        }
+       ],
+       "status": "accepted"
+      },
+      {
+       "depth": 4,
+       "ec": "EC:1.14.14.23",
+       "enzyme_name": "cholesterol 7alpha-monooxygenase",
+       "families": [
+        "ORTH"
+       ],
+       "reason": null,
+       "sources": [
+        {
+         "annotator": "eggnog_mapper",
+         "ec": "EC:1.14.14.23",
+         "evidence_id": "0f96ab31e720b897c5df",
+         "family": "ORTH",
+         "note": null
+        }
+       ],
+       "status": "single_family"
+      },
+      {
+       "depth": 4,
+       "ec": "EC:1.14.14.29",
+       "enzyme_name": "25/26-hydroxycholesterol 7alpha-hydroxylase",
+       "families": [
+        "ORTH"
+       ],
+       "reason": null,
+       "sources": [
+        {
+         "annotator": "eggnog_mapper",
+         "ec": "EC:1.14.14.29",
+         "evidence_id": "c668d1ef658e1070baba",
+         "family": "ORTH",
+         "note": null
+        }
+       ],
+       "status": "single_family"
+      },
+      {
+       "depth": 4,
+       "ec": "EC:1.14.14.139",
+       "enzyme_name": "5beta-cholestane-3alpha,7alpha-diol 12alpha-hydroxylase",
+       "families": [
+        "ORTH"
+       ],
+       "reason": null,
+       "sources": [
+        {
+         "annotator": "eggnog_mapper",
+         "ec": "EC:1.14.14.139",
+         "evidence_id": "05adfa63b7272624cd18",
+         "family": "ORTH",
+         "note": null
+        }
+       ],
+       "status": "single_family"
+      },
+      {
+       "depth": 4,
+       "ec": "EC:5.3.99.4",
+       "enzyme_name": "prostaglandin-I synthase",
+       "families": [
+        "ORTH"
+       ],
+       "reason": null,
+       "sources": [
+        {
+         "annotator": "eggnog_mapper",
+         "ec": "EC:5.3.99.4",
+         "evidence_id": "13a753d0c1b9892ce1aa",
+         "family": "ORTH",
+         "note": null
+        }
+       ],
+       "status": "single_family"
+      }
+     ],
+     "evidence_ids": [
+      "030b597944d7a916669c",
+      "05adfa63b7272624cd18",
+      "0f96ab31e720b897c5df",
+      "13a753d0c1b9892ce1aa",
+      "210df320196987497ed2",
+      "29fe7bc16b19a63743a8",
+      "31ab6cc17bae3348a136",
+      "3c5ffd6225b66b04d535",
+      "9acd64656255d89ce3c2",
+      "bdc00e555bf941140e56",
+      "c668d1ef658e1070baba",
+      "c6a73c5817b7e9bd4e89",
+      "c837b17c3d5d6ad8f2cb",
+      "e0534874eb9bceeaa185",
+      "f1a7042f85c6a6cf6547"
+     ],
+     "flags": [
+      {
+       "evidence_ids": [
+        "210df320196987497ed2"
+       ],
+       "flag": "housekeeping_candidate",
+       "reason": "a primary-metabolism KEGG ortholog (P4): K01831 (map00590); uncorroborated eggNOG KO: K01831 (KofamScan's best hit for K01831 is at 0.10 of its threshold, under 0.5)"
+      },
+      {
+       "evidence_ids": [
+        "3c5ffd6225b66b04d535",
+        "c837b17c3d5d6ad8f2cb"
+       ],
+       "flag": "e1_truncated_integrity",
+       "reason": "a catalytic domain is truncated (PF00067, alignment 39% of the model's extent) but the alignment reaches every essential site, so E1 stays (P16)"
+      }
+     ],
+     "function_withheld": "its Swiss-Prot entry has experimental evidence of membership of a pathway or gene cluster, not of an activity",
+     "gene_name": null,
+     "gene_symbol": null,
+     "gene_symbol_evidence_ids": [],
+     "gene_symbol_inferences": [],
+     "gene_symbol_source": null,
+     "gpi_proxy": null,
+     "integrity": "truncated_model",
+     "integrity_checked": true,
+     "integrity_kind": "catalytic",
+     "level": "E1",
+     "level_independent": "E1",
+     "localization": "Endoplasmic reticulum",
+     "localization_fraction_read": 1.0,
+     "localization_partial_sequence": false,
+     "localization_set": "Endoplasmic reticulum",
+     "localization_top": "Endoplasmic reticulum",
+     "locus_tag": "HG530_008058",
+     "method": "funsuite-heuristic:annotation-reconcile",
+     "predicted_product": "cytochrome P450",
+     "predicted_product_evidence_ids": [
+      "9acd64656255d89ce3c2",
+      "bdc00e555bf941140e56",
+      "c6a73c5817b7e9bd4e89",
+      "e0534874eb9bceeaa185"
+     ],
+     "predicted_product_inferences": [
+      "profile:antiSMASH:p450",
+      "protein motif:Pfam:PF00067"
+     ],
+     "predicted_product_rule_version": "7",
+     "predicted_product_source": "funsuite:N4_family_name",
+     "product": "cytochrome P450",
+     "product_source": "funsuite:N4_family_name",
+     "protein_class": "cytochrome_p450",
+     "protein_id": "KAI6764269.1",
+     "reaction_class": null,
+     "role": "tailoring",
+     "secretion_class": "targetp_only",
+     "secretion_reasons": [
+      "targetp_disagrees_with_signalp"
+     ],
+     "self_resistance": null,
+     "subclass": "PTHR47582:SF1",
+     "summary": "Tailoring (E1). Class: cytochrome P450 (PTHR47582:SF1). Role from the class cytochrome P450. Level E1 from the characterized reference swissprot_fungi:A0A098DDI4 (Cytochrome P450 monooxygenase FGSG_08207) (Swiss-Prot Fungi, identity 0.87). 145 support item(s) in 154 informative row(s) from 21 annotator(s). Catalytic integrity truncated_model. GO terms: 1 obsolete or do-not-annotate (they inform no level) (card T483). Characterized reference swissprot_fungi:A0A098DDI4 (Cytochrome P450 monooxygenase FGSG_08207) gives the level E1 and transfers no function: its Swiss-Prot entry has experimental evidence of membership of a pathway or gene cluster, not of an activity, so no reaction class, EC number or reference name is transferred from it (P1). EC numbers (P17 consensus): EC:1.14.14.- (ORTH+ML). Not accepted (one family): EC:1.14.14.23 (ORTH), EC:1.14.14.29 (ORTH), EC:1.14.14.139 (ORTH), EC:5.3.99.4 (ORTH). Secretion class targetp_only (targetp_disagrees_with_signalp) (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Flags: housekeeping_candidate, e1_truncated_integrity.",
+     "tm_count": 1,
+     "tools_run": [
+      "antismash_harvest",
+      "catalytic_integrity",
+      "context_ingest",
+      "contp",
+      "cupp",
+      "curated_match",
+      "dbcan",
+      "ec_predictor_hitec",
+      "effector_predict",
+      "eggnog_mapper",
+      "interproscan_ingest",
+      "kofamscan",
+      "localization",
+      "merops",
+      "p450",
+      "phibase",
+      "reference_homology",
+      "self_resistance",
+      "tcdb",
+      "transcription_factors",
+      "virulence_families"
+     ],
+     "virulence": {
+      "association": "none",
+      "association_level": null,
+      "association_withheld": null,
+      "cargo_assembly_accession": null,
+      "cargo_element_family": null,
+      "cargo_element_id": null,
+      "conflicts_with_tested_negative": false,
+      "correlated_evidence_ids": [],
+      "effector_candidate": false,
+      "evidence_ids": [
+       "e1f2c9a403143694352a"
+      ],
+      "evidence_kinds": [],
+      "host_track": "plant",
+      "independent_supports": 0,
+      "level_raised_by_secretion": null,
+      "method": "funsuite-heuristic:virulence-axis",
+      "predicted_virulence_role": null,
+      "reference_host_kingdom": null,
+      "reference_phenotype": null,
+      "reference_pubmed": null,
+      "reference_species": null,
+      "rule_version": "1",
+      "summary": "Virulence axis: none (host track plant): no row of the 3 virulence annotator(s) that ran (phibase, virulence_families, effector_predict) makes a claim."
+     }
+    },
+    {
+     "bgc_ids": [
+      "BGC_011b_JABCRA010000012.1"
+     ],
+     "cazy_families": [],
+     "characterized_references": [],
+     "conflicts": [],
+     "ec": [],
+     "ec_rule_version": "2",
+     "ec_votes": [
+      {
+       "depth": 4,
+       "ec": "EC:1.2.1.95",
+       "enzyme_name": "L-2-aminoadipate reductase",
+       "families": [
+        "ORTH"
+       ],
+       "reason": null,
+       "sources": [
+        {
+         "annotator": "eggnog_mapper",
+         "ec": "EC:1.2.1.95",
+         "evidence_id": "3658f1752c5d21e0e6be",
+         "family": "ORTH",
+         "note": null
+        }
+       ],
+       "status": "single_family"
+      },
+      {
+       "depth": 4,
+       "ec": "EC:2.3.2.27",
+       "enzyme_name": "RING-type E3 ubiquitin transferase",
+       "families": [
+        "ML"
+       ],
+       "reason": null,
+       "sources": [
+        {
+         "annotator": "ec_predictor_hitec",
+         "ec": "EC:2.3.2.27",
+         "evidence_id": "0c1fe696198a4851918d",
+         "family": "ML",
+         "note": null
+        }
+       ],
+       "status": "single_family"
+      },
+      {
+       "depth": 3,
+       "ec": "EC:6.3.2.-",
+       "enzyme_name": "Acid--amino-acid ligases (peptide synthases)",
+       "families": [
+        "REF"
+       ],
+       "reason": null,
+       "sources": [
+        {
+         "annotator": "reference_homology",
+         "ec": "EC:6.3.2.-",
+         "evidence_id": "dbdb1cd7ead102499c61",
+         "family": "REF",
+         "note": "Nonribosomal peptide synthetase 5 at identity 0.74: 4 EC field(s) by decision 56's R3 row (same genus); evidence ECO:0000305"
+        }
+       ],
+       "status": "single_family"
+      }
+     ],
+     "evidence_ids": [
+      "002a59798933c0a29853",
+      "0a8d74c7a777afaf15c0",
+      "0c1fe696198a4851918d",
+      "1222adf0db670459fda5",
+      "125253d2b237e1fdfb5c",
+      "1a95d22826dd30f8e363",
+      "29fcd0073b22f1134c6f",
+      "2b210452025ea3b9f828",
+      "2d83704bf11a123923d6",
+      "30a20991046c2a34cea0",
+      "34cca84a96822d729db4",
+      "3658f1752c5d21e0e6be",
+      "3688d59b6045016887b2",
+      "36f4d12e76e5726d29da",
+      "38954621db17a1b027dc",
+      "3d7723ffeb09b7c5cfba",
+      "3ed6dd61385f39f37984",
+      "3fb2c856813bc2dc6706",
+      "53c1833537aec92bdc6d",
+      "5e267e306fff29cd19f7",
+      "5eff2aae38d5f0f95d8a",
+      "61c368033748891763e8",
+      "66374b4097e3f05f9b9a",
+      "6840e94533b4b421b234",
+      "6b160b4a53e0b3fac461",
+      "6d20bde5dc61bb6bfc0f",
+      "6d823a2c57ed5823cef6",
+      "6e1a8d881c4e554462a5",
+      "6f64fbff73c0a3d89d79",
+      "770e514d088ec1957471",
+      "778779068ae1495ae0e9",
+      "87110397b5e1eb3ee4f2",
+      "89de187e263281add0a2",
+      "8c198a62454f3f74e490",
+      "8e7e4efaa6529e94a844",
+      "96ba7e9a330de45dc3de",
+      "96e307d79448f41e63dc",
+      "9852de3f3cb273c942f1",
+      "9d15035079f739fc2127",
+      "ad0916b7ffc75abdc56b",
+      "ae4d285f55abeb0c387c",
+      "b01d0c604bf3ffe52e69",
+      "b38017f351fcc7a79e76",
+      "b79db6231d6571ca93ea",
+      "b879ce2ada173c494223",
+      "b96f6c35d81975944832",
+      "bf6c70e23b08974d024f",
+      "c3a6b7d1d09c4d6f9402",
+      "c6729867aaa2bb47853f",
+      "c8b547bf4af3c19fb0d8",
+      "cdf214686b04e031d07e",
+      "d56e4426a95a43942d30",
+      "d679571e98d24cafa9ae",
+      "d6b04ea56b0502166928",
+      "d794a95ba76d0c5ed396",
+      "d804bcd0bab032b9a321",
+      "dbdb1cd7ead102499c61",
+      "dbebe5a82a8c5d004e97",
+      "dd7b13791661e7020318",
+      "e1a829fefaed95946352",
+      "e652e54440055d2487a7",
+      "e867c7e4b05f7eadfff2",
+      "ea17daf8c776989dff45",
+      "eb1bf61581f9a956be1b",
+      "f0f74256763383a407eb",
+      "f598b81eb28683212fe3",
+      "f6485cf5061213f4d1e8",
+      "ff2544ba1e24f45b9a8f"
+     ],
+     "flags": [
+      {
+       "evidence_ids": [
+        "6840e94533b4b421b234",
+        "dbdb1cd7ead102499c61"
+       ],
+       "flag": "e1_truncated_integrity",
+       "reason": "a catalytic domain is truncated (PF00550, alignment 60% of the model's extent) but the alignment reaches every essential site, so E1 stays (P16)"
+      },
+      {
+       "evidence_ids": [
+        "96ba7e9a330de45dc3de",
+        "dbdb1cd7ead102499c61"
+       ],
+       "flag": "e1_degraded_as_reference",
+       "reason": "a domain lacks an essential residue (PF00501) and so does the characterized reference I1SAJ7, which the rule lists among the reviewed proteins without it, so E1 stays (P16)"
+      }
+     ],
+     "function_withheld": "its Swiss-Prot entry has experimental evidence of membership of a pathway or gene cluster and a phenotype, not of an activity",
+     "gene_name": null,
+     "gene_symbol": null,
+     "gene_symbol_evidence_ids": [],
+     "gene_symbol_inferences": [],
+     "gene_symbol_source": null,
+     "gpi_proxy": null,
+     "integrity": "degraded",
+     "integrity_checked": true,
+     "integrity_kind": "catalytic",
+     "level": "E1",
+     "level_independent": "E1",
+     "localization": "Cytoplasm",
+     "localization_fraction_read": 0.089,
+     "localization_partial_sequence": true,
+     "localization_set": "Cytoplasm",
+     "localization_top": "Cytoplasm",
+     "locus_tag": "HG530_011601",
+     "method": "funsuite-heuristic:annotation-reconcile",
+     "predicted_product": "nonribosomal peptide synthetase",
+     "predicted_product_evidence_ids": [
+      "1222adf0db670459fda5",
+      "125253d2b237e1fdfb5c",
+      "1a95d22826dd30f8e363",
+      "29fcd0073b22f1134c6f",
+      "2b210452025ea3b9f828",
+      "2d83704bf11a123923d6",
+      "34cca84a96822d729db4",
+      "38954621db17a1b027dc",
+      "3d7723ffeb09b7c5cfba",
+      "3fb2c856813bc2dc6706",
+      "5eff2aae38d5f0f95d8a",
+      "61c368033748891763e8",
+      "66374b4097e3f05f9b9a",
+      "6d823a2c57ed5823cef6",
+      "6e1a8d881c4e554462a5",
+      "778779068ae1495ae0e9",
+      "8c198a62454f3f74e490",
+      "96e307d79448f41e63dc",
+      "9d15035079f739fc2127",
+      "ae4d285f55abeb0c387c",
+      "b01d0c604bf3ffe52e69",
+      "b79db6231d6571ca93ea",
+      "b879ce2ada173c494223",
+      "b96f6c35d81975944832",
+      "cdf214686b04e031d07e",
+      "d56e4426a95a43942d30",
+      "d794a95ba76d0c5ed396",
+      "e1a829fefaed95946352",
+      "ea17daf8c776989dff45",
+      "f0f74256763383a407eb",
+      "f598b81eb28683212fe3",
+      "ff2544ba1e24f45b9a8f"
+     ],
+     "predicted_product_inferences": [
+      "profile:antiSMASH:Condensation",
+      "protein motif:Pfam:PF00668"
+     ],
+     "predicted_product_rule_version": "7",
+     "predicted_product_source": "funsuite:N2_core_architecture_name",
+     "product": "nonribosomal peptide synthetase",
+     "product_source": "funsuite:N2_core_architecture_name",
+     "protein_class": "nonribosomal_peptide_synthetase",
+     "protein_id": "KAI6757003.1",
+     "reaction_class": null,
+     "role": "scaffold_biosynthesis",
+     "secretion_class": "not_secreted",
+     "secretion_reasons": [],
+     "self_resistance": {
+      "bacterial_amr_profile": null,
+      "busco_model": "335132at147550",
+      "candidate": false,
+      "copies_outside_bgc": 0,
+      "copies_total": 10,
+      "evidence_ids": [
+       "48464775bc47c817b7eb"
+      ],
+      "in_core_extent": true,
+      "method": "funsuite-heuristic:resistance-candidates",
+      "nearest_boundary_distance": 27632,
+      "not_assessable_reason": null,
+      "rule_version": "1",
+      "summary": "Conserved single-copy gene in this cluster (BUSCO marker 335132at147550, 10 counted copies in the assembly, none outside the BGCs): recorded as a co-location, never a candidate and never a role (P6).",
+      "target_family": null,
+      "target_panel_status": null
+     },
+     "subclass": null,
+     "summary": "Scaffold biosynthesis (E1). Class: nonribosomal peptide synthetase. Role from the core call FunBGCeX:NRPS, SMIPS:NRPS, antiSMASH:NRPS. Level E1 from the characterized reference swissprot_fungi:I1SAJ7 (Nonribosomal peptide synthetase 5) (Swiss-Prot Fungi, identity 0.74). 862 support item(s) in 898 informative row(s) from 21 annotator(s). Catalytic integrity degraded. Other classes in its evidence: NRPS-like enzyme (adenylation and thiolation domains). KEGG ortholog K22152 (eggnog_mapper) is specific to one pathway or compound (R1, R4); KofamScan's best hit for K22152 is at 0.50 of its threshold, under 0.5; it informs no level and is not read by the orthology vote or the naming (card T493). TC family 4.C.1 rests only on the identity waiver of the coverage floors (identity 30.4 %, query coverage 5.3 %, target coverage 38.2 %) and gives no transport vote, so it is not evidence (P7, card T539): TCDB subclass 4.C (Acyl CoA ligase-coupled transporters) names no solute transport system (only 1.A, 1.B, 2.A, 3.A do). GO terms: 1 tagged as over-propagated (1 go_compound_specific; evidence rows, not product evidence) (card T483). Characterized reference swissprot_fungi:I1SAJ7 (Nonribosomal peptide synthetase 5) gives the level E1 and transfers no function: its Swiss-Prot entry has experimental evidence of membership of a pathway or gene cluster and a phenotype, not of an activity, so no reaction class, EC number or reference name is transferred from it (P1). CoreFinder's biosynthetic label agrees with the core call (P10 support). Not accepted (one family): EC:1.2.1.95 (ORTH), EC:2.3.2.27 (ML), EC:6.3.2.- (REF). Localisation from 9% of the sequence: DeepLoc 2.1's Fast model reads at most 1,022 residues (the first and last 511 of a longer protein). Flags: e1_truncated_integrity, e1_degraded_as_reference.",
+     "tm_count": 0,
+     "tools_run": [
+      "antismash_harvest",
+      "catalytic_integrity",
+      "context_ingest",
+      "contp",
+      "cupp",
+      "curated_match",
+      "dbcan",
+      "ec_predictor_hitec",
+      "effector_predict",
+      "eggnog_mapper",
+      "interproscan_ingest",
+      "kofamscan",
+      "localization",
+      "merops",
+      "p450",
+      "phibase",
+      "reference_homology",
+      "self_resistance",
+      "tcdb",
+      "transcription_factors",
+      "virulence_families"
+     ],
+     "virulence": {
+      "association": "candidate",
+      "association_level": "E4",
+      "association_withheld": null,
+      "cargo_assembly_accession": null,
+      "cargo_element_family": null,
+      "cargo_element_id": null,
+      "conflicts_with_tested_negative": false,
+      "correlated_evidence_ids": [],
+      "effector_candidate": false,
+      "evidence_ids": [
+       "07023e42c3561855de06",
+       "6c174b3bfa24cbbd4ca5"
+      ],
+      "evidence_kinds": [
+       "curated_reference"
+      ],
+      "host_track": "plant",
+      "independent_supports": 1,
+      "level_raised_by_secretion": null,
+      "method": "funsuite-heuristic:virulence-axis",
+      "predicted_virulence_role": null,
+      "reference_host_kingdom": "plant",
+      "reference_phenotype": "reduced virulence",
+      "reference_pubmed": "30804501",
+      "reference_species": "Fusarium graminearum",
+      "rule_version": "1",
+      "summary": "Virulence axis: candidate at E4 (host track plant): PHI-base reduced virulence (E4)."
+     }
+    },
+    {
+     "bgc_ids": [
+      "BGC_039_JABCRA010000022.1"
+     ],
+     "cazy_families": [],
+     "characterized_references": [],
+     "conflicts": [],
+     "ec": [],
+     "ec_rule_version": "2",
+     "ec_votes": [],
+     "evidence_ids": [
+      "0fe661de3b84b9fb9c97",
+      "127467ee1ae9463c1d49",
+      "5ac98f897e206d432eb7",
+      "5f0186eaac2522396cce",
+      "7725b4d4da0517787d71"
+     ],
+     "flags": [
+      {
+       "evidence_ids": [
+        "0fe661de3b84b9fb9c97",
+        "5f0186eaac2522396cce",
+        "7725b4d4da0517787d71"
+       ],
+       "flag": "dbd_motif_noncanonical",
+       "reason": "the Zn(2)Cys(6) domain is the only DNA-binding domain, its six cysteines do not have the spacing C-X2-C-X6-C-X5-12-C-X2-C-X6-8-C and the integrity of the domain (PF00172) is truncated_model; check the DNA-binding domain (P12, card T484)"
+      }
+     ],
+     "function_withheld": null,
+     "gene_name": null,
+     "gene_symbol": null,
+     "gene_symbol_evidence_ids": [],
+     "gene_symbol_inferences": [],
+     "gene_symbol_source": null,
+     "gpi_proxy": null,
+     "integrity": "truncated_model",
+     "integrity_checked": null,
+     "integrity_kind": "domain",
+     "level": "E3",
+     "level_independent": "E3",
+     "localization": "Nucleus; Cytoplasm",
+     "localization_fraction_read": 1.0,
+     "localization_partial_sequence": false,
+     "localization_set": "Cytoplasm; Nucleus",
+     "localization_top": "Nucleus",
+     "locus_tag": "HG530_014690",
+     "method": "funsuite-heuristic:annotation-reconcile",
+     "predicted_product": "Zn(II)2Cys6 transcription factor",
+     "predicted_product_evidence_ids": [
+      "5f0186eaac2522396cce",
+      "d380c8731f3c830bd250"
+     ],
+     "predicted_product_inferences": [
+      "protein motif:InterPro:IPR001138"
+     ],
+     "predicted_product_rule_version": "7",
+     "predicted_product_source": "funsuite:N4_family_name",
+     "product": "Zn(II)2Cys6 transcription factor",
+     "product_source": "funsuite:N4_family_name",
+     "protein_class": "transcription_factor",
+     "protein_id": "KAI6750409.1",
+     "reaction_class": null,
+     "role": "regulation",
+     "secretion_class": "not_secreted",
+     "secretion_reasons": [],
+     "self_resistance": null,
+     "subclass": "IPR001138",
+     "summary": "Regulation (E3). Class: transcription factor (IPR001138). Role from the class transcription factor. 19 support item(s) in 23 informative row(s) from 21 annotator(s). Domain integrity truncated_model. Flags: dbd_motif_noncanonical.",
+     "tm_count": 0,
+     "tools_run": [
+      "antismash_harvest",
+      "catalytic_integrity",
+      "context_ingest",
+      "contp",
+      "cupp",
+      "curated_match",
+      "dbcan",
+      "ec_predictor_hitec",
+      "effector_predict",
+      "eggnog_mapper",
+      "interproscan_ingest",
+      "kofamscan",
+      "localization",
+      "merops",
+      "p450",
+      "phibase",
+      "reference_homology",
+      "self_resistance",
+      "tcdb",
+      "transcription_factors",
+      "virulence_families"
+     ],
+     "virulence": {
+      "association": "none",
+      "association_level": null,
+      "association_withheld": null,
+      "cargo_assembly_accession": null,
+      "cargo_element_family": null,
+      "cargo_element_id": null,
+      "conflicts_with_tested_negative": false,
+      "correlated_evidence_ids": [],
+      "effector_candidate": false,
+      "evidence_ids": [
+       "b5c86d7544c1b7b466b1"
+      ],
+      "evidence_kinds": [],
+      "host_track": "plant",
+      "independent_supports": 0,
+      "level_raised_by_secretion": null,
+      "method": "funsuite-heuristic:virulence-axis",
+      "predicted_virulence_role": null,
+      "reference_host_kingdom": null,
+      "reference_phenotype": null,
+      "reference_pubmed": null,
+      "reference_species": null,
+      "rule_version": "1",
+      "summary": "Virulence axis: none (host track plant): no row of the 3 virulence annotator(s) that ran (phibase, virulence_families, effector_predict) makes a claim."
+     }
+    },
+    {
+     "bgc_ids": [
+      "BGC_040_JABCRA010000022.1"
+     ],
+     "cazy_families": [],
+     "characterized_references": [],
+     "conflicts": [],
+     "ec": [],
+     "ec_rule_version": "2",
+     "ec_votes": [
+      {
+       "depth": 3,
+       "ec": "EC:3.1.4.-",
+       "enzyme_name": "Phosphoric diester hydrolases",
+       "families": [
+        "ML"
+       ],
+       "reason": null,
+       "sources": [
+        {
+         "annotator": "ec_predictor_hitec",
+         "ec": "EC:3.1.4.-",
+         "evidence_id": "988dbaf11e01a9be2940",
+         "family": "ML",
+         "note": null
+        }
+       ],
+       "status": "single_family"
+      }
+     ],
+     "evidence_ids": [
+      "2ee209ec19aadee37c35",
+      "7079686db7efb8405bdf",
+      "95d379eb456c04eeaced",
+      "988dbaf11e01a9be2940",
+      "a1737e89935963458b53",
+      "fac7f778011bbf79f2eb",
+      "fd8c06cdd854660be6c2"
+     ],
+     "flags": [
+      {
+       "evidence_ids": [
+        "95d379eb456c04eeaced"
+       ],
+       "flag": "membership_support_weak",
+       "reason": "an edge gene with a primary-metabolism KEGG ortholog (P4) or that CoreFinder calls other, with no co-evolution support (P13)"
+      },
+      {
+       "evidence_ids": [
+        "2ee209ec19aadee37c35",
+        "7079686db7efb8405bdf",
+        "a1737e89935963458b53"
+       ],
+       "flag": "dbd_motif_noncanonical",
+       "reason": "the Zn(2)Cys(6) domain is the only DNA-binding domain, its six cysteines do not have the spacing C-X2-C-X6-C-X5-12-C-X2-C-X6-8-C and the integrity of the domain (PF00172) is degraded; check the DNA-binding domain (P12, card T484)"
+      }
+     ],
+     "function_withheld": null,
+     "gene_name": null,
+     "gene_symbol": null,
+     "gene_symbol_evidence_ids": [],
+     "gene_symbol_inferences": [],
+     "gene_symbol_source": null,
+     "gpi_proxy": null,
+     "integrity": "degraded",
+     "integrity_checked": null,
+     "integrity_kind": "domain",
+     "level": "E3",
+     "level_independent": "E3",
+     "localization": "Nucleus; Cytoplasm",
+     "localization_fraction_read": 1.0,
+     "localization_partial_sequence": false,
+     "localization_set": "Cytoplasm; Nucleus",
+     "localization_top": "Nucleus",
+     "locus_tag": "HG530_014705",
+     "method": "funsuite-heuristic:annotation-reconcile",
+     "predicted_product": "Zn(II)2Cys6 transcription factor",
+     "predicted_product_evidence_ids": [
+      "a1737e89935963458b53",
+      "c10e932c85d4222dcd96"
+     ],
+     "predicted_product_inferences": [
+      "protein motif:InterPro:IPR001138"
+     ],
+     "predicted_product_rule_version": "7",
+     "predicted_product_source": "funsuite:N4_family_name",
+     "product": "Zn(II)2Cys6 transcription factor",
+     "product_source": "funsuite:N4_family_name",
+     "protein_class": "transcription_factor",
+     "protein_id": "KAI6750424.1",
+     "reaction_class": null,
+     "role": "regulation",
+     "secretion_class": "not_secreted",
+     "secretion_reasons": [],
+     "self_resistance": null,
+     "subclass": "IPR001138",
+     "summary": "Regulation (E3). Class: transcription factor (IPR001138). Role from the class transcription factor. 24 support item(s) in 25 informative row(s) from 21 annotator(s). Domain integrity degraded. Not accepted (one family): EC:3.1.4.- (ML). Flags: membership_support_weak, dbd_motif_noncanonical.",
+     "tm_count": 0,
+     "tools_run": [
+      "antismash_harvest",
+      "catalytic_integrity",
+      "context_ingest",
+      "contp",
+      "cupp",
+      "curated_match",
+      "dbcan",
+      "ec_predictor_hitec",
+      "effector_predict",
+      "eggnog_mapper",
+      "interproscan_ingest",
+      "kofamscan",
+      "localization",
+      "merops",
+      "p450",
+      "phibase",
+      "reference_homology",
+      "self_resistance",
+      "tcdb",
+      "transcription_factors",
+      "virulence_families"
+     ],
+     "virulence": {
+      "association": "tested_negative",
+      "association_level": null,
+      "association_withheld": null,
+      "cargo_assembly_accession": null,
+      "cargo_element_family": null,
+      "cargo_element_id": null,
+      "conflicts_with_tested_negative": true,
+      "correlated_evidence_ids": [],
+      "effector_candidate": false,
+      "evidence_ids": [
+       "417616c5e68d952fcef0",
+       "5803e262d16d4d9d2817",
+       "a6696c220898bd0da93a"
+      ],
+      "evidence_kinds": [
+       "curated_reference"
+      ],
+      "host_track": "plant",
+      "independent_supports": 0,
+      "level_raised_by_secretion": null,
+      "method": "funsuite-heuristic:virulence-axis",
+      "predicted_virulence_role": null,
+      "reference_host_kingdom": "plant",
+      "reference_phenotype": "unaffected pathogenicity",
+      "reference_pubmed": "22028654",
+      "reference_species": "Fusarium graminearum",
+      "rule_version": "1",
+      "summary": "Virulence axis: tested negative (host track plant): PHI-base records unaffected pathogenicity for Fusarium graminearum on plant; no positive row."
+     }
+    }
+   ],
+   "genes_by_integrity_and_kind": {
+    "competent/catalytic": 234,
+    "competent/domain": 33,
+    "degraded/catalytic": 35,
+    "degraded/domain": 1,
+    "not_applicable/None": 1042,
+    "not_assessed/catalytic": 167,
+    "not_assessed/domain": 141,
+    "truncated_model/catalytic": 31,
+    "truncated_model/domain": 1
+   },
+   "reconciliation_version": "cfc98430ae4f25fc1e10dd8ff2f1c0609748eed2dcbd24eb602663c0a8577c98-62d2906e4d31878e7380859facd70c2e429fd1b7270f49958537bed2646aa2a4-1.27.0",
+   "sample": "GCA_012959155.1"
+  },
+  "starship": {
+   "genes": [
+    {
+     "bgc_ids": [],
+     "cazy_families": [],
+     "characterized_references": [],
+     "conflicts": [],
+     "ec": [],
+     "ec_rule_version": "2",
+     "ec_votes": [],
+     "evidence_ids": [
+      "3a83e078c90be88e3c2f",
+      "7c52ab77c4001cafe361",
+      "bf2d49ae58609617a581"
+     ],
+     "flags": [],
+     "function_withheld": null,
+     "gene_name": null,
+     "gene_symbol": null,
+     "gene_symbol_evidence_ids": [],
+     "gene_symbol_inferences": [],
+     "gene_symbol_source": null,
+     "gpi_proxy": null,
+     "integrity": "competent",
+     "integrity_checked": null,
+     "integrity_kind": "domain",
+     "level": "E2",
+     "level_independent": "E2",
+     "localization": "Nucleus",
+     "localization_fraction_read": 1.0,
+     "localization_partial_sequence": false,
+     "localization_set": "Nucleus",
+     "localization_top": "Nucleus",
+     "locus_tag": "SSB002279.1_g00010",
+     "method": "funsuite-heuristic:annotation-reconcile",
+     "predicted_product": "Starship captain prometheusFam (tyrosine recombinase)",
+     "predicted_product_evidence_ids": [
+      "bf2d49ae58609617a581"
+     ],
+     "predicted_product_inferences": [],
+     "predicted_product_rule_version": "7",
+     "predicted_product_source": "funsuite:N0_starship_component",
+     "product": "Starship captain prometheusFam (tyrosine recombinase)",
+     "product_source": "funsuite:N0_starship_component",
+     "protein_class": "starship_captain",
+     "protein_id": null,
+     "reaction_class": null,
+     "role": "starship_machinery",
+     "secretion_class": "not_secreted",
+     "secretion_reasons": [],
+     "self_resistance": null,
+     "subclass": null,
+     "summary": "Starship machinery (starfish family) (E2). Class: Starship captain (tyrosine recombinase). Role from the Starship captain row captain:pfam:DUF3435 (P5). 14 support item(s) in 15 informative row(s) from 22 annotator(s). Domain integrity competent.",
+     "tm_count": 0,
+     "tools_run": [
+      "antismash_harvest",
+      "catalytic_integrity",
+      "context_ingest",
+      "contp",
+      "cupp",
+      "curated_match",
+      "dbcan",
+      "ec_predictor_hitec",
+      "eggnog_mapper",
+      "funvfpred",
+      "interproscan_ingest",
+      "kofamscan",
+      "localization",
+      "merops",
+      "p450",
+      "phibase",
+      "reference_homology",
+      "self_resistance",
+      "structure_search",
+      "tcdb",
+      "transcription_factors",
+      "virulence_families"
+     ],
+     "virulence": {
+      "association": "none",
+      "association_level": null,
+      "association_withheld": null,
+      "cargo_assembly_accession": null,
+      "cargo_element_family": null,
+      "cargo_element_id": null,
+      "conflicts_with_tested_negative": false,
+      "correlated_evidence_ids": [],
+      "effector_candidate": null,
+      "evidence_ids": [
+       "587eb0635989009591f4"
+      ],
+      "evidence_kinds": [],
+      "host_track": "animal",
+      "independent_supports": 0,
+      "level_raised_by_secretion": null,
+      "method": "funsuite-heuristic:virulence-axis",
+      "predicted_virulence_role": null,
+      "reference_host_kingdom": null,
+      "reference_phenotype": null,
+      "reference_pubmed": null,
+      "reference_species": null,
+      "rule_version": "1",
+      "summary": "Virulence axis: none (host track animal): no row of the 3 virulence annotator(s) that ran (phibase, virulence_families, funvfpred) makes a claim."
+     }
+    },
+    {
+     "bgc_ids": [],
+     "cazy_families": [],
+     "characterized_references": [],
+     "conflicts": [],
+     "ec": [],
+     "ec_rule_version": "2",
+     "ec_votes": [],
+     "evidence_ids": [
+      "4effd9ab8868e57704dc",
+      "f60b67fd49aa6ff0e394"
+     ],
+     "flags": [],
+     "function_withheld": null,
+     "gene_name": null,
+     "gene_symbol": null,
+     "gene_symbol_evidence_ids": [],
+     "gene_symbol_inferences": [],
+     "gene_symbol_source": null,
+     "gpi_proxy": null,
+     "integrity": "not_applicable",
+     "integrity_checked": null,
+     "integrity_kind": null,
+     "level": "E3",
+     "level_independent": "E3",
+     "localization": "Cytoplasm",
+     "localization_fraction_read": 1.0,
+     "localization_partial_sequence": false,
+     "localization_set": "Cytoplasm",
+     "localization_top": "Cytoplasm",
+     "locus_tag": "SSB002279.1_g00020",
+     "method": "funsuite-heuristic:annotation-reconcile",
+     "predicted_product": "xylanolytic transcriptional activator-like regulatory domain-containing protein",
+     "predicted_product_evidence_ids": [
+      "3b1e9f26e9a29e4c1be1"
+     ],
+     "predicted_product_inferences": [],
+     "predicted_product_rule_version": "7",
+     "predicted_product_source": "funsuite:N6d_structure_label_name",
+     "product": "xylanolytic transcriptional activator-like regulatory domain-containing protein",
+     "product_source": "funsuite:N6d_structure_label_name",
+     "protein_class": null,
+     "protein_id": null,
+     "reaction_class": null,
+     "role": "unknown_conserved",
+     "secretion_class": "not_secreted",
+     "secretion_reasons": [],
+     "self_resistance": null,
+     "subclass": null,
+     "summary": "Unknown, conserved (E3). Role from no role-giving class: family, orthology or support evidence only. 2 support item(s) in 2 informative row(s) from 22 annotator(s). Integrity not_applicable.",
+     "tm_count": 0,
+     "tools_run": [
+      "antismash_harvest",
+      "catalytic_integrity",
+      "context_ingest",
+      "contp",
+      "cupp",
+      "curated_match",
+      "dbcan",
+      "ec_predictor_hitec",
+      "eggnog_mapper",
+      "funvfpred",
+      "interproscan_ingest",
+      "kofamscan",
+      "localization",
+      "merops",
+      "p450",
+      "phibase",
+      "reference_homology",
+      "self_resistance",
+      "structure_search",
+      "tcdb",
+      "transcription_factors",
+      "virulence_families"
+     ],
+     "virulence": {
+      "association": "none",
+      "association_level": null,
+      "association_withheld": null,
+      "cargo_assembly_accession": "SSB002279.1",
+      "cargo_element_family": "Prometheus",
+      "cargo_element_id": "SSB002279.1",
+      "conflicts_with_tested_negative": false,
+      "correlated_evidence_ids": [],
+      "effector_candidate": null,
+      "evidence_ids": [
+       "6d00e5c417e22c599e3c",
+       "a9b4b3647a57c1aa8e5c"
+      ],
+      "evidence_kinds": [
+       "cargo_position"
+      ],
+      "host_track": "animal",
+      "independent_supports": 0,
+      "level_raised_by_secretion": null,
+      "method": "funsuite-heuristic:virulence-axis",
+      "predicted_virulence_role": null,
+      "reference_host_kingdom": null,
+      "reference_phenotype": null,
+      "reference_pubmed": null,
+      "reference_species": null,
+      "rule_version": "1",
+      "summary": "Virulence axis: none (host track animal): no row of the 3 virulence annotator(s) that ran (phibase, virulence_families, funvfpred) makes a claim. Lies within Starship element SSB002279.1 (Prometheus)."
+     }
+    },
+    {
+     "bgc_ids": [],
+     "cazy_families": [],
+     "characterized_references": [],
+     "conflicts": [],
+     "ec": [],
+     "ec_rule_version": "2",
+     "ec_votes": [],
+     "evidence_ids": [
+      "7e2c21f3285d0ef8fef9",
+      "f655efaaf0d94a90aff9"
+     ],
+     "flags": [],
+     "function_withheld": null,
+     "gene_name": null,
+     "gene_symbol": null,
+     "gene_symbol_evidence_ids": [],
+     "gene_symbol_inferences": [],
+     "gene_symbol_source": null,
+     "gpi_proxy": null,
+     "integrity": "not_assessed",
+     "integrity_checked": null,
+     "integrity_kind": "domain",
+     "level": "E3",
+     "level_independent": "E3",
+     "localization": "Nucleus",
+     "localization_fraction_read": 1.0,
+     "localization_partial_sequence": false,
+     "localization_set": "Nucleus",
+     "localization_top": "Nucleus",
+     "locus_tag": "SSB002279.1_g00030",
+     "method": "funsuite-heuristic:annotation-reconcile",
+     "predicted_product": "MADS-box transcription factor",
+     "predicted_product_evidence_ids": [
+      "7e2c21f3285d0ef8fef9",
+      "b65f5f20d0c7e78aa89a"
+     ],
+     "predicted_product_inferences": [
+      "protein motif:InterPro:IPR002100"
+     ],
+     "predicted_product_rule_version": "7",
+     "predicted_product_source": "funsuite:N4_family_name",
+     "product": "MADS-box transcription factor",
+     "product_source": "funsuite:N4_family_name",
+     "protein_class": "transcription_factor",
+     "protein_id": null,
+     "reaction_class": null,
+     "role": "regulation",
+     "secretion_class": "not_secreted",
+     "secretion_reasons": [],
+     "self_resistance": null,
+     "subclass": "IPR002100",
+     "summary": "Regulation (E3). Class: transcription factor (IPR002100). Role from the class transcription factor. 424 support item(s) in 429 informative row(s) from 22 annotator(s). Domain integrity not_assessed. GO terms: 1 obsolete or do-not-annotate (they inform no level) and 389 tagged as over-propagated (389 go_bulk_transfer, 1 go_compound_specific; evidence rows, not product evidence) (card T483).",
+     "tm_count": 0,
+     "tools_run": [
+      "antismash_harvest",
+      "catalytic_integrity",
+      "context_ingest",
+      "contp",
+      "cupp",
+      "curated_match",
+      "dbcan",
+      "ec_predictor_hitec",
+      "eggnog_mapper",
+      "funvfpred",
+      "interproscan_ingest",
+      "kofamscan",
+      "localization",
+      "merops",
+      "p450",
+      "phibase",
+      "reference_homology",
+      "self_resistance",
+      "structure_search",
+      "tcdb",
+      "transcription_factors",
+      "virulence_families"
+     ],
+     "virulence": {
+      "association": "none",
+      "association_level": null,
+      "association_withheld": null,
+      "cargo_assembly_accession": "SSB002279.1",
+      "cargo_element_family": "Prometheus",
+      "cargo_element_id": "SSB002279.1",
+      "conflicts_with_tested_negative": false,
+      "correlated_evidence_ids": [],
+      "effector_candidate": null,
+      "evidence_ids": [
+       "0f3098473ad4ef192bb2",
+       "d645f26dd97d9049365f"
+      ],
+      "evidence_kinds": [
+       "cargo_position"
+      ],
+      "host_track": "animal",
+      "independent_supports": 0,
+      "level_raised_by_secretion": null,
+      "method": "funsuite-heuristic:virulence-axis",
+      "predicted_virulence_role": null,
+      "reference_host_kingdom": null,
+      "reference_phenotype": null,
+      "reference_pubmed": null,
+      "reference_species": null,
+      "rule_version": "1",
+      "summary": "Virulence axis: none (host track animal): no row of the 3 virulence annotator(s) that ran (phibase, virulence_families, funvfpred) makes a claim. Lies within Starship element SSB002279.1 (Prometheus)."
+     }
+    },
+    {
+     "bgc_ids": [],
+     "cazy_families": [],
+     "characterized_references": [],
+     "conflicts": [],
+     "ec": [],
+     "ec_rule_version": "2",
+     "ec_votes": [],
+     "evidence_ids": [
+      "1507ff795a681b06c697",
+      "2d32ae0164a487573977",
+      "44e8f33b72b0ba801c8f",
+      "5cc55b1a1a524244f8ff"
+     ],
+     "flags": [],
+     "function_withheld": null,
+     "gene_name": null,
+     "gene_symbol": null,
+     "gene_symbol_evidence_ids": [],
+     "gene_symbol_inferences": [],
+     "gene_symbol_source": null,
+     "gpi_proxy": null,
+     "integrity": "not_assessed",
+     "integrity_checked": null,
+     "integrity_kind": "catalytic",
+     "level": "E3",
+     "level_independent": "E3",
+     "localization": "Cytoplasm; Nucleus",
+     "localization_fraction_read": 1.0,
+     "localization_partial_sequence": false,
+     "localization_set": "Cytoplasm; Nucleus",
+     "localization_top": "Cytoplasm",
+     "locus_tag": "SSB002279.1_g00050",
+     "method": "funsuite-heuristic:annotation-reconcile",
+     "predicted_product": "F-box domain-containing protein",
+     "predicted_product_evidence_ids": [
+      "82f286386e41342440be",
+      "88f70d4f0889d5c2d4d4"
+     ],
+     "predicted_product_inferences": [
+      "protein motif:InterPro:IPR001810",
+      "protein motif:Pfam:PF00646"
+     ],
+     "predicted_product_rule_version": "7",
+     "predicted_product_source": "funsuite:N6_interpro_name",
+     "product": "F-box domain-containing protein",
+     "product_source": "funsuite:N6_interpro_name",
+     "protein_class": "ustya_family_oxidase",
+     "protein_id": null,
+     "reaction_class": null,
+     "role": "unknown_conserved",
+     "secretion_class": "not_secreted",
+     "secretion_reasons": [],
+     "self_resistance": null,
+     "subclass": null,
+     "summary": "Unknown, conserved (E3). Class: UstYa-family (DUF3328) oxidase. Role from no role-giving class: family, orthology or support evidence only. 30 support item(s) in 32 informative row(s) from 22 annotator(s). Catalytic integrity not_assessed. The class UstYa-family (DUF3328) oxidase rests on a structural neighbour alone (afdbclusters:AF-A0A8H6L5V4-F1-model_v6; family ipf:IPR021765 and pf:PF11807): it counts at most E4 and gives no role (P2, card T287).",
+     "tm_count": 0,
+     "tools_run": [
+      "antismash_harvest",
+      "catalytic_integrity",
+      "context_ingest",
+      "contp",
+      "cupp",
+      "curated_match",
+      "dbcan",
+      "ec_predictor_hitec",
+      "eggnog_mapper",
+      "funvfpred",
+      "interproscan_ingest",
+      "kofamscan",
+      "localization",
+      "merops",
+      "p450",
+      "phibase",
+      "reference_homology",
+      "self_resistance",
+      "structure_search",
+      "tcdb",
+      "transcription_factors",
+      "virulence_families"
+     ],
+     "virulence": {
+      "association": "none",
+      "association_level": null,
+      "association_withheld": null,
+      "cargo_assembly_accession": "SSB002279.1",
+      "cargo_element_family": "Prometheus",
+      "cargo_element_id": "SSB002279.1",
+      "conflicts_with_tested_negative": false,
+      "correlated_evidence_ids": [],
+      "effector_candidate": null,
+      "evidence_ids": [
+       "368450b66a6cd09a0856",
+       "4317fde5b78776e9b49a"
+      ],
+      "evidence_kinds": [
+       "cargo_position"
+      ],
+      "host_track": "animal",
+      "independent_supports": 0,
+      "level_raised_by_secretion": null,
+      "method": "funsuite-heuristic:virulence-axis",
+      "predicted_virulence_role": null,
+      "reference_host_kingdom": null,
+      "reference_phenotype": null,
+      "reference_pubmed": null,
+      "reference_species": null,
+      "rule_version": "1",
+      "summary": "Virulence axis: none (host track animal): no row of the 3 virulence annotator(s) that ran (phibase, virulence_families, funvfpred) makes a claim. Lies within Starship element SSB002279.1 (Prometheus)."
+     }
+    },
+    {
+     "bgc_ids": [
+      "BGC_001_SSB002279.1"
+     ],
+     "cazy_families": [],
+     "characterized_references": [
+      {
+       "accession": "B0Y565",
+       "curated_record": null,
+       "entry": "AFUMA_ASPFC",
+       "evidence_ids": [
+        "65775c985e27b672b2cc"
+       ],
+       "identity": 0.988,
+       "inference": "similar to AA sequence (same species):UniProtKB:B0Y565",
+       "name": "Squalene hopane cyclase afumA",
+       "organism": "Aspergillus fumigatus (strain CBS 144.89 / FGSC A1163 / CEA10) (Neosartorya fumigata)",
+       "product": "Squalene hopane cyclase afumA",
+       "q_coverage": 0.938,
+       "reference_locus_tags": [],
+       "release": "2026_03",
+       "source": "swissprot_fungi",
+       "symbol": "afumA",
+       "t_coverage": 0.905,
+       "taxon_relation": "R2"
+      },
+      {
+       "accession": "PROT003686",
+       "curated_record": "BGC0002173+FBGC00466",
+       "entry": "FBGC00466",
+       "evidence_ids": [
+        "c1446a2822361f5d2df7"
+       ],
+       "identity": 1.0,
+       "inference": "similar to AA sequence (same species):FunBGCs:PROT003686",
+       "name": "oxidosqualene cyclase AfumA",
+       "organism": "Aspergillus fumigatus A1163",
+       "product": "oxidosqualene cyclase AfumA",
+       "q_coverage": 1.0,
+       "reference_locus_tags": [],
+       "release": "2026-10-02+654b43f",
+       "source": "funbgcs",
+       "symbol": "afumA",
+       "t_coverage": 1.0,
+       "taxon_relation": "R2"
+      }
+     ],
+     "conflicts": [],
+     "ec": [
+      "EC:5.4.99.-"
+     ],
+     "ec_rule_version": "2",
+     "ec_votes": [
+      {
+       "depth": 3,
+       "ec": "EC:5.4.99.-",
+       "enzyme_name": "Transferring other groups",
+       "families": [
+        "ORTH",
+        "REF",
+        "ML"
+       ],
+       "reason": null,
+       "sources": [
+        {
+         "annotator": "eggnog_mapper",
+         "ec": "EC:5.4.99.17",
+         "evidence_id": "c3fbc802b8c210fc776c",
+         "family": "ORTH",
+         "note": null
+        },
+        {
+         "annotator": "kofamscan",
+         "ec": "EC:5.4.99.17",
+         "evidence_id": "e4cc4d136644daca3656",
+         "family": "ORTH",
+         "note": null
+        },
+        {
+         "annotator": "reference_homology",
+         "ec": "EC:5.4.99.-",
+         "evidence_id": "65775c985e27b672b2cc",
+         "family": "REF",
+         "note": "Squalene hopane cyclase afumA at identity 0.99: 4 EC field(s) by decision 56's R2 row (same species); experimental in Swiss-Prot; evidence ECO:0000269"
+        },
+        {
+         "annotator": "ec_predictor_hitec",
+         "ec": "EC:5.4.99.-",
+         "evidence_id": "cd1dcc8d732536df328e",
+         "family": "ML",
+         "note": null
+        }
+       ],
+       "status": "accepted"
+      },
+      {
+       "depth": 4,
+       "ec": "EC:4.2.1.129",
+       "enzyme_name": "squalene--hopanol cyclase",
+       "families": [
+        "ORTH"
+       ],
+       "reason": null,
+       "sources": [
+        {
+         "annotator": "eggnog_mapper",
+         "ec": "EC:4.2.1.129",
+         "evidence_id": "c0be8ed3a869a9c79dd5",
+         "family": "ORTH",
+         "note": null
+        },
+        {
+         "annotator": "kofamscan",
+         "ec": "EC:4.2.1.129",
+         "evidence_id": "e4cc4d136644daca3656",
+         "family": "ORTH",
+         "note": null
+        }
+       ],
+       "status": "single_family"
+      },
+      {
+       "depth": 4,
+       "ec": "EC:5.4.99.17",
+       "enzyme_name": "squalene--hopene cyclase",
+       "families": [
+        "ORTH"
+       ],
+       "reason": null,
+       "sources": [
+        {
+         "annotator": "eggnog_mapper",
+         "ec": "EC:5.4.99.17",
+         "evidence_id": "c3fbc802b8c210fc776c",
+         "family": "ORTH",
+         "note": null
+        },
+        {
+         "annotator": "kofamscan",
+         "ec": "EC:5.4.99.17",
+         "evidence_id": "e4cc4d136644daca3656",
+         "family": "ORTH",
+         "note": null
+        }
+       ],
+       "status": "single_family"
+      }
+     ],
+     "evidence_ids": [
+      "0c321acbcb5985f14b5e",
+      "1fce155d483b68219f2e",
+      "4b4da361d0d4faa2e806",
+      "514f5cd673395f980c6b",
+      "5ff8b1edc6f85532936b",
+      "642d8b61d429ea85cc48",
+      "65775c985e27b672b2cc",
+      "84bc96a690e04d31951c",
+      "a6150215ca2e930fddba",
+      "bc05e7e3164cb3951398",
+      "c0be8ed3a869a9c79dd5",
+      "c3fbc802b8c210fc776c",
+      "cd1dcc8d732536df328e",
+      "df5d7fd115ebad468c53",
+      "e457b3bca3d2006d0a5b",
+      "e4cc4d136644daca3656"
+     ],
+     "flags": [
+      {
+       "evidence_ids": [
+        "65775c985e27b672b2cc"
+       ],
+       "flag": "e1_without_integrity_check",
+       "reason": "no residue check of the integrity check read the gene (no residue rule covers its domains), so E1 rests on the characterized reference alone (P16)"
+      }
+     ],
+     "function_withheld": null,
+     "gene_name": null,
+     "gene_symbol": "afumA",
+     "gene_symbol_evidence_ids": [
+      "65775c985e27b672b2cc"
+     ],
+     "gene_symbol_inferences": [
+      "similar to AA sequence (same species):UniProtKB:B0Y565"
+     ],
+     "gene_symbol_source": "swissprot_fungi:B0Y565",
+     "gpi_proxy": null,
+     "integrity": "not_assessed",
+     "integrity_checked": false,
+     "integrity_kind": "catalytic",
+     "level": "E1",
+     "level_independent": "E3",
+     "localization": "Cytoplasm",
+     "localization_fraction_read": 1.0,
+     "localization_partial_sequence": false,
+     "localization_set": "Cytoplasm",
+     "localization_top": "Cytoplasm",
+     "locus_tag": "SSB002279.1_g00160",
+     "method": "funsuite-heuristic:annotation-reconcile",
+     "predicted_product": "Squalene hopane cyclase afumA",
+     "predicted_product_evidence_ids": [
+      "65775c985e27b672b2cc"
+     ],
+     "predicted_product_inferences": [
+      "similar to AA sequence (same species):UniProtKB:B0Y565"
+     ],
+     "predicted_product_rule_version": "7",
+     "predicted_product_source": "funsuite:N0b_characterized_gene",
+     "product": "Squalene hopane cyclase afumA",
+     "product_source": "funsuite:N0b_characterized_gene",
+     "protein_class": "terpene_cyclase",
+     "protein_id": null,
+     "reaction_class": "EC 5.4.99.-",
+     "role": "scaffold_biosynthesis",
+     "secretion_class": "not_secreted",
+     "secretion_reasons": [],
+     "self_resistance": null,
+     "subclass": null,
+     "summary": "Scaffold biosynthesis (E1). Class: terpene cyclase. Role from the core call FunBGCeX:TC (SHC/OSC), antiSMASH:terpene. Level E1 from the characterized reference swissprot_fungi:B0Y565 (Squalene hopane cyclase afumA) (Swiss-Prot Fungi, identity 0.99). 76 support item(s) in 81 informative row(s) from 22 annotator(s). Catalytic integrity not_assessed. Reaction class EC 5.4.99.-. CoreFinder's biosynthetic label agrees with the core call (P10 support). EC numbers (P17 consensus): EC:5.4.99.- (ORTH+REF+ML). Not accepted (one family): EC:4.2.1.129 (ORTH), EC:5.4.99.17 (ORTH). Flags: e1_without_integrity_check.",
+     "tm_count": 0,
+     "tools_run": [
+      "antismash_harvest",
+      "catalytic_integrity",
+      "context_ingest",
+      "contp",
+      "cupp",
+      "curated_match",
+      "dbcan",
+      "ec_predictor_hitec",
+      "eggnog_mapper",
+      "funvfpred",
+      "interproscan_ingest",
+      "kofamscan",
+      "localization",
+      "merops",
+      "p450",
+      "phibase",
+      "reference_homology",
+      "self_resistance",
+      "structure_search",
+      "tcdb",
+      "transcription_factors",
+      "virulence_families"
+     ],
+     "virulence": {
+      "association": "none",
+      "association_level": null,
+      "association_withheld": null,
+      "cargo_assembly_accession": "SSB002279.1",
+      "cargo_element_family": "Prometheus",
+      "cargo_element_id": "SSB002279.1",
+      "conflicts_with_tested_negative": false,
+      "correlated_evidence_ids": [],
+      "effector_candidate": null,
+      "evidence_ids": [
+       "4fd9d765708e09962c84",
+       "7ff28f7ccff793ba5513"
+      ],
+      "evidence_kinds": [
+       "cargo_position"
+      ],
+      "host_track": "animal",
+      "independent_supports": 0,
+      "level_raised_by_secretion": null,
+      "method": "funsuite-heuristic:virulence-axis",
+      "predicted_virulence_role": null,
+      "reference_host_kingdom": null,
+      "reference_phenotype": null,
+      "reference_pubmed": null,
+      "reference_species": null,
+      "rule_version": "1",
+      "summary": "Virulence axis: none (host track animal): no row of the 3 virulence annotator(s) that ran (phibase, virulence_families, funvfpred) makes a claim. Lies within Starship element SSB002279.1 (Prometheus)."
+     }
+    },
+    {
+     "bgc_ids": [
+      "BGC_001_SSB002279.1"
+     ],
+     "cazy_families": [],
+     "characterized_references": [
+      {
+       "accession": "B0Y566",
+       "curated_record": null,
+       "entry": "AFUMB_ASPFC",
+       "evidence_ids": [
+        "a3212c42b6c0370665f6"
+       ],
+       "identity": 0.988,
+       "inference": "similar to AA sequence (same species):UniProtKB:B0Y566",
+       "name": "Cytochrome P450 monooxygenase afumB",
+       "organism": "Aspergillus fumigatus (strain CBS 144.89 / FGSC A1163 / CEA10) (Neosartorya fumigata)",
+       "product": "Cytochrome P450 monooxygenase afumB",
+       "q_coverage": 1.0,
+       "reference_locus_tags": [],
+       "release": "2026_03",
+       "source": "swissprot_fungi",
+       "symbol": "afumB",
+       "t_coverage": 1.0,
+       "taxon_relation": "R2"
+      },
+      {
+       "accession": "PROT003687",
+       "curated_record": "BGC0002173+FBGC00466",
+       "entry": "FBGC00466",
+       "evidence_ids": [
+        "aa79cf3f696336a65aa7"
+       ],
+       "identity": 0.988,
+       "inference": "similar to AA sequence (same species):FunBGCs:PROT003687",
+       "name": "cytochrome P450 monooxygenase AfumB",
+       "organism": "Aspergillus fumigatus A1163",
+       "product": "cytochrome P450 monooxygenase AfumB",
+       "q_coverage": 1.0,
+       "reference_locus_tags": [],
+       "release": "2026-10-02+654b43f",
+       "source": "funbgcs",
+       "symbol": "afumB",
+       "t_coverage": 1.0,
+       "taxon_relation": "R2"
+      }
+     ],
+     "conflicts": [],
+     "ec": [],
+     "ec_rule_version": "2",
+     "ec_votes": [
+      {
+       "depth": 3,
+       "ec": "EC:1.14.14.-",
+       "enzyme_name": "With reduced flavin or flavoprotein as one donor, and incorporation of one atom of oxygen",
+       "families": [
+        "ML"
+       ],
+       "reason": null,
+       "sources": [
+        {
+         "annotator": "ec_predictor_hitec",
+         "ec": "EC:1.14.14.-",
+         "evidence_id": "b8e3c32e87ef03158bd9",
+         "family": "ML",
+         "note": null
+        }
+       ],
+       "status": "single_family"
+      }
+     ],
+     "evidence_ids": [
+      "299bdf18ce5ca408ce3d",
+      "334580051d51f37a208b",
+      "4288b24f4fcb11ba20d1",
+      "6d66b5264bb1b327e80e",
+      "6d6ddc240c637497ec91",
+      "77392b6b43fe67a38c0c",
+      "a3212c42b6c0370665f6",
+      "b6baf81c46b376f8d229",
+      "b8e3c32e87ef03158bd9",
+      "bd37c5672a5651385397",
+      "d8b20fd8b30b39c80b74",
+      "dfd7bd69d3bfc26cdb60",
+      "f99bbcf520df81ffd913"
+     ],
+     "flags": [],
+     "function_withheld": "its Swiss-Prot entry has experimental evidence of membership of a pathway or gene cluster, a phenotype and an EC number of its name, not of an activity",
+     "gene_name": null,
+     "gene_symbol": "afumB",
+     "gene_symbol_evidence_ids": [
+      "a3212c42b6c0370665f6"
+     ],
+     "gene_symbol_inferences": [
+      "similar to AA sequence (same species):UniProtKB:B0Y566"
+     ],
+     "gene_symbol_source": "swissprot_fungi:B0Y566",
+     "gpi_proxy": null,
+     "integrity": "competent",
+     "integrity_checked": true,
+     "integrity_kind": "catalytic",
+     "level": "E1",
+     "level_independent": "E2",
+     "localization": "Endoplasmic reticulum",
+     "localization_fraction_read": 1.0,
+     "localization_partial_sequence": false,
+     "localization_set": "Endoplasmic reticulum",
+     "localization_top": "Endoplasmic reticulum",
+     "locus_tag": "SSB002279.1_g00170",
+     "method": "funsuite-heuristic:annotation-reconcile",
+     "predicted_product": "Cytochrome P450 monooxygenase afumB",
+     "predicted_product_evidence_ids": [
+      "a3212c42b6c0370665f6"
+     ],
+     "predicted_product_inferences": [
+      "similar to AA sequence (same species):UniProtKB:B0Y566"
+     ],
+     "predicted_product_rule_version": "7",
+     "predicted_product_source": "funsuite:N0b_characterized_gene",
+     "product": "Cytochrome P450 monooxygenase afumB",
+     "product_source": "funsuite:N0b_characterized_gene",
+     "protein_class": "cytochrome_p450",
+     "protein_id": null,
+     "reaction_class": null,
+     "role": "tailoring",
+     "secretion_class": "targetp_only",
+     "secretion_reasons": [
+      "targetp_disagrees_with_signalp"
+     ],
+     "self_resistance": null,
+     "subclass": "PTHR24287:SF17",
+     "summary": "Tailoring (E1). Class: cytochrome P450 (PTHR24287:SF17). Role from the class cytochrome P450. Level E1 from the characterized reference swissprot_fungi:B0Y566 (Cytochrome P450 monooxygenase afumB) (Swiss-Prot Fungi, identity 0.99). 123 support item(s) in 131 informative row(s) from 22 annotator(s). Catalytic integrity competent. Characterized reference swissprot_fungi:B0Y566 (Cytochrome P450 monooxygenase afumB) gives the level E1 and transfers no function: its Swiss-Prot entry has experimental evidence of membership of a pathway or gene cluster, a phenotype and an EC number of its name, not of an activity, so no reaction class, EC number or reference name is transferred from it (P1). Not accepted (one family): EC:1.14.14.- (ML). Secretion class targetp_only (targetp_disagrees_with_signalp) (funsuite-heuristic:classical-secretion, hint E4; it sets no role). Lies within Starship element SSB002279.1 (Prometheus) and carries sequence_similarity at E4 and ml_prediction at E5.",
+     "tm_count": 1,
+     "tools_run": [
+      "antismash_harvest",
+      "catalytic_integrity",
+      "context_ingest",
+      "contp",
+      "cupp",
+      "curated_match",
+      "dbcan",
+      "ec_predictor_hitec",
+      "eggnog_mapper",
+      "funvfpred",
+      "interproscan_ingest",
+      "kofamscan",
+      "localization",
+      "merops",
+      "p450",
+      "phibase",
+      "reference_homology",
+      "self_resistance",
+      "structure_search",
+      "tcdb",
+      "transcription_factors",
+      "virulence_families"
+     ],
+     "virulence": {
+      "association": "candidate",
+      "association_level": "E4",
+      "association_withheld": null,
+      "cargo_assembly_accession": "SSB002279.1",
+      "cargo_element_family": "Prometheus",
+      "cargo_element_id": "SSB002279.1",
+      "conflicts_with_tested_negative": false,
+      "correlated_evidence_ids": [
+       "8cbe0a5f89f357fb8d61"
+      ],
+      "effector_candidate": null,
+      "evidence_ids": [
+       "8cbe0a5f89f357fb8d61",
+       "b0eed96ea908d3e890bb",
+       "df67496055d6863f99c6"
+      ],
+      "evidence_kinds": [
+       "curated_reference",
+       "classifier",
+       "cargo_position"
+      ],
+      "host_track": "animal",
+      "independent_supports": 1,
+      "level_raised_by_secretion": null,
+      "method": "funsuite-heuristic:virulence-axis",
+      "predicted_virulence_role": null,
+      "reference_host_kingdom": "animal",
+      "reference_phenotype": "reduced virulence",
+      "reference_pubmed": "22393051",
+      "reference_species": "Beauveria bassiana",
+      "rule_version": "1",
+      "summary": "Virulence axis: candidate at E4 (host track animal): PHI-base reduced virulence (E4) and classifier row virulence_prediction virulent (E5). 1 independent support(s): 1 correlated row(s) counted once. Lies within Starship element SSB002279.1 (Prometheus) and carries sequence_similarity at E4 and ml_prediction at E5."
+     }
+    },
+    {
+     "bgc_ids": [],
+     "cazy_families": [],
+     "characterized_references": [],
+     "conflicts": [],
+     "ec": [],
+     "ec_rule_version": "2",
+     "ec_votes": [],
+     "evidence_ids": [
+      "420475c06484e40110c4",
+      "52313ed2a7b8ea19d838",
+      "778659ddaef372faed8a",
+      "936f3a608e6700874bdd",
+      "bd0bd1b6b1ff257b0024"
+     ],
+     "flags": [],
+     "function_withheld": null,
+     "gene_name": null,
+     "gene_symbol": null,
+     "gene_symbol_evidence_ids": [],
+     "gene_symbol_inferences": [],
+     "gene_symbol_source": null,
+     "gpi_proxy": null,
+     "integrity": "competent",
+     "integrity_checked": null,
+     "integrity_kind": "domain",
+     "level": "E2",
+     "level_independent": "E2",
+     "localization": "Cytoplasm",
+     "localization_fraction_read": 1.0,
+     "localization_partial_sequence": false,
+     "localization_set": "Cytoplasm",
+     "localization_top": "Cytoplasm",
+     "locus_tag": "SSB002279.1_g00450",
+     "method": "funsuite-heuristic:annotation-reconcile",
+     "predicted_product": "Starship NLR (NACHT/HET domain protein)",
+     "predicted_product_evidence_ids": [
+      "420475c06484e40110c4",
+      "936f3a608e6700874bdd"
+     ],
+     "predicted_product_inferences": [],
+     "predicted_product_rule_version": "7",
+     "predicted_product_source": "funsuite:N0_starship_component",
+     "product": "Starship NLR (NACHT/HET domain protein)",
+     "product_source": "funsuite:N0_starship_component",
+     "protein_class": "starship_family_component",
+     "protein_id": null,
+     "reaction_class": null,
+     "role": "starship_machinery",
+     "secretion_class": "not_secreted",
+     "secretion_reasons": [],
+     "self_resistance": null,
+     "subclass": null,
+     "summary": "Starship machinery (starfish family) (E2). Class: Starship component (starfish gene family). Role from the Starship family-gene row nlr:starfish (P5). 328 support item(s) in 328 informative row(s) from 22 annotator(s). Domain integrity competent.",
+     "tm_count": 2,
+     "tools_run": [
+      "antismash_harvest",
+      "catalytic_integrity",
+      "context_ingest",
+      "contp",
+      "cupp",
+      "curated_match",
+      "dbcan",
+      "ec_predictor_hitec",
+      "eggnog_mapper",
+      "funvfpred",
+      "interproscan_ingest",
+      "kofamscan",
+      "localization",
+      "merops",
+      "p450",
+      "phibase",
+      "reference_homology",
+      "self_resistance",
+      "structure_search",
+      "tcdb",
+      "transcription_factors",
+      "virulence_families"
+     ],
+     "virulence": {
+      "association": "none",
+      "association_level": null,
+      "association_withheld": null,
+      "cargo_assembly_accession": null,
+      "cargo_element_family": null,
+      "cargo_element_id": null,
+      "conflicts_with_tested_negative": false,
+      "correlated_evidence_ids": [],
+      "effector_candidate": null,
+      "evidence_ids": [
+       "3cfd5809cd82e245b1e8"
+      ],
+      "evidence_kinds": [],
+      "host_track": "animal",
+      "independent_supports": 0,
+      "level_raised_by_secretion": null,
+      "method": "funsuite-heuristic:virulence-axis",
+      "predicted_virulence_role": null,
+      "reference_host_kingdom": null,
+      "reference_phenotype": null,
+      "reference_pubmed": null,
+      "reference_species": null,
+      "rule_version": "1",
+      "summary": "Virulence axis: none (host track animal): no row of the 3 virulence annotator(s) that ran (phibase, virulence_families, funvfpred) makes a claim."
+     }
+    },
+    {
+     "bgc_ids": [],
+     "cazy_families": [],
+     "characterized_references": [],
+     "conflicts": [
+      {
+       "evidence_ids": [
+        "7d5b95460dc74c276706",
+        "f6976d90a5049aafe46e"
+       ],
+       "note": "the captain's role starship_machinery takes precedence over regulation from the class transcription factor",
+       "policy": "P5"
+      }
+     ],
+     "ec": [],
+     "ec_rule_version": "2",
+     "ec_votes": [
+      {
+       "depth": 4,
+       "ec": "EC:2.3.2.27",
+       "enzyme_name": "RING-type E3 ubiquitin transferase",
+       "families": [
+        "ML"
+       ],
+       "reason": null,
+       "sources": [
+        {
+         "annotator": "ec_predictor_hitec",
+         "ec": "EC:2.3.2.27",
+         "evidence_id": "4a4075f9f966d88c7b31",
+         "family": "ML",
+         "note": null
+        }
+       ],
+       "status": "single_family"
+      }
+     ],
+     "evidence_ids": [
+      "343eb31fab2d96f87e0d",
+      "4a4075f9f966d88c7b31",
+      "7d5b95460dc74c276706",
+      "f6976d90a5049aafe46e"
+     ],
+     "flags": [],
+     "function_withheld": null,
+     "gene_name": null,
+     "gene_symbol": null,
+     "gene_symbol_evidence_ids": [],
+     "gene_symbol_inferences": [],
+     "gene_symbol_source": null,
+     "gpi_proxy": null,
+     "integrity": "degraded",
+     "integrity_checked": null,
+     "integrity_kind": "domain",
+     "level": "E3",
+     "level_independent": "E3",
+     "localization": "Nucleus",
+     "localization_fraction_read": 1.0,
+     "localization_partial_sequence": false,
+     "localization_set": "Nucleus",
+     "localization_top": "Nucleus",
+     "locus_tag": "SSB002279.1_g00460",
+     "method": "funsuite-heuristic:annotation-reconcile",
+     "predicted_product": "Starship MYB (Myb DNA-binding protein)",
+     "predicted_product_evidence_ids": [
+      "7d5b95460dc74c276706"
+     ],
+     "predicted_product_inferences": [],
+     "predicted_product_rule_version": "7",
+     "predicted_product_source": "funsuite:N0_starship_component",
+     "product": "Starship MYB (Myb DNA-binding protein)",
+     "product_source": "funsuite:N0_starship_component",
+     "protein_class": "starship_family_component",
+     "protein_id": null,
+     "reaction_class": null,
+     "role": "starship_machinery",
+     "secretion_class": "not_secreted",
+     "secretion_reasons": [],
+     "self_resistance": null,
+     "subclass": null,
+     "summary": "Starship machinery (starfish family) (E3). Class: Starship component (starfish gene family). Role from the Starship family-gene row myb:starfish (P5). 23 support item(s) in 23 informative row(s) from 22 annotator(s). Domain integrity degraded. Other classes in its evidence: transcription factor. Starship component myb (SC003) is disrupted: called lesion LC079: an in-frame stop at 88815-88817, at the terminal stop codon of SSB002279.1_g00460 (flagged by 18 protein alignments). Not accepted (one family): EC:2.3.2.27 (ML). Conflicts: P5.",
+     "tm_count": 0,
+     "tools_run": [
+      "antismash_harvest",
+      "catalytic_integrity",
+      "context_ingest",
+      "contp",
+      "cupp",
+      "curated_match",
+      "dbcan",
+      "ec_predictor_hitec",
+      "eggnog_mapper",
+      "funvfpred",
+      "interproscan_ingest",
+      "kofamscan",
+      "localization",
+      "merops",
+      "p450",
+      "phibase",
+      "reference_homology",
+      "self_resistance",
+      "structure_search",
+      "tcdb",
+      "transcription_factors",
+      "virulence_families"
+     ],
+     "virulence": {
+      "association": "candidate",
+      "association_level": "E5",
+      "association_withheld": null,
+      "cargo_assembly_accession": null,
+      "cargo_element_family": null,
+      "cargo_element_id": null,
+      "conflicts_with_tested_negative": false,
+      "correlated_evidence_ids": [],
+      "effector_candidate": null,
+      "evidence_ids": [
+       "33ac8b61a603e40cff3a"
+      ],
+      "evidence_kinds": [
+       "classifier"
+      ],
+      "host_track": "animal",
+      "independent_supports": 1,
+      "level_raised_by_secretion": null,
+      "method": "funsuite-heuristic:virulence-axis",
+      "predicted_virulence_role": null,
+      "reference_host_kingdom": null,
+      "reference_phenotype": null,
+      "reference_pubmed": null,
+      "reference_species": null,
+      "rule_version": "1",
+      "summary": "Virulence axis: candidate at E5 (host track animal): classifier row virulence_prediction virulent (E5)."
+     }
+    }
+   ],
+   "genes_by_integrity_and_kind": {
+    "competent/catalytic": 1,
+    "competent/domain": 3,
+    "degraded/domain": 1,
+    "not_applicable/None": 27,
+    "not_assessed/catalytic": 7,
+    "not_assessed/domain": 7
+   },
+   "reconciliation_version": "cfc98430ae4f25fc1e10dd8ff2f1c0609748eed2dcbd24eb602663c0a8577c98-62d2906e4d31878e7380859facd70c2e429fd1b7270f49958537bed2646aa2a4-1.27.0",
+   "sample": "SSB002279.1"
+  }
+ }
+}

@@ -1,4 +1,4 @@
-"""Build the catalytic-site rules of BGC Annotate (T277, T334, T365, T388, T486) from their cited sources. A maintainer script: nothing imports
+"""Build the residue rules of BGC Annotate's integrity check (T277, T334, T365, T388, T486, T816) from their cited sources. A maintainer script: nothing imports
 it and no run reads anything it reads; ``funsuite`` never runs it.
 
 Usage (from the repository root, with the funsuite package importable and the network reachable)::
@@ -10,7 +10,8 @@ It reads, and never changes:
 
 * the curation below (:data:`CURATION`): per rule, the family, the Pfam models, the sites, and the cited reference
   proteins with the residue each cites at each site and the source of that residue (an M-CSA entry, a UniProtKB
-  feature with its evidence code, a paper by PubMed id), read on 2026-10-20 (T277), 2026-10-21 (T334, T365, T388) and 2026-10-28 (T486);
+  feature with its evidence code, a paper by PubMed id), read on 2026-10-20 (T277), 2026-10-21 (T334, T365, T388), 2026-10-28 (T486)
+  and 2026-11-20 (T816);
 * the Pfam models of the installed InterProScan (``data/pfam/<release>/pfam_a.hmm``; default:
   ``interproscan.interproscan_dir()``), the release of the InterProScan run BGC Annotate reads;
 * UniProtKB: each reference's entry from UniSave at the pinned entry version (its flat-file text: entry name, organism,
@@ -62,7 +63,7 @@ REPOSITORY = HERE.parents[2]
 OUTPUT = HERE / cr.RULES_FILE
 FIXTURE = REPOSITORY / "tests" / "fixtures" / "annotation" / "catalytic_integrity"
 PFAM_RELEASE = "38.2"
-RULES_VERSION = "5"
+RULES_VERSION = "6"
 #: When a source was read: T277's on 2026-10-20, T334's (the items T277 left out, and three new families) on 2026-10-21,
 #: T365's (the Walker B aspartate, Tgs1, the thioester reductase domain of decision 43, CPY) on 2026-10-21 too, and T388's
 #: (carboxypeptidase Y as a reference of the serine carboxypeptidase rule, the user's decision 44) the same day, and T486's
@@ -72,6 +73,7 @@ READ_T334 = "2026-10-21"
 READ_T365 = "2026-10-21"
 READ_T388 = "2026-10-21"
 READ_T486 = "2026-10-28"
+READ_T816 = "2026-11-20"
 UNISAVE_TEXT = "https://rest.uniprot.org/unisave/{accession}?format=txt&versions={version}"
 UNIPROT_JSON = "https://rest.uniprot.org/uniprotkb/{accession}.json"
 ESUMMARY = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pubmed&retmode=json&id={ids}"
@@ -93,6 +95,8 @@ def _paper(pubmed: str, says: str, read: str = READ_ON, **extra: str) -> dict[st
 #: The curation: every residue a rule checks, with its source (read on 2026-10-20 and 2026-10-21). ``sites``: per
 #: model, ``(id, label, essential)``; ``extra_residues``: per ``(model, site)``, residues allowed besides those of the references, each with
 #: its source. A reference's ``residues`` are the cited residues (``C352``), checked against its sequence.
+#: ``members_without`` (T816): per model, the reviewed UniProtKB entries with a domain that lacks an essential residue of the rule, measured when the
+#: rule was written (the ``exceptions`` name them in words). Reconciliation keeps the E1 of a gene whose characterized reference is one of them (P16).
 CURATION: list[dict[str, Any]] = [
     {
         "id": "p450_heme_thiolate",
@@ -642,6 +646,7 @@ CURATION: list[dict[str, Any]] = [
         "id": "zn2cys6_zinc_cluster",
         "family": "Zn(II)2Cys6 binuclear cluster DNA-binding domain",
         "kind": "structural_metal",
+        "integrity_kind": cr.DOMAIN_KIND,
         "rationale": "The six cysteines that hold the two zinc ions of the binuclear cluster. Not an enzyme: competent means the "
         "cluster's ligands are all there (the TF annotator, T276, checks the cysteine spacing as text).",
         "models": {"PF00172": [(f"cys{i}", f"zinc-ligand cysteine {i} of the Zn2Cys6 cluster", True) for i in range(1, 7)]},
@@ -1308,6 +1313,603 @@ CURATION: list[dict[str, Any]] = [
             "no source read here shows an ester hydrolysis by aacG or FDB34.",
         ],
     },
+    # T816 (2026-11-20): nine families that had no rule, each surveyed on the reviewed UniProtKB entries of its model before it was written
+    {
+        "id": "aldo_keto_reductase_tyr_lys",
+        # the reviewed UniProtKB entries with a domain of the model that lacks an essential residue (measured 2026-11-20; the exceptions below name them)
+        "members_without": {"PF00248": ["P02532", "P0DKI7", "P17264", "P25612"]},
+        "family": "aldo-keto reductase (AKR)",
+        "kind": "catalytic",
+        "rationale": "The tyrosine that gives the proton to the substrate's carbonyl and the lysine that lowers its pKa; the "
+        "aspartate and the histidine of the tetrad are recorded, not decisive: the histidine's place holds a glutamate in the "
+        "steroid 5-beta-reductases and another residue in other active members (measured, see the exceptions).",
+        "models": {
+            "PF00248": [
+                ("tyrosine", "catalytic tyrosine of the aldo-keto reductase tetrad (proton donor)", True),
+                ("lysine", "lysine of the tetrad, which lowers the pKa of the tyrosine", True),
+                ("aspartate", "aspartate of the tetrad", False),
+                ("histidine", "histidine of the tetrad", False),
+            ]
+        },
+        "extra_residues": {
+            ("PF00248", "histidine"): {
+                "E": "steroid 5-beta-reductase AKR1D1 has a glutamate there (UniProtKB P51857 Glu120, E->A 'Loss of activity', ECO:0000269 PubMed:18407998)",
+            },
+        },
+        "references": [
+            {
+                "uniprot": "P15121",
+                "entry_version": 256,
+                "model": "PF00248",
+                "residues": {"tyrosine": "Y49", "lysine": "K78", "aspartate": "D44", "histidine": "H111"},
+                "sources": [
+                    _mcsa(725, "Tyr49: proton acceptor, proton donor; Lys78: electrostatic stabiliser, modifies pKa; Asp44 and His111: electrostatic stabiliser (human aldose reductase)", read=READ_T816),
+                    _uniprot("Active site", 49, "Proton donor", "ECO:0000269 PubMed:15272156, 9405046; PDB:2ACU", read=READ_T816),
+                    _uniprot("Mutagenesis", 49, "Y->F: Complete loss of glyceraldehyde oxidoreductase activity", "ECO:0000269 PubMed:8245005", read=READ_T816),
+                    _uniprot("Site", 78, "Lowers pKa of active site Tyr", "none given in the entry", read=READ_T816),
+                    _uniprot("Mutagenesis", 78, "K->M: Reduced glyceraldehyde oxidoreductase activity", "ECO:0000269 PubMed:8245005", read=READ_T816),
+                ],
+            },
+            {
+                "uniprot": "Q04828",
+                "entry_version": 232,
+                "model": "PF00248",
+                "residues": {"tyrosine": "Y55", "lysine": "K84", "aspartate": "D50", "histidine": "H117"},
+                "sources": [
+                    _mcsa(858, "Tyr55 and His117: proton shuttle (general acid/base); Lys84: modifies pKa; Asp50: electrostatic stabiliser (human indanol dehydrogenase, AKR1C1)", read=READ_T816),
+                ],
+            },
+            {
+                "uniprot": "P14550",
+                "entry_version": 233,
+                "model": "PF00248",
+                "residues": {"tyrosine": "Y50", "lysine": "K80"},
+                "sources": [
+                    _uniprot("Active site", 50, "Proton donor", "ECO:0000269 PubMed:7669785", read=READ_T816),
+                    _uniprot("Mutagenesis", 50, "Y->F: Complete loss of enzymatic activity", "ECO:0000269 PubMed:7669785", read=READ_T816),
+                    _uniprot("Site", 80, "Lowers pKa of active site Tyr", "ECO:0000269 PubMed:7669785", read=READ_T816),
+                    _uniprot("Mutagenesis", 80, "K->M: Complete loss of enzymatic activity", "ECO:0000269 PubMed:7669785", read=READ_T816),
+                ],
+            },
+            {
+                "uniprot": "Q76L36",
+                "entry_version": 84,
+                "model": "PF00248",
+                "residues": {"tyrosine": "Y63", "lysine": "K88", "aspartate": "D58", "histidine": "H125"},
+                "sources": [
+                    _uniprot("Mutagenesis", 63, "Y->A: Decreased catalytic activity to 0.17% of wild-type (conjugated polyketone reductase C2 of the yeast Lodderomyces parapsilosis)", "ECO:0000269 PubMed:23828603", read=READ_T816),
+                    _uniprot("Mutagenesis", 88, "K->A: Loss of catalytic activity", "ECO:0000269 PubMed:23828603", read=READ_T816),
+                    _uniprot("Mutagenesis", 58, "D->A: Decreased catalytic activity to 4.8% of wild-type", "ECO:0000269 PubMed:23828603", read=READ_T816),
+                    _uniprot("Mutagenesis", 125, "H->A: Decreased catalytic activity to 1.5% of wild-type", "ECO:0000269 PubMed:23828603", read=READ_T816),
+                ],
+            },
+        ],
+        "citations": [],
+        "exceptions": [
+            "Measured on the 300 reviewed UniProtKB entries of PF00248 (searched 2026-11-20): of the 289 whose domain covers the "
+            "two states, 285 carry the tyrosine and the lysine. The four others read degraded: the rho crystallins of two frogs "
+            "(P17264, P02532: Thr on the tyrosine's state), the putative aryl-alcohol dehydrogenase AAD3 of yeast (P25612: Cys) "
+            "and STORR of the opium poppy (P0DKI7: Met on the lysine's state).",
+            "On the histidine's state 264 of the 296 entries that cover it have His; the potassium-channel beta subunits (Asn), "
+            "the steroid 5-beta-reductases (Glu, allowed) and eight entries with Ala (the yeast pyridoxal reductases among them) do not, which is why the "
+            "histidine does not decide the label.",
+        ],
+    },
+    {
+        "id": "gmc_oxidoreductase_histidine",
+        # the reviewed UniProtKB entries with a domain of the model that lacks an essential residue (measured 2026-11-20; the exceptions below name them)
+        "members_without": {"PF05199": ["A0A1L9WN49", "A0A248QE08", "A4UHS8", "A8JHB7", "C8VDT4", "M2Y151", "P0DO29", "Q12062"]},
+        "family": "glucose-methanol-choline (GMC) oxidoreductase",
+        "kind": "catalytic",
+        "rationale": "The active-site histidine of the C-terminal domain, the base that takes the proton of the substrate's "
+        "hydroxyl. The second active-site residue, a histidine or an asparagine, is recorded, not decisive: it varies among "
+        "active members (measured, see the exceptions).",
+        "models": {
+            "PF05199": [
+                ("histidine", "active-site histidine of the GMC oxidoreductases (proton acceptor)", True),
+                ("his_asn", "second active-site residue of the GMC oxidoreductases, a histidine or an asparagine", False),
+            ]
+        },
+        "references": [
+            {
+                "uniprot": "P13006",
+                "entry_version": 149,
+                "model": "PF05199",
+                "residues": {"histidine": "H538"},
+                "sources": [
+                    _mcsa(567, "His538: proton acceptor (glucose oxidase of Aspergillus niger)", read=READ_T816),
+                    _uniprot("Active site", 538, "Proton acceptor", "ECO:0000269 PubMed:8421298; PDB:1GAL", read=READ_T816),
+                ],
+            },
+            {
+                "uniprot": "Q01738",
+                "entry_version": 153,
+                "model": "PF05199",
+                "residues": {"histidine": "H707", "his_asn": "N750"},
+                "sources": [
+                    _mcsa(673, "His707: electrostatic stabiliser, proton acceptor, proton donor; Asn750: activator, electrostatic stabiliser (cellobiose dehydrogenase of the fungus Phanerodontia chrysosporium)", read=READ_T816),
+                ],
+            },
+            {
+                "uniprot": "Q945K2",
+                "entry_version": 96,
+                "model": "PF05199",
+                "residues": {"histidine": "H486", "his_asn": "H524"},
+                "sources": [
+                    _mcsa(941, "His486: electrostatic stabiliser; His524: proton acceptor, proton donor ((R)-mandelonitrile lyase of almond)", read=READ_T816),
+                    _uniprot("Mutagenesis", 486, "H->N: Loss of 95% of the catalytic activity", "ECO:0000269 PubMed:19256550", read=READ_T816),
+                    _uniprot("Mutagenesis", 524, "H->N: Loss of 95% of the catalytic activity", "ECO:0000269 PubMed:19256550", read=READ_T816),
+                ],
+            },
+        ],
+        "citations": [],
+        "exceptions": [
+            "Measured on the 230 reviewed UniProtKB entries of PF05199 (searched 2026-11-20): 222 carry the histidine. The "
+            "eight others read degraded, and UniProtKB names none of them an oxidase or a dehydrogenase of the usual kind but "
+            "two: the versicolorin B synthases, cyclases of the aflatoxin, sterigmatocystin and dothistromin pathways (Q12062, "
+            "C8VDT4, A4UHS8, M2Y151: Ala), the fatty acid photodecarboxylases of two algae (A0A248QE08, A8JHB7: Ala), EriK of "
+            "Hericium erinaceus (P0DO29: Arg) and AcuG of Aspergillus aculeatus (A0A1L9WN49: Gln).",
+            "The second residue is an asparagine in 179 of the 230, a histidine in 36 and another residue "
+            "in 15 (citrinin's CitC among them: Ala), which is why it does not decide the label.",
+
+            "The cholesterol oxidase of Brevibacterium sterolicum (UniProtKB P22637, M-CSA M0354) is no reference: its His492 and "
+            "Asn530 lie on the same two match states, but its alignment to PF05199 spans 40 % of the model (measured), so a member "
+            "that divergent reads truncated_model.",
+        ],
+    },
+    {
+        "id": "fe2og_oxygenase_facial_triad",
+        # the reviewed UniProtKB entries with a domain of the model that lacks an essential residue (measured 2026-11-20; the exceptions below name them)
+        "members_without": {"PF03171": ["O71188", "O71189", "P20951", "P54891", "Q64962", "Q65652", "Q91QZ3"], "PF02668": ["Q4W9F7", "Q4WED9"]},
+        "family": "2-oxoglutarate- and Fe(II)-dependent oxygenase",
+        "kind": "metal_ligand",
+        "rationale": "The two histidines and the carboxylate (an aspartate, or a glutamate in the TauD-like fold) that hold the "
+        "catalytic iron: the 2-His-1-carboxylate facial triad.",
+        "models": {
+            "PF03171": [
+                ("his1", "first histidine of the iron-binding facial triad (HxD/E...H)", True),
+                ("acid", "carboxylate of the iron-binding facial triad", True),
+                ("his2", "second histidine of the iron-binding facial triad", True),
+            ],
+            "PF02668": [
+                ("his1", "first histidine of the iron-binding facial triad (HxD/E...H)", True),
+                ("acid", "carboxylate of the iron-binding facial triad", True),
+                ("his2", "second histidine of the iron-binding facial triad", True),
+            ],
+        },
+        "extra_residues": {
+            ("PF02668", "acid"): {
+                "E": "clavaminate synthase 1 holds its iron with a glutamate there (UniProtKB Q05581, binding sites His144, Glu146 and His279 'Fe cation'; measured on the model: Glu146 lies on the carboxylate's state)",
+            },
+        },
+        "references": [
+            {
+                "uniprot": "P05326",
+                "entry_version": 178,
+                "model": "PF03171",
+                "residues": {"his1": "H214", "acid": "D216", "his2": "H270"},
+                "sources": [
+                    _mcsa(145, "His214, Asp216, His270: metal ligand (isopenicillin N synthase of Aspergillus nidulans)", read=READ_T816),
+                    _uniprot("Binding site", 214, "Fe(2+)", "ECO:0000255 PROSITE-ProRule:PRU00805; PDB:1BK0", read=READ_T816),
+                    _uniprot("Binding site", 216, "Fe(2+)", "ECO:0000255 PROSITE-ProRule:PRU00805; PDB:1BK0", read=READ_T816),
+                    _uniprot("Binding site", 270, "Fe(2+)", "ECO:0000255 PROSITE-ProRule:PRU00805; PDB:1BK0", read=READ_T816),
+                ],
+            },
+            {
+                "uniprot": "Q96323",
+                "entry_version": 179,
+                "model": "PF03171",
+                "residues": {"his1": "H232", "acid": "D234", "his2": "H288"},
+                "sources": [
+                    _mcsa(685, "His232, Asp234, His288: metal ligand (anthocyanidin synthase of Arabidopsis thaliana)", read=READ_T816),
+                    _uniprot("Binding site", 232, "Fe cation; catalytic", "ECO:0000269 PubMed:11796114, 16106293", read=READ_T816),
+                    _uniprot("Binding site", 234, "Fe cation; catalytic", "ECO:0000269 PubMed:11796114, 16106293", read=READ_T816),
+                    _uniprot("Binding site", 288, "Fe cation; catalytic", "ECO:0000269 PubMed:11796114, 16106293", read=READ_T816),
+                ],
+            },
+            {
+                "uniprot": "P37610",
+                "entry_version": 186,
+                "model": "PF02668",
+                "residues": {"his1": "H99", "acid": "D101", "his2": "H255"},
+                "sources": [
+                    _mcsa(129, "His99, Asp101, His255: metal ligand (taurine dioxygenase of Escherichia coli)", read=READ_T816),
+                    _uniprot("Binding site", 99, "Fe cation; catalytic", "ECO:0000269 PubMed:11955067, 12741810", read=READ_T816),
+                    _uniprot("Binding site", 101, "Fe cation; catalytic", "ECO:0000269 PubMed:11955067, 12741810", read=READ_T816),
+                    _uniprot("Binding site", 255, "Fe cation; catalytic", "ECO:0000269 PubMed:11955067, 12741810", read=READ_T816),
+                ],
+            },
+            {
+                "uniprot": "C8VSZ2",
+                "entry_version": 67,
+                "model": "PF02668",
+                "residues": {"his1": "H149", "acid": "D151", "his2": "H340"},
+                "sources": [
+                    _uniprot("Mutagenesis", 149, "H->A: Impairs catalytic activity (xanthine dioxygenase XanA of Aspergillus nidulans)", "ECO:0000269 PubMed:18036331", read=READ_T816),
+                    _uniprot("Mutagenesis", 151, "D->A: Impairs catalytic activity", "ECO:0000269 PubMed:18036331", read=READ_T816),
+                    _uniprot("Mutagenesis", 340, "H->A: Exhibits only 0.17% of the wild-type enzyme activity", "ECO:0000269 PubMed:18036331", read=READ_T816),
+                ],
+            },
+            {
+                "uniprot": "P10088",
+                "entry_version": 149,
+                "model": "PF02668",
+                "residues": {"his1": "H114", "acid": "D116", "his2": "H263"},
+                "sources": [
+                    _uniprot("Mutagenesis", 114, "H->A: Loss of activity (2,4-dichlorophenoxyacetate dioxygenase TfdA)", "ECO:0000269 PubMed:10777523", read=READ_T816),
+                    _uniprot("Mutagenesis", 116, "D->A: Loss of activity", "ECO:0000269 PubMed:10777523", read=READ_T816),
+                    _uniprot("Mutagenesis", 263, "H->A: Loss of activity", "ECO:0000269 PubMed:10777523", read=READ_T816),
+                ],
+            },
+        ],
+        "citations": [],
+        "exceptions": [
+            "Measured on the 279 reviewed UniProtKB entries of PF03171 (searched 2026-11-20): of the 277 whose domain covers the "
+            "three states, 270 carry His, Asp and His. The seven others read degraded and are all replication proteins of plant "
+            "viruses (O71188, O71189, P20951, P54891, Q64962, Q65652, Q91QZ3).",
+            "Measured on the 73 reviewed UniProtKB entries of PF02668: of the 71 domains that cover the three states, 69 carry "
+            "His, Asp or Glu, and His. The two others read degraded: the isocyanide synthases XanB (Q4WED9: Thr on the first "
+            "histidine's state) and IcsA (Q4W9F7: Gln) of Aspergillus fumigatus, fusion proteins whose isocyanide-synthase "
+            "domain is another one (PF05141). The rule says which ligands the domain has, not what the protein does.",
+        ],
+    },
+    {
+        "id": "polyprenyl_synthase_farm",
+        # the reviewed UniProtKB entries with a domain of the model that lacks an essential residue (measured 2026-11-20; the exceptions below name them)
+        "members_without": {"PF00348": ["A0A7J6FUX2", "Q15FB7", "Q33DR3", "Q5U2R1", "Q86YH6"]},
+        "family": "trans-isoprenyl diphosphate synthase (polyprenyl synthetase)",
+        "kind": "metal_ligand",
+        "rationale": "The first and the last aspartate of the first aspartate-rich motif (FARM, DDxxD), ligands of the Mg(2+) "
+        "ions that bind the allylic diphosphate. The two aspartates of the second motif (SARM) are recorded, not decisive: "
+        "the first is an asparagine in active members (measured, see the exceptions).",
+        "models": {
+            "PF00348": [
+                ("farm_asp1", "first aspartate of the first aspartate-rich motif (FARM, DDxxD), a Mg(2+) ligand", True),
+                ("farm_asp2", "last aspartate of the first aspartate-rich motif (FARM, DDxxD), a Mg(2+) ligand", True),
+                ("sarm_asp1", "first aspartate of the second aspartate-rich motif (SARM)", False),
+                ("sarm_asp2", "second aspartate of the second aspartate-rich motif (SARM)", False),
+            ]
+        },
+        "extra_residues": {
+            ("PF00348", "sarm_asp1"): {
+                "N": "chrysanthemyl diphosphate synthase has an asparagine there (UniProtKB P0C565 Asn283, site 'Required for catalytic activities', ECO:0000269 PubMed:25378387)",
+            },
+        },
+        "references": [
+            {
+                "uniprot": "P08836",
+                "entry_version": 132,
+                "model": "PF00348",
+                "residues": {"farm_asp1": "D117", "farm_asp2": "D121", "sarm_asp1": "D257", "sarm_asp2": "D258"},
+                "sources": [
+                    _mcsa(253, "Asp117, Asp121 and Asp257: metal ligand; Asp258: activator (geranyltranstransferase: avian farnesyl diphosphate synthase)", read=READ_T816),
+                    _uniprot("Binding site", 117, "Mg(2+)", "none given in the entry", read=READ_T816),
+                    _uniprot("Binding site", 121, "Mg(2+)", "none given in the entry", read=READ_T816),
+                ],
+            },
+            {
+                "uniprot": "P14324",
+                "entry_version": 251,
+                "model": "PF00348",
+                "residues": {"farm_asp1": "D169", "farm_asp2": "D173"},
+                "sources": [
+                    _uniprot("Binding site", 169, "Mg(2+)", "ECO:0000269 PubMed:16684881; PDB:1ZW5", read=READ_T816),
+                    _uniprot("Binding site", 173, "Mg(2+)", "ECO:0000269 PubMed:16684881; PDB:1ZW5", read=READ_T816),
+                ],
+            },
+            {
+                "uniprot": "Q12051",
+                "entry_version": 186,
+                "model": "PF00348",
+                "residues": {"farm_asp1": "D75", "farm_asp2": "D79"},
+                "sources": [
+                    _uniprot("Binding site", 75, "Mg(2+) (geranylgeranyl diphosphate synthase BTS1 of Saccharomyces cerevisiae)", "ECO:0000269 PubMed:16554305, 17535895", read=READ_T816),
+                    _uniprot("Binding site", 79, "Mg(2+)", "ECO:0000269 PubMed:16554305, 17535895", read=READ_T816),
+                ],
+            },
+        ],
+        "citations": [],
+        "exceptions": [
+            "Measured on the 228 reviewed UniProtKB entries of PF00348 (searched 2026-11-20): 223 of the 228 domains that cover "
+            "the two states carry both aspartates. The five others read degraded: subunit 2 of the decaprenyl-diphosphate "
+            "synthase of three mammals (Q86YH6, Q5U2R1, Q33DR3: Arg and Asn), the small subunit of a heterodimeric "
+            "geranylgeranyl diphosphate synthase of hemp (A0A7J6FUX2: Glu) and LtmE of Epichloe festucae (Q15FB7: Asn on the "
+            "second state).",
+            "On the first SARM state 197 of the 225 domains that cover it have Asp and 22 Asn (chrysanthemyl diphosphate "
+            "synthase and its relatives, allowed), which is why the SARM does not decide the label.",
+        ],
+    },
+    {
+        "id": "aspartic_peptidase_a1_dyad",
+        # the reviewed UniProtKB entries with a domain of the model that lacks an essential residue (measured 2026-11-20; the exceptions below name them)
+        "members_without": {"PF00026": ["O59774", "Q28755", "Q8IM15", "Q9Y006", "S0ELJ9"]},
+        "family": "pepsin-like aspartic peptidase (peptidase A1)",
+        "kind": "catalytic",
+        "rationale": "The two aspartates that activate the water of the peptide-bond hydrolysis, one in each lobe (the D-T/S-G "
+        "motifs).",
+        "models": {
+            "PF00026": [
+                ("asp1", "catalytic aspartate of the N-terminal lobe", True),
+                ("asp2", "catalytic aspartate of the C-terminal lobe", True),
+            ]
+        },
+        "references": [
+            {
+                "uniprot": "P00791",
+                "entry_version": 187,
+                "model": "PF00026",
+                "residues": {"asp1": "D91", "asp2": "D274"},
+                "sources": [
+                    _uniprot("Active site", 91, "active site (pig pepsin A)", "ECO:0000269 PubMed:1097438, 4897201", read=READ_T816),
+                    _uniprot("Mutagenesis", 91, "D->A: Loss of activity", "ECO:0000269 PubMed:2494172", read=READ_T816),
+                    _uniprot("Active site", 274, "active site", "ECO:0000269 PubMed:1097438, 4897201", read=READ_T816),
+                ],
+            },
+            {
+                "uniprot": "Q59VH7",
+                "entry_version": 120,
+                "model": "PF00026",
+                "residues": {"asp1": "D244", "asp2": "D464"},
+                "sources": [
+                    _uniprot("Mutagenesis", 244, "D->A: Abolishes catalytic activity (secreted aspartic protease 7 of Candida albicans)", "ECO:0000269 PubMed:22384266", read=READ_T816),
+                    _uniprot("Mutagenesis", 464, "D->A: Abolishes catalytic activity", "ECO:0000269 PubMed:22384266", read=READ_T816),
+                ],
+            },
+            {
+                "uniprot": "P00798",
+                "entry_version": 122,
+                "model": "PF00026",
+                "residues": {"asp1": "D33", "asp2": "D213"},
+                "sources": [
+                    _uniprot("Active site", 33, "active site (penicillopepsin 1 of Penicillium janthinellum)", "ECO:0000269 PubMed:5475460", read=READ_T816),
+                    _uniprot("Active site", 213, "active site", "ECO:0000269 PubMed:5475460", read=READ_T816),
+                ],
+            },
+            {
+                "uniprot": "P56272",
+                "entry_version": 104,
+                "model": "PF00026",
+                "residues": {"asp1": "D32", "asp2": "D214"},
+                "sources": [
+                    _mcsa(396, "Asp32 and Asp214: proton acceptor, proton donor (aspartic peptidase: pepsin 2B of Atlantic cod)", read=READ_T816),
+                ],
+            },
+        ],
+        "citations": [],
+        "exceptions": [
+            "Measured on the 246 reviewed UniProtKB entries of PF00026 (searched 2026-11-20): of the 226 domains that cover the "
+            "two states, 221 carry both aspartates. The five others read degraded: the histo-aspartic protease of Plasmodium "
+            "falciparum (Q8IM15, Q9Y006: His on the first state; an active peptidase, the family's known exception), the "
+            "pregnancy-associated glycoprotein 1 of sheep (Q28755: Gly, named inactive), yapsin 1 of Schizosaccharomyces pombe "
+            "(O59774: Gln) and FUS4 of the fusarin cluster of Fusarium fujikuroi (S0ELJ9: Arg on the second state).",
+        ],
+    },
+    {
+        "id": "dmats_diphosphate_arginine",
+        # the reviewed UniProtKB entries with a domain of the model that lacks an essential residue (measured 2026-11-20; the exceptions below name them)
+        "members_without": {"PF11991": ["A8M6W6"]},
+        "family": "aromatic prenyltransferase of the DMATS family",
+        "kind": "catalytic",
+        "rationale": "The arginine that binds the diphosphate of the prenyl donor. The glutamate that binds the indole N-H of "
+        "the acceptor is recorded, not decisive: characterized members that prenylate other acceptors hold a glutamine or an "
+        "asparagine there (measured, see the exceptions).",
+        "models": {
+            "PF11991": [
+                ("arginine", "arginine that binds the diphosphate of the prenyl donor", True),
+                ("glutamate", "glutamate that binds the indole N-H of the prenyl acceptor", False),
+            ]
+        },
+        "references": [
+            {
+                "uniprot": "Q50EL0",
+                "entry_version": 110,
+                "model": "PF11991",
+                "residues": {"arginine": "R100", "glutamate": "E89"},
+                "sources": [
+                    _uniprot("Binding site", 100, "dimethylallyl diphosphate (tryptophan dimethylallyltransferase FgaPT2 of Aspergillus fumigatus)", "ECO:0000269 PubMed:19706516", read=READ_T816),
+                    _uniprot("Mutagenesis", 100, "R->D,Q: Nearly abolishes tryptophan dimethylallyltransferase activity", "ECO:0000269 PubMed:19706516", read=READ_T816),
+                    _uniprot("Mutagenesis", 89, "E->A: Abolishes tryptophan dimethylallyltransferase activity", "ECO:0000269 PubMed:19706516", read=READ_T816),
+                ],
+            },
+            {
+                "uniprot": "E0Y3X1",
+                "entry_version": 41,
+                "model": "PF11991",
+                "residues": {"arginine": "R122", "glutamate": "E108"},
+                "sources": [
+                    _uniprot("Mutagenesis", 122, "R->G,H: Leads to less than 2% catalytic activity (deoxybrevianamide E synthase NotF)", "ECO:0000269 PubMed:20722388", read=READ_T816),
+                    _uniprot("Mutagenesis", 108, "E->D,G: Leads to less than 8% catalytic activity", "ECO:0000269 PubMed:20722388", read=READ_T816),
+                ],
+            },
+        ],
+        "citations": [],
+        "exceptions": [
+            "Measured on the 96 reviewed UniProtKB entries of PF11991 (95 of them fungal; searched 2026-11-20): 95 carry the "
+            "arginine; CymD of the bacterium Salinispora arenicola (A8M6W6: Gln) reads degraded.",
+            "On the glutamate's state 71 of the 96 have Glu, 11 Gln (the indole-diterpene prenyltransferases, PaxD Q9C451 among "
+            "them) and 7 Asn (NscD of the neosartoricin clusters), which is why the glutamate does not decide the label.",
+        ],
+    },
+    {
+        "id": "carrier_protein_ppant_serine",
+        # the reviewed UniProtKB entries with a domain of the model that lacks an essential residue (measured 2026-11-20; the exceptions below name them)
+        "members_without": {"PF00550": ["A0A318Z3U0", "J4W1I9", "P0DJH0", "P9WED9", "Q2T4N1", "Q4WT66", "Q54LZ8", "Q6W4T3"]},
+        "family": "acyl and peptidyl carrier protein domain (phosphopantetheine attachment site)",
+        "kind": "cofactor_attachment",
+        "rationale": "The serine that carries the 4'-phosphopantetheine arm, without which the domain carries no substrate. "
+        "antiSMASH's active-site finder checks it on the ACP of a polyketide synthase; this rule also reads the thiolation "
+        "(peptidyl carrier) domains of nonribosomal peptide synthetases, which the finder does not check.",
+        "models": {"PF00550": [("serine", "serine that carries the 4'-phosphopantetheine arm", True)]},
+        "references": [
+            {
+                "uniprot": "P0A6A8",
+                "entry_version": 168,
+                "model": "PF00550",
+                "residues": {"serine": "S37"},
+                "sources": [
+                    _uniprot("Modified residue", 37, "O-(pantetheine 4'-phosphoryl)serine (acyl carrier protein of Escherichia coli)", "ECO:0000269 PubMed:4882207", read=READ_T816),
+                    _uniprot("Mutagenesis", 37, "S->A,T: Loss of phosphopantetheinylation, and inhibition of cell growth", "ECO:0000269 PubMed:7673201", read=READ_T816),
+                ],
+            },
+            {
+                "uniprot": "P11454",
+                "entry_version": 218,
+                "model": "PF00550",
+                "residues": {"serine": "S1006"},
+                "sources": [
+                    _uniprot("Modified residue", 1006, "O-(pantetheine 4'-phosphoryl)serine (enterobactin synthase component F, a nonribosomal peptide synthetase)", "ECO:0000269 PubMed:10375542, 26762461, 27597544", read=READ_T816),
+                ],
+            },
+            {
+                "uniprot": "P07702",
+                "entry_version": 222,
+                "model": "PF00550",
+                "residues": {"serine": "S880"},
+                "sources": [
+                    _uniprot("Modified residue", 880, "O-(pantetheine 4'-phosphoryl)serine (L-2-aminoadipate reductase Lys2 of Saccharomyces cerevisiae)", "ECO:0000269 PubMed:10320345", read=READ_T816),
+                ],
+            },
+            {
+                "uniprot": "C8V7P4",
+                "entry_version": 85,
+                "model": "PF00550",
+                "residues": {"serine": "S785"},
+                "sources": [
+                    _uniprot("Mutagenesis", 785, "S->A: Inactivates the T domain by completely abolishing the incorporation of L-tryptophan (nonribosomal peptide synthetase IvoA of Aspergillus nidulans)", "ECO:0000269 PubMed:31573806", read=READ_T816),
+                ],
+            },
+        ],
+        "citations": [],
+        "exceptions": [
+            "Measured on the 1,386 reviewed UniProtKB entries of PF00550 (2,007 domains; searched 2026-11-20): 1,999 domains "
+            "carry the serine. The eight others read degraded: a domain of the fungal synthetases MlfA (A0A318Z3U0: Phe), "
+            "BBA_06727 of Beauveria bassiana (J4W1I9: Leu) and NRPS1 of Aspergillus fumigatus (Q4WT66: Val), the acyl "
+            "carrier-like protein KpbD (P9WED9: Asp), ThaG of Burkholderia thailandensis (Q2T4N1: Ala), the anguibactin system "
+            "regulator AngR of two Vibrio strains (P0DJH0, Q6W4T3: Ala) and an uncharacterized protein of Dictyostelium "
+            "(Q54LZ8: a deletion). A synthetase with several carrier domains reads degraded when one of them lacks the serine.",
+        ],
+    },
+    {
+        "id": "condensation_domain_hhxxxdg",
+        # the reviewed UniProtKB entries with a domain of the model that lacks an essential residue (measured 2026-11-20; the exceptions below name them)
+        "members_without": {"PF00668": ["A0A0S6XHH0"]},
+        "family": "condensation domain of nonribosomal peptide synthetases (HHxxxDG motif)",
+        "kind": "catalytic_motif",
+        "rationale": "The aspartate of the HHxxxDG motif, which every domain of the model carries. The second histidine of the "
+        "motif, the proposed catalytic base, is recorded, not decisive: one domain in twenty holds another residue, in "
+        "characterized synthetases too (measured, see the exceptions).",
+        "models": {
+            "PF00668": [
+                ("aspartate", "aspartate of the HHxxxDG motif of the condensation domain", True),
+                ("histidine", "second histidine of the HHxxxDG motif of the condensation domain", False),
+            ]
+        },
+        "references": [
+            {
+                "uniprot": "P9WIK7",
+                "entry_version": 55,
+                "model": "PF00668",
+                "residues": {"aspartate": "D170", "histidine": "H166"},
+                "sources": [
+                    _uniprot("Mutagenesis", 170, "D->A: Loss of sulfolipid-1 (SL-1) production (acyltransferase PapA2 of Mycobacterium tuberculosis, a protein of the condensation-domain family)", "ECO:0000269 PubMed:17259623", read=READ_T816),
+                    _uniprot("Mutagenesis", 166, "H->A: Loss of sulfolipid-1 (SL-1) production", "ECO:0000269 PubMed:17259623", read=READ_T816),
+                ],
+            },
+            {
+                "uniprot": "P9WIK9",
+                "entry_version": 51,
+                "model": "PF00668",
+                "residues": {"aspartate": "D175", "histidine": "H171"},
+                "sources": [
+                    _uniprot("Mutagenesis", 175, "D->A: Loss of sulfolipid-1 (SL-1) production (acyltransferase PapA1 of Mycobacterium tuberculosis)", "ECO:0000269 PubMed:17259623", read=READ_T816),
+                    _uniprot("Mutagenesis", 171, "H->A: Loss of sulfolipid-1 (SL-1) production", "ECO:0000269 PubMed:17259623", read=READ_T816),
+                ],
+            },
+        ],
+        "citations": [
+            _paper(
+                "31573806",
+                "In the nonribosomal peptide synthetase IvoA of Aspergillus nidulans, replacing the motif's histidine of either "
+                "condensation-type domain by alanine (H963A, H1428A) 'compromises the catalytic activity, but does not affect "
+                "substrate binding at the A domain' (UniProtKB C8V7P4, mutagenesis features, ECO:0000269); both histidines lie "
+                "on the histidine's match state (measured).",
+                read=READ_T816,
+            ),
+        ],
+        "exceptions": [
+            "Measured on the 298 reviewed UniProtKB entries of PF00668 (830 domains; searched 2026-11-20): 811 of the 812 "
+            "domains that cover the aspartate's state carry it; a domain of the FR901469 synthetase (A0A0S6XHH0: Glu) reads "
+            "degraded.",
+            "On the histidine's state 769 of the 812 domains have His. The 43 others are recorded as substituted and do not "
+            "change the label: the heterocyclization domains of the siderophore synthetases (PchE, PchF, MbtB, HMWP2), and "
+            "domains of characterized fungal synthetases, 22 of them (Arg in EasA, LpsA1 and NitA, Leu in the beauvericin "
+            "synthetase BEA1, Tyr in RoqA and OkaA).",
+        ],
+    },
+    {
+        "id": "adenylate_forming_a5_glutamate",
+        # the reviewed UniProtKB entries with a domain of the model that lacks an essential residue (measured 2026-11-20; the exceptions below name them)
+        "members_without": {"PF00501": ["I1SAJ7", "O53521", "Q12572", "Q14689", "Q3UH60", "Q52US9", "Q6NVJ5", "Q8BWT5", "Q9P265", "Q9W0S9", "Q9Y2E4"]},
+        "family": "adenylate-forming enzyme (AMP-binding: acyl-CoA synthetase, adenylation domain, luciferase)",
+        "kind": "metal_ligand",
+        "rationale": "The glutamate of the YGxTE motif (core motif A5 of an adenylation domain), a ligand of the Mg(2+) of ATP. "
+        "The threonine or serine of the phosphate-binding loop (core motif A3) is recorded, not decisive.",
+        "models": {
+            "PF00501": [
+                ("glutamate", "glutamate of the YGxTE motif (core motif A5), a ligand of the Mg(2+) of ATP", True),
+                ("threonine", "threonine or serine of the phosphate-binding loop (core motif A3)", False),
+            ]
+        },
+        "extra_residues": {
+            ("PF00501", "glutamate"): {
+                "D": "the acetoacetyl-CoA synthetases (UniProtKB Q86V21 and eight more, EC 6.2.1.16), the malonamoyl-CoA synthetase VrtB of the viridicatumtoxin pathway (D7PHZ3) and FAT1 of Cochliobolus heterostrophus (O42633) have an aspartate there (measured on the reviewed UniProtKB entries of the model)",
+            },
+            ("PF00501", "threonine"): {
+                "S": "4-coumarate-CoA ligase 2 of tobacco has a serine there (UniProtKB O24146 Ser189, binding site 'ATP', ECO:0000269 PubMed:26412334; PDB:5BSM)",
+            },
+        },
+        "references": [
+            {
+                "uniprot": "Q5SKN9",
+                "entry_version": 98,
+                "model": "PF00501",
+                "residues": {"glutamate": "E328", "threonine": "T184"},
+                "sources": [
+                    _mcsa(198, "Thr184 and Glu328: metal ligand (long-chain-fatty-acid-CoA ligase of Thermus thermophilus)", read=READ_T816),
+                    _uniprot("Binding site", 328, "Mg(2+)", "ECO:0000269 PubMed:15145952; PDB:1V25", read=READ_T816),
+                    _uniprot("Binding site", 184, "Mg(2+)", "ECO:0000269 PubMed:15145952; PDB:1V25", read=READ_T816),
+                ],
+            },
+            {
+                "uniprot": "P69451",
+                "entry_version": 146,
+                "model": "PF00501",
+                "residues": {"glutamate": "E361", "threonine": "T214"},
+                "sources": [
+                    _uniprot("Mutagenesis", 361, "E->A: Loss of activity (long-chain-fatty-acid-CoA ligase FadD of Escherichia coli)", "ECO:0000269 PubMed:12034706", read=READ_T816),
+                    _uniprot("Mutagenesis", 214, "T->A: 10% of wild-type activity", "ECO:0000269 PubMed:12034706", read=READ_T816),
+                ],
+            },
+            {
+                "uniprot": "A5JTM6",
+                "entry_version": 50,
+                "model": "PF00501",
+                "residues": {"glutamate": "E306"},
+                "sources": [
+                    _uniprot("Mutagenesis", 306, "E->Q: Significantly inhibits the adenylation part of the reaction (4-chlorobenzoate-CoA ligase)", "ECO:0000269 PubMed:9398293", read=READ_T816),
+                ],
+            },
+        ],
+        "citations": [],
+        "exceptions": [
+            "Measured on the 1,191 reviewed UniProtKB entries of PF00501 (1,586 domains; searched 2026-11-20): of the 1,560 "
+            "domains that cover the glutamate's state, 1,538 carry Glu and 11 Asp (allowed). The eleven others read degraded: the "
+            "disco-interacting protein 2 homologues of animals (seven entries: Val), a domain of the synthetases NRPS5 of "
+            "Fusarium graminearum (I1SAJ7: Ala) and Fso1 of Omphalotus olearius (Q52US9: Gly), FadD15 of Mycobacterium "
+            "tuberculosis (O53521: Gly) and Lys2 of Candida albicans (Q12572: Gln). A synthetase with several adenylation "
+            "domains reads degraded when one of them lacks the glutamate.",
+        ],
+    },
 ]
 
 #: The databases the rules cite, and how to cite them (read on 2026-10-20). FunSuite copies from them only entry ids, the
@@ -1323,7 +1925,7 @@ CITED_DATABASES: dict[str, str] = {
     "Pfam": "Pfam 38.2, the release of InterProScan 6.0.3.0's data (InterPro 110.0); CC0 1.0",
 }
 
-#: What the cards (T277, T334, T365) asked for and the build did not write as a rule, and why (the YAML's ``left_out``).
+#: What the cards (T277, T334, T365, T816) asked for and the build did not write as a rule, and why (the YAML's ``left_out``).
 #: T334 resolved two of T277's five (proteinase K is a reference of subtilase_triad; the GD motif is checked by
 #: fad_class_a_monooxygenase) and half of a third (a cysteine nucleophile is allowed on PF00561); T365 resolved the Walker B
 #: aspartate (abc_nbd_atpase), Tgs1 (tgs1_cap_methyltransferase) and, by the user's decision 43, the thioester reductase
@@ -1356,6 +1958,42 @@ LEFT_OUT: list[dict[str, str]] = [
         "Lys328, K->M 'Abolishes enzymatic activity', UniProtKB O64411, ECO:0000269 PubMed:16331971), but phytoene "
         "desaturase CrtI (P21685, M-CSA M0969), an active enzyme of the same model, has a valine there, as AFUA_6G08440 "
         "has (measured): not a residue of the whole model",
+    },
+    {
+        "what": "PF08240 ADH_N (medium-chain dehydrogenase/reductase): the ligands of the catalytic zinc",
+        "why": "sourced (horse liver alcohol dehydrogenase Cys47 and His68, 'metal ligand', M-CSA M0256, match states 15 and 38), "
+        "but not residues of the whole model: of the 891 domains of the reviewed UniProtKB entries of PF08240 that cover the two "
+        "states, 555 carry Cys and His and 336 do not (measured, searched 2026-11-20). The 336 are the zinc-free members: the "
+        "quinone oxidoreductases, the mitochondrial trans-2-enoyl-CoA reductases and the enoyl reductases of fungal clusters "
+        "(M-CSA M0620, the enoyl-[acyl-carrier-protein] reductase Etr1 of Candida tropicalis, cites no metal ligand). One "
+        "model takes one rule, so a subfamily residue cannot be checked on it",
+    },
+    {
+        "what": "PF08241 Methyltransf_11, PF08242 Methyltransf_12 and PF13489 Methyltransf_23",
+        "why": "no M-CSA entry is modelled by any of the three (234, 249 and 321 reviewed UniProtKB entries, searched "
+        "2026-11-20): they are generic models of the S-adenosyl-L-methionine-binding fold of methyltransferases of unrelated "
+        "substrates, and no residue of the whole model was sought further",
+    },
+    {
+        "what": "PF00096 zf-C2H2 (the two cysteines and two histidines of a C2H2 zinc finger; a domain-integrity rule)",
+        "why": "sourced (transcription factor YY1, UniProtKB P25490: Cys298, Cys303, His316 and His320 bind 'Zn(2+)', "
+        "ECO:0000269 PubMed:8942976; PDB:1UBD; match states 3, 6, 19 and 23), and every one of the 10,439 domains of the "
+        "reviewed UniProtKB entries that cover the four states carries them (measured, searched 2026-11-20). Not written: a "
+        "protein carries several fingers (10,745 domains in 1,652 entries), 306 of the domains are not aligned over the four "
+        "states, a gene's label is that of its most severe domain and a truncated domain that does not reach an essential site "
+        "blocks E1 (P16), so one finger that aligns short would label the whole array. Whether a gene's label should be that of "
+        "its best copy for a domain that occurs in arrays is a decision the rule cannot take",
+    },
+    {
+        "what": "PF00320 GATA (the four cysteines of the GATA zinc finger; a domain-integrity rule)",
+        "why": "none of the 175 reviewed UniProtKB entries of the model has a Zn(2+) binding site with experimental or "
+        "structure evidence (searched 2026-11-20)",
+    },
+    {
+        "what": "PF11917 DUF3435 (the domain of the Starship captain, a tyrosine recombinase)",
+        "why": "no reviewed UniProtKB entry is modelled by it (searched 2026-11-20), so no residue of a captain can be cited. "
+        "The state Gene Prediction records for a Starship component (intact, truncated, disrupted) is read as the domain "
+        "integrity of its gene instead (annotation_policies.yaml, integrity.component_states)",
     },
     {
         "what": "PF10017 Methyltransf_33",
@@ -1547,6 +2185,9 @@ def build(install: Path, cache: Path, fixture: Path) -> None:
                     "cksum": int(header["CKSUM"]),
                     "sha256": cr._sha256(texts[accession]),
                     "extent": [min(first for first, _ in spans[accession]), max(last for _, last in spans[accession])],
+                    # T816: the reviewed UniProtKB entries with a domain of the model that lacks an essential residue of the rule, as the curation measured
+                    # them (hmmsearch of the model at its gathering threshold over the reviewed entries that cite it); empty for a rule written before
+                    "members_without": sorted(rule.get("members_without", {}).get(accession, [])),
                     "sites": site_out,
                 }
             )
@@ -1558,6 +2199,8 @@ def build(install: Path, cache: Path, fixture: Path) -> None:
                 "id": rule["id"],
                 "family": rule["family"],
                 "kind": rule["kind"],
+                # T816: which integrity check the rule is; a rule that does not say is a catalytic one (an enzyme's residues)
+                "integrity_kind": rule.get("integrity_kind", cr.CATALYTIC_KIND),
                 "status": cr.ACTIVE,
                 "rationale": rule["rationale"],
                 "models": models_out,
@@ -1593,11 +2236,12 @@ def build(install: Path, cache: Path, fixture: Path) -> None:
                 if result.status != DEGRADED:
                     raise SystemExit(f"{rule.id}: {ref.uniprot} with {site.id} mutated reads {result.status}: {result.reason}")
     header = (
-        "# The catalytic-site rules of BGC Annotate (T277, T334, T365, T388, T486; docs/bgc_annotate.md §4.4 and §16). Written by\n"
+        "# The residue rules of BGC Annotate's integrity check (T277, T334, T365, T388, T486, T816; docs/bgc_annotate.md §4.4 and §16). Written by\n"
         "# src/funsuite_bgc_np/resources/build_catalytic_rules.py from its cited curation: edit the script, not this file.\n"
         "# A site's match_state was not typed: the build aligned each reference (UniProtKB, pinned by entry and sequence\n"
         "# version and sequence key) to the pinned Pfam model with hmmalign and took the state the cited residue lands on;\n"
-        "# every reference reads competent and, with any essential residue mutated, degraded. Pfam data: CC0 1.0.\n"
+        "# every reference reads competent and, with any essential residue mutated, degraded. A rule's integrity_kind says\n"
+        "# which check it is: catalytic (an enzyme's residues) or domain (a non-enzyme domain's). Pfam data: CC0 1.0.\n"
     )
     text = header + yaml.safe_dump(document, sort_keys=False, allow_unicode=True, width=110, default_flow_style=False)
     OUTPUT.write_text(text, encoding="utf-8")
