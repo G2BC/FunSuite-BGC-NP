@@ -587,7 +587,7 @@
      "evidence_ids": [
       "083478974be09b168aca",
       "0952e3c35c91ce26f8d2",
-      "35f885869298b067b4b5",
+      "5b8c94b89715e891e38c",
       "61ad85321fe37ab0978e",
       "6d9e79d597de68bd5f15",
       "7864d87175e0ccaff519",
@@ -597,8 +597,8 @@
       "9fc43c5c8818f6816b9b",
       "a94b1e953778fc0a5ad7",
       "ad5c42d90efe36b107cf",
+      "afba68cc169748f491da",
       "ba1963bf27ae7a697bf3",
-      "c5088c6b2f7d6662ebd8",
       "d4147f7e8a1132aea612",
       "dd074d075a1db069543d",
       "e2cabc296302b86dba18",
@@ -747,8 +747,8 @@
       "95d99dc6d6897999e77a",
       "b22a1f1bbffc725e2c4a",
       "b38dfca1663a47da8303",
+      "bad28677f402dc0946ae",
       "c5d59c65d5193d04349c",
-      "dd3e05b175ed2ee76c3c",
       "df38c40b1a6490ef3caf",
       "f80787bcc739ca40e8be"
      ],
@@ -900,8 +900,8 @@
       "4ec78d416dfd40ff7bf5",
       "7fefd8a781b4e65aa07c",
       "87c9e20fcb81b91443cf",
-      "a30c6dd579c88e45421c",
-      "e63083c38bd0db98b762"
+      "991014d41f3ab27833e1",
+      "a30c6dd579c88e45421c"
      ],
      "flags": [
       {
@@ -1027,7 +1027,7 @@
      "evidence_ids": [
       "71b7ad67867cb3f873e7",
       "dfd369b92e752a8a6d5a",
-      "ea87052a72ba71c63286",
+      "ede7991c825cb23a0f8e",
       "f81e32fc442004989576"
      ],
      "flags": [],
@@ -1270,6 +1270,7 @@
      "evidence_ids": [
       "030b597944d7a916669c",
       "05adfa63b7272624cd18",
+      "089c3cc060383a609621",
       "0f96ab31e720b897c5df",
       "13a753d0c1b9892ce1aa",
       "210df320196987497ed2",
@@ -1280,7 +1281,6 @@
       "bdc00e555bf941140e56",
       "c668d1ef658e1070baba",
       "c6a73c5817b7e9bd4e89",
-      "c837b17c3d5d6ad8f2cb",
       "e0534874eb9bceeaa185",
       "f1a7042f85c6a6cf6547"
      ],
@@ -1294,11 +1294,11 @@
       },
       {
        "evidence_ids": [
-        "3c5ffd6225b66b04d535",
-        "c837b17c3d5d6ad8f2cb"
+        "089c3cc060383a609621",
+        "3c5ffd6225b66b04d535"
        ],
        "flag": "e1_truncated_integrity",
-       "reason": "a catalytic domain is truncated (PF00067, alignment 39% of the model's extent) but the alignment reaches every essential site, so E1 stays (P16)"
+       "reason": "a domain is truncated (PF00067, alignment 39% of the model's extent) but the alignment reaches every essential site, so E1 stays (P16)"
       }
      ],
      "function_withheld": "its Swiss-Prot entry has experimental evidence of membership of a pathway or gene cluster, not of an activity",
@@ -1467,86 +1467,86 @@
      ],
      "evidence_ids": [
       "002a59798933c0a29853",
-      "0a8d74c7a777afaf15c0",
       "0c1fe696198a4851918d",
       "1222adf0db670459fda5",
       "125253d2b237e1fdfb5c",
+      "13039369dedccb9bfdbe",
       "1a95d22826dd30f8e363",
       "29fcd0073b22f1134c6f",
       "2b210452025ea3b9f828",
+      "2b9f2db5173a3df31a96",
       "2d83704bf11a123923d6",
-      "30a20991046c2a34cea0",
       "34cca84a96822d729db4",
       "3658f1752c5d21e0e6be",
-      "3688d59b6045016887b2",
-      "36f4d12e76e5726d29da",
+      "38702c95c39ea34ea048",
       "38954621db17a1b027dc",
+      "389c5ec10ce90d4cad27",
       "3d7723ffeb09b7c5cfba",
-      "3ed6dd61385f39f37984",
       "3fb2c856813bc2dc6706",
-      "53c1833537aec92bdc6d",
-      "5e267e306fff29cd19f7",
+      "4882d6510e49068aa1b8",
+      "4a05bd95b320ca2d9b02",
+      "4e7a6887eeb977c684bf",
+      "51659dfc08698482c245",
+      "533b2e87f3067b651408",
+      "55f309ec06458c75ad57",
+      "5e536d1bcd85415ebc39",
       "5eff2aae38d5f0f95d8a",
+      "60de2bd0c090725d2f57",
+      "6195817639ad1e027132",
       "61c368033748891763e8",
+      "634cb34e2009004ebf99",
       "66374b4097e3f05f9b9a",
-      "6840e94533b4b421b234",
-      "6b160b4a53e0b3fac461",
       "6d20bde5dc61bb6bfc0f",
       "6d823a2c57ed5823cef6",
       "6e1a8d881c4e554462a5",
-      "6f64fbff73c0a3d89d79",
-      "770e514d088ec1957471",
       "778779068ae1495ae0e9",
-      "87110397b5e1eb3ee4f2",
+      "77efdeee20c3f21a07aa",
+      "844bec4a661d9653fd3d",
       "89de187e263281add0a2",
       "8c198a62454f3f74e490",
-      "8e7e4efaa6529e94a844",
-      "96ba7e9a330de45dc3de",
+      "936545fe07a560a88f0c",
       "96e307d79448f41e63dc",
       "9852de3f3cb273c942f1",
       "9d15035079f739fc2127",
+      "a5467475e586d58d0fd7",
+      "a54df4b3a934ea6fefaa",
       "ad0916b7ffc75abdc56b",
       "ae4d285f55abeb0c387c",
       "b01d0c604bf3ffe52e69",
-      "b38017f351fcc7a79e76",
+      "b03bee5eb9c3ce5c72da",
+      "b50f6f2d1e9ee7f00f78",
       "b79db6231d6571ca93ea",
       "b879ce2ada173c494223",
       "b96f6c35d81975944832",
-      "bf6c70e23b08974d024f",
-      "c3a6b7d1d09c4d6f9402",
-      "c6729867aaa2bb47853f",
-      "c8b547bf4af3c19fb0d8",
+      "b97f1a8bd3729ff670d4",
+      "cb65934c9a6b707e2573",
       "cdf214686b04e031d07e",
       "d56e4426a95a43942d30",
-      "d679571e98d24cafa9ae",
-      "d6b04ea56b0502166928",
       "d794a95ba76d0c5ed396",
-      "d804bcd0bab032b9a321",
+      "d8cde4b24495e0db7250",
       "dbdb1cd7ead102499c61",
-      "dbebe5a82a8c5d004e97",
-      "dd7b13791661e7020318",
       "e1a829fefaed95946352",
-      "e652e54440055d2487a7",
-      "e867c7e4b05f7eadfff2",
       "ea17daf8c776989dff45",
-      "eb1bf61581f9a956be1b",
+      "efaf6231b2849bb3f937",
       "f0f74256763383a407eb",
+      "f2448347949c8ca8ed23",
+      "f31fd0c84fb68859c5a5",
       "f598b81eb28683212fe3",
-      "f6485cf5061213f4d1e8",
+      "f77719262d6cb9ea65ec",
       "ff2544ba1e24f45b9a8f"
      ],
      "flags": [
       {
        "evidence_ids": [
-        "6840e94533b4b421b234",
+        "5e536d1bcd85415ebc39",
         "dbdb1cd7ead102499c61"
        ],
        "flag": "e1_truncated_integrity",
-       "reason": "a catalytic domain is truncated (PF00550, alignment 60% of the model's extent) but the alignment reaches every essential site, so E1 stays (P16)"
+       "reason": "a domain is truncated (PF00550, alignment 60% of the model's extent) but the alignment reaches every essential site, so E1 stays (P16)"
       },
       {
        "evidence_ids": [
-        "96ba7e9a330de45dc3de",
+        "4a05bd95b320ca2d9b02",
         "dbdb1cd7ead102499c61"
        ],
        "flag": "e1_degraded_as_reference",
@@ -1706,8 +1706,8 @@
      "ec_rule_version": "2",
      "ec_votes": [],
      "evidence_ids": [
-      "0fe661de3b84b9fb9c97",
       "127467ee1ae9463c1d49",
+      "14204e28be80b63b2b1d",
       "5ac98f897e206d432eb7",
       "5f0186eaac2522396cce",
       "7725b4d4da0517787d71"
@@ -1715,7 +1715,7 @@
      "flags": [
       {
        "evidence_ids": [
-        "0fe661de3b84b9fb9c97",
+        "14204e28be80b63b2b1d",
         "5f0186eaac2522396cce",
         "7725b4d4da0517787d71"
        ],
@@ -1845,7 +1845,7 @@
       }
      ],
      "evidence_ids": [
-      "2ee209ec19aadee37c35",
+      "6dd3e895a4dfd39c1e05",
       "7079686db7efb8405bdf",
       "95d379eb456c04eeaced",
       "988dbaf11e01a9be2940",
@@ -1863,7 +1863,7 @@
       },
       {
        "evidence_ids": [
-        "2ee209ec19aadee37c35",
+        "6dd3e895a4dfd39c1e05",
         "7079686db7efb8405bdf",
         "a1737e89935963458b53"
        ],
@@ -2761,11 +2761,11 @@
       "6d66b5264bb1b327e80e",
       "6d6ddc240c637497ec91",
       "77392b6b43fe67a38c0c",
+      "9065ae768ed8ce6ecc44",
       "a3212c42b6c0370665f6",
       "b6baf81c46b376f8d229",
       "b8e3c32e87ef03158bd9",
       "bd37c5672a5651385397",
-      "d8b20fd8b30b39c80b74",
       "dfd7bd69d3bfc26cdb60",
       "f99bbcf520df81ffd913"
      ],

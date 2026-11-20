@@ -94,9 +94,9 @@ containers:
 # (T668) and installed their licensed copy, else "not chosen at setup"; it needs `interproscan_ingest` in this list) and
 # `transcription_factors` (T276: the PI's TF domain list on the same run, the Zn(2)Cys(6) subtype
 # rules, and DIAMOND against the known regulators `funsuite setup --tools tf_known_regulators`
-# installs; it needs `interproscan_ingest` in this list) and `catalytic_integrity` (T277: the cited
-# catalytic-site rules of resources/catalytic_rules.yaml on HMMER alignments of the Pfam domains of the
-# same run, one integrity label per domain; it needs `interproscan_ingest` in this list and the Pfam
+# installs; it needs `interproscan_ingest` in this list) and `catalytic_integrity` (T277, T816: the integrity check, the cited
+# residue rules of resources/catalytic_rules.yaml on HMMER alignments of the Pfam domains of the same run, catalytic
+# integrity for an enzyme and domain integrity for a domain that is no enzyme's, one label per domain; it needs `interproscan_ingest` in this list and the Pfam
 # models `funsuite setup --tools catalytic_integrity` copies from the InterProScan install) and `p450`
 # (T278: the PANTHER family of each P450 of the same run, and its subfamily when InterProScan's
 # TreeGrafter assigns one; project groups of the sample's P450s by MMseqs2 at 40 % and 55 % identity,
