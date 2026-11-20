@@ -737,6 +737,8 @@ rules:
   exceptions:
   - 'P450cam (UniProtKB P00183, M-CSA M0133) is no reference: its Cys358 aligns to the same match state (411), but
     its alignment to PF00067 spans 48 % of the model (measured), so a bacterial P450 that divergent reads truncated_model.'
+  - 'Measured on the 1,918 reviewed UniProtKB entries of PF00067 (1,958 domains, 1,877 that cover every essential
+    state; searched 2026-11-20, T822): every one of them carries the essential residues.'
 - id: alpha_beta_hydrolase_triad
   family: alpha/beta-hydrolase
   kind: catalytic
@@ -756,7 +758,62 @@ rules:
     extent:
     - 1
     - 245
-    members_without: []
+    members_without:
+    - A4VQH7
+    - A6T799
+    - A6TAC7
+    - A7MFY0
+    - A7ZKB4
+    - A7ZYW4
+    - A9W3H8
+    - B0SW62
+    - B1IV88
+    - B1LIZ6
+    - B1M5I5
+    - B1X9D0
+    - B1ZB18
+    - B5XXN3
+    - B5YU51
+    - B6I985
+    - B7KWT4
+    - B7LFB9
+    - B7M8Z4
+    - B7UNZ2
+    - C4ZQD7
+    - C5B0U6
+    - C5CN82
+    - C6EHJ8
+    - C6UFC0
+    - C6UPN1
+    - C7CM33
+    - C8TNB9
+    - C8U5H1
+    - C8UMM5
+    - C9QZ67
+    - C9Y0S4
+    - D2AC40
+    - D2NGI6
+    - D3H122
+    - D3QPK2
+    - D3RKL3
+    - P07099
+    - P08658
+    - P15493
+    - P26876
+    - P26877
+    - P75895
+    - Q0T625
+    - Q0TJ58
+    - Q3Z3A4
+    - Q5EE05
+    - Q5RBI4
+    - Q6FFZ9
+    - Q6QA69
+    - Q83LK8
+    - Q8FJ43
+    - Q8WTS1
+    - Q8XAU7
+    - Q9DBL9
     sites:
     - id: nucleophile
       label: nucleophile of the catalytic triad
@@ -790,7 +847,14 @@ rules:
     extent:
     - 1
     - 207
-    members_without: []
+    members_without:
+    - P18773
+    - Q5NUF3
+    - Q5NUF4
+    - Q6L545
+    - Q940G6
+    - Q9LYC1
+    - Q9MAA7
     sites:
     - id: nucleophile
       label: nucleophile of the catalytic triad
@@ -822,7 +886,13 @@ rules:
     extent:
     - 1
     - 213
-    members_without: []
+    members_without:
+    - A0A0H2ZD27
+    - F4I0K9
+    - F4IE65
+    - Q3V1F8
+    - Q48MQ7
+    - Q4ZXS0
     sites:
     - id: nucleophile
       label: nucleophile of the catalytic triad
@@ -1045,6 +1115,12 @@ rules:
   - 'The polyketide transferase GrgF of Penicillium sp. (UniProtKB A0A6F8RQ06; Cys115, Asp240, His269, ECO:0000269
     PubMed:32275405) is no reference: Pfam matches it to PF00561 over residues 33-144 only, and its alignment to
     PF00561 spans match states 1-106, 43 % of the model (measured), so it reads truncated_model.'
+  - 'Measured on the 802 reviewed UniProtKB entries of PF00561 (802 domains, 630 that cover every essential state;
+    searched 2026-11-20, T822): 55 entries have a domain that lacks an essential residue (the model''s members_without).'
+  - 'Measured on the 153 reviewed UniProtKB entries of PF07859 (175 domains, 109 that cover every essential state;
+    searched 2026-11-20, T822): 7 entries have a domain that lacks an essential residue (the model''s members_without).'
+  - 'Measured on the 174 reviewed UniProtKB entries of PF12697 (174 domains, 150 that cover every essential state;
+    searched 2026-11-20, T822): 6 entries have a domain that lacks an essential residue (the model''s members_without).'
 - id: sdr_tyr_lys
   family: short-chain dehydrogenase/reductase (SDR)
   kind: catalytic
@@ -1063,7 +1139,25 @@ rules:
     extent:
     - 1
     - 193
-    members_without: []
+    members_without:
+    - A0A084R1I4
+    - A0A097ZPD4
+    - A0A0U1LQE2
+    - A0A1J0HSP5
+    - A0A1U8QP15
+    - A0A2G0QDN4
+    - A0A4P8DJY5
+    - A5PJF6
+    - A5WWC6
+    - O61510
+    - P54398
+    - Q03085
+    - Q3SXM5
+    - Q4V8B7
+    - Q54GP3
+    - Q5R7K0
+    - Q8BTX9
+    - Q9L9F7
     sites:
     - id: serine
       label: serine of the catalytic tetrad
@@ -1095,7 +1189,74 @@ rules:
     extent:
     - 1
     - 236
-    members_without: []
+    members_without:
+    - O07400
+    - O24990
+    - O34308
+    - O34717
+    - O67505
+    - P0A5Y7
+    - P0AEK4
+    - P0AEK5
+    - P0AEK6
+    - P16543
+    - P16657
+    - P32573
+    - P39644
+    - P42829
+    - P44432
+    - P54616
+    - P57353
+    - P58380
+    - P58381
+    - P71079
+    - P73016
+    - P80030
+    - P95727
+    - P9WEW9
+    - P9WGQ0
+    - P9WGQ1
+    - P9WGR0
+    - P9WGR1
+    - Q05069
+    - Q16698
+    - Q1RH28
+    - Q22230
+    - Q23116
+    - Q2FZQ3
+    - Q4ULZ7
+    - Q4WB99
+    - Q53217
+    - Q5RBV3
+    - Q5RCH8
+    - Q64591
+    - Q68X10
+    - Q6GI75
+    - Q6H5J0
+    - Q6NV34
+    - Q6Z0I4
+    - Q81GI3
+    - Q820V5
+    - Q89AM1
+    - Q8K9Q6
+    - Q92IC6
+    - Q93761
+    - Q99MZ7
+    - Q9BY49
+    - Q9CQ62
+    - Q9JIF5
+    - Q9K151
+    - Q9KJF2
+    - Q9LTV6
+    - Q9NUI1
+    - Q9SLA8
+    - Q9WV68
+    - Q9WVK3
+    - Q9Z2M4
+    - Q9ZDG4
+    - Q9ZFE4
+    - Q9ZMN7
+    - Q9ZW12
     sites:
     - id: serine
       label: serine of the catalytic tetrad
@@ -1287,6 +1448,10 @@ rules:
   - 'Enoyl-ACP reductases of the FabI type (UniProtKB P0AEK4, M-CSA M0606: Tyr156 and Lys163, Tyr-X6-Lys) carry
     their tyrosine elsewhere: measured, FabI''s Tyr156 aligns to PF13561 match state 140, not 143, so such a protein
     reads degraded.'
+  - 'Measured on the 766 reviewed UniProtKB entries of PF00106 (785 domains, 664 that cover every essential state;
+    searched 2026-11-20, T822): 18 entries have a domain that lacks an essential residue (the model''s members_without).'
+  - 'Measured on the 465 reviewed UniProtKB entries of PF13561 (479 domains, 465 that cover every essential state;
+    searched 2026-11-20, T822): 67 entries have a domain that lacks an essential residue (the model''s members_without).'
 - id: fad_class_a_monooxygenase
   family: class A flavoprotein monooxygenase (FAD-dependent)
   kind: cofactor_binding_motif
@@ -1306,7 +1471,70 @@ rules:
     extent:
     - 1
     - 349
-    members_without: []
+    members_without:
+    - A0A097ZPF7
+    - A0A098DME4
+    - A0A0E3D8L5
+    - A0A0E3D8L6
+    - A0A0H4TXY1
+    - A0A0M3STX4
+    - A0A0N0RTK4
+    - A0A0U3C228
+    - A0A0U5CJU6
+    - A0A1B4XBH7
+    - A0A1L9WLG2
+    - A0A1R3RGJ2
+    - A0A1U8QHS4
+    - A0A1V6YVX2
+    - A0A2T4A5D4
+    - A0A2U8U2L4
+    - A0A2Z6E8J6
+    - A0A3G9GX61
+    - A0A455LLW7
+    - A0A455M7R7
+    - A0A455R7M0
+    - A0A8D5M3V0
+    - A0AAN4T7P3
+    - A1KVW0
+    - A2QGH7
+    - A4DA41
+    - B5M9L6
+    - C8VB32
+    - C8VBV0
+    - D4GSC3
+    - D7P5V0
+    - D7PI14
+    - E9F5F0
+    - F2JXJ2
+    - G0RVB5
+    - H1VM35
+    - J7FK10
+    - K2QVI4
+    - M1VE36
+    - M1W850
+    - P25534
+    - P42534
+    - P9WED0
+    - P9WEQ4
+    - P9WEX4
+    - P9WEY1
+    - P9WM50
+    - P9WM51
+    - Q01911
+    - Q05355
+    - Q06DK7
+    - Q0C9L4
+    - Q2PWU9
+    - Q2UPC7
+    - Q4KCZ0
+    - Q4WLD1
+    - Q56RZ2
+    - Q56RZ6
+    - Q5AR50
+    - Q672V4
+    - Q93L51
+    - Q9C447
+    - V4HJ70
     sites:
     - id: gxgxxg_gly1
       label: first glycine of the GxGxxG FAD-pyrophosphate motif
@@ -1463,7 +1691,9 @@ rules:
       evidence: ECO:0000269 PubMed:10025942, 10493859, 2553983, 2819062
       read: '2026-10-21'
   citations: []
-  exceptions: []
+  exceptions:
+  - 'Measured on the 416 reviewed UniProtKB entries of PF01494 (468 domains, 266 that cover every essential state;
+    searched 2026-11-20, T822): 63 entries have a domain that lacks an essential residue (the model''s members_without).'
 - id: bvmo_fmo_motif
   family: flavin-containing monooxygenase / Baeyer-Villiger monooxygenase (class B)
   kind: catalytic_motif
@@ -1482,7 +1712,8 @@ rules:
     extent:
     - 3
     - 220
-    members_without: []
+    members_without:
+    - Q4WAZ0
     sites:
     - id: motif_phe
       label: phenylalanine of the FxGxxxH fingerprint
@@ -1582,7 +1813,9 @@ rules:
     title: Identification of a Baeyer-Villiger monooxygenase sequence motif
     journal: FEBS Lett
     year: '2002'
-  exceptions: []
+  exceptions:
+  - 'Measured on the 127 reviewed UniProtKB entries of PF00743 (158 domains, 126 that cover every essential state;
+    searched 2026-11-20, T822): 1 entry has a domain that lacks an essential residue (the model''s members_without).'
 - id: class_i_terpene_synthase_metal
   family: class I terpene synthase (fungal)
   kind: metal_ligand
@@ -1602,7 +1835,22 @@ rules:
     extent:
     - 1
     - 198
-    members_without: []
+    members_without:
+    - A0A0A2JP58
+    - A0A0P0ZEM1
+    - A0A1B4XBG5
+    - A0A1L7U8F2
+    - A0A1L7VZE7
+    - A0A5Q0QRK8
+    - D5SL78
+    - D9XDR8
+    - I2N045
+    - P9WEV7
+    - P9WEY5
+    - Q6WP50
+    - S0DX56
+    - S0ECT9
+    - S0ENM8
     sites:
     - id: ddxxd_asp1
       label: first aspartate of the DDxx(D/E) motif (Mg2+ ligand)
@@ -1653,7 +1901,8 @@ rules:
     extent:
     - 1
     - 354
-    members_without: []
+    members_without:
+    - A0A0B4G504
     sites:
     - id: ddxxd_asp1
       label: first aspartate of the DDxx(D/E) motif (Mg2+ ligand)
@@ -1826,7 +2075,11 @@ rules:
       the catalytic function of tyrosine-295 and the asparagine-225/serine-229/glutamate-233-Mg2+B motif'
     journal: Arch Biochem Biophys
     year: '2008'
-  exceptions: []
+  exceptions:
+  - 'Measured on the 189 reviewed UniProtKB entries of PF19086 (190 domains, 172 that cover every essential state;
+    searched 2026-11-20, T822): 15 entries have a domain that lacks an essential residue (the model''s members_without).'
+  - 'Measured on the 28 reviewed UniProtKB entries of PF06330 (28 domains, 28 that cover every essential state;
+    searched 2026-11-20, T822): 1 entry has a domain that lacks an essential residue (the model''s members_without).'
 - id: duf3328_hxxhc
   family: DUF3328 (UstYa) copper-dependent oxidase
   kind: metal_ligand
@@ -1845,7 +2098,8 @@ rules:
     extent:
     - 4
     - 220
-    members_without: []
+    members_without:
+    - A0A0U1LQF6
     sites:
     - id: hxxhc1_his1
       label: first histidine of HxxHC motif 1
@@ -1964,7 +2218,9 @@ rules:
       evidence: ECO:0000305 PubMed:26703898
       read: '2026-10-20'
   citations: []
-  exceptions: []
+  exceptions:
+  - 'Measured on the 18 reviewed UniProtKB entries of PF11807 (18 domains, 17 that cover every essential state;
+    searched 2026-11-20, T822): 1 entry has a domain that lacks an essential residue (the model''s members_without).'
 - id: abc_nbd_atpase
   family: ABC transporter nucleotide-binding domain
   kind: catalytic
@@ -1986,7 +2242,38 @@ rules:
     extent:
     - 1
     - 137
-    members_without: []
+    members_without:
+    - A0A3G9H9H1
+    - A0R271
+    - I1S2J9
+    - O07550
+    - O31707
+    - O88039
+    - P0A4W5
+    - P0CE68
+    - P21958
+    - P36370
+    - P45289
+    - P47260
+    - P54718
+    - P57551
+    - P58428
+    - P75095
+    - P77265
+    - P9WER4
+    - P9WQJ0
+    - P9WQJ1
+    - Q03518
+    - Q28433
+    - Q44538
+    - Q56927
+    - Q89A97
+    - Q89TQ9
+    - Q8J2Q1
+    - Q8K985
+    - Q99P81
+    - Q9DBM0
+    - Q9H221
     sites:
     - id: walker_a_lys
       label: lysine of the Walker A motif
@@ -2130,6 +2417,9 @@ rules:
   - 'PotA (UniProtKB P69874, Asp172) and MalK (P68187, Asp158) of Escherichia coli carry a D->N mutant with experimental
     evidence (ECO:0000269 PubMed:11976340, 2007546) on the aspartate''s match state, but no experimental source
     for their Walker A lysine and catalytic glutamate: no reference.'
+  - 'Measured on the 4,108 reviewed UniProtKB entries of PF00005 (4,959 domains; searched 2026-11-20, T822): 514
+    have a domain that lacks an essential residue, and 31 have no domain that holds all three (the model''s members_without:
+    the half transporters TAP1 and ABCG8 among them, which work with a partner); the protein reads its best copy.'
 - id: zn2cys6_zinc_cluster
   family: Zn(II)2Cys6 binuclear cluster DNA-binding domain
   kind: structural_metal
@@ -2250,7 +2540,9 @@ rules:
       evidence: ECO:0000269 PubMed:18611375; PDB:3COQ
       read: '2026-10-20'
   citations: []
-  exceptions: []
+  exceptions:
+  - 'Measured on the 456 reviewed UniProtKB entries of PF00172 (456 domains, 452 that cover every essential state;
+    searched 2026-11-20, T822): every one of them carries the essential residues.'
 - id: c2h2_zinc_finger
   family: C2H2 zinc finger (classical, DNA-binding)
   kind: structural_metal
@@ -2401,7 +2693,9 @@ rules:
     alone, 23 to 25 residues, lets a mutated ligand pull the alignment short): aligned whole, HMMER picks one finger
     of the array and, with a ligand mutated, another one (measured on YY1 and Ikaros). YY1''s first finger, C-x4-C,
     is no reference: with its second cysteine mutated the alignment of the finger starts at match state 8 (measured);
-    its second finger has the canonical C-x2-C.'
+    its second finger has the canonical C-x2-C. In a finger a mutated ligand can move its partner of the same pair
+    off its state as well (the second cysteine takes the first along, the first histidine the second; measured on
+    both references): the finger reads degraded either way.'
 - id: subtilase_triad
   family: subtilase (peptidase S8)
   kind: catalytic
@@ -2521,6 +2815,8 @@ rules:
   exceptions:
   - 'Sedolisins (peptidase S53, UniProtKB P42790, M-CSA M0380: Ser-Glu-Asp) align to PF00082 over 65 % of the model
     (measured) and their Glu295 and Asp299 on no match state: such a protein reads truncated_model.'
+  - 'Measured on the 399 reviewed UniProtKB entries of PF00082 (400 domains, 364 that cover every essential state;
+    searched 2026-11-20, T822): every one of them carries the essential residues.'
 - id: prolyl_oligopeptidase_triad
   family: prolyl oligopeptidase family (peptidase S9)
   kind: catalytic
@@ -2538,7 +2834,16 @@ rules:
     extent:
     - 3
     - 211
-    members_without: []
+    members_without:
+    - E8RUP5
+    - P42658
+    - P42659
+    - P46101
+    - Q5IS50
+    - Q6NXK7
+    - Q6Q629
+    - Q8N608
+    - Q9Z218
     sites:
     - id: serine
       label: serine nucleophile of the charge-relay triad
@@ -2619,7 +2924,9 @@ rules:
       says: Ser630, Asp708, His740, Tyr547, Tyr631 (dipeptidyl peptidase IV)
       read: '2026-10-20'
   citations: []
-  exceptions: []
+  exceptions:
+  - 'Measured on the 184 reviewed UniProtKB entries of PF00326 (184 domains, 167 that cover every essential state;
+    searched 2026-11-20, T822): 9 entries have a domain that lacks an essential residue (the model''s members_without).'
 - id: plp_schiff_base_lysine
   family: pyridoxal 5'-phosphate (PLP)-dependent enzyme
   kind: cofactor_ligand
@@ -2638,7 +2945,28 @@ rules:
     extent:
     - 2
     - 361
-    members_without: []
+    members_without:
+    - A0A1U9YHZ6
+    - D4A2H2
+    - O15269
+    - O35704
+    - O54695
+    - O59682
+    - P25045
+    - P55648
+    - P91079
+    - Q10P01
+    - Q3MHG1
+    - Q55FL5
+    - Q5R9T5
+    - Q60HD1
+    - Q6K8E7
+    - Q7G4P2
+    - Q8W519
+    - Q94IB8
+    - Q9LTB2
+    - Q9MBC2
+    - Q9SWR3
     sites:
     - id: schiff_base_lys
       label: lysine forming the Schiff base with PLP
@@ -2674,7 +3002,17 @@ rules:
     extent:
     - 1
     - 371
-    members_without: []
+    members_without:
+    - O29689
+    - O30052
+    - P0C9C9
+    - P0C9D0
+    - P0C9D1
+    - P57795
+    - P9WQ66
+    - P9WQ67
+    - Q65192
+    - Q65236
     sites:
     - id: schiff_base_lys
       label: lysine forming the Schiff base with PLP
@@ -2692,7 +3030,9 @@ rules:
     extent:
     - 2
     - 295
-    members_without: []
+    members_without:
+    - G5EFH8
+    - Q9N4K2
     sites:
     - id: schiff_base_lys
       label: lysine forming the Schiff base with PLP
@@ -2728,7 +3068,11 @@ rules:
     extent:
     - 3
     - 350
-    members_without: []
+    members_without:
+    - D3QY10
+    - G4WJD4
+    - P26398
+    - Q9ALN8
     sites:
     - id: schiff_base_lys
       label: lysine forming the Schiff base with PLP
@@ -3146,6 +3490,20 @@ rules:
   - 'GABA aminotransferase (UniProtKB P80147, M-CSA M0854): measured, its Lys357 falls on no match state of PF00202
     (an insertion), so such a protein reads degraded.'
   - 'Kynureninase (UniProtKB P83788, M-CSA M0742): its PF01041 alignment spans 29 % of the model (measured): truncated_model.'
+  - 'Measured on the 1,332 reviewed UniProtKB entries of PF00155 (1,333 domains, 1,328 that cover every essential
+    state; searched 2026-11-20, T822): 21 entries have a domain that lacks an essential residue (the model''s members_without).'
+  - 'Measured on the 1,091 reviewed UniProtKB entries of PF00202 (1,097 domains, 1,090 that cover every essential
+    state; searched 2026-11-20, T822): every one of them carries the essential residues.'
+  - 'Measured on the 831 reviewed UniProtKB entries of PF00266 (845 domains, 831 that cover every essential state;
+    searched 2026-11-20, T822): 10 entries have a domain that lacks an essential residue (the model''s members_without).'
+  - 'Measured on the 919 reviewed UniProtKB entries of PF00291 (922 domains, 916 that cover every essential state;
+    searched 2026-11-20, T822): 2 entries have a domain that lacks an essential residue (the model''s members_without).'
+  - 'Measured on the 90 reviewed UniProtKB entries of PF01212 (90 domains, 87 that cover every essential state;
+    searched 2026-11-20, T822): every one of them carries the essential residues.'
+  - 'Measured on the 124 reviewed UniProtKB entries of PF01041 (124 domains, 120 that cover every essential state;
+    searched 2026-11-20, T822): 4 entries have a domain that lacks an essential residue (the model''s members_without).'
+  - 'Measured on the 180 reviewed UniProtKB entries of PF00282 (181 domains, 170 that cover every essential state;
+    searched 2026-11-20, T822): every one of them carries the essential residues.'
 - id: serine_carboxypeptidase_triad
   family: serine carboxypeptidase (peptidase S10)
   kind: catalytic
@@ -3329,7 +3687,9 @@ rules:
       journal: Biochemistry
       year: '1994'
   citations: []
-  exceptions: []
+  exceptions:
+  - 'Measured on the 221 reviewed UniProtKB entries of PF00450 (224 domains, 216 that cover every essential state;
+    searched 2026-11-20, T822): every one of them carries the essential residues.'
 - id: beta_lactamase_fold_ser_lys_tyr
   family: serine beta-lactamase-fold hydrolase and acyltransferase (PBP/beta-lactamase fold)
   kind: catalytic
@@ -3349,7 +3709,10 @@ rules:
     extent:
     - 1
     - 328
-    members_without: []
+    members_without:
+    - A0A345BJP5
+    - A0A3G1DJI3
+    - P86789
     sites:
     - id: serine
       label: serine nucleophile of the SxxK motif
@@ -3498,7 +3861,9 @@ rules:
       journal: Chem Biol
       year: '2009'
   citations: []
-  exceptions: []
+  exceptions:
+  - 'Measured on the 106 reviewed UniProtKB entries of PF00144 (109 domains, 103 that cover every essential state;
+    searched 2026-11-20, T822): 3 entries have a domain that lacks an essential residue (the model''s members_without).'
 - id: methyltransf_2_catalytic_histidine
   family: O-methyltransferase of the Methyltransf_2 family (class II OMT)
   kind: catalytic
@@ -3517,7 +3882,38 @@ rules:
     extent:
     - 1
     - 210
-    members_without: []
+    members_without:
+    - A0A0E3VJW8
+    - A0A142C7A1
+    - A0A179H2P2
+    - A0A1U8QH20
+    - A0A2Z5XAK6
+    - A0A3Q9U4A9
+    - A0A6G9KJC3
+    - A0AA51VIL5
+    - A0AA51VIL7
+    - A5ABG3
+    - B0CN31
+    - B8NJH3
+    - D5AP78
+    - D7PI17
+    - I1M2U5
+    - K4RFM2
+    - P0DYB5
+    - P54906
+    - Q06528
+    - Q3S8P6
+    - Q54527
+    - Q54B60
+    - Q55216
+    - Q57551
+    - Q6K9X3
+    - Q7XXD4
+    - Q8KGE0
+    - Q96565
+    - Q9HWH2
+    - Q9SCP7
+    - S4W780
     sites:
     - id: histidine
       label: catalytic histidine (general base)
@@ -3604,6 +4000,8 @@ rules:
   - 'GedA of Aspergillus terreus (UniProtKB Q0CCY5; His373 an active site, ECO:0000269 PubMed:35475366) is no reference:
     it aligns to match states 65-209, 69 % of the model''s extent (measured), so it reads truncated_model, its His373
     on the histidine''s state.'
+  - 'Measured on the 269 reviewed UniProtKB entries of PF00891 (269 domains, 267 that cover every essential state;
+    searched 2026-11-20, T822): 31 entries have a domain that lacks an essential residue (the model''s members_without).'
 - id: tgs1_cap_methyltransferase
   family: RNA cap guanine-N2 methyltransferase (Tgs1, Methyltransf_15)
   kind: catalytic
@@ -3623,7 +4021,8 @@ rules:
     extent:
     - 2
     - 164
-    members_without: []
+    members_without:
+    - Q5UQR2
     sites:
     - id: adomet_asp
       label: aspartate contacting the AdoMet amino group (water-mediated)
@@ -3790,6 +4189,8 @@ rules:
   - 'Human Tgs1''s Phe655 (F->A, <1 % activity, ECO:0000269 PubMed:18775984) lies on no match state of PF09445 (measured)
     and is structural by PubMed:19386620 ("part of the hydrophobic core"); its Asn704 and Asn731 (5 % and 4 % of
     the wild type) have no yeast source: none of the three is a site.'
+  - 'Measured on the 6 reviewed UniProtKB entries of PF09445 (6 domains, 6 that cover every essential state; searched
+    2026-11-20, T822): 1 entry has a domain that lacks an essential residue (the model''s members_without).'
 - id: thioester_reductase_tyr_lys
   family: thioester reductase (R) domain of NRPS-like and NRPS/PKS proteins (NAD_binding_4, SDR-like)
   kind: catalytic
@@ -3810,7 +4211,22 @@ rules:
     extent:
     - 1
     - 256
-    members_without: []
+    members_without:
+    - A0A0G0AID6
+    - A0A2V5GX43
+    - A0A481WNP4
+    - A0A7T8F1L4
+    - A0JJU1
+    - A5ABG0
+    - B6F209
+    - B8NJG3
+    - B8NTZ9
+    - B8NWW5
+    - G0REX6
+    - J4KMC1
+    - P0DUL8
+    - P9WEZ4
+    - Q5ATG8
     sites:
     - id: tyrosine
       label: catalytic tyrosine of the YxxxK motif
@@ -3920,6 +4336,8 @@ rules:
     Ser689, the phosphopantetheine serine of the carrier domain, outside PF07993, and its Tyr956 and Lys960 are
     NADP(+) binding sites by a HAMAP rule only (ECO:0000255). Measured, they lie on the two sites'' match states:
     it reads competent.'
+  - 'Measured on the 179 reviewed UniProtKB entries of PF07993 (181 domains, 179 that cover every essential state;
+    searched 2026-11-20, T822): 15 entries have a domain that lacks an essential residue (the model''s members_without).'
 - id: carboxylesterase_triad
   family: type B carboxylesterase / cholinesterase (alpha/beta-hydrolase fold)
   kind: catalytic
@@ -3942,7 +4360,33 @@ rules:
     extent:
     - 2
     - 515
-    members_without: []
+    members_without:
+    - A0A1L9X9H4
+    - A0A443HK52
+    - A4KX74
+    - B0F2B4
+    - F1RRV3
+    - O08710
+    - P01266
+    - P01267
+    - P06882
+    - P33438
+    - Q05487
+    - Q0E588
+    - Q20826
+    - Q62765
+    - Q62888
+    - Q62889
+    - Q69ZK9
+    - Q8BYM5
+    - Q8N0W4
+    - Q8N2Q7
+    - Q8NFZ3
+    - Q8NFZ4
+    - Q99K10
+    - Q9NZ94
+    - Q9XTG1
+    - W7MSI0
     sites:
     - id: nucleophile
       label: nucleophilic serine of the Ser-Glu-His catalytic triad
@@ -4270,6 +4714,8 @@ rules:
     its function ''has still to be characterized'') and FDB34 of Fusarium verticillioides (W7MSI0, Asn on the acid''s
     state, named a carboxylic ester hydrolase). The rule says which triad residues a protein has, not what it does:
     no source read here shows an ester hydrolysis by aacG or FDB34.'
+  - 'Measured on the 165 reviewed UniProtKB entries of PF00135 (168 domains, 145 that cover every essential state;
+    searched 2026-11-20, T822): 26 entries have a domain that lacks an essential residue (the model''s members_without).'
 - id: aldo_keto_reductase_tyr_lys
   family: aldo-keto reductase (AKR)
   kind: catalytic

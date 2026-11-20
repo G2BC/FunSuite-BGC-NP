@@ -1970,6 +1970,41 @@ CURATION: list[dict[str, Any]] = [
     },
 ]
 
+#: T822 item 1 (the user's "follow all recommendations" of 2026-11-20): for each model of a rule written before T820, the reviewed UniProtKB
+#: entries with a domain (hmmsearch of the model at its gathering cutoff) that covers every essential state and lacks an allowed residue at one,
+#: measured on 2026-11-20 with the rules' own allowed residues. For a rule that reads its best copy (abc_nbd_atpase) only the entries none of whose
+#: domains holds every residue. The build writes each list as the model's ``members_without`` and a sentence of the counts into the rule's exceptions.
+MEASURED_T822: dict[str, dict[str, Any]] = {
+    'PF00005': {"entries": 4108, "domains": 4959, "covered": 4872, "members": ["A0A3G9H9H1", "A0R271", "I1S2J9", "O07550", "O31707", "O88039", "P0A4W5", "P0CE68", "P21958", "P36370", "P45289", "P47260", "P54718", "P57551", "P58428", "P75095", "P77265", "P9WER4", "P9WQJ0", "P9WQJ1", "Q03518", "Q28433", "Q44538", "Q56927", "Q89A97", "Q89TQ9", "Q8J2Q1", "Q8K985", "Q99P81", "Q9DBM0", "Q9H221"], "best_copy": True, "with_a_degenerate_domain": 514},
+    'PF00067': {"entries": 1918, "domains": 1958, "covered": 1877, "members": []},
+    'PF00082': {"entries": 399, "domains": 400, "covered": 364, "members": []},
+    'PF00106': {"entries": 766, "domains": 785, "covered": 664, "members": ["A0A084R1I4", "A0A097ZPD4", "A0A0U1LQE2", "A0A1J0HSP5", "A0A1U8QP15", "A0A2G0QDN4", "A0A4P8DJY5", "A5PJF6", "A5WWC6", "O61510", "P54398", "Q03085", "Q3SXM5", "Q4V8B7", "Q54GP3", "Q5R7K0", "Q8BTX9", "Q9L9F7"]},
+    'PF00135': {"entries": 165, "domains": 168, "covered": 145, "members": ["A0A1L9X9H4", "A0A443HK52", "A4KX74", "B0F2B4", "F1RRV3", "O08710", "P01266", "P01267", "P06882", "P33438", "Q05487", "Q0E588", "Q20826", "Q62765", "Q62888", "Q62889", "Q69ZK9", "Q8BYM5", "Q8N0W4", "Q8N2Q7", "Q8NFZ3", "Q8NFZ4", "Q99K10", "Q9NZ94", "Q9XTG1", "W7MSI0"]},
+    'PF00144': {"entries": 106, "domains": 109, "covered": 103, "members": ["A0A345BJP5", "A0A3G1DJI3", "P86789"]},
+    'PF00155': {"entries": 1332, "domains": 1333, "covered": 1328, "members": ["A0A1U9YHZ6", "D4A2H2", "O15269", "O35704", "O54695", "O59682", "P25045", "P55648", "P91079", "Q10P01", "Q3MHG1", "Q55FL5", "Q5R9T5", "Q60HD1", "Q6K8E7", "Q7G4P2", "Q8W519", "Q94IB8", "Q9LTB2", "Q9MBC2", "Q9SWR3"]},
+    'PF00172': {"entries": 456, "domains": 456, "covered": 452, "members": []},
+    'PF00202': {"entries": 1091, "domains": 1097, "covered": 1090, "members": []},
+    'PF00266': {"entries": 831, "domains": 845, "covered": 831, "members": ["O29689", "O30052", "P0C9C9", "P0C9D0", "P0C9D1", "P57795", "P9WQ66", "P9WQ67", "Q65192", "Q65236"]},
+    'PF00282': {"entries": 180, "domains": 181, "covered": 170, "members": []},
+    'PF00291': {"entries": 919, "domains": 922, "covered": 916, "members": ["G5EFH8", "Q9N4K2"]},
+    'PF00326': {"entries": 184, "domains": 184, "covered": 167, "members": ["E8RUP5", "P42658", "P42659", "P46101", "Q5IS50", "Q6NXK7", "Q6Q629", "Q8N608", "Q9Z218"]},
+    'PF00450': {"entries": 221, "domains": 224, "covered": 216, "members": []},
+    'PF00561': {"entries": 802, "domains": 802, "covered": 630, "members": ["A4VQH7", "A6T799", "A6TAC7", "A7MFY0", "A7ZKB4", "A7ZYW4", "A9W3H8", "B0SW62", "B1IV88", "B1LIZ6", "B1M5I5", "B1X9D0", "B1ZB18", "B5XXN3", "B5YU51", "B6I985", "B7KWT4", "B7LFB9", "B7M8Z4", "B7UNZ2", "C4ZQD7", "C5B0U6", "C5CN82", "C6EHJ8", "C6UFC0", "C6UPN1", "C7CM33", "C8TNB9", "C8U5H1", "C8UMM5", "C9QZ67", "C9Y0S4", "D2AC40", "D2NGI6", "D3H122", "D3QPK2", "D3RKL3", "P07099", "P08658", "P15493", "P26876", "P26877", "P75895", "Q0T625", "Q0TJ58", "Q3Z3A4", "Q5EE05", "Q5RBI4", "Q6FFZ9", "Q6QA69", "Q83LK8", "Q8FJ43", "Q8WTS1", "Q8XAU7", "Q9DBL9"]},
+    'PF00743': {"entries": 127, "domains": 158, "covered": 126, "members": ["Q4WAZ0"]},
+    'PF00891': {"entries": 269, "domains": 269, "covered": 267, "members": ["A0A0E3VJW8", "A0A142C7A1", "A0A179H2P2", "A0A1U8QH20", "A0A2Z5XAK6", "A0A3Q9U4A9", "A0A6G9KJC3", "A0AA51VIL5", "A0AA51VIL7", "A5ABG3", "B0CN31", "B8NJH3", "D5AP78", "D7PI17", "I1M2U5", "K4RFM2", "P0DYB5", "P54906", "Q06528", "Q3S8P6", "Q54527", "Q54B60", "Q55216", "Q57551", "Q6K9X3", "Q7XXD4", "Q8KGE0", "Q96565", "Q9HWH2", "Q9SCP7", "S4W780"]},
+    'PF01041': {"entries": 124, "domains": 124, "covered": 120, "members": ["D3QY10", "G4WJD4", "P26398", "Q9ALN8"]},
+    'PF01212': {"entries": 90, "domains": 90, "covered": 87, "members": []},
+    'PF01494': {"entries": 416, "domains": 468, "covered": 266, "members": ["A0A097ZPF7", "A0A098DME4", "A0A0E3D8L5", "A0A0E3D8L6", "A0A0H4TXY1", "A0A0M3STX4", "A0A0N0RTK4", "A0A0U3C228", "A0A0U5CJU6", "A0A1B4XBH7", "A0A1L9WLG2", "A0A1R3RGJ2", "A0A1U8QHS4", "A0A1V6YVX2", "A0A2T4A5D4", "A0A2U8U2L4", "A0A2Z6E8J6", "A0A3G9GX61", "A0A455LLW7", "A0A455M7R7", "A0A455R7M0", "A0A8D5M3V0", "A0AAN4T7P3", "A1KVW0", "A2QGH7", "A4DA41", "B5M9L6", "C8VB32", "C8VBV0", "D4GSC3", "D7P5V0", "D7PI14", "E9F5F0", "F2JXJ2", "G0RVB5", "H1VM35", "J7FK10", "K2QVI4", "M1VE36", "M1W850", "P25534", "P42534", "P9WED0", "P9WEQ4", "P9WEX4", "P9WEY1", "P9WM50", "P9WM51", "Q01911", "Q05355", "Q06DK7", "Q0C9L4", "Q2PWU9", "Q2UPC7", "Q4KCZ0", "Q4WLD1", "Q56RZ2", "Q56RZ6", "Q5AR50", "Q672V4", "Q93L51", "Q9C447", "V4HJ70"]},
+    'PF06330': {"entries": 28, "domains": 28, "covered": 28, "members": ["A0A0B4G504"]},
+    'PF07859': {"entries": 153, "domains": 175, "covered": 109, "members": ["P18773", "Q5NUF3", "Q5NUF4", "Q6L545", "Q940G6", "Q9LYC1", "Q9MAA7"]},
+    'PF07993': {"entries": 179, "domains": 181, "covered": 179, "members": ["A0A0G0AID6", "A0A2V5GX43", "A0A481WNP4", "A0A7T8F1L4", "A0JJU1", "A5ABG0", "B6F209", "B8NJG3", "B8NTZ9", "B8NWW5", "G0REX6", "J4KMC1", "P0DUL8", "P9WEZ4", "Q5ATG8"]},
+    'PF09445': {"entries": 6, "domains": 6, "covered": 6, "members": ["Q5UQR2"]},
+    'PF11807': {"entries": 18, "domains": 18, "covered": 17, "members": ["A0A0U1LQF6"]},
+    'PF12697': {"entries": 174, "domains": 174, "covered": 150, "members": ["A0A0H2ZD27", "F4I0K9", "F4IE65", "Q3V1F8", "Q48MQ7", "Q4ZXS0"]},
+    'PF13561': {"entries": 465, "domains": 479, "covered": 465, "members": ["O07400", "O24990", "O34308", "O34717", "O67505", "P0A5Y7", "P0AEK4", "P0AEK5", "P0AEK6", "P16543", "P16657", "P32573", "P39644", "P42829", "P44432", "P54616", "P57353", "P58380", "P58381", "P71079", "P73016", "P80030", "P95727", "P9WEW9", "P9WGQ0", "P9WGQ1", "P9WGR0", "P9WGR1", "Q05069", "Q16698", "Q1RH28", "Q22230", "Q23116", "Q2FZQ3", "Q4ULZ7", "Q4WB99", "Q53217", "Q5RBV3", "Q5RCH8", "Q64591", "Q68X10", "Q6GI75", "Q6H5J0", "Q6NV34", "Q6Z0I4", "Q81GI3", "Q820V5", "Q89AM1", "Q8K9Q6", "Q92IC6", "Q93761", "Q99MZ7", "Q9BY49", "Q9CQ62", "Q9JIF5", "Q9K151", "Q9KJF2", "Q9LTV6", "Q9NUI1", "Q9SLA8", "Q9WV68", "Q9WVK3", "Q9Z2M4", "Q9ZDG4", "Q9ZFE4", "Q9ZMN7", "Q9ZW12"]},
+    'PF19086': {"entries": 189, "domains": 190, "covered": 172, "members": ["A0A0A2JP58", "A0A0P0ZEM1", "A0A1B4XBG5", "A0A1L7U8F2", "A0A1L7VZE7", "A0A5Q0QRK8", "D5SL78", "D9XDR8", "I2N045", "P9WEV7", "P9WEY5", "Q6WP50", "S0DX56", "S0ECT9", "S0ENM8"]},
+}
+
 #: The databases the rules cite, and how to cite them (read on 2026-10-20). FunSuite copies from them only entry ids, the
 #: residue names a rule cites and, for UniProtKB, the pinned references' identity (their sequences are in the tests'
 #: fixture, CC BY 4.0, NOTICE).
@@ -2152,6 +2187,30 @@ def _strings(value: Any) -> list[str]:
     return []
 
 
+def measured_sentences(rule: dict[str, Any]) -> list[str]:
+    """T822: the sentence of the counts measured for each model of a rule written before T820 (:data:`MEASURED_T822`)."""
+    sentences = []
+    for accession in rule["models"]:
+        measured = MEASURED_T822.get(accession)
+        if measured is None or rule.get("members_without", {}).get(accession):
+            continue
+        members = measured["members"]
+        if measured.get("best_copy"):
+            text = (
+                f"Measured on the {measured['entries']:,} reviewed UniProtKB entries of {accession} ({measured['domains']:,} domains; searched 2026-11-20, T822): "
+                f"{measured['with_a_degenerate_domain']} have a domain that lacks an essential residue, and {len(members)} have no domain that holds all "
+                "three (the model's members_without: the half transporters TAP1 and ABCG8 among them, which work with a partner); the protein reads its best copy."
+            )
+        else:
+            text = (
+                f"Measured on the {measured['entries']:,} reviewed UniProtKB entries of {accession} ({measured['domains']:,} domains, {measured['covered']:,} that cover every "
+                f"essential state; searched 2026-11-20, T822): "
+                + (f"{len(members)} {'entry has' if len(members) == 1 else 'entries have'} a domain that lacks an essential residue (the model's members_without)." if members else "every one of them carries the essential residues.")
+            )
+        sentences.append(text)
+    return sentences
+
+
 def build(install: Path, cache: Path, fixture: Path) -> None:
     accessions = {model for rule in CURATION for model in rule["models"]}
     texts = load_pfam_models(install, accessions)
@@ -2237,7 +2296,7 @@ def build(install: Path, cache: Path, fixture: Path) -> None:
                     "extent": [min(first for first, _ in spans[accession]), max(last for _, last in spans[accession])],
                     # T820: the reviewed UniProtKB entries with a domain of the model that lacks an essential residue of the rule, as the curation measured
                     # them (hmmsearch of the model at its gathering threshold over the reviewed entries that cite it); empty for a rule written before
-                    "members_without": sorted(rule.get("members_without", {}).get(accession, [])),
+                    "members_without": sorted(rule.get("members_without", {}).get(accession) or MEASURED_T822.get(accession, {}).get("members", [])),
                     "sites": site_out,
                 }
             )
@@ -2258,7 +2317,7 @@ def build(install: Path, cache: Path, fixture: Path) -> None:
                 "models": models_out,
                 "references": references,
                 "citations": citations,
-                "exceptions": rule["exceptions"],
+                "exceptions": [*rule["exceptions"], *measured_sentences(rule)],
             }
         )
     document = {

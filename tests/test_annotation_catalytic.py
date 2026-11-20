@@ -442,7 +442,7 @@ class TestTheRules:
         (chain,) = [s for s in uniprot if s["feature"] == "Chain"]
         assert chain["position"] == 112 and len(REFERENCES["P00729"]) - 111 == 421
         assert [cpy.position(site) - 111 for site in ("serine", "aspartate", "histidine")] == [146, 338, 397]
-        assert "decision 44" in carboxypeptidase.rationale and carboxypeptidase.exceptions == ()
+        assert "decision 44" in carboxypeptidase.rationale and [e for e in carboxypeptidase.exceptions if "T822" not in e] == []  # T822 adds the sentence of its counts
         # a domain loses its label only with its serine or its histidine, whichever reference it is
         for ref in carboxypeptidase.references:
             sequence = REFERENCES[ref.uniprot]
@@ -579,17 +579,26 @@ class TestTheRules:
         domain that lacks an essential residue (the proteins the rule's exceptions name). A degraded row carries the list, which P16 reads
         to keep the E1 of a gene whose characterized reference is one of them; a competent row carries none."""
         listed = {accession: model.members_without for accession, (_, model) in RULE_SET.by_model.items() if model.members_without}
-        assert sorted(listed) == ["PF00026", "PF00248", "PF00348", "PF00501", "PF00550", "PF00668", "PF02668", "PF03171", "PF05199", "PF11991"]
-        assert sum(len(members) for members in listed.values()) == 52
+        # T820's nine rules and, since T822, the eighteen older ones: every model but those whose reviewed members all carry the residues
+        assert {accession for accession, (_, model) in RULE_SET.by_model.items() if not model.members_without} == {"PF00067", "PF00172", "PF00096", "PF00082", "PF00202", "PF01212", "PF00282", "PF00450"}
+        assert sum(len(members) for members in listed.values()) == 439
         for members in listed.values():
             assert list(members) == sorted(members) and all(re.fullmatch(r"[A-Z0-9]{6,10}", accession) for accession in members)
-        # the proteins the kept runs meet: NRPS5 of Fusarium graminearum, the isocyanide synthases and NRPS1 of Aspergillus fumigatus
+        # the proteins the kept runs meet: NRPS5 of Fusarium graminearum, the isocyanide synthases and NRPS1 of Aspergillus fumigatus; and, on the
+        # carboxylesterase rule, VdtD of the viriditoxin cluster, the case T822 named (aacG and FDB34 too)
         assert "I1SAJ7" in listed["PF00501"] and {"Q4W9F7", "Q4WED9"} == set(listed["PF02668"]) and "Q4WT66" in listed["PF00550"]
-        # every listed protein is named in its rule's measured exceptions, by accession
+        assert {"A0A443HK52", "A0A1L9X9H4", "W7MSI0"} <= set(listed["PF00135"])
+        # a rule that reads its best copy lists only the proteins none of whose copies holds every residue (31 of the 514 with a degenerate one)
+        assert len(listed["PF00005"]) == 31 and "Q03518" in listed["PF00005"]
+        t820 = {"PF00026", "PF00248", "PF00348", "PF00501", "PF00550", "PF00668", "PF02668", "PF03171", "PF05199", "PF11991"}
         for accession, members in listed.items():
             rule, _ = RULE_SET.by_model[accession]
             text = " ".join(rule.exceptions)
-            assert all(member in text for member in members), (rule.id, [member for member in members if member not in text])
+            if accession in t820:  # T820's rules name each protein in words
+                assert all(member in text for member in members), (rule.id, [member for member in members if member not in text])
+            else:  # T822's sentence of the counts
+                assert f"reviewed UniProtKB entries of {accession}" in text and "T822" in text, rule.id
+                assert f"{len(members)} " in text, (rule.id, len(members))
         rule, model = RULE_SET.by_model["PF00501"]
         ref = next(r for r in rule.references if r.uniprot == "P69451")
         sequence = REFERENCES[ref.uniprot]
