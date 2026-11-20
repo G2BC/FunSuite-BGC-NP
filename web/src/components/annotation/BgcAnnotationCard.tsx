@@ -28,7 +28,7 @@ import { StarshipPositionLine } from './VirulenceAxis';
 const percent = (fraction: number) => `${Math.round(fraction * 100)} %`;
 
 /**
- * The catalytic-integrity fraction in words: not run, none assessed, or the fraction with its parts. Shared with the step page (T351). An
+ * The integrity-check fraction (both kinds) in words: not run, none assessed, or the fraction with its parts. Shared with the step page (T351). An
  * annotator that did not run says its recorded state (T432: Failed, Not requested), the reason being the annotator list's; a dataset that
  * records none says what it said before.
  */
@@ -177,7 +177,7 @@ export const CuratedMatchBlock: React.FC<{ view: CuratedMatchView }> = ({ view }
 
 /**
  * The card of the BGC Annotate tab (T281, T629: data first, board decision 73; T769, board review of 2026-11-08: less text): the cluster's genes per role and per evidence level
- * (each a chip or a badge and a count; a level no gene has is not drawn, as a role none has is not), the tailoring genes by protein class, the catalytic integrity, the TF and TC
+ * (each a chip or a badge and a count; a level no gene has is not drawn, as a role none has is not), the tailoring genes by protein class, the integrity check, the TF and TC
  * families, the curated match as three short lines or, when the cluster has none, the one analogue as one line. No sentence repeats a count the chips give (the share of genes of
  * unknown role), none lists the annotators that ran, and none explains a rule (the rules document holds them). A failed annotator is the one short line the panel draws above the card.
  */
@@ -248,7 +248,7 @@ export const BgcAnnotationCard: React.FC<{ summary: BgcSummaryView; resistanceSu
 
         {showIntegrity && (
           <div className="space-y-1.5" data-testid="bgc-annotation-integrity">
-            <Heading rule={<RuleLink id="BA-9" />}>Catalytic integrity</Heading>
+            <Heading rule={<RuleLink id="BA-9" />}>Integrity check</Heading>
             <p className="text-xs text-slate-800 dark:text-slate-200">
               {integrity.parts
                 ? `${integrity.parts.competent} of ${integrity.parts.assessed} assessed genes competent (${percent(integrity.fraction)})`

@@ -10,7 +10,7 @@
  *
  * Pure: no rendering, so `dashboardGenes.test.mjs` runs it without a browser.
  */
-import type { AnnotationRole, ConsolidatedBGC, ConsolidatedSampleReport, GeneFeature, OutsideBgcGene } from '../types/bgc';
+import type { AnnotationRole, ConsolidatedBGC, ConsolidatedSampleReport, GeneFeature, IntegrityKind, OutsideBgcGene } from '../types/bgc';
 import { captainWords } from './captainOrientation.ts';
 import { CLASS_LABELS, EVIDENCE_LEVELS, ROLE_WORDS, SECRETION_CLASSES, SECRETION_CLASS_WORDS, classWordFor, geneAnnotation, geneProduct, geneSelfResistance, geneVirulence, stepZeroGenes } from './annotationRecord.ts';
 import type { CazyFamiliesView, GeneScope } from './annotationRecord.ts';
@@ -46,8 +46,10 @@ export interface DashboardGene {
   flags: string[];
   /** The accepted EC numbers. */
   ec: string[];
-  /** Catalytic integrity (T277's residue check, antiSMASH's active-site finder for a PKS domain), as `competent`, `degraded`, `truncated_model`, `not_assessed` or `not_applicable`; `null` where the annotator did not run on the gene or the gene has no summary. */
+  /** The verdict of the integrity check (T277's residue check, antiSMASH's active-site finder for a PKS domain, a Starship component's state), as `competent`, `degraded`, `truncated_model`, `not_assessed` or `not_applicable`; `null` where no check ran on the gene or the gene has no summary. */
   integrity: string | null;
+  /** Which integrity check the verdict is of (T816): `catalytic` (an enzyme) or `domain` (a protein that is no enzyme); `null` where no check applies, none ran, the gene has no summary or the report was written before the kinds. */
+  integrityKind: IntegrityKind | null;
   /** The CAZy families the gene carries (T810): `not_recorded` for a result written before them, and for a gene with no summary. */
   cazy: CazyFamiliesView;
   /** The classical-secretion class the summary records (T481), `null` where none is recorded. */
@@ -85,6 +87,7 @@ function rowOf(gene: GeneFeature | OutsideBgcGene, scope: GeneScope, clusterIds:
       flags: [],
       ec: [],
       integrity: null,
+      integrityKind: null,
       cazy: { state: 'not_recorded', all: [], catalytic: [], modules: [] },
       secretionClass: null,
       tmCount: null,
@@ -111,6 +114,7 @@ function rowOf(gene: GeneFeature | OutsideBgcGene, scope: GeneScope, clusterIds:
     flags: summary.flags.map((flag) => flag.flag),
     ec: summary.ec,
     integrity: summary.integrity.state === 'value' ? summary.integrity.value.status : null,
+    integrityKind: summary.integrity.state === 'value' ? summary.integrity.value.kind : null,
     cazy: summary.cazyFamilies,
     secretionClass: summary.localizationRecord.secretionClass,
     tmCount: summary.tmCount.state === 'value' ? summary.tmCount.value : null,
@@ -195,7 +199,7 @@ export const NAMING_WORDS: Readonly<Record<string, string>> = {
   none: 'No name found',
 };
 
-/** The review flags, in short words (the 16 flags of `annotation_vocab.yaml`); `dashboardGenes.test.mjs` keeps the keys equal to `FLAG_NAMES`. */
+/** The review flags, in short words (the 17 flags of `annotation_vocab.yaml`); `dashboardGenes.test.mjs` keeps the keys equal to `FLAG_NAMES`. */
 export const REVIEW_FLAG_WORDS: Readonly<Record<string, string>> = {
   no_usable_translation: 'No usable translation',
   housekeeping_candidate: 'Housekeeping candidate',
@@ -212,6 +216,7 @@ export const REVIEW_FLAG_WORDS: Readonly<Record<string, string>> = {
   transport_role_withheld: 'Transport role withheld',
   e1_without_integrity_check: 'E1 without an integrity check',
   e1_truncated_integrity: 'E1 with a truncated catalytic domain',
+  e1_degraded_as_reference: 'E1 with a degraded domain, as in its reference',
   structure_te_like: 'Structural neighbours suggest a transposon',
 };
 

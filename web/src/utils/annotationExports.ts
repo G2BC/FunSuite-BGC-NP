@@ -32,8 +32,8 @@ export const EXPORT_KIND_WORDS = { bgc_table: 'BGC table (TSV)', gff3: 'GFF3', g
  */
 export const EXPORT_KIND_MEANINGS = {
   bgc_table: "The consolidation's BGC table with each BGC's counts per role and level (and per level without the hits to references of the same strain or species), integrity and unknown fractions, tailoring profile and TF and TC families after its columns. The annotated copy of consolidated/fungi_bgc_consolidated.tsv.",
-  gff3: "The consolidation's GFF3 with each gene's role, class, subclass, level (and its level without the hits to references of the same strain or species), integrity, method and summary on its CDS line. The annotated copy of consolidated/fungi_bgc_consolidated.gff3.",
-  gene_table: 'One row per gene of each cluster: its role, protein class, level, integrity, reaction class, EC numbers, localization (top label, label set, share of the sequence read), secretion class and reasons, flags, conflicts, annotators, evidence ids and summary.',
+  gff3: "The consolidation's GFF3 with each gene's role, class, subclass, level (and its level without the hits to references of the same strain or species), integrity and its kind, method and summary on its CDS line. The annotated copy of consolidated/fungi_bgc_consolidated.gff3.",
+  gene_table: 'One row per gene of each cluster: its role, protein class, level, integrity and its kind, reaction class, EC numbers, localization (top label, label set, share of the sequence read), secretion class and reasons, flags, conflicts, annotators, evidence ids and summary.',
   compound_table: 'One row per cluster, curated record and compound of an S1 to S3 curated match: the compound, its structure and origin, its curated bioactivities and the evidence behind them. Written only for a cluster with a curated match (T601).',
 } as const;
 

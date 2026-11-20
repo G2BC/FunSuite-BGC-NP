@@ -45,7 +45,7 @@ describe('section 4 of SSB002279.1 has the eight panels of the approved page f2,
     assert.deepStrictEqual(view.panels.map((p) => p.title), [
       'Roles: the cluster against the rest of the element',
       'Core enzymes',
-      'Catalytic integrity',
+      'Integrity check',
       'Precursor and tailoring enzymes',
       'CAZymes',
       'P450',
@@ -72,7 +72,7 @@ describe('section 4 of SSB002279.1 has the eight panels of the approved page f2,
     assert.strictEqual(panelOf(view, 'domains'), undefined, 'a terpene synthase records no domain architecture');
   });
 
-  it('the catalytic integrity of the 46 genes equals the snapshot: 2 competent, 8 not applicable, 36 not assessed', () => {
+  it('the integrity check of the 46 genes, a result written before the kinds, is one donut equal to the snapshot: 2 competent, 8 not applicable, 36 not assessed', () => {
     const integrity = panelOf(view, 'integrity');
     assert.deepStrictEqual(Object.fromEntries(integrity.rows.map((r) => [r.key, r.count])), tallied(MOCK.genes.map((g) => g.integrity)));
     assert.deepStrictEqual(integrity.rows.map((r) => r.key), ['competent', 'not_applicable', 'not_assessed'], 'in the order of the five states');
@@ -297,7 +297,7 @@ describe('with two detected clusters the panels of a cluster are drawn for each 
     const titles = view.panels.map((p) => p.title);
     assert.ok(titles.includes('Roles: BGC_001 against the rest of the element') && titles.includes('Roles: BGC_002 against the rest of the element'), titles.join(' | '));
     assert.ok(titles.includes('Regulator families: BGC_001') && titles.includes('Regulator families: BGC_002'));
-    assert.deepStrictEqual(titles.filter((t) => t === 'Catalytic integrity' || t === 'CAZymes' || t === 'P450' || t === 'Precursor and tailoring enzymes').length, 4, 'each once');
+    assert.deepStrictEqual(titles.filter((t) => t === 'Integrity check' || t === 'CAZymes' || t === 'P450' || t === 'Precursor and tailoring enzymes').length, 4, 'each once');
     assert.deepStrictEqual(new Set(view.panels.map((p) => p.key)).size, view.panels.length, 'no two panels share a key');
   });
 });

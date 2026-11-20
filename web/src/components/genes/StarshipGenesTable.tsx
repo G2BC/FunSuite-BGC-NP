@@ -8,6 +8,7 @@ import {
   geneSelfResistance,
   geneSymbol,
   geneVirulence,
+  integrityLine,
   VIRULENCE_COLUMN_TITLE,
   type AnnotateStatesView,
   type GeneSummaryView,
@@ -277,7 +278,7 @@ export const StarshipGenesTable: React.FC<{
                             {annotation.gene.subclass && <div className="font-mono text-caption text-slate-600 dark:text-slate-400 break-all">{annotation.gene.subclass}</div>}
                             {integrityShown(annotation.gene) && annotation.gene.integrity.state === 'value' && (
                               <div data-testid="gene-integrity" className={annotation.gene.integrity.value.degraded ? 'text-caption font-semibold text-amber-900 dark:text-amber-200' : 'text-caption text-slate-700 dark:text-slate-300'}>
-                                Integrity: {annotation.gene.integrity.value.word}
+                                {integrityLine(annotation.gene.integrity.value)}
                               </div>
                             )}
                           </>
