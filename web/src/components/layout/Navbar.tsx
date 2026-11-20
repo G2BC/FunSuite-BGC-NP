@@ -1,5 +1,5 @@
 import React from 'react';
-import { Activity, ArrowLeft, ChevronRight, Sun, Moon } from 'lucide-react';
+import { Activity, ArrowLeft, ChevronRight, Dna, Sun, Moon } from 'lucide-react';
 import { useBgcData } from '../../context/BgcDataContext';
 import { useTheme } from '../../context/ThemeContext';
 import { getPipelineStatus } from '../../services/api';
@@ -23,13 +23,14 @@ interface NavbarProps {
   currentRoute: string;
 }
 
-/** The mark of the wordmark: three shapes, as the approved mock-ups draw it (`docs/redesign/mockups/`). */
+/** The mark of the wordmark: the original FunSuite-BGC-NP logo, a gradient tile with a slowly turning DNA helix (still for a user who asked for less motion). */
 const BrandMark: React.FC = () => (
-  <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true" className="block shrink-0">
-    <path d="M1 5h7l3 3-3 3H1z" fill="#0e7490" />
-    <path d="M21 11h-7l-3 3 3 3h7z" fill="#6366f1" />
-    <path d="M13 5h5l2 3-2 3h-5z" fill="#94a3b8" />
-  </svg>
+  <span
+    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-cyan-400/40 bg-gradient-to-tr from-cyan-600 via-indigo-600 to-purple-600 shadow-md shadow-cyan-500/20 transition-transform group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+    aria-hidden="true"
+  >
+    <Dna className="h-5 w-5 text-white animate-spin-slow motion-reduce:animate-none" aria-hidden="true" />
+  </span>
 );
 
 /** The level separator of the path: decorative, the controls and their names say the levels. */
@@ -115,11 +116,11 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute }) => {
         <div ref={barRef} className="ctx-bar relative mx-auto max-w-[var(--page-max)] px-4 sm:px-6 lg:px-8">
           <a
             {...pageLinkProps('#/')}
-            className="ctx-brand flex shrink-0 items-center gap-2 rounded-md p-1 text-sm font-semibold whitespace-nowrap text-slate-900 no-underline dark:text-slate-100 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+            className="ctx-brand group flex shrink-0 items-center gap-2 rounded-md p-1 text-sm font-semibold whitespace-nowrap text-slate-900 no-underline dark:text-slate-100 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
             aria-label="FunSuite-BGC-NP: Home, start a job or open results"
           >
             <BrandMark />
-            <span className="ctx-wordmark">FunSuite-BGC-NP</span>
+            <span className="ctx-wordmark bg-gradient-to-r from-slate-900 via-indigo-950 to-cyan-700 bg-clip-text text-base font-extrabold tracking-tight text-transparent dark:from-white dark:via-slate-100 dark:to-cyan-300">FunSuite-BGC-NP</span>
           </a>
 
           {(trail !== null || back !== null) && <span className="ctx-sep h-6 w-px shrink-0 bg-slate-300 dark:bg-slate-700" aria-hidden="true" />}
