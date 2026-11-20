@@ -266,9 +266,10 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # every other homologue is E4 and a `candidate`), so the level is never reached there and the hit is E4: all of the animal track, the plant track's homologues and every tested negative. Coverage 0.50 and no bit score floor are the search's own
         # (`--query-cover 50 --subject-cover 50`): measured and not adopted (measured on measurement 1's floors, before 1b took the plant track: for 6 of the 8 strata with an E3 floor no coverage or bit score floor adds 0.03 to the lower bound; the other two,
         # plant strong x outside Pezizomycotina and plant weak x another genus, gain 0.03 and 0.04 and are in the record's `tightening_at_e3`). No row is E1 at first release.
+        # Measured again on 2026-11-20 on the partitions of builder version 2 (T700: the proteins read through NCBI Protein are in them): the floors are the same, only the counts behind them moved.
         # These decide only how DIAMOND's kept tables are read (the reading key), so a new value re-reads the cached chunks and runs no search.
         "phibase": {
-            "measurement": {"id": "1", "measured_on": "2026-11-05", "record": "resources/virulence/phibase_transfer_calibration.json"},
+            "measurement": {"id": "1", "measured_on": "2026-11-20", "record": "resources/virulence/phibase_transfer_calibration.json"},
             "floors": {
                 "plant": {
                     "strong": {

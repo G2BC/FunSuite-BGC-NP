@@ -173,6 +173,17 @@ class PhiBase:
                 for key in ("csv_interactions", "csv_uniprot_accessions", "fasta_accessions", "interactions_pathogen_Pezizomycotina", "pezizomycotina_uniprot_accessions")
                 if key in self.manifest.get("counts", {})
             },
+            # T700 (builder version 2): the proteins the asset read through NCBI Protein, which are in the partitions above (absent for a builder-1 asset)
+            **(
+                {
+                    "ncbi_protein": {
+                        key: self.manifest["fetch_ncbi_protein"][key]
+                        for key in ("proteins_indexed", "records_indexed", "pezizomycotina_records_indexed", "accessions_asked")
+                    }
+                }
+                if "fetch_ncbi_protein" in self.manifest
+                else {}
+            ),
         }
 
 

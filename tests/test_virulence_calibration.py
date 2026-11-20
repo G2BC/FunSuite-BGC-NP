@@ -459,7 +459,7 @@ class TestTheRecords:
         assert sorted(found) == ["1", "1b", "2", "3"], "a record of measurement 4 or 5 appeared: record it in policies.P19.release_gate.measurements and update this test"
         for m, entry in found.items():
             record = cal.load_record(m)
-            assert record["measured_on"] == entry["date"] == {"1": "2026-11-05", "1b": "2026-11-06", "2": "2026-11-05", "3": "2026-11-07"}[m] and record["script"] == "tests/benchmark/virulence_calibration.py"
+            assert record["measured_on"] == entry["date"] == {"1": "2026-11-20", "1b": "2026-11-20", "2": "2026-11-05", "3": "2026-11-07"}[m] and record["script"] == "tests/benchmark/virulence_calibration.py"
             assert entry["source"] == f"resources/virulence/{cal.RECORD_FILES[m]}" and re.fullmatch(r"[0-9a-f]{64}", entry["record_sha256"])
         assert cal.load_record(cal.M4) is None and cal.record_sha256(cal.M5) is None
 
@@ -713,7 +713,7 @@ class TestTheReleaseGate:
         stale = shipped.replace(cal.recorded_measurements()["1"]["record_sha256"], "0" * 64)
         problems = gate_problems_of(stale)
         assert any("measurement 1" in p and "record_sha256" in p for p in problems)
-        wrong_date = shipped.replace('"1": {date: "2026-11-05"', '"1": {date: "2026-11-06"')
+        wrong_date = shipped.replace('"1": {date: "2026-11-20"', '"1": {date: "2026-11-06"')
         assert any("measurement 1" in p and "date" in p for p in gate_problems_of(wrong_date))
 
     def test_a_requirement_the_card_does_not_define_is_a_problem(self):
@@ -979,8 +979,8 @@ class TestMeasurementOneBRecordAndJudgementCalls:
                 assert not cal.evaluated(levels["e3"]) and entry["reason"]
         negatives = record["source"]["negatives"]
         assert negatives["pezizomycotina_entries"] - negatives["removed_as_phibase_accessions"] == negatives["candidates"]
-        assert negatives["candidates"] - negatives["removed_as_phibase_copies"] == negatives["negatives"] == 13402
-        assert record["gold"]["tracks"]["plant"]["positives"] == 2415 and record["gold"]["tracks"]["animal"]["positives"] == 470
+        assert negatives["candidates"] - negatives["removed_as_phibase_copies"] == negatives["negatives"] == 13401
+        assert record["gold"]["tracks"]["plant"]["positives"] == 2463 and record["gold"]["tracks"]["animal"]["positives"] == 471
 
     def test_at_the_stated_rate_no_stratum_of_either_track_clears_the_bar_and_1b_decides_both_tracks(self):
         """What 1b found: against realistic negatives at 0.05 no floor reaches a lower bound of 0.75 on either track. The user decided on 2026-11-05 (T719 option B) that 1b decides the plant track as well, so the
