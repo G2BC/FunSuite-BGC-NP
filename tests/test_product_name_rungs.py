@@ -9,6 +9,7 @@ The three tables of ``resources/naming/`` are held to the QC they hold a cleaned
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import re
 from pathlib import Path
 from typing import Any
@@ -286,12 +287,14 @@ class TestTheTables:
 
     def test_the_widened_list_keeps_the_first_list_and_adds_the_intermediates_the_curated_tables_name(self):
         """T512: version 1.1.0 reads the curated tables (MIBiG 5.0rc1 fungal entries of every status, FunBGCs) and not only the active entries' ``mibig.refs.tsv``.
-        T735: version 1.2.0 adds the first names of KEGG's secondary-metabolite-only compounds, which name the intermediates the curated tables do not."""
+        T735: version 1.2.0 adds the first names of KEGG's secondary-metabolite-only compounds, which name the intermediates the curated tables do not; part B, version
+        1.3.0, adds the names of NPAtlas v2024_03's fungal compounds and puts five words of ordinary protein vocabulary in ``GENERIC``."""
         stems = RULES.compounds.stems
         assert {"gliotoxin", "lovastatin", "aflatoxin", "xanthocillin", "fumagillin", "abscisic", "emodin"} <= stems  # the 404 of version 1.0.0
         assert {"fumitremorgin", "chanoclavine", "atrochrysone", "trichothecene", "echinulin", "aculeatusquinone"} <= stems  # FunBGCs, a pending entry, a pathway product
-        assert len(stems) > 1500 and RULES.compounds.version == "1.2.0" and RULES.compounds.curation_status == "auto"
+        assert len(stems) > 6000 and RULES.compounds.version == "1.3.0" and RULES.compounds.curation_status == "auto"
         assert "FunBGCs" in RULES.compounds.database and RULES.compounds.database.startswith("MIBiG ") and "KEGG COMPOUND (KEGG Release 120.0" in RULES.compounds.database
+        assert RULES.compounds.database.endswith("and NPAtlas v2024_03 (Zenodo 10.5281/zenodo.8144459, CC BY 4.0)")
         for name in ("chanoclavine-I dehydrogenase", "fumitremorgin C synthase", "atrochrysone 6-O-methyltransferase"):
             assert CLEAN.pathway_reason(name, stems), name
         for name in ("antibiotic biosynthesis monooxygenase", "choline kinase", "biotin carboxylase", "farnesyl diphosphate synthase", "squalene monooxygenase"):
@@ -303,6 +306,32 @@ class TestTheTables:
         # the narrowing keeps the words of primary metabolism out: KEGG puts these compounds on a secondary map too, but also on a primary one, and the four generic words are excluded
         for name in ("serine/threonine-protein kinase", "pyruvate decarboxylase", "glucose-6-phosphate isomerase", "amino acid/polyamine transporter", "copper amine oxidase", "methylmalonyl-CoA mutase", "suppressor of hydroxyurea sensitivity protein"):
             assert CLEAN.pathway_reason(name, stems) is None, name
+        # T735 part B: NPAtlas' fungal compounds name final products no curated table lists (stems that no earlier list had); the five words that are ordinary vocabulary are not stems
+        assert {"amichalasine", "chilenopeptin", "aspersteroid", "penicillic"} <= stems
+        for name in ("amichalasine biosynthesis protein", "chilenopeptin synthetase", "aspersteroid A hydroxylase"):
+            assert CLEAN.pathway_reason(name, stems), name
+        assert not {"peptide", "structure", "orotidine", "ceramide", "resorcinol"} & stems
+        # the nine more words the user added to GENERIC (2026-11-20): protein-family homonyms of a fungal compound, primary metabolism, substrates that name degradation enzymes
+        assert not set(NINE_MORE_GENERIC_WORDS) & stems
+        for name in (
+            "orotidine-5'-phosphate decarboxylase",  # the one harmful change of the batch measured before the word went to GENERIC: it must stay allowed
+            "nonribosomal peptide synthetase",
+            "glutaminyl-peptide cyclotransferase",
+            "structure-specific endonuclease subunit SLX4",
+            "ceramide glucosyltransferase",
+            "resorcinol 4-hydroxylase",
+            "Striatin Pro11",
+            "striatin-interacting protein",
+            "plastin-1",
+            "Lap-Emerin-Man domain protein 2",
+            "cerebroside-sulfatase",
+            "tRNA(Phe) [7-(3-amino-3-carboxypropyl)wyosine(37)-O]-methyltransferase",
+            "pyrrolysine--tRNA(Pyl) ligase",
+            "naphthalene 1,2-dioxygenase",
+            "styrene monooxygenase",
+            "pyrogallol 1,2-oxygenase",
+        ):
+            assert CLEAN.pathway_reason(name, stems) is None, name
 
     def test_the_committed_list_records_the_tables_it_was_built_from(self):
         document = yaml.safe_load((NAMING / "mibig_compound_stems.yaml").read_text())
@@ -313,6 +342,15 @@ class TestTheTables:
         assert source["compound_names"] > len(document["stems"]) and all(source["by_source"][k]["names"] > 0 for k in source["by_source"])
         assert set(source["excluded_generic"]) == set(build_module().GENERIC) and not set(source["excluded_generic"]) & set(document["stems"])
         assert {"amino", "amine", "hydroxyurea", "methylmalonyl"} <= set(source["excluded_generic"])
+        assert {"peptide", "structure", "orotidine", "ceramide", "resorcinol"} <= set(source["excluded_generic"])  # T735 part B
+        assert set(NINE_MORE_GENERIC_WORDS) <= set(source["excluded_generic"])
+
+    def test_the_nine_words_the_user_added_to_generic_give_no_stem(self):
+        """T735 part B (2026-11-20, "ok. add them"): each is a compound's name in NPAtlas or KEGG and ordinary vocabulary of protein names, so the build writes no stem for it."""
+        build = build_module()
+        assert set(NINE_MORE_GENERIC_WORDS) <= set(build.GENERIC) and list(build.GENERIC) == sorted(build.GENERIC)
+        assert build.stems_of({f"{word.capitalize()} A": {build.SOURCE_NPATLAS} for word in NINE_MORE_GENERIC_WORDS}) == {}
+        assert set(build.stems_of({"Striatin A": {build.SOURCE_NPATLAS}, "Amichalasine A": {build.SOURCE_NPATLAS}})) == {"amichalasine"}
 
     def test_the_committed_list_records_the_kegg_answers_it_was_built_from(self):
         """T735: KEGG has no release to pin, so the list records the release line, the day and each answer's sha256, size and lines, as ``ko_specificity.tsv`` does."""
@@ -330,6 +368,24 @@ class TestTheTables:
         counts = kegg["counts"]
         assert counts["secondary_metabolite_maps"] == 52 and counts["names"] == counts["compounds_on_secondary_maps_only"] < counts["compounds_on_a_map"] < counts["compounds_in_kegg"]
         assert yaml.safe_load((NAMING / "mibig_compound_stems.yaml").read_text())["source"]["by_source"][build_module().SOURCE_KEGG]["names"] == counts["names"]
+
+    def test_the_committed_list_records_the_npatlas_download_it_was_built_from_and_its_licence_and_attribution(self):
+        """T735 part B: NPAtlas v2024_03 is pinned by DOI, file name, size and sha256; the maintainer's licence statement (2026-11-20) and the papers the Zenodo record asks to cite are in the file."""
+        build = build_module()
+        text = (NAMING / "mibig_compound_stems.yaml").read_text()
+        document = yaml.safe_load(text)
+        npatlas = document["source"]["npatlas"]
+        assert (npatlas["release"], npatlas["doi"], npatlas["file"], npatlas["bytes"]) == ("v2024_03", "10.5281/zenodo.8144459", "np_atlas_2024_03.tsv", 33_253_716)
+        assert (npatlas["sha256"], npatlas["md5"]) == (build.NPATLAS_SHA256, build.NPATLAS_MD5) and re.fullmatch(r"[0-9a-f]{64}", npatlas["sha256"])
+        assert npatlas["url"] == "https://zenodo.org/records/8144459/files/np_atlas_2024_03.tsv" and npatlas["lines"] == 36_396
+        assert npatlas["licence"] == "CC BY 4.0" and "2026-11-20" in npatlas["licence_basis"] and "2024_09" in npatlas["licence_basis"] and "CC BY-NC 4.0" in npatlas["licence_basis"]
+        assert "Fungus" in npatlas["rule"] and "compound_names" in npatlas["rule"]
+        counts = npatlas["counts"]
+        assert counts["names"] == document["source"]["by_source"][build.SOURCE_NPATLAS]["names"] and counts["fungal_compounds"] < counts["compounds"]
+        assert [c.rsplit("doi:", 1)[-1] for c in npatlas["citations"]] == ["10.1093/nar/gkab941", "10.1021/acscentsci.9b00806"]
+        header = text.split("version:", 1)[0]
+        assert "CC BY 4.0" in header and "10.5281/zenodo.8144459" in header and "10.1093/nar/gkab941" in header and "is NOT used" in header
+        assert "NPAtlas" in build.__doc__ and "CC BY-NC" in build.__doc__
 
     def test_no_name_a_table_writes_carries_a_compound_name(self):
         """A stem that is also a word of the tables' own names (the class map's, the family templates', the architecture names) would refuse the name P18 itself writes."""
@@ -398,8 +454,6 @@ class TestTheTables:
             "names": 4,
         }
         assert [q["url"].rsplit("/", 1)[-1] for q in record["queries"]] == ["kegg", "relnote.html", "br:br08901", "pathway", "compound"]
-        import hashlib
-
         listed = (tmp_path / "kegg-cache" / "answers" / "list_compound").read_bytes()
         last = record["queries"][-1]
         assert last["sha256"] == hashlib.sha256(listed).hexdigest() and last["bytes"] == len(listed) and last["lines"] == listed.count(b"\n")
@@ -424,6 +478,48 @@ class TestTheTables:
         with pytest.raises(AssertionError, match="a unit test asked KEGG"):
             build.kegg_answers(cache)
 
+    def test_the_npatlas_names_are_every_name_of_the_fungal_compounds_of_the_pinned_download(self, tmp_path, monkeypatch):
+        """T735 part B: the ``compound_names`` cell split at ``;``, rows whose ``origin_type`` is Fungus only, the file checked against its pin (the test pins its own tiny file)."""
+        build = build_module()
+        path = npatlas_tsv(tmp_path, build, monkeypatch)
+        names, record = build.npatlas_names(path)
+        assert names == {
+            name: {build.SOURCE_NPATLAS}
+            for name in ("Amichalasine A", "Amichalasine B", "Peptide P1", "Orotidine", "Ceramide", "Resorcinol", "Structure II", "Tryprostatin B", "2,3-dihydroxy-5,6-dimethyl benzaldehyde")
+        }  # a bacterium's Streptomycin is not read; a blank piece is not a name
+        assert record["counts"] == {"compounds": 8, "fungal_compounds": 7, "names": 9}
+        assert (record["release"], record["doi"], record["file"], record["licence"]) == ("v2024_03", "10.5281/zenodo.8144459", "np_atlas_2024_03.tsv", "CC BY 4.0")
+        data = path.read_bytes()
+        assert record["bytes"] == len(data) and record["lines"] == data.count(b"\n") == 9 and record["sha256"] == build.NPATLAS_SHA256 and record["md5"] == build.NPATLAS_MD5
+        stems = build.stems_of(names)
+        assert set(stems) == {"amichalasine", "tryprostatin"}, stems  # the five generic words and a systematic name give none
+        assert stems["amichalasine"] == ["Amichalasine A", "Amichalasine B"]
+        accounts = build.accounts(names, stems)
+        assert accounts[build.SOURCE_NPATLAS] == {"names": 9, "stems": 2, "stems_only_here": 2} and accounts[build.SOURCE_KEGG]["names"] == 0
+
+    def test_a_file_that_is_not_the_pinned_npatlas_download_stops_the_build(self, tmp_path, monkeypatch):
+        build = build_module()
+        path = npatlas_tsv(tmp_path, build, monkeypatch)
+        other = tmp_path / "other.tsv"
+        other.write_bytes(path.read_bytes().replace(b"Amichalasine A", b"Amichalasine Z"))  # the same size, other bytes
+        with pytest.raises(SystemExit, match=r"is not NPAtlas v2024_03 \(np_atlas_2024_03.tsv\)"):
+            build.npatlas_names(other)
+        shorter = tmp_path / "shorter.tsv"
+        shorter.write_bytes(path.read_bytes()[:-5])
+        with pytest.raises(SystemExit, match="the pin is"):
+            build.npatlas_names(shorter)
+        with pytest.raises(SystemExit, match=r"is not a file: download https://zenodo.org/records/8144459/files/np_atlas_2024_03.tsv .*--npatlas-tsv"):
+            build.npatlas_names(tmp_path / "missing.tsv")
+        # a table that carries the pin but lacks the columns it is read through, or holds no fungal compound, is no usable NPAtlas file either
+        for body, message in (("npaid\tcompound_names\nNPA1\tX\n", "has no column"), ("npaid\tcompound_names\torigin_type\nNPA1\tX\tBacterium\n", "no compound whose origin_type is 'Fungus'")):
+            odd = tmp_path / "odd.tsv"
+            odd.write_text(body, encoding="utf-8")
+            monkeypatch.setattr(build, "NPATLAS_BYTES", odd.stat().st_size)
+            monkeypatch.setattr(build, "NPATLAS_SHA256", hashlib.sha256(odd.read_bytes()).hexdigest())
+            monkeypatch.setattr(build, "NPATLAS_MD5", hashlib.md5(odd.read_bytes()).hexdigest())
+            with pytest.raises(SystemExit, match=message):
+                build.npatlas_names(odd)
+
     def test_the_script_builds_the_list_from_an_installation_and_refuses_a_table_the_manifest_does_not_record(self, tmp_path, monkeypatch, capsys):
         build = build_module()
         root, outputs = fake_curated_root(tmp_path)
@@ -431,33 +527,59 @@ class TestTheTables:
         target.write_text(yaml.safe_dump({"stems": {"gliotoxin": ["gliotoxin"], "lost": ["lost A"]}}), encoding="utf-8")
         monkeypatch.setattr(build, "OUTPUT", target)
         cache = kegg_cache(tmp_path, build, monkeypatch)
+        npatlas = npatlas_tsv(tmp_path, build, monkeypatch)
+        args = ["build_compound_stems.py", str(root), "--kegg-cache", str(cache), "--npatlas-tsv", str(npatlas)]
 
-        assert build.main(["build_compound_stems.py", str(root), "--kegg-cache", str(cache)]) == 0
+        assert build.main(args) == 0
         written = yaml.safe_load(target.read_text())
-        assert sorted(written["stems"]) == ["chanoclavine", "fumagillol", "fumitremorgin", "gliotoxin", "tryprostatin", "versiconal"] and written["version"] == build.VERSION
+        assert sorted(written["stems"]) == ["amichalasine", "chanoclavine", "fumagillol", "fumitremorgin", "gliotoxin", "tryprostatin", "versiconal"] and written["version"] == build.VERSION == "1.3.0"
+        assert written["stems"]["tryprostatin"] == ["Tryprostatin B"]  # KEGG and NPAtlas both name it: one name, two sources
+        assert written["source"]["by_source"][build.SOURCE_NPATLAS] == {"names": 9, "stems": 2, "stems_only_here": 1} and written["source"]["compound_names"] == 15
+        assert written["source"]["npatlas"]["sha256"] == build.NPATLAS_SHA256 and written["source"]["npatlas"]["counts"]["names"] == 9
         assert written["stems"]["versiconal"] == ["Versiconal"] and set(written["source"]["by_source"]) == set(build.SOURCES)
         assert written["source"]["kegg"]["release"] == "KEGG Release 120.0, October 1, 2026" and len(written["source"]["kegg"]["queries"]) == 5
-        assert written["source"]["database"].endswith("and KEGG COMPOUND (KEGG Release 120.0, October 1, 2026, read 2026-11-11)")
+        assert written["source"]["database"].endswith("and KEGG COMPOUND (KEGG Release 120.0, October 1, 2026, read 2026-11-11) and NPAtlas v2024_03 (Zenodo 10.5281/zenodo.8144459, CC BY 4.0)")
+        assert {"peptide", "structure", "orotidine", "ceramide", "resorcinol"} <= set(written["source"]["excluded_generic"]) and not set(written["stems"]) & set(build.GENERIC)
         assert written["source"]["tables"]["compounds.tsv"]["sha256"] == outputs["compounds.tsv"]["sha256"]
         assert written["source"]["database"].startswith("MIBiG 5.0rc1 (pre-release) and FunBGCs") and written["source"]["funbgcs_data_commit"] == "8f01b43"
         out = capsys.readouterr().out
-        assert "previous list: 2 stems; kept 1, added 5, lost ['lost']" in out  # a stem the new tables no longer give is said
+        assert "previous list: 2 stems; kept 1, added 6, lost ['lost']" in out  # a stem the new tables no longer give is said
         parsed = product_names.parse_compound_stems(target.read_text())
-        assert parsed.stems == {"chanoclavine", "fumagillol", "fumitremorgin", "gliotoxin", "tryprostatin", "versiconal"}  # the reader accepts what the script writes
+        assert parsed.stems == {"amichalasine", "chanoclavine", "fumagillol", "fumitremorgin", "gliotoxin", "tryprostatin", "versiconal"}  # the reader accepts what the script writes
 
         (root / "compounds.tsv").write_text((root / "compounds.tsv").read_text() + "x\n", encoding="utf-8")
         before = target.read_text()
-        assert build.main(["build_compound_stems.py", str(root), "--kegg-cache", str(cache)]) == 1  # not the file the manifest records: nothing is written
+        assert build.main(args) == 1  # not the file the manifest records: nothing is written
         assert "run funsuite setup --tools curated_bgc again" in capsys.readouterr().out and target.read_text() == before
 
     def test_the_build_stops_when_keggs_answers_no_longer_give_an_intermediate_the_card_cites(self, tmp_path, monkeypatch):
         build = build_module()
         root, _outputs = fake_curated_root(tmp_path)
         cache = kegg_cache(tmp_path, build, monkeypatch, compounds=lambda text: text.replace("Versiconal", "Notversiconal acetate reductase"))
+        npatlas = npatlas_tsv(tmp_path, build, monkeypatch)
         monkeypatch.setattr(build, "OUTPUT", tmp_path / "stems.yaml")
         with pytest.raises(SystemExit, match=r"no longer give the stems the card T735 cites: \['versiconal'\]"):
-            build.main(["build_compound_stems.py", str(root), "--kegg-cache", str(cache)])
+            build.main(["build_compound_stems.py", str(root), "--kegg-cache", str(cache), "--npatlas-tsv", str(npatlas)])
         assert not (tmp_path / "stems.yaml").exists()
+
+    def test_the_script_asks_for_the_npatlas_download_and_refuses_another_file(self, tmp_path, monkeypatch, capsys):
+        """T735 part B: ``--npatlas-tsv`` is required like ``--kegg-cache`` (the script reads a pinned download; nothing is fetched), and the wrong file writes nothing."""
+        build = build_module()
+        root, _outputs = fake_curated_root(tmp_path)
+        cache = kegg_cache(tmp_path, build, monkeypatch)
+        monkeypatch.setattr(build, "OUTPUT", tmp_path / "stems.yaml")
+        with pytest.raises(SystemExit) as stop:
+            build.main(["build_compound_stems.py", str(root), "--kegg-cache", str(cache)])
+        assert stop.value.code == 2 and "--npatlas-tsv" in capsys.readouterr().err
+        wrong = tmp_path / "wrong.tsv"
+        wrong.write_text("npaid\tcompound_names\torigin_type\nNPA1\tGliotoxin\tFungus\n", encoding="utf-8")
+        with pytest.raises(SystemExit, match="is not NPAtlas v2024_03"):
+            build.main(["build_compound_stems.py", str(root), "--kegg-cache", str(cache), "--npatlas-tsv", str(wrong)])
+        assert not (tmp_path / "stems.yaml").exists()
+
+
+#: The nine words B's footprint showed that are ordinary protein vocabulary, added to ``GENERIC`` on the user's word (2026-11-20).
+NINE_MORE_GENERIC_WORDS = ("striatin", "plastin", "emerin", "cerebroside", "wyosine", "pyrrolysine", "naphthalene", "styrene", "pyrogallol")
 
 
 def build_module():
@@ -468,7 +590,6 @@ def build_module():
 
 def fake_curated_root(tmp_path: Path) -> tuple[Path, dict[str, dict[str, str]]]:
     """A tiny ``curated_bgc`` installation (T512): two compounds of ``compounds.tsv``, one pending entry, and the manifest that records both tables."""
-    import hashlib
     import json
 
     from funsuite_bgc_np.curated_bgc import COMPOUND_COLUMNS, CuratedCompound
@@ -490,12 +611,34 @@ def fake_curated_root(tmp_path: Path) -> tuple[Path, dict[str, dict[str, str]]]:
     return root, outputs
 
 
+def npatlas_tsv(tmp_path: Path, build: Any, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A tiny table in NPAtlas' layout (T735 part B) and a pin that names exactly its bytes: seven fungal compounds (one with two names, one with a blank piece, one
+    systematic name, the five generic words) and a bacterium. No network."""
+    columns = ["npaid", "compound_id", "compound_names", "compound_smiles", "origin_type", "genus"]
+    rows = [
+        ("NPA000001", "1", "Amichalasine A; Amichalasine B", "C", "Fungus", "Aspergillus"),
+        ("NPA000002", "2", "Peptide P1", "C", "Fungus", "Penicillium"),
+        ("NPA000003", "3", "Orotidine; ", "C", "Fungus", "Penicillium"),
+        ("NPA000004", "4", "Ceramide;Resorcinol", "C", "Fungus", "Fusarium"),
+        ("NPA000005", "5", "Structure II", "C", "Fungus", "Fusarium"),
+        ("NPA000006", "6", "Tryprostatin B", "C", "Fungus", "Aspergillus"),
+        ("NPA000007", "7", "2,3-dihydroxy-5,6-dimethyl benzaldehyde", "C", "Fungus", "Aspergillus"),
+        ("NPA000008", "8", "Streptomycin", "C", "Bacterium", "Streptomyces"),
+    ]
+    path = tmp_path / "np_atlas_2024_03.tsv"
+    path.write_bytes(("\n".join("\t".join(row) for row in (columns, *rows)) + "\n").encode("utf-8"))
+    data = path.read_bytes()
+    monkeypatch.setattr(build, "NPATLAS_BYTES", len(data))
+    monkeypatch.setattr(build, "NPATLAS_SHA256", hashlib.sha256(data).hexdigest())
+    monkeypatch.setattr(build, "NPATLAS_MD5", hashlib.md5(data).hexdigest())
+    return path
+
+
 def kegg_cache(tmp_path: Path, build: Any, monkeypatch: pytest.MonkeyPatch, *, hierarchy=None, links=None, compounds=None, notes=None) -> Path:
     """A build cache holding synthetic KEGG answers in the layout ``build_primary_metabolism_kos._get`` reads (T735), and a ``urlopen`` that fails: the tests make no request.
 
     The compounds: versiconal (the aflatoxin map and an overview map), tryprostatin B and fumagillol (one secondary map each), "Amino acid" (a secondary map; a generic stem),
     pyruvate and glutamate (a secondary map and a primary one), a compound on the shared map 00900 only, a compound on an overview map only, and one on no map."""
-    import hashlib
     import json
     import urllib.request
 
