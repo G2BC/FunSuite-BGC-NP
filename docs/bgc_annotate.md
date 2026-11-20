@@ -3560,7 +3560,10 @@ role or a level (§3.3): reconciliation reads the labels (P9, P16; E2 needs inte
     4 genes keep E1 beside a degraded domain
     (`e1_degraded_as_reference`: their references, FGM5, terpene cyclase 4, SubE and IliA, lack the same residue); 8 genes rise from
     E3 to E1 in all (the 4 transporters, whose characterized references count now, and those 4), no gene falls, no role or class
-    changes. The C2H2 rule changes the label of 1 gene of the run (a regulator, `not_assessed` to `competent`, kind `domain`).
+    changes. The C2H2 rule changes the label of 1 gene of the run (a regulator, `not_assessed` to `competent`, kind `domain`). On the
+    kept batch of 368 Starships (25,294 genes): the C2H2 rule gives 88 regulators a domain verdict (70 `competent`, 18 `degraded`:
+    no finger holds its four ligands), one more ABC transporter reads `competent`, 3 genes rise from E3 to E1 (2 with
+    `e1_degraded_as_reference`), none falls, no role or class changes.
 
 ## 17. The characterized-reference annotator (`reference_homology`, T270)
 

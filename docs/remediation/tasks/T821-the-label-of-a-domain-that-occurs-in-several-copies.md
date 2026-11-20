@@ -59,4 +59,5 @@ reason, and BA-9, §4.4 and §16 say it.
   picked another finger once a ligand was mutated (measured), and YY1's first finger (C-x4-C) is no reference because a mutated cysteine pulls its
   alignment short. In a finger a mutated ligand can move its pair partner off its state too: the finger reads `degraded` either way (the test says so).
 - Measured (replay of the kept *Fusarium avenaceum* run): 8 of the 12 ABC transporters go from `degraded` to `competent` (the 2 left have two
-  degenerate domains), 4 of them reach E1 through their characterized references; the C2H2 rule changes 1 regulator's label. Whole batch: see T820's Outcome.
+  degenerate domains), 4 of them reach E1 through their characterized references; the C2H2 rule changes 1 regulator's label. On the kept batch of 368 Starships: the C2H2 rule gives 88 regulators a domain verdict (70 `competent`, 18 `degraded`), one more
+  ABC transporter reads `competent`, 3 genes rise from E3 to E1 (2 through T822's lists), none falls, no role or class changes.
