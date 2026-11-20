@@ -723,6 +723,14 @@ def parse_resources(
         and sorted(kinds_rule.get("precedence") or ()) == sorted(vocab.integrity_kinds),
         "integrity kinds names the qualifier of a row's kind, a default kind and the precedence of every kind of the vocabulary (T820)",
     )
+    copies_rule = integrity_rule.get("copies")
+    _require(
+        isinstance(copies_rule, Mapping)
+        and bool(copies_rule.get("qualifier"))
+        and bool(copies_rule.get("best"))
+        and sorted(copies_rule.get("best_order") or ()) == sorted(severity),
+        "integrity copies names the qualifier of a best-copy row, its value and the order of every integrity label from the best (T821)",
+    )
     components = integrity_rule.get("component_states")
     _require(
         isinstance(components, Mapping)

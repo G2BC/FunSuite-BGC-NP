@@ -4959,6 +4959,27 @@ class TestTheIntegrityCheckHasTwoKinds:
         two = gene_of(run([*rows, degraded(["I1SAJ7"]), integrity("PF00067", "degraded", members_without=["P99999"])]))
         assert two.level != "E1" and "integrity degraded (PF00067 and PF00501: an essential residue is lost) (P16)" in two.summary
 
+    def test_a_best_copy_rule_gives_the_verdict_of_its_best_copy_and_the_other_copies_neither_label_nor_block(self):
+        """T821 (option A): an ABC transporter with one degenerate nucleotide-binding domain reads competent; the degraded copy is evidence and
+        a note, and does not block E1; a rule that reads its most severe copy is unchanged."""
+        best = {"copies": "best"}
+        rows = [pfam("PF00005"), pfam("PF00005", start=600, end=800), ref(ec=["7.6.2.2"]),
+                integrity("PF00005", "degraded", lost_essential_sites=["catalytic_glu"], **best), integrity("PF00005", "competent", **best)]
+        gene = gene_of(run(rows))
+        assert (gene.integrity, gene.integrity_kind, gene.level) == ("competent", "catalytic", "E1")
+        assert "PF00005: the best of its copies is competent, which the rule reads as the protein's (one intact copy suffices for the family); 1 other copy is degraded (T821)." in gene.summary
+        degraded_id = next(r.evidence_id for r in rows if r.feature_id == "PF00005:degraded")
+        assert degraded_id in gene.evidence_ids
+        # two degenerate copies: degraded, and E1 is blocked as before
+        both = gene_of(run([*rows[:3], integrity("PF00005", "degraded", **best), integrity("PF00005", "degraded", lost_essential_sites=["walker_a_lys"], **best)]))
+        assert both.integrity == "degraded" and both.level != "E1"
+        # the best order: truncated before degraded, and a copy not aligned is the last resort
+        order = gene_of(run([pfam("PF00005"), integrity("PF00005", "degraded", **best), integrity("PF00005", "truncated_model", **best), integrity("PF00005", "not_assessed", **best)]))
+        assert order.integrity == "truncated_model"
+        # without the qualifier (a rule that reads its most severe copy, or a row written before T821) the most severe copy decides, as before
+        severe = gene_of(run([pfam("PF00005"), integrity("PF00005", "degraded"), integrity("PF00005", "competent")]))
+        assert severe.integrity == "degraded" and "the best of its copies" not in severe.summary
+
     def test_the_model_refuses_a_kind_without_a_check_and_e1_beside_degraded_without_the_flag(self):
         gene = gene_of(run([pfam("PF00067"), integrity("PF00067", "competent")]))
         for update, message in (

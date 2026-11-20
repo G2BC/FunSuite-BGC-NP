@@ -720,7 +720,7 @@ CURATION: list[dict[str, Any]] = [
             "Measured on the 1,652 reviewed UniProtKB entries of PF00096 (10,745 fingers; searched 2026-11-20): every one of the "
             "10,439 fingers that cover the four states carries the two cysteines and the two histidines; the 306 others are aligned "
             "short. A reference is aligned on one finger and a few residues on each side (its `region`; the finger alone, 23 to 25 residues, lets a mutated ligand pull the alignment short): aligned whole, HMMER picks one finger of the array and, "
-            "with a ligand mutated, another one (measured on YY1 and Ikaros). YY1's first finger, C-x4-C, is no reference: with its second cysteine mutated the alignment of the finger starts at match state 8 (measured); its second finger has the canonical C-x2-C.",
+            "with a ligand mutated, another one (measured on YY1 and Ikaros). YY1's first finger, C-x4-C, is no reference: with its second cysteine mutated the alignment of the finger starts at match state 8 (measured); its second finger has the canonical C-x2-C. In a finger a mutated ligand can move its partner of the same pair off its state as well (the second cysteine takes the first along, the first histidine the second; measured on both references): the finger reads degraded either way.",
         ],
     },
     {

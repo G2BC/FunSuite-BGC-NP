@@ -17,7 +17,7 @@ the same BGC Annotate run by ``interproscan_ingest``, decision 41) to the pinned
   standing in for InterProScan's and SMIPS's processes only: its rows, its labels, its summary, the cache and the
   failures; and the wiring.
 
-The models are the rules' 38 Pfam 38.2 models (``pfam_rules.hmm.gz``, Pfam is CC0) and the references their pinned
+The models are the rules' 39 Pfam 38.2 models (``pfam_rules.hmm.gz``, Pfam is CC0) and the references their pinned
 UniProtKB sequences (``references.faa``); nothing here needs ``funsuite setup`` or the network.
 """
 
@@ -286,6 +286,7 @@ class TestTheRules:
             "duf3328_hxxhc",
             "abc_nbd_atpase",
             "zn2cys6_zinc_cluster",
+            "c2h2_zinc_finger",  # T821: the domain rule of the C2H2 finger, read by its best copy
             "subtilase_triad",
             "prolyl_oligopeptidase_triad",
             "plp_schiff_base_lysine",
@@ -307,7 +308,7 @@ class TestTheRules:
             "adenylate_forming_a5_glutamate",
         ]
         assert RULE_SET.pfam_release == "38.2" and RULE_SET.interproscan == "6.0.3.0" and RULE_SET.version == "6"
-        assert len(RULE_SET.by_model) == 38
+        assert len(RULE_SET.by_model) == 39
         data = yaml.safe_load(RULES.read_text(encoding="utf-8"))
         resolved = data["pubmed_ids_resolved"]
         for rule in RULE_SET.rules:
@@ -559,7 +560,7 @@ class TestTheRules:
         """T820: a rule is of one of the two kinds of integrity check, catalytic (an enzyme's residues) or domain (a domain that is no enzyme's):
         the Zn2Cys6 rule is the one domain rule; the file says each rule's kind and the parser refuses a rule that names none or another."""
         assert cr.INTEGRITY_KINDS == ("catalytic", "domain") == tuple(vocabulary().integrity_kinds)
-        assert [rule.id for rule in RULE_SET.rules if rule.integrity_kind == cr.DOMAIN_KIND] == ["zn2cys6_zinc_cluster"]
+        assert [rule.id for rule in RULE_SET.rules if rule.integrity_kind == cr.DOMAIN_KIND] == ["zn2cys6_zinc_cluster", "c2h2_zinc_finger"]
         assert all(rule.integrity_kind in cr.INTEGRITY_KINDS for rule in RULE_SET.rules)
         assert cr.CATALYTIC_KIND in catalytic.INTEGRITY_KIND_MEANS and set(catalytic.INTEGRITY_KIND_MEANS) == set(cr.INTEGRITY_KINDS)
         data = yaml.safe_load(RULES.read_text(encoding="utf-8"))
@@ -603,6 +604,33 @@ class TestTheRules:
         assert degraded["feature_id"] == "PF00501:degraded" and degraded["qualifiers"]["members_without"] == list(model.members_without)
         assert competent["qualifiers"]["integrity_kind"] == degraded["qualifiers"]["integrity_kind"] == "catalytic"
         assert competent["qualifiers"]["integrity_kind_means"].startswith("catalytic integrity: ")
+
+    def test_two_rules_read_their_best_copy_each_with_its_reason_and_a_finger_reference_is_aligned_on_its_finger(self):
+        """T821 (option A): the full-size ABC transporters (one degenerate nucleotide-binding site; Ernst et al. 2008) and the C2H2 finger arrays
+        read the best copy of their domain on a protein; every other rule its most severe copy. A reference of a domain that a protein carries
+        in an array is aligned on one copy (``region``): aligned whole, HMMER picks one finger and, with a ligand mutated, another."""
+        assert {rule.id for rule in RULE_SET.rules if rule.copies == cr.BEST_COPY} == {"abc_nbd_atpase", "c2h2_zinc_finger"}
+        assert all(rule.copies in cr.COPY_READINGS for rule in RULE_SET.rules)
+        abc = _rule("abc_nbd_atpase")
+        assert any(citation.get("id") == "18356296" and "only one of the two NBD composite sites" in citation["says"] for citation in abc.citations)
+        c2h2 = _rule("c2h2_zinc_finger")
+        assert c2h2.integrity_kind == cr.DOMAIN_KIND and "best finger" in c2h2.rationale
+        assert {ref.uniprot: ref.region for ref in c2h2.references} == {"P25490": (321, 351), "Q13422": (140, 172)}
+        model = c2h2.models[0]
+        yy1 = next(ref for ref in c2h2.references if ref.uniprot == "P25490")
+        whole = align_to_model(MODELS["PF00096"], REFERENCES["P25490"])
+        on_whole = {value[0]: state for state, value in whole.states.items() if value}
+        assert on_whole.get(yy1.position("cys1")) != model.site("cys1").match_state  # aligned whole, another finger is picked
+        stretch = align_to_model(MODELS["PF00096"], *yy1.stretch(REFERENCES["P25490"]))
+        assert assess(model, stretch, 0.70).status == COMPETENT
+        broken = align_to_model(MODELS["PF00096"], *yy1.stretch(mutated(REFERENCES["P25490"], yy1.position("cys2"))))
+        assert assess(model, broken, 0.70).status == DEGRADED
+        data = yaml.safe_load(RULES.read_text(encoding="utf-8"))
+        broken_file = yaml.safe_load(RULES.read_text(encoding="utf-8"))
+        broken_file["rules"][0]["copies"] = "first"
+        with pytest.raises(cr.CatalyticRulesError, match="reads its copies"):
+            cr.parse_rules(broken_file)
+        assert all("copies" in rule for rule in data["rules"])
 
     def test_every_reference_is_the_pinned_sequence_and_holds_its_cited_residues(self):
         for rule in RULE_SET.rules:
@@ -658,7 +686,11 @@ class TestTheRules:
             broken = assess(model, align_to_model(MODELS[model.accession], *ref.stretch(mutated(sequence, ref.position(site.id), replacement))), 0.70)
             if site.essential:
                 assert broken.status == DEGRADED, (site.id, broken.reason)
-                assert broken.lost == [site.id]
+                # T821: in the 23 states of a C2H2 finger a mutated ligand can move its partner of the same pair off its state too (measured on both
+                # references: cys2 takes cys1 along, his1 takes his2), never a ligand of the other pair; everywhere else the mutated site is the only one lost
+                pairs = {"cys1": ["cys1", "cys2"], "cys2": ["cys1", "cys2"], "his1": ["his1", "his2"], "his2": ["his1", "his2"]}
+                expected = [[site.id], pairs[site.id]] if rule.id == "c2h2_zinc_finger" else [[site.id]]
+                assert broken.lost in expected, (site.id, broken.lost)
                 call = next(c for c in broken.calls if c.site.id == site.id)
                 assert call.state in (SUBSTITUTED, DELETED)
             else:
@@ -766,9 +798,9 @@ class TestTheRules:
 class TestTheModels:
     def test_setup_copies_the_pinned_models_from_the_interproscan_install(self, installed):
         health = cr.check_catalytic_integrity_health()
-        assert health["ready"] and health["rules"] == {"active": 27, "draft": 0} and health["pfam_release"] == "38.2"
+        assert health["ready"] and health["rules"] == {"active": 28, "draft": 0} and health["pfam_release"] == "38.2"
         manifest = json.loads((installed / cr.MANIFEST_FILE).read_text(encoding="utf-8"))
-        assert manifest["pfam_release"] == "38.2" and len(manifest["models"]) == 38 and manifest["licence"] == "CC0 1.0"
+        assert manifest["pfam_release"] == "38.2" and len(manifest["models"]) == 39 and manifest["licence"] == "CC0 1.0"
         assert sorted(cr.load_models(installed)) == sorted(RULE_SET.by_model)
         before = (installed / cr.MODELS_FILE).stat().st_mtime_ns
         cr.bootstrap_catalytic_integrity()  # complete: kept
@@ -1095,7 +1127,7 @@ class TestTheRows:
                 "reason": "essential residue(s) lost: gxgxxg_gly2 (G expected, S at 9)",
             }
         ]
-        assert summary["rules"]["sha256"] == cr.rules_sha256() and len(summary["rules"]["active"]) == 27
+        assert summary["rules"]["sha256"] == cr.rules_sha256() and len(summary["rules"]["active"]) == 28
         assert summary["min_model_coverage"] == 0.70 and summary["interproscan"]["pfam_releases"] == ["38.2"]
         (run,) = [r for r in report.tool_runs if r.annotator == ANNOTATOR]
         assert run.status == "done" and run.tool == "funsuite"
