@@ -1729,6 +1729,83 @@ const VIRULENCE = [
     const none = m.virulenceRun(withRecord({ by_association: { supported: 0, candidate: 0, tested_negative: 0, none: 13, not_assessed: 0 } }));
     assert.deepStrictEqual(none.counts, []);
   }],
+  ['an annotator that ran and left a part out says the part in the tooltip, by the tool the report names, with its own reason; a failed part and a part with no reason are not said', (m) => {
+    // DERIVED from the real Gene Prediction run (SSB000003.1: PHI-base ran): the entry of a plant-host run, with the words the producer wrote on a real plant-host genome (`host_gate_reason`)
+    const partition = { tool: 'DIAMOND (PHI-base animal-host partition)', status: 'not_requested', reason: 'host context is plant; an animal-host PHI-base reference does not occur in this input' };
+    const track = { tool: 'funsuite (animal track)', status: 'not_requested', reason: 'host context is plant; the animal-track family set does not occur in this input' };
+    const metadata = virMetadata('SSB000003.1');
+    metadata.reconciliation.virulence.host_context = 'plant';
+    metadata.reconciliation.virulence.annotators.phibase = { state: 'ran', not_done: [partition, { tool: 'DIAMOND (PHI-base plant-host partition)', status: 'failed', reason: 'diamond exited 1' }, { tool: 'silent', status: 'not_requested', reason: '' }] };
+    metadata.reconciliation.virulence.annotators.virulence_families = { state: 'ran', not_done: [track] };
+    const lines = m.virulenceRun(metadata).titleLines;
+    assert.ok(lines.includes(`${partition.tool}: ${m.VIRULENCE_NOT_REQUESTED_LEAD}${partition.reason}`));
+    assert.ok(lines.includes(`${track.tool}: ${m.VIRULENCE_NOT_REQUESTED_LEAD}${track.reason}`));
+    assert.ok(!lines.some((line) => line.includes('diamond exited 1') || line.startsWith('silent')), 'a failed part is the failure line of the tab; a part with no reason is given none');
+    assert.strictEqual(lines.at(-1), m.VIRULENCE_TWO_TRACK_WORDS);
+  }],
+  ['the host context line of a dashboard head: drawn whenever the run is recorded, the undeclared default included, never for a dataset that records no run', (m) => {
+    // the real Gene Prediction run (SSB000003.1, host context `both`: PHI-base ran, the family track was not in the annotator list)
+    const real = m.hostContextLine(virMetadata('SSB000003.1'));
+    assert.strictEqual(real.state, 'recorded');
+    assert.deepStrictEqual([real.hostContext, real.hostWords], ['both', 'Both plant and animal hosts']);
+    const recorded = VIRULENCE_FIXTURE.samples['SSB000003.1'].metadata.reconciliation.virulence;
+    const reason = recorded.not_run.find((entry) => entry.annotator === 'virulence_families').reasons[0];
+    assert.ok(real.titleLines.includes(`virulence_families: Not requested — ${reason}`), 'the report\'s reason, verbatim');
+    assert.ok(real.titleLines.includes(recorded.release_gate.note), 'the virulence release gate is said while it is not open');
+    assert.strictEqual(real.titleLines.at(-1), m.VIRULENCE_TWO_TRACK_WORDS);
+    assert.ok(!real.titleLines.some((line) => line.includes('Resistance track')), 'a resistance record this run did not make says nothing');
+    // DERIVED: the undeclared default (the launcher's words), EffectorP and FunVFPred not requested with the words `host_gate_reason` writes under `unknown`
+    const undeclared = virMetadata('SSB000003.1');
+    const how = 'host context undeclared (funsuite bgc-annotate --host-context {plant,animal,both,unknown})';
+    undeclared.reconciliation.virulence.host_context = 'unknown';
+    undeclared.reconciliation.virulence.not_run = [
+      { annotator: 'effector_predict', state: 'not_requested', reasons: [how] },
+      { annotator: 'funvfpred', state: 'not_requested', reasons: [how] },
+    ];
+    const line = m.hostContextLine(undeclared);
+    assert.strictEqual(line.state, 'recorded', 'the undeclared default is drawn: the tooltip is where the reasons are');
+    assert.deepStrictEqual([line.hostContext, line.hostWords], ['unknown', 'Not declared (default)']);
+    assert.ok(line.titleLines.includes(`effector_predict: Not requested — ${how}`) && line.titleLines.includes(`funvfpred: Not requested — ${how}`));
+    // no run recorded: nothing, and never "not declared"
+    for (const none of [undefined, {}, FIXTURE.metadata, { reconciliation: {} }, { reconciliation: { resistance: { status: 'assessed', release_gate: { state: 'closed', surfaced_as_prioritisation: false, awaiting: ['x'] } } } }]) {
+      assert.deepStrictEqual(m.hostContextLine(none), { state: 'not_recorded' });
+    }
+    const noHost = virMetadata('SSB000003.1');
+    delete noHost.reconciliation.virulence.host_context;
+    assert.deepStrictEqual(m.hostContextLine(noHost), { state: 'not_recorded' }, 'a record with no host context is not drawn with a guessed one');
+  }],
+  ['the host context tooltip says the resistance release gate while it is not open, in the record\'s words, before the statement of the two tracks; an open gate and a gate not recorded say nothing', (m) => {
+    // the gate record of a real genome (GCA_012959155.1 of the genome dashboard's fixture), put on the real Gene Prediction run's metadata (the Starship tree has no resistance record: DERIVED)
+    const gate = {
+      awaiting: ['approval of the error rate of measurement 1'],
+      error_rate_approved: false,
+      missing_measurements: [],
+      recorded: ['1', '2', '3', '4', '5', '6'],
+      requires: ['1', '2', '3'],
+      state: 'closed',
+      surfaced_as_prioritisation: false,
+    };
+    const withGate = (patch) => {
+      const metadata = virMetadata('SSB000003.1');
+      metadata.reconciliation.resistance = { status: 'assessed', release_gate: { ...gate, ...patch } };
+      return metadata;
+    };
+    const closed = m.hostContextLine(withGate({}));
+    assert.strictEqual(closed.state, 'recorded');
+    assert.ok(closed.titleLines.includes('Resistance track: release gate closed (awaiting approval of the error rate of measurement 1)'));
+    assert.strictEqual(closed.titleLines.at(-1), m.VIRULENCE_TWO_TRACK_WORDS, 'the statement of the two tracks closes the tooltip');
+    assert.strictEqual(closed.titleLines.at(-2), 'Resistance track: release gate closed (awaiting approval of the error rate of measurement 1)');
+    assert.ok(m.hostContextLine(withGate({ missing_measurements: ['4', '5'], awaiting: [] })).titleLines.includes('Resistance track: release gate closed (measurements not recorded: 4, 5)'));
+    assert.ok(m.hostContextLine(withGate({ missing_measurements: ['4'] })).titleLines.includes('Resistance track: release gate closed (measurements not recorded: 4; awaiting approval of the error rate of measurement 1)'));
+    assert.ok(m.hostContextLine(withGate({ awaiting: [], missing_measurements: [] })).titleLines.includes(m.RESISTANCE_GATE_CLOSED_WORDS));
+    const open = m.hostContextLine(withGate({ state: 'open', surfaced_as_prioritisation: true, awaiting: [] }));
+    assert.ok(!open.titleLines.some((l) => l.includes('Resistance track')), 'an open gate has nothing to say');
+    const half = m.hostContextLine(withGate({ state: 'open', surfaced_as_prioritisation: false, awaiting: [] }));
+    assert.ok(half.titleLines.includes(m.RESISTANCE_GATE_CLOSED_WORDS), 'a half-edited gate is closed, as resistanceGate reads it');
+    const unrecorded = withGate({});
+    delete unrecorded.reconciliation.resistance.release_gate;
+    assert.ok(!m.hostContextLine(unrecorded).titleLines.some((l) => l.includes('Resistance track')), 'a gate the report does not record is not said to be closed');
+  }],
   ['the axis is beside the role: a block moves no role, class, level or role shown, and the page words never say the forbidden things', (m) => {
     const bgc = virBgc('SYN_AFUM', 'BGC_B');
     let genes = 0;
@@ -2622,6 +2699,16 @@ describe('The battery can fail: mutated copies of utils/annotationRecord.ts disa
     ['the run drops the clarification', "  titleLines.push(RESISTANCE_CLARIFICATION);\n  return {\n    state: 'recorded',\n    status,", "  return {\n    state: 'recorded',\n    status,"],
     ['the run counts the clusters it assessed as those with a candidate', "valueWords: genes === 0 ? '0' : `${plural(genes, 'candidate gene', 'candidate genes')} in ${plural(clusters, 'cluster', 'clusters')}`,", "valueWords: genes === 0 ? '0' : `${plural(genes, 'candidate gene', 'candidate genes')}`,"],
     ['the run is 0 when it has one candidate', "valueWords: genes === 0 ? '0' :", "valueWords: genes <= 1 ? '0' :"],
+    ['a part an annotator left out is not said', "if (!isObject(state) || state.state !== 'ran') continue;", "continue;"],
+    ['a failed part is said as not requested', "isObject(part) && part.status === 'not_requested' ? text(part.tool) : null;", "isObject(part) ? text(part.tool) : null;"],
+    ['the reason of a left-out part is invented', "if (tool !== null && reason !== null) titleLines.push(`${tool}: ${VIRULENCE_NOT_REQUESTED_LEAD}${reason}`);", "if (tool !== null) titleLines.push(`${tool}: ${VIRULENCE_NOT_REQUESTED_LEAD}host context undeclared`);"],
+    ['the host context line is drawn for a dataset that records no run', "const run = virulenceRun(metadata);\n  if (run.state !== 'recorded') return { state: 'not_recorded' };\n  const gate", "const run = virulenceRun(metadata);\n  if (run.state !== 'recorded') return { state: 'recorded', hostContext: 'unknown', hostWords: 'Not declared (default)', titleLines: [] };\n  const gate"],
+    ['the host context line is left out for the undeclared default', "const run = virulenceRun(metadata);\n  if (run.state !== 'recorded') return { state: 'not_recorded' };\n  const gate", "const run = virulenceRun(metadata);\n  if (run.state !== 'recorded' || run.hostContext === 'unknown') return { state: 'not_recorded' };\n  const gate"],
+    ['the resistance gate is said when it is open', "if (gate.state !== 'closed') return null;\n  const parts", "const parts"],
+    ['the resistance gate is said when it is not recorded', "if (gate.state !== 'closed') return null;\n  const parts", "if (gate.state === 'open') return null;\n  const parts"],
+    ['the measurements the gate lacks are dropped', "...(gate.missing.length > 0 ? [`measurements not recorded: ${gate.missing.join(', ')}`] : []), ", ""],
+    ['what the gate awaits is dropped', ", ...(gate.awaiting.length > 0 ? [`awaiting ${gate.awaiting.join('; ')}`] : [])]", "]"],
+    ['the statement of the two tracks is dropped from the host context tooltip', "...(gate === null ? [] : [gate]), VIRULENCE_TWO_TRACK_WORDS],", "...(gate === null ? [] : [gate])],"],
     ['a record with no run is drawn', "if (!isObject(record)) return { state: 'not_in_dataset' };\n  const status = record.status;", "if (!isObject(record)) return { state: 'recorded', status: 'assessed', valueWords: '0', candidateGenes: 0, clusters: 0, titleLines: [] };\n  const status = record.status;"],
     ['a distance is invented for a record that gives none', "distance === null\n        ? null\n        :", "distance === null\n        ? '0 bp from the nearer boundary'\n        :"],
     ['the core extent is claimed when the record does not say', "coreWords: core === null ? null : core ? 'Inside the core extent' : 'Outside the core extent',", "coreWords: core ? 'Inside the core extent' : 'Outside the core extent',"],

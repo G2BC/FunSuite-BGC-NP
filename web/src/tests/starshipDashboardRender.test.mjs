@@ -8,13 +8,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { emptyDashboardParts, find, fullText, readableOf as readable, startHarness } from './dashboardHarness.mjs';
+import { decode, emptyDashboardParts, find, fullText, readableOf as readable, startHarness } from './dashboardHarness.mjs';
 import { starshipDashboardView } from '../utils/starshipDashboard.ts';
 import { elementRows } from '../utils/starshipElement.ts';
 import { finalFromResponse } from '../utils/finalOutputFiles.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FILE = JSON.parse(fs.readFileSync(path.join(here, 'starshipDashboard.records.json'), 'utf-8'));
+// the real virulence run of a Gene Prediction tree (SSB000003.1, host context `both`: T686's live run), for the head's host context (T813)
+const VIRULENCE_RUN = JSON.parse(fs.readFileSync(path.join(here, 'virulence.records.json'), 'utf-8')).samples['SSB000003.1'].metadata.reconciliation.virulence;
 const clone = (value) => JSON.parse(JSON.stringify(value));
 /** What a person or a screen reader reads, one space between the parts. */
 const readableOf = (html) => readable(html).replace(/\s+/g, ' ');
@@ -214,6 +216,61 @@ describe('a result written before the new blocks draws what it has (T801)', () =
     assert.deepStrictEqual(emptyDashboardParts(html), []);
     assert.deepStrictEqual(titles(html, 'h2').filter((t) => ['Gene Prediction', 'Gene Annotation', 'BGC Prediction'].includes(t)), ['Gene Prediction', 'BGC Prediction']);
     assert.ok(!readableOf(html).includes('Genes by role'), 'no role is recorded, so the legend is not drawn');
+  });
+});
+
+// T813 (the user's answer of 2026-11-20: "do the item 2 tooltip"): the host context of the run is a fact of the head, drawn for the undeclared default too, with the tools left out for want of a declared host
+// as a tooltip. The two Starship records of this file hold no virulence run (no Starship result on disk of the version of T801 records one), so the real run of SSB000003.1 is put on SSB002279.1's metadata.
+describe('the host context is a fact of the Starship\'s head, with its tooltip (T813)', () => {
+  const hostOf = (html) => find(html, (n) => n.attrs?.['data-testid'] === 'host-context');
+  const withRun = (patch = (run) => run) => {
+    const record = clone(FILE.records.example);
+    record.metadata.reconciliation.virulence = patch(clone(VIRULENCE_RUN));
+    return record;
+  };
+
+  it('a result that records no virulence run draws none (the two records of this file), never "not declared"', async () => {
+    for (const record of [FILE.records.example, FILE.records.typical]) {
+      const html = await page(viewOf(record));
+      assert.strictEqual(hostOf(html).length, 0);
+      assert.ok(!/Not declared|Host context/.test(readableOf(html)));
+    }
+  });
+
+  it('the real run (host context both): the value in the head, beside the day of the run, and the reason the report records for the family track', async () => {
+    const html = await page(viewOf(withRun()));
+    const [host, ...more] = hostOf(html);
+    assert.strictEqual(more.length, 0);
+    assert.strictEqual(host.attrs['data-host'], 'both');
+    assert.strictEqual(fullText(host).replace(/\s+/g, ' ').trim(), 'Host context Both plant and animal hosts');
+    const head = html.slice(0, html.indexOf('Sections of this dashboard'));
+    const facts = find(head, (n) => n.tag === 'p' && fullText(n).includes('Run of '))[0];
+    assert.match(fullText(facts).replace(/\s+/g, ' '), /Run of \d+ \w+ \d{4} Host context Both plant and animal hosts$/);
+    const lines = decode(host.attrs.title).split('\n');
+    const reason = VIRULENCE_RUN.not_run.find((entry) => entry.annotator === 'virulence_families').reasons[0];
+    assert.ok(lines.includes(`virulence_families: Not requested — ${reason}`));
+    assert.ok(lines.includes(VIRULENCE_RUN.release_gate.note), 'the closed release gate of the virulence axis, in the report\'s words');
+    assert.match(lines.at(-1), /^Plant and animal hosts are different tracks\./);
+    const description = find(html, (n) => n.attrs?.id === host.attrs['aria-describedby'])[0];
+    assert.ok((description.attrs.class ?? '').split(' ').includes('sr-only'));
+    assert.deepStrictEqual(emptyDashboardParts(html), []);
+  });
+
+  it('DERIVED: an undeclared host is "Not declared (default)", and EffectorP and FunVFPred say why they were not requested', async () => {
+    const how = 'host context undeclared (funsuite bgc-annotate --host-context {plant,animal,both,unknown})';
+    const html = await page(
+      viewOf(
+        withRun((run) => {
+          run.host_context = 'unknown';
+          run.not_run = ['effector_predict', 'funvfpred'].map((annotator) => ({ annotator, state: 'not_requested', reasons: [how] }));
+          return run;
+        }),
+      ),
+    );
+    const [host] = hostOf(html);
+    assert.strictEqual(fullText(host).replace(/\s+/g, ' ').trim(), 'Host context Not declared (default)');
+    const lines = decode(host.attrs.title).split('\n');
+    assert.ok(lines.includes(`effector_predict: Not requested — ${how}`) && lines.includes(`funvfpred: Not requested — ${how}`));
   });
 });
 

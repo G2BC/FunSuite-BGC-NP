@@ -1,6 +1,6 @@
 # T813 · Web: the helpers that only the retired step pages read, and what T808 could not place
 
-**Status:** in progress (items 1 and 2 done on t813-dead-helpers-of-the-retired-pages; item 3 waits for the user)
+**Status:** done (items 1 and 2 on t813-dead-helpers-of-the-retired-pages, #550; item 3 answered by the user on 2026-11-20: sub-items 1 and 3 left with no card, sub-item 2 built on t813-host-context-tooltip, one commit; see the Outcome)
 
 **Feature:** Web app · the tail of stage 5
 
@@ -32,7 +32,7 @@ means removing its tests too), and three rows of §6.5 whose new home does not d
    against every other file) is the check; a name a test of another helper imports is the only reason to keep it.
 2. `GcfNetworkGraph.tsx` kept the locals that its removed empty states read (`bigscapeWhy`, `bigscapeLabel`, `cutoff` and the strings built
    from them): remove what no JSX reads.
-3. Three rows of §6.5 have a home that is smaller than the page they replace; the user decides whether each is worth a card:
+3. Three rows of §6.5 have a home that is smaller than the page they replace; the user decides whether each is worth a card. **The user's answer of 2026-11-20: "leave 1 and 3, do the item 2 tooltip"** (the reference families count and the per-tool failure reasons for a report written before the step status are left, no card; the host-context tooltip is built, see the Outcome):
    - **The reference families of a single genome** (the table of MIBiG entries in each cluster's BiG-SCAPE family, `ReferenceFamilyTable`,
      which the `GCF Network` page showed instead of the families): the `MIBiG reference family` column of the Overview set of `Clusters`
      holds each cluster's entries; no line counts them on a dashboard.
@@ -94,3 +94,29 @@ Items 1 and 2, on `t813-dead-helpers-of-the-retired-pages` (from the tip of #549
 
 **Item 2: `GcfNetworkGraph.tsx`.** T808 had already removed the empty states and `noFamiliesText`; `bigscapeWhy`, `bigscapeLabel` and `cutoff` are still read by the JSX (the caption, the
 export's subtitle, the no-edge notes), so they stay. What no JSX read was five icon imports (`Filter`, `Info`, `Layers`, `Eye`, `Check`): removed (`tsc --noUnusedLocals` reports none for the file).
+
+**Item 3, as the user answered it on 2026-11-20 ("leave 1 and 3, do the item 2 tooltip").** Sub-item 1 (a count of the reference families of a single genome) and sub-item 3 (per-tool failure reasons for a report that
+predates the step status) are left: no card. Sub-item 2 is built on `t813-host-context-tooltip`:
+- **What it draws:** the host context the run declared is a fact of the head of both dashboards, beside the day of the run (`Host context <words>`: `Plant host`, `Both plant and animal hosts`, `Not declared (default)`),
+  drawn whenever the dataset records the virulence run (`metadata.reconciliation.virulence`), the undeclared default included, and nothing for a dataset that records none (never "not declared"). This narrows default 9 of
+  `docs/redesign/proposal.md` ("`not declared` is not printed"): the tooltip is where the reasons are, and under an undeclared host they are exactly why EffectorP and FunVFPred were not requested, so the fact has to be
+  drawn for it. The virulence panel's unit line (`host context <words>`) is unchanged and still says it beside its counts; it is a repetition the user may want gone (a one-line change in `virulencePanel`, and two test
+  lines and the About sentence that name it).
+- **The tooltip** is a `title` with the same words in an `sr-only` description (`aria-describedby`), the pattern of the retired `VirulenceRunLine` and `ResistanceRunLine`: a line for each annotator the run did not request
+  (`virulence_families: Not requested — <the report's reason>`), a line for each part an annotator that ran left out (`DIAMOND (PHI-base animal-host partition): Not requested — host context is plant; ...`,
+  `funsuite (animal track): ...`, read from `annotators.<id>.not_done` with the status `not_requested`; a failed part is the failure line of the tab's, a part with no reason is given none), the virulence axis's release gate
+  with the report's own note while it is not open, the resistance track's gate while it is not open (`Resistance track: release gate closed (awaiting approval of the error rate of measurement 1)`, from the record's
+  `awaiting` and `missing_measurements`; an open gate and a gate the report does not record say nothing) and the statement of the two host tracks, last. Every word is `utils/annotationRecord.ts`'s (`hostContextLine`, over
+  `virulenceRun` and `resistanceGate`; `virulenceRun` gained the left-out parts); the component (`components/dashboard/HostContextFact.tsx`) spells no sentence and reads no record; `starshipDashboard.ts` `headView`
+  carries it (`HeadView.hostContext`, `null` for a run that is not recorded) and both heads draw it.
+- **Docs:** `CLAUDE.md`, `docs/web_app.md`, `docs/features_and_rules.md` (WB-16, WB-18), `docs/bgc_annotate.md` §32.11 and the About page's sentence on the host tracks.
+- **Tests:** `annotationRecord.test.mjs` (3 tests of the helper and 10 mutants, over the real Gene Prediction run SSB000003.1 of `virulence.records.json`, with the undeclared host, the partition left out and the resistance gate
+  DERIVED by editing the field the case is about, the gate record copied from the real genome), `genomeDashboardRender.test.mjs` (4 tests over the real genome: the declared host with its tooltip, an undeclared host
+  DERIVED from it, no run, the fact is text) and `starshipDashboardRender.test.mjs` (3 tests: the two real Starship records hold no virulence run, so none is drawn; the real run of SSB000003.1 put on SSB002279.1's metadata, and
+  the undeclared host derived), and a block of `frontendGuidelines.test.mjs` (the component, the two heads, the head view, the helper and the About sentence, with 22 mutated sources and two cross-file checks).
+- **Verified:** `npm --prefix web test` 4,805 tests, 4,787 pass, 0 fail, 18 skipped (4,783 / 4,765 before: 22 new); `npm --prefix web run build` (tsc and vite) passes; `tests/test_features_and_rules.py`, `test_step_words.py`,
+  `test_docs_layout.py` and `test_server_rules_document.py` pass (341). Rendered in headless Chrome 157 against the built app served by a scratch server over the fixtures' real records (not a `funsuite view` tree: the
+  scratch server is the fixture, so what is shown is the app's code over real cut-down datasets): genome (plant, undeclared derived, no run) and Starship (no run, the real run put on it) at 1280 and 390 px, light and dark:
+  the fact is where expected, 13.33 px, 17.06:1 light and 18.2:1 dark, no sideways scroll (1274/1274 and 390/390), the description is `sr-only` and equals the title, nothing is drawn for a dataset with no run.
+- **Not verified:** the native tooltip itself (headless Chrome draws none; the title and its description were read from the DOM), a real Starship or genome result that records the run (no kept tree on this Mac holds one of the
+  version of T801: the Starship fixtures hold none), and the tooltip under a screen reader.
