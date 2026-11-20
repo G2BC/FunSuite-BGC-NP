@@ -1904,7 +1904,7 @@ CURATION: list[dict[str, Any]] = [
         "exceptions": [
             "Measured on the 1,191 reviewed UniProtKB entries of PF00501 (1,586 domains; searched 2026-11-20): of the 1,560 "
             "domains that cover the glutamate's state, 1,538 carry Glu and 11 Asp (allowed). The eleven others read degraded: the "
-            "disco-interacting protein 2 homologues of animals (seven entries: Val), a domain of the synthetases NRPS5 of "
+            "disco-interacting protein 2 homologues of animals (Q14689, Q3UH60, Q6NVJ5, Q8BWT5, Q9P265, Q9W0S9, Q9Y2E4: Val), a domain of the synthetases NRPS5 of "
             "Fusarium graminearum (I1SAJ7: Ala) and Fso1 of Omphalotus olearius (Q52US9: Gly), FadD15 of Mycobacterium "
             "tuberculosis (O53521: Gly) and Lys2 of Candida albicans (Q12572: Gln). A synthetase with several adenylation "
             "domains reads degraded when one of them lacks the glutamate.",

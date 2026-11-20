@@ -2874,7 +2874,7 @@ def call_protein(
             flags[p16["e1_truncated_flag"]] = _flag(
                 p16["e1_truncated_flag"],
                 [*e1_rows, *e1_gate.warned],
-                "a catalytic domain is truncated ("
+                "a domain is truncated ("
                 + _and(sorted({f"{row.feature_id.split(':', 1)[0]}, alignment {row.qualifiers.get('coverage') or 0:.0%} of the model's extent" for row in e1_gate.warned}))
                 + ") but the alignment reaches every essential site, so E1 stays (P16)",
             )
