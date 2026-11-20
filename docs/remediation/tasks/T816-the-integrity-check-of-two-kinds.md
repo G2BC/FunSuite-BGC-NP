@@ -1,6 +1,6 @@
 # T816 · BGC Annotate: the integrity check, catalytic for enzymes and domain for the others
 
-**Status:** in progress (t816-integrity-check; the Outcome below is filled when the gates have run)
+**Status:** done (t816-integrity-check; Python unit tier 14,641 passed, 0 failed; ruff 0; Snakemake dry run green; web 4,846 passed, 0 failed, 18 skipped as before, build green; served app checked in a browser on the replayed *Fusarium avenaceum* and SSB002279.1 trees, light and dark, 1280 px; not done: a real `funsuite bgc-annotate` run, 390/320 px and keyboard checks)
 
 **Feature:** BGC Annotate · the integrity check (BA-9), end to end: rules, annotator, reconciliation, exports, web, docs
 
@@ -97,4 +97,26 @@ oxidase and amine oxidase models were left out by T334 for the same reason.
 
 ## Outcome
 
-(filled at the end)
+**Verified.**
+
+- `python -m pytest tests -m "not integration" -q`: 14,641 passed, 0 failed. `ruff check src workflow tests`: 0 findings. `snakemake -n` on the integration config: green.
+- `npm --prefix web test`: 4,864 tests, 4,846 passed, 0 failed, 18 skipped (skipped before this card). `npm --prefix web run build`: green.
+- The rules file rebuilt from the curation with `build_catalytic_rules.py` (every reference reads `competent` and, with an essential residue mutated, `degraded`); before the new rules it reproduced the old file byte for byte but for the new `integrity_kind` field.
+- Replays of reconciliation, no tool run (scratch copies, the integrity rows made again from each tree's kept InterProScan run):
+
+  | Run | Genes | Labels moved by the relabelling | Labels moved by the new rules | Level, role or class changes |
+  |---|---|---|---|---|
+  | *Fusarium avenaceum* `GCA_012959155.1` | 1,685 | 1,188 | 76 | 0 |
+  | the kept batch of 368 Starships | 25,294 | 22,763 | 44 | 0 |
+
+  On the batch, with the new rules, the genes of kind `domain` with a verdict are 1,149 `competent`, 476 `degraded` and 170 `truncated_model` (Zn2Cys6 regulators and Starship components together; before T816 none of them had a kind and the components had no verdict).
+- 33 reports written before T816 (two kept trees and 31 of the batch) validate with the new models; their genes keep their labels and have no kind.
+- The served app (branch code, the replayed copies): the genome dashboard draws "Catalytic integrity" (467 genes: 234 competent, 35 degraded, 31 truncated, 167 not assessed) and "Domain integrity" (176 genes: 33, 1, 1, 141), equal to the replay; the Starship's gene table says "Domain integrity: competent" for the captain and the NLR and "Domain integrity: degraded" for the disrupted MYB; dark mode checked; no sideways scroll at 1280 px.
+
+**Web** (merged from `t816-web`): `integrity_kind` and the flag in `types/bgc.ts`; `utils/annotationRecord.ts` gives each gene's verdict a `kind` and a `title`; the drawer and both gene tables name the kind; the cluster card and the `Clusters` Annotation column say "Integrity check"; the dashboards' `integrityPanels` draw one donut per kind, or one "Integrity check" donut for a result that records no kind; About and Help updated. New `web/src/tests/integrityKinds.test.mjs` (41 tests, 20 mutants) over the real fixture.
+
+**Not verified.** No real `funsuite bgc-annotate` run (the change was measured by replay on kept evidence); 390 and 320 px and the keyboard were not checked in a browser (the SSR render tests and source scans cover the components); the legacy single donut was checked in the tests on records with the kinds stripped, not on a served older tree.
+
+**Operational.** After this merges every host runs `funsuite setup --tools catalytic_integrity` once: the installed `pfam_rules.hmm` holds the 28 old models, the rules name 38, and the pre-flight fails naming the missing ones until then.
+
+**Left as it was, on purpose.** The Chemical Structure core table keeps "Catalytic integrity": it shows the core record's own active-site check (a catalytic check by definition), not a gene's verdict.
