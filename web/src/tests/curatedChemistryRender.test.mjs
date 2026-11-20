@@ -286,6 +286,7 @@ describe('the Explorer facets (T606)', () => {
       curatedLabelFilter: 'All', setCuratedLabelFilter: () => {},
       curatedSourceFilter: 'All', setCuratedSourceFilter: () => {},
       structureBasisFilter: 'All', setStructureBasisFilter: () => {},
+      routeFilter: 'All', setRouteFilter: () => {},
       minSimilarity: 0, setMinSimilarity: () => {},
       resetFilters: () => {},
       filteredBgcs: bgcs,
@@ -294,7 +295,7 @@ describe('the Explorer facets (T606)', () => {
 
   it('draws three labelled selects with the values the dataset has', async () => {
     const html = await filters(Object.keys(records).map(bgc));
-    assert.match(html, /data-testid="curated-facets"/);
+    assert.strictEqual((html.match(/data-testid="curated-facet"/g) ?? []).length, 3, 'one select for each facet');
     for (const label of ['Filter by curated match label', 'Filter by curated match source', 'Filter by structure basis']) assert.match(html, new RegExp(`aria-label="${label}"`));
     const text = textOf(html);
     for (const words of ['S1 known compound', 'S3 related, partial', 'No qualifying match', 'FunBGCs', 'Both agree', 'Curated compound set \\(S1\\)']) assert.match(text, new RegExp(words));
@@ -303,7 +304,7 @@ describe('the Explorer facets (T606)', () => {
 
   it('draws no facet for a dataset that records nothing curated, and marks the filter active when one is set', async () => {
     const bare = Object.keys(records).map(bgc).map((b) => ({ consolidated_id: b.consolidated_id, scaffold: 's', consensus_class: 'NRPS', consensus_tier: 'High', genes: [] }));
-    assert.doesNotMatch(await filters(bare), /curated-facets/);
+    assert.doesNotMatch(await filters(bare), /curated-facet/);
     assert.match(await filters(Object.keys(records).map(bgc), { curatedLabelFilter: 'S1' }), /Reset Filters/);
   });
 });

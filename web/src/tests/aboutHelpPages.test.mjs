@@ -4,7 +4,8 @@
 // glossary or in the text that reaches a page through a helper (`annotationRecord`, `evidenceTier`, `hostContext`, `structureRoute`), and none of their tooltips, labels or
 // alt texts does; (2) the About page has a row for every step of the catalogue, every row that has a reference links its DOI, and a row that has none says so; (3) the How to
 // Use page describes the launcher, "Open a results folder" (a path on this machine, one sample or many, remembered until removed, a sample that cannot be loaded says why, only
-// on a loopback address), the Progress page, the result pages, the seven tabs of a cluster, the exports and the keyboard. The mutants change the rendered text.
+// on a loopback address), the Progress page, the address, the bar and the view menu, the two dashboards, the other views of a sample, the seven views of a cluster, the exports and
+// the keyboard, and names no page the app no longer has; the numbers it states are the code's. The mutants change the rendered text.
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert';
 import path from 'node:path';
@@ -25,7 +26,9 @@ const FORBIDDEN = [
   [/\bboard decisions?\b/i, 'a board decision'],
   [/\bdecisions? \d+/i, 'a numbered decision'],
 ];
-const SECTIONS = ['run', 'open', 'progress', 'pages', 'bgc', 'exports', 'keyboard'];
+const SECTIONS = ['run', 'open', 'progress', 'place', 'dashboards', 'pages', 'bgc', 'exports', 'keyboard'];
+/** Pages and parts of the app that no longer exist: the How to Use page names them only where it says where they went (the section on the address, the bar and the view menu). */
+const RETIRED = [/BGC Explorer/, /BGC Visualizer/, /Discovery page/, /\bstep pages?\b/i, /\btab strip\b/i, /\bseven tabs\b/i, /\bInspect\b/, /\bthe Explorer\b/, /navigation tabs?/i];
 
 /** The text a person reads, and the words of the attributes a screen reader or a tooltip reads. */
 const readable = (html) => {
@@ -118,6 +121,13 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.deepStrictEqual(numberFindings('x', 'A plain sentence about Steps 1 to 5 and T cells.'), []);
     // an attribute is read too
     assert.ok(numberFindings('x', readable('<button title="Card T123">ok</button>')).length >= 2);
+  });
+
+  it('is not defeated: a retired page named in a section is caught (the scan itself)', () => {
+    for (const text of ['Open it in the BGC Explorer.', 'the BGC Visualizer opens', 'on the Discovery page', 'the Chemical Structure step page', 'the tab strip scrolls', 'a cluster has seven tabs', 'Inspect opens the cluster', 'in the Explorer, from the id', 'the navigation tabs']) {
+      assert.ok(RETIRED.some((pattern) => pattern.test(text)), `${JSON.stringify(text)} names a retired page`);
+    }
+    assert.ok(!RETIRED.some((pattern) => pattern.test('Clusters, Compounds and Genes are views of a sample; a cluster has seven views.')));
   });
 
   it('names the page About FunSuite-BGC-NP and lists a row for every step of the catalogue, each reference as a DOI link', async () => {
@@ -228,16 +238,47 @@ export const BgcDataProvider = ({ children }) => children;`;
     }
     const progress = fullText(parseHtml(await help('progress'))).replace(/\s+/g, ' ');
     for (const piece of ['Cancel Job', 'Autoscroll', 'View Results', 'Download .zip', 'complete, degraded or failed']) assert.ok(progress.includes(piece), `the Progress section mentions ${piece}`);
+    const place = fullText(parseHtml(await help('place'))).replace(/\s+/g, ' ');
+    for (const piece of ['#/s/<sample>/<cluster or all>/<view>', 'all for the whole sample', 'Back and Forward', 'The bar', 'Whole genome', 'Whole Starship', 'sample picker', 'cluster picker', 'The view menu', 'More', 'Dashboard and Clusters', 'Compounds (only when some cluster holds a structure to draw)', 'GCF Network (only when the report holds gene cluster families)', 'Dashboard and Genes', 'Starship Machinery', 'MIBiG & FunBGCs Synteny', 'opens the dashboard with one line that says why', 'Addresses of earlier versions', 'Pages with no sample']) {
+      assert.ok(place.includes(piece), `the section on the address, the bar and the view menu mentions ${piece}`);
+    }
+    const dashboards = fullText(parseHtml(await help('dashboards'))).replace(/\s+/g, ' ');
+    for (const piece of ['numbered sections', 'chips', 'summarizes and does not list', 'only when the result has records for it', 'never drawn as a zero', 'Files', "A genome's sections, 2 to 7", 'Gene Annotation', 'BGC Prediction', 'BGC Annotation', 'Chemical Structures', 'Chemical Classification', 'Bioactivities, Pharmacokinetics and ADMET', 'map of the element', 'sections 4 to 7', 'one mark', 'dashed break', 'logarithmic', 'grades as supported', 'release gate', 'absence of a match is not evidence of novelty']) {
+      assert.ok(dashboards.includes(piece), `the section on the dashboards mentions ${piece}`);
+    }
     const pages = fullText(parseHtml(await help('pages'))).replace(/\s+/g, ' ');
-    for (const piece of ['Dashboard', 'BGC Explorer', 'GCF Network', 'Gene Prediction', 'Structure Routes:', 'online service, not reproducible', 'absence of a match is not evidence of novelty']) assert.ok(pages.includes(piece), `the result pages section mentions ${piece}`);
+    for (const piece of ['Clusters (a genome)', 'fifty rows a page', 'Overview', 'Annotation', 'Chemistry', 'Compounds (a genome)', 'chemical-space plot', 'Genes (a Starship)', 'a hundred a page', 'GCF Network', 'Gene Prediction']) assert.ok(pages.includes(piece), `the other views section mentions ${piece}`);
     const bgc = fullText(parseHtml(await help('bgc'))).replace(/\s+/g, ' ');
-    for (const piece of ['seven tabs', 'Step 1: BGC Mining', 'Step 2: BGC Annotate', 'Step 3: Chemical Structure', 'Step 4: Chemical Classification', 'Step 5: Bioactivity & Properties', 'Starship Machinery', 'MIBiG & FunBGCs Synteny']) {
+    for (const piece of ['seven views', 'Step 1: BGC Mining', 'Step 2: BGC Annotate', 'Step 3: Chemical Structure', 'Step 4: Chemical Classification', 'Step 5: Bioactivity & Properties', 'Starship Machinery', 'MIBiG & FunBGCs Synteny', 'Structure Routes:', 'online service, not reproducible']) {
       assert.ok(bgc.includes(piece), `the cluster section mentions ${piece}`);
     }
     const exports = fullText(parseHtml(await help('exports'))).replace(/\s+/g, ' ');
-    for (const piece of ['300 DPI', 'h_final_output/', 'funsuite export', 'manifest']) assert.ok(exports.includes(piece), `the exports section mentions ${piece}`);
+    for (const piece of ['300 DPI', 'h_final_output/', 'funsuite export', 'manifest', 'Files', 'Clusters', 'Genes']) assert.ok(exports.includes(piece), `the exports section mentions ${piece}`);
     const keys = fullText(parseHtml(await help('keyboard'))).replace(/\s+/g, ' ');
-    for (const piece of ['Escape', 'Tab', 'sun / moon', '320 px']) assert.ok(keys.includes(piece), `the keyboard section mentions ${piece}`);
+    for (const piece of ['Escape', 'Tab', 'sun / moon', '320 px', 'More', 'picker', 'section chip']) assert.ok(keys.includes(piece), `the keyboard section mentions ${piece}`);
+  });
+
+  it('names no page the app no longer has, except where it says where those pages went', async () => {
+    for (const section of SECTIONS.filter((id) => id !== 'place')) {
+      const text = fullText(parseHtml(await help(section))).replace(/\s+/g, ' ');
+      for (const pattern of RETIRED) assert.doesNotMatch(text, pattern, `the ${section} section names a page the app no longer has (${pattern})`);
+    }
+    const place = fullText(parseHtml(await help('place'))).replace(/\s+/g, ' ');
+    assert.match(place, /The old pages \(the BGC Explorer, one page for each step, the Discovery page, a cluster's tabs\) are views now/);
+    const about = fullText(parseHtml(await render('pages/AboutPage.tsx', 'AboutPage'))).replace(/\s+/g, ' ');
+    for (const pattern of [/BGC Explorer/, /BGC Visualizer/, /\bstep page\b/i, /Annotate page/]) assert.doesNotMatch(about, pattern, `the About page names a page the app no longer has (${pattern})`);
+  });
+
+  it('states the numbers the code holds: the rows of a page of clusters, the genes of a page of the Genes view and the clusters of a gene map', async () => {
+    const { CLUSTER_PAGE_SIZE } = await load('utils/clusterTable.ts');
+    const { GENES_PAGE_SIZE } = await load('utils/starshipGenes.ts');
+    const { ATLAS_MAX_CLUSTERS } = await load('utils/genomeBgcPrediction.ts');
+    const words = new Map([[50, 'fifty'], [100, 'a hundred']]);
+    const pages = fullText(parseHtml(await help('pages'))).replace(/\s+/g, ' ');
+    assert.ok(pages.includes(`${words.get(CLUSTER_PAGE_SIZE)} rows a page`), `the Clusters view has ${CLUSTER_PAGE_SIZE} rows a page`);
+    assert.ok(pages.includes(`${words.get(GENES_PAGE_SIZE)} a page`), `the Genes view has ${GENES_PAGE_SIZE} genes a page`);
+    const dashboards = fullText(parseHtml(await help('dashboards'))).replace(/\s+/g, ' ');
+    assert.ok(dashboards.includes(`up to ${ATLAS_MAX_CLUSTERS} clusters`), `the gene map of every cluster is drawn up to ${ATLAS_MAX_CLUSTERS} clusters`);
   });
 
   it('draws the glossary from the helpers: tiers, levels, curated match, routes and host contexts', async () => {

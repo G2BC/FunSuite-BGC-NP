@@ -161,7 +161,8 @@ describe('legibleTextOnSheet: no light text reaches the white sheet, whichever t
   })();
 
   it('finds the exportable figures and their dark fills', async () => {
-    assert.ok(exportables.length >= 9, `ExportButton users: ${exportables.map((f) => path.basename(f)).join(', ')}`);
+    // T808 retired three exportable figures with the whole-sample pages that drew them (the class donut, the detector overlap matrix and the Mobilome radar): nine files became seven
+    assert.ok(exportables.length >= 7, `ExportButton users: ${exportables.map((f) => path.basename(f)).join(', ')}`);
     const fills = await darkFills;
     assert.ok(fills.size >= 4, `dark:fill-* classes in the figures: ${[...fills.keys()].join(', ')}`);
     // the light ones are the failures this card is about

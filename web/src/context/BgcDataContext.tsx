@@ -13,7 +13,7 @@ import { withServedSample } from '../utils/sampleKey';
 import { SAMPLE_ROUTE_PREFIX, parseViewRoute, routeWithQuery } from '../utils/viewRoute';
 import type { ChoicePatch, ViewQuery } from '../utils/viewRoute';
 import { currentHash, replaceHash, subscribeToHash } from '../utils/hashRoute';
-import { CLEARED_FILTERS, explorerFilters, filterPatch } from '../utils/explorerFilters';
+import { CLEARED_FILTERS, explorerFilters, filterPatch, passesRouteFilter } from '../utils/explorerFilters';
 
 /** A processed sample the server lists; `unreadable` is set when its consolidated JSON cannot be read (T116). */
 export interface AvailableSample {
@@ -85,6 +85,9 @@ interface BgcContextType {
   setCuratedSourceFilter: (v: string) => void;
   structureBasisFilter: string;
   setStructureBasisFilter: (v: string) => void;
+  // The structure route of the cluster (T812): `All`, or the code of a route some cluster has (`utils/explorerFilters.ts` `routeFacet`)
+  routeFilter: string;
+  setRouteFilter: (v: string) => void;
   minSimilarity: number;
   setMinSimilarity: (val: number) => void;
   resetFilters: () => void;
@@ -138,7 +141,7 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return place !== null && place.cluster === null && place.view === 'clusters' ? place.query : {};
   }, [route]);
   const filters = useMemo(() => explorerFilters(tableQuery, report.bgcs), [tableQuery, report.bgcs]);
-  const { searchQuery, scaffoldFilter, classFilter, tierFilter, curatedLabelFilter, curatedSourceFilter, structureBasisFilter, minSimilarity } = filters;
+  const { searchQuery, scaffoldFilter, classFilter, tierFilter, curatedLabelFilter, curatedSourceFilter, structureBasisFilter, routeFilter, minSimilarity } = filters;
   const replaceQuery = useCallback((patch: ChoicePatch) => replaceHash(routeWithQuery(currentHash(), patch)), []);
   const setSearchQuery = useCallback((q: string) => replaceQuery(filterPatch('q', q)), [replaceQuery]);
   const setScaffoldFilter = useCallback((value: string) => replaceQuery(filterPatch('scaffold', value)), [replaceQuery]);
@@ -147,6 +150,7 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const setCuratedLabelFilter = useCallback((value: string) => replaceQuery(filterPatch('label', value)), [replaceQuery]);
   const setCuratedSourceFilter = useCallback((value: string) => replaceQuery(filterPatch('source', value)), [replaceQuery]);
   const setStructureBasisFilter = useCallback((value: string) => replaceQuery(filterPatch('basis', value)), [replaceQuery]);
+  const setRouteFilter = useCallback((value: string) => replaceQuery(filterPatch('route', value)), [replaceQuery]);
   const setMinSimilarity = useCallback((value: number) => replaceQuery(filterPatch('score', value)), [replaceQuery]);
 
   // Truthful empty state: nothing stays "active" unless the server actually returned it.
@@ -419,6 +423,11 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
         return false;
       }
 
+      // Structure route (T812): the Chemical Structure step's route of the cluster, read by the route strip's own predicate
+      if (!passesRouteFilter(b, routeFilter)) {
+        return false;
+      }
+
       // MIBiG hit score filter (KnownClusterBlast similarity; a FunBGCs entry is not a MIBiG hit, T134)
       if (minSimilarity > 0) {
         const sim = mibigHitScore(knownClusterHit(b)) ?? 0;
@@ -427,7 +436,7 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
       return true;
     });
-  }, [report, searchQuery, scaffoldFilter, classFilter, tierFilter, curatedLabelFilter, curatedSourceFilter, structureBasisFilter, minSimilarity]);
+  }, [report, searchQuery, scaffoldFilter, classFilter, tierFilter, curatedLabelFilter, curatedSourceFilter, structureBasisFilter, routeFilter, minSimilarity]);
 
   return (
     <BgcDataContext.Provider
@@ -465,6 +474,8 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setCuratedSourceFilter,
         structureBasisFilter,
         setStructureBasisFilter,
+        routeFilter,
+        setRouteFilter,
         minSimilarity,
         setMinSimilarity,
         resetFilters,

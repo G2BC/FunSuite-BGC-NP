@@ -56,7 +56,34 @@ export interface ClassesPanel extends PanelBase {
   rows: ClusterClassRow[];
 }
 
-export type ChemicalClassificationPanel = IciclePanel | ChipsPanel | ParentsPanel | ChamoisPanel | ClassesPanel;
+/** The clusters of a genome by the class the backbone rule gave them (T805, `utils/genomeChemicalClassification.ts`). */
+export interface RuleClassPanel extends PanelBase {
+  kind: 'ruleclass';
+  rows: { key: string; label: string; count: number; tone: string }[];
+  total: number;
+}
+
+/** The clusters by their consensus class (BGC Mining's) against the rule-based class, a count in each cell. */
+export interface ClassAgreementPanel extends PanelBase {
+  kind: 'agreement';
+  rows: { key: string; classWord: string; values: number[] }[];
+  cols: { key: string; label: string }[];
+}
+
+/** The CHAMOIS classes of every cluster of a genome as one table: a column for each cluster with an answer, a row for each of the commonest classes, a filled cell for a class at the floor. */
+export interface ChamoisTablePanel extends PanelBase {
+  kind: 'chamoistable';
+  columns: { key: string; clusterId: string; shortId: string; classWord: string; tone: string }[];
+  /** One row for each of the commonest classes; `cells` is the probability of the class in each column, `null` where it does not count. */
+  rows: { key: string; name: string; clusters: number; cells: (number | null)[] }[];
+  /** The columns are too many for an id on each: a band names the class of the cluster and the id is in the title. */
+  banded: boolean;
+  bands: { classWord: string; tone: string }[];
+  /** The floor a class counts from. */
+  floor: number;
+}
+
+export type ChemicalClassificationPanel = IciclePanel | ChipsPanel | ParentsPanel | ChamoisPanel | ClassesPanel | RuleClassPanel | ClassAgreementPanel | ChamoisTablePanel;
 
 export interface ChemicalClassificationView {
   figures: { value: string | number | null; label: string }[];
@@ -76,14 +103,20 @@ function classRows(clusters: readonly ClusterInput[]): ClassRowView[] {
   return clusters.flatMap((cluster) => classificationTableView(cluster.bgc.chemical_classification)?.rows ?? []);
 }
 
+/** What the structures of record of the clusters are classified as: the four panels about the compounds, and the numbers the heading line counts. */
+export interface CompoundClasses {
+  panels: ChemicalClassificationPanel[];
+  /** The structures that at least one of the two tools classified. */
+  classified: number;
+  /** The NP-Classifier pathways the structures have, the commonest first. */
+  pathways: [string, number][];
+}
+
 /**
- * Section 6 of a dashboard. `null` for an element with no detected cluster. Panels, in the order of the approved page: NP-Classifier, ClassyFire, substituents, alternative parents, the CHAMOIS classes
- * of each cluster and the classes of each cluster.
+ * NP-Classifier, ClassyFire, the substituents and the alternative parents of the structures of record of `clusters` (a genome draws these over every cluster, a Starship over its one): each hierarchy is
+ * the classes the tool answered for each structure, from the top down; a structure a tool gave no class is in none of its blocks.
  */
-export function chemicalClassificationView(input: { clusters: readonly ClusterInput[] }): ChemicalClassificationView | null {
-  const { clusters } = input;
-  if (clusters.length === 0) return null;
-  const several = clusters.length > 1;
+export function compoundClassPanels(clusters: readonly ClusterInput[]): CompoundClasses {
   const rows = classRows(clusters);
   const npPaths = rows.filter((row) => row.npclassifier.length > 0).map((row) => row.npclassifier);
   const cfPaths = rows.filter((row) => row.classyfireTree.length > 0).map((row) => row.classyfireTree);
@@ -103,13 +136,38 @@ export function chemicalClassificationView(input: { clusters: readonly ClusterIn
       ? null
       : { kind: 'parents', key: 'parents', title: 'Alternative parents', unit: 'compounds', rule: null, span: 6, rows: parents.slice(0, PARENTS_SHOWN).map(([name, count]) => ({ key: name, name, count })) },
   ];
-  let chamoisAnswers = 0;
+  return {
+    panels: panels.filter((panel): panel is ChemicalClassificationPanel => panel !== null),
+    classified: rows.filter((row) => row.npclassifier.length > 0 || row.classyfire.length > 0).length,
+    pathways: tally(rows.flatMap((row) => (row.npPathway === null ? [] : row.npPathway.split('; ')))),
+  };
+}
+
+/** The heading figure that names the pathways: their names for one or two, their number for more. */
+export function pathwaysFigure(pathways: readonly [string, number][]): { value: string | number | null; label: string } {
+  return { value: pathways.length === 0 ? null : pathways.length < 3 ? pathways.map(([name]) => name).join(', ') : pathways.length, label: pathways.length < 2 ? 'NP-Classifier pathway' : 'NP-Classifier pathways' };
+}
+
+/** The clusters CHAMOIS answered for (`available`: it ran and predicted the region, possibly with no class at the floor), the figure `clusters with a CHAMOIS answer` counts. */
+export function chamoisAnswered(clusters: readonly ClusterInput[]): number {
+  return clusters.filter((cluster) => chamoisState(cluster.bgc.chemical_classification)?.kind === 'available').length;
+}
+
+/**
+ * Section 6 of a dashboard. `null` for an element with no detected cluster. Panels, in the order of the approved page: NP-Classifier, ClassyFire, substituents, alternative parents, the CHAMOIS classes
+ * of each cluster and the classes of each cluster. A genome's section 6 is `utils/genomeChemicalClassification.ts`.
+ */
+export function chemicalClassificationView(input: { clusters: readonly ClusterInput[] }): ChemicalClassificationView | null {
+  const { clusters } = input;
+  if (clusters.length === 0) return null;
+  const several = clusters.length > 1;
+  const compounds = compoundClassPanels(clusters);
+  const panels: ChemicalClassificationPanel[] = [...compounds.panels];
   for (const cluster of clusters) {
     const state = chamoisState(cluster.bgc.chemical_classification);
     if (state !== null && state.kind === 'available') {
       const classes = chamoisProbabilityRows(state.prediction);
       if (classes.length > 0) {
-        chamoisAnswers += 1;
         panels.push({
           kind: 'chamois',
           key: `chamois:${cluster.shortId}`,
@@ -125,14 +183,13 @@ export function chemicalClassificationView(input: { clusters: readonly ClusterIn
     const facts = clusterClassesView(cluster.bgc.chemical_classification);
     if (facts.length > 0) panels.push({ kind: 'classes', key: `classes:${cluster.shortId}`, title: several ? `Classes of the cluster: ${cluster.shortId}` : 'Classes of the cluster', unit: '', rule: null, span: 6, rows: facts });
   }
-  const pathways = tally(rows.flatMap((row) => (row.npPathway === null ? [] : row.npPathway.split('; '))));
-  const classified = rows.filter((row) => row.npclassifier.length > 0 || row.classyfire.length > 0).length;
+  const answered = chamoisAnswered(clusters);
   return {
     figures: [
-      { value: classified || null, label: 'structures classified' },
-      { value: pathways.length === 0 ? null : pathways.length < 3 ? pathways.map(([name]) => name).join(', ') : pathways.length, label: pathways.length < 2 ? 'NP-Classifier pathway' : 'NP-Classifier pathways' },
-      { value: chamoisAnswers || null, label: chamoisAnswers === 1 ? 'cluster with a CHAMOIS answer' : 'clusters with a CHAMOIS answer' },
+      { value: compounds.classified || null, label: 'structures classified' },
+      pathwaysFigure(compounds.pathways),
+      { value: answered || null, label: answered === 1 ? 'cluster with a CHAMOIS answer' : 'clusters with a CHAMOIS answer' },
     ],
-    panels: panels.filter((panel): panel is ChemicalClassificationPanel => panel !== null),
+    panels,
   };
 }

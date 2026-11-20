@@ -4,7 +4,9 @@ import {
   UploadCloud,
   FolderOpen,
   Activity,
+  Compass,
   LayoutDashboard,
+  Table2,
   Dna,
   Download,
   Keyboard,
@@ -155,67 +157,110 @@ export const HelpPage: React.FC = () => {
       ),
     },
     {
-      id: 'pages',
-      title: '4. The result pages',
-      icon: LayoutDashboard,
+      id: 'place',
+      title: '4. Where you are: the address, the bar and the view menu',
+      icon: Compass,
       content: (
         <div className={SECTION_TEXT}>
           <p>
-            The view menu under the context bar lists the views of the place you are on: for the whole sample its dashboard, the lists it has and the pages of the steps, for one cluster the five steps, Starship Machinery (a genome&apos;s cluster) and the MIBiG &amp; FunBGCs Synteny. What does not fit the row is in a <Code>More</Code> button, and the view you are on is never in it. A page shows data: a tool that failed gets one short line with the reason its step recorded, what was not requested or did not run is not described, and a chart, column or tile that nothing fills is not drawn. A step that completed says nothing about itself; a degraded or failed one shows its level and the tools that lack a result. A result of a REST service (ClassyFire, Deep-PK) carries the label <em>online service, not reproducible</em>.
+            Every place in the results has an address, <Code>#/s/&lt;sample&gt;/&lt;cluster or all&gt;/&lt;view&gt;</Code>: the sample, one cluster or <Code>all</Code> for the whole sample, and the view. A reload, Back and Forward return to the same place, and a copied address opens it in another browser (the address of a sample of an opened folder only on a server that opened the same folder). What you choose inside a view (the set of columns, a filter, a page, the full track, the reference of the synteny figure) is part of the address too.
           </p>
           <ul className={LIST}>
             <li>
-              <Lead>Dashboard ({stepTitle(BGC_MINING)}).</Lead> Tiles for the consolidated BGCs, the agreement of the detectors and, when starfish ran, the captains it found; a tile counting how many BGCs match a curated reference (MIBiG 5.0rc1, a pre-release, or FunBGCs) by the rule that lets a hit name a BGC. The class distribution (a click on a slice filters the Explorer), the tool overlap matrix, the captains by family, the top hits, the {stepTitle(BGC_ANNOTATE)} summary and the final output files. A cluster no detector called, on a Gene Prediction sequence, is labelled &ldquo;Whole sequence, no detector called it&rdquo;. A match is similarity, never an identification, and the absence of a match is not evidence of novelty.
+              <Lead>The bar.</Lead> The first row of the header says where you are: the wordmark (a link to Home), a sample picker, the scope (<Code>Whole genome</Code> or <Code>Whole Starship</Code>) and a cluster picker, then the running job, About, How to Use and the theme. A picker opens a list of links with a filter field: type words in any order and any case, Down, Up, Home and End move, Enter follows and Escape closes it and gives the focus back. A sample you choose opens on its dashboard; a cluster you choose keeps the view you are on, and from the whole sample opens {stepTitle(BGC_MINING)}. Prev and Next step through the clusters, and through the samples of an opened folder.
             </li>
             <li>
-              <Lead>{stepTitle(GENE_PREDICTION)}.</Lead> Only for a dataset that records it: the tools of the strategy, the candidate models the gate rejected, the Starship components with their state (intact, truncated, disrupted or remnant), the host-genome models and the curation of the predictions.
+              <Lead>The view menu.</Lead> The second row lists the views of the place as links, the one you are on in bold. For the whole sample, a genome has Dashboard and Clusters, then Compounds (only when some cluster holds a structure to draw) and GCF Network (only when the report holds gene cluster families); a Starship has Dashboard and Genes; either kind has {stepTitle(GENE_PREDICTION)} when the result records it. For one cluster the menu lists the five steps, Starship Machinery (a genome&apos;s cluster) and MIBiG &amp; FunBGCs Synteny. What does not fit the row is in a <Code>More</Code> button, and the view you are on is never in it.
             </li>
             <li>
-              <Lead>{stepTitle(BGC_ANNOTATE)}.</Lead> The page <Code>#/s/&lt;sample&gt;/all/bgc-annotate</Code> has one row for each cluster: its genes per role and per evidence level, how many of the genes assessed for catalytic integrity are competent, the transcription-factor and transporter families, and the annotators that failed. A cluster&apos;s id opens its page on the BGC Annotate view, <Code>#/s/&lt;sample&gt;/&lt;cluster id&gt;/bgc-annotate</Code>. A cluster with no annotation summary shows none: an absent annotation is never drawn as a finding. To annotate a sample, run <Code>{BGC_ANNOTATE_COMMAND}</Code> and load it again.
+              <Lead>A view the sample does not have.</Lead> It is not in the menu, and an address that names one opens the dashboard with one line that says why. A page shows data: a tool that failed gets one short line with the reason its step recorded, what was not requested or did not run is not described, and a chart, column or tile that nothing fills is not drawn.
             </li>
             <li>
-              <Lead>Annotated TSV, GFF3 and GenBank.</Lead> Below the table, each file BGC Annotate writes with its summaries added is a download: the BGC table, the GFF3, the gene table, one GenBank per cluster, or all of them in one ZIP. They are copies of the consolidation&apos;s files; the files in <Code>consolidated/</Code> stay as BGC Mining wrote them, because Chemical Structure and BGC Annotate read them.
+              <Lead>Addresses of earlier versions.</Lead> The old pages (the BGC Explorer, one page for each step, the Discovery page, a cluster&apos;s tabs) are views now. An old address is replaced by the place it means for the kind of sample: <Code>#/bgcs</Code> and <Code>#/bgc-annotate</Code> open a genome&apos;s Clusters, <Code>#/chemical-structure</Code> and <Code>#/discovery</Code> its Compounds, and <Code>#/bgcs/&lt;id&gt;?tab=structure</Code> that cluster&apos;s Chemical Structure view.
             </li>
             <li>
-              <Lead>The BGC Annotate column.</Lead> The BGC Explorer, the dashboard&apos;s top hits and the Chemical Classification and Bioactivity &amp; Properties tables show each cluster&apos;s genes, the roles that hold one (the coloured chips, with a count) and the share of genes of unknown role. A table in which no cluster has anything to show has no such column.
-            </li>
-            <li>
-              <Lead>{stepTitle(CHEMICAL_STRUCTURE)}.</Lead> A funnel of the clusters ending in the six structure routes, each a button that filters the gallery of structures. A cluster&apos;s page has the same route, the cores with the route of each and the reason recorded. A structure with a wildcard atom (an unassigned module) is shown as a partial fragment and is not scored, classified or sent to any service. {BGC_MAP_TRAINING_CAVEAT}
-            </li>
-            <li>
-              <strong className="text-slate-900 dark:text-slate-200">Structure Routes:</strong> Assembled (a collinear NRPS that passes every gate: the only route with a SMILES), Partial (building blocks and core-peptide candidates, no SMILES), Homology analog (iterative and hybrid polyketide synthases and the like: the closest characterised cluster by name), Class only (terpene synthases and the other routes), Needs review (evidence is missing, the tools disagree or a gate failed) and Skipped (a locus with no scaffold-forming core). The glossary below gives each meaning.
-            </li>
-            <li>
-              <Lead>{stepTitle(CHEMICAL_CLASSIFICATION)}.</Lead> The NPClassifier pathway, superclass and class and the ClassyFire ChemOnt classes of each structure, the class of the MIBiG hit (only when the hit may name the BGC) and the FunSuite rule-based class; CHAMOIS classes appear only if you asked for them. Where a curated match applies, each curated compound is classified and a cluster&apos;s class is the set of its compounds&apos; classes. ClassyFire&apos;s answers are not reproducible, and a class matched on the structure without its stereochemistry says so.
-            </li>
-            <li>
-              <Lead>{stepTitle(BIOACTIVITY_PROPERTIES)}.</Lead> The average molecular mass, the ADMET-AI properties (logP, TPSA, donors and acceptors, QED, Lipinski violations) and, if you asked, Deep-PK&apos;s endpoints, with a chemical-space scatter of the structures. Rotatable bonds and the bioactivity propensity scores are not computed. Curated compounds are profiled the same way and shown beside MIBiG&apos;s curated bioactivities, labelled <em>observed (curated)</em>.
-            </li>
-            <li>
-              <Lead>BGC Explorer.</Lead> Every cluster in one table. Search by BGC id, consensus class, scaffold, a gene&apos;s locus tag, name or product, or GCF family ID. A gene is found by what the input file names it and by the product BGC Annotate gives it (the input&apos;s own, or the name FunSuite predicts): FunSuite reads no functional annotation (Pfam, CAZyme, GO ...) from the input file. Filter by scaffold, class, evidence tier, the minimum MIBiG score, curated-match label and source, and structure basis. <Code>Inspect</Code> opens the cluster; its JSON can be saved from its row. The nearest captain column gives the distance and side of the closest starfish captain on the cluster&apos;s contig within the distance threshold the report records (1,000 bp by default), and whether that captain is oriented like the BGC&apos;s first gene, the BGC gene nearest the captain: a filled chip marks the one oriented like it. It is a FunSuite heuristic (distance and orientation), not a Starship call; with no captain within the threshold the cell says so, with the number.
-            </li>
-            <li>
-              <Lead>GCF Network.</Lead> A graph of the families BiG-SCAPE found, in orbit or grid layout, with a details drawer for a node. One genome reports no families: the page lists each BGC&apos;s MIBiG reference family instead, and families of clusters need two or more genomes.
+              <Lead>Pages with no sample.</Lead> Home, Progress, About, How to Use and Features and Rules have the bar alone, and one link back to the results this browser tab had open.
             </li>
           </ul>
         </div>
       ),
     },
     {
+      id: 'dashboards',
+      title: '5. The dashboards: a chart with a summary',
+      icon: LayoutDashboard,
+      content: (
+        <div className={SECTION_TEXT}>
+          <p>
+            A sample opens on its dashboard: a page of charts in numbered sections, one for each stage of the analysis, with each section&apos;s headline figures on its heading line. A row of numbered chips under the head jumps to a section and leaves the address as it is. A dashboard summarizes and does not list: the clusters, genes and compounds behind a chart are one link away, in the view that lists them (a class opens Clusters with that class chosen, a cluster&apos;s column opens that cluster, a flag on the map of a Starship opens that gene in Genes). A panel is drawn only when the result has records for it, so a result written before a block existed draws without it, and a number that was not recorded is never drawn as a zero.
+          </p>
+          <ul className={LIST}>
+            <li>
+              <Lead>The head.</Lead> A genome: its organism and strain, taxon and lineage, and the day of the run. A Starship: the element&apos;s id, the family, navis and haplotype Starbase records where it has them, its host and its taxon. Both have a <Code>Files</Code> menu, the files of the final output as downloads, and one line for each step that ended degraded or failed, with the tools that lack a result.
+            </li>
+            <li>
+              <Lead>A genome&apos;s sections, 2 to 7.</Lead> Gene Annotation (roles, evidence levels, protein classes, localization, transmembrane helices and secretion, product names, review flags, the GO terms over-represented in the clusters of each class, how far each annotator reached), BGC Prediction (clusters by class, which detectors agree, size, evidence tier, the candidate captains, and the gene map of every cluster up to 40 clusters), BGC Annotation (the roles of every cluster, the curated match, the enzyme and regulator families, the virulence axis), Chemical Structures, Chemical Classification, and Bioactivities, Pharmacokinetics and ADMET. Gene Prediction did not run on a genome and has no section.
+            </li>
+            <li>
+              <Lead>A Starship&apos;s sections.</Lead> The map of the element, then {stepTitle(GENE_PREDICTION)} (the models each predictor proposed and the genes kept, how the kept models are supported, the Starship machinery by family and state), Gene Annotation and BGC Prediction (what each detector called, as spans on the element). When a detector called a cluster on it, sections 4 to 7 follow for that cluster; with none, one line says so and the gene families it holds stand in Gene Annotation.
+            </li>
+            <li>
+              <Lead>Reading a chart.</Lead> Each chart carries its numbers as text and a category is never told by colour alone. A compound has one mark, a colour and a shape, in every chart of its page. A strip of measured values (Deep-PK) scales to most of the compounds: a value far from the others stands past a dashed break with its number in its title, and a strip over a thousandfold range says it is logarithmic. The virulence panel charts only the genes the run grades as supported, and the self-resistance summary exists only while its release gate is open.
+            </li>
+            <li>
+              <Lead>What a match means.</Lead> A match to a curated reference (MIBiG 5.0rc1, a pre-release, or FunBGCs) is similarity by the rule that lets a hit name a BGC, never an identification, and the absence of a match is not evidence of novelty.
+            </li>
+          </ul>
+        </div>
+      ),
+    },
+    {
+      id: 'pages',
+      title: '6. The other views of a sample',
+      icon: Table2,
+      content: (
+        <div className={SECTION_TEXT}>
+          <ul className={LIST}>
+            <li>
+              <Lead>Clusters (a genome).</Lead> Every cluster in one table, fifty rows a page, in three sets of columns chosen by a switch: Overview (coordinates, tier, the curated reference match and the BGC Annotate summary), Annotation (the genes of each cluster per role and evidence level, the catalytic-integrity and unknown-role shares, the regulator and transporter families, the annotators that failed) and Chemistry (the structure, the classes of each compound and its properties, the top predicted bioactivity). The cluster&apos;s id opens it. Search by BGC id, consensus class, scaffold, a gene&apos;s locus tag, name or product, or GCF family ID. A gene is found by what the input file names it and by the product BGC Annotate gives it (the input&apos;s own, or the name FunSuite predicts): FunSuite reads no functional annotation (Pfam, CAZyme, GO ...) from the input file. Filter by scaffold, class, evidence tier, the curated match&apos;s label and source, the basis of the structure, the structure route (each with its number of clusters) and the least MIBiG score. The annotated TSV, GFF3 and GenBank files follow the Annotation set.
+            </li>
+            <li>
+              <Lead>The BGC Annotate column.</Lead> The Overview set of Clusters shows each cluster&apos;s genes by role (the coloured chips, with a count) and the share of genes of unknown role; a table in which no cluster has anything to show has no such column. The dashboards&apos; BGC Annotation section charts the same roles for the whole sample.
+            </li>
+            <li>
+              <Lead>Compounds (a genome).</Lead> A tile for each structure of record: the drawing, the name, formula and mass, the cluster it comes from, the classes each classifier gave, the properties a tool computed and the structure route, with a chemical-space plot and, where a predictor scored the compounds, a radar against the approved drugs. A curated compound and a predicted core scaffold are told apart, and a value no record holds is no line. Filter by class, the basis of the structure, the route and the curated match.
+            </li>
+            <li>
+              <Lead>Genes (a Starship).</Lead> Every gene Gene Prediction kept in one table, a hundred a page, whether a detector put it in a cluster or not: the gene with its coordinates and strand and a mark where Gene Prediction flagged its model as weak, its product, role and evidence level, protein class and integrity, localization and secretion, the cluster and detectors, CoreFinder&apos;s label and the Starship machinery on the gene. Its locus tag opens the evidence behind it. A column nothing fills is not drawn.
+            </li>
+            <li>
+              <Lead>GCF Network.</Lead> A graph of the families BiG-SCAPE found, in orbit or grid layout, with a details drawer for a node. One genome reports no families: its clusters carry their MIBiG reference family in the Clusters view instead, and families of clusters need two or more genomes.
+            </li>
+            <li>
+              <Lead>{stepTitle(GENE_PREDICTION)}.</Lead> Only for a result that records it: the tools of the strategy, the candidate models the gate rejected, the Starship components with their state (intact, truncated, disrupted or remnant), the host-genome models and the curation of the predictions.
+            </li>
+          </ul>
+          <p>
+            To annotate a sample from the command line, run <Code>{BGC_ANNOTATE_COMMAND}</Code> and open it again.
+          </p>
+        </div>
+      ),
+    },
+    {
       id: 'bgc',
-      title: '5. One BGC: the track and seven tabs',
+      title: '7. One cluster: its heading, the gene strip and seven views',
       icon: Dna,
       content: (
         <div className={SECTION_TEXT}>
           <p>
-            Open a cluster with <Code>Inspect</Code> in the Explorer, from the id in a table, or from the cluster picker of the bar. Its page opens with the cluster&apos;s heading (its id, class, evidence tier, place and gene count) and a one-row strip of its genes; its views are in the view menu above it, each with an address, <Code>#/s/&lt;sample&gt;/&lt;cluster id&gt;/&lt;view&gt;</Code>, so a reload, Back and Forward return to it and a copied address opens the same place in another browser; Previous / Next BGC keep the view you are on.
+            Open a cluster from its id in Clusters, from a mark, column or tile on a dashboard or in Compounds, or from the cluster picker of the bar. Its page opens with the cluster&apos;s heading (its id, class, evidence tier, place and gene count) and a one-row strip of its genes; its seven views are in the view menu above it, each with an address, <Code>#/s/&lt;sample&gt;/&lt;cluster id&gt;/&lt;view&gt;</Code>. Prev and Next keep the view you are on.
           </p>
           <ul className={LIST}>
             <li>
-              <Lead>The gene strip.</Lead> Every gene of the cluster on one axis, to scale, coloured by role, with a legend that counts the genes of each role; a dashed outline is a gene of unknown role. Hover a gene for its words, or open the {stepTitle(BGC_ANNOTATE)} view for the table of genes. <Code>Show the full track</Code> opens the three-track figure below it, and <Code>Show the one-row strip</Code> brings the strip back. What you choose in a view (the full track, the colour of its genes, the chemistry shown, the reference of the synteny figure, the gene whose evidence is open, a filter, a page) is in the address: copy it to open the same thing elsewhere. A switch and a page are entries of the browser&apos;s history, so Back and Forward step through them; what you type, and the filters you pick from a list, replace the entry.
+              <Lead>The gene strip.</Lead> Every gene of the cluster on one axis, to scale, coloured by role, with a legend that counts the genes of each role; a dashed outline is a gene of unknown role. Hover a gene for its words, or open the {stepTitle(BGC_ANNOTATE)} view for the table of genes. <Code>Show the full track</Code> opens the three-track figure below it, and <Code>Show the one-row strip</Code> brings the strip back. What you choose in a view (the full track, the colour of its genes, the chemistry shown, the reference of the synteny figure, the gene whose evidence is open) is in the address: copy it to open the same thing elsewhere. A switch and a page are entries of the browser&apos;s history, so Back and Forward step through them; what you type, and the filters you pick from a list, replace the entry.
             </li>
             <li>
-              <Lead>The full track.</Lead> Zoom with the buttons (<Code>+</Code> / <Code>-</Code>), the mini-map or by dragging. Gene arrows show strand and are coloured by role, taken from {stepTitle(BGC_ANNOTATE)} where it has a summary of the gene and from the BGC Mining tools otherwise; a &ldquo;Colour by&rdquo; switch can show the BGC Mining tools alone. An arrow carries its locus tag only when its body (the arrow without its head) is wide enough to hold it, and a narrower gene has none, selected or not. Hover it or Tab onto it for its popover, select it (click, Enter or Space) to open it on the BGC Annotate tab with its evidence, or zoom in until the arrow is wide enough. Track 2 marks the starfish captains on the cluster&apos;s contig, and the prediction of each detector is drawn below it.
+              <Lead>The full track.</Lead> Zoom with the buttons (<Code>+</Code> / <Code>-</Code>), the mini-map or by dragging. Gene arrows show strand and are coloured by role, taken from {stepTitle(BGC_ANNOTATE)} where it has a summary of the gene and from the BGC Mining tools otherwise; a &ldquo;Colour by&rdquo; switch can show the BGC Mining tools alone. An arrow carries its locus tag only when its body (the arrow without its head) is wide enough to hold it, and a narrower gene has none, selected or not. Hover it or Tab onto it for its popover, select it (click, Enter or Space) to open it in the BGC Annotate view with its evidence, or zoom in until the arrow is wide enough. Track 2 marks the starfish captains on the cluster&apos;s contig (with none within the distance the report records, it says so with the number), and the prediction of each detector is drawn below it.
             </li>
             <li>
               <Lead>{stepLabel(BGC_MINING)}.</Lead> The tool consensus matrix: one row for each tool that predicted the cluster, with its original id, class, coordinates, boundaries, length and its own score captioned as that tool defines it, and how far it agrees with the consensus.
@@ -224,16 +269,19 @@ export const HelpPage: React.FC = () => {
               <Lead>{stepLabel(BGC_ANNOTATE)}.</Lead> The cluster&apos;s counts and families, the curated-match label (S1 to S4) with the reference it rests on, and a gene table: product and its source, role and level, protein class and integrity, localization and secretion, and a virulence or resistance column when some gene has a statement. The Evidence button of a gene lists the rows its values rest on, with tool, version, database and score. The cluster&apos;s own evidence rows are listed below, 25 at a time.
             </li>
             <li>
-              <Lead>{stepLabel(CHEMICAL_STRUCTURE)}.</Lead> The route and, for an Assembled cluster, the structure with its assembly ribbon and domain table (each A domain records the substrate called and the one drawn), the cores with the route of each and the reason recorded, the closest characterised cluster by name and antiSMASH&apos;s own core-structure hint as text, labelled a hint, not a prediction. Where a curated match applies, the curated compounds come first and the prediction sits under &ldquo;Predicted (superseded)&rdquo;.
+              <Lead>{stepLabel(CHEMICAL_STRUCTURE)}.</Lead> The route and, for an Assembled cluster, the structure with its assembly ribbon and domain table (each A domain records the substrate called and the one drawn), the cores with the route of each and the reason recorded, the closest characterised cluster by name and antiSMASH&apos;s own core-structure hint as text, labelled a hint, not a prediction. Where a curated match applies, the curated compounds come first and the prediction sits under &ldquo;Predicted (superseded)&rdquo;. A structure with a wildcard atom (an unassigned module) is shown as a partial fragment and is not scored, classified or sent to any service. {BGC_MAP_TRAINING_CAVEAT}
             </li>
             <li>
-              <Lead>{stepLabel(CHEMICAL_CLASSIFICATION)}.</Lead> The classes of the cluster&apos;s structure, and of each curated compound where one applies.
+              <strong className="text-slate-900 dark:text-slate-200">Structure Routes:</strong> Assembled (a collinear NRPS that passes every gate: the only route with a SMILES), Partial (building blocks and core-peptide candidates, no SMILES), Homology analog (iterative and hybrid polyketide synthases and the like: the closest characterised cluster by name), Class only (terpene synthases and the other routes), Needs review (evidence is missing, the tools disagree or a gate failed) and Skipped (a locus with no scaffold-forming core). The glossary below gives each meaning.
             </li>
             <li>
-              <Lead>{stepLabel(BIOACTIVITY_PROPERTIES)}.</Lead> The cluster&apos;s molecular properties and, where they apply, the curated compounds&apos; profiles and MIBiG&apos;s curated bioactivities.
+              <Lead>{stepLabel(CHEMICAL_CLASSIFICATION)}.</Lead> The NPClassifier pathway, superclass and class and the ClassyFire ChemOnt classes of each structure, the class of the MIBiG hit (only when the hit may name the BGC) and the FunSuite rule-based class; CHAMOIS classes appear only if you asked for them. Where a curated match applies, each curated compound is classified and a cluster&apos;s class is the set of its compounds&apos; classes. ClassyFire&apos;s answers are not reproducible, and a class matched on the structure without its stereochemistry says so.
             </li>
             <li>
-              <Lead>Starship Machinery.</Lead> The captains of the cluster&apos;s contig in coordinate order, with family, score and span; for a Gene Prediction sequence also their state and profile coverage beside the sequence&apos;s other Starship components. The nearest captain shows its distance, side and orientation against the cluster&apos;s first gene: a FunSuite heuristic, never a Starship call.
+              <Lead>{stepLabel(BIOACTIVITY_PROPERTIES)}.</Lead> The average molecular mass, the ADMET-AI properties (logP, TPSA, donors and acceptors, QED, Lipinski violations) and, if you asked, Deep-PK&apos;s endpoints, a column for each compound. Rotatable bonds and the bioactivity propensity scores are not computed. Curated compounds are profiled the same way and shown beside MIBiG&apos;s curated bioactivities, labelled <em>observed (curated)</em>. The answers of an online service (ClassyFire, Deep-PK) carry the label <em>online service, not reproducible</em>.
+            </li>
+            <li>
+              <Lead>Starship Machinery.</Lead> A genome&apos;s cluster only: the starfish captains of the cluster&apos;s contig in coordinate order, with family, score and span. The nearest captain, within the distance threshold the report records (1,000 bp by default), shows its distance, side and whether it is oriented like the BGC&apos;s first gene, the BGC gene nearest the captain: a filled chip marks the one oriented like it. It is a FunSuite heuristic (distance and orientation), not a Starship call. A Starship&apos;s machinery is on its dashboard and in its Genes view.
             </li>
             <li>
               <Lead>MIBiG &amp; FunBGCs Synteny.</Lead> The gene pairs against one reference at a time: a switch chooses between the MIBiG hit (KnownClusterBlast), the MIBiG entries and the FunBGCs entries BGC Annotate matched. The figure draws the query gene at its real coordinates and strand, the percent identity and the reference gene, at the reference&apos;s own positions when the report records them and as a ladder, not to scale, otherwise. Beside it, the record of the selected reference: its accession and page, the compounds, the organism, the release, the numbers of the match and the collinearity of the gene order; a rule is named by its id (the rules are in the documentation).
@@ -244,19 +292,19 @@ export const HelpPage: React.FC = () => {
     },
     {
       id: 'exports',
-      title: '6. Exports and the final output',
+      title: '8. Exports and the final output',
       icon: Download,
       content: (
         <div className={SECTION_TEXT}>
           <ul className={LIST}>
             <li>
-              <Lead>Figures.</Lead> The <Code>Export</Code> button of a figure saves a vector SVG or a PNG at 300 DPI, on a white sheet in the light palette whatever the theme of the page. The genomic track, the GCF network and the chemical-space scatter are drawn for the file at a fixed size, so the file is the same from any window.
+              <Lead>Figures.</Lead> The <Code>Export</Code> button of a figure saves a vector SVG or a PNG at 300 DPI, on a white sheet in the light palette whatever the theme of the page. The genomic track, the GCF network and the chemical-space plot are drawn for the file at a fixed size, so the file is the same from any window.
             </li>
             <li>
-              <Lead>Annotated files.</Lead> The {stepTitle(BGC_ANNOTATE)} page offers the annotated BGC table, GFF3 and gene table, one GenBank for each cluster, or all of them in one ZIP; a cluster&apos;s tab offers its own GenBank.
+              <Lead>Annotated TSV, GFF3 and GenBank.</Lead> Below the Annotation columns of a genome&apos;s Clusters, and after a Starship&apos;s Genes table, each file BGC Annotate writes with its summaries added is a download: the BGC table, the GFF3, the gene table, one GenBank per cluster, or all of them in one ZIP; a cluster&apos;s {stepTitle(BGC_ANNOTATE)} view offers its own GenBank. They are copies of the consolidation&apos;s files; the files in <Code>consolidated/</Code> stay as BGC Mining wrote them, because Chemical Structure and BGC Annotate read them.
             </li>
             <li>
-              <Lead>Final output.</Lead> The Dashboard lists the files of <Code>h_final_output/</Code>, which <Code>funsuite export results/&lt;sample&gt;</Code> writes at the end of every job: the merged report as JSON, the re-annotated GenBank and a valid GFF3, TSV summaries of the BGCs, the compounds, the genes (every gene of a Gene Prediction sequence, in or out of a cluster), the genome and the Starship, a README and a manifest with the size and sha256 of every file. A cluster&apos;s GenBank is cut on request.
+              <Lead>Final output.</Lead> The dashboard&apos;s <Code>Files</Code> menu lists the files of <Code>h_final_output/</Code>, which <Code>funsuite export results/&lt;sample&gt;</Code> writes at the end of every job: the merged report as JSON, the re-annotated GenBank and a valid GFF3, TSV summaries of the BGCs, the compounds, the genes (every gene of a Gene Prediction sequence, in or out of a cluster), the genome and the Starship, a README and a manifest with the size and sha256 of every file. A cluster&apos;s GenBank is cut on request.
             </li>
             <li>
               <Lead>Whole job.</Lead> <Code>Download .zip</Code> on the Progress page gives the results tree and the logs. Each report records the FunSuite version and commit that wrote it.
@@ -267,13 +315,16 @@ export const HelpPage: React.FC = () => {
     },
     {
       id: 'keyboard',
-      title: '7. Keyboard and display',
+      title: '9. Keyboard and display',
       icon: Keyboard,
       content: (
         <div className={SECTION_TEXT}>
           <ul className={LIST}>
             <li>
-              <Lead>Moving about.</Lead> The first Tab stop is a link that skips the header. Tab and Shift+Tab walk the bar and the view menu. The menu never scrolls sideways: what does not fit is in the <Code>More</Code> button, which Down or Enter opens, Down and Up move through, and Escape closes and gives the focus back. A dialog or drawer closes with Escape and gives the focus back.
+              <Lead>Moving about.</Lead> The first Tab stop is a link that skips the header. Tab and Shift+Tab walk the bar and the view menu. A picker opens with Enter or Space, filters as you type, and moves through its links with Down, Up, Home and End. The menu never scrolls sideways: what does not fit is in the <Code>More</Code> button, which Down or Enter opens, Down and Up move through, and Escape closes and gives the focus back. A dialog or drawer closes with Escape and gives the focus back.
+            </li>
+            <li>
+              <Lead>The dashboards.</Lead> A section chip scrolls to its section and moves the focus to the section&apos;s heading; the <Code>Files</Code> menu is a button that Down opens and Escape closes.
             </li>
             <li>
               <Lead>The full track.</Lead> Click it or Tab into it first: while the focus is in the track, <Code>+</Code> / <Code>-</Code> zoom, <Code>0</Code> resets the view, and the left / right arrows open the previous / next BGC (on a gene they move along the cluster instead). With the focus anywhere else these keys do nothing.
@@ -374,7 +425,7 @@ export const HelpPage: React.FC = () => {
           How to Use FunSuite-BGC-NP
         </h1>
         <p className="text-sm text-slate-600 dark:text-slate-400 max-w-3xl leading-relaxed">
-          How to run a job, open results you already have, follow a job, read the pages of each step and the seven tabs of a cluster, export what you find and move about with the keyboard. What each tool does is on the About FunSuite-BGC-NP page; every rule it follows, by its id, is on the <a {...pageLinkProps(RULES_ROUTE)} className={RULE_LINK_CLASS}>Features and Rules</a> page.
+          How to run a job, open results you already have, follow a job, find your way by the address, the bar and the view menu, read the dashboards and the other views of a sample and the seven views of a cluster, export what you find and move about with the keyboard. What each tool does is on the About FunSuite-BGC-NP page; every rule it follows, by its id, is on the <a {...pageLinkProps(RULES_ROUTE)} className={RULE_LINK_CLASS}>Features and Rules</a> page.
         </p>
       </div>
 

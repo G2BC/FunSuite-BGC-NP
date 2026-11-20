@@ -49,6 +49,15 @@ export function heatStep(share: number): HeatStep {
   return 4;
 }
 
+/**
+ * The shade of a cell that holds a value between a floor and 1 (a probability that counts from the floor): the stretch from the floor to 1 is the share, so a value at the floor takes the palest
+ * step and one near 1 the darkest (T805: the CHAMOIS table of a genome). A value under the floor has no cell.
+ */
+export function shadeAbove(value: number, floor: number): HeatStep {
+  if (!(value >= floor) || !(floor < 1)) return 0;
+  return heatStep((value - floor) / (1 - floor));
+}
+
 // ------------------------------------------------------------------------------------------------------------------------------
 // Donut and rings
 // ------------------------------------------------------------------------------------------------------------------------------

@@ -8,14 +8,12 @@ import {
   VIRULENCE_FAMILY_ROLE_TITLE,
   EFFECTOR_CANDIDATE_TITLE,
   EFFECTOR_CANDIDATE_WORDS,
-  virulenceCountWords,
   virulenceRowsOf,
   type GeneEvidenceView,
   type GeneVirulenceView,
   type StarshipCargoView,
   type VirulenceBlockView,
   type VirulenceRowFacts,
-  type VirulenceRunView,
 } from '../../utils/annotationRecord';
 import type { SecretionClass } from '../../types/bgc';
 import { EvidenceLevelBadge } from './AnnotationBadges';
@@ -351,38 +349,6 @@ export const StarshipPositionLine: React.FC<{ view: StarshipCargoView }> = ({ vi
       <p data-testid="bgc-starship-position" className="text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
         {view.words}
       </p>
-    </div>
-  );
-};
-
-/**
- * The run's host context as a value, and the genes with a claim on the axis (the step page, under its counts). The tooltip of the host context holds why a tool that needs a declared host did not run, with
- * the reason the report records, the closed release gate and the statement of the two host tracks; a screen reader reads the same text through the description (decision 80: never a sentence of the page).
- */
-export const VirulenceRunLine: React.FC<{ run: VirulenceRunView }> = ({ run }) => {
-  const descriptionId = useId();
-  if (run.state !== 'recorded') return null;
-  const counts = virulenceCountWords(run);
-  return (
-    <div data-testid="virulence-run" className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-      <span
-        data-testid="host-context"
-        data-host={run.hostContext}
-        title={run.titleLines.join('\n')}
-        aria-describedby={descriptionId}
-        className="inline-block max-w-full px-2 py-0.5 rounded-md border border-slate-500 dark:border-slate-400 bg-slate-50 dark:bg-dark-950 text-caption font-semibold text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]"
-      >
-        Host context: {run.hostWords}
-      </span>
-      <span id={descriptionId} className="sr-only">
-        {run.titleLines.join(' ')}
-      </span>
-      {counts !== null && (
-        <span data-testid="virulence-counts" className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
-          Virulence: {counts}
-          {run.effectorCandidates > 0 ? `; ${run.effectorCandidates} ${EFFECTOR_CANDIDATE_WORDS.toLowerCase()}${run.effectorCandidates === 1 ? '' : 's'}` : ''}
-        </span>
-      )}
     </div>
   );
 };

@@ -48,7 +48,8 @@ const REPORTS = {
 const factsOf = (mod) => Object.fromEntries(Object.entries(REPORTS).map(([name, report]) => [name, sampleFacts(report)]));
 const FACTS = factsOf(menu);
 
-const STEPS_AFTER_MINING = ['bgc-annotate', 'chemical-structure', 'chemical-classification', 'bioactivity-properties'];
+// the whole-sample step pages the menu listed from T795 to T807 are retired (T808): no sample offers them (the address is redirected, `sampleViews.test.mjs`)
+const RETIRED_STEP_VIEWS = ['bgc-annotate', 'chemical-structure', 'chemical-classification', 'bioactivity-properties'];
 
 /** What is wrong with a copy of the module (the real one, or a mutant): a list of sentences, empty when nothing is. */
 function findings(mod) {
@@ -60,16 +61,17 @@ function findings(mod) {
   const views = (cluster, name) => mod.viewMenuItems(cluster, facts[name]).map((item) => item.view);
 
   // 1. the views of the whole sample, by kind and by what the sample has (§6.1)
-  check('a genome with compounds', views(null, 'genomeCompounds'), ['dashboard', 'clusters', 'compounds', ...STEPS_AFTER_MINING]);
-  check('a genome with gene cluster families', views(null, 'genomeFamilies'), ['dashboard', 'clusters', 'gcf-network', ...STEPS_AFTER_MINING]);
-  check('a genome with no structure shows two whole-sample views, then today\'s pages', views(null, 'genomeBare'), ['dashboard', 'clusters', ...STEPS_AFTER_MINING]);
-  check('a genome no detector called a cluster on has the two and no page of the steps', views(null, 'genomeNoCluster'), ['dashboard', 'clusters']);
-  check('a Starship shows its three, then the pages of the steps that have a cluster to show', views(null, 'starshipCluster'), ['dashboard', 'genes', 'gene-prediction', 'chemical-structure', 'chemical-classification', 'bioactivity-properties']);
+  check('a genome with compounds', views(null, 'genomeCompounds'), ['dashboard', 'clusters', 'compounds']);
+  check('a genome with gene cluster families', views(null, 'genomeFamilies'), ['dashboard', 'clusters', 'gcf-network']);
+  check('a genome with no structure shows two whole-sample views', views(null, 'genomeBare'), ['dashboard', 'clusters']);
+  check('a genome no detector called a cluster on has the same two', views(null, 'genomeNoCluster'), ['dashboard', 'clusters']);
+  check('a Starship with a detected cluster shows its three', views(null, 'starshipCluster'), ['dashboard', 'genes', 'gene-prediction']);
   check('a Starship with no detected cluster shows its three and no more', views(null, 'starshipNoCluster'), ['dashboard', 'genes', 'gene-prediction']);
   check('a Starship with no Gene Prediction record has no such view', views(null, 'starshipNothing'), ['dashboard', 'genes']);
-  check('a genome that holds a Gene Prediction record has its view (the dataset decides, not the kind)', views(null, 'genomeGenePrediction'), ['dashboard', 'clusters', 'compounds', 'gene-prediction', ...STEPS_AFTER_MINING]);
-  check('a Starship whose clusters hold compounds has no Compounds view: that is a genome\'s', views(null, 'starshipCompounds'), ['dashboard', 'genes', 'chemical-structure', 'chemical-classification', 'bioactivity-properties']);
-  check('a Starship whose clusters are in a family has no GCF Network: one sequence is no network', views(null, 'starshipFamilies'), ['dashboard', 'genes', 'chemical-structure', 'chemical-classification', 'bioactivity-properties']);
+  check('a genome that holds a Gene Prediction record has its view (the dataset decides, not the kind)', views(null, 'genomeGenePrediction'), ['dashboard', 'clusters', 'compounds', 'gene-prediction']);
+  check('a Starship whose clusters hold compounds has no Compounds view: that is a genome\'s', views(null, 'starshipCompounds'), ['dashboard', 'genes']);
+  check('a Starship whose clusters are in a family has no GCF Network: one sequence is no network', views(null, 'starshipFamilies'), ['dashboard', 'genes']);
+  check('no sample offers a step page of the whole sample (T808)', Object.keys(REPORTS).map((name) => views(null, name).filter((view) => RETIRED_STEP_VIEWS.includes(view))), Object.keys(REPORTS).map(() => []));
 
   // 2. the views of one cluster
   const FIVE = ['bgc-mining', 'bgc-annotate', 'chemical-structure', 'chemical-classification', 'bioactivity-properties'];
@@ -87,19 +89,17 @@ function findings(mod) {
   check('on a Starship\'s cluster the break stands before the synteny', item('c', 'starshipCluster', 'synteny').startsGroup, true);
   check('Gene Prediction is a word, not a step of the five', item(null, 'starshipCluster', 'gene-prediction'), { view: 'gene-prediction', title: 'Gene Prediction', badge: null, name: 'Gene Prediction', startsGroup: false });
   check('the dashboard and the genes are words', [item(null, 'starshipCluster', 'dashboard').badge, item(null, 'starshipCluster', 'genes').title], [null, 'Genes']);
-  check('today\'s step pages carry their number, and the break stands before the first', ['bgc-annotate', 'chemical-structure'].map((view) => { const entry = item(null, 'genomeBare', view); return [entry.badge, entry.startsGroup]; }), [['2', true], ['3', false]]);
-  check('no break in a menu that has no step pages', mod.viewMenuItems(null, facts.genomeNoCluster).map((entry) => entry.startsGroup), [false, false]);
-  check('a Starship\'s three have no break', mod.viewMenuItems(null, facts.starshipNoCluster).map((entry) => entry.startsGroup), [false, false, false]);
+  check('a menu of the whole sample has no break: its views are of one kind', Object.keys(REPORTS).map((name) => mod.viewMenuItems(null, facts[name]).filter((entry) => entry.startsGroup).length), Object.keys(REPORTS).map(() => 0));
   check('the name of the menu', [mod.viewMenuLabel('BGC_003_Redu_c0002', 'genome'), mod.viewMenuLabel(null, 'genome'), mod.viewMenuLabel(null, 'starship')], ['Views of BGC_003_Redu_c0002', 'Views of the whole genome', 'Views of the whole Starship']);
   check('the names of the views', ['dashboard', 'gene-prediction', 'chemical-structure', 'synteny', 'constructor', 'nonsense'].map((view) => mod.viewName(view)), ['Dashboard', stepLabel('gene-prediction'), 'Step 3: Chemical Structure', 'MIBiG & FunBGCs Synteny', 'constructor', 'nonsense']);
 
   // 4. the current item
   const list = mod.viewMenuItems(null, facts.genomeBare);
-  check('the current item is the view of the address', [mod.currentItemIndex(list, 'dashboard'), mod.currentItemIndex(list, 'chemical-structure')], [0, 3]);
-  check('no view, or one the place does not offer, is no current item', [mod.currentItemIndex(list, null), mod.currentItemIndex(list, 'genes'), mod.currentItemIndex(list, 'synteny')], [null, null, null]);
+  check('the current item is the view of the address', [mod.currentItemIndex(list, 'dashboard'), mod.currentItemIndex(list, 'clusters')], [0, 1]);
+  check('no view, or one the place does not offer, is no current item', [mod.currentItemIndex(list, null), mod.currentItemIndex(list, 'genes'), mod.currentItemIndex(list, 'synteny'), mod.currentItemIndex(list, 'bgc-annotate')], [null, null, null, null]);
 
   // 5. offered, in one function: every item of the menu is offered, every other view is not (also an unknown one)
-  const everyView = ['dashboard', 'clusters', 'genes', 'compounds', 'gcf-network', 'gene-prediction', ...STEPS_AFTER_MINING, ...CLUSTER_VIEWS, 'nonsense', 'constructor', '__proto__'];
+  const everyView = ['dashboard', 'clusters', 'genes', 'compounds', 'gcf-network', 'gene-prediction', ...RETIRED_STEP_VIEWS, ...CLUSTER_VIEWS, 'nonsense', 'constructor', '__proto__'];
   for (const name of Object.keys(REPORTS)) {
     for (const cluster of [null, 'BGC_001_x']) {
       const listed = new Set(mod.viewMenuItems(cluster, facts[name]).map((entry) => entry.view));
@@ -123,7 +123,6 @@ function findings(mod) {
     "which a Starship's cluster does not have: the machinery belongs to the element and is on its dashboard",
     null,
   ]);
-  check('the whole-sequence BGC is no detected cluster', [mod.detectedClusterCount(facts.starshipCluster), mod.detectedClusterCount(facts.starshipNoCluster), mod.detectedClusterCount(facts.genomeBare)], [1, 0, 6]);
 
   // 6. the More rule over the widths the mock-ups measured (§6.7): a bar padded 24 px a side from 1100 px and 16 px below, with a classic scrollbar, the count of items the proposal states
   const input = (name, available, current = 0) => ({
@@ -282,22 +281,16 @@ describe('The battery can fail: mutated copies of utils/viewMenu.ts disagree wit
     ['a Starship offers the network', "case 'gcf-network':\n      return only('genome') ??", "case 'gcf-network':\n      return"],
     ['Gene Prediction is always offered', "return facts.hasGenePrediction ? null :", 'return null ||'],
     ['Gene Prediction is a Starship\'s alone', "return facts.hasGenePrediction ? null :", "return facts.hasGenePrediction && kind === 'starship' ? null :"],
-    ['a Starship lists BGC Annotate beside its genes', "if (kind === 'starship') return 'which a Starship lists as its Genes';", ''],
-    ['the whole-sequence BGC is a detected cluster', 'facts.clusterIds.filter((id) => !facts.wholeSequenceIds.includes(id)).length', 'facts.clusterIds.length'],
-    ['a step page is offered with no cluster', "      return detectedClusterCount(facts) > 0 ? null : `which has nothing to show for a ${kindWord(kind)} in which no detector called a cluster`;", '      return null;'],
-    ['BGC Annotate\'s page is offered with no cluster', "return detectedClusterCount(facts) > 0 ? null : 'which has nothing to show for a genome in which no detector called a cluster';", 'return null;'],
     ['the machinery is a view of a Starship\'s cluster', "if (view === 'starship-machinery' && kind === 'starship') return", "if (false) return"],
     ['the machinery is not a view of a genome\'s cluster', "if (view === 'starship-machinery' && kind === 'starship') return", "if (view === 'starship-machinery') return"],
     ['the dashboard is not always offered', "    case 'dashboard':\n      return null;", "    case 'dashboard':\n      return facts.clusterIds.length > 0 ? null : 'x';"],
-    ['today\'s pages come before the design\'s', "return [...design, ...INTERIM_STEP_PAGES]", "return [...INTERIM_STEP_PAGES, ...design]"],
-    ['the dashboard is not first', "['dashboard', 'clusters', 'genes', 'compounds', 'gcf-network', 'gene-prediction']", "['clusters', 'dashboard', 'genes', 'compounds', 'gcf-network', 'gene-prediction']"],
-    ['the genes come after Gene Prediction', "['dashboard', 'clusters', 'genes', 'compounds', 'gcf-network', 'gene-prediction']", "['dashboard', 'clusters', 'gene-prediction', 'compounds', 'gcf-network', 'genes']"],
+    ['the dashboard is not first', "return WHOLE_SAMPLE_VIEWS.filter((view) => wholeSampleViewProblem(view, facts) === null);", "return [...WHOLE_SAMPLE_VIEWS].reverse().filter((view) => wholeSampleViewProblem(view, facts) === null);"],
+    ['the genes come after Gene Prediction', "return WHOLE_SAMPLE_VIEWS.filter((view) => wholeSampleViewProblem(view, facts) === null);", "return [...WHOLE_SAMPLE_VIEWS].sort((a, b) => Number(a === 'genes') - Number(b === 'genes')).filter((view) => wholeSampleViewProblem(view, facts) === null);"],
     ['a step has no number', "return { view, title: step.title, badge: String(step.order), name: stepLabel(step.id), startsGroup };", "return { view, title: step.title, badge: null, name: stepLabel(step.id), startsGroup };"],
     ['a step is named by its title alone', "name: stepLabel(step.id), startsGroup };", "name: step.title, startsGroup };"],
     ['Gene Prediction carries a number', "if (step !== null && step.order >= 1)", "if (step !== null)"],
     ['the break stands before every item that is no step', 'const startsGroup = !isStep && !seenAfterSteps;', 'const startsGroup = !isStep;'],
     ['no break between the steps and the views after them', 'const startsGroup = !isStep && !seenAfterSteps;', 'const startsGroup = false;'],
-    ['the break stands before today\'s pages one by one', 'const startsGroup = interim && !seenInterim;', 'const startsGroup = interim;'],
     ['the menu is named by the sample', 'cluster !== null ? `Views of ${cluster}`', 'cluster !== null ? `Views of the sample`'],
     ['the current item is the first', 'const at = items.findIndex((item) => item.view === view);', 'const at = 0;'],
     ['the current item is never none', 'return at < 0 ? null : at;', 'return Math.max(at, 0);'],

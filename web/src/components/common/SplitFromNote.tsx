@@ -1,6 +1,7 @@
 import React from 'react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { splitView } from '../../utils/bgcSplit';
+import { Breakable } from './Breakable';
 
 /**
  * The BGC page's note for a BGC the consolidation cut out of a larger consensus BGC (T443 part c): what it was cut from, the anchor
@@ -27,7 +28,7 @@ export function SplitFromTag({ bgc }: { bgc: ConsolidatedBGC }) {
   if (view === null) return null;
   return (
     <span data-testid="split-from-tag" className="block font-sans text-xs font-normal text-slate-700 dark:text-slate-300 pr-3">
-      {view.tag}
+      <Breakable text={view.tag} />
     </span>
   );
 }

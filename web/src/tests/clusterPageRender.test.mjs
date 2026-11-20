@@ -67,6 +67,8 @@ const contextOf = (report, served) => ({
   setCuratedSourceFilter: () => {},
   structureBasisFilter: 'All',
   setStructureBasisFilter: () => {},
+  routeFilter: 'All',
+  setRouteFilter: () => {},
   minSimilarity: 0,
   setMinSimilarity: () => {},
   resetFilters: () => {},

@@ -93,6 +93,8 @@ export interface MatrixPanel extends PanelBase {
 
 export interface ToxPanel extends PanelBase {
   kind: 'tox';
+  /** The panel is as wide as the page and lays its bars out in columns (more than four compounds). */
+  columns: boolean;
   rows: { index: number; toxic: number; safe: number }[];
 }
 
@@ -196,6 +198,9 @@ export function bioCompounds(clusters: readonly ClusterInput[]): (BioCompound & 
   );
 }
 
+/** The section of a genome with clusters and no structure to profile: no figure and no panel, so the page says so in one line. */
+export const EMPTY_BIOACTIVITIES: BioactivitiesView = { figures: [], compounds: [], panels: [] };
+
 const REST_NOTE = 'REST service, not reproducible.';
 
 /**
@@ -241,12 +246,14 @@ export function bioactivitiesView(input: { clusters: readonly ClusterInput[] }):
   const answered = compounds.flatMap((compound, index) => (compound.deeppk !== null && compound.deeppk.endpoints.length > 0 ? [index] : []));
   const endpoints = endpointsOf(compounds);
   const calls = answered.map((index) => new Map((compounds[index].deeppk?.endpoints ?? []).map((endpoint) => [endpoint.name, endpoint] as const)));
-  const tox = toxPanel(answered, calls);
+  const tox = toxPanel(answered, calls, many ? 12 : 4);
   const profiled = compounds.flatMap((compound, index) => (Object.keys(compound.admet).length > 0 ? [index] : []));
   const admet = admetPanel(compounds, profiled);
   const callsPanel = deepPkCalls(compounds, answered, calls, endpoints);
   const strips = deepPkStrips(compounds, answered, calls, endpoints);
-  panels.push(drugs, phys, tox, admet, callsPanel, strips);
+  // with a row for each compound the matrix leads and the toxicity calls, one bar for each compound, take the full width in columns after the two tables of calls; with up to four compounds the page is the one of a Starship
+  if (many) panels.push(phys, drugs, admet, callsPanel, tox, strips);
+  else panels.push(drugs, phys, tox, admet, callsPanel, strips);
 
   const qed = compounds.map((compound) => compound.physchem.qed).filter((value): value is number => value !== null);
   const admetCount = ADMET_GROUPS.reduce((sum, [, keys]) => sum + keys.filter((key) => compounds.some((compound) => compound.admet[key] !== undefined)).length, 0);
@@ -328,7 +335,7 @@ function matrixPanel(compounds: readonly CompoundMeasures[], shown: readonly num
 
 type Calls = readonly Map<string, { category: string; name: string; task: string; prediction: number | string; probability?: number | null }>[];
 
-function toxPanel(answered: readonly number[], calls: Calls): ToxPanel | null {
+function toxPanel(answered: readonly number[], calls: Calls, span: number): ToxPanel | null {
   const rows = answered.flatMap((index, i) => {
     const values = [...calls[i].values()];
     const toxic = values.filter((endpoint) => endpoint.prediction === 'Toxic').length;
@@ -337,7 +344,7 @@ function toxPanel(answered: readonly number[], calls: Calls): ToxPanel | null {
   });
   if (rows.length === 0) return null;
   const total = Math.max(...rows.map((row) => row.toxic + row.safe));
-  return { kind: 'tox', key: 'tox', title: 'Toxicity calls', unit: `of the ${n0(total)} toxicity endpoints with a call (Deep-PK)`, rule: null, span: 4, rows };
+  return { kind: 'tox', key: 'tox', title: 'Toxicity calls', unit: `of the ${n0(total)} toxicity endpoints with a call (Deep-PK)`, rule: null, span, columns: span === 12, rows };
 }
 
 function admetPanel(compounds: readonly CompoundMeasures[], profiled: readonly number[]): FingerprintPanel | null {

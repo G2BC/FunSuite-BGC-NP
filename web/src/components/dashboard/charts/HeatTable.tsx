@@ -18,14 +18,14 @@ export interface HeatColumn {
 /**
  * A heat table: one row for each item and one column for each reading, each cell its COUNT shaded by its share of its row (five steps, `dv-heat-0` to `-4`, each holding its text at 4.5:1 in both
  * themes). The count is printed in every cell, so the shade only adds the comparison; a cell with no count is left blank, not a 0. The column heads are written upright to keep the table narrow.
- * It scrolls inside its own region where the panel is narrower than the table.
+ * It scrolls inside its own region where the panel is narrower than the table; `stretch` makes it as wide as the panel, its columns sharing the width (a table of few columns in a wide panel).
  */
-export const HeatTable: React.FC<{ caption: string; rows: readonly HeatRow[]; cols: readonly HeatColumn[] }> = ({ caption, rows, cols }) => {
+export const HeatTable: React.FC<{ caption: string; rows: readonly HeatRow[]; cols: readonly HeatColumn[]; stretch?: boolean }> = ({ caption, rows, cols, stretch = false }) => {
   if (rows.length === 0 || cols.length === 0) return null;
   const head = Math.min(220, Math.max(...cols.map((col) => nodeText(col.label).length)) * 7 + 14);
   return (
     <ChartScroller label={caption}>
-      <table className="table-fixed border-separate border-spacing-0.5 text-xs" style={{ minWidth: 168 + 28 * cols.length }}>
+      <table className={`table-fixed border-separate border-spacing-0.5 text-xs${stretch ? ' w-full' : ''}`} style={{ minWidth: 168 + 28 * cols.length }}>
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr>

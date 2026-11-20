@@ -24,6 +24,7 @@ import { ANNOTATION_ROLE_COLORS, ANNOTATION_ROLE_FALLBACK } from './colorScales.
 import { tally, tallyBy } from './dashboardTallies.ts';
 import { familyName } from './familyNames.ts';
 import { coreEvidence } from './structureRoute.ts';
+import type { CoreView } from './structureRoute.ts';
 
 /** One detected cluster as the section reads it: its record and the names the page prints. */
 export interface ClusterInput {
@@ -204,7 +205,7 @@ function membersLine(entries: readonly (readonly [string, number])[], limit = 7)
 const INTEGRITY_ASSESSED = new Set(['competent', 'degraded', 'truncated_model']);
 
 /** Catalytic integrity of the element's genes (rule BA-9): a donut, only when a residue check read some gene. */
-function integrityPanel(genes: readonly DashboardGene[]): BarsPanel | null {
+export function integrityPanel(genes: readonly DashboardGene[]): BarsPanel | null {
   const read = tallyBy(
     genes.filter((gene) => gene.integrity !== null),
     (gene) => gene.integrity,
@@ -266,7 +267,7 @@ function geneCazyFamilies(gene: DashboardGene): string[] {
 const cazyPrefix = (family: string): string => /^[A-Z]+/.exec(family)?.[0] ?? family;
 
 /** CAZymes by CAZy class: a gene with a catalytic family and a binding module is counted under both classes it carries. */
-function cazymePanel(metadata: unknown, genes: readonly DashboardGene[], inside: ReadonlySet<string> | null): FamiliesPanel | null {
+export function cazymePanel(metadata: unknown, genes: readonly DashboardGene[], inside: ReadonlySet<string> | null): FamiliesPanel | null {
   const cazymes = genes.filter((gene) => gene.proteinClass !== null && CAZY_CLASS_OF_CLASS.has(gene.proteinClass));
   if (cazymes.length === 0) return null;
   const { tones, words } = tonesOf('#0d9488', inside);
@@ -308,7 +309,7 @@ function cazymePanel(metadata: unknown, genes: readonly DashboardGene[], inside:
 }
 
 /** P450s by PANTHER family (a grouping, not a CYP name); the eight biggest. */
-function p450Panel(metadata: unknown, genes: readonly DashboardGene[], inside: ReadonlySet<string> | null): FamiliesPanel | null {
+export function p450Panel(metadata: unknown, genes: readonly DashboardGene[], inside: ReadonlySet<string> | null): FamiliesPanel | null {
   const p450 = genes.filter((gene) => gene.proteinClass === 'cytochrome_p450');
   if (p450.length === 0) return null;
   const { tones, words } = tonesOf(roleTone('tailoring'), inside);
@@ -336,7 +337,7 @@ function p450Panel(metadata: unknown, genes: readonly DashboardGene[], inside: R
 }
 
 /** Peptidases by MEROPS catalytic type, with the families of each. */
-function meropsPanel(metadata: unknown, genes: readonly DashboardGene[], inside: ReadonlySet<string> | null): FamiliesPanel | null {
+export function meropsPanel(metadata: unknown, genes: readonly DashboardGene[], inside: ReadonlySet<string> | null): FamiliesPanel | null {
   const peptidases = genes.filter((gene) => gene.proteinClass === 'peptidase');
   if (peptidases.length === 0) return null;
   const { tones, words } = tonesOf(roleTone('other_enzymatic'), inside);
@@ -399,31 +400,33 @@ function rolesPanel(cluster: ClusterInput, genes: readonly DashboardGene[], seve
   };
 }
 
-/** The core enzymes of the cluster (the Chemical Structure step's evidence): their classes, their active-site checks and the domain architecture of the longest. */
-function corePanels(cluster: ClusterInput, several: boolean): { classes: BarsPanel | null; checks: BarsPanel | null; domains: DomainsPanel | null } {
-  const evidence = coreEvidence(cluster.bgc.structure_prediction);
-  if (evidence === null || evidence.state !== 'rows') return { classes: null, checks: null, domains: null };
-  const cores = evidence.rows;
-  const out: { classes: BarsPanel | null; checks: BarsPanel | null; domains: DomainsPanel | null } = { classes: null, checks: null, domains: null };
+/**
+ * The two count panels of core enzymes: by the class the routing gives them, and by antiSMASH's active-site check (T802; a genome counts the cores of every cluster at once, T804). `title` words the panel's
+ * title and `key` its key; the classes panel is `classesSpan` columns wide.
+ */
+export function coreCountPanels(cores: readonly CoreView[], opts: { key: string; title: (title: string) => string; classesSpan: number }): { classes: BarsPanel; checks: BarsPanel | null } {
   const classes = tally(cores.map((core) => core.canonicalClass ?? 'not mapped'));
-  out.classes = {
-    kind: 'cores',
-    key: `cores:${cluster.shortId}`,
-    title: titled('Core enzymes', cluster, several),
-    unit: 'core enzymes, by the class the routing gives them',
-    rule: null,
-    span: 4,
-    rows: classes.map(([name, n]) => ({ key: name, label: name === 'not mapped' ? 'Not mapped' : name, plain: name === 'not mapped' ? 'Not mapped' : name, count: n, tone: null, mono: name !== 'not mapped' })),
-    total: cores.length,
-    totalLabel: 'cores',
+  const out: { classes: BarsPanel; checks: BarsPanel | null } = {
+    classes: {
+      kind: 'cores',
+      key: `cores:${opts.key}`,
+      title: opts.title('Core enzymes'),
+      unit: 'core enzymes, by the class the routing gives them',
+      rule: null,
+      span: opts.classesSpan,
+      rows: classes.map(([name, n]) => ({ key: name, label: name === 'not mapped' ? 'Not mapped' : name, plain: name === 'not mapped' ? 'Not mapped' : name, count: n, tone: null, mono: name !== 'not mapped' })),
+      total: cores.length,
+      totalLabel: 'cores',
+    },
+    checks: null,
   };
   const checks = tally(cores.map((core) => core.integrity.flag));
   if (checks.some(([flag]) => flag !== 'not_assessed')) {
     const tones: Record<string, string> = { passed: '#047857', failed: '#dc2626', not_assessed: 'var(--dv-tone-3)' };
     out.checks = {
       kind: 'checks',
-      key: `checks:${cluster.shortId}`,
-      title: titled('Catalytic checks of the cores', cluster, several),
+      key: `checks:${opts.key}`,
+      title: opts.title('Catalytic checks of the cores'),
       unit: "core enzymes (antiSMASH's active-site finder)",
       rule: null,
       span: 4,
@@ -432,28 +435,45 @@ function corePanels(cluster: ClusterInput, several: boolean): { classes: BarsPan
       totalLabel: 'cores',
     };
   }
-  const withDomains = cores.filter((core) => core.architecture.length > 1);
-  if (withDomains.length > 0) {
-    const shown = [...withDomains].sort((a, b) => b.architecture.length - a.architecture.length).slice(0, 12);
-    out.domains = {
-      kind: 'domains',
-      key: `domains:${cluster.shortId}`,
-      title: titled('Domain architecture of the cores', cluster, several),
-      unit:
-        (withDomains.length > shown.length ? `the ${shown.length} core enzymes with the most domains, of ${withDomains.length} with two or more` : `the ${plural(shown.length, 'core enzyme', 'core enzymes')} with two or more domains`) +
-        ', in order, as the tools recorded them',
-      rule: null,
-      span: 8,
-      rows: shown.map((core, i) => ({
-        key: `${core.locusTag ?? ''}:${i}`,
-        cluster: cluster.shortId,
-        locusTag: core.locusTag ?? '',
-        canonicalClass: core.canonicalClass,
-        domains: core.architecture.map((domain, k) => ({ key: `${domain.name}:${k}`, name: domain.name, short: domainShortName(domain.name), title: `${domain.name}${domain.subtype !== null ? ` (${domain.subtype})` : ''}` })),
-      })),
-    };
-  }
   return out;
+}
+
+/**
+ * The domain architecture of the core enzymes of one or several clusters (T805: a genome draws it once over every cluster, in section 5): the 12 core enzymes with the most domains, the longest
+ * first (a core with one domain has no architecture to show), each with the cluster it lies in; `null` when no core has two domains or more. `where` gives the panel its key, title and width.
+ */
+export function coreDomainsPanel(clusters: readonly ClusterInput[], where: { key: string; title: string; span: number }): DomainsPanel | null {
+  const withDomains = clusters.flatMap((cluster) => {
+    const evidence = coreEvidence(cluster.bgc.structure_prediction);
+    return evidence === null || evidence.state !== 'rows' ? [] : evidence.rows.filter((core) => core.architecture.length > 1).map((core) => ({ cluster, core }));
+  });
+  if (withDomains.length === 0) return null;
+  const shown = [...withDomains].sort((a, b) => b.core.architecture.length - a.core.architecture.length).slice(0, 12);
+  return {
+    kind: 'domains',
+    key: where.key,
+    title: where.title,
+    unit:
+      (withDomains.length > shown.length ? `the ${shown.length} core enzymes with the most domains, of ${withDomains.length} with two or more` : `the ${plural(shown.length, 'core enzyme', 'core enzymes')} with two or more domains`) +
+      ', in order, as the tools recorded them',
+    rule: null,
+    span: where.span,
+    rows: shown.map(({ cluster, core }, i) => ({
+      key: `${core.locusTag ?? ''}:${i}`,
+      cluster: cluster.shortId,
+      locusTag: core.locusTag ?? '',
+      canonicalClass: core.canonicalClass,
+      domains: core.architecture.map((domain, k) => ({ key: `${domain.name}:${k}`, name: domain.name, short: domainShortName(domain.name), title: `${domain.name}${domain.subtype !== null ? ` (${domain.subtype})` : ''}` })),
+    })),
+  };
+}
+
+/** The core enzymes of the cluster (the Chemical Structure step's evidence): their classes, their active-site checks and the domain architecture of the longest. */
+function corePanels(cluster: ClusterInput, several: boolean): { classes: BarsPanel | null; checks: BarsPanel | null; domains: DomainsPanel | null } {
+  const evidence = coreEvidence(cluster.bgc.structure_prediction);
+  if (evidence === null || evidence.state !== 'rows') return { classes: null, checks: null, domains: null };
+  const counts = coreCountPanels(evidence.rows, { key: cluster.shortId, title: (title) => titled(title, cluster, several), classesSpan: 4 });
+  return { classes: counts.classes, checks: counts.checks, domains: coreDomainsPanel([cluster], { key: `domains:${cluster.shortId}`, title: titled('Domain architecture of the cores', cluster, several), span: 8 }) };
 }
 
 /** The short name a chip prints for a domain (`PKS_KS` is KS, `AMP-binding` is A), at most five characters. */
@@ -495,7 +515,7 @@ export const DOMAIN_TONES: Readonly<Record<string, string>> = {
 export const domainTone = (short: string): string => DOMAIN_TONES[short.split('_')[0]] ?? '#64748b';
 
 /** Regulators by InterPro or Pfam family: the families the cluster's summary lists first, then a further family of one of the element's regulators. */
-function regulatorPanel(metadata: unknown, cluster: ClusterInput, genes: readonly DashboardGene[], several: boolean): FamiliesPanel | null {
+export function regulatorPanel(metadata: unknown, cluster: ClusterInput, genes: readonly DashboardGene[], several: boolean): FamiliesPanel | null {
   const summary = bgcAnnotation(cluster.bgc);
   if (summary.state !== 'annotated' || summary.summary.tfFamilies.state !== 'values') return null;
   const listed = summary.summary.tfFamilies.values;
@@ -600,7 +620,7 @@ function curatedPanel(cluster: ClusterInput, several: boolean): CuratedPanel | n
 const BACKING_KINDS = ['curated_reference', 'family'];
 
 /** The virulence axis, filtered (rule VX-5): only the genes the run itself grades `supported` are charted by family; the weaker claims are counted in one line. */
-function virulencePanel(metadata: unknown, genes: readonly DashboardGene[]): VirulencePanel | null {
+export function virulencePanel(metadata: unknown, genes: readonly DashboardGene[]): VirulencePanel | null {
   const read = genes.filter((gene) => gene.virulenceAxis !== null);
   const claimed = read.filter((gene) => gene.virulenceAxis?.association === 'supported' || gene.virulenceAxis?.association === 'candidate');
   if (claimed.length === 0) return null;
@@ -649,7 +669,7 @@ function virulencePanel(metadata: unknown, genes: readonly DashboardGene[]): Vir
  * conserved single-copy marker outside every cluster. The genes themselves, with their marker, copies and place, are in the views of each cluster: a dashboard lists none of them.
  * **Drawn only while the release gate of the track is open** (rule RS-6): while it is closed the panel does not exist.
  */
-function resistancePanel(metadata: unknown, clusters: readonly ClusterInput[], genes: readonly DashboardGene[]): ResistancePanel | null {
+export function resistancePanel(metadata: unknown, clusters: readonly ClusterInput[], genes: readonly DashboardGene[]): ResistancePanel | null {
   if (!resistanceGate(metadata).surfaced) return null;
   const candidates = genes.filter((gene) => gene.selfResistance?.candidate === true);
   if (candidates.length === 0) return null;

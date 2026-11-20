@@ -57,6 +57,8 @@ const contextOf = (report, served, extra = {}) => ({
   setCuratedSourceFilter: () => {},
   structureBasisFilter: 'All',
   setStructureBasisFilter: () => {},
+  routeFilter: 'All',
+  setRouteFilter: () => {},
   minSimilarity: 0,
   setMinSimilarity: () => {},
   resetFilters: () => {},
@@ -145,7 +147,7 @@ describe('The address decides what the app shows (T795)', () => {
 
   it('each view of the whole sample is drawn by the page that held its content, and its menu item is the current one', async () => {
     const offered = viewMenuItems(null, sampleFacts(GENOME_REPORT)).map((item) => item.view);
-    assert.ok(offered.length >= 5 && offered.includes('clusters') && offered.includes('bgc-annotate'), `the genome offers ${offered}`);
+    assert.ok(offered.length >= 2 && offered.includes('dashboard') && offered.includes('clusters') && !offered.includes('bgc-annotate'), `the genome offers ${offered}`);
     for (const view of offered) {
       const html = await renderApp(wholeSampleRoute(GENOME_KEY, view), contextOf(GENOME_REPORT, GENOME_KEY));
       const menu = everyNode(parseHtml(html)).find((n) => n.tag === 'nav' && n.attrs?.['aria-label'] === 'Views of the whole genome');
@@ -156,9 +158,10 @@ describe('The address decides what the app shows (T795)', () => {
   });
 
   it('a view the sample does not offer is the frame before the redirect, and the menu is not drawn for it as if it were the current one (T797)', async () => {
-    for (const view of ['genes', 'gene-prediction']) {
+    // and the step pages of the whole sample that the menu listed from T795 to T807 (retired by T808) are replaced by the view that holds what they held
+    for (const view of ['genes', 'gene-prediction', 'bgc-annotate', 'chemical-structure', 'chemical-classification', 'bioactivity-properties']) {
       const html = await renderApp(wholeSampleRoute(GENOME_KEY, view), contextOf(GENOME_REPORT, GENOME_KEY));
-      assert.match(html, /Loading Consolidated Fungal BGC Dataset/, `${view} of a genome is replaced by its dashboard`);
+      assert.match(html, /Loading Consolidated Fungal BGC Dataset/, `${view} of a genome is replaced by another place`);
       const menu = everyNode(parseHtml(html)).find((n) => n.tag === 'nav' && n.attrs?.['aria-label'] === 'Views of the whole genome');
       assert.ok(menu, 'the menu is drawn');
       assert.deepStrictEqual(everyNode(menu).filter((n) => n.attrs?.['aria-current'] === 'page'), [], 'no item is current');

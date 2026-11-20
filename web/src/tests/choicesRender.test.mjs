@@ -239,12 +239,12 @@ export const BgcDataProvider = ({ children }) => children;`;
   });
 
   // -- the page of the cluster table
-  const bgcs35 = Array.from({ length: 35 }, (_, i) => {
+  const bgcs125 = Array.from({ length: 125 }, (_, i) => {
     const source = SCENARIO.bgcs[i % SCENARIO.bgcs.length];
     return { ...clone(source), consolidated_id: `BGC_${String(i + 1).padStart(3, '0')}_${GENOME}` };
   });
-  const gridContext = (list = bgcs35) => ({
-    report: { sample_id: GENOME, organism: 'Aspergillus fumigatus Af293', taxonomy: [], bgcs: bgcs35, tools_detected: [], metadata: SCENARIO.metadata },
+  const gridContext = (list = bgcs125) => ({
+    report: { sample_id: GENOME, organism: 'Aspergillus fumigatus Af293', taxonomy: [], bgcs: bgcs125, tools_detected: [], metadata: SCENARIO.metadata },
     availableSamples: [],
     isLoading: false,
     servedSampleId: GENOME,
@@ -253,27 +253,29 @@ export const BgcDataProvider = ({ children }) => children;`;
     filteredBgcs: list,
   });
   const grid = (query, list) => render(routeWithQuery(`#/s/${GENOME}/all/clusters`, query), 'components/explorer/BgcDataGrid.tsx', 'BgcDataGrid', { onInspectBgc: () => {} }, gridContext(list));
-  const rowIds = (html) => find(html, (n) => n.tag === 'a' && /^Inspect BGC /.test(n.attrs?.['aria-label'] ?? '')).map((a) => fullText(a).trim());
-  const pager = (html) => find(html, (n) => /^(?:Previous|Next) page$/.test(n.attrs?.['aria-label'] ?? ''));
+  // the id is drawn in parts with a word break after each underscore (`Breakable`): the text, read whole, is the id
+  const rowIds = (html) => find(html, (n) => n.tag === 'a' && /^Inspect BGC /.test(n.attrs?.['aria-label'] ?? '')).map((a) => fullText(a).replace(/\s+/g, ''));
+  const pager = (html) => find(html, (n) => /^(?:No )?(?:previous|next) page$/i.test(n.attrs?.['aria-label'] ?? ''));
   const pageWords = (html) => fullText(parseHtml(html)).replace(/\s+/g, ' ').match(/Page \d+ of \d+/)?.[0] ?? null;
 
-  it('lists 15 clusters of the page the address names, with the pager as links to the pages next to it', async () => {
+  it('lists 50 clusters of the page the address names, with the pager as links to the pages next to it', async () => {
     const first = await grid({});
     assert.strictEqual(pageWords(first), 'Page 1 of 3');
-    assert.deepStrictEqual(rowIds(first), bgcs35.slice(0, 15).map((b) => b.consolidated_id));
+    assert.deepStrictEqual(rowIds(first), bgcs125.slice(0, 50).map((b) => b.consolidated_id));
     const [previous, next] = pager(first);
-    assert.strictEqual(previous.tag, 'span', 'no page before the first: the word stays, dashed and aria-disabled, no link');
+    assert.strictEqual(previous.tag, 'span', 'no page before the first: the control stays, dashed and aria-disabled, no link');
     assert.strictEqual(previous.attrs['aria-disabled'], 'true');
+    assert.strictEqual(previous.attrs['aria-label'], 'No previous page');
     assert.strictEqual(next.tag, 'a');
     assert.strictEqual(hrefOf(next), `#/s/${GENOME}/all/clusters?page=2`);
     const second = await grid({ page: 2 });
     assert.strictEqual(pageWords(second), 'Page 2 of 3');
-    assert.deepStrictEqual(rowIds(second), bgcs35.slice(15, 30).map((b) => b.consolidated_id));
+    assert.deepStrictEqual(rowIds(second), bgcs125.slice(50, 100).map((b) => b.consolidated_id));
     const [back, forth] = pager(second);
     assert.strictEqual(hrefOf(back), `#/s/${GENOME}/all/clusters`, 'page 1 is the default: it has no `page` in its address');
     assert.strictEqual(hrefOf(forth), `#/s/${GENOME}/all/clusters?page=3`);
     const last = await grid({ page: 3 });
-    assert.deepStrictEqual(rowIds(last), bgcs35.slice(30).map((b) => b.consolidated_id));
+    assert.deepStrictEqual(rowIds(last), bgcs125.slice(100).map((b) => b.consolidated_id));
     assert.strictEqual(pager(last)[1].tag, 'span', 'no page after the last');
     assert.strictEqual(pager(last)[1].attrs['aria-disabled'], 'true');
   });
@@ -281,11 +283,11 @@ export const BgcDataProvider = ({ children }) => children;`;
   it('keeps the page the address names inside the pages there are, and the pager follows the page shown', async () => {
     const past = await grid({ page: 99 });
     assert.strictEqual(pageWords(past), 'Page 3 of 3');
-    assert.deepStrictEqual(rowIds(past), bgcs35.slice(30).map((b) => b.consolidated_id));
+    assert.deepStrictEqual(rowIds(past), bgcs125.slice(100).map((b) => b.consolidated_id));
     assert.strictEqual(hrefOf(pager(past)[0]), `#/s/${GENOME}/all/clusters?page=2`, 'Previous goes to the page before the one SHOWN, not before the one asked for');
     // a filter that shortens the list to one page: the page the address names is past its end, the one page is shown
-    const short = await grid({ page: 3 }, bgcs35.slice(0, 4));
-    assert.deepStrictEqual(rowIds(short), bgcs35.slice(0, 4).map((b) => b.consolidated_id));
+    const short = await grid({ page: 3 }, bgcs125.slice(0, 4));
+    assert.deepStrictEqual(rowIds(short), bgcs125.slice(0, 4).map((b) => b.consolidated_id));
     assert.strictEqual(pager(short).length, 0, 'one page needs no pager');
     assert.doesNotMatch(short, /No biosynthetic gene clusters match the active filters/);
   });
@@ -301,9 +303,9 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.deepStrictEqual(emptyComponents(none).filter((e) => !/table/i.test(String(e))), []);
   });
 
-  it('the pager\'s controls are 24 px, ringed and have a dark pair; the word that cannot be followed is dashed, not dimmed', async () => {
+  it('the pager\'s controls are 24 px, ringed and have a dark pair; the control that cannot be followed is dashed, not dimmed', async () => {
     const [previous, next] = pager(await grid({}));
-    assert.match(next.attrs.class, /\bmin-h-6\b/);
+    assert.match(next.attrs.class, /\bh-6 w-6\b/);
     assert.match(next.attrs.class, /focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/);
     assert.match(next.attrs.class, /bg-white dark:bg-dark-800/);
     assert.match(previous.attrs.class, /border-dashed/);
@@ -351,7 +353,7 @@ describe('The real BgcDataProvider filters the clusters by the address of the cl
     let seen = null;
     const Probe = () => {
       const ctx = useBgcData();
-      seen = { listed: ctx.filteredBgcs.length, searchQuery: ctx.searchQuery, classFilter: ctx.classFilter, tierFilter: ctx.tierFilter, minSimilarity: ctx.minSimilarity };
+      seen = { listed: ctx.filteredBgcs.length, searchQuery: ctx.searchQuery, classFilter: ctx.classFilter, tierFilter: ctx.tierFilter, routeFilter: ctx.routeFilter, minSimilarity: ctx.minSimilarity };
       return null;
     };
     renderToStaticMarkup(React.createElement(BgcDataProvider, null, React.createElement(Probe)));
@@ -365,13 +367,13 @@ describe('The real BgcDataProvider filters the clusters by the address of the cl
   });
 
   it('reads the words and the score of the cluster table\'s address, and a facet the dataset does not have as `All`', async () => {
-    assert.deepStrictEqual(await held(`#/s/${GENOME}/all/clusters`), { listed: 0, searchQuery: '', classFilter: 'All', tierFilter: 'All', minSimilarity: 0 });
-    assert.deepStrictEqual(await held(`#/s/${GENOME}/all/clusters?q=terpene%20synthase&class=NRPS&tier=Medium&score=25&page=2`), { listed: 0, searchQuery: 'terpene synthase', classFilter: 'All', tierFilter: 'All', minSimilarity: 25 });
+    assert.deepStrictEqual(await held(`#/s/${GENOME}/all/clusters`), { listed: 0, searchQuery: '', classFilter: 'All', tierFilter: 'All', routeFilter: 'All', minSimilarity: 0 });
+    assert.deepStrictEqual(await held(`#/s/${GENOME}/all/clusters?q=terpene%20synthase&class=NRPS&tier=Medium&route=A_ASSEMBLE&score=25&page=2`), { listed: 0, searchQuery: 'terpene synthase', classFilter: 'All', tierFilter: 'All', routeFilter: 'All', minSimilarity: 25 });
   });
 
   it('reads no filter anywhere but the cluster table of the whole sample: a cluster\'s view, the dashboard and a page with no sample are never filtered by a `q` or a `score`', async () => {
-    for (const route of [`#/s/${GENOME}/BGC_001_${GENOME}/synteny?q=x&score=30`, `#/s/${GENOME}/all/dashboard?q=x&score=30`, '#/', '#/progress', `#/s/${GENOME}/all/gcf-network?q=x`]) {
-      assert.deepStrictEqual(await held(route), { listed: 0, searchQuery: '', classFilter: 'All', tierFilter: 'All', minSimilarity: 0 }, route);
+    for (const route of [`#/s/${GENOME}/BGC_001_${GENOME}/synteny?q=x&score=30&route=B_CLASS`, `#/s/${GENOME}/all/dashboard?q=x&score=30&route=B_CLASS`, '#/', '#/progress', `#/s/${GENOME}/all/gcf-network?q=x`, `#/s/${GENOME}/all/compounds?route=B_CLASS`]) {
+      assert.deepStrictEqual(await held(route), { listed: 0, searchQuery: '', classFilter: 'All', tierFilter: 'All', routeFilter: 'All', minSimilarity: 0 }, route);
     }
   });
 });
@@ -384,13 +386,15 @@ describe('The clusters the filters leave, over the six real clusters of Af293 ch
     const { parseViewRoute } = await import('../utils/viewRoute.ts');
     const { passesCuratedFacets } = await import('../utils/curatedChemistry.ts');
     const { tierCode } = await import('../utils/evidenceTier.ts');
+    const { passesRouteFilter } = await import('../utils/explorerFilters.ts');
     filter = (query) => {
       const f = explorerFilters(parseViewRoute(`#/s/${GENOME}/all/clusters${query}`).query, CURATED);
       return CURATED.filter(
         (b) =>
           (f.classFilter === 'All' || b.consensus_class === f.classFilter) &&
           (f.tierFilter === 'All' || tierCode(b) === f.tierFilter) &&
-          passesCuratedFacets(b, f.curatedLabelFilter, f.curatedSourceFilter, f.structureBasisFilter),
+          passesCuratedFacets(b, f.curatedLabelFilter, f.curatedSourceFilter, f.structureBasisFilter) &&
+          passesRouteFilter(b, f.routeFilter),
       ).map((b) => b.consolidated_id);
     };
   });
@@ -400,5 +404,15 @@ describe('The clusters the filters leave, over the six real clusters of Af293 ch
     assert.deepStrictEqual(filter('?class=NRPS'), ['BGC_003_NC_007199.1', 'BGC_007a_NC_007199.1', 'BGC_007b_NC_007199.1', 'BGC_008_NC_007199.1']);
     assert.deepStrictEqual(filter('?class=NRPS&label=S1'), ['BGC_003_NC_007199.1', 'BGC_007a_NC_007199.1', 'BGC_008_NC_007199.1']);
     assert.deepStrictEqual(filter('?class=Terpene&label=S1'), [], 'two facets that no cluster has together list none');
+  });
+  it('lists the clusters of the structure route the address names (T812), with the other filters, and every cluster for a route the dataset does not have', () => {
+    assert.deepStrictEqual(filter('?route=A_ASSEMBLE'), ['BGC_007a_NC_007199.1', 'BGC_008_NC_007199.1']);
+    assert.deepStrictEqual(filter('?route=A_PARTIAL'), ['BGC_003_NC_007199.1']);
+    assert.deepStrictEqual(filter('?route=B_CLASS'), ['BGC_001_NC_007199.1', 'BGC_007b_NC_007199.1', 'BGC_009_NC_007199.1']);
+    assert.deepStrictEqual(filter('?route=B_CLASS&class=NRPS'), ['BGC_007b_NC_007199.1']);
+    assert.deepStrictEqual(filter('?route=A_ASSEMBLE&label=S1'), ['BGC_007a_NC_007199.1', 'BGC_008_NC_007199.1']);
+    assert.deepStrictEqual(filter('?route=A_ASSEMBLE&class=Terpene'), [], 'a route and a class that no cluster has together list none');
+    assert.strictEqual(filter('?route=SKIP').length, 6, 'a route no cluster has is no filter');
+    assert.strictEqual(filter('?route=Assembled').length, 6, 'the words of a route are not its address value');
   });
 });

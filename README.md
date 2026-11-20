@@ -54,7 +54,7 @@ npm --prefix web ci && npm --prefix web run build     # once, and after an updat
 funsuite view --host 127.0.0.1 --port 8080 --no-browser   # then open http://127.0.0.1:8080
 ```
 
-Open a results folder you copied from another machine by pasting its path in *Open a results folder* on the home page (the field works only while the server listens on this machine, the default). Details and the REST API: [`docs/web_app.md`](docs/web_app.md).
+Open a results folder you copied from another machine by pasting its path in *Open a results folder* on the home page (the field works only while the server listens on this machine, the default). A sample opens on its **dashboard**, a page of charts in numbered sections, one for a genome and one for a Starship; a genome also has its `Clusters`, `Compounds` and `GCF Network` views and a Starship its `Genes` view, and every place has an address, `#/s/<sample>/<cluster or all>/<view>`. Details, the views and the REST API: [`docs/web_app.md`](docs/web_app.md); the rules every page follows are in [`docs/features_and_rules.md`](docs/features_and_rules.md) (the app shows them at `#/rules`).
 
 **Command line**, one sample, each step reading the previous step's results:
 

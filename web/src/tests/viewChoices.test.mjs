@@ -32,7 +32,7 @@ function findings(mod) {
   };
 
   // 1. the names, in the order an address writes them, with their words and their defaults
-  check('the names, in the order the address writes them', [...mod.CHOICE_NAMES], ['columns', 'show', 'ref', 'entry', 'genes', 'gene', 'track', 'colour', 'layout', 'q', 'scaffold', 'class', 'tier', 'label', 'source', 'basis', 'score', 'page']);
+  check('the names, in the order the address writes them', [...mod.CHOICE_NAMES], ['columns', 'show', 'ref', 'entry', 'genes', 'gene', 'track', 'colour', 'layout', 'q', 'scaffold', 'class', 'tier', 'label', 'source', 'basis', 'route', 'score', 'page']);
   check('the sets of columns', [...mod.COLUMN_SETS], ['overview', 'annotation', 'chemistry']);
   check('the panes of the chemistry', [...mod.SHOW_MODES], ['curated', 'predicted']);
   check('the references of the synteny figure', [...mod.REFERENCE_SOURCES], ['mibig', 'mibig_entry', 'funbgcs']);
@@ -42,7 +42,7 @@ function findings(mod) {
   check('the layouts of the network', [...mod.NETWORK_LAYOUTS], ['orbits', 'grid']);
   const defaults = Object.fromEntries(mod.CHOICE_NAMES.map((name) => [name, mod.choiceOf({}, name)]));
   check('the default of each name', defaults, {
-    columns: 'overview', show: 'curated', ref: '', entry: '', genes: 'all', gene: '', track: 'strip', colour: 'role', layout: 'orbits', q: '', scaffold: '', class: '', tier: '', label: '', source: '', basis: '', score: '0', page: '1',
+    columns: 'overview', show: 'curated', ref: '', entry: '', genes: 'all', gene: '', track: 'strip', colour: 'role', layout: 'orbits', q: '', scaffold: '', class: '', tier: '', label: '', source: '', basis: '', route: '', score: '0', page: '1',
   });
   check('a name is known', [mod.isChoiceName('show'), mod.isChoiceName('page'), mod.isChoiceName('toString'), mod.isChoiceName('constructor'), mod.isChoiceName('sample')], [true, true, false, false, false]);
 
@@ -61,6 +61,12 @@ function findings(mod) {
   // free text is read as written; an empty one is none
   check('words searched', mod.choiceOf({ q: 'terpene synthase' }, 'q'), 'terpene synthase');
   check('an empty word is none', mod.choiceOf({ q: '' }, 'q'), '');
+  check('a structure route is a word of the dataset, kept as written (T807: the Compounds view filters by it; T812: so does the cluster table)', mod.choiceOf({ route: 'B_CLASS' }, 'route'), 'B_CLASS');
+  check('the route of the cluster table is the address\'s, in the place the table is', mod.routeWithQuery(`#/s/${SAMPLE}/all/clusters?columns=chemistry&page=2`, { route: 'A_ASSEMBLE', page: null }), `#/s/${SAMPLE}/all/clusters?columns=chemistry&route=A_ASSEMBLE`);
+  check('the route is read back from that address', mod.parseViewRoute(`#/s/${SAMPLE}/all/clusters?columns=chemistry&route=A_ASSEMBLE`).query, { columns: 'chemistry', route: 'A_ASSEMBLE' });
+  check('no route is no pair in the address', mod.routeWithQuery(`#/s/${SAMPLE}/all/clusters?route=A_ASSEMBLE`, { route: null }), `#/s/${SAMPLE}/all/clusters`);
+  check('an empty route is none', mod.choiceOf({ route: '' }, 'route'), '');
+  check('the route is written after the basis and before the score', Object.keys(mod.patchQuery({ score: 5, route: 'REVIEW', basis: 'predicted' }, {})), ['basis', 'route', 'score']);
   check('a locus tag', mod.choiceOf({ gene: 'HG530_001313' }, 'gene'), 'HG530_001313');
   check('a facet value is read as written, the dataset decides whether it exists', mod.choiceOf({ class: 'Nonsense' }, 'class'), 'Nonsense');
   // numbers: whole, in their range

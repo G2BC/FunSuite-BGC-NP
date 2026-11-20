@@ -405,11 +405,19 @@ html:has(header :focus-visible) {
   --dv-aln-1: theme('colors.alignment.step-1.DEFAULT');
   --dv-aln-2: theme('colors.alignment.step-2.DEFAULT');
   --dv-aln-3: theme('colors.alignment.step-3.DEFAULT');
+  --dv-p-1: theme('colors.pvalue.step-1.DEFAULT');
+  --dv-p-2: theme('colors.pvalue.step-2.DEFAULT');
+  --dv-p-3: theme('colors.pvalue.step-3.DEFAULT');
+  --dv-p-4: theme('colors.pvalue.step-4.DEFAULT');
 }
 .dark {
   --dv-aln-1: theme('colors.alignment.step-1.dark');
   --dv-aln-2: theme('colors.alignment.step-2.dark');
   --dv-aln-3: theme('colors.alignment.step-3.dark');
+  --dv-p-1: theme('colors.pvalue.step-1.dark');
+  --dv-p-2: theme('colors.pvalue.step-2.dark');
+  --dv-p-3: theme('colors.pvalue.step-3.dark');
+  --dv-p-4: theme('colors.pvalue.step-4.dark');
   --dv-bar-gene-prediction: theme('colors.section.gene-prediction.dark');
   --dv-bar-gene-annotation: theme('colors.section.gene-annotation.dark');
   --dv-bar-bgc-prediction: theme('colors.section.bgc-prediction.dark');
@@ -653,5 +661,47 @@ html:has(header :focus-visible) {
   }
   html:has(.genes-region) {
     scroll-padding-top: calc(var(--header-height, 0px) + var(--thead-height, 0px) + 0.5rem);
+  }
+}
+
+/*
+ * The cluster table of a genome, the view `Clusters` (T806, `docs/redesign/proposal.md` §6.3, mock-up `a3`; `components/explorer/BgcDataGrid.tsx`). The table lists up to fifty clusters a page, so its header
+ * row sticks to the page's header while the rows scroll, as the Starship's gene table's does (the block above): at least 1280 px wide and more than 500 px high (`CLUSTERS_TABLE_WIDE_QUERY` of
+ * `utils/clusterTable.ts` spells the same query, and a test keeps the two equal), where the table fits its region, so the region has no sideways scroll of its own and the header sticks to the
+ * PAGE and not to a scroller. The table's layout is automatic: the cells wrap (an id breaks anywhere), so the sets of columns share the width by what each asks for.
+ * Below that window the region scrolls sideways (a labelled, focusable region, a tab stop only then) and the header row scrolls with the table. The sticky header covers what the browser
+ * scrolls under it, so the page's scroll padding grows by the header row's height (`--thead-height`, which the table writes from a ResizeObserver, never typed); a control of the page's own
+ * header zeroes the padding (`html:has(header :focus-visible)` above has the higher specificity).
+ */
+@layer components {
+  .clusters-region {
+    position: relative;
+    overflow-x: auto;
+  }
+}
+@media (min-width: 1280px) and (min-height: 501px) {
+  .clusters-region {
+    overflow-x: visible;
+  }
+  .clusters-region thead th {
+    position: sticky;
+    top: var(--header-height, 0px);
+    z-index: 1;
+  }
+  html:has(.clusters-region) {
+    scroll-padding-top: calc(var(--header-height, 0px) + var(--thead-height, 0px) + 0.5rem);
+  }
+}
+
+/*
+ * The chemical-space column of the view `Compounds` of a genome (T807, `pages/CompoundsPage.tsx`). Beside the cards, the scatter keeps its place while they scroll, so a person reading the twelfth
+ * card still has the plot of all of them in view. It sticks in the window `COMPOUNDS_STICKY_QUERY` of `utils/compoundsView.ts` names (and a test keeps the two equal): two columns need 1100 px, and the
+ * column needs about 710 px of height with the page's header above it, so a shorter window scrolls it away with the page. A column that holds the radar too is taller than any window and is
+ * marked `data-sticky="false"`. It stands in its own column and covers no card, so it needs no scroll padding of its own (the rules above are the only ones of the stylesheet).
+ */
+@media (min-width: 1100px) and (min-height: 760px) {
+  .compounds-space[data-sticky='true'] {
+    position: sticky;
+    top: calc(var(--header-height, 0px) + 0.5rem);
   }
 }

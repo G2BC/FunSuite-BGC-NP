@@ -2,6 +2,7 @@ import React from 'react';
 import { CompoundMark } from '../../common/CompoundMark';
 import { HEAT_CLASS, heatStep } from '../../../utils/chartGeometry';
 import type { CompoundMarkSpec } from '../../../utils/compoundMarks';
+import { fingerprintCellPx, fingerprintMinWidth, fingerprintPadPx } from '../../../utils/tableWidths';
 import { ChartScroller } from './ChartScroller';
 
 export interface FingerprintCellView {
@@ -43,13 +44,12 @@ const CALL_CLASS: Readonly<Record<string, string>> = {
 export const Fingerprint: React.FC<{ caption: string; groups: readonly FingerprintGroup[]; rows: readonly FingerprintRow[]; narrow?: boolean }> = ({ caption, groups, rows, narrow = false }) => {
   const shown = groups.filter((group) => group.columns.length > 0);
   if (shown.length === 0 || rows.length === 0) return null;
-  const cell = narrow ? 18 : 22;
-  /** A category with few endpoints is narrower than its own name: it gets one blank column as wide as the name needs, so every name is whole and none touches the next. */
-  const pad = new Map(shown.map((group) => [group.group, Math.max(0, Math.round(group.group.length * 7 + 12) - (group.columns.length * (cell + 3) + 4))] as const));
+  const cell = fingerprintCellPx(narrow);
+  const pad = new Map(shown.map((group) => [group.group, fingerprintPadPx(group.group, group.columns.length, cell)] as const));
   const head = Math.min(250, Math.max(...shown.flatMap((group) => group.columns.map((column) => column.label.length))) * 7 + 10);
   return (
     <ChartScroller label={caption}>
-      <table className="border-separate border-spacing-px text-xs" style={{ minWidth: 150 + shown.reduce((sum, group) => sum + group.columns.length * (cell + 1) + (pad.get(group.group) ?? 0) + 6, 0) }}>
+      <table className="border-separate border-spacing-px text-xs" style={{ minWidth: fingerprintMinWidth(shown, narrow) }}>
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr>

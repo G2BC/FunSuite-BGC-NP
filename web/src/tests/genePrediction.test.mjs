@@ -304,24 +304,13 @@ function battery(mod) {
     assert.strictEqual(mod.stepZeroView(reportOf({ ...golden.complete, read_by_bgc_mining: true })).readNote, mod.READ_BY_YES);
   });
 
-  check('a dataset with no record says why, in the job\'s own words, and invents nothing', () => {
-    const unticked = mod.stepZeroView(real.unticked);
-    assert.strictEqual(unticked.state, 'absent');
-    assert.strictEqual(unticked.note, mod.ABSENT_NOT_REQUESTED);
-    assert.deepStrictEqual(unticked.request, { state: 'not_requested' });
-    const none = mod.stepZeroView({ metadata: {} });
-    assert.strictEqual(none.note, mod.ABSENT_NOT_RECORDED);
-    assert.deepStrictEqual(none.request, { state: 'not_recorded' });
-    const asked = mod.stepZeroView({ metadata: { parameters: { gene_prediction: { requested: true, strategy: 'geneml', host_models: 'ncbi', offline: false, host_models_file: null, max_sequence_bp: 1192580 } } } });
-    assert.strictEqual(asked.note, mod.ABSENT_REQUESTED_WITHOUT_RECORD);
-    assert.deepStrictEqual(asked.request, { state: 'requested', strategy: 'geneml', hostModels: 'ncbi', offline: false, hostModelsFile: null, maxSequenceBp: 1192580 });
-    assert.strictEqual(mod.stepZeroView(null).state, 'absent');
-  });
-
-  check('the job\'s request is read only as the runner writes it', () => {
-    assert.deepStrictEqual(mod.jobRequest(real.ticked), { state: 'requested', strategy: 'geneml', hostModels: 'offline', offline: true, hostModelsFile: null, maxSequenceBp: 1192580 });
-    assert.deepStrictEqual(mod.jobRequest({ metadata: { parameters: { gene_prediction: { requested: 'yes' } } } }), { state: 'not_recorded' });
-    assert.deepStrictEqual(mod.jobRequest({ metadata: { parameters: { gene_prediction: 7 } } }), { state: 'not_recorded' });
+  check('a dataset with no record has no view: the Gene Prediction view is not offered for it (T808), and nothing is invented', () => {
+    assert.strictEqual(mod.stepZeroView(real.unticked), null);
+    assert.strictEqual(mod.stepZeroView({ metadata: {} }), null);
+    assert.strictEqual(mod.stepZeroView({ metadata: { parameters: { gene_prediction: { requested: true, strategy: 'geneml', host_models: 'ncbi', offline: false, host_models_file: null, max_sequence_bp: 1192580 } } } }), null);
+    assert.strictEqual(mod.stepZeroView(null), null);
+    assert.strictEqual(mod.hasGenePrediction(real.unticked), false);
+    assert.strictEqual(mod.stepZeroView(real.ticked).state, 'recorded');
   });
 
   check('the Starship components (T628) are handed to their own reader: recorded, none or not recorded, with the producer\'s error said verbatim', () => {
@@ -552,9 +541,6 @@ describe('The battery can fail: mutated copies of utils/genePrediction.ts disagr
     ['a tool that was not asked has a count', "  if (run.state === 'not_requested') return NOT_ASKED_WORDS;\n  const kept = run.genes_kept;", "  const kept = run.genes_kept;"],
     ['a tool that failed has a count', "  if (run.state === 'failed') return run.role === 'host_curation' ? HOST_RUN_FAILED_WORDS : NO_OUTPUT_WORDS;\n  if (run.state === 'not_requested') return NOT_ASKED_WORDS;\n  const kept", "  const kept"],
     ['the table is built without the kept genes', "    genesKept: genesKeptWords(run, summary.host_models),", "    genesKept: '',"],
-    ['a job that did not tick the box is "not recorded"', "if (!raw.requested) return { state: 'not_requested' };", "if (!raw.requested) return { state: 'not_recorded' };"],
-    ['a request that is no boolean is read', "typeof raw.requested !== 'boolean'", 'false'],
-    ['an unticked job is worded as one whose record is missing', "request.state === 'not_requested' ? ABSENT_NOT_REQUESTED : request.state === 'requested' ? ABSENT_REQUESTED_WITHOUT_RECORD : ABSENT_NOT_RECORDED", "request.state === 'not_requested' ? ABSENT_NOT_RECORDED : request.state === 'requested' ? ABSENT_REQUESTED_WITHOUT_RECORD : ABSENT_NOT_RECORDED"],
     ['an unknown strategy gets a made-up name', 'export const strategyName = (strategy: string): string => STRATEGY_NAMES[strategy] ?? strategy;', "export const strategyName = (strategy: string): string => STRATEGY_NAMES[strategy] ?? 'Combined';"],
     ['the Starship components of the summary are not handed over', 'components: starshipComponentsView(summary.starship_components, summary.starship_components_error),', 'components: starshipComponentsView(undefined, null),'],
     ['the producer\'s reason for no components is not handed over', 'components: starshipComponentsView(summary.starship_components, summary.starship_components_error),', 'components: starshipComponentsView(summary.starship_components, null),'],

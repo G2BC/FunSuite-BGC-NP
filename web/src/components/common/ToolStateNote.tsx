@@ -279,20 +279,3 @@ export const ToolStateInline: React.FC<{ state: Pick<ToolState, 'kind' | 'word' 
     </span>
   );
 };
-
-/**
- * What a funnel stage card says in place of a count of zero when the tool behind it gave the sample nothing (T430): the tool's name, its state
- * word over the sample and the reasons the records recorded, in their own words, the first few; a stage never prints "0 of N" for a tool that
- * did not run. The page's `ToolStatesPanel` has the whole account.
- */
-export const StageToolState: React.FC<{ summary: ToolSummary }> = ({ summary }) => (
-  <div data-testid="stage-tool-state" data-tool={summary.tool} data-state={summary.overall} className="space-y-1 text-xs leading-relaxed text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
-    <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      <span className="font-semibold text-slate-900 dark:text-slate-100">{summary.label}</span>
-      <ToolStateChip kind={summary.overall} word={summaryWord(summary)} />
-    </p>
-    {summary.groups.slice(0, MAX_VISIBLE_GROUPS).map((group, index) => (
-      <ReasonText key={`${group.kind}-${index}`} reason={group.reasons[0]} kind={group.kind} />
-    ))}
-  </div>
-);

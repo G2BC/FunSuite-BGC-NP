@@ -323,6 +323,17 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.strictEqual(count(genome, 'starship-genes-table'), 0);
   });
 
+  it('ends with the annotated TSV, GFF3 and GenBank of BGC Annotate, after the table and its pager, only for a sequence that lists genes (T808: the strip of the retired BGC Annotate page, proposal 6.5)', async () => {
+    const html = await page('real');
+    assert.strictEqual(count(html, 'annotation-exports'), 1);
+    assert.ok(html.indexOf('data-testid="annotation-exports"') > html.lastIndexOf('data-testid="starship-gene-row"'), 'the strip follows the table');
+    assert.ok(html.indexOf('data-testid="annotation-exports"') > html.indexOf('Pages of genes, below the table'), 'and its pager');
+    assert.deepStrictEqual(emptyComponents(html), []);
+    // a sequence that records no genes outside its clusters lists no table and offers no strip
+    assert.strictEqual(count(await page('not_recorded'), 'annotation-exports'), 0);
+    assert.strictEqual(count(await page('genome'), 'annotation-exports'), 0);
+  });
+
   it('draws the same table for the other real Starship, with the BGC Annotate columns each gene has a value for and no empty component', async () => {
     const html = await page('small');
     assert.strictEqual(rows(html).length, 8);

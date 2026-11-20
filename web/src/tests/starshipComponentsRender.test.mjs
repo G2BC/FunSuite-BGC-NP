@@ -224,14 +224,13 @@ describe('the Gene Prediction page draws the Starship components of the real rec
     assert.ok(text.includes('Not a captain call: a Pfam captain-family domain only (starfish called none here)'));
   });
 
-  it('leaves the page of a dataset with no Gene Prediction record exactly as it was: no section, no heading', async () => {
+  it('draws nothing for a dataset with no Gene Prediction record: the view is not offered for it (T808: the page has no empty state)', async () => {
     const html = await render(
       'pages/GenePredictionPage.tsx',
       'GenePredictionPage',
       { navigate: () => {} },
       { ...contextOf(golden.complete), report: { sample_id: 'S', organism: 'x', taxonomy: [], bgcs: [], tools_detected: [], metadata: {} } },
     );
-    assert.ok(html.includes('data-testid="step-zero-absent"'));
-    assert.ok(!html.includes('Starship components') && !html.includes('starship-components'));
+    assert.strictEqual(html, '');
   });
 });

@@ -12,22 +12,22 @@
  * hold no address of their own. A link built while no sample is set names no sample (`#/s//...`), and the app then says the address names none.
  *
  * THE RULE (`bgcLanding`, pure, `openBgc.test.mjs`): the page a link opens is read from its top, with the organism panel, the header, the
- * track and the tab strip below it, EXCEPT when the person is already on a cluster's page and the link only moves to another cluster. A cluster's
+ * track and the view menu below it, EXCEPT when the person is already on a cluster's page and the link only moves to another cluster. A cluster's
  * page is `#/s/<sample>/<cluster>/<view>`:
  *
- * - from any other page (the Explorer, the Dashboard, the step pages, the GCF network, the navigation strip): `top`, whatever view the address names. A
+ * - from any other page (the dashboards, the lists, the GCF network, the view menu): `top`, whatever view the address names. A
  *   view in the address is where the page OPENS, not a place inside it; the offset of the page the person left means nothing on this one.
  * - from a cluster's page to ANOTHER cluster (Prev / Next BGC, the track's Left / Right keys, which keep the view the person is on): `stay`. The
  *   person is reading the same page with other data (the track, or the view's content, in the same place), and a jump to the top would take the
  *   track out of view at every key press.
- * - from a cluster's page to a VIEW of the same cluster (the Bioactivity view's link to the Chemical Structure view, a tab of the cluster's strip): `top`. The view
+ * - from a cluster's page to a VIEW of the same cluster (the Bioactivity view's link to the Chemical Structure view, a view of the cluster's menu): `top`. The view
  *   changes, so the old view's offset means nothing on the new one; the person lands at the page's head with the new view chosen.
  * - from a cluster's page to the same cluster with no view named, or the one it shows (nothing changes): `stay`.
  *
  * A click on a view of the header's view menu (T734, board decision 83, the user's decision of 2026-11-07; the menu is `components/layout/ViewMenu.tsx`, T797) lands at the top too,
- * from every page: it is `pageLinkProps`, even when the person is already on that cluster's page. (`from: 'strip'` below is what the BGC Visualizer tab of the old strip used; nothing calls it now.) A
- * different page has different content, and the strip is sticky, so a person who wants to stay where they are has not clicked a tab. Prev / Next
- * BGC and the track's keys are not the strip and keep `bgcLanding`'s `stay`.
+ * from every page: it is `pageLinkProps`, even when the person is already on that cluster's page. A
+ * different page has different content, and the menu is sticky, so a person who wants to stay where they are has not clicked a view. Prev / Next
+ * BGC and the track's keys are not the menu and keep `bgcLanding`'s `stay`.
  *
  * Only a click comes through here. The browser's Back and Forward restore the offset the person had, and a typed or reloaded address keeps
  * the browser's own rule; nothing in this module listens to the route.
@@ -88,14 +88,11 @@ export function bgcLanding(fromRoute: string, bgcId: string, tab?: BgcTabId | nu
   return CLUSTER_VIEW_OF_TAB[tab] === (from.view ?? DEFAULT_CLUSTER_VIEW) ? 'stay' : 'top'; // a named view: a change of view, unless it is the one shown
 }
 
-/** What a click came from: a link to a cluster (the rule `bgcLanding`), or a tab of the navigation strip (always the top, T734). */
-export type OpenedFrom = 'link' | 'strip';
-
 /** What `openBgc` needs from the app. The last ones default to the browser's window; tests give their own. */
 export interface OpenBgcDeps {
   /** App.tsx's `navigate`: sets the route. */
   navigate: (route: string) => void;
-  /** `BgcDataContext.setSelectedBgcId`: the page and the navigation strip's BGC Visualizer tab follow the selected cluster. */
+  /** `BgcDataContext.setSelectedBgcId`: the page follows the selected cluster. */
   selectBgc: (bgcId: string) => void;
   /** The route being left, read BEFORE `navigate` changes it. */
   currentRoute?: () => string;
@@ -116,8 +113,8 @@ const sampleOf = (override: string | null | undefined): string => override ?? li
  * Opens cluster `bgcId`'s page, on `tab` when one is given, and lands the window by `bgcLanding`. The route is read first, `navigate`
  * changes it, and the scroll comes last: React renders the new page after the handler returns, with the window already in place.
  */
-export function openBgc(deps: OpenBgcDeps, bgcId: string, tab?: BgcTabId, from: OpenedFrom = 'link'): void {
-  const landing: BgcLanding = from === 'strip' ? 'top' : bgcLanding((deps.currentRoute ?? browserRoute)(), bgcId, tab);
+export function openBgc(deps: OpenBgcDeps, bgcId: string, tab?: BgcTabId): void {
+  const landing: BgcLanding = bgcLanding((deps.currentRoute ?? browserRoute)(), bgcId, tab);
   deps.selectBgc(bgcId);
   deps.navigate(clusterRoute(sampleOf(deps.sample), bgcId, viewOf(tab), linkedCarry));
   if (landing === 'top') (deps.scrollToTop ?? browserScrollToTop)();
@@ -145,7 +142,7 @@ export function isPlainLeftClick(event: ClickLike): boolean {
 
 /**
  * The `href` and `onClick` of a real `<a>` to a page that is not a BGC's (the About and How to Use pages' link to the rules page, T772a): the browser follows
- * the address, and a plain left click lands the window at the top first, as a click on the strip's tabs does. A modified click opens a new tab
+ * the address, and a plain left click lands the window at the top first, as a click on a view of the menu does. A modified click opens a new tab
  * and moves nothing here.
  */
 export function pageLinkProps(route: string, deps: Pick<OpenBgcDeps, 'scrollToTop'> = {}): { href: string; onClick: (event: ClickLike) => void } {
@@ -165,14 +162,13 @@ export function pageLinkProps(route: string, deps: Pick<OpenBgcDeps, 'scrollToTo
 export function bgcLinkProps(
   bgcId: string,
   tab?: BgcTabId,
-  deps: Pick<OpenBgcDeps, 'currentRoute' | 'scrollToTop' | 'sample'> & { from?: OpenedFrom } = {},
+  deps: Pick<OpenBgcDeps, 'currentRoute' | 'scrollToTop' | 'sample'> = {},
 ): { href: string; onClick: (event: ClickLike) => void } {
   return {
     href: clusterRoute(sampleOf(deps.sample), bgcId, viewOf(tab), linkedCarry),
     onClick: (event) => {
       if (!isPlainLeftClick(event)) return;
-      // a tab of the navigation strip lands at the top even on the cluster's own page (T734); any other link follows `bgcLanding`
-      const landing: BgcLanding = deps.from === 'strip' ? 'top' : bgcLanding((deps.currentRoute ?? browserRoute)(), bgcId, tab);
+      const landing: BgcLanding = bgcLanding((deps.currentRoute ?? browserRoute)(), bgcId, tab);
       if (landing === 'top') (deps.scrollToTop ?? browserScrollToTop)();
     },
   };

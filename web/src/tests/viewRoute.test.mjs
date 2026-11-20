@@ -37,20 +37,21 @@ function findings(mod) {
   check('the prefix', mod.SAMPLE_ROUTE_PREFIX, '#/s/');
   check('the reserved word', mod.ALL_CLUSTERS, 'all');
   check('the views of the whole sample', [...mod.WHOLE_SAMPLE_VIEWS], ['dashboard', 'clusters', 'genes', 'compounds', 'gcf-network', 'gene-prediction']);
-  check('the temporary step pages', [...mod.STEP_PAGE_VIEWS], ['bgc-annotate', 'chemical-structure', 'chemical-classification', 'bioactivity-properties']);
+  check('the retired step views (T808): names an address is redirected from, no view', [...mod.RETIRED_STEP_VIEWS], ['bgc-annotate', 'chemical-structure', 'chemical-classification', 'bioactivity-properties']);
+  check('a retired step view is no whole-sample view and is told apart', [mod.isRetiredStepView('bgc-annotate'), mod.isRetiredStepView('bioactivity-properties'), mod.isRetiredStepView('dashboard'), mod.isRetiredStepView('synteny'), mod.isRetiredStepView(null), mod.isRetiredStepView('constructor')], [true, true, false, false, false, false]);
   check('the views of a cluster', [...mod.CLUSTER_VIEWS], ['bgc-mining', 'bgc-annotate', 'chemical-structure', 'chemical-classification', 'bioactivity-properties', 'starship-machinery', 'synteny']);
   check('the dashboard is the default of the whole sample', mod.DEFAULT_WHOLE_SAMPLE_VIEW, 'dashboard');
   check('BGC Mining is the default of a cluster', mod.DEFAULT_CLUSTER_VIEW, 'bgc-mining');
   // the old tab ids and the views are one table, in the page's order
   check('every tab id has a view, in the page\'s order', BGC_TAB_IDS.map((tab) => mod.CLUSTER_VIEW_OF_TAB[tab]), [...mod.CLUSTER_VIEWS]);
   check('every view has its tab, and back', [...mod.CLUSTER_VIEWS].map((view) => mod.CLUSTER_VIEW_OF_TAB[mod.TAB_OF_CLUSTER_VIEW[view]]), [...mod.CLUSTER_VIEWS]);
-  check('a whole-sample view', [mod.isWholeSampleView('dashboard'), mod.isWholeSampleView('bgc-annotate'), mod.isWholeSampleView('synteny'), mod.isWholeSampleView('toString'), mod.isWholeSampleView(null)], [true, true, false, false, false]);
+  check('a whole-sample view', [mod.isWholeSampleView('dashboard'), mod.isWholeSampleView('bgc-annotate'), mod.isWholeSampleView('synteny'), mod.isWholeSampleView('toString'), mod.isWholeSampleView(null)], [true, false, false, false, false]);
   check('a cluster view', [mod.isClusterView('synteny'), mod.isClusterView('dashboard'), mod.isClusterView('constructor'), mod.isClusterView(undefined)], [true, false, false, false]);
 
   // every name built and read back, for a plain sample and for a folder's key
   for (const sample of [SAMPLE, FOLDER_SAMPLE]) {
     const encoded = encodeURIComponent(sample);
-    for (const view of [...mod.WHOLE_SAMPLE_VIEWS, ...mod.STEP_PAGE_VIEWS]) {
+    for (const view of mod.WHOLE_SAMPLE_VIEWS) {
       const built = mod.wholeSampleRoute(sample, view);
       check(`${view} of the whole sample`, built, `#/s/${encoded}/all/${view}`);
       check(`${view} of the whole sample, read back`, P(built), parsed(sample, null, view));
@@ -163,6 +164,8 @@ describe('The battery can fail: mutated copies of utils/viewRoute.ts disagree wi
     ['the prefix is another', "export const SAMPLE_ROUTE_PREFIX = '#/s/';", "export const SAMPLE_ROUTE_PREFIX = '#/sample/';"],
     ['the whole sample is another word', "export const ALL_CLUSTERS = 'all';", "export const ALL_CLUSTERS = 'whole';"],
     ['a view of the whole sample is missing', "'gcf-network', 'gene-prediction'] as const;", "'gcf-network'] as const;"],
+    ['a retired step view is missing', "'chemical-classification', 'bioactivity-properties'] as const;", "'chemical-classification'] as const;"],
+    ['a retired step view is a whole-sample view', "typeof value === 'string' && (WHOLE_SAMPLE_VIEWS as readonly string[]).includes(value);", "typeof value === 'string' && ((WHOLE_SAMPLE_VIEWS as readonly string[]).includes(value) || (RETIRED_STEP_VIEWS as readonly string[]).includes(value));"],
     ['a view of a cluster is missing', "  'synteny',\n] as const;", "] as const;"],
     ['two tabs trade their views', "consensus: 'bgc-mining',\n  annotate: 'bgc-annotate',", "consensus: 'bgc-annotate',\n  annotate: 'bgc-mining',"],
     ['the sample is not encoded', '[parts.sample, parts.cluster ?? ALL_CLUSTERS, parts.view].map(encodeURIComponent)', '[parts.sample, parts.cluster ?? ALL_CLUSTERS, parts.view].map(encodeURIComponent).map((part, i) => (i === 0 ? parts.sample : part))'],

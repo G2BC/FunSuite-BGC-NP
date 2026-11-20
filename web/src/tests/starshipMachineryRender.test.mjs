@@ -77,24 +77,16 @@ const tab = (report, bgc, onSelectGene) => render('components/inspector/Starship
 const rows = (html, testid) => (html.match(new RegExp(`data-testid="${testid}"`, 'g')) || []).length;
 const textOf = (html) => fullText(parseHtml(html));
 
-describe('the Starship Machinery tab of a Gene Prediction sequence draws the real records as data (T629)', () => {
-  it('draws the element, every captain with its state and coverage, the components and the captain-family genes, in that order', async () => {
+describe('the Starship Machinery tab draws the real records of the captains of a Gene Prediction sequence as data (T629; T808: the tab is for a genome; the element and the components of a sequence are on the Starship dashboard)', () => {
+  it('draws every captain of the contig with its family and scores, and no element, no component and no captain-family gene (the Starship dashboard\'s, T808)', async () => {
     const html = await tab(starshipReport(), starshipReport().bgcs[0]);
     assert.deepStrictEqual(emptyComponents(html), []);
     const text = textOf(html);
-    const at = (needle) => {
-      const i = text.indexOf(needle);
-      assert.ok(i >= 0, `the tab says: ${needle}`);
-      return i;
-    };
-    assert.ok(at('Starship element') < at('Captains') && at('Captains') < at('Components') && at('Components') < at('Captain-family genes (Pfam)'), 'the four sections in order');
-    for (const expected of ['Length', '62,273 bp', 'SSB000756.1_g00010', 'SSB000756.1_g00210', 'prometheusFam', '566.2', '3.9e-174', '280.3', '2.6e-87', 'Intact', 'Disrupted', '100%', '56%', 'tyrosine recombinase (YR, Starship captain)', 'DUF3435 (PF11917.14)']) {
-      at(expected);
-    }
+    for (const expected of ['Captains', 'SSB000756.1_g00010', 'SSB000756.1_g00210', 'prometheusFam', '566.2', '3.9e-174', '280.3', '2.6e-87']) assert.ok(text.includes(expected), `the tab says: ${expected}`);
     assert.strictEqual(rows(html, 'starship-captain-row'), 2);
-    assert.strictEqual(rows(html, 'starship-component-row'), 3);
-    assert.strictEqual(rows(html, 'starship-family-gene-row'), 2);
-    assert.strictEqual(rows(html, 'starship-component-lesion'), 4, 'the four lesions called inside the intron of the disrupted captain');
+    assert.strictEqual(rows(html, 'starship-component-row'), 0);
+    assert.strictEqual(rows(html, 'starship-family-gene-row'), 0);
+    assert.ok(!html.includes('starship-element-heading') && !html.includes('starship-components-heading') && !html.includes('starship-family-genes-heading'));
     assert.ok(!html.includes('data-testid="starship-machinery-line"'), 'a tab with rows says no line');
   });
 
@@ -105,12 +97,12 @@ describe('the Starship Machinery tab of a Gene Prediction sequence draws the rea
     }
   });
 
-  it('has real tables: a caption, `th scope="col"` and a labelled, focusable scroll region for each', async () => {
+  it('has a real table: a caption, `th scope="col"` and a labelled, focusable scroll region', async () => {
     const html = await tab(starshipReport(), starshipReport().bgcs[0]);
-    assert.strictEqual((html.match(/<table/g) || []).length, 3);
-    assert.strictEqual((html.match(/<caption class="sr-only">/g) || []).length, 3);
+    assert.strictEqual((html.match(/<table/g) || []).length, 1);
+    assert.strictEqual((html.match(/<caption class="sr-only">/g) || []).length, 1);
     assert.ok(!/<th(?=[\s>])(?![^>]*scope="col")/.test(html), 'every header cell declares its scope');
-    assert.strictEqual((html.match(/role="region" aria-label="[^"]+\(scrolls sideways on a narrow screen\)" tabindex="0"/g) || []).length, 3);
+    assert.strictEqual((html.match(/role="region" aria-label="[^"]+\(scrolls sideways on a narrow screen\)" tabindex="0"/g) || []).length, 1);
     assert.ok(/focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/.test(html));
   });
 
@@ -182,7 +174,6 @@ describe('the Starship Machinery tab of a Gene Prediction sequence draws the rea
     const html = await tab(report, report.bgcs[0]);
     assert.ok(html.includes('data-testid="starship-machinery-line"'));
     assert.ok(!/<table/.test(html));
-    assert.match(textOf(html), /Length\s+62,273 bp/);
     assert.match(textOf(html), /No Starship machinery recorded for this cluster\./);
   });
 });

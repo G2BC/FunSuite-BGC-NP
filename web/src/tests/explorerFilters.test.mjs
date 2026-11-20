@@ -23,7 +23,7 @@ const CLUSTERS = `#/s/${SAMPLE}/all/clusters`;
 
 /** The filters an address holds, for the six clusters. */
 const at = (query) => filters.explorerFilters(parseViewRoute(`${CLUSTERS}${query}`).query, bgcs);
-const NONE = { searchQuery: '', scaffoldFilter: 'All', classFilter: 'All', tierFilter: 'All', curatedLabelFilter: 'All', curatedSourceFilter: 'All', structureBasisFilter: 'All', minSimilarity: 0 };
+const NONE = { searchQuery: '', scaffoldFilter: 'All', classFilter: 'All', tierFilter: 'All', curatedLabelFilter: 'All', curatedSourceFilter: 'All', structureBasisFilter: 'All', routeFilter: 'All', minSimilarity: 0 };
 
 function findings(mod) {
   const found = [];
@@ -48,10 +48,18 @@ function findings(mod) {
   check('a source no cluster has', read('?source=mibig_retired').curatedSourceFilter, 'All');
   check('a basis', read('?basis=curated').structureBasisFilter, 'curated');
   check('a basis no cluster has', read('?basis=predicted').structureBasisFilter, 'All');
+  // the structure route (T812): the code the `Compounds` view's `route` is, a value some cluster has; the six clusters are Assembled 2, Partial 1 and Class only 3
+  check('a route a cluster has', [read('?route=A_ASSEMBLE').routeFilter, read('?route=A_PARTIAL').routeFilter, read('?route=B_CLASS').routeFilter], ['A_ASSEMBLE', 'A_PARTIAL', 'B_CLASS']);
+  check('a route no cluster has is `All`', [read('?route=SKIP').routeFilter, read('?route=REVIEW').routeFilter, read('?route=B_HOMOLOGY').routeFilter], ['All', 'All', 'All']);
+  check('a route is the code, not its words nor another case', [read('?route=Assembled').routeFilter, read('?route=a_assemble').routeFilter, read('?route=Class%20only').routeFilter], ['All', 'All', 'All']);
+  check('a group that is no route and no group', read('?route=NOT_A_ROUTE').routeFilter, 'All');
+  check('a cluster with no Chemical Structure record is a route where another cluster has one', mod.explorerFilters(parseViewRoute(`${CLUSTERS}?route=NO_CHEMICAL_STRUCTURE_RECORD`).query, [...bgcs, { ...bgcs[0], structure_prediction: null }]).routeFilter, 'NO_CHEMICAL_STRUCTURE_RECORD');
+  check('and none where no cluster has a record: the address filters nothing', mod.explorerFilters(parseViewRoute(`${CLUSTERS}?route=NO_CHEMICAL_STRUCTURE_RECORD`).query, [{ ...bgcs[0], structure_prediction: null }]).routeFilter, 'All');
+  check('a dataset with no cluster has no route', mod.explorerFilters(parseViewRoute(`${CLUSTERS}?route=A_ASSEMBLE`).query, []).routeFilter, 'All');
   check('a score', read('?score=40').minSimilarity, 40);
   check('a score out of range is none', [read('?score=140').minSimilarity, read('?score=abc').minSimilarity, read('?score=-1').minSimilarity], [0, 0, 0]);
-  check('every filter at once', read(`?q=x&scaffold=${SAMPLE}&class=PKS&tier=Medium&label=S3&source=funbgcs&basis=none&score=15`), {
-    searchQuery: 'x', scaffoldFilter: SAMPLE, classFilter: 'PKS', tierFilter: 'Medium', curatedLabelFilter: 'S3', curatedSourceFilter: 'funbgcs', structureBasisFilter: 'none', minSimilarity: 15,
+  check('every filter at once', read(`?q=x&scaffold=${SAMPLE}&class=PKS&tier=Medium&label=S3&source=funbgcs&basis=none&route=B_CLASS&score=15`), {
+    searchQuery: 'x', scaffoldFilter: SAMPLE, classFilter: 'PKS', tierFilter: 'Medium', curatedLabelFilter: 'S3', curatedSourceFilter: 'funbgcs', structureBasisFilter: 'none', routeFilter: 'B_CLASS', minSimilarity: 15,
   });
   check('a dataset with no cluster has no filter but the words and the score', mod.explorerFilters({ class: 'PKS', q: 'x', score: '5' }, []), { ...NONE, searchQuery: 'x', minSimilarity: 5 });
   // what a change of filter writes
@@ -60,9 +68,33 @@ function findings(mod) {
   check('a score of 0 is no filter', mod.filterPatch('score', 0), { score: null, page: null });
   check('a score', mod.filterPatch('score', 35), { score: 35, page: null });
   check('words', mod.filterPatch('q', 'abc'), { q: 'abc', page: null });
+  check('a route chosen drops the page', mod.filterPatch('route', 'B_CLASS'), { route: 'B_CLASS', page: null });
+  check('All routes is no filter', mod.filterPatch('route', 'All'), { route: null, page: null });
+  check('a route chosen in the address keeps the others and drops the page', parseViewRoute(routeWithQuery(`${CLUSTERS}?page=3&class=PKS&columns=chemistry`, mod.filterPatch('route', 'A_ASSEMBLE'))).query, { columns: 'chemistry', class: 'PKS', route: 'A_ASSEMBLE' });
   check('a change of filter drops the page, in the address', parseViewRoute(routeWithQuery(`${CLUSTERS}?page=3&class=PKS`, mod.filterPatch('tier', 'Medium'))).query, { class: 'PKS', tier: 'Medium' });
-  check('Reset removes every filter and the page', parseViewRoute(routeWithQuery(`${CLUSTERS}?page=3&class=PKS&q=x&score=20&label=S1&tier=Medium&track=full`, mod.CLEARED_FILTERS)).query, { track: 'full' });
-  check('the cleared filters name the eight filters and the page', Object.keys(mod.CLEARED_FILTERS), ['q', 'scaffold', 'class', 'tier', 'label', 'source', 'basis', 'score', 'page']);
+  check('Reset removes every filter and the page', parseViewRoute(routeWithQuery(`${CLUSTERS}?page=3&class=PKS&q=x&score=20&label=S1&tier=Medium&route=B_CLASS&track=full`, mod.CLEARED_FILTERS)).query, { track: 'full' });
+  check('Reset keeps the set of columns', parseViewRoute(routeWithQuery(`${CLUSTERS}?columns=chemistry&route=B_CLASS`, mod.CLEARED_FILTERS)).query, { columns: 'chemistry' });
+  check('the cleared filters name the nine filters and the page', Object.keys(mod.CLEARED_FILTERS), ['q', 'scaffold', 'class', 'tier', 'label', 'source', 'basis', 'route', 'score', 'page']);
+  // the list of routes: the words and the counts of the `Compounds` view's list, for the clusters
+  const options = (list) => mod.routeFacet(list).map((o) => [o.value, o.words, o.count]);
+  check('the routes of the six clusters, in the strip\'s order, with their clusters', options(bgcs), [['A_ASSEMBLE', 'Assembled', 2], ['A_PARTIAL', 'Partial', 1], ['B_CLASS', 'Class only', 3]]);
+  check('a route no cluster has is no option', options(bgcs).some(([value]) => ['B_HOMOLOGY', 'REVIEW', 'SKIP'].includes(value)), false);
+  check('the counts add up to the clusters', mod.routeFacet(bgcs).reduce((sum, o) => sum + o.count, 0), bgcs.length);
+  check('a cluster with no Chemical Structure record has its own option, last, only where some cluster has none', options([...bgcs, { ...bgcs[0], structure_prediction: null }]).slice(-1), [['NO_CHEMICAL_STRUCTURE_RECORD', 'No Chemical Structure record', 1]]);
+  check('and no option where every cluster has one', options(bgcs).filter(([value]) => value === 'NO_CHEMICAL_STRUCTURE_RECORD'), []);
+  check('a report written before the routing has its own option, not an inferred route', options([{ structure_prediction: { tractability_tier: 'Tier A' } }, { structure_prediction: { tractability_tier: 'Bypassed' } }]), [['LEGACY_TIER_A', 'Tier A (route not recorded)', 1], ['LEGACY_BYPASSED', 'Bypassed (route not recorded)', 1]]);
+  check('no cluster, no option', options([]), []);
+  check('no cluster with a record, no option: a list of one word that no choice can change is not offered', options([{ structure_prediction: null }, { structure_prediction: undefined }]), []);
+  // the predicate: the route strip's own, over the cluster's record
+  const passing = (value) => bgcs.filter((b) => mod.passesRouteFilter(b, value)).map((b) => b.consolidated_id);
+  check('no route filter lets every cluster through', passing('All').length, 6);
+  check('Assembled lets the two A_ASSEMBLE clusters through', passing('A_ASSEMBLE'), ['BGC_007a_NC_007199.1', 'BGC_008_NC_007199.1']);
+  check('Partial', passing('A_PARTIAL'), ['BGC_003_NC_007199.1']);
+  check('Class only', passing('B_CLASS'), ['BGC_001_NC_007199.1', 'BGC_007b_NC_007199.1', 'BGC_009_NC_007199.1']);
+  check('a route no cluster has lets none through', passing('SKIP'), []);
+  check('a code that is no group lets none through', passing('nonsense'), []);
+  check('a cluster with no record passes only its own group and `All`', [mod.passesRouteFilter({ structure_prediction: null }, 'NO_CHEMICAL_STRUCTURE_RECORD'), mod.passesRouteFilter({ structure_prediction: null }, 'A_ASSEMBLE'), mod.passesRouteFilter({ structure_prediction: null }, 'All')], [true, false, true]);
+  check('every option of the list lists clusters, and together they list every cluster once', mod.routeFacet(bgcs).map((o) => passing(o.value).length), mod.routeFacet(bgcs).map((o) => o.count));
   // the page: kept inside the pages there are
   check('the first page of nothing', mod.pageShown(1, 0, 15), { page: 1, totalPages: 1 });
   check('the pages of 81 rows', mod.pageShown(1, 81, 15), { page: 1, totalPages: 6 });
@@ -89,10 +121,18 @@ describe('The filters and the page of the cluster table are the address\'s (T799
     assert.deepStrictEqual(s1, ['BGC_003_NC_007199.1', 'BGC_007a_NC_007199.1', 'BGC_008_NC_007199.1', 'BGC_009_NC_007199.1']);
   });
 
+  it('keeps the route list and the route filter one list: every option is a filter the address accepts, and the clusters it lists are the ones it counts', () => {
+    for (const option of filters.routeFacet(bgcs)) {
+      assert.strictEqual(at(`?route=${option.value}`).routeFilter, option.value);
+      assert.strictEqual(bgcs.filter((bgc) => filters.passesRouteFilter(bgc, option.value)).length, option.count, option.value);
+    }
+  });
+
   it('is read by the context alone, and the context writes through the address (no state of its own for a filter)', () => {
     const context = read('context', 'BgcDataContext.tsx');
     assert.doesNotMatch(context, /useState\((?:''|'All'|0)\)/, 'a filter held in a state of the context');
     assert.match(context, /const filters = useMemo\(\(\) => explorerFilters\(tableQuery, report\.bgcs\), \[tableQuery, report\.bgcs\]\);/);
+    assert.match(context, /if \(!passesRouteFilter\(b, routeFilter\)\) \{\s+return false;/, 'the route is filtered by the one predicate');
     assert.match(context, /return place !== null && place\.cluster === null && place\.view === 'clusters' \? place\.query : \{\};/, 'only the place that lists the clusters is filtered by the address');
   });
 });
@@ -121,10 +161,22 @@ describe('The battery can fail: mutated copies of utils/explorerFilters.ts disag
     ['the label is the source', "curatedLabelFilter: facet('label', curated.labels),", "curatedLabelFilter: facet('label', curated.sources),"],
     ['the score is not read', 'minSimilarity: choiceNumber(query, \'score\'),', 'minSimilarity: 0,'],
     ['the words are not read', "searchQuery: choiceOf(query, 'q'),", "searchQuery: '',"],
+    ['the route is the class', "routeFilter: facet('route', routeFacet(bgcs).map((option) => option.value)),", "routeFilter: facet('route', bgcs.map((bgc) => bgc.consensus_class)),"],
+    ['the route is not read', "routeFilter: facet('route', routeFacet(bgcs).map((option) => option.value)),", "routeFilter: NO_FILTER,"],
+    ['every route is accepted', "routeFilter: facet('route', routeFacet(bgcs).map((option) => option.value)),", "routeFilter: choiceOf(query, 'route') || NO_FILTER,"],
+    ['a dataset with no record offers its one group', "return options.some((option) => option.value !== NO_RECORD_GROUP) ? options : [];", "return options;"],
+    ['the group of a cluster with no record is never an option', "return options.some((option) => option.value !== NO_RECORD_GROUP) ? options : [];", "return options.filter((option) => option.value !== NO_RECORD_GROUP);"],
+    ['a route with no cluster is an option', ".groups.filter((group) => group.count > 0)", ".groups"],
+    ['the route list counts the words', "count: group.count }));", "count: 1 }));"],
+    ['the route words are the codes', "words: group.word,", "words: group.id,"],
+    ['every cluster passes the route filter', "routeFilter === NO_FILTER || matchesRouteFilter(bgc, routeFilterId(routeFilter as RouteGroupId));", "true;"],
+    ['no cluster passes a route filter that is on', "routeFilter === NO_FILTER || matchesRouteFilter(bgc, routeFilterId(routeFilter as RouteGroupId));", "routeFilter === NO_FILTER;"],
+    ['the route filter lets through the clusters that are not of the route', "routeFilter === NO_FILTER || matchesRouteFilter(bgc, routeFilterId(routeFilter as RouteGroupId));", "routeFilter === NO_FILTER || !matchesRouteFilter(bgc, routeFilterId(routeFilter as RouteGroupId));"],
+    ['Reset keeps the route', "basis: null, route: null, score: null, page: null };", "basis: null, score: null, page: null };"],
     ['a filter keeps the page', "({ [name]: value === NO_FILTER || value === 0 ? null : value, page: null })", "({ [name]: value === NO_FILTER || value === 0 ? null : value })"],
     ['All is written', "value === NO_FILTER || value === 0 ? null : value", 'value === 0 ? null : value'],
     ['a score of 0 is written', "value === NO_FILTER || value === 0 ? null : value", 'value === NO_FILTER ? null : value'],
-    ['Reset keeps the page', "basis: null, score: null, page: null };", 'basis: null, score: null };'],
+    ['Reset keeps the page', "route: null, score: null, page: null };", 'route: null, score: null };'],
     ['Reset keeps the words', "export const CLEARED_FILTERS: ChoicePatch = { q: null,", 'export const CLEARED_FILTERS: ChoicePatch = {'],
     ['a page can pass the end', 'page: Math.min(Math.max(1, requested), totalPages)', 'page: Math.max(1, requested)'],
     ['a page can be before the first', 'page: Math.min(Math.max(1, requested), totalPages)', 'page: Math.min(requested, totalPages)'],

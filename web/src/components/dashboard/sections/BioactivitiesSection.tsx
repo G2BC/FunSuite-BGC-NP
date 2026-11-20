@@ -71,6 +71,7 @@ const Tox: React.FC<{ panel: ToxPanel; context: Context }> = ({ panel, context }
       rows={panel.rows.map((row) => ({ key: String(row.index), label: <Named context={context} index={row.index} />, parts: { Toxic: row.toxic, Safe: row.safe } }))}
       tones={{ Toxic: '#dc2626', Safe: '#10b981' }}
       words={{ Toxic: 'Toxic', Safe: 'Safe' }}
+      columns={panel.columns}
     />
   </div>
 );
@@ -95,7 +96,7 @@ const Table: React.FC<{ panel: FingerprintPanel; context: Context }> = ({ panel,
 );
 
 const Strips: React.FC<{ panel: StripsPanel; context: Context }> = ({ panel, context }) => (
-  <div>
+  <div className="space-y-3">
     <CompoundLegend names={context.names} marks={context.marks} kinds={context.kinds} only={panel.answered} />
     <DeepPkStrips groups={panel.groups} names={context.names} marks={context.marks} />
   </div>
@@ -130,7 +131,10 @@ export function bioactivitiesItems(view: BioactivitiesView): PanelItem[] {
  * approved drugs (a radar), its physicochemical properties against the rule of five, its toxicity calls, ADMET-AI's percentile for each endpoint, Deep-PK's calls and its measured values, one strip
  * for each endpoint with one mark for each compound. Each panel is drawn only when a tool answered for some compound.
  */
-export const BioactivitiesSection: React.FC<{ view: BioactivitiesView | null }> = ({ view }) => {
-  if (view === null || view.panels.length === 0) return null;
-  return <DashboardSection section="bioactivities" figures={view.figures} panels={bioactivitiesItems(view)} />;
+export const BioactivitiesSection: React.FC<{ view: BioactivitiesView | null; empty?: string }> = ({ view, empty }) => {
+  if (view === null || (view.panels.length === 0 && empty === undefined)) return null;
+  return <DashboardSection section="bioactivities" figures={view.figures} panels={bioactivitiesItems(view)} empty={empty} />;
 };
+
+/** The one line a genome with clusters says when none has a structure to profile. */
+export const BIOACTIVITIES_EMPTY = 'No cluster of this sample has a structure, so no property, pharmacokinetic or toxicity prediction was asked for.';

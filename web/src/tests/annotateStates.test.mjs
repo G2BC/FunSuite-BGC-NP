@@ -21,6 +21,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { createServer } from 'vite';
+import { withClusterFilters } from './clusterContext.mjs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { emptyComponents, fullText, parseHtml } from './htmlReader.mjs';
@@ -312,7 +313,7 @@ describe('The reader can fail: mutated copies of utils/annotationRecord.ts disag
 // ------------------------------------------------------------------------------------------------------------------------------
 // The real components, rendered through Vite
 // ------------------------------------------------------------------------------------------------------------------------------
-describe('BGC Annotate\'s page and tab name every annotator that did not run and draw no empty component (T432)', () => {
+describe('BGC Annotate\'s Annotation columns of the Clusters view and its cluster tab name every annotator that did not run and draw no empty component (T432, T806, T808)', () => {
   let vite;
   let load;
   const render = async (file, name, props, context) => {
@@ -360,7 +361,14 @@ export const BgcDataProvider = ({ children }) => children;`;
     setSelectedBgcId: () => {},
     loadSampleById: () => {},
   });
-  const page = (name) => render('pages/BgcAnnotatePage.tsx', 'BgcAnnotatePage', { navigate: () => {} }, contextOf(name));
+  // T808 retired the whole-sample BGC Annotate page: its table, its annotator states and its exports are the Annotation columns of the `Clusters` view (`pages/ExplorerPage.tsx`, T806)
+  const withFilters = withClusterFilters;
+  const CLUSTERS_ROUTE = (set) => `#/s/Af293/all/clusters${set === undefined ? '' : `?columns=${set}`}`;
+  const page = async (name, context = contextOf(name), set = 'annotation') => {
+    const { setRenderedRoute } = await load('utils/hashRoute.ts');
+    setRenderedRoute(CLUSTERS_ROUTE(set));
+    return render('pages/ExplorerPage.tsx', 'ExplorerPage', { navigate: () => {}, headingId: 'place-heading' }, withFilters(context));
+  };
   const tab = (name, id, selectedGene = null) =>
     render('components/annotation/BgcAnnotationPanel.tsx', 'BgcAnnotationPanel', { bgc: bgcOf(name, id), selectedGene, onSelectGene: () => {} }, contextOf(name));
   // the text a person reads: React puts each text node of a sentence apart, and the reader joins them with a space
@@ -412,7 +420,7 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.doesNotMatch(t, /Failed|Not requested/);
     assert.deepStrictEqual(emptyComponents(html), []);
     // a dataset opened from a file cannot say which of the three it is
-    const file = await render('pages/BgcAnnotatePage.tsx', 'BgcAnnotatePage', { navigate: () => {} }, { ...contextOf('norecord'), servedSampleId: null });
+    const file = await page('norecord', { ...contextOf('norecord'), servedSampleId: null });
     assert.match(text(file), /BGC Annotate has not run on this sample \(it runs beside Chemical Structure, so it may still be running\), its run made no summary, or its report was written for another BGC Mining result and was not merged\./);
     assert.deepStrictEqual(emptyComponents(file), []);
   });
@@ -423,13 +431,13 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.doesNotMatch(t, /Not requested|Phobius|cupp/);
     assert.doesNotMatch(html, /data-testid="annotator-states"/, 'nothing failed, so no statement');
     assert.doesNotMatch(t, /Failed/);
-    assert.match(html, /data-testid="bgc-annotate-row"/, 'the table of clusters is there');
+    assert.match(html, /data-testid="cluster-row"/, 'the table of clusters is there');
     assert.deepStrictEqual(emptyComponents(html), []);
   });
 
   it('the table has a Failed annotators column only when an annotator failed, and its integrity and family cells say nothing for an annotator that was not requested (T630)', async () => {
     const html = await page('failed');
-    assert.match(html, /<th scope="col" class="py-2">Failed annotators<\/th>/);
+    assert.match(html, /<th scope="col" class="[^"]*">Failed annotators<\/th>/);
     assert.match(html, /data-testid="bgc-annotate-not-run" data-word="Failed"[^>]*><span class="font-mono">merops<\/span>/);
     const t = text(html);
     assert.doesNotMatch(html, /data-word="Not requested"|data-word="Not searched"|data-word="Not run"/);
@@ -625,41 +633,6 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.match(ok, /Role and level<\/th>/);
   });
 
-  it('the dashboard card names the failed annotator too', async () => {
-    const html = await render('components/dashboard/BgcAnnotateCard.tsx', 'BgcAnnotateCard', { onOpenStep: () => {} }, contextOf('failed'));
-    assert.match(text(html), /Failed merops/);
-    assert.deepStrictEqual(emptyComponents(html), []);
-  });
-
-  it('the dashboard card draws nothing for a sample with no summary and no failure, and only the failure when there is one (T755, board decisions 73 and 84)', async () => {
-    const card = (name) => render('components/dashboard/BgcAnnotateCard.tsx', 'BgcAnnotateCard', { onOpenStep: () => {} }, contextOf(name));
-    // a run that ran no annotator (its summaries say `tools_run []`) and a sample with no BGC Annotate report: no "Not computed" sentence, no counts line, no card
-    for (const name of ['noann', 'norecord']) {
-      assert.strictEqual(await card(name), '', `${name}: no card at all`);
-    }
-    // DERIVED: a run whose annotators all ran and whose dataset holds no summary (not placed, nothing failed): the same
-    const unsummarised = { ...contextOf('normal'), report: { ...contextOf('normal').report, bgcs: scenarios.normal.bgcs.map((b) => ({ ...b, annotation: null })) } };
-    assert.strictEqual(await render('components/dashboard/BgcAnnotateCard.tsx', 'BgcAnnotateCard', { onOpenStep: () => {} }, unsummarised), '');
-    // a failed reconciliation (DERIVED from a real report) leaves no summary: the card holds the heading, the way to the step page and the one failure row
-    const failed = await card('reconcile_failed');
-    const t = text(failed);
-    assert.match(failed, /data-testid="dashboard-annotate"/);
-    assert.match(failed, /data-testid="annotator-states"[^]*?data-annotators="annotation_reconcile"/);
-    assert.match(t, /annotation_reconcile/);
-    assert.ok(t.includes(states('reconcile_failed').reconciliation.reason), 'the recorded reason, unchanged');
-    assert.doesNotMatch(t, /Not computed|has not run on this sample|ran no annotator|with no summary|dashboard-annotate-counts/);
-    assert.doesNotMatch(failed, /data-testid="dashboard-annotate-counts"|data-testid="annotation-not-computed"/);
-    assert.match(t, /Open BGC Annotate/);
-    assert.deepStrictEqual(emptyComponents(failed), []);
-    // a sample with summaries keeps its counts, totals and a failed annotator's line; one without a failure has no statement
-    const normal = await card('normal');
-    assert.match(normal, /data-testid="dashboard-annotate-counts"/);
-    assert.doesNotMatch(normal, /data-testid="annotator-states"/);
-    const failedAnnotator = await card('failed');
-    assert.match(failedAnnotator, /data-testid="dashboard-annotate-counts"/);
-    assert.match(failedAnnotator, /data-testid="annotator-states"[^]*?data-annotators="merops"/);
-  });
-
   it('hasAnnotatorFailures is true for a failed annotator, a failed reconciliation or unplaced summaries, and for nothing else (T755)', () => {
     assert.strictEqual(hasAnnotatorFailures(states('failed')), true);
     assert.strictEqual(hasAnnotatorFailures(states('reconcile_failed')), true);
@@ -693,13 +666,16 @@ export const BgcDataProvider = ({ children }) => children;`;
     }
   });
 
-  it('the Explorer and the dashboard\'s top hits draw the BGC Annotate column only when a row has something to say, and the empty row spans the columns drawn (T755)', async () => {
-    const explorer = (name, ctx = contextOf(name)) => render('components/explorer/BgcDataGrid.tsx', 'BgcDataGrid', { bgcs: ctx.report.bgcs, onInspectBgc: () => {} }, { ...ctx, filteredBgcs: ctx.report.bgcs });
-    const topHits = (name, ctx = contextOf(name)) => render('components/dashboard/TopHitsTable.tsx', 'TopHitsTable', { bgcs: ctx.report.bgcs, onInspectBgc: () => {} }, ctx);
-    const heads = (html) => [...html.slice(html.indexOf('<thead>'), html.indexOf('</thead>')).matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1].trim());
+  it('the Explorer draws the BGC Annotate column only when a row has something to say, and the empty row spans the columns drawn (T755; the dashboard\'s top hits went with the whole-sample page, T808)', async () => {
+    const explorer = async (name, ctx = contextOf(name)) => {
+      const { setRenderedRoute } = await load('utils/hashRoute.ts');
+      setRenderedRoute(CLUSTERS_ROUTE());
+      return render('components/explorer/BgcDataGrid.tsx', 'BgcDataGrid', { bgcs: ctx.report.bgcs, onInspectBgc: () => {} }, { ...withFilters(ctx), filteredBgcs: ctx.report.bgcs });
+    };
+    const heads = (html) => [...html.slice(html.indexOf('<thead'), html.indexOf('</thead>')).matchAll(/<th scope="col"[^>]*>(.*?)<\/th>/g)].map((m) => m[1].replace(/<[^>]*>/g, '').trim());
     const cells = (html) => (html.match(/data-testid="bgc-annotate-cell"/g) ?? []).length;
     const stripped = (name) => ({ ...contextOf(name), report: { ...contextOf(name).report, bgcs: scenarios[name].bgcs.map((b) => ({ ...b, annotation: null })) } });
-    for (const [label, render_] of [['Explorer', explorer], ['top hits', topHits]]) {
+    for (const [label, render_] of [['Explorer', explorer]]) {
       const withSummary = await render_('normal');
       assert.ok(heads(withSummary).includes('BGC Annotate'), `${label}: a summary is a row with something to say`);
       assert.strictEqual(cells(withSummary), 3, `${label}: one cell for each of the three clusters`);
@@ -716,19 +692,17 @@ export const BgcDataProvider = ({ children }) => children;`;
       assert.match(text(failed), /Its reconciliation failed, so the dataset holds no summary/);
     }
     // the head and the rows agree: as many header cells as cells of the first row
-    for (const [label, render_] of [['Explorer', explorer], ['top hits', topHits]]) {
+    for (const [label, render_] of [['Explorer', explorer]]) {
       for (const [name, ctx] of [['normal', contextOf('normal')], ['noann', contextOf('noann')]]) {
         const html = await render_(name, ctx);
         const firstRow = html.slice(html.indexOf('<tbody'), html.indexOf('</tr>', html.indexOf('<tbody')));
-        assert.strictEqual((firstRow.match(/<td[ >]/g) ?? []).length, heads(html).length, `${label} ${name}: the head and the row have the same columns`);
+        // the cluster's id is the row's header cell (a `<th scope="row">`), the rest are `<td>`
+        assert.strictEqual((firstRow.match(/<t[dh][ >]/g) ?? []).length, heads(html).length, `${label} ${name}: the head and the row have the same columns`);
       }
     }
-    // the empty row spans the columns drawn: the top hits with no row at all (a table with no row has no BGC Annotate column)
-    const noRow = await render('components/dashboard/TopHitsTable.tsx', 'TopHitsTable', { bgcs: [], onInspectBgc: () => {} }, { ...contextOf('normal'), report: { ...contextOf('normal').report, bgcs: [] } });
-    assert.deepStrictEqual(heads(noRow).includes('BGC Annotate'), false);
-    assert.match(noRow, new RegExp(`<td colSpan="${heads(noRow).length}" class="py-8`));
+    // the empty row spans the columns drawn: the Explorer with no row at all (a table with no row has no BGC Annotate column)
     const noRowExplorer = await render('components/explorer/BgcDataGrid.tsx', 'BgcDataGrid', { bgcs: [], onInspectBgc: () => {} }, { ...contextOf('normal'), report: { ...contextOf('normal').report, bgcs: [] }, filteredBgcs: [] });
-    assert.match(noRowExplorer, new RegExp(`<td colSpan="${heads(noRowExplorer).length}" class="py-12`));
+    assert.match(noRowExplorer, new RegExp(`<td colSpan="${heads(noRowExplorer).length}" class="[^"]*py-10`));
   });
 
   it('every recorded reason of a FAILED tool is printed on the page, verbatim, and the reasons of the tools that were not requested are not (T630)', async () => {

@@ -144,12 +144,7 @@ describe('the views that name a captain hold no literal of the other word (T634 
     'utils/starshipMachinery.ts',
     'components/inspector/StarshipMachineryTab.tsx',
     'components/visualizer/GenomicTrackCanvas.tsx',
-    'components/common/NearestCaptainCell.tsx',
-    // T630 (board decision 73) took the dashboard and the Explorer to the same words: the tile, the chart, the two column heads, the Explorer's note and starfish's statement
-    'components/dashboard/KpiBanner.tsx',
-    'components/dashboard/MobilomeRadar.tsx',
-    'components/dashboard/TopHitsTable.tsx',
-    'components/common/MiningToolStates.tsx',
+    // T630 (board decision 73) took the dashboard and the Explorer to the same words; T808 retired the whole-sample page, its tile, its chart and its table, and the statement of starfish's state with them
   ];
   it('holds no "candidate captain" literal, and asks the one helper', () => {
     for (const rel of VIEWS) {
@@ -167,21 +162,11 @@ describe('the views that name a captain hold no literal of the other word (T634 
     assert.doesNotMatch(helper, /input_from_step/, 'the one reader of the record is sampleKind.ts (T795)');
   });
 
-  it('takes the words of the Dashboard and the Explorer from the one helper, the genome constants staying for the views that do not know the input (T630)', () => {
-    const kpi = strip(read('web', 'src', 'components', 'dashboard', 'KpiBanner.tsx'));
-    assert.match(kpi, /label: captainLabel\(captainWords\(report\)\)/);
-    assert.match(kpi, /starfishRunStateText\(captainRunState as Exclude<typeof captainRunState, 'captains'>, captainWords\(report\)\)/);
-    assert.doesNotMatch(kpi, /\bCAPTAIN_LABEL\b|STARFISH_RUN_STATE_TEXT/);
-    const radar = strip(read('web', 'src', 'components', 'dashboard', 'MobilomeRadar.tsx'));
-    assert.match(radar, /const words = captainWords\(report\);/);
-    assert.match(radar, /\{words\.Plural\} by family/);
-    assert.match(radar, /captainCount\(count, words\)/);
-    assert.doesNotMatch(radar, /\bCAPTAIN_LABEL\b/);
-    // T772b: the Explorer's table has no captain column any more (the Starship Machinery tab and the dashboard's top hits show it)
-    assert.match(strip(read('web', 'src', 'components', 'dashboard', 'TopHitsTable.tsx')), /Nearest \{captainWords\(report\)\.singular\}<\/th>/);
+  it('takes the words of the pages that name a captain from the one helper, the genome constants staying for the views that do not know the input (T630)', () => {
+    // T772b: the Explorer's table has no captain column any more (the Starship Machinery tab and the genome dashboard's candidate captains show it); T808 retired the whole-sample page that drew the tile, the chart and the top hits
     assert.doesNotMatch(strip(read('web', 'src', 'components', 'explorer', 'BgcDataGrid.tsx')), /captain/i, 'the Explorer draws no captain column');
     const mining = strip(read('web', 'src', 'components', 'common', 'MiningToolStates.tsx'));
-    assert.match(mining, /starfishRunStateText\(state, captainWords\(report\)\)/);
+    assert.doesNotMatch(mining, /starfishRunStateText|captain/i, 'the mining states name no captain: the statement of starfish went with the whole-sample dashboard (T808)');
     assert.doesNotMatch(mining, /STARFISH_RUN_STATE_TEXT/);
     // the launcher's starfish card follows the box that decides the input
     const home = strip(read('web', 'src', 'pages', 'HomePage.tsx'));

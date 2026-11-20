@@ -14,8 +14,7 @@
  *   leaves the row. Every width is a MEASUREMENT of the real elements (the component reads them), never a number written here.
  * - THE KEYS of the `More` list (`moreKeyAction`): Down opens it and moves through it, Up and Down, Home and End move, Escape closes and returns the focus to the button.
  *
- * TEMPORARY (T808 retires it): until the dashboards and the lists exist (T801 to T807) the whole-sample menu ends with today's step pages, `INTERIM_STEP_PAGES`, each offered when a
- * detector called a cluster (a sample without one has nothing to show on them), and `Dashboard` is the Starship dashboard for a Starship (T801, `pages/StarshipDashboardPage.tsx`) and BGC Mining's page for a genome until its dashboard is built (T804).
+ * The whole-sample step pages that the menu listed after a break while the dashboards and the lists were built are gone (T808): what each held is in the dashboards, `Clusters`, `Compounds` and `Genes`.
  *
  * Pure: types and the catalogue of the steps are the only imports (a type-only import of `sampleViews.ts`, which imports this file, so there is no cycle).
  */
@@ -24,7 +23,7 @@ import type { SampleKind } from './sampleKind.ts';
 import type { SampleFacts } from './sampleViews.ts';
 import { BGC_ANNOTATE, BGC_MINING, BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, GENE_PREDICTION, pipelineStep, stepLabel } from './steps.ts';
 import type { StepId } from './steps.ts';
-import { CLUSTER_VIEWS } from './viewRoute.ts';
+import { CLUSTER_VIEWS, WHOLE_SAMPLE_VIEWS } from './viewRoute.ts';
 import type { ClusterView, WholeSampleView } from './viewRoute.ts';
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -74,22 +73,12 @@ export function viewName(view: string): string {
 // The rule: a view is offered when
 // ---------------------------------------------------------------------------------------------------------------------
 
-/**
- * TEMPORARY (T808): the whole-sample pages of today that the dashboards and the lists will take over, in their order. Until then the menu lists them after the views of the design, as
- * today's strip did, so no page of the app is out of reach.
- */
-export const INTERIM_STEP_PAGES: readonly WholeSampleView[] = ['bgc-annotate', 'chemical-structure', 'chemical-classification', 'bioactivity-properties'];
-
-/** The clusters a detector called: the whole-sequence BGC of a Starship (`utils/wholeSequence.ts`) is a unit of analysis and never a detection. */
-export const detectedClusterCount = (facts: Pick<SampleFacts, 'clusterIds' | 'wholeSequenceIds'>): number =>
-  facts.clusterIds.filter((id) => !facts.wholeSequenceIds.includes(id)).length;
-
 const kindWord = (kind: SampleKind): string => (kind === 'starship' ? 'Starship' : 'genome');
 
 /**
  * Why the sample does not offer the view `view` of the whole sample, as the end of a sentence (`which only a Starship has`), or `null` when it does (`proposal.md` §6.1, "a view is
  * offered when"). A genome offers `Clusters`; a Starship `Genes`; `Compounds` and `GCF Network` are a genome's and only for a sample that has something to show there; `Gene Prediction`
- * is offered when the dataset holds its record, whatever the kind; today's step pages (TEMPORARY, T808) need a cluster a detector called, and a Starship's BGC Annotate page is its `Genes`.
+ * is offered when the dataset holds its record, whatever the kind.
  */
 export function wholeSampleViewProblem(view: WholeSampleView, facts: SampleFacts): string | null {
   const kind = facts.kind;
@@ -107,13 +96,6 @@ export function wholeSampleViewProblem(view: WholeSampleView, facts: SampleFacts
       return only('genome') ?? (facts.hasGcfNetwork ? null : 'which this genome has nothing to show for: it reports no gene cluster family');
     case 'gene-prediction':
       return facts.hasGenePrediction ? null : `which needs a Gene Prediction record, and this ${kindWord(kind)} has none`;
-    case 'bgc-annotate':
-      if (kind === 'starship') return 'which a Starship lists as its Genes';
-      return detectedClusterCount(facts) > 0 ? null : 'which has nothing to show for a genome in which no detector called a cluster';
-    case 'chemical-structure':
-    case 'chemical-classification':
-    case 'bioactivity-properties':
-      return detectedClusterCount(facts) > 0 ? null : `which has nothing to show for a ${kindWord(kind)} in which no detector called a cluster`;
   }
 }
 
@@ -132,10 +114,9 @@ export function isViewOffered(cluster: string | null, view: string, facts: Sampl
   return (CLUSTER_VIEWS as readonly string[]).includes(view) && isClusterViewOffered(view as ClusterView, facts.kind);
 }
 
-/** The views of the whole sample a sample with these facts offers, in the order the menu lists them: the views of the design first, then today's step pages (TEMPORARY). */
+/** The views of the whole sample a sample with these facts offers, in the order the menu lists them. */
 export function viewsOfWholeSample(facts: SampleFacts): WholeSampleView[] {
-  const design: WholeSampleView[] = ['dashboard', 'clusters', 'genes', 'compounds', 'gcf-network', 'gene-prediction'];
-  return [...design, ...INTERIM_STEP_PAGES].filter((view) => wholeSampleViewProblem(view, facts) === null);
+  return WHOLE_SAMPLE_VIEWS.filter((view) => wholeSampleViewProblem(view, facts) === null);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -166,8 +147,8 @@ function itemOf(view: WholeSampleView | ClusterView, startsGroup: boolean): View
 }
 
 /**
- * The items of the menu of a place: one cluster (`cluster` not null) lists the five steps and then the views that follow them, a place of the whole sample lists its views and, after a
- * break, today's step pages (TEMPORARY). Empty for a sample that offers nothing, which no sample does: the dashboard is always there.
+ * The items of the menu of a place: one cluster (`cluster` not null) lists the five steps and then, after a break, the views that follow them; a place of the whole sample lists its views
+ * with no break. Empty for a sample that offers nothing, which no sample does: the dashboard is always there.
  */
 export function viewMenuItems(cluster: string | null, facts: SampleFacts): ViewItem[] {
   if (cluster !== null) {
@@ -180,14 +161,7 @@ export function viewMenuItems(cluster: string | null, facts: SampleFacts): ViewI
       return itemOf(view, startsGroup);
     });
   }
-  const offered = viewsOfWholeSample(facts);
-  let seenInterim = false;
-  return offered.map((view) => {
-    const interim = INTERIM_STEP_PAGES.includes(view as WholeSampleView);
-    const startsGroup = interim && !seenInterim;
-    if (interim) seenInterim = true;
-    return itemOf(view, startsGroup);
-  });
+  return viewsOfWholeSample(facts).map((view) => itemOf(view, false));
 }
 
 /** The accessible name of the menu: `Views of BGC_003_Redu_c0002`, `Views of the whole genome`, `Views of the whole Starship`. */
