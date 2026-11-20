@@ -44,12 +44,12 @@ const EXPECTED = {
     HG530_000577: ['not_assessed', 'domain'],
     HG530_000579: ['not_assessed', 'catalytic'],
     HG530_001205: ['not_assessed', 'catalytic'],
-    HG530_001214: ['degraded', 'catalytic'],
-    HG530_001215: ['competent', 'catalytic'],
+    HG530_001214: ['competent', 'catalytic'], // T821: an ABC transporter read by its best nucleotide-binding domain
     HG530_001322: ['truncated_model', 'catalytic'],
+    HG530_001323: ['degraded', 'catalytic'],
     HG530_001468: ['competent', 'domain'],
     HG530_008058: ['truncated_model', 'catalytic'],
-    HG530_011601: ['degraded', 'catalytic'],
+    HG530_006911: ['degraded', 'catalytic'], // E1 kept beside the degraded domain (e1_degraded_as_reference)
     HG530_014690: ['truncated_model', 'domain'],
     HG530_014705: ['degraded', 'domain'],
   },
@@ -129,7 +129,7 @@ function readerBattery(m) {
     }
   }
   // a kind this build does not know is no kind (never mapped to another)
-  const newer = clone(FILE.samples.genome.genes.find((g) => g.locus_tag === 'HG530_001215'));
+  const newer = clone(FILE.samples.genome.genes.find((g) => g.locus_tag === 'HG530_001214'));
   newer.integrity_kind = 'a_newer_kind';
   const unknown = view(newer, newer.locus_tag);
   check(unknown.value.kind === null && unknown.value.title === 'Integrity check', 'an unknown kind is no kind');
@@ -202,9 +202,9 @@ describe('The records of the integrity check are the contract of the new vocabul
   it('the reconciliation of the records is the vocabulary 1.27.0 and the new flag rides the E1 gene whose degraded domain its reference lacks', () => {
     assert.match(vocab, /^version: "1\.27\.0"$/m);
     for (const sample of Object.values(FILE.samples)) assert.match(sample.reconciliation_version, /-1\.27\.0$/);
-    const gene = FILE.samples.genome.genes.find((g) => g.locus_tag === 'HG530_011601');
+    const gene = FILE.samples.genome.genes.find((g) => g.locus_tag === 'HG530_006911');
     assert.deepStrictEqual([gene.level, gene.integrity, gene.integrity_kind], ['E1', 'degraded', 'catalytic']);
-    assert.deepStrictEqual(gene.flags.map((f) => f.flag), ['e1_truncated_integrity', 'e1_degraded_as_reference']);
+    assert.deepStrictEqual(gene.flags.map((f) => f.flag), ['e1_degraded_as_reference']);
     const view = record.geneAnnotation({ locus_tag: gene.locus_tag, annotation: gene }, { annotation: { bgc_id: 'B', locus_tags: [gene.locus_tag], tools_run: gene.tools_run } }).gene;
     assert.deepStrictEqual(view.flags.map((f) => [f.flag, f.setBy, f.reason]), gene.flags.map((f) => [f.flag, 'P16', f.reason]));
     assert.strictEqual(dashboardGenes.reviewFlagWords('e1_degraded_as_reference'), 'E1 with a degraded domain, as in its reference');
@@ -411,7 +411,8 @@ export const BgcDataProvider = ({ children }) => children;`;
     const lines = Object.fromEntries(nodes(html, (n) => n.attrs?.['data-testid'] === 'gene-integrity').map((n) => [fullText(n).trim(), true]));
     assert.deepStrictEqual(Object.keys(lines).sort(), ['Catalytic integrity: competent', 'Catalytic integrity: degraded', 'Catalytic integrity: truncated model', 'Domain integrity: competent', 'Domain integrity: degraded', 'Domain integrity: truncated model']);
     assert.match(rowOf(html, 'HG530_001468'), /Domain integrity: competent/);
-    assert.match(rowOf(html, 'HG530_001214'), /Catalytic integrity: degraded/);
+    assert.match(rowOf(html, 'HG530_001323'), /Catalytic integrity: degraded/);
+    assert.match(rowOf(html, 'HG530_001214'), /Catalytic integrity: competent/);
     assert.doesNotMatch(rowOf(html, 'HG530_000579'), /ntegrity/, 'not assessed is no line');
     assert.doesNotMatch(rowOf(html, 'HG530_000574'), /ntegrity/, 'not applicable is no line');
     assert.strictEqual(nodes(html, (n) => n.attrs?.['data-testid'] === 'gene-integrity').length, 8);
@@ -466,7 +467,7 @@ export const BgcDataProvider = ({ children }) => children;`;
       });
     };
     const term = (html, title) => nodes(html, (n) => n.tag === 'dt' || n.tag === 'span' || n.tag === 'div').some((n) => fullText(n).trim().startsWith(title));
-    const catalytic = await draw('genome', 'HG530_001214');
+    const catalytic = await draw('genome', 'HG530_001323');
     assert.ok(term(catalytic, 'Catalytic integrity') && !term(catalytic, 'Domain integrity'), 'a catalytic verdict');
     assert.match(text(catalytic), /Catalytic integrity.*degraded/);
     assert.ok(nodes(catalytic, (n) => /^#\/rules\?rule=BA-9$/.test(n.attrs?.href ?? '')).length >= 1, 'the rule link BA-9');
@@ -476,9 +477,9 @@ export const BgcDataProvider = ({ children }) => children;`;
     const older = await draw('genome', 'HG530_014705', stripKinds);
     assert.match(text(older), /Integrity check.*degraded/);
     assert.doesNotMatch(text(older), /Catalytic integrity|Domain integrity/);
-    const flagged = await draw('genome', 'HG530_011601');
+    const flagged = await draw('genome', 'HG530_006911');
     assert.match(text(flagged), /Flag e1_degraded_as_reference, set by P16/);
-    assert.match(text(flagged), /a domain lacks an essential residue \(PF00501\) and so does the characterized reference I1SAJ7/);
+    assert.match(text(flagged), /a domain lacks an essential residue \(PF19086\) and so does the characterized reference S0ECT9/);
   });
 
   it('the cluster card and the Annotation set say Integrity check, and count the genes of both kinds', async () => {
