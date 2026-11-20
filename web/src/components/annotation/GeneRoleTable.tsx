@@ -13,6 +13,7 @@ import {
   geneSelfResistance,
   geneSymbol,
   geneVirulence,
+  VIRULENCE_COLUMN_TITLE,
   TM_NOT_ASSESSED_CAPTION,
   type AnnotateStatesView,
   type CorefinderLabels,
@@ -187,7 +188,7 @@ export const GeneRoleTable: React.FC<{
               <th scope="col" className="py-2 pr-3">Role and level</th>
               {showCorefinder && <th scope="col" className="py-2 pr-3">{corefinderHeading(corefinder)}</th>}
               {showClass && <th scope="col" className="py-2 pr-3">Protein class and integrity</th>}
-              {showVirulence && <th scope="col" className="py-2 pr-3">Virulence</th>}
+              {showVirulence && <th scope="col" className="py-2 pr-3" title={VIRULENCE_COLUMN_TITLE}>Virulence</th>}
               {showResistance && <th scope="col" className="py-2 pr-3">Resistance</th>}
               {showWhere && <th scope="col" className="py-2">Localization and secretion</th>}
             </tr>

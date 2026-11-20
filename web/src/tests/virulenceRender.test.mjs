@@ -96,14 +96,15 @@ export const BgcDataProvider = ({ children }) => children;`;
     }, null);
   };
 
-  it('draws a Virulence column in the gene table of a cluster with a claim: the card\'s words, the level and the kind of evidence, and no effector chip for a candidate', async () => {
+  it('draws a Virulence column in the gene table of a cluster with a claim that matters: the card\'s words, the level and what the claim rests on, and no effector chip for a candidate', async () => {
     const html = await table(bgcOf('SYN_AFUM', 'BGC_A'), 'SYN_AFUM');
     const t = text(html);
-    assert.match(html, /<th scope="col" class="py-2 pr-3">Virulence<\/th>/);
+    assert.match(html, /<th scope="col" class="py-2 pr-3" title="Claims at E1–E3 only [^"]*">Virulence<\/th>/);
     assert.match(t, /Virulence candidate/);
     assert.doesNotMatch(t, /prediction only/);
     assert.match(html, /data-testid="virulence-association" data-association="candidate"/);
-    assert.match(t, /E2 Curated reference/);
+    assert.match(t, /Virulence candidate E2 loss of pathogenicity in Aspergillus fumigatus \(animal host\), PubMed 17542914/, 'the claim, its level and the PHI-base claim it rests on');
+    assert.doesNotMatch(html, /data-testid="virulence-kinds"/, 'the list of evidence kinds is the drawer\'s');
     assert.doesNotMatch(html, /data-testid="effector-candidate"/);
     assert.doesNotMatch(t, /Tested, no virulence phenotype|No virulence evidence|Not assessed|Not requested/);
     assert.match(t, /Also tested negative \(evidence against\)/, 'the gene whose strongest claim is positive and that also has a tested negative says so in the cell');
@@ -137,13 +138,18 @@ export const BgcDataProvider = ({ children }) => children;`;
     }
   });
 
-  it('draws a Starship position as a chip beside a claim, and not for a gene whose block is the position alone', async () => {
+  it('writes no weak claim and no Starship position in the cell: a candidate at E4 draws no column, a candidate at E3 draws its claim alone (the user, 2026-11-20)', async () => {
     const ssb = bgcOf('SSB000003.1', SSB_ID);
     const plain = await table(ssb, 'SSB000003.1');
-    assert.doesNotMatch(plain, /starship-position-chip/, 'the position of the 23 genes of the element is not repeated in every row');
-    const claimed = patch(bgcOf('SSB000003.1', SSB_ID), SSB_CANDIDATE, { cargo_element_id: 'SSB000003.1', cargo_element_family: 'Prometheus', evidence_kinds: ['curated_reference', 'cargo_position'] });
-    const html = await table(claimed, 'SSB000003.1');
-    assert.match(text(html), /Virulence candidate E4 Curated reference · Starship position Starship element SSB000003\.1 \(Prometheus\)/);
+    assert.doesNotMatch(plain, />Virulence<\/th>|virulence-cell|starship-position-chip/, 'the one candidate of the element is at E4: no column');
+    const weak = bgcOf('SYN_AFUM', 'BGC_A');
+    for (const gene of weak.genes) if (gene.annotation?.virulence?.association === 'candidate') patch(weak, gene.locus_tag, { association_level: 'E4' });
+    patch(weak, SYN_NEGATIVE, { association: 'tested_negative', association_level: null });
+    assert.doesNotMatch(await table(weak, 'SYN_AFUM'), />Virulence<\/th>|virulence-cell/, 'candidates at E4 and a tested negative alone are not in the cell');
+    const strong = patch(bgcOf('SSB000003.1', SSB_ID), SSB_CANDIDATE, { association_level: 'E3', cargo_element_id: 'SSB000003.1', cargo_element_family: 'Prometheus', evidence_kinds: ['curated_reference', 'cargo_position'] });
+    const html = await table(strong, 'SSB000003.1');
+    assert.match(text(html), /Virulence candidate E3 reduced virulence in Verticillium dahliae \(plant host\), PubMed 29177887/);
+    assert.doesNotMatch(html, /starship-position-chip/, 'the element is the same in every row of a Starship: the drawer and the cluster\'s card say it');
     assert.deepStrictEqual(emptyComponents(html), []);
   });
 

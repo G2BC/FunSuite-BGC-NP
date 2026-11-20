@@ -80,36 +80,30 @@ export const StarshipPositionChip: React.FC<{ words: string; title?: string }> =
 const kindWords = (block: VirulenceBlockView) => block.kinds.map((kind) => kind.word).join(' · ');
 
 /**
- * The gene table's Virulence cell: the association as a chip with the level of the strongest positive row and the kinds of evidence it rests on, the claim of a tested negative as evidence against with
- * its species and PubMed id, the plant track's Effector candidate chip and, beside a claim, the gene's Starship position. A gene whose block records no claim writes nothing.
+ * The gene table's Virulence cell: only a claim that matters (`block.strong`: supported, or a candidate at E1 to E3; the user, 2026-11-20): the association as a chip with its level, and what it rests
+ * on (the virulence family, else the PHI-base phenotype, species and PubMed id), a tested negative beside it as evidence against, and the plant track's Effector candidate chip. A candidate at E4
+ * (a classifier call, a PHI-base homologue with no calibrated floor) and a tested negative alone write nothing here: the evidence drawer lists them. The Starship position is the element's, the
+ * same in every row of a Starship, and is said in the drawer and on the cluster's card.
  */
 export const VirulenceCell: React.FC<{ view: GeneVirulenceView }> = ({ view }) => {
   if (view.state !== 'block' || !view.inCell) return null;
   const { block } = view;
   return (
     <div data-testid="virulence-cell" className="space-y-1">
-      {block.claims && (
+      {block.strong && (
         <div className="space-y-0.5">
-          <VirulenceChip block={block} />
-          {(block.level !== null || block.kinds.length > 0) && (
-            <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-caption ${MUTED}`}>
-              {block.level !== null && <EvidenceLevelBadge level={block.level} />}
-              {block.kinds.length > 0 && <span data-testid="virulence-kinds">{kindWords(block)}</span>}
-            </div>
-          )}
-          {block.againstWords !== null && (
-            <div data-testid="virulence-against" className={`text-caption [overflow-wrap:anywhere] ${BODY}`}>
-              {block.againstWords}
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <VirulenceChip block={block} />
+            {block.level !== null && <EvidenceLevelBadge level={block.level} />}
+          </div>
+          {block.basisWords !== null && (
+            <div data-testid="virulence-basis" className={`text-caption [overflow-wrap:anywhere] ${BODY}`}>
+              {block.basisWords}
             </div>
           )}
           {block.alsoTestedNegative && (
-            <div data-testid="virulence-also-negative" className={`text-caption ${BODY}`}>
+            <div data-testid="virulence-also-negative" className={`text-caption ${MUTED}`}>
               {VIRULENCE_ALSO_NEGATIVE_WORDS}
-            </div>
-          )}
-          {block.predictedRole !== null && (
-            <div data-testid="virulence-role" className={`text-caption [overflow-wrap:anywhere] ${BODY}`}>
-              {block.predictedRole}
             </div>
           )}
         </div>
@@ -117,11 +111,6 @@ export const VirulenceCell: React.FC<{ view: GeneVirulenceView }> = ({ view }) =
       {block.effectorChip && (
         <div>
           <EffectorCandidateChip />
-        </div>
-      )}
-      {block.claims && block.cargo !== null && (
-        <div>
-          <StarshipPositionChip words={block.cargo.words} />
         </div>
       )}
     </div>
