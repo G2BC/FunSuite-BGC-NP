@@ -3880,11 +3880,16 @@ describe('A compact header on a phone, accessible names that hold the visible wo
     const brand = navbar.match(/<a\s+\{\.\.\.pageLinkProps\('#\/'\)\}\s+className="([^"]*ctx-brand[^"]*)"[\s\S]*?<\/a>/);
     assert.ok(brand, 'the wordmark is a link Home');
     assert.match(brand[0], /aria-label="FunSuite-BGC-NP: Home, start a job or open results"/);
-    assert.match(brand[0], /<span className="ctx-wordmark">FunSuite-BGC-NP<\/span>/);
+    assert.match(brand[0], /<span className="ctx-wordmark[^"]*">FunSuite-BGC-NP<\/span>/);
     assert.match(brand[0], /<BrandMark \/>/);
-    assert.doesNotMatch(brand[0], /gradient|bg-clip-text|animate-spin|tagline/, 'the wordmark is plain (decision 12 of the proposal)');
+    // The original logo is back (the user, 2026-11-20: "it's better than the new one"): the gradient tile with the DNA helix and
+    // the gradient wordmark, in place of the plain mark of decision 12 of the proposal. No tagline; the helix stands still
+    // for a user who asked for less motion.
+    assert.match(navbar, /const BrandMark[\s\S]*?from-cyan-600 via-indigo-600 to-purple-600[\s\S]*?<Dna className="[^"]*animate-spin-slow motion-reduce:animate-none/, 'the mark is the original gradient tile with the turning helix');
+    assert.match(brand[0], /className="ctx-wordmark bg-gradient-to-r from-slate-900 via-indigo-950 to-cyan-700 bg-clip-text[^"]*dark:from-white dark:via-slate-100 dark:to-cyan-300"/, 'the wordmark is the original gradient, ending at cyan-700 in light mode (5.36:1)');
+    assert.doesNotMatch(brand[0], /tagline/);
     assert.doesNotMatch(navbar, /End-to-End Fungal Genome Mining|v0\.6|font-mono font-bold px-2 py-0\.5 rounded-md bg-emerald-100/, 'no tagline and no version badge in the header (removed at the user\'s request, 2026-10-30)');
-    assert.match(navbar, /<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"/, 'the mark is decorative');
+    assert.match(navbar, /const BrandMark[\s\S]*?<span\s+className="[^"]*"\s+aria-hidden="true"\s*>/, 'the mark is decorative');
     // index.css decides the widths: the row wraps below 1100 px, the wordmark gives way below 1280 px and when the bar measures itself tight, the ids are held to 32 characters (24 below 1280 px).
     assert.match(css, /\.ctx-bar \{\s*display: flex;\s*align-items: center;\s*gap: 12px;\s*min-height: 48px;\s*\}/);
     assert.match(css, /@media \(width < 1100px\) \{\s*\.ctx-bar \{\s*flex-wrap: wrap;/);
@@ -5854,6 +5859,12 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       token: 'text-cyan-400',
       surface: 'bg-slate-900',
       reason: 'the hover tooltip is bg-slate-900 text-white in light and in dark mode',
+    },
+    {
+      file: 'components/layout/Navbar.tsx',
+      token: 'text-white',
+      surface: 'from-cyan-600 via-indigo-600 to-purple-600',
+      reason: 'the DNA icon of the logo is white on the logo tile, a cyan-indigo-purple gradient in light and in dark mode',
     },
   ];
 

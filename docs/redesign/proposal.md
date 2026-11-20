@@ -1149,7 +1149,9 @@ family names come from, whether the self-resistance summary waits for its gate, 
     readers. `BGC Explorer` becomes the view `Clusters`; the strip items `Home` and `BGC Visualizer` disappear.
 12. **Page width, track, wordmark.** The cap rises from 1,280 px to about 1,600 px on data pages. The track of a cluster is
     a one-row gene strip by default, with `Show the full track`. The wordmark is plain (Impeccable's detector flags the
-    gradient; the project's tests accept it).
+    gradient; the project's tests accept it). *Reversed on 2026-11-20 at the user's request ("the original logo ... is
+    better than the new one"): the header carries the original logo again, the cyan-indigo-purple tile with the turning
+    DNA helix (still under `prefers-reduced-motion`) and the gradient wordmark, ending at cyan-700 in light mode.*
 
 **Two more, from the review of the Starship dashboard (section 6.15)**
 
