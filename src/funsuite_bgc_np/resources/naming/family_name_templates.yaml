@@ -14,7 +14,7 @@
 # The principal investigator reviews every name (curation_status: auto until then). The tables are deliberately short: they cover
 # the families that occur in fungal biosynthetic gene clusters, and a missing family costs a name, never a wrong one.
 
-version: "1.0.0"
+version: "1.0.1"  # 1.0.1 (T816): the C2H2 key is the valid entry IPR013087, not the deleted IPR007087
 method: funsuite-heuristic:family-name-template
 curation_status: auto
 
@@ -47,7 +47,7 @@ tcdb:
 tf:
   dbd:
     IPR001138: Zn(II)2Cys6 transcription factor        # Zn(2)-C6 fungal-type DNA-binding domain
-    IPR007087: C2H2-type zinc finger transcription factor
+    IPR013087: C2H2-type zinc finger transcription factor   # the valid entry for the workbook's IPR007087, which InterPro deleted (T816)
     IPR004827: bZIP transcription factor
     IPR011598: bHLH transcription factor
     IPR001356: homeobox transcription factor

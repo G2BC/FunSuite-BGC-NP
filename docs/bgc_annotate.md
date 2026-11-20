@@ -1235,9 +1235,11 @@ it changes no gene or BGC summary, and the server's merge copies it into the dat
    its entry with `name: null` and `source: null`: no name is made up, none is read from the network, and a subfamily has none of its own (TCDB names families; InterProScan records the
    name of the PANTHER family, which equals the subfamily row's `panther_name` on every row of the kept *Fusarium avenaceum* run). The six class names are cazy.org's, in sentence case
    (`bgc_annotate/cazy_families.py`, `CAZY_CLASS_NAMES`); no row records the name of a CAZy family.
-3. **What the list says of an accession itself** is `status` (`current`, or `deleted`: InterPro has deleted the entry since the list was checked against the InterPro release the entry states
-   as its `release`) whichever source named it; the web words `deleted` as "deleted from InterPro". The list keeps such an accession because a family the annotator already recorded must
-   stay named.
+3. **What the list says of an accession itself** is `status`, whichever source named it. Since card T816 (§15 item 15) the list names valid accessions only, so every regulator's family of
+   a run made with it is `current`, with the InterPro release the list was checked against as its `release`. `deleted` is what a family of a **result written before** gets when its row
+   names it by an accession the list has since replaced (`replaces` of `tf_domains.tsv`: IPR007087, which IPR013087 stands for, and five more): InterPro no longer holds that accession,
+   the web words it "deleted from InterPro", its name is the row's own (the valid entry's name is never given to the obsolete accession) and a replay of kept rows stays truthful. An
+   accession the list neither holds nor replaces has no status.
 4. **The glycosyltransferase's family.** The class map's key `subclass_prefixes` (class map 1.15.0, `reconcile.ProteinClass.subclass_prefixes`) keeps only the rows of `subclass_from` whose
    feature id starts with one of the prefixes: the class `glycosyltransferase` reads `cazy_family` with `[GT]`, so its subclass is the `GT` family dbCAN recorded for the gene (the CAZy
    consensus' GT families too, as for every CAZy class) and never a `GH`, `AA`, `CE`, `PL` or `CBM` family the gene also carries; a glycosyltransferase whose class comes from PF00201 alone
@@ -2997,23 +2999,26 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
    decision 42 kept it "as the query built it", which decision 48 (the user, 2026-10-22, card T401) takes for the PI's
    confirmation (its `curation_status` was `proposed`).
    `build_tf_resources.py` validated it against the InterPro and Pfam releases of the InterProScan run (InterPro 110.0,
-   Pfam 38.2) and wrote every issue to `docs/tf_list_validation.md`; nothing was dropped. Six InterPro accessions are no
-   longer in InterPro (IPR000005, IPR001808, IPR004022, IPR007087, IPR008895, IPR012294, read in InterPro's own history):
-   each matches through the 110.0 entries that integrate its former member signatures, and through those of its
-   signatures no entry integrates (`match_accessions`; IPR012294's only signature, SUPERFAMILY SSF55945, is integrated
-   nowhere, so it matches that signature, and decision 42 keeps it so, `conditional`). 14 entries are homologous
-   superfamilies: decision 39 confirmed their roles and decision 42 keeps all fourteen as they are, the seven that are not
-   `conditional` included. The six questions card T331 left for the PI and the user's answers (decisions 42 and 43) are
+   Pfam 38.2) and wrote every issue to `docs/tf_list_validation.md`; nothing was dropped. Six InterPro accessions of the workbook are no
+   longer in InterPro (IPR000005, IPR001808, IPR004022, IPR007087, IPR008895, IPR012294, read in InterPro's own history).
+   **The list names none of them** (card T816, item 15): each row is written under the valid accession that stands for it
+   (`accession`; `replaces` keeps the workbook's) and matches through that accession, the other 110.0 entries that integrate
+   the obsolete entry's former member signatures, those of its signatures no entry integrates and the subfamilies of
+   those entries in InterPro's hierarchy that are transcription-factor domains (`match_accessions`, `subfamilies`; IPR012294's
+   only signature, SUPERFAMILY SSF55945, is integrated nowhere: its row is IPR012295, the TBP domain superfamily, by the user's
+   decision of 2026-11-20, and still matches SSF55945, `conditional`). 14 InterPro entries of the workbook are homologous
+   superfamilies (and IPR012295 is one): decision 39 confirmed their roles and decision 42 keeps all fourteen as they are, the
+   seven that are not `conditional` included. Every other InterPro entry of the list matches through its subfamilies too (item 15). The six questions card T331 left for the PI and the user's answers (decisions 42 and 43) are
    the first section of `docs/tf_list_validation.md`.
 2. **Matching** (InterProScan's run read as `interproscan_ingest` and `localization` read it, §12.1: the record checked,
    the JSON streamed one result at a time, a protein of the scope found by its sequence key, a protein the run lacks a
    BGC Mining defect that fails the annotator). A Pfam entry of the list matches its own signature; an InterPro entry
-   matches any member signature InterProScan integrates in it (the match's `signature.entry`); a CDD or PANTHER signature of the
+   matches any member signature InterProScan integrates in it (the match's `signature.entry`) or, since item 15, in a subfamily of it; a CDD or PANTHER signature of the
    list (item 13) matches its own accession (`signature.accession`). The list's entries make
-   **families**: entries that share an accession (a Pfam family integrated in a listed InterPro entry, or in the successor
-   of a deleted one, or two Pfam families integrated in one InterPro entry) are one family, keyed by its InterPro entry
-   (`tf.tf_families`; 164 families of the 208 entries: 149 of the workbook's 189, the four signatures of T778 one each, eight of the twelve mined TF families (an InterPro entry and its PANTHER family are one), the two superfamilies and the AflR region of item 13; one, IPR007087's C2H2 family, mixes `dbd` and `conditional`
-   entries, PF12874 being `conditional`). The annotator reads InterProScan's matches only: §7 makes InterProScan the
+   **families**: entries that share an accession (a Pfam family integrated in a listed InterPro entry, or in an entry or
+   subfamily that the valid accession of an obsolete one matches through, or two Pfam families integrated in one InterPro entry) are one family, keyed by its InterPro entry
+   (`tf.tf_families`; 163 families of the 208 entries: 148 of the workbook's 189, the four signatures of T778 one each, eight of the twelve mined TF families (an InterPro entry and its PANTHER family are one), the two superfamilies and the AflR region of item 13; one, the C2H2 family IPR013087 (the workbook's IPR007087), mixes `dbd` and `conditional`
+   entries, PF12874 being `conditional`; PF05920 joined the homeodomain family with item 15, its entry IPR008422 being a subfamily of IPR001356, so the workbook's rows made 149 families until then). The annotator reads InterProScan's matches only: §7 makes InterProScan the
    domain source and antiSMASH's Pfam a confirmation, and antiSMASH's TFBS hits (bacterial PWMs) are not ingested at all
    (T370, §11), so they are never TF evidence.
 3. **Rows**, by FunSuite's rules (`tool` `funsuite`, `rule_based_inference`, `db_name` `tf_domains` and its sha256's first
@@ -3021,7 +3026,7 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
 
    | Feature type | `feature_id` | Level hint | Rows |
    |---|---|---|---|
-   | `tf_dbd_family` (`funsuite-heuristic:tf-domain-list`) | the family's key (`IPR001138`, `PF04082`) | E3 for a `dbd` family that counts, E4 otherwise (a `coregulator` or `conditional` family, a discounted DBD; §5) | one per family a protein matches: `q_start`/`q_end` the extent of its matched locations; qualifiers `tf_role` (the strongest role of the entries that matched: `dbd`, then `coregulator`, then `conditional`), `list_entries` (each entry that matched, its list - `Shelest2017`, `MycoCosm`, or `PI` for IPR012340 and the entries and signatures of item 13 - the PI's name, role and flags, `status` `deleted` for a deleted entry), `member_signatures`, `locations` (each with its signature, InterPro entry and E-value), `flags`, `discounted` and `te_domains` for a discounted DBD, `review` for a `bacterial_type` DBD ("check for horizontal gene transfer or contamination", §9: every gene of the scope lies in a BGC), and, since T484, `homologous_superfamily_only` (every DNA-binding entry of the family is an InterPro homologous superfamily) and `held_back` (the switch of item 12 is off and no other DNA-binding family counts beside it: the row is then E4) |
+   | `tf_dbd_family` (`funsuite-heuristic:tf-domain-list`) | the family's key (`IPR001138`, `PF04082`) | E3 for a `dbd` family that counts, E4 otherwise (a `coregulator` or `conditional` family, a discounted DBD; §5) | one per family a protein matches: `q_start`/`q_end` the extent of its matched locations; qualifiers `tf_role` (the strongest role of the entries that matched: `dbd`, then `coregulator`, then `conditional`), `list_entries` (each entry that matched, its list - `Shelest2017`, `MycoCosm`, or `PI` for IPR012340 and the entries and signatures of item 13 - the PI's name, role and flags, and, since T816, `replaces` for an entry that stands for an obsolete accession of the workbook: `IPR007087` on the entry `IPR013087`; a row written before T816 named the obsolete accession and said `status` `deleted`), `member_signatures`, `locations` (each with its signature, InterPro entry and E-value), `flags`, `discounted` and `te_domains` for a discounted DBD, `review` for a `bacterial_type` DBD ("check for horizontal gene transfer or contamination", §9: every gene of the scope lies in a BGC), and, since T484, `homologous_superfamily_only` (every DNA-binding entry of the family is an InterPro homologous superfamily) and `held_back` (the switch of item 12 is off and no other DNA-binding family counts beside it: the row is then E4) |
    | `tf_candidate` (`funsuite-heuristic:tf-candidate`) | `tf`, `tf_coregulator` or `conditional_only` | E3 for `tf`, E4 otherwise | one per protein with a family: `tf` when a `dbd` family counts; a family whose `dbd` entries are all `te_confusable` does not count when the protein also matches a transposable-element family of `te_domains.tsv` (it then counts as `conditional`); else `tf_coregulator` with a `coregulator` family; else `conditional_only`. Qualifiers: the rule, the families of each kind, `discounted_dbd_families` and `te_domains`, `bacterial_type_families` and `review`, and, since T484 (item 12), `tf_basis`, `dbd_detected`, `zn2cys6_only_dbd`, `homologous_superfamily_families` and `held_back_dbd_families` |
    | `tf_subtype` (`funsuite-heuristic:zn2cys6-subtype`) | `Zn2Cys6:<N-terminal\|C-terminal>:<fungal_specific_domain\|no_fungal_specific_domain>` | E4 | one per Zn(2)Cys(6) protein (an entry IPR001138 or PF00172): `q_start`/`q_end` the domain's extent; qualifiers `dbd` (span and signatures), `cysteine_spacing` (the pattern C-X2-C-X6-C-X5-12-C-X2-C-X6-8-C of the pack's card B02 searched within the domain's residues: `canonical` and every motif with its 1-based positions), `dbd_position` (N-terminal when the domain's middle lies in the first half of the protein; the rule is written in the row), `protein_length`, `fungal_specific_domain` (PF04082 / PF11951, or their InterPro entries IPR007219 / IPR021858, or, since T779, the CDD model cd12148 of the same middle homology region) and `coiled_coils` (COILS) |
    | `tf_known_ortholog` (`upstream:diamond@<version>`, `sequence_similarity`) | `UniProt:<accession>` | E3, never E2 (§5, P12) | one per known regulator (seed) a protein matches: the best DIAMOND match among the seed's entries (bit score, then E-value, then accession) at identity >= 0.40 and query and target coverage >= 0.60 (`TOOL_DEFAULTS["bgc_annotate"]`, constants until T282 calibrates them); `score` the bit score, `evalue`, `identity`, `q_coverage`, `t_coverage`, `q_start`/`q_end` the query's aligned span; qualifiers the seed, its class (`pathway_specific`, `coactivator`, `global`), the entry (accession, entry and sequence versions, protein name, organism, taxon), its citation, the subject's aligned span and length, the thresholds and the seed's other entries that pass |
@@ -3132,18 +3137,18 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
    too), the wall times, and the summary's `counts`: `interproscan_run` (177 genes, 13 with an entry, 8 entries) and the
    second table's path are gone. The dropped file was, in the base tree, byte for byte `bgc_genes.tsv` (9,725 bytes, 8
    entries carried), and the branch's next run removed it from the cloned tree.
-11. **The deleted accessions resolve (T488, annotation pack of 2026-10-28, comparison row B26).** Six accessions of the list
+11. **The deleted accessions resolve (T488, annotation pack of 2026-10-28, comparison row B26; rewritten by T816, item 15).** Six accessions of the workbook
     are not in InterPro 110.0 (IPR000005, IPR001808, IPR004022, IPR007087, IPR008895, IPR012294; `docs/tf_list_validation.md`).
-    A test (`tests/test_annotation_tf.py`) checks that each matches through accessions the release holds now: an entry of
-    the database InterPro or a member signature, never itself or another deleted entry, and that `no_successor_entry` is
+    A test (`tests/test_annotation_tf.py`) checks that the row of each is named by, and matches through, accessions the release holds now: an entry of
+    the database InterPro or a member signature, never the obsolete accession or another obsolete one, that each subfamily lies below an entry of its row, and that `no_successor_entry` is
     in its issues exactly when only signatures are left. The release's state of every accession is the fixture
     `tests/fixtures/annotation/transcription_factors/interpro_110_resolution.tsv` (written by `trim_interpro_resolution.py`
-    from the `entries.json` of the InterPro 110.0 data InterProScan installs; no network and no install in the unit tier),
-    and an `integration` twin re-derives it from the installed release and compares. The *R. edulis* Methods Report maps
+    from the `entries.json` of the InterPro 110.0 data InterProScan installs and the release's `ParentChildTreeFile.txt`; no network and no install in the unit tier),
+    and an `integration` twin re-derives the catalogue's columns from the installed release and compares. The *R. edulis* Methods Report maps
     two of the six differently: IPR012294 to IPR012295 (TBP domain superfamily; FunSuite keeps SSF55945, the signature the
     entry had, which no entry integrates in 110.0: board decision 42, question 1, chose it over the TBP-domain superfamily entry) and
     IPR000005 to IPR018060 alone (FunSuite also matches through IPR018062 and IPR020449, the entries that now integrate its
-    other former signatures PS00041 and PR00032). The list is unchanged.
+    other former signatures PS00041 and PR00032). T488 changed nothing of the list; T816 (item 15) then wrote the six rows under their valid accessions.
 
 12. **What a TF call rests on, and the superfamily switch (T484, annotation pack of 2026-10-28, decision 58 U1 and U7, comparison rows B23, B24 and B27).**
     The `tf_candidate` row now says what its call rests on, so that reconciliation can flag a call worth a second look (P12, item 16
@@ -3239,6 +3244,95 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
     its Pfam member PF08493 (the aflatoxin regulatory domain, tier 2), the user took the same day (group E, item 13), so the table holds the
     nine deferred rows and nothing undecided. The table and the decisions are read by nothing else: the list's loader opens `tf_domains.tsv`
     and `te_domains.tsv` alone.
+
+15. **The list names valid accessions only, and an entry matches through its subfamilies (T816, the user, 2026-11-20: "resolve obsolete regulator
+    families and update PI list ... IPR007087 is obsolete, IPR013087 is valid with the subfamilies"; then, the same day, "only transcription factors" for
+    the subfamilies, "Yes" to IPR012295 for IPR012294, and "yes" to the subfamilies of the other entries).** Until T816 the six rows of the workbook
+    whose accession InterPro no longer holds kept that accession with `status` `deleted`: matching worked (item 1), but the family was named by the
+    obsolete accession in every row, summary, export and page, and the web said "deleted from InterPro" (472 of the 2,234 proteins with a regulator row
+    in the kept runs: 471 of the C2H2 family, 1 of IPR012294). Now `build_tf_resources.py` writes each of those rows **under the valid accession**, in the
+    workbook's place and with the PI's name, role and flags:
+
+    | workbook accession (`replaces`) | valid accession (`accession`) | also matched through | subfamilies matched |
+    |---|---|---|---|
+    | IPR000005 (Helix-turn-helix, AraC type) | IPR018060, AraC-like, DNA binding HTH domain | IPR018062, IPR020449 | - |
+    | IPR001808 (Bacterial regulatory protein, Crp) | IPR012318, Crp-type HTH domain | IPR018335 | - |
+    | IPR004022 (DDT) | IPR018501, DDT domain | - | - |
+    | IPR007087 (Zinc finger, C2H2-type) | IPR013087, Zinc finger C2H2-type | IPR041697, PF13465 | 19 (9 left out) |
+    | IPR008895 (YL1 nuclear) | IPR046757, Vps72/YL1, N-terminal | PTHR13275 | - |
+    | IPR012294 (Transcription factor TFIID, C-terminal/DNA glycosylase, N-terminal) | IPR012295, TBP domain superfamily (by the user's decision) | SSF55945 | - |
+
+    **The valid accession** (`resolve_obsolete`) is the InterPro 110.0 entry that integrates the most of the obsolete entry's former member signatures
+    (InterPro's own history of each, item 1; a tie stops the build, a person decides). No entry integrates IPR012294's one signature, SUPERFAMILY
+    SSF55945: `VALID_ACCESSION_DECISIONS` records the user's "Yes" to IPR012295, the CATH-Gene3D superfamily of the same fold, and SSF55945 is still
+    matched (decision 42, question 1, had kept the signature alone; the row stays `conditional`). The row matches through the valid accession, the other
+    entries that integrate a former signature and a former signature no entry integrates.
+    **Subfamilies, for every InterPro entry of the list.** InterProScan names a match by the entry that integrates its signature and never by that
+    entry's parent, so a protein whose only match is a signature of an entry below a listed one was not found. Every InterPro entry of the list, of
+    the workbook or added after it, now matches through the entries below it in InterPro 110.0's own hierarchy (`subfamilies`, a part of
+    `match_accessions`), read from the release's `ParentChildTreeFile.txt` (`https://ftp.ebi.ac.uk/pub/databases/interpro/releases/110.0/`, 671,496
+    bytes, pinned by size and sha256 in the script because the InterProScan install holds no hierarchy; `--interpro-tree` names a copy, else it is
+    fetched once into `--cache`). 19 rows have entries below them, 116 in all: 103 are matched (the Fork head domain 24, the bHLH domain 25, the C2H2
+    zinc finger 19, the homeodomain 5, ..., and the GATA family IPR039355 that T779 added 2).
+    **Only transcription factors.** The subfamilies of a `dbd` row were read one by one in InterPro's description of the entry (the InterPro API,
+    2026-11-20). `SUBFAMILIES_LEFT_OUT` holds the 13 whose description names something that is no transcription factor, each with its reason: below
+    IPR013087, the Matrin/U1-C zinc fingers IPR003604, IPR000690 and IPR013085 (RNA binding, splicing), IPR022755 (double-stranded RNA binding; its
+    signature PF12171 is a `conditional` row of the list and stays a family of its own), IPR034731 (the FOG cofactors' protein-interaction finger),
+    IPR048414 and IPR049009 (the methyltransferases PRDM9 and PRMT3), IPR059042 (the ubiquitin ligase ZNF598) and IPR054177 (viral and archaeal
+    proteins); below IPR011598, the nuclear receptor coactivators IPR056193, IPR028819, IPR028822 and IPR056194. The row then carries the issue
+    `subfamilies_left_out`, and the build stops on an entry below a left-out one that is not left out too, on a table entry that lies below no entry
+    of the list, and on one below a row that makes no transcription-factor call. A subfamily whose description states no function is kept
+    (`SUBFAMILIES_FUNCTION_NOT_STATED`, five: among them IPR059009 and IPR059095, the fungal "C2H2-domain containing protein" fingers); the
+    subfamilies of a `coregulator` or `conditional` row were not judged and take its role. `docs/tf_list_validation.md` lists all 116 with name,
+    parent, member signatures and verdict.
+    **The data.** `tf_domains.tsv` has two more columns, `replaces` (six rows) and `subfamilies` (19 rows); every row's `status` is `current` and the
+    loader refuses any other (`tf.CURRENT_STATUS`); the issue `deleted` became `obsolete_resolved`, with `valid_accession_decided` on the IPR012295
+    row. A `tf_dbd_family` row's `list_entries` say `replaces` on such an entry (the `status` key is gone), `TF_VERSION` is 4 and the list's sha256
+    moved, so the annotator's cache key is new: the next run of a kept tree reads the kept InterProScan run again and repeats the known-regulator
+    DIAMOND search (seconds), and InterProScan does not run. The counts table keeps the workbook's rows and order and shows the valid accession. The
+    product-name template of the C2H2 family is keyed by IPR013087 (`resources/naming/family_name_templates.yaml` 1.0.1), so the name does not
+    change. `family_names` (§6.3 item 3) says `current` for a run's families and still `deleted` for a family that a kept row names by a replaced
+    accession. 163 families (164 before: PF05920, the KN homeodomain, joins the homeodomain family, its entry IPR008422 being a subfamily). No
+    subfamily is in a recorded decision of `tf_candidate_decisions.tsv`, and `tf_candidates_proposed.tsv` is byte for byte what it was.
+    **Measured, read only, on the kept runs** (the 368 curated Starships and *Fusarium avenaceum* `GCA_012959155.1`; the annotator's rule rows computed
+    by `tf.read_run` and `tf.rule_rows` from each kept `interproscan.json` under the base code and under this one, 2,234 and 2,236 proteins with a row):
+    1,761 identical; 470 differ only in the accession that names the family (IPR007087 to IPR013087; `replaces` in place of `status` `deleted`); 3
+    others (the PF05920 row of one protein merged into its homeodomain family; a TBP protein and a CCCH protein whose rows gain the signatures of a
+    subfamily and of IPR012295); **2 are new**, `SSB000343.1_g00370` and `SSB0005323.1_g00920`, whose only match is PF26177 and PF26176 (IPR059009,
+    IPR059095); no call of a protein that had one changes. Reconciliation replayed on seven of the Starships (1,057 genes, the kept evidence tables
+    with those rows swapped in): 16 genes differ only by `subclass` IPR007087 to IPR013087 and that accession in their summary; the 2 new genes go
+    from `unknown_conserved` and "PF26176 domain-containing protein" to `regulation` (E3, class `transcription_factor`) and "C2H2-type zinc finger
+    transcription factor"; the clusters' `tf_families` and the family names follow. A regulator that carries two families records one of them as its
+    `subclass`, the first by accession among the longest ids: 2 of the 1,395 regulators of the kept runs carry the C2H2 family beside IPR007889 and
+    now record IPR007889 (IPR007087 sorted before it, IPR013087 sorts after); `tf_families` lists both.
+    **A review of what the list lacked** is card T817 and item 16: of the 243 reviewed fungal proteins of UniProtKB/Swiss-Prot 2026_04 with
+    experimental evidence of DNA-binding transcription factor activity the list found 225.
+    Tests: `tests/test_annotation_tf.py` (the list; the rule on a small catalogue and on the release's state, decisions and refusals included; every
+    entry below an entry of the list matched or left out with a reason, from the fixture `interpro_110_resolution.tsv` and its `parent` column; the
+    pinned hierarchy file; the validation document; a real protein of `SSB000343.1` in `signatures/interproscan.subfamilies.json` through `read_run`
+    and through a whole run; left-out subfamilies, the fungal bHLH subfamilies and the TBP fold on InterProScan's own match shape),
+    `tests/test_family_names.py`.
+16. **The domains of the review join the list (T817, the user, 2026-11-20: "add them to the list").** The review (the card) read the 1,383 reviewed
+    fungal transcription factors of UniProtKB/Swiss-Prot 2026_04 against the list (it found 225 of the 243 with experimental evidence of DNA-binding
+    transcription factor activity), the InterPro 110.0 entries mapped to transcription-factor GO terms or named as regulators, InterPro's description
+    of each candidate, and the genes of the kept runs that carry it. 19 rows join the list after item 13's, `source` `PI`, role `dbd`, by
+    `SIGNATURE_ADDITIONS` of the build script (decision `REVIEW_DECISION`, group `T817` of `tf_candidate_decisions.tsv`):
+    three DNA-binding domain entries with no flag (the HMG box IPR009071, whose two Pfam models PF00505 and PF09011 were rows of the list and are
+    integrated in it, so the family is now keyed IPR009071 and an HMG box only SMART or PROSITE finds is matched; the velvet domain IPR037525; the
+    SPT23/MGA2 DNA-binding domain IPR057962); nine family entries or regulatory regions with `tf_specific_non_dbd`, the treatment of group A (the
+    velvet factor IPR021740, the WOPR family IPR018608 of Wor1, Gti1 and Sge1, AFT IPR014842, Vhr IPR007147, the cluster regulators kpeA/SAT20
+    IPR052973 with its C-terminal domain IPR060413, DbaG IPR053175 and IPR053261, and the PANTHER family PTHR45093 of Mss11 and Flo8, which no
+    entry integrates); and seven DNA-binding homologous superfamilies with `superfamily_suspected`, the treatment of group B (APSES IPR036887,
+    NHR/GATA-type IPR013088, HMG box IPR036910, helix-loop-helix IPR036638, C2H2 IPR036236, NDT80 IPR037141, velvet IPR038491). The MADS-box
+    superfamily IPR036879 is **not** added: 113 genes of the kept Starships carry that fold model and nothing else. The HMG box entry has six
+    subfamilies (item 15): BBX IPR049523 and capicua IPR058607 are matched; IPR029215 (the UBF box that "has lost DNA-binding ability"),
+    IPR047443 (NSD2, an enzyme), IPR048016 (HMGXB4, a chromosomal protein) and IPR055339 (WDHD1, DNA replication) are left out. The list is
+    227 rows (124 `dbd`) in 181 families. **Measured, read only, on the kept runs** as in item 15: 2,264 proteins with a regulator row (2,236 with
+    item 15 alone); **28 new transcription-factor calls**, 26 on Starships and 2 in the *Fusarium* genome (SPT23/MGA2 6, kpeA/SAT20 5 and 4, APSES
+    4, WOPR 3, DbaG 3, GATA-type 2, HMG 2 and 2, bHLH 1, velvet 1 and 1); no call of a protein that had a row changes; the HMG family of 7 proteins
+    is renamed PF00505 to IPR009071. Tests: `TestTheSubfamiliesOfAResolvedEntry` of `tests/test_annotation_tf.py` (each kind of addition on
+    InterProScan's own match shape, the MADS-box superfamily and the left-out HMG boxes making no call), the list counts and
+    `tests/test_tf_candidates.py` (the T817 decisions).
 
 ## 16. The catalytic-integrity annotator (`catalytic_integrity`, T277)
 

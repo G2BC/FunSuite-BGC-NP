@@ -1,0 +1,106 @@
+{
+ "interproscan-version": "6.0.3.0",
+ "interpro-version": "110.0",
+ "results": [
+  {
+   "sequence": "MSGLDYWRLPVIDAFSSFLEESSSMTTIYGSNSTASQNSTLPPDDDTKQRKIKFVETQKHAQLRRHHFYSIGPDENNLYYCPWARSPEPCKHQPTKQQCMYFRHLDAHIKPYRCEEPECEDLEFSSASVLARHKKAHSGYSFWCQFPRCKRGQRWGFARSWNLRDHQKRIHGYDLKSTIPSPGTSLGNFAMGSGEYTGTTGSSSIIDEVSP",
+   "md5": "18CB45C76AD8DF45A3061DE7713C43D0",
+   "matches": [
+    {
+     "signature": {
+      "accession": "PF26177",
+      "name": "zf_C2H2_17_1st",
+      "description": "C2H2-domain containing protein first zinc finger domain",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR059009",
+       "name": "Znf_C2H2_17_1st",
+       "description": "C2H2-domain containing protein, first zinc finger domain",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "PF26177",
+     "evalue": 0.00032,
+     "score": 32.1,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 110,
+       "end": 136,
+       "representative": false,
+       "hmmStart": 1,
+       "hmmEnd": 28,
+       "hmmLength": 30,
+       "hmmBounds": "N_TERMINAL_COMPLETE",
+       "evalue": 0.00045,
+       "score": 31.6,
+       "envelopeStart": 110,
+       "envelopeEnd": 138,
+       "location-fragments": [
+        {
+         "start": 110,
+         "end": 136,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PF26176",
+      "name": "zf_C2H2_17_2",
+      "description": "C2H2-domain containing protein second zinc finger domain",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR059095",
+       "name": "Znf_C2H2_17_2nd",
+       "description": "C2H2-domain containing protein, second zinc finger domain",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "PF26176",
+     "evalue": 0.0015,
+     "score": 29.8,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 142,
+       "end": 171,
+       "representative": false,
+       "hmmStart": 2,
+       "hmmEnd": 32,
+       "hmmLength": 32,
+       "hmmBounds": "C_TERMINAL_COMPLETE",
+       "evalue": 0.0015,
+       "score": 29.8,
+       "envelopeStart": 141,
+       "envelopeEnd": 171,
+       "location-fragments": [
+        {
+         "start": 142,
+         "end": 171,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "SSB000343.1_g00370",
+     "id": "SSB000343.1_g00370"
+    }
+   ]
+  }
+ ]
+}

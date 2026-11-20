@@ -32,7 +32,7 @@ Every value kept is the one InterProScan, the run's record or DIAMOND wrote.
   - `AFUA_6G09530`: no match at all ("searched, no row");
   - `AFUA_6G09940`: a Psq helix-turn-helix (IPR007889, a `te_confusable` DBD) on a protein that also matches the Tc5
     transposase DNA-binding domain PF03221 of `te_domains.tsv`: the DBD does not count;
-  - `AFUA_6G05070`: the C2H2 family of the list (IPR007087's successors and PF12874, a `dbd` and a `conditional` entry);
+  - `AFUA_6G05070`: the C2H2 family of the list (IPR013087, the valid entry for the workbook's obsolete IPR007087, and PF12874: a `dbd` and a `conditional` entry);
   - outside the BGCs: `AFUA_6G07800` (Zn(2)Cys(6)), `AFUA_6G02690` (C2H2, PF00096) and `AFUA_6G12522` (HSF and a
     response-regulator receiver domain).
 - Of every kept result, only the matches the annotator reads: a signature or InterPro entry of the list
@@ -56,16 +56,31 @@ this run's results (and SMIPS table) for the proteins the chunk sent, so FunSuit
 assembly code runs as it does for real. The files themselves are unchanged: they are still the genome-wide run described
 above.
 
-## The InterPro 110.0 resolution of the deleted accessions (T488)
+## The InterPro 110.0 resolution of the obsolete accessions (T488, T816)
 
-`interpro_110_resolution.tsv` is not InterProScan output on proteins: it is the InterPro 110.0 catalogue's own state of the six
-accessions the list names that the release no longer holds (`in_interpro_110` `no`) and of every accession they match through
-(`yes`, with the catalogue's `database`, `type`, `name`, `description` and `integrated_in`). `tests/test_annotation_tf.py`
-reads it in the unit tier, so the test needs no network and no install. Made by
+`interpro_110_resolution.tsv` is not InterProScan output on proteins: it is InterPro 110.0's own state of the six
+accessions of the PI's workbook that the release no longer holds (`in_interpro_110` `no`; the list `replaces` each), of every
+accession their rows match through, and of **every entry below an entry of the list** in the release's hierarchy, with the entry
+itself (`yes`, with the catalogue's `database`, `type`, `name`, `description` and `integrated_in`, and `parent`, the entry directly
+above it, empty at the top and for a member signature): 153 rows, among them the 116 subfamilies of 19 rows, the 103 the list matches
+and the 13 it leaves out alike. `tests/test_annotation_tf.py` reads it in the unit tier, so the test needs no network and no install. Made by
 `python tests/fixtures/annotation/transcription_factors/trim_interpro_resolution.py <InterProScan install>/data/interpro/110.0/entries.json
-tests/fixtures/annotation/transcription_factors/interpro_110_resolution.tsv` (the same input gives the same bytes), and the
-`integration` test `test_the_installed_interpro_110_agrees_with_the_resolution_fixture` re-derives it from an installed release.
-The file is `.tsv`, so `git add -f` it.
+<InterPro 110.0's ParentChildTreeFile.txt> tests/fixtures/annotation/transcription_factors/interpro_110_resolution.tsv` (the same inputs
+give the same bytes; the hierarchy file is `https://ftp.ebi.ac.uk/pub/databases/interpro/releases/110.0/ParentChildTreeFile.txt`,
+671,496 bytes, the file `build_tf_resources.py` pins by sha256, which no InterProScan install holds), and the
+`integration` test `test_the_installed_interpro_110_agrees_with_the_resolution_fixture` re-derives the catalogue's columns from an
+installed release. The file is `.tsv`, so `git add -f` it.
+
+## A protein that matches only subfamilies of an entry of the list (T816)
+
+`signatures/interproscan.subfamilies.json` is real InterProScan 6.0.3.0 output (InterPro 110.0) for one protein of a curated Starship,
+`SSB000343.1_g00370` (211 residues), taken from the kept run of the 368-Starship batch and trimmed by
+`trim_tf_signatures.py <results folder> .../signatures/interproscan.subfamilies.json --subfamilies` (the matches of the whole list; GO and
+pathway cross-references dropped). Its only matches of the list are Pfam PF26177 and PF26176, integrated in IPR059009 and IPR059095
+("C2H2-domain containing protein, first / second zinc finger domain"), two entries directly below IPR013087 in InterPro's hierarchy; it has no
+signature of IPR013087 itself. Until T816 the list did not find it (the kept report: `unknown_conserved`, no class); it is now a `tf` call of
+the family IPR013087, and a whole run gives it the role `regulation` and the name the C2H2 template gives. The tests also use its match as a
+template (InterProScan's own JSON shape, the accessions replaced) for the subfamilies the list leaves out, the fungal bHLH subfamilies and the TBP fold.
 
 ## The CDD and PANTHER signatures (T779)
 

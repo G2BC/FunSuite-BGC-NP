@@ -9,7 +9,9 @@ a subfamily and the six CAZy classes (``metadata.reconciliation.family_names``).
 which feature type a class's subclass comes from and the list; it reads no file, runs no tool and asks no server.
 
 What an entry holds is what a source recorded, nothing more. A regulator's name is its row's ``feature_label``, else the list's ``current_name``, else its
-``name_user``; a TCDB family's is the ``tc_family_name`` of any ``transporter_tc`` row that names the family (TCDB names no subfamily: a subfamily has no name,
+``name_user``. The list names valid accessions only since card T816, so a family of a run made with it is ``current``; a family that a row written before
+names by an accession the list ``replaces`` (an InterPro accession the release no longer holds, e.g. IPR007087, which IPR013087 stands for) is ``deleted``,
+with the release the list was checked against. A TCDB family's is the ``tc_family_name`` of any ``transporter_tc`` row that names the family (TCDB names no subfamily: a subfamily has no name,
 only a ``parent``); a P450's PANTHER family's is the ``family_name`` of its ``cyp_clade`` row (InterProScan records no name of a PANTHER subfamily either); a
 MEROPS family's is the row's ``family_name`` (``null`` as MEROPS' own scan library leaves it), with the catalytic type and clan the row records; no row records the
 name of a CAZy family, so none is written. An id no source names has an entry with ``name: null``. Nothing is made up and nothing is read from the network.
@@ -59,6 +61,12 @@ class _TfEntry(Protocol):
     name: str
     status: str
     interpro_release: str
+    #: The obsolete accession of the PI's workbook the entry stands for (card T816), empty for every other entry.
+    replaces: str
+
+
+#: The ``status`` of a family id that the list ``replaces``: InterPro no longer holds the accession (the web says "deleted from InterPro").
+DELETED_STATUS = "deleted"
 
 
 def _text(value: Any) -> str | None:
@@ -115,7 +123,10 @@ def build_family_names(
             tc_by_family.setdefault(str(row.qualifiers["tc_family"]), []).append(row)
         if row.feature_type == "cyp_clade" and _text(row.qualifiers.get("family")):
             panther_by_family.setdefault(str(row.qualifiers["family"]), []).append(row)
+    tf_list = list(tf_list)
     tf_entries = {entry.accession: entry for entry in tf_list}
+    # an obsolete accession -> the entry that replaces it (T816): a row written before the list was resolved names its family by the obsolete one
+    tf_replaced = {replaced: entry for entry in tf_list if (replaced := _text(getattr(entry, "replaces", None))) is not None}
 
     entries: dict[tuple[str, str], FamilyNameEntry] = {}
 
@@ -129,7 +140,12 @@ def build_family_names(
         source = row.method if row is not None else None
         if name is None and listed is not None and _text(listed.name):
             name, source = _text(listed.name), TF_LIST_SOURCE
-        # what the list says of the accession itself, whichever source named it: InterPro deletes entries after a list is made
+        replaced_by = tf_replaced.get(family) if listed is None else None
+        if replaced_by is not None:  # the list replaces this accession: InterPro no longer holds it; no name is taken from the entry that stands for it
+            return FamilyNameEntry(
+                id=family, kind="tf_family", name=name, source=source, release=_text(replaced_by.interpro_release), status=DELETED_STATUS
+            )
+        # what the list says of the accession itself, whichever source named it
         return FamilyNameEntry(
             id=family,
             kind="tf_family",

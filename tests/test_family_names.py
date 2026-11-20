@@ -38,6 +38,8 @@ SUBCLASS_FROM = {entry.id: entry.subclass_from for entry in rc.load_resources().
 IPR_LIST = SimpleNamespace(accession="IPR001138", name="Zn(2)Cys(6) fungal-type DNA-binding domain", status="current", interpro_release="110.0")
 DELETED_LIST = SimpleNamespace(accession="IPR007087", name="Zinc finger, C2H2-type", status="deleted", interpro_release="110.0")
 HOMEO_LIST = SimpleNamespace(accession="IPR001356", name="Homeodomain", status="current", interpro_release="110.0")
+#: The list since card T816: the valid entry that stands for the workbook's IPR007087, which InterPro no longer holds.
+C2H2_LIST = SimpleNamespace(accession="IPR013087", name="Zinc finger C2H2-type", status="current", interpro_release="110.0", replaces="IPR007087")
 
 
 def gene(tag: str, protein_class: str | None, subclass: str | None) -> SimpleNamespace:
@@ -119,6 +121,35 @@ class TestARegulatorsName:
         entry = found[("tf_family", "IPR007087")]
         assert (entry.name, entry.source, entry.status, entry.release) == ("Zinc finger, C2H2-type", "funsuite-heuristic:test", "deleted", "110.0")
         assert ("tf_family", "IPR001138") not in found  # only what a summary cites
+
+    def test_a_family_of_the_resolved_list_is_current_under_the_valid_accession(self):
+        """T816: a run made with the list names the C2H2 family IPR013087, a current entry."""
+        found = names([gene("G1", "transcription_factor", "IPR013087")], rows=[tf_row("IPR013087", "Zinc finger C2H2-type")], tf=[IPR_LIST, C2H2_LIST])
+        entry = found[("tf_family", "IPR013087")]
+        assert (entry.name, entry.source, entry.status, entry.release) == ("Zinc finger C2H2-type", "funsuite-heuristic:test", "current", "110.0")
+        assert ("tf_family", "IPR007087") not in found
+
+    def test_a_row_written_before_names_the_obsolete_accession_and_the_list_says_it_is_deleted(self):
+        """T816: the list holds no row for IPR007087 any more, but knows it replaces it. A family a kept row still names by the
+        obsolete accession is ``deleted`` with the release the list was checked against; its name is the row's, and with no row
+        there is none (the valid entry's name is never given to the obsolete accession)."""
+        found = names([gene("G1", "transcription_factor", "IPR007087")], rows=[tf_row("IPR007087", "Zinc finger, C2H2-type")], tf=[IPR_LIST, C2H2_LIST])
+        entry = found[("tf_family", "IPR007087")]
+        assert (entry.name, entry.source, entry.status, entry.release) == ("Zinc finger, C2H2-type", "funsuite-heuristic:test", "deleted", "110.0")
+        unnamed = names(bgcs=[bgc(tf=("IPR007087",))], tf=[C2H2_LIST])[("tf_family", "IPR007087")]
+        assert (unnamed.name, unnamed.source, unnamed.status, unnamed.release) == (None, None, "deleted", "110.0")
+        # an accession the list neither holds nor replaces says nothing of a status
+        unknown = names(bgcs=[bgc(tf=("IPR999999",))], tf=[C2H2_LIST, IPR_LIST])[("tf_family", "IPR999999")]
+        assert (unknown.name, unknown.status, unknown.release) == (None, None, None)
+
+    def test_the_real_list_replaces_six_accessions_and_holds_none_of_them(self):
+        from funsuite_bgc_np.bgc_annotate.tf import load_tf_list
+
+        replaced = {entry.replaces: entry.accession for entry in load_tf_list() if entry.replaces}
+        assert replaced["IPR007087"] == "IPR013087" and len(replaced) == 6 and not set(replaced) & {entry.accession for entry in load_tf_list()}
+        found = names(bgcs=[bgc(tf=("IPR007087", "IPR013087"))], tf=load_tf_list())
+        assert found[("tf_family", "IPR007087")].status == "deleted" and found[("tf_family", "IPR007087")].name is None
+        assert (found[("tf_family", "IPR013087")].name, found[("tf_family", "IPR013087")].status) == ("Zinc finger C2H2-type", "current")
 
     def test_a_family_no_row_names_is_named_by_the_list_and_says_so(self):
         found = names(bgcs=[bgc(tf=("IPR001356",))], tf=[HOMEO_LIST])
