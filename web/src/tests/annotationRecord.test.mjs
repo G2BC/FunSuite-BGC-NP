@@ -1509,7 +1509,8 @@ const VIRULENCE = [
     for (const gene of quiet.genes) if (gene.annotation?.virulence) gene.annotation.virulence = { ...gene.annotation.virulence, association: 'none', effector_candidate: null };
     assert.deepStrictEqual(m.geneColumns(quiet).virulenceColumn, { shown: false, why: 'no_value' });
     const ssb = virBgc('SSB000003.1', SSB_ID);
-    assert.strictEqual(m.geneColumns(ssb).virulenceColumn.shown, true, 'one candidate gene among genes whose block is a Starship position alone');
+    assert.strictEqual(m.geneColumns(ssb).virulenceColumn.shown, false, 'the one candidate of the element is at E4 (a PHI-base homologue with no calibrated floor): no claim of the cell, so no column');
+    assert.strictEqual(m.geneColumns(patched(ssb, SSB_CANDIDATE, { association_level: 'E3' })).virulenceColumn.shown, true, 'the same candidate at E3 is a claim of the cell');
     const onlyCargo = clone(ssb);
     onlyCargo.genes = onlyCargo.genes.filter((g) => g.locus_tag !== SSB_CANDIDATE);
     assert.strictEqual(m.geneColumns(onlyCargo).virulenceColumn.shown, false, 'a Starship position alone is no claim: the column is not drawn for it');
@@ -1568,6 +1569,31 @@ const VIRULENCE = [
     assert.strictEqual(chipOnly.block.claims, false);
     // the real candidate has no chip
     assert.strictEqual(blockOf(m, bgc, SYN_A).effectorChip, false);
+  }],
+  ['the cell writes only what matters (the user, 2026-11-20): supported, or a candidate at E1 to E3; a candidate at E4 and a tested negative stay in the drawer', (m) => {
+    assert.deepStrictEqual([...m.VIRULENCE_CELL_LEVELS], ['E1', 'E2', 'E3']);
+    assert.match(policiesText, /^\s*supported_max_level: E3\s*$/m, 'the strongest level the run can grade supported is the cell\'s weakest');
+    const bgc = virBgc('SYN_AFUM', 'BGC_A');
+    const real = virOf(m, bgc, SYN_A);
+    assert.strictEqual(real.inCell, true);
+    assert.strictEqual(real.block.strong, true, 'the real candidate at E2 (a near-identical PHI-base hit) is a claim of the cell');
+    assert.strictEqual(real.block.basisWords, 'loss of pathogenicity in Aspergillus fumigatus (animal host), PubMed 17542914', 'no family: the PHI-base claim it rests on');
+    for (const level of ['E4', 'E5', null, 'E9']) {
+      const weak = virOf(m, patched(bgc, SYN_A, { association_level: level }), SYN_A);
+      assert.strictEqual(weak.inCell, false, `a candidate at ${level} is not in the cell`);
+      assert.strictEqual(weak.block.strong, false);
+      assert.strictEqual(weak.block.claims, true, 'it is still a statement of the block, worded in the drawer');
+      assert.strictEqual(weak.block.basisWords, null);
+    }
+    const negative = virOf(m, patched(bgc, SYN_NEGATIVE, { association: 'tested_negative', association_level: null }), SYN_NEGATIVE);
+    assert.strictEqual(negative.inCell, false, 'a tested negative alone is not in the cell');
+    assert.match(negative.block.againstWords, /^Evidence against: /, 'the drawer still words it as evidence against');
+    const supported = virOf(m, patched(bgc, SYN_A, { association: 'supported', association_level: 'E3', predicted_virulence_role: 'Fungal hydrophobin' }), SYN_A);
+    assert.strictEqual(supported.inCell, true);
+    assert.strictEqual(supported.block.basisWords, 'Fungal hydrophobin', 'the family the claim rests on, before the PHI-base phenotype');
+    const supportedBare = virOf(m, patched(bgc, SYN_A, { association: 'supported', association_level: 'E3', predicted_virulence_role: null, reference_phenotype: null, reference_species: null, reference_host_kingdom: null, reference_pubmed: null }), SYN_A);
+    assert.strictEqual(supportedBare.block.basisWords, null, 'nothing recorded, nothing invented');
+    assert.match(m.VIRULENCE_COLUMN_TITLE, /E1–E3/);
   }],
   ['a Starship position of a gene is a chip beside a claim and a line in the drawer; a gene with the position alone is not in the cell', (m) => {
     const ssb = virBgc('SSB000003.1', SSB_ID);
@@ -2629,8 +2655,13 @@ describe('The battery can fail: mutated copies of utils/annotationRecord.ts disa
     ['the effector chip is drawn on the animal track', "const effectorChip = record.effectorCandidate === true && (track === 'plant' || track === 'both');", 'const effectorChip = record.effectorCandidate === true;'],
     ['the effector chip is drawn when the producer recorded nothing', "const effectorChip = record.effectorCandidate === true && (track === 'plant' || track === 'both');", "const effectorChip = record.effectorCandidate !== false && (track === 'plant' || track === 'both');"],
     ['the effector chip is drawn for a plant gene whatever the producer said', "const effectorChip = record.effectorCandidate === true && (track === 'plant' || track === 'both');", "const effectorChip = track === 'plant' || track === 'both';"],
-    ['a gene with only the chip is left out of the column', 'return { state: \'block\', inCell: claims || effectorChip, block };', "return { state: 'block', inCell: claims, block };"],
-    ['a gene with no claim is in the cell', 'return { state: \'block\', inCell: claims || effectorChip, block };', "return { state: 'block', inCell: true, block };"],
+    ['a gene with only the chip is left out of the column', 'return { state: \'block\', inCell: strong || effectorChip, block };', "return { state: 'block', inCell: strong, block };"],
+    ['a gene with no claim is in the cell', 'return { state: \'block\', inCell: strong || effectorChip, block };', "return { state: 'block', inCell: true, block };"],
+    ['a candidate at E4 is in the cell', 'return { state: \'block\', inCell: strong || effectorChip, block };', "return { state: 'block', inCell: claims || effectorChip, block };"],
+    ['a candidate at any level is strong', "(association === 'candidate' && isLevel(level) && VIRULENCE_CELL_LEVELS.includes(level))", "association === 'candidate'"],
+    ['E4 is a level of the cell', "export const VIRULENCE_CELL_LEVELS: readonly EvidenceLevel[] = ['E1', 'E2', 'E3'];", "export const VIRULENCE_CELL_LEVELS: readonly EvidenceLevel[] = ['E1', 'E2', 'E3', 'E4'];"],
+    ['the cell names the PHI-base phenotype before the family', 'basisWords: strong ? (record.predictedRole ?? reference) : null,', 'basisWords: strong ? (reference ?? record.predictedRole) : null,'],
+    ['a weak claim gets a basis', 'basisWords: strong ? (record.predictedRole ?? reference) : null,', 'basisWords: record.predictedRole ?? reference,'],
     ['a level is shown for a tested negative', "const level = association === 'supported' || association === 'candidate' ? record.associationLevel : null;", 'const level = record.associationLevel;'],
     ['a tested negative loses its evidence-against words', "againstWords: association === 'tested_negative' ? (reference === null ? 'Evidence against: the reference is not recorded.' : `Evidence against: ${reference}`) : null,", 'againstWords: null,'],
     ['a tested negative without a reference is given one', "(reference === null ? 'Evidence against: the reference is not recorded.' : `Evidence against: ${reference}`)", "(reference === null ? 'Evidence against: Magnaporthe oryzae.' : `Evidence against: ${reference}`)"],

@@ -18817,11 +18817,15 @@ describe('The virulence axis, the Starship position and the host context are dat
     const mustNot = (rel, pattern, message) => {
       if (pattern.test(all[rel] ?? '')) found.push(`${rel}: ${message}`);
     };
-    // the cell: a gene with no claim writes nothing, the chip is the helper's flag, the position only beside a claim, a tested negative as evidence against
+    // the cell: only a claim that matters (the user, 2026-11-20: supported, or a candidate at E1 to E3, the helper's `strong`), with what it rests on; the chip is the helper's flag; no Starship
+    // position (the element's, the same in every row of a Starship); a tested negative is evidence against in the drawer
     must(AXIS, /if \(view\.state !== 'block' \|\| !view\.inCell\) return null;/, 'the cell writes nothing for a gene whose block records no claim');
+    must(AXIS, /\{block\.strong && \(\s*<div className="space-y-0\.5">\s*<div className="flex flex-wrap items-center gap-x-1\.5 gap-y-0\.5">\s*<VirulenceChip block=\{block\} \/>/, 'the cell writes only a claim that matters (the helper\'s strong)');
+    must(AXIS, /\{block\.basisWords !== null && \(\s*<div data-testid="virulence-basis"/, 'the cell says what the claim rests on');
+    mustNot(AXIS, /data-testid="virulence-kinds"/, 'the list of evidence kinds is the drawer\'s, not the cell\'s');
     must(AXIS, /\{block\.effectorChip && \(\s*<div>\s*<EffectorCandidateChip \/>/, 'the Effector candidate chip is drawn from the helper\'s flag (the plant track\'s)');
-    must(AXIS, /\{block\.claims && block\.cargo !== null && \(\s*<div>\s*<StarshipPositionChip words=\{block\.cargo\.words\} \/>/, 'the Starship position is a chip beside a claim, not in every row of an element');
-    must(AXIS, /\{block\.againstWords !== null && \(\s*<div data-testid="virulence-against"/, 'a tested negative is shown as evidence against');
+    if (((all[AXIS] ?? '').match(/<StarshipPositionChip /g) ?? []).length !== 1) found.push(`${AXIS}: the Starship position is a chip of the drawer only, not in every row of an element`);
+    must(AXIS, /\{block\.againstWords !== null && \(\s*<span data-testid="virulence-detail-against"/, 'a tested negative is shown as evidence against in the drawer');
     if (((all[AXIS] ?? '').match(/\{block\.alsoTestedNegative && \(/g) ?? []).length !== 2) found.push(`${AXIS}: a tested negative beside a positive row is said in the cell and in the drawer`);
     // the drawer: the block in full, then the rows
     must(AXIS, /data-against=\{row\.against \? 'true' : undefined\}/, 'a row that is evidence against is marked');
@@ -18836,7 +18840,7 @@ describe('The virulence axis, the Starship position and the host context are dat
     must(DRAWER, /const virulence = geneVirulence\(gene\);/, 'the drawer asks the helper');
     // the table: a column drawn when some gene has a claim
     must(TABLE, /const showVirulence = columns\.virulenceColumn\.shown;/, 'the Virulence column is the helper\'s decision');
-    must(TABLE, /\{showVirulence && <th scope="col" className="py-2 pr-3">Virulence<\/th>\}/, 'the Virulence column is drawn only when some gene has a claim');
+    must(TABLE, /\{showVirulence && <th scope="col" className="py-2 pr-3" title=\{VIRULENCE_COLUMN_TITLE\}>Virulence<\/th>\}/, 'the Virulence column is drawn only when some gene has a claim, its heading saying what it lists');
     must(TABLE, /\{showVirulence && \(\s*<td [^>]*>\s*\{view\.state === 'annotated' && <VirulenceCell view=\{geneVirulence\(view\.gene\)\} \/>\}/, 'the Virulence cells are drawn only with their column');
     // the cluster's card and the page
     must(CARD, /<StarshipPositionLine view=\{summary\.starshipCargo\} \/>/, 'the card states the cluster\'s Starship position');
@@ -18884,8 +18888,10 @@ describe('The virulence axis, the Starship position and the host context are dat
     };
     caught(AXIS, "if (view.state !== 'block' || !view.inCell) return null;", '', 'writes nothing for a gene whose block records no claim');
     caught(AXIS, '{block.effectorChip && (\n        <div>\n          <EffectorCandidateChip />', '{block.claims && (\n        <div>\n          <EffectorCandidateChip />', 'Effector candidate chip is drawn from the helper');
-    caught(AXIS, '{block.claims && block.cargo !== null && (', '{block.cargo !== null && (', 'not in every row of an element');
-    caught(AXIS, '{block.againstWords !== null && (\n            <div data-testid="virulence-against"', '{false && (\n            <div data-testid="virulence-against"', 'shown as evidence against');
+    caught(AXIS, '{block.effectorChip && (\n        <div>\n          <EffectorCandidateChip />', '{block.cargo !== null && <StarshipPositionChip words={block.cargo.words} />}\n      {block.effectorChip && (\n        <div>\n          <EffectorCandidateChip />', 'not in every row of an element');
+    caught(AXIS, '{block.strong && (\n        <div className="space-y-0.5">', '{block.claims && (\n        <div className="space-y-0.5">', 'only a claim that matters');
+    caught(AXIS, '{block.basisWords !== null && (', '{false && (', 'what the claim rests on');
+    caught(AXIS, '<div data-testid="virulence-basis"', '<div data-testid="virulence-kinds"', 'the list of evidence kinds is the drawer');
     caught(AXIS, "data-against={row.against ? 'true' : undefined}", '', 'marked');
     caught(AXIS, '<th scope="col" className="py-2 pr-3">Polarity</th>', '<th className="py-2 pr-3">Polarity</th>', 'has the polarity');
     caught(AXIS, "if (block.evidenceIds.length === 0) return null;", '', 'draws no rows section');
@@ -18894,7 +18900,7 @@ describe('The virulence axis, the Starship position and the host context are dat
     caught(AXIS, 'const MUTED = ', "const NOTE = 'Effector cargo';\nconst MUTED = ", 'T685 forbids the phrasing');
     caught(AXIS, 'const MUTED = ', "const LINK = <a href=\"x\">x</a>;\nconst MUTED = ", 'a link, injected markup');
     caught(TABLE, 'const showVirulence = columns.virulenceColumn.shown;', 'const showVirulence = true;', 'the Virulence column is the helper\'s decision');
-    caught(TABLE, '{showVirulence && <th scope="col" className="py-2 pr-3">Virulence</th>}', '<th scope="col" className="py-2 pr-3">Virulence</th>', 'drawn only when some gene has a claim');
+    caught(TABLE, '{showVirulence && <th scope="col" className="py-2 pr-3" title={VIRULENCE_COLUMN_TITLE}>Virulence</th>}', '<th scope="col" className="py-2 pr-3">Virulence</th>', 'drawn only when some gene has a claim');
     caught(DRAWER, '<Term>Virulence</Term>', '<Term>Virulent</Term>', 'the drawer has the Virulence term');
     caught(DRAWER, 'virulenceRows !== null && (', 'false && (', 'lists the rows behind the statement');
     caught(CARD, '<StarshipPositionLine view={summary.starshipCargo} />', '', 'states the cluster\'s Starship position');

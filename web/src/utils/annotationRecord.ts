@@ -2959,7 +2959,8 @@ export function secretionRecord(metadata?: unknown): SecretionRecordView {
  *   verbatim) is in a tooltip and on the About page, never a sentence of the page (decision 80); a tool that FAILED is the existing annotator-failure line.
  * - THE EFFECTOR CHIP is the plant track's alone: `effector_candidate` is true only there (the concept has no reference material on the animal track: 0 of 372 mammalian-host PHI-base interactions
  *   are effector-labelled), and the view draws it only when the block's host track is `plant` or `both` too.
- * - A TESTED NEGATIVE IS EVIDENCE AGAINST: shown as such with its species and PubMed id, in the cell for a gene whose only association it is and as a row of the drawer always, never omitted.
+ * - A TESTED NEGATIVE IS EVIDENCE AGAINST: shown as such with its species and PubMed id in the drawer, its row always, never omitted. Since T814 the gene table's cell writes only a claim that matters
+ *   (`VIRULENCE_CELL_LEVELS`): a tested negative alone, like a candidate at E4, is not in it.
  * - A STARSHIP POSITION is a position: "Lies within Starship element <id> (<family>)" with the containment word, and nothing about how a gene or a cluster got there (a single assembly cannot show it).
  */
 
@@ -2973,6 +2974,17 @@ export const VIRULENCE_ASSOCIATION_WORDS: Readonly<Record<VirulenceAssociation, 
   tested_negative: 'Tested, no virulence phenotype',
   none: 'No virulence evidence',
 };
+
+/**
+ * The levels at which a claim is written in the gene table's Virulence cell (the user, 2026-11-20: "Should show information and predictions that really matters"). A `supported` association, or a
+ * `candidate` whose strongest positive row reaches one of them (a curated family, or a near-identical PHI-base hit on the plant track: VX-2, VX-3), is in the cell; a candidate at E4 (a classifier
+ * call, or a PHI-base homologue with no calibrated floor) and a tested negative (no floor is reliable for one, VX-2) are not: they stay in the gene's evidence drawer, never omitted there. E3 is
+ * `policies:P19.supported_max_level`, the strongest level a claim the run can grade `supported` rests on.
+ */
+export const VIRULENCE_CELL_LEVELS: readonly EvidenceLevel[] = ['E1', 'E2', 'E3'];
+
+/** The Virulence column's heading tooltip: what it lists and where the rest is. */
+export const VIRULENCE_COLUMN_TITLE = 'Claims at E1–E3 only (a curated virulence family or a calibrated PHI-base hit). Weaker evidence and tested negatives are in each gene\'s evidence.';
 
 /** `association: null`: no annotator of the axis finished in the run (the block then records a Starship position alone). */
 export const VIRULENCE_NOT_ASSESSED_WORDS = 'Not assessed';
@@ -3090,8 +3102,12 @@ export interface VirulenceBlockView {
   association: VirulenceAssociation | null;
   /** The page's words: the card's table, "Not assessed" for `null`, a value this build does not know as recorded. */
   word: string;
-  /** A statement the cell writes: supported, candidate or tested negative. */
+  /** A statement of the block: supported, candidate or tested negative (the drawer words it). */
   claims: boolean;
+  /** A claim strong enough for the gene table's cell: supported, or a candidate at `VIRULENCE_CELL_LEVELS`. */
+  strong: boolean;
+  /** What the cell says the claim rests on: the virulence family (`predicted_virulence_role`), else the PHI-base claim behind it; `null` when neither is recorded. */
+  basisWords: string | null;
   /** The level of the strongest positive row on the axis (not the gene's `level`); `null` unless supported or candidate. */
   level: string | null;
   levelWords: string | null;
@@ -3140,10 +3156,13 @@ export function geneVirulence(gene: Pick<GeneSummaryView, 'virulenceRecord'>): G
   const effectorChip = record.effectorCandidate === true && (track === 'plant' || track === 'both');
   const reference = virulenceReferenceWords(record.referencePhenotype, record.referenceSpecies, record.referenceHostKingdom, record.referencePubmed);
   const level = association === 'supported' || association === 'candidate' ? record.associationLevel : null;
+  const strong = association === 'supported' || (association === 'candidate' && isLevel(level) && VIRULENCE_CELL_LEVELS.includes(level));
   const block: VirulenceBlockView = {
     association,
     word: association !== null ? VIRULENCE_ASSOCIATION_WORDS[association] : record.association === null ? VIRULENCE_NOT_ASSESSED_WORDS : record.association,
     claims,
+    strong,
+    basisWords: strong ? (record.predictedRole ?? reference) : null,
     level: isLevel(level) ? level : null,
     levelWords: isLevel(level) ? levelWord(level) : null,
     kinds: record.evidenceKinds.map((key) => ({ key, word: VIRULENCE_KIND_WORDS[key as VirulenceEvidenceKind] ?? key })),
@@ -3164,7 +3183,7 @@ export function geneVirulence(gene: Pick<GeneSummaryView, 'virulenceRecord'>): G
     method: record.method,
     ruleVersion: record.ruleVersion,
   };
-  return { state: 'block', inCell: claims || effectorChip, block };
+  return { state: 'block', inCell: strong || effectorChip, block };
 }
 
 // --- the rows behind the block ------------------------------------------------------------------------------------

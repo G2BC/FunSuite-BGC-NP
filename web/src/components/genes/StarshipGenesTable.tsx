@@ -8,6 +8,7 @@ import {
   geneSelfResistance,
   geneSymbol,
   geneVirulence,
+  VIRULENCE_COLUMN_TITLE,
   type AnnotateStatesView,
   type GeneSummaryView,
   type SecretionRecordView,
@@ -167,7 +168,7 @@ export const StarshipGenesTable: React.FC<{
                 <th scope="col" className={HEAD_CELL}>Role and level</th>
                 {showClass && <th scope="col" className={HEAD_CELL}>Protein class and integrity</th>}
                 {showWhere && <th scope="col" className={HEAD_CELL}>Localization and secretion</th>}
-                {showVirulence && <th scope="col" className={HEAD_CELL}>Virulence</th>}
+                {showVirulence && <th scope="col" className={HEAD_CELL} title={VIRULENCE_COLUMN_TITLE}>Virulence</th>}
                 {showResistance && <th scope="col" className={HEAD_CELL}>Resistance</th>}
                 {view.showClusterColumn && <th scope="col" className={HEAD_CELL}>Cluster and detectors</th>}
                 {view.showCorefinderColumn && <th scope="col" className={HEAD_CELL}>{view.corefinderHeading}</th>}
