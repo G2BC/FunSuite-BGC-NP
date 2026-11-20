@@ -28,9 +28,16 @@ of 24,122; the rest say ``no data found`` or hold a typing error). The 1,276 acc
 setup only (:func:`resolve_sequences`, one request for each 100 accessions, at most two a second, the answer kept as received in
 ``cache/uniprot/``): an active UniProtKB entry gives its sequence; an entry UniProt deleted (``Not part of a reference proteome``
 and similar, 652 of them) gives its UniParc record's sequence, which never changes; a merged entry gives its target's. An accession
-that cannot be resolved is **recorded as skipped with the reason** (``phibase.skipped.tsv`` and the manifest), never dropped. The
-records with no UniProt accession but a GenBank or EMBL protein identifier (702 records, 382 identifiers) are skipped in this
-release and listed: reading them through NCBI Protein is T700.
+that cannot be resolved is **recorded as skipped with the reason** (``phibase.skipped.tsv`` and the manifest), never dropped.
+
+**A record with no UniProt accession but a GenBank or EMBL protein accession** (T700, builder version 2: 702 records, 382 distinct
+accessions in ``GeneLocusID`` typed ``Genbank`` or ``EMBL``, whose ``ProteinID`` says ``no data found``; :func:`ncbi_protein_accession`)
+is read through NCBI Protein (:mod:`funsuite_bgc_np.ncbi_protein`: EFetch in batches of 100 identifiers, at most 2.5 requests a second, the raw answers kept
+in ``cache/ncbi_protein/``), at setup only. The protein is keyed by the accession with its version NCBI returned (``CAC22481.1``), its
+``sequence_source`` is ``ncbi_protein`` and its ``sequence_origin`` names the record; it enters the same databases and host-track partitions
+as a UniProt protein (its interactions carry the same host and phenotype fields) and a reader takes its pathogen's taxid like any other. A
+check of 40 pairs where the CSV gives both a UniProt accession and a GenBank one found 38 identical sequences and 2 different, so this is a second source with its own
+caveat. An identifier NCBI does not hold (or holds at another version) leaves its records in ``phibase.skipped.tsv`` with the reason.
 
 **What is built** (all in the asset root, ``manifest.json`` last):
 
@@ -84,7 +91,9 @@ from typing import Any
 
 from .annotation_contract import NoUsableTranslation, normalize_translation, sequence_key
 from .defaults import available_cpus
+from . import ncbi_protein as ncp
 from .mibig_blast import MIBIG_BLAST_ENV_FILE, MIBIG_BLAST_ENV_NAME, MIBIG_BLAST_ENV_VAR, diamond_build_problem, resolve_binary
+from .ncbi_protein import PROTEIN_ACCESSION, NcbiProteinClient, ProteinCache, ProteinFetchError, ProteinResolution, resolve_proteins
 from .refhits_db import PinMismatch, PinnedFile, download, fetch_pinned, read_references
 from .reporting import PipelineReporter, TimeLimit, run_process
 from .taxonomy import Lineage, Taxonomy
@@ -96,8 +105,9 @@ TOOL = "phibase"
 #: Where ``funsuite phibase`` (T679) writes in a sample's results tree.
 PHIBASE_DIR = "phibase"
 #: The version of the parsing and building rules below: in the manifest, so a change rebuilds the database (the pre-flight asks for
-#: it). Cached downloads and answers are kept, so the rebuild opens no connection.
-BUILDER_VERSION = "1"
+#: it). Cached downloads and answers are kept, so a rebuild opens no connection. Version 2 (T700) adds the proteins read through NCBI Protein
+#: (version 1 skipped their 702 records); a change of this number changes the databases, and so the cache key of every ``phibase`` chunk.
+BUILDER_VERSION = "2"
 SETUP_HINT = f"Run 'funsuite setup --tools {TOOL}' (nothing is downloaded or built at run time)."
 MANIFEST_FILE = "manifest.json"
 DB_NAME = "PHI-base"
@@ -156,6 +166,8 @@ CITATION = (
 #: Where the cached downloads and the raw UniProt answers are kept (under the asset root): a rebuild reads them and opens no connection.
 DOWNLOADS_SUBDIR = Path("cache") / "downloads"
 UNIPROT_SUBDIR = Path("cache") / "uniprot"
+#: The raw NCBI Protein answers (T700), kept the same way.
+NCBI_PROTEIN_SUBDIR = Path("cache") / "ncbi_protein"
 
 # --------------------------------------------------------------------------------------------------------------------
 # The databases and their partitions
@@ -217,6 +229,8 @@ COLUMNS: dict[str, str] = {
     "record_id": "Record ID",
     "phi_id": "PHI_MolConn_ID",
     "protein": "ProteinID",
+    "locus_type": "IdentifierTypeOfGeneLocusID",
+    "locus_id": "GeneLocusID",
     "gene": "Gene_name",
     "pathogen_taxid": "Pathogen_NCBI_species_Taxonomy ID",
     "pathogen_species": "Pathogen_species",
@@ -236,6 +250,8 @@ LABEL_ROW: dict[str, str] = {
     "record_id": "Record ID",
     "phi_id": "PHI_MolConn_ID",
     "protein": "Protein ID",
+    "locus_type": "Gene ID source",
+    "locus_id": "Gene ID",
     "gene": "Gene",
     "pathogen_taxid": "Pathogen ID",
     "pathogen_species": "Pathogen species",
@@ -285,6 +301,9 @@ class Interaction:
     pathogen_group: str = NOT_ASSESSED
     host_kingdom: str = NOT_ASSESSED
     host_class: str | None = None
+    #: ``IdentifierTypeOfGeneLocusID`` and ``GeneLocusID`` (cleaned): what T700 reads a GenBank or EMBL protein accession from.
+    locus_type_cell: str = ""
+    locus_id_cell: str = ""
 
     def record(self) -> dict[str, Any]:
         """The interaction as ``phibase.refs.tsv`` keeps it (sorted keys; the cells are the reasons of the ``not_assessed`` ones)."""
@@ -359,6 +378,8 @@ def parse_csv(path: Path) -> CsvTable:
                 record_id=value(row, "record_id"),
                 phi_id=value(row, "phi_id") or None,
                 protein_cell=value(row, "protein"),
+                locus_type_cell=value(row, "locus_type"),
+                locus_id_cell=value(row, "locus_id"),
                 gene=value(row, "gene") or None,
                 pathogen_species=value(row, "pathogen_species") or None,
                 pathogen_taxid=_taxid(pathogen_cell),
@@ -496,11 +517,16 @@ SOURCE_FASTA = "phibase_fasta"
 SOURCE_UNIPROTKB = "uniprotkb"
 SOURCE_UNIPROTKB_MERGED = "uniprotkb_merged"
 SOURCE_UNIPARC = "uniparc"
-SEQUENCE_SOURCES: tuple[str, ...] = (SOURCE_FASTA, SOURCE_UNIPROTKB, SOURCE_UNIPROTKB_MERGED, SOURCE_UNIPARC)
+SOURCE_NCBI_PROTEIN = "ncbi_protein"
+SEQUENCE_SOURCES: tuple[str, ...] = (SOURCE_FASTA, SOURCE_UNIPROTKB, SOURCE_UNIPROTKB_MERGED, SOURCE_UNIPARC, SOURCE_NCBI_PROTEIN)
+#: PHI-base's own typing of a ``GeneLocusID`` read as a GenBank or EMBL protein accession (compared in lower case: ``Genbank`` 690 and ``GenBank``
+#: 7 are one database). An untyped identifier, or one typed for a genome database (``Broad``, ``JGI``), is not read: nothing is guessed.
+NCBI_PROTEIN_LOCUS_TYPES = frozenset({"genbank", "embl"})
 
 REASON_NO_ACCESSION = "PHI-base names no protein for the record (ProteinID is 'no data found')"
 REASON_NOT_UNIPROT = "ProteinID is not a UniProtKB accession"
 REASON_UNUSABLE_SEQUENCE = "no usable sequence"
+REASON_NCBI_NOT_READ = "the GenBank or EMBL protein accession of the record was not read from NCBI Protein"
 
 
 class FetchError(RuntimeError):
@@ -904,8 +930,10 @@ class Protein:
 PINNED_COUNTS: dict[str, int] = {
     "csv_interactions": 24122,
     "csv_interactions_bad_protein_id": 14,
+    "csv_interactions_ncbi_protein_candidates": 702,
     "csv_interactions_no_protein": 3119,
     "csv_interactions_without_pathogen_taxid": 6,
+    "csv_ncbi_protein_accessions": 382,
     "csv_raw_protein_cells": 10968,
     "csv_rows_below_header": 24123,
     "csv_species_names": 347,
@@ -924,6 +952,8 @@ PINNED_COUNTS: dict[str, int] = {
     "interactions_pathogen_other": 0,
     "interactions_pathogen_other_Eukaryota": 409,
     "interactions_pathogen_other_Fungi": 2515,
+    "pezizomycotina_ncbi_protein_accessions": 63,
+    "pezizomycotina_ncbi_protein_candidates": 86,
     "pezizomycotina_species_names": 130,
     "pezizomycotina_uniprot_accessions": 4487,
 }
@@ -943,6 +973,18 @@ def protein_kind(cell: str, fasta: Mapping[str, str]) -> str:
     return "uniprot" if UNIPROT_ACCESSION.match(cell) else "bad"
 
 
+def ncbi_protein_accession(item: Interaction) -> str | None:
+    """The GenBank or EMBL protein accession a record with no UniProt protein names, as PHI-base wrote it (``CAC22481``, ``EAA72509.1``), else ``None``.
+
+    Only a record whose ``ProteinID`` is ``no data found`` (a record that names a UniProt protein keeps it), whose ``GeneLocusID`` is typed
+    ``Genbank`` or ``EMBL`` (:data:`NCBI_PROTEIN_LOCUS_TYPES`: an untyped or genome-database identifier is not read) and has the shape of a GenBank, EMBL
+    or DDBJ protein accession (three letters and five or seven digits, an optional version: NCBI's own table); a RefSeq or nucleotide accession and a
+    locus tag are not this, and are listed as skipped like any record with no protein."""
+    if item.protein_cell != NO_DATA or item.locus_type_cell.lower() not in NCBI_PROTEIN_LOCUS_TYPES:
+        return None
+    return item.locus_id_cell if PROTEIN_ACCESSION.match(item.locus_id_cell) else None
+
+
 def measure_counts(table: CsvTable, fasta: FastaStats, fasta_sequences: Mapping[str, str]) -> dict[str, int]:
     """The counts of :data:`PINNED_COUNTS` for a CSV (its interactions already classified) and a FASTA."""
     counts: Counter[str] = Counter()
@@ -950,10 +992,19 @@ def measure_counts(table: CsvTable, fasta: FastaStats, fasta_sequences: Mapping[
     species: set[str] = set()
     pezizo_species: set[str] = set()
     pezizo_cells: set[str] = set()
+    ncbi_cells: set[str] = set()
+    pezizo_ncbi_cells: set[str] = set()
     for item in table.interactions:
         kind = protein_kind(item.protein_cell, fasta_sequences)
         if kind == "none":
             counts["csv_interactions_no_protein"] += 1
+            candidate = ncbi_protein_accession(item)
+            if candidate is not None:
+                counts["csv_interactions_ncbi_protein_candidates"] += 1
+                ncbi_cells.add(candidate)
+                if item.pathogen_group == PEZIZOMYCOTINA:
+                    counts["pezizomycotina_ncbi_protein_candidates"] += 1
+                    pezizo_ncbi_cells.add(candidate)
         elif kind == "bad":
             counts["csv_interactions_bad_protein_id"] += 1
         else:
@@ -977,6 +1028,8 @@ def measure_counts(table: CsvTable, fasta: FastaStats, fasta_sequences: Mapping[
     counts["fasta_records"] = fasta.records
     counts["fasta_accessions"] = fasta.accessions
     counts["fasta_accessions_not_in_csv"] = len(set(fasta_sequences) - accessions)
+    counts["csv_ncbi_protein_accessions"] = len(ncbi_cells)
+    counts["pezizomycotina_ncbi_protein_accessions"] = len(pezizo_ncbi_cells)
     counts["pezizomycotina_species_names"] = len(pezizo_species)
     counts["pezizomycotina_uniprot_accessions"] = len(pezizo_cells)
     return {key: counts.get(key, 0) for key in sorted({*PINNED_COUNTS, *counts})}
@@ -1010,23 +1063,37 @@ class Assembly:
     skipped: list[tuple[Interaction, str]] = field(default_factory=list)
 
 
-def assemble(table: CsvTable, fasta: Mapping[str, str], resolution: Resolution) -> Assembly:
+def assemble(table: CsvTable, fasta: Mapping[str, str], resolution: Resolution, ncbi: ProteinResolution | None = None) -> Assembly:
     """Give every interaction record its protein, or a reason it has none. The FASTA of PHI-base is the first source for any
-    identifier it names; the other UniProt accessions come from UniProt."""
+    identifier it names; the other UniProt accessions come from UniProt; a record with no UniProt accession and a GenBank or EMBL protein accession
+    (:func:`ncbi_protein_accession`) takes the protein NCBI Protein returned for it (``ncbi``; ``None``: not read, so the record is skipped)."""
     assembly = Assembly()
+    ncbi = ncbi if ncbi is not None else ProteinResolution()
     for item in table.interactions:
         cell = item.protein_cell
         kind = protein_kind(cell, fasta)
-        if kind == "none":
+        asked = ncbi_protein_accession(item) if kind == "none" else None
+        if kind == "none" and asked is None:
             assembly.skipped.append((item, REASON_NO_ACCESSION))
             continue
         if kind == "bad":
             assembly.skipped.append((item, f"{REASON_NOT_UNIPROT} ({cell!r})"))
             continue
-        protein = assembly.proteins.get(cell)
+        record = None
+        key = cell
+        if asked is not None:
+            record = ncbi.found.get(asked)
+            if record is None:
+                assembly.skipped.append((item, ncbi.failed.get(asked, REASON_NCBI_NOT_READ)))
+                continue
+            key = record.accession
+        protein = assembly.proteins.get(key)
         if protein is None:
-            if kind == "fasta":
-                found: ResolvedSequence | None = ResolvedSequence(cell, fasta[cell], SOURCE_FASTA, RELEASE_FASTA.name)
+            if record is not None:
+                origin = f"NCBI Protein {record.accession}" + (f" (GeneLocusID {asked} of a PHI-base record with no UniProt protein)" if asked != record.accession else "")
+                found: ResolvedSequence | None = ResolvedSequence(key, record.sequence, SOURCE_NCBI_PROTEIN, origin)
+            elif kind == "fasta":
+                found = ResolvedSequence(cell, fasta[cell], SOURCE_FASTA, RELEASE_FASTA.name)
             else:
                 found = resolution.found.get(cell)
                 if found is None:
@@ -1036,8 +1103,8 @@ def assemble(table: CsvTable, fasta: Mapping[str, str], resolution: Resolution) 
             if sequence is None:
                 assembly.skipped.append((item, f"{REASON_UNUSABLE_SEQUENCE} ({found.origin})"))
                 continue
-            protein = Protein(cell, sequence, found.source, found.origin)
-            assembly.proteins[cell] = protein
+            protein = Protein(key, sequence, found.source, found.origin)
+            assembly.proteins[key] = protein
         protein.interactions.append(item)
     return assembly
 
@@ -1045,6 +1112,11 @@ def assemble(table: CsvTable, fasta: Mapping[str, str], resolution: Resolution) 
 def accessions_to_fetch(table: CsvTable, fasta: Mapping[str, str]) -> list[str]:
     """The UniProtKB accessions of the CSV that PHI-base's FASTA does not hold."""
     return sorted({i.protein_cell for i in table.interactions if protein_kind(i.protein_cell, fasta) == "uniprot"})
+
+
+def ncbi_accessions_to_fetch(table: CsvTable) -> list[str]:
+    """The GenBank and EMBL protein accessions of the records that have no UniProt protein (:func:`ncbi_protein_accession`), as PHI-base wrote them."""
+    return sorted({asked for i in table.interactions if (asked := ncbi_protein_accession(i)) is not None})
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -1188,10 +1260,12 @@ def build_database(
     threads: int | None = None,
     pinned_counts: Mapping[str, int] | None = None,
     batch_size: int = BATCH_SIZE,
+    protein_client: NcbiProteinClient | None = None,
 ) -> dict[str, Any]:
     """Download the pinned files, read them, fetch the missing sequences, check the counts, build the three DIAMOND databases and write
     the manifest; the files land in ``root`` only once all of them are built (a failure leaves the installed files as they were).
-    ``client`` is ``None`` for an offline rebuild (every UniProt answer must be in ``root/cache/uniprot/``). Returns the manifest."""
+    ``client`` and ``protein_client`` are ``None`` for an offline rebuild (every UniProt answer must be in ``root/cache/uniprot/`` and every NCBI
+    Protein answer in ``root/cache/ncbi_protein/``). Returns the manifest."""
     threads = threads or available_cpus()
     version = diamond_version(TimeLimit.fixed("diamond version", 60, "fixed (probe)"))
     root.mkdir(parents=True, exist_ok=True)
@@ -1215,7 +1289,15 @@ def build_database(
     cache = FetchCache(root / UNIPROT_SUBDIR)
     _say(f"{TOOL}: {len(wanted)} UniProt accession(s) are not in PHI-base's FASTA; reading them from {'UniProt' if client else 'the cache'}", reporter)
     resolution = resolve_sequences(wanted, cache, client, batch_size=batch_size, progress=(lambda m: _say(f"{TOOL}: {m}", reporter)))
-    assembly = assemble(table, fasta, resolution)
+    ncbi_wanted = ncbi_accessions_to_fetch(table)
+    ncbi_cache = ProteinCache(root / NCBI_PROTEIN_SUBDIR)
+    _say(
+        f"{TOOL}: {len(ncbi_wanted)} GenBank or EMBL protein accession(s) name the records PHI-base gives no UniProt protein; reading them from "
+        f"{'NCBI Protein' if protein_client else 'the cache'}",
+        reporter,
+    )
+    ncbi_resolution = resolve_proteins(ncbi_wanted, ncbi_cache, protein_client, progress=(lambda m: _say(f"{TOOL}: {m}", reporter)))
+    assembly = assemble(table, fasta, resolution, ncbi_resolution)
     proteins = [assembly.proteins[key] for key in sorted(assembly.proteins)]
 
     with tempfile.TemporaryDirectory(dir=root, prefix=".build-") as tmp:
@@ -1233,7 +1315,8 @@ def build_database(
                 handle.write(f"{protein.accession}\t{json.dumps(protein.metadata(), sort_keys=True, ensure_ascii=False, separators=(',', ':'))}\n")
         _write_skipped(staging / SKIPPED_FILE, assembly.skipped)
         manifest = _manifest(
-            version, provenance, measured, table, assembly, proteins, resolution, cache, client, paths, staging, time.monotonic() - started
+            version, provenance, measured, table, assembly, proteins, resolution, cache, client, paths, staging, time.monotonic() - started,
+            ncbi=ncbi_resolution, ncbi_cache=ncbi_cache, protein_client=protein_client,
         )
         (staging / MANIFEST_FILE).write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         (root / MANIFEST_FILE).unlink(missing_ok=True)
@@ -1255,6 +1338,10 @@ def _manifest(
     paths: Mapping[str, Path],
     staging: Path,
     seconds: float,
+    *,
+    ncbi: ProteinResolution,
+    ncbi_cache: ProteinCache,
+    protein_client: NcbiProteinClient | None,
 ) -> dict[str, Any]:
     interactions = table.interactions
     indexed_interactions = [i for p in proteins for i in p.interactions]
@@ -1272,6 +1359,9 @@ def _manifest(
             "pezizomycotina_proteins": sum(1 for p in members if any(i.pathogen_group == PEZIZOMYCOTINA for i in p.interactions)),
         }
     cache_files, cache_digest = cache.digest()
+    ncbi_files, ncbi_digest = ncbi_cache.digest()
+    ncbi_proteins = [p for p in proteins if p.source == SOURCE_NCBI_PROTEIN]
+    ncbi_candidates = [i for i in interactions if i.protein_cell == NO_DATA and ncbi_protein_accession(i) is not None]
     files = {
         path.name: {"size": path.stat().st_size, "sha256": sha256_file(path)} for path in sorted(staging.iterdir()) if path.name != MANIFEST_FILE
     }
@@ -1310,7 +1400,7 @@ def _manifest(
             "interactions": len(pezizo),
             "indexed_interactions": len(pezizo_indexed),
             "species_names": len({i.pathogen_species for i in pezizo}),
-            "indexed_proteins": len({i.protein_cell for i in pezizo_indexed}),
+            "indexed_proteins": len({p.accession for p in proteins if any(i.pathogen_group == PEZIZOMYCOTINA for i in p.interactions)}),
             "mammalian_host_interactions": sum(1 for i in pezizo if i.host_class == "Mammalia"),
         },
         "fetch": {
@@ -1324,6 +1414,22 @@ def _manifest(
             "unresolved": dict(sorted(resolution.failed.items())),
             "network_used": client is not None and resolution.requests > 0,
         },
+        "fetch_ncbi_protein": {
+            "source": f"{ncp.EFETCH_URL}?db=protein",
+            "records_with_accession": len(ncbi_candidates),
+            "records_indexed": sum(len(p.interactions) for p in ncbi_proteins),
+            "pezizomycotina_records_with_accession": sum(1 for i in ncbi_candidates if i.pathogen_group == PEZIZOMYCOTINA),
+            "pezizomycotina_records_indexed": sum(1 for p in ncbi_proteins for i in p.interactions if i.pathogen_group == PEZIZOMYCOTINA),
+            "accessions_asked": len(ncbi.found) + len(ncbi.failed),
+            "proteins_indexed": len(ncbi_proteins),
+            "requests_sent": ncbi.requests,
+            "answers_from_cache": ncbi.cached,
+            "cache_files": ncbi_files,
+            "cache_sha256": ncbi_digest,
+            "unresolved": dict(sorted(ncbi.failed.items())),
+            "unmatched_records": dict(sorted(ncbi.unmatched.items())),
+            "network_used": protein_client is not None and ncbi.requests > 0,
+        },
         "downloads_cached_in": str(DOWNLOADS_SUBDIR),
         "built_files": files,
         "build_seconds": round(seconds, 1),
@@ -1331,8 +1437,8 @@ def _manifest(
 
 
 def bootstrap_phibase(reporter: PipelineReporter | None = None) -> Path:
-    """``funsuite setup --tools phibase``: download the pinned release files, read the missing sequences from UniProt, build the three DIAMOND
-    databases and write the manifest. An installation that is already complete for these pins is kept; a rebuild (a changed builder, a
+    """``funsuite setup --tools phibase``: download the pinned release files, read the missing sequences from UniProt and NCBI Protein, build the three
+    DIAMOND databases and write the manifest. An installation that is already complete for these pins is kept; a rebuild (a changed builder, a
     different DIAMOND, a damaged file) reads the cached downloads and answers and opens no connection."""
     from .taxdump_db import ARCHIVE
 
@@ -1354,10 +1460,10 @@ def bootstrap_phibase(reporter: PipelineReporter | None = None) -> Path:
             )
         _say(
             f"{TOOL}: building PHI-base {RELEASE} ({RELEASE_TAG}) in {root}: about {sum(p.size for p in PINNED_FILES) // 1_000_000 + 1} MB from GitHub and "
-            "the sequences PHI-base's FASTA lacks from UniProt",
+            "the sequences PHI-base's FASTA lacks from UniProt and NCBI Protein",
             reporter,
         )
-        manifest = build_database(root, reporter, client=UniprotClient(), taxonomy=taxonomy)
+        manifest = build_database(root, reporter, client=UniprotClient(), protein_client=ncp.client_from_environment(), taxonomy=taxonomy)
     finally:
         taxonomy.close()
     _say(
@@ -1469,6 +1575,7 @@ __all__ = [
     "PINNED_FILES",
     "PinMismatch",
     "Protein",
+    "ProteinFetchError",
     "RELEASE",
     "RELEASE_CSV",
     "RELEASE_FASTA",
@@ -1484,6 +1591,8 @@ __all__ = [
     "database_files",
     "installed_references",
     "measure_counts",
+    "ncbi_accessions_to_fetch",
+    "ncbi_protein_accession",
     "parse_csv",
     "parse_fasta",
     "phibase_deep_problems",

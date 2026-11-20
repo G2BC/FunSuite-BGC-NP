@@ -1,6 +1,6 @@
 # T700 · PHI-base records with a GenBank or EMBL protein id: read their sequences through NCBI Protein
 
-**Status:** todo, deferred (2026-11-06, the user: run it with the next PHI-base release pin, not alone)
+**Status:** done (branch `t700-phibase-ncbi-protein-records`, one commit on `origin/main` 65c7c282; unit tier green and a live builder-2 build, an offline rebuild with every socket refused, measurements 1 and 1b measured again and a live `funsuite phibase` search on a copy of the asset; the installed `third_party/phibase` is untouched and fails its pre-flight until `funsuite setup --tools phibase` is run; measurements 2 and 3 not repeated, see Outcome)
 
 **Feature:** setup (`phibase_db.py`) · virulence submodule · Python · effort S · depends on: T678
 
@@ -40,9 +40,11 @@ give; a second run opens no connection; the unit tests use a stand-in server and
 
 ## Decided
 
+**2026-11-20, the user: "do it T700 in parallel".** This reverses the timing of 2026-11-06 below: T700 is built now, on its own, not with the next PHI-base release pin. The user knows the cost (`BUILDER_VERSION` moves to 2, every installation re-runs `funsuite setup --tools phibase`, cached `phibase` chunks are searched again). The answers of 2026-11-06 to item 4 stand.
+
 2026-11-06, the user ("follow recommendations"):
 
-- **When:** together with the next PHI-base release pin, not on its own. Alone it moves `BUILDER_VERSION` to 2, which makes every installation re-run `funsuite setup --tools phibase`
+- **When (reversed on 2026-11-20, above):** together with the next PHI-base release pin, not on its own. Alone it moves `BUILDER_VERSION` to 2, which makes every installation re-run `funsuite setup --tools phibase`
   and searches every cached `phibase` chunk again, for about 61 fungal proteins (below).
 - **Item 4:** yes to both. A protein read through NCBI Protein enters the same host-track partitions as a UniProt one (its interactions carry the same host and phenotype fields), and T679's
   `same_genus` reads its records' taxids like the others.
@@ -54,3 +56,17 @@ give; a second run opens no connection; the unit tests use a stand-in server and
 On the installed asset (`third_party/phibase`, builder 1) and the pinned CSV `phi-base_v4-19_2026-02-27.csv`: of the 3,119 records `phibase.skipped.tsv` lists as `no data found`, 692 have a
 `GeneLocusID` of the form `AAA00000[.n]` typed `Genbank` or `EMBL` (the card's 702 counted a few other protein shapes). By `pathogen_group`: **Bacteria 596 records (311 distinct ids),
 Pezizomycotina 84 (61), other Fungi 6 (3), Oomycota 6 (2).** So the card adds at most about 61 Pezizomycotina proteins to the 8,643 Pezizomycotina records the database already reads.
+
+## Outcome (2026-11-20)
+
+**Scope, measured on the pinned CSV** (the card's 692 counted the exact typing `Genbank` and `EMBL`; the card's first count, 702 records and 382 identifiers, is the right one): `GeneLocusID` typed `Genbank` (683), `GenBank` (7: the same database) or `EMBL` (12) and shaped like a GenBank, EMBL or DDBJ protein accession (three letters and five or seven digits: NCBI's own table) on a record whose `ProteinID` says `no data found`: **702 records, 382 accessions** (Pezizomycotina 86 records and 63 accessions, Bacteria 604, other Fungi 6, Oomycota 6). Four records are untyped (*Melampsora*, `MLP37347`...) and are not read: nothing is guessed from a shape.
+
+**Built.** `ncbi_protein.py` (new: the request, its cache `cache/ncbi_protein/`, the FASTA parser and `resolve_proteins`, on the polite client of `ncbi_nuccore.py`, which only gained the error body on `NuccoreError`); `phibase_db.py` (`ncbi_protein_accession`, `assemble` with a third source, `build_database(protein_client=)`, the manifest block `fetch_ncbi_protein`, four pinned counts, `BUILDER_VERSION` 2); `tests/test_setup_phibase.py` (71 tests, each well under a second, a stand-in server answering from real NCBI records) and the fixture (six more records of the release CSV, five NCBI Protein records and NCBI's real HTTP 400 body); `docs/phibase.md`, `docs/setup_assets.md`, `NOTICE`, `docs/third_party_licenses.md`, `CHANGELOG.md`, `CLAUDE.md`.
+
+**Live build** (a copy of the installed asset, `FUNSUITE_PHIBASE_DIR` pointing at it; the main checkout's `third_party/phibase` and `third_party/taxdump` are byte for byte what they were, checked by sha256): 4 NCBI requests for the 382 accessions, 8 s in all, **381 found**, one not: `CAQ50581.2` (*Staphylococcus aureus*, Record 4785), because NCBI holds `CAQ50581.1` only; it stays in `phibase.skipped.tsv` with the reason. **11,321 proteins (10,940 + 381), 21,690 of 24,122 records** (7,881 of 8,643 Pezizomycotina), plant 6,219, animal 5,103, `host_dual` 80; 2,418 records stay without a protein. A rebuild with every socket refused (`socket.connect` patched to raise) read the 21 UniProt and 4 NCBI answers from the cache and wrote every file byte for byte as the first build did. `funsuite phibase` on three of the new proteins finds `CAC22481.1` and `EDK04728.1` as E2 self-hits with a same-genus verdict (the CSV's pathogen taxid is read like any other). `funsuite setup --check-only --tools phibase` passes on the copy and the installed builder-1 asset fails with "built by builder version 1, this package's is 2. Run 'funsuite setup --tools phibase'".
+
+**Calibration, measured again on the builder-2 partitions** (`tests/benchmark/virulence_calibration.py m1` 34 s and `m1b` 263 s, 3 CPUs): plant 3,861 queries (2,463 positive; was 3,799 and 2,415), animal 585 (471; was 584 and 470), 13,401 realistic negatives (was 13,402). **Every floor, every reason a stratum has none and the adopted table are unchanged** (`TOOL_DEFAULTS["bgc_annotate"]["phibase"]["floors"]` and the policies' P19 constants are the same); what changed is the date and the sha256 of the two records (`policies.P19.release_gate.measurements`, policies 1.50.0, `TOOL_DEFAULTS` `measurement.measured_on`), the counts in the records, and the numbers of `docs/benchmarks/virulence_calibration.md` (its tables are generated from the records and checked against the old tables first). The records now say how many proteins came from NCBI Protein.
+
+**Gates.** `ruff check src workflow tests` 0 findings; `snakefmt --check` clean (no workflow file changed); the unit tier (`pytest -m "not integration"`, tests/benchmark ignored): 14,556 passed, 2 failed, both of them `tests/test_starbase_batch.py` Ctrl-C tests that fail under load and pass alone (the known flake, re-run alone: 3 passed). No `web/` file or data-contract model changed, so the web gates were not run.
+
+**Not done.** Measurements 2 (EffectorP, needs its environment and a clone of its data repository) and 3 (FunVFPred, 522 s) were not repeated: their records still name the builder-1 partitions (`references_sha256` 3479985d...), and their constants are the caps, which a gold set that gains a few proteins cannot lower; the PI may want them re-run with the next calibration. 27 of the 381 new proteins have the sequence of another protein of the database (23 of a UniProt-sourced one: PHI-base records one gene under both identifiers), kept as written; merging identical sequences is a decision for the user.

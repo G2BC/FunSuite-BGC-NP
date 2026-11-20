@@ -16,7 +16,7 @@ default) both, and a partition that is not searched is a tool run recorded ``not
 (:func:`~funsuite_bgc_np.host_context.host_gate_reason`). One DIAMOND search per partition searched, the options of the
 characterized-reference search (``TOOL_DEFAULTS["phibase"]``: ``--ultra-sensitive --evalue 1e-5 --max-target-seqs 25 --max-hsps 1
 --query-cover 50 --subject-cover 50``); each row names its partition (``track``, ``partition``). A protein with interactions on both
-kingdoms (``host_dual``, 79 of 10,940) is in both partitions, and each partition's row reads only the interactions of its own host
+kingdoms (``host_dual``, 80 of 11,321) is in both partitions, and each partition's row reads only the interactions of its own host
 kingdom. The 79 proteins whose hosts are neither plant nor animal (a fungus, an amoeba) are in the whole-set database only and are not
 searched here.
 
@@ -26,7 +26,7 @@ of one hit: the interactions of the hit protein on the track's host kingdom that
 ``pubmed`` ...) and every one listed in ``interactions``. The rows of a hit protein therefore never mix "loss of pathogenicity" with
 "unaffected pathogenicity", and the level, the polarity and the genus verdict of a row are about all its interactions alike.
 
-**The level hint** (:func:`level_hint`; the floors are ``TOOL_DEFAULTS["bgc_annotate"]["phibase"]["floors"]``, **measured by T688** (measurement 1, 2026-11-05,
+**The level hint** (:func:`level_hint`; the floors are ``TOOL_DEFAULTS["bgc_annotate"]["phibase"]["floors"]``, **measured by T688** (measurement 1, 2026-11-05 and again on 2026-11-20 on the builder-2 partitions of T700 with the same floors,
 ``resources/virulence/phibase_transfer_calibration.json``, spec §32.14), by host track, phenotype class of the reference and relation of its pathogen to the genome's;
 the first release's T270 floors were provisional). Reconciliation (T686) may cap it, never raise it; **no row is E1 at first release** (an E1 is a characterized
 reference whose *function* is experimentally shown, spec §5; a knock-out phenotype shows a contribution to virulence, a different claim):

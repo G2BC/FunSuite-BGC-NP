@@ -319,7 +319,7 @@ class TestTheRule:
     def test_the_floors_are_the_measured_ones_in_the_defaults(self):
         """T688 measurement 1: the table is complete and ``tests/test_virulence_calibration.py`` keeps it equal to the record; here, its shape and a few of its values."""
         rules = PhibaseRules.from_defaults()
-        assert rules.measurement["id"] == "1" and rules.measurement["measured_on"] == "2026-11-05"
+        assert rules.measurement["id"] == "1" and rules.measurement["measured_on"] == "2026-11-20"
         assert "measured by T688" in rules.record()["status"]
         # plant track, a homologue (T719 option B, the user's answer of 2026-11-05: measurement 1b decides the plant track too): no level is reliable, so every homologue is E4 and a candidate
         assert all(rules.floors_for("plant", klass, relation) == (None, None) for klass in ("strong", "weak") for relation in ("same_genus", "other_genus", "outside_pezizomycotina"))

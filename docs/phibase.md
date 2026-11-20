@@ -1,6 +1,6 @@
 # PHI-base 4.19: the pathogen-host interaction database FunSuite installs (T678)
 
-The asset half of the virulence submodule (board decision 79; `effector_review.md` §5.1 and §11.4 of the pack of 2026-11-04). **T678 installs and verifies the asset; the
+The asset half of the virulence submodule (board decision 79; `effector_review.md` §5.1 and §11.4 of the pack of 2026-11-04). **T678 installs and verifies the asset (T700 added the proteins read through NCBI Protein, builder version 2); the
 DIAMOND search and the annotator that turns a hit into a `phi_hit` row are T679's** (`bgc_annotate/phibase.py`, `docs/bgc_annotate.md` §32.9, `docs/data_dictionary.md` §8.J6;
 the standalone `funsuite phibase`, §8 below): `phibase` and `taxdump` are in the pre-flight of BGC Annotate since T679. Code: `src/funsuite_bgc_np/phibase_db.py`. Tests:
 `tests/test_setup_phibase.py` (fixtures in `tests/fixtures/phibase/`) and `tests/test_annotation_phibase.py`.
@@ -15,7 +15,7 @@ never through `reference_homology` (T679's `phibase` annotator).
 
 ```bash
 conda activate funsuite-bgc-np
-funsuite setup --tools phibase            # taxdump is installed first (it is required); about 46 MB from GitHub, ~1 MB from UniProt, 82 MB installed
+funsuite setup --tools phibase            # taxdump is installed first (it is required); about 46 MB from GitHub, ~1 MB from UniProt, 0.2 MB from NCBI Protein, 82 MB installed
 funsuite setup --check-only --tools phibase   # the pre-flight: sizes, every sha256, the DIAMOND version
 # a scratch installation, anywhere:
 FUNSUITE_PHIBASE_DIR=/data/phibase funsuite setup --tools phibase
@@ -23,8 +23,9 @@ FUNSUITE_PHIBASE_DIR=/data/phibase funsuite setup --tools phibase
 
 `FUNSUITE_PHIBASE_DIR` is the asset root (default `third_party/phibase`; strict when set). The step needs `taxdump` (the pathogen and host groups are read
 from the pinned NCBI Taxonomy) and the DIAMOND of `funsuite-mibig-blast`; it has no environment of its own. Setup is resumable and a rebuild is offline:
-every download and every UniProt answer is kept in `<root>/cache/`. A stale installation (another builder version, another DIAMOND) is rebuilt from the
-cache in about a second. Nothing is downloaded at run time.
+every download and every UniProt and NCBI Protein answer is kept in `<root>/cache/`. A stale installation (another builder version, another DIAMOND) is rebuilt from
+the cache in about a second, with no connection. An installation of builder version 1 (before T700) fails its pre-flight and asks for `funsuite setup --tools phibase`,
+which reads the 382 GenBank and EMBL protein accessions from NCBI Protein (4 requests) and rebuilds the databases from the cache (8 seconds in all on the Mac). Nothing is downloaded at run time.
 
 ## 2. What is pinned
 
@@ -45,7 +46,7 @@ The FASTA is pinned because the CSV carries no sequences (its `AA sequence` colu
 CSV names**. In a random 300 of its accessions, 240 are identical to UniProt's current sequence, none differs and 60 are entries UniProt has since deleted
 or merged: the file is also the best record of those sequences, from before UniProt removed them.
 
-## 3. Where the other 1,276 proteins come from
+## 3. Where the other 1,657 proteins come from
 
 The CSV names a UniProtKB accession (`ProteinID`, typed `Uniprot`) for 20,989 of its 24,122 records. The 1,276 accessions the FASTA lacks are read from
 UniProt **at setup only** (`rest.uniprot.org`, `phibase_db.resolve_sequences`): UniProtKB search, 100 accessions a request (the API's limit on OR conditions),
@@ -64,12 +65,33 @@ UniParc's search was intermittently unavailable (HTTP 503 `Backend fetch failed`
 first build; the client retries, validates the answer against `X-Total-Results` and never records an error body as an answer. A setup that still cannot
 get an answer stops with the URL and is resumed by running it again: it is not a skip.
 
+**Records with a GenBank or EMBL protein accession are read through NCBI Protein (T700, builder version 2).** 702 of the 3,119 records that say `no data found`
+for the protein hold, in `GeneLocusID`, a GenBank or EMBL **protein** accession: `IdentifierTypeOfGeneLocusID` typed `Genbank` (683), `GenBank` (7: the same database) or `EMBL` (12) and
+the shape of NCBI's own protein accessions (three letters and five or seven digits, an optional version; `phibase_db.ncbi_protein_accession`). They name 382 distinct accessions (Pezizomycotina:
+86 records, 63 accessions; Bacteria 604 records; other Fungi 6; Oomycota 6) and are read from NCBI Protein **at setup only**: `efetch.fcgi?db=protein&rettype=fasta`,
+100 accessions a request, at most 2.5 requests a second, `tool=FunSuite-BGC-NP` and the optional `email` and `api_key` only when `FUNSUITE_NCBI_EMAIL` and `FUNSUITE_NCBI_API_KEY` are set
+(`ncbi_protein.py`, on the client of `ncbi_nuccore.py`). Each answer is kept as received in `<root>/cache/ncbi_protein/` (the accessions asked, the HTTP status, the day and the body; never the
+email or key), so a rebuild is offline; the manifest holds the sha256 over those files (`fetch_ncbi_protein`).
+
+* A record whose accession NCBI returns is in the database under the **versioned accession of the record NCBI returned** (`CAC22481.1`; an accession written without a version gets the latest,
+  one written with a version must be that version), `sequence_source` `ncbi_protein`, `sequence_origin` naming the accession and the record's PHI-base `GeneLocusID`. Two records of one accession
+  are one protein with two interactions (`EDK04728`: Records 2166 and 2169). It enters the same databases and **host-track partitions** as a UniProt protein (its interactions carry the same
+  host and phenotype fields), and its pathogen's taxid is read like any other (the genus verdict of `phibase` reads it as it reads a UniProt protein's).
+* On 2026-11-20 NCBI returned 381 of the 382 accessions: **381 proteins, 701 of the 702 records** (Pezizomycotina: all 86 records, 63 proteins; in `phibase_plant` 96, in `phibase_animal` 286, in
+  both 1). The one it did not is **`CAQ50581.2`** (*Staphylococcus aureus*, Record 4785): NCBI holds the accession at version 1 only, and a version it does not hold is not taken for another. A record whose
+  answer is missing, is another accession's (a replaced record), or holds no usable sequence stays in `phibase.skipped.tsv` with the reason and in the manifest's `fetch_ncbi_protein.unresolved`.
+* An identifier that is not typed `Genbank` or `EMBL` (39 records whose identifier PHI-base typed nothing, among them 4 *Melampsora* records that look like protein accessions; the genome databases Broad, JGI ...) or is typed so but
+  is no protein accession (489 records typed `Genbank`: `XM_366014`, nucleotide and RefSeq accessions, locus tags) is not read: nothing is guessed from its shape.
+* **Caveat.** A check of 40 pairs where the CSV gives both a UniProt accession and a GenBank identifier found 38 identical sequences and 2 different, so the GenBank sequence is a second source with its
+  own caveat, not a rename. 27 of the 381 proteins have the sequence of another protein of the database (23 of a UniProt-sourced one: PHI-base records the same gene under both identifiers in different
+  records); the two are kept as written, so a hit to one is a hit to its twin at the same identity.
+
 **Records with no sequence are listed, never dropped.** Every interaction record whose protein is not in the database is a line of `phibase.skipped.tsv`
 (record id, PHI id, the `ProteinID` cell, species, group, reason) and is counted by reason in `manifest.json`:
 
-* 3,119 records say `no data found` for the protein (848 are Pezizomycotina, 1,992 Bacteria). 702 of them hold a GenBank or EMBL protein identifier in
-  `GeneLocusID` (382 distinct): **reading them through NCBI Protein is T700** (a check of 40 pairs where the CSV gives both a UniProt accession and a
-  GenBank identifier: 38 sequences identical, 2 different, so it is a second source with its own caveat, not a rename).
+* 3,119 records say `no data found` for the protein (848 are Pezizomycotina, 1,992 Bacteria). 701 of the 702 that hold a GenBank or EMBL protein identifier in `GeneLocusID` are read through NCBI
+  Protein (above); **2,418 stay without a protein** (the one NCBI does not hold, the identifiers that are no GenBank or EMBL protein accession, and the 1,758 with no identifier at all; Pezizomycotina 762, Bacteria
+  1,389, other Fungi 162, Oomycota 78, other Eukaryota 27).
 * 14 records hold something that is not a UniProt accession (13 distinct cells): `A0A060VRS3n`, `AA0A7G1JTG2`, `A0A0V3MA40.1`, `SSRP_XANCP` (an entry name),
   and the pairs of accessions PHI-base writes for toxin-antitoxin systems (`Q9KML4-Q9KML3`). A typing error is not guessed at.
 
@@ -79,20 +101,20 @@ All in the asset root; `manifest.json` is written last.
 
 | File | Content |
 | --- | --- |
-| `phibase.faa` / `phibase.dmnd` | the whole set: 10,940 proteins (FASTA id = the UniProt accession PHI-base uses) |
-| `phibase_plant.faa` / `.dmnd` | the **plant-host partition**: 6,123 proteins with at least one interaction on a plant host (NCBI Viridiplantae) |
-| `phibase_animal.faa` / `.dmnd` | the **animal-host partition**: 4,817 proteins with at least one interaction on an animal host (NCBI Metazoa) |
+| `phibase.faa` / `phibase.dmnd` | the whole set: 11,321 proteins (FASTA id = the UniProt accession PHI-base uses, or the versioned GenBank or EMBL protein accession NCBI Protein returned for a record with no UniProt protein: `CAC22481.1`) |
+| `phibase_plant.faa` / `.dmnd` | the **plant-host partition**: 6,219 proteins with at least one interaction on a plant host (NCBI Viridiplantae) |
+| `phibase_animal.faa` / `.dmnd` | the **animal-host partition**: 5,103 proteins with at least one interaction on an animal host (NCBI Metazoa) |
 | `phibase.refs.tsv` | `<accession>\t<json>` for every protein, read with `refhits_db.read_references` (`phibase_db.installed_references`) |
 | `phibase.skipped.tsv` | one line for each interaction record with no protein, with the reason |
 | `manifest.json` | release, pins, DIAMOND version, taxonomy snapshot, counts, fetch record, size and sha256 of every file |
-| `cache/downloads/`, `cache/uniprot/` | the pinned downloads and the raw UniProt answers (45 + 1 MB), kept for an offline rebuild |
+| `cache/downloads/`, `cache/uniprot/`, `cache/ncbi_protein/` | the pinned downloads and the raw UniProt and NCBI Protein answers (45 + 1 + 0.2 MB), kept for an offline rebuild |
 
-A protein with interactions on both kingdoms is in both partitions and flagged `host_dual` (79 proteins). A protein whose hosts are neither (an amoeba, a
+A protein with interactions on both kingdoms is in both partitions and flagged `host_dual` (80 proteins). A protein whose hosts are neither (an amoeba, a
 fungus), none or unresolved is in the whole set only (79 proteins). The partitions exist because a blended set would silently give plant-track coverage to
 animal-track queries (`effector_review.md` §11.4): a track searches its own partition.
 
 **A reference is a protein; its phenotypes and hosts are its interactions.** Each line of `phibase.refs.tsv` is one JSON object (sorted keys):
-`accession`, `sequence_source` (`phibase_fasta` 9,664, `uniprotkb` 620, `uniparc` 652, `uniprotkb_merged` 4), `sequence_origin`, `length`, `partitions`
+`accession`, `sequence_source` (`phibase_fasta` 9,664, `uniprotkb` 620, `uniparc` 652, `uniprotkb_merged` 4, `ncbi_protein` 381), `sequence_origin`, `length`, `partitions`
 (`["all","plant","animal"]` or a subset), `host_dual`, `gene_names`, `pathogen_species`, `pathogen_taxids` and `interactions`: one object for each record of
 the CSV for that protein, with
 
@@ -123,6 +145,8 @@ reproduce them** (`CountMismatch`, nothing is built), so a change of format or o
 | `csv_raw_protein_cells` | 10,968 |
 | `csv_uniprot_accessions` | 10,940 |
 | `csv_interactions_no_protein` | 3,119 |
+| `csv_interactions_ncbi_protein_candidates` | 702 |
+| `csv_ncbi_protein_accessions` | 382 |
 | `csv_interactions_bad_protein_id` | 14 |
 | `csv_interactions_without_pathogen_taxid` | 6 |
 | `csv_species_names` | 347 |
@@ -140,6 +164,8 @@ reproduce them** (`CountMismatch`, nothing is built), so a change of format or o
 | `interactions_host_animal` | 10,543 |
 | `interactions_host_other` | 109 |
 | `interactions_host_not_assessed` | 80 |
+| `pezizomycotina_ncbi_protein_candidates` | 86 |
+| `pezizomycotina_ncbi_protein_accessions` | 63 |
 | `pezizomycotina_species_names` | 130 |
 | `pezizomycotina_uniprot_accessions` | 4,487 |
 
@@ -156,8 +182,8 @@ is the review's 348th), Pezizomycotina 8,643 interactions (4,487 proteins, 130 s
 
 What the review says of the animal track stands in the built database. Pezizomycotina with a mammalian host (NCBI class `Mammalia`): 373 records (the
 review's 372), of which 358 have a protein; **258 distinct proteins, 182 of them with `reduced virulence` or `loss of pathogenicity`** (the review's figures),
-all in `phibase_animal`. Pezizomycotina records with a protein: 7,795 of 8,643 (the 848 without are the `no data found` ones); 6,884 on plant hosts, 858 on
-animal hosts (358 on mammals). Phenotypes, all taxa: `reduced virulence` 11,814, `unaffected pathogenicity` 5,851, `effector (plant avirulence
+all in `phibase_animal`. Pezizomycotina records with a protein: 7,881 of 8,643 (the 762 without are `no data found` ones; builder version 1 had 7,795, the 86 read through NCBI Protein are the difference); 6,969 on plant hosts, 859 on
+animal hosts (358 on mammals; the NCBI Protein records add no mammalian-host protein). Phenotypes, all taxa: `reduced virulence` 11,814, `unaffected pathogenicity` 5,851, `effector (plant avirulence
 determinant)` 3,458, `loss of pathogenicity` 1,389, `increased virulence (hypervirulence)` 1,370, `lethal` 184, `chemistry target: ...` 50, `enhanced antagonism` 4,
 none recorded 2.
 
@@ -173,7 +199,8 @@ none recorded 2.
 
 ## 7. Known limits
 
-* 3,119 records (13 %) have no UniProt protein; 702 hold a GenBank or EMBL protein id (T700).
+* 3,119 records (13 %) have no UniProt protein; 701 of the 702 that hold a GenBank or EMBL protein id are read through NCBI Protein (builder version 2, T700), 2,418 (10 %) stay without a protein.
+* The sequence of the 381 proteins read from NCBI Protein is NCBI's of the day its answer was recorded (2026-11-20; the cache holds the day): an accession written without a version gets the latest version then.
 * The sequence of the 620 proteins read from UniProtKB is UniProt's of release 2026_04, not PHI-base's of 2026-02: a later setup may read another release for
   a protein UniProt has updated since (the manifest and the cache record the release). The other 10,320 are fixed by sha256 or by UniParc's immutable ids.
   The maintainers' Zenodo record of pinned data (T673) can carry the cache for exact reproducibility on a host that sets up later.
@@ -199,4 +226,5 @@ association. See `docs/bgc_annotate.md` §32.9 for the level rule and `docs/data
 **The level of a row (T688).** The floors that give a `phi_hit` its level are measured, on PHI-base's own proteins (a leave-one-out search with the query and its >= 95 % neighbours removed; the hits at >= 95 % to
 another record measured apart), by host track, phenotype class and relation of the pathogens: `docs/benchmarks/virulence_calibration.md` is the report, `docs/bgc_annotate.md` §32.14 the specification,
 `resources/virulence/phibase_transfer_calibration.json` the record. In short: on the plant track a strong phenotype is E3 from identity 0.30 and E2 for a copy of the query (>= 0.95); on the animal track and for a
-tested negative no floor is reliable (E4). The numbers of this document's section 5 (24,122 records, 8,643 Pezizomycotina interactions, 4,487 accessions) are the ones the calibration uses.
+tested negative no floor is reliable (E4). The numbers of this document's section 5 (24,122 records, 8,643 Pezizomycotina interactions, 4,487 UniProt accessions) are the ones the calibration reads from the CSV; its proteins are those of builder version 2 (the 63
+Pezizomycotina proteins read through NCBI Protein are queries and references too; the records of measurements 1 and 1b were measured again on them on 2026-11-20 and chose the same floors).

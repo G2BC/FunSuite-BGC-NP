@@ -7549,8 +7549,8 @@ and runs DIAMOND on nothing (a test counts the searches).
 `timeouts.phibase`; the Snakemake adapter `PhibaseAdapter` wraps it): `phibase.tsv` (one line per claim), `phibase.json` (the options, the partitions searched and not, the
 thresholds, the genome's taxon, the level counts) and DIAMOND's tables (`raw/`).
 
-**Not done here (lane cards).** The PHI-base records with only a GenBank
-or EMBL protein id (T700). The floors were measured by T688 (§32.14). The gene's `virulence` block and P19 are built (T686, §32.11) and the web panel (T687, §32.13).
+**Not done here (lane cards).** The floors were measured by T688 (§32.14). (The PHI-base records with only a GenBank or EMBL protein id are read through NCBI Protein
+at setup since T700, builder version 2: `docs/phibase.md` §3; they are references of the same partitions.) The gene's `virulence` block and P19 are built (T686, §32.11) and the web panel (T687, §32.13).
 
 ### 32.10 TargetP 2.0 and the secretion class as a gate on strength, never on existence (T681)
 

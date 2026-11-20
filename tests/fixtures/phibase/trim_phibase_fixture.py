@@ -1,11 +1,14 @@
 """Cut the PHI-base fixtures of ``tests/test_setup_phibase.py`` (T678) from the real files.
 
-    python tests/fixtures/phibase/trim_phibase_fixture.py <phi-base_v4-19_2026-02-27.csv> <phi-base_current.fas> <cache/uniprot dir of a setup> <out dir>
+    python tests/fixtures/phibase/trim_phibase_fixture.py <phi-base_v4-19_2026-02-27.csv> <phi-base_current.fas> <cache/uniprot dir of a setup> <out dir> \\
+        [<cache/ncbi_protein dir of a setup>]
 
-The inputs are what ``funsuite setup --tools phibase`` keeps in ``<FUNSUITE_PHIBASE_DIR>/cache/`` (``downloads/`` and ``uniprot/``). The output
-holds the header and the label row of the CSV (its 81 named columns; the other 940 are empty), the interaction records of ``RECORDS``
-unchanged, PHI-base's FASTA records of their proteins, and the UniProtKB entries and UniParc records the setup fetched for the proteins the
-FASTA lacks. Nothing is edited, so the fixtures keep the file's own quirks (no-break spaces, a taxid that is a name, a merged taxid).
+The inputs are what ``funsuite setup --tools phibase`` keeps in ``<FUNSUITE_PHIBASE_DIR>/cache/`` (``downloads/``, ``uniprot/`` and, since T700,
+``ncbi_protein/``). The output holds the header and the label row of the CSV (its 81 named columns; the other 940 are empty), the interaction records of
+``RECORDS`` unchanged, PHI-base's FASTA records of their proteins, the UniProtKB entries and UniParc records the setup fetched for the proteins the
+FASTA lacks and, given the last argument, NCBI Protein's FASTA records of the GenBank and EMBL protein accessions of the records that have no
+UniProt protein (``ncbi_protein_records.fasta``, as NCBI answered, the definition lines included). Nothing is edited, so the fixtures keep the file's own
+quirks (no-break spaces, a taxid that is a name, a merged taxid).
 """
 
 from __future__ import annotations
@@ -40,11 +43,17 @@ RECORDS = {
     "Record 11858": "protein the FASTA lacks, merged by UniProt into another entry",
     "Record 6027": "Fusarium oxysporum, tomato host (host_dual with the next)",
     "Record 6034": "Fusarium oxysporum, Galleria host",
+    "Record 476": "T700: Aspergillus fumigatus, ProteinID 'no data found', GeneLocusID CAI48090 typed EMBL, an insect host",
+    "Record 2166": "T700: Magnaporthe oryzae, ProteinID 'no data found', GeneLocusID EDK04728 typed EMBL, rice host ...",
+    "Record 2169": "... and a second record of the same accession, barley host: one protein, two interactions",
+    "Record 2252": "T700: Magnaporthe oryzae, ProteinID 'no data found', GeneLocusID EAA49142 typed 'GenBank' (capital B: the same database as 'Genbank')",
+    "Record 17543": "T700: Fusarium oxysporum, ProteinID 'no data found', GeneLocusID KAF5261274 typed Genbank: seven digits, the newer protein accession shape",
+    "Record 4785": "T700: Staphylococcus aureus, GeneLocusID CAQ50581.2 typed Genbank: NCBI holds CAQ50581.1 only, so NCBI Protein has no such record",
 }
 NAMED_COLUMNS = 81
 
 
-def main(csv_path: str, fasta_path: str, cache_dir: str, out_dir: str) -> None:
+def main(csv_path: str, fasta_path: str, cache_dir: str, out_dir: str, ncbi_cache_dir: str | None = None) -> None:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     with Path(csv_path).open(newline="", encoding="utf-8-sig") as handle:
@@ -90,8 +99,31 @@ def main(csv_path: str, fasta_path: str, cache_dir: str, out_dir: str) -> None:
         {(e.get("extraAttributes") or {}).get("uniParcId") for e in chosen_entries if (e.get("inactiveReason") or {}).get("inactiveReasonType") == "DELETED"} - {None}
     )
     (out / "uniparc_records.fasta").write_text("".join(fasta_records[u] for u in upis), encoding="utf-8")
-    print(f"{len(chosen)} records, {len(in_fasta)} FASTA proteins, {len(chosen_entries)} UniProtKB entries, {len(upis)} UniParc records")
+    ncbi_records = 0
+    if ncbi_cache_dir is not None:
+        locus_type, locus_id = index["IdentifierTypeOfGeneLocusID"], index["GeneLocusID"]
+        asked = {
+            " ".join(row[locus_id].split())
+            for row in chosen
+            if " ".join(row[index["ProteinID"]].split()) == "no data found" and " ".join(row[locus_type].split()).lower() in ("genbank", "embl")
+        }
+        kept: dict[str, str] = {}
+        for path in sorted(Path(ncbi_cache_dir).glob("ncbi_protein-*.json")):
+            record = json.loads(path.read_text(encoding="utf-8"))
+            if record["http_status"] != 200:
+                continue
+            for block in record["body"].strip().split("\n>"):
+                block = block.lstrip(">")
+                accession = block.split(None, 1)[0]
+                if any(accession == a or ("." not in a and accession.partition(".")[0] == a) for a in asked):
+                    kept[accession] = ">" + block.rstrip("\n") + "\n"
+        (out / "ncbi_protein_records.fasta").write_text("".join(kept[a] for a in sorted(kept)), encoding="utf-8")
+        ncbi_records = len(kept)
+    print(
+        f"{len(chosen)} records, {len(in_fasta)} FASTA proteins, {len(chosen_entries)} UniProtKB entries, {len(upis)} UniParc records, "
+        f"{ncbi_records} NCBI Protein records"
+    )
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:5])
+    main(*sys.argv[1:6])

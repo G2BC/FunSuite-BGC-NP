@@ -616,11 +616,13 @@ licences. FunSuite's licence does not change any of these terms.
   commit d1170ed3e2ba59237fc797a3dd506c72b85809a8 (tag PHIbase_release_v4.19) of
   https://github.com/PHI-base/data, whose LICENSE is the Creative Commons Attribution 4.0 International licence
   (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/; GitHub's licence field says CC-BY-4.0 too; read
-  2026-11-04). The setup also reads protein sequences from UniProt (CC BY 4.0). The built databases and
+  2026-11-04). The setup also reads protein sequences from UniProt (CC BY 4.0) and, for records that name only a
+  GenBank or EMBL protein accession, from NCBI Protein (https://www.ncbi.nlm.nih.gov/protein/; NCBI places no
+  restriction on the use of the data it holds). The built databases and
   `phibase.refs.tsv` are changed (restructured) copies of that data: the interactions are regrouped by protein,
   and a pathogen group and a host kingdom and class from the NCBI Taxonomy are added to each. tests/fixtures/phibase/
-  holds 23 interaction records of the release file, 13 records of the FASTA and the UniProt entries read for
-  four proteins, unchanged, reused under CC BY 4.0 with this attribution.
+  holds 29 interaction records of the release file, 13 records of the FASTA, the UniProt entries read for
+  four proteins and five NCBI Protein records, unchanged, reused under CC BY 4.0 with this attribution.
 
 - KEGG (Kanehisa Laboratories; https://www.kegg.jp/). Four package files copy KEGG identifiers or names, as
   KEGG's REST API answered the queries each file lists on 2026-10-21, 2026-10-28 and 2026-11-11; nothing else of KEGG is copied.

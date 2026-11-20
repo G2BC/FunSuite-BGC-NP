@@ -58,16 +58,29 @@ RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
 
 class NuccoreError(RuntimeError):
     """A nuccore record that cannot be had or is not the one asked for. ``status`` is the HTTP status NCBI answered, when it answered one
-    that is not retried (404: not found)."""
+    that is not retried (404: not found), and ``body`` the start of the error text it sent with it (``None`` when it sent none that could be
+    read: NCBI Protein answers HTTP 400 with the reason in the body, T700)."""
 
-    def __init__(self, message: str, status: int | None = None) -> None:
+    def __init__(self, message: str, status: int | None = None, body: str | None = None) -> None:
         super().__init__(message)
         self.status = status
+        self.body = body
 
 
 class NuccoreUnavailable(NuccoreError):
     """NCBI did not answer after every attempt (a busy or unreachable server): transient, so a caller that records permanent
     failures as results (T609) must not record this one."""
+
+
+ERROR_BODY_LIMIT = 2000
+
+
+def _error_body(exc: urllib.error.HTTPError) -> str | None:
+    """The start of the text NCBI sent with an error status, decoded as UTF-8; ``None`` when it sent none that can be read."""
+    try:
+        return exc.read(ERROR_BODY_LIMIT).decode("utf-8", errors="replace")
+    except Exception:  # an HTTPError made without a body (a test's stand-in, a closed connection) has nothing to read
+        return None
 
 
 class NuccoreClient:
@@ -134,7 +147,7 @@ class NuccoreClient:
             except urllib.error.HTTPError as exc:
                 last = exc
                 if exc.code not in RETRY_STATUSES:
-                    raise NuccoreError(f"NCBI answered {exc.code} to {shown}", exc.code) from exc
+                    raise NuccoreError(f"NCBI answered {exc.code} to {shown}", exc.code, _error_body(exc)) from exc
             except (urllib.error.URLError, TimeoutError, OSError) as exc:
                 last = exc
             if attempt < self.attempts:
