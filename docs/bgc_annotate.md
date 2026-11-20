@@ -539,6 +539,16 @@ last two were the other way round (`not_applicable` meant "not an enzyme family"
 changes no role, level, class, flag or conflict: P16 reads the class, as before. A report written before T820 keeps its
 labels and has no kind (`null`: not recorded, never inferred).
 
+**Several copies of a domain (T821, option A, the user's "follow all recommendations" of 2026-11-20).** A model's verdict on a
+gene is the verdict of its most severe copy (a synthetase with one dead carrier domain is a finding), except for a rule that
+reads its **best copy** (`copies: best`; policies `integrity.copies`, order competent, truncated_model, degraded,
+not_assessed): `abc_nbd_atpase`, because a full-size ABC transporter of the ABCC and ABCG/PDR families has one degenerate
+nucleotide-binding site and catalysis at the other suffices (Ernst et al. 2008, PMID 18356296, on yeast Pdr5; measured:
+514 of the 4,108 reviewed UniProtKB entries of PF00005 have a degenerate domain, 31 have no intact one), and
+`c2h2_zinc_finger`, because a protein carries the fingers in arrays and HMMER aligns some of them short. The other copies stay
+evidence of the gene and a note of its summary ("PF00005: the best of its copies is competent ...; 1 other copy is degraded");
+they neither label the gene nor block E1. Each row says its rule's reading (`qualifiers.copies`).
+
 T277 (§16) labels each Pfam domain of a rule, one `integrity_status` row per domain; a gene's one label is reconciliation's
 (T279). Two precisions, measured: "the model" is the model's **extent**, the span of match states the rule's cited
 references align to (Pfam's FMO-like model is covered over its first ~220 of 532 states by every FMO and BVMO, so the whole
@@ -1398,7 +1408,7 @@ the Snakemake key `bgc_annotate.host_context`, a web job's JSON string `host_con
 | `tcdb` | T274 | transporter classes with DIAMOND against the TCDB proteins as pinned in the snapshot of 2026-11-04 (TCDB has no numbered release; T665 re-pinned the three generated tables, the FASTA being the same bytes as in 2026-10-21) on the BGC proteins: from each protein's best hit, its TC family (identity >= 0.20, query coverage >= 0.40, target coverage >= 0.40: calibrated by T538; or, at identity >= 0.30, whatever its coverages: T539's waiver), subfamily (identity >= 0.40, both coverages >= 0.70) and system's substrates (identity >= 0.60, both coverages >= 0.80), the class, subclass and family names from TCDB's own tables (§21; setup tool `tcdb`) |
 | `localization` | T275 | signal peptide and topology from the InterProScan run (SignalP 6 fast, DeepTMHMM2, Phobius), plus PTS1/PTS2 rules, plus DeepLoc 2.1 (Fast) when the user's licensed copy is installed |
 | `transcription_factors` | T276 | TF calls from the PI's domain list |
-| `catalytic_integrity` | T277, T820 | the integrity check (catalytic for an enzyme, domain for the others) on HMM alignments: 27 cited residue rules on 38 Pfam models (12 when T277 built it) on `hmmalign` alignments of the Pfam domains of `interproscan_ingest`'s run, one integrity label per domain (§16; setup tool `catalytic_integrity`: the rules' Pfam models from the InterProScan install) |
+| `catalytic_integrity` | T277 | the integrity check (T820) (catalytic for an enzyme, domain for the others) on HMM alignments: 28 cited residue rules on 39 Pfam models (12 when T277 built it) on `hmmalign` alignments of the Pfam domains of `interproscan_ingest`'s run, one integrity label per domain (§16; setup tool `catalytic_integrity`: the rules' Pfam models from the InterProScan install) |
 | `ec_predictor_hitec` | T471 | EC numbers predicted by HIT-EC 2.0.0 (Dumontet et al. 2026), the ML voter of the EC consensus, on the BGC proteins: a complete EC for each level-4 class above the threshold (0.4), else a partial EC from the deepest level above it; `ec_prediction` rows, E4, never informing a level (§26; setup tool `hitec`; `--no-hitec`, `bgc_annotate.hitec.enabled: false` turn it off) |
 | `contp` | T540 | ConTP 1.0.0 (Feng et al., *Commun. Biol.* 2026, doi:10.1038/s42003-026-11044-8), a second transporter vote on the BGC proteins: the nearest TC prototype of ConTP's TC head (ESM-2 650M, a small MLP, 1,064 prototypes) and its substrate head; a `transporter_contp` row for a protein within the distance cut-off (0.55) and for a protein it could not assess, E4, never informing a level; one of the votes of P7's transport rule next to a TCDB call and a Pfam transporter family (§30; setup tool `contp`; **default**, `--no-contp`, `bgc_annotate.contp.enabled: false`; the licence is ConTP's research and non-commercial licence, flagged for decision 13) |
 | `phibase` | T679 | DIAMOND against the host-track partitions (plant-host, animal-host) of PHI-base 4.19 (setup asset T678, tool `phibase`; `host_context` chooses the partition, `both` and `unknown` search both) on the scope's proteins: one `phi_hit` row per claim of each hit, transferring a virulence phenotype of a mutant, never a function; informs no role, class, EC or level (§32.9) |
@@ -3298,9 +3308,11 @@ role or a level (§3.3): reconciliation reads the labels (P9, P16; E2 needs inte
    copy of a PNAS article (PMID 31061132), and T388 quotes two of those full texts (PMC6609556, PMC5921575) and three
    abstracts (PMIDs 7727362, 2639680, 9685740) for carboxypeptidase Y; a source whose full text is not open access, or
    could not be read here, leaves its item in `left_out`). M-CSA is cited as Ribeiro et al. 2018 (Nucleic Acids Res.
-   46:D618, PMID 29106569), the citation its About page asks for. The twenty-seven rules (twelve by T277, three by T334, two
-   by T365, one by T486, nine by T820), on 38 Pfam 38.2 models with 95 references (T388 added carboxypeptidase Y). One rule,
-   `zn2cys6_zinc_cluster`, is a domain-integrity rule (`integrity_kind` `domain`); the others are catalytic:
+   46:D618, PMID 29106569), the citation its About page asks for. The twenty-eight rules (twelve by T277, three by T334, two
+   by T365, one by T486, nine by T820, one by T821), on 39 Pfam 38.2 models with 97 references (T388 added carboxypeptidase Y). Two
+   rules, `zn2cys6_zinc_cluster` and `c2h2_zinc_finger`, are domain-integrity rules (`integrity_kind` `domain`); the others are
+   catalytic. Two rules read the best copy of their domain on a protein (`copies: best`, T821: `abc_nbd_atpase` and
+   `c2h2_zinc_finger`); every other rule its most severe copy:
 
    | Rule | Models (essential sites; supporting) | References and sources |
    |---|---|---|
@@ -3311,8 +3323,9 @@ role or a level (§3.3): reconciliation reads the labels (P9, P16; E2 needs inte
    | `bvmo_fmo_motif` | PF00743 (His of FxGxxxH; Phe, Gly) | 4-hydroxyacetophenone monooxygenase (Q93TJ5: His296Ala "Almost no activity", ECO:0000269 PMID 11997015), PAMO (Q47PU3) and CHMO (P12015), each located by the motif. Fraaije et al. 2002 (PMID 11997015): the BVMO motif FXGXXXHXXXW(P/D) and the FMO motif FXGXXXHXXX(Y/F) |
    | `class_i_terpene_synthase_metal` | PF19086, PF06330 (first Asp of DDxx(D/E), N, S, E of NSE/DTE; fifth residue of DDxx(D/E)) | aristolochene synthase of *Aspergillus terreus* (Q9UR08; Mg2+ binding sites ECO:0000269), pentalenene synthase (Q55012; M-CSA M0089), trichodiene synthase of *Fusarium sporotrichioides* (P13513; ECO:0000269, M-CSA M0262). Vedula et al. 2008 (PMID 17996718): "D(100)DXX(D/E)" and the "NSE/DTE" motif, whose plant-like DDXXTXXXE form keeps the enzyme active: N or D, S or T are allowed |
    | `duf3328_hxxhc` | PF11807 (the His, His and Cys of each HxxHC) | CctR of *Talaromyces islandicus* (A0A0U1LR74): Huang et al. 2025 (PMID 40847539, full text PMC12435403): alanine at "the conserved histidine and cysteine residues" of the HxxHC(x)nHxxHC motif left no activity; UstYa of *A. flavus* (B8NM67; UniProtKB motifs, ECO:0000305 PMID 26703898) |
-   | `abc_nbd_atpase` | PF00005 (Walker A Lys, since T365 the Walker B Asp, the catalytic Glu next to it) | since T365 FhuC of *Escherichia coli* (P07821: K50Q and D172E "Lack of activity", ECO:0000269 PMID 1551849; E173A "Lack of activity", ECO:0000269 PMID 34887516, full text PMC8660799, CC BY 4.0: "the ATPase null-mutant (E173A, in the Walker-B domain of FhuC) was used as a negative control as it had no detectable activity") and MacB of *E. coli* (P75831: K47L and D169N "Lack of activity", ECO:0000269 PMID 17214741; E170Q, ECO:0000269 PMID 29109272). T277's references, BmrA (O06967: Lys380Ala and Glu504Ala/Cys/Asp/Gln/Ser "Complete loss of ATPase activity", ECO:0000269 PMIDs 15182191, 12968023) and HisP (P02915), are references no more: no read source names their Walker B aspartate (both read competent with the three sites, measured); BmrA's paper (PMID 12968023) stays the rule's citation for the catalytic glutamate |
+   | `abc_nbd_atpase` | PF00005 (Walker A Lys, since T365 the Walker B Asp, the catalytic Glu next to it; since T821 read by its best copy, Ernst et al. 2008, PMID 18356296) | since T365 FhuC of *Escherichia coli* (P07821: K50Q and D172E "Lack of activity", ECO:0000269 PMID 1551849; E173A "Lack of activity", ECO:0000269 PMID 34887516, full text PMC8660799, CC BY 4.0: "the ATPase null-mutant (E173A, in the Walker-B domain of FhuC) was used as a negative control as it had no detectable activity") and MacB of *E. coli* (P75831: K47L and D169N "Lack of activity", ECO:0000269 PMID 17214741; E170Q, ECO:0000269 PMID 29109272). T277's references, BmrA (O06967: Lys380Ala and Glu504Ala/Cys/Asp/Gln/Ser "Complete loss of ATPase activity", ECO:0000269 PMIDs 15182191, 12968023) and HisP (P02915), are references no more: no read source names their Walker B aspartate (both read competent with the three sites, measured); BmrA's paper (PMID 12968023) stays the rule's citation for the catalytic glutamate |
    | `zn2cys6_zinc_cluster` | PF00172 (six Cys) | Gal4 (P04386: the six Zn2+ binding sites, ECO:0000269 PMID 18611375, PDB 3COQ). Not an enzyme: `competent` means the cluster's ligands are there (T276's `tf_subtype` checks the spacing as text) |
+   | `c2h2_zinc_finger` (T821) | PF00096 (the two Cys and two His of the finger; a domain-integrity rule that reads its best finger) | transcription factor YY1 (P25490, its second finger, Cys327, Cys330, His343, His347: Zn2+ binding sites, ECO:0000269 PMID 8942976, PDB 1UBD) and Ikaros (Q13422, its second finger, Cys147, Cys150, His163, His167: ECO:0000269 PMID 41565821, PDB 9OUK), each aligned on its finger (`region`) |
    | `subtilase_triad` | PF00082 (Asp, His, Ser) | subtilisin BPN' (P00782; ECO:0000269 PMID 5249818, M-CSA M0723); since T334 proteinase K of *Parengyodontium album* (P06873: Asp144, His174, Ser329, the mature chain's Asp39, His69 and Ser224 of Masuda et al. 2017, PMID 28361898, full text PMC5374539, CC BY 4.0: "a catalytic triad (Ser-His-Asp)", "Ser224, which is a member of the catalytic triad") |
    | `prolyl_oligopeptidase_triad` | PF00326 (Ser, Asp, His) | prolyl oligopeptidase (P23687; ECO:0000269, M-CSA M0901), DPP IV (P27487; M-CSA M0169) |
    | `plp_schiff_base_lysine` | PF00155, PF00202, PF00266, PF00291, PF01212, PF01041, PF00282 (the lysine of the Schiff base) | fifteen references, each with the UniProtKB "N6-(pyridoxal phosphate)lysine" modified residue (ECO:0000269 for nine) or the M-CSA entry (serine racemase of *S. pombe*, O59791, among them) |
@@ -3353,13 +3366,16 @@ role or a level (§3.3): reconciliation reads the labels (P9, P16; E2 needs inte
    should be that of its best copy is the user's decision), the GATA zinc finger PF00320 (none of its 175 reviewed entries
    has a zinc site with experimental or structure evidence) and PF11917, the Starship captain's domain (no reviewed entry:
    the component's state is read instead, §4.4).
-   **Members without the residue (T820).** For each of T820's nine rules the curation measured, with `hmmsearch` of the model
+   **Members without the residue (T820, T822).** For each of T820's nine rules the curation measured, with `hmmsearch` of the model
    at its gathering threshold over the reviewed UniProtKB entries that cite it, the entries with a domain that lacks an
    essential residue; a model's `members_without` lists them (58 accessions in all: the versicolorin B synthases on PF05199,
    the isocyanide synthases XanB and IcsA on PF02668, NRPS5 of *F. graminearum* on PF00501, NRPS1 of *A. fumigatus* on
    PF00550, FUS4 on PF00026 ...). A `degraded` row carries its model's list, and P16 keeps the E1 of a gene whose
-   characterized reference is on it (§6.2 P16; the flag `e1_degraded_as_reference`). The eighteen older rules have no list
-   (their members were not measured).
+   characterized reference is on it (§6.2 P16; the flag `e1_degraded_as_reference`). Since T822 the eighteen older rules have their lists
+   too, measured the same way (`MEASURED_T822` of the build script, with a sentence of the counts in each rule's exceptions):
+   439 accessions on 31 models in all; eight models have none (every reviewed member carries the residues: PF00067, PF00172,
+   PF00096, PF00082, PF00202, PF01212, PF00282, PF00450). For a best-copy rule a protein is listed only when none of its copies
+   holds every residue (PF00005: 31, the half transporters TAP1 and ABCG8 among them).
    **Known exceptions** (in each rule's `exceptions`, measured): the carboxylesterase rule's, on the 165 reviewed UniProtKB
    entries of PF00135 (searched 2026-10-28): 121 carry Ser, Glu or Asp, and His on its three states (102 SEH, 19 SDH), the
    neuroligins have a Gly and the thyroglobulins an Arg where the serine is, and three fungal members of
@@ -3539,6 +3555,12 @@ role or a level (§3.3): reconciliation reads the labels (P9, P16; E2 needs inte
     isocyanide synthases of the run read `degraded` on their TauD-like domain (Asp, Thr and Gln where the first histidine
     is), as XanB and IcsA do. The relabelling of §4.4 moves 1,047 genes with no class to `not_applicable` and the 141 of
     a non-enzyme class to `not_assessed` of kind `domain`.
+    **T821 and T822** (the same replay, rules as of T822): reading the best copy of PF00005 turns 8 of the 12 ABC transporters
+    from `degraded` to `competent` (10 competent, 2 degraded: both their domains are degenerate), and with the older rules' lists
+    4 genes keep E1 beside a degraded domain
+    (`e1_degraded_as_reference`: their references, FGM5, terpene cyclase 4, SubE and IliA, lack the same residue); 8 genes rise from
+    E3 to E1 in all (the 4 transporters, whose characterized references count now, and those 4), no gene falls, no role or class
+    changes. The C2H2 rule changes the label of 1 gene of the run (a regulator, `not_assessed` to `competent`, kind `domain`).
 
 ## 17. The characterized-reference annotator (`reference_homology`, T270)
 

@@ -711,7 +711,7 @@ export const AboutPage: React.FC<{ navigate?: (route: string) => void }> = () =>
       name: 'Integrity check (annotator catalytic_integrity)',
       step: BGC_ANNOTATE,
       category: 'Integrity',
-      methodology: 'Cited residue rules (27 rules on 38 Pfam models) on HMMER’s hmmalign (pyhmmer) of the Pfam domains of the InterProScan run; antiSMASH’s active-site finder for KS, AT, ACP and TE domains; the state of a Starship component',
+      methodology: 'Cited residue rules (28 rules on 39 Pfam models) on HMMER’s hmmalign (pyhmmer) of the Pfam domains of the InterProScan run; antiSMASH’s active-site finder for KS, AT, ACP and TE domains; the state of a Starship component',
       role: 'Whether the residues a protein needs are intact, in two kinds: catalytic integrity for an enzyme, domain integrity for a protein that is no enzyme (a regulator, a Starship component). The verdict is competent, degraded, truncated model, not assessed or not applicable. A degraded catalytic domain blocks E1 unless its characterized reference lacks the same residue; E2 needs competent.',
       status: 'heuristic',
       statusNote: 'The rules are FunSuite data, each with its reference (M-CSA and UniProt features); the alignment is HMMER’s own.',

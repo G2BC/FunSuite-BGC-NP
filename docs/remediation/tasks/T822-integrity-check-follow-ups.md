@@ -1,6 +1,6 @@
 # T822 · Integrity check: what T820's review left for a decision
 
-**Status:** todo (each item needs the user's yes or no; found by T820's review)
+**Status:** item 1 done (t820-integrity-check, the user's "follow all recommendations" of 2026-11-20); items 2 to 6 todo (each needs the user's yes or no: no option was recommended for them)
 
 **Feature:** BGC Annotate · the integrity check (BA-9)
 
@@ -31,3 +31,13 @@ Python · effort M (the items are independent) · depends on: T820 · spec: `doc
 6. **Regulators and other families not surveyed.** GATA has no sourced zinc site in UniProtKB (a paper would have to be
    cited by residue); homeobox, Myb, bZIP and the amino acid permeases, mitochondrial carriers and channels were not
    surveyed (one to six genes a family on the run measured).
+
+## Outcome of item 1
+
+Every model of the eighteen older rules was surveyed as T820's were (the reviewed UniProtKB entries of the model, `hmmsearch` at the gathering cutoff,
+the rules' own allowed residues at the essential states): `MEASURED_T822` of `build_catalytic_rules.py` holds the counts and the lists, the build writes
+each list as the model's `members_without` and a sentence of the counts into the rule's exceptions. 439 accessions on 31 models in all (with T820's);
+eight models have none (PF00067, PF00172, PF00096, PF00082, PF00202, PF01212, PF00282, PF00450). VdtD of the viriditoxin cluster (A0A443HK52), aacG and
+FDB34 are on the carboxylesterase list. For the best-copy ABC rule only the proteins with no intact domain are listed (31 of the 514 with a degenerate
+one: the half transporters TAP1 and ABCG8 among them). Measured on the *Fusarium* replay: 4 genes keep E1 beside a degraded domain
+(`e1_degraded_as_reference`; references FGM5, terpene cyclase 4, SubE, IliA).

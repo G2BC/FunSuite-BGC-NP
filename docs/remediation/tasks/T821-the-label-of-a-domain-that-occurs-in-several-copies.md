@@ -1,6 +1,6 @@
 # T821 · Integrity check: the label of a domain that occurs in several copies
 
-**Status:** todo (needs the user's decision; found by T820's review)
+**Status:** done (t820-integrity-check; option A, the user's "follow all recommendations" of 2026-11-20; see the Outcome)
 
 **Feature:** BGC Annotate · the integrity check (BA-9), P16
 
@@ -44,3 +44,19 @@ The rule field is data in `catalytic_rules.yaml` (written by the build script fr
 reconciliation reads it, the kept *Fusarium* replay shows which genes change label and level (the 8 asymmetric transporters
 are expected to become `competent` and to become E1 or E2 candidates), the C2H2 rule is written or stays left out with the
 reason, and BA-9, §4.4 and §16 say it.
+
+## Outcome
+
+**Decision:** option A (the user, 2026-11-20: "follow all recommendations").
+
+- `catalytic_rules.yaml` rules carry `copies` (`most_severe` or `best`; `catalytic_rules.COPY_READINGS`); `abc_nbd_atpase` reads its best copy, citing
+  Ernst et al. 2008 (PMID 18356296: in yeast Pdr5 "catalysis at only one of the two NBD composite sites is crucial for protein function"); every row
+  carries `qualifiers.copies`; policies 1.52.0 `integrity.copies` (order competent, truncated_model, degraded, not_assessed); reconciliation
+  (`_integrity`) gives a best-copy model the verdict of its best copy, keeps the other copies as evidence and says them in the summary, and they
+  neither label the gene nor block E1. Synthetase domains keep the most severe copy.
+- **The C2H2 rule is written** (`c2h2_zinc_finger`, PF00096, kind `domain`, `copies: best`): YY1 (P25490, second finger) and Ikaros (Q13422, second
+  finger), Zn2+ binding sites with ECO:0000269. A reference of an array is aligned on one finger (`region`, `Reference.stretch`): aligned whole, HMMER
+  picked another finger once a ligand was mutated (measured), and YY1's first finger (C-x4-C) is no reference because a mutated cysteine pulls its
+  alignment short. In a finger a mutated ligand can move its pair partner off its state too: the finger reads `degraded` either way (the test says so).
+- Measured (replay of the kept *Fusarium avenaceum* run): 8 of the 12 ABC transporters go from `degraded` to `competent` (the 2 left have two
+  degenerate domains), 4 of them reach E1 through their characterized references; the C2H2 rule changes 1 regulator's label. Whole batch: see T820's Outcome.
