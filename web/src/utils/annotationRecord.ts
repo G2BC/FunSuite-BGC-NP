@@ -3355,6 +3355,15 @@ export function virulenceRun(metadata?: unknown): VirulenceRunView {
     const annotator = text(entry.annotator);
     if (annotator !== null && reasons.length > 0) titleLines.push(`${annotator}: ${VIRULENCE_NOT_REQUESTED_LEAD}${reasons.join('; ')}`);
   }
+  // an annotator that ran and left a part out (a PHI-base partition, the family track of the other host): one line for each part, named by the tool the report records, with its own reason
+  for (const state of Object.values(isObject(record.annotators) ? record.annotators : {})) {
+    if (!isObject(state) || state.state !== 'ran') continue;
+    for (const part of Array.isArray(state.not_done) ? state.not_done : []) {
+      const tool = isObject(part) && part.status === 'not_requested' ? text(part.tool) : null;
+      const reason = isObject(part) ? text(part.reason) : null;
+      if (tool !== null && reason !== null) titleLines.push(`${tool}: ${VIRULENCE_NOT_REQUESTED_LEAD}${reason}`);
+    }
+  }
   const gate = isObject(record.release_gate) ? record.release_gate : undefined;
   if (gate !== undefined && gate.open === false && text(gate.note) !== null) titleLines.push(text(gate.note) as string);
   titleLines.push(VIRULENCE_TWO_TRACK_WORDS);
@@ -3821,6 +3830,48 @@ export function resistanceRun(metadata?: unknown): ResistanceRunView {
     clusters,
     titleLines,
     surfaced,
+  };
+}
+
+// --- the host context of the run, as the head of a dashboard says it (T813) -----------------------------------------------
+
+/** The resistance track's release gate in words, for the host-context tooltip: nothing for an open gate and nothing for a dataset that records none (a gate not recorded is not a gate that is closed). */
+export const RESISTANCE_GATE_CLOSED_WORDS = 'Resistance track: release gate closed';
+
+function resistanceGateWords(gate: ResistanceGateView): string | null {
+  if (gate.state !== 'closed') return null;
+  const parts = [...(gate.missing.length > 0 ? [`measurements not recorded: ${gate.missing.join(', ')}`] : []), ...(gate.awaiting.length > 0 ? [`awaiting ${gate.awaiting.join('; ')}`] : [])];
+  return parts.length === 0 ? RESISTANCE_GATE_CLOSED_WORDS : `${RESISTANCE_GATE_CLOSED_WORDS} (${parts.join('; ')})`;
+}
+
+export type HostContextLineView =
+  /** The dataset carries no record of the virulence run (a report written before T686, or an older server): the head draws nothing, and never "not declared". */
+  | { state: 'not_recorded' }
+  | {
+      state: 'recorded';
+      /** The declared host context as recorded (`plant`, `animal`, `both`, `unknown`). */
+      hostContext: string;
+      /** The launcher's words for it (`Not declared (default)` for `unknown`), or the value as recorded when this build does not know it. */
+      hostWords: string;
+      /** The tooltip, a line each: every tool left out for want of a declared host with the reason the report records, the virulence release gate when it is not open, the resistance release gate when it is not open, and the statement of the two host tracks. */
+      titleLines: string[];
+    };
+
+/**
+ * The host context of the run for the head of a dashboard (T813, the user's answer of 2026-11-20 to the leftovers of the retired step pages: "do the item 2 tooltip"): the value the run declared, drawn
+ * whenever the dataset records the virulence run, the undeclared default (`unknown`) included, because the tooltip is where the reasons are (EffectorP and FunVFPred are not requested under an
+ * undeclared host, and the report says so). A dataset that records no run draws nothing. The words are the report's and the launcher's (`virulenceRun`, `HOST_CONTEXT_WORDS`); the resistance gate
+ * is the report's own state (`resistanceGate`), said only while it is not open. The page keeps the value; the explanation is a tooltip and the About page (board decision 73).
+ */
+export function hostContextLine(metadata?: unknown): HostContextLineView {
+  const run = virulenceRun(metadata);
+  if (run.state !== 'recorded') return { state: 'not_recorded' };
+  const gate = resistanceGateWords(resistanceGate(metadata));
+  return {
+    state: 'recorded',
+    hostContext: run.hostContext,
+    hostWords: run.hostWords,
+    titleLines: [...run.titleLines.filter((line) => line !== VIRULENCE_TWO_TRACK_WORDS), ...(gate === null ? [] : [gate]), VIRULENCE_TWO_TRACK_WORDS],
   };
 }
 

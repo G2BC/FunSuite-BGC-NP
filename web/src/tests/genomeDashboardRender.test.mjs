@@ -9,7 +9,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
-import { emptyDashboardParts, find, fullText, readableOf as readable, startHarness } from './dashboardHarness.mjs';
+import { decode, emptyDashboardParts, find, fullText, readableOf as readable, startHarness } from './dashboardHarness.mjs';
 import { genomeDashboardView } from '../utils/genomeDashboard.ts';
 import { finalFromResponse } from '../utils/finalOutputFiles.ts';
 
@@ -195,6 +195,72 @@ describe('the dashboard of GCA_012959155.1 has the panels of the approved page f
     assert.ok(!/text-\[(?:9|10|11)px\]|text-xs\/|text-\[0?\.[0-6]/.test(html));
     assert.ok(find(html, (n) => n.tag === 'button').every((n) => n.attrs.type === 'button'));
     assert.strictEqual(find(html, (n) => n.tag === 'table').filter((t) => findIn(t, (n) => n.tag === 'caption').length === 0).length, 0, 'every table has a caption');
+  });
+});
+
+// T813 (the user's answer of 2026-11-20 to the leftovers of the retired step pages: "do the item 2 tooltip"): the host context the run declared is a fact of the head, drawn for the undeclared default too
+// (the tooltip is where the reasons are), with the tool left out for want of a declared host, the release gates that are not open and the statement of the two tracks as a `title` and the same
+// words in an `sr-only` description; a result that records no virulence run draws nothing. The record is the real genome (host context `plant`); the undeclared case is DERIVED from it.
+describe('the host context of the run is a fact of the head, with its tooltip (T813)', () => {
+  const rawText = (node) => (node.tag === '#text' ? node.text : (node.children ?? []).map(rawText).join(''));
+  const hostOf = (html) => find(html, (n) => n.attrs?.['data-testid'] === 'host-context');
+  const describedBy = (html, node) => find(html, (n) => n.attrs?.id === node.attrs['aria-describedby'])[0];
+
+  it('the real genome: the declared host, and the tooltip lists the tools left out under it with the report\'s reasons, the closed resistance gate and the two tracks', async () => {
+    const html = await page(genomeDashboardView(RECORD));
+    const [host, ...more] = hostOf(html);
+    assert.strictEqual(more.length, 0, 'one fact in the head');
+    assert.strictEqual(host.attrs['data-host'], 'plant');
+    assert.strictEqual(fullText(host).replace(/\s+/g, ' ').trim(), 'Host context Plant host');
+    const head = html.slice(0, html.indexOf('Sections of this dashboard'));
+    const facts = find(head, (n) => n.tag === 'p' && fullText(n).includes('Run of 13 Nov 2026'))[0];
+    assert.ok(fullText(facts).replace(/\s+/g, ' ').endsWith('Run of 13 Nov 2026 Host context Plant host'), 'the last fact of the line under the title, beside the day of the run');
+    const lines = decode(host.attrs.title).split('\n');
+    assert.ok(lines.includes("funvfpred: Not requested — host context is plant; FunVFPred's positive class (a virulence factor of an animal or human pathogen) does not occur in this input"));
+    assert.ok(lines.includes('DIAMOND (PHI-base animal-host partition): Not requested — host context is plant; an animal-host PHI-base reference does not occur in this input'), 'a partition left out');
+    assert.ok(lines.includes('funsuite (animal track): Not requested — host context is plant; the animal-track family set does not occur in this input'), 'a family track left out');
+    assert.ok(lines.includes('Resistance track: release gate closed (awaiting approval of the error rate of measurement 1)'));
+    assert.ok(!lines.some((line) => line.includes('supported may be set')), 'the open virulence gate has nothing to say');
+    assert.match(lines.at(-1), /^Plant and animal hosts are different tracks\./);
+    const description = describedBy(html, host);
+    assert.ok(description !== undefined && (description.attrs.class ?? '').split(' ').includes('sr-only'), 'the same words for a screen reader');
+    assert.strictEqual(rawText(description), lines.join(' '));
+  });
+
+  it('DERIVED: an undeclared host is drawn as "Not declared (default)", with EffectorP and FunVFPred not requested for it; an open resistance gate says nothing', async () => {
+    const how = 'host context undeclared (funsuite bgc-annotate --host-context {plant,animal,both,unknown})';
+    const record = clone(RECORD);
+    const run = record.metadata.reconciliation.virulence;
+    run.host_context = 'unknown';
+    run.annotators.effector_predict = { state: 'not_requested', not_done: [{ tool: 'EffectorP', status: 'not_requested', reason: how }] };
+    run.annotators.funvfpred = { state: 'not_requested', not_done: [{ tool: 'FunVFPred', status: 'not_requested', reason: how }] };
+    run.not_run = ['effector_predict', 'funvfpred'].map((annotator) => ({ annotator, state: 'not_requested', reasons: [how] }));
+    Object.assign(record.metadata.reconciliation.resistance.release_gate, { state: 'open', surfaced_as_prioritisation: true, awaiting: [] });
+    const html = await page(genomeDashboardView(record));
+    const [host] = hostOf(html);
+    assert.strictEqual(host.attrs['data-host'], 'unknown');
+    assert.strictEqual(fullText(host).replace(/\s+/g, ' ').trim(), 'Host context Not declared (default)');
+    const lines = decode(host.attrs.title).split('\n');
+    assert.ok(lines.includes(`effector_predict: Not requested — ${how}`) && lines.includes(`funvfpred: Not requested — ${how}`));
+    assert.ok(!lines.some((line) => line.includes('Resistance track')));
+  });
+
+  it('a result that records no virulence run draws no host context, and never "not declared"', async () => {
+    const old = clone(RECORD);
+    delete old.metadata.reconciliation.virulence;
+    const html = await page(genomeDashboardView(old));
+    assert.strictEqual(hostOf(html).length, 0);
+    assert.ok(!/Not declared|Host context/.test(readableOf(html)));
+    assert.deepStrictEqual(emptyDashboardParts(html), []);
+  });
+
+  it('the fact is text of the head: no heading, no button, no tab stop, a description for a screen reader and a size above the floor', async () => {
+    const html = await page(genomeDashboardView(RECORD));
+    const [host] = hostOf(html);
+    assert.strictEqual(host.tag, 'span');
+    assert.ok(findIn(host, (n) => n.tag === 'button' || n.tag === 'a' || /^h[1-6]$/.test(n.tag)).length === 0);
+    assert.strictEqual(host.attrs.tabindex, undefined);
+    assert.ok(typeof host.attrs['aria-describedby'] === 'string' && host.attrs['aria-describedby'] !== '');
   });
 });
 

@@ -16308,6 +16308,7 @@ describe('A BGC Mining tool that did not run is said in the web, and no mining c
       'components/dashboard/DashboardSection.tsx', // a section of the dashboards (T800): draws nothing for no figure, no panel and no line; its own block at the end of this file pins it
       'components/dashboard/Panel.tsx', // a panel of a dashboard (T800): draws nothing for no body
       'components/dashboard/StepAlerts.tsx', // the line of each degraded or failed step in a dashboard's head (T804): a step that completed says nothing
+      'components/dashboard/HostContextFact.tsx', // the host context the run declared, a fact of a dashboard's head (T813): drawn only for a dataset that records the virulence run; its own block at the end of this file pins it
       'components/explorer/BgcDataGrid.tsx', // columns guarded (see findings)
       'components/explorer/ClusterAnnotateCell.tsx', // BGC Annotate's summary in a cell of the Overview set (T806): a cluster with no summary draws nothing
       'components/explorer/ClusterAnnotationTable.tsx', // the Annotation set of the cluster table (T806): its optional columns are decided over the rows, `annotationColumns`
@@ -23366,5 +23367,111 @@ describe('The whole-sample step pages and the components only they used are reti
     caught({ ...base, 'utils/viewMenu.ts': `${base['utils/viewMenu.ts']}\nexport const INTERIM_STEP_PAGES = [];` }, 'temporary menu tail');
     // a comment that names a retired file is no import
     assert.deepStrictEqual(findings({ ...base, 'utils/other.ts': "// the old import was from '../pages/DashboardPage'\nexport const x = 1;" }), []);
+  });
+});
+
+describe('The host context of the run is a fact of a dashboard head, with a tooltip of what it leaves out, read from one helper (T813, board decision 73)', () => {
+  // T813 (the user's answer of 2026-11-20 to the leftovers of the retired step pages: "do the item 2 tooltip"): the genome's and the Starship's dashboards say the host context the run declared in
+  // their head, beside the day of the run, whenever the dataset records the virulence run (the undeclared default included: the tooltip is where the reasons are) and nothing for a dataset that
+  // records none. The tooltip (a `title`, the same words in an `sr-only` description) holds the tools that were not requested with the reason the report records, the release gates that are not
+  // open and the statement of the two host tracks; every word is `utils/annotationRecord.ts`'s `hostContextLine`, never a sentence of the page (decision 73) and never read from the record by a view.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const HELPER = 'utils/annotationRecord.ts';
+  const VIEW = 'utils/starshipDashboard.ts';
+  const FACT = 'components/dashboard/HostContextFact.tsx';
+  const HEADS = ['components/dashboard/genome/GenomeHead.tsx', 'components/dashboard/starship/StarshipHead.tsx'];
+  const ABOUT = 'pages/AboutPage.tsx';
+  const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const sourcesNow = () =>
+    Object.fromEntries(
+      getAllFiles(webSrcDir, ['.ts', '.tsx'])
+        .filter((file) => !file.includes(`${path.sep}tests${path.sep}`))
+        .map((file) => [path.relative(webSrcDir, file).split(path.sep).join('/'), fs.readFileSync(file, 'utf-8')]),
+    );
+
+  function findings(all) {
+    const found = [];
+    const must = (rel, pattern, message) => {
+      if (!pattern.test(all[rel] ?? '')) found.push(`${rel}: ${message}`);
+    };
+    const fact = stripComments(all[FACT] ?? '');
+    // the component: a span named by its test id, a title, the same words for a screen reader, nothing when the run is not recorded
+    if (!/if \(host === null\) return null;/.test(fact)) found.push(`${FACT}: draws nothing for a dataset that records no run`);
+    if (!/<span data-testid="host-context" data-host=\{host\.hostContext\} title=\{host\.titleLines\.join\('\\n'\)\} aria-describedby=\{descriptionId\}>/.test(fact)) found.push(`${FACT}: the fact is a span with the helper's tooltip as its title and a description`);
+    if (!/<span id=\{descriptionId\} className="sr-only">\s*\{host\.titleLines\.join\(' '\)\}\s*<\/span>/.test(fact)) found.push(`${FACT}: the same words are an sr-only description for a screen reader`);
+    if (!/const descriptionId = useId\(\);/.test(fact)) found.push(`${FACT}: the description has a unique id`);
+    if (!/\{host\.hostWords\}/.test(fact)) found.push(`${FACT}: the value is the helper's words`);
+    if (!/text-slate-900[^"]*dark:text-slate-100/.test(fact)) found.push(`${FACT}: the value has its dark pair`);
+    // no sentence of why a tool did not run, no control, no injected markup, no dimming, no size under the floor
+    if (/Not requested|undeclared|Not declared|release gate|No validated|Resistance track|the report records/.test(fact)) found.push(`${FACT}: a component spells a sentence of the tooltip (the words are the helper's)`);
+    if (/<a\s|<button|tabIndex|role=|dangerouslySetInnerHTML|\btext-white\b|\bopacity-\d|animate-pulse|\bsticky\b|text-\[(?:[0-9]|10)px\]|(?<!dark:)text-slate-[45]00(?! dark)/.test(fact)) found.push(`${FACT}: a control, a role, injected markup, white text, a dimmed element, a sticky bar, a low-contrast class or a size under the floor`);
+    // the two heads draw it, after the day of the run, from the head view
+    for (const rel of HEADS) {
+      must(rel, /import \{ HostContextFact \} from '\.\.\/HostContextFact';/, 'imports the host context fact');
+      must(rel, /\{head\.runDay !== null && <span>Run of \{head\.runDay\}<\/span>\}\s*<HostContextFact host=\{head\.hostContext\} \/>/, 'draws the host context after the day of the run, from the head view');
+    }
+    // the head view: from the one helper, null when the run is not recorded, and no read of the record
+    must(VIEW, /const hostContext = hostContextLine\(report\.metadata\);/, 'asks the helper for the host context');
+    must(VIEW, /hostContext: hostContext\.state === 'recorded' \? \{ hostContext: hostContext\.hostContext, hostWords: hostContext\.hostWords, titleLines: hostContext\.titleLines \} : null,/, 'the head view carries the host context, or null for a run that is not recorded');
+    if (/\.virulence\b|\.reconciliation\b|release_gate|host_context/.test(stripComments(all[VIEW] ?? ''))) found.push(`${VIEW}: reads the record (the one reader is utils/annotationRecord.ts)`);
+    // the helper: drawn for the undeclared default, never for a dataset with no run, the gate only while it is closed
+    must(HELPER, /const run = virulenceRun\(metadata\);\s*if \(run\.state !== 'recorded'\) return \{ state: 'not_recorded' \};\s*const gate = resistanceGateWords\(resistanceGate\(metadata\)\);/, 'a dataset that records no run has no host context line, and the undeclared default is not left out');
+    must(HELPER, /if \(gate\.state !== 'closed'\) return null;/, 'the resistance release gate is said only while it is closed');
+    must(HELPER, /\.\.\.\(gate === null \? \[\] : \[gate\]\), VIRULENCE_TWO_TRACK_WORDS\],/, 'the statement of the two tracks closes the tooltip, after the resistance gate');
+    must(HELPER, /state\.state !== 'ran'\) continue;/, 'a part an annotator left out is a line of the tooltip');
+    // the one place: no other source draws the fact or asks the helper
+    for (const [rel, code] of Object.entries(all)) {
+      const body = stripComments(code);
+      if (rel !== FACT && /data-testid="host-context"/.test(body)) found.push(`${rel}: draws a host context fact of its own`);
+      if (![HELPER, VIEW].includes(rel) && /\bhostContextLine\(/.test(body)) found.push(`${rel}: reads the host context line (the head view does)`);
+    }
+    // the About page says where it is
+    must(ABOUT, /The head of a dashboard names the host context the run declared, the undeclared default included, and its tooltip says why a tool aimed at one host was not requested and whether a release gate is closed/, 'the About page says the head names the host context and what its tooltip holds');
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    const all = sourcesNow();
+    assert.ok(Object.keys(all).length > 250, 'the scan reads the app');
+    assert.deepStrictEqual(findings(all), []);
+  });
+
+  it('is not defeated: mutated sources are caught', () => {
+    const base = sourcesNow();
+    const caught = (rel, from, to, text) => {
+      assert.ok(base[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      const found = findings({ ...base, [rel]: base[rel].replace(from, to) });
+      assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    caught(FACT, 'if (host === null) return null;', '', 'draws nothing for a dataset that records no run');
+    caught(FACT, "title={host.titleLines.join('\\n')}", '', 'the helper\'s tooltip as its title');
+    caught(FACT, 'aria-describedby={descriptionId}', '', 'the helper\'s tooltip as its title');
+    caught(FACT, '<span id={descriptionId} className="sr-only">', '<span id={descriptionId}>', 'sr-only description');
+    caught(FACT, '{host.titleLines.join(\' \')}\n      </span>', '</span>', 'sr-only description');
+    caught(FACT, 'const descriptionId = useId();', "const descriptionId = 'host-context-description';", 'unique id');
+    caught(FACT, '{host.hostWords}</b>', 'Not declared</b>', 'the value is the helper\'s words');
+    caught(FACT, ' dark:text-slate-100">{host.hostWords}', '">{host.hostWords}', 'dark pair');
+    caught(FACT, 'export const HostContextFact', "const NOTE = 'Not requested: host context undeclared';\nexport const HostContextFact", 'spells a sentence of the tooltip');
+    caught(FACT, 'export const HostContextFact', "const NOTE = 'Resistance track: release gate closed';\nexport const HostContextFact", 'spells a sentence of the tooltip');
+    caught(FACT, 'export const HostContextFact', 'const LINK = <button type="button">x</button>;\nexport const HostContextFact', 'a control, a role');
+    caught(FACT, 'export const HostContextFact', 'const DIM = <i className="opacity-60" />;\nexport const HostContextFact', 'a dimmed element');
+    for (const rel of HEADS) {
+      caught(rel, '<HostContextFact host={head.hostContext} />', '', 'draws the host context after the day of the run');
+      caught(rel, "import { HostContextFact } from '../HostContextFact';", '', 'imports the host context fact');
+    }
+    caught(VIEW, 'const hostContext = hostContextLine(report.metadata);', "const hostContext = { state: 'recorded', hostContext: 'unknown', hostWords: 'Not declared (default)', titleLines: [] };", 'asks the helper for the host context');
+    caught(VIEW, ": null,\n    alerts: stepAlerts(report),", ': { hostContext: "unknown", hostWords: "Not declared (default)", titleLines: [] },\n    alerts: stepAlerts(report),', 'the head view carries the host context');
+    caught(VIEW, 'const hostContext = hostContextLine(report.metadata);', 'const hostContext = hostContextLine(report.metadata);\n  const reads = report.metadata.reconciliation;', 'reads the record');
+    caught(HELPER, "if (run.state !== 'recorded') return { state: 'not_recorded' };\n  const gate = resistanceGateWords", "if (run.state !== 'recorded' || run.hostContext === 'unknown') return { state: 'not_recorded' };\n  const gate = resistanceGateWords", 'the undeclared default is not left out');
+    caught(HELPER, "if (gate.state !== 'closed') return null;\n  const parts", 'const parts', 'only while it is closed');
+    caught(HELPER, '...(gate === null ? [] : [gate]), VIRULENCE_TWO_TRACK_WORDS],', 'VIRULENCE_TWO_TRACK_WORDS, ...(gate === null ? [] : [gate])],', 'closes the tooltip');
+    caught(HELPER, "if (!isObject(state) || state.state !== 'ran') continue;", 'continue;', 'a part an annotator left out');
+    // a second place that draws the fact, and a view that asks the helper itself, are found
+    const second = findings({ ...base, 'components/other/Other.tsx': '<span data-testid="host-context">x</span>' });
+    assert.ok(second.some((f) => f.includes('draws a host context fact of its own')), JSON.stringify(second));
+    const asked = findings({ ...base, 'components/other/Other.tsx': 'const h = hostContextLine(metadata);' });
+    assert.ok(asked.some((f) => f.includes('reads the host context line')), JSON.stringify(asked));
+    // the About page that stops saying it is found
+    caught(ABOUT, 'The head of a dashboard names the host context the run declared', 'The unit line names the host context the run declared', 'the About page says the head names');
   });
 });

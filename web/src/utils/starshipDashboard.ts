@@ -12,7 +12,7 @@
  * Starships and compares the numbers with the approved pages.
  */
 import type { ConsolidatedBGC, ConsolidatedSampleReport, GenePredictionSummary } from '../types/bgc';
-import { bgcAnnotateStates, classWordFor } from './annotationRecord.ts';
+import { bgcAnnotateStates, classWordFor, hostContextLine } from './annotationRecord.ts';
 import { bgcAnnotationView, elementPanels } from './bgcAnnotationDashboard.ts';
 import type { BgcAnnotationPanel, BgcAnnotationView, ClusterInput } from './bgcAnnotationDashboard.ts';
 import { bioactivitiesView } from './bioactivitiesDashboard.ts';
@@ -89,6 +89,11 @@ export interface HeadView {
   lineage: { short: string; full: string } | null;
   /** `6 Nov 2026`. */
   runDay: string | null;
+  /**
+   * The host context the run declared, with the tooltip that says why a tool aimed at one host was not requested and whether a release gate is closed (`hostContextLine`); `null` for a dataset that
+   * records no virulence run: nothing is drawn, never "not declared". It is drawn for the undeclared default too.
+   */
+  hostContext: { hostContext: string; hostWords: string; titleLines: string[] } | null;
   alerts: StepAlert[];
 }
 
@@ -108,6 +113,7 @@ export function headView(report: ConsolidatedSampleReport, element: ElementRecor
   const strain = (report.strain ?? '').trim();
   const taxId = report.tax_id !== undefined && report.tax_id !== null ? String(report.tax_id).trim() : '';
   const lineage = (report.taxonomy ?? []).filter((rank) => typeof rank === 'string' && rank.trim() !== '');
+  const hostContext = hostContextLine(report.metadata);
   return {
     id: report.sample_id,
     starbase: (element?.head ?? []).map(({ label, value }) => ({ label, value })),
@@ -116,6 +122,7 @@ export function headView(report: ConsolidatedSampleReport, element: ElementRecor
     taxon: taxId === '' ? null : taxId.includes(':') ? taxId : `NCBI:${taxId}`,
     lineage: lineage.length === 0 ? null : { short: lineage.slice(-3).join(' › '), full: lineage.join(' › ') },
     runDay: dayWords(report.created_at),
+    hostContext: hostContext.state === 'recorded' ? { hostContext: hostContext.hostContext, hostWords: hostContext.hostWords, titleLines: hostContext.titleLines } : null,
     alerts: stepAlerts(report),
   };
 }

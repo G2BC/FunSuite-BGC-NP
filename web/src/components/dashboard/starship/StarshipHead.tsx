@@ -2,11 +2,12 @@ import React from 'react';
 import type { FinalView } from '../../../utils/finalOutputFiles';
 import type { HeadView } from '../../../utils/starshipDashboard';
 import { FilesMenu } from '../FilesMenu';
+import { HostContextFact } from '../HostContextFact';
 import { StepAlerts } from '../StepAlerts';
 
 /**
  * The head of the Starship dashboard (T801; `docs/redesign/proposal.md` section 6.4): the element's id, what Starbase records of it where it records it (family, navis, haplotype), its host organism and
- * strain, its taxon and lineage and the day of the run, the Files menu, and one line for each step that ended degraded or failed (the tools that lack a result); a step that completed says nothing.
+ * strain, its taxon and lineage, the day of the run and the host context the run declared (T813, with its tooltip), the Files menu, and one line for each step that ended degraded or failed (the tools that lack a result); a step that completed says nothing.
  * The page's own heading is the visually hidden top heading of the app (`App.tsx`), so the id is drawn as text here and is no second heading.
  */
 export const StarshipHead: React.FC<{ head: HeadView; sampleId: string | null; files: FinalView }> = ({ head, sampleId, files }) => (
@@ -31,6 +32,7 @@ export const StarshipHead: React.FC<{ head: HeadView; sampleId: string | null; f
           {head.taxon !== null && <span className="font-mono">{head.taxon}</span>}
           {head.lineage !== null && <span title={head.lineage.full}>{head.lineage.short}</span>}
           {head.runDay !== null && <span>Run of {head.runDay}</span>}
+          <HostContextFact host={head.hostContext} />
         </p>
       </div>
       <FilesMenu sampleId={sampleId} view={files} />
