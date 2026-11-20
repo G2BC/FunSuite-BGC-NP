@@ -691,7 +691,7 @@ roles:
     meaning: self-resistance (P6)
   other_enzymatic:
     mibig: [Other]
-    meaning: an enzymatic class with no biosynthetic role above
+    meaning: "an enzyme with no biosynthetic role above: an enzymatic class that gives none, or enzyme evidence with no class (P20)"
   starship_machinery:
     mibig: []
     meaning: the genes of starfish's six gene families on a Starship sequence (the YR captain family, DUF3723, FRE, MYB, NLR and PLP; decisions 36 and 72, P5)

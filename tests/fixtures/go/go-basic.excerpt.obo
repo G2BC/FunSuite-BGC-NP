@@ -2887,3 +2887,873 @@ synonym: "gliotoxin formation" EXACT [GOC:obol]
 synonym: "gliotoxin synthesis" EXACT [GOC:obol]
 is_a: GO:0043386 ! mycotoxin biosynthetic process
 is_a: GO:0044272 ! sulfur compound biosynthetic process
+
+[Term]
+id: GO:0003924
+name: GTPase activity
+namespace: molecular_function
+alt_id: GO:0061745
+def: "Catalysis of the reaction: GTP + H2O = GDP + H+ + phosphate." [PMID:26832457, PMID:27218782]
+subset: goslim_chembl
+subset: goslim_drosophila
+subset: goslim_generic
+subset: goslim_prokaryote
+subset: goslim_yeast
+synonym: "ARF small monomeric GTPase activity" NARROW []
+synonym: "dynamin GTPase activity" NARROW []
+synonym: "GTPase activity, coupled" RELATED []
+synonym: "heterotrimeric G-protein GTPase activity" NARROW []
+synonym: "heterotrimeric G-protein GTPase, alpha-subunit" RELATED []
+synonym: "heterotrimeric G-protein GTPase, beta-subunit" RELATED []
+synonym: "heterotrimeric G-protein GTPase, gamma-subunit" RELATED []
+synonym: "hydrolase activity, acting on acid anhydrides, acting on GTP, involved in cellular and subcellular movement" BROAD []
+synonym: "protein-synthesizing GTPase activity" NARROW []
+synonym: "protein-synthesizing GTPase activity, elongation" NARROW []
+synonym: "protein-synthesizing GTPase activity, initiation" NARROW []
+synonym: "protein-synthesizing GTPase activity, termination" NARROW []
+synonym: "Rab small monomeric GTPase activity" NARROW []
+synonym: "Ran small monomeric GTPase activity" NARROW []
+synonym: "Ras small monomeric GTPase activity" NARROW []
+synonym: "RHEB small monomeric GTPase activity" NARROW []
+synonym: "Rho small monomeric GTPase activity" NARROW []
+synonym: "Sar small monomeric GTPase activity" NARROW []
+synonym: "signal-recognition-particle GTPase activity" NARROW []
+synonym: "small monomeric GTPase activity" NARROW []
+synonym: "tubulin GTPase activity" NARROW []
+xref: MetaCyc:RXN0-5462
+xref: Reactome:R-HSA-1445143 "RAB8A,10,13,14 hydrolyze GTP"
+xref: Reactome:R-HSA-1458485 "RALA hydrolyzes GTP"
+xref: Reactome:R-HSA-156923 "Hydrolysis of eEF1A:GTP"
+xref: Reactome:R-HSA-164381 "G alpha (s) auto-inactivates by hydrolysing GTP to GDP"
+xref: Reactome:R-HSA-165055 "Hydrolysis of Ran:GTP to Ran:GDP"
+xref: Reactome:R-HSA-167415 "G-protein alpha subunit is inactivated"
+xref: Reactome:R-HSA-170666 "Adenylate cyclase increases the GTPase activity of G alpha-olf"
+xref: Reactome:R-HSA-170685 "Adenylaye cyclase increases the GTPase activity of G alpha-olf"
+xref: Reactome:R-HSA-170686 "Adenylate cyclase increases the GTPase activity of Gi alpha"
+xref: Reactome:R-HSA-177501 "Endocytosis (internalization) of clathrin-coated vesicle"
+xref: Reactome:R-HSA-203973 "Vesicle budding"
+xref: Reactome:R-HSA-2130641 "Translocation of TGN-lysosome vesicle to lysosome"
+xref: Reactome:R-HSA-2130725 "Internalization of MHC II:Ii clathrin coated vesicle"
+xref: Reactome:R-HSA-2584246 "GNAT1-GTP hydrolyses its bound GTP to GDP"
+xref: Reactome:R-HSA-380979 "RHEB in mTORC1:RHEB:GTP hydrolyses GTP"
+xref: Reactome:R-HSA-392133 "G alpha (z) auto-inactivates by hydrolysing GTP to GDP"
+xref: Reactome:R-HSA-392212 "G alpha (i) auto-inactivates by hydrolysing GTP to GDP"
+xref: Reactome:R-HSA-418574 "G alpha (12/13) auto-inactivates by hydrolysing GTP to GDP"
+xref: Reactome:R-HSA-418582 "G alpha (q) auto-inactivates by hydrolysing GTP to GDP"
+xref: Reactome:R-HSA-421835 "trans-Golgi Network Vesicle Scission"
+xref: Reactome:R-HSA-428941 "P2Y purinoceptor 1 activates MAP kinase p38 alpha"
+xref: Reactome:R-HSA-432707 "trans-Golgi Network Lysosomal Vesicle Scission"
+xref: Reactome:R-HSA-5333615 "80S:Met-tRNAi:mRNA:SECISBP2:Sec-tRNA(Sec):EEFSEC:GTP is hydrolysed to 80S:Met-tRNAi:mRNA:SECISBP2:Sec and EEFSEC:GDP by EEFSEC"
+xref: Reactome:R-HSA-5389839 "39S subunit binds 28S subunit:mRNA:fMet-tRNA"
+xref: Reactome:R-HSA-5389842 "TUFM hydrolyzes GTP and TUFM:GDP dissociates from 55S ribosome"
+xref: Reactome:R-HSA-5419273 "Hydrolysis of GTP and dissociation of 28S and 39S subunits"
+xref: Reactome:R-HSA-5419279 "Translocation of peptidyl-tRNA from A-site to P-site (and translocation of 55S ribosome by 3 bases along mRNA)"
+xref: Reactome:R-HSA-555065 "Formation of clathrin coated vesicle"
+xref: Reactome:R-HSA-5623513 "ASAP1 stimulates GTPase activity of ARF4"
+xref: Reactome:R-HSA-5638006 "ARL3 hydrolyzes GTP"
+xref: Reactome:R-HSA-5658231 "RAS GAPs stimulate RAS GTPase activity"
+xref: Reactome:R-HSA-5665809 "SRGAP2 stimulates RAC1 GTP-ase activity and ends FMNL1-mediated elongation of actin filaments"
+xref: Reactome:R-HSA-5672017 "Rheb in the MTORC1 complex hydrolyses GTP"
+xref: Reactome:R-HSA-5694527 "Loss of SAR1B GTPase"
+xref: Reactome:R-HSA-6807877 "ARFGAPs stimulate ARF GTPase activity"
+xref: Reactome:R-HSA-6814833 "TBC1D20 stimulates GTPase activity of RAB1, resulting in hydrolysis of GTP"
+xref: Reactome:R-HSA-8847534 "RAB43 hydrolyses GTP"
+xref: Reactome:R-HSA-8847883 "CYTH proteins stimulate ARF1 GTPase activity"
+xref: Reactome:R-HSA-8849082 "ARHGAP35 stimulates RHOA GTPase activity"
+xref: Reactome:R-HSA-8854173 "TBC RabGAPs accelerate GTP hydrolysis by RAB35"
+xref: Reactome:R-HSA-8854255 "TBC1D2A accelerates GTP hydrolysis by RAB7"
+xref: Reactome:R-HSA-8854329 "TBC1D15 accelerates GTP hydrolysis by RAB7"
+xref: Reactome:R-HSA-8854604 "TBC1D16 accelerates GTP hydrolysis by RAB4A"
+xref: Reactome:R-HSA-8854612 "TBC1D25 accelerates GTP hydrolysis by RAB33B"
+xref: Reactome:R-HSA-8868661 "Dynamin-mediated GTP hydrolysis promotes vesicle scission"
+xref: Reactome:R-HSA-8981353 "RASA1 stimulates RAS GTPase activity"
+xref: Reactome:R-HSA-8982020 "G alpha (i)i1/i2/i3 in G (i):RGS complex is inactivated"
+xref: Reactome:R-HSA-8982021 "G alpha (z) in G alpha (z):RGS complex is inactivated"
+xref: Reactome:R-HSA-8982025 "G alpha (q) in G (q):RGS complex is inactivated"
+xref: Reactome:R-HSA-9018814 "RHOT1 hydrolyzes GTP"
+xref: Reactome:R-HSA-9018826 "RHOT2 hydrolyzes GTP"
+xref: Reactome:R-HSA-9640195 "RRAGA,B hydrolyzes GTP"
+xref: Reactome:R-HSA-9645598 "RRAGC,D hydrolyzes GTP"
+xref: Reactome:R-HSA-9649736 "RAS intrinsic GTPase activity hydrolyzes GTP to GDP"
+xref: Reactome:R-HSA-983422 "Disassembly of COPII coated vesicle"
+xref: Reactome:R-HSA-9947842 "GBP1 hydrolyzes GTP forming GBP1 oligomers"
+xref: Reactome:R-HSA-9954919 "ABCE1:ATP binds PELO:HBS1L-1:GTP:80S ribosome:non-stop mRNA:peptidyl-tRNA with nascent peptide and HBS1L-1:GDP is released"
+xref: RHEA:19669
+is_a: GO:0017111 ! ribonucleoside triphosphate phosphatase activity
+property_value: skos:exactMatch RHEA:19669
+
+[Term]
+id: GO:0004672
+name: protein kinase activity
+namespace: molecular_function
+alt_id: GO:0050222
+def: "Catalysis of the phosphorylation of an amino acid residue in a protein, usually according to the reaction: a protein + ATP = a phosphoprotein + ADP." [PMID:25399640]
+comment: Note that triphosphate is used as a phosphate donor by at least one kinase.
+subset: goslim_candida
+synonym: "protamine kinase activity" NARROW []
+xref: Reactome:R-HSA-156832 "INF-gamma induced phosphorylation of L13a"
+xref: Reactome:R-HSA-5693148 "BCKDK phosphorylates BCKDH"
+xref: Reactome:R-HSA-937034 "IRAK1 phosphorylates Pellino"
+xref: Reactome:R-HSA-9604606 "Unknown kinase phosphorylates NICD4"
+xref: Reactome:R-HSA-9673284 "GTP-bound RAC1 contributes to MAPK8 activation"
+xref: Reactome:R-HSA-9732753 "JAK1-activated RAF1 phosphorylates MAPKs"
+xref: Reactome:R-HSA-975139 "IRAK1 phosphorylates Pellino upon TLR7/8 or 9 activation"
+xref: Reactome:R-HSA-9833820 "PKR dimer autophosphorylates"
+xref: Reactome:R-HSA-9835885 "p-PKR dimer phosphorylates eIF2-alpha"
+xref: Reactome:R-HSA-9836159 "p-PKR dimer phosphorylates DHX9"
+xref: Reactome:R-HSA-9836184 "p-PKR dimer phosphorylates CDK1"
+xref: Reactome:R-HSA-9836322 "p-PKR dimer phosphorylates MKK6"
+xref: Reactome:R-HSA-9836362 "p-PKR dimer phosphorylates TP53 tetramer"
+xref: Reactome:R-HSA-9836383 "p-PKR dimer phosphorylates ILF3:ILF2"
+xref: Reactome:R-HSA-9836404 "p-PKR dimer phosphorylates MAPT"
+xref: Reactome:R-HSA-9836435 "p-PKR dimer phosphorylates SNCA"
+xref: Reactome:R-HSA-9836449 "p-PKR dimer phosphorylates HIV tat"
+xref: Reactome:R-HSA-9836515 "p-PKR dimer phosphorylates PTPN2"
+xref: Reactome:R-HSA-9836617 "p-PKR dimer phosphorylates SPHK1"
+xref: Reactome:R-HSA-9836664 "p-PKR dimer phosphorylates PPP2R5A"
+is_a: GO:0016301 ! kinase activity
+is_a: GO:0016773 ! phosphotransferase activity, alcohol group as acceptor
+is_a: GO:0140096 ! catalytic activity, acting on a protein
+
+[Term]
+id: GO:0004674
+name: protein serine/threonine kinase activity
+namespace: molecular_function
+alt_id: GO:0004695
+alt_id: GO:0004696
+alt_id: GO:0004700
+alt_id: GO:0106311
+def: "Catalysis of the reactions: ATP + protein serine = ADP + protein serine phosphate, and ATP + protein threonine = ADP + protein threonine phosphate." [EC:2.7.11.-, GOC:bf, PMID:2956925]
+synonym: "protein serine kinase activity" NARROW [EC:2.7.11.1]
+synonym: "protein serine-threonine kinase activity" RELATED [EC:2.7.11.1]
+synonym: "protein threonine kinase activity" NARROW []
+synonym: "protein-serine kinase activity" NARROW [EC:2.7.11.1]
+synonym: "serine kinase activity" NARROW [EC:2.7.11.1]
+synonym: "serine protein kinase activity" NARROW [EC:2.7.11.1]
+synonym: "serine(threonine) protein kinase activity" RELATED [EC:2.7.11.1]
+synonym: "serine-specific protein kinase activity" NARROW [EC:2.7.11.1]
+synonym: "serine/threonine protein kinase activity" RELATED [EC:2.7.11.1]
+synonym: "threonine-specific protein kinase activity" NARROW [EC:2.7.11.1]
+xref: EC:2.7.11.-
+xref: EC:2.7.11.1
+xref: EC:2.7.11.28
+xref: EC:2.7.11.29
+xref: EC:2.7.11.3
+xref: EC:2.7.11.9
+xref: MetaCyc:PROTEIN-KINASE-RXN
+xref: Reactome:R-HSA-109702 "PDPK1 phosphorylates AKT2"
+xref: Reactome:R-HSA-109822 "MAPK3,(MAPK1) phosphorylates GRB2-1:SOS1:p-Y427-SHC1"
+xref: Reactome:R-HSA-109823 "MAPK3,(MAPK1) phosphorylates GRB2-1:SOS1:p-Y-IRS1,p-Y-IRS2"
+xref: Reactome:R-HSA-109860 "MAP2K1 phosphorylates MAPK3"
+xref: Reactome:R-HSA-109862 "MAP2K2 phosphorylates MAPK1"
+xref: Reactome:R-HSA-111919 "PKA phosphorylates CREB1"
+xref: Reactome:R-HSA-111970 "PKC phosphorylates GRK2"
+xref: Reactome:R-HSA-112342 "Inactivation of MAP2K1 by CDK1"
+xref: Reactome:R-HSA-112381 "Hyperphosphorylation (Ser2) of RNA Pol II CTD by P-TEFb complex"
+xref: Reactome:R-HSA-1168635 "PRKCB (PKC-beta) phosphorylates CARMA1"
+xref: Reactome:R-HSA-1168638 "Activated IKK phosphorylates I-kappaB"
+xref: Reactome:R-HSA-1168641 "TAK1 associated with the CBM complex phosphorylates IKKbeta"
+xref: Reactome:R-HSA-1181149 "ACVR2A,B (ActRIIA,B) phosphorylates ACVR1B (ActRIB, ALK4) in response to Activin"
+xref: Reactome:R-HSA-1181156 "Type II Activin Receptor (ActRII/ACVR2) phosphorylates Type I Activin Receptor (ActRIB/ACVR1B) in response to NODAL"
+xref: Reactome:R-HSA-1181355 "Phosphorylation of R-SMAD2/3 by NODAL receptor"
+xref: Reactome:R-HSA-1225894 "Type II Activin Receptor (ActRIIB/ACVR2B) phosphorylates Type I Activin Receptor (ActRIC/ACVR1C) in response to NODAL"
+xref: Reactome:R-HSA-1358791 "Phosphorylation of USP8 by P-AKT"
+xref: Reactome:R-HSA-1362270 "Phosphorylation of LIN52 component of MuvB by DYRK1A"
+xref: Reactome:R-HSA-139908 "Phosphorylation of DLC2 by MAPK8"
+xref: Reactome:R-HSA-139918 "Phosphorylation of BIM by JNK"
+xref: Reactome:R-HSA-1445144 "p-AKT1,p-AKT2 phosphorylates AS160 (TBC1D4)"
+xref: Reactome:R-HSA-1449597 "p-AKT2 phosphorylates Myosin 5A"
+xref: Reactome:R-HSA-1454699 "AMPK-alpha2 phosphorylates TBC1D1"
+xref: Reactome:R-HSA-1458463 "p-AKT2 phosphorylates RGC2"
+xref: Reactome:R-HSA-1549526 "Phosphorylation of SMAD2,3 by Activin:Activin Receptor"
+xref: Reactome:R-HSA-156673 "Regulation of KIF23 (MKLP1) by phosphorylation"
+xref: Reactome:R-HSA-156678 "Activation of Cdc25C"
+xref: Reactome:R-HSA-156682 "PLK1 phosphorylates NUDC"
+xref: Reactome:R-HSA-156699 "Inactivation of Wee1 kinase"
+xref: Reactome:R-HSA-156723 "Regulation of KIF20A (MKL2) by phosphorylation"
+xref: Reactome:R-HSA-1592233 "p38 MAPK phosphorylates PPARGC1A"
+xref: Reactome:R-HSA-162363 "p-T309,S474-AKT2:PIP3 phosphorylates PDE3B"
+xref: Reactome:R-HSA-162657 "Inactivation of Myt1 kinase"
+xref: Reactome:R-HSA-163010 "Down Regulation of Emi1 through Phosphorylation of Emi1"
+xref: Reactome:R-HSA-1632857 "ULK1 phosphorylates AMBRA1:BECN1 complex"
+xref: Reactome:R-HSA-163416 "hormone-sensitive lipase (HSL) + 2 ATP -> phosphorylated HSL + 2 ADP"
+xref: Reactome:R-HSA-163418 "perilipin + 2 ATP -> phosphorylated perilipin + 2 ADP"
+xref: Reactome:R-HSA-1638803 "Phosphorylation of cohesin by PLK1 at centromeres"
+xref: Reactome:R-HSA-164151 "LKB1 phosphorylates the alpha subunit of AMPK heterotrimer"
+xref: Reactome:R-HSA-165162 "Phosphorylation of TSC2 by PKB"
+xref: Reactome:R-HSA-165182 "Phosphorylation of complexed TSC2 by PKB"
+xref: Reactome:R-HSA-165692 "Phosphorylation of 4E-BP1 by activated mTORC1"
+xref: Reactome:R-HSA-165718 "mTORC1 phosphorylation of RPS6KB1 (S6K)"
+xref: Reactome:R-HSA-165726 "Phosphorylation of Ribosomal protein S6 by activated S6K1"
+xref: Reactome:R-HSA-165758 "Phosphorylation and inactivation of eEF2K by activated S6K1"
+xref: Reactome:R-HSA-165766 "Phosphorylation and activation of eIF4G by activated S6K1"
+xref: Reactome:R-HSA-165777 "Phosphorylation and activation of eIF4B by activated S6K1"
+xref: Reactome:R-HSA-166119 "First phosphorylation of IRAK1 by IRAK4 bound to activated TLR:MyD88:Mal"
+xref: Reactome:R-HSA-166245 "Phosphorylation of IRF-3/IRF7 and their release from the activated TLR complex"
+xref: Reactome:R-HSA-166284 "Second phosphorylation of IRAK1 by IRAK4 bound to activated TLR:MyD88:TIRAP"
+xref: Reactome:R-HSA-166286 "Multiple IRAK1 autophosphorylation steps"
+xref: Reactome:R-HSA-167084 "Hyperphosphorylation (Ser2) of RNA Pol II CTD by P-TEFb complex"
+xref: Reactome:R-HSA-167098 "Phosphorylation (Ser5) of RNA pol II CTD"
+xref: Reactome:R-HSA-168053 "Phosphorylated MAPKs phosphorylate ATF-2"
+xref: Reactome:R-HSA-168140 "Active IKK Complex phosphorylates NF-kappa-B inhibitor"
+xref: Reactome:R-HSA-168184 "Activated TAK1 mediates phosphorylation of the IKK Complex"
+xref: Reactome:R-HSA-170055 "Myt-1 mediated phosphorylation of Cyclin B:Cdc2 complexes"
+xref: Reactome:R-HSA-170076 "CAK phosphorylates CDK1 bound to CCNB1"
+xref: Reactome:R-HSA-170087 "CAK phosphorylates CDK1 bound to CCNA"
+xref: Reactome:R-HSA-170116 "PKMYT1 phosphorylates CCNA:CDK1"
+xref: Reactome:R-HSA-170126 "Phosphorylation of Cyclin B1 in the CRS domain"
+xref: Reactome:R-HSA-170977 "FRS2 is phosphorylated by active TrkA receptor"
+xref: Reactome:R-HSA-174119 "Free APC/C phosphorylated by Plk1"
+xref: Reactome:R-HSA-174174 "Phosphorylation of the Emi1 DSGxxS degron by Plk1"
+xref: Reactome:R-HSA-176116 "Recruitment and activation of Chk1"
+xref: Reactome:R-HSA-176298 "Activation of claspin"
+xref: Reactome:R-HSA-187688 "p38 MAPK phosphorylates MAPKAPK2, MAPKAPK3"
+xref: Reactome:R-HSA-187949 "CAK-mediated phosphorylation of Cyclin A:Cdk2"
+xref: Reactome:R-HSA-188350 "CAK-mediated phosphorylation of Cyclin E:Cdk2"
+xref: Reactome:R-HSA-193647 "IRAK is activated"
+xref: Reactome:R-HSA-193703 "IKKbeta is activated"
+xref: Reactome:R-HSA-193705 "IKKbeta phosphorylates IkB causing NF-kB to dissociate"
+xref: Reactome:R-HSA-195275 "Phosphorylation of APC component of the destruction complex"
+xref: Reactome:R-HSA-195283 "Phosphorylation of phospho- (Ser45, Thr41) beta-catenin  at Ser37 by GSK-3"
+xref: Reactome:R-HSA-195287 "Phosphorylation of phospho-(Ser45 ) at Thr 41 by GSK-3"
+xref: Reactome:R-HSA-195300 "Phosphorylation of phospho-(Ser45,Thr41,Ser37) at Ser33 by GSK-3"
+xref: Reactome:R-HSA-195318 "Phosphorylation of beta-catenin at Ser45 by CK1 alpha"
+xref: Reactome:R-HSA-198270 "PDPK1 phosphorylates AKT at T308"
+xref: Reactome:R-HSA-198347 "AKT phosphorylates BAD"
+xref: Reactome:R-HSA-198371 "AKT phosphorylates GSK3"
+xref: Reactome:R-HSA-198599 "AKT phosphorylates MDM2"
+xref: Reactome:R-HSA-198609 "AKT phosphorylates TSC2, inhibiting it"
+xref: Reactome:R-HSA-198611 "AKT phosphorylates IKKalpha"
+xref: Reactome:R-HSA-198613 "AKT phosphorylates p21Cip1 and p27Kip1"
+xref: Reactome:R-HSA-198621 "AKT phosphorylates caspase-9"
+xref: Reactome:R-HSA-198640 "TORC2 (mTOR) phosphorylates AKT at S473"
+xref: Reactome:R-HSA-198669 "p38MAPK phosphorylates MSK1"
+xref: Reactome:R-HSA-198731 "ERK1/2 activates ELK1"
+xref: Reactome:R-HSA-198746 "ERK1/2/5 activate RSK1/2/3"
+xref: Reactome:R-HSA-198756 "ERK1/2 phosphorylates MSK1"
+xref: Reactome:R-HSA-199298 "AKT phosphorylates CREB1"
+xref: Reactome:R-HSA-199299 "AKT phosphorylates FOXO transcription factors"
+xref: Reactome:R-HSA-199839 "AKT can phosphorylate RSK"
+xref: Reactome:R-HSA-199863 "AKT can phosphorylate NR4A1 (NUR77)"
+xref: Reactome:R-HSA-199895 "RSK1/2/3 phosphorylates CREB at Serine 119"
+xref: Reactome:R-HSA-199910 "MSK1 activates ATF1"
+xref: Reactome:R-HSA-199917 "MAPKAPK2 phosphorylates CREB at Serine 133"
+xref: Reactome:R-HSA-199929 "ERK5 activates the transcription factor MEF2"
+xref: Reactome:R-HSA-199935 "MSK1 activates CREB"
+xref: Reactome:R-HSA-200143 "AKT phosphorylates AKT1S1 (PRAS40)"
+xref: Reactome:R-HSA-200421 "Activation of cytosolic AMPK by phosphorylation"
+xref: Reactome:R-HSA-201677 "Phosphorylation of LRP5/6 cytoplasmic domain by membrane-associated GSK3beta"
+xref: Reactome:R-HSA-201691 "Phosphorylation of LRP5/6 cytoplasmic domain by CSNKI"
+xref: Reactome:R-HSA-201717 "CSNK2-mediated phosphorylation of DVL"
+xref: Reactome:R-HSA-202111 "AKT1 phosphorylates eNOS"
+xref: Reactome:R-HSA-202222 "Phosphorylation of PKC theta"
+xref: Reactome:R-HSA-202437 "Phosphorylation of CARMA1"
+xref: Reactome:R-HSA-202459 "Phosphorylation of Bcl10"
+xref: Reactome:R-HSA-202500 "Activation of IKK complex"
+xref: Reactome:R-HSA-202510 "Activation of TAK1-TAB2 complex"
+xref: Reactome:R-HSA-202541 "p-S177,S181-IKKB:IKKA:pUb-NEMO phosphorylates IkB-alpha:NF-kB"
+xref: Reactome:R-HSA-2028284 "Phosphorylation of STK4 (MST1) and SAV1 by STK4"
+xref: Reactome:R-HSA-2028555 "Phosphorylation of LATS1 and 2 by p-STK4 (p-MST1)"
+xref: Reactome:R-HSA-2028583 "Phosphorylation of YAP by LATS2"
+xref: Reactome:R-HSA-2028589 "Phosphorylation of LATS1 and 2 by p-STK3 (p-MST2)"
+xref: Reactome:R-HSA-2028591 "Phosphorylation of STK3 (MST2) and SAV1 by STK3"
+xref: Reactome:R-HSA-2028598 "Phosphorylation of YAP by LATS1"
+xref: Reactome:R-HSA-2028629 "Phosphorylation of MOB1A and B by p-STK4 (p-MST1)"
+xref: Reactome:R-HSA-2028635 "Phosphorylation of MOB1A and B by p-STK3 (p-MST2)"
+xref: Reactome:R-HSA-2028661 "Phosphorylation of WWTR1 (TAZ) by LATS2"
+xref: Reactome:R-HSA-2028670 "Phosphorylation of MOB1A and B by p-STK4(MST1)/N"
+xref: Reactome:R-HSA-2028673 "Phosphorylation of LATS1 and 2 by p-STK3 (MST2)/N"
+xref: Reactome:R-HSA-2028675 "Phosphorylation of MOB1A and B by p-STK3(MST2)/N"
+xref: Reactome:R-HSA-2028679 "Phosphorylation of LATS1 and 2 by p-STK4(MST1)/N"
+xref: Reactome:R-HSA-2029454 "Autophosphorylation of PAK1"
+xref: Reactome:R-HSA-2029460 "PAK1 phosphorylates LIMK1"
+xref: Reactome:R-HSA-2029469 "p-ERK phosphorylates WAVEs and ABI"
+xref: Reactome:R-HSA-2060328 "Phosphorylation of WWTR1 (TAZ) by LATS1"
+xref: Reactome:R-HSA-209087 "IKBA is phosphorylated by Phospho IKKB kinase"
+xref: Reactome:R-HSA-211164 "AKT phosphorylates FOXO1A"
+xref: Reactome:R-HSA-211583 "Partial autophosphorylation of PAK-2 at  Ser-19, Ser-20, Ser-55, Ser-192, and Ser-197"
+xref: Reactome:R-HSA-211650 "Autophosphorylation of PAK-2p34 in the activation loop"
+xref: Reactome:R-HSA-2168079 "MASTL (GWL) phosphorylates ARPP19"
+xref: Reactome:R-HSA-2176475 "Phosphorylation of SMAD2 and SMAD3 linker regions by CDK8 or CDK9"
+xref: Reactome:R-HSA-2214351 "PLK1 phosphorylates GORASP1"
+xref: Reactome:R-HSA-2243938 "AKT1 E17K mutant is phosphorylated by TORC2 complex"
+xref: Reactome:R-HSA-2243942 "PDPK1 phosphorylates AKT1 E17K mutant"
+xref: Reactome:R-HSA-2294580 "PLK1 hyperphosphorylates Condensin II complex"
+xref: Reactome:R-HSA-2396007 "IRF3 is phosphorylated by TBK1"
+xref: Reactome:R-HSA-2399941 "AKT1 E17K mutant phosphorylates BAD"
+xref: Reactome:R-HSA-2399966 "AKT1 E17K mutant phosphorylates GSK3"
+xref: Reactome:R-HSA-2399969 "AKT1 E17K mutant phosphorylates p21Cip1 and p27Kip1"
+xref: Reactome:R-HSA-2399977 "AKT1 E17K mutant phosphorylates AKT1S1 (PRAS40)"
+xref: Reactome:R-HSA-2399981 "AKT1 E17K mutant phosphorylates MDM2"
+xref: Reactome:R-HSA-2399982 "AKT1 E17K mutant phosphorylates TSC2, inhibiting it"
+xref: Reactome:R-HSA-2399985 "AKT1 E17K mutant phosphorylates caspase-9"
+xref: Reactome:R-HSA-2399988 "AKT1 E17K mutant phosphorylates NR4A1 (NUR77)"
+xref: Reactome:R-HSA-2399992 "AKT1 E17K mutant phosphorylates forkhead box transcription factors"
+xref: Reactome:R-HSA-2399996 "AKT1 E17K mutant phosphorylates CREB1"
+xref: Reactome:R-HSA-2399999 "AKT1 E17K mutant phosphorylates RSK"
+xref: Reactome:R-HSA-2400001 "AKT1 E17K mutant phosphorylates CHUK (IKKalpha)"
+xref: Reactome:R-HSA-2422927 "MAPK3-3 or MAPK1 phosphorylate GORASP2"
+xref: Reactome:R-HSA-2430535 "MASTL phosphorylates ENSA"
+xref: Reactome:R-HSA-2466068 "Phosphorylation of cohesin by PLK1 at chromosomal arms"
+xref: Reactome:R-HSA-2470508 "ACVR2A,B (ActRIIA,B) phosphorylates ACVR1C (ActRIC, ALK7) in response to Activin"
+xref: Reactome:R-HSA-2529020 "CK2 phosphorylates condensin I subunits"
+xref: Reactome:R-HSA-2562526 "PLK1 phosphorylates OPTN"
+xref: Reactome:R-HSA-2574840 "AJUBA facilitates AURKA autophosphorylation"
+xref: Reactome:R-HSA-2730856 "Autophosphorylation of PAK"
+xref: Reactome:R-HSA-2730868 "Phosphorylation of MEK7 by MEKK1"
+xref: Reactome:R-HSA-2730876 "Phosphorylation of IKK-beta by TAK1"
+xref: Reactome:R-HSA-2730896 "Phosphorylation of MEK4 by MEKK1"
+xref: Reactome:R-HSA-2730900 "Activation of TAK1 complex bound to pUb-TRAF6"
+xref: Reactome:R-HSA-2984226 "PLK1 phosphorylates NEK9"
+xref: Reactome:R-HSA-2984258 "NEK9 phosphorylates NEK6/NEK7"
+xref: Reactome:R-HSA-2990880 "NEK6/NEK7 phosphorylates NUP98"
+xref: Reactome:R-HSA-2993898 "VRK1/VRK2 phosphorylate BANF1"
+xref: Reactome:R-HSA-3000310 "AURKA phosphorylates PLK1"
+xref: Reactome:R-HSA-3000327 "PLK1 phosphorylates BORA"
+xref: Reactome:R-HSA-3132737 "MAPKs phosphorylate ETS1 and ETS2"
+xref: Reactome:R-HSA-3209160 "Activated ERKs phosphorylate ERF"
+xref: Reactome:R-HSA-3222006 "STK11 (LKB1) phosphorylates NUAK1"
+xref: Reactome:R-HSA-3222020 "NUAK1 phosphorylates TP53"
+xref: Reactome:R-HSA-3228469 "MAP3K5 phosphorylates MKK3 and MKK6"
+xref: Reactome:R-HSA-3229102 "p-MAPKAPK3 phosphorylates BMI1"
+xref: Reactome:R-HSA-3229152 "MAP3K5 (ASK1) phosphorylates MAP2K4 (SEK1)"
+xref: Reactome:R-HSA-3239014 "MAPKAPK5 phosphorylates TP53"
+xref: Reactome:R-HSA-3239019 "Active p38 MAPK phosphorylates MAPKAPK5"
+xref: Reactome:R-HSA-3249371 "TBK1 phosphorylates STAT6 at Ser407"
+xref: Reactome:R-HSA-3371435 "Constitutive phosphorylation by GSK3"
+xref: Reactome:R-HSA-3371531 "Constitutive phosphorylation  by pERK1/2"
+xref: Reactome:R-HSA-3371567 "DBC1 is phosphorylated by ATM/ART"
+xref: Reactome:R-HSA-349426 "Phosphorylation of MDM4 by CHEK2"
+xref: Reactome:R-HSA-349444 "Phosphorylation of COP1 at Ser-387  by ATM"
+xref: Reactome:R-HSA-349455 "Phosphorylation of MDM4 by ATM"
+xref: Reactome:R-HSA-374696 "Phosphorylation of L1 by p90rsk"
+xref: Reactome:R-HSA-3769394 "AKT phosphorylates CBY1"
+xref: Reactome:R-HSA-377186 "Activated Akt1 phosphorylates AKT1S1 (PRAS40)"
+xref: Reactome:R-HSA-3772435 "WNT signaling stimulates CSNK1-dependent phosphorylation of DVL"
+xref: Reactome:R-HSA-380272 "Plk1-mediated phosphorylation of Nlp"
+xref: Reactome:R-HSA-381091 "IRE1 dimer autophosphorylates"
+xref: Reactome:R-HSA-381111 "EIF2AK3 (PERK) phosphorylates EIF2S1 (eIF2-alpha)Phosphorylation of eIF2-alpha by PERK"
+xref: Reactome:R-HSA-3857328 "RPS6KA1/2/3 phosphorylates CEBPB on S321"
+xref: Reactome:R-HSA-3857329 "MAPK3 (ERK1) and MAPK1 (ERK2) phosphorylate CEBPB"
+xref: Reactome:R-HSA-3858480 "WNT-dependent phosphorylation of DVL"
+xref: Reactome:R-HSA-389756 "AKT interacts and phosphorylates Cot"
+xref: Reactome:R-HSA-392752 "Phosphorylation of L1 by CK-II"
+xref: Reactome:R-HSA-3928577 "ROCK phosphorylates LIMK1,2"
+xref: Reactome:R-HSA-3928608 "LIMK phosphorylates CFL1, inactivating it"
+xref: Reactome:R-HSA-3928616 "Activated ROCK phosphorylates MRLCs"
+xref: Reactome:R-HSA-3928620 "PAK1 autophosphorylates"
+xref: Reactome:R-HSA-3928625 "PAKs autophosphorylate"
+xref: Reactome:R-HSA-3928640 "PAKs phosphorylate MLC"
+xref: Reactome:R-HSA-399939 "Autophosphorylation of PAK"
+xref: Reactome:R-HSA-399944 "Phosphorylation of CRMPs by Cdk5"
+xref: Reactome:R-HSA-399950 "Phosphorylation of cofilin by LIMK-1"
+xref: Reactome:R-HSA-399951 "Phosphorylation of CRMPs by GSK3beta"
+xref: Reactome:R-HSA-399952 "Phosphorylation of LIMK-1 by PAK"
+xref: Reactome:R-HSA-399978 "Protein kinase C, alpha type phosphorylates MARCKS"
+xref: Reactome:R-HSA-4088134 "PLK1 phosphorylates FOXM1"
+xref: Reactome:R-HSA-419083 "Myosin phosphatase inactivation by ROCK"
+xref: Reactome:R-HSA-419087 "LIM kinase phosphorylation by ROCK"
+xref: Reactome:R-HSA-419197 "Myosin regulatory light chain phosphorylation by ROCK"
+xref: Reactome:R-HSA-419644 "Transphosphorylation of pLIMK1"
+xref: Reactome:R-HSA-428961 "Phosphorylation of cPLA2 by MAPK p38 alpha"
+xref: Reactome:R-HSA-429016 "ALOX5 is phosphorylated by MAPKAP2"
+xref: Reactome:R-HSA-429714 "CSNK1G2 phosphorylates p-CERT1-2"
+xref: Reactome:R-HSA-432110 "Integrin alpha IIb beta3 T779 phosphorylation blocks SHC binding"
+xref: Reactome:R-HSA-4332358 "Dissociation of CaM and CAMK2 autophosphorylation"
+xref: Reactome:R-HSA-4332363 "Autophosphorylation and activation of CAMK2"
+xref: Reactome:R-HSA-4332388 "Activation of MAP3K7 in response to WNT"
+xref: Reactome:R-HSA-4411383 "NLK phosphorylates TCF/LEF"
+xref: Reactome:R-HSA-4411402 "Activation of NLK"
+xref: Reactome:R-HSA-442724 "Phosphorylation of CREB1 by ribosomal protein S6 kinases (RSKs)"
+xref: Reactome:R-HSA-442739 "PDPK1 phosphorylates RSKs"
+xref: Reactome:R-HSA-442832 "PAK phosphorylates cortactin"
+xref: Reactome:R-HSA-445072 "Interaction of PAK1 with Rac1-GTP"
+xref: Reactome:R-HSA-446694 "IRAK4 phosphorylates IRAK1"
+xref: Reactome:R-HSA-446701 "IRAK4-activated IRAK1 autophosphorylates"
+xref: Reactome:R-HSA-448948 "Phosphorylation of E proteins by p38 MAPK"
+xref: Reactome:R-HSA-448955 "Phosphorylation of MEF2 proteins by p38"
+xref: Reactome:R-HSA-450222 "Active p38 MAPK phosphorylates MAPKAPK2 or 3"
+xref: Reactome:R-HSA-450325 "c-FOS activation by phospho ERK1/2"
+xref: Reactome:R-HSA-450337 "Activated TAK1 phosphorylates MKK4/MKK7"
+xref: Reactome:R-HSA-450346 "activated human TAK1 phosphorylates MKK3/MKK6"
+xref: Reactome:R-HSA-450463 "MK2 phosphorylates ZFP36 (Tristetraproline, TTP)"
+xref: Reactome:R-HSA-450474 "MK2 phosphorylates BRF1"
+xref: Reactome:R-HSA-450490 "Protein Kinase B/Akt phosphorylates BRF1"
+xref: Reactome:R-HSA-450499 "Protein Kinase B (AKT) phosphorylates KSRP"
+xref: Reactome:R-HSA-450827 "hp-IRAK1, hp-IRAK4 4 phosphorylate Pellino-1 and 2"
+xref: Reactome:R-HSA-451152 "MAP kinase p38 phosphorylates KSRP"
+xref: Reactome:R-HSA-4551570 "VANGL2 is phosphorylated in response to WNT5A"
+xref: Reactome:R-HSA-4608825 "DVL2 is phosphorylated after WNT5A binding to FZD"
+xref: Reactome:R-HSA-4793911 "MAPKAPK2 phosphorylates HSF1"
+xref: Reactome:R-HSA-5082387 "Phosphorylation of HSF1 at Ser230 induces transactivation"
+xref: Reactome:R-HSA-5082405 "Phosphorylation of HSF1 at Ser326 induces transactivation"
+xref: Reactome:R-HSA-5213464 "RIPK1 is phosphorylated"
+xref: Reactome:R-HSA-5213466 "RIPK3 is phosphorylated"
+xref: Reactome:R-HSA-5218814 "PAK2 autophorylates"
+xref: Reactome:R-HSA-5218821 "PDK1 phosphorylates PKC"
+xref: Reactome:R-HSA-5218826 "Active ROCK1,ROCK2 phosphorylates p-5Y-PTK2 on S732"
+xref: Reactome:R-HSA-5218854 "p-Y420-FYN is phosphorylated on S21"
+xref: Reactome:R-HSA-5218906 "RIPK3 phosphorylates MLKL"
+xref: Reactome:R-HSA-5218916 "p-MAPK2/3 phosphorylates HSP27"
+xref: Reactome:R-HSA-5228811 "NFKBIA variant is not phosphorylated within IkBA:NF-kappaB"
+xref: Reactome:R-HSA-5229343 "AXIN is phosphorylated in the destruction complex"
+xref: Reactome:R-HSA-5260201 "p-AKT2 phosphorylates C2CD5"
+xref: Reactome:R-HSA-5357472 "PAK1-3 autophosphorylates"
+xref: Reactome:R-HSA-5357477 "PAK1-3 phosphorylates VE-cadherin"
+xref: Reactome:R-HSA-5357831 "CHUK, IKBKB phosphorylate CYLD at S418"
+xref: Reactome:R-HSA-5578777 "DMPK phosphorylates PLN"
+xref: Reactome:R-HSA-5607722 "Active NIK phosphorylates IKKA dimer"
+xref: Reactome:R-HSA-5607726 "Active NIK:p-S176,180-IKKA dimer phosphorylates p100:RELB"
+xref: Reactome:R-HSA-5607732 "K63polyUb-TAK1 autophosphorylates"
+xref: Reactome:R-HSA-5607742 "K63polyUb-p-3T,1S-TAK1 phosphorylates IKK-beta"
+xref: Reactome:R-HSA-5610718 "CK1 phosphorylates p-GLI2"
+xref: Reactome:R-HSA-5610722 "CK1 phosphorylates p-GLI3"
+xref: Reactome:R-HSA-5610730 "GSK3 phosphorylates p-GLI2"
+xref: Reactome:R-HSA-5610732 "GSK3 phosphorylates p-GLI3"
+xref: Reactome:R-HSA-5623667 "PDPK1 phosphorylates PKN1,2,3"
+xref: Reactome:R-HSA-5624473 "Protein kinase A (PKA) and RPS6KA5 (MSK1) phosphorylates p65 (RELA) subunit"
+xref: Reactome:R-HSA-5624492 "PAK phosphorylates p21 RAF1 on S338"
+xref: Reactome:R-HSA-5625784 "PKN1 phosphorylates histone 3 of nucleosomes associate with KLK2 and KLK3 promoters"
+xref: Reactome:R-HSA-5627775 "Autophosphorylation of PAK1,2,3"
+xref: Reactome:R-HSA-5632670 "CSNK1A1 phosphorylates SMO dimer"
+xref: Reactome:R-HSA-5632672 "ADRBK1 phosphorylates SMO dimer"
+xref: Reactome:R-HSA-5635841 "GLI proteins are phosphorylated"
+xref: Reactome:R-HSA-5635842 "ULK3 phosphorylates GLI"
+xref: Reactome:R-HSA-5665868 "AMPK (complex) phosphorylates ULK1 (complex)"
+xref: Reactome:R-HSA-5666160 "AURKB phosphorylates DIAPH2-2 at kinetochores"
+xref: Reactome:R-HSA-5668545 "NIK autophosphorylates on T559"
+xref: Reactome:R-HSA-5668932 "PAK2 phosphorylates myosin regulatory light chain (MRLC)"
+xref: Reactome:R-HSA-5668947 "PAK1 phosphorylates myosin phosphatase"
+xref: Reactome:R-HSA-5668984 "PAK1 or PAK2 phosphorylates MYLK"
+xref: Reactome:R-HSA-5669250 "PAK1 phosphorylates FLNA"
+xref: Reactome:R-HSA-5671749 "p-T774-PKN1 phosphorylates CDC25C"
+xref: Reactome:R-HSA-5671763 "p-T774-PKN1 phosphorylates PPP1R14A"
+xref: Reactome:R-HSA-5671919 "Activated CIT phosphorylates MRLCs"
+xref: Reactome:R-HSA-5672008 "Thr-180 of ULK1 is phosphorylated"
+xref: Reactome:R-HSA-5672010 "Active MTORC1 phosphorylates ULK1"
+xref: Reactome:R-HSA-5672828 "mTORC1 phosphorylates AKT1S1"
+xref: Reactome:R-HSA-5672948 "MARK3 phosphorylates KSR1"
+xref: Reactome:R-HSA-5672973 "MAP2Ks phosphorylate MAPKs"
+xref: Reactome:R-HSA-5672978 "RAF phosphorylates MAP2K dimer"
+xref: Reactome:R-HSA-5674496 "Activated MAPKs phosphorylate MAP2K1"
+xref: Reactome:R-HSA-5675194 "Activated MAPK phosphorylates RAF1"
+xref: Reactome:R-HSA-5675198 "Activated MAPKs phosphorylate BRAF"
+xref: Reactome:R-HSA-5675868 "ULK1 phosphorylates ATG13 and RB1CC1"
+xref: Reactome:R-HSA-5679205 "ULK1 phosphorylates Beclin-1"
+xref: Reactome:R-HSA-5682026 "MRN bound to shortened telomeres activates ATM"
+xref: Reactome:R-HSA-5682101 "PKA phosphorylates 4xPALM-C-p-2S-ABCA1 tetramer"
+xref: Reactome:R-HSA-5682598 "ATM phosphorylates HERC2"
+xref: Reactome:R-HSA-5682983 "ATM phosphorylates WHSC1"
+xref: Reactome:R-HSA-5683425 "ATM phosphorylates TP53BP1 at DNA DSBs"
+xref: Reactome:R-HSA-5683792 "p-T68-CHEK2 autophosphorylates"
+xref: Reactome:R-HSA-5683801 "CHEK2 phosphorylates BRCA1"
+xref: Reactome:R-HSA-5683964 "ATM phosphorylates EYA1-4"
+xref: Reactome:R-HSA-5684096 "CDK2 phosphorylates RBBP8"
+xref: Reactome:R-HSA-5684140 "ATM phosphorylates RBBP8"
+xref: Reactome:R-HSA-5684887 "Activation of CHEK1 at resected DNA DSBs"
+xref: Reactome:R-HSA-5685156 "ATR phosphorylates RPA2"
+xref: Reactome:R-HSA-5685230 "CHEK1 phosphorylates RAD51"
+xref: Reactome:R-HSA-5685242 "CHEK1 phosphorylates BRCA2"
+xref: Reactome:R-HSA-5686578 "Activated ATM phosphorylates ABL1"
+xref: Reactome:R-HSA-5686704 "Activated ATM phosphorylates DCLRE1C"
+xref: Reactome:R-HSA-5687086 "PAK1,2,3 phosphorylates MAPK6,4"
+xref: Reactome:R-HSA-5687090 "p-S MAPK6 phosphorylates NCOA3"
+xref: Reactome:R-HSA-5687094 "p-S MAPK6,4 phosphorylate MAPKAPK5"
+xref: Reactome:R-HSA-5687101 "p-T182 MAPKAPK5 phosphorylates FOXO3"
+xref: Reactome:R-HSA-5687121 "p-S MAPKAPK5 phosphorylates HSPB1"
+xref: Reactome:R-HSA-5687183 "PRKDC phosphorylates DCLRE1C at DNA DSBs"
+xref: Reactome:R-HSA-5690250 "p-T182-MAPKAPK5 phoshphorylates DNAJB1"
+xref: Reactome:R-HSA-5692768 "MAPKAPK5 phosphorylates KALRN"
+xref: Reactome:R-HSA-5692775 "SEPT7:p-S189 MAPK6:p-T182 MAPKAPK5 phosphorylates CDC42EPs"
+xref: Reactome:R-HSA-5692779 "p-T182 MAPKAPK5 phosphorylates FOXO1"
+xref: Reactome:R-HSA-5693536 "ATM phosphorylates MDC1"
+xref: Reactome:R-HSA-5693540 "MRN activates ATM"
+xref: Reactome:R-HSA-5693549 "ATM phosphorylates histone H2AFX on S139 at DNA DSBs"
+xref: Reactome:R-HSA-5693551 "Phosphorylation of BRCA1-A complex at multiple sites by ATM"
+xref: Reactome:R-HSA-5693575 "DNA-PKcs autophosphorylates"
+xref: Reactome:R-HSA-5693598 "ATM phosphorylates NBN"
+xref: Reactome:R-HSA-5693609 "ATM phosphorylates TP53 at S15"
+xref: Reactome:R-HSA-5694441 "CSNK1D phosphorylates SEC23"
+xref: Reactome:R-HSA-6788392 "ATR phosphorylates RPA2, FANCI, FANCD2 and FANCM at ICL-DNA"
+xref: Reactome:R-HSA-6795290 "TORC2 complex phosphorylates SGK1"
+xref: Reactome:R-HSA-6795460 "SGK1 phosphorylates MDM2"
+xref: Reactome:R-HSA-6795473 "PDPK1 phosphorylates SGK1"
+xref: Reactome:R-HSA-6798372 "ATM phosphorylates DYRK2"
+xref: Reactome:R-HSA-6798374 "DYRK2 phosphorylates TP53"
+xref: Reactome:R-HSA-6799097 "ATM phosphorylates ZNF420"
+xref: Reactome:R-HSA-6799246 "CHEK1 phosphorylates TP53"
+xref: Reactome:R-HSA-6799332 "ATR phosphorylates TP53"
+xref: Reactome:R-HSA-6799409 "HIPK2 phosphorylates TP53"
+xref: Reactome:R-HSA-6800490 "ATM phosphorylates PIDD1"
+xref: Reactome:R-HSA-6801666 "PLK2 phosphorylates CENPJ"
+xref: Reactome:R-HSA-6801675 "PLK2 phosphorylates NPM1"
+xref: Reactome:R-HSA-6802911 "High kinase activity BRAF complexes phosphorylate MAP2Ks"
+xref: Reactome:R-HSA-6802919 "RAS:GTP:moderate kinase activity p-RAF complexes phosphorylate MAP2Ks"
+xref: Reactome:R-HSA-6802926 "Mutant RAS:p-RAF complexes phosphorylate MAP2Ks"
+xref: Reactome:R-HSA-6802933 "p-BRAF and RAF fusion dimers phosphorylate MAP2Ks"
+xref: Reactome:R-HSA-6802935 "MAPKs are phosphorylated downstream of BRAF and RAF fusion dimers"
+xref: Reactome:R-HSA-6802943 "RAS:GTP:inactive p-RAF complexes phosphorylate MAP2Ks"
+xref: Reactome:R-HSA-6802973 "PLK3 phosphorylates CDC25C"
+xref: Reactome:R-HSA-6804266 "CHEK2 phosphorylates TTC5"
+xref: Reactome:R-HSA-6804276 "ATM phosphorylates TTC5"
+xref: Reactome:R-HSA-6804955 "ATM phosphorylates MDM2"
+xref: Reactome:R-HSA-6805059 "CK2:FACT phosphorylates TP53"
+xref: Reactome:R-HSA-6805103 "AURKA phosphorylates TP53"
+xref: Reactome:R-HSA-6805126 "AURKB phosphorylates TP53"
+xref: Reactome:R-HSA-6805276 "CDK5 phosphorylates TP53"
+xref: Reactome:R-HSA-6805285 "PLK3 phosphorylates TP53"
+xref: Reactome:R-HSA-6805399 "TAF1 phosphorylates TP53"
+xref: Reactome:R-HSA-6805479 "TP53RK phosphorylates TP53"
+xref: Reactome:R-HSA-6805640 "AKT phosphorylates KAT6A"
+xref: Reactome:R-HSA-6805785 "AKT phosphorylates PHF20"
+xref: Reactome:R-HSA-6810233 "CDK7 phosphorylates serine-5 and serine-7 of heptad repeats in C-terminal domain of RNA polymerase II at snRNA promoter"
+xref: Reactome:R-HSA-6811454 "MAPKs phosphorylate PP2A"
+xref: Reactome:R-HSA-6814409 "CK2 phosphorylates PDCL"
+xref: Reactome:R-HSA-69604 "Phosphorylation of CDC25A by CHEK1"
+xref: Reactome:R-HSA-69608 "Phosphorylation of CDC25A by CHEK2"
+xref: Reactome:R-HSA-69685 "CHEK2 phosphorylates TP53"
+xref: Reactome:R-HSA-69891 "Phosphorylation and activation of CHEK2 by ATM"
+xref: Reactome:R-HSA-75010 "Phosphorylation of Cdc25C at Ser 216 by Chk1"
+xref: Reactome:R-HSA-75028 "Phosphorylation of Wee1 kinase by Chk1"
+xref: Reactome:R-HSA-75809 "Phosphorylation of Cdc25C at Ser216 by CHEK2"
+xref: Reactome:R-HSA-75820 "Phosphorylation of Cyclin D1 at T286 by glycogen synthase kinase-3 beta"
+xref: Reactome:R-HSA-77071 "Phosphorylation (Ser5) of RNA pol II CTD"
+xref: Reactome:R-HSA-8850945 "Casein kinase II phosphorylates PTEN"
+xref: Reactome:R-HSA-8852306 "Mitotic phosphorylation-induced dissociation of GTSE1 from microtubule plus ends"
+xref: Reactome:R-HSA-8852317 "PLK1 phosphorylates GTSE1"
+xref: Reactome:R-HSA-8853419 "TPX2 promotes AURKA autophosphorylation"
+xref: Reactome:R-HSA-8853444 "AURKA phosphorylates PHLDA1"
+xref: Reactome:R-HSA-8854908 "PKA phosphorylates RET:GDNF:GFRA dimer"
+xref: Reactome:R-HSA-8856813 "AAK1 phosphorylates AP-2 mu subunit at T156"
+xref: Reactome:R-HSA-8863007 "p25-bound CDK5 phosphorylates CDC25B"
+xref: Reactome:R-HSA-8863011 "p25-bound CDK5 phosphorylates CDC25C"
+xref: Reactome:R-HSA-8863014 "p25-bound CDK5 phosphorylates CDC25A"
+xref: Reactome:R-HSA-8863895 "IKKB phosphorylates SNAP23"
+xref: Reactome:R-HSA-8868118 "MAPK12 phosphorylates PTPN3"
+xref: Reactome:R-HSA-8868260 "CDK5:p25 phosphorylates GOLGA2"
+xref: Reactome:R-HSA-8868340 "CDK5:p25 phosphorylates lamin B1"
+xref: Reactome:R-HSA-8868344 "CDK5:p25 phosphorylates lamin A"
+xref: Reactome:R-HSA-8868567 "CDK5:p25 phosphorylates PRDX1"
+xref: Reactome:R-HSA-8868573 "CDK5:p25 phosphorylates PRDX2"
+xref: Reactome:R-HSA-8868666 "CDK5:p25 phosphorylates JUN"
+xref: Reactome:R-HSA-8870558 "CDK5:p25 phosphorylates FOXO3"
+xref: Reactome:R-HSA-8873929 "Casein kinase II phosphorylates STARD10"
+xref: Reactome:R-HSA-8876446 "p-ULK1 phosphorylates DENND3"
+xref: Reactome:R-HSA-8877691 "MAP2K6 phosphorylates PIP4K2B"
+xref: Reactome:R-HSA-8878050 "HIPK2 phosphorylates RUNX1 and EP300"
+xref: Reactome:R-HSA-8878054 "HIPK2 phosphorylates RUNX1"
+xref: Reactome:R-HSA-8932322 "CK2 phosphorylates NFE2L2"
+xref: Reactome:R-HSA-8933446 "Active AKT phosphorylates DENND1A and DENND1B in response to insulin signaling"
+xref: Reactome:R-HSA-8939963 "Activated AKT phosphorylates RUNX2"
+xref: Reactome:R-HSA-8940100 "CDK1 phosphorylates VCPIP1"
+xref: Reactome:R-HSA-8942836 "CDK4/6:CCND complexes are activated by T-loop phosphorylation of CDK4/6"
+xref: Reactome:R-HSA-8944454 "mTORC1 phosphorylates MAF1"
+xref: Reactome:R-HSA-8948039 "FUNDC1 is phosphorylated by CK2"
+xref: Reactome:R-HSA-8948146 "FUNDC1 is phosphorylated by ULK1 at Ser17"
+xref: Reactome:R-HSA-8948757 "AKT phosphorylates MKRN1"
+xref: Reactome:R-HSA-8952289 "FAM20C phosphorylates FAM20C substrates"
+xref: Reactome:R-HSA-9007539 "CHEK1 phosphorylates E2F6"
+xref: Reactome:R-HSA-9008480 "GSK3B phosphorylates RUNX2"
+xref: Reactome:R-HSA-9008822 "PPM1D dephosphorylates RUNX2"
+xref: Reactome:R-HSA-9009208 "Activated ERKs phosphorylate RUNX2"
+xref: Reactome:R-HSA-9012319 "p-TEFb phosphorylates serine 2 in RNA polymerase II CTD"
+xref: Reactome:R-HSA-9013978 "Phosphorylation of IRF-3/IRF7 and their release from the activated TLR3 complex"
+xref: Reactome:R-HSA-9021357 "PRKCI phosphorylates ELF3"
+xref: Reactome:R-HSA-9022314 "HIPK2 phosphorylates MECP2"
+xref: Reactome:R-HSA-9023132 "AURKB phosphorylates MECP2 at S423"
+xref: Reactome:R-HSA-9032751 "Estrogen-independent phosphorylation of ESR1 S118 by MAPK1 and MAPK3"
+xref: Reactome:R-HSA-9032863 "CDK5 phosphorylates NTRK2"
+xref: Reactome:R-HSA-912470 "ATR phosphorylates Histone H2A.X at unsynapsed regions"
+xref: Reactome:R-HSA-913996 "PKA/PKG phosphorylate Rap1GAP2"
+xref: Reactome:R-HSA-918229 "Phosphorylation and release of IRF3/IRF7"
+xref: Reactome:R-HSA-927889 "SMG1 phosphorylates UPF1 (enhanced by Exon Junction Complex)"
+xref: Reactome:R-HSA-933525 "Phosphorylation and release of IRF7"
+xref: Reactome:R-HSA-934559 "SPRY2 is phosphorylated by phosphorylated MNK1"
+xref: Reactome:R-HSA-936951 "Activation of TAK1 complex bound to activated TLR4 complex"
+xref: Reactome:R-HSA-937022 "IRAK4 autophosphorylation in the complex with activated TLR:MyD88:TIRAP"
+xref: Reactome:R-HSA-937059 "Phosphorylation of IRAK2 bound to the activated IRAK4:MyD88 oligomer:TIRAP:activated TLR complex"
+xref: Reactome:R-HSA-9604328 "AKT1 phosphorylates NOTCH4"
+xref: Reactome:R-HSA-9610153 "Activated BRAF phosphorylates MAP2K dimers downstream of RAP1 and NGF"
+xref: Reactome:R-HSA-9610156 "MAP2Ks phosphorylate MAPKs downstream of BRAF and NGF"
+xref: Reactome:R-HSA-9610163 "BRAF autophosphorylates downstream of RAP1 and NGF"
+xref: Reactome:R-HSA-9612501 "SGK phosphorylates CREB1"
+xref: Reactome:R-HSA-9612509 "SGK phosphorylates SRF"
+xref: Reactome:R-HSA-9612980 "BRAF in Rap1-GTP complex:BRAF complex autophosphorylates"
+xref: Reactome:R-HSA-9613530 "PRKAA2 phosphorylates PLINs"
+xref: Reactome:R-HSA-9619515 "AMPK phosphorylates MAPT"
+xref: Reactome:R-HSA-9619843 "ERKs phosphorylate RSKs"
+xref: Reactome:R-HSA-9620004 "RSKs autophosphorylate"
+xref: Reactome:R-HSA-9624526 "AKT phosphorylates FOXO3 downstream of ESR1 and EGFR"
+xref: Reactome:R-HSA-9626880 "MAPK11 or MAPK14 phosphorylates NCF1 at Ser345"
+xref: Reactome:R-HSA-9627089 "CASP9 is phosphorylated at T412"
+xref: Reactome:R-HSA-9632858 "PRKCZ autophosphorylates downstream of estrogen stimulation"
+xref: Reactome:R-HSA-9632868 "CDKN1B is phosphorylated in response to estrogen"
+xref: Reactome:R-HSA-9633008 "p-T899-EIF2AK4 (GCN2) phosphorylates EIF2AS1"
+xref: Reactome:R-HSA-9633742 "EIF2AK4 (GCN2) dimer autophosphorylates"
+xref: Reactome:R-HSA-9634702 "LINC01139 promotes phosphorylation of HIF1A by LRRK2"
+xref: Reactome:R-HSA-9645535 "ALPK1 phosphorylates TIFA"
+xref: Reactome:R-HSA-9648089 "NEK6 and NEK7 phosphorylate EML4"
+xref: Reactome:R-HSA-9648883 "p-T-EIF2AK1:ferriheme dimer autophosphorylates"
+xref: Reactome:R-HSA-9648888 "p-T,T486,T488-EIF2AK1 phosphorylates EIF2S1 (eIF2-alpha)"
+xref: Reactome:R-HSA-9652165 "MAP2K mutants constitutively phosphorylate MAPKs"
+xref: Reactome:R-HSA-9653503 "KRAS4B is phosphorylated on serine 181"
+xref: Reactome:R-HSA-9656214 "MAP2Ks phosphorylate MAPKs downstream of RAF1 mutants"
+xref: Reactome:R-HSA-9656215 "RAF1 mutant complexes phosphorylate MAP2K dimer"
+xref: Reactome:R-HSA-9662823 "PLK2, MAPK14 phosphorylate ADAM17"
+xref: Reactome:R-HSA-9673346 "Unknown kinase phosphorylates p-DVL"
+xref: Reactome:R-HSA-9683664 "GSK3 phosphorylates Nucleoprotein"
+xref: Reactome:R-HSA-9699579 "AKT phosphorylates FOXO3 downstream of FLT3"
+xref: Reactome:R-HSA-9705320 "TBK1, IKBKE are autophosphorylated at Ser172"
+xref: Reactome:R-HSA-9705323 "Phosphorylation of TBK1/IKBKE"
+xref: Reactome:R-HSA-9725030 "MAPK1 phsophorylates ZC3HCF1 in a NPM-ALK-dependent manner"
+xref: Reactome:R-HSA-9729260 "GSK3 phosphorylates nucleoprotein"
+xref: Reactome:R-HSA-9729300 "Unknown kinase phosphorylates nucleoprotein"
+xref: Reactome:R-HSA-9729318 "CSNK1A1 phosphorylates nucleoprotein"
+xref: Reactome:R-HSA-9731111 "MAPK1 and MAPK3 phosphorylate SMAD2 and SMAD3"
+xref: Reactome:R-HSA-9734547 "JAK2-activated MAPKs phosphorylate YBX1"
+xref: Reactome:R-HSA-975125 "Multiple IRAK1 autophosphorylation steps within the complex pIRAK4:MyD88:activated TLR7/8 or 9"
+xref: Reactome:R-HSA-975134 "Second phosphorylation of IRAK1 by IRAK4 bound to MyD88: activated TLR 7/8 or 9"
+xref: Reactome:R-HSA-975160 "Phosphorylation of IRAK2 bound to the activated IRAK4:MyD88 oligomer:activated TLR 7/8 or 9"
+xref: Reactome:R-HSA-975170 "IRAK4 autophosphorylation in the complex with MyD88:activated TLR 7/8 or 9"
+xref: Reactome:R-HSA-975180 "First phosphorylation of IRAK1 by IRAK4 bound to MyD88:activated TLR 7/8 or 9"
+xref: Reactome:R-HSA-9758486 "Unknown kinase phosphorylates 9b"
+xref: Reactome:R-HSA-975853 "Multiple IRAK1 autophosphorylation within the complex p-IRAK4:oligo MyD88:activated TLR"
+xref: Reactome:R-HSA-975861 "Phosphorylation of IRAK2 bound to the activated IRAK4:MyD88 oligomerl:activated TLR5 or 10 complex"
+xref: Reactome:R-HSA-975865 "IRAK4 autophosphorylation within the complex activated TLR:MyD88"
+xref: Reactome:R-HSA-975874 "Second phosphorylation of IRAK1 by IRAK4 bound to MyD88:activated TLR complex"
+xref: Reactome:R-HSA-975878 "First phosphorylation of IRAK1 by IRAK4 bound to MyD88:activated TLR"
+xref: Reactome:R-HSA-9762094 "GSK3B phosphorylates p-NFE2L2"
+xref: Reactome:R-HSA-9765960 "ERKs phosphorylate MCRIP1"
+xref: Reactome:R-HSA-9766532 "SQSTM1 oligomer is phosphorylated"
+xref: Reactome:R-HSA-9769115 "MAPK1,(MAPK3) phosphorylates NPAS4"
+xref: Reactome:R-HSA-9773803 "Active IKBKB phosphorylates NF-kappa-B inhibitor"
+xref: Reactome:R-HSA-9796053 "PRKCI phosphorylates NFE2L2"
+xref: Reactome:R-HSA-9796067 "PRKAA2 phosphorylates nuclear NFE2L2"
+xref: Reactome:R-HSA-9796081 "EIF2AK3 phosphorylates NFE2L2"
+xref: Reactome:R-HSA-9815501 "MAPKAPK2 phosphorylates RIPK1 at S320"
+xref: Reactome:R-HSA-9817397 "TBK1, IKBKE phosphorylate RIPK1 at T189"
+xref: Reactome:R-HSA-9818789 "CHUK, IKBKB phosphorylate RIPK1 at S25"
+xref: Reactome:R-HSA-9819106 "ULK1 phosphorylates RIPK1 at S357"
+xref: Reactome:R-HSA-9824582 "MAPK1 phosphorylates SOX10"
+xref: Reactome:R-HSA-9824897 "p-S-TBK1 phosphorylates OPTN"
+xref: Reactome:R-HSA-9824977 "MAPK1-dependent phosphorylation of MITF-M"
+xref: Reactome:R-HSA-9824994 "RPS6KA1-dependent phosphorylation of MITF-M"
+xref: Reactome:R-HSA-9824995 "GSK3B phosphorylates p-S409 MITF-M at S397, S401 and S405"
+xref: Reactome:R-HSA-9824999 "GSK3B phosphorylates p-S73 MITF-M at residue S69"
+xref: Reactome:R-HSA-9825704 "AKT3 phosphorylates TBX3"
+xref: Reactome:R-HSA-9831514 "CK2 phosphorylates nascent P"
+xref: Reactome:R-HSA-9831712 "M dimer is phosphorylated"
+xref: Reactome:R-HSA-9832782 "p-S232-S237-P is further phosphorylated"
+xref: Reactome:R-HSA-9834076 "PINK1 is autophosphorylated"
+xref: Reactome:R-HSA-9834945 "PINK1 phosphorylates Ub on MOM proteins"
+xref: Reactome:R-HSA-9835011 "PINK1 phosphorylates PRKN at S65"
+xref: Reactome:R-HSA-9839363 "TGFBR3 phosphorylation by TGFBR2 complex"
+xref: Reactome:R-HSA-9851972 "PLK1 phosphorylates FIRRM at S43"
+xref: Reactome:R-HSA-9853369 "PLK1 phosphorylates FIRMM at S744"
+xref: Reactome:R-HSA-9855910 "USF1 is phosphorylated by p-MAPK14"
+xref: Reactome:R-HSA-9857661 "p-T308,S473-AKT1 (phospho-PKB) phosphorylates GJA1 (Connexin-43)"
+xref: Reactome:R-HSA-9857673 "p-T308,S473-AKT1 phosphorylates ITGA5 (Integrin alpha5) in ITGA5:ITGB1 (Integrin alpha5:Integrin beta1)"
+xref: Reactome:R-HSA-9860292 "Activated IKBKB phosphorylates IRF5"
+xref: Reactome:R-HSA-9860785 "PDPK1 (PDK1) phosphorylates PKN2 on threonine-816"
+xref: Reactome:R-HSA-9860800 "mTORC2 phosphorylates AKT1 on serine-473"
+xref: Reactome:R-HSA-9861642 "NEK1 phosphorylates ME1"
+xref: Reactome:R-HSA-9909369 "CSNK1E,CSNK1D phosphorylate CRY and PER proteins"
+xref: Reactome:R-HSA-9912396 "CDK5 phosphorylates CLOCK on serine-451 and serine-461"
+xref: Reactome:R-HSA-9912401 "CK2alpha phosphorylates BMAL1 (ARNTL) on serine-90"
+xref: Reactome:R-HSA-9920673 "CDK5 phosphorylates PER2 on serine-396"
+xref: Reactome:R-HSA-9922273 "CSNK1D,E phosphorylates CLOCK in p-S-CRY:p-S-PER:CSNK1D,E:p-S90,Ac-538-BMAL:p-2T,3S-CLOCK:target gene"
+xref: Reactome:R-HSA-9926483 "MARK3 phosphorylates MITF-M on S173"
+xref: Reactome:R-HSA-9929360 "GSK3B phosphorylates CD274"
+xref: Reactome:R-HSA-9931292 "AMPK phosphorylates CD274"
+xref: Reactome:R-HSA-9931409 "NEK2 phosphorylates CD274"
+xref: Reactome:R-HSA-9931418 "CK2 phosphorylates CD274"
+xref: Reactome:R-HSA-9933380 "Cytosolic tail of CDH1 is phosphorylated"
+xref: Reactome:R-HSA-9942578 "Phosphorylation of CDC25A by p38 MAPK"
+xref: Reactome:R-HSA-9943662 "CHEK1 phosphorylates NEK11"
+xref: Reactome:R-HSA-9943675 "GSK3B phosphorylates CDC25A"
+xref: Reactome:R-HSA-9943676 "NEK11 phosphorylates CDC25A"
+xref: Reactome:R-HSA-9943678 "CHEK1 phosphorylates CHEK2-phosphorylated CDC25A"
+xref: Reactome:R-HSA-9943687 "PLK3 phosphorylates CDC25A"
+xref: Reactome:R-HSA-9943736 "Casein kinase I phosphorylates CDC25A"
+xref: Reactome:R-HSA-9954237 "PIM1 phosphorylates GBP1"
+is_a: GO:0004672 ! protein kinase activity
+property_value: skos:exactMatch EC:2.7.11.-
+property_value: skos:exactMatch MetaCyc:PROTEIN-KINASE-RXN
+property_value: skos:narrowMatch EC:2.7.11.1
+property_value: skos:narrowMatch EC:2.7.11.28
+property_value: skos:narrowMatch EC:2.7.11.29
+property_value: skos:narrowMatch EC:2.7.11.3
+property_value: skos:narrowMatch EC:2.7.11.9
+
+[Term]
+id: GO:0016301
+name: kinase activity
+namespace: molecular_function
+def: "Catalysis of the transfer of a phosphate group, usually from ATP, to a substrate molecule." [ISBN:0198506732]
+comment: Note that this term encompasses all activities that transfer a single phosphate group; although ATP is by far the most common phosphate donor, reactions using other phosphate donors are included in this term.
+subset: goslim_chembl
+subset: goslim_drosophila
+subset: goslim_metagenomics
+subset: goslim_plant
+subset: goslim_plant_ribbon
+subset: goslim_yeast
+synonym: "phosphokinase activity" EXACT []
+xref: Reactome:R-HSA-6788855 "FN3KRP phosphorylates PsiAm, RibAm"
+xref: Reactome:R-HSA-6788867 "FN3K phosphorylates ketosamines"
+is_a: GO:0016772 ! transferase activity, transferring phosphorus-containing groups
+
+[Term]
+id: GO:0016462
+name: pyrophosphatase activity
+namespace: molecular_function
+def: "Catalysis of the hydrolysis of a pyrophosphate bond (diphosphate bond) between two phosphate groups." [GOC:curators, https://en.wikipedia.org/wiki/Pyrophosphatase]
+xref: Reactome:R-HSA-6810472 "NUDT13 hydrolyses AP6A to AP4 and ADP"
+is_a: GO:0016818 ! hydrolase activity, acting on acid anhydrides, in phosphorus-containing anhydrides
+
+[Term]
+id: GO:0016772
+name: transferase activity, transferring phosphorus-containing groups
+namespace: molecular_function
+def: "Catalysis of the transfer of a phosphorus-containing group from one compound (donor) to another (acceptor)." [EC:2.7.-.-]
+comment: Note that this term encompasses all kinase activities, as well as activities that transfer other phosphorus-containing groups such as diphosphate or nucleotides.
+subset: goslim_chembl
+xref: EC:2.7.-.-
+xref: Reactome:R-HSA-9932322 "BcsG transfers pEtN from PE onto cellulose"
+is_a: GO:0016740 ! transferase activity
+property_value: skos:exactMatch EC:2.7.-.-
+
+[Term]
+id: GO:0016773
+name: phosphotransferase activity, alcohol group as acceptor
+namespace: molecular_function
+def: "Catalysis of the transfer of a phosphorus-containing group from one compound (donor) to an alcohol group (acceptor)." [EC:2.7.1.-]
+subset: goslim_drosophila
+xref: EC:2.7.1.-
+xref: Reactome:R-HSA-2161193 "abacavir + AMP => abacavir monophosphate + adenosine"
+xref: Reactome:R-HSA-9941039 "FAM20B phosphorylates Xyl moiety"
+is_a: GO:0016772 ! transferase activity, transferring phosphorus-containing groups
+property_value: skos:exactMatch EC:2.7.1.-
+
+[Term]
+id: GO:0016817
+name: hydrolase activity, acting on acid anhydrides
+namespace: molecular_function
+def: "Catalysis of the hydrolysis of any acid anhydride." [GOC:jl]
+synonym: "hydrolase activity, acting on acid anhydrides, involved in cellular and subcellular movement" NARROW []
+xref: EC:3.6.-.-
+is_a: GO:0016787 ! hydrolase activity
+property_value: skos:exactMatch EC:3.6.-.-
+
+[Term]
+id: GO:0016818
+name: hydrolase activity, acting on acid anhydrides, in phosphorus-containing anhydrides
+namespace: molecular_function
+def: "Catalysis of the hydrolysis of any acid anhydride which contains phosphorus." [GOC:jl]
+xref: EC:3.6.1.-
+xref: Reactome:R-HSA-9731590 "NUDT1 hydrolyzes O6-methyl-dGTP to O6-methyl-dGMP"
+xref: Reactome:R-HSA-9731613 "NUDT1 hydrolyzes N6-methyl-dATP to N6-methyl-dAMP"
+xref: Reactome:R-HSA-9731632 "NUDT1 hydrolyzes N6-methyl-ATP to N6-methyl-AMP"
+is_a: GO:0016817 ! hydrolase activity, acting on acid anhydrides
+property_value: skos:exactMatch EC:3.6.1.-
+
+[Term]
+id: GO:0016887
+name: ATP hydrolysis activity
+namespace: molecular_function
+alt_id: GO:0004002
+alt_id: GO:0042623
+def: "Catalysis of the reaction: ATP + H2O = ADP + H+ phosphate. ATP hydrolysis is used in some reactions as an energy source, for example to catalyze a reaction or drive transport against a concentration gradient." [RHEA:13065]
+comment: Note that this term is meant to specifically represent the ATPase activity of proteins using ATP as a source of energy to drive a reaction. If possible, gene products should also be annotated to a child of 'ATP-dependent activity ; GO:0140657', to capture their overall function.
+synonym: "adenosine 5'-triphosphatase activity" EXACT []
+synonym: "adenosine triphosphatase activity" EXACT []
+synonym: "adenosinetriphosphatase activity" EXACT []
+synonym: "ATP hydrolase activity" EXACT []
+synonym: "ATP monophosphatase activity" RELATED []
+synonym: "ATP phosphohydrolase activity" EXACT []
+xref: Reactome:R-HSA-159101 "NXF1:NXT1 (TAP:p15) binds capped mRNA:CBC:EJC:TREX (minus DDX39B)"
+xref: Reactome:R-HSA-3371422 "ATP hydrolysis by HSP70"
+xref: Reactome:R-HSA-416985 "Trafficking of GluR2-containing AMPA receptors to synapse"
+xref: Reactome:R-HSA-5618093 "ATP hydrolysis by HSP90"
+xref: Reactome:R-HSA-5654989 "SPRTN:VCP-mediated release of POLH from monoUb:K164-PCNA"
+xref: Reactome:R-HSA-5694425 "NSF ATPase activity dissociates cis-SNARE"
+xref: Reactome:R-HSA-6809015 "NSF ATPase activity dissociates cis-SNARE at cis-Golgi"
+xref: Reactome:R-HSA-6811422 "NSF ATPase activity dissociates cis-SNARE at the ER"
+xref: Reactome:R-HSA-6814670 "ATP hydrolysis by RHOBTB3 promotes PLIN3 dissociation"
+xref: Reactome:R-HSA-6814678 "ATP hydrolysis by NSF disassembles the cis-SNARE at the TGN"
+xref: Reactome:R-HSA-6814683 "NSF-dependent ATP hydrolysis disassembles the cis-SNARE at the TGN"
+xref: Reactome:R-HSA-8847638 "ATP hydrolysis by NSF disassembles the cis-SNARE at the Golgi membrane"
+xref: Reactome:R-HSA-8868658 "HSPA8-mediated ATP hydrolysis promotes vesicle uncoating"
+xref: Reactome:R-HSA-8939203 "HSP90-dependent ATP hydrolysis promotes release of ESR:ESTG from chaperone complex"
+xref: Reactome:R-HSA-9038161 "Progesterone stimulation promotes PGR:P4 binding to ESR1:ESTG"
+xref: Reactome:R-HSA-917693 "ESCRT Disassembly"
+xref: Reactome:R-HSA-9609860 "Tail-anchored protein:SGTA:BAG6:GET4:UBL4A:ASNA1:ATP dissociates and ASNA1 hydrolyzes ATP yielding Tail-anchored protein:ASNA1:ADP"
+xref: Reactome:R-HSA-9668415 "VPS4 mediates disassembly of ESCRTIII subunits to promote sealing of holes in the nuclear envelope"
+xref: Reactome:R-HSA-9706399 "RHOBTB3 hydrolyzes ATP"
+xref: Reactome:R-HSA-9749350 "ATP-dependent release of CDT1 from the OCCM complex"
+xref: Reactome:R-HSA-9948300 "RQT complex:K63polyUb-80S ribosome dissociates yielding K63polyUb-40S subunit and 60S subunit:peptidyl-tRNA with nascent peptide"
+xref: Reactome:R-HSA-9949632 "VCP hexamer extracts K48 polyubiquitinated alanine-tailed nascent peptide from VCP hexamer:UFD1:NPLOC4:LTN1:NEMF:TCF25:60S ribosome subunit:K48polyUb-nascent peptide"
+xref: Reactome:R-HSA-9955731 "ABCE1:PELO:80S Ribosome:non-stop mRNA:peptidyl-tRNA with elongating peptide dissociates yielding ABCE1:40S ribosomal subunit, PELO, and 60S ribosomal subunit:peptidyl-tRNA with nascent peptide"
+xref: RHEA:13065
+is_a: GO:0017111 ! ribonucleoside triphosphate phosphatase activity
+relationship: part_of GO:0140657 ! ATP-dependent activity
+property_value: skos:exactMatch RHEA:13065
+
+[Term]
+id: GO:0017111
+name: ribonucleoside triphosphate phosphatase activity
+namespace: molecular_function
+def: "Catalysis of the reaction: a ribonucleoside triphosphate + H2O = a ribonucleoside diphosphate + H+ + phosphate." [RHEA:23680]
+subset: goslim_chembl
+subset: goslim_metagenomics
+synonym: "apyrase activity" BROAD []
+synonym: "NTPase activity" EXACT []
+synonym: "nucleoside 5-triphosphatase activity" BROAD [EC:3.6.1.15]
+synonym: "nucleoside triphosphatase activity" BROAD []
+synonym: "nucleoside triphosphate hydrolase activity" BROAD []
+synonym: "nucleoside triphosphate phosphatase activity" BROAD []
+synonym: "nucleoside triphosphate phosphohydrolase activity" RELATED []
+synonym: "nucleoside-5-triphosphate phosphohydrolase activity" RELATED []
+synonym: "nucleoside-triphosphatase activity" BROAD []
+xref: EC:3.6.1.15
+xref: MetaCyc:NUCLEOSIDE-TRIPHOSPHATASE-RXN
+xref: Reactome:R-HSA-8850846 "NTPDase1 hydrolyzes nucleoside triphosphates"
+xref: Reactome:R-HSA-8851089 "NTPDase2 hydrolyzes nucleoside triphosphates"
+xref: Reactome:R-HSA-8851110 "NTPDase3 hydrolyzes nucleoside triphosphates"
+xref: Reactome:R-HSA-8851234 "NTPDase4 hydrolyzes nucleoside triphosphates"
+xref: Reactome:R-HSA-8851494 "NTPDase7 hydrolyzes nucleoside triphosphates"
+xref: Reactome:R-HSA-8851538 "NTPDase8 hydrolyzes nucleoside triphosphates"
+xref: RHEA:23680
+xref: RHEA:64900
+xref: RHEA:65580
+is_a: GO:0016462 ! pyrophosphatase activity
+property_value: skos:exactMatch EC:3.6.1.15
+property_value: skos:exactMatch RHEA:23680
+property_value: skos:narrowMatch RHEA:64900
+property_value: skos:narrowMatch RHEA:65580
+
+[Term]
+id: GO:0140096
+name: catalytic activity, acting on a protein
+namespace: molecular_function
+def: "Catalytic activity that acts to modify a protein." [GOC:molecular_function_refactoring, GOC:pdt]
+subset: goslim_generic
+subset: goslim_prokaryote
+is_a: GO:0003824 ! catalytic activity
+
+[Term]
+id: GO:0140657
+name: ATP-dependent activity
+namespace: molecular_function
+def: "A molecular function characterized by the coupling of ATP hydrolysis to other steps of a reaction mechanism to make the reaction energetically favorable, for example to catalyze a reaction or drive transport against a concentration gradient." [PMID:24878343, PMID:25750732, PMID:32933017, PMID:33818025, PMID:33873056, PMID:33988324]
+comment: Note that this term represents a grouping class that includes all proteins that use ATP hydrolysis to drive a reaction; it is not meant to capture the ATP hydrolysis reaction itself. To annotate ATP hydrolysis, please use 'ATP hydrolysis activity ; GO:0016887'.
+subset: gocheck_do_not_annotate
+subset: goslim_chembl
+subset: goslim_drosophila
+subset: goslim_generic
+subset: goslim_prokaryote
+subset: goslim_yeast
+synonym: "ATP hydrolysis-dependent activity" EXACT []
+synonym: "ATPase activity" EXACT []
+synonym: "ATPase activity, coupled" EXACT []
+synonym: "ATPase-dependent activity" EXACT []
+is_a: GO:0003674 ! molecular_function

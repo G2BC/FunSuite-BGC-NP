@@ -1,6 +1,6 @@
 # `go/` — a small Gene Ontology release for the unit tests (T483)
 
-`go-basic.excerpt.obo` is the header and 181 `[Term]` stanzas of the **Gene Ontology Consortium's `go-basic.obo`, release 2026-08-05**
+`go-basic.excerpt.obo` is the header and 194 `[Term]` stanzas of the **Gene Ontology Consortium's `go-basic.obo`, release 2026-08-05**
 (data-version `releases/2026-07-26`, https://release.geneontology.org/2026-08-05/ontology/go-basic.obo; sha256 of the whole file
 `b08d45b268b8c24ccb2513dbbbc7d4df9f6521c099b413f79eb31e06e0fa3bcc`), copied line for line, so the ids, names, parents, `alt_id`,
 `replaced_by` and `subset` lines are GO's own. It holds the terms the tests of `tests/test_go_hygiene.py` and the runner use (the 13

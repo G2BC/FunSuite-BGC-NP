@@ -394,7 +394,7 @@ def _defaults(monkeypatch):
 class TestTheResources:
     def test_every_policy_is_data_and_every_class_names_a_role_of_the_spec(self):
         res = rc.load_resources()
-        assert set(res.policies["policies"]) == {f"P{n}" for n in range(1, 20)}
+        assert set(res.policies["policies"]) == {f"P{n}" for n in range(1, 21)}
         assert all(entry["rule"] for entry in res.policies["policies"].values())
         roles = set(vocabulary().roles)
         assert set(rc.ROLE_WORDS) == roles  # every role has its words in a summary
@@ -502,7 +502,7 @@ class TestTheResources:
     @pytest.mark.parametrize(
         "edit, says",
         [
-            (("  P18:\n", "  P20:\n"), "every policy P1-P19"),
+            (("  P18:\n", "  P21:\n"), "every policy P1-P20"),
             (("role_giving_max_level: E3", "role_giving_max_level: E9"), "role_giving_max_level"),
             (("family_level_switch: reconcile_p7_family_level", "family_level_switch: nothing"), "P7 names no switch"),
             (('"3.A.1.205": NBD-TMD', '"3.A.1.205": NBD_TMD'), "P7 abc_domain_order '3.A.1.205'"),
@@ -4425,7 +4425,12 @@ class TestTransposableElementSignatures:
         before = class_map_before_t776()
         for name, case in te_signature_rows().items():
             gene = run_real(case["rows"], before)
-            assert (gene.role, gene.protein_class) == (case["kept"]["role"], case["kept"]["protein_class"]), name
+            expected = case["kept"]["role"]
+            if expected == "unknown_conserved" and gene.role == "other_enzymatic":
+                # T825 (P20, the user's decision of 2026-11-20): the batch recorded this gene before the enzyme rule; a gene with an enzyme sign (here the KofamScan KO's EC) now takes other_enzymatic
+                assert "enzyme evidence with no role-giving class (P20)" in gene.summary, name
+                expected = "other_enzymatic"
+            assert (gene.role, gene.protein_class) == (expected, case["kept"]["protein_class"]), name
 
     @pytest.mark.parametrize(
         ("name", "was", "signature"),
@@ -4655,7 +4660,8 @@ class TestTransposableElementSignatures:
         reference = self.e1_reference(**reference_fields)
         gene = gene_of(run([*self.signature_rows(signature), reference]))
         without = gene_of(run([pfam("PF99999"), reference]))  # the same gene before T788: the reference and a Pfam domain no class names
-        assert (gene.role, gene.protein_class, gene.level) == (without.role, without.protein_class, without.level) == ("unknown_conserved", None, "E1"), label
+        role = "other_enzymatic" if reference_fields.get("ec") else "unknown_conserved"  # T825: an E1 reference that shows an activity with an EC is evidence that the gene is an enzyme (P20, A1 and A2)
+        assert (gene.role, gene.protein_class, gene.level) == (without.role, without.protein_class, without.level) == (role, None, "E1"), label
         assert not gene.conflicts, label
         a, b = gene.model_dump(mode="json"), without.model_dump(mode="json")
         assert {key for key in a if a[key] != b[key]} <= {"summary", "evidence_ids", "support_items", "informative_rows"}, label
@@ -4696,7 +4702,7 @@ class TestTransposableElementSignatures:
         assert (blocked.role, blocked.protein_class) == ("te_derived", "transposable_element") and blocked.level != "E1"
         assert "not E1: integrity degraded (PF99998" in blocked.summary and "outranked" not in blocked.summary
         confirmed = gene_of(run([pfam("PF00075"), self.e1_reference(ec=["3.1.26.4"]), pfam("PF99998"), integrity("PF99998", "competent")]))
-        assert (confirmed.role, confirmed.protein_class, confirmed.level) == ("unknown_conserved", None, "E1") and "outranked by the characterized reference" in confirmed.summary
+        assert (confirmed.role, confirmed.protein_class, confirmed.level) == ("other_enzymatic", None, "E1") and "outranked by the characterized reference" in confirmed.summary  # T825: its EC makes it an enzyme (P20)
 
     def test_t788_any_other_class_outranks_at_any_level_and_a_class_that_is_dropped_does_not(self):
         """Any other class outranks, at any level (the user's words: "only when the gene has no other protein class"): a P450 domain row at E4 names the class and the gene has no role, the E3 signature
