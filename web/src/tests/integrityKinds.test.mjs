@@ -13,6 +13,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { createServer } from 'vite';
@@ -23,7 +24,8 @@ import { clone, report as sequenceReport } from './sequenceGenesFixtures.mjs';
 import * as record from '../utils/annotationRecord.ts';
 import * as dashboardGenes from '../utils/dashboardGenes.ts';
 import * as panels from '../utils/bgcAnnotationDashboard.ts';
-import { genomeBgcAnnotationView } from '../utils/genomeBgcAnnotation.ts';
+import { genomeDashboardView } from '../utils/genomeDashboard.ts';
+import { starshipDashboardView } from '../utils/starshipDashboard.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(here, '..', '..');
@@ -31,6 +33,9 @@ const repoRoot = path.resolve(webRoot, '..');
 const FILE = JSON.parse(fs.readFileSync(path.join(here, 'integrityKinds.records.json'), 'utf-8'));
 const vocab = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'annotation_vocab.yaml'), 'utf-8');
 const SAMPLE = 'cdf4737cb48d/SSB002279.1';
+// the real served datasets the dashboards are drawn from (T802, T804): a genome and a Starship, both written before the kinds
+const GENOME = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(here, 'genomeDashboard.records.json.gz'))).toString('utf-8')).records.fusarium;
+const STARSHIP = JSON.parse(fs.readFileSync(path.join(here, 'starshipDashboardClusters.records.json'), 'utf-8')).records.example;
 
 /** What each gene of the two samples is, written by hand from the records (verdict, kind): the oracle the readers are compared with. */
 const EXPECTED = {
@@ -186,7 +191,7 @@ describe('The records of the integrity check are the contract of the new vocabul
       const found = Object.fromEntries(FILE.samples[sample].genes.map((g) => [g.locus_tag, [g.integrity, g.integrity_kind ?? null]]));
       assert.deepStrictEqual(found, genes, sample);
       const counted = new Set(Object.keys(FILE.samples[sample].genes_by_integrity_and_kind));
-      for (const [status, kind] of Object.values(genes)) assert.ok(counted.has(`${status}/${kind}`), `${sample}: the counts of all genes include ${status}/${kind}`);
+      for (const [status, kind] of Object.values(genes)) assert.ok(counted.has(`${status}/${kind ?? 'None'}`), `${sample}: the counts of all genes include ${status}/${kind}`);
       for (const key of counted) {
         const [status, kind] = key.split('/');
         assert.ok(kind !== 'None' || status === 'not_applicable', `${key}: a kind names the check of a verdict, never of not_applicable`);
@@ -297,11 +302,41 @@ describe('The dashboards draw one donut for each kind of integrity check, over t
     const element = panels.elementPanels({}, rows, null);
     assert.deepStrictEqual(element.slice(0, 2).map((p) => [p.kind, p.key, p.title]), [['integrity', 'integrity-catalytic', 'Catalytic integrity'], ['integrity', 'integrity-domain', 'Domain integrity']]);
     assert.strictEqual(new Set(element.map((p) => p.key)).size, element.length);
-    // the genome's section: the same two donuts after the catalytic checks of the cores, never a third
-    const clusters = [{ bgc: reportOf('genome').bgcs[0], shortId: 'BGC_001', classWord: 'Terpene', curatedLabel: null, curatedLookup: 'not_searched' }];
-    const view = genomeBgcAnnotationView({ metadata: {}, clusters, genes: rows });
-    const kinds = view.panels.filter((p) => p.kind === 'integrity').map((p) => p.title);
-    assert.deepStrictEqual(kinds, ['Catalytic integrity', 'Domain integrity']);
+  });
+
+  it('the genome\'s section draws the two donuts after the catalytic checks of the cores, and the Starship\'s section after its checks too (DERIVED: the kinds put on the genes of the real results)', () => {
+    // the real genome result (Fusarium avenaceum KA13, 1,685 genes) was written before the kinds: a kind is put on each gene by its role, as the producer does by its class
+    const genome = clone(GENOME);
+    for (const bgc of genome.bgcs) {
+      for (const gene of bgc.genes) {
+        const a = gene.annotation;
+        if (!a) continue;
+        if (a.integrity === 'not_applicable') delete a.integrity_kind;
+        else a.integrity_kind = ['regulation', 'transport', 'starship_machinery', 'te_derived', 'unknown_conserved', 'unknown'].includes(a.role) ? 'domain' : 'catalytic';
+      }
+    }
+    const titles = genomeDashboardView(genome).bgcAnnotation.panels.map((p) => p.title);
+    const at = titles.indexOf('Catalytic checks of the cores');
+    assert.deepStrictEqual(titles.slice(at + 1, at + 3), ['Catalytic integrity', 'Domain integrity']);
+    assert.strictEqual(titles.filter((t) => /integrity/i.test(t)).length, 2, 'never a third');
+    // the same result as it was written: one Integrity check
+    const older = genomeDashboardView(GENOME).bgcAnnotation.panels.map((p) => p.title);
+    assert.deepStrictEqual(older.filter((t) => /integrity/i.test(t)), ['Integrity check']);
+    // a Starship with a cluster draws them once, after the cores (the real SSB002279.1, its genes carrying the kinds of the records)
+    const starship = clone(STARSHIP);
+    const byTag = new Map(FILE.samples.starship.genes.map((g) => [g.locus_tag, g]));
+    for (const gene of [...starship.bgcs.flatMap((b) => b.genes), ...starship.genes_outside_bgcs]) {
+      const fresh = byTag.get(gene.locus_tag);
+      if (fresh && gene.annotation) {
+        gene.annotation.integrity = fresh.integrity;
+        if (fresh.integrity_kind) gene.annotation.integrity_kind = fresh.integrity_kind;
+        else delete gene.annotation.integrity_kind;
+      }
+    }
+    const panelsOf = starshipDashboardView(starship, null).bgcAnnotation.panels;
+    const at2 = panelsOf.findIndex((p) => p.title === 'Core enzymes');
+    assert.deepStrictEqual(panelsOf.slice(at2 + 1, at2 + 4).map((p) => [p.key, p.title]), [['integrity-catalytic', 'Catalytic integrity'], ['integrity-domain', 'Domain integrity'], ['enzymes', 'Precursor and tailoring enzymes']]);
+    assert.strictEqual(new Set(panelsOf.map((p) => p.key)).size, panelsOf.length, 'no two panels share a key');
   });
 
   it('the module passes the battery over the records of both samples', () => {
@@ -391,6 +426,10 @@ export const BgcDataProvider = ({ children }) => children;`;
   it('the Starship\'s gene table draws the same lines, from a Starship\'s genes (DERIVED: the verdicts and kinds put on genes of the real Starship SSB000756.1)', async () => {
     const real = sequenceReport((r) => {
       const verdicts = [['competent', 'domain'], ['degraded', 'catalytic'], ['competent', null], ['not_assessed', 'domain']];
+      // the real record's other genes carry an older verdict with no kind: they give no line the test is not about
+      [...r.bgcs[0].genes, ...r.genes_outside_bgcs.slice(4)].forEach((gene) => {
+        if (gene.annotation && ['competent', 'degraded', 'truncated_model'].includes(gene.annotation.integrity)) gene.annotation.integrity = 'not_assessed';
+      });
       r.genes_outside_bgcs.slice(0, 4).forEach((gene, i) => {
         const annotation = gene.annotation;
         annotation.integrity = verdicts[i][0];
@@ -438,7 +477,8 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.match(text(older), /Integrity check.*degraded/);
     assert.doesNotMatch(text(older), /Catalytic integrity|Domain integrity/);
     const flagged = await draw('genome', 'HG530_011601');
-    assert.match(text(flagged), /e1 degraded as reference|E1 degraded as reference|degraded as reference/i);
+    assert.match(text(flagged), /Flag e1_degraded_as_reference, set by P16/);
+    assert.match(text(flagged), /a domain lacks an essential residue \(PF00501\) and so does the characterized reference I1SAJ7/);
   });
 
   it('the cluster card and the Annotation set say Integrity check, and count the genes of both kinds', async () => {
