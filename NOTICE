@@ -626,8 +626,8 @@ licences. FunSuite's licence does not change any of these terms.
   10.5281/zenodo.8144459, "The Natural Products Atlas - data download", J. A. van Santen, R. G. Linington and NP Atlas
   Contributors; file np_atlas_2024_03.tsv, 33,253,716 bytes, sha256 c3075b3c4f1ea9e6774540a37798809dbcdc55e6487ad787e0bc4b7311de4b3e).
   src/funsuite_bgc_np/resources/naming/mibig_compound_stems.yaml (card T735 part B, the user's decision of 2026-11-12) lists,
-  among its 6,712 stems, the first words of the names of NPAtlas' fungal compounds (22,308 names of 22,942 fungal compounds, 5,667
-  stems, 5,136 of them in no other source; counted under `npatlas:v2024_03:compound_names` in `source.by_source`, with the file's size,
+  among its 6,703 stems, the first words of the names of NPAtlas' fungal compounds (22,308 names of 22,942 fungal compounds, 5,658
+  stems, 5,127 of them in no other source; counted under `npatlas:v2024_03:compound_names` in `source.by_source`, with the file's size,
   sha256 and md5 under `source.npatlas`), as its build_compound_stems.py wrote them from the pinned download (a maintainer's script
   reads the file once; FunSuite downloads nothing of NPAtlas at setup or at run time); BGC Annotate's product names read the list to refuse a
   name that carries a compound's name (rule P18). The names are changed (a stem is the first word of a name, in lower case); no structure,
@@ -652,7 +652,7 @@ licences. FunSuite's licence does not change any of these terms.
   module or BRITE hierarchy or whose definition names a compound, the identifier, KEGG's definition and
   the four flags, as its build_ko_specificity.py wrote them; BGC Annotate's reconciliation reads it.
   src/funsuite_bgc_np/resources/naming/mibig_compound_stems.yaml (card T735, the user's decision of 2026-11-12) lists, among
-  its 6,712 stems, the first words of the first names of 2,328 KEGG COMPOUND entries of KEGG Release 120.0 that sit only on
+  its 6,703 stems, the first words of the first names of 2,328 KEGG COMPOUND entries of KEGG Release 120.0 that sit only on
   KEGG's secondary-metabolite maps (the file counts them under `kegg:list/compound` in `source.by_source`, and records the answers' sha256, size
   and lines and the day, 2026-11-11, under `source.kegg`), as its build_compound_stems.py wrote them; BGC Annotate's product names read it
   to refuse a name that carries a compound's name (rule P18).

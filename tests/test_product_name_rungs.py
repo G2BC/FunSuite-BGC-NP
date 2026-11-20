@@ -311,6 +311,8 @@ class TestTheTables:
         for name in ("amichalasine biosynthesis protein", "chilenopeptin synthetase", "aspersteroid A hydroxylase"):
             assert CLEAN.pathway_reason(name, stems), name
         assert not {"peptide", "structure", "orotidine", "ceramide", "resorcinol"} & stems
+        # the nine more words the user added to GENERIC (2026-11-20): protein-family homonyms of a fungal compound, primary metabolism, substrates that name degradation enzymes
+        assert not set(NINE_MORE_GENERIC_WORDS) & stems
         for name in (
             "orotidine-5'-phosphate decarboxylase",  # the one harmful change of the batch measured before the word went to GENERIC: it must stay allowed
             "nonribosomal peptide synthetase",
@@ -318,6 +320,16 @@ class TestTheTables:
             "structure-specific endonuclease subunit SLX4",
             "ceramide glucosyltransferase",
             "resorcinol 4-hydroxylase",
+            "Striatin Pro11",
+            "striatin-interacting protein",
+            "plastin-1",
+            "Lap-Emerin-Man domain protein 2",
+            "cerebroside-sulfatase",
+            "tRNA(Phe) [7-(3-amino-3-carboxypropyl)wyosine(37)-O]-methyltransferase",
+            "pyrrolysine--tRNA(Pyl) ligase",
+            "naphthalene 1,2-dioxygenase",
+            "styrene monooxygenase",
+            "pyrogallol 1,2-oxygenase",
         ):
             assert CLEAN.pathway_reason(name, stems) is None, name
 
@@ -331,6 +343,14 @@ class TestTheTables:
         assert set(source["excluded_generic"]) == set(build_module().GENERIC) and not set(source["excluded_generic"]) & set(document["stems"])
         assert {"amino", "amine", "hydroxyurea", "methylmalonyl"} <= set(source["excluded_generic"])
         assert {"peptide", "structure", "orotidine", "ceramide", "resorcinol"} <= set(source["excluded_generic"])  # T735 part B
+        assert set(NINE_MORE_GENERIC_WORDS) <= set(source["excluded_generic"])
+
+    def test_the_nine_words_the_user_added_to_generic_give_no_stem(self):
+        """T735 part B (2026-11-20, "ok. add them"): each is a compound's name in NPAtlas or KEGG and ordinary vocabulary of protein names, so the build writes no stem for it."""
+        build = build_module()
+        assert set(NINE_MORE_GENERIC_WORDS) <= set(build.GENERIC) and list(build.GENERIC) == sorted(build.GENERIC)
+        assert build.stems_of({f"{word.capitalize()} A": {build.SOURCE_NPATLAS} for word in NINE_MORE_GENERIC_WORDS}) == {}
+        assert set(build.stems_of({"Striatin A": {build.SOURCE_NPATLAS}, "Amichalasine A": {build.SOURCE_NPATLAS}})) == {"amichalasine"}
 
     def test_the_committed_list_records_the_kegg_answers_it_was_built_from(self):
         """T735: KEGG has no release to pin, so the list records the release line, the day and each answer's sha256, size and lines, as ``ko_specificity.tsv`` does."""
@@ -556,6 +576,10 @@ class TestTheTables:
         with pytest.raises(SystemExit, match="is not NPAtlas v2024_03"):
             build.main(["build_compound_stems.py", str(root), "--kegg-cache", str(cache), "--npatlas-tsv", str(wrong)])
         assert not (tmp_path / "stems.yaml").exists()
+
+
+#: The nine words B's footprint showed that are ordinary protein vocabulary, added to ``GENERIC`` on the user's word (2026-11-20).
+NINE_MORE_GENERIC_WORDS = ("striatin", "plastin", "emerin", "cerebroside", "wyosine", "pyrrolysine", "naphthalene", "styrene", "pyrogallol")
 
 
 def build_module():

@@ -30,8 +30,8 @@ source:
   curated_bgc_builder: "4"
   funbgcs_data_commit: "8f01b4319cb9096a7abbc18bab5a03fe62dc0846"
   compound_names: 26227
-  by_source: {"compounds.tsv": {"names": 1537, "stems": 775, "stems_only_here": 144}, "kegg:list/compound": {"names": 2328, "stems": 785, "stems_only_here": 715}, "mibig_entries.jsonl:compound": {"names": 1356, "stems": 582, "stems_only_here": 33}, "mibig_entries.jsonl:path_product": {"names": 46, "stems": 21, "stems_only_here": 1}, "npatlas:v2024_03:compound_names": {"names": 22308, "stems": 5667, "stems_only_here": 5136}}
-  excluded_generic: ["amine", "amino", "antibiotic", "biotin", "butyrolactone", "ceramide", "choline", "chromane", "compound", "hydroxyurea", "isoindolinone", "methylmalonyl", "naphthopyrone", "orotidine", "peptide", "prenylhydroquinone", "resorcinol", "structure"]
+  by_source: {"compounds.tsv": {"names": 1537, "stems": 775, "stems_only_here": 144}, "kegg:list/compound": {"names": 2328, "stems": 785, "stems_only_here": 715}, "mibig_entries.jsonl:compound": {"names": 1356, "stems": 582, "stems_only_here": 33}, "mibig_entries.jsonl:path_product": {"names": 46, "stems": 21, "stems_only_here": 1}, "npatlas:v2024_03:compound_names": {"names": 22308, "stems": 5658, "stems_only_here": 5127}}
+  excluded_generic: ["amine", "amino", "antibiotic", "biotin", "butyrolactone", "ceramide", "cerebroside", "choline", "chromane", "compound", "emerin", "hydroxyurea", "isoindolinone", "methylmalonyl", "naphthalene", "naphthopyrone", "orotidine", "peptide", "plastin", "prenylhydroquinone", "pyrogallol", "pyrrolysine", "resorcinol", "striatin", "structure", "styrene", "wyosine"]
   kegg:
     release: KEGG Release 120.0, October 1, 2026
     read_on: '2026-11-11'
@@ -1285,7 +1285,6 @@ stems:
   cercosporene: ["Cercosporene A", "Cercosporene B", "Cercosporene C", "Cercosporene D", "Cercosporene E", "Cercosporene F"]
   cercosporin: ["Cercosporin", "cercosporin"]
   cerdarin: ["Cerdarin"]
-  cerebroside: ["Cerebroside E"]
   cerevisterol: ["Cerevisterol"]
   cerinolactone: ["Cerinolactone"]
   ceriponol: ["Ceriponol A", "Ceriponol E", "Ceriponol G"]
@@ -2378,7 +2377,6 @@ stems:
   emerimicin: ["Emerimicin III", "Emerimicin IV", "Emerimicin IX", "Emerimicin V", "Emerimicin VI", "Emerimicin VII", "Emerimicin X", "emerimicin IX", "emerimicin V", "emerimicin VI", "emerimicin VII", "emerimicin X"]
   emerimicins: ["emerimicins"]
   emerimidine: ["Emerimidine A", "Emerimidine B"]
-  emerin: ["Emerin"]
   emerindanol: ["emerindanol B"]
   emerindole: ["Emerindole"]
   emerione: ["Emerione A", "Emerione B", "Emerione C"]
@@ -4109,7 +4107,6 @@ stems:
   nanangelenin: ["Nanangelenin A", "Nanangelenin B", "Nanangelenin C", "Nanangelenin D", "Nanangelenin E", "Nanangelenin F", "nanangelenin", "nanangelenin B"]
   nanangenine: ["Nanangenine A", "Nanangenine D", "Nanangenine E", "Nanangenine F", "Nanangenine G", "Nanangenine H", "nanangenine A", "nanangenine B", "nanangenine C"]
   nanangenines: ["nanangenines"]
-  naphthalene: ["Naphthalene A", "Naphthalene B"]
   naphthomycin: ["Naphthomycin F"]
   naphthone: ["Naphthone C"]
   narbomycin: ["Narbomycin"]
@@ -5103,7 +5100,6 @@ stems:
   plactin: ["Plactin B", "Plactin D"]
   plakinamine: ["Plakinamine C", "Plakinamine D"]
   plastatin: ["Plastatin"]
-  plastin: ["Plastin A", "Plastin B", "Plastin C", "Plastin D"]
   platencin: ["Platencin", "Platencin SL2"]
   platydesmine: ["Platydesmine"]
   plaunotol: ["Plaunotol"]
@@ -5356,14 +5352,12 @@ stems:
   pyripyropene: ["Pyripyropene A", "Pyripyropene B", "Pyripyropene C", "Pyripyropene D", "Pyripyropene F", "Pyripyropene G", "Pyripyropene H", "Pyripyropene I", "Pyripyropene J", "Pyripyropene K", "Pyripyropene L", "Pyripyropene M", "Pyripyropene N", "Pyripyropene O", "Pyripyropene P", "Pyripyropene Q", "Pyripyropene R", "Pyripyropene S", "Pyripyropene T", "pyripyropene A"]
   pyristriatin: ["Pyristriatin A", "Pyristriatin B"]
   pyroclavine: ["Pyroclavine"]
-  pyrogallol: ["Pyrogallol"]
   pyromyxone: ["Pyromyxone A", "Pyromyxone B", "Pyromyxone C", "Pyromyxone D"]
   pyrophen: ["Pyrophen", "pyrophen"]
   pyrrocidine: ["Pyrrocidine A", "Pyrrocidine B", "pyrrocidine A", "pyrrocidine B"]
   pyrrocidines: ["pyrrocidines"]
   pyrrolnitrin: ["Pyrrolnitrin"]
   pyrrolocin: ["Pyrrolocin A", "Pyrrolocin B", "pyrrolocin", "pyrrolocin A"]
-  pyrrolysine: ["Pyrrolysine"]
   pyrropirone: ["Pyrropirone F"]
   pyrrospirone: ["Pyrrospirone A", "Pyrrospirone B", "Pyrrospirone C", "Pyrrospirone D", "Pyrrospirone E", "Pyrrospirone G", "Pyrrospirone H", "Pyrrospirone I", "Pyrrospirone J", "Pyrrospirone K", "Pyrrospirone L", "Pyrrospirone M", "Pyrrospirone N", "Pyrrospirone O", "Pyrrospirone P", "Pyrrospirone Q"]
   pyruvophenone: ["Pyruvophenone"]
@@ -5993,7 +5987,6 @@ stems:
   strepsilin: ["Strepsilin"]
   streptofactin: ["Streptofactin"]
   streptomycin: ["Streptomycin"]
-  striatin: ["Striatin B", "Striatin C"]
   striatisporin: ["Striatisporin A"]
   striatisporolide: ["Striatisporolide A"]
   striatoid: ["Striatoid A", "Striatoid B", "Striatoid C", "Striatoid D", "Striatoid E", "Striatoid F"]
@@ -6007,7 +6000,6 @@ stems:
   strossmayerin: ["Strossmayerin", "strossmayerin"]
   strychnine: ["Strychnine"]
   stylopine: ["Stylopine"]
-  styrene: ["Styrene"]
   subenniatin: ["Subenniatin A", "Subenniatin B"]
   subglutinol: ["Subglutinol A", "Subglutinol B", "Subglutinol C", "Subglutinol D", "subglutinol A", "subglutinol B"]
   sublobaric: ["Sublobaric acid"]
@@ -6690,7 +6682,6 @@ stems:
   wortmannin: ["Wortmannin", "Wortmannin C", "Wortmannin D"]
   wortmannine: ["Wortmannine A", "Wortmannine B", "Wortmannine B1", "Wortmannine B2", "Wortmannine B3", "Wortmannine B4", "Wortmannine C", "Wortmannine E", "Wortmannine F", "Wortmannine G", "Wortmannine H"]
   wortmannolol: ["Wortmannolol"]
-  wyosine: ["Wyosine"]
   xanalterate: ["Xanalterate A"]
   xanthepinone: ["Xanthepinone"]
   xanthocillin: ["xanthocillin"]

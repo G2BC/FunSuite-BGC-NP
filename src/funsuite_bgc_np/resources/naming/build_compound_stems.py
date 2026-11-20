@@ -75,7 +75,11 @@ VERSION = "1.3.0"
 #: vocabulary of protein names, not compounds: "peptide" ("nonribosomal peptide synthetase", "glutaminyl-peptide cyclotransferase": it also fails the test
 #: that no name a table writes carries a stem), "structure" ("structure-specific endonuclease subunit SLX4"), "orotidine" ("orotidine-5'-phosphate
 #: decarboxylase": primary pyrimidine metabolism, the one harmful change measured on the batch), "ceramide" ("ceramide glucosyltransferase", "ceramide
-#: synthase") and "resorcinol" ("resorcinol 4-hydroxylase").
+#: synthase") and "resorcinol" ("resorcinol 4-hydroxylase"). The user then added nine more of the words B's footprint showed (2026-11-20, "ok. add them"), in
+#: three groups: protein-family homonyms of a fungal compound ("striatin": the STRIPAK component "Striatin Pro11"; "plastin": "plastin-1"; "emerin": "Lap-Emerin-Man
+#: domain protein 2"), primary metabolism ("cerebroside": "cerebroside-sulfatase"; "wyosine": the tRNA(Phe) wyosine-modifying enzymes; "pyrrolysine":
+#: "pyrrolysine--tRNA(Pyl) ligase") and substrates that name degradation enzymes ("naphthalene": "naphthalene 1,2-dioxygenase"; "styrene": "styrene monooxygenase";
+#: "pyrogallol": "pyrogallol 1,2-oxygenase").
 GENERIC = (
     "amine",
     "amino",
@@ -83,18 +87,27 @@ GENERIC = (
     "biotin",
     "butyrolactone",
     "ceramide",
+    "cerebroside",
     "choline",
     "chromane",
     "compound",
+    "emerin",
     "hydroxyurea",
     "isoindolinone",
     "methylmalonyl",
+    "naphthalene",
     "naphthopyrone",
     "orotidine",
     "peptide",
+    "plastin",
     "prenylhydroquinone",
+    "pyrogallol",
+    "pyrrolysine",
     "resorcinol",
+    "striatin",
     "structure",
+    "styrene",
+    "wyosine",
 )
 _TRIVIAL = re.compile(r"^([A-Za-z]{4,})(?:[ -]?(?:[A-Za-z0-9]{1,3}|acid))?$")
 OUTPUT = Path(__file__).with_name("mibig_compound_stems.yaml")
