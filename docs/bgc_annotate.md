@@ -250,7 +250,7 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    no summary in the dataset, a run with no annotator (every gene `E5` / `unknown`: "Not computed"), an annotator that did not
    search a gene ("Not run") and one that searched it and found nothing are each said apart. The step's own page
    (`#/bgc-annotate`, T351, `docs/pipeline_five_steps.md` §3.8) lists one row per cluster of the dataset with the same summary in a
-   table (genes per role and per level, the catalytic-integrity and unknown shares, the TF and TC families, the annotators that ran
+   table (genes per role and per level, the integrity-check and unknown shares, the TF and TC families, the annotators that ran
    and those that did not; `annotationRecord.ts` `annotationOverview`), and the cluster's id opens the BGC page on this tab
    (`#/bgcs/<id>?tab=annotate`, `web/src/utils/bgcRoute.ts`). When no cluster of the dataset has a summary, or every summary is of a run
    that ran no annotator, the page says so for the sample (the two sentences of the tab, "any cluster" for "this cluster") with the
@@ -259,7 +259,7 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    **The other pages (T368, decision 42 C223).** BGC Annotate's results reach every page that lists clusters or summarises the
    sample, each through `annotationRecord.ts` (`annotationCell` for a cluster): the dashboard (the
    BGC Mining page) has a BGC Annotate card (clusters with a summary, genes per role and per evidence level added up, the genes of
-   unknown role, the catalytic-integrity share where it can be added up, the reconciliation method, and a button to the step
+   unknown role, the integrity-check share where it can be added up, the reconciliation method, and a button to the step
    page) and a BGC Annotate column in its top hits; the BGC Explorer, the Chemical Classification table and the Bioactivity &
    Properties table have the same column (a cluster's genes, the roles that hold one with their counts, the share of genes of
    unknown role); the GCF network's details drawer has a row. A cluster with no summary, or from a run that ran no annotator, says
