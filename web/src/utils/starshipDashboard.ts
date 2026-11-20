@@ -335,6 +335,7 @@ export function annotatorCoverage(metadata: unknown): CoverageRow[] {
 
 export type { GoView } from './goTerms.ts';
 export type { ToolBarKind, ToolBarsView } from './genePrediction.ts';
+export { TOOL_BAR_SECTION_WORDS } from './genePrediction.ts';
 
 export interface GeneAnnotationView {
   genes: readonly DashboardGene[];

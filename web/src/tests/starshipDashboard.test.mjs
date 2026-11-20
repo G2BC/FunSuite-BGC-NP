@@ -103,21 +103,45 @@ describe('the dataset is the Starship the approved pages draw (T801)', () => {
     assert.strictEqual(s.genes[0].verdict, 'weak', 'the weakest first');
   });
 
-  it('the tools: the five predictors, the consensus, the projection, then MetaEuk 68 and miniprot 79 behind a rule, with the 35 genes miniprot supports (f2)', () => {
+  it('the tools: the five predictors, the evidence (MetaEuk 68, miniprot 79 with the 35 genes it supports, starfish 3, Pfam 31), the combination and the final gene set of 46 (T815)', () => {
     const bars = EX.genePrediction.bars;
     assert.deepStrictEqual(
       bars.groups.map((g) => g.label),
-      ['geneML', 'Tiberius', 'Vipsania', 'Helixer', 'ANNEVO', 'TSEBRA', 'Projection', 'MetaEuk', 'miniprot'],
+      ['geneML', 'Tiberius', 'Vipsania', 'Helixer', 'ANNEVO', 'MetaEuk', 'miniprot', 'starfish', 'Pfam', 'TSEBRA', 'Rescue', 'Projection', 'Family domains', 'Kept genes'],
     );
-    assert.deepStrictEqual(bars.groups[0].bars.map((b) => [b.kind, b.value]), [['proposed', 41], ['kept', 35]]);
-    assert.deepStrictEqual(bars.groups[7].bars.map((b) => [b.kind, b.value]), [['evidence', 68]]);
-    assert.deepStrictEqual(bars.groups[8].bars.map((b) => [b.kind, b.value]), [['evidence', 79], ['supported', 35]]);
-    assert.deepStrictEqual(bars.groups.map((g) => g.evidenceFirst), [false, false, false, false, false, false, false, true, false]);
+    assert.deepStrictEqual(bars.groups.map((g) => g.section), [
+      'predictors', 'predictors', 'predictors', 'predictors', 'predictors', 'evidence', 'evidence', 'evidence', 'evidence', 'combination', 'combination', 'combination', 'combination', 'final',
+    ]);
+    assert.deepStrictEqual(bars.groups.filter((g) => g.sectionFirst).map((g) => g.label), ['geneML', 'MetaEuk', 'TSEBRA', 'Kept genes']);
+    const of = (label) => bars.groups.find((g) => g.label === label).bars.map((b) => [b.kind, b.value]);
+    assert.deepStrictEqual(of('geneML'), [['proposed', 41], ['kept', 35]]);
+    assert.deepStrictEqual(of('MetaEuk'), [['evidence', 68]]);
+    assert.deepStrictEqual(of('miniprot'), [['evidence', 79], ['supported', 35]]);
+    assert.deepStrictEqual(of('starfish'), [['evidence', 3]]);
+    assert.deepStrictEqual(of('Pfam'), [['evidence', 31]]);
+    assert.deepStrictEqual(of('TSEBRA'), [['proposed', 41], ['kept', 29]]);
+    assert.deepStrictEqual(of('Rescue'), [['kept', 13]]);
+    assert.deepStrictEqual(of('Projection'), [['proposed', 2], ['kept', 2]]);
+    assert.deepStrictEqual(of('Family domains'), [['kept', 2]]);
+    assert.deepStrictEqual(of('Kept genes'), [['final', 46]]);
+    assert.strictEqual(
+      bars.groups.at(-1).bars[0].title,
+      "Final gene set: 46 kept genes: 29 from TSEBRA's consensus, 13 from the rescue, 2 from the related-species projection, 2 from the family-domain choice",
+    );
     assert.strictEqual(bars.top, 79);
-    // the host-genome models of SSB000683.1 answered: lifted 33, kept 10, of which a host model supports 9
-    const host = TY.genePrediction.bars.groups.find((g) => g.tool === 'host_models');
+    assert.deepStrictEqual(bars.kinds, ['proposed', 'kept', 'supported', 'evidence', 'final']);
+    // the host-genome models of SSB000683.1 answered: lifted 33, kept 10, of which a host model supports 9; they come right after the consensus, as the strategy runs them
+    const typical = TY.genePrediction.bars;
+    assert.deepStrictEqual(typical.groups.filter((g) => g.section === 'combination').map((g) => g.label), ['TSEBRA', 'Host models', 'Rescue', 'Projection', 'Family domains']);
+    const host = typical.groups.find((g) => g.tool === 'host_models');
     assert.deepStrictEqual(host.bars.map((b) => [b.kind, b.value]), [['proposed', 33], ['kept', 10], ['supported', 9]]);
     assert.strictEqual(EX.genePrediction.bars.groups.find((g) => g.tool === 'host_models'), undefined, 'a tool that failed has no bar');
+    // every kept gene is decided by one stage: the kept bars of the combination add up to the final gene set
+    for (const view of [bars, typical]) {
+      const kept = view.groups.filter((g) => g.section === 'combination').flatMap((g) => g.bars.filter((b) => b.kind === 'kept').map((b) => b.value));
+      assert.strictEqual(kept.reduce((a, b) => a + b, 0), view.groups.at(-1).bars[0].value);
+    }
+    assert.strictEqual(typical.groups.at(-1).bars[0].value, 58);
   });
 
   it('starfish\'s six families by state: the captain and the NLR intact, the Myb disrupted (f2); five of seven intact (f3)', () => {
@@ -224,7 +248,11 @@ describe('a result written before the new blocks, and a result with no gene summ
   it('with no gene-support list, no evidence-model counts, no GO block and no family names: the page draws the rest and the support figure is not drawn', () => {
     const old = clone(EXAMPLE);
     delete old.metadata.gene_prediction.gene_support;
-    for (const run of old.metadata.gene_prediction.predictors) delete run.evidence_models;
+    delete old.metadata.gene_prediction.genes_by_stage;
+    for (const run of old.metadata.gene_prediction.predictors) {
+      delete run.evidence_models;
+      delete run.evidence_loci;
+    }
     delete old.metadata.reconciliation.go_terms;
     delete old.metadata.reconciliation.family_names;
     const view = dash.starshipDashboardView(old, null);
@@ -232,8 +260,12 @@ describe('a result written before the new blocks, and a result with no gene summ
     assert.strictEqual(view.genePrediction.figures.weak, null, 'null is never zero');
     assert.strictEqual(view.genePrediction.figures.withAlignment, 35, 'miniprot\'s own count of the genes it supports stands in');
     assert.strictEqual(view.genePrediction.figures.underGene !== null, true, 'the genes of the dataset give the share under a gene');
-    assert.deepStrictEqual(view.genePrediction.bars.groups.map((g) => g.label).slice(-2), ['Projection', 'miniprot'], 'MetaEuk has no evidence model count and no bar');
-    assert.deepStrictEqual(view.genePrediction.bars.groups.at(-1).bars.map((b) => b.kind), ['supported']);
+    // a summary written before T790 and T815: MetaEuk, starfish and the Pfam scan have no count, the rescue and the family-domain choice no stage; the consensus and the projection
+    // keep their own genes_kept and the final gene set is the gene count
+    assert.deepStrictEqual(view.genePrediction.bars.groups.map((g) => g.label).slice(5), ['miniprot', 'TSEBRA', 'Projection', 'Kept genes'], 'no bar for a count not recorded');
+    assert.deepStrictEqual(view.genePrediction.bars.groups.find((g) => g.label === 'miniprot').bars.map((b) => b.kind), ['supported']);
+    assert.deepStrictEqual(view.genePrediction.bars.groups.find((g) => g.label === 'TSEBRA').bars.map((b) => [b.kind, b.value]), [['proposed', 41], ['kept', 29]]);
+    assert.strictEqual(view.genePrediction.bars.groups.at(-1).bars[0].title, 'Final gene set: 46 kept genes');
     assert.strictEqual(view.geneAnnotation.go, null);
     assert.strictEqual(view.geneAnnotation.figures.genes, 46);
     assert.strictEqual(view.map.facts[0], '46 genes');

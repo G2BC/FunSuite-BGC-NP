@@ -42,6 +42,7 @@ from funsuite_bgc_np.consolidation.models import (
     GENE_PREDICTION_ROLES,
     ConsolidatedSampleReport,
     GeneModelSupport,
+    GeneStage,
     GenePredictionInput,
     GenePredictionReport,
     GenePredictionRole,
@@ -53,7 +54,7 @@ from funsuite_bgc_np.consolidation.models import (
     StepStatus,
 )
 from funsuite_bgc_np.gene_prediction import check_single_sequence_input, finalize_report, gene_prediction_summary, input_block as guard_input_block
-from funsuite_bgc_np.gene_prediction.genes_per_tool import EVIDENCE_MODEL_KEYS, evidence_models
+from funsuite_bgc_np.gene_prediction.genes_per_tool import EVIDENCE_MODEL_KEYS, GENE_STAGES, GENES_PER_TOOL_KEY, evidence_loci, evidence_models, gene_stage, genes_by_stage
 from funsuite_bgc_np.gene_prediction.input_guard import GUARD_METHOD
 from funsuite_bgc_np.gene_prediction.report import GENE_PREDICTION_SUMMARY_KEY, gene_support, weak_flag_source
 from funsuite_bgc_np.pipeline_steps import GENE_PREDICTION
@@ -547,6 +548,83 @@ class TestTheEvidenceToolsModels:
         assert evidence_models(run("miniprot", "miniprot", "protein_evidence", parameters={"predictions": 5})) is None
         assert evidence_models(run("geneml", "geneML", "predictor", parameters={"predictions": 5, "candidates": 5})) is None
         assert evidence_models(run("metaeuk", "MetaEuk", "predictor", parameters={"predictions": 5})) is None
+
+
+class TestTheStagesAndTheEvidenceLoci:
+    """T815: the kept genes by the stage that decided each (``GenePredictionSummary.genes_by_stage``) and the loci of starfish and the Pfam scan (``evidence_loci``)."""
+
+    @staticmethod
+    def _one_of_each() -> GenePredictionReport:
+        projected = complete_report().genes[-1].projected_from
+        return _with_genes(
+            _kept("g00010", 100, 3, 2),  # the consensus selected it
+            _kept("g00020", 500, 2, 1, curation="host_confirmed", host_source="refseq"),  # the consensus's, a host model agrees
+            _kept("g00030", 900, 1, 0, curation="host_model_conflict", host_source="refseq"),  # the consensus's, the host model disagrees
+            _kept("g00040", 1300, 0, 0, sources=("host_models",), curation="host_recovered", host_source="refseq"),
+            _kept("g00050", 1700, 1, 0, curation="host_corrected", host_source="refseq"),
+            _kept("g00060", 2100, 1, 0, curation="family_domain_choice", host_source="refseq"),  # a family-domain choice of a host model is the host's
+            _kept("g00070", 2500, 2, 1, curation="family_domain_choice"),
+            _kept("g00080", 2900, 1, 0, curation="single_source"),
+            _kept("g00090", 3300, 1, 2, curation="supported_rescue"),
+            _kept("g00100", 3700, 0, 2, sources=("homology_projected",), curation="homology_projected", projected_from=projected),
+        )
+
+    def test_every_kept_gene_is_in_one_stage_and_the_stages_add_up_to_the_gene_count(self) -> None:
+        report = self._one_of_each()
+        assert [gene_stage(g) for g in report.genes] == [
+            "consensus", "consensus", "consensus", "host_model", "host_model", "host_model", "family_domain_choice", "rescue", "rescue", "projection",
+        ]
+        stages = genes_by_stage(report.genes)
+        assert list(stages) == list(GENE_STAGES) == list(get_args(GeneStage))
+        assert stages == {"consensus": 3, "host_model": 3, "rescue": 2, "projection": 1, "family_domain_choice": 1}
+        assert sum(stages.values()) == len(report.genes)
+        assert genes_by_stage([]) == dict.fromkeys(GENE_STAGES, 0), "a stage with no gene is a recorded zero"
+
+    def test_the_stages_equal_the_per_tool_counts_of_the_consensus_the_host_and_the_projection(self) -> None:
+        # the invented genes' per-tool counts are derived from them: the base report's stamped counts describe its own genes (``genes_per_tool.report_tool_genes``)
+        unstamped = self._one_of_each()
+        unstamped = unstamped.model_copy(update={"metadata": {k: v for k, v in unstamped.metadata.items() if k != GENES_PER_TOOL_KEY}})
+        for report in (unstamped, complete_report()):
+            summary = gene_prediction_summary(report)
+            kept = {p.role: p.genes_kept for p in summary.predictors if p.genes_kept is not None}
+            stages = summary.genes_by_stage or {}
+            assert sum(stages.values()) == summary.gene_count
+            for role, stage in (("consensus", "consensus"), ("projection", "projection"), ("host_curation", "host_model")):
+                if role in kept:
+                    assert kept[role] == stages[stage], role
+
+    def test_starfish_and_the_pfam_scan_carry_their_loci_and_no_other_tool_does(self) -> None:
+        report = complete_report()
+        summary = gene_prediction_summary(report)
+        assert {p.tool: p.evidence_loci for p in summary.predictors if p.evidence_loci is not None} == {
+            "starfish": len(report.starfish.loci), "pfam": report.pfam_scan.loci,
+        }
+
+    def test_a_tool_that_did_not_answer_or_a_report_with_no_record_has_none_never_zero(self) -> None:
+        report = complete_report()
+        assert evidence_loci(run("starfish", "starfish", "family_finder", state="failed"), report) is None
+        assert evidence_loci(run("starfish", "starfish", "family_finder"), report.model_copy(update={"starfish": None})) is None
+        assert evidence_loci(run("pfam", "Pfam domain scan", "domain_scan"), report.model_copy(update={"pfam_scan": None})) is None
+        assert evidence_loci(run("metaeuk", "MetaEuk", "protein_evidence"), report) is None
+
+    def test_an_older_summary_loads_with_none(self) -> None:
+        older = gene_prediction_summary(complete_report()).model_dump(mode="json")
+        del older["genes_by_stage"]
+        for tool in older["predictors"]:
+            del tool["evidence_loci"]
+        loaded = GenePredictionSummary.model_validate(older)
+        assert loaded.genes_by_stage is None and all(t.evidence_loci is None for t in loaded.predictors)
+
+    def test_the_two_real_starships_split_their_kept_genes_by_stage(self) -> None:
+        fixture = json.loads((REPO / "web" / "src" / "tests" / "genePrediction.support.json").read_text(encoding="utf-8"))
+        expected = {
+            "SSB002279.1": ({"consensus": 29, "host_model": 0, "rescue": 13, "projection": 2, "family_domain_choice": 2}, {"starfish": 3, "pfam": 31}),
+            "SSB000683.1": ({"consensus": 31, "host_model": 10, "rescue": 12, "projection": 1, "family_domain_choice": 4}, {"starfish": 7, "pfam": 24}),
+        }
+        for tag, (stages, loci) in expected.items():
+            summary = GenePredictionSummary.model_validate(fixture[tag])
+            assert summary.genes_by_stage == stages and sum(stages.values()) == summary.gene_count, tag
+            assert {t.tool: t.evidence_loci for t in summary.predictors if t.evidence_loci is not None} == loci, tag
 
 
 class TestTheMerge:

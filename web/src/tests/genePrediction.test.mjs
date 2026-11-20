@@ -21,6 +21,7 @@ const repoRoot = path.resolve(here, '..', '..', '..');
 const read = (...parts) => fs.readFileSync(path.join(repoRoot, ...parts), 'utf-8');
 const models = read('src', 'funsuite_bgc_np', 'consolidation', 'models.py');
 const jobModule = read('src', 'funsuite_bgc_np', 'server', 'gene_prediction_job.py');
+const genesPerTool = read('src', 'funsuite_bgc_np', 'gene_prediction', 'genes_per_tool.py');
 const real = JSON.parse(fs.readFileSync(path.join(here, 'genePrediction.real.json'), 'utf-8'));
 const golden = JSON.parse(fs.readFileSync(path.join(here, 'genePrediction.summary.json'), 'utf-8'));
 // T766: the summary of the REAL report of the Starship SSB000429.1 (strategy combined, EBC workstation, 2026-11-07), made by tests/fixtures/gene_prediction/make_tool_genes_fixture.py
@@ -38,9 +39,10 @@ const reportOf = (summary, extra = {}) => ({ metadata: { gene_prediction: summar
 const withoutNew = (summary) => {
   const old = { ...summary };
   for (const key of ['input_format', 'input_organism', 'input_strain', 'non_acgt_bp', 'locus_tag_scheme', 'gene_flags', 'rejected_count', 'rejected_by_rule', 'deferred_lesion_loci', 'unsupported_candidates', 'host_models', 'curation_by_kind', 'read_by_bgc_mining']) delete old[key];
-  old.predictors = old.predictors.map(({ genes_called, genes_kept, genes_supported, evidence_models, method, note, ...rest }) => rest);
+  old.predictors = old.predictors.map(({ genes_called, genes_kept, genes_supported, evidence_models, evidence_loci, method, note, ...rest }) => rest);
   delete old.gene_support;
   delete old.weak_flag_source;
+  delete old.genes_by_stage;
   return old;
 };
 
@@ -466,6 +468,58 @@ function battery(mod) {
     assert.deepStrictEqual([row.role, row.state], ['new_role', 'new_state']);
   });
 
+  // T815: every source of a kept gene and the final gene set, in the figure of the Starship dashboard
+  check('the stages of the strategy are the producer\'s, in its order', () => {
+    const match = genesPerTool.match(/GENE_STAGES: tuple\[str, \.\.\.\] = \(([^)]*)\)/);
+    assert.ok(match, 'genes_per_tool.GENE_STAGES');
+    assert.deepStrictEqual([...mod.GENE_STAGES], [...match[1].matchAll(/"([a-z_]+)"/g)].map((m) => m[1]));
+  });
+  check('the figure has the four parts, the evidence loci and the final gene set of SSB002279.1', () => {
+    const view = mod.toolBars(support['SSB002279.1']);
+    const of = (label) => view.groups.find((g) => g.label === label)?.bars.map((b) => [b.kind, b.value]);
+    assert.deepStrictEqual(of('starfish'), [['evidence', 3]]);
+    assert.deepStrictEqual(of('Pfam'), [['evidence', 31]]);
+    assert.deepStrictEqual(of('Rescue'), [['kept', 13]]);
+    assert.deepStrictEqual(of('Family domains'), [['kept', 2]]);
+    assert.deepStrictEqual(of('Kept genes'), [['final', 46]]);
+    assert.deepStrictEqual([...new Set(view.groups.map((g) => g.section))], ['predictors', 'evidence', 'combination', 'final']);
+    assert.deepStrictEqual(view.groups.filter((g) => g.sectionFirst).map((g) => g.section), ['predictors', 'evidence', 'combination', 'final']);
+  });
+  check('the kept genes of the combination add up to the final gene set, in the order the strategy runs it', () => {
+    for (const tag of ['SSB002279.1', 'SSB000683.1']) {
+      const view = mod.toolBars(support[tag]);
+      const kept = view.groups.filter((g) => g.section === 'combination').flatMap((g) => g.bars.filter((b) => b.kind === 'kept').map((b) => b.value));
+      assert.strictEqual(kept.reduce((a, b) => a + b, 0), support[tag].gene_count, tag);
+      assert.strictEqual(view.groups.at(-1).bars[0].value, support[tag].gene_count, tag);
+    }
+    assert.deepStrictEqual(mod.toolBars(support['SSB000683.1']).groups.filter((g) => g.section === 'combination').map((g) => g.label), ['TSEBRA', 'Host models', 'Rescue', 'Projection', 'Family domains']);
+  });
+  check('the final bar names the stages that gave genes, and a summary with no stage names none', () => {
+    assert.strictEqual(
+      mod.toolBars(support['SSB000683.1']).groups.at(-1).bars[0].title,
+      "Final gene set: 58 kept genes: 31 from TSEBRA's consensus, 10 from the host-genome models, 12 from the rescue, 1 from the related-species projection, 4 from the family-domain choice",
+    );
+    assert.strictEqual(
+      mod.toolBars(support['SSB002279.1']).groups.at(-1).bars[0].title,
+      "Final gene set: 46 kept genes: 29 from TSEBRA's consensus, 13 from the rescue, 2 from the related-species projection, 2 from the family-domain choice",
+      'a stage that gave no gene (the host-genome models of SSB002279.1, which failed) is not named',
+    );
+    const older = { ...support['SSB002279.1'], genes_by_stage: undefined, predictors: support['SSB002279.1'].predictors.map(({ evidence_loci, ...rest }) => rest) };
+    const view = mod.toolBars(older);
+    assert.strictEqual(view.groups.at(-1).bars[0].title, 'Final gene set: 46 kept genes');
+    assert.deepStrictEqual(view.groups.map((g) => g.label).filter((l) => ['Rescue', 'Family domains', 'starfish', 'Pfam'].includes(l)), [], 'no bar for a count not recorded');
+    assert.deepStrictEqual(view.groups.find((g) => g.label === 'TSEBRA').bars.map((b) => [b.kind, b.value]), [['proposed', 41], ['kept', 29]], 'the consensus keeps its own genes_kept');
+  });
+  check('a recorded stage count is the kept bar of its stage, not the tool\'s own count', () => {
+    const moved = { ...support['SSB002279.1'], genes_by_stage: { ...support['SSB002279.1'].genes_by_stage, consensus: 28, rescue: 14 } };
+    assert.deepStrictEqual(mod.toolBars(moved).groups.find((g) => g.label === 'TSEBRA').bars.map((b) => [b.kind, b.value]), [['proposed', 41], ['kept', 28]]);
+  });
+  check('a stage count that is no whole number is not recorded', () => {
+    const broken = { ...support['SSB002279.1'], genes_by_stage: { ...support['SSB002279.1'].genes_by_stage, rescue: -1, family_domain_choice: 2.5 } };
+    const labels = mod.toolBars(broken).groups.map((g) => g.label);
+    assert.ok(!labels.includes('Rescue') && !labels.includes('Family domains'));
+  });
+
   return wrong;
 }
 
@@ -568,6 +622,15 @@ describe('The battery can fail: mutated copies of utils/genePrediction.ts disagr
     ['the source of the flag is not handed over', "flagSource: summary.weak_flag_source ?? null,", "flagSource: null,"],
     ['the models of an evidence tool are read as genes kept', "evidenceModels: isCount(run.evidence_models) ? run.evidence_models : null,", "evidenceModels: isCount(run.genes_kept) ? run.genes_kept : null,"],
     ['a model count not recorded is a zero', "evidenceModels: isCount(run.evidence_models) ? run.evidence_models : null,", "evidenceModels: isCount(run.evidence_models) ? run.evidence_models : 0,"],
+    ['T815: a stage count not recorded is a zero', "const value = summary.genes_by_stage?.[stage];\n  return isCount(value) ? value : null;", "const value = summary.genes_by_stage?.[stage];\n  return isCount(value) ? value : 0;"],
+    ['T815: the rescue is left out of the figure', "if (consensus !== null && rescued !== null) {", "if (false) {"],
+    ['T815: the family-domain choice is left out of the figure', "if (consensus !== null && chosen !== null) {", "if (false) {"],
+    ['T815: the stage counts are not read for the consensus', "=> stageCount(summary, stage) ?? (", "=> null ?? ("],
+    ['T815: the final gene set is the consensus count', "bars: [{ value: total, kind: 'final',", "bars: [{ value: stageCount(summary, 'consensus') ?? total, kind: 'final',"],
+    ['T815: the loci of starfish are not drawn', "['family_finder', 'starfish', 'family loci of the six Starship families'],", ""],
+    ['T815: a stage with no gene is named in the final bar', "return n !== null && n > 0 ? [", "return n !== null ? ["],
+    ['T815: no part but the first starts a section', "sectionFirst: i === 0 || groups[i - 1].section !== group.section", "sectionFirst: i === 0"],
+    ['T815: the host models come after the rescue', "export const GENE_STAGES: readonly GeneStage[] = ['consensus', 'host_model', 'rescue',", "export const GENE_STAGES: readonly GeneStage[] = ['consensus', 'rescue', 'host_model',"],
   ];
   for (const [name, from, to] of MUTANTS) {
     it(`notices: ${name}`, async () => {

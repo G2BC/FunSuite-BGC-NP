@@ -4174,6 +4174,12 @@ describe('the Gene Prediction report is the same in models.py, bgc.ts and the da
     const real = JSON.parse(fs.readFileSync(path.join(__dirname, 'genePrediction.support.json'), 'utf-8'));
     assert.ok(pydanticFields(models, 'GenePredictionSummary').includes('gene_support') && pydanticFields(models, 'GenePredictionSummary').includes('weak_flag_source'));
     assert.ok(pydanticFields(models, 'GenePredictorSummary').includes('evidence_models'));
+    // T815: the kept genes by stage and the loci of starfish and the Pfam scan, in the three places
+    assert.ok(pydanticFields(models, 'GenePredictionSummary').includes('genes_by_stage') && tsInterfaceFields(types, 'GenePredictionSummary').includes('genes_by_stage'));
+    assert.ok(pydanticFields(models, 'GenePredictorSummary').includes('evidence_loci') && tsInterfaceFields(types, 'GenePredictorSummary').includes('evidence_loci'));
+    assert.ok(dictionary.includes('| `genes_by_stage` |') && dictionary.includes('| `evidence_loci` |'));
+    assert.deepStrictEqual(tsWords('GeneStage'), ['consensus', 'host_model', 'rescue', 'projection', 'family_domain_choice']);
+    for (const summary of Object.values(real)) assert.deepStrictEqual(Object.keys(summary.genes_by_stage), tsWords('GeneStage'), 'every stage, in the strategy\'s order');
     assert.deepStrictEqual(pydanticFields(models, 'GeneModelSupport'), [
       'locus_tag', 'start', 'end', 'sources', 'predictors_agreeing', 'protein_alignments_intact', 'curation', 'host_supported', 'projected', 'flags', 'weak',
     ]);

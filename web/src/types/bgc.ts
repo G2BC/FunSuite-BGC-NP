@@ -4193,7 +4193,7 @@ export interface GenePredictionReport {
   step_status: StepStatus | null;
 }
 
-// One tool of the strategy as the dataset summarises it. `genes_called`, `method` and `note` are the run record's (added by T553; absent in a summary written before it); `genes_kept` and `genes_supported` are T766's; `evidence_models` is T790's.
+// One tool of the strategy as the dataset summarises it. `genes_called`, `method` and `note` are the run record's (added by T553; absent in a summary written before it); `genes_kept` and `genes_supported` are T766's; `evidence_models` is T790's; `evidence_loci` is T815's.
 export interface GenePredictorSummary {
   tool: string;
   label: string;
@@ -4206,9 +4206,14 @@ export interface GenePredictorSummary {
   genes_supported?: number | null;
   /** T790 (absent in a summary written before it): for a protein-evidence tool the number of models its run record holds (MetaEuk's `predictions`, miniprot's `candidates`); never genes. `null`: not recorded or not such a tool. */
   evidence_models?: number | null;
+  /** T815 (absent in a summary written before it): for starfish (`family_finder`) its family loci and for the Pfam scan (`domain_scan`) its domain loci; never genes. `null`: not recorded or not such a tool. */
+  evidence_loci?: number | null;
   method?: string | null;
   note?: string | null;
 }
+
+/** The stage of Gene Prediction's strategy that decided a kept gene (T815, `GenePredictionSummary.genes_by_stage`), in the order the strategy runs them. */
+export type GeneStage = 'consensus' | 'host_model' | 'rescue' | 'projection' | 'family_domain_choice';
 
 // Whether the flag `weak_gene_model` of a summary is the producer's or derived from the recorded counts when the summary was made (T790; data dictionary §14.R).
 export type WeakFlagSource = 'recorded' | 'derived';
@@ -4300,6 +4305,8 @@ export interface GenePredictionSummary {
   gene_support?: GeneModelSupport[] | null;
   /** T790: `recorded` when Gene Prediction stamped the flag `weak_gene_model` itself, `derived` when the summary derived it from the recorded counts (a report written before the flag). */
   weak_flag_source?: WeakFlagSource | null;
+  /** T815 (absent or `null` in a summary written before it): the kept genes by the stage that decided each, every stage with a count (`0` included); the stages add up to `gene_count`. */
+  genes_by_stage?: Partial<Record<GeneStage, number>> | null;
 }
 
 // One Gene Prediction file the server offers as a download (T553; `GET /api/results/gene-prediction-files`).

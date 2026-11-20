@@ -17,6 +17,7 @@
         "genes_kept": 3,
         "genes_supported": null,
         "evidence_models": null,
+        "evidence_loci": null,
         "method": "upstream:geneml@1.3.2",
         "note": null
       },
@@ -30,6 +31,7 @@
         "genes_kept": 3,
         "genes_supported": null,
         "evidence_models": null,
+        "evidence_loci": null,
         "method": "upstream:tiberius@2.0.9",
         "note": null
       },
@@ -43,6 +45,7 @@
         "genes_kept": null,
         "genes_supported": null,
         "evidence_models": 12,
+        "evidence_loci": null,
         "method": "upstream:metaeuk@7-bba0d80",
         "note": null
       },
@@ -56,6 +59,7 @@
         "genes_kept": null,
         "genes_supported": 3,
         "evidence_models": 9,
+        "evidence_loci": null,
         "method": "upstream:miniprot@0.18-r281",
         "note": null
       },
@@ -69,6 +73,7 @@
         "genes_kept": 4,
         "genes_supported": null,
         "evidence_models": null,
+        "evidence_loci": null,
         "method": "upstream:tsebra@1.1.2.5",
         "note": "2 predictors combined; 1 candidate without support set aside"
       },
@@ -82,6 +87,7 @@
         "genes_kept": 1,
         "genes_supported": null,
         "evidence_models": null,
+        "evidence_loci": null,
         "method": "funsuite-heuristic:related-species-projection",
         "note": "closeness ranked; 7 complete intact projected model(s): 5 overlap a kept model (protein evidence only), 0 rejected by the gate, 1 lost to a better projection, 1 adopted; NCBI fallback used"
       },
@@ -95,6 +101,7 @@
         "genes_kept": null,
         "genes_supported": null,
         "evidence_models": null,
+        "evidence_loci": 2,
         "method": "upstream:starfish@1.1.0",
         "note": "2 family locus/loci; 1 candidate captain(s) on 1 Gene Prediction gene(s) and 0 empty locus/loci; no starfish model is written as a gene"
       },
@@ -108,6 +115,7 @@
         "genes_kept": null,
         "genes_supported": null,
         "evidence_models": null,
+        "evidence_loci": 3,
         "method": "upstream:pyhmmer@0.12.3",
         "note": "1,204 six-frame segment(s) of at least 30 aa (71,800 residues); 4 domain(s) at the gathering thresholds"
       }
@@ -258,7 +266,14 @@
         "weak": false
       }
     ],
-    "weak_flag_source": "derived"
+    "weak_flag_source": "derived",
+    "genes_by_stage": {
+      "consensus": 4,
+      "host_model": 0,
+      "rescue": 0,
+      "projection": 1,
+      "family_domain_choice": 0
+    }
   },
   "degraded": {
     "strategy": "combined",
@@ -278,6 +293,7 @@
         "genes_kept": 1,
         "genes_supported": null,
         "evidence_models": null,
+        "evidence_loci": null,
         "method": "upstream:geneml@1.3.2",
         "note": null
       },
@@ -291,6 +307,7 @@
         "genes_kept": null,
         "genes_supported": null,
         "evidence_models": null,
+        "evidence_loci": null,
         "method": "upstream:tiberius@2.0.9",
         "note": null
       }
@@ -329,7 +346,14 @@
         "weak": null
       }
     ],
-    "weak_flag_source": "derived"
+    "weak_flag_source": "derived",
+    "genes_by_stage": {
+      "consensus": 1,
+      "host_model": 0,
+      "rescue": 0,
+      "projection": 0,
+      "family_domain_choice": 0
+    }
   },
   "zero_genes": {
     "strategy": "geneml",
@@ -349,6 +373,7 @@
         "genes_kept": 0,
         "genes_supported": null,
         "evidence_models": null,
+        "evidence_loci": null,
         "method": "upstream:geneml@1.3.2",
         "note": null
       }
@@ -373,7 +398,14 @@
     "starship_components": null,
     "starship_components_error": null,
     "gene_support": null,
-    "weak_flag_source": "derived"
+    "weak_flag_source": "derived",
+    "genes_by_stage": {
+      "consensus": 0,
+      "host_model": 0,
+      "rescue": 0,
+      "projection": 0,
+      "family_domain_choice": 0
+    }
   },
   "failed": {
     "strategy": "tiberius",
@@ -393,6 +425,7 @@
         "genes_kept": null,
         "genes_supported": null,
         "evidence_models": null,
+        "evidence_loci": null,
         "method": null,
         "note": null
       }
@@ -415,6 +448,13 @@
     "starship_components": null,
     "starship_components_error": null,
     "gene_support": null,
-    "weak_flag_source": "derived"
+    "weak_flag_source": "derived",
+    "genes_by_stage": {
+      "consensus": 0,
+      "host_model": 0,
+      "rescue": 0,
+      "projection": 0,
+      "family_domain_choice": 0
+    }
   }
 }

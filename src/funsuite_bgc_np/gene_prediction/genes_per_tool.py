@@ -73,6 +73,18 @@ FAMILY_CHOICE_CURATION = "family_domain_choice"
 PROJECTION_CURATION = "homology_projected"
 #: The host-model status that means a host's models were lifted and judged.
 HOST_USED = "used"
+#: The ``curation`` kinds of a kept gene the relaxed rescue adopted (T559, T584).
+RESCUE_CURATIONS: tuple[str, ...] = ("single_source", "supported_rescue")
+
+#: The stages of the strategy that decide a kept gene, in the order the strategy runs them (T815, ``GenePredictionSummary.genes_by_stage``): ``consensus`` (the consensus selected the
+#: model and nothing replaced it; with a single-predictor strategy, the predictor's own model), ``host_model`` (the gene is a lifted host model), ``rescue`` (the relaxed rescue adopted it),
+#: ``projection`` (a related species' protein projected it) and ``family_domain_choice`` (the family-domain choice put a model with no host source in place). Every kept gene is in
+#: exactly one stage, by the predicates the per-tool counts use, so the stage counts add up to the gene count.
+GENE_STAGES: tuple[str, ...] = ("consensus", "host_model", "rescue", "projection", "family_domain_choice")
+
+#: The tools whose run finds evidence LOCI and never a model (T815, ``GenePredictorSummary.evidence_loci``): starfish's family loci of the six Starship families
+#: (``GenePredictionReport.starfish.loci``) and the Pfam scan's domain loci (``GenePredictionReport.pfam_scan.loci``).
+EVIDENCE_LOCI_ROLES: tuple[str, ...] = ("family_finder", "domain_scan")
 
 
 @dataclass(frozen=True)
@@ -118,6 +130,38 @@ def evidence_models(run: GenePredictorRun) -> int | None:
         return None
     value = run.parameters.get(key)
     return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+
+
+def evidence_loci(run: GenePredictorRun, report: GenePredictionReport) -> int | None:
+    """How many evidence loci a family finder or a domain scan found (:data:`EVIDENCE_LOCI_ROLES`), read from the report's own record of the run: starfish's family loci, the Pfam
+    scan's domain loci. ``None`` for any other tool, for a tool that did not answer and where the report holds no record of the run, never ``0`` for "not recorded"."""
+    if run.state != "answered" or run.role not in EVIDENCE_LOCI_ROLES:
+        return None
+    if run.role == "family_finder":
+        return len(report.starfish.loci) if report.starfish is not None else None
+    return report.pfam_scan.loci if report.pfam_scan is not None else None
+
+
+def gene_stage(gene: PredictedGene) -> str | None:
+    """The stage of :data:`GENE_STAGES` that decided a kept gene, by the predicates of the per-tool counts (a projection first, then a host model, so a family-domain choice of a host
+    model is the host's, as ``genes_kept`` of the host-model run counts it); ``None`` for a curation no kept gene carries (``host_model_defect``)."""
+    if _is_projected_gene(gene):
+        return "projection"
+    if _is_host_model_gene(gene):
+        return "host_model"
+    if gene.curation == FAMILY_CHOICE_CURATION:
+        return "family_domain_choice"
+    if gene.curation in RESCUE_CURATIONS:
+        return "rescue"
+    if _is_consensus_gene(gene):
+        return "consensus"
+    return None
+
+
+def genes_by_stage(genes: Sequence[PredictedGene]) -> dict[str, int]:
+    """The kept genes by the stage that decided each (:func:`gene_stage`), every stage of :data:`GENE_STAGES` in order, ``0`` included."""
+    stages = [gene_stage(gene) for gene in genes]
+    return {stage: stages.count(stage) for stage in GENE_STAGES}
 
 
 def tool_genes(run: GenePredictorRun, genes: Sequence[PredictedGene], host_status: str | None) -> ToolGenes:

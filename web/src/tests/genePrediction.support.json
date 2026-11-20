@@ -16,7 +16,8 @@
     "genes_called": 41,
     "genes_kept": 35,
     "genes_supported": null,
-    "evidence_models": null
+    "evidence_models": null,
+    "evidence_loci": null
    },
    {
     "tool": "tiberius",
@@ -27,7 +28,8 @@
     "genes_called": 29,
     "genes_kept": 20,
     "genes_supported": null,
-    "evidence_models": null
+    "evidence_models": null,
+    "evidence_loci": null
    },
    {
     "tool": "vipsania",
@@ -38,7 +40,8 @@
     "genes_called": 38,
     "genes_kept": 23,
     "genes_supported": null,
-    "evidence_models": null
+    "evidence_models": null,
+    "evidence_loci": null
    },
    {
     "tool": "helixer",
@@ -49,7 +52,8 @@
     "genes_called": 36,
     "genes_kept": 17,
     "genes_supported": null,
-    "evidence_models": null
+    "evidence_models": null,
+    "evidence_loci": null
    },
    {
     "tool": "annevo",
@@ -60,7 +64,8 @@
     "genes_called": 27,
     "genes_kept": 16,
     "genes_supported": null,
-    "evidence_models": null
+    "evidence_models": null,
+    "evidence_loci": null
    },
    {
     "tool": "metaeuk",
@@ -71,7 +76,8 @@
     "genes_called": null,
     "genes_kept": null,
     "genes_supported": null,
-    "evidence_models": 68
+    "evidence_models": 68,
+    "evidence_loci": null
    },
    {
     "tool": "miniprot",
@@ -82,7 +88,8 @@
     "genes_called": null,
     "genes_kept": null,
     "genes_supported": 35,
-    "evidence_models": 79
+    "evidence_models": 79,
+    "evidence_loci": null
    },
    {
     "tool": "tsebra",
@@ -93,7 +100,8 @@
     "genes_called": 41,
     "genes_kept": 29,
     "genes_supported": null,
-    "evidence_models": null
+    "evidence_models": null,
+    "evidence_loci": null
    },
    {
     "tool": "projection",
@@ -104,7 +112,8 @@
     "genes_called": 2,
     "genes_kept": 2,
     "genes_supported": null,
-    "evidence_models": null
+    "evidence_models": null,
+    "evidence_loci": null
    },
    {
     "tool": "host_models",
@@ -115,7 +124,8 @@
     "genes_called": null,
     "genes_kept": null,
     "genes_supported": null,
-    "evidence_models": null
+    "evidence_models": null,
+    "evidence_loci": null
    },
    {
     "tool": "starfish",
@@ -126,7 +136,8 @@
     "genes_called": null,
     "genes_kept": null,
     "genes_supported": null,
-    "evidence_models": null
+    "evidence_models": null,
+    "evidence_loci": 3
    },
    {
     "tool": "pfam",
@@ -137,7 +148,8 @@
     "genes_called": null,
     "genes_kept": null,
     "genes_supported": null,
-    "evidence_models": null
+    "evidence_models": null,
+    "evidence_loci": 31
    }
   ],
   "flags": [],
@@ -960,7 +972,14 @@
     "weak": null
    }
   ],
-  "weak_flag_source": "derived"
+  "weak_flag_source": "derived",
+  "genes_by_stage": {
+   "consensus": 29,
+   "host_model": 0,
+   "rescue": 13,
+   "projection": 2,
+   "family_domain_choice": 2
+  }
  },
  "SSB000683.1": {
   "strategy": "combined",
@@ -979,7 +998,8 @@
     "genes_called": 46,
     "genes_kept": 35,
     "genes_supported": null,
-    "evidence_models": null
+    "evidence_models": null,
+    "evidence_loci": null
    },
    {
     "tool": "tiberius",
@@ -990,7 +1010,8 @@
     "genes_called": 38,
     "genes_kept": 26,
     "genes_supported": null,
-    "evidence_models": null
+    "evidence_models": null,
+    "evidence_loci": null
    },
    {
     "tool": "vipsania",
@@ -1001,7 +1022,8 @@
     "genes_called": 44,
     "genes_kept": 32,
     "genes_supported": null,
-    "evidence_models": null
+    "evidence_models": null,
+    "evidence_loci": null
    },
    {
     "tool": "helixer",
@@ -1012,7 +1034,8 @@
     "genes_called": 51,
     "genes_kept": 23,
     "genes_supported": null,
-    "evidence_models": null
+    "evidence_models": null,
+    "evidence_loci": null
    },
    {
     "tool": "annevo",
@@ -1023,7 +1046,8 @@
     "genes_called": 35,
     "genes_kept": 23,
     "genes_supported": null,
-    "evidence_models": null
+    "evidence_models": null,
+    "evidence_loci": null
    },
    {
     "tool": "metaeuk",
@@ -1034,7 +1058,8 @@
     "genes_called": null,
     "genes_kept": null,
     "genes_supported": null,
-    "evidence_models": 61
+    "evidence_models": 61,
+    "evidence_loci": null
    },
    {
     "tool": "miniprot",
@@ -1045,7 +1070,8 @@
     "genes_called": null,
     "genes_kept": null,
     "genes_supported": 34,
-    "evidence_models": 41
+    "evidence_models": 41,
+    "evidence_loci": null
    },
    {
     "tool": "tsebra",
@@ -1056,7 +1082,8 @@
     "genes_called": 46,
     "genes_kept": 31,
     "genes_supported": null,
-    "evidence_models": null
+    "evidence_models": null,
+    "evidence_loci": null
    },
    {
     "tool": "projection",
@@ -1067,7 +1094,8 @@
     "genes_called": 1,
     "genes_kept": 1,
     "genes_supported": null,
-    "evidence_models": null
+    "evidence_models": null,
+    "evidence_loci": null
    },
    {
     "tool": "host_models",
@@ -1078,7 +1106,8 @@
     "genes_called": 33,
     "genes_kept": 10,
     "genes_supported": 9,
-    "evidence_models": null
+    "evidence_models": null,
+    "evidence_loci": null
    },
    {
     "tool": "starfish",
@@ -1089,7 +1118,8 @@
     "genes_called": null,
     "genes_kept": null,
     "genes_supported": null,
-    "evidence_models": null
+    "evidence_models": null,
+    "evidence_loci": 7
    },
    {
     "tool": "pfam",
@@ -1100,7 +1130,8 @@
     "genes_called": null,
     "genes_kept": null,
     "genes_supported": null,
-    "evidence_models": null
+    "evidence_models": null,
+    "evidence_loci": 24
    }
   ],
   "flags": [],
@@ -2124,6 +2155,13 @@
     "weak": true
    }
   ],
-  "weak_flag_source": "derived"
+  "weak_flag_source": "derived",
+  "genes_by_stage": {
+   "consensus": 31,
+   "host_model": 10,
+   "rescue": 12,
+   "projection": 1,
+   "family_domain_choice": 4
+  }
  }
 }
