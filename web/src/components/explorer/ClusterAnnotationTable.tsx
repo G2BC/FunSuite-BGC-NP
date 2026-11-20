@@ -9,7 +9,7 @@ import { CELL, CELL_BASE, ClusterClassCell, ClusterIdCell, HEAD_CELL, type Colum
 
 /**
  * The Annotation set of the cluster table (T806, `docs/redesign/proposal.md` §6.5): what the BGC Annotate page's table said of each cluster, in the same table as the others. The cluster and its class
- * stay the first two columns; then its genes per role and per evidence level, the catalytic-integrity and unknown-role shares, the transcription-factor and transporter families (each drawn only when some cluster has a value for it), the resistance
+ * stay the first two columns; then its genes per role and per evidence level, the integrity-check and unknown-role shares, the transcription-factor and transporter families (each drawn only when some cluster has a value for it), the resistance
  * candidates while the release gate is open and some cluster has one, and the annotators that FAILED, drawn only when some cluster lists one (the ones that ran are a method list, not data: T630).
  * Every value is the summary's (`utils/annotationRecord.ts`). A cluster with no summary, or one from a run that ran no annotator, says so in one cell, in the words of its tab, and shows no role, level or count.
  * Where NO cluster has a summary the page draws that statement once instead of the table (`pages/ExplorerPage.tsx`).
@@ -37,7 +37,7 @@ export const ClusterAnnotationRows: React.FC<ColumnSetProps> = ({ page, all, onI
           <th scope="col" className={HEAD_CELL}>Biosynthetic class</th>
           <th scope="col" className={HEAD_CELL}>Genes per role</th>
           <th scope="col" className={HEAD_CELL}>Genes per evidence level</th>
-          {columns.integrity && <th scope="col" className={HEAD_CELL}>Catalytic integrity</th>}
+          {columns.integrity && <th scope="col" className={HEAD_CELL}>Integrity check</th>}
           {columns.unknown && <th scope="col" className={HEAD_CELL}>Genes of unknown role</th>}
           {columns.tfFamilies && <th scope="col" className={HEAD_CELL}>Transcription-factor families</th>}
           {columns.tcFamilies && <th scope="col" className={HEAD_CELL}>Transporter families (TCDB)</th>}

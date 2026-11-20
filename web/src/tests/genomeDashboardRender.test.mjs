@@ -99,7 +99,7 @@ describe('the dashboard of GCA_012959155.1 has the panels of the approved page f
       'Gene roles by class',
       'Core enzymes',
       'Catalytic checks of the cores',
-      'Catalytic integrity',
+      'Integrity check',
       'Precursor and tailoring enzymes',
       'CAZymes',
       'P450',

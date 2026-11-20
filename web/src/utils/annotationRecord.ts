@@ -8,6 +8,7 @@ import type {
   EvidenceClass,
   EvidenceLevel,
   GeneFeature,
+  IntegrityKind,
   IntegrityStatus,
   OutsideBgcGene,
   SecretionClass,
@@ -167,16 +168,28 @@ export const INTEGRITY_ASSESSED: Readonly<Record<IntegrityStatus, boolean>> = {
   not_applicable: false,
 };
 
-/** What an integrity value means: the parenthesis after it in spec §4.4 (up to its first `;`). */
+/** What an integrity value means: the parenthesis after it in spec §4.4 (up to its first `;`). Since T816 `not_assessed` is a gene with a protein class and no rule for its domains, `not_applicable` a gene with neither. */
 export const INTEGRITY_MEANINGS: Readonly<Record<IntegrityStatus, string>> = {
   competent: 'every essential residue present',
   degraded: 'at least one essential residue lost',
   truncated_model: 'the alignment covers less than 70 % of the model',
-  not_assessed: 'no residue rule for the family, or no alignment',
-  not_applicable: 'not an enzyme family',
+  not_assessed: 'the gene has a protein class and no rule covers its domains, or no alignment',
+  not_applicable: 'the gene has no protein class and no domain a rule covers, so no check applies',
 };
 
-/** The thirteen flags of `annotation_vocab.yaml`, in its order (spec §4.5). */
+/** The two kinds of integrity check (T816), in the order of `integrity_kinds` of `annotation_vocab.yaml` (spec §4.4). */
+export const INTEGRITY_KINDS: readonly IntegrityKind[] = ['catalytic', 'domain'];
+
+/** What each kind is called: `integrity_kinds.<kind>.label` of `annotation_vocab.yaml`. */
+export const INTEGRITY_KIND_LABELS: Readonly<Record<IntegrityKind, string>> = {
+  catalytic: 'Catalytic integrity',
+  domain: 'Domain integrity',
+};
+
+/** The name of the feature, and the title of a verdict whose record names no kind (a report written before T816): the kind is never inferred. */
+export const INTEGRITY_CHECK_TITLE = 'Integrity check';
+
+/** The seventeen flags of `annotation_vocab.yaml`, in its order (spec §4.5). */
 export const FLAG_NAMES: readonly AnnotationFlagName[] = [
   'no_usable_translation',
   'housekeeping_candidate',
@@ -193,6 +206,7 @@ export const FLAG_NAMES: readonly AnnotationFlagName[] = [
   'transport_role_withheld',
   'e1_without_integrity_check',
   'e1_truncated_integrity',
+  'e1_degraded_as_reference',
   'structure_te_like',
 ];
 
@@ -213,6 +227,7 @@ export const FLAG_SET_BY: Readonly<Record<AnnotationFlagName, string>> = {
   transport_role_withheld: 'P7',
   e1_without_integrity_check: 'P16',
   e1_truncated_integrity: 'P16',
+  e1_degraded_as_reference: 'P16',
   structure_te_like: 'P2',
 };
 
@@ -411,6 +426,7 @@ const isRole = (value: unknown): value is AnnotationRole => typeof value === 'st
 const isLevel = (value: unknown): value is EvidenceLevel => typeof value === 'string' && (EVIDENCE_LEVELS as readonly string[]).includes(value);
 const isIntegrity = (value: unknown): value is IntegrityStatus =>
   typeof value === 'string' && (INTEGRITY_STATUSES as readonly string[]).includes(value);
+const isIntegrityKind = (value: unknown): value is IntegrityKind => typeof value === 'string' && (INTEGRITY_KINDS as readonly string[]).includes(value);
 const isFlag = (value: unknown): value is AnnotationFlagName => typeof value === 'string' && (FLAG_NAMES as readonly string[]).includes(value);
 const isEvidenceClass = (value: unknown): value is EvidenceClass => typeof value === 'string' && value in EVIDENCE_CLASS_ECO;
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -426,6 +442,12 @@ export const levelWord = (level: string): string => (isLevel(level) ? `${level}:
 
 /** An integrity value as written, its underscores read as spaces (`truncated_model` is "truncated model"). */
 export const integrityWord = (value: string): string => value.split('_').join(' ');
+
+/** The title of an integrity verdict: its kind's label, or the feature's name when the record names none (T816). */
+export const integrityTitle = (kind: IntegrityKind | null): string => (kind === null ? INTEGRITY_CHECK_TITLE : INTEGRITY_KIND_LABELS[kind]);
+
+/** A gene's verdict as the cell of a gene table says it (T816): "Catalytic integrity: competent", "Domain integrity: degraded"; a record that names no kind keeps "Integrity: competent". */
+export const integrityLine = (value: { kind: IntegrityKind | null; title: string; word: string }): string => `${value.kind === null ? 'Integrity' : value.title}: ${value.word}`;
 
 /** A protein class by its label in the class map; an id the map does not hold is printed as recorded. */
 export const classWord = (id: string): string => CLASS_LABELS[id] ?? id;
@@ -584,7 +606,7 @@ export interface BgcSummaryView {
   tailoring: { classId: string; word: string; count: number }[];
   tfFamilies: AnnotatorListView;
   tcFamilies: AnnotatorListView;
-  /** Competent over assessed genes; `not_run` when the catalytic-integrity annotator did not run, `none_assessed` when no gene was. */
+  /** Competent over assessed genes of either kind; `not_run` when the integrity annotator did not run, `none_assessed` when no gene was. */
   integrity:
     | { state: 'not_run' }
     | { state: 'none_assessed' }
@@ -1810,7 +1832,8 @@ export interface GeneSummaryView {
   ecConsensus: boolean;
   /** The votes behind `ec`: accepted first, then the ECs fewer families than the minimum support, then the rejected ones. */
   ecVotes: EcVoteView[];
-  integrity: OneAnnotatorValue<{ status: string; word: string; meaning: string | null; assessed: boolean | null; degraded: boolean }>;
+  /** The verdict of the integrity check with the kind of check it is of (T816): `kind` is `null` and `title` "Integrity check" for a record that names none. */
+  integrity: OneAnnotatorValue<{ status: string; word: string; meaning: string | null; assessed: boolean | null; degraded: boolean; kind: IntegrityKind | null; title: string }>;
   localization: OneAnnotatorValue<string>;
   tmCount: TmCountView;
   /**
@@ -1928,7 +1951,8 @@ function geneSummary(raw: Record<string, unknown>, bgcRun: readonly string[], ca
   let integrity: GeneSummaryView['integrity'];
   const integrityValue = text(raw.integrity);
   if (integrityValue === null) integrity = searched.includes('catalytic_integrity') ? { state: 'none' } : { state: 'not_run', annotator: 'catalytic_integrity' };
-  else
+  else {
+    const integrityKind = isIntegrityKind(raw.integrity_kind) ? raw.integrity_kind : null;
     integrity = {
       state: 'value',
       value: {
@@ -1937,8 +1961,11 @@ function geneSummary(raw: Record<string, unknown>, bgcRun: readonly string[], ca
         meaning: isIntegrity(integrityValue) ? INTEGRITY_MEANINGS[integrityValue] : null,
         assessed: isIntegrity(integrityValue) ? INTEGRITY_ASSESSED[integrityValue] : null,
         degraded: integrityValue === 'degraded',
+        kind: integrityKind,
+        title: integrityTitle(integrityKind),
       },
     };
+  }
   const localizationValue = text(raw.localization);
   const localization: GeneSummaryView['localization'] =
     localizationValue !== null
@@ -3948,7 +3975,7 @@ export function geneColumns(bgc: GeneScope, states: AnnotateStatesView = ANNOTAT
   } else secretion = { shown: false, why: 'no_value' };
   return {
     proteinClass: column((gene) => gene.classWord !== null),
-    // T629: integrity is shown whenever a residue check assessed it (competent, degraded, truncated model); not assessed and not applicable are not a value to show
+    // T629: integrity is shown whenever a check assessed it (competent, degraded, truncated model); not assessed and not applicable are not a value to show
     integrity: column((gene) => gene.integrity.state === 'value' && gene.integrity.value.assessed === true, {
       annotator: 'catalytic_integrity',
       every: (gene) => gene.integrity.state === 'not_run',

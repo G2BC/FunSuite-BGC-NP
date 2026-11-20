@@ -267,7 +267,7 @@ export const BgcDataProvider = ({ children }) => children;`;
     const richer = clone(RES);
     Object.assign(richer.bgcs[0].annotation, { tools_run: [...richer.bgcs[0].annotation.tools_run, 'catalytic_integrity', 'transcription_factors', 'tcdb'], integrity_fraction: 0.75, tf_families: ['Zn2Cys6'], tc_families: ['2.A.1'] });
     const rich = await grid({ columns: 'annotation' }, contextOf(richer.bgcs, {}, richer.metadata));
-    assert.deepStrictEqual(headsOf(rich), ['Cluster ID', 'Biosynthetic class', 'Genes per role', 'Genes per evidence level', 'Catalytic integrity', 'Genes of unknown role', 'Transcription-factor families', 'Transporter families (TCDB)']);
+    assert.deepStrictEqual(headsOf(rich), ['Cluster ID', 'Biosynthetic class', 'Genes per role', 'Genes per evidence level', 'Integrity check', 'Genes of unknown role', 'Transcription-factor families', 'Transporter families (TCDB)']);
     assert.match(text(rich), /Zn2Cys6/);
     assert.match(text(rich), /2\.A\.1/);
     assert.ok(find(html, (n) => n.attrs?.['data-testid'] === 'bgc-annotate-roles').length === 3);

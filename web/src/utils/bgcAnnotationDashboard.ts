@@ -10,14 +10,14 @@
  *
  * The web computes no statistic. Every number is a count of records (the tallies of `utils/dashboardTallies.ts`); a gene with no recorded value is in no part of a chart; the virulence axis
  * charts the genes the run itself grades `supported` and counts the rest in one line (rule VX-5); the self-resistance summary is drawn only when the release gate of the track is open (rule RS-6,
- * `resistanceGate(metadata).surfaced`). The element-wide panels (catalytic integrity, the gene families) count the genes of the whole element and split every bar into the genes of a detected
+ * `resistanceGate(metadata).surfaced`). The element-wide panels (the integrity check of each kind, the gene families) count the genes of the whole element and split every bar into the genes of a detected
  * cluster and the rest of the element, so a Starship with two clusters draws them once; `elementPanels` draws the same panels with no split for a Starship with no detected cluster, in Gene
  * Annotation, and for a genome, where every annotated gene is a gene of a cluster.
  *
  * Pure: no rendering, so `bgcAnnotationDashboard.test.mjs` runs it without a browser over the real records of the approved page.
  */
 import type { ConsolidatedBGC } from '../types/bgc';
-import { CLASS_LABELS, bgcAnnotation, curatedMatch, resistanceGate, type CuratedSourceView } from './annotationRecord.ts';
+import { CLASS_LABELS, INTEGRITY_CHECK_TITLE, INTEGRITY_KINDS, INTEGRITY_KIND_LABELS, bgcAnnotation, curatedMatch, resistanceGate, type CuratedSourceView } from './annotationRecord.ts';
 import type { DashboardGene } from './dashboardGenes.ts';
 import { roleWords } from './dashboardGenes.ts';
 import { ANNOTATION_ROLE_COLORS, ANNOTATION_ROLE_FALLBACK } from './colorScales.ts';
@@ -150,10 +150,10 @@ export interface BgcAnnotationView {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// The element-wide panels: catalytic integrity and the gene families
+// The element-wide panels: the integrity check and the gene families
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** The five states of a residue check, each with its words and its colour; a state this build does not know is printed as recorded. */
+/** The five states of the integrity check, each with its words and its colour; a state this build does not know is printed as recorded. */
 export const INTEGRITY_STATES: Readonly<Record<string, { word: string; tone: string }>> = {
   competent: { word: 'Competent', tone: '#047857' },
   truncated_model: { word: 'Truncated model', tone: '#f59e0b' },
@@ -204,20 +204,23 @@ function membersLine(entries: readonly (readonly [string, number])[], limit = 7)
 
 const INTEGRITY_ASSESSED = new Set(['competent', 'degraded', 'truncated_model']);
 
-/** Catalytic integrity of the element's genes (rule BA-9): a donut, only when a residue check read some gene. */
-export function integrityPanel(genes: readonly DashboardGene[]): BarsPanel | null {
+/** The states a donut of one kind draws, in the order of the card's words (T816): `not_applicable` has no kind, so it has no row in either. */
+export const INTEGRITY_KIND_ROW_ORDER: readonly string[] = ['competent', 'degraded', 'truncated_model', 'not_assessed'];
+
+/** One donut of the integrity check over the given genes, `null` unless a check gave some gene a verdict (competent, degraded or truncated model). */
+function integrityDonut(genes: readonly DashboardGene[], panel: { key: string; title: string }, order: readonly string[]): BarsPanel | null {
   const read = tallyBy(
     genes.filter((gene) => gene.integrity !== null),
     (gene) => gene.integrity,
   );
   if (read.length === 0 || !read.some(([status]) => INTEGRITY_ASSESSED.has(status))) return null;
-  const order = Object.keys(INTEGRITY_STATES);
-  const sorted = [...read].sort((a, b) => (order.indexOf(a[0]) === -1 ? 99 : order.indexOf(a[0])) - (order.indexOf(b[0]) === -1 ? 99 : order.indexOf(b[0])));
+  const rank = (status: string): number => (order.indexOf(status) === -1 ? 99 : order.indexOf(status));
+  const sorted = [...read].sort((a, b) => rank(a[0]) - rank(b[0]));
   const total = read.reduce((sum, [, n]) => sum + n, 0);
   return {
     kind: 'integrity',
-    key: 'integrity',
-    title: 'Catalytic integrity',
+    key: panel.key,
+    title: panel.title,
     unit: 'genes',
     rule: 'BA-9',
     span: 4,
@@ -225,6 +228,26 @@ export function integrityPanel(genes: readonly DashboardGene[]): BarsPanel | nul
     total,
     totalLabel: 'genes',
   };
+}
+
+/**
+ * The integrity check of the genes (rule BA-9), one donut for each kind of check (T816): "Catalytic integrity" over the genes an enzyme's check gave a label, then "Domain integrity" over those of a
+ * protein that is no enzyme or a Starship component's domain, each drawn only where some gene of its kind has a verdict. A gene no check applies to (`not_applicable`, no kind) is in neither. A result
+ * written before the kinds records none on any gene and gets the one donut it always had, titled "Integrity check": the kind is never inferred.
+ */
+export function integrityPanels(genes: readonly DashboardGene[]): BarsPanel[] {
+  if (!genes.some((gene) => gene.integrityKind !== null)) {
+    const all = integrityDonut(genes, { key: 'integrity', title: INTEGRITY_CHECK_TITLE }, Object.keys(INTEGRITY_STATES));
+    return all === null ? [] : [all];
+  }
+  return INTEGRITY_KINDS.flatMap((kind) => {
+    const donut = integrityDonut(
+      genes.filter((gene) => gene.integrityKind === kind),
+      { key: `integrity-${kind}`, title: INTEGRITY_KIND_LABELS[kind] },
+      INTEGRITY_KIND_ROW_ORDER,
+    );
+    return donut === null ? [] : [donut];
+  });
 }
 
 /** Precursor and tailoring enzymes by enzyme class: every class with a precursor enzyme is a row, and a class with both roles has a row for each. */
@@ -364,11 +387,11 @@ export function meropsPanel(metadata: unknown, genes: readonly DashboardGene[], 
 }
 
 /**
- * The element-wide panels of the gene families, in the order of the page: catalytic integrity, precursor and tailoring enzymes, CAZymes, P450, MEROPS. `inside` is the locus tags of the genes of
+ * The element-wide panels of the gene families, in the order of the page: the integrity check (a donut for each kind), precursor and tailoring enzymes, CAZymes, P450, MEROPS. `inside` is the locus tags of the genes of
  * the detected clusters (each bar is then split into the cluster and the rest of the element), or `null` for a Starship with no detected cluster and for a genome (one part).
  */
 export function elementPanels(metadata: unknown, genes: readonly DashboardGene[], inside: ReadonlySet<string> | null): BgcAnnotationPanel[] {
-  return [integrityPanel(genes), precursorTailoring(genes, inside), cazymePanel(metadata, genes, inside), p450Panel(metadata, genes, inside), meropsPanel(metadata, genes, inside)].filter((panel): panel is BarsPanel | FamiliesPanel => panel !== null);
+  return [...integrityPanels(genes), precursorTailoring(genes, inside), cazymePanel(metadata, genes, inside), p450Panel(metadata, genes, inside), meropsPanel(metadata, genes, inside)].filter((panel): panel is BarsPanel | FamiliesPanel => panel !== null);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

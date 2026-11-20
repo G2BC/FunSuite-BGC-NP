@@ -927,7 +927,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const gene = models.match(/GENE_ANNOTATION_EXPORT_FIELDS = \(([^)]*)\)/);
     assert.ok(gene, 'models.py must define GENE_ANNOTATION_EXPORT_FIELDS');
     const names = [...gene[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
-    assert.deepStrictEqual(names, ['fs_role', 'fs_class', 'fs_subclass', 'fs_cazy_families', 'fs_level', 'fs_level_independent', 'fs_integrity', 'fs_ec', 'fs_ec_support', 'fs_method']);
+    assert.deepStrictEqual(names, ['fs_role', 'fs_class', 'fs_subclass', 'fs_cazy_families', 'fs_level', 'fs_level_independent', 'fs_integrity', 'fs_integrity_kind', 'fs_ec', 'fs_ec_support', 'fs_method']);
     for (const name of names) {
       assert.ok(section.includes(`| \`${name}\` |`), `data dictionary 8.K must document ${name}`);
     }
@@ -950,7 +950,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
   // dataset (the evidence row, a gene's and a BGC's summary, their flags and conflicts) are typed in bgc.ts exactly as
   // models.py declares them and documented in the dictionary's §8; the report-level entities (the tool runs, the
   // report itself) are documented but not typed, because the web receives the merged dataset, never the report. The
-  // five vocabulary lists are the same in annotation_vocab.yaml, the Literal types of models.py and the unions of
+  // six vocabulary lists are the same in annotation_vocab.yaml, the Literal types of models.py and the unions of
   // bgc.ts, and the dictionary lists every term of the file.
   it('should type and document the BGC Annotate contract and keep its vocabulary in step (T263)', () => {
     const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
@@ -1042,7 +1042,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.ok(dictionarySection(dictionary, 'AnnotationExports').includes(`GET ${exportsEndpoint}`), 'the dictionary names the same exports path');
     assert.ok(types.includes("kind: 'bgc_table' | 'gff3' | 'gene_table' | 'compound_table';") && /kind: Literal\["bgc_table", "gff3", "gene_table", "compound_table"\]/.test(models), 'the export kinds are the same four words in models.py and bgc.ts');
 
-    // The five vocabulary lists, read from the YAML without a parser (the file's layout: a section at column 0, its
+    // The six vocabulary lists (the integrity kinds since T816), read from the YAML without a parser (the file's layout: a section at column 0, its
     // entries at two spaces), from the Literal types of models.py and from the unions of bgc.ts.
     const vocabEntries = (section) => {
       const lines = vocab.split('\n');
@@ -1071,6 +1071,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       ['evidence_classes', 'EvidenceClass'],
       ['roles', 'AnnotationRole'],
       ['integrity', 'IntegrityStatus'],
+      ['integrity_kinds', 'IntegrityKind'],
       ['flags', 'AnnotationFlagName'],
     ]) {
       const listed = vocabEntries(section);
@@ -1192,7 +1193,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const vocabulary = dictionary.slice(dictionary.indexOf('### J. Vocabulary: `annotation_vocab.yaml`'));
     assert.ok(vocabulary.length > 0 && dictionary.includes('### J. Vocabulary: `annotation_vocab.yaml`'), 'data dictionary §8.J must document the vocabulary');
     const vocabularyText = vocabulary.slice(0, vocabulary.search(/\n---/));
-    for (const section of ['feature_types', 'annotators', 'roles', 'flags', 'integrity', 'levels']) {
+    for (const section of ['feature_types', 'annotators', 'roles', 'flags', 'integrity', 'integrity_kinds', 'levels']) {
       for (const term of vocabEntries(section)) {
         assert.ok(vocabularyText.includes(`\`${term}\``), `data dictionary §8.J must name the ${section} entry ${term}`);
       }

@@ -56,7 +56,7 @@ const Bars: React.FC<{ panel: BarsPanel }> = ({ panel }) => {
   }
   return (
     <Donut
-      name={panel.kind === 'checks' ? 'Core enzymes by the active-site check' : 'Genes by catalytic integrity'}
+      name={panel.kind === 'checks' ? 'Core enzymes by the active-site check' : `Genes by ${panel.title.toLowerCase()}`}
       parts={panel.rows.map((row) => ({ key: row.key, label: row.label, plain: row.plain, count: row.count, tone: row.tone ?? 'var(--dv-bar)' }))}
       centre={panel.total.toLocaleString('en-US')}
       centreLabel={panel.totalLabel}
@@ -220,7 +220,7 @@ export function bgcAnnotationItem(panel: BgcAnnotationPanel): PanelItem {
 /**
  * Section 4 of the Starship dashboard, BGC Annotation (T802; the function `bgc_annotation` of `docs/redesign/tools/build_sections.py`): what the genes of the detected cluster are, against the rest
  * of the element. Heading figures: the clusters with a curated reference of the label S1 or S2, and the label. Panels, in the order of the page, each drawn only when the result has records for it:
- * roles, core enzymes, catalytic checks of the cores, catalytic integrity, domain architecture, precursor and tailoring enzymes, CAZymes, P450, MEROPS, regulator families, transporter families, the
+ * roles, core enzymes, catalytic checks of the cores, the integrity check of each kind, domain architecture, precursor and tailoring enzymes, CAZymes, P450, MEROPS, regulator families, transporter families, the
  * curated reference match, the virulence axis and the self-resistance summary (the last only while the release gate of the track is open). `null` for an element with no detected cluster.
  */
 export const BgcAnnotationSection: React.FC<{ view: BgcAnnotationView | null }> = ({ view }) => {

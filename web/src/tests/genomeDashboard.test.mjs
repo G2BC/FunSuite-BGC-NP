@@ -328,7 +328,7 @@ describe('section 4 of the genome dashboard: BGC Annotation, with the panels of 
       'Gene roles by class',
       'Core enzymes',
       'Catalytic checks of the cores',
-      'Catalytic integrity',
+      'Integrity check',
       'Precursor and tailoring enzymes',
       'CAZymes',
       'P450',
@@ -387,7 +387,7 @@ describe('section 4 of the genome dashboard: BGC Annotation, with the panels of 
     assert.strictEqual(panelOf('domains'), undefined);
   });
 
-  it('the catalytic integrity of the 1,685 genes: 204 competent, 28 truncated, 28 degraded, 141 not applicable and 1,284 not assessed', () => {
+  it('the integrity check of the 1,685 genes of a result written before the kinds is one donut: 204 competent, 28 truncated, 28 degraded, 141 not applicable and 1,284 not assessed', () => {
     const p = panelOf('integrity');
     assert.deepStrictEqual(Object.fromEntries(p.rows.map((r) => [r.key, r.count])), { competent: 204, truncated_model: 28, degraded: 28, not_applicable: 141, not_assessed: 1284 });
     assert.strictEqual(p.total, 1685);

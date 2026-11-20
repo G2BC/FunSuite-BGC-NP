@@ -191,7 +191,7 @@ export const geneAnnotationFigureList = (figures: GeneAnnotationFigures): { valu
  * genes, those with an assigned role, at level E1 or E2, with a product name, with an EC number, the transporters and the regulation genes. Panels, in this order: role, evidence level by role,
  * protein class (the 12 most frequent), localization, where a product name comes from, review flags, GO terms and annotator coverage. A panel is drawn only when the result has records for it:
  * a result with no GO block draws no GO panel, and a figure that no gene has a value for is not drawn. `extra` are the panels a Starship with no detected cluster draws here that a Starship with
- * one draws in the BGC Annotation section (the catalytic integrity and the families of the genes). The genome's section is `components/dashboard/genome/GenomeGeneAnnotationSection.tsx`, which
+ * one draws in the BGC Annotation section (the integrity check and the families of the genes). The genome's section is `components/dashboard/genome/GenomeGeneAnnotationSection.tsx`, which
  * shares these panels.
  */
 export const GeneAnnotationSection: React.FC<{ view: GeneAnnotationView | null; extra?: readonly PanelItem[] }> = ({ view, extra = [] }) => {

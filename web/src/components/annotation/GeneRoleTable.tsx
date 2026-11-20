@@ -13,6 +13,7 @@ import {
   geneSelfResistance,
   geneSymbol,
   geneVirulence,
+  integrityLine,
   VIRULENCE_COLUMN_TITLE,
   TM_NOT_ASSESSED_CAPTION,
   type AnnotateStatesView,
@@ -35,7 +36,7 @@ import { VirulenceCell } from './VirulenceAxis';
 /**
  * Every gene of a BGC with BGC Annotate's summary of it (T281, spec §2.2; T629, board decision 73: the old "Gene & Domain Features" tab is merged into this table).
  * One row per gene in the cluster's order, five columns of data and no explanation: the gene (locus tag, name, coordinates and strand), its product (BGC Annotate's, with
- * its source under it, else the input file's label), role and evidence level in one cell, protein class and catalytic integrity in one cell (integrity whenever a residue check
+ * its source under it, else the input file's label), role and evidence level in one cell, protein class and integrity check in one cell (the verdict, named by its kind, whenever a check
  * assessed it), and localization and classical secretion in one cell. A column no gene has a value for is not drawn, and a value a gene has none of is not written: there is
  * no "None recorded", no "Not run" and no legend (a failed annotator is the one line the tab draws above the card). Flags and conflicts are in the gene's evidence drawer.
  * A gene's "Evidence" button opens the drawer of what that summary rests on, below the table (a row spanning a table that scrolls sideways would run past a phone's screen,
@@ -66,7 +67,7 @@ export const CLUSTER_GENES_SUBJECT: GeneTableSubject = {
 /** A table of genes: a BGC. */
 export type GeneTableScope = Omit<GeneScope, 'genes'> & { consolidated_id: string; genes: readonly GeneFeature[] };
 
-/** The part of a gene's summary the merged class cell shows: the class, its subclass and, where a residue check assessed it, the catalytic integrity. */
+/** The part of a gene's summary the merged class cell shows: the class, its subclass and, where a check assessed it, the integrity. */
 const integrityShown = (gene: GeneSummaryView): boolean => gene.integrity.state === 'value' && gene.integrity.value.assessed === true;
 
 export const GeneRoleTable: React.FC<{
@@ -175,12 +176,12 @@ export const GeneRoleTable: React.FC<{
 
       <div
         role="region"
-        aria-label={`${subject.genes} with their product, role, evidence level, protein class, catalytic integrity, localization and secretion (scrolls on a narrow screen)`}
+        aria-label={`${subject.genes} with their product, role, evidence level, protein class, integrity, localization and secretion (scrolls on a narrow screen)`}
         tabIndex={0}
         className="overflow-auto max-h-[32rem] rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-1 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
       >
         <table className={`w-full text-left text-xs border-collapse ${columnCount > 3 ? (showVirulence && showResistance ? 'min-w-[68rem]' : showVirulence || showResistance ? 'min-w-[56rem]' : 'min-w-[44rem]') : 'min-w-[30rem]'}`}>
-          <caption className="sr-only">{subject.genes} with the product, role, evidence level, protein class, catalytic integrity, localization and classical-secretion class BGC Annotate decided for each</caption>
+          <caption className="sr-only">{subject.genes} with the product, role, evidence level, protein class, integrity, localization and classical-secretion class BGC Annotate decided for each</caption>
           <thead>
             <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-semibold uppercase tracking-wider text-caption">
               <th scope="col" className="py-2 pr-3">Gene</th>
@@ -289,7 +290,7 @@ export const GeneRoleTable: React.FC<{
                           {view.gene.subclass && <div className="font-mono text-caption text-slate-600 dark:text-slate-400 break-all">{view.gene.subclass}</div>}
                           {integrityShown(view.gene) && view.gene.integrity.state === 'value' && (
                             <div data-testid="gene-integrity" className={view.gene.integrity.value.degraded ? 'text-caption font-semibold text-amber-900 dark:text-amber-200' : 'text-caption text-slate-700 dark:text-slate-300'}>
-                              Integrity: {view.gene.integrity.value.word}
+                              {integrityLine(view.gene.integrity.value)}
                             </div>
                           )}
                         </>

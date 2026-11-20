@@ -5,7 +5,7 @@
  *
  * Heading figures: the clusters with a curated match (S1, S2), related (S3), weak (S4), the scaffold biosynthesis genes, the tailoring enzymes and the families of regulators and of transporters.
  * Panels, in the user's order: role composition of every cluster; curated label; how close to a curated cluster; protein class (the 12 most frequent); gene roles by class; core enzymes; catalytic checks of
- * the cores; catalytic integrity; precursor and tailoring enzymes (a class with a precursor enzyme is always a row); CAZymes; P450; MEROPS; regulator families; transporter families; the virulence axis; the
+ * the cores; the integrity check, a donut for each kind; precursor and tailoring enzymes (a class with a precursor enzyme is always a row); CAZymes; P450; MEROPS; regulator families; transporter families; the virulence axis; the
  * self-resistance summary (only while the release gate of the track is open: rule RS-6). The domain architecture of the cores is a chart of Chemical Structures (card T805).
  *
  * The web computes no statistic: a panel is a count of records, a gene with no recorded value is in no part of a chart, and a panel the result has no records for is not in the list. Pure: no rendering,
@@ -13,7 +13,7 @@
  */
 import type { ConsolidatedBGC } from '../types/bgc';
 import { ANNOTATION_ROLES, CLASS_LABELS, CURATED_LABEL_WORDS, bgcAnnotation } from './annotationRecord.ts';
-import { cazymePanel, coreCountPanels, integrityPanel, meropsPanel, p450Panel, resistancePanel, virulencePanel } from './bgcAnnotationDashboard.ts';
+import { cazymePanel, coreCountPanels, integrityPanels, meropsPanel, p450Panel, resistancePanel, virulencePanel } from './bgcAnnotationDashboard.ts';
 import type { BgcAnnotationPanel, ClusterInput, FamiliesPanel, FamilyRowView } from './bgcAnnotationDashboard.ts';
 import { ANNOTATION_ROLE_COLORS, ANNOTATION_ROLE_FALLBACK } from './colorScales.ts';
 import { proteinClasses, roleTally, roleWords } from './dashboardGenes.ts';
@@ -307,7 +307,7 @@ export function genomeBgcAnnotationView(input: { metadata: unknown; clusters: re
     heatPanel(clusters, genes),
     counts?.classes ?? null,
     counts?.checks ?? null,
-    integrityPanel(genes),
+    ...integrityPanels(genes),
     enzymesPanel(genes),
     cazymePanel(metadata, genes, null),
     p450Panel(metadata, genes, null),

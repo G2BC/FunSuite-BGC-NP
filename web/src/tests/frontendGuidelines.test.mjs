@@ -13009,7 +13009,7 @@ describe('A step number is spelled in utils/steps.ts only; the stages and labels
     // The About page's BGC Annotate panel says what the step gives each gene and each BGC and that reconciliation decides (the annotators are its
     // Tools line and the encyclopedia's rows: InterProScan and SMIPS run on the proteins of the BGCs only), and names its outputs
     assert.match(about, /<StepCard\s+step=\{BGC_ANNOTATE\}\s/);
-    assert.match(about, /one role, an evidence level from E1 to E5, an integrity verdict for its catalytic sites and a product name, and each BGC a curated-match label/);
+    assert.match(about, /one role, an evidence level from E1 to E5, an integrity check \(catalytic or domain\) and a product name, and each BGC a curated-match label/);
     assert.match(about, /write evidence rows; reconciliation then applies the policies as data\./);
     assert.match(about, /Every installed member \(CATH-Gene3D, CDD, Pfam, PANTHER, PIRSF, SUPERFAMILY and more\) with GO terms and pathways, on the proteins of the consolidated BGCs only/);
     assert.doesNotMatch(about, /so no gene carries a role|reconciliation that gives each gene one role and level is not built/);
@@ -13989,7 +13989,7 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
   const HELPER = 'utils/annotationRecord.ts';
   const FIELDS = [
     'annotation', 'context_rows', 'role_counts', 'level_counts', 'tailoring_profile', 'tf_families', 'tc_families',
-    'integrity_fraction', 'unknown_fraction', 'evidence_ids', 'tools_run', 'protein_class', 'reaction_class', 'function_withheld', 'integrity_checked', 'level_independent', 'level_counts_independent', 'tm_count',
+    'integrity_fraction', 'unknown_fraction', 'evidence_ids', 'tools_run', 'protein_class', 'reaction_class', 'function_withheld', 'integrity_checked', 'integrity_kind', 'level_independent', 'level_counts_independent', 'tm_count',
     'level_hint', 'evidence_class', 'locus_tags',
     // T481 (shown since T505): the localization values and the secretion class are read by the helper alone (`geneLocalization`, `geneSecretion`)
     'localization_top', 'localization_set', 'localization_fraction_read', 'localization_partial_sequence', 'gpi_proxy', 'secretion_class',
@@ -14123,7 +14123,7 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     }
     const table = sources[`${ANNOTATION_DIR}/GeneRoleTable.tsx`] ?? '';
     // T614, T803: the table is the table of a BGC's genes (the genes no BGC lists are the Starship's Genes view's); its region is named by the subject's noun phrase ("Genes of this cluster")
-    if (!/role="region"\s+aria-label=\{`\$\{subject\.genes\} with their product, role, evidence level, protein class, catalytic integrity, localization and secretion \(scrolls on a narrow screen\)`\}\s+tabIndex=\{0\}\s+className="overflow-auto max-h-\[32rem\][^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"/.test(table)
+    if (!/role="region"\s+aria-label=\{`\$\{subject\.genes\} with their product, role, evidence level, protein class, integrity, localization and secretion \(scrolls on a narrow screen\)`\}\s+tabIndex=\{0\}\s+className="overflow-auto max-h-\[32rem\][^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"/.test(table)
       || !/genes: 'Genes of this cluster',/.test(table) || /genes: 'Genes outside every BGC',/.test(table)) {
       found.push('the gene role table is a labelled scroll region with the ring pair');
     }
@@ -16625,7 +16625,7 @@ describe('The localization call, the partial-sequence flag and the secretion cla
     must(TABLE, /const secretion = geneSecretion\(gene, states, record\);/, 'the class is read through the helper with the run\'s record');
     must(TABLE, /<td colSpan=\{columnCount\}/, 'the empty row spans the columns drawn');
     must(TABLE, /secretion=\{secretion\}\s+onRetryEvidence/, 'the drawer gets the run\'s secretion record');
-    must(TABLE, /aria-label=\{`\$\{subject\.genes\} with their product, role, evidence level, protein class, catalytic integrity, localization and secretion/, 'the scroll region is named with the merged columns');
+    must(TABLE, /aria-label=\{`\$\{subject\.genes\} with their product, role, evidence level, protein class, integrity, localization and secretion/, 'the scroll region is named with the merged columns');
     // the drawer and the gene panel
     must(DRAWER, /<LocalizationDetail gene=\{gene\} states=\{states\} \/>/, 'the drawer\'s localization block is the detail');
     must(DRAWER, /<div className="space-y-1" data-testid="annotation-gene-secretion">\s*<Term rule=\{<RuleLink id="BA-25" \/>\}>Classical secretion<\/Term>\s*<Value>\s*<SecretionDetail secretion=\{secretionView\.secretion\} \/>/, 'the drawer has a block of the classical-secretion class, only for a gene that has one');
@@ -23036,7 +23036,7 @@ describe('A genome\'s Clusters view is ONE table of its clusters in three sets o
     must(PARTS, /if \(page\.pages <= 1\) return null;/, 'no pager for one page');
     mustNot(PARTS, /useState|window\.scrollTo|\btext-white\b|\bopacity-/, 'a state, a scroll, white text or an opacity');
     // the Annotation set: the value columns are drawn only for a value, the rows say "not computed" in one cell
-    must(ANNOTATION, /\{columns\.integrity && <th scope="col" className=\{HEAD_CELL\}>Catalytic integrity<\/th>\}/, 'the integrity column needs a residue check');
+    must(ANNOTATION, /\{columns\.integrity && <th scope="col" className=\{HEAD_CELL\}>Integrity check<\/th>\}/, 'the integrity column needs a residue check');
     must(ANNOTATION, /\{columns\.tfFamilies && <th scope="col" className=\{HEAD_CELL\}>Transcription-factor families<\/th>\}/, 'the family columns need a name');
     must(ANNOTATION, /\{columns\.failedAnnotators && <th scope="col" className=\{HEAD_CELL\}>Failed annotators<\/th>\}/, 'the annotators that ran are a method list, not data: only a failure has a column (T630)');
     must(ANNOTATION, /<td colSpan=\{columnCount - 2\} className=\{CELL\} data-testid="bgc-annotate-row-note">/, 'a cluster with no summary says so in one cell and shows no count');
@@ -23133,7 +23133,7 @@ describe('A genome\'s Clusters view is ONE table of its clusters in three sets o
       ['a page link that keeps the window where it was', PARTS, '<a {...pageLinkProps(href)} aria-label={name}', '<a href={href} aria-label={name}'],
       ['the end of the list removed', PARTS, 'role="link" aria-disabled="true"', 'aria-hidden="true"'],
       ['a pager for one page', PARTS, 'if (page.pages <= 1) return null;', ''],
-      ['the integrity column always drawn', ANNOTATION, '{columns.integrity && <th scope="col" className={HEAD_CELL}>Catalytic integrity</th>}', '<th scope="col" className={HEAD_CELL}>Catalytic integrity</th>'],
+      ['the integrity column always drawn', ANNOTATION, '{columns.integrity && <th scope="col" className={HEAD_CELL}>Integrity check</th>}', '<th scope="col" className={HEAD_CELL}>Integrity check</th>'],
       ['the family column always drawn', ANNOTATION, '{columns.tfFamilies && <th scope="col" className={HEAD_CELL}>Transcription-factor families</th>}', '<th scope="col" className={HEAD_CELL}>Transcription-factor families</th>'],
       ['the annotators that ran back', ANNOTATION, '{columns.failedAnnotators && <th scope="col" className={HEAD_CELL}>Failed annotators</th>}', '<th scope="col" className={HEAD_CELL}>Failed annotators</th>'],
       ['a row of counts for a cluster with no summary', ANNOTATION, '<td colSpan={columnCount - 2} className={CELL} data-testid="bgc-annotate-row-note">', '<td colSpan={1} className={CELL} data-testid="bgc-annotate-row-note">'],
