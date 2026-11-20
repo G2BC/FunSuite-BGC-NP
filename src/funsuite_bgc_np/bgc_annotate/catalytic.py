@@ -91,8 +91,8 @@ ANNOTATOR = "catalytic_integrity"
 TOOL = "funsuite"
 #: The version of this module's reading, alignment and labels: it is in the cache key, so a change assesses every
 #: protein again (2: the ``motif_canonical`` qualifier of the heme-thiolate Cys row, T488; 3: the ``integrity_kind``
-#: qualifier of every row, T820).
-CATALYTIC_VERSION = "3"
+#: qualifier of every row, T820; 4: the ``copies`` qualifier, T821).
+CATALYTIC_VERSION = "4"
 
 CATALYTIC_SITE = "catalytic_site"
 INTEGRITY_STATUS = "integrity_status"
@@ -604,6 +604,7 @@ def domain_rows(
         "family": rule.family,
         "kind": rule.kind,
         "integrity_kind": rule.integrity_kind,
+        "copies": rule.copies,
         "model": model.accession,
         "model_version": model.version,
         "model_name": model.name,

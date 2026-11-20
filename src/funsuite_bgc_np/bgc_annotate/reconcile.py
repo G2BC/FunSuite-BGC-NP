@@ -1696,8 +1696,11 @@ def _integrity(rows: Sequence[Row], res: Resources) -> tuple[str | None, dict[st
     toward the gene's label, and blocks E1 when degraded, only for the domains P16's ``asf.integrity_domains`` lists: a KR or DH that lost its
     triad changes the product's reduction, not whether the gene does what its reference shows, so those rows stay evidence of the domain."""
     severity = list(res.policies["integrity"]["severity"])
+    copies = res.policies["integrity"]["copies"]
+    best_order = list(copies["best_order"])
     asf = res.policy("P16")["asf"]
     by_pfam: dict[str, str] = {}
+    best_copy: set[str] = set()
     used: list[Row] = []
     left_out: list[Row] = []
     for row in rows:
@@ -1710,8 +1713,19 @@ def _integrity(rows: Sequence[Row], res: Resources) -> tuple[str | None, dict[st
             left_out.append(row)
             continue
         used.append(row)
-        if pfam not in by_pfam or severity.index(status) < severity.index(by_pfam[pfam]):
+        if row.qualifiers.get(copies["qualifier"]) == copies["best"]:
+            best_copy.add(pfam)
+    for row in used:
+        pfam, status = row.feature_id.split(":", 1)
+        if pfam in best_copy:  # T821: the best copy gives the model's verdict
+            if pfam not in by_pfam or best_order.index(status) < best_order.index(by_pfam[pfam]):
+                by_pfam[pfam] = status
+        elif pfam not in by_pfam or severity.index(status) < severity.index(by_pfam[pfam]):
             by_pfam[pfam] = status
+    # T821: the other copies of a best-copy model are evidence, not the verdict: they neither label the gene nor block E1
+    other_copies = [row for row in used if row.feature_id.split(":", 1)[0] in best_copy and row.feature_id.split(":", 1)[1] != by_pfam[row.feature_id.split(":", 1)[0]]]
+    used = [row for row in used if row not in other_copies]
+    left_out.extend(other_copies)
     if not by_pfam:
         return None, {}, [], left_out
     return min(by_pfam.values(), key=severity.index), by_pfam, used, left_out
@@ -2418,6 +2432,17 @@ def call_protein(
     # Integrity (§4.4, T820): the label and the kind of the check that gave it (catalytic or domain); None when catalytic_integrity did not run on the gene
     # and nothing else gave a verdict (T534: antiSMASH's active-site finder writes integrity rows too; T820: so does the state of a Starship component).
     _, by_pfam, integrity_rows, asf_left_out = _integrity(rows, res)
+    # T821: the copies of a best-copy model that did not give its verdict, said in the summary and kept as evidence
+    other_copies = [row for row in asf_left_out if row.annotator == INTEGRITY_ANNOTATOR]
+    asf_left_out = [row for row in asf_left_out if row.annotator != INTEGRITY_ANNOTATOR]
+    if other_copies:
+        evidence.update(row.evidence_id for row in other_copies)
+        for pfam in sorted({row.feature_id.split(":", 1)[0] for row in other_copies}):
+            others = sorted(row.feature_id.split(":", 1)[1] for row in other_copies if row.feature_id.startswith(pfam + ":"))
+            notes.append(
+                f"{pfam}: the best of its copies is {by_pfam[pfam]}, which the rule reads as the protein's (one intact copy suffices for the family); "
+                f"{len(others)} other cop{'y' if len(others) == 1 else 'ies'} {'is' if len(others) == 1 else 'are'} {_and(others)} (T821)."
+            )
     component_label, component_rows = _component_integrity(rows, res)
     integrity_ran = INTEGRITY_ANNOTATOR in tools_done
     integrity_call = _integrity_call(integrity_rows, component_label, klass, integrity_ran, res)

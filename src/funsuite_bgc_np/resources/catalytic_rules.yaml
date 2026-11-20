@@ -477,6 +477,11 @@ pubmed_ids_resolved:
     title: Characterization of active site variants of xanthine hydroxylase from Aspergillus nidulans
     journal: Arch Biochem Biophys
     year: '2008'
+  '18356296':
+    title: A mutation of the H-loop selectively affects rhodamine transport by the yeast multidrug ABC transporter
+      Pdr5
+    journal: Proc Natl Acad Sci U S A
+    year: '2008'
   '18385128':
     title: X-ray crystallographic studies of substrate binding to aristolochene synthase suggest a metal ion binding
       sequence for catalysis
@@ -642,11 +647,16 @@ pubmed_ids_resolved:
     title: Cyclochlorotine Hydroxylase CctR Reveals DUF3328 as a Family of Copper-Dependent Metalloenzymes
     journal: Angew Chem Int Ed Engl
     year: '2025'
+  '41565821':
+    title: Identification of an allosteric site on the E3 ligase adapter cereblon
+    journal: Nature
+    year: '2026'
 rules:
 - id: p450_heme_thiolate
   family: cytochrome P450
   kind: cofactor_ligand
   integrity_kind: catalytic
+  copies: most_severe
   status: active
   rationale: The heme iron of every P450 is held by the thiolate of one cysteine, the axial ligand without which
     the heme is not bound as a P450's.
@@ -731,6 +741,7 @@ rules:
   family: alpha/beta-hydrolase
   kind: catalytic
   integrity_kind: catalytic
+  copies: most_severe
   status: active
   rationale: 'The nucleophile and the histidine of the nucleophile-histidine-acid triad; the acid is recorded, not
     decisive: Ollis et al. 1992 find only the histidine completely conserved, and the acid of haloalkane dehalogenase
@@ -1038,6 +1049,7 @@ rules:
   family: short-chain dehydrogenase/reductase (SDR)
   kind: catalytic
   integrity_kind: catalytic
+  copies: most_severe
   status: active
   rationale: The tyrosine and lysine of the YxxxK motif of the SDR active site; the serine of the Ser-Tyr-Lys triad
     is recorded, not decisive.
@@ -1279,6 +1291,7 @@ rules:
   family: class A flavoprotein monooxygenase (FAD-dependent)
   kind: cofactor_binding_motif
   integrity_kind: catalytic
+  copies: most_severe
   status: active
   rationale: 'The three FAD-binding motifs of a class A flavoprotein monooxygenase: the three glycines of the GxGxxG
     pyrophosphate-binding motif, the conserved Asp-Gly pair, and the Gly-Asp of the GD motif (FxxGD), whose aspartate
@@ -1455,6 +1468,7 @@ rules:
   family: flavin-containing monooxygenase / Baeyer-Villiger monooxygenase (class B)
   kind: catalytic_motif
   integrity_kind: catalytic
+  copies: most_severe
   status: active
   rationale: The histidine of the FxGxxxH fingerprint that BVMOs (FXGXXXHXXXW(P/D)) and FMOs (FXGXXXHXXX(Y/F)) share;
     its replacement leaves almost no activity. The motif's phenylalanine and glycine are recorded, not decisive.
@@ -1573,6 +1587,7 @@ rules:
   family: class I terpene synthase (fungal)
   kind: metal_ligand
   integrity_kind: catalytic
+  copies: most_severe
   status: active
   rationale: The first aspartate of the DDxx(D/E) motif and the three metal ligands of the NSE/DTE motif, which
     hold the three Mg2+ ions that ionize the prenyl diphosphate; the fifth residue of DDxx(D/E) is recorded, not
@@ -1816,6 +1831,7 @@ rules:
   family: DUF3328 (UstYa) copper-dependent oxidase
   kind: metal_ligand
   integrity_kind: catalytic
+  copies: most_severe
   status: active
   rationale: The histidines and cysteines of the two HxxHC motifs, the binuclear copper site of the DUF3328 enzymes;
     alanine at any of them left no activity.
@@ -1953,10 +1969,13 @@ rules:
   family: ABC transporter nucleotide-binding domain
   kind: catalytic
   integrity_kind: catalytic
+  copies: best
   status: active
-  rationale: The lysine of the Walker A motif, the aspartate that ends the Walker B motif and the catalytic glutamate
+  rationale: 'The lysine of the Walker A motif, the aspartate that ends the Walker B motif and the catalytic glutamate
     next to it, in each nucleotide-binding domain; replacing any of them left no activity in FhuC and MacB. A domain
-    without them is a degenerate site (degraded), which a transporter can carry.
+    without them is a degenerate site (degraded), which a transporter can carry: in a full-size transporter of the
+    ABCC and ABCG/PDR families one of the two sites is degenerate and catalysis at the other suffices (Ernst et
+    al. 2008, cited), so the gene reads its best copy (T821).'
   models:
   - accession: PF00005
     version: PF00005.34
@@ -2090,6 +2109,17 @@ rules:
       ATP-requiring enzymes and a common nucleotide binding fold
     journal: EMBO J
     year: '1982'
+  - db: PubMed
+    id: '18356296'
+    says: In the yeast multidrug transporter Pdr5 'a striking degeneration of conserved amino acid residues exists
+      in the nucleotide binding domains' and 'catalysis at only one of the two NBD composite sites is crucial for
+      protein function'; a mutation of the catalytic glutamate E1036 'abolished ATPase activity and substrate transport'
+      (abstract; full text PMC2278221). The reason the rule reads a protein's best copy (T821).
+    read: '2026-11-20'
+    title: A mutation of the H-loop selectively affects rhodamine transport by the yeast multidrug ABC transporter
+      Pdr5
+    journal: Proc Natl Acad Sci U S A
+    year: '2008'
   exceptions:
   - 'BmrA of Bacillus subtilis (UniProtKB O06967; Lys380 and Glu504, K->A and E->A, C, D, Q, S ''Complete loss of
     ATPase activity'', ECO:0000269 PubMed:15182191, 12968023) and HisP of Salmonella typhimurium (P02915; Lys45,
@@ -2104,6 +2134,7 @@ rules:
   family: Zn(II)2Cys6 binuclear cluster DNA-binding domain
   kind: structural_metal
   integrity_kind: domain
+  copies: most_severe
   status: active
   rationale: 'The six cysteines that hold the two zinc ions of the binuclear cluster. Not an enzyme: competent means
     the cluster''s ligands are all there (the TF annotator, T276, checks the cysteine spacing as text).'
@@ -2220,10 +2251,162 @@ rules:
       read: '2026-10-20'
   citations: []
   exceptions: []
+- id: c2h2_zinc_finger
+  family: C2H2 zinc finger (classical, DNA-binding)
+  kind: structural_metal
+  integrity_kind: domain
+  copies: best
+  status: active
+  rationale: 'The two cysteines and two histidines that hold the zinc of a classical C2H2 finger. Not an enzyme:
+    competent means the finger''s ligands are all there. A protein carries the fingers in arrays and HMMER aligns
+    some of them short (306 of the 10,745 fingers of the reviewed UniProtKB entries of PF00096, measured 2026-11-20),
+    so the gene''s verdict is its best finger''s: whether the protein has an intact finger, not whether every finger
+    is intact; each finger stays a row (T821).'
+  models:
+  - accession: PF00096
+    version: PF00096.33
+    name: zf-C2H2
+    length: 23
+    cksum: 1962597926
+    sha256: 7fe8d4f0a17470766133eaee659214012f66bb806f3769bc4b01d7a1d1e72ed3
+    extent:
+    - 1
+    - 23
+    members_without: []
+    sites:
+    - id: cys1
+      label: first zinc-ligand cysteine of the C2H2 finger
+      essential: true
+      match_state: 3
+      residues:
+      - C
+      residues_source: the cited residue of every reference (P25490 C327, Q13422 C147)
+    - id: cys2
+      label: second zinc-ligand cysteine of the C2H2 finger
+      essential: true
+      match_state: 6
+      residues:
+      - C
+      residues_source: the cited residue of every reference (P25490 C330, Q13422 C150)
+    - id: his1
+      label: first zinc-ligand histidine of the C2H2 finger
+      essential: true
+      match_state: 19
+      residues:
+      - H
+      residues_source: the cited residue of every reference (P25490 H343, Q13422 H163)
+    - id: his2
+      label: second zinc-ligand histidine of the C2H2 finger
+      essential: true
+      match_state: 23
+      residues:
+      - H
+      residues_source: the cited residue of every reference (P25490 H347, Q13422 H167)
+  references:
+  - uniprot: P25490
+    entry_name: TYY1_HUMAN
+    organism: Homo sapiens (Human)
+    entry_version: 256
+    sequence_version: 2
+    length: 414
+    seq_key: 2a8ac37b6e57c0748eb9fc242577be0afd0ba2fc962aed8b3e43befdbd496cba
+    model: PF00096
+    residues:
+      cys1: C327
+      cys2: C330
+      his1: H343
+      his2: H347
+    aligned_match_states:
+    - 1
+    - 23
+    model_coverage: 1.0
+    region:
+    - 321
+    - 351
+    sources:
+    - db: UniProtKB
+      feature: Binding site
+      position: 327
+      says: Zn(2+) (transcription factor YY1, its second C2H2 finger, residues 325-347, aligned on 321-351)
+      evidence: ECO:0000269 PubMed:8942976; PDB:1UBD
+      read: '2026-11-20'
+    - db: UniProtKB
+      feature: Binding site
+      position: 330
+      says: Zn(2+) (transcription factor YY1, its second C2H2 finger, residues 325-347, aligned on 321-351)
+      evidence: ECO:0000269 PubMed:8942976; PDB:1UBD
+      read: '2026-11-20'
+    - db: UniProtKB
+      feature: Binding site
+      position: 343
+      says: Zn(2+) (transcription factor YY1, its second C2H2 finger, residues 325-347, aligned on 321-351)
+      evidence: ECO:0000269 PubMed:8942976; PDB:1UBD
+      read: '2026-11-20'
+    - db: UniProtKB
+      feature: Binding site
+      position: 347
+      says: Zn(2+) (transcription factor YY1, its second C2H2 finger, residues 325-347, aligned on 321-351)
+      evidence: ECO:0000269 PubMed:8942976; PDB:1UBD
+      read: '2026-11-20'
+  - uniprot: Q13422
+    entry_name: IKZF1_HUMAN
+    organism: Homo sapiens (Human)
+    entry_version: 226
+    sequence_version: 1
+    length: 519
+    seq_key: cd38a79cdd0ce79164db782923acfb217756f627327e73131e99675972b0421a
+    model: PF00096
+    residues:
+      cys1: C147
+      cys2: C150
+      his1: H163
+      his2: H167
+    aligned_match_states:
+    - 1
+    - 23
+    model_coverage: 1.0
+    region:
+    - 140
+    - 172
+    sources:
+    - db: UniProtKB
+      feature: Binding site
+      position: 147
+      says: Zn(2+) (Ikaros, its second C2H2 finger, residues 145-167, aligned on 140-172)
+      evidence: ECO:0000269 PubMed:41565821; PDB:9OUK
+      read: '2026-11-20'
+    - db: UniProtKB
+      feature: Binding site
+      position: 150
+      says: Zn(2+) (Ikaros, its second C2H2 finger, residues 145-167, aligned on 140-172)
+      evidence: ECO:0000269 PubMed:41565821; PDB:9OUK
+      read: '2026-11-20'
+    - db: UniProtKB
+      feature: Binding site
+      position: 163
+      says: Zn(2+) (Ikaros, its second C2H2 finger, residues 145-167, aligned on 140-172)
+      evidence: ECO:0000269 PubMed:41565821; PDB:9OUK
+      read: '2026-11-20'
+    - db: UniProtKB
+      feature: Binding site
+      position: 167
+      says: Zn(2+) (Ikaros, its second C2H2 finger, residues 145-167, aligned on 140-172)
+      evidence: ECO:0000269 PubMed:41565821; PDB:9OUK
+      read: '2026-11-20'
+  citations: []
+  exceptions:
+  - 'Measured on the 1,652 reviewed UniProtKB entries of PF00096 (10,745 fingers; searched 2026-11-20): every one
+    of the 10,439 fingers that cover the four states carries the two cysteines and the two histidines; the 306 others
+    are aligned short. A reference is aligned on one finger and a few residues on each side (its `region`; the finger
+    alone, 23 to 25 residues, lets a mutated ligand pull the alignment short): aligned whole, HMMER picks one finger
+    of the array and, with a ligand mutated, another one (measured on YY1 and Ikaros). YY1''s first finger, C-x4-C,
+    is no reference: with its second cysteine mutated the alignment of the finger starts at match state 8 (measured);
+    its second finger has the canonical C-x2-C.'
 - id: subtilase_triad
   family: subtilase (peptidase S8)
   kind: catalytic
   integrity_kind: catalytic
+  copies: most_severe
   status: active
   rationale: The Asp-His-Ser charge-relay triad of the subtilisin-like serine peptidases.
   models:
@@ -2342,6 +2525,7 @@ rules:
   family: prolyl oligopeptidase family (peptidase S9)
   kind: catalytic
   integrity_kind: catalytic
+  copies: most_severe
   status: active
   rationale: The Ser-Asp-His charge-relay triad of the S9 serine peptidases.
   models:
@@ -2440,6 +2624,7 @@ rules:
   family: pyridoxal 5'-phosphate (PLP)-dependent enzyme
   kind: cofactor_ligand
   integrity_kind: catalytic
+  copies: most_severe
   status: active
   rationale: The lysine that forms the internal aldimine (Schiff base) with PLP, the cofactor's covalent anchor
     in every fold-type of these models.
@@ -2965,6 +3150,7 @@ rules:
   family: serine carboxypeptidase (peptidase S10)
   kind: catalytic
   integrity_kind: catalytic
+  copies: most_severe
   status: active
   rationale: 'The serine nucleophile and the histidine of the Ser-Asp-His catalytic triad of the serine carboxypeptidases;
     the aspartate is recorded, not decisive (the user''s decision 44, 2026-10-21, as the acid of alpha_beta_hydrolase_triad):
@@ -3148,6 +3334,7 @@ rules:
   family: serine beta-lactamase-fold hydrolase and acyltransferase (PBP/beta-lactamase fold)
   kind: catalytic
   integrity_kind: catalytic
+  copies: most_severe
   status: active
   rationale: 'The serine nucleophile and the lysine of the SxxK motif and the tyrosine general base of the beta-lactamase-fold
     serine enzymes: every reference cites the three, and replacing any of them abolished the activity where it was
@@ -3316,6 +3503,7 @@ rules:
   family: O-methyltransferase of the Methyltransf_2 family (class II OMT)
   kind: catalytic
   integrity_kind: catalytic
+  copies: most_severe
   status: active
   rationale: The histidine that takes the proton from the hydroxyl the enzyme methylates (the general base); replacing
     it in MpaG' of Penicillium brevicompactum abolished the methylation.
@@ -3420,6 +3608,7 @@ rules:
   family: RNA cap guanine-N2 methyltransferase (Tgs1, Methyltransf_15)
   kind: catalytic
   integrity_kind: catalytic
+  copies: most_severe
   status: active
   rationale: 'The aspartate that contacts the AdoMet amino group, the acidic residue that holds the AdoMet ribose
     hydroxyls and the tryptophan that stacks on the m7G cap (the SPPW motif): their alanine mutants lost the methyltransferase
@@ -3605,6 +3794,7 @@ rules:
   family: thioester reductase (R) domain of NRPS-like and NRPS/PKS proteins (NAD_binding_4, SDR-like)
   kind: catalytic
   integrity_kind: catalytic
+  copies: most_severe
   status: active
   rationale: 'The tyrosine and lysine of the YxxxK motif of the reductase (R) domain, its SDR-like active site:
     replacing either left no (or almost no) carboxylic acid reductase activity in both references, two fungal NRPS-like
@@ -3734,6 +3924,7 @@ rules:
   family: type B carboxylesterase / cholinesterase (alpha/beta-hydrolase fold)
   kind: catalytic
   integrity_kind: catalytic
+  copies: most_severe
   status: active
   rationale: 'The serine, the acid and the histidine of the Ser-Glu-His catalytic triad of the type B carboxylesterases,
     cholinesterases and the lipases of this family (Pfam COesterase, in the alpha/beta-hydrolase clan CL0028). All
@@ -4083,6 +4274,7 @@ rules:
   family: aldo-keto reductase (AKR)
   kind: catalytic
   integrity_kind: catalytic
+  copies: most_severe
   status: active
   rationale: 'The tyrosine that gives the proton to the substrate''s carbonyl and the lysine that lowers its pKa;
     the aspartate and the histidine of the tetrad are recorded, not decisive: the histidine''s place holds a glutamate
@@ -4303,6 +4495,7 @@ rules:
   family: glucose-methanol-choline (GMC) oxidoreductase
   kind: catalytic
   integrity_kind: catalytic
+  copies: most_severe
   status: active
   rationale: 'The active-site histidine of the C-terminal domain, the base that takes the proton of the substrate''s
     hydroxyl. The second active-site residue, a histidine or an asparagine, is recorded, not decisive: it varies
@@ -4441,6 +4634,7 @@ rules:
   family: 2-oxoglutarate- and Fe(II)-dependent oxygenase
   kind: metal_ligand
   integrity_kind: catalytic
+  copies: most_severe
   status: active
   rationale: 'The two histidines and the carboxylate (an aspartate, or a glutamate in the TauD-like fold) that hold
     the catalytic iron: the 2-His-1-carboxylate facial triad.'
@@ -4725,6 +4919,7 @@ rules:
   family: trans-isoprenyl diphosphate synthase (polyprenyl synthetase)
   kind: metal_ligand
   integrity_kind: catalytic
+  copies: most_severe
   status: active
   rationale: 'The first and the last aspartate of the first aspartate-rich motif (FARM, DDxxD), ligands of the Mg(2+)
     ions that bind the allylic diphosphate. The two aspartates of the second motif (SARM) are recorded, not decisive:
@@ -4882,6 +5077,7 @@ rules:
   family: pepsin-like aspartic peptidase (peptidase A1)
   kind: catalytic
   integrity_kind: catalytic
+  copies: most_severe
   status: active
   rationale: The two aspartates that activate the water of the peptide-bond hydrolysis, one in each lobe (the D-T/S-G
     motifs).
@@ -5039,6 +5235,7 @@ rules:
   family: aromatic prenyltransferase of the DMATS family
   kind: catalytic
   integrity_kind: catalytic
+  copies: most_severe
   status: active
   rationale: 'The arginine that binds the diphosphate of the prenyl donor. The glutamate that binds the indole N-H
     of the acceptor is recorded, not decisive: characterized members that prenylate other acceptors hold a glutamine
@@ -5143,6 +5340,7 @@ rules:
   family: acyl and peptidyl carrier protein domain (phosphopantetheine attachment site)
   kind: cofactor_attachment
   integrity_kind: catalytic
+  copies: most_severe
   status: active
   rationale: The serine that carries the 4'-phosphopantetheine arm, without which the domain carries no substrate.
     antiSMASH's active-site finder checks it on the ACP of a polyketide synthase; this rule also reads the thiolation
@@ -5278,6 +5476,7 @@ rules:
   family: condensation domain of nonribosomal peptide synthetases (HHxxxDG motif)
   kind: catalytic_motif
   integrity_kind: catalytic
+  copies: most_severe
   status: active
   rationale: 'The aspartate of the HHxxxDG motif, which every domain of the model carries. The second histidine
     of the motif, the proposed catalytic base, is recorded, not decisive: one domain in twenty holds another residue,
@@ -5390,6 +5589,7 @@ rules:
   family: 'adenylate-forming enzyme (AMP-binding: acyl-CoA synthetase, adenylation domain, luciferase)'
   kind: metal_ligand
   integrity_kind: catalytic
+  copies: most_severe
   status: active
   rationale: The glutamate of the YGxTE motif (core motif A5 of an adenylation domain), a ligand of the Mg(2+) of
     ATP. The threonine or serine of the phosphate-binding loop (core motif A3) is recorded, not decisive.
@@ -5561,15 +5761,6 @@ left_out:
   why: 'no M-CSA entry is modelled by any of the three (234, 249 and 321 reviewed UniProtKB entries, searched 2026-11-20):
     they are generic models of the S-adenosyl-L-methionine-binding fold of methyltransferases of unrelated substrates,
     and no residue of the whole model was sought further'
-- what: PF00096 zf-C2H2 (the two cysteines and two histidines of a C2H2 zinc finger; a domain-integrity rule)
-  why: 'sourced (transcription factor YY1, UniProtKB P25490: Cys298, Cys303, His316 and His320 bind ''Zn(2+)'',
-    ECO:0000269 PubMed:8942976; PDB:1UBD; match states 3, 6, 19 and 23), and every one of the 10,439 domains of
-    the reviewed UniProtKB entries that cover the four states carries them (measured, searched 2026-11-20). Not
-    written: a protein carries several fingers (10,745 domains in 1,652 entries), 306 of the domains are not aligned
-    over the four states, a gene''s label is that of its most severe domain and a truncated domain that does not
-    reach an essential site blocks E1 (P16), so one finger that aligns short would label the whole array. Whether
-    a gene''s label should be that of its best copy for a domain that occurs in arrays is a decision the rule cannot
-    take'
 - what: PF00320 GATA (the four cysteines of the GATA zinc finger; a domain-integrity rule)
   why: none of the 175 reviewed UniProtKB entries of the model has a Zn(2+) binding site with experimental or structure
     evidence (searched 2026-11-20)

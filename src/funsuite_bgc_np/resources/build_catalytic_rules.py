@@ -73,7 +73,7 @@ READ_T334 = "2026-10-21"
 READ_T365 = "2026-10-21"
 READ_T388 = "2026-10-21"
 READ_T486 = "2026-10-28"
-READ_T816 = "2026-11-20"
+READ_T820 = "2026-11-20"
 UNISAVE_TEXT = "https://rest.uniprot.org/unisave/{accession}?format=txt&versions={version}"
 UNIPROT_JSON = "https://rest.uniprot.org/uniprotkb/{accession}.json"
 ESUMMARY = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pubmed&retmode=json&id={ids}"
@@ -585,9 +585,14 @@ CURATION: list[dict[str, Any]] = [
         "id": "abc_nbd_atpase",
         "family": "ABC transporter nucleotide-binding domain",
         "kind": "catalytic",
+        # T821: a full-size ABC transporter has two nucleotide-binding domains and, in the ABCC and ABCG/PDR families, one
+        # degenerate site; catalysis at the other one suffices (Ernst et al. 2008, cited below), so the gene reads its best copy
+        "copies": cr.BEST_COPY,
         "rationale": "The lysine of the Walker A motif, the aspartate that ends the Walker B motif and the catalytic glutamate "
         "next to it, in each nucleotide-binding domain; replacing any of them left no activity in FhuC and MacB. A domain "
-        "without them is a degenerate site (degraded), which a transporter can carry.",
+        "without them is a degenerate site (degraded), which a transporter can carry: in a full-size transporter of the ABCC "
+        "and ABCG/PDR families one of the two sites is degenerate and catalysis at the other suffices (Ernst et al. 2008, "
+        "cited), so the gene reads its best copy (T821).",
         "models": {
             "PF00005": [
                 ("walker_a_lys", "lysine of the Walker A motif", True),
@@ -629,6 +634,14 @@ CURATION: list[dict[str, Any]] = [
         "citations": [
             _paper("12968023", "The conserved glutamate residue adjacent to the Walker-B motif is the catalytic base for ATP hydrolysis in the ATP-binding cassette transporter BmrA (title; Glu504 mutated to Asp, Ala, Gln, Ser and Cys: all fully devoid of ATPase activity, abstract)."),
             _paper("6329717", "Walker et al. 1982: the nucleotide-binding fold of ATP-requiring enzymes (abstract read; the motif's letters are not quoted from it)."),
+            _paper(
+                "18356296",
+                "In the yeast multidrug transporter Pdr5 'a striking degeneration of conserved amino acid residues exists in the "
+                "nucleotide binding domains' and 'catalysis at only one of the two NBD composite sites is crucial for protein "
+                "function'; a mutation of the catalytic glutamate E1036 'abolished ATPase activity and substrate transport' "
+                "(abstract; full text PMC2278221). The reason the rule reads a protein's best copy (T821).",
+                read=READ_T820,
+            ),
         ],
         "exceptions": [
             "BmrA of Bacillus subtilis (UniProtKB O06967; Lys380 and Glu504, K->A and E->A, C, D, Q, S 'Complete loss of ATPase "
@@ -664,6 +677,51 @@ CURATION: list[dict[str, Any]] = [
         ],
         "citations": [],
         "exceptions": [],
+    },
+    {
+        "id": "c2h2_zinc_finger",
+        "family": "C2H2 zinc finger (classical, DNA-binding)",
+        "kind": "structural_metal",
+        "integrity_kind": cr.DOMAIN_KIND,
+        # T821: a protein carries C2H2 fingers in arrays and HMMER aligns some fingers short, so the gene reads its best finger
+        "copies": cr.BEST_COPY,
+        "rationale": "The two cysteines and two histidines that hold the zinc of a classical C2H2 finger. Not an enzyme: competent "
+        "means the finger's ligands are all there. A protein carries the fingers in arrays and HMMER aligns some of them short "
+        "(306 of the 10,745 fingers of the reviewed UniProtKB entries of PF00096, measured 2026-11-20), so the gene's verdict is "
+        "its best finger's: whether the protein has an intact finger, not whether every finger is intact; each finger stays a "
+        "row (T821).",
+        "models": {"PF00096": [("cys1", "first zinc-ligand cysteine of the C2H2 finger", True), ("cys2", "second zinc-ligand cysteine of the C2H2 finger", True), ("his1", "first zinc-ligand histidine of the C2H2 finger", True), ("his2", "second zinc-ligand histidine of the C2H2 finger", True)]},
+        "references": [
+            {
+                "uniprot": "P25490",
+                "entry_version": 256,
+                "model": "PF00096",
+                "region": [321, 351],
+                "residues": {"cys1": "C327", "cys2": "C330", "his1": "H343", "his2": "H347"},
+                "sources": [
+                    _uniprot("Binding site", position, "Zn(2+) (transcription factor YY1, its second C2H2 finger, residues 325-347, aligned on 321-351)", "ECO:0000269 PubMed:8942976; PDB:1UBD", read=READ_T820)
+                    for position in (327, 330, 343, 347)
+                ],
+            },
+            {
+                "uniprot": "Q13422",
+                "entry_version": 226,
+                "model": "PF00096",
+                "region": [140, 172],
+                "residues": {"cys1": "C147", "cys2": "C150", "his1": "H163", "his2": "H167"},
+                "sources": [
+                    _uniprot("Binding site", position, "Zn(2+) (Ikaros, its second C2H2 finger, residues 145-167, aligned on 140-172)", "ECO:0000269 PubMed:41565821; PDB:9OUK", read=READ_T820)
+                    for position in (147, 150, 163, 167)
+                ],
+            },
+        ],
+        "citations": [],
+        "exceptions": [
+            "Measured on the 1,652 reviewed UniProtKB entries of PF00096 (10,745 fingers; searched 2026-11-20): every one of the "
+            "10,439 fingers that cover the four states carries the two cysteines and the two histidines; the 306 others are aligned "
+            "short. A reference is aligned on one finger and a few residues on each side (its `region`; the finger alone, 23 to 25 residues, lets a mutated ligand pull the alignment short): aligned whole, HMMER picks one finger of the array and, "
+            "with a ligand mutated, another one (measured on YY1 and Ikaros). YY1's first finger, C-x4-C, is no reference: with its second cysteine mutated the alignment of the finger starts at match state 8 (measured); its second finger has the canonical C-x2-C.",
+        ],
     },
     {
         "id": "subtilase_triad",
@@ -1343,11 +1401,11 @@ CURATION: list[dict[str, Any]] = [
                 "model": "PF00248",
                 "residues": {"tyrosine": "Y49", "lysine": "K78", "aspartate": "D44", "histidine": "H111"},
                 "sources": [
-                    _mcsa(725, "Tyr49: proton acceptor, proton donor; Lys78: electrostatic stabiliser, modifies pKa; Asp44 and His111: electrostatic stabiliser (human aldose reductase)", read=READ_T816),
-                    _uniprot("Active site", 49, "Proton donor", "ECO:0000269 PubMed:15272156, 9405046; PDB:2ACU", read=READ_T816),
-                    _uniprot("Mutagenesis", 49, "Y->F: Complete loss of glyceraldehyde oxidoreductase activity", "ECO:0000269 PubMed:8245005", read=READ_T816),
-                    _uniprot("Site", 78, "Lowers pKa of active site Tyr", "none given in the entry", read=READ_T816),
-                    _uniprot("Mutagenesis", 78, "K->M: Reduced glyceraldehyde oxidoreductase activity", "ECO:0000269 PubMed:8245005", read=READ_T816),
+                    _mcsa(725, "Tyr49: proton acceptor, proton donor; Lys78: electrostatic stabiliser, modifies pKa; Asp44 and His111: electrostatic stabiliser (human aldose reductase)", read=READ_T820),
+                    _uniprot("Active site", 49, "Proton donor", "ECO:0000269 PubMed:15272156, 9405046; PDB:2ACU", read=READ_T820),
+                    _uniprot("Mutagenesis", 49, "Y->F: Complete loss of glyceraldehyde oxidoreductase activity", "ECO:0000269 PubMed:8245005", read=READ_T820),
+                    _uniprot("Site", 78, "Lowers pKa of active site Tyr", "none given in the entry", read=READ_T820),
+                    _uniprot("Mutagenesis", 78, "K->M: Reduced glyceraldehyde oxidoreductase activity", "ECO:0000269 PubMed:8245005", read=READ_T820),
                 ],
             },
             {
@@ -1356,7 +1414,7 @@ CURATION: list[dict[str, Any]] = [
                 "model": "PF00248",
                 "residues": {"tyrosine": "Y55", "lysine": "K84", "aspartate": "D50", "histidine": "H117"},
                 "sources": [
-                    _mcsa(858, "Tyr55 and His117: proton shuttle (general acid/base); Lys84: modifies pKa; Asp50: electrostatic stabiliser (human indanol dehydrogenase, AKR1C1)", read=READ_T816),
+                    _mcsa(858, "Tyr55 and His117: proton shuttle (general acid/base); Lys84: modifies pKa; Asp50: electrostatic stabiliser (human indanol dehydrogenase, AKR1C1)", read=READ_T820),
                 ],
             },
             {
@@ -1365,10 +1423,10 @@ CURATION: list[dict[str, Any]] = [
                 "model": "PF00248",
                 "residues": {"tyrosine": "Y50", "lysine": "K80"},
                 "sources": [
-                    _uniprot("Active site", 50, "Proton donor", "ECO:0000269 PubMed:7669785", read=READ_T816),
-                    _uniprot("Mutagenesis", 50, "Y->F: Complete loss of enzymatic activity", "ECO:0000269 PubMed:7669785", read=READ_T816),
-                    _uniprot("Site", 80, "Lowers pKa of active site Tyr", "ECO:0000269 PubMed:7669785", read=READ_T816),
-                    _uniprot("Mutagenesis", 80, "K->M: Complete loss of enzymatic activity", "ECO:0000269 PubMed:7669785", read=READ_T816),
+                    _uniprot("Active site", 50, "Proton donor", "ECO:0000269 PubMed:7669785", read=READ_T820),
+                    _uniprot("Mutagenesis", 50, "Y->F: Complete loss of enzymatic activity", "ECO:0000269 PubMed:7669785", read=READ_T820),
+                    _uniprot("Site", 80, "Lowers pKa of active site Tyr", "ECO:0000269 PubMed:7669785", read=READ_T820),
+                    _uniprot("Mutagenesis", 80, "K->M: Complete loss of enzymatic activity", "ECO:0000269 PubMed:7669785", read=READ_T820),
                 ],
             },
             {
@@ -1377,10 +1435,10 @@ CURATION: list[dict[str, Any]] = [
                 "model": "PF00248",
                 "residues": {"tyrosine": "Y63", "lysine": "K88", "aspartate": "D58", "histidine": "H125"},
                 "sources": [
-                    _uniprot("Mutagenesis", 63, "Y->A: Decreased catalytic activity to 0.17% of wild-type (conjugated polyketone reductase C2 of the yeast Lodderomyces parapsilosis)", "ECO:0000269 PubMed:23828603", read=READ_T816),
-                    _uniprot("Mutagenesis", 88, "K->A: Loss of catalytic activity", "ECO:0000269 PubMed:23828603", read=READ_T816),
-                    _uniprot("Mutagenesis", 58, "D->A: Decreased catalytic activity to 4.8% of wild-type", "ECO:0000269 PubMed:23828603", read=READ_T816),
-                    _uniprot("Mutagenesis", 125, "H->A: Decreased catalytic activity to 1.5% of wild-type", "ECO:0000269 PubMed:23828603", read=READ_T816),
+                    _uniprot("Mutagenesis", 63, "Y->A: Decreased catalytic activity to 0.17% of wild-type (conjugated polyketone reductase C2 of the yeast Lodderomyces parapsilosis)", "ECO:0000269 PubMed:23828603", read=READ_T820),
+                    _uniprot("Mutagenesis", 88, "K->A: Loss of catalytic activity", "ECO:0000269 PubMed:23828603", read=READ_T820),
+                    _uniprot("Mutagenesis", 58, "D->A: Decreased catalytic activity to 4.8% of wild-type", "ECO:0000269 PubMed:23828603", read=READ_T820),
+                    _uniprot("Mutagenesis", 125, "H->A: Decreased catalytic activity to 1.5% of wild-type", "ECO:0000269 PubMed:23828603", read=READ_T820),
                 ],
             },
         ],
@@ -1417,8 +1475,8 @@ CURATION: list[dict[str, Any]] = [
                 "model": "PF05199",
                 "residues": {"histidine": "H538"},
                 "sources": [
-                    _mcsa(567, "His538: proton acceptor (glucose oxidase of Aspergillus niger)", read=READ_T816),
-                    _uniprot("Active site", 538, "Proton acceptor", "ECO:0000269 PubMed:8421298; PDB:1GAL", read=READ_T816),
+                    _mcsa(567, "His538: proton acceptor (glucose oxidase of Aspergillus niger)", read=READ_T820),
+                    _uniprot("Active site", 538, "Proton acceptor", "ECO:0000269 PubMed:8421298; PDB:1GAL", read=READ_T820),
                 ],
             },
             {
@@ -1427,7 +1485,7 @@ CURATION: list[dict[str, Any]] = [
                 "model": "PF05199",
                 "residues": {"histidine": "H707", "his_asn": "N750"},
                 "sources": [
-                    _mcsa(673, "His707: electrostatic stabiliser, proton acceptor, proton donor; Asn750: activator, electrostatic stabiliser (cellobiose dehydrogenase of the fungus Phanerodontia chrysosporium)", read=READ_T816),
+                    _mcsa(673, "His707: electrostatic stabiliser, proton acceptor, proton donor; Asn750: activator, electrostatic stabiliser (cellobiose dehydrogenase of the fungus Phanerodontia chrysosporium)", read=READ_T820),
                 ],
             },
             {
@@ -1436,9 +1494,9 @@ CURATION: list[dict[str, Any]] = [
                 "model": "PF05199",
                 "residues": {"histidine": "H486", "his_asn": "H524"},
                 "sources": [
-                    _mcsa(941, "His486: electrostatic stabiliser; His524: proton acceptor, proton donor ((R)-mandelonitrile lyase of almond)", read=READ_T816),
-                    _uniprot("Mutagenesis", 486, "H->N: Loss of 95% of the catalytic activity", "ECO:0000269 PubMed:19256550", read=READ_T816),
-                    _uniprot("Mutagenesis", 524, "H->N: Loss of 95% of the catalytic activity", "ECO:0000269 PubMed:19256550", read=READ_T816),
+                    _mcsa(941, "His486: electrostatic stabiliser; His524: proton acceptor, proton donor ((R)-mandelonitrile lyase of almond)", read=READ_T820),
+                    _uniprot("Mutagenesis", 486, "H->N: Loss of 95% of the catalytic activity", "ECO:0000269 PubMed:19256550", read=READ_T820),
+                    _uniprot("Mutagenesis", 524, "H->N: Loss of 95% of the catalytic activity", "ECO:0000269 PubMed:19256550", read=READ_T820),
                 ],
             },
         ],
@@ -1489,10 +1547,10 @@ CURATION: list[dict[str, Any]] = [
                 "model": "PF03171",
                 "residues": {"his1": "H214", "acid": "D216", "his2": "H270"},
                 "sources": [
-                    _mcsa(145, "His214, Asp216, His270: metal ligand (isopenicillin N synthase of Aspergillus nidulans)", read=READ_T816),
-                    _uniprot("Binding site", 214, "Fe(2+)", "ECO:0000255 PROSITE-ProRule:PRU00805; PDB:1BK0", read=READ_T816),
-                    _uniprot("Binding site", 216, "Fe(2+)", "ECO:0000255 PROSITE-ProRule:PRU00805; PDB:1BK0", read=READ_T816),
-                    _uniprot("Binding site", 270, "Fe(2+)", "ECO:0000255 PROSITE-ProRule:PRU00805; PDB:1BK0", read=READ_T816),
+                    _mcsa(145, "His214, Asp216, His270: metal ligand (isopenicillin N synthase of Aspergillus nidulans)", read=READ_T820),
+                    _uniprot("Binding site", 214, "Fe(2+)", "ECO:0000255 PROSITE-ProRule:PRU00805; PDB:1BK0", read=READ_T820),
+                    _uniprot("Binding site", 216, "Fe(2+)", "ECO:0000255 PROSITE-ProRule:PRU00805; PDB:1BK0", read=READ_T820),
+                    _uniprot("Binding site", 270, "Fe(2+)", "ECO:0000255 PROSITE-ProRule:PRU00805; PDB:1BK0", read=READ_T820),
                 ],
             },
             {
@@ -1501,10 +1559,10 @@ CURATION: list[dict[str, Any]] = [
                 "model": "PF03171",
                 "residues": {"his1": "H232", "acid": "D234", "his2": "H288"},
                 "sources": [
-                    _mcsa(685, "His232, Asp234, His288: metal ligand (anthocyanidin synthase of Arabidopsis thaliana)", read=READ_T816),
-                    _uniprot("Binding site", 232, "Fe cation; catalytic", "ECO:0000269 PubMed:11796114, 16106293", read=READ_T816),
-                    _uniprot("Binding site", 234, "Fe cation; catalytic", "ECO:0000269 PubMed:11796114, 16106293", read=READ_T816),
-                    _uniprot("Binding site", 288, "Fe cation; catalytic", "ECO:0000269 PubMed:11796114, 16106293", read=READ_T816),
+                    _mcsa(685, "His232, Asp234, His288: metal ligand (anthocyanidin synthase of Arabidopsis thaliana)", read=READ_T820),
+                    _uniprot("Binding site", 232, "Fe cation; catalytic", "ECO:0000269 PubMed:11796114, 16106293", read=READ_T820),
+                    _uniprot("Binding site", 234, "Fe cation; catalytic", "ECO:0000269 PubMed:11796114, 16106293", read=READ_T820),
+                    _uniprot("Binding site", 288, "Fe cation; catalytic", "ECO:0000269 PubMed:11796114, 16106293", read=READ_T820),
                 ],
             },
             {
@@ -1513,10 +1571,10 @@ CURATION: list[dict[str, Any]] = [
                 "model": "PF02668",
                 "residues": {"his1": "H99", "acid": "D101", "his2": "H255"},
                 "sources": [
-                    _mcsa(129, "His99, Asp101, His255: metal ligand (taurine dioxygenase of Escherichia coli)", read=READ_T816),
-                    _uniprot("Binding site", 99, "Fe cation; catalytic", "ECO:0000269 PubMed:11955067, 12741810", read=READ_T816),
-                    _uniprot("Binding site", 101, "Fe cation; catalytic", "ECO:0000269 PubMed:11955067, 12741810", read=READ_T816),
-                    _uniprot("Binding site", 255, "Fe cation; catalytic", "ECO:0000269 PubMed:11955067, 12741810", read=READ_T816),
+                    _mcsa(129, "His99, Asp101, His255: metal ligand (taurine dioxygenase of Escherichia coli)", read=READ_T820),
+                    _uniprot("Binding site", 99, "Fe cation; catalytic", "ECO:0000269 PubMed:11955067, 12741810", read=READ_T820),
+                    _uniprot("Binding site", 101, "Fe cation; catalytic", "ECO:0000269 PubMed:11955067, 12741810", read=READ_T820),
+                    _uniprot("Binding site", 255, "Fe cation; catalytic", "ECO:0000269 PubMed:11955067, 12741810", read=READ_T820),
                 ],
             },
             {
@@ -1525,9 +1583,9 @@ CURATION: list[dict[str, Any]] = [
                 "model": "PF02668",
                 "residues": {"his1": "H149", "acid": "D151", "his2": "H340"},
                 "sources": [
-                    _uniprot("Mutagenesis", 149, "H->A: Impairs catalytic activity (xanthine dioxygenase XanA of Aspergillus nidulans)", "ECO:0000269 PubMed:18036331", read=READ_T816),
-                    _uniprot("Mutagenesis", 151, "D->A: Impairs catalytic activity", "ECO:0000269 PubMed:18036331", read=READ_T816),
-                    _uniprot("Mutagenesis", 340, "H->A: Exhibits only 0.17% of the wild-type enzyme activity", "ECO:0000269 PubMed:18036331", read=READ_T816),
+                    _uniprot("Mutagenesis", 149, "H->A: Impairs catalytic activity (xanthine dioxygenase XanA of Aspergillus nidulans)", "ECO:0000269 PubMed:18036331", read=READ_T820),
+                    _uniprot("Mutagenesis", 151, "D->A: Impairs catalytic activity", "ECO:0000269 PubMed:18036331", read=READ_T820),
+                    _uniprot("Mutagenesis", 340, "H->A: Exhibits only 0.17% of the wild-type enzyme activity", "ECO:0000269 PubMed:18036331", read=READ_T820),
                 ],
             },
             {
@@ -1536,9 +1594,9 @@ CURATION: list[dict[str, Any]] = [
                 "model": "PF02668",
                 "residues": {"his1": "H114", "acid": "D116", "his2": "H263"},
                 "sources": [
-                    _uniprot("Mutagenesis", 114, "H->A: Loss of activity (2,4-dichlorophenoxyacetate dioxygenase TfdA)", "ECO:0000269 PubMed:10777523", read=READ_T816),
-                    _uniprot("Mutagenesis", 116, "D->A: Loss of activity", "ECO:0000269 PubMed:10777523", read=READ_T816),
-                    _uniprot("Mutagenesis", 263, "H->A: Loss of activity", "ECO:0000269 PubMed:10777523", read=READ_T816),
+                    _uniprot("Mutagenesis", 114, "H->A: Loss of activity (2,4-dichlorophenoxyacetate dioxygenase TfdA)", "ECO:0000269 PubMed:10777523", read=READ_T820),
+                    _uniprot("Mutagenesis", 116, "D->A: Loss of activity", "ECO:0000269 PubMed:10777523", read=READ_T820),
+                    _uniprot("Mutagenesis", 263, "H->A: Loss of activity", "ECO:0000269 PubMed:10777523", read=READ_T820),
                 ],
             },
         ],
@@ -1582,9 +1640,9 @@ CURATION: list[dict[str, Any]] = [
                 "model": "PF00348",
                 "residues": {"farm_asp1": "D117", "farm_asp2": "D121", "sarm_asp1": "D257", "sarm_asp2": "D258"},
                 "sources": [
-                    _mcsa(253, "Asp117, Asp121 and Asp257: metal ligand; Asp258: activator (geranyltranstransferase: avian farnesyl diphosphate synthase)", read=READ_T816),
-                    _uniprot("Binding site", 117, "Mg(2+)", "none given in the entry", read=READ_T816),
-                    _uniprot("Binding site", 121, "Mg(2+)", "none given in the entry", read=READ_T816),
+                    _mcsa(253, "Asp117, Asp121 and Asp257: metal ligand; Asp258: activator (geranyltranstransferase: avian farnesyl diphosphate synthase)", read=READ_T820),
+                    _uniprot("Binding site", 117, "Mg(2+)", "none given in the entry", read=READ_T820),
+                    _uniprot("Binding site", 121, "Mg(2+)", "none given in the entry", read=READ_T820),
                 ],
             },
             {
@@ -1593,8 +1651,8 @@ CURATION: list[dict[str, Any]] = [
                 "model": "PF00348",
                 "residues": {"farm_asp1": "D169", "farm_asp2": "D173"},
                 "sources": [
-                    _uniprot("Binding site", 169, "Mg(2+)", "ECO:0000269 PubMed:16684881; PDB:1ZW5", read=READ_T816),
-                    _uniprot("Binding site", 173, "Mg(2+)", "ECO:0000269 PubMed:16684881; PDB:1ZW5", read=READ_T816),
+                    _uniprot("Binding site", 169, "Mg(2+)", "ECO:0000269 PubMed:16684881; PDB:1ZW5", read=READ_T820),
+                    _uniprot("Binding site", 173, "Mg(2+)", "ECO:0000269 PubMed:16684881; PDB:1ZW5", read=READ_T820),
                 ],
             },
             {
@@ -1603,8 +1661,8 @@ CURATION: list[dict[str, Any]] = [
                 "model": "PF00348",
                 "residues": {"farm_asp1": "D75", "farm_asp2": "D79"},
                 "sources": [
-                    _uniprot("Binding site", 75, "Mg(2+) (geranylgeranyl diphosphate synthase BTS1 of Saccharomyces cerevisiae)", "ECO:0000269 PubMed:16554305, 17535895", read=READ_T816),
-                    _uniprot("Binding site", 79, "Mg(2+)", "ECO:0000269 PubMed:16554305, 17535895", read=READ_T816),
+                    _uniprot("Binding site", 75, "Mg(2+) (geranylgeranyl diphosphate synthase BTS1 of Saccharomyces cerevisiae)", "ECO:0000269 PubMed:16554305, 17535895", read=READ_T820),
+                    _uniprot("Binding site", 79, "Mg(2+)", "ECO:0000269 PubMed:16554305, 17535895", read=READ_T820),
                 ],
             },
         ],
@@ -1640,9 +1698,9 @@ CURATION: list[dict[str, Any]] = [
                 "model": "PF00026",
                 "residues": {"asp1": "D91", "asp2": "D274"},
                 "sources": [
-                    _uniprot("Active site", 91, "active site (pig pepsin A)", "ECO:0000269 PubMed:1097438, 4897201", read=READ_T816),
-                    _uniprot("Mutagenesis", 91, "D->A: Loss of activity", "ECO:0000269 PubMed:2494172", read=READ_T816),
-                    _uniprot("Active site", 274, "active site", "ECO:0000269 PubMed:1097438, 4897201", read=READ_T816),
+                    _uniprot("Active site", 91, "active site (pig pepsin A)", "ECO:0000269 PubMed:1097438, 4897201", read=READ_T820),
+                    _uniprot("Mutagenesis", 91, "D->A: Loss of activity", "ECO:0000269 PubMed:2494172", read=READ_T820),
+                    _uniprot("Active site", 274, "active site", "ECO:0000269 PubMed:1097438, 4897201", read=READ_T820),
                 ],
             },
             {
@@ -1651,8 +1709,8 @@ CURATION: list[dict[str, Any]] = [
                 "model": "PF00026",
                 "residues": {"asp1": "D244", "asp2": "D464"},
                 "sources": [
-                    _uniprot("Mutagenesis", 244, "D->A: Abolishes catalytic activity (secreted aspartic protease 7 of Candida albicans)", "ECO:0000269 PubMed:22384266", read=READ_T816),
-                    _uniprot("Mutagenesis", 464, "D->A: Abolishes catalytic activity", "ECO:0000269 PubMed:22384266", read=READ_T816),
+                    _uniprot("Mutagenesis", 244, "D->A: Abolishes catalytic activity (secreted aspartic protease 7 of Candida albicans)", "ECO:0000269 PubMed:22384266", read=READ_T820),
+                    _uniprot("Mutagenesis", 464, "D->A: Abolishes catalytic activity", "ECO:0000269 PubMed:22384266", read=READ_T820),
                 ],
             },
             {
@@ -1661,8 +1719,8 @@ CURATION: list[dict[str, Any]] = [
                 "model": "PF00026",
                 "residues": {"asp1": "D33", "asp2": "D213"},
                 "sources": [
-                    _uniprot("Active site", 33, "active site (penicillopepsin 1 of Penicillium janthinellum)", "ECO:0000269 PubMed:5475460", read=READ_T816),
-                    _uniprot("Active site", 213, "active site", "ECO:0000269 PubMed:5475460", read=READ_T816),
+                    _uniprot("Active site", 33, "active site (penicillopepsin 1 of Penicillium janthinellum)", "ECO:0000269 PubMed:5475460", read=READ_T820),
+                    _uniprot("Active site", 213, "active site", "ECO:0000269 PubMed:5475460", read=READ_T820),
                 ],
             },
             {
@@ -1671,7 +1729,7 @@ CURATION: list[dict[str, Any]] = [
                 "model": "PF00026",
                 "residues": {"asp1": "D32", "asp2": "D214"},
                 "sources": [
-                    _mcsa(396, "Asp32 and Asp214: proton acceptor, proton donor (aspartic peptidase: pepsin 2B of Atlantic cod)", read=READ_T816),
+                    _mcsa(396, "Asp32 and Asp214: proton acceptor, proton donor (aspartic peptidase: pepsin 2B of Atlantic cod)", read=READ_T820),
                 ],
             },
         ],
@@ -1706,9 +1764,9 @@ CURATION: list[dict[str, Any]] = [
                 "model": "PF11991",
                 "residues": {"arginine": "R100", "glutamate": "E89"},
                 "sources": [
-                    _uniprot("Binding site", 100, "dimethylallyl diphosphate (tryptophan dimethylallyltransferase FgaPT2 of Aspergillus fumigatus)", "ECO:0000269 PubMed:19706516", read=READ_T816),
-                    _uniprot("Mutagenesis", 100, "R->D,Q: Nearly abolishes tryptophan dimethylallyltransferase activity", "ECO:0000269 PubMed:19706516", read=READ_T816),
-                    _uniprot("Mutagenesis", 89, "E->A: Abolishes tryptophan dimethylallyltransferase activity", "ECO:0000269 PubMed:19706516", read=READ_T816),
+                    _uniprot("Binding site", 100, "dimethylallyl diphosphate (tryptophan dimethylallyltransferase FgaPT2 of Aspergillus fumigatus)", "ECO:0000269 PubMed:19706516", read=READ_T820),
+                    _uniprot("Mutagenesis", 100, "R->D,Q: Nearly abolishes tryptophan dimethylallyltransferase activity", "ECO:0000269 PubMed:19706516", read=READ_T820),
+                    _uniprot("Mutagenesis", 89, "E->A: Abolishes tryptophan dimethylallyltransferase activity", "ECO:0000269 PubMed:19706516", read=READ_T820),
                 ],
             },
             {
@@ -1717,8 +1775,8 @@ CURATION: list[dict[str, Any]] = [
                 "model": "PF11991",
                 "residues": {"arginine": "R122", "glutamate": "E108"},
                 "sources": [
-                    _uniprot("Mutagenesis", 122, "R->G,H: Leads to less than 2% catalytic activity (deoxybrevianamide E synthase NotF)", "ECO:0000269 PubMed:20722388", read=READ_T816),
-                    _uniprot("Mutagenesis", 108, "E->D,G: Leads to less than 8% catalytic activity", "ECO:0000269 PubMed:20722388", read=READ_T816),
+                    _uniprot("Mutagenesis", 122, "R->G,H: Leads to less than 2% catalytic activity (deoxybrevianamide E synthase NotF)", "ECO:0000269 PubMed:20722388", read=READ_T820),
+                    _uniprot("Mutagenesis", 108, "E->D,G: Leads to less than 8% catalytic activity", "ECO:0000269 PubMed:20722388", read=READ_T820),
                 ],
             },
         ],
@@ -1747,8 +1805,8 @@ CURATION: list[dict[str, Any]] = [
                 "model": "PF00550",
                 "residues": {"serine": "S37"},
                 "sources": [
-                    _uniprot("Modified residue", 37, "O-(pantetheine 4'-phosphoryl)serine (acyl carrier protein of Escherichia coli)", "ECO:0000269 PubMed:4882207", read=READ_T816),
-                    _uniprot("Mutagenesis", 37, "S->A,T: Loss of phosphopantetheinylation, and inhibition of cell growth", "ECO:0000269 PubMed:7673201", read=READ_T816),
+                    _uniprot("Modified residue", 37, "O-(pantetheine 4'-phosphoryl)serine (acyl carrier protein of Escherichia coli)", "ECO:0000269 PubMed:4882207", read=READ_T820),
+                    _uniprot("Mutagenesis", 37, "S->A,T: Loss of phosphopantetheinylation, and inhibition of cell growth", "ECO:0000269 PubMed:7673201", read=READ_T820),
                 ],
             },
             {
@@ -1757,7 +1815,7 @@ CURATION: list[dict[str, Any]] = [
                 "model": "PF00550",
                 "residues": {"serine": "S1006"},
                 "sources": [
-                    _uniprot("Modified residue", 1006, "O-(pantetheine 4'-phosphoryl)serine (enterobactin synthase component F, a nonribosomal peptide synthetase)", "ECO:0000269 PubMed:10375542, 26762461, 27597544", read=READ_T816),
+                    _uniprot("Modified residue", 1006, "O-(pantetheine 4'-phosphoryl)serine (enterobactin synthase component F, a nonribosomal peptide synthetase)", "ECO:0000269 PubMed:10375542, 26762461, 27597544", read=READ_T820),
                 ],
             },
             {
@@ -1766,7 +1824,7 @@ CURATION: list[dict[str, Any]] = [
                 "model": "PF00550",
                 "residues": {"serine": "S880"},
                 "sources": [
-                    _uniprot("Modified residue", 880, "O-(pantetheine 4'-phosphoryl)serine (L-2-aminoadipate reductase Lys2 of Saccharomyces cerevisiae)", "ECO:0000269 PubMed:10320345", read=READ_T816),
+                    _uniprot("Modified residue", 880, "O-(pantetheine 4'-phosphoryl)serine (L-2-aminoadipate reductase Lys2 of Saccharomyces cerevisiae)", "ECO:0000269 PubMed:10320345", read=READ_T820),
                 ],
             },
             {
@@ -1775,7 +1833,7 @@ CURATION: list[dict[str, Any]] = [
                 "model": "PF00550",
                 "residues": {"serine": "S785"},
                 "sources": [
-                    _uniprot("Mutagenesis", 785, "S->A: Inactivates the T domain by completely abolishing the incorporation of L-tryptophan (nonribosomal peptide synthetase IvoA of Aspergillus nidulans)", "ECO:0000269 PubMed:31573806", read=READ_T816),
+                    _uniprot("Mutagenesis", 785, "S->A: Inactivates the T domain by completely abolishing the incorporation of L-tryptophan (nonribosomal peptide synthetase IvoA of Aspergillus nidulans)", "ECO:0000269 PubMed:31573806", read=READ_T820),
                 ],
             },
         ],
@@ -1811,8 +1869,8 @@ CURATION: list[dict[str, Any]] = [
                 "model": "PF00668",
                 "residues": {"aspartate": "D170", "histidine": "H166"},
                 "sources": [
-                    _uniprot("Mutagenesis", 170, "D->A: Loss of sulfolipid-1 (SL-1) production (acyltransferase PapA2 of Mycobacterium tuberculosis, a protein of the condensation-domain family)", "ECO:0000269 PubMed:17259623", read=READ_T816),
-                    _uniprot("Mutagenesis", 166, "H->A: Loss of sulfolipid-1 (SL-1) production", "ECO:0000269 PubMed:17259623", read=READ_T816),
+                    _uniprot("Mutagenesis", 170, "D->A: Loss of sulfolipid-1 (SL-1) production (acyltransferase PapA2 of Mycobacterium tuberculosis, a protein of the condensation-domain family)", "ECO:0000269 PubMed:17259623", read=READ_T820),
+                    _uniprot("Mutagenesis", 166, "H->A: Loss of sulfolipid-1 (SL-1) production", "ECO:0000269 PubMed:17259623", read=READ_T820),
                 ],
             },
             {
@@ -1821,8 +1879,8 @@ CURATION: list[dict[str, Any]] = [
                 "model": "PF00668",
                 "residues": {"aspartate": "D175", "histidine": "H171"},
                 "sources": [
-                    _uniprot("Mutagenesis", 175, "D->A: Loss of sulfolipid-1 (SL-1) production (acyltransferase PapA1 of Mycobacterium tuberculosis)", "ECO:0000269 PubMed:17259623", read=READ_T816),
-                    _uniprot("Mutagenesis", 171, "H->A: Loss of sulfolipid-1 (SL-1) production", "ECO:0000269 PubMed:17259623", read=READ_T816),
+                    _uniprot("Mutagenesis", 175, "D->A: Loss of sulfolipid-1 (SL-1) production (acyltransferase PapA1 of Mycobacterium tuberculosis)", "ECO:0000269 PubMed:17259623", read=READ_T820),
+                    _uniprot("Mutagenesis", 171, "H->A: Loss of sulfolipid-1 (SL-1) production", "ECO:0000269 PubMed:17259623", read=READ_T820),
                 ],
             },
         ],
@@ -1833,7 +1891,7 @@ CURATION: list[dict[str, Any]] = [
                 "condensation-type domain by alanine (H963A, H1428A) 'compromises the catalytic activity, but does not affect "
                 "substrate binding at the A domain' (UniProtKB C8V7P4, mutagenesis features, ECO:0000269); both histidines lie "
                 "on the histidine's match state (measured).",
-                read=READ_T816,
+                read=READ_T820,
             ),
         ],
         "exceptions": [
@@ -1875,9 +1933,9 @@ CURATION: list[dict[str, Any]] = [
                 "model": "PF00501",
                 "residues": {"glutamate": "E328", "threonine": "T184"},
                 "sources": [
-                    _mcsa(198, "Thr184 and Glu328: metal ligand (long-chain-fatty-acid-CoA ligase of Thermus thermophilus)", read=READ_T816),
-                    _uniprot("Binding site", 328, "Mg(2+)", "ECO:0000269 PubMed:15145952; PDB:1V25", read=READ_T816),
-                    _uniprot("Binding site", 184, "Mg(2+)", "ECO:0000269 PubMed:15145952; PDB:1V25", read=READ_T816),
+                    _mcsa(198, "Thr184 and Glu328: metal ligand (long-chain-fatty-acid-CoA ligase of Thermus thermophilus)", read=READ_T820),
+                    _uniprot("Binding site", 328, "Mg(2+)", "ECO:0000269 PubMed:15145952; PDB:1V25", read=READ_T820),
+                    _uniprot("Binding site", 184, "Mg(2+)", "ECO:0000269 PubMed:15145952; PDB:1V25", read=READ_T820),
                 ],
             },
             {
@@ -1886,8 +1944,8 @@ CURATION: list[dict[str, Any]] = [
                 "model": "PF00501",
                 "residues": {"glutamate": "E361", "threonine": "T214"},
                 "sources": [
-                    _uniprot("Mutagenesis", 361, "E->A: Loss of activity (long-chain-fatty-acid-CoA ligase FadD of Escherichia coli)", "ECO:0000269 PubMed:12034706", read=READ_T816),
-                    _uniprot("Mutagenesis", 214, "T->A: 10% of wild-type activity", "ECO:0000269 PubMed:12034706", read=READ_T816),
+                    _uniprot("Mutagenesis", 361, "E->A: Loss of activity (long-chain-fatty-acid-CoA ligase FadD of Escherichia coli)", "ECO:0000269 PubMed:12034706", read=READ_T820),
+                    _uniprot("Mutagenesis", 214, "T->A: 10% of wild-type activity", "ECO:0000269 PubMed:12034706", read=READ_T820),
                 ],
             },
             {
@@ -1896,7 +1954,7 @@ CURATION: list[dict[str, Any]] = [
                 "model": "PF00501",
                 "residues": {"glutamate": "E306"},
                 "sources": [
-                    _uniprot("Mutagenesis", 306, "E->Q: Significantly inhibits the adenylation part of the reaction (4-chlorobenzoate-CoA ligase)", "ECO:0000269 PubMed:9398293", read=READ_T816),
+                    _uniprot("Mutagenesis", 306, "E->Q: Significantly inhibits the adenylation part of the reaction (4-chlorobenzoate-CoA ligase)", "ECO:0000269 PubMed:9398293", read=READ_T820),
                 ],
             },
         ],
@@ -1973,16 +2031,6 @@ LEFT_OUT: list[dict[str, str]] = [
         "why": "no M-CSA entry is modelled by any of the three (234, 249 and 321 reviewed UniProtKB entries, searched "
         "2026-11-20): they are generic models of the S-adenosyl-L-methionine-binding fold of methyltransferases of unrelated "
         "substrates, and no residue of the whole model was sought further",
-    },
-    {
-        "what": "PF00096 zf-C2H2 (the two cysteines and two histidines of a C2H2 zinc finger; a domain-integrity rule)",
-        "why": "sourced (transcription factor YY1, UniProtKB P25490: Cys298, Cys303, His316 and His320 bind 'Zn(2+)', "
-        "ECO:0000269 PubMed:8942976; PDB:1UBD; match states 3, 6, 19 and 23), and every one of the 10,439 domains of the "
-        "reviewed UniProtKB entries that cover the four states carries them (measured, searched 2026-11-20). Not written: a "
-        "protein carries several fingers (10,745 domains in 1,652 entries), 306 of the domains are not aligned over the four "
-        "states, a gene's label is that of its most severe domain and a truncated domain that does not reach an essential site "
-        "blocks E1 (P16), so one finger that aligns short would label the whole array. Whether a gene's label should be that of "
-        "its best copy for a domain that occurs in arrays is a decision the rule cannot take",
     },
     {
         "what": "PF00320 GATA (the four cysteines of the GATA zinc finger; a domain-integrity rule)",
@@ -2131,7 +2179,8 @@ def build(install: Path, cache: Path, fixture: Path) -> None:
             check_uniprot_sources(ref["uniprot"], ref["entry_version"], ref["sources"], cache)
             sequence = entry["sequence"]
             sequences[ref["uniprot"]] = sequence
-            alignment = align_to_model(hmms[ref["model"]], sequence, 1, ref["uniprot"])
+            region = ref.get("region")  # T821: the one copy of a multi-copy domain the reference is aligned on
+            alignment = align_to_model(hmms[ref["model"]], *((sequence[region[0] - 1 : region[1]], region[0]) if region else (sequence, 1)), ref["uniprot"])
             spans.setdefault(ref["model"], []).append((alignment.first, alignment.last))
             on_state = {value[0]: state for state, value in alignment.states.items() if value}
             for site_id, cited_residue in ref["residues"].items():
@@ -2158,6 +2207,7 @@ def build(install: Path, cache: Path, fixture: Path) -> None:
                     "residues": dict(ref["residues"]),
                     "aligned_match_states": [alignment.first, alignment.last],
                     "model_coverage": round(alignment.coverage, 4),
+                    **({"region": list(ref["region"])} if ref.get("region") else {}),
                     "sources": ref["sources"],
                 }
             )
@@ -2201,6 +2251,8 @@ def build(install: Path, cache: Path, fixture: Path) -> None:
                 "kind": rule["kind"],
                 # T820: which integrity check the rule is; a rule that does not say is a catalytic one (an enzyme's residues)
                 "integrity_kind": rule.get("integrity_kind", cr.CATALYTIC_KIND),
+                # T821: how several copies of the domain on one protein are read; a rule that does not say reads its most severe copy
+                "copies": rule.get("copies", cr.MOST_SEVERE_COPY),
                 "status": cr.ACTIVE,
                 "rationale": rule["rationale"],
                 "models": models_out,
@@ -2225,14 +2277,14 @@ def build(install: Path, cache: Path, fixture: Path) -> None:
         for ref in rule.references:
             model = next(m for m in rule.models if m.accession == ref.model)
             sequence = sequences[ref.uniprot]
-            result = assess(model, align_to_model(hmms[ref.model], sequence, 1, ref.uniprot), min_model_coverage())
+            result = assess(model, align_to_model(hmms[ref.model], *ref.stretch(sequence), ref.uniprot), min_model_coverage())
             if result.status != COMPETENT:
                 raise SystemExit(f"{rule.id}: the reference {ref.uniprot} reads {result.status}: {result.reason}")
             for site in model.sites:
                 if not site.essential or site.id not in ref.residues:
                     continue
                 broken = mutated(sequence, ref.position(site.id), "A" if ref.residue(site.id) != "A" else "G")
-                result = assess(model, align_to_model(hmms[ref.model], broken, 1, ref.uniprot), min_model_coverage())
+                result = assess(model, align_to_model(hmms[ref.model], *ref.stretch(broken), ref.uniprot), min_model_coverage())
                 if result.status != DEGRADED:
                     raise SystemExit(f"{rule.id}: {ref.uniprot} with {site.id} mutated reads {result.status}: {result.reason}")
     header = (

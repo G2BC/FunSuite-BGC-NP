@@ -624,7 +624,7 @@ class TestTheRules:
         rule = _rule(rule_id)
         ref = next(r for r in rule.references if r.uniprot == uniprot)
         model = _model_of(rule, ref)
-        alignment = align_to_model(MODELS[model.accession], REFERENCES[uniprot])
+        alignment = align_to_model(MODELS[model.accession], *ref.stretch(REFERENCES[uniprot]))
         on_state = {value[0]: state for state, value in alignment.states.items() if value}
         for site_id in ref.residues:
             assert on_state[ref.position(site_id)] == model.site(site_id).match_state, (rule_id, uniprot, site_id)
@@ -633,7 +633,7 @@ class TestTheRules:
     def test_each_extent_is_the_span_its_references_align_to(self):
         for rule in RULE_SET.rules:
             for model in rule.models:
-                spans = [align_to_model(MODELS[model.accession], REFERENCES[r.uniprot]) for r in rule.references if r.model == model.accession]
+                spans = [align_to_model(MODELS[model.accession], *r.stretch(REFERENCES[r.uniprot])) for r in rule.references if r.model == model.accession]
                 assert model.extent == (min(a.first for a in spans), max(a.last for a in spans)), model.accession
         # Pfam's FMO-like model has 532 states and every reference aligns to its first ~220 (measured; the yeast FMO too)
         assert cr.load_rules().by_model["PF00743"][1].extent == (3, 220)
@@ -646,7 +646,7 @@ class TestTheRules:
         ref = next(r for r in rule.references if r.uniprot == uniprot)
         model = _model_of(rule, ref)
         sequence = REFERENCES[uniprot]
-        result = _assess(model, sequence)
+        result = assess(model, align_to_model(MODELS[model.accession], *ref.stretch(sequence)), 0.70)
         assert result.status == COMPETENT, result.reason
         assert all(call.state == PRESENT for call in result.calls if call.site.id in ref.residues)
         essential = [site for site in model.sites if site.essential]
@@ -655,7 +655,7 @@ class TestTheRules:
             if site.id not in ref.residues:
                 continue
             replacement = "G" if ref.residue(site.id) == "A" else "A"
-            broken = _assess(model, mutated(sequence, ref.position(site.id), replacement))
+            broken = assess(model, align_to_model(MODELS[model.accession], *ref.stretch(mutated(sequence, ref.position(site.id), replacement))), 0.70)
             if site.essential:
                 assert broken.status == DEGRADED, (site.id, broken.reason)
                 assert broken.lost == [site.id]

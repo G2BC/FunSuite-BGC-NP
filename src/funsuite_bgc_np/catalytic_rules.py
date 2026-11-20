@@ -65,6 +65,13 @@ RULE_KINDS = ("catalytic", "catalytic_motif", "cofactor_ligand", "cofactor_attac
 CATALYTIC_KIND = "catalytic"
 DOMAIN_KIND = "domain"
 INTEGRITY_KINDS = (CATALYTIC_KIND, DOMAIN_KIND)
+#: How a gene's verdict for a model is read when the protein carries several copies of the model's domain (T821, spec §4.4):
+#: ``most_severe`` (a variant copy is a finding about the protein: the modules of a synthetase) or ``best`` (one intact copy
+#: suffices for the protein's function: a cited source says so for the family, the full-size ABC transporters whose first
+#: nucleotide-binding site is degenerate, the arrays of C2H2 zinc fingers). Every copy is a row either way.
+MOST_SEVERE_COPY = "most_severe"
+BEST_COPY = "best"
+COPY_READINGS = (MOST_SEVERE_COPY, BEST_COPY)
 #: Pfam's licence (https://www.ebi.ac.uk/interpro/about/pfam/: the Pfam data are CC0).
 PFAM_LICENCE = "CC0 1.0"
 SETUP_HINT = f"Run 'funsuite setup --tools {TOOL}' (it needs InterProScan installed: 'funsuite setup --tools interproscan')."
@@ -129,6 +136,17 @@ class Reference:
     model: str
     residues: Mapping[str, str]
     sources: tuple[Mapping[str, Any], ...]
+    #: T821: the stretch of the reference (1-based inclusive) that is aligned to the model, for a reference that carries several
+    #: copies of the domain (a C2H2 zinc-finger array): aligned whole, HMMER would pick one copy and, with a residue mutated,
+    #: another. ``None``: the whole protein, as every reference written before.
+    region: tuple[int, int] | None = None
+
+    def stretch(self, sequence: str) -> tuple[str, int]:
+        """The part of ``sequence`` that is aligned to the model and the position of its first residue (the annotator aligns each
+        domain's own stretch the same way)."""
+        if self.region is None:
+            return sequence, 1
+        return sequence[self.region[0] - 1 : self.region[1]], self.region[0]
 
     def position(self, site_id: str) -> int:
         return int(self.residues[site_id][1:])
@@ -153,6 +171,8 @@ class Rule:
     exceptions: tuple[str, ...] = ()
     #: Which integrity check the rule is (T820): ``catalytic`` (an enzyme's catalysis) or ``domain`` (a non-enzyme domain).
     integrity_kind: str = CATALYTIC_KIND
+    #: T821: how several copies of the domain on one protein are read (:data:`COPY_READINGS`).
+    copies: str = MOST_SEVERE_COPY
 
     @property
     def active(self) -> bool:
@@ -212,6 +232,9 @@ def parse_rules(data: Mapping[str, Any], sha256: str = "") -> RuleSet:
         integrity_kind = str(_need(raw, "integrity_kind", rule_id))
         if integrity_kind not in INTEGRITY_KINDS:
             raise CatalyticRulesError(f"{RULES_FILE}: rule {rule_id} has the integrity kind {integrity_kind!r} ({', '.join(INTEGRITY_KINDS)})")
+        copies = str(_need(raw, "copies", rule_id))
+        if copies not in COPY_READINGS:
+            raise CatalyticRulesError(f"{RULES_FILE}: rule {rule_id} reads its copies as {copies!r} ({', '.join(COPY_READINGS)})")
         models = []
         for model in _need(raw, "models", rule_id):
             accession = str(_need(model, "accession", rule_id))
@@ -264,6 +287,7 @@ def parse_rules(data: Mapping[str, Any], sha256: str = "") -> RuleSet:
                     model=model,
                     residues={str(k): str(v) for k, v in (_need(ref, "residues", f"{rule_id}/{accession}")).items()},
                     sources=tuple(dict(source) for source in ref.get("sources") or ()),
+                    region=None if ref.get("region") is None else (int(ref["region"][0]), int(ref["region"][1])),
                 )
             )
         rule = Rule(
@@ -277,6 +301,7 @@ def parse_rules(data: Mapping[str, Any], sha256: str = "") -> RuleSet:
             citations=tuple(dict(citation) for citation in raw.get("citations") or ()),
             exceptions=tuple(str(text) for text in raw.get("exceptions") or ()),
             integrity_kind=integrity_kind,
+            copies=copies,
         )
         model_ids = {model.accession for model in rule.models}
         for ref in rule.references:
