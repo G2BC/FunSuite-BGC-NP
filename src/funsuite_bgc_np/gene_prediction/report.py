@@ -29,7 +29,7 @@ from ..consolidation.models import (
 from ..pipeline_steps import GENE_PREDICTION
 from ..step_status import gene_prediction_status
 from ..weak_gene_model import WEAK_GENE_MODEL_KEY, flags_of_gene, host_supports, weak_gene_model
-from .genes_per_tool import evidence_models, report_tool_genes
+from .genes_per_tool import evidence_loci, evidence_models, genes_by_stage, report_tool_genes
 from .input_guard import GuardResult
 
 #: The key of ``metadata`` that holds :class:`GenePredictionSummary` in the dataset the web loads (the server's merge writes it).
@@ -175,6 +175,7 @@ def gene_prediction_summary(report: GenePredictionReport, *, read_by_bgc_mining:
                 genes_kept=counts[run.tool].kept,
                 genes_supported=counts[run.tool].supported,
                 evidence_models=evidence_models(run),
+                evidence_loci=evidence_loci(run, report),  # T815: starfish's family loci, the Pfam scan's domain loci
                 method=run.method,
                 note=run.note,
             )
@@ -199,6 +200,7 @@ def gene_prediction_summary(report: GenePredictionReport, *, read_by_bgc_mining:
         starship_components_error=_components_error(report),
         gene_support=support or None,  # T790: ``None`` for a report with no kept gene (``gene_count`` says 0)
         weak_flag_source=weak_flag_source(report),
+        genes_by_stage=genes_by_stage(report.genes),  # T815: every kept gene in the one stage that decided it
     )
 
 

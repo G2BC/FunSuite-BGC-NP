@@ -10,7 +10,7 @@ import { ToolBars } from './ToolBars';
 /**
  * Section 1 of the Starship dashboard, Gene Prediction (T801; the function `gene_prediction` of `docs/redesign/tools/build_sections.py`): how the genes of the element were made and how far to trust
  * them. Heading figures: the genes kept, the share of the element under a gene (a base under two genes counted once), the genes an intact protein alignment supports, the weak gene models and
- * the Starship machinery components that are intact. Panels: the gene models each tool proposed and kept (with MetaEuk's and miniprot's evidence models), starfish's six families by state
+ * the Starship machinery components that are intact. Panels: every source of a kept gene and the final gene set (the predictors, the evidence of MetaEuk, miniprot, starfish and the Pfam scan, the stages that combine them, T815), starfish's six families by state
  * (rule GP-12) and the support of every kept gene model (rule GP-18). A figure with no value and a panel with no records are not drawn; a result written before T790 has no support list and
  * draws the other two.
  */
@@ -18,7 +18,7 @@ export const GenePredictionSection: React.FC<{ view: GenePredictionView | null }
   if (view === null) return null;
   const { figures, support, bars, machinery } = view;
   const panels: PanelItem[] = [];
-  if (bars !== null) panels.push({ title: 'Models proposed and genes kept', unit: 'gene models, by tool', span: 7, body: <ToolBars view={bars} /> });
+  if (bars !== null) panels.push({ title: 'Gene models, evidence and the final gene set', unit: 'by tool and by the stage that decided each kept gene', span: 12, body: <ToolBars view={bars} /> });
   if (machinery !== null) {
     panels.push({
       title: 'Starship machinery',

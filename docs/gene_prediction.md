@@ -1370,6 +1370,14 @@ have a dotted locus tag). The antiSMASH, FunBGCeX and CASSIS runs are integratio
     run made, read from their run record's `parameters`: MetaEuk's `predictions` (its unified exon sets) and miniprot's `candidates` (the candidate gene models it made from its complete
     intact alignments). The summary carries it as `GenePredictorSummary.evidence_models`; it is a count of models, never of genes, and is `null` for every other tool and where the run record
     holds none (an older report, a tool that did not answer). On SSB002279.1: MetaEuk 68, miniprot 79; on SSB000683.1: 61 and 41.
+  - **Evidence loci and the kept genes by stage** (T815; `genes_per_tool.evidence_loci`, `genes_by_stage`, `GENE_STAGES`). starfish (role `family_finder`) and the Pfam scan
+    (role `domain_scan`) say how many loci they found, read from the report's own records (`starfish.loci`, `pfam_scan.loci`): `GenePredictorSummary.evidence_loci`, evidence and never
+    genes, `null` where the report holds no record. The summary also splits the kept genes by the stage of the strategy that decided each (`GenePredictionSummary.genes_by_stage`):
+    `consensus` (curation none, `host_confirmed` or `host_model_conflict`), `host_model` (`host_recovered`, `host_corrected`, a `family_domain_choice` with a `host_source`),
+    `rescue` (`single_source`, `supported_rescue`), `projection` and `family_domain_choice`, by the predicates of the per-tool counts above, so the stages add up to the gene
+    count. Both are made as the server merges the report, so every kept tree has them with no step run again. On SSB002279.1: starfish 3, Pfam 31; 29 consensus, 13 rescue,
+    2 projection, 2 family-domain choice (46). On SSB000683.1: 7 and 24; 31, 10 host models, 12, 1, 4 (58). Over the 368 kept Starships the consensus, host-model and projection
+    stages equal those tools' `genes_kept` in every report. The Starship dashboard's figure of the tools draws them (the predictors, the evidence, the stages, the final gene set).
   - `genes`: the intact models kept (locus tag, 1-based coordinates, strand, CDS segments with their GFF3 phase, `codon_start`, `partial_5`,
     `partial_3`, the protein's sequence key, the tools that proposed it, its support and its flags: `boundary_partial`, `ambiguous_residues`,
     `possible_truncation_at_lesion`, §5: a called lesion beyond the CDS, at the terminal stop codon or a frameshift inside the CDS; `lesion_in_intron`, T628, §5: a called frameshift or stop inside one of the model's own introns; `single_source`, §4.11; `weak_gene_model`, T783, §4.11: no intact protein alignment and exactly one predictor). `support.predictors_agreeing` is 1 for a model one predictor proposed; the protein-alignment counts stay `null` until T559 combines miniprot's alignments (T558 writes them: `evidence/miniprot_alignments.tsv`);

@@ -21,6 +21,7 @@ import type {
   GenePredictionSummary,
   GenePredictorSummary,
   GeneRejectionSummary,
+  GeneStage,
   HostAnnotationSource,
   HostLookupSource,
   HostModelsStatus,
@@ -604,11 +605,22 @@ export function geneSupportView(summary: GenePredictionSummary | null | undefine
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// The tools' bars of the Starship dashboard (T801)
+// The tools' bars of the Starship dashboard (T801, T815)
 // ---------------------------------------------------------------------------------------------------------------------
 
 /** One bar of the figure of the tools: what it counts decides its colour. */
-export type ToolBarKind = 'proposed' | 'kept' | 'supported' | 'evidence';
+export type ToolBarKind = 'proposed' | 'kept' | 'supported' | 'evidence' | 'final';
+
+/** The four parts of the figure, in the order the genes are made (T815): the predictors' models, the evidence, the stages that combine them, the genes kept. */
+export type ToolBarSection = 'predictors' | 'evidence' | 'combination' | 'final';
+
+/** The words of each part, printed under the first group of the part. */
+export const TOOL_BAR_SECTION_WORDS: Readonly<Record<ToolBarSection, string>> = {
+  predictors: 'Predictors',
+  evidence: 'Evidence',
+  combination: 'Combination',
+  final: 'Final gene set',
+};
 
 export interface ToolBar {
   value: number;
@@ -622,8 +634,9 @@ export interface ToolBarGroup {
   label: string;
   full: string;
   bars: ToolBar[];
-  /** The first of the evidence tools: a dashed rule stands before it. */
-  evidenceFirst: boolean;
+  section: ToolBarSection;
+  /** The first group of its part: a dashed rule stands before it (but before the first part) and the part's words are printed under it. */
+  sectionFirst: boolean;
 }
 
 export interface ToolBarsView {
@@ -634,36 +647,68 @@ export interface ToolBarsView {
   kinds: ToolBarKind[];
 }
 
+/** The stages of the strategy that decide a kept gene, in the order it runs them (`GeneStage`; equal to `genes_per_tool.GENE_STAGES`, `genePrediction.test.mjs`). */
+export const GENE_STAGES: readonly GeneStage[] = ['consensus', 'host_model', 'rescue', 'projection', 'family_domain_choice'];
+
 const SHORT_TOOL_LABEL: Readonly<Record<string, string>> = { projection: 'Projection', host_curation: 'Host models' };
 
+/** The kept genes of one stage as the summary records them (`genes_by_stage`, T815); `null` for a summary written before it or a count that is not a whole number. */
+function stageCount(summary: GenePredictionSummary, stage: GeneStage): number | null {
+  const value = summary.genes_by_stage?.[stage];
+  return isCount(value) ? value : null;
+}
+
+/** "29 from TSEBRA's consensus, 13 from the rescue, ...": the stages that gave genes, in the strategy's order; `null` when the summary records no stage. */
+function stageWords(summary: GenePredictionSummary, consensusLabel: string | null): string | null {
+  if (summary.genes_by_stage == null) return null;
+  const words: Readonly<Record<GeneStage, string>> = {
+    consensus: consensusLabel === null ? 'the predictors' : `${consensusLabel}'s consensus`,
+    host_model: 'the host-genome models',
+    rescue: 'the rescue',
+    projection: 'the related-species projection',
+    family_domain_choice: 'the family-domain choice',
+  };
+  const parts = GENE_STAGES.flatMap((stage) => {
+    const n = stageCount(summary, stage);
+    return n !== null && n > 0 ? [`${thousands(n)} from ${words[stage]}`] : [];
+  });
+  return parts.length > 0 ? parts.join(', ') : null;
+}
+
 /**
- * The gene models each tool of the strategy proposed and the kept genes that resulted from it, in the order the genes are made: the predictors, the consensus, the related-species
- * projection, the host-genome models; then, behind a rule, the two protein-evidence tools (their models are never genes). A tool that failed or was not asked has no bar: the head's line
- * names a failure. The numbers are the producer's (`genes_called`, `genes_kept`, `genes_supported`, `evidence_models` of the summary).
+ * Every source of a kept gene and the final gene set, on one scale, in four parts (T801, T815):
+ *
+ *  - the predictors: the gene models each proposed and the kept genes that resulted from it;
+ *  - the evidence, behind a rule: MetaEuk's predictions and miniprot's candidate models with the kept genes an intact alignment supports, starfish's family loci and the Pfam scan's
+ *    domain loci (none of them is ever a gene: hatched);
+ *  - the combination, in the order the strategy runs it: the consensus (models selected, genes kept), the host-genome models (lifted, kept, agreeing), the rescue, the related-species
+ *    projection and the family-domain choice, each with the kept genes it decided (`genes_by_stage`: every kept gene is in one stage, so these add up to the final set);
+ *  - the final gene set: the kept genes.
+ *
+ * A tool that failed or was not asked has no bar: the head's line names a failure. The numbers are the producer's (`genes_called`, `genes_kept`, `genes_supported`, `evidence_models`,
+ * `evidence_loci`, `genes_by_stage` and `gene_count` of the summary). A summary written before T815 has no stage counts and no loci: the consensus, host and projection keep their
+ * `genes_kept`, and the rescue, the family-domain choice, starfish and the Pfam scan have no bar.
  */
 export function toolBars(summary: GenePredictionSummary): ToolBarsView | null {
-  const groups: ToolBarGroup[] = [];
+  const groups: Omit<ToolBarGroup, 'sectionFirst'>[] = [];
   const total = summary.gene_count;
-  for (const role of ['predictor', 'consensus', 'projection', 'host_curation'] as const) {
-    for (const run of summary.predictors.filter((p: GenePredictorSummary) => p.role === role)) {
-      if (run.state !== 'answered' || !isCount(run.genes_called) || !isCount(run.genes_kept)) continue;
-      const proposed = {
-        predictor: `${run.label}: ${thousands(run.genes_called)} gene models proposed`,
-        consensus: `${run.label}: ${thousands(run.genes_called)} models selected from the predictors' transcripts`,
-        projection: `${run.label}: ${thousands(run.genes_called)} projected models adopted`,
-        host_curation: `${run.label}: ${thousands(run.genes_called)} host models lifted onto the sequence`,
-      }[role];
-      const bars: ToolBar[] = [
-        { value: run.genes_called, kind: 'proposed', title: proposed },
+  const answered = (role: GenePredictorSummary['role']) => summary.predictors.filter((p) => p.role === role && p.state === 'answered');
+
+  for (const run of answered('predictor')) {
+    if (!isCount(run.genes_called) || !isCount(run.genes_kept)) continue;
+    groups.push({
+      tool: run.tool,
+      label: run.label,
+      full: run.label,
+      section: 'predictors',
+      bars: [
+        { value: run.genes_called, kind: 'proposed', title: `${run.label}: ${thousands(run.genes_called)} gene models proposed` },
         { value: run.genes_kept, kind: 'kept', title: `${run.label}: ${thousands(run.genes_kept)} kept genes resulted from it` },
-      ];
-      if (isCount(run.genes_supported)) bars.push({ value: run.genes_supported, kind: 'supported', title: `${run.label}: a host model agrees with ${thousands(run.genes_supported)} more kept genes` });
-      groups.push({ tool: run.tool, label: SHORT_TOOL_LABEL[role] ?? run.label, full: run.label, bars, evidenceFirst: false });
-    }
+      ],
+    });
   }
-  let first = true;
-  for (const run of summary.predictors.filter((p: GenePredictorSummary) => p.role === 'protein_evidence')) {
-    if (run.state !== 'answered') continue;
+
+  for (const run of answered('protein_evidence')) {
     const bars: ToolBar[] = [];
     if (isCount(run.evidence_models)) {
       bars.push({
@@ -675,13 +720,72 @@ export function toolBars(summary: GenePredictionSummary): ToolBarsView | null {
     if (run.tool === 'miniprot' && isCount(run.genes_supported)) {
       bars.push({ value: run.genes_supported, kind: 'supported', title: `${run.label}: an intact alignment supports ${thousands(run.genes_supported)} of the ${thousands(total)} kept genes` });
     }
-    if (bars.length === 0) continue;
-    groups.push({ tool: run.tool, label: run.label, full: run.label, bars, evidenceFirst: first });
-    first = false;
+    if (bars.length > 0) groups.push({ tool: run.tool, label: run.label, full: run.label, section: 'evidence', bars });
   }
+  for (const [role, short, words] of [
+    ['family_finder', 'starfish', 'family loci of the six Starship families'],
+    ['domain_scan', 'Pfam', 'domain loci at the gathering thresholds'],
+  ] as const) {
+    for (const run of answered(role)) {
+      if (!isCount(run.evidence_loci)) continue;
+      groups.push({ tool: run.tool, label: short, full: run.label, section: 'evidence', bars: [{ value: run.evidence_loci, kind: 'evidence', title: `${run.label}: ${thousands(run.evidence_loci)} ${words}; none is a gene` }] });
+    }
+  }
+
+  const consensus = answered('consensus')[0] ?? null;
+  const keptOf = (stage: GeneStage, run: GenePredictorSummary | null): number | null => stageCount(summary, stage) ?? (run !== null && isCount(run.genes_kept) ? run.genes_kept : null);
+  if (consensus !== null && isCount(consensus.genes_called)) {
+    const kept = keptOf('consensus', consensus);
+    const bars: ToolBar[] = [{ value: consensus.genes_called, kind: 'proposed', title: `${consensus.label}: ${thousands(consensus.genes_called)} models selected from the predictors' transcripts` }];
+    if (kept !== null) bars.push({ value: kept, kind: 'kept', title: `${consensus.label}: ${thousands(kept)} kept genes resulted from it` });
+    groups.push({ tool: consensus.tool, label: consensus.label, full: consensus.label, section: 'combination', bars });
+  }
+  for (const run of answered('host_curation')) {
+    const kept = keptOf('host_model', run);
+    if (!isCount(run.genes_called) || kept === null) continue;
+    const bars: ToolBar[] = [
+      { value: run.genes_called, kind: 'proposed', title: `${run.label}: ${thousands(run.genes_called)} host models lifted onto the sequence` },
+      { value: kept, kind: 'kept', title: `${run.label}: ${thousands(kept)} kept genes are host models` },
+    ];
+    if (isCount(run.genes_supported)) bars.push({ value: run.genes_supported, kind: 'supported', title: `${run.label}: a host model agrees with ${thousands(run.genes_supported)} more kept genes` });
+    groups.push({ tool: run.tool, label: SHORT_TOOL_LABEL.host_curation, full: run.label, section: 'combination', bars });
+  }
+  const rescued = stageCount(summary, 'rescue');
+  if (consensus !== null && rescued !== null) {
+    groups.push({ tool: 'rescue', label: 'Rescue', full: 'Relaxed rescue', section: 'combination', bars: [{ value: rescued, kind: 'kept', title: `Relaxed rescue: ${thousands(rescued)} kept genes it adopted` }] });
+  }
+  for (const run of answered('projection')) {
+    const kept = keptOf('projection', run);
+    if (!isCount(run.genes_called) || kept === null) continue;
+    groups.push({
+      tool: run.tool,
+      label: SHORT_TOOL_LABEL.projection,
+      full: run.label,
+      section: 'combination',
+      bars: [
+        { value: run.genes_called, kind: 'proposed', title: `${run.label}: ${thousands(run.genes_called)} projected models adopted` },
+        { value: kept, kind: 'kept', title: `${run.label}: ${thousands(kept)} kept genes resulted from it` },
+      ],
+    });
+  }
+  const chosen = stageCount(summary, 'family_domain_choice');
+  if (consensus !== null && chosen !== null) {
+    groups.push({ tool: 'family_domain_choice', label: 'Family domains', full: 'Family-domain choice', section: 'combination', bars: [{ value: chosen, kind: 'kept', title: `Family-domain choice: ${thousands(chosen)} kept genes it put in place` }] });
+  }
+
   if (groups.length === 0) return null;
-  const kinds = (['proposed', 'kept', 'supported', 'evidence'] as const).filter((kind) => groups.some((group) => group.bars.some((bar) => bar.kind === kind)));
-  return { groups, top: Math.max(1, ...groups.flatMap((group) => group.bars.map((bar) => bar.value))), kinds };
+  const from = stageWords(summary, consensus?.label ?? null);
+  groups.push({
+    tool: 'final',
+    label: 'Kept genes',
+    full: TOOL_BAR_SECTION_WORDS.final,
+    section: 'final',
+    bars: [{ value: total, kind: 'final', title: `${TOOL_BAR_SECTION_WORDS.final}: ${thousands(total)} kept genes${from === null ? '' : `: ${from}`}` }],
+  });
+
+  const placed = groups.map((group, i) => ({ ...group, sectionFirst: i === 0 || groups[i - 1].section !== group.section }));
+  const kinds = (['proposed', 'kept', 'supported', 'evidence', 'final'] as const).filter((kind) => placed.some((group) => group.bars.some((bar) => bar.kind === kind)));
+  return { groups: placed, top: Math.max(1, ...placed.flatMap((group) => group.bars.map((bar) => bar.value))), kinds };
 }
 
 /** The number of kept genes an intact protein alignment of miniprot supports, as the summary counts them (`genes_supported` of the miniprot run); `null` when it is not recorded or miniprot did not answer. */

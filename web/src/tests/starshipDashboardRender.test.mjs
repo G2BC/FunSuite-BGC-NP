@@ -78,7 +78,7 @@ describe('the dashboard of SSB002279.1 (one cluster) has the panels of the appro
   });
 
   it('the panels of each section are the page\'s, in order', () => {
-    assert.deepStrictEqual(panelsOf(html, 'Gene Prediction'), ['Models proposed and genes kept', 'Starship machinery', 'How the kept gene models are supported']);
+    assert.deepStrictEqual(panelsOf(html, 'Gene Prediction'), ['Gene models, evidence and the final gene set', 'Starship machinery', 'How the kept gene models are supported']);
     assert.deepStrictEqual(panelsOf(html, 'Gene Annotation'), ['Role', 'Evidence level by role', 'Protein class', 'Localization', 'Where a product name comes from', 'Review flags', 'GO terms', 'Annotator coverage']);
     assert.deepStrictEqual(panelsOf(html, 'BGC Prediction'), ['What each detector called: BGC_001', 'The cluster']);
   });
@@ -127,12 +127,19 @@ describe('the dashboard of SSB002279.1 (one cluster) has the panels of the appro
     assert.ok(findIn(grid, (n) => n.tag === 'td' && (n.attrs.title ?? '').includes('1 predictor agreeing, intact protein alignments none: 8 genes, 8 of them weak')).length === 1);
   });
 
-  it('the tools figure names every bar and prints every number; the evidence models stand behind a dashed rule', () => {
+  it('the tools figure names every bar and prints every number; the evidence, the combination and the final gene set each stand behind a dashed rule, named (T815)', () => {
     const image = find(html, (n) => n.attrs?.role === 'img' && (n.attrs['aria-label'] ?? '').includes('geneML: 41 gene models proposed'));
     assert.strictEqual(image.length, 1);
-    const label = image[0].attrs['aria-label'];
-    for (const part of ['MetaEuk: 68 predictions', 'miniprot: 79 candidate models', 'miniprot: an intact alignment supports 35 of the 46 kept genes', 'Related-species projection: 2 projected models adopted']) assert.ok(label.includes(part), part);
-    assert.ok(html.includes('border-dashed'), 'the rule before the evidence tools');
+    const label = decode(image[0].attrs['aria-label']);
+    for (const part of [
+      'MetaEuk: 68 predictions', 'miniprot: 79 candidate models', 'miniprot: an intact alignment supports 35 of the 46 kept genes', 'starfish (gene families): 3 family loci of the six Starship families',
+      'Pfam domain scan: 31 domain loci', 'Relaxed rescue: 13 kept genes it adopted', 'Related-species projection: 2 projected models adopted', 'Family-domain choice: 2 kept genes it put in place',
+      "Final gene set: 46 kept genes: 29 from TSEBRA's consensus",
+    ]) assert.ok(label.includes(part), part);
+    const groups = findIn(image[0], (n) => n.tag === 'div' && (n.attrs.class ?? '').includes('border-dashed'));
+    assert.strictEqual(groups.length, 3, 'one rule before each of the three parts after the predictors');
+    const text = readableOf(html);
+    for (const part of ['Predictors', 'Evidence', 'Combination', 'Final gene set', 'final gene set', 'evidence models and loci']) assert.ok(text.includes(part), part);
   });
 
   it('the GO panel gives every term as text, and the cluster against the rest in its legend', () => {
@@ -164,7 +171,7 @@ describe('the dashboard of SSB000683.1 (no detected cluster) has the panels of t
   });
 
   it('three sections, the third saying in one line that no detector called a cluster and which detectors ran', () => {
-    assert.deepStrictEqual(panelsOf(html, 'Gene Prediction'), ['Models proposed and genes kept', 'Starship machinery', 'How the kept gene models are supported']);
+    assert.deepStrictEqual(panelsOf(html, 'Gene Prediction'), ['Gene models, evidence and the final gene set', 'Starship machinery', 'How the kept gene models are supported']);
     assert.deepStrictEqual(panelsOf(html, 'Gene Annotation'), ['Role', 'Evidence level by role', 'Protein class', 'Localization', 'Where a product name comes from', 'Review flags', 'GO terms', 'Annotator coverage']);
     assert.deepStrictEqual(panelsOf(html, 'BGC Prediction'), []);
     const text = readableOf(html);
@@ -196,7 +203,7 @@ describe('a result written before the new blocks draws what it has (T801)', () =
     delete old.metadata.reconciliation.family_names;
     const html = await page(starshipDashboardView(old, null), { files: LISTING });
     assert.deepStrictEqual(emptyDashboardParts(html), []);
-    assert.deepStrictEqual(panelsOf(html, 'Gene Prediction'), ['Models proposed and genes kept', 'Starship machinery']);
+    assert.deepStrictEqual(panelsOf(html, 'Gene Prediction'), ['Gene models, evidence and the final gene set', 'Starship machinery']);
     assert.deepStrictEqual(panelsOf(html, 'Gene Annotation'), ['Role', 'Evidence level by role', 'Protein class', 'Localization', 'Where a product name comes from', 'Review flags', 'Annotator coverage']);
     const text = readableOf(html);
     assert.ok(text.includes('35 with an intact protein alignment'), "miniprot's own count");

@@ -6571,6 +6571,9 @@ GenePredictionRole = Literal[
 #: in this run: no host to curate with, a tool the user opted out of at setup).
 GenePredictorState = Literal["answered", "failed", "not_requested"]
 
+#: The stage of the strategy that decided a kept gene (T815, ``GenePredictionSummary.genes_by_stage``; ``gene_prediction/genes_per_tool.py`` ``GENE_STAGES`` is the order).
+GeneStage = Literal["consensus", "host_model", "rescue", "projection", "family_domain_choice"]
+
 #: The formats of the input the guard reads.
 GenePredictionInputFormat = Literal["genbank", "fasta"]
 
@@ -7919,7 +7922,11 @@ class GenePredictorSummary(BaseModel):
 
     Added by T790 (``None`` in a summary written before it): ``evidence_models``, for a tool of role ``protein_evidence`` the number of models its run
     record holds (MetaEuk's ``predictions``, miniprot's ``candidates``: ``gene_prediction/genes_per_tool.py`` ``EVIDENCE_MODEL_KEYS``, the one table).
-    Those models are never genes; ``None`` for every other tool and where the run record holds no such count, never ``0``."""
+    Those models are never genes; ``None`` for every other tool and where the run record holds no such count, never ``0``.
+
+    Added by T815 (``None`` in a summary written before it): ``evidence_loci``, for a tool of role ``family_finder`` or ``domain_scan`` the loci its run found
+    (starfish's family loci, ``GenePredictionReport.starfish.loci``; the Pfam scan's domain loci, ``GenePredictionReport.pfam_scan.loci``: ``gene_prediction/genes_per_tool.py``
+    ``evidence_loci``). A locus is evidence and never a gene; ``None`` for every other tool and where the report holds no record of the run, never ``0``."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -7932,6 +7939,7 @@ class GenePredictorSummary(BaseModel):
     genes_kept: int | None = Field(default=None, ge=0)
     genes_supported: int | None = Field(default=None, ge=0)
     evidence_models: int | None = Field(default=None, ge=0)
+    evidence_loci: int | None = Field(default=None, ge=0)
     method: MethodLabel | None = None
     note: str | None = None
 
@@ -8037,6 +8045,10 @@ class GenePredictionSummary(BaseModel):
     ``None`` as well when the report holds no kept gene) and ``weak_flag_source`` (``recorded`` when the report's metadata carries the flag's key, so Gene Prediction stamped
     ``weak_gene_model`` itself; ``derived`` when the flag was derived from the recorded counts as the summary was made, a report written before policy 1.21.0). Both are made from the report
     as the server merges it, so a results tree written before T790 gets them with no step run again.
+
+    Added by T815 (``None`` in a summary written before it): ``genes_by_stage``, the kept genes by the stage of the strategy that decided each (``consensus``, ``host_model``, ``rescue``,
+    ``projection``, ``family_domain_choice``, in that order, ``0`` included: ``gene_prediction/genes_per_tool.py`` ``genes_by_stage``, the predicates of the per-tool counts), so the
+    stages add up to ``gene_count``. Made from the report as the server merges it, like ``gene_support``.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -8069,3 +8081,4 @@ class GenePredictionSummary(BaseModel):
     starship_components_error: str | None = None
     gene_support: list[GeneModelSupport] | None = None
     weak_flag_source: WeakFlagSource | None = None
+    genes_by_stage: dict[GeneStage, int] | None = None
