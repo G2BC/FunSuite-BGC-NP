@@ -162,7 +162,7 @@ class AnnotationVocabulary:
     roles: dict[str, tuple[str, ...]]  # role -> its MIBiG gene-function categories
     mibig_names: tuple[str, ...]
     integrity: dict[str, bool]  # value -> counted as assessed
-    integrity_kinds: dict[str, str]  # kind of integrity check (T816) -> its label ("Catalytic integrity")
+    integrity_kinds: dict[str, str]  # kind of integrity check (T820) -> its label ("Catalytic integrity")
     flags: dict[str, str]  # flag -> the rule that sets it
 
     @property
@@ -245,7 +245,7 @@ def parse_vocabulary(raw: Any) -> AnnotationVocabulary:
     integrity_kinds = {name: str(entry.get("label") or "") for name, entry in kinds_raw.items()}
     _require(
         bool(integrity_kinds) and all(integrity_kinds.values()) and all(entry.get("checks") for entry in kinds_raw.values()),
-        "the kinds of integrity check are missing, or one has no label or does not say what it checks (T816)",
+        "the kinds of integrity check are missing, or one has no label or does not say what it checks (T820)",
     )
     flags = {name: str(entry.get("set_by")) for name, entry in (raw.get("flags") or {}).items()}
     _require(bool(flags), "no flag")

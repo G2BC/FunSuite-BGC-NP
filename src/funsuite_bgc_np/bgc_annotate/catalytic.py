@@ -1,11 +1,11 @@
-"""BGC Annotate: the integrity check, residue rules on HMM alignments (T277, T816; spec ``docs/bgc_annotate.md``
+"""BGC Annotate: the integrity check, residue rules on HMM alignments (T277, T820; spec ``docs/bgc_annotate.md``
 §3, §4.1, §4.4, §5, §7, §8, §9 and §16, "The integrity check").
 
 A family label is not a working protein: homology and EC predictors keep the original function on proteins whose
 catalytic residues are gone (spec §9 quotes the EnzymARC benchmark). The annotator ``catalytic_integrity`` (the
 identifier it has had since every rule was catalytic; the feature is the **integrity check**) checks, on the proteins
 in scope, the residues a cited source makes essential for a family, and labels each domain's integrity. A rule is of
-one of two kinds (T816, ``catalytic_rules.INTEGRITY_KINDS``): **catalytic integrity** for an enzyme's catalytic
+one of two kinds (T820, ``catalytic_rules.INTEGRITY_KINDS``): **catalytic integrity** for an enzyme's catalytic
 residues and active-site ligands, **domain integrity** for the residues a non-enzyme domain needs (the zinc ligands
 of the Zn2Cys6 DNA-binding domain); every row carries its rule's kind (``integrity_kind``). It writes evidence, never
 a role or a level (spec §3.3); reconciliation (T279) reads the labels (P9, P16; E2 needs integrity ``competent`` for
@@ -91,7 +91,7 @@ ANNOTATOR = "catalytic_integrity"
 TOOL = "funsuite"
 #: The version of this module's reading, alignment and labels: it is in the cache key, so a change assesses every
 #: protein again (2: the ``motif_canonical`` qualifier of the heme-thiolate Cys row, T488; 3: the ``integrity_kind``
-#: qualifier of every row, T816).
+#: qualifier of every row, T820).
 CATALYTIC_VERSION = "3"
 
 CATALYTIC_SITE = "catalytic_site"
@@ -126,7 +126,7 @@ STATUS_RULE = (
     "not_assessed when the protein's stretch does not align to the model"
 )
 ALIGNER = "hmmalign"
-#: What each kind of integrity check is (T816, spec §4.4): the words of a row's ``integrity_kind_means``.
+#: What each kind of integrity check is (T820, spec §4.4): the words of a row's ``integrity_kind_means``.
 INTEGRITY_KIND_MEANS = {
     cr.CATALYTIC_KIND: "catalytic integrity: the residues an enzyme's catalysis needs (a catalytic residue, a cofactor or metal ligand of the active site)",
     cr.DOMAIN_KIND: "domain integrity: the residues a domain that is no enzyme needs to fold or bind (the zinc ligands of a DNA-binding domain)",
@@ -663,7 +663,7 @@ def domain_rows(
                 "uncovered_essential_sites": assessment.not_covered,
                 "degraded_means": "an essential residue of the family is not there; not a call that the protein is nonfunctional (spec §4.4, P9)",
                 "integrity_kind_means": INTEGRITY_KIND_MEANS[rule.integrity_kind],
-                # T816: the characterized proteins the rule's curation found without the residue; reconciliation keeps the E1 of a gene whose reference is one (P16)
+                # T820: the characterized proteins the rule's curation found without the residue; reconciliation keeps the E1 of a gene whose reference is one (P16)
                 **({"members_without": list(model.members_without)} if assessment.status == DEGRADED and model.members_without else {}),
             },
         )

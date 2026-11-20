@@ -143,14 +143,14 @@ const MIRRORS = [
     const integrity = vocabSection('integrity');
     assert.deepStrictEqual([...m.INTEGRITY_STATUSES], [...integrity.keys()]);
     for (const [value, entry] of integrity) assert.strictEqual(m.INTEGRITY_ASSESSED[value], entry.assessed, `${value} assessed`);
-    const section = specBetween('### 4.4 Integrity check (T277, T816)', '### 4.5');
+    const section = specBetween('### 4.4 Integrity check (T277, T820)', '### 4.5');
     for (const value of integrity.keys()) {
       const paren = section.match(new RegExp(`\`${value}\` \\(([^)]*)\\)`));
       assert.ok(paren, `spec §4.4 explains ${value}`);
       assert.strictEqual(m.INTEGRITY_MEANINGS[value], paren[1].split(';')[0].trim(), `${value} meaning`);
     }
   }],
-  ['the two kinds of integrity check and their labels are the vocabulary\'s (T816)', (m) => {
+  ['the two kinds of integrity check and their labels are the vocabulary\'s (T820)', (m) => {
     const kinds = vocabSection('integrity_kinds');
     assert.deepStrictEqual([...m.INTEGRITY_KINDS], [...kinds.keys()]);
     for (const [kind, entry] of kinds) assert.strictEqual(m.INTEGRITY_KIND_LABELS[kind], entry.label, `${kind} label`);

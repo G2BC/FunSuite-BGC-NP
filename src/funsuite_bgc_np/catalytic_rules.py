@@ -1,7 +1,7 @@
-"""The residue rules of BGC Annotate's integrity check and the Pfam models they are written on (T277, T816; spec
+"""The residue rules of BGC Annotate's integrity check and the Pfam models they are written on (T277, T820; spec
 ``docs/bgc_annotate.md`` §4.4 and §16).
 
-The integrity check has two kinds (T816, :data:`INTEGRITY_KINDS`): **catalytic integrity**, for an enzyme (the residues
+The integrity check has two kinds (T820, :data:`INTEGRITY_KINDS`): **catalytic integrity**, for an enzyme (the residues
 its catalysis needs: a catalytic residue, a cofactor or metal ligand of the active site), and **domain integrity**, for a
 protein that is no enzyme (the residues a binding domain needs to fold or bind: the zinc ligands of a DNA-binding
 domain). Each rule says which kind it checks (``integrity_kind``); the file, the annotator and the setup tool keep the
@@ -58,7 +58,7 @@ DRAFT = "draft"
 RULE_STATUSES = (ACTIVE, DRAFT)
 #: The kinds of site a rule checks (the words of the rows and the spec, §16).
 RULE_KINDS = ("catalytic", "catalytic_motif", "cofactor_ligand", "cofactor_attachment", "cofactor_binding_motif", "metal_ligand", "structural_metal")
-#: The two kinds of integrity check (T816, spec §4.4): ``catalytic`` for an enzyme's catalytic residues and the ligands of
+#: The two kinds of integrity check (T820, spec §4.4): ``catalytic`` for an enzyme's catalytic residues and the ligands of
 #: its active site, ``domain`` for the residues a non-enzyme domain needs (the zinc ligands of a DNA-binding domain). A
 #: rule names its kind (``integrity_kind``), each row it makes carries it, and reconciliation gives the gene the kind of
 #: the check that decided its label.
@@ -102,7 +102,7 @@ class ModelRule:
     sha256: str
     sites: tuple[Site, ...]
     extent: tuple[int, int] = (0, 0)
-    #: T816: the reviewed UniProtKB entries (accessions) with a domain of the model that lacks an essential residue of the rule, as the
+    #: T820: the reviewed UniProtKB entries (accessions) with a domain of the model that lacks an essential residue of the rule, as the
     #: curation measured them when the rule was written (``()`` for a rule whose members were not measured). A degraded row carries the
     #: list, and reconciliation keeps the E1 of a gene whose characterized reference is one of them (P16).
     members_without: tuple[str, ...] = ()
@@ -151,7 +151,7 @@ class Rule:
     references: tuple[Reference, ...]
     citations: tuple[Mapping[str, Any], ...]
     exceptions: tuple[str, ...] = ()
-    #: Which integrity check the rule is (T816): ``catalytic`` (an enzyme's catalysis) or ``domain`` (a non-enzyme domain).
+    #: Which integrity check the rule is (T820): ``catalytic`` (an enzyme's catalysis) or ``domain`` (a non-enzyme domain).
     integrity_kind: str = CATALYTIC_KIND
 
     @property

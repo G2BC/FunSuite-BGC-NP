@@ -85,13 +85,13 @@ export type AnnotationRole =
   | 'unknown';
 
 /**
- * The verdict of the integrity check (spec §4.4). Since T816 `not_assessed` is a gene whose protein class is known and whose domains no rule covers, and
+ * The verdict of the integrity check (spec §4.4). Since T820 `not_assessed` is a gene whose protein class is known and whose domains no rule covers, and
  * `not_applicable` a gene with no protein class and no domain a rule covers (no check applies); a report written before says `not_applicable` for a class
  * that is no enzyme family and `not_assessed` for every other gene without a verdict.
  */
 export type IntegrityStatus = 'competent' | 'degraded' | 'truncated_model' | 'not_assessed' | 'not_applicable';
 
-/** Which integrity check a verdict is of (T816, spec §4.4): `catalytic` (an enzyme) or `domain` (a protein that is no enzyme, or a Starship component's domain). */
+/** Which integrity check a verdict is of (T820, spec §4.4): `catalytic` (an enzyme) or `domain` (a protein that is no enzyme, or a Starship component's domain). */
 export type IntegrityKind = 'catalytic' | 'domain';
 
 export type AnnotationFlagName =
@@ -434,7 +434,7 @@ export interface GeneAnnotation {
   /** T437 (decision 56): the level the gene would have without its hits to references of the same strain or species (`ref_hit` rows flagged `non_independent`); equal to `level` when it rests on none. Null or absent: not assessed (the genome's taxon is not recorded, a hit's relation is not assessed, or the report was written before T437). */
   level_independent?: EvidenceLevel | null;
   integrity: IntegrityStatus | null;
-  /** T816 (vocabulary 1.27.0): which integrity check `integrity` is the verdict of; `null` or absent: no check applies (`not_applicable`), none ran, or a report written before T816 (not recorded, never inferred). */
+  /** T820 (vocabulary 1.27.0): which integrity check `integrity` is the verdict of; `null` or absent: no check applies (`not_applicable`), none ran, or a report written before T820 (not recorded, never inferred). */
   integrity_kind?: IntegrityKind | null;
   /** Whether a residue check of the integrity check read the gene of an E1 call (T438, policies 1.26.0): set only on an E1 gene; `false` carries the flag `e1_without_integrity_check`; `null` for a gene that is not E1, whose class is no enzyme family or a report written before T438. */
   integrity_checked?: boolean | null;

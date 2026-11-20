@@ -111,7 +111,7 @@ NRPS_PKS_DOMAINS = {
 #: The NRPS/PKS domain families a rule checks by the user's decision, and the rule (decision 43, card T365: the thioester
 #: reductase domain, which antiSMASH 8.0.4's --asf does not check).
 DECIDED_NRPS_PKS_RULES = {"PF07993": "thioester_reductase_tyr_lys"}
-#: T816 (the user's request of 2026-11-20: rules for the families that had none, "NRPS condensation and carrier domains" among the candidates
+#: T820 (the user's request of 2026-11-20: rules for the families that had none, "NRPS condensation and carrier domains" among the candidates
 #: named to the user): the adenylation, condensation and carrier domains of a nonribosomal peptide synthetase, which the finder does not check.
 #: PF00550 is also the ACP of a polyketide synthase, which the finder does check: the rule's reading stands beside the finder's there.
 REQUESTED_NRPS_RULES = {
@@ -295,7 +295,7 @@ class TestTheRules:
             "tgs1_cap_methyltransferase",
             "thioester_reductase_tyr_lys",
             "carboxylesterase_triad",
-            # T816: nine families surveyed on the reviewed UniProtKB entries of their models
+            # T820: nine families surveyed on the reviewed UniProtKB entries of their models
             "aldo_keto_reductase_tyr_lys",
             "gmc_oxidoreductase_histidine",
             "fe2og_oxygenase_facial_triad",
@@ -316,7 +316,7 @@ class TestTheRules:
                 assert re.fullmatch(r"[0-9a-f]{64}", ref.seq_key) and ref.entry_version > 0 and ref.sequence_version > 0
                 assert ref.sources, ref.uniprot
                 for source in ref.sources:
-                    # read for T277 (2026-10-20), T334, T365 and T388 (2026-10-21), T486 (2026-10-28) or T816 (2026-11-20)
+                    # read for T277 (2026-10-20), T334, T365 and T388 (2026-10-21), T486 (2026-10-28) or T820 (2026-11-20)
                     assert source["db"] in {"M-CSA", "UniProtKB", "PubMed", "motif"} and source["read"] in {"2026-10-20", "2026-10-21", "2026-10-28", "2026-11-20"}
                     if source["db"] == "M-CSA":
                         assert re.fullmatch(r"M\d{4}", source["id"]) and source["url"].endswith(f"/entry/{int(source['id'][1:])}/")
@@ -541,7 +541,7 @@ class TestTheRules:
     def test_no_rule_checks_an_nrps_or_pks_domain_but_the_one_the_user_decided(self):
         """antiSMASH --asf checks the active sites of a polyketide synthase (harvested by T267, §7): no rule repeats the KS, AT, KR, DH or TE
         checks. The exceptions are the user's: decision 43 (T365), a rule on the thioester reductase (R) domain, which --asf does not check, and
-        T816 (the request of 2026-11-20), the adenylation, condensation and carrier domains of a nonribosomal peptide synthetase, which --asf
+        T820 (the request of 2026-11-20), the adenylation, condensation and carrier domains of a nonribosomal peptide synthetase, which --asf
         does not check either."""
         decided = set(RULE_SET.by_model) & NRPS_PKS_DOMAINS
         assert decided == set(DECIDED_NRPS_PKS_RULES) | set(REQUESTED_NRPS_RULES)
@@ -556,7 +556,7 @@ class TestTheRules:
                 assert not re.search(r"AMP-binding|Condensation|PP-binding|ketoacyl|Acyl_transf|PKS|NRPS|^KR$|Thioesterase", model.name), model.name
 
     def test_a_rule_names_its_kind_of_integrity_check(self):
-        """T816: a rule is of one of the two kinds of integrity check, catalytic (an enzyme's residues) or domain (a domain that is no enzyme's):
+        """T820: a rule is of one of the two kinds of integrity check, catalytic (an enzyme's residues) or domain (a domain that is no enzyme's):
         the Zn2Cys6 rule is the one domain rule; the file says each rule's kind and the parser refuses a rule that names none or another."""
         assert cr.INTEGRITY_KINDS == ("catalytic", "domain") == tuple(vocabulary().integrity_kinds)
         assert [rule.id for rule in RULE_SET.rules if rule.integrity_kind == cr.DOMAIN_KIND] == ["zn2cys6_zinc_cluster"]
@@ -574,7 +574,7 @@ class TestTheRules:
                 cr.parse_rules(broken)
 
     def test_the_new_rules_list_the_reviewed_members_without_the_residue_and_a_degraded_row_carries_the_list(self):
-        """T816: for each rule written from a survey of the reviewed UniProtKB entries of its model, the model lists the entries with a
+        """T820: for each rule written from a survey of the reviewed UniProtKB entries of its model, the model lists the entries with a
         domain that lacks an essential residue (the proteins the rule's exceptions name). A degraded row carries the list, which P16 reads
         to keep the E1 of a gene whose characterized reference is one of them; a competent row carries none."""
         listed = {accession: model.members_without for accession, (_, model) in RULE_SET.by_model.items() if model.members_without}

@@ -1,4 +1,4 @@
-// T816: the integrity check of two kinds in the web (`GeneAnnotation.integrity_kind`, `integrity_kinds` of the vocabulary, the flag `e1_degraded_as_reference`; spec `docs/bgc_annotate.md` §4.4).
+// T820: the integrity check of two kinds in the web (`GeneAnnotation.integrity_kind`, `integrity_kinds` of the vocabulary, the flag `e1_degraded_as_reference`; spec `docs/bgc_annotate.md` §4.4).
 // The feature is the INTEGRITY CHECK: "Catalytic integrity" for an enzyme, "Domain integrity" for a protein that is no enzyme (a regulator, a Starship component). `utils/annotationRecord.ts` stays the ONE
 // reader of a gene summary, so the kind and its title are read there (`integrity.value.kind` / `.title`, `integrityLine`); the dashboards count them through `utils/dashboardGenes.ts` and draw one donut for
 // each kind (`integrityPanels` of `utils/bgcAnnotationDashboard.ts`).
@@ -185,7 +185,7 @@ function panelBattery(dashboard, genes) {
 // The records and the contract
 // ---------------------------------------------------------------------------------------------------------------------
 
-describe('The records of the integrity check are the contract of the new vocabulary (T816)', () => {
+describe('The records of the integrity check are the contract of the new vocabulary (T820)', () => {
   it('every gene of the fixture is the verdict and the kind the oracle says, and every pair is one the model allows', () => {
     for (const [sample, genes] of Object.entries(EXPECTED)) {
       const found = Object.fromEntries(FILE.samples[sample].genes.map((g) => [g.locus_tag, [g.integrity, g.integrity_kind ?? null]]));
@@ -232,7 +232,7 @@ describe('The records of the integrity check are the contract of the new vocabul
   });
 });
 
-describe('The reader says the kind of every verdict and infers none (T816)', () => {
+describe('The reader says the kind of every verdict and infers none (T820)', () => {
   it('the module passes its battery over every gene of the records', () => {
     assert.deepStrictEqual(readerBattery(record), []);
   });
@@ -264,7 +264,7 @@ describe('The reader says the kind of every verdict and infers none (T816)', () 
 // The dashboards
 // ---------------------------------------------------------------------------------------------------------------------
 
-describe('The dashboards draw one donut for each kind of integrity check, over the genes of that kind (T816)', () => {
+describe('The dashboards draw one donut for each kind of integrity check, over the genes of that kind (T820)', () => {
   it('the genes of the records give the two donuts of the oracle, catalytic then domain, each with the states in the order competent, degraded, truncated model, not assessed', () => {
     for (const sample of ['genome', 'starship']) assert.deepStrictEqual(donutsOf(panels, rowsOf(reportOf(sample))), DONUTS[sample], sample);
     assert.deepStrictEqual([...panels.INTEGRITY_KIND_ROW_ORDER], ['competent', 'degraded', 'truncated_model', 'not_assessed']);
@@ -348,7 +348,7 @@ describe('The dashboards draw one donut for each kind of integrity check, over t
 // Rendered
 // ---------------------------------------------------------------------------------------------------------------------
 
-describe('The integrity check is drawn in the gene tables, the drawer, the card and the dashboards (T816)', () => {
+describe('The integrity check is drawn in the gene tables, the drawer, the card and the dashboards (T820)', () => {
   let vite;
   let load;
   before(async () => {
@@ -521,7 +521,7 @@ export const BgcDataProvider = ({ children }) => children;`;
 // The batteries can fail: mutated copies of the modules
 // ---------------------------------------------------------------------------------------------------------------------
 
-describe('The batteries can fail: mutated copies of the reader and of the dashboard module disagree with them (T816)', () => {
+describe('The batteries can fail: mutated copies of the reader and of the dashboard module disagree with them (T820)', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-integrity-kinds-'));
   after(() => fs.rmSync(dir, { recursive: true, force: true }));
   let n = 0;

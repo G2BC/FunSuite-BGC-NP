@@ -1,4 +1,4 @@
-"""Build the residue rules of BGC Annotate's integrity check (T277, T334, T365, T388, T486, T816) from their cited sources. A maintainer script: nothing imports
+"""Build the residue rules of BGC Annotate's integrity check (T277, T334, T365, T388, T486, T820) from their cited sources. A maintainer script: nothing imports
 it and no run reads anything it reads; ``funsuite`` never runs it.
 
 Usage (from the repository root, with the funsuite package importable and the network reachable)::
@@ -11,7 +11,7 @@ It reads, and never changes:
 * the curation below (:data:`CURATION`): per rule, the family, the Pfam models, the sites, and the cited reference
   proteins with the residue each cites at each site and the source of that residue (an M-CSA entry, a UniProtKB
   feature with its evidence code, a paper by PubMed id), read on 2026-10-20 (T277), 2026-10-21 (T334, T365, T388), 2026-10-28 (T486)
-  and 2026-11-20 (T816);
+  and 2026-11-20 (T820);
 * the Pfam models of the installed InterProScan (``data/pfam/<release>/pfam_a.hmm``; default:
   ``interproscan.interproscan_dir()``), the release of the InterProScan run BGC Annotate reads;
 * UniProtKB: each reference's entry from UniSave at the pinned entry version (its flat-file text: entry name, organism,
@@ -95,7 +95,7 @@ def _paper(pubmed: str, says: str, read: str = READ_ON, **extra: str) -> dict[st
 #: The curation: every residue a rule checks, with its source (read on 2026-10-20 and 2026-10-21). ``sites``: per
 #: model, ``(id, label, essential)``; ``extra_residues``: per ``(model, site)``, residues allowed besides those of the references, each with
 #: its source. A reference's ``residues`` are the cited residues (``C352``), checked against its sequence.
-#: ``members_without`` (T816): per model, the reviewed UniProtKB entries with a domain that lacks an essential residue of the rule, measured when the
+#: ``members_without`` (T820): per model, the reviewed UniProtKB entries with a domain that lacks an essential residue of the rule, measured when the
 #: rule was written (the ``exceptions`` name them in words). Reconciliation keeps the E1 of a gene whose characterized reference is one of them (P16).
 CURATION: list[dict[str, Any]] = [
     {
@@ -1313,7 +1313,7 @@ CURATION: list[dict[str, Any]] = [
             "no source read here shows an ester hydrolysis by aacG or FDB34.",
         ],
     },
-    # T816 (2026-11-20): nine families that had no rule, each surveyed on the reviewed UniProtKB entries of its model before it was written
+    # T820 (2026-11-20): nine families that had no rule, each surveyed on the reviewed UniProtKB entries of its model before it was written
     {
         "id": "aldo_keto_reductase_tyr_lys",
         # the reviewed UniProtKB entries with a domain of the model that lacks an essential residue (measured 2026-11-20; the exceptions below name them)
@@ -1925,7 +1925,7 @@ CITED_DATABASES: dict[str, str] = {
     "Pfam": "Pfam 38.2, the release of InterProScan 6.0.3.0's data (InterPro 110.0); CC0 1.0",
 }
 
-#: What the cards (T277, T334, T365, T816) asked for and the build did not write as a rule, and why (the YAML's ``left_out``).
+#: What the cards (T277, T334, T365, T820) asked for and the build did not write as a rule, and why (the YAML's ``left_out``).
 #: T334 resolved two of T277's five (proteinase K is a reference of subtilase_triad; the GD motif is checked by
 #: fad_class_a_monooxygenase) and half of a third (a cysteine nucleophile is allowed on PF00561); T365 resolved the Walker B
 #: aspartate (abc_nbd_atpase), Tgs1 (tgs1_cap_methyltransferase) and, by the user's decision 43, the thioester reductase
@@ -2185,7 +2185,7 @@ def build(install: Path, cache: Path, fixture: Path) -> None:
                     "cksum": int(header["CKSUM"]),
                     "sha256": cr._sha256(texts[accession]),
                     "extent": [min(first for first, _ in spans[accession]), max(last for _, last in spans[accession])],
-                    # T816: the reviewed UniProtKB entries with a domain of the model that lacks an essential residue of the rule, as the curation measured
+                    # T820: the reviewed UniProtKB entries with a domain of the model that lacks an essential residue of the rule, as the curation measured
                     # them (hmmsearch of the model at its gathering threshold over the reviewed entries that cite it); empty for a rule written before
                     "members_without": sorted(rule.get("members_without", {}).get(accession, [])),
                     "sites": site_out,
@@ -2199,7 +2199,7 @@ def build(install: Path, cache: Path, fixture: Path) -> None:
                 "id": rule["id"],
                 "family": rule["family"],
                 "kind": rule["kind"],
-                # T816: which integrity check the rule is; a rule that does not say is a catalytic one (an enzyme's residues)
+                # T820: which integrity check the rule is; a rule that does not say is a catalytic one (an enzyme's residues)
                 "integrity_kind": rule.get("integrity_kind", cr.CATALYTIC_KIND),
                 "status": cr.ACTIVE,
                 "rationale": rule["rationale"],
@@ -2236,7 +2236,7 @@ def build(install: Path, cache: Path, fixture: Path) -> None:
                 if result.status != DEGRADED:
                     raise SystemExit(f"{rule.id}: {ref.uniprot} with {site.id} mutated reads {result.status}: {result.reason}")
     header = (
-        "# The residue rules of BGC Annotate's integrity check (T277, T334, T365, T388, T486, T816; docs/bgc_annotate.md §4.4 and §16). Written by\n"
+        "# The residue rules of BGC Annotate's integrity check (T277, T334, T365, T388, T486, T820; docs/bgc_annotate.md §4.4 and §16). Written by\n"
         "# src/funsuite_bgc_np/resources/build_catalytic_rules.py from its cited curation: edit the script, not this file.\n"
         "# A site's match_state was not typed: the build aligned each reference (UniProtKB, pinned by entry and sequence\n"
         "# version and sequence key) to the pinned Pfam model with hmmalign and took the state the cited residue lands on;\n"

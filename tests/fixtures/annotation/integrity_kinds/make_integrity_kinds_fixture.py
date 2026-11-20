@@ -1,4 +1,4 @@
-"""Make the integrity rows of a kept results tree again and keep the gene summaries that show each state of the integrity check (T816).
+"""Make the integrity rows of a kept results tree again and keep the gene summaries that show each state of the integrity check (T820).
 
 ``PYTHONPATH=src python tests/fixtures/annotation/integrity_kinds/make_integrity_kinds_fixture.py rows <tree copy> <InterProScan run dir>``
     writes ``<tree copy>/d_step2_bgc_annotate/evidence/catalytic_integrity.tsv`` again with the annotator's own functions (``catalytic.read_run``, ``domains_of``,

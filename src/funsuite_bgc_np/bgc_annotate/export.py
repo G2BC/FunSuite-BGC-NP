@@ -208,7 +208,7 @@ class AnnotationFeature:
     level: str
     level_independent: str | None
     integrity: str | None
-    integrity_kind: str | None  # T816: which integrity check the verdict is of (catalytic or domain); None = no check applies, none ran or not recorded
+    integrity_kind: str | None  # T820: which integrity check the verdict is of (catalytic or domain); None = no check applies, none ran or not recorded
     reaction_class: str | None
     ec: tuple[str, ...]
     ec_support: tuple[str, ...]

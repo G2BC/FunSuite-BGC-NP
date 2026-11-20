@@ -474,7 +474,7 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # pinned), in the one asset root third_party/baktfold_labels (FUNSUITE_BAKTFOLD_LABELS_DIR), manifest last, the result checked against resources/baktfold_labels/expected_output.json. It requires
     # `baktfold` (it reads baktfold.db) and no environment of its own. EXPLICIT ONLY like baktfold (the user, 2026-11-12): a plain `funsuite setup` and a plain `--check-only` leave it out, and so does a run that does not ask for the annotator.
     SetupStep("baktfold_labels", requires=("baktfold",), explicit_only=True),
-    # The annotator of BGC Annotate's integrity check (T277, T816; id catalytic_integrity): the Pfam models its cited residue rules are written on
+    # The annotator of BGC Annotate's integrity check (T277, T820; id catalytic_integrity): the Pfam models its cited residue rules are written on
     # (resources/catalytic_rules.yaml), copied byte for byte from the installed InterProScan's Pfam release
     # (data/pfam/<release>/pfam_a.hmm; nothing is downloaded) and checked against the pinned sha256 of each model, into
     # third_party/catalytic_integrity (FUNSUITE_CATALYTIC_INTEGRITY_DIR). It needs the InterProScan install; pyhmmer is in
@@ -1582,7 +1582,7 @@ def check_tool_health(
         return check_targetp_health()
 
     elif name == "catalytic_integrity":
-        # The integrity check's annotator (T277, T816): the rules parse, pyhmmer imports and the installed Pfam models are
+        # The integrity check's annotator (T277, T820): the rules parse, pyhmmer imports and the installed Pfam models are
         # exactly the pinned ones (version, checksum, sha256); nothing runs.
         from .catalytic_rules import check_catalytic_integrity_health
 

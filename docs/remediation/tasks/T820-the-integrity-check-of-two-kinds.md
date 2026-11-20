@@ -1,4 +1,4 @@
-# T816 · BGC Annotate: the integrity check, catalytic for enzymes and domain for the others
+# T820 · BGC Annotate: the integrity check, catalytic for enzymes and domain for the others
 
 **Status:** done (t816-integrity-check; Python unit tier 14,641 passed, 0 failed; ruff 0; Snakemake dry run green; web 4,846 passed, 0 failed, 18 skipped as before, build green; served app checked in a browser on the replayed *Fusarium avenaceum* and SSB002279.1 trees, light and dark, 1280 px; not done: a real `funsuite bgc-annotate` run, 390/320 px and keyboard checks)
 
@@ -72,11 +72,11 @@ Measured on the same run; "reviewed" is the reviewed UniProtKB entries of a Pfam
 | Genes | What they carry | Can a domain check be written? |
 |---|---|---|
 | Regulators with a Zn2Cys6 domain (34 of 78) | PF00172 | **Done**: the existing rule, now of the kind `domain` |
-| Regulators with a C2H2 finger (5) | PF00096, PF24537 | Sourced (YY1, P25490) and every one of 10,439 reviewed fingers that cover the four ligand states carries them, but a protein has several fingers and a gene's label is its most severe domain: 306 of 10,745 fingers align short, and one would label the array. **Needs the decision of T817** (best copy) |
+| Regulators with a C2H2 finger (5) | PF00096, PF24537 | Sourced (YY1, P25490) and every one of 10,439 reviewed fingers that cover the four ligand states carries them, but a protein has several fingers and a gene's label is its most severe domain: 306 of 10,745 fingers align short, and one would label the array. **Needs the decision of T821** (best copy) |
 | Regulators with only the fungal-specific TF domain (27) | PF04082, PF11951 | **No**: no residue of the domain is known to be essential, and 43 % of its matches cover under 70 % of the model in normal proteins |
 | GATA, homeobox, Myb regulators (3) | PF00320, PF05920, PF00249 | GATA: none of 175 reviewed entries has a zinc site with experimental or structure evidence. The others were not surveyed (one gene each) |
-| MFS transporters (68) | PF07690, PF00083 | **No residue rule**: nothing is shared by the superfamily. A completeness check is possible from the helix count the run already records (48 genes have 12 helices, 12 have 14, 2 have 13, 5 have 9 to 11, 1 has 17), but the floor is a decision and needs calibration: **T818** |
-| ABC transporters (12) | PF00005 | Already checked (a catalytic rule: the ATPase). **A finding**: 10 of the 12 read `degraded` because one of their two nucleotide-binding domains is the degenerate one (Asp or Asn where the catalytic glutamate is), the documented asymmetry of full-size ABCC and ABCG transporters; 8 of 13 genes have one competent and one degraded domain. The label blocks E1 and E2 for them: **T817** |
+| MFS transporters (68) | PF07690, PF00083 | **No residue rule**: nothing is shared by the superfamily. A completeness check is possible from the helix count the run already records (48 genes have 12 helices, 12 have 14, 2 have 13, 5 have 9 to 11, 1 has 17), but the floor is a decision and needs calibration: **T822** |
+| ABC transporters (12) | PF00005 | Already checked (a catalytic rule: the ATPase). **A finding**: 10 of the 12 read `degraded` because one of their two nucleotide-binding domains is the degenerate one (Asp or Asn where the catalytic glutamate is), the documented asymmetry of full-size ABCC and ABCG transporters; 8 of 13 genes have one competent and one degraded domain. The label blocks E1 and E2 for them: **T821** |
 | Other transporters (29) | amino acid permeases, mitochondrial carriers, channels | Not surveyed: one to six genes a family |
 | Starship machinery (Starship inputs) | the six starfish families | **Done** from the component's state. The captain's own domain (PF11917) has no reviewed entry, so no residue of a captain can be cited |
 | Any domain: is it complete? | every Pfam match | **Not as a generic rule**: 66 % of the (gene, model) pairs cover 90 % of their model and 13 % under 70 %, but the share under 70 % is 43 % for PF04082 and PF00107, 38 % for PF00135 and 32 % for PF01494: a floor without each model's measured extent would label whole families truncated |
@@ -88,9 +88,9 @@ oxidase and amine oxidase models were left out by T334 for the same reason.
 
 ## Review findings that are the user's decisions (not built here)
 
-- **T817** A domain that occurs in several copies takes the label of its most severe copy: ABC transporters (above), C2H2
+- **T821** A domain that occurs in several copies takes the label of its most severe copy: ABC transporters (above), C2H2
   arrays, the modules of a synthetase.
-- **T818** The older eighteen rules have no `members_without` list; MIBiG, MITE and FunBGCs references (no UniProtKB
+- **T822** The older eighteen rules have no `members_without` list; MIBiG, MITE and FunBGCs references (no UniProtKB
   accession) are never excused; the A1 peptidase rule could make family A01 an E2 source as S08, S09 and S10 are; the MFS
   helix count; InterProScan's own PIRSR and SFLD site rules as a second source (105 of the 237 enzyme genes without a
   verdict had a PIRSR or SFLD match).
@@ -109,8 +109,8 @@ oxidase and amine oxidase models were left out by T334 for the same reason.
   | *Fusarium avenaceum* `GCA_012959155.1` | 1,685 | 1,188 | 76 | 0 |
   | the kept batch of 368 Starships | 25,294 | 22,763 | 44 | 0 |
 
-  On the batch, with the new rules, the genes of kind `domain` with a verdict are 1,149 `competent`, 476 `degraded` and 170 `truncated_model` (Zn2Cys6 regulators and Starship components together; before T816 none of them had a kind and the components had no verdict).
-- 33 reports written before T816 (two kept trees and 31 of the batch) validate with the new models; their genes keep their labels and have no kind.
+  On the batch, with the new rules, the genes of kind `domain` with a verdict are 1,149 `competent`, 476 `degraded` and 170 `truncated_model` (Zn2Cys6 regulators and Starship components together; before T820 none of them had a kind and the components had no verdict).
+- 33 reports written before T820 (two kept trees and 31 of the batch) validate with the new models; their genes keep their labels and have no kind.
 - The served app (branch code, the replayed copies): the genome dashboard draws "Catalytic integrity" (467 genes: 234 competent, 35 degraded, 31 truncated, 167 not assessed) and "Domain integrity" (176 genes: 33, 1, 1, 141), equal to the replay; the Starship's gene table says "Domain integrity: competent" for the captain and the NLR and "Domain integrity: degraded" for the disrupted MYB; dark mode checked; no sideways scroll at 1280 px.
 
 **Web** (merged from `t816-web`): `integrity_kind` and the flag in `types/bgc.ts`; `utils/annotationRecord.ts` gives each gene's verdict a `kind` and a `title`; the drawer and both gene tables name the kind; the cluster card and the `Clusters` Annotation column say "Integrity check"; the dashboards' `integrityPanels` draw one donut per kind, or one "Integrity check" donut for a result that records no kind; About and Help updated. New `web/src/tests/integrityKinds.test.mjs` (41 tests, 20 mutants) over the real fixture.

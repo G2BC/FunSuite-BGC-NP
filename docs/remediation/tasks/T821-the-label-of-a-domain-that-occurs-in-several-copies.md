@@ -1,10 +1,10 @@
-# T817 · Integrity check: the label of a domain that occurs in several copies
+# T821 · Integrity check: the label of a domain that occurs in several copies
 
-**Status:** todo (needs the user's decision; found by T816's review)
+**Status:** todo (needs the user's decision; found by T820's review)
 
 **Feature:** BGC Annotate · the integrity check (BA-9), P16
 
-Python · effort M · depends on: T816 · spec: `docs/bgc_annotate.md` §4.4, §6.2 P16, §16
+Python · effort M · depends on: T820 · spec: `docs/bgc_annotate.md` §4.4, §6.2 P16, §16
 
 ## What was found
 
@@ -19,14 +19,14 @@ documented state of full-size ABCC (Asp) and ABCG/PDR (Asn) transporters, which 
 Result today: 10 of the 12 genes of the class `abc_transporter` read `degraded`, only the gene with two competent domains is
 E1, and P16's E2 source `transporter_tc` (`by_prefix: {"3.A.1": [PF00005]}`) never fires for the others.
 
-**C2H2 zinc fingers.** T816 sourced the four ligands (YY1, UniProtKB P25490; match states 3, 6, 19 and 23 of PF00096) and
+**C2H2 zinc fingers.** T820 sourced the four ligands (YY1, UniProtKB P25490; match states 3, 6, 19 and 23 of PF00096) and
 measured that every one of the 10,439 reviewed fingers that cover the four states carries them, but 306 of 10,745 fingers
 align short, so one finger of an array would label the gene `truncated_model` (and block E1 where the truncation covers a
 ligand). The rule is in `left_out` until this card is decided.
 
-**Synthetases.** T816's rules on PF00550, PF00668 and PF00501 read every module of a nonribosomal peptide synthetase; a
+**Synthetases.** T820's rules on PF00550, PF00668 and PF00501 read every module of a nonribosomal peptide synthetase; a
 synthetase with one variant carrier or adenylation domain reads `degraded` (8 of 2,007 reviewed carrier domains, 11 of 1,560
-adenylation domains). T816's `members_without` keeps the E1 of a gene whose reference is one of the measured proteins; a
+adenylation domains). T820's `members_without` keeps the E1 of a gene whose reference is one of the measured proteins; a
 gene with another reference is still blocked.
 
 ## The decision

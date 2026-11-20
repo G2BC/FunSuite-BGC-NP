@@ -174,7 +174,7 @@ class TestTheVocabularyIsTheSpec:
         assert re.fullmatch(r"[0-9a-f]{64}", schema["sha256"])
 
     def test_integrity_and_flags_are_spec_sections_4_4_and_4_5(self):
-        integrity = re.findall(r"`(\w+)` \(", _spec_section("### 4.4 Integrity check (T277, T816)").split("\n\n")[1])
+        integrity = re.findall(r"`(\w+)` \(", _spec_section("### 4.4 Integrity check (T277, T820)").split("\n\n")[1])
         assert list(vocabulary().integrity) == integrity
         flags_text = _spec_section("### 4.5 Flags and conflicts")
         flag_sentence = flags_text.split("Flags set by reconciliation")[1].split("A\nconflict")[0].split("A conflict")[0]
@@ -195,7 +195,7 @@ class TestTheVocabularyIsTheSpec:
             "transport_role_withheld": "P7",  # T522
             "e1_without_integrity_check": "P16",  # T438
             "e1_truncated_integrity": "P16",
-            "e1_degraded_as_reference": "P16",  # T816
+            "e1_degraded_as_reference": "P16",  # T820
             "structure_te_like": "P2",  # T785
         }
 

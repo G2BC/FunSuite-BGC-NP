@@ -1042,7 +1042,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.ok(dictionarySection(dictionary, 'AnnotationExports').includes(`GET ${exportsEndpoint}`), 'the dictionary names the same exports path');
     assert.ok(types.includes("kind: 'bgc_table' | 'gff3' | 'gene_table' | 'compound_table';") && /kind: Literal\["bgc_table", "gff3", "gene_table", "compound_table"\]/.test(models), 'the export kinds are the same four words in models.py and bgc.ts');
 
-    // The six vocabulary lists (the integrity kinds since T816), read from the YAML without a parser (the file's layout: a section at column 0, its
+    // The six vocabulary lists (the integrity kinds since T820), read from the YAML without a parser (the file's layout: a section at column 0, its
     // entries at two spaces), from the Literal types of models.py and from the unions of bgc.ts.
     const vocabEntries = (section) => {
       const lines = vocab.split('\n');

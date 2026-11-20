@@ -23493,9 +23493,9 @@ describe('The host context of the run is a fact of a dashboard head, with a tool
   });
 });
 
-describe('The integrity check of two kinds is read in one place and named by its kind (T816)', () => {
-  // T816: the feature is the INTEGRITY CHECK, of two kinds: "Catalytic integrity" (an enzyme) and "Domain integrity" (a protein that is no enzyme: a regulator, a Starship component). The reader
-  // (`utils/annotationRecord.ts`) gives a verdict its `kind` and `title`, and says "Integrity check" for a record that names no kind (a report written before T816: never inferred); the words of
+describe('The integrity check of two kinds is read in one place and named by its kind (T820)', () => {
+  // T820: the feature is the INTEGRITY CHECK, of two kinds: "Catalytic integrity" (an enzyme) and "Domain integrity" (a protein that is no enzyme: a regulator, a Starship component). The reader
+  // (`utils/annotationRecord.ts`) gives a verdict its `kind` and `title`, and says "Integrity check" for a record that names no kind (a report written before T820: never inferred); the words of
   // the two kinds live THERE alone (`INTEGRITY_KIND_LABELS`, kept equal to the vocabulary by `annotationRecord.test.mjs`), so a table, the drawer, the card and the dashboards ask for them. The
   // dashboards draw one donut for each kind (`integrityPanels`), the legacy single donut for a result with no kind. `integrityKinds.test.mjs` renders it; this block pins what a source scan can.
   const read = (...parts) => fs.readFileSync(path.join(webSrcDir, ...parts), 'utf-8');

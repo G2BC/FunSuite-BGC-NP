@@ -3866,7 +3866,7 @@ class TestP16E1Gate:
         assert [flag.flag for flag in unread.flags] == ["e1_without_integrity_check"]
         assert "no residue rule covers its domains" in unread.flags[0].reason
         # a transporter has no catalytic site to check: E1, no P16 flag, integrity_checked not set (with no TCDB call and no transmembrane
-        # segment T522's transport_role_withheld is its only flag). T816: its label is not_assessed of the kind domain (a domain check
+        # segment T522's transport_role_withheld is its only flag). T820: its label is not_assessed of the kind domain (a domain check
         # applies to a class that is no enzyme family and no rule covers its domains), where it was not_applicable
         transporter = gene_of(run([pfam("PF07690"), ref(ec=[])]))
         assert (transporter.level, transporter.integrity, transporter.integrity_kind, transporter.integrity_checked) == ("E1", "not_assessed", "domain", None)
@@ -4851,7 +4851,7 @@ class TestSwitches:
 
 
 class TestTheIntegrityCheckHasTwoKinds:
-    """T816 (the user's request of 2026-11-20: "Catalytic integrity for enzymes, Domain integrity for others (regulators, starship machinery,
+    """T820 (the user's request of 2026-11-20: "Catalytic integrity for enzymes, Domain integrity for others (regulators, starship machinery,
     etc.)"): a verdict is of the kind of the check that gave it, a Starship component's state is a domain-integrity verdict, a gene with no
     verdict takes label and kind from its class, and a degraded domain does not block the E1 of a reference that lacks the residue itself."""
 
@@ -4872,7 +4872,7 @@ class TestTheIntegrityCheckHasTwoKinds:
         regulator = gene_of(run([pfam("PF00172"), ev("transcription_factors", "tf_candidate", "tf", level_hint="E3", heuristic=True, qualifiers={"tf_basis": "dbd", "dbd_detected": True}), integrity("PF00172", "competent", integrity_kind="domain")]))
         assert (regulator.integrity, regulator.integrity_kind) == ("competent", "domain")
         assert "Domain integrity competent." in regulator.summary
-        # a row written before T816, and a row of antiSMASH's active-site finder, name no kind: catalytic
+        # a row written before T820, and a row of antiSMASH's active-site finder, name no kind: catalytic
         old = gene_of(run([pfam("PF00067"), integrity("PF00067", "competent")]))
         assert (old.integrity, old.integrity_kind) == ("competent", "catalytic") and "Catalytic integrity competent." in old.summary
         finder = ev("antismash_harvest", "integrity_status", "PKS_KS:competent", qualifiers={"status": "competent"})
@@ -4991,7 +4991,7 @@ class TestTheSummaries:
     def test_integrity_is_the_most_severe_label_not_applicable_for_a_non_enzyme_and_none_without_its_annotator(self):
         rows = [pfam("PF00067"), integrity("PF00067", "competent"), pfam("PF00106", start=300, end=500), integrity("PF00106", "truncated_model")]
         assert gene_of(run(rows)).integrity == "truncated_model"
-        # T816: with no verdict the class decides. A class that is no enzyme family (a transporter) is not_assessed of the kind domain, an
+        # T820: with no verdict the class decides. A class that is no enzyme family (a transporter) is not_assessed of the kind domain, an
         # enzyme class (a P450 with no row) not_assessed of the kind catalytic, and a gene with no protein class not_applicable with no kind
         transporter = gene_of(run([pfam("PF07690")]))
         assert (transporter.protein_class, transporter.integrity, transporter.integrity_kind) == ("mfs_transporter", "not_assessed", "domain")

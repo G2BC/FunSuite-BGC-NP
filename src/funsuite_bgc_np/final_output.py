@@ -391,7 +391,7 @@ def gene_rows(data: dict[str, Any]) -> list[dict[str, Any]]:
             "effector_candidate": None if axis.get("effector_candidate") is None else str(axis["effector_candidate"]).lower(), "predicted_virulence_role": axis.get("predicted_virulence_role"),
             "self_resistance_candidate": _self_resistance_cell(resistant), "busco_model": resistant.get("busco_model"), "target_family": resistant.get("target_family"),
             "integrity": ann.get("integrity"),
-            "integrity_kind": ann.get("integrity_kind"),  # T816: which integrity check the verdict is of (catalytic or domain); empty where no check applies or the report records none
+            "integrity_kind": ann.get("integrity_kind"),  # T820: which integrity check the verdict is of (catalytic or domain); empty where no check applies or the report records none
             "flags": _join([f.get("flag") for f in ann.get("flags") or []]),
             WEAK_GENE_MODEL_GENE_COLUMN: weak_gene_model_cell(gene),  # T783: Gene Prediction's flag, apart from BGC Annotate's flags
             "origins": _join(sorted({o.get("tool") for o in gene.get("origins") or [] if isinstance(o, dict) and o.get("tool")})),

@@ -204,7 +204,7 @@ function membersLine(entries: readonly (readonly [string, number])[], limit = 7)
 
 const INTEGRITY_ASSESSED = new Set(['competent', 'degraded', 'truncated_model']);
 
-/** The states a donut of one kind draws, in the order of the card's words (T816): `not_applicable` has no kind, so it has no row in either. */
+/** The states a donut of one kind draws, in the order of the card's words (T820): `not_applicable` has no kind, so it has no row in either. */
 export const INTEGRITY_KIND_ROW_ORDER: readonly string[] = ['competent', 'degraded', 'truncated_model', 'not_assessed'];
 
 /** One donut of the integrity check over the given genes, `null` unless a check gave some gene a verdict (competent, degraded or truncated model). */
@@ -231,7 +231,7 @@ function integrityDonut(genes: readonly DashboardGene[], panel: { key: string; t
 }
 
 /**
- * The integrity check of the genes (rule BA-9), one donut for each kind of check (T816): "Catalytic integrity" over the genes an enzyme's check gave a label, then "Domain integrity" over those of a
+ * The integrity check of the genes (rule BA-9), one donut for each kind of check (T820): "Catalytic integrity" over the genes an enzyme's check gave a label, then "Domain integrity" over those of a
  * protein that is no enzyme or a Starship component's domain, each drawn only where some gene of its kind has a verdict. A gene no check applies to (`not_applicable`, no kind) is in neither. A result
  * written before the kinds records none on any gene and gets the one donut it always had, titled "Integrity check": the kind is never inferred.
  */

@@ -48,7 +48,7 @@ export interface DashboardGene {
   ec: string[];
   /** The verdict of the integrity check (T277's residue check, antiSMASH's active-site finder for a PKS domain, a Starship component's state), as `competent`, `degraded`, `truncated_model`, `not_assessed` or `not_applicable`; `null` where no check ran on the gene or the gene has no summary. */
   integrity: string | null;
-  /** Which integrity check the verdict is of (T816): `catalytic` (an enzyme) or `domain` (a protein that is no enzyme); `null` where no check applies, none ran, the gene has no summary or the report was written before the kinds. */
+  /** Which integrity check the verdict is of (T820): `catalytic` (an enzyme) or `domain` (a protein that is no enzyme); `null` where no check applies, none ran, the gene has no summary or the report was written before the kinds. */
   integrityKind: IntegrityKind | null;
   /** The CAZy families the gene carries (T810): `not_recorded` for a result written before them, and for a gene with no summary. */
   cazy: CazyFamiliesView;

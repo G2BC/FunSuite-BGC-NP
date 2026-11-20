@@ -1,4 +1,4 @@
-# The residue rules of BGC Annotate's integrity check (T277, T334, T365, T388, T486, T816; docs/bgc_annotate.md §4.4 and §16). Written by
+# The residue rules of BGC Annotate's integrity check (T277, T334, T365, T388, T486, T820; docs/bgc_annotate.md §4.4 and §16). Written by
 # src/funsuite_bgc_np/resources/build_catalytic_rules.py from its cited curation: edit the script, not this file.
 # A site's match_state was not typed: the build aligned each reference (UniProtKB, pinned by entry and sequence
 # version and sequence key) to the pinned Pfam model with hmmalign and took the state the cited residue lands on;

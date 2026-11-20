@@ -168,7 +168,7 @@ export const INTEGRITY_ASSESSED: Readonly<Record<IntegrityStatus, boolean>> = {
   not_applicable: false,
 };
 
-/** What an integrity value means: the parenthesis after it in spec §4.4 (up to its first `;`). Since T816 `not_assessed` is a gene with a protein class and no rule for its domains, `not_applicable` a gene with neither. */
+/** What an integrity value means: the parenthesis after it in spec §4.4 (up to its first `;`). Since T820 `not_assessed` is a gene with a protein class and no rule for its domains, `not_applicable` a gene with neither. */
 export const INTEGRITY_MEANINGS: Readonly<Record<IntegrityStatus, string>> = {
   competent: 'every essential residue present',
   degraded: 'at least one essential residue lost',
@@ -177,7 +177,7 @@ export const INTEGRITY_MEANINGS: Readonly<Record<IntegrityStatus, string>> = {
   not_applicable: 'the gene has no protein class and no domain a rule covers, so no check applies',
 };
 
-/** The two kinds of integrity check (T816), in the order of `integrity_kinds` of `annotation_vocab.yaml` (spec §4.4). */
+/** The two kinds of integrity check (T820), in the order of `integrity_kinds` of `annotation_vocab.yaml` (spec §4.4). */
 export const INTEGRITY_KINDS: readonly IntegrityKind[] = ['catalytic', 'domain'];
 
 /** What each kind is called: `integrity_kinds.<kind>.label` of `annotation_vocab.yaml`. */
@@ -186,7 +186,7 @@ export const INTEGRITY_KIND_LABELS: Readonly<Record<IntegrityKind, string>> = {
   domain: 'Domain integrity',
 };
 
-/** The name of the feature, and the title of a verdict whose record names no kind (a report written before T816): the kind is never inferred. */
+/** The name of the feature, and the title of a verdict whose record names no kind (a report written before T820): the kind is never inferred. */
 export const INTEGRITY_CHECK_TITLE = 'Integrity check';
 
 /** The seventeen flags of `annotation_vocab.yaml`, in its order (spec §4.5). */
@@ -443,10 +443,10 @@ export const levelWord = (level: string): string => (isLevel(level) ? `${level}:
 /** An integrity value as written, its underscores read as spaces (`truncated_model` is "truncated model"). */
 export const integrityWord = (value: string): string => value.split('_').join(' ');
 
-/** The title of an integrity verdict: its kind's label, or the feature's name when the record names none (T816). */
+/** The title of an integrity verdict: its kind's label, or the feature's name when the record names none (T820). */
 export const integrityTitle = (kind: IntegrityKind | null): string => (kind === null ? INTEGRITY_CHECK_TITLE : INTEGRITY_KIND_LABELS[kind]);
 
-/** A gene's verdict as the cell of a gene table says it (T816): "Catalytic integrity: competent", "Domain integrity: degraded"; a record that names no kind keeps "Integrity: competent". */
+/** A gene's verdict as the cell of a gene table says it (T820): "Catalytic integrity: competent", "Domain integrity: degraded"; a record that names no kind keeps "Integrity: competent". */
 export const integrityLine = (value: { kind: IntegrityKind | null; title: string; word: string }): string => `${value.kind === null ? 'Integrity' : value.title}: ${value.word}`;
 
 /** A protein class by its label in the class map; an id the map does not hold is printed as recorded. */
@@ -1832,7 +1832,7 @@ export interface GeneSummaryView {
   ecConsensus: boolean;
   /** The votes behind `ec`: accepted first, then the ECs fewer families than the minimum support, then the rejected ones. */
   ecVotes: EcVoteView[];
-  /** The verdict of the integrity check with the kind of check it is of (T816): `kind` is `null` and `title` "Integrity check" for a record that names none. */
+  /** The verdict of the integrity check with the kind of check it is of (T820): `kind` is `null` and `title` "Integrity check" for a record that names none. */
   integrity: OneAnnotatorValue<{ status: string; word: string; meaning: string | null; assessed: boolean | null; degraded: boolean; kind: IntegrityKind | null; title: string }>;
   localization: OneAnnotatorValue<string>;
   tmCount: TmCountView;
