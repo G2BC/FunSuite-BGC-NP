@@ -211,7 +211,8 @@ describe('the virulence axis charts only the genes the run grades supported and 
     const panel = panelOf(view4(claims(clone(EXAMPLE))), 'virulence');
     assert.deepStrictEqual(panel.funnel.map((row) => [row.label, row.count]), [['With a virulence claim', 5], ['With a curated reference or a virulence family', 3], ['Supported', 2]]);
     assert.strictEqual(panel.rule, 'VX-5');
-    assert.ok(panel.unit.includes('host context Plant host'), panel.unit);
+    // The host context is the dashboard head's fact (T813); the panel does not repeat it (the user, 2026-11-20: "ok. remove it").
+    assert.equal(panel.unit, 'genes; only the supported genes are charted by family');
   });
 
   it('only the supported genes are charted by family, split into the classically secreted and the rest, with their level', () => {

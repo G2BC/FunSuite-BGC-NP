@@ -157,7 +157,8 @@ describe('the virulence axis and the self-resistance summary are drawn only from
     const panels = panelsOf(html, 'BGC Annotation');
     assert.ok(panels.includes('Virulence axis') && !panels.includes('Self resistance'), panels.join(' | '));
     const text = readableOf(html);
-    for (const part of ['With a virulence claim', 'Supported', 'MEROPS family S08', 'host context Plant host', '1 candidates not charted']) assert.ok(text.includes(part), part);
+    for (const part of ['With a virulence claim', 'Supported', 'MEROPS family S08', '1 candidates not charted']) assert.ok(text.includes(part), part);
+    assert.ok(!text.includes('host context Plant host'), 'the virulence panel does not repeat the host context of the head');
     assert.ok(!text.includes('resistant to') && !text.includes('mechanism of action') && !text.includes('resistance gene'), 'the wording rules of the track');
   });
 

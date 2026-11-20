@@ -100,8 +100,8 @@ predates the step status) are left: no card. Sub-item 2 is built on `t813-host-c
 - **What it draws:** the host context the run declared is a fact of the head of both dashboards, beside the day of the run (`Host context <words>`: `Plant host`, `Both plant and animal hosts`, `Not declared (default)`),
   drawn whenever the dataset records the virulence run (`metadata.reconciliation.virulence`), the undeclared default included, and nothing for a dataset that records none (never "not declared"). This narrows default 9 of
   `docs/redesign/proposal.md` ("`not declared` is not printed"): the tooltip is where the reasons are, and under an undeclared host they are exactly why EffectorP and FunVFPred were not requested, so the fact has to be
-  drawn for it. The virulence panel's unit line (`host context <words>`) is unchanged and still says it beside its counts; it is a repetition the user may want gone (a one-line change in `virulencePanel`, and two test
-  lines and the About sentence that name it).
+  drawn for it. The virulence panel's unit line no longer says it (it said `host context <words>` beside its counts): the user, 2026-11-20, "ok. remove it"; `virulencePanel`'s unit is
+  `genes; only the supported genes are charted by family`, and two test lines and the About sentence follow.
 - **The tooltip** is a `title` with the same words in an `sr-only` description (`aria-describedby`), the pattern of the retired `VirulenceRunLine` and `ResistanceRunLine`: a line for each annotator the run did not request
   (`virulence_families: Not requested — <the report's reason>`), a line for each part an annotator that ran left out (`DIAMOND (PHI-base animal-host partition): Not requested — host context is plant; ...`,
   `funsuite (animal track): ...`, read from `annotators.<id>.not_done` with the status `not_requested`; a failed part is the failure line of the tab's, a part with no reason is given none), the virulence axis's release gate

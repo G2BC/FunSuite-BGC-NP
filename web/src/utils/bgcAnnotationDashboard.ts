@@ -17,7 +17,7 @@
  * Pure: no rendering, so `bgcAnnotationDashboard.test.mjs` runs it without a browser over the real records of the approved page.
  */
 import type { ConsolidatedBGC } from '../types/bgc';
-import { CLASS_LABELS, bgcAnnotation, curatedMatch, resistanceGate, virulenceRun, type CuratedSourceView } from './annotationRecord.ts';
+import { CLASS_LABELS, bgcAnnotation, curatedMatch, resistanceGate, type CuratedSourceView } from './annotationRecord.ts';
 import type { DashboardGene } from './dashboardGenes.ts';
 import { roleWords } from './dashboardGenes.ts';
 import { ANNOTATION_ROLE_COLORS, ANNOTATION_ROLE_FALLBACK } from './colorScales.ts';
@@ -627,7 +627,6 @@ export function virulencePanel(metadata: unknown, genes: readonly DashboardGene[
   const supported = read.filter((gene) => gene.virulenceAxis?.association === 'supported');
   const backed = claimed.filter((gene) => (gene.virulenceAxis?.kinds ?? []).some((kind) => BACKING_KINDS.includes(kind)));
   const negative = read.filter((gene) => gene.virulenceAxis?.association === 'tested_negative').length;
-  const run = virulenceRun(metadata);
   const levels = [...new Set(supported.map((gene) => gene.virulenceAxis?.level).filter((level): level is string => level !== null && level !== undefined))].join(', ');
   const byFamily = new Map<string, Record<string, number>>();
   for (const gene of supported) {
@@ -642,7 +641,7 @@ export function virulencePanel(metadata: unknown, genes: readonly DashboardGene[
     kind: 'virulence',
     key: 'virulence',
     title: 'Virulence axis',
-    unit: `genes${run.state === 'recorded' ? `; host context ${run.hostWords}` : ''}; only the supported genes are charted by family`,
+    unit: 'genes; only the supported genes are charted by family',
     rule: 'VX-5',
     span: 4,
     funnel: [
