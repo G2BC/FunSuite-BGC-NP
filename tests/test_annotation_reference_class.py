@@ -88,7 +88,8 @@ class TestTheEcRoute:
     )
     def test_an_ec_no_class_defines_names_no_class(self, ec):
         gene, result = the_gene([pfam(OTHER), reference(ec)])
-        assert gene.protein_class is None and gene.role == "unknown_conserved" and gene.level == "E1"
+        role = "other_enzymatic" if ec else "unknown_conserved"  # T825 (P20, A2): a reference that shows an activity gives a reaction class, which is evidence that the gene is an enzyme; no class, though
+        assert gene.protein_class is None and gene.role == role and gene.level == "E1"
         assert result.summary["reference_class"]["unmapped_genes"] == 1 and result.summary["reference_class"]["genes_given"] == []
 
     def test_ec_numbers_of_groups_that_define_two_classes_give_none(self):

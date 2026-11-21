@@ -164,7 +164,7 @@ const MIRRORS = [
     for (const [flag, entry] of flags) assert.strictEqual(m.FLAG_SET_BY[flag], entry.set_by, `${flag} set by`);
     const policies = specBetween('### 6.2 The policies', '## 7. Declared overlaps');
     const titles = [...policies.matchAll(/- \*\*(P\d+) ([^*]+?)\.?\*\*/g)].map((x) => [x[1], x[2]]);
-    assert.strictEqual(titles.length, 19, 'spec §6.2 lists P1 to P19');
+    assert.strictEqual(titles.length, 20, 'spec §6.2 lists P1 to P20');
     assert.deepStrictEqual(Object.entries(m.POLICY_TITLES), titles);
   }],
   ['the evidence classes and ECO terms, the annotators and reconciliation are the vocabulary\'s', (m) => {

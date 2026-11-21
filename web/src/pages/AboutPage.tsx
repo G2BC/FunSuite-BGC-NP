@@ -163,7 +163,7 @@ const ROLE_TAKES: Readonly<Record<AnnotationRole, string>> = {
   transport: 'Moves the product or an intermediate. Needs a transport vote (TCDB, ConTP or a Pfam transporter family) and a transmembrane segment; a topology no source assessed keeps the role, flagged.',
   regulation: 'A transcription-factor call or a known-regulator match.',
   resistance_immunity: 'Comes only from a confirmed E1 reference whose own role is resistance; no duplication, co-location or resistance-profile signal gives it.',
-  other_enzymatic: 'An enzymatic class with no biosynthetic role above.',
+  other_enzymatic: 'An enzyme with no biosynthetic role above: an enzymatic class that gives none, or enzyme evidence with no class.',
   starship_machinery: 'A gene of one of the six starfish families on a Starship sequence.',
   te_derived: 'A transposable-element-derived gene.',
   housekeeping_likely: 'A primary-metabolism gene at the edge of a BGC.',
