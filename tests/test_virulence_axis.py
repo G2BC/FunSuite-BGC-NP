@@ -176,6 +176,25 @@ def with_constant(feature_type: str, track: str, constant: str, *, recorded: boo
     return resources_with(policies=text)
 
 
+def assert_the_axis_changes_only_the_role(before, after, resources: rc.Resources) -> int:
+    """T826's statement of what the virulence rows can change (the user's decision of 2026-11-20, which reversed T677 D1 for one case): of every field of a gene, only its ``role``, and only to
+    ``virulence``, only from ``supported``, only over the roles of ``role_move.from_roles``; the summary says so and the rows are cited. Returns how many genes moved."""
+    moved = 0
+    silent = {"evidence_ids", "predicted_product_evidence_ids", "virulence", "summary", "tools_run", "role"}
+    for was, now in zip(before, after, strict=True):
+        a, b = was.model_dump(mode="json"), now.model_dump(mode="json")
+        for field in silent:
+            a.pop(field), b.pop(field)
+        assert a == b, was.locus_tag
+        assert (was.level, was.protein_class, was.reaction_class, was.ec) == (now.level, now.protein_class, now.reaction_class, now.ec)
+        if now.role != was.role:
+            assert now.role == "virulence" and was.role in resources.virulence.move_from_roles, (was.locus_tag, was.role, now.role)
+            assert now.virulence is not None and now.virulence.association == "supported"
+            assert "the virulence axis" in now.summary and "(P19, T826)" in now.summary
+            moved += 1
+    return moved
+
+
 def block(result, tag: str = "G1") -> VirulenceAnnotation:
     found = gene_of(result, tag).virulence
     assert found is not None
@@ -565,16 +584,13 @@ class TestTheAxisChangesNothingOfTheFunction:
         genes = ["G1", "G2", "G3"]
         without = axis_run(function, genes=genes, runs=CLASSIFIER_RUNS, host=host, res=resources)
         with_axis = axis_run([*function, *extra], genes=genes, runs=CLASSIFIER_RUNS, host=host, res=resources)
-        silent = {"evidence_ids", "predicted_product_evidence_ids", "virulence", "summary"}
-        for before, after in zip(without.genes, with_axis.genes, strict=True):
-            a, b = before.model_dump(mode="json"), after.model_dump(mode="json")
-            for field in silent:
-                a.pop(field), b.pop(field)
-            assert a == b, before.locus_tag
-            assert (before.role, before.level, before.protein_class, before.reaction_class, before.ec) == (after.role, after.level, after.protein_class, after.reaction_class, after.ec)
+        # T826: the only field the axis can change is the role, to `virulence`, from `supported` (G1: a gene with a confirmed E1 reference, a PHI-base hit and a family at E3; G2 is a P450, a role virulence never replaces)
+        moved = assert_the_axis_changes_only_the_role(without.genes, with_axis.genes, resources)
         assert gene_of(with_axis, "G1").level == "E1" and gene_of(with_axis, "G2").virulence is not None
-        # the BGC's counts of roles and levels are the same too
-        assert [(b.role_counts, b.level_counts) for b in without.bgcs] == [(b.role_counts, b.level_counts) for b in with_axis.bgcs]
+        assert moved == 1 and gene_of(with_axis, "G1").role == "virulence" and gene_of(without, "G1").role == "other_cellular"  # a confirmed E1 reference with no reaction class (the stand-in's database is not Swiss-Prot Fungi): P20 step 4d
+        assert gene_of(with_axis, "G2").role == gene_of(without, "G2").role == "tailoring"
+        # the BGC's counts of levels are the same too, and its counts of roles move the one gene
+        assert [b.level_counts for b in without.bgcs] == [b.level_counts for b in with_axis.bgcs]
 
     def test_the_summary_text_is_the_functions_for_every_gene_without_a_cargo_conjunction(self):
         function = function_rows("G1")
@@ -834,14 +850,9 @@ class TestOnARealResultsTree:
         shutil.rmtree(af293 / "bgc_annotate")
         after = self.run(af293, registry, with_axis=True, host="both")
         assert len(before.genes) == len(after.genes) >= 60
-        silent = {"evidence_ids", "predicted_product_evidence_ids", "virulence", "summary", "tools_run"}
-        for a, b in zip(before.genes, after.genes, strict=True):
-            da, db = a.model_dump(mode="json"), b.model_dump(mode="json")
-            for field in silent:
-                da.pop(field), db.pop(field)
-            assert da == db, a.locus_tag
-            assert json.dumps([a.role, a.level, a.protein_class, a.reaction_class, a.ec]) == json.dumps([b.role, b.level, b.protein_class, b.reaction_class, b.ec])
-        assert [(x.role_counts, x.level_counts) for x in before.bgcs] == [(x.role_counts, x.level_counts) for x in after.bgcs]
+        moved = assert_the_axis_changes_only_the_role(before.genes, after.genes, rc.load_resources())  # T826: the role, to virulence, from supported, and nothing else
+        assert moved >= 1
+        assert [x.level_counts for x in before.bgcs] == [x.level_counts for x in after.bgcs]
         blocks = [g.virulence for g in after.genes if g.virulence is not None]
         assert len(blocks) == len(after.genes)  # phibase finished: every gene is assessed
         # the shipped release gate is open for every host once measurement 3 is recorded (T688, 2026-11-07), so the planted PHI-base genes at E3 are `supported`, as they were `candidate` while it was closed

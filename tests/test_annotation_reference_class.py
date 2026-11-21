@@ -88,7 +88,7 @@ class TestTheEcRoute:
     )
     def test_an_ec_no_class_defines_names_no_class(self, ec):
         gene, result = the_gene([pfam(OTHER), reference(ec)])
-        role = "other_enzymatic" if ec else "unknown_conserved"  # T825 (P20, A2): a reference that shows an activity gives a reaction class, which is evidence that the gene is an enzyme; no class, though
+        role = "other_enzymatic" if ec else "other_cellular"  # T825 (P20, A2): a reference that shows an activity gives a reaction class, which is evidence that the gene is an enzyme; no class, though; T826 step 4d: with no sign, a known non-enzyme function
         assert gene.protein_class is None and gene.role == role and gene.level == "E1"
         assert result.summary["reference_class"]["unmapped_genes"] == 1 and result.summary["reference_class"]["genes_given"] == []
 
@@ -142,7 +142,7 @@ class TestTheNameTable:
     def test_a_proposed_row_gives_no_class_whatever_it_names(self):
         res = resources_with(reference_class=table_text({"accession": "P00001", "protein_class": "glycosyltransferase", "status": "proposed"}))
         gene, result = the_gene([pfam(OTHER), reference(["2.4.1.-"], activity=False)], res=res)
-        assert gene.protein_class is None and gene.role == "unknown_conserved"
+        assert gene.protein_class is None and gene.role == "other_cellular"  # T826 step 4d: an E1 reference that shows no activity, no enzyme sign
         (entry,) = result.summary["reference_class"]["unmapped"]
         assert entry["table_row"] == {"status": "proposed", "protein_class": "glycosyltransferase", "would_give": "glycosyltransferase"}
         assert result.summary["reference_class"]["proposed_would_give"] == 1
@@ -240,7 +240,7 @@ class TestTheShippedTable:
 
     def test_no_class_comes_from_the_seeds_and_the_unmapped_report_says_what_the_pi_could_sign(self):
         gene, result = the_gene([pfam(OTHER), reference(["3.7.1.-"], accession=SEED, activity=False)])
-        assert gene.protein_class is None and gene.role == "unknown_conserved"
+        assert gene.protein_class is None and gene.role == "other_cellular"  # T826 step 4d
         (entry,) = result.summary["reference_class"]["unmapped"]
         assert entry["table_row"] == {"status": "proposed", "protein_class": "alpha_beta_hydrolase", "would_give": "alpha_beta_hydrolase"}
         assert result.summary["reference_class"]["routes"][1]["proposed_with_a_class"] == 1

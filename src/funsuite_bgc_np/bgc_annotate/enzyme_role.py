@@ -19,10 +19,16 @@ below E5). It gives ``other_enzymatic`` when at least one sign holds:
   generic to say that a protein is an enzyme (``GO:0003824`` itself and the generic NTPase terms: a molecular switch or machine is no
   metabolic enzyme).
 
-**A protein kinase is left out** (the user: a role of its own comes later): a gene that carries an InterProScan GO term at or under the
-policy's kinase roots (``GO:0004672`` protein kinase activity) is not moved, whatever its other signs, and its summary says so. Where the
-ontology is not handed to reconciliation (a run with no GO annotator, a unit test) the GO sign and the kinase check are **not assessed**
-and the record says so: the other three signs still count.
+**A protein kinase is a signaling protein** (T826; until then it was left out): a gene that carries an InterProScan GO term at or under the
+policy's kinase roots (``GO:0004672`` protein kinase activity) takes ``signaling``, whatever its other signs. Where the
+ontology is not handed to reconciliation (a run with no GO annotator, a unit test) the GO sign and the kinase step are **not assessed**
+and the record says so: the other signs still count.
+
+**The fallbacks of T826 (the user's decisions of 2026-11-20; policy P20 ``fallbacks``)** sit in this module too, because they are the same decision: what a gene with no role vote is. The four steps run in this
+order and the first that applies gives the role: **4a** a confirmed E1 reference or a KofamScan-assigned KO whose NAME is a transcription factor's gives ``regulation`` (it extends P12: a transcription-factor
+call still decides when there is one); **4b** a gene that carries an InterProScan GO term at or under protein kinase activity gives ``signaling`` (this REPLACES T825's kinase exclusion); **4c** the enzyme rule
+above (``other_enzymatic``, and P1's cluster membership); **4d** a gene with no enzyme sign that has a confirmed E1 reference, or a KofamScan-assigned KO whose definition is informative, gives
+``other_cellular`` (a gene whose transport role P7 withheld is not moved: its summary already says why it has no role). A gene known only by a family or a domain name stays ``unknown_conserved``.
 
 **Cluster membership (P1)** reads, for a gene the enzyme rule moves, whether a confirmed E1 reference of Swiss-Prot Fungi states
 *experimentally* that the protein is part of a biosynthetic gene cluster (its ``experimental_claims`` hold ``pathway_membership`` and its
@@ -41,8 +47,13 @@ from typing import Any
 METHOD = "funsuite-heuristic:enzyme-role"
 #: The ids of the four signs, in the order a summary lists them.
 SIGN_IDS = ("A1", "A2", "A3", "A4")
+#: The ids of the four steps, in the order they apply (T826): the first that applies gives the role.
+STEP_IDS = ("4a", "4b", "4c", "4d")
 _GO_ID = re.compile(r"^GO:\d{7}$")
 _CURRENT = "current"
+_EC_IN_DEFINITION = re.compile(r"\s*\[EC:[^\]]*\]")
+#: The roles a fallback may give: a gene with no role vote never takes a cluster role, transport, resistance, a Starship or a transposon role from a fallback.
+FALLBACK_ROLES = frozenset({"regulation", "signaling", "other_enzymatic", "other_cellular"})
 
 
 class EnzymeRoleError(ValueError):
@@ -71,8 +82,22 @@ class Membership:
     patterns: tuple[re.Pattern[str], ...]
     pattern_sources: tuple[str, ...]
     role: str
-    #: Whether P4 keeps this role at a BGC edge with a primary-metabolism KEGG ortholog (as it keeps a class's role): the data's ``p4_keeps_role``.
-    p4_keeps_role: bool
+    #: The role of a gene that rule B would give ``role`` and that P4's own conditions would otherwise make ``housekeeping_likely`` (an edge gene with a corroborated primary-metabolism KEGG ortholog):
+    #: ``other_enzymatic`` (T826, the user's decision of 2026-11-20: neither claim is right for a catabolic primary-metabolism enzyme), ``tailoring`` (T825: P4 keeps the cluster-membership role) or
+    #: ``housekeeping_likely`` (P4 takes the role). A gene P4 does not move keeps ``role`` whatever this says.
+    p4_collision_role: str
+    p4_collision_status: str
+
+
+@dataclass(frozen=True)
+class NameRule:
+    """A name test of the fallbacks: a gene's confirmed E1 reference or KofamScan-assigned KO is "named" when one of ``patterns`` matches and none of ``excluded`` does (policy data)."""
+
+    patterns: tuple[re.Pattern[str], ...]
+    excluded: tuple[re.Pattern[str], ...]
+
+    def matches(self, name: str) -> bool:
+        return any(p.search(name) for p in self.patterns) and not any(p.search(name) for p in self.excluded)
 
 
 @dataclass(frozen=True)
@@ -92,6 +117,18 @@ class EnzymeRule:
     outside_to_role: str
     go: GoReaders
     membership: Membership
+    #: 4a: the role a transcription-factor NAME gives (P12's role) and the name rule; the KofamScan qualifier that holds a KO's definition.
+    tf_role: str
+    tf_name: NameRule
+    definition_qualifier: str
+    #: 4b: the role a protein-kinase GO term gives.
+    kinase_role: str
+    #: 4d: the role a characterized reference or an informative KO gives, and the patterns of KO definitions that say nothing (beside the naming code's own list of uninformative names).
+    cellular_role: str
+    uninformative_definitions: tuple[re.Pattern[str], ...]
+    #: 4a and 4d read an assigned KO only when it is the protein's best-scoring KofamScan hit: the qualifier that holds the rank of the hit and the highest rank that counts (T826).
+    ko_rank_qualifier: str
+    ko_rank_max: int
 
     def ids_to_check(self) -> tuple[str, ...]:
         """Every GO id the policy names: the ontology must hold each of them (:func:`ontology_problems`)."""
@@ -117,37 +154,48 @@ class MembershipHit:
 
 @dataclass(frozen=True)
 class EnzymeCall:
-    """What the enzyme rule found on one gene that would otherwise be ``unknown_conserved``."""
+    """What the fallbacks found on one gene that would otherwise be ``unknown_conserved``: the role they give (``None``: none applies), the step (``4a``..``4d``), the rows and the words."""
 
+    role: str | None = None
+    step: str | None = None
+    #: The source of the role in words (the summary's "Role from ...").
+    source: str = ""
+    #: The evidence rows the decision rests on.
+    rows: tuple[Any, ...] = ()
+    #: Step 4c's signs (an enzyme).
     signs: tuple[Sign, ...] = ()
-    #: The GO terms (primary ids) at or under a kinase root the gene's InterProScan rows carry; one of them leaves the gene out of the rule.
+    #: The GO terms (primary ids) at or under a kinase root the gene's InterProScan rows carry (step 4b).
     kinase_terms: tuple[str, ...] = ()
-    kinase_rows: tuple[Any, ...] = ()
-    #: Whether the GO sign (and the kinase check) could be read: the pinned ontology was handed over and InterProScan's rows were a source.
+    #: Whether the GO sign (and the kinase step) could be read: the pinned ontology was handed over and InterProScan's rows were a source.
     go_assessed: bool = False
-    #: P1's cluster-membership reference (set only for a gene the rule moves).
+    #: P1's cluster-membership reference (set only for a gene step 4c moves).
     membership: MembershipHit | None = None
 
     @property
     def moves(self) -> bool:
-        return bool(self.signs) and not self.kinase_terms
-
-    @property
-    def left_out_as_kinase(self) -> bool:
-        return bool(self.signs) and bool(self.kinase_terms)
+        return self.role is not None
 
     def sign_ids(self) -> tuple[str, ...]:
         return tuple(sign.id for sign in self.signs)
 
     def evidence_rows(self) -> tuple[Any, ...]:
-        return tuple(row for sign in self.signs for row in sign.rows)
+        return self.rows
 
     def words(self) -> str:
-        """The source of the role, in words: ``enzyme evidence with no role-giving class (P20): <signs>``."""
-        return "enzyme evidence with no role-giving class (P20): " + "; ".join(sign.words for sign in self.signs)
+        """The source of the role, in words."""
+        return self.source
 
 
 # --------------------------------------------------------------------------- the policy
+
+
+def _patterns(entry: Any, where: str) -> tuple[re.Pattern[str], ...]:
+    if not isinstance(entry, list) or not all(isinstance(text, str) and text for text in entry):
+        raise EnzymeRoleError(f"{where} is a list of regular expressions")
+    try:
+        return tuple(re.compile(text, re.IGNORECASE) for text in entry)
+    except re.error as exc:
+        raise EnzymeRoleError(f"{where}: {exc}") from exc
 
 
 def parse_rule(
@@ -156,9 +204,10 @@ def parse_rule(
     *,
     vocab: Any,
     go_hygiene: Mapping[str, Any],
+    p12_role: str | None = None,
 ) -> EnzymeRule:
     """The ``P20`` block and ``P1.cluster_membership`` of the policies, checked against the vocabulary (the annotators, the feature types and the
-    roles exist) and each other (the GO sign reads the feature type ``go_hygiene`` reads; every GO id is well formed)."""
+    roles exist) and each other (the GO sign reads the feature type ``go_hygiene`` reads; every GO id is well formed; step 4a gives P12's role)."""
     if not isinstance(p20, Mapping):
         raise EnzymeRoleError("P20 is a table")
     method = str(p20.get("method") or "")
@@ -197,6 +246,38 @@ def parse_rule(
     if not isinstance(outside, Mapping) or outside.get("from_role") not in roles or outside.get("to_role") != role:
         raise EnzymeRoleError("P20 outside_cluster names the role that needs a cluster and the role it becomes, which is P20's role")
 
+    # T826: the four steps of the fallbacks, as data
+    fallbacks = p20.get("fallbacks")
+    if not isinstance(fallbacks, Mapping) or list(fallbacks.get("order") or ()) != list(STEP_IDS):
+        raise EnzymeRoleError(f"P20 fallbacks.order is {list(STEP_IDS)}: a transcription-factor name, a protein-kinase GO term, the enzyme signs, a cellular function (T826)")
+    tf = fallbacks.get("transcription_factor_name")
+    kinase = fallbacks.get("protein_kinase_go")
+    cellular = fallbacks.get("cellular_function")
+    for where, entry, step in (("transcription_factor_name", tf, "4a"), ("protein_kinase_go", kinase, "4b"), ("cellular_function", cellular, "4d")):
+        if not isinstance(entry, Mapping) or entry.get("id") != step:
+            raise EnzymeRoleError(f"P20 fallbacks.{where} is a table with the id {step}")
+        if entry.get("role") not in roles or entry["role"] not in FALLBACK_ROLES:
+            raise EnzymeRoleError(f"P20 fallbacks.{where} role is one of {sorted(FALLBACK_ROLES)}, not {entry.get('role')!r}")
+    if p12_role is not None and tf["role"] != p12_role:
+        raise EnzymeRoleError(f"P20 fallbacks.transcription_factor_name gives P12's role {p12_role}, not {tf['role']!r}: only a transcription factor gives regulation")
+    if kinase["role"] != "signaling" or cellular["role"] != "other_cellular":
+        raise EnzymeRoleError("P20 fallbacks: the protein-kinase step gives signaling and the cellular-function step other_cellular")
+    if not isinstance(tf.get("definition_qualifier"), str) or not tf["definition_qualifier"]:
+        raise EnzymeRoleError("P20 fallbacks.transcription_factor_name names the qualifier that holds a KO's definition")
+    tf_rule = NameRule(_patterns(tf.get("patterns"), "P20 fallbacks.transcription_factor_name.patterns"), _patterns(tf.get("excluded", []), "P20 fallbacks.transcription_factor_name.excluded"))
+    uninformative = _patterns(cellular.get("uninformative_definitions", []), "P20 fallbacks.cellular_function.uninformative_definitions")
+    ko_rank = fallbacks.get("ko_rank")
+    if (
+        not isinstance(ko_rank, Mapping)
+        or not isinstance(ko_rank.get("qualifier"), str)
+        or not ko_rank["qualifier"]
+        or not isinstance(ko_rank.get("max"), int)
+        or isinstance(ko_rank.get("max"), bool)
+        or ko_rank["max"] < 1
+        or ko_rank.get("curation_status") not in ("proposed", "decided")
+    ):
+        raise EnzymeRoleError("P20 fallbacks.ko_rank is {qualifier, max, curation_status}: the qualifier that holds the rank of a KofamScan hit, the highest rank at which an assigned KO gives a role (steps 4a and 4d), proposed or decided")
+
     if not isinstance(p1_membership, Mapping):
         raise EnzymeRoleError("P1 cluster_membership is a table (T825)")
     for key in ("database", "claims_qualifier", "claim", "text_qualifier"):
@@ -204,8 +285,13 @@ def parse_rule(
             raise EnzymeRoleError(f"P1 cluster_membership {key} is a non-empty string")
     if p1_membership.get("role") not in roles or p1_membership["role"] != outside["from_role"]:
         raise EnzymeRoleError("P1 cluster_membership gives the role that needs a cluster (P20 outside_cluster from_role)")
-    if not isinstance(p1_membership.get("p4_keeps_role"), bool):
-        raise EnzymeRoleError("P1 cluster_membership p4_keeps_role is true or false")
+    collision = p1_membership.get("p4_collision")
+    if not isinstance(collision, Mapping) or collision.get("role") not in (role, p1_membership["role"], "housekeeping_likely"):
+        raise EnzymeRoleError(
+            f"P1 cluster_membership p4_collision.role is {role} (neither claim is right), {p1_membership['role']} (P4 keeps the cluster-membership role) or housekeeping_likely (P4 takes the role)"
+        )
+    if collision.get("curation_status") not in ("proposed", "decided"):
+        raise EnzymeRoleError("P1 cluster_membership p4_collision states its curation_status (proposed or decided)")
     sources = p1_membership.get("patterns")
     if not isinstance(sources, list) or not sources or not all(isinstance(text, str) and text for text in sources):
         raise EnzymeRoleError("P1 cluster_membership patterns is a list of regular expressions")
@@ -241,8 +327,17 @@ def parse_rule(
             patterns=patterns,
             pattern_sources=tuple(str(text) for text in sources),
             role=str(p1_membership["role"]),
-            p4_keeps_role=bool(p1_membership["p4_keeps_role"]),
+            p4_collision_role=str(collision["role"]),
+            p4_collision_status=str(collision["curation_status"]),
         ),
+        tf_role=str(tf["role"]),
+        tf_name=tf_rule,
+        definition_qualifier=str(tf["definition_qualifier"]),
+        kinase_role=str(kinase["role"]),
+        cellular_role=str(cellular["role"]),
+        uninformative_definitions=uninformative,
+        ko_rank_qualifier=str(ko_rank["qualifier"]),
+        ko_rank_max=int(ko_rank["max"]),
     )
 
 
@@ -280,6 +375,34 @@ def _go_name(ontology: Any, term: str) -> str:
     return known.name if known is not None and known.name else term
 
 
+def _assigned_kos(rule: EnzymeRule, rows: Sequence[Any], *, ranked: bool = False) -> list[Any]:
+    """The KofamScan rows of the protein whose KO KofamScan assigned (its score reaches the KO's own threshold: its ``kegg_ko`` rows; a hit below it is a ``kegg_ko_candidate`` row), by feature id.
+
+    ``ranked`` keeps the rows that are also among the protein's best-scoring KofamScan hits (``rule.ko_rank_qualifier`` at most ``rule.ko_rank_max``; a row that records no rank is not kept: it
+    is not known to be the best): what steps 4a and 4d read (T826), never the enzyme signs of step 4c (T825), which read every assigned KO."""
+
+    def at_rank(row: Any) -> bool:
+        rank = row.qualifiers.get(rule.ko_rank_qualifier)
+        return isinstance(rank, int) and not isinstance(rank, bool) and rank <= rule.ko_rank_max
+
+    return sorted(
+        (
+            row
+            for row in rows
+            if row.annotator == rule.kofamscan_annotator
+            and row.feature_type == rule.kofamscan_feature_type
+            and row.qualifiers.get("assigned") is not False
+            and (at_rank(row) or not ranked)
+        ),
+        key=lambda row: row.feature_id,
+    )
+
+
+def _definition(rule: EnzymeRule, row: Any) -> str:
+    """A KO's definition as KofamScan wrote it, its ``[EC:...]`` tail left off."""
+    return _EC_IN_DEFINITION.sub("", str(row.qualifiers.get(rule.definition_qualifier) or row.feature_label or "")).strip()
+
+
 def assess(
     rule: EnzymeRule,
     rows: Sequence[Any],
@@ -290,71 +413,102 @@ def assess(
     reference_name: Callable[[Any], str],
     ontology: Any | None,
     go_source_ran: bool,
+    informative: Callable[[str], bool] = lambda text: bool(text.strip()),
+    transport_withheld: bool = False,
 ) -> EnzymeCall:
-    """The signs that ``rows`` (one protein's, as reconciliation reads them) is an enzyme, and the kinase check.
+    """What the fallbacks give a gene that would otherwise be ``unknown_conserved`` (``rows`` are one protein's, as reconciliation reads them), in the order of P20's ``fallbacks``.
 
-    ``ec`` are the accepted EC numbers (P17) and ``reaction_class`` the reaction class of the confirmed E1 reference that shows an activity
-    (``None``: none), as reconciliation decided them; ``e1_rows`` the confirmed E1 references; ``ontology`` the pinned Gene Ontology, or
-    ``None``; ``go_source_ran`` whether the annotator that carries InterPro2GO finished in this run."""
-    signs: list[Sign] = []
-    if ec:
-        signs.append(Sign("A1", "an accepted EC number " + ", ".join(sorted(ec)) + " (P17)"))
-    if reaction_class and e1_rows:
-        shown = sorted(e1_rows, key=lambda row: (-(row.identity or 0.0), row.evidence_id))[0]
-        signs.append(Sign("A2", f"the characterized reference {reference_name(shown)} with the reaction class {reaction_class}", (shown,)))
-    kofam = sorted(
-        (
-            row
-            for row in rows
-            if row.annotator == rule.kofamscan_annotator
-            and row.feature_type == rule.kofamscan_feature_type
-            and _ec_list(row.qualifiers.get(rule.kofamscan_ec_qualifier))
-        ),
-        key=lambda row: row.evidence_id,
-    )
-    if kofam:
-        signs.append(
-            Sign(
-                "A3",
-                "KofamScan " + "; ".join(f"{row.feature_id} (EC {', '.join(_ec_list(row.qualifiers.get(rule.kofamscan_ec_qualifier)))})" for row in kofam[:3]),
-                tuple(kofam),
-            )
-        )
+    ``ec`` are the accepted EC numbers (P17) and ``reaction_class`` the reaction class of the confirmed E1 reference that shows an activity (``None``: none), as reconciliation decided them;
+    ``e1_rows`` the confirmed E1 references; ``ontology`` the pinned Gene Ontology, or ``None``; ``go_source_ran`` whether the annotator that carries InterPro2GO finished in this run;
+    ``informative`` the naming code's test of an uninformative name; ``transport_withheld`` whether a transport vote of the gene was withheld by P7 (such a gene is not moved by step 4d)."""
     assessed = ontology is not None and go_source_ran
     kinase_terms: list[str] = []
     kinase_rows: list[Any] = []
+    enzyme_terms: dict[str, Any] = {}
     if assessed:
-        clean = _clean_go_rows(rule, rows)
         kinase_roots = set(rule.kinase_roots)
-        enzyme_terms: dict[str, Any] = {}
         generic = {rule.go_root, *rule.go_generic}
-        for row, primary in clean:
+        for row, primary in _clean_go_rows(rule, rows):
             above = ontology.ancestors(primary)
             if primary in kinase_roots or kinase_roots & above:
                 kinase_terms.append(primary)
                 kinase_rows.append(row)
             if primary not in generic and rule.go_root in above:
                 enzyme_terms.setdefault(primary, row)
-        if enzyme_terms:
-            names = sorted(enzyme_terms)
-            signs.append(
-                Sign(
-                    "A4",
-                    "InterPro2GO " + "; ".join(f"{term} ({_go_name(ontology, term)})" for term in names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else ""),
-                    tuple(enzyme_terms[term] for term in names),
-                )
+    kinase = tuple(sorted(set(kinase_terms)))
+    assigned = _assigned_kos(rule, rows)
+    best_assigned = _assigned_kos(rule, rows, ranked=True)  # steps 4a and 4d: an assigned KO that is the protein's best-scoring KofamScan hit
+
+    # 4a: a confirmed E1 reference or a KofamScan-assigned KO whose NAME is a transcription factor's
+    for row in sorted(e1_rows, key=lambda r: (-(r.identity or 0.0), r.evidence_id)):
+        name = reference_name(row)
+        if rule.tf_name.matches(name):
+            return EnzymeCall(rule.tf_role, "4a", f"the characterized reference {name}, which is named as a transcription factor (P12, P20 step 4a)", (row,), go_assessed=assessed)
+    for row in best_assigned:
+        definition = _definition(rule, row)
+        if rule.tf_name.matches(definition):
+            return EnzymeCall(rule.tf_role, "4a", f"the KofamScan ortholog {row.feature_id} ({definition}), which is named as a transcription factor (P12, P20 step 4a)", (row,), go_assessed=assessed)
+
+    # 4b: an InterProScan GO term at or under protein kinase activity
+    if kinase:
+        names = ", ".join(f"{term} ({_go_name(ontology, term)})" for term in kinase[:3]) + (f" and {len(kinase) - 3} more" if len(kinase) > 3 else "")
+        return EnzymeCall(rule.kinase_role, "4b", f"the InterPro2GO protein-kinase term {names} (P20 step 4b)", tuple(kinase_rows), kinase_terms=kinase, go_assessed=assessed)
+
+    # 4c: the enzyme signs (T825)
+    signs: list[Sign] = []
+    if ec:
+        signs.append(Sign("A1", "an accepted EC number " + ", ".join(sorted(ec)) + " (P17)"))
+    if reaction_class and e1_rows:
+        shown = sorted(e1_rows, key=lambda row: (-(row.identity or 0.0), row.evidence_id))[0]
+        signs.append(Sign("A2", f"the characterized reference {reference_name(shown)} with the reaction class {reaction_class}", (shown,)))
+    with_ec = [row for row in assigned if _ec_list(row.qualifiers.get(rule.kofamscan_ec_qualifier))]
+    if with_ec:
+        signs.append(
+            Sign(
+                "A3",
+                "KofamScan " + "; ".join(f"{row.feature_id} (EC {', '.join(_ec_list(row.qualifiers.get(rule.kofamscan_ec_qualifier)))})" for row in with_ec[:3]),
+                tuple(with_ec),
             )
-    call = EnzymeCall(
-        signs=tuple(signs),
-        kinase_terms=tuple(sorted(set(kinase_terms))),
-        kinase_rows=tuple(kinase_rows),
-        go_assessed=assessed,
-    )
-    if call.moves:
+        )
+    if enzyme_terms:
+        names = sorted(enzyme_terms)
+        signs.append(
+            Sign(
+                "A4",
+                "InterPro2GO " + "; ".join(f"{term} ({_go_name(ontology, term)})" for term in names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else ""),
+                tuple(enzyme_terms[term] for term in names),
+            )
+        )
+    if signs:
         hit = membership_hit(rule, e1_rows)
-        if hit is not None:
-            call = EnzymeCall(call.signs, call.kinase_terms, call.kinase_rows, call.go_assessed, hit)
-    return call
+        return EnzymeCall(
+            rule.role,
+            "4c",
+            "enzyme evidence with no role-giving class (P20): " + "; ".join(sign.words for sign in signs),
+            tuple(row for sign in signs for row in sign.rows),
+            signs=tuple(signs),
+            go_assessed=assessed,
+            membership=hit,
+        )
+
+    # 4d: a known function that is not an enzyme's
+    if not transport_withheld:
+        if e1_rows:
+            best = sorted(e1_rows, key=lambda row: (-(row.identity or 0.0), row.evidence_id))[0]
+            return EnzymeCall(
+                rule.cellular_role, "4d", f"the characterized reference {reference_name(best)}, a confirmed E1 reference with no sign that the protein is an enzyme (P20 step 4d)", (best,), go_assessed=assessed
+            )
+        for row in best_assigned:
+            definition = _definition(rule, row)
+            if definition and informative(definition) and not any(p.search(definition) for p in rule.uninformative_definitions):
+                return EnzymeCall(
+                    rule.cellular_role,
+                    "4d",
+                    f"the KofamScan ortholog {row.feature_id} ({definition}), an assigned KEGG ortholog with an informative definition and no sign that the protein is an enzyme (P20 step 4d)",
+                    (row,),
+                    go_assessed=assessed,
+                )
+    return EnzymeCall(go_assessed=assessed)
 
 
 def _ec_list(value: Any) -> list[str]:
@@ -391,18 +545,20 @@ class Tally:
     """The counts of the rule over a run, for ``metadata.reconciliation.enzyme_role``."""
 
     moved: int = 0
+    by_step: dict[str, int] = field(default_factory=dict)
     by_sign: dict[str, int] = field(default_factory=dict)
-    #: The final role of each gene the rule moved (the rule's, ``tailoring`` where P1's cluster membership placed it, ``housekeeping_likely`` where P4 took it at a BGC edge).
+    #: The final role of each gene a step moved (the step's, ``tailoring`` where P1's cluster membership placed it, ``housekeeping_likely`` where P4 took it at a BGC edge).
     by_final_role: dict[str, int] = field(default_factory=dict)
-    left_out_as_kinase: int = 0
     tailoring_outside_cluster: int = 0
+    #: Genes rule B placed (``tailoring``) that P4 would have made ``housekeeping_likely`` and that took ``p4_collision.role`` instead (T826).
+    p4_collisions: int = 0
 
     def add(self, call: EnzymeCall, final_role: str) -> None:
         """Count one gene: ``final_role`` is the role it ended with."""
-        if call.moves:
-            self.moved += 1
-            self.by_final_role[final_role] = self.by_final_role.get(final_role, 0) + 1
-            for sign in call.sign_ids():
-                self.by_sign[sign] = self.by_sign.get(sign, 0) + 1
-        elif call.left_out_as_kinase:
-            self.left_out_as_kinase += 1
+        if not call.moves:
+            return
+        self.moved += 1
+        self.by_step[call.step or ""] = self.by_step.get(call.step or "", 0) + 1
+        self.by_final_role[final_role] = self.by_final_role.get(final_role, 0) + 1
+        for sign in call.sign_ids():
+            self.by_sign[sign] = self.by_sign.get(sign, 0) + 1

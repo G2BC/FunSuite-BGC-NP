@@ -23,7 +23,7 @@ import yaml
 
 import self_resistance_testkit as kit
 from test_annotation_runner import _run
-from test_annotation_self_resistance import GENES, FakeTaxonomy, _gene_view, _rows, _tool_run, _tree
+from test_annotation_self_resistance import GENES, FakeTaxonomy, _gene_view, _matched_candidates, _roles, _rows, _tool_run, _tree
 
 from funsuite_bgc_np import busco_lineages as busco
 from funsuite_bgc_np import step_reports
@@ -419,7 +419,11 @@ class TestTheAnnotator:
         sample_c = _tree(tmp_path / "c")
         bare = panel_run(sample_c, registry)
         assert "target_family" not in qualifiers(sample_c)
-        assert _gene_view(with_panel) == _gene_view(alone) == _gene_view(bare)
+        # T826: a matched panel gives the role resistance_immunity (policy P6 candidate_role) and its sentence; with the panel's qualifiers left off the gene is what it is without the rows
+        drop = ("role", "summary")
+        assert _gene_view(with_panel, drop=drop) == _gene_view(alone, drop=drop) == _gene_view(bare, drop=drop)
+        assert _gene_view(alone) == _gene_view(bare)
+        assert _matched_candidates(with_panel) == {"TST_0001"} and _roles(with_panel)["TST_0001"] == "resistance_immunity" and _roles(alone)["TST_0001"] == "tailoring"
         assert [g for g in _gene_view(with_panel) if g["locus_tag"] == "TST_0001"][0]["protein_class"] == "cytochrome_p450"  # the class is the P450 domain's, not the panel's
         from funsuite_bgc_np.bgc_annotate import reconcile as rc
 

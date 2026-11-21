@@ -73,6 +73,22 @@ CARD_TABLE: dict[str, tuple[str, int, str]] = {
 }
 
 
+#: The eleven entries T826 added (the user's decisions of 2026-11-20; InterPro's counts read on 2026-11-20, the DOIs checked against Crossref the same day): accession -> (InterPro entry, protein matches, track).
+T826_TABLE = {
+    "PF28515": ("IPR059509", 593, "animal"),
+    "PF28646": ("IPR062105", 416, "animal"),
+    "PF28647": ("IPR062022", 108, "animal"),
+    "PF30957": ("IPR063679", 1168, "animal"),
+    "PF28613": ("IPR063397", 581, "animal"),
+    "PF11001": ("IPR047092", 1751, "animal"),
+    "PF06687": ("IPR009571", 8784, "animal"),
+    "PF22347": ("IPR055020", 5, "plant"),
+    "PF30910": ("IPR063815", 944, "animal"),
+    "PF05792": ("IPR008440", 9128, "animal"),
+    "PF09729": ("IPR018608", 5402, "both"),
+}
+
+
 @pytest.fixture
 def registry():
     """The annotator registry, emptied for the test and restored after it: the stand-ins and the annotator under test are the only annotators."""
@@ -99,23 +115,29 @@ class TestTheTable:
     def test_every_entry_of_the_card_and_the_two_peptidase_families_and_nothing_else(self):
         table = vt.load_table()
         pfam = {f.id: f for f in table.families if f.source == "domain"}
-        assert set(pfam) == set(CARD_TABLE) and "PF11917" not in pfam  # the Starship captain's domain keeps its role, no virulence entry
-        for accession, (interpro, matches, track) in CARD_TABLE.items():
+        assert set(pfam) == set(CARD_TABLE) | set(T826_TABLE) and "PF11917" not in pfam  # the Starship captain's domain keeps its role, no virulence entry
+        for accession, (interpro, matches, track) in {**CARD_TABLE, **T826_TABLE}.items():
             family = pfam[accession]
             assert (family.pfam, family.interpro, family.protein_matches, family.track) == (accession, interpro, matches, track), accession
-            assert family.protein_matches_read == "2026-11-04"
+            assert family.protein_matches_read == ("2026-11-04" if accession in CARD_TABLE else "2026-11-20")
+        # T826: the eleven families added on 2026-11-20 are virulence_associated, each with a caveat and a Crossref-checked reference; the six hrmA-associated ones say what the family does not show
+        assert {pfam[a].klass for a in T826_TABLE} == {"virulence_associated"} and all(pfam[a].caveat for a in T826_TABLE)
+        for accession in ("PF28515", "PF28646", "PF28647", "PF30957", "PF28613", "PF11001"):
+            assert pfam[accession].track == "animal" and "not a demonstrated virulence function of the individual gene" in pfam[accession].caveat
+            assert sorted(ref.doi for ref in pfam[accession].references) == ["10.1038/s41564-019-0558-7", "10.1128/mbio.03579-20"]
+        assert sorted(ref.doi for ref in pfam["PF09729"].references) == ["10.1073/pnas.0710448105", "10.1094/mpmi-09-13-0281-r"]
         assert [f.id for f in table.families if f.source == "peptidase_family"] == ["S08", "M36"]
         # T681 item 4: the one entry read from localization's rows (the GPI proxy), on the animal track
         [gpi] = [f for f in table.families if f.source == "gpi_proxy"]
         assert (gpi.id, gpi.klass, gpi.track, gpi.pfam, gpi.interpro, gpi.annotator) == ("gpi_anchored_cell_wall", "virulence_associated", "animal", None, None, "localization")
-        assert len(table.families) == len(CARD_TABLE) + 3 and table.curation_status == "proposed"
+        assert len(table.families) == len(CARD_TABLE) + len(T826_TABLE) + 3 and table.curation_status == "proposed" and table.version == "1.1.0"
         assert all(f.protein_matches is None for f in table.families if f.source == "peptidase_family")  # not InterPro entries
 
     def test_the_pack_s_measured_table_is_the_table_s_counts(self):
         with (PACK / "effector_pfam_entries.tsv").open(encoding="utf-8", newline="") as handle:
             measured = {row["pfam"]: row for row in csv.DictReader(handle, delimiter="\t")}
         by_id = {f.id: f for f in vt.load_table().families}
-        assert set(by_id) - {"S08", "M36", "gpi_anchored_cell_wall"} == set(measured) - {"PF11917"}
+        assert set(by_id) - {"S08", "M36", "gpi_anchored_cell_wall"} - set(T826_TABLE) == set(measured) - {"PF11917"}
         for accession, row in measured.items():
             if accession == "PF11917":
                 continue
@@ -396,6 +418,12 @@ class TestTheRows:
 # --------------------------------------------------------------------------- reconciliation: the axis sits beside the role
 
 
+def vt_axis_roles() -> frozenset[str]:
+    from funsuite_bgc_np.bgc_annotate import reconcile as rc
+
+    return rc.load_resources().virulence.move_from_roles
+
+
 class TestTheRowsChangeNoRoleOrLevel:
     @pytest.mark.parametrize("source", [domain("PF05730"), domain("PF11584"), domain("PF00293"), peptidase("S08"), peptidase("M36")])
     def test_a_gene_with_the_rows_has_the_role_level_flags_and_conflicts_of_a_gene_without_them(self, source):
@@ -408,9 +436,14 @@ class TestTheRowsChangeNoRoleOrLevel:
         family = AnnotationEvidence.create(**row_of(hit), locus_tag="G1", bgc_ids=[BGC], seq_key=key("G1"), annotator=vt.ANNOTATOR)
         without = run([base], tool_runs=ALL_DONE).genes[0]
         with_rows = run([base, family], tool_runs=[*ALL_DONE, done("virulence_families")]).genes[0]
-        assert (with_rows.role, with_rows.level, with_rows.flags, with_rows.conflicts, with_rows.protein_class) == (
-            without.role, without.level, without.flags, without.conflicts, without.protein_class,
-        )
+        # T826 (the user's decision of 2026-11-20): the rows change no level, flag, conflict or class; the role changes only to `virulence`, from a role P19's role_move lists, and only for a family that makes
+        # a claim (a context_only family, NUDIX, makes none)
+        assert (with_rows.level, with_rows.flags, with_rows.conflicts, with_rows.protein_class) == (without.level, without.flags, without.conflicts, without.protein_class)
+        listed = without.role in vt_axis_roles()
+        if source["feature_id"] == "PF00293":
+            assert with_rows.role == without.role
+        else:
+            assert with_rows.role == ("virulence" if listed else without.role)
 
     def test_the_type_is_in_the_guard_list_and_no_class_of_the_map_names_it(self):
         from funsuite_bgc_np.bgc_annotate import reconcile as rc
@@ -664,7 +697,7 @@ class TestTheMaintainerCheck:
             return {"metadata": {"counters": {"matches": 1}}}
 
         moved = checker.check_counts(vt.load_table(), fetch)
-        assert len(moved) == len(CARD_TABLE) and "PF05730: recorded 14313 on 2026-11-04, InterPro has 1 now" in moved
+        assert len(moved) == len(CARD_TABLE) + len(T826_TABLE) and "PF05730: recorded 14313 on 2026-11-04, InterPro has 1 now" in moved
 
     def test_the_comparison_ignores_markup_case_and_punctuation(self):
         assert checker._words("<i>The</i> Magnaporthe-grisea, MSP1.") == checker._words("the magnaporthe grisea msp1")

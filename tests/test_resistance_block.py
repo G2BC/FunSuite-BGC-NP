@@ -24,7 +24,7 @@ import self_resistance_testkit as kit  # noqa: E402
 import test_annotation_context as context_tests  # noqa: E402
 from test_annotation_runner import _run  # noqa: E402
 from test_annotation_reconcile import ALL_DONE, BGC, RESOURCES, done, ev, gene_of, key, pfam, ref, resources_with  # noqa: E402
-from test_annotation_self_resistance import FakeTaxonomy, _gene_view, _rows, _tree, _tool_run  # noqa: E402
+from test_annotation_self_resistance import FakeTaxonomy, _gene_view, _matched_candidates, _roles, _rows, _tree, _tool_run  # noqa: E402
 from test_annotation_self_resistance_targets import DOMAINS, StandInInterproscan, panel_run  # noqa: E402
 from test_annotation_virulence_families import domain  # noqa: E402
 
@@ -275,8 +275,9 @@ class TestThePolicy:
 def contract_rows(gene: str, level: str) -> list[AnnotationEvidence]:
     """Every row of the track at ``level`` as a hint (the strongest a row can claim is E1), with the qualifiers an E1 reference would carry and a resistance word everywhere a row can hold one."""
     adversarial = {"e1_candidate": True, "experimental": True, "experimental_activity": True, "mibig_category": ["Resistance/immunity"], "function": "resistance", "database": "MIBiG", "ec": ["1.14.14.1"]}
+    # T826: the candidate's documented-target panel did NOT match (a candidate whose panel matched gives the role: TestACandidateWithAMatchedPanelGivesTheRole); nothing else of the track ever does
     return [
-        r2_row(gene, candidate=True, level_hint=level, **adversarial),
+        r2_row(gene, candidate=True, level_hint=level, panel="no_match", **adversarial),
         r2_row(gene, candidate=False, level_hint=level, **adversarial),
         amr_row(gene, level_hint=level),
         ev("antismash_harvest", "bacterial_amr_model_hit", "msbA", gene, level_hint=level, qualifiers={**adversarial, "profile": "msbA"}),
@@ -562,7 +563,7 @@ class TestTheTrackChangesNothingOfTheFunction:
     def test_every_field_of_the_function_is_what_it_is_without_the_rows(self, runs):
         run_set = {"assessed": RUNS, "not_recorded": ALL_DONE, "not_assessable": [*ALL_DONE, not_assessable_run()]}[runs]
         function = [pfam("PF00067", "G1"), ref("G2", database="Swiss-Prot Fungi", accession="P00003", ec=["1.14.14.1"]), pfam("PF07690", "G3")]
-        track = [r2_row("G1"), r2_row("G2", candidate=False, marker="1001at147545"), amr_row("G3"), amr_row("G1", "msbA")]
+        track = [r2_row("G1", panel="no_match"), r2_row("G2", candidate=False, marker="1001at147545"), amr_row("G3"), amr_row("G1", "msbA")]  # T826: a matched panel would give G1 a role
         genes = ["G1", "G2", "G3", "G4"]
         without = block_run(function, genes=genes, runs=run_set)
         with_rows = block_run([*function, *track], genes=genes, runs=run_set)
@@ -865,7 +866,8 @@ class TestOnTheSyntheticGenome:
         silent = silent_annotator()
         registry[ips.name], registry[silent.name] = type(ips), type(silent)
         quiet = _run(_tree(tmp_path / "b"), [ips, silent])
-        assert _gene_view(report) == _gene_view(quiet)
+        assert _gene_view(report, drop=("role", "summary")) == _gene_view(quiet, drop=("role", "summary"))  # T826: but the role and its sentence of the one gene whose panel matched
+        assert _matched_candidates(report) == {"TST_0001"} and _roles(report)["TST_0001"] == "resistance_immunity" and _roles(quiet)["TST_0001"] == "tailoring"
         # the exports
         exports = sample / "bgc_annotate" / "exports"
         with open(exports / "fungi_bgc_annotated_genes.tsv", encoding="utf-8", newline="") as handle:

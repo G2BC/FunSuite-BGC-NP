@@ -126,7 +126,7 @@ def test_a_release_pin_the_document_states_is_the_codes():
         ("OrthoDB " + evidence_sets.ORTHODB_RELEASE, evidence_sets.ORTHODB_RELEASE),
         (f"{len(families)} curated Pfam, InterPro and MEROPS families", str(len(families))),
         (f"{len(kos):,} orthologs of 49 KEGG maps", f"{len(kos):,}"),
-        (f"There are {['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen'][len(vocab['roles'])]}: `scaffold_biosynthesis`", str(len(vocab["roles"]))),
+        (f"There are {['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'][len(vocab['roles'])]}: `scaffold_biosynthesis`", str(len(vocab["roles"]))),
     ]
     text = _text()
     missing = [phrase for phrase, _ in pins if phrase not in text]

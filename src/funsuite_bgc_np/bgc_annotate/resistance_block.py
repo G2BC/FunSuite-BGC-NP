@@ -6,8 +6,10 @@ module is the pure part of that decision: from the rows of a gene it builds the 
 from the genes of a BGC the :class:`~funsuite_bgc_np.consolidation.models.BgcResistanceCandidates` of ``BgcAnnotationSummary.resistance_candidates``, and it words both. It reads no file, runs
 no tool and writes no ``role``, ``protein_class``, ``reaction_class``, ``ec`` or ``level``: those are reconciliation's, decided before and independently of everything here.
 
-**The central guarantee (card T694 item 4): no row of the three types can produce ``role: resistance_immunity``.** ``resistance_immunity`` comes from P1's reference votes alone, and only from a confirmed E1
-reference whose own role is resistance (P6, as T689 rewrote it). :func:`parse_rule` makes the guarantee a property of the DATA, checked every time the resources are loaded, so a future edit that breaks it
+**The central guarantee (card T694 item 4): no row of the three types can produce ``role: resistance_immunity`` -- but ONE case, since T826.** ``resistance_immunity`` comes from P1's reference votes, and only from a
+confirmed E1 reference whose own role is resistance (P6, as T689 rewrote it), and, since T826 (the user's decision of 2026-11-20, which NARROWS the guarantee), from exactly one resistance-track row: a
+``self_resistance_candidate`` whose documented-target panel MATCHED (:func:`resistance_role`; the data is ``policies.P6.candidate_role``, which :func:`parse_rule` refuses to read in any other shape: not the
+co-location, not the bacterial AMR hit, not a candidate the panel did not match or did not read). :func:`parse_rule` makes the guarantee a property of the DATA, checked every time the resources are loaded, so a future edit that breaks it
 fails loudly there instead of silently changing a role: each of the three types must be (1) in the policies' ``never_informs_level`` (it raises no level), (2) capped by a ``caps`` row no stronger than
 the level P6 declares for it, (3) named by no class of the class map (no class, so no class vote), and (4) never the feature type P1 reads for a reference vote. ``tests/test_resistance_block.py``
 proves the behaviour on the rows themselves, at their strongest hint, and runs mutants of this module and of the data.
@@ -36,6 +38,8 @@ from . import antismash_resfams as resfams
 from . import resistance_calibration as calibration
 
 POLICY = "P6"
+#: The roles a self-resistance candidate with a matched panel never replaces (T826): the loader refuses a policy whose ``candidate_role.except_roles`` leaves one out.
+NEVER_OVERRIDDEN = frozenset({"starship_machinery", "te_derived", "scaffold_biosynthesis"})
 LEVELS = ("E1", "E2", "E3", "E4", "E5")
 #: Where a gene's R2 row names the BGCs that list it (T692's ``contexts``), and the copies it counted.
 CONTEXTS, COPIES = "contexts", "copies"
@@ -74,6 +78,10 @@ class ResistanceRule:
     panel_statuses: tuple[str, ...]
     #: The role P6 guards (``resistance_immunity``).
     role: str
+    #: T826: the one case in which a row of the track gives the role (``policies.P6.candidate_role``): the feature type, the panel status and the roles it never replaces.
+    candidate_role_type: str
+    candidate_role_panel_status: str
+    candidate_role_except: frozenset[str]
     #: T696's release gate (``policies.P6.release_gate``): the measurements recorded, those the BGC-level block needs before it is surfaced as a prioritisation signal, and the approval of the error rate.
     release_gate: Mapping[str, Any]
 
@@ -97,7 +105,8 @@ def parse_rule(
 
     This is the contract test's other half: the three types can neither raise a level (guard list, caps) nor name a class (the class map) nor be a reference vote (P1), so none can give a role."""
     feature_types, never, named_by_classes = set(feature_types), set(never_informs_level), set(class_feature_types)
-    _require(bool(policy.get("rule")) and policy.get("role") in set(roles), "it states its rule and the role it guards (a role of the vocabulary)")
+    roles = set(roles)
+    _require(bool(policy.get("rule")) and policy.get("role") in roles, "it states its rule and the role it guards (a role of the vocabulary)")
     entry = policy.get("candidate_block")
     _require(isinstance(entry, Mapping), "candidate_block is a mapping (T694)")
     _require(bool(entry.get("rule_version")), "candidate_block has a rule_version")
@@ -130,6 +139,16 @@ def parse_rule(
     status_qualifier = str(entry.get("panel_status_qualifier") or "")
     statuses = tuple(str(s) for s in entry.get("panel_statuses") or ())
     _require(bool(status_qualifier) and set(statuses) == {"matched", "no_match", "not_read"}, "panel_status_qualifier and the three panel statuses (matched, no_match, not_read) of T693")
+    given = policy.get("candidate_role")
+    _require(
+        isinstance(given, Mapping) and set(given) == {"role", "feature_type", "panel_status", "except_roles"},
+        "candidate_role is {role, feature_type, panel_status, except_roles} (T826): the ONE case in which a row of the resistance track gives the role",
+    )
+    _require(given["role"] == policy.get("role"), f"candidate_role gives {policy.get('role')}, the role P6 guards")
+    _require(given["feature_type"] == candidate, f"candidate_role names {candidate} alone: a co-location or a bacterial AMR hit never gives the role (T826)")
+    _require(given["panel_status"] == "matched" and "matched" in statuses, "candidate_role needs the documented-target panel to have matched (a candidate the panel did not match or did not read never gives the role)")
+    never = frozenset(str(r) for r in given.get("except_roles") or ())
+    _require(NEVER_OVERRIDDEN <= never and never <= set(roles), f"candidate_role.except_roles holds {sorted(NEVER_OVERRIDDEN)} (a Starship or transposon gene and a scaffold enzyme keep their role) and only roles of the vocabulary")
     gate = policy.get("release_gate")
     _require(isinstance(gate, Mapping), "release_gate is a mapping (T696)")
     _require(isinstance(gate.get("recorded"), Mapping) and set(gate["recorded"]) <= set(calibration.MEASUREMENTS), "release_gate.recorded records measurements T696 defines")
@@ -152,8 +171,19 @@ def parse_rule(
         panel_status_qualifier=status_qualifier,
         panel_statuses=statuses,
         role=str(policy["role"]),
+        candidate_role_type=str(given["feature_type"]),
+        candidate_role_panel_status=str(given["panel_status"]),
+        candidate_role_except=never,
         release_gate=gate,
     )
+
+
+def resistance_role(rule: ResistanceRule, role: str, block: SelfResistanceAnnotation | None) -> str | None:
+    """The role a self-resistance candidate gives a gene whose role is ``role`` (T826): ``resistance_immunity`` when the gene's block is a CANDIDATE (R2, ``candidate`` true: a co-location and a bacterial AMR hit
+    are never one) whose documented-target panel ``matched``, over every role but ``candidate_role.except_roles``; ``None`` otherwise. A pure function of the block."""
+    if block is None or block.candidate is not True or block.target_panel_status != rule.candidate_role_panel_status or role in rule.candidate_role_except:
+        return None
+    return rule.role
 
 
 # --------------------------------------------------------------------------- the run

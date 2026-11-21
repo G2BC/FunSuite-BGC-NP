@@ -22,7 +22,7 @@
 # `PF11917` (DUF3435, the Starship captain's tyrosine recombinase) is read by the same InterProScan scan but is not a virulence family: it keeps its
 # `starship_machinery` role (T621) and has no entry here.
 resource: virulence_families
-version: "1.0.0"
+version: "1.1.0"  # 1.1.0 (T826, 2026-11-20): eleven virulence_associated domain entries: the six hrmA-associated cluster families of Aspergillus fumigatus (animal), SUR7/PalI, AvrPiz-t, the two agglutinin-like (ALS) families and Gti1/Pac2; each read from the installed InterProScan 6.0.3.0 and its references checked against Crossref on 2026-11-20
 curation_status: proposed
 measured:
   date: "2026-11-04"
@@ -422,6 +422,235 @@ families:
         title: "The fungal biocontrol agent Beauveria bassiana expresses a HsbA domain-containing protein to postpone the rapid cuticle penetration outwards from the insect cadavers"
         journal: "Pesticide Biochemistry and Physiology"
         supports: "BbHsbA of the entomopathogen Beauveria bassiana modulates cuticle penetration and, overexpressed, lowers virulence."
+  - id: PF28515
+    source: domain
+    name: "Subtelomeric hrmA-associated cluster protein"
+    pfam: PF28515
+    interpro: IPR059509
+    track: animal
+    class: virulence_associated
+    protein_matches: 593
+    protein_matches_read: "2026-11-20"
+    caveat: "The family marks membership of the hrmA-associated gene cluster of Aspergillus fumigatus and not a demonstrated virulence function of the individual gene: the cluster is associated with the hypoxia-typic colony morphotype, with increased low-oxygen fitness and with virulence in a murine model, and the papers do not test each gene of it."
+    references:
+      - doi: "10.1038/s41564-019-0558-7"
+        first_author: "Kowalski"
+        year: 2019
+        title: "Fungal biofilm morphology impacts hypoxia fitness and disease progression"
+        journal: "Nature Microbiology"
+        supports: "The hrmA-associated subtelomeric gene cluster of Aspergillus fumigatus drives a hypoxia-typic colony morphotype with increased low-oxygen fitness and virulence in a murine model."
+      - doi: "10.1128/mbio.03579-20"
+        first_author: "Kowalski"
+        year: 2021
+        title: "A Heterogeneously Expressed Gene Family Modulates the Biofilm Architecture and Hypoxic Growth of Aspergillus fumigatus"
+        journal: "mBio"
+        supports: "A gene family within the hrmA-associated cluster of Aspergillus fumigatus modulates biofilm architecture and hypoxic growth."
+  - id: PF28646
+    source: domain
+    name: "HrmA middle domain"
+    pfam: PF28646
+    interpro: IPR062105
+    track: animal
+    class: virulence_associated
+    protein_matches: 416
+    protein_matches_read: "2026-11-20"
+    caveat: "The family marks membership of the hrmA-associated gene cluster of Aspergillus fumigatus and not a demonstrated virulence function of the individual gene: the cluster is associated with the hypoxia-typic colony morphotype, with increased low-oxygen fitness and with virulence in a murine model, and the papers do not test each gene of it."
+    references:
+      - doi: "10.1038/s41564-019-0558-7"
+        first_author: "Kowalski"
+        year: 2019
+        title: "Fungal biofilm morphology impacts hypoxia fitness and disease progression"
+        journal: "Nature Microbiology"
+        supports: "The hrmA-associated subtelomeric gene cluster of Aspergillus fumigatus drives a hypoxia-typic colony morphotype with increased low-oxygen fitness and virulence in a murine model."
+      - doi: "10.1128/mbio.03579-20"
+        first_author: "Kowalski"
+        year: 2021
+        title: "A Heterogeneously Expressed Gene Family Modulates the Biofilm Architecture and Hypoxic Growth of Aspergillus fumigatus"
+        journal: "mBio"
+        supports: "A gene family within the hrmA-associated cluster of Aspergillus fumigatus modulates biofilm architecture and hypoxic growth."
+  - id: PF28647
+    source: domain
+    name: "HrmA N-terminal domain"
+    pfam: PF28647
+    interpro: IPR062022
+    track: animal
+    class: virulence_associated
+    protein_matches: 108
+    protein_matches_read: "2026-11-20"
+    caveat: "The family marks membership of the hrmA-associated gene cluster of Aspergillus fumigatus and not a demonstrated virulence function of the individual gene: the cluster is associated with the hypoxia-typic colony morphotype, with increased low-oxygen fitness and with virulence in a murine model, and the papers do not test each gene of it."
+    references:
+      - doi: "10.1038/s41564-019-0558-7"
+        first_author: "Kowalski"
+        year: 2019
+        title: "Fungal biofilm morphology impacts hypoxia fitness and disease progression"
+        journal: "Nature Microbiology"
+        supports: "The hrmA-associated subtelomeric gene cluster of Aspergillus fumigatus drives a hypoxia-typic colony morphotype with increased low-oxygen fitness and virulence in a murine model."
+      - doi: "10.1128/mbio.03579-20"
+        first_author: "Kowalski"
+        year: 2021
+        title: "A Heterogeneously Expressed Gene Family Modulates the Biofilm Architecture and Hypoxic Growth of Aspergillus fumigatus"
+        journal: "mBio"
+        supports: "A gene family within the hrmA-associated cluster of Aspergillus fumigatus modulates biofilm architecture and hypoxic growth."
+  - id: PF30957
+    source: domain
+    name: "HAC6 N-terminal domain"
+    pfam: PF30957
+    interpro: IPR063679
+    track: animal
+    class: virulence_associated
+    protein_matches: 1168
+    protein_matches_read: "2026-11-20"
+    caveat: "The family marks membership of the hrmA-associated gene cluster of Aspergillus fumigatus and not a demonstrated virulence function of the individual gene: the cluster is associated with the hypoxia-typic colony morphotype, with increased low-oxygen fitness and with virulence in a murine model, and the papers do not test each gene of it."
+    references:
+      - doi: "10.1038/s41564-019-0558-7"
+        first_author: "Kowalski"
+        year: 2019
+        title: "Fungal biofilm morphology impacts hypoxia fitness and disease progression"
+        journal: "Nature Microbiology"
+        supports: "The hrmA-associated subtelomeric gene cluster of Aspergillus fumigatus drives a hypoxia-typic colony morphotype with increased low-oxygen fitness and virulence in a murine model."
+      - doi: "10.1128/mbio.03579-20"
+        first_author: "Kowalski"
+        year: 2021
+        title: "A Heterogeneously Expressed Gene Family Modulates the Biofilm Architecture and Hypoxic Growth of Aspergillus fumigatus"
+        journal: "mBio"
+        supports: "A gene family within the hrmA-associated cluster of Aspergillus fumigatus modulates biofilm architecture and hypoxic growth."
+  - id: PF28613
+    source: domain
+    name: "HAC6 small helical domain"
+    pfam: PF28613
+    interpro: IPR063397
+    track: animal
+    class: virulence_associated
+    protein_matches: 581
+    protein_matches_read: "2026-11-20"
+    caveat: "The family marks membership of the hrmA-associated gene cluster of Aspergillus fumigatus and not a demonstrated virulence function of the individual gene: the cluster is associated with the hypoxia-typic colony morphotype, with increased low-oxygen fitness and with virulence in a murine model, and the papers do not test each gene of it."
+    references:
+      - doi: "10.1038/s41564-019-0558-7"
+        first_author: "Kowalski"
+        year: 2019
+        title: "Fungal biofilm morphology impacts hypoxia fitness and disease progression"
+        journal: "Nature Microbiology"
+        supports: "The hrmA-associated subtelomeric gene cluster of Aspergillus fumigatus drives a hypoxia-typic colony morphotype with increased low-oxygen fitness and virulence in a murine model."
+      - doi: "10.1128/mbio.03579-20"
+        first_author: "Kowalski"
+        year: 2021
+        title: "A Heterogeneously Expressed Gene Family Modulates the Biofilm Architecture and Hypoxic Growth of Aspergillus fumigatus"
+        journal: "mBio"
+        supports: "A gene family within the hrmA-associated cluster of Aspergillus fumigatus modulates biofilm architecture and hypoxic growth."
+  - id: PF11001
+    source: domain
+    name: "YDR124W-like, helical bundle domain"
+    pfam: PF11001
+    interpro: IPR047092
+    track: animal
+    class: virulence_associated
+    protein_matches: 1751
+    protein_matches_read: "2026-11-20"
+    caveat: "The family marks membership of the hrmA-associated gene cluster of Aspergillus fumigatus and not a demonstrated virulence function of the individual gene: the cluster is associated with the hypoxia-typic colony morphotype, with increased low-oxygen fitness and with virulence in a murine model, and the papers do not test each gene of it."
+    references:
+      - doi: "10.1038/s41564-019-0558-7"
+        first_author: "Kowalski"
+        year: 2019
+        title: "Fungal biofilm morphology impacts hypoxia fitness and disease progression"
+        journal: "Nature Microbiology"
+        supports: "The hrmA-associated subtelomeric gene cluster of Aspergillus fumigatus drives a hypoxia-typic colony morphotype with increased low-oxygen fitness and virulence in a murine model."
+      - doi: "10.1128/mbio.03579-20"
+        first_author: "Kowalski"
+        year: 2021
+        title: "A Heterogeneously Expressed Gene Family Modulates the Biofilm Architecture and Hypoxic Growth of Aspergillus fumigatus"
+        journal: "mBio"
+        supports: "A gene family within the hrmA-associated cluster of Aspergillus fumigatus modulates biofilm architecture and hypoxic growth."
+  - id: PF06687
+    source: domain
+    name: "SUR7/PalI family"
+    pfam: PF06687
+    interpro: IPR009571
+    track: animal
+    class: virulence_associated
+    protein_matches: 8784
+    protein_matches_read: "2026-11-20"
+    caveat: "SUR7/PalI proteins are membrane proteins of fungi in general; the paper shows a virulence phenotype of one member, Sur7 of Candida albicans, and not of every protein of the family."
+    references:
+      - doi: "10.1128/mbio.00254-11"
+        first_author: "Douglas"
+        year: 2012
+        title: "Sur7 Promotes Plasma Membrane Organization and Is Needed for Resistance to Stressful Conditions and to the Invasive Growth and Virulence of Candida albicans"
+        journal: "mBio"
+        supports: "A sur7 deletion of Candida albicans loses virulence in a murine systemic infection."
+  - id: PF22347
+    source: domain
+    name: "Avirulence protein AvrPiz-t"
+    pfam: PF22347
+    interpro: IPR055020
+    track: plant
+    class: virulence_associated
+    protein_matches: 5
+    protein_matches_read: "2026-11-20"
+    caveat: "Pfam has 5 matches: the family recognises AvrPiz-t of Magnaporthe oryzae and its close relatives, so a gene that carries it is a candidate avirulence effector of a rice pathogen, never a call, and the absence of a row says nothing about other effectors."
+    references:
+      - doi: "10.1094/mpmi-22-4-0411"
+        first_author: "Li"
+        year: 2009
+        title: "The Magnaporthe oryzae Avirulence Gene AvrPiz-t Encodes a Predicted Secreted Protein That Triggers the Immunity in Rice Mediated by the Blast Resistance Gene Piz-t"
+        journal: "Molecular Plant-Microbe Interactions"
+        supports: "AvrPiz-t of Magnaporthe oryzae encodes a predicted secreted protein that triggers the immunity in rice mediated by the blast resistance gene Piz-t."
+  - id: PF30910
+    source: domain
+    name: "Agglutinin-like protein middle domain"
+    pfam: PF30910
+    interpro: IPR063815
+    track: animal
+    class: virulence_associated
+    protein_matches: 944
+    protein_matches_read: "2026-11-20"
+    caveat: "The domain is found in the agglutinin-like (ALS) cell-surface proteins; the paper shows that Als3 of Candida albicans is an invasin, not that every ALS-like gene of another fungus is one."
+    references:
+      - doi: "10.1371/journal.pbio.0050064"
+        first_author: "Phan"
+        year: 2007
+        title: "Als3 Is a Candida albicans Invasin That Binds to Cadherins and Induces Endocytosis by Host Cells"
+        journal: "PLoS Biology"
+        supports: "Als3 of Candida albicans is an invasin that binds to host cadherins and induces endocytosis by host cells."
+  - id: PF05792
+    source: domain
+    name: "Candida agglutinin-like (ALS)"
+    pfam: PF05792
+    interpro: IPR008440
+    track: animal
+    class: virulence_associated
+    protein_matches: 9128
+    protein_matches_read: "2026-11-20"
+    caveat: "The repeat is found in the agglutinin-like (ALS) cell-surface proteins; the paper shows that Als3 of Candida albicans is an invasin, not that every ALS-like gene of another fungus is one."
+    references:
+      - doi: "10.1371/journal.pbio.0050064"
+        first_author: "Phan"
+        year: 2007
+        title: "Als3 Is a Candida albicans Invasin That Binds to Cadherins and Induces Endocytosis by Host Cells"
+        journal: "PLoS Biology"
+        supports: "Als3 of Candida albicans is an invasin that binds to host cadherins and induces endocytosis by host cells."
+  - id: PF09729
+    source: domain
+    name: "Gti1/Pac2 family"
+    pfam: PF09729
+    interpro: IPR018608
+    track: both
+    class: virulence_associated
+    protein_matches: 5402
+    protein_matches_read: "2026-11-20"
+    caveat: "Gti1/Pac2 is a widespread family of fungal transcription regulators, present in fungi that are not pathogens; the papers show a virulence phenotype of individual members (SGE1 of Fusarium verticillioides on plants, Ryp1 of Histoplasma capsulatum on animals), not of the family."
+    references:
+      - doi: "10.1094/mpmi-09-13-0281-r"
+        first_author: "Brown"
+        year: 2014
+        title: "Fusarium verticillioides SGE1 Is Required for Full Virulence and Regulates Expression of Protein Effector and Secondary Metabolite Biosynthetic Genes"
+        journal: "Molecular Plant-Microbe Interactions"
+        supports: "SGE1 of Fusarium verticillioides is required for full virulence on maize and regulates the expression of effector and secondary-metabolite genes."
+      - doi: "10.1073/pnas.0710448105"
+        first_author: "Nguyen"
+        year: 2008
+        title: "Temperature-induced switch to the pathogenic yeast form of Histoplasma capsulatum requires Ryp1, a conserved transcriptional regulator"
+        journal: "Proceedings of the National Academy of Sciences"
+        supports: "Ryp1, a conserved transcriptional regulator, is required for the temperature-induced switch of Histoplasma capsulatum to its pathogenic yeast form."
   - id: S08
     source: peptidase_family
     name: "MEROPS family S08 (subtilisin-like serine peptidases)"

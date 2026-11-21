@@ -175,7 +175,7 @@ export const TOOL_COLORS: Record<string, string> = {
 };
 
 /**
- * The fill of each BGC Annotate role (T281; the 13 roles of `annotation_vocab.yaml`, decision 38), for the role chips of the
+ * The fill of each BGC Annotate role (T281; the 20 roles of `annotation_vocab.yaml`: decision 38's thirteen and, since T826, signaling orange, nonself recognition fuchsia, meiotic drive yellow, virulence red, stress resistance green, DNA and chromatin sky, other cellular stone), for the role chips of the
  * BGC Annotate tab and the gene table and for the track when it colours genes by BGC Annotate's role. A chip always carries the
  * role's words too (`utils/annotationRecord.ts` `ROLE_WORDS`): the colour is never the only cue. `border` is the -700 of the
  * hue (the track's arrow outline) and `text` the ink `readableTextColor` gives (4.5:1 on every fill, `frontendGuidelines.test.mjs`).
@@ -192,6 +192,13 @@ export const ANNOTATION_ROLE_COLORS: Record<string, { bg: string; border: string
   regulation: annotationRole('#10b981', '#047857'), // emerald
   resistance_immunity: annotationRole('#ec4899', '#be185d'), // pink
   other_enzymatic: annotationRole('#3b82f6', '#1d4ed8'), // blue
+  signaling: annotationRole('#f97316', '#c2410c'), // orange
+  nonself_recognition: annotationRole('#d946ef', '#a21caf'), // fuchsia
+  meiotic_drive: annotationRole('#eab308', '#a16207'), // yellow
+  virulence: annotationRole('#dc2626', '#991b1b'), // red
+  stress_resistance: annotationRole('#22c55e', '#15803d'), // green
+  dna_chromatin: annotationRole('#0ea5e9', '#0369a1'), // sky
+  other_cellular: annotationRole('#a8a29e', '#57534e'), // stone
   starship_machinery: annotationRole('#9333ea', '#6b21a8'), // purple, as the captain markers
   te_derived: annotationRole('#f43f5e', '#be123c'), // rose
   housekeeping_likely: annotationRole('#84cc16', '#4d7c0f'), // lime
