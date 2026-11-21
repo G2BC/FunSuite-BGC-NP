@@ -14,11 +14,17 @@ The annotator ``transcription_factors`` reads two things and runs one tool:
   the fungal middle homology region and the Zn(II)2Cys6 transcription-factor family), twelve whole-protein
   transcription-factor families the user took from ``mine_tf_candidates.py``'s proposals (four InterPro entries with their
   PANTHER families and four PANTHER families), all flagged ``tf_specific_non_dbd``, and the DNA-binding homologous
-  superfamilies IPR036864 and IPR046347 and the AflR region IPR013700): a Pfam
+  superfamilies IPR036864 and IPR046347 and the AflR region IPR013700; since card T817, the user, 2026-11-20, 19 more the review of
+  what the list lacked suggested: the HMG box, velvet and SPT23/MGA2 domains, nine fungal TF families or regulatory regions and seven
+  DNA-binding homologous superfamilies): a Pfam
   entry matches its own signature, a CDD or PANTHER signature its own accession (a PANTHER match's ``signature.accession``
   is the family, ``PTHR47785``, whichever subfamily model scored), an InterPro entry any member signature integrated in
-  it, and an entry InterPro no longer holds matches through what its former signatures are now (the list's
-  ``match_accessions``, ``docs/tf_list_validation.md``). FunSuite's rules (``tool`` ``funsuite``) then write:
+  it and, since card T816 (the user, 2026-11-20), in the entries below it in InterPro's own hierarchy that are
+  transcription-factor domains (the list's ``subfamilies``: InterProScan names a match by the entry that integrates the
+  signature, never by that entry's parent). The list names no obsolete accession: the valid entry that stands for an
+  accession of the workbook InterPro no longer holds (``replaces``) also matches through the other entries and signatures
+  the obsolete entry's former signatures are in now. All of it is the list's ``match_accessions``
+  (``docs/tf_list_validation.md``). FunSuite's rules (``tool`` ``funsuite``) then write:
 
   - ``tf_dbd_family``: one row per family of the list a protein matches (a Pfam family integrated in a listed InterPro
     entry is that entry's family: one row naming both list entries), level hint E3 for a ``dbd`` family, E4 for a
@@ -106,7 +112,7 @@ ANNOTATOR = "transcription_factors"
 TOOL = "funsuite"
 DIAMOND_TOOL = "DIAMOND"
 #: The version of this module's rules: it is in the cache key, so a change annotates every protein again.
-TF_VERSION = "3"  # 2 (T484): tf_candidate says its basis (tf_basis, dbd_detected, zn2cys6_only_dbd) and the superfamily switch; 3 (T779): cd12148 is a fungal-specific domain of the Zn(2)Cys(6) subtype, IPR036864 a Zn(2)Cys(6) family
+TF_VERSION = "4"  # 2 (T484): tf_candidate says its basis (tf_basis, dbd_detected, zn2cys6_only_dbd) and the superfamily switch; 3 (T779): cd12148 is a fungal-specific domain of the Zn(2)Cys(6) subtype, IPR036864 a Zn(2)Cys(6) family; 4 (T816): a family is named by the valid accession, a list entry that stands for an obsolete one says so (replaces)
 
 # --------------------------------------------------------------------------------------------------------------------
 # The PI's list and the other resources (package data, ``resources/tf/``)
@@ -115,9 +121,13 @@ TF_DOMAINS_FILE = "tf_domains.tsv"
 TE_DOMAINS_FILE = "te_domains.tsv"
 WORKBOOK_FILE = "TFs_user_list_20260928.xlsx"
 #: The columns of ``tf_domains.tsv``: the PI's (accession, db, source, name_user, tf_role_proposed, flags, rationale),
-#: the confirmed role and its status, and the validation against the InterPro and Pfam releases of the run.
+#: the confirmed role and its status, and the validation against the InterPro and Pfam releases of the run. ``replaces`` is
+#: the accession of the PI's workbook a row stands for when InterPro no longer holds that accession (card T816: the row's
+#: ``accession`` is then the valid entry), and ``subfamilies`` the entries below an InterPro entry of the list in InterPro's
+#: hierarchy that the row also matches through (a part of ``match_accessions``; the ones that are no transcription factor are left out).
 TF_DOMAIN_COLUMNS: tuple[str, ...] = (
     "accession",
+    "replaces",
     "db",
     "source",
     "name_user",
@@ -134,8 +144,12 @@ TF_DOMAIN_COLUMNS: tuple[str, ...] = (
     "integrated_in",
     "pfam_clan",
     "match_accessions",
+    "subfamilies",
     "issues",
 )
+#: The one ``status`` a row of the list has since card T816: an accession the release no longer holds is resolved by the build
+#: script, never listed (:func:`load_tf_list` refuses any other status).
+CURRENT_STATUS = "current"
 TE_DOMAIN_COLUMNS: tuple[str, ...] = (
     "accession",
     "pfam_id",
@@ -272,12 +286,22 @@ class TfListEntry:
     integrated_in: str
     match_accessions: tuple[str, ...]
     interpro_release: str
-    #: InterPro's type of the entry (``Homologous_superfamily``, ``Domain``, ``Family`` ...), empty for a deleted entry (T484).
+    #: InterPro's type of the entry (``Homologous_superfamily``, ``Domain``, ``Family`` ...; T484).
     entry_type: str = ""
+    #: The accession of the PI's workbook this entry stands for, when InterPro no longer holds that one (card T816); else empty.
+    replaces: str = ""
+    #: The entries below the entry in InterPro's hierarchy that it also matches through (a part of ``match_accessions``; T816: every
+    #: InterPro entry of the list has them, less the subfamilies the build script leaves out as no transcription factor).
+    subfamilies: tuple[str, ...] = ()
 
     @property
     def name(self) -> str:
         return self.current_name or self.name_user
+
+    @property
+    def workbook_accession(self) -> str:
+        """The accession the PI's workbook lists this entry under: the obsolete one it replaces, else its own."""
+        return self.replaces or self.accession
 
 
 @cache
@@ -289,6 +313,11 @@ def load_tf_list() -> tuple[TfListEntry, ...]:
             raise ValueError(f"{TF_DOMAINS_FILE}: {row['accession']} has the role {row['tf_role']!r}, not one of {ROLES}")
         if row["curation_status"] != "confirmed":
             raise ValueError(f"{TF_DOMAINS_FILE}: {row['accession']} is not confirmed (curation_status {row['curation_status']!r})")
+        if row["status"] != CURRENT_STATUS:
+            raise ValueError(
+                f"{TF_DOMAINS_FILE}: {row['accession']} has the status {row['status']!r}: the list names valid accessions only "
+                "(resources/tf/build_tf_resources.py resolves an obsolete one, card T816)"
+            )
         entries.append(
             TfListEntry(
                 accession=row["accession"],
@@ -303,6 +332,8 @@ def load_tf_list() -> tuple[TfListEntry, ...]:
                 match_accessions=tuple(accession for accession in row["match_accessions"].split(";") if accession),
                 interpro_release=row["interpro_release"],
                 entry_type=row["entry_type"],
+                replaces=row["replaces"],
+                subfamilies=tuple(accession for accession in row["subfamilies"].split(";") if accession),
             )
         )
     return tuple(entries)
@@ -316,9 +347,10 @@ def load_te_domains() -> frozenset[str]:
 
 def tf_families(rows: Sequence[Any]) -> list[list[Any]]:
     """The list's entries grouped into families: entries whose accessions, ``match_accessions`` or ``integrated_in``
-    share an accession are one family (a Pfam family integrated in a listed InterPro entry, or in the successor of a
-    deleted one). ``rows`` are :class:`TfListEntry` or the build script's mappings; each family lists its InterPro
-    entries first, then in the list's order, and the families come in the order of their first entry."""
+    share an accession are one family (a Pfam family integrated in a listed InterPro entry, or in an entry or subfamily
+    that the valid replacement of an obsolete accession matches through). ``rows`` are :class:`TfListEntry` or the
+    build script's mappings; each family lists its InterPro entries first, then in the list's order, and the families
+    come in the order of their first entry."""
 
     def get(row: Any, key: str) -> str:
         value = row[key] if isinstance(row, Mapping) else getattr(row, key)
@@ -636,7 +668,8 @@ def family_rows(families: Sequence[_Family], te: Sequence[_Location]) -> list[di
                     "name": entry.name_user,
                     "tf_role": entry.tf_role,
                     "flags": list(entry.flags),
-                    **({"status": entry.status} if entry.status != "current" else {}),
+                    # T816: the entry stands for an accession of the PI's workbook that InterPro no longer holds
+                    **({"replaces": entry.replaces} if entry.replaces else {}),
                 }
                 for entry in family.entries
             ],
@@ -876,7 +909,9 @@ def ortholog_rows(
 
 def counts_table(tf_list: Sequence[TfListEntry], counts: Mapping[str, int], genome: str) -> str:
     """One count per list entry in the PI's workbook layout: a row per entry (its sheet, accession and name, in the
-    workbook's order, then the signatures added after it) and a column per genome (this sample's)."""
+    workbook's order, then the signatures added after it) and a column per genome (this sample's). The accession is the
+    list's: for the six rows whose workbook accession InterPro no longer holds it is the valid one (card T816; the row
+    keeps the workbook's place and name, ``tf_domains.tsv`` ``replaces`` names the workbook's accession)."""
     lines = ["\t".join(("list", "accession", "name", genome))]
     for entry in tf_list:
         lines.append("\t".join((sheet_of(entry), entry.accession, entry.name_user, str(counts.get(entry.accession, 0)))))

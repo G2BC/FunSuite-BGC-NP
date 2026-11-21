@@ -6,11 +6,12 @@ the PI's list (`TFs_user_list_20260928.xlsx`, 189 accessions with the proposed r
 `tf_domains.tsv`) against the InterPro and Pfam releases the InterProScan run of BGC Annotate reads
 (InterPro 110.0, Pfam 38.2: InterProScan 6.0.3.0's
 `entries.json` and `pfam_a.dat`). **Nothing was dropped**: every accession is in
-`src/funsuite_bgc_np/resources/tf/tf_domains.tsv` with the columns this page summarises. The transcription-factor
-annotator and `docs/bgc_annotate.md` §15 say how the list is used.
+`src/funsuite_bgc_np/resources/tf/tf_domains.tsv` with the columns this page summarises, the six that InterPro no longer
+holds under the valid accession that stands for each (`replaces` names the workbook's; see *Obsolete accessions of the
+workbook*). The transcription-factor annotator and `docs/bgc_annotate.md` §15 say how the list is used.
 
-19 entries and signatures of InterPro, CDD and PANTHER that are not in the workbook were added to the list after it (card T779,
-see *The signatures added after the workbook*), so the list holds 208 accessions; every other
+38 entries and signatures of InterPro, CDD and PANTHER that are not in the workbook were added to the list after it (card T779,
+see *The signatures added after the workbook*), so the list holds 227 accessions; every other
 table and count below is of the workbook's own 189.
 
 ## The six questions of card T331 and what was decided
@@ -23,7 +24,7 @@ answered it on 2026-10-22 (board decision 48), and the table says so where it ap
 
 | # | question | decided | effect on the resources |
 |---|---|---|---|
-| 1 | IPR012294 (deleted, only member SSF55945 integrated nowhere) | keep matching it through SSF55945, `conditional` | none |
+| 1 | IPR012294 (deleted, only member SSF55945 integrated nowhere) | keep matching it through SSF55945, `conditional` | none then; since card T816 the row is named by IPR012295, the TBP domain superfamily entry, by the user's decision of 2026-11-20, and still matches SSF55945 (`replaces` IPR012294; see *Obsolete accessions of the workbook*) |
 | 2 | IPR012340 (in the workbook's Shelest sheet, not in Shelest 2017's Table 1) | the PI's own addition: keep it, source `PI` | its `source` is `PI` (it was `Shelest2017`) |
 | 3 | the 14 homologous superfamilies, seven of them not `conditional` | keep the roles decision 39 confirmed | none |
 | 4 | `te_domains.tsv` | stays as its recorded query built it (board decision 42); that answer stands for the PI's confirmation (board decision 48, card T401) | the 147 rows' `curation_status` is `confirmed` (it was `proposed`) |
@@ -61,7 +62,7 @@ Every `conditional` entry (it never makes a protein a transcription factor on it
 | IPR010921 | Shelest2017 | Trp repressor/replication initiator | superfamily_suspected |
 | IPR010982 | Shelest2017 | Lambda repressor-like, DNA-binding | superfamily_suspected |
 | IPR010985 | Shelest2017 | Ribbon-helix-helix | superfamily_suspected |
-| IPR012294 | Shelest2017 | Transcription factor TFIID, C-terminal/DNA glycosylase, N-terminal | superfamily_suspected;enzyme_fold |
+| IPR012295 | Shelest2017 | Transcription factor TFIID, C-terminal/DNA glycosylase, N-terminal | superfamily_suspected;enzyme_fold |
 | IPR016177 | Shelest2017 | DNA-binding, integrase-type | superfamily_suspected;te_confusable |
 | IPR012340 | PI | Nucleic acid-binding, OB-fold | superfamily_suspected;enzyme_fold |
 | PF00097 | MycoCosm | Zinc finger, C3HC4 type (RING finger) | - |
@@ -99,10 +100,10 @@ Every `conditional` entry (it never makes a protein a transcription factor on it
 
 ## The signatures added after the workbook (card T779)
 
-The list holds 19 entries and signatures that are not in the workbook: `source` `PI`, role `dbd`,
+The list holds 38 entries and signatures that are not in the workbook: `source` `PI`, role `dbd`,
 `curation_status` `confirmed`, appended after the workbook's rows (the workbook is not changed and `check_workbook` still
 compares the PI's two sheets). A protein that carries one gets the TF call and the role `regulation` through P12, as one that
-carries a Pfam or InterPro entry of the workbook does. Four decisions of the user, all of 2026-11-11:
+carries a Pfam or InterPro entry of the workbook does. Four decisions of the user of 2026-11-11, and one of 2026-11-20:
 
 1. **The signatures InterPro has not integrated** (card T778, question 4; 4 signatures of CDD and PANTHER):
    the bZIP domains cd14688 and cd14686, the fungal TF middle homology region cd12148 and the Zn(II)2Cys6 transcription factor
@@ -128,6 +129,17 @@ carries a Pfam or InterPro entry of the workbook does. Four decisions of the use
    TF-specific region beyond the DNA-binding domain, not DNA-binding itself. It is **not** read as a fungal-specific domain by the
    Zn(2)Cys(6) subtype: InterPro describes the middle homology region (IPR007219) as present "in the large family of fungal zinc cluster
    transcription factors", and this one as a domain of AflR "and related fungal sequences".
+5. **The review of card T817** ("add them to the list", 2026-11-20; 19 rows): the domains
+   behind the reviewed fungal transcription factors of UniProtKB/Swiss-Prot 2026_04 the list did not find (it found 225 of the 243 with
+   experimental evidence of DNA-binding transcription factor activity) and behind genes of the kept runs. Three DNA-binding domain
+   entries, `dbd` with no flag: the HMG box IPR009071 (the list held its two Pfam models alone, which are integrated in it, so they and
+   the entry are one family now), the velvet domain IPR037525 and the SPT23/MGA2 DNA-binding domain IPR057962. Nine family entries or
+   regulatory regions, `dbd` with `tf_specific_non_dbd` (the treatment of group A): the velvet factor IPR021740, the WOPR family IPR018608,
+   AFT IPR014842, Vhr IPR007147, kpeA/SAT20 IPR052973 and its C-terminal domain IPR060413, DbaG IPR053175, IPR053261 and the PANTHER
+   family PTHR45093 (Mss11, Flo8). Seven DNA-binding homologous superfamilies, `dbd` with `superfamily_suspected` (the treatment of group B):
+   APSES IPR036887, NHR/GATA-type IPR013088, HMG box IPR036910, helix-loop-helix IPR036638, C2H2 IPR036236, NDT80 IPR037141 and velvet
+   IPR038491. The MADS-box superfamily IPR036879 the review held back is **not** added: it alone would make 113 genes of the kept
+   Starships regulators, whose only match is that fold model. Each is a row `accepted` (group `T817`) of `tf_candidate_decisions.tsv`.
 
 The other proposals are recorded in `src/funsuite_bgc_np/resources/tf/tf_candidate_decisions.tsv` (`rejected`: the PROSITE
 conserved sites and the protein-interaction, RNA-binding and keyword-only domains; `deferred`: every row that moves no gene of the
@@ -163,43 +175,250 @@ hold it. The match is on the signature's accession: InterProScan 6 writes a PANT
 | IPR036864 | InterPro (110.0) | Zn(2)-C6 fungal-type DNA-binding domain superfamily | Homologous_superfamily | dbd | superfamily_suspected | mined, group B | InterPro 110.0 `entries.json` (database InterPro, Homologous_superfamily; member signatures: G3DSA:4.10.240.10, SSF57701) |
 | IPR046347 | InterPro (110.0) | Basic-leucine zipper domain superfamily | Homologous_superfamily | dbd | superfamily_suspected | mined, group B | InterPro 110.0 `entries.json` (database InterPro, Homologous_superfamily; member signatures: SSF57959) |
 | IPR013700 | InterPro (110.0) | Aflatoxin regulatory protein | Domain | dbd | tf_specific_non_dbd | mined, AflR region | InterPro 110.0 `entries.json` (database InterPro, Domain; member signatures: PF08493) |
+| IPR009071 | InterPro (110.0) | High mobility group box domain | Domain | dbd | - | review, domain or family | InterPro 110.0 `entries.json` (database InterPro, Domain; member signatures: PF00505, PF09011, PS50118, SM00398) |
+| IPR037525 | InterPro (110.0) | Velvet domain | Domain | dbd | - | review, domain or family | InterPro 110.0 `entries.json` (database InterPro, Domain; member signatures: PF11754, PS51821) |
+| IPR057962 | InterPro (110.0) | SPT23/MGA2-like, DNA-binding domain | Domain | dbd | - | review, domain or family | InterPro 110.0 `entries.json` (database InterPro, Domain; member signatures: PF25603) |
+| IPR021740 | InterPro (110.0) | Velvet factor | Family | dbd | tf_specific_non_dbd | review, domain or family | InterPro 110.0 `entries.json` (database InterPro, Family; member signatures: PTHR33572) |
+| IPR018608 | InterPro (110.0) | Global transcription regulator | Family | dbd | tf_specific_non_dbd | review, domain or family | InterPro 110.0 `entries.json` (database InterPro, Family; member signatures: PF09729, PTHR28027) |
+| IPR014842 | InterPro (110.0) | Iron-regulated transcriptional activator AFT | Family | dbd | tf_specific_non_dbd | review, domain or family | InterPro 110.0 `entries.json` (database InterPro, Family; member signatures: PF08731) |
+| IPR007147 | InterPro (110.0) | Transcription factor Vhr | Family | dbd | tf_specific_non_dbd | review, domain or family | InterPro 110.0 `entries.json` (database InterPro, Family; member signatures: PF04001) |
+| IPR052973 | InterPro (110.0) | Transcription factor kpeA/SAT20-like | Family | dbd | tf_specific_non_dbd | review, domain or family | InterPro 110.0 `entries.json` (database InterPro, Family; member signatures: PTHR35392) |
+| IPR060413 | InterPro (110.0) | Transcription factor KpeA/SAT20-like, C-terminal domain | Domain | dbd | tf_specific_non_dbd | review, domain or family | InterPro 110.0 `entries.json` (database InterPro, Domain; member signatures: PF27566) |
+| IPR053175 | InterPro (110.0) | Transcription factor DbaG | Family | dbd | tf_specific_non_dbd | review, domain or family | InterPro 110.0 `entries.json` (database InterPro, Family; member signatures: PTHR38791) |
+| IPR053261 | InterPro (110.0) | Regulatory protein for polyketide-peptide biosynthesis | Family | dbd | tf_specific_non_dbd | review, domain or family | InterPro 110.0 `entries.json` (database InterPro, Family; member signatures: PTHR41813) |
+| PTHR45093 | PANTHER (19.0) | TRANSCRIPTION ACTIVATOR MSS11 | Family | dbd | tf_specific_non_dbd | review, domain or family | InterPro 110.0 `entries.json` (database PANTHER, integrated in no entry, 4 subfamily models); PANTHER 19.0 `PAINT_Annotations/PTHR45093.json` and `Tree_MSF/PTHR45093.tree` |
+| IPR036887 | InterPro (110.0) | HTH APSES-type DNA-binding domain superfamily | Homologous_superfamily | dbd | superfamily_suspected | review, superfamily | InterPro 110.0 `entries.json` (database InterPro, Homologous_superfamily; member signatures: G3DSA:3.10.260.10, SSF54616) |
+| IPR013088 | InterPro (110.0) | Zinc finger, NHR/GATA-type | Homologous_superfamily | dbd | superfamily_suspected | review, superfamily | InterPro 110.0 `entries.json` (database InterPro, Homologous_superfamily; member signatures: G3DSA:3.30.50.10) |
+| IPR036910 | InterPro (110.0) | High mobility group box domain superfamily | Homologous_superfamily | dbd | superfamily_suspected | review, superfamily | InterPro 110.0 `entries.json` (database InterPro, Homologous_superfamily; member signatures: G3DSA:1.10.30.10, SSF47095) |
+| IPR036638 | InterPro (110.0) | Helix-loop-helix DNA-binding domain superfamily | Homologous_superfamily | dbd | superfamily_suspected | review, superfamily | InterPro 110.0 `entries.json` (database InterPro, Homologous_superfamily; member signatures: G3DSA:4.10.280.10, SSF47459) |
+| IPR036236 | InterPro (110.0) | Zinc finger C2H2 superfamily | Homologous_superfamily | dbd | superfamily_suspected | review, superfamily | InterPro 110.0 `entries.json` (database InterPro, Homologous_superfamily; member signatures: SSF57667) |
+| IPR037141 | InterPro (110.0) | NDT80, DNA-binding domain superfamily | Homologous_superfamily | dbd | superfamily_suspected | review, superfamily | InterPro 110.0 `entries.json` (database InterPro, Homologous_superfamily; member signatures: G3DSA:2.60.40.1390) |
+| IPR038491 | InterPro (110.0) | Velvet domain superfamily | Homologous_superfamily | dbd | superfamily_suspected | review, superfamily | InterPro 110.0 `entries.json` (database InterPro, Homologous_superfamily; member signatures: G3DSA:2.60.40.3960) |
 
-## Accessions InterPro 110.0 no longer holds (6)
+## Obsolete accessions of the workbook, resolved to InterPro 110.0 (6)
 
-Each was looked up in InterPro's own history (never from memory). A deleted entry matches through the
-InterPro 110.0 entries that now integrate the member signatures it had, and through any of
-those signatures that no entry integrates (`match_accessions`); its role is the list's.
+The PI's workbook names 6 InterPro accessions that InterPro 110.0 no longer holds. Each was looked
+up in InterPro's own history (never from memory). **The list names none of them** (card T816, the user, 2026-11-20:
+"resolve obsolete regulator families and update PI list ... IPR007087 is obsolete, IPR013087 is valid with the
+subfamilies"): the row keeps the workbook's place, name (`name_user`), role and flags, its `accession` is the valid
+accession of InterPro 110.0 and `replaces` is the workbook's. A family is therefore named by a valid accession in
+every evidence row, summary, export and page (until card T816 the family carried the obsolete accession and the web
+said "deleted from InterPro").
 
-| accession | the list's name | what happened | former signatures | matched through (`match_accessions`) | source |
-|---|---|---|---|---|---|
-| IPR000005 | Helix-turn-helix, AraC type | deleted 2010-10-28 | PF00165, PR00032, PS01124, PS00041, SM00342 | IPR018060, IPR018062, IPR020449 | InterPro API, HTTP 410 (deletion_date 2010-10-28, history.signatures) |
-| IPR001808 | Bacterial regulatory protein, Crp | deleted 2015-07-01 | PR00034, PS00042, PF00325, SM00419 | IPR012318, IPR018335 | InterPro API, HTTP 410 (deletion_date 2015-07-01, history.signatures) |
-| IPR004022 | DDT | merged into IPR018501 in InterPro 57.0 | PF02791 | IPR018501 | InterPro API, HTTP 204 (no record); InterPro 56.0 interpro.xml: IPR004022 with member PF02791, and IPR018501 holding IPR004022 as a secondary accession (sec_ac); entry.list of 56.0 lists IPR004022, that of 57.0 does not |
-| IPR007087 | Zinc finger, C2H2-type | deleted 2017-02-23 | SM00355, PS00028, PS50157, PF00096, PF16622, PF13465, PF13912 | IPR013087, IPR041697, PF13465 | InterPro API, HTTP 410 (deletion_date 2017-02-23, history.signatures) |
-| IPR008895 | YL1 nuclear | deleted 2024-08-20 | PF05764, PTHR13275 | IPR046757, PTHR13275 | InterPro API, HTTP 410 (deletion_date 2024-08-20, history.signatures) |
-| IPR012294 | Transcription factor TFIID, C-terminal/DNA glycosylase, N-terminal | deleted in InterPro 35.0 | SSF55945 | SSF55945 | InterPro API, HTTP 204 (no record); InterPro 34.0 interpro.xml: IPR012294 with its only member SSF55945; InterPro 35.0 interpro.xml lists it under deleted_entries (del_ref) and no entry integrates SSF55945 |
+**The rule.** The valid accession is the InterPro 110.0 entry that integrates the most of the obsolete entry's
+former member signatures (a tie stops the build: a person decides); when no entry integrates any, it is the one signature
+itself, unless a person decided the entry (below). The row matches (`match_accessions`) through the valid accession, through
+the other entries that integrate a former signature and a former signature no entry integrates (*also matched through*),
+and through the subfamilies of those entries (the next section). The role is the list's.
 
-**No successor entry:** IPR012294. No InterPro 110.0 entry integrates its
-former signature, so the list entry matches that signature itself (a SUPERFAMILY model). This is the one
-reading of the list that is not an InterPro entry's. Kept (board decision 42, question 1): the entry matches
-through that signature and stays `conditional`; matching it through the TBP-domain superfamily entry
-(IPR012295) or dropping it, the two other ways the card named, were not chosen.
+| workbook accession (`replaces`) | the list's name | what happened | former signatures | valid accession (`accession`) | also matched through | subfamilies matched | source |
+|---|---|---|---|---|---|---|---|
+| IPR000005 | Helix-turn-helix, AraC type | deleted 2010-10-28 | PF00165, PR00032, PS01124, PS00041, SM00342 | IPR018060 (AraC-like, DNA binding HTH domain; InterPro, Domain) | IPR018062 (HTH domain AraC-type, conserved site), IPR020449 (Transcription regulator HTH, AraC- type, HTH domain) | - | InterPro API, HTTP 410 (deletion_date 2010-10-28, history.signatures) |
+| IPR001808 | Bacterial regulatory protein, Crp | deleted 2015-07-01 | PR00034, PS00042, PF00325, SM00419 | IPR012318 (Crp-type HTH domain; InterPro, Domain) | IPR018335 (Transcription regulator HTH, Crp-type, conserved site) | - | InterPro API, HTTP 410 (deletion_date 2015-07-01, history.signatures) |
+| IPR004022 | DDT | merged into IPR018501 in InterPro 57.0 | PF02791 | IPR018501 (DDT domain; InterPro, Domain) | - | - | InterPro API, HTTP 204 (no record); InterPro 56.0 interpro.xml: IPR004022 with member PF02791, and IPR018501 holding IPR004022 as a secondary accession (sec_ac); entry.list of 56.0 lists IPR004022, that of 57.0 does not |
+| IPR007087 | Zinc finger, C2H2-type | deleted 2017-02-23 | SM00355, PS00028, PS50157, PF00096, PF16622, PF13465, PF13912 | IPR013087 (Zinc finger C2H2-type; InterPro, Domain) | IPR041697 (Zinc-finger C2H2-type 11), PF13465 (Zinc-finger double domain) | 19 | InterPro API, HTTP 410 (deletion_date 2017-02-23, history.signatures) |
+| IPR008895 | YL1 nuclear | deleted 2024-08-20 | PF05764, PTHR13275 | IPR046757 (Vps72/YL1, N-terminal; InterPro, Domain) | PTHR13275 (YL-1 PROTEIN TRANSCRIPTION FACTOR-LIKE 1) | - | InterPro API, HTTP 410 (deletion_date 2024-08-20, history.signatures) |
+| IPR012294 | Transcription factor TFIID, C-terminal/DNA glycosylase, N-terminal | deleted in InterPro 35.0 | SSF55945 | IPR012295 (TBP domain superfamily; InterPro, Homologous_superfamily) | SSF55945 (TATA-box binding protein-like) | - | InterPro API, HTTP 204 (no record); InterPro 34.0 interpro.xml: IPR012294 with its only member SSF55945; InterPro 35.0 interpro.xml lists it under deleted_entries (del_ref) and no entry integrates SSF55945 |
 
-**Checked by a test (card T488, comparison row B26).** `tests/test_annotation_tf.py` reads the InterPro 110.0 state of
-the six deleted accessions and of every accession they match through (the fixture
+**Named by a decision: IPR012294.** No InterPro 110.0 entry integrates its one former signature, SUPERFAMILY SSF55945 (TATA-box binding protein-like); IPR012295, "TBP domain superfamily" (CATH-Gene3D G3DSA:3.30.310.10), is the entry of the same fold that a reader of InterPro names, and the user's answer of 2026-11-20 is "Yes" to matching it; SSF55945 is still matched (board decision 42, question 1, kept it alone).
+The row is `conditional`, as the workbook's was.
+
+**Checked by a test (cards T488 and T816, comparison row B26).** `tests/test_annotation_tf.py` reads the InterPro 110.0 state of
+the six obsolete accessions, of every accession their rows match through and of every entry below an entry of the list (the fixture
 `tests/fixtures/annotation/transcription_factors/interpro_110_resolution.tsv`, from the `entries.json` of the InterPro 110.0
-data InterProScan installs; an `integration` twin re-derives it from an installed release) and fails a deleted accession
-that the release still holds, one that resolves to itself or to another deleted entry, a target the release does not
-hold, and a `no_successor_entry` issue that does not match what the release has. The *R. edulis* Methods Report v2 lists
-the same six deleted accessions (seven rows); two of its mappings differ from this list's in detail: it maps IPR012294 to
+data InterProScan installs and the release's `ParentChildTreeFile.txt`; an `integration` twin re-derives the catalogue's part from an
+installed release) and fails an obsolete accession that the release still holds, a row named by an accession the release
+does not hold or by another obsolete one, a valid accession that is neither the entry with the most former signatures nor a
+recorded decision, a subfamily that is not below an entry of its row, an entry below a row that is neither matched nor left
+out with a reason, and a target the release does not hold. The *R. edulis* Methods Report v2 lists
+the same six accessions (seven rows) and maps IPR012294 to IPR012295, as this list now does; it maps IPR000005 to IPR018060
+only, where this list also matches through IPR018062 and IPR020449, the entries that now integrate the entry's other former
+signatures (PS00041, PR00032).
+
+## Subfamilies: the entries below an entry of the list (105 matched, 17 left out)
+
+InterPro arranges its entries in a hierarchy: an entry below another is a more specific kind of it (the Tri6-like C2H2
+zinc finger below the C2H2 zinc finger, the INO2 bHLH domain below the bHLH domain). InterProScan names a match by the
+entry that integrates its signature and **never by that entry's parent**, so a protein whose only match is a signature of a
+subfamily was not found by the list. Since card T816 every InterPro entry of the list, of the workbook or added after it,
+matches through the entries below it in InterPro 110.0's own hierarchy (`subfamilies`, a part of `match_accessions`; read
+from the release's `ParentChildTreeFile.txt`, pinned by size and sha256 in the build script, because the InterProScan install holds
+no hierarchy). A subfamily takes its row's role on a protein, as a member signature of the entry itself does. The user's answers of 2026-11-20 (card T816): "yes" to the subfamilies of every entry, "only transcription factors".
+
+**Only transcription factors.** The subfamilies of a `dbd` row were read one by one in InterPro's own description of the entry
+(the InterPro API, 2026-11-20). One is **left out** when that description names something that is no transcription factor: RNA
+binding or splicing, an enzyme, a ubiquitin ligase, a coactivator or a cofactor's protein-interaction finger, or proteins of
+viruses and archaea alone (the row then carries the issue `subfamilies_left_out`; an entry below one that is left out is left
+out with it). One whose description states no function is **kept**: nothing says it is not a transcription factor, and it is
+a finger or homeodomain of its family's kind, as the family's own signatures are; those are marked *function not stated* so that
+the PI can take one out. The subfamilies of a `coregulator` or `conditional` row were not judged: such a row never makes a
+transcription-factor call, so they take its role as they are.
+
+| entry of the list | the list's role | subfamilies matched | left out |
+|---|---|---|---|
+| IPR000551 (MerR-type HTH domain) | dbd | 2 | - |
+| IPR000571 (Zinc finger, CCCH-type) | conditional | 4 | - |
+| IPR000814 (TATA-box binding protein) | coregulator | 3 | - |
+| IPR000944 (Transcription regulator Rrf2) | dbd | 3 | - |
+| IPR001138 (Zn(2)Cys(6) fungal-type DNA-binding domain) | dbd | 1 | - |
+| IPR001356 (Homeodomain) | dbd | 5 | - |
+| IPR001387 (Cro/C1-type, helix-turn-helix domain) | dbd | 3 | - |
+| IPR001699 (T-box transcription factor) | dbd | 1 | - |
+| IPR001766 (Fork head domain) | dbd | 24 | - |
+| IPR001878 (Zinc finger, CCHC-type) | conditional | 2 | - |
+| IPR002100 (Transcription factor, MADS-box) | dbd | 2 | - |
+| IPR004181 (Zinc finger, MIZ-type) | coregulator | 1 | - |
+| IPR004645 (DNA-binding protein Tfx, archaea) | dbd | 1 | - |
+| IPR004826 (Basic leucine zipper domain, Maf-type) | dbd | 1 | - |
+| IPR004827 (Basic-leucine zipper domain) | dbd | 3 | - |
+| IPR013087 (Zinc finger C2H2-type) | dbd | 19 | IPR000690, IPR003604, IPR013085, IPR022755, IPR034731, IPR048414, IPR049009, IPR054177, IPR059042 |
+| IPR011598 (Myc-type, basic helix-loop-helix (bHLH) domain) | dbd | 25 | IPR028819, IPR028822, IPR056193, IPR056194 |
+| IPR013921 (Mediator complex, subunit Med20) | coregulator | 1 | - |
+| IPR039355 (Transcription factor GATA) | dbd | 2 | - |
+| IPR009071 (High mobility group box domain) | dbd | 2 | IPR029215, IPR047443, IPR048016, IPR055339 |
+
+| subfamily | its name | type | directly below | member signatures | entry of the list | matched or left out |
+|---|---|---|---|---|---|---|
+| IPR037392 | YfmP, Helix-Turn-Helix DNA binding domain | Domain | IPR000551 | cd04774 | IPR000551 | matched |
+| IPR048225 | MlrA-like, HTH domain | Domain | IPR000551 | cd04763 | IPR000551 | matched |
+| IPR041367 | E3 ligase, CCCH-type zinc finger | Domain | IPR000571 | PF18044 | IPR000571 | matched |
+| IPR054361 | Zinc finger CCCH domain-containing protein 4/6/8, CCCH zinc finger | Domain | IPR000571 | PF22623 | IPR000571 | matched |
+| IPR054429 | Muscleblind-like, CCCH zinc finger | Domain | IPR000571 | PF22628 | IPR000571 | matched |
+| IPR057674 | RBM22, CCCH zinc finger domain | Domain | IPR000571 | PF25584 | IPR000571 | matched |
+| IPR015445 | TATA-Box binding protein-like 1 | Family | IPR000814 | cd04517 | IPR000814 | matched |
+| IPR033710 | TATA-box binding protein, eukaryotic | Family | IPR000814 | cd04516 | IPR000814 | matched |
+| IPR033711 | TATA-box binding protein, archaea | Family | IPR000814 | cd04518 | IPR000814 | matched |
+| IPR010242 | Transcription factor HTH, IscR | Family | IPR000944 | MF_01176, TIGR02010 | IPR000944 | matched |
+| IPR014290 | SUF system FeS cluster assembly regulator | Family | IPR000944 | TIGR02944 | IPR000944 | matched |
+| IPR023761 | Transcriptional repressor HTH, NsrR | Family | IPR000944 | MF_01177 | IPR000944 | matched |
+| IPR020448 | Maltose fermentation regulatory protein, DNA-binding domain | Domain | IPR001138 | PR00054 | IPR001138 | matched |
+| IPR000747 | Homeodomain engrailed | Domain | IPR020479 | PR00026 | IPR001356 | matched |
+| IPR008422 | KN homeodomain | Domain | IPR001356 | PF05920 | IPR001356 | matched |
+| IPR020479 | Homeodomain, metazoa | Domain | IPR001356 | PR00024 | IPR001356 | matched |
+| IPR056560 | Nodulin homeobox, homeobox-like domain | Domain | IPR001356 | PF24426 | IPR001356 | matched; *function not stated*: the homeobox-like domain of the plant Nodulin homeobox proteins: "detectable sequence similarity to known homeobox domains" |
+| IPR058631 | Teashirt homolog 1-3-like, homeodomain | Domain | IPR001356 | PF26094 | IPR001356 | matched |
+| IPR039554 | HigA2-like, helix-turn-helix domain | Domain | IPR001387 | PF13744 | IPR001387 | matched |
+| IPR055172 | RsaL-like, HTH domain | Domain | IPR001387 | PF22495 | IPR001387 | matched |
+| IPR057937 | Transcription regulator HVO_2718-like, helix-turn-helix domain | Domain | IPR001387 | PF24250 | IPR001387 | matched |
+| IPR002070 | Transcription factor, Brachyury | Family | IPR001699 | PR00938 | IPR001699 | matched |
+| IPR047364 | Forkhead box protein S1, Forkhead domain | Domain | IPR001766 | cd20037 | IPR001766 | matched |
+| IPR047366 | Hepatocyte nuclear factor 3-gamma, forkhead domain | Domain | IPR001766 | cd20040 | IPR001766 | matched |
+| IPR047388 | Protein fork head-like, forkhead domain | Domain | IPR001766 | cd20041 | IPR001766 | matched |
+| IPR047389 | Forkhead box protein B1/B2, forkhead domain | Domain | IPR001766 | cd20043 | IPR001766 | matched |
+| IPR047391 | Forkhead box protein C1/C2-like, forkhead domain | Domain | IPR001766 | cd20044 | IPR001766 | matched |
+| IPR047392 | Forkhead box protein D3, forkhead domain | Domain | IPR001766 | cd20047 | IPR001766 | matched |
+| IPR047393 | Forkhead box protein J2, forkhead domain | Domain | IPR001766 | cd20051 | IPR001766 | matched |
+| IPR047394 | Forkhead box protein K1, forkhead domain | Domain | IPR001766 | cd20054 | IPR001766 | matched |
+| IPR047397 | Forkhead box protein K2, forkhead domain | Domain | IPR001766 | cd20055 | IPR001766 | matched |
+| IPR047401 | Forkhead box protein N1, forkhead domain | Domain | IPR001766 | cd20056 | IPR001766 | matched |
+| IPR047403 | Forkhead box protein N2, forkhead domain | Domain | IPR001766 | cd20058 | IPR001766 | matched |
+| IPR047408 | Forkhead box protein O1, forkhead domain | Domain | IPR001766 | cd20060 | IPR001766 | matched |
+| IPR047409 | Forkhead box protein O4, forkhead domain | Domain | IPR001766 | cd20062 | IPR001766 | matched |
+| IPR047410 | Forkhead box protein O6, forkhead domain | Domain | IPR001766 | cd20063 | IPR001766 | matched |
+| IPR047412 | Forkhead box protein P1/P2, forkhead domain | Domain | IPR001766 | cd20065 | IPR001766 | matched |
+| IPR047413 | Forkhead box protein P3, forkhead domain | Domain | IPR001766 | cd20066 | IPR001766 | matched |
+| IPR047414 | Forkhead box protein P4, forkhead domain | Domain | IPR001766 | cd20067 | IPR001766 | matched |
+| IPR047511 | Forkhead box protein H1, forkhead domain | Domain | IPR001766 | cd20022 | IPR001766 | matched |
+| IPR047512 | Forkhead box protein J1, forkhead domain | Domain | IPR001766 | cd20023 | IPR001766 | matched |
+| IPR047514 | Forkhead box protein L1, forkhead domain | Domain | IPR001766 | cd20027 | IPR001766 | matched |
+| IPR047515 | Forkhead box protein L2, forkhead domain | Domain | IPR001766 | cd20028 | IPR001766 | matched |
+| IPR047516 | Forkhead box protein M1, forkhead domain | Domain | IPR001766 | cd20029 | IPR001766 | matched |
+| IPR047518 | Forkhead box protein Q1, forkhead domain | Domain | IPR001766 | cd20034 | IPR001766 | matched |
+| IPR047519 | Forkhead box protein Q2-like, forkhead domain | Domain | IPR001766 | cd20035 | IPR001766 | matched |
+| IPR025829 | Zinc knuckle CX2CX3GHX4C | Domain | IPR001878 | PF13696 | IPR001878 | matched |
+| IPR054081 | Lin-28A-like, second zinc knuckle | Domain | IPR001878 | PF21890 | IPR001878 | matched |
+| IPR033896 | MADS MEF2-like, N-terminal | Domain | IPR002100 | cd00265 | IPR002100 | matched |
+| IPR033897 | SRF-like, MADS-box | Domain | IPR002100 | cd00266 | IPR002100 | matched |
+| IPR031141 | E3 SUMO-protein ligase SIZ1/2, SP-RING finger | Domain | IPR004181 | cd16792, cd16793 | IPR004181 | matched |
+| IPR018384 | DNA-binding protein Tfx, euryarchaeota | Family | IPR004645 | MF_00620, PIRSF004932 | IPR004645 | matched |
+| IPR043321 | BACH, basic leucine zipper (bZIP) domain | Domain | IPR004826 | cd14719 | IPR004826 | matched |
+| IPR044759 | RF2-like transcription factor, bZIP domain | Domain | IPR004827 | cd14703 | IPR004827 | matched |
+| IPR045314 | G-box binding factor 1-like, bZIP domain, plant | Domain | IPR004827 | cd14702 | IPR004827 | matched |
+| IPR047106 | Nuclear factor interleukin-3-regulated protein-like , bZIP domain | Domain | IPR004827 | cd14694 | IPR004827 | matched |
+| IPR000690 | Matrin/U1-C, C2H2-type zinc finger | Domain | IPR003604 | PS50171 | IPR013087 | **left out**: RNA binding and splicing: the Matrin/U1-C zinc finger, below IPR003604 |
+| IPR003604 | Matrin/U1-C-like, C2H2-type zinc finger | Domain | IPR013087 | SM00451 | IPR013087 | **left out**: RNA binding and splicing: "U1-type zinc finger domains ... present in matrin, U1 small nuclear ribonucleoprotein C and other RNA-binding proteins" |
+| IPR013085 | U1-C, C2H2-type zinc finger | Domain | IPR000690 | PF06220 | IPR013087 | **left out**: splicing: the zinc finger of the U1 small nuclear ribonucleoprotein C, below IPR000690 |
+| IPR022755 | Zinc finger, double-stranded RNA binding | Domain | IPR013087 | PF12171 | IPR013087 | **left out**: RNA binding: the JAZ "dsRNA-binding ZF protein" zinc fingers; its one signature, PF12171, is a row of the list (`conditional`, `rna_binding`) and stays a family of its own |
+| IPR031514 | Aberrant zinc-finger domain | Domain | IPR013087 | PF17017 | IPR013087 | matched; *function not stated*: "an aberrant zinc-finger motif of Cx(4)C2H repeated found in a group of largely microsporidia-specific proteins" |
+| IPR034729 | Zinc finger CCHC HIVEP-type | Domain | IPR013087 | PS51811 | IPR013087 | matched |
+| IPR034731 | Zinc finger CCHC FOG-type | Domain | IPR013087 | PS51810 | IPR013087 | **left out**: protein interaction of a cofactor: the fingers of the Friend of GATA (FOG) transcriptional cofactors that "mediate interactions with GATA N-terminal zinc fingers", not DNA binding |
+| IPR041057 | ZHX, C2H2 finger domain | Domain | IPR013087 | PF18387 | IPR013087 | matched |
+| IPR048403 | Zinc finger 512, zinc finger | Domain | IPR013087 | PF21367 | IPR013087 | matched; *function not stated*: the zinc fingers of human ZNF512 and related chordate proteins: "The function of these domains is unknown" |
+| IPR048414 | Histone-lysine N-methyltransferase PRDM9-like, C2H2 zinc finger-like | Domain | IPR013087 | PF21225 | IPR013087 | **left out**: an enzyme: the zinc finger of the histone-lysine N-methyltransferase PRDM9 |
+| IPR048420 | Zap1-like, C2H2 zinc finger 1 | Domain | IPR013087 | PF21816 | IPR013087 | matched |
+| IPR049009 | Protein arginine N-methyltransferase 3, C2H2 zinc finger | Domain | IPR013087 | PF21336 | IPR013087 | **left out**: an enzyme: the zinc finger of protein arginine N-methyltransferase 3 |
+| IPR054177 | Uncharacterized protein B-129, C2H2 zinc finger | Domain | IPR013087 | PF22034 | IPR013087 | **left out**: no eukaryotic protein: "a group of poorly characterised viral and archaeal proteins" (protein B-129 of Sulfolobus spindle-shape virus 1) |
+| IPR055186 | BIRD-IDD transcription factor, second C2H2 zinc finger | Domain | IPR013087 | PF22996 | IPR013087 | matched |
+| IPR055187 | BIRD-IDD transcription factor, third C2HC zinc finger | Domain | IPR013087 | PF22995 | IPR013087 | matched |
+| IPR056380 | ASCIZ, forth C2H2 zinc finger domain | Domain | IPR013087 | PF24761 | IPR013087 | matched |
+| IPR056436 | ZIC1-5/GLI1-3like, C2H2 zinc finger | Domain | IPR013087 | PF23561 | IPR013087 | matched |
+| IPR056438 | CTCF-like, C2H2 zinc finger | Domain | IPR013087 | PF23611 | IPR013087 | matched |
+| IPR056545 | ASCIZ, first and second C2H2 zinc finger domains | Domain | IPR013087 | PF24757 | IPR013087 | matched |
+| IPR057829 | ZNF142, C2H2 zinc finger 21/23 | Domain | IPR013087 | PF23612 | IPR013087 | matched |
+| IPR059009 | C2H2-domain containing protein, first zinc finger domain | Domain | IPR013087 | PF26177 | IPR013087 | matched; *function not stated*: "the first C2H2 zinc finger domain in C2H2 domain-containing proteins found in fungi" |
+| IPR059042 | ZNF598, C2H2 zinc finger domain | Domain | IPR013087 | PF23208 | IPR013087 | **left out**: a ubiquitin ligase: the zinc finger of the "E3 ubiquitin-protein ligase ZNF598", of the ribosome quality control |
+| IPR059058 | Zinc finger protein 462, C2H2 zinc finger | Domain | IPR013087 | PF23075 | IPR013087 | matched |
+| IPR059059 | Zinc finger protein 462-like, seventh C2H2 zinc finger | Domain | IPR013087 | PF23225 | IPR013087 | matched |
+| IPR059074 | Z280C/D-like, C2H2 zinc finger | Domain | IPR013087 | PF25414 | IPR013087 | matched |
+| IPR059095 | C2H2-domain containing protein, second zinc finger domain | Domain | IPR013087 | PF26176 | IPR013087 | matched; *function not stated*: "the second C2H2 zinc finger domain in putative C2H2 domain-containing proteins found in fungi"; "also includes putative Rrn9 domain-containing protein" |
+| IPR060130 | CASZ1-like, zinc finger | Domain | IPR013087 | PF26743 | IPR013087 | matched |
+| IPR060750 | Tri6-like, C2H2 zinc finger domain | Domain | IPR013087 | PF27716 | IPR013087 | matched |
+| IPR015789 | Twist-related, basic helix-loop-helix domain | Domain | IPR011598 | cd11464 | IPR011598 | matched |
+| IPR024098 | Transcription factor EB, bHLHzip domain | Domain | IPR011598 | cd18927 | IPR011598 | matched |
+| IPR024100 | Transcription factor E3, bHLHzip domain | Domain | IPR011598 | cd18928 | IPR011598 | matched |
+| IPR028819 | Nuclear receptor coactivator 1, basic helix-loop-helix | Domain | IPR056193 | cd18948 | IPR011598 | **left out**: a coactivator: nuclear receptor coactivator 1 (InterPro2GO: transcription coactivator activity), below IPR056193 |
+| IPR028822 | Nuclear receptor coactivator 2, basic helix-loop-helix | Domain | IPR056193 | cd18950 | IPR011598 | **left out**: a coactivator: nuclear receptor coactivator 2 (InterPro2GO: transcription coactivator activity), below IPR056193 |
+| IPR032644 | Transcription factor HES-7, basic helix-loop-helix-orange domain | Domain | IPR011598 | cd11462 | IPR011598 | matched |
+| IPR032655 | Neurogenin-2, basic helix-loop-helix domain | Domain | IPR011598 | cd19717 | IPR011598 | matched |
+| IPR032656 | Neurogenin-3, basic helix-loop-helix domain | Domain | IPR011598 | cd19718 | IPR011598 | matched |
+| IPR032657 | Oligodendrocyte transcription factor 1, basic helix-loop-helix domain | Domain | IPR011598 | cd18942 | IPR011598 | matched |
+| IPR032658 | Oligodendrocyte transcription factor 2, basic helix-loop-helix domain | Domain | IPR011598 | cd18940 | IPR011598 | matched |
+| IPR032659 | Oligodendrocyte transcription factor 3, basic helix-loop-helix domain | Domain | IPR011598 | cd18941 | IPR011598 | matched |
+| IPR032660 | Transcription factor ATOH8, basic helix-loop-helix domain | Domain | IPR011598 | cd11421 | IPR011598 | matched |
+| IPR032661 | Transcription factor ATOH1, basic helix-loop-helix domain | Domain | IPR011598 | cd19713 | IPR011598 | matched |
+| IPR033348 | Aryl hydrocarbon receptor, basic helix-loop-helix domain | Domain | IPR011598 | cd11436 | IPR011598 | matched |
+| IPR039092 | Aryl hydrocarbon receptor repressor, basic helix-loop-helix domain | Domain | IPR011598 | cd11435 | IPR011598 | matched |
+| IPR040106 | Protein Esc1, basic helix-loop-helix-zipper domain | Domain | IPR011598 | cd19690 | IPR011598 | matched |
+| IPR045239 | Transcription factor bHLH95-like, basic helix-loop-helix domain | Domain | IPR011598 | cd11393 | IPR011598 | matched |
+| IPR045896 | Transcription factor MYC1-like, bHLH domain | Domain | IPR011598 | cd18918 | IPR011598 | matched |
+| IPR047093 | Twist-related protein 1, basic helix-loop-helix domain | Domain | IPR011598 | cd11412 | IPR011598 | matched |
+| IPR047094 | Twist-related protein 2, basic helix-loop-helix domain | Domain | IPR011598 | cd19700 | IPR011598 | matched |
+| IPR047206 | Centromere-binding protein 1-like, bHLHzip domain | Domain | IPR011598 | cd11398 | IPR011598 | matched |
+| IPR047265 | Transcription factor PIF1-like, basic helix-loop-helix domain | Domain | IPR011598 | cd11445 | IPR011598 | matched |
+| IPR048064 | Upstream transcription factor 3, basic helix-loop-helix domain | Domain | IPR011598 | cd18910 | IPR011598 | matched |
+| IPR056192 | NPAS4, bHLH domain | Domain | IPR011598 | PF23183 | IPR011598 | matched |
+| IPR056193 | Nuclear receptor coactivator 1-3, bHLH domain | Domain | IPR011598 | PF23172 | IPR011598 | **left out**: a coactivator: the bHLH domain of the nuclear receptor coactivators NCOA1 to NCOA3, which "bind to nuclear hormone receptors" |
+| IPR056194 | Nuclear receptor coactivator 3, basic helix-loop-helix | Domain | IPR056193 | cd18949 | IPR011598 | **left out**: a coactivator: nuclear receptor coactivator 3, below IPR056193 |
+| IPR057071 | INO2 bHLH domain | Domain | IPR011598 | PF23179 | IPR011598 | matched |
+| IPR057072 | INO4, bHLH domain | Domain | IPR011598 | PF23181 | IPR011598 | matched |
+| IPR057075 | Iron-related transcription factor 3, bHLH domain | Domain | IPR011598 | PF23177 | IPR011598 | matched |
+| IPR016532 | Mediator of RNA polymerase II transcription subunit 20 | Family | IPR013921 | PIRSF007945 | IPR013921 | matched |
+| IPR016374 | Transcription factor, GATA-2/3 | Family | IPR039355 | PIRSF003027 | IPR039355 | matched |
+| IPR016375 | Transcription factor GATA-4/5/6 | Family | IPR039355 | PIRSF003028 | IPR039355 | matched |
+| IPR029215 | High mobility group box domain 5 | Domain | IPR009071 | PF14887, cd22002 | IPR009071 | **left out**: no DNA binding: the fifth HMG box of the nucleolar transcription factor UBF, which "has lost DNA-binding ability" |
+| IPR047443 | Nuclear SET domain-containing protein 2, HMG box | Domain | IPR009071 | cd21991 | IPR009071 | **left out**: an enzyme: the HMG box of the histone-lysine N-methyltransferase NSD2 |
+| IPR048016 | HMG domain-containing protein 4, HMG-box | Domain | IPR009071 | cd21982 | IPR009071 | **left out**: a chromosomal protein: the HMG box of HMGXB4, "a non-histone chromosomal protein" |
+| IPR049523 | HMG box transcription factor BBX, HMG-box domain | Domain | IPR009071 | cd21989 | IPR009071 | matched |
+| IPR055339 | WD repeat and HMG-box DNA-binding protein 1, HMG-box | Domain | IPR009071 | PF24815, cd21993 | IPR009071 | **left out**: DNA replication: the HMG box of WDHD1 (AND-1), "a replication initiation factor" |
+| IPR058607 | Protein capicua homolog-like, high mobility group box | Domain | IPR009071 | cd21990 | IPR009071 | matched |
+
+**Checked by a test (cards T488 and T816, comparison row B26).** `tests/test_annotation_tf.py` reads the InterPro 110.0 state of
+the six obsolete accessions and of every accession their rows match through (the fixture
+`tests/fixtures/annotation/transcription_factors/interpro_110_resolution.tsv`, from the `entries.json` of the InterPro 110.0
+data InterProScan installs and the release's `ParentChildTreeFile.txt`; an `integration` twin re-derives the catalogue's part from an
+installed release) and fails an obsolete accession that the release still holds, a row named by an accession the release
+does not hold or by another obsolete one, a valid accession that is not the entry with the most former signatures, a
+subfamily that is not below an entry of the row, a target the release does not hold, and a `no_successor_entry` issue
+that does not match what the release has. The *R. edulis* Methods Report v2 lists
+the same six accessions (seven rows); two of its mappings differ from this list's in detail: it maps IPR012294 to
 IPR012295 (the choice above) and IPR000005 to IPR018060 only, where this list also matches through IPR018062 and IPR020449,
 the entries that now integrate the entry's other former signatures (PS00041, PR00032).
 
-## Homologous superfamilies (14)
+## Homologous superfamilies (15)
 
 The card makes a homologous-superfamily entry `conditional` by default; decision 39 confirmed the proposed roles,
-so each keeps its role, and board decision 42 (question 3) keeps all fourteen as they are, the seven whose role is
-not `conditional` included (marked below).
+so each keeps its role, and board decision 42 (question 3) keeps all fourteen InterPro entries as they are, the seven whose role is
+not `conditional` included (marked below). The table also holds IPR012295, the superfamily that stands for the obsolete IPR012294 (question 1 above), `conditional`.
 
 | accession | current name | confirmed role | flags |
 |---|---|---|---|
@@ -212,6 +431,7 @@ not `conditional` included (marked below).
 | IPR010921 | Trp repressor/replication initiator | conditional | superfamily_suspected |
 | IPR010982 | Lambda repressor-like, DNA-binding domain superfamily | conditional | superfamily_suspected |
 | IPR010985 | Ribbon-helix-helix | conditional | superfamily_suspected |
+| IPR012295 | TBP domain superfamily | conditional | superfamily_suspected;enzyme_fold |
 | IPR015988 | STAT transcription factor, coiled coil | coregulator (not conditional, kept) | - |
 | IPR016032 | Signal transduction response regulator, C-terminal effector | dbd (not conditional, kept) | bacterial_type;superfamily_suspected |
 | IPR016177 | DNA-binding domain superfamily | conditional | superfamily_suspected;te_confusable |
@@ -283,9 +503,9 @@ a trailing `*` is not one. The accession is what is matched; the names are for r
 
 | database | type | entries |
 |---|---|---|
-| InterPro | Domain | 49 |
+| InterPro | Domain | 54 |
 | InterPro | Family | 11 |
-| InterPro | Homologous_superfamily | 14 |
+| InterPro | Homologous_superfamily | 15 |
 | Pfam | Coiled_coil | 2 |
 | Pfam | Conserved_site | 1 |
 | Pfam | Domain | 77 |
@@ -294,18 +514,20 @@ a trailing `*` is not one. The accession is what is matched; the names are for r
 
 All 109 Pfam accessions are Pfam 38.2 families; the description of 109
 is the list's name (case aside); 80 belong to a clan (`pfam_clan`, the clan accession of `pfam_a.dat`: the clan names
-are not in the install). 27 are integrated in an InterPro entry of the list (`integrated_in`):
+are not in the install). 33 are integrated in an InterPro entry of the list (`integrated_in`):
 the annotator counts such a pair as one family on a protein and lists both entries.
 
 ## One family, several roles (1)
 
-List entries the release ties into one family (a Pfam family integrated in a listed InterPro entry, or in the
-successor of a deleted one) whose roles differ. On a protein the family's role is the strongest role among the
-entries that matched it (`dbd`, then `coregulator`, then `conditional`); each entry keeps its own count.
+List entries the release ties into one family (a Pfam family integrated in a listed InterPro entry, or in an entry
+or subfamily that a row matches through) whose roles differ. On a protein the
+family's role is the strongest role among the entries that matched it (`dbd`, then `coregulator`, then `conditional`);
+each entry keeps its own count. A protein that matches only a `conditional` Pfam family of such a family still matches
+the family's InterPro entry through the entry that integrates it, so the family is `dbd` on it.
 
 | family | entries (role) |
 |---|---|
-| IPR007087 | IPR007087 (dbd), PF00096 (dbd), PF12874 (conditional), PF13894 (dbd), PF13912 (dbd) |
+| IPR013087 | IPR013087 (dbd), PF00096 (dbd), PF12874 (conditional), PF13894 (dbd), PF13912 (dbd) |
 
 ## The list and its sources
 
