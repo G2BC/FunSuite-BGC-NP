@@ -5,7 +5,8 @@ Usage (from the repository root, with the funsuite package importable and the ne
 
     python src/funsuite_bgc_np/resources/tf/build_tf_resources.py \
         --pack <the PI's pack>/resources/tf [--interproscan <InterProScan 6 install>] [--cache <dir>] \
-        [--shelest-xml <Europe PMC full text of PMC5415576>] [--reuse-known-regulators]
+        [--shelest-xml <Europe PMC full text of PMC5415576>] [--interpro-tree <ParentChildTreeFile.txt>] \
+        [--reuse-known-regulators]
 
 It reads, and never changes:
 
@@ -15,6 +16,10 @@ It reads, and never changes:
   ``data/pfam/<release>/pfam_a.dat``; default: ``interproscan.interproscan_dir()``), the releases the genome-wide run
   of BGC Mining reads, and, for the 18 entries and signatures :data:`SIGNATURE_ADDITIONS` adds (card T779), the CDD and
   PANTHER releases of the same install (``funsuite_install.json``, ``data/cdd/<release>/``, ``data/panther/<release>/``);
+* InterPro's own hierarchy of the same release (``ParentChildTreeFile.txt`` of the release directory, pinned by size and
+  sha256 in :data:`INTERPRO_TREE_PINS`; ``--interpro-tree`` names a copy, else it is fetched once into ``--cache``), for the
+  subfamilies of the valid entries that stand for the workbook's obsolete accessions (card T816): the install's
+  ``entries.json`` holds no hierarchy;
 * UniProtKB (REST search and UniSave, pinned entry versions) for the known regulators;
 * optionally, the full text of Shelest 2017 (Europe PMC, PMC5415576), to compare the list with its Table 1.
 
@@ -26,14 +31,16 @@ moves on (entry versions rise), so a build from a fresh cache rewrites ``known_r
 the committed ones: ``--reuse-known-regulators`` reads the committed file instead of asking UniProt, leaves it untouched
 and builds the document from it, which is what a change of the domain list alone needs.
 
-Five things in the output are the user's decisions, not the sources' (card T331, board decision 42, 2026-10-21; card
-T401, board decision 48, 2026-10-22; card T779, the user, 2026-11-11): the source ``PI`` of IPR012340
+Six things in the output are the user's decisions, not the sources' (card T331, board decision 42, 2026-10-21; card
+T401, board decision 48, 2026-10-22; card T779, the user, 2026-11-11; card T816, the user, 2026-11-20): the source ``PI`` of IPR012340
 (:data:`PI_OWN_ADDITIONS`), the one known regulator the selection rule does not keep and the decision adds
 (:data:`REGULATOR_ADDITIONS`: LovE, Q9Y7D3), the ``curation_status`` of the three tables (:data:`TE_STATUS`,
 :data:`RULE_REGULATOR_STATUS`), the CDD, PANTHER and InterPro entries and signatures that join the list after the workbook
 (:data:`SIGNATURE_ADDITIONS`: the four of T778 question 4, the twelve whole-protein TF families and the two DNA-binding
-homologous superfamilies the user took from ``mine_tf_candidates.py``'s proposals) and the wording of the document that records them. Everything else the card asked about
-stays as the build made it.
+homologous superfamilies the user took from ``mine_tf_candidates.py``'s proposals), the resolution of the six accessions of the
+workbook that InterPro no longer holds (:func:`resolve_obsolete`: each row is named by the valid entry, which also matches
+through its subfamilies; "IPR007087 is obsolete, IPR013087 is valid with the subfamilies") and the wording of the document that
+records them. Everything else the card asked about stays as the build made it.
 """
 
 from __future__ import annotations
@@ -54,6 +61,7 @@ from pathlib import Path
 from funsuite_bgc_np.annotation_contract import sequence_key
 from funsuite_bgc_np.bgc_annotate.tf import (
     CONDITIONAL,
+    CURRENT_STATUS,
     DBD,
     ROLES,
     TE_DOMAIN_COLUMNS,
@@ -115,6 +123,11 @@ NON_DBD_FLAG = "tf_specific_non_dbd"
 SUPERFAMILY_FLAG = "superfamily_suspected"
 #: Where the addition comes from, for the document: the four of T778 question 4, the mined groups A and B.
 ORIGIN_DECIDED, ORIGIN_GROUP_A, ORIGIN_GROUP_B, ORIGIN_AFLR = "T778 question 4", "mined, group A", "mined, group B", "mined, AflR region"
+#: Card T817 (the user, 2026-11-20: "add them to the list"): the domains the review of what the list lacks suggested (the reviewed fungal
+#: transcription factors of UniProtKB/Swiss-Prot 2026_04 the list did not find, and genes of the kept runs). The MADS-box superfamily
+#: IPR036879 the review held back is not among them (it alone would make 113 Starship genes regulators).
+REVIEW_DECISION = "the user's decision of 2026-11-20 on the review of card T817 (\"add them to the list\")"
+ORIGIN_REVIEW_FAMILY, ORIGIN_REVIEW_SUPERFAMILY = "review, domain or family", "review, superfamily"
 
 
 @dataclass(frozen=True)
@@ -224,6 +237,43 @@ SIGNATURE_ADDITIONS: tuple[SignatureAddition, ...] = (
         AFLR_DECISION,
         ORIGIN_AFLR,
     ),
+    # Card T817 (the user, 2026-11-20): a DNA-binding domain entry counts as such (no flag); a whole-protein family entry, or a domain InterPro
+    # describes as a regulatory region beyond the DNA-binding one, counts as TF evidence that finds no DNA-binding domain (tf_specific_non_dbd),
+    # the treatment of group A; a DNA-binding homologous superfamily is superfamily_suspected, the treatment of group B.
+    *(
+        SignatureAddition(accession, db, DBD, flags, what, REVIEW_DECISION, ORIGIN_REVIEW_FAMILY)
+        for accession, db, flags, what in (
+            ("IPR009071", "InterPro", (), "High mobility group box domain (Pfam PF00505, PF09011, PROSITE PS50118, SMART SM00398): the HMG box of the "
+             "fungal mating-type and Lsd factors; the list held the two Pfam models alone, which are integrated in it, so they and the entry are one family"),
+            ("IPR037525", "InterPro", (), "Velvet domain (Pfam PF11754, PROSITE PS51821) of the fungus-specific velvet regulators (VeA, VelB, VosA): "
+             "a DNA-binding domain that coordinates secondary metabolism and development"),
+            ("IPR057962", "InterPro", (), "the DNA-binding domain of the yeast SPT23 and MGA2 transcription factors (Pfam PF25603)"),
+            ("IPR021740", "InterPro", (NON_DBD_FLAG,), "Velvet factor family (PANTHER PTHR33572), a whole-protein family assignment: TF-specific, counts as TF evidence like PTHR47785"),
+            ("IPR018608", "InterPro", (NON_DBD_FLAG,), "Global transcription regulator family, the fungal WOPR factors (Wor1, Gti1, Pac2, Sge1; Pfam PF09729, "
+             "PANTHER PTHR28027), a family assignment: counts as TF evidence like PTHR47785"),
+            ("IPR014842", "InterPro", (NON_DBD_FLAG,), "Iron-regulated transcriptional activator AFT family (Pfam PF08731), a family assignment: counts as TF evidence like PTHR47785"),
+            ("IPR007147", "InterPro", (NON_DBD_FLAG,), "Transcription factor Vhr family (Pfam PF04001), a family assignment: counts as TF evidence like PTHR47785"),
+            ("IPR052973", "InterPro", (NON_DBD_FLAG,), "Transcription factor kpeA/SAT20-like family (PANTHER PTHR35392), cluster regulators of secondary "
+             "metabolism: counts as TF evidence like PTHR47785"),
+            ("IPR060413", "InterPro", (NON_DBD_FLAG,), "the C-terminal domain of the KpeA/SAT20 transcription factors (Pfam PF27566), a TF-specific region "
+             "beyond the Zn(II)2Cys6 domain: counts as TF evidence like the AflR region IPR013700"),
+            ("IPR053175", "InterPro", (NON_DBD_FLAG,), "Transcription factor DbaG family (PANTHER PTHR38791), cluster co-regulators: counts as TF evidence like PTHR47785"),
+            ("IPR053261", "InterPro", (NON_DBD_FLAG,), "Regulatory protein for polyketide-peptide biosynthesis family (PANTHER PTHR41813): counts as TF evidence like PTHR47785"),
+            ("PTHR45093", "PANTHER", (NON_DBD_FLAG,), "Transcription activator MSS11 PANTHER family (Flo8, Mss11), which no InterPro entry integrates: counts as TF evidence like PTHR47785"),
+        )
+    ),
+    *(
+        SignatureAddition(accession, "InterPro", DBD, (SUPERFAMILY_FLAG,), what, REVIEW_DECISION, ORIGIN_REVIEW_SUPERFAMILY)
+        for accession, what in (
+            ("IPR036887", "HTH APSES-type DNA-binding domain superfamily: counts as TF evidence like the superfamily DNA-binding entries of the list"),
+            ("IPR013088", "Zinc finger, NHR/GATA-type superfamily: counts as TF evidence like the superfamily DNA-binding entries of the list"),
+            ("IPR036910", "High mobility group box domain superfamily: counts as TF evidence like the superfamily DNA-binding entries of the list"),
+            ("IPR036638", "Helix-loop-helix DNA-binding domain superfamily: counts as TF evidence like the superfamily DNA-binding entries of the list"),
+            ("IPR036236", "Zinc finger C2H2 superfamily: counts as TF evidence like the superfamily DNA-binding entries of the list"),
+            ("IPR037141", "NDT80 DNA-binding domain superfamily: counts as TF evidence like the superfamily DNA-binding entries of the list"),
+            ("IPR038491", "Velvet domain superfamily: counts as TF evidence like the superfamily DNA-binding entries of the list"),
+        )
+    ),
 )
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -243,6 +293,73 @@ class DeletedEntry:
 
 INTERPRO_API = "https://www.ebi.ac.uk/interpro/api/entry/interpro/{accession}"
 INTERPRO_RELEASES = "https://ftp.ebi.ac.uk/pub/databases/interpro/releases/{release}/{file}"
+#: Card T816 (the user, 2026-11-20): "resolve obsolete regulator families and update PI list ... IPR007087 is obsolete,
+#: IPR013087 is valid with the subfamilies". A row of the workbook whose accession the release no longer holds is written under
+#: the valid accession (``replaces`` keeps the workbook's), which also matches through its subfamilies.
+RESOLUTION_DECISION = "the user's decision of 2026-11-20 (card T816)"
+#: The user's three answers of the same day (card T816) to what the first build left open.
+#: (1) "Should any C2H2 subfamily be taken out?" - "only transcription factors". (2) "Should IPR012294 also match IPR012295 (TBP
+#: domain superfamily)?" - "Yes". (3) "Should the same subfamily rule apply to the other 18 list entries that have child entries?" -
+#: "yes". So every InterPro entry of the list matches through the entries below it in InterPro's hierarchy, less the ones
+#: :data:`SUBFAMILIES_LEFT_OUT` names, and the row of IPR012294 is named by the entry :data:`VALID_ACCESSION_DECISIONS` gives.
+SUBFAMILY_DECISION = "the user's answers of 2026-11-20 (card T816): \"yes\" to the subfamilies of every entry, \"only transcription factors\""
+
+#: An obsolete accession whose valid accession a person decided (the rule of :func:`resolve_obsolete` names no InterPro entry for
+#: it, or another one): obsolete accession -> (the InterPro entry that names its row, why). The former signatures' homes are
+#: still matched through.
+VALID_ACCESSION_DECISIONS: dict[str, tuple[str, str]] = {
+    "IPR012294": (
+        "IPR012295",
+        "no InterPro 110.0 entry integrates its one former signature, SUPERFAMILY SSF55945 (TATA-box binding protein-like); IPR012295, "
+        "\"TBP domain superfamily\" (CATH-Gene3D G3DSA:3.30.310.10), is the entry of the same fold that a reader of InterPro names, and the "
+        "user's answer of 2026-11-20 is \"Yes\" to matching it; SSF55945 is still matched (board decision 42, question 1, kept it alone)",
+    ),
+}
+
+#: The subfamilies a row does **not** match through, because InterPro's own description of the entry names something that is no
+#: transcription factor ("only transcription factors", the user, 2026-11-20). Each reason quotes or paraphrases the entry's
+#: description as the InterPro API gave it on 2026-11-20 (`https://www.ebi.ac.uk/interpro/api/entry/interpro/<accession>`). A
+#: subfamily below one that is left out is left out with it and listed here too (the build checks it). Only the subfamilies of a
+#: `dbd` row were judged: a `coregulator` or `conditional` row never makes a transcription-factor call, so its subfamilies take
+#: its role as they are. A subfamily whose description states no function (:data:`SUBFAMILIES_FUNCTION_NOT_STATED`) is kept: it is
+#: then what its family is, a zinc finger or a homeodomain of the kind the list counts as DNA-binding.
+SUBFAMILIES_LEFT_OUT: dict[str, str] = {
+    # below IPR013087, Zinc finger C2H2-type
+    "IPR003604": "RNA binding and splicing: \"U1-type zinc finger domains ... present in matrin, U1 small nuclear ribonucleoprotein C and other RNA-binding proteins\"",
+    "IPR000690": "RNA binding and splicing: the Matrin/U1-C zinc finger, below IPR003604",
+    "IPR013085": "splicing: the zinc finger of the U1 small nuclear ribonucleoprotein C, below IPR000690",
+    "IPR022755": "RNA binding: the JAZ \"dsRNA-binding ZF protein\" zinc fingers; its one signature, PF12171, is a row of the list (`conditional`, `rna_binding`) and stays a family of its own",
+    "IPR034731": "protein interaction of a cofactor: the fingers of the Friend of GATA (FOG) transcriptional cofactors that \"mediate interactions with GATA N-terminal zinc fingers\", not DNA binding",
+    "IPR048414": "an enzyme: the zinc finger of the histone-lysine N-methyltransferase PRDM9",
+    "IPR049009": "an enzyme: the zinc finger of protein arginine N-methyltransferase 3",
+    "IPR054177": "no eukaryotic protein: \"a group of poorly characterised viral and archaeal proteins\" (protein B-129 of Sulfolobus spindle-shape virus 1)",
+    "IPR059042": "a ubiquitin ligase: the zinc finger of the \"E3 ubiquitin-protein ligase ZNF598\", of the ribosome quality control",
+    # below IPR011598, Myc-type basic helix-loop-helix (bHLH) domain
+    "IPR056193": "a coactivator: the bHLH domain of the nuclear receptor coactivators NCOA1 to NCOA3, which \"bind to nuclear hormone receptors\"",
+    "IPR028819": "a coactivator: nuclear receptor coactivator 1 (InterPro2GO: transcription coactivator activity), below IPR056193",
+    "IPR028822": "a coactivator: nuclear receptor coactivator 2 (InterPro2GO: transcription coactivator activity), below IPR056193",
+    "IPR056194": "a coactivator: nuclear receptor coactivator 3, below IPR056193",
+    # below IPR009071, High mobility group box domain (card T817)
+    "IPR029215": "no DNA binding: the fifth HMG box of the nucleolar transcription factor UBF, which \"has lost DNA-binding ability\"",
+    "IPR047443": "an enzyme: the HMG box of the histone-lysine N-methyltransferase NSD2",
+    "IPR048016": "a chromosomal protein: the HMG box of HMGXB4, \"a non-histone chromosomal protein\"",
+    "IPR055339": "DNA replication: the HMG box of WDHD1 (AND-1), \"a replication initiation factor\"",
+}
+#: Subfamilies of a `dbd` row that are kept although InterPro's description states no function of the proteins: nothing says they are
+#: not transcription factors, and they are a finger or homeodomain of the family's kind. Listed so that the PI can take one out.
+SUBFAMILIES_FUNCTION_NOT_STATED: dict[str, str] = {
+    "IPR031514": "\"an aberrant zinc-finger motif of Cx(4)C2H repeated found in a group of largely microsporidia-specific proteins\"",
+    "IPR048403": "the zinc fingers of human ZNF512 and related chordate proteins: \"The function of these domains is unknown\"",
+    "IPR059009": "\"the first C2H2 zinc finger domain in C2H2 domain-containing proteins found in fungi\"",
+    "IPR059095": "\"the second C2H2 zinc finger domain in putative C2H2 domain-containing proteins found in fungi\"; \"also includes putative Rrn9 domain-containing protein\"",
+    "IPR056560": "the homeobox-like domain of the plant Nodulin homeobox proteins: \"detectable sequence similarity to known homeobox domains\"",
+}
+#: InterPro's hierarchy of entries, one file per release (``IPR000008::C2 domain::`` at the root, a child two dashes deeper):
+#: the release's size and sha256, read on 2026-11-20. The InterProScan install holds no hierarchy, so the build reads this file.
+INTERPRO_TREE_FILE = "ParentChildTreeFile.txt"
+INTERPRO_TREE_PINS: dict[str, tuple[int, str]] = {
+    "110.0": (671496, "3a40c7856308a0a8cd4b7d1e5f085cfa0e6fb0ad197cf126608e3b29d19e7a3d"),
+}
 
 #: Read on 2026-10-20. The InterPro API answers a deleted entry with HTTP 410 and its history (``deletion_date``,
 #: ``history.signatures``); for the two it answers with HTTP 204 (no record) the release files were read: the last
@@ -288,6 +405,143 @@ DELETED_ENTRIES: tuple[DeletedEntry, ...] = (
         "InterPro 35.0 interpro.xml lists it under deleted_entries (del_ref) and no entry integrates SSF55945",
     ),
 )
+
+
+
+def read_interpro_tree(data: bytes) -> dict[str, list[str]]:
+    """The pinned ``ParentChildTreeFile.txt`` of the release as ``parent -> its children`` (in file order). Anything but the
+    pinned bytes stops the build."""
+    pin = INTERPRO_TREE_PINS.get(INTERPRO_DATA_VERSION)
+    if pin is None:
+        raise SystemExit(f"no pin of {INTERPRO_TREE_FILE} for InterPro {INTERPRO_DATA_VERSION}: add it to INTERPRO_TREE_PINS")
+    if (len(data), hashlib.sha256(data).hexdigest()) != pin:
+        raise SystemExit(
+            f"{INTERPRO_TREE_FILE} ({len(data)} bytes, sha256 {hashlib.sha256(data).hexdigest()}) is not the pinned file of InterPro "
+            f"{INTERPRO_DATA_VERSION} ({pin[0]} bytes, sha256 {pin[1]})"
+        )
+    return parse_interpro_tree(data.decode("utf-8"))
+
+
+def parse_interpro_tree(text: str) -> dict[str, list[str]]:
+    """``parent -> its children`` of InterPro's ``ParentChildTreeFile.txt`` (``<dashes><accession>::<name>::``, two dashes a level)."""
+    children: dict[str, list[str]] = {}
+    path: list[str] = []
+    for number, line in enumerate(text.splitlines(), 1):
+        if not line.strip():
+            continue
+        body = line.lstrip("-")
+        dashes = len(line) - len(body)
+        accession = body.split("::", 1)[0]
+        if dashes % 2 or dashes // 2 > len(path) or not re.fullmatch(r"IPR\d{6}", accession):
+            raise SystemExit(f"{INTERPRO_TREE_FILE}, line {number}: not a line of InterPro's hierarchy ({line[:60]!r})")
+        path = path[: dashes // 2]
+        if path:
+            children.setdefault(path[-1], []).append(accession)
+        path.append(accession)
+    return children
+
+
+def descendants(accession: str, tree: Mapping[str, Sequence[str]]) -> list[str]:
+    """Every entry below ``accession`` in the hierarchy, sorted."""
+    found: set[str] = set()
+    todo = list(tree.get(accession, ()))
+    while todo:
+        child = todo.pop()
+        if child not in found:
+            found.add(child)
+            todo.extend(tree.get(child, ()))
+    return sorted(found)
+
+
+def subfamilies_of(
+    homes: Sequence[str], entries: Mapping[str, Mapping], tree: Mapping[str, Sequence[str]], *, judged: bool = True
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """``(kept, left out)``: the entries below the InterPro entries of ``homes`` in the release's hierarchy, sorted, split by
+    :data:`SUBFAMILIES_LEFT_OUT`. ``judged`` is false for a row that never makes a transcription-factor call (`coregulator`,
+    `conditional`): none of its subfamilies may be in the table. An entry below one that is left out must be left out too."""
+    found = sorted({child for home in homes if (entries.get(home) or {}).get("database") == "InterPro" for child in descendants(home, tree)})
+    for child in found:
+        if (entries.get(child) or {}).get("database") != "InterPro":
+            raise SystemExit(f"{child}, below {', '.join(homes)} in {INTERPRO_TREE_FILE}, is no InterPro entry of {INTERPRO_DATA_VERSION}")
+    if set(found) & set(homes):
+        raise SystemExit(f"{sorted(set(found) & set(homes))}: an entry a row is written under or matches through lies below another of them")
+    left = tuple(child for child in found if child in SUBFAMILIES_LEFT_OUT)
+    if left and not judged:
+        raise SystemExit(f"{', '.join(left)}: SUBFAMILIES_LEFT_OUT names a subfamily of {', '.join(homes)}, whose role makes no transcription-factor call")
+    parent_of = {child: parent for parent, children in tree.items() for child in children}
+    for child in found:
+        if child not in left and parent_of.get(child) in left:
+            raise SystemExit(f"{child} lies below {parent_of[child]}, which SUBFAMILIES_LEFT_OUT leaves out: leave it out too, with its reason")
+    return tuple(child for child in found if child not in left), left
+
+
+@dataclass(frozen=True)
+class Resolution:
+    """What an obsolete accession of the workbook is in the release (card T816): the valid accession its row is written under,
+    the other entries and signatures its former signatures are in now, and the subfamilies of those entries."""
+
+    obsolete: str
+    valid: str
+    #: The other homes of its former signatures: the entries that integrate one, and a signature no entry integrates.
+    also: tuple[str, ...]
+    #: The entries below the valid entry and the other entries in InterPro's hierarchy (``-> parent``) that the row matches through.
+    subfamilies: tuple[str, ...]
+    #: False when no entry integrates any former signature and no decision names one: the valid accession is then the signature itself.
+    has_entry: bool
+    #: The entries below them that :data:`SUBFAMILIES_LEFT_OUT` leaves out.
+    left_out: tuple[str, ...] = ()
+    #: True when :data:`VALID_ACCESSION_DECISIONS` names the valid accession, not the rule.
+    decided: bool = False
+
+    @property
+    def match_accessions(self) -> tuple[str, ...]:
+        return (self.valid, *self.also, *self.subfamilies)
+
+
+def resolve_obsolete(
+    gone: DeletedEntry, entries: Mapping[str, Mapping], tree: Mapping[str, Sequence[str]], *, judged: bool = True
+) -> Resolution:
+    """The valid accession of a deleted entry: the InterPro entry of the release that integrates the most of its former
+    signatures (a tie stops the build: a person decides), or, when no entry integrates any, the one signature itself; an
+    accession :data:`VALID_ACCESSION_DECISIONS` holds is named by the entry the decision gives. The row also matches through
+    every other home of a former signature and through the subfamilies of the entries (:func:`subfamilies_of`)."""
+    homes: list[str] = []
+    for signature in gone.former_signatures:
+        record = entries.get(signature)
+        if record is None:
+            raise SystemExit(f"{signature}, a former signature of {gone.accession}, is not in InterPro {INTERPRO_DATA_VERSION}")
+        home = record.get("integrated") or signature
+        if home not in entries:
+            raise SystemExit(f"{signature} is integrated in {home}, which InterPro {INTERPRO_DATA_VERSION} does not hold")
+        homes.append(home)
+    in_entries = Counter(home for home in homes if entries[home].get("database") == "InterPro")
+    ruled: str | None = None  # what the rule names: the entry with the most former signatures, else the one signature itself
+    if in_entries:
+        most = max(in_entries.values())
+        first = sorted(accession for accession, count in in_entries.items() if count == most)
+        ruled = first[0] if len(first) == 1 else None
+    elif len(set(homes)) == 1:
+        ruled = homes[0]
+    decision = VALID_ACCESSION_DECISIONS.get(gone.accession)
+    if decision is not None:
+        valid = decision[0]
+        if (entries.get(valid) or {}).get("database") != "InterPro":
+            raise SystemExit(f"{gone.accession}: VALID_ACCESSION_DECISIONS names {valid}, which is no InterPro entry of {INTERPRO_DATA_VERSION}")
+        if valid == ruled:
+            raise SystemExit(f"{gone.accession}: the rule names {valid} by itself; take it out of VALID_ACCESSION_DECISIONS")
+    elif ruled is not None:
+        valid = ruled
+    elif in_entries:
+        raise SystemExit(
+            f"{gone.accession}: {', '.join(first)} each integrate {most} of its former signatures; no rule names the valid "
+            "accession, a person decides (card T816)"
+        )
+    else:
+        raise SystemExit(f"{gone.accession}: no entry integrates its former signatures {', '.join(sorted(set(homes)))}; a person decides which names the row")
+    also = tuple(sorted(set(homes) - {valid}))
+    kept, left = subfamilies_of((valid, *also), entries, tree, judged=judged)
+    return Resolution(gone.accession, valid, also, kept, bool(in_entries) or decision is not None, left, decision is not None)
+
 
 # --------------------------------------------------------------------------------------------------------------------
 # Transposable-element families: the recorded query
@@ -544,9 +798,14 @@ def _same_name(user: str, current: str) -> bool:
 
 
 def validate(
-    pack_rows: Sequence[Mapping[str, str]], entries: Mapping[str, Mapping], pfam: Mapping[str, Mapping[str, str]]
+    pack_rows: Sequence[Mapping[str, str]],
+    entries: Mapping[str, Mapping],
+    pfam: Mapping[str, Mapping[str, str]],
+    tree: Mapping[str, Sequence[str]],
 ) -> list[dict[str, str]]:
-    """The list with its validation columns (``tf.TF_DOMAIN_COLUMNS``). Nothing is dropped."""
+    """The list with its validation columns (``tf.TF_DOMAIN_COLUMNS``). Nothing is dropped: a row of the workbook whose
+    accession the release no longer holds is written under the valid accession (:func:`resolve_obsolete`, card T816), in the
+    workbook's place, with the workbook's accession in ``replaces``."""
     deleted = {entry.accession: entry for entry in DELETED_ENTRIES}
     out = []
     for row in pack_rows:
@@ -554,17 +813,20 @@ def validate(
         record = entries.get(accession)
         if record is None and accession not in deleted:
             raise SystemExit(f"{accession} is in neither InterPro {INTERPRO_DATA_VERSION} nor the deleted-entry table")
-        status, current_name, entry_type, integrated, clan = "current", "", "", "", ""
+        if record is not None and accession in deleted:
+            raise SystemExit(f"{accession} is in InterPro {INTERPRO_DATA_VERSION}: it is not deleted, review DELETED_ENTRIES")
+        database, replaces, subfamilies, rationale, clan = row["db"], "", "", row["rationale"], ""
+        judged = row["tf_role_proposed"] == DBD  # only a dbd row makes a transcription-factor call: its subfamilies were judged one by one
         if record is not None:
             current_name, entry_type = record.get("description") or "", record.get("type") or ""
             integrated = record.get("integrated") or ""
-            match = [accession]
+            kept, left = subfamilies_of([accession], entries, tree, judged=judged) if row["db"] == "InterPro" else ((), ())
+            match = [accession, *kept]
+            subfamilies = ";".join(kept)
             if not _same_name(row["name_user"], current_name):
                 issues.append("name_differs")
-            if entry_type == "Homologous_superfamily":
-                issues.append("homologous_superfamily")
-                if row["tf_role_proposed"] != "conditional":
-                    issues.append(f"superfamily_role_kept_{row['tf_role_proposed']}")
+            if left:
+                issues.append("subfamilies_left_out")
             if row["db"] == "Pfam":
                 family = pfam.get(accession)
                 if family is None:
@@ -574,17 +836,27 @@ def validate(
                     issues.append("pfam_dat_name_differs")
         else:
             gone = deleted[accession]
-            status = "deleted"
-            successors = []
-            for signature in gone.former_signatures:
-                signature_record = entries.get(signature)
-                if signature_record is None:
-                    raise SystemExit(f"{signature}, a former signature of {accession}, is not in InterPro {INTERPRO_DATA_VERSION}")
-                successors.append(signature_record.get("integrated") or signature)
-            match = sorted(set(successors))
-            issues.append("deleted")
-            if all(not entries[s].get("integrated") for s in gone.former_signatures):
+            resolution = resolve_obsolete(gone, entries, tree, judged=judged)
+            record = entries[resolution.valid]
+            # the row is the valid accession's: its database, name and type are the release's; the PI's name, role and flags stay
+            accession, replaces = resolution.valid, gone.accession
+            database = str(record.get("database"))
+            current_name, entry_type = record.get("description") or "", record.get("type") or ""
+            integrated = record.get("integrated") or ""
+            match = list(resolution.match_accessions)
+            subfamilies = ";".join(resolution.subfamilies)
+            rationale = f"{rationale}; the valid accession for {gone.accession}, which InterPro no longer holds ({gone.removed}): {RESOLUTION_DECISION}"
+            issues.append("obsolete_resolved")
+            if resolution.decided:
+                issues.append("valid_accession_decided")
+            if not resolution.has_entry:
                 issues.append("no_successor_entry")
+            if resolution.left_out:
+                issues.append("subfamilies_left_out")
+        if entry_type == "Homologous_superfamily":
+            issues.append("homologous_superfamily")
+            if row["tf_role_proposed"] != "conditional":
+                issues.append(f"superfamily_role_kept_{row['tf_role_proposed']}")
         roles = row["tf_role_proposed"]
         if roles not in ROLES:
             raise SystemExit(f"{accession}: unknown role {roles!r}")
@@ -596,25 +868,30 @@ def validate(
         out.append(
             {
                 "accession": accession,
-                "db": row["db"],
+                "replaces": replaces,
+                "db": database,
                 "source": source,
                 "name_user": row["name_user"],
                 "tf_role_proposed": row["tf_role_proposed"],
                 "tf_role": row["tf_role_proposed"],
                 "flags": row["flags"],
-                "rationale": row["rationale"],
+                "rationale": rationale,
                 "curation_status": CONFIRMED,
                 "interpro_release": INTERPRO_DATA_VERSION,
-                "pfam_release": PFAM_RELEASE if row["db"] == "Pfam" else "",
-                "status": status,
+                "pfam_release": PFAM_RELEASE if database == "Pfam" else "",
+                "status": CURRENT_STATUS,
                 "current_name": current_name,
                 "entry_type": entry_type,
                 "integrated_in": integrated,
                 "pfam_clan": clan,
                 "match_accessions": ";".join(match),
+                "subfamilies": subfamilies,
                 "issues": ";".join(issues),
             }
         )
+    accessions = Counter(row["accession"] for row in out)
+    if repeated := sorted(accession for accession, count in accessions.items() if count > 1):
+        raise SystemExit(f"the list would name {', '.join(repeated)} twice: a valid accession is already a row of the workbook (card T816)")
     return out
 
 
@@ -688,7 +965,10 @@ def check_member_signature(addition: SignatureAddition, install: Path, entries: 
 
 
 def signature_rows(
-    install: Path, entries: Mapping[str, Mapping], additions: Sequence[SignatureAddition] | None = None
+    install: Path,
+    entries: Mapping[str, Mapping],
+    additions: Sequence[SignatureAddition] | None = None,
+    tree: Mapping[str, Sequence[str]] | None = None,
 ) -> tuple[list[dict[str, str]], list[SignatureCheck]]:
     """The rows :data:`SIGNATURE_ADDITIONS` add to the list (``tf.TF_DOMAIN_COLUMNS``), after the workbook's, and the checks
     that stand behind them. ``name_user`` is the release's own description (the signatures are not in the PI's workbook)."""
@@ -707,9 +987,14 @@ def signature_rows(
         issues = []
         if check.entry_type == "Homologous_superfamily":  # the issues validate() gives the workbook's superfamilies
             issues = ["homologous_superfamily", *([f"superfamily_role_kept_{addition.role}"] if addition.role != CONDITIONAL else [])]
+        # T816: an added InterPro entry matches through the entries below it, as a workbook's entry does
+        kept, left = subfamilies_of([addition.accession], entries, tree or {}, judged=addition.role == DBD) if addition.db == "InterPro" else ((), ())
+        if left:
+            issues.append("subfamilies_left_out")
         out.append(
             {
                 "accession": addition.accession,
+                "replaces": "",
                 "db": addition.db,
                 "source": PI_SOURCE,
                 "name_user": check.name,
@@ -725,7 +1010,8 @@ def signature_rows(
                 "entry_type": check.entry_type,
                 "integrated_in": record.get("integrated") or "",
                 "pfam_clan": "",
-                "match_accessions": addition.accession,
+                "match_accessions": ";".join((addition.accession, *kept)),
+                "subfamilies": ";".join(kept),
                 "issues": ";".join(issues),
             }
         )
@@ -815,7 +1101,7 @@ def signature_section(signatures: Sequence[Mapping[str, str]], checks: Sequence[
         f"The list holds {len(signatures)} entries and signatures that are not in the workbook: `source` `{PI_SOURCE}`, role `dbd`,",
         f"`curation_status` `{CONFIRMED}`, appended after the workbook's rows (the workbook is not changed and `check_workbook` still",
         "compares the PI's two sheets). A protein that carries one gets the TF call and the role `regulation` through P12, as one that",
-        "carries a Pfam or InterPro entry of the workbook does. Four decisions of the user, all of 2026-11-11:",
+        "carries a Pfam or InterPro entry of the workbook does. Four decisions of the user of 2026-11-11, and one of 2026-11-20:",
         "",
         f"1. **The signatures InterPro has not integrated** (card T778, question 4; {by_origin[ORIGIN_DECIDED]} signatures of CDD and PANTHER):",
         "   the bZIP domains cd14688 and cd14686, the fungal TF middle homology region cd12148 and the Zn(II)2Cys6 transcription factor",
@@ -842,6 +1128,17 @@ def signature_section(signatures: Sequence[Mapping[str, str]], checks: Sequence[
         "   TF-specific region beyond the DNA-binding domain, not DNA-binding itself. It is **not** read as a fungal-specific domain by the",
         "   Zn(2)Cys(6) subtype: InterPro describes the middle homology region (IPR007219) as present \"in the large family of fungal zinc cluster",
         "   transcription factors\", and this one as a domain of AflR \"and related fungal sequences\".",
+        f"5. **The review of card T817** (\"add them to the list\", 2026-11-20; {by_origin[ORIGIN_REVIEW_FAMILY] + by_origin[ORIGIN_REVIEW_SUPERFAMILY]} rows): the domains",
+        "   behind the reviewed fungal transcription factors of UniProtKB/Swiss-Prot 2026_04 the list did not find (it found 225 of the 243 with",
+        "   experimental evidence of DNA-binding transcription factor activity) and behind genes of the kept runs. Three DNA-binding domain",
+        "   entries, `dbd` with no flag: the HMG box IPR009071 (the list held its two Pfam models alone, which are integrated in it, so they and",
+        "   the entry are one family now), the velvet domain IPR037525 and the SPT23/MGA2 DNA-binding domain IPR057962. Nine family entries or",
+        f"   regulatory regions, `dbd` with `{NON_DBD_FLAG}` (the treatment of group A): the velvet factor IPR021740, the WOPR family IPR018608,",
+        "   AFT IPR014842, Vhr IPR007147, kpeA/SAT20 IPR052973 and its C-terminal domain IPR060413, DbaG IPR053175, IPR053261 and the PANTHER",
+        f"   family PTHR45093 (Mss11, Flo8). Seven DNA-binding homologous superfamilies, `dbd` with `{SUPERFAMILY_FLAG}` (the treatment of group B):",
+        "   APSES IPR036887, NHR/GATA-type IPR013088, HMG box IPR036910, helix-loop-helix IPR036638, C2H2 IPR036236, NDT80 IPR037141 and velvet",
+        "   IPR038491. The MADS-box superfamily IPR036879 the review held back is **not** added: it alone would make 113 genes of the kept",
+        "   Starships regulators, whose only match is that fold model. Each is a row `accepted` (group `T817`) of `tf_candidate_decisions.tsv`.",
         "",
         "The other proposals are recorded in `src/funsuite_bgc_np/resources/tf/tf_candidate_decisions.tsv` (`rejected`: the PROSITE",
         "conserved sites and the protein-interaction, RNA-binding and keyword-only domains; `deferred`: every row that moves no gene of the",
@@ -877,9 +1174,13 @@ def validation_doc(
     regulators: Sequence[Mapping[str, str]],
     signatures: Sequence[Mapping[str, str]] = (),
     signature_checks: Sequence[SignatureCheck] = (),
+    entries: Mapping[str, Mapping] | None = None,
+    tree: Mapping[str, Sequence[str]] | None = None,
 ) -> str:
     """The validation document. ``rows`` are the workbook's accessions (every table below but the signatures' is of them);
-    ``signatures`` are the rows :data:`SIGNATURE_ADDITIONS` add after the workbook, with the checks behind them."""
+    ``signatures`` are the rows :data:`SIGNATURE_ADDITIONS` add after the workbook, with the checks behind them; ``entries`` and
+    ``tree`` are the release's catalogue and hierarchy, for the names, member signatures and parents of the subfamilies."""
+    entries, tree = entries or {}, tree or {}
     by_role = {role: sum(1 for row in rows if row["tf_role"] == role) for role in ROLES}
     by_source = {source: sum(1 for row in rows if row["source"] == source) for source in ("Shelest2017", PI_SOURCE, "MycoCosm")}
     lines = [
@@ -891,8 +1192,9 @@ def validation_doc(
         "`tf_domains.tsv`) against the InterPro and Pfam releases the InterProScan run of BGC Annotate reads",
         f"(InterPro {INTERPRO_DATA_VERSION}, Pfam {PFAM_RELEASE}: InterProScan 6.0.3.0's",
         "`entries.json` and `pfam_a.dat`). **Nothing was dropped**: every accession is in",
-        "`src/funsuite_bgc_np/resources/tf/tf_domains.tsv` with the columns this page summarises. The transcription-factor",
-        "annotator and `docs/bgc_annotate.md` §15 say how the list is used.",
+        "`src/funsuite_bgc_np/resources/tf/tf_domains.tsv` with the columns this page summarises, the six that InterPro no longer",
+        "holds under the valid accession that stands for each (`replaces` names the workbook's; see *Obsolete accessions of the",
+        "workbook*). The transcription-factor annotator and `docs/bgc_annotate.md` §15 say how the list is used.",
         *(
             [
                 "",
@@ -914,7 +1216,7 @@ def validation_doc(
         "",
         "| # | question | decided | effect on the resources |",
         "|---|---|---|---|",
-        "| 1 | IPR012294 (deleted, only member SSF55945 integrated nowhere) | keep matching it through SSF55945, `conditional` | none |",
+        "| 1 | IPR012294 (deleted, only member SSF55945 integrated nowhere) | keep matching it through SSF55945, `conditional` | none then; since card T816 the row is named by IPR012295, the TBP domain superfamily entry, by the user's decision of 2026-11-20, and still matches SSF55945 (`replaces` IPR012294; see *Obsolete accessions of the workbook*) |",
         f"| 2 | IPR012340 (in the workbook's Shelest sheet, not in Shelest 2017's Table 1) | the PI's own addition: keep it, source `{PI_SOURCE}` | its `source` is `{PI_SOURCE}` (it was `Shelest2017`) |",
         "| 3 | the 14 homologous superfamilies, seven of them not `conditional` | keep the roles decision 39 confirmed | none |",
         f"| 4 | `te_domains.tsv` | stays as its recorded query built it ({DECISION_42}); that answer stands for the PI's confirmation ({DECISION_48}, card T401) | the {len(te_kept)} rows' `curation_status` is `{TE_STATUS}` (it was `proposed`) |",
@@ -950,53 +1252,155 @@ def validation_doc(
     ]
     if signatures:
         lines += signature_section(signatures, signature_checks)
-    deleted = [row for row in rows if row["status"] == "deleted"]
+    resolved = [row for row in rows if row["replaces"]]
+    by_accession = {entry.accession: entry for entry in DELETED_ENTRIES}
+    parent_of = {child: parent for parent, children in tree.items() for child in children}
+    members_of: dict[str, list[str]] = {}
+    for key, record in entries.items():
+        if record.get("integrated") and ":SF" not in key:
+            members_of.setdefault(str(record["integrated"]), []).append(key)
+
+    def named(accession: str) -> str:
+        record = entries.get(accession) or {}
+        return f"{accession} ({_md(record.get('description') or '')})" if record.get("description") else accession
+
     lines += [
         "",
-        f"## Accessions InterPro {INTERPRO_DATA_VERSION} no longer holds ({len(deleted)})",
+        f"## Obsolete accessions of the workbook, resolved to InterPro {INTERPRO_DATA_VERSION} ({len(resolved)})",
         "",
-        "Each was looked up in InterPro's own history (never from memory). A deleted entry matches through the",
-        f"InterPro {INTERPRO_DATA_VERSION} entries that now integrate the member signatures it had, and through any of",
-        "those signatures that no entry integrates (`match_accessions`); its role is the list's.",
+        f"The PI's workbook names {len(resolved)} InterPro accessions that InterPro {INTERPRO_DATA_VERSION} no longer holds. Each was looked",
+        "up in InterPro's own history (never from memory). **The list names none of them** (card T816, the user, 2026-11-20:",
+        "\"resolve obsolete regulator families and update PI list ... IPR007087 is obsolete, IPR013087 is valid with the",
+        "subfamilies\"): the row keeps the workbook's place, name (`name_user`), role and flags, its `accession` is the valid",
+        f"accession of InterPro {INTERPRO_DATA_VERSION} and `replaces` is the workbook's. A family is therefore named by a valid accession in",
+        "every evidence row, summary, export and page (until card T816 the family carried the obsolete accession and the web",
+        "said \"deleted from InterPro\").",
         "",
-        "| accession | the list's name | what happened | former signatures | matched through (`match_accessions`) | source |",
-        "|---|---|---|---|---|---|",
+        f"**The rule.** The valid accession is the InterPro {INTERPRO_DATA_VERSION} entry that integrates the most of the obsolete entry's",
+        "former member signatures (a tie stops the build: a person decides); when no entry integrates any, it is the one signature",
+        "itself, unless a person decided the entry (below). The row matches (`match_accessions`) through the valid accession, through",
+        "the other entries that integrate a former signature and a former signature no entry integrates (*also matched through*),",
+        "and through the subfamilies of those entries (the next section). The role is the list's.",
+        "",
+        "| workbook accession (`replaces`) | the list's name | what happened | former signatures | valid accession (`accession`) | also matched through | subfamilies matched | source |",
+        "|---|---|---|---|---|---|---|---|",
     ]
-    by_accession = {entry.accession: entry for entry in DELETED_ENTRIES}
-    for row in deleted:
-        gone = by_accession[row["accession"]]
+    for row in resolved:
+        gone = by_accession[row["replaces"]]
+        subfamilies = [a for a in row["subfamilies"].split(";") if a]
+        also = [a for a in row["match_accessions"].split(";") if a != row["accession"] and a not in subfamilies]
         lines.append(
-            f"| {row['accession']} | {_md(row['name_user'])} | {gone.removed} | {', '.join(gone.former_signatures)} | "
-            f"{row['match_accessions'].replace(';', ', ')} | {_md(gone.source)} |"
+            f"| {row['replaces']} | {_md(row['name_user'])} | {gone.removed} | {', '.join(gone.former_signatures)} | "
+            f"{row['accession']} ({_md(row['current_name'])}; {row['db']}, {row['entry_type']}) | {', '.join(named(a) for a in also) or '-'} | "
+            f"{len(subfamilies) or '-'} | {_md(gone.source)} |"
         )
-    no_successor = [row["accession"] for row in deleted if "no_successor_entry" in row["issues"].split(";")]
+    for row in resolved:
+        if "valid_accession_decided" in row["issues"].split(";"):
+            lines += [
+                "",
+                f"**Named by a decision: {row['replaces']}.** {_md(VALID_ACCESSION_DECISIONS[row['replaces']][1][0].upper() + VALID_ACCESSION_DECISIONS[row['replaces']][1][1:])}.",
+                f"The row is `{row['tf_role']}`, as the workbook's was.",
+            ]
+    no_successor = [row for row in resolved if "no_successor_entry" in row["issues"].split(";")]
     if no_successor:
         lines += [
             "",
-            f"**No successor entry:** {', '.join(no_successor)}. No InterPro {INTERPRO_DATA_VERSION} entry integrates its",
-            "former signature, so the list entry matches that signature itself (a SUPERFAMILY model). This is the one",
-            f"reading of the list that is not an InterPro entry's. Kept ({DECISION_42}, question 1): the entry matches",
-            "through that signature and stays `conditional`; matching it through the TBP-domain superfamily entry",
-            "(IPR012295) or dropping it, the two other ways the card named, were not chosen.",
+            f"**No successor entry:** {', '.join(row['replaces'] for row in no_successor)}. No InterPro {INTERPRO_DATA_VERSION} entry integrates its",
+            f"former signature, so the row is that signature itself ({', '.join(row['accession'] for row in no_successor)}).",
         ]
-    superfamilies = [row for row in rows if "homologous_superfamily" in row["issues"].split(";")]
     lines += [
         "",
-        "**Checked by a test (card T488, comparison row B26).** `tests/test_annotation_tf.py` reads the InterPro 110.0 state of",
-        "the six deleted accessions and of every accession they match through (the fixture",
+        "**Checked by a test (cards T488 and T816, comparison row B26).** `tests/test_annotation_tf.py` reads the InterPro 110.0 state of",
+        "the six obsolete accessions, of every accession their rows match through and of every entry below an entry of the list (the fixture",
         "`tests/fixtures/annotation/transcription_factors/interpro_110_resolution.tsv`, from the `entries.json` of the InterPro 110.0",
-        "data InterProScan installs; an `integration` twin re-derives it from an installed release) and fails a deleted accession",
-        "that the release still holds, one that resolves to itself or to another deleted entry, a target the release does not",
-        "hold, and a `no_successor_entry` issue that does not match what the release has. The *R. edulis* Methods Report v2 lists",
-        "the same six deleted accessions (seven rows); two of its mappings differ from this list's in detail: it maps IPR012294 to",
+        f"data InterProScan installs and the release's `{INTERPRO_TREE_FILE}`; an `integration` twin re-derives the catalogue's part from an",
+        "installed release) and fails an obsolete accession that the release still holds, a row named by an accession the release",
+        "does not hold or by another obsolete one, a valid accession that is neither the entry with the most former signatures nor a",
+        "recorded decision, a subfamily that is not below an entry of its row, an entry below a row that is neither matched nor left",
+        "out with a reason, and a target the release does not hold. The *R. edulis* Methods Report v2 lists",
+        "the same six accessions (seven rows) and maps IPR012294 to IPR012295, as this list now does; it maps IPR000005 to IPR018060",
+        "only, where this list also matches through IPR018062 and IPR020449, the entries that now integrate the entry's other former",
+        "signatures (PS00041, PR00032).",
+    ]
+    # ---- the subfamilies of every InterPro entry of the list (the workbook's rows and the entries added after it)
+    with_below = []
+    for row in (*rows, *signatures):
+        kept = [a for a in row["subfamilies"].split(";") if a]
+        below = sorted({child for home in row["match_accessions"].split(";") for child in descendants(home, tree)})
+        if below:
+            with_below.append((row, kept, [a for a in below if a not in kept]))
+    kept_total, left_total = sum(len(kept) for _, kept, _ in with_below), sum(len(left) for _, _, left in with_below)
+    lines += [
+        "",
+        f"## Subfamilies: the entries below an entry of the list ({kept_total} matched, {left_total} left out)",
+        "",
+        "InterPro arranges its entries in a hierarchy: an entry below another is a more specific kind of it (the Tri6-like C2H2",
+        "zinc finger below the C2H2 zinc finger, the INO2 bHLH domain below the bHLH domain). InterProScan names a match by the",
+        "entry that integrates its signature and **never by that entry's parent**, so a protein whose only match is a signature of a",
+        "subfamily was not found by the list. Since card T816 every InterPro entry of the list, of the workbook or added after it,",
+        f"matches through the entries below it in InterPro {INTERPRO_DATA_VERSION}'s own hierarchy (`subfamilies`, a part of `match_accessions`; read",
+        f"from the release's `{INTERPRO_TREE_FILE}`, pinned by size and sha256 in the build script, because the InterProScan install holds",
+        f"no hierarchy). A subfamily takes its row's role on a protein, as a member signature of the entry itself does. {SUBFAMILY_DECISION[0].upper() + SUBFAMILY_DECISION[1:]}.",
+        "",
+        "**Only transcription factors.** The subfamilies of a `dbd` row were read one by one in InterPro's own description of the entry",
+        "(the InterPro API, 2026-11-20). One is **left out** when that description names something that is no transcription factor: RNA",
+        "binding or splicing, an enzyme, a ubiquitin ligase, a coactivator or a cofactor's protein-interaction finger, or proteins of",
+        "viruses and archaea alone (the row then carries the issue `subfamilies_left_out`; an entry below one that is left out is left",
+        "out with it). One whose description states no function is **kept**: nothing says it is not a transcription factor, and it is",
+        "a finger or homeodomain of its family's kind, as the family's own signatures are; those are marked *function not stated* so that",
+        "the PI can take one out. The subfamilies of a `coregulator` or `conditional` row were not judged: such a row never makes a",
+        "transcription-factor call, so they take its role as they are.",
+        "",
+        "| entry of the list | the list's role | subfamilies matched | left out |",
+        "|---|---|---|---|",
+    ]
+    for row, kept, left in with_below:
+        lines.append(f"| {row['accession']} ({_md(row['current_name'])}) | {row['tf_role']} | {len(kept)} | {', '.join(left) or '-'} |")
+    lines += [
+        "",
+        "| subfamily | its name | type | directly below | member signatures | entry of the list | matched or left out |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for row, kept, left in with_below:
+        for accession in sorted([*kept, *left]):
+            record = entries.get(accession) or {}
+            if accession in left:
+                verdict = f"**left out**: {_md(SUBFAMILIES_LEFT_OUT[accession])}"
+            elif accession in SUBFAMILIES_FUNCTION_NOT_STATED:
+                verdict = f"matched; *function not stated*: {_md(SUBFAMILIES_FUNCTION_NOT_STATED[accession])}"
+            else:
+                verdict = "matched"
+            lines.append(
+                f"| {accession} | {_md(record.get('description') or '')} | {record.get('type') or ''} | {parent_of.get(accession, '')} | "
+                f"{', '.join(sorted(members_of.get(accession, []))) or '-'} | {row['accession']} | {verdict} |"
+            )
+    superfamilies = [row for row in rows if "homologous_superfamily" in row["issues"].split(";")]
+    resolved_superfamilies = [row for row in superfamilies if row["replaces"]]
+    lines += [
+        "",
+        "**Checked by a test (cards T488 and T816, comparison row B26).** `tests/test_annotation_tf.py` reads the InterPro 110.0 state of",
+        "the six obsolete accessions and of every accession their rows match through (the fixture",
+        "`tests/fixtures/annotation/transcription_factors/interpro_110_resolution.tsv`, from the `entries.json` of the InterPro 110.0",
+        f"data InterProScan installs and the release's `{INTERPRO_TREE_FILE}`; an `integration` twin re-derives the catalogue's part from an",
+        "installed release) and fails an obsolete accession that the release still holds, a row named by an accession the release",
+        "does not hold or by another obsolete one, a valid accession that is not the entry with the most former signatures, a",
+        "subfamily that is not below an entry of the row, a target the release does not hold, and a `no_successor_entry` issue",
+        "that does not match what the release has. The *R. edulis* Methods Report v2 lists",
+        "the same six accessions (seven rows); two of its mappings differ from this list's in detail: it maps IPR012294 to",
         "IPR012295 (the choice above) and IPR000005 to IPR018060 only, where this list also matches through IPR018062 and IPR020449,",
         "the entries that now integrate the entry's other former signatures (PS00041, PR00032).",
         "",
         f"## Homologous superfamilies ({len(superfamilies)})",
         "",
         "The card makes a homologous-superfamily entry `conditional` by default; decision 39 confirmed the proposed roles,",
-        f"so each keeps its role, and {DECISION_42} (question 3) keeps all fourteen as they are, the seven whose role is",
-        "not `conditional` included (marked below).",
+        f"so each keeps its role, and {DECISION_42} (question 3) keeps all fourteen InterPro entries as they are, the seven whose role is",
+        "not `conditional` included (marked below)."
+        + (
+            f" The table also holds {', '.join(row['accession'] for row in resolved_superfamilies)}, the superfamily that stands for the"
+            f" obsolete {', '.join(row['replaces'] for row in resolved_superfamilies)} (question 1 above), `conditional`."
+            if resolved_superfamilies
+            else ""
+        ),
         "",
         "| accession | current name | confirmed role | flags |",
         "|---|---|---|---|",
@@ -1019,8 +1423,7 @@ def validation_doc(
     lines += [f"| {row['accession']} | {_md(row['name_user'])} | {_md(row['current_name'])} |" for row in renamed]
     types: dict[tuple[str, str], int] = {}
     for row in rows:
-        if row["status"] == "current":
-            types[(row["db"], row["entry_type"])] = types.get((row["db"], row["entry_type"]), 0) + 1
+        types[(row["db"], row["entry_type"])] = types.get((row["db"], row["entry_type"]), 0) + 1
     lines += [
         "",
         "## Entry types and Pfam clans",
@@ -1047,9 +1450,11 @@ def validation_doc(
     lines += ["", f"## One family, several roles ({len(mixed)})", ""]
     if mixed:
         lines += [
-            "List entries the release ties into one family (a Pfam family integrated in a listed InterPro entry, or in the",
-            "successor of a deleted one) whose roles differ. On a protein the family's role is the strongest role among the",
-            "entries that matched it (`dbd`, then `coregulator`, then `conditional`); each entry keeps its own count.",
+            "List entries the release ties into one family (a Pfam family integrated in a listed InterPro entry, or in an entry",
+            "or subfamily that a row matches through) whose roles differ. On a protein the",
+            "family's role is the strongest role among the entries that matched it (`dbd`, then `coregulator`, then `conditional`);",
+            "each entry keeps its own count. A protein that matches only a `conditional` Pfam family of such a family still matches",
+            "the family's InterPro entry through the entry that integrates it, so the family is `dbd` on it.",
             "",
             "| family | entries (role) |",
             "|---|---|",
@@ -1062,7 +1467,8 @@ def validation_doc(
         lines.append("None.")
     lines += ["", "## The list and its sources", ""]
     if table_1 is not None:
-        listed = {row["accession"]: row for row in rows if row["source"] in ("Shelest2017", PI_SOURCE)}
+        # the paper's table and the workbook name the accessions of their day: a resolved row is compared under the one it replaces
+        listed = {row["replaces"] or row["accession"]: row for row in rows if row["source"] in ("Shelest2017", PI_SOURCE)}
         in_table = dict(table_1)
         missing = [accession for accession in listed if accession not in in_table]
         absent = [accession for accession in in_table if accession not in listed]
@@ -1183,6 +1589,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--cache", type=Path, default=Path("tf_build_cache"), help="where the UniProt answers are cached")
     parser.add_argument("--shelest-xml", type=Path, default=None, help="Europe PMC full text of PMC5415576 (optional)")
     parser.add_argument(
+        "--interpro-tree",
+        type=Path,
+        default=None,
+        help=f"InterPro {INTERPRO_DATA_VERSION}'s {INTERPRO_TREE_FILE} (default: fetched once into --cache); checked against the pinned size and sha256",
+    )
+    parser.add_argument(
         "--reuse-known-regulators",
         action="store_true",
         help="read the committed known_regulators.tsv instead of asking UniProt (and leave it as it is): a change of the domain list "
@@ -1200,10 +1612,28 @@ def main(argv: Sequence[str] | None = None) -> int:
         raise SystemExit(f"{workbook} is not the pack's workbook")
     check_workbook(pack_rows, workbook)
 
-    rows = validate(pack_rows, entries, pfam)
+    tree_bytes = (
+        args.interpro_tree.read_bytes()
+        if args.interpro_tree
+        else _get(INTERPRO_RELEASES.format(release=INTERPRO_DATA_VERSION, file=INTERPRO_TREE_FILE), args.cache)
+    )
+    tree = read_interpro_tree(tree_bytes)
+    rows = validate(pack_rows, entries, pfam, tree)
     if sum(1 for row in rows if row["tf_role"] == DBD) != 86 or len(rows) != 189:
         raise SystemExit("the workbook's list no longer has its 189 accessions and 86 dbd entries")
-    signatures, signature_checks = signature_rows(install, entries)
+    if [row["replaces"] or row["accession"] for row in rows] != [row["accession"] for row in pack_rows]:
+        raise SystemExit("the list no longer follows the workbook row for row (accession, or the accession a row replaces)")
+    signatures, signature_checks = signature_rows(install, entries, tree=tree)
+    listed_below = {a for row in (*rows, *signatures) for a in row["subfamilies"].split(";") if a}
+    judged_below = {child for row in (*rows, *signatures) for home in row["match_accessions"].split(";") for child in descendants(home, tree)}
+    if stale := sorted(set(SUBFAMILIES_LEFT_OUT) - judged_below):
+        raise SystemExit(f"SUBFAMILIES_LEFT_OUT names {', '.join(stale)}, which lie below no entry of the list in InterPro {INTERPRO_DATA_VERSION}")
+    if stale := sorted(set(SUBFAMILIES_FUNCTION_NOT_STATED) - listed_below):
+        raise SystemExit(f"SUBFAMILIES_FUNCTION_NOT_STATED names {', '.join(stale)}, which no row matches through")
+    if both := sorted(listed_below & {row["accession"] for row in (*rows, *signatures)}):
+        raise SystemExit(f"{', '.join(both)}: a subfamily of one row is another row of the list; decide which role it takes")
+    if twice := sorted({row["accession"] for row in rows} & {row["accession"] for row in signatures}):
+        raise SystemExit(f"{', '.join(twice)}: a row of the workbook and an addition after it name the same accession")
     write_tsv(HERE / "tf_domains.tsv", TF_DOMAIN_COLUMNS, [*rows, *signatures])
     te_kept, te_excluded = te_rows(pfam)
     write_tsv(HERE / "te_domains.tsv", TE_DOMAIN_COLUMNS, te_kept)
@@ -1213,12 +1643,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         regulators = known_regulator_rows(args.cache)
         write_tsv(HERE / "known_regulators.tsv", KNOWN_REGULATOR_COLUMNS, regulators)
     table_1 = shelest_table_1(args.shelest_xml) if args.shelest_xml else None
-    in_text = {row["accession"]: shelest_text_mentions(args.shelest_xml, row["accession"]) for row in rows} if args.shelest_xml else {}
+    in_text = (
+        {(row["replaces"] or row["accession"]): shelest_text_mentions(args.shelest_xml, row["replaces"] or row["accession"]) for row in rows}
+        if args.shelest_xml
+        else {}
+    )
     VALIDATION_DOC.write_text(
-        validation_doc(rows, table_1, in_text, te_kept, te_excluded, regulators, signatures, signature_checks), encoding="utf-8"
+        validation_doc(rows, table_1, in_text, te_kept, te_excluded, regulators, signatures, signature_checks, entries, tree),
+        encoding="utf-8",
     )
     print(
-        f"tf_domains.tsv {len(rows) + len(signatures)} rows ({len(rows)} of the workbook, {len(signatures)} signatures added); "
+        f"tf_domains.tsv {len(rows) + len(signatures)} rows ({len(rows)} of the workbook, {sum(1 for row in rows if row['replaces'])} of them "
+        f"under the valid accession of an obsolete one, {len(signatures)} signatures added); "
         f"te_domains.tsv {len(te_kept)}; known_regulators.tsv {len(regulators)} "
         f"({sum(1 for r in regulators if r['selection'] == 'included')} included"
         + (", the committed file reused, not rewritten" if args.reuse_known_regulators else "")

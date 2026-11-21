@@ -6,6 +6,8 @@ Usage (from the repository root, with the funsuite package importable)::
         tests/fixtures/annotation/transcription_factors/signatures/interproscan.json
     python tests/fixtures/annotation/transcription_factors/trim_tf_signatures.py <results folder of the Starbase batch> \
         tests/fixtures/annotation/transcription_factors/signatures/interproscan.groups.json --groups
+    python tests/fixtures/annotation/transcription_factors/trim_tf_signatures.py <results folder of the Starbase batch> \
+        tests/fixtures/annotation/transcription_factors/signatures/interproscan.subfamilies.json --subfamilies
 
 ``<results folder>/<sample>/d_step2_bgc_annotate/interproscan/interproscan.json`` is the run BGC Annotate made for a curated
 Starship (the 368-Starship batch of release v0.2.0, read only). The fixture keeps the proteins of :data:`KEEP` (a sample and
@@ -19,7 +21,9 @@ Two files: ``interproscan.json`` (:data:`KEEP`, T779's first commit: the four si
 list as that commit left it (its first :data:`FIRST_LIST_ENTRIES` rows), so it does not change when the list grows;
 ``interproscan.groups.json`` (``--groups``, :data:`KEEP_GROUPS`, T779's third and fourth commits: the mined TF families and superfamilies and the
 AflR region the user took) keeps the matches of the whole list. Each also keeps the one signature its test shows is not a TF call (the F-box cd09917 in
-the first, the BTB domain cd18186 in the second).
+the first, the BTB domain cd18186 in the second). A third, ``interproscan.subfamilies.json`` (``--subfamilies``, :data:`KEEP_SUBFAMILIES`, card
+T816), keeps the matches of the whole list for a protein whose only match of the list is through a subfamily of IPR013087, the valid entry
+that stands for the workbook's obsolete IPR007087.
 """
 
 from __future__ import annotations
@@ -54,6 +58,10 @@ KEEP_GROUPS: tuple[tuple[str, str], ...] = (
     ("SSB0005216.1", "CF39CC7A3817C039AFE5FEA7B7A2F65D"),  # Zn(2)Cys(6) and the AflR region: a DNA-binding family beside it
     ("SSB000142.1", "3E194804C9C3D1BD2C52DE5B8888AFF4"),  # cd14688 (bZIP) beside the bZIP superfamily IPR046347: the family label
 )
+#: (sample, MD5): a protein that matches the list only through subfamilies of a valid entry (card T816; README.md).
+KEEP_SUBFAMILIES: tuple[tuple[str, str], ...] = (
+    ("SSB000343.1", "18CB45C76AD8DF45A3061DE7713C43D0"),  # IPR059009 and IPR059095 (PF26177, PF26176), children of IPR013087; no signature of IPR013087 itself
+)
 DROPPED_KEYS = ("goXRefs", "pathwayXRefs")
 
 
@@ -80,11 +88,11 @@ def _strip(value):
     return value
 
 
-def main(results: Path, out: Path, groups: bool = False) -> None:
+def main(results: Path, out: Path, groups: bool = False, subfamilies: bool = False) -> None:
     kept, header = [], {}
-    entries = load_tf_list() if groups else load_tf_list()[:FIRST_LIST_ENTRIES]
+    entries = load_tf_list() if groups or subfamilies else load_tf_list()[:FIRST_LIST_ENTRIES]
     listed = {accession for item in entries for accession in item.match_accessions}
-    for sample, md5 in KEEP_GROUPS if groups else KEEP:
+    for sample, md5 in KEEP_SUBFAMILIES if subfamilies else KEEP_GROUPS if groups else KEEP:
         data = json.loads((results / sample / "d_step2_bgc_annotate" / "interproscan" / "interproscan.json").read_text(encoding="utf-8"))
         header = {key: value for key, value in data.items() if key != "results"}
         (result,) = [r for r in data["results"] if r["md5"] == md5]
@@ -94,4 +102,4 @@ def main(results: Path, out: Path, groups: bool = False) -> None:
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]), Path(sys.argv[2]), "--groups" in sys.argv[3:])
+    main(Path(sys.argv[1]), Path(sys.argv[2]), "--groups" in sys.argv[3:], "--subfamilies" in sys.argv[3:])

@@ -1,19 +1,161 @@
-accession	in_interpro_110	database	type	name	description	integrated_in
-IPR000005	no					
-IPR001808	no					
-IPR004022	no					
-IPR007087	no					
-IPR008895	no					
-IPR012294	no					
-IPR018060	yes	InterPro	Domain	HTH_AraC	AraC-like, DNA binding HTH domain	
-IPR018062	yes	InterPro	Conserved_site	HTH_AraC-typ_CS	HTH domain AraC-type, conserved site	
-IPR020449	yes	InterPro	Domain	Tscrpt_reg_AraC-type_HTH	Transcription regulator HTH, AraC- type, HTH domain	
-IPR012318	yes	InterPro	Domain	HTH_CRP	Crp-type HTH domain	
-IPR018335	yes	InterPro	Conserved_site	Tscrpt_reg_HTH_Crp-type_CS	Transcription regulator HTH, Crp-type, conserved site	
-IPR018501	yes	InterPro	Domain	DDT_dom	DDT domain	
-IPR013087	yes	InterPro	Domain	Zf-C2H2_type	Zinc finger C2H2-type	
-IPR041697	yes	InterPro	Domain	Znf-C2H2_11	Zinc-finger C2H2-type 11	
-PF13465	yes	Pfam	Domain	zf-H2C2_2	Zinc-finger double domain	
-IPR046757	yes	InterPro	Domain	YL1_N	Vps72/YL1, N-terminal	
-PTHR13275	yes	PANTHER	Family		YL-1 PROTEIN TRANSCRIPTION FACTOR-LIKE 1	
-SSF55945	yes	SUPERFAMILY	Homologous_superfamily		TATA-box binding protein-like	
+accession	in_interpro_110	database	type	name	description	integrated_in	parent
+IPR000005	no						
+IPR001808	no						
+IPR004022	no						
+IPR007087	no						
+IPR008895	no						
+IPR012294	no						
+IPR018060	yes	InterPro	Domain	HTH_AraC	AraC-like, DNA binding HTH domain		
+IPR018062	yes	InterPro	Conserved_site	HTH_AraC-typ_CS	HTH domain AraC-type, conserved site		
+IPR020449	yes	InterPro	Domain	Tscrpt_reg_AraC-type_HTH	Transcription regulator HTH, AraC- type, HTH domain		
+IPR000551	yes	InterPro	Domain	MerR-type_HTH_dom	MerR-type HTH domain		
+IPR037392	yes	InterPro	Domain	YfmP_HTH	YfmP, Helix-Turn-Helix DNA binding domain		IPR000551
+IPR048225	yes	InterPro	Domain	MlrA-like_HTH	MlrA-like, HTH domain		IPR000551
+IPR000571	yes	InterPro	Domain	Znf_CCCH	Zinc finger, CCCH-type		
+IPR041367	yes	InterPro	Domain	Znf-CCCH_4	E3 ligase, CCCH-type zinc finger		IPR000571
+IPR054361	yes	InterPro	Domain	Znf-CCCH_ZC3H4/6/8	Zinc finger CCCH domain-containing protein 4/6/8, CCCH zinc finger		IPR000571
+IPR054429	yes	InterPro	Domain	Znf-CCCH_Muscleblind-like	Muscleblind-like, CCCH zinc finger		IPR000571
+IPR057674	yes	InterPro	Domain	Znf-CCCH_RBM22	RBM22, CCCH zinc finger domain		IPR000571
+IPR000814	yes	InterPro	Family	TBP	TATA-box binding protein		
+IPR015445	yes	InterPro	Family	TBP-like	TATA-Box binding protein-like 1		IPR000814
+IPR033710	yes	InterPro	Family	TBP_eukaryotic	TATA-box binding protein, eukaryotic		IPR000814
+IPR033711	yes	InterPro	Family	TBP_archaea	TATA-box binding protein, archaea		IPR000814
+IPR000944	yes	InterPro	Family	Tscrpt_reg_Rrf2	Transcription regulator Rrf2		
+IPR010242	yes	InterPro	Family	TF_HTH_IscR	Transcription factor HTH, IscR		IPR000944
+IPR014290	yes	InterPro	Family	SUF_FeS_clus_asmbl_reg	SUF system FeS cluster assembly regulator		IPR000944
+IPR023761	yes	InterPro	Family	Tscrpt_rep_HTH_NsrR	Transcriptional repressor HTH, NsrR		IPR000944
+IPR001138	yes	InterPro	Domain	Zn2Cys6_DnaBD	Zn(2)Cys(6) fungal-type DNA-binding domain		
+IPR020448	yes	InterPro	Domain	Maltose_ferment_reg_DNA-bd	Maltose fermentation regulatory protein, DNA-binding domain		IPR001138
+IPR001356	yes	InterPro	Domain	HD	Homeodomain		
+IPR008422	yes	InterPro	Domain	KN_HD	KN homeodomain		IPR001356
+IPR020479	yes	InterPro	Domain	HD_metazoa	Homeodomain, metazoa		IPR001356
+IPR000747	yes	InterPro	Domain	HD_engrailed	Homeodomain engrailed		IPR020479
+IPR056560	yes	InterPro	Domain	HTH_NDX	Nodulin homeobox, homeobox-like domain		IPR001356
+IPR058631	yes	InterPro	Domain	TSHZ1-3_homeodomain	Teashirt homolog 1-3-like, homeodomain		IPR001356
+IPR001387	yes	InterPro	Domain	Cro/C1-type_HTH	Cro/C1-type, helix-turn-helix domain		
+IPR039554	yes	InterPro	Domain	HigA2-like_HTH	HigA2-like, helix-turn-helix domain		IPR001387
+IPR055172	yes	InterPro	Domain	HTH_RsaL-like	RsaL-like, HTH domain		IPR001387
+IPR057937	yes	InterPro	Domain	HVO_2718-like_HTH	Transcription regulator HVO_2718-like, helix-turn-helix domain		IPR001387
+IPR001699	yes	InterPro	Family	TF_T-box	T-box transcription factor		
+IPR002070	yes	InterPro	Family	TF_Brachyury	Transcription factor, Brachyury		IPR001699
+IPR001766	yes	InterPro	Domain	Fork_head_dom	Fork head domain		
+IPR047364	yes	InterPro	Domain	FH_FOXS1	Forkhead box protein S1, Forkhead domain		IPR001766
+IPR047366	yes	InterPro	Domain	FH_FOXA3	Hepatocyte nuclear factor 3-gamma, forkhead domain		IPR001766
+IPR047388	yes	InterPro	Domain	FH-like_dFKH	Protein fork head-like, forkhead domain		IPR001766
+IPR047389	yes	InterPro	Domain	FOXB1_B2_FH	Forkhead box protein B1/B2, forkhead domain		IPR001766
+IPR047391	yes	InterPro	Domain	FOXC1/C2-like_FH	Forkhead box protein C1/C2-like, forkhead domain		IPR001766
+IPR047392	yes	InterPro	Domain	FH_FOXD3	Forkhead box protein D3, forkhead domain		IPR001766
+IPR047393	yes	InterPro	Domain	FH_FOXJ2	Forkhead box protein J2, forkhead domain		IPR001766
+IPR047394	yes	InterPro	Domain	FH_FOXK1	Forkhead box protein K1, forkhead domain		IPR001766
+IPR047397	yes	InterPro	Domain	FH_FOXK2	Forkhead box protein K2, forkhead domain		IPR001766
+IPR047401	yes	InterPro	Domain	FH_FOXN1	Forkhead box protein N1, forkhead domain		IPR001766
+IPR047403	yes	InterPro	Domain	FH_FOXN2	Forkhead box protein N2, forkhead domain		IPR001766
+IPR047408	yes	InterPro	Domain	FH_FOXO1	Forkhead box protein O1, forkhead domain		IPR001766
+IPR047409	yes	InterPro	Domain	FH_FOXO4	Forkhead box protein O4, forkhead domain		IPR001766
+IPR047410	yes	InterPro	Domain	FH_FOXO6	Forkhead box protein O6, forkhead domain		IPR001766
+IPR047412	yes	InterPro	Domain	FH_FOXP1_P2	Forkhead box protein P1/P2, forkhead domain		IPR001766
+IPR047413	yes	InterPro	Domain	FH_FOXP3	Forkhead box protein P3, forkhead domain		IPR001766
+IPR047414	yes	InterPro	Domain	FH_FOXP4	Forkhead box protein P4, forkhead domain		IPR001766
+IPR047511	yes	InterPro	Domain	FH_FOXH1	Forkhead box protein H1, forkhead domain		IPR001766
+IPR047512	yes	InterPro	Domain	FH_FOXJ1	Forkhead box protein J1, forkhead domain		IPR001766
+IPR047514	yes	InterPro	Domain	FH_FOXL1	Forkhead box protein L1, forkhead domain		IPR001766
+IPR047515	yes	InterPro	Domain	FH_FOXL2	Forkhead box protein L2, forkhead domain		IPR001766
+IPR047516	yes	InterPro	Domain	FH_FOXM1	Forkhead box protein M1, forkhead domain		IPR001766
+IPR047518	yes	InterPro	Domain	FH_FOXQ1	Forkhead box protein Q1, forkhead domain		IPR001766
+IPR047519	yes	InterPro	Domain	FH_FOXQ2-like	Forkhead box protein Q2-like, forkhead domain		IPR001766
+IPR012318	yes	InterPro	Domain	HTH_CRP	Crp-type HTH domain		
+IPR018335	yes	InterPro	Conserved_site	Tscrpt_reg_HTH_Crp-type_CS	Transcription regulator HTH, Crp-type, conserved site		
+IPR001878	yes	InterPro	Domain	Znf_CCHC	Zinc finger, CCHC-type		
+IPR025829	yes	InterPro	Domain	Zn_knuckle_CX2CX3GHX4C	Zinc knuckle CX2CX3GHX4C		IPR001878
+IPR054081	yes	InterPro	Domain	Lin-28A-like_Znf-CCHC_2	Lin-28A-like, second zinc knuckle		IPR001878
+IPR002100	yes	InterPro	Domain	TF_MADSbox	Transcription factor, MADS-box		
+IPR033896	yes	InterPro	Domain	MEF2-like_N	MADS MEF2-like, N-terminal		IPR002100
+IPR033897	yes	InterPro	Domain	SRF-like_MADS-box	SRF-like, MADS-box		IPR002100
+IPR018501	yes	InterPro	Domain	DDT_dom	DDT domain		
+IPR004181	yes	InterPro	Domain	Znf_MIZ	Zinc finger, MIZ-type		
+IPR031141	yes	InterPro	Domain	SIZ1/2_SP-RING	E3 SUMO-protein ligase SIZ1/2, SP-RING finger		IPR004181
+IPR004645	yes	InterPro	Family	Tfx_DNA-bd_arc	DNA-binding protein Tfx, archaea		
+IPR018384	yes	InterPro	Family	Tfx_DNA-bd_euryarc	DNA-binding protein Tfx, euryarchaeota		IPR004645
+IPR004826	yes	InterPro	Domain	bZIP_Maf	Basic leucine zipper domain, Maf-type		
+IPR043321	yes	InterPro	Domain	bZIP_BACH	BACH, basic leucine zipper (bZIP) domain		IPR004826
+IPR004827	yes	InterPro	Domain	bZIP	Basic-leucine zipper domain		
+IPR044759	yes	InterPro	Domain	bZIP_RF2	RF2-like transcription factor, bZIP domain		IPR004827
+IPR045314	yes	InterPro	Domain	bZIP_plant_GBF1	G-box binding factor 1-like, bZIP domain, plant		IPR004827
+IPR047106	yes	InterPro	Domain	NFIL3-like_bZIP	Nuclear factor interleukin-3-regulated protein-like , bZIP domain		IPR004827
+IPR013087	yes	InterPro	Domain	Zf-C2H2_type	Zinc finger C2H2-type		
+IPR041697	yes	InterPro	Domain	Znf-C2H2_11	Zinc-finger C2H2-type 11		
+PF13465	yes	Pfam	Domain	zf-H2C2_2	Zinc-finger double domain		
+IPR003604	yes	InterPro	Domain	Matrin/U1-like-C_Znf_C2H2	Matrin/U1-C-like, C2H2-type zinc finger		IPR013087
+IPR000690	yes	InterPro	Domain	Matrin/U1-C_Znf_C2H2	Matrin/U1-C, C2H2-type zinc finger		IPR003604
+IPR013085	yes	InterPro	Domain	U1-CZ_Znf_C2H2	U1-C, C2H2-type zinc finger		IPR000690
+IPR022755	yes	InterPro	Domain	Znf_C2H2_jaz	Zinc finger, double-stranded RNA binding		IPR013087
+IPR031514	yes	InterPro	Domain	Zf-C2H2_aberr	Aberrant zinc-finger domain		IPR013087
+IPR034729	yes	InterPro	Domain	Znf_CCHC_HIVEP	Zinc finger CCHC HIVEP-type		IPR013087
+IPR034731	yes	InterPro	Domain	Znf_CCHC_FOG	Zinc finger CCHC FOG-type		IPR013087
+IPR041057	yes	InterPro	Domain	ZHX_Znf_C2H2	ZHX, C2H2 finger domain		IPR013087
+IPR048403	yes	InterPro	Domain	ZNF512_znf-C2H2	Zinc finger 512, zinc finger		IPR013087
+IPR048414	yes	InterPro	Domain	PDRM9-like_Znf-C2H2	Histone-lysine N-methyltransferase PRDM9-like, C2H2 zinc finger-like		IPR013087
+IPR048420	yes	InterPro	Domain	Zap1-like_Znf1	Zap1-like, C2H2 zinc finger 1		IPR013087
+IPR049009	yes	InterPro	Domain	ANM3_Znf-C2H2	Protein arginine N-methyltransferase 3, C2H2 zinc finger		IPR013087
+IPR054177	yes	InterPro	Domain	B129_C2H2-Znf	Uncharacterized protein B-129, C2H2 zinc finger		IPR013087
+IPR055186	yes	InterPro	Domain	C2H2-2nd_BIRD-IDD	BIRD-IDD transcription factor, second C2H2 zinc finger		IPR013087
+IPR055187	yes	InterPro	Domain	C2CH-3rd_BIRD-IDD	BIRD-IDD transcription factor, third C2HC zinc finger		IPR013087
+IPR056380	yes	InterPro	Domain	Znf_C2H2_ASCIZ_4th	ASCIZ, forth C2H2 zinc finger domain		IPR013087
+IPR056436	yes	InterPro	Domain	Znf-C2H2_ZIC1-5/GLI1-3-like	ZIC1-5/GLI1-3like, C2H2 zinc finger		IPR013087
+IPR056438	yes	InterPro	Domain	Znf-C2H2_CTCF	CTCF-like, C2H2 zinc finger		IPR013087
+IPR056545	yes	InterPro	Domain	C2H2_ASCIZ_1st_2nd	ASCIZ, first and second C2H2 zinc finger domains		IPR013087
+IPR057829	yes	InterPro	Domain	Znf_C2H2_ZN142_21/23	ZNF142, C2H2 zinc finger 21/23		IPR013087
+IPR059009	yes	InterPro	Domain	Znf_C2H2_17_1st	C2H2-domain containing protein, first zinc finger domain		IPR013087
+IPR059042	yes	InterPro	Domain	Znf_C2H2_ZNF598	ZNF598, C2H2 zinc finger domain		IPR013087
+IPR059058	yes	InterPro	Domain	Znf-C2H2_ZNF462	Zinc finger protein 462, C2H2 zinc finger		IPR013087
+IPR059059	yes	InterPro	Domain	Znf-C2H2_7th_ZNF462	Zinc finger protein 462-like, seventh C2H2 zinc finger		IPR013087
+IPR059074	yes	InterPro	Domain	Znf-C2H2_Z280C_D	Z280C/D-like, C2H2 zinc finger		IPR013087
+IPR059095	yes	InterPro	Domain	Znf_C2H2_17_2nd	C2H2-domain containing protein, second zinc finger domain		IPR013087
+IPR060130	yes	InterPro	Domain	Zf-C2H2_CASZ1	CASZ1-like, zinc finger		IPR013087
+IPR060750	yes	InterPro	Domain	Znf_C2H2_Tri6-like	Tri6-like, C2H2 zinc finger domain		IPR013087
+IPR046757	yes	InterPro	Domain	YL1_N	Vps72/YL1, N-terminal		
+PTHR13275	yes	PANTHER	Family		YL-1 PROTEIN TRANSCRIPTION FACTOR-LIKE 1		
+IPR011598	yes	InterPro	Domain	bHLH_dom	Myc-type, basic helix-loop-helix (bHLH) domain		
+IPR015789	yes	InterPro	Domain	Twist-rel_bHLH	Twist-related, basic helix-loop-helix domain		IPR011598
+IPR024098	yes	InterPro	Domain	bHLHzip_TFEB	Transcription factor EB, bHLHzip domain		IPR011598
+IPR024100	yes	InterPro	Domain	bHLHzip_TFE3	Transcription factor E3, bHLHzip domain		IPR011598
+IPR032644	yes	InterPro	Domain	HES-7_bHLH-O	Transcription factor HES-7, basic helix-loop-helix-orange domain		IPR011598
+IPR032655	yes	InterPro	Domain	Ngn-2_bHLH	Neurogenin-2, basic helix-loop-helix domain		IPR011598
+IPR032656	yes	InterPro	Domain	Ngn3_bHLH	Neurogenin-3, basic helix-loop-helix domain		IPR011598
+IPR032657	yes	InterPro	Domain	Olig1_bHLH	Oligodendrocyte transcription factor 1, basic helix-loop-helix domain		IPR011598
+IPR032658	yes	InterPro	Domain	Olig2_bHLH	Oligodendrocyte transcription factor 2, basic helix-loop-helix domain		IPR011598
+IPR032659	yes	InterPro	Domain	Olig3_bHLH	Oligodendrocyte transcription factor 3, basic helix-loop-helix domain		IPR011598
+IPR032660	yes	InterPro	Domain	ATOH8_bHLH	Transcription factor ATOH8, basic helix-loop-helix domain		IPR011598
+IPR032661	yes	InterPro	Domain	ATOH1_bHLH	Transcription factor ATOH1, basic helix-loop-helix domain		IPR011598
+IPR033348	yes	InterPro	Domain	AHR_bHLH	Aryl hydrocarbon receptor, basic helix-loop-helix domain		IPR011598
+IPR039092	yes	InterPro	Domain	AHRR_bHLH	Aryl hydrocarbon receptor repressor, basic helix-loop-helix domain		IPR011598
+IPR040106	yes	InterPro	Domain	Esc1_bHLHzip	Protein Esc1, basic helix-loop-helix-zipper domain		IPR011598
+IPR045239	yes	InterPro	Domain	bHLH95_bHLH	Transcription factor bHLH95-like, basic helix-loop-helix domain		IPR011598
+IPR045896	yes	InterPro	Domain	MYC1-like_bHLH	Transcription factor MYC1-like, bHLH domain		IPR011598
+IPR047093	yes	InterPro	Domain	TWIST1_bHLH	Twist-related protein 1, basic helix-loop-helix domain		IPR011598
+IPR047094	yes	InterPro	Domain	Twist2_bHLH	Twist-related protein 2, basic helix-loop-helix domain		IPR011598
+IPR047206	yes	InterPro	Domain	bHLHzip_scCBP1-like	Centromere-binding protein 1-like, bHLHzip domain		IPR011598
+IPR047265	yes	InterPro	Domain	PIF1-like_bHLH	Transcription factor PIF1-like, basic helix-loop-helix domain		IPR011598
+IPR048064	yes	InterPro	Domain	USF3_bHLH	Upstream transcription factor 3, basic helix-loop-helix domain		IPR011598
+IPR056192	yes	InterPro	Domain	bHLH_NPAS4	NPAS4, bHLH domain		IPR011598
+IPR056193	yes	InterPro	Domain	bHLH_NCOA1-3	Nuclear receptor coactivator 1-3, bHLH domain		IPR011598
+IPR028819	yes	InterPro	Domain	NCOA1_bHLH	Nuclear receptor coactivator 1, basic helix-loop-helix		IPR056193
+IPR028822	yes	InterPro	Domain	NCOA2_bHLH	Nuclear receptor coactivator 2, basic helix-loop-helix		IPR056193
+IPR056194	yes	InterPro	Domain	NCOA3_bHLH	Nuclear receptor coactivator 3, basic helix-loop-helix		IPR056193
+IPR057071	yes	InterPro	Domain	bHLH_INO2	INO2 bHLH domain		IPR011598
+IPR057072	yes	InterPro	Domain	bHLH_INO4	INO4, bHLH domain		IPR011598
+IPR057075	yes	InterPro	Domain	bHLH_IRO3	Iron-related transcription factor 3, bHLH domain		IPR011598
+IPR012295	yes	InterPro	Homologous_superfamily	TBP_dom_sf	TBP domain superfamily		
+SSF55945	yes	SUPERFAMILY	Homologous_superfamily		TATA-box binding protein-like		
+IPR013921	yes	InterPro	Family	Mediator_Med20	Mediator complex, subunit Med20		
+IPR016532	yes	InterPro	Family	Med20	Mediator of RNA polymerase II transcription subunit 20		IPR013921
+IPR039355	yes	InterPro	Family	Transcription_factor_GATA	Transcription factor GATA		
+IPR016374	yes	InterPro	Family	TF_GATA-2/3	Transcription factor, GATA-2/3		IPR039355
+IPR016375	yes	InterPro	Family	TF_GATA_4/5/6	Transcription factor GATA-4/5/6		IPR039355
+IPR009071	yes	InterPro	Domain	HMG_box_dom	High mobility group box domain		
+IPR029215	yes	InterPro	Domain	HMG_box_5	High mobility group box domain 5		IPR009071
+IPR047443	yes	InterPro	Domain	HMG-box_NSD2	Nuclear SET domain-containing protein 2, HMG box		IPR009071
+IPR048016	yes	InterPro	Domain	HMGXB4_HMG-box	HMG domain-containing protein 4, HMG-box		IPR009071
+IPR049523	yes	InterPro	Domain	BBX_HMG-box	HMG box transcription factor BBX, HMG-box domain		IPR009071
+IPR055339	yes	InterPro	Domain	HMG-box_WDHD1	WD repeat and HMG-box DNA-binding protein 1, HMG-box		IPR009071
+IPR058607	yes	InterPro	Domain	HMG-box_Cic-like	Protein capicua homolog-like, high mobility group box		IPR009071

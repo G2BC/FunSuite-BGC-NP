@@ -191,7 +191,7 @@ class TestTheBatch:
         assert tier3["G3DSA:3.30.160.60"].flags == ("superfamily_suspected",)
 
     def test_a_gene_the_list_already_explains_is_not_moved(self):
-        """SSB000145.1_g00830 carries IPR051059 and is ``regulation`` already (the list's IPR007087 and PF04082); the GATA gene is
+        """SSB000145.1_g00830 carries IPR051059 and is ``regulation`` already (the list's C2H2 entry IPR013087 and PF04082); the GATA gene is
         ``unknown_conserved`` and nothing in the list matches it; the two bZIP-superfamily genes carry cd14688, which the list holds
         since T779, so they move with it and not with this candidate. (On the list before the user took the families and superfamilies.)"""
         _, _, found = self._counted()
@@ -212,7 +212,7 @@ class TestTheBatch:
         by = {r["accession"]: r for r in rows}
         assert by["IPR039355"]["batch_genes"] == "1" and by["IPR039355"]["batch_genes_not_regulation"] == "1"
         assert by["IPR039355"]["roles_not_regulation"] == "unknown_conserved:1" and by["IPR039355"]["go_terms"] == "GO:0003700 DNA-binding transcription factor activity"
-        assert by["IPR051059"]["batch_genes_not_regulation"] == "0" and by["IPR051059"]["co_listed_entries"].startswith("IPR007087:1")
+        assert by["IPR051059"]["batch_genes_not_regulation"] == "0" and by["IPR051059"]["co_listed_entries"].startswith("IPR013087:1")  # T816: the valid C2H2 entry
 
     def test_what_would_move_if_every_dbd_candidate_were_accepted(self):
         module, batch, found = self._counted()
@@ -297,22 +297,30 @@ class TestTheUsersDecisions:
 
     def test_each_group_has_its_decision_date_words_and_reason(self):
         decisions = self.decisions()
-        assert {d["decided_on"] for d in decisions.values()} == {"2026-11-11"}
-        # "follow all recommendations" for the groups, "follow recommendations" for the AflR region (group E)
-        assert {d["user_words"] for d in decisions.values() if d["group"] != "E"} == {"follow all recommendations (the user, 2026-11-11)"}
+        assert {d["decided_on"] for d in decisions.values() if d["group"] != "T817"} == {"2026-11-11"}
+        # "follow all recommendations" for the groups, "follow recommendations" for the AflR region (group E), "add them to the list" for the
+        # domains the review of card T817 suggested (2026-11-20)
+        assert {d["user_words"] for d in decisions.values() if d["group"] not in ("E", "T817")} == {"follow all recommendations (the user, 2026-11-11)"}
+        assert {(d["decided_on"], d["user_words"], d["decision"]) for d in decisions.values() if d["group"] == "T817"} == {
+            ("2026-11-20", "add them to the list (the user, 2026-11-20)", "accepted")
+        }
         assert {d["user_words"] for d in decisions.values() if d["group"] == "E"} == {"follow recommendations (the user, 2026-11-11)"}
         by_group = {}
         for d in decisions.values():
             by_group.setdefault((d["group"], d["decision"]), set()).add(d["reason"])
-        assert set(by_group) == {("A", "accepted"), ("B", "accepted"), ("C", "rejected"), ("D", "deferred"), ("E", "accepted")}
-        assert all(len(reasons) == 1 for key, reasons in by_group.items() if key not in (("B", "accepted"), ("E", "accepted")))
+        assert set(by_group) == {("A", "accepted"), ("B", "accepted"), ("C", "rejected"), ("D", "deferred"), ("E", "accepted"), ("T817", "accepted")}
+        assert all(len(reasons) == 1 for key, reasons in by_group.items() if key not in (("B", "accepted"), ("E", "accepted"), ("T817", "accepted")))
+        assert len(by_group[("T817", "accepted")]) == 3  # a DNA-binding domain, a family or regulatory region, a superfamily
         assert len(by_group[("B", "accepted")]) == 3  # the two superfamilies' reason, and one for the members of each of them
         assert len(by_group[("E", "accepted")]) == 2  # the AflR region's reason and its Pfam member's
 
     def test_accepted_is_groups_a_b_and_e_and_the_list_carries_it(self):
         decisions = self.decisions()
-        accepted = {a for a, d in decisions.items() if d["decision"] == "accepted"}
+        accepted = {a for a, d in decisions.items() if d["decision"] == "accepted" and d["group"] != "T817"}
         assert accepted == ACCEPTED_FROM_THE_PROPOSALS | {"SSF57701", "G3DSA:4.10.240.10", "SSF57959", "PF08493"}
+        # T817's are the list's own rows (the review, not the mined proposals)
+        review = {a for a, d in decisions.items() if d["group"] == "T817"}
+        assert len(review) == 19 and review <= {e.accession for e in tf.load_tf_list()}
         assert _miner().accepted_but_unlisted(decisions, tf.load_tf_list(), _excerpt()[0]) == []
         # a decision the list does not carry is found
         assert _miner().accepted_but_unlisted({"IPR000524": {"decision": "accepted"}}, tf.load_tf_list(), _excerpt()[0]) == ["IPR000524"]

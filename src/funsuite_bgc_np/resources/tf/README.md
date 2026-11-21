@@ -6,11 +6,11 @@ Package data of the annotator `transcription_factors` (`src/funsuite_bgc_np/bgc_
 | File | What it holds |
 | --- | --- |
 | `TFs_user_list_20260928.xlsx` | the PI's list, kept verbatim for provenance (sheet `(Shelest, 2017)`: 80 InterPro entries, 79 of Shelest 2017's Table 1 and IPR012340, the PI's own addition; sheet `MycoCosm`: 109 Pfam families; the per-species columns `Species1`-`Species20`, all zero, are a count template). Never read at run time; the tests read it to check `tf_domains.tsv` against it, and the counts tables follow its layout |
-| `tf_domains.tsv` | the list, one row per accession in the workbook's order, with the roles and the validation, then the 19 InterPro entries, CDD and PANTHER signatures the user added (T779, below): 208 rows |
+| `tf_domains.tsv` | the list, one row per accession in the workbook's order, with the roles and the validation, then the 19 InterPro entries, CDD and PANTHER signatures the user added (T779, below) and the 19 a review suggested (T817, below): 227 rows. It names valid accessions only: the six rows of the workbook whose accession InterPro no longer holds are written under the valid one, and every InterPro entry matches through its transcription-factor subfamilies (T816, below) |
 | `te_domains.tsv` | the transposable-element Pfam families a `te_confusable` DBD is discounted beside |
 | `te_signatures_added.tsv` | the transposable-element signatures the user signed after `te_domains.tsv` (T776, 2026-11-11), read by reconciliation's TE classes only; **written by hand** from the installed InterProScan data, not by `build_tf_resources.py` (see below) |
 | `known_regulators.tsv` | the UniProtKB entries of the known regulators, the ones kept (`selection` `included`) and the ones the rule left out, with the reason |
-| `build_tf_resources.py` | the maintainer script that writes the three tables and `docs/tf_list_validation.md`; the user's decisions of cards T331, T401 and T779 are in it as data (`PI_OWN_ADDITIONS`, `REGULATOR_ADDITIONS`, `TE_STATUS`, `RULE_REGULATOR_STATUS`, `SIGNATURE_ADDITIONS`) |
+| `build_tf_resources.py` | the maintainer script that writes the three tables and `docs/tf_list_validation.md`; the user's decisions of cards T331, T401, T779 and T816 are in it as data or as a rule (`PI_OWN_ADDITIONS`, `REGULATOR_ADDITIONS`, `TE_STATUS`, `RULE_REGULATOR_STATUS`, `SIGNATURE_ADDITIONS`, `DELETED_ENTRIES` with `resolve_obsolete`, `VALID_ACCESSION_DECISIONS`, `SUBFAMILIES_LEFT_OUT`, `SUBFAMILIES_FUNCTION_NOT_STATED`) |
 | `mine_tf_candidates.py` | the maintainer script that PROPOSES the transcription-factor signatures the list lacks (T779, below); deterministic, no network |
 | `tf_candidates_proposed.tsv` | its table: the proposals the user has not decided on (or deferred), `curation_status` `proposed`; **nothing reads it at run time** (a test says the list loader opens `tf_domains.tsv` and `te_domains.tsv` alone) |
 | `tf_candidate_decisions.tsv` | what the user decided on each proposal (2026-11-11, "follow all recommendations": `accepted`, `rejected` or `deferred`, the group, the words, the date and the reason); read by `mine_tf_candidates.py` alone, so a run does not propose a decided candidate again |
@@ -19,13 +19,50 @@ Package data of the annotator `transcription_factors` (`src/funsuite_bgc_np/bgc_
 
 | Column | Meaning |
 | --- | --- |
-| `accession`, `db`, `source`, `name_user` | the PI's, verbatim from the annotation pack's `tf_domains.tsv` (made from the workbook; the build checks the two agree, accession, name and order), except the `source` of IPR012340: `PI` instead of `Shelest2017` (board decision 42, card T331 question 2: it is in the workbook's Shelest sheet but not in Shelest 2017's Table 1, nor named in the paper's text, so it is the PI's own addition, kept) |
+| `accession`, `replaces` | the accession the annotator matches and names a family by, always one the release holds. For 183 of the workbook's 189 rows it is the workbook's own and `replaces` is empty. For the six whose accession InterPro no longer holds (T816, below) `accession` is the valid entry or signature that stands for it and `replaces` is the workbook's accession, so the workbook's rows are `replaces` or, when it is empty, `accession`, in the workbook's order |
+| `db`, `source`, `name_user` | the PI's, verbatim from the annotation pack's `tf_domains.tsv` (made from the workbook; the build checks the two agree, accession, name and order); the `db` of a resolved row is the valid accession's (`InterPro` for all six). One exception, the `source` of IPR012340: `PI` instead of `Shelest2017` (board decision 42, card T331 question 2: it is in the workbook's Shelest sheet but not in Shelest 2017's Table 1, nor named in the paper's text, so it is the PI's own addition, kept) |
 | `tf_role_proposed`, `flags`, `rationale` | the pack's proposed role (`dbd` 86, `coregulator` 55, `conditional` 48), its flags (`bacterial_type`, `te_confusable`, `rna_binding`, `splicing`, `sm_enzyme_confusable`, `enzyme_fold`, `superfamily_suspected`, `name_confusable`, `chromatin`, `basal_machinery`, `signalling`, `tf_specific_non_dbd`) and one line of rationale |
 | `tf_role`, `curation_status` | the role the annotator uses and `confirmed`: board decision 39 (the user, 2026-10-19) confirmed the roles as proposed |
 | `interpro_release`, `pfam_release` | the releases validated against (InterPro 110.0 and Pfam 38.2, those of the InterProScan 6.0.3.0 install); a CDD or PANTHER signature has no `pfam_release`, and its member release (CDD 3.21, PANTHER 19.0; the rows T779 added) is in its `rationale` and in `docs/tf_list_validation.md` |
-| `status`, `current_name`, `entry_type`, `integrated_in`, `pfam_clan` | `current` or `deleted`; the release's name (InterPro's `description`) and type; the InterPro entry a Pfam family is integrated in; the Pfam clan accession |
-| `match_accessions` | what the annotator matches: the accession itself, or for a deleted InterPro entry the 110.0 entries that integrate its former signatures and those of its signatures no entry integrates |
-| `issues` | the validation issues (`name_differs`, `homologous_superfamily`, `superfamily_role_kept_<role>`, `deleted`, `no_successor_entry`), each explained in `docs/tf_list_validation.md` |
+| `status`, `current_name`, `entry_type`, `integrated_in`, `pfam_clan` | `current` on every row (the loader refuses any other: an obsolete accession is resolved by the build, never listed); the release's name (InterPro's `description`) and type; the InterPro entry a Pfam family is integrated in; the Pfam clan accession |
+| `match_accessions`, `subfamilies` | what the annotator matches: the accession itself; on a resolved row also the other 110.0 entries that integrate the obsolete entry's former signatures and those of its signatures no entry integrates; and, for every InterPro entry, its `subfamilies` (the entries below it in InterPro 110.0's hierarchy, less the ones left out as no transcription factor; a part of `match_accessions`: 103 on 19 rows) |
+| `issues` | the validation issues (`name_differs`, `homologous_superfamily`, `superfamily_role_kept_<role>`, `obsolete_resolved`, `valid_accession_decided`, `subfamilies_left_out`), each explained in `docs/tf_list_validation.md` |
+
+**The six obsolete accessions of the workbook (card T816, the user, 2026-11-20: "resolve obsolete regulator families and update PI list ...
+IPR007087 is obsolete, IPR013087 is valid with the subfamilies").** The workbook is kept verbatim and still names IPR000005, IPR001808,
+IPR004022, IPR007087, IPR008895 and IPR012294, which InterPro no longer holds (`DELETED_ENTRIES` of the script records what InterPro's own
+history says of each: when it went and its member signatures in its last release). The list names none of them. `resolve_obsolete` writes each
+row under the **valid accession**: the InterPro 110.0 entry that integrates the most of those former signatures (IPR018060, IPR012318,
+IPR018501, IPR013087, IPR046757; a tie stops the build, a person decides). No entry integrates IPR012294's one signature, SUPERFAMILY
+SSF55945: `VALID_ACCESSION_DECISIONS` holds the user's answer of the same day, "Yes" to IPR012295 (the TBP domain superfamily), which names
+the row; SSF55945 is still matched. A row keeps the workbook's place, the PI's name, role and flags, and its rationale, to which the decision
+is added, and matches through the valid accession and the other homes of the former signatures (IPR018062 and IPR020449 for the AraC domain,
+IPR018335 for Crp, IPR041697 and the unintegrated PF13465 for C2H2, the unintegrated PTHR13275 for YL1). A family is named by its first
+InterPro entry, so the C2H2 family is `IPR013087` ("Zinc finger C2H2-type") in every row, summary, export and page, and nothing says
+"deleted from InterPro" for a run made with this list.
+
+**Subfamilies (card T816, the user's answers of 2026-11-20: "yes" to every entry, "only transcription factors").** InterProScan names a
+match by the entry that integrates its signature, never by that entry's parent, so a protein that matched only an entry below a listed one
+was not found. Every InterPro entry of the list (the workbook's and the ones added after it) matches through the entries below it in
+InterPro 110.0's own `ParentChildTreeFile.txt` (the install holds no hierarchy: the script pins the file by size and sha256 and fetches it
+once into `--cache`, or reads the copy `--interpro-tree` names). 19 rows have 116 entries below them; 103 are matched. The subfamilies of a
+`dbd` row were read one by one in InterPro's description: `SUBFAMILIES_LEFT_OUT` holds the 13 that are no transcription-factor domain, each
+with its reason (nine below the C2H2 zinc finger: the Matrin/U1-C fingers, the double-stranded RNA binding finger, the FOG cofactor's
+finger, PRDM9, PRMT3, ZNF598, a viral protein; four below bHLH: the nuclear receptor coactivators), and
+`SUBFAMILIES_FUNCTION_NOT_STATED` the five kept although their description states no function. The subfamilies of a `coregulator` or
+`conditional` row take its role as they are. The build stops on a table that does not fit the hierarchy (an entry below a left-out one
+that is matched, a table entry below no row, a left-out subfamily of a row that makes no transcription-factor call, a subfamily that is
+another row of the list). `docs/tf_list_validation.md` lists every subfamily with its name, parent, member signatures and verdict; the PI
+takes one out, or puts one back, by editing the table and rebuilding.
+
+**The 19 domains of the review (card T817, the user, 2026-11-20: "add them to the list").** After T779's rows, `source` `PI`, role `dbd`,
+`SIGNATURE_ADDITIONS` with `REVIEW_DECISION` and a row `accepted` of group `T817` in `tf_candidate_decisions.tsv`: three DNA-binding domain
+entries with no flag (IPR009071 HMG box, IPR037525 velvet domain, IPR057962 SPT23/MGA2), nine family entries or regulatory regions with
+`tf_specific_non_dbd` (IPR021740 velvet factor, IPR018608 WOPR, IPR014842 AFT, IPR007147 Vhr, IPR052973 kpeA/SAT20 and its C-terminal domain
+IPR060413, IPR053175 DbaG, IPR053261, the PANTHER family PTHR45093 of Mss11/Flo8) and seven DNA-binding homologous superfamilies with
+`superfamily_suspected` (IPR036887 APSES, IPR013088 NHR/GATA-type, IPR036910 HMG box, IPR036638 helix-loop-helix, IPR036236 C2H2, IPR037141
+NDT80, IPR038491 velvet). The MADS-box superfamily IPR036879 is not among them (113 genes of the kept Starships carry only that fold model).
+The card `docs/remediation/tasks/T817-tf-list-domains-the-review-suggests.md` holds the review's method and evidence.
 
 **The 19 entries and signatures added after the workbook (card T779, the user, 2026-11-11).** The last 19 rows are not in the PI's
 workbook, all `dbd`, `source` `PI`, `curation_status` `confirmed`, `match_accessions` the accession itself. `SIGNATURE_ADDITIONS` of the
@@ -95,15 +132,21 @@ python src/funsuite_bgc_np/resources/tf/build_tf_resources.py \
     --pack <the annotation pack>/resources/tf \
     --interproscan third_party/interproscan-6.0.3.0 \
     --cache <scratch>/tf_build_cache \
-    --shelest-xml <Europe PMC full text of PMC5415576>
+    --shelest-xml <Europe PMC full text of PMC5415576> \
+    --reuse-known-regulators
 ```
 
-It needs the network (UniProt REST, UniSave) and the installed InterProScan's `entries.json`, `pfam_a.dat`,
+It needs the network (UniProt REST and UniSave without `--reuse-known-regulators`; InterPro 110.0's `ParentChildTreeFile.txt`, once, unless
+`--interpro-tree <file>` names a copy: the file is checked against the size and sha256 pinned in `INTERPRO_TREE_PINS`) and the installed
+InterProScan's `entries.json`, `pfam_a.dat`,
 `funsuite_install.json` and CDD / PANTHER release directories; the same inputs give the same bytes. UniProt's entry versions
 move on, so a rebuild from a fresh cache rewrites `known_regulators.tsv` with newer versions than the committed ones: when only
 the domain list changed, add `--reuse-known-regulators`, which reads the committed `known_regulators.tsv`, asks UniProt nothing
 and leaves the file untouched (the other outputs are then byte for byte what the inputs give). The InterPro history of the six deleted entries (the InterPro API and the release files
-of InterPro 34.0, 35.0, 56.0 and 57.0) is written into the script with its sources.
+of InterPro 34.0, 35.0, 56.0 and 57.0) is written into the script with its sources; the valid accession of each, what else its row matches through and
+the subfamilies of every entry are computed from the release (`resolve_obsolete`, `subfamilies_of`), never typed. A new InterPro release is a new pin of
+the hierarchy file and a new build: an entry the new release no longer holds stops the build until its history is added to `DELETED_ENTRIES`, and a
+subfamily the release adds below a `dbd` row is matched until someone reads its description and leaves it out.
 
 ## `tf_candidates_proposed.tsv` (proposals, T779)
 
