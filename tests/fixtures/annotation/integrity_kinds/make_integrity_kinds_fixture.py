@@ -7,7 +7,7 @@
 
 ``PYTHONPATH=src python tests/fixtures/annotation/integrity_kinds/make_integrity_kinds_fixture.py records <out.json> <tag>=<tree copy> [<tag>=<tree copy> ...]``
     replays ``runner._reconcile`` on each tree (``make_family_names_fixture.replay``) and writes, for each, one gene summary for every pair of integrity label and
-    kind its genes show, the first gene that carries each flag of P16's integrity rule, and the genes of the role ``starship_machinery``:
+    kind its genes show, the first gene of each source of a verdict (T824), the first gene that carries each flag of P16's integrity rule, and the genes of the role ``starship_machinery``:
     ``web/src/tests/integrityKinds.records.json``. A record is a gene summary as reconciliation wrote it (``GeneAnnotation.model_dump``), nothing edited.
 
 Both need ``FUNSUITE_ENZYME_DIR`` (``funsuite setup --tools enzyme``); run with ``PYTHONPATH=src`` so the code under test is the checkout's (asserted).
@@ -88,8 +88,10 @@ def records(out: Path, trees: dict[str, Path]) -> None:
             pair = (gene.integrity, gene.integrity_kind)
             counts[f"{gene.integrity}/{gene.integrity_kind}"] = counts.get(f"{gene.integrity}/{gene.integrity_kind}", 0) + 1
             new_flags = {flag.flag for flag in gene.flags if flag.flag in P16_FLAGS} - flags_seen
-            if pair not in seen or gene.role == "starship_machinery" or new_flags:
+            source = ("source", gene.integrity_source)  # T824: the first gene of each source of a verdict, InterProScan's PIRSR among them
+            if pair not in seen or gene.role == "starship_machinery" or new_flags or source not in seen:
                 seen.add(pair)
+                seen.add(source)
                 flags_seen |= new_flags
                 kept[gene.locus_tag] = gene.model_dump(mode="json")
         samples[tag] = {

@@ -9,6 +9,7 @@ import type {
   EvidenceLevel,
   GeneFeature,
   IntegrityKind,
+  IntegrityVerdictSource,
   IntegrityStatus,
   OutsideBgcGene,
   SecretionClass,
@@ -188,6 +189,15 @@ export const INTEGRITY_KIND_LABELS: Readonly<Record<IntegrityKind, string>> = {
 
 /** The name of the feature, and the title of a verdict whose record names no kind (a report written before T820): the kind is never inferred. */
 export const INTEGRITY_CHECK_TITLE = 'Integrity check';
+/** Where a verdict comes from (T824, `IntegrityVerdictSource` of models.py, in its order), in words; `pirsr` is positive only. */
+export const INTEGRITY_SOURCES: readonly IntegrityVerdictSource[] = ['residue_rule', 'antismash_asf', 'starship_component', 'pirsr'];
+export const INTEGRITY_SOURCE_WORDS: Readonly<Record<IntegrityVerdictSource, string>> = {
+  residue_rule: 'a FunSuite residue rule',
+  antismash_asf: "antiSMASH's active-site finder",
+  starship_component: "the Starship component's recorded state",
+  pirsr: "InterProScan's PIRSR rule (positive only: it reports no loss)",
+};
+const isIntegritySource = (value: unknown): value is IntegrityVerdictSource => typeof value === 'string' && (INTEGRITY_SOURCES as readonly string[]).includes(value);
 
 /** The seventeen flags of `annotation_vocab.yaml`, in its order (spec §4.5). */
 export const FLAG_NAMES: readonly AnnotationFlagName[] = [
@@ -447,7 +457,8 @@ export const integrityWord = (value: string): string => value.split('_').join(' 
 export const integrityTitle = (kind: IntegrityKind | null): string => (kind === null ? INTEGRITY_CHECK_TITLE : INTEGRITY_KIND_LABELS[kind]);
 
 /** A gene's verdict as the cell of a gene table says it (T820): "Catalytic integrity: competent", "Domain integrity: degraded"; a record that names no kind keeps "Integrity: competent". */
-export const integrityLine = (value: { kind: IntegrityKind | null; title: string; word: string }): string => `${value.kind === null ? 'Integrity' : value.title}: ${value.word}`;
+export const integrityLine = (value: { kind: IntegrityKind | null; title: string; word: string; source?: IntegrityVerdictSource | null }): string =>
+  `${value.kind === null ? 'Integrity' : value.title}: ${value.word}${value.source === 'pirsr' ? ' (PIRSR)' : ''}`;
 
 /** A protein class by its label in the class map; an id the map does not hold is printed as recorded. */
 export const classWord = (id: string): string => CLASS_LABELS[id] ?? id;
@@ -1833,7 +1844,7 @@ export interface GeneSummaryView {
   /** The votes behind `ec`: accepted first, then the ECs fewer families than the minimum support, then the rejected ones. */
   ecVotes: EcVoteView[];
   /** The verdict of the integrity check with the kind of check it is of (T820): `kind` is `null` and `title` "Integrity check" for a record that names none. */
-  integrity: OneAnnotatorValue<{ status: string; word: string; meaning: string | null; assessed: boolean | null; degraded: boolean; kind: IntegrityKind | null; title: string }>;
+  integrity: OneAnnotatorValue<{ status: string; word: string; meaning: string | null; assessed: boolean | null; degraded: boolean; kind: IntegrityKind | null; title: string; source: IntegrityVerdictSource | null; sourceWords: string | null }>;
   localization: OneAnnotatorValue<string>;
   tmCount: TmCountView;
   /**
@@ -1963,6 +1974,8 @@ function geneSummary(raw: Record<string, unknown>, bgcRun: readonly string[], ca
         degraded: integrityValue === 'degraded',
         kind: integrityKind,
         title: integrityTitle(integrityKind),
+        source: isIntegritySource(raw.integrity_source) ? raw.integrity_source : null,
+        sourceWords: isIntegritySource(raw.integrity_source) ? INTEGRITY_SOURCE_WORDS[raw.integrity_source] : null,
       },
     };
   }

@@ -93,6 +93,8 @@ export type IntegrityStatus = 'competent' | 'degraded' | 'truncated_model' | 'no
 
 /** Which integrity check a verdict is of (T820, spec §4.4): `catalytic` (an enzyme) or `domain` (a protein that is no enzyme, or a Starship component's domain). */
 export type IntegrityKind = 'catalytic' | 'domain';
+/** Where a verdict of the integrity check comes from (T824, `IntegrityVerdictSource` of models.py); `pirsr` (InterProScan's PIRSR) is positive only. */
+export type IntegrityVerdictSource = 'residue_rule' | 'antismash_asf' | 'starship_component' | 'pirsr';
 
 export type AnnotationFlagName =
   | 'no_usable_translation'
@@ -436,6 +438,8 @@ export interface GeneAnnotation {
   integrity: IntegrityStatus | null;
   /** T820 (vocabulary 1.27.0): which integrity check `integrity` is the verdict of; `null` or absent: no check applies (`not_applicable`), none ran, or a report written before T820 (not recorded, never inferred). */
   integrity_kind?: IntegrityKind | null;
+  /** T824 (policies 1.54.0): where the verdict comes from; `pirsr` is InterProScan's PIRSR, positive only (it gives competent and never a loss, and only to a gene no other source reads); `null` or absent: no verdict, or a report written before T824. */
+  integrity_source?: IntegrityVerdictSource | null;
   /** Whether a residue check of the integrity check read the gene of an E1 call (T438, policies 1.26.0): set only on an E1 gene; `false` carries the flag `e1_without_integrity_check`; `null` for a gene that is not E1, whose class is no enzyme family or a report written before T438. */
   integrity_checked?: boolean | null;
   localization: string | null;

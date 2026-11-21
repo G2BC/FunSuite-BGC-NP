@@ -4,7 +4,7 @@
 // each kind (`integrityPanels` of `utils/bgcAnnotationDashboard.ts`).
 //
 // Records: REAL, `integrityKinds.records.json` (made by `tests/fixtures/annotation/integrity_kinds/make_integrity_kinds_fixture.py`: `runner._reconcile` over the kept evidence tables, the integrity rows made
-// again from the kept InterProScan run, no tool): 12 gene summaries of *Fusarium avenaceum* KA13 and 8 of the Starship SSB002279.1, with the counts of ALL their genes by verdict and kind. DERIVED in the test, and
+// again from the kept InterProScan run, no tool): 13 gene summaries of *Fusarium avenaceum* KA13 and 9 of the Starship SSB002279.1, with the counts of ALL their genes by verdict and kind. DERIVED in the test, and
 // said so: a result written before the kinds (every `integrity_kind` removed), a kind with no verdict, an unknown kind, a Starship with no cluster and the genes of a table.
 //
 // The battery runs over the modules and over mutated copies of them: each rule is changed in a copy and the battery must notice.
@@ -41,6 +41,7 @@ const STARSHIP = JSON.parse(fs.readFileSync(path.join(here, 'starshipDashboardCl
 const EXPECTED = {
   genome: {
     HG530_000574: ['not_applicable', null],
+    HG530_000575: ['competent', 'catalytic'], // T824: InterProScan's PIRSR, positive only
     HG530_000577: ['not_assessed', 'domain'],
     HG530_000579: ['not_assessed', 'catalytic'],
     HG530_001205: ['not_assessed', 'catalytic'],
@@ -60,6 +61,7 @@ const EXPECTED = {
     'SSB002279.1_g00050': ['not_assessed', 'catalytic'],
     'SSB002279.1_g00160': ['not_assessed', 'catalytic'],
     'SSB002279.1_g00170': ['competent', 'catalytic'],
+    'SSB002279.1_g00410': ['competent', 'catalytic'], // T824: InterProScan's PIRSR, positive only
     'SSB002279.1_g00450': ['competent', 'domain'],
     'SSB002279.1_g00460': ['degraded', 'domain'],
   },
@@ -68,11 +70,11 @@ const EXPECTED = {
 /** The donuts the fixture's genes must give, written by hand: [key, title, [status, count]...] in the order a donut lists its states. */
 const DONUTS = {
   genome: [
-    ['integrity-catalytic', 'Catalytic integrity', [['competent', 1], ['degraded', 2], ['truncated_model', 2], ['not_assessed', 2]], 7],
+    ['integrity-catalytic', 'Catalytic integrity', [['competent', 2], ['degraded', 2], ['truncated_model', 2], ['not_assessed', 2]], 8],
     ['integrity-domain', 'Domain integrity', [['competent', 1], ['degraded', 1], ['truncated_model', 1], ['not_assessed', 1]], 4],
   ],
   starship: [
-    ['integrity-catalytic', 'Catalytic integrity', [['competent', 1], ['not_assessed', 2]], 3],
+    ['integrity-catalytic', 'Catalytic integrity', [['competent', 2], ['not_assessed', 2]], 4],
     ['integrity-domain', 'Domain integrity', [['competent', 2], ['degraded', 1], ['not_assessed', 1]], 4],
   ],
 };
@@ -119,13 +121,14 @@ function readerBattery(m) {
       check(integrity.value.kind === kind, `${annotation.locus_tag}: the kind is ${kind}`);
       const title = kind === 'catalytic' ? 'Catalytic integrity' : kind === 'domain' ? 'Domain integrity' : 'Integrity check';
       check(integrity.value.title === title, `${annotation.locus_tag}: the title is ${title}`);
-      check(m.integrityLine(integrity.value) === `${kind === null ? 'Integrity' : title}: ${status.replace('_', ' ')}`, `${annotation.locus_tag}: the cell line names the kind`);
+      const mark = annotation.integrity_source === 'pirsr' ? ' (PIRSR)' : ''; // T824: a positive-only verdict says its source
+      check(m.integrityLine(integrity.value) === `${kind === null ? 'Integrity' : title}: ${status.replace('_', ' ')}${mark}`, `${annotation.locus_tag}: the cell line names the kind`);
       check(integrity.value.assessed === (status === 'competent' || status === 'degraded' || status === 'truncated_model'), `${annotation.locus_tag}: assessed`);
       // a result written before the kinds names none, and the reader infers none
       const older = clone(annotation);
       delete older.integrity_kind;
       const before = view(older, annotation.locus_tag);
-      check(before.value.kind === null && before.value.title === 'Integrity check' && m.integrityLine(before.value) === `Integrity: ${status.replace('_', ' ')}`, `${annotation.locus_tag}: no kind recorded is no kind`);
+      check(before.value.kind === null && before.value.title === 'Integrity check' && m.integrityLine(before.value) === `Integrity: ${status.replace('_', ' ')}${mark}`, `${annotation.locus_tag}: no kind recorded is no kind`);
     }
   }
   // a kind this build does not know is no kind (never mapped to another)
@@ -159,7 +162,7 @@ function panelBattery(dashboard, genes) {
     check(legacy.length === 1 && legacy[0].total === older.filter((g) => g.integrity !== null).length, `${sample}: the legacy panel counts every gene with a verdict`);
   }
   const older = genes.readGenomeGenes(reportOf('genome', stripKinds)).genes;
-  check(same(dashboard.integrityPanels(older)[0]?.rows.map((r) => [r.key, r.count]), [['competent', 2], ['truncated_model', 3], ['degraded', 3], ['not_applicable', 1], ['not_assessed', 3]]), 'the legacy panel keeps its order of the five states');
+  check(same(dashboard.integrityPanels(older)[0]?.rows.map((r) => [r.key, r.count]), [['competent', 3], ['truncated_model', 3], ['degraded', 3], ['not_applicable', 1], ['not_assessed', 3]]), 'the legacy panel keeps its order of the five states');
   // a kind with no verdict is not drawn: the domain genes are all not assessed
   const noDomainVerdict = genes.readGenomeGenes(reportOf('genome', (a) => {
     if (a.integrity_kind === 'domain') a.integrity = 'not_assessed';
@@ -210,6 +213,35 @@ describe('The records of the integrity check are the contract of the new vocabul
     assert.strictEqual(dashboardGenes.reviewFlagWords('e1_degraded_as_reference'), 'E1 with a degraded domain, as in its reference');
   });
 
+  it('the source of a verdict is read from the record, PIRSR is said to be positive only, and no source is invented (T824)', () => {
+    const models = fs.readFileSync(new URL('../../../src/funsuite_bgc_np/consolidation/models.py', import.meta.url), 'utf8');
+    const literal = models.match(/IntegrityVerdictSource = Literal\[([^\]]*)\]/)[1].match(/"([a-z_]+)"/g).map((s) => s.slice(1, -1));
+    assert.deepStrictEqual([...record.INTEGRITY_SOURCES], literal);
+    const sources = {};
+    for (const sample of Object.values(FILE.samples)) {
+      for (const gene of sample.genes) {
+        const view = record.geneAnnotation({ locus_tag: gene.locus_tag, annotation: gene }, { annotation: { bgc_id: 'B', locus_tags: [gene.locus_tag], tools_run: gene.tools_run } }).gene;
+        if (view.integrity.state !== 'value') continue;
+        assert.strictEqual(view.integrity.value.source, gene.integrity_source ?? null, gene.locus_tag);
+        sources[gene.integrity_source ?? 'none'] = (sources[gene.integrity_source ?? 'none'] ?? 0) + 1;
+        if (gene.integrity_source === 'pirsr') {
+          assert.strictEqual(view.integrity.value.status, 'competent');
+          assert.match(view.integrity.value.sourceWords, /PIRSR.*positive only/);
+          assert.strictEqual(record.integrityLine(view.integrity.value), 'Catalytic integrity: competent (PIRSR)');
+        } else {
+          assert.doesNotMatch(record.integrityLine(view.integrity.value), /PIRSR/);
+        }
+      }
+    }
+    assert.deepStrictEqual(Object.keys(sources).sort(), ['antismash_asf', 'none', 'pirsr', 'residue_rule', 'starship_component']);
+    // an older record names no source: no words, no mark
+    const older = clone(FILE.samples.genome.genes.find((g) => g.locus_tag === 'HG530_000575'));
+    delete older.integrity_source;
+    const view = record.geneAnnotation({ locus_tag: older.locus_tag, annotation: older }, { annotation: { bgc_id: 'B', locus_tags: [older.locus_tag], tools_run: older.tools_run } }).gene;
+    assert.strictEqual(view.integrity.value.source, null);
+    assert.strictEqual(view.integrity.value.sourceWords, null);
+  });
+
   it('the short words of the review flags are the flags of the vocabulary, one for each', () => {
     assert.deepStrictEqual(Object.keys(dashboardGenes.REVIEW_FLAG_WORDS), [...record.FLAG_NAMES]);
   });
@@ -253,10 +285,10 @@ describe('The reader says the kind of every verdict and infers none (T820)', () 
     const rows = FILE.samples.genome.genes;
     const assessed = rows.filter((g) => ['competent', 'degraded', 'truncated_model'].includes(g.integrity));
     const competent = assessed.filter((g) => g.integrity === 'competent');
-    assert.deepStrictEqual([assessed.length, competent.length], [8, 2], 'the fixture holds 8 assessed genes of both kinds, 2 of them competent');
+    assert.deepStrictEqual([assessed.length, competent.length], [9, 3], 'the fixture holds 9 assessed genes of both kinds, 3 of them competent');
     const genes = rows.map((annotation, i) => ({ locus_tag: annotation.locus_tag, start: 1 + i, end: 2 + i, strand: 1, annotation }));
-    const bgc = { consolidated_id: 'B', scaffold: 'X', genes, annotation: { bgc_id: 'B', locus_tags: genes.map((g) => g.locus_tag), tools_run: ['catalytic_integrity'], integrity_fraction: 2 / 8, role_counts: {}, level_counts: {}, tailoring_profile: {} } };
-    assert.deepStrictEqual(record.bgcAnnotation(bgc).summary.integrity, { state: 'fraction', fraction: 0.25, parts: { competent: 2, assessed: 8 } });
+    const bgc = { consolidated_id: 'B', scaffold: 'X', genes, annotation: { bgc_id: 'B', locus_tags: genes.map((g) => g.locus_tag), tools_run: ['catalytic_integrity'], integrity_fraction: 3 / 9, role_counts: {}, level_counts: {}, tailoring_profile: {} } };
+    assert.deepStrictEqual(record.bgcAnnotation(bgc).summary.integrity, { state: 'fraction', fraction: 3 / 9, parts: { competent: 3, assessed: 9 } });
   });
 });
 
@@ -282,8 +314,8 @@ describe('The dashboards draw one donut for each kind of integrity check, over t
   it('a result written before the kinds (DERIVED: the kinds removed) is the one panel it always had, titled Integrity check', () => {
     const older = rowsOf(reportOf('genome', stripKinds));
     const [panel, ...rest] = panels.integrityPanels(older);
-    assert.deepStrictEqual([rest.length, panel.key, panel.title, panel.kind, panel.total], [0, 'integrity', 'Integrity check', 'integrity', 12]);
-    assert.deepStrictEqual(panel.rows.map((r) => [r.key, r.count]), [['competent', 2], ['truncated_model', 3], ['degraded', 3], ['not_applicable', 1], ['not_assessed', 3]]);
+    assert.deepStrictEqual([rest.length, panel.key, panel.title, panel.kind, panel.total], [0, 'integrity', 'Integrity check', 'integrity', 13]);
+    assert.deepStrictEqual(panel.rows.map((r) => [r.key, r.count]), [['competent', 3], ['truncated_model', 3], ['degraded', 3], ['not_applicable', 1], ['not_assessed', 3]]);
   });
 
   it('a kind with no verdict is not drawn, a result with no verdict has no donut (DERIVED)', () => {
@@ -409,13 +441,14 @@ export const BgcDataProvider = ({ children }) => children;`;
     const draw = (bgc) => render('components/annotation/GeneRoleTable.tsx', 'GeneRoleTable', { bgc, states, captain: undefined, secretion: record.secretionRecord({}), servedSampleId: null, selectedGene: null, onSelectGene: () => {} });
     const html = await draw(scopeOf('genome'));
     const lines = Object.fromEntries(nodes(html, (n) => n.attrs?.['data-testid'] === 'gene-integrity').map((n) => [fullText(n).trim(), true]));
-    assert.deepStrictEqual(Object.keys(lines).sort(), ['Catalytic integrity: competent', 'Catalytic integrity: degraded', 'Catalytic integrity: truncated model', 'Domain integrity: competent', 'Domain integrity: degraded', 'Domain integrity: truncated model']);
+    assert.deepStrictEqual(Object.keys(lines).sort(), ['Catalytic integrity: competent', 'Catalytic integrity: competent (PIRSR)', 'Catalytic integrity: degraded', 'Catalytic integrity: truncated model', 'Domain integrity: competent', 'Domain integrity: degraded', 'Domain integrity: truncated model']);
     assert.match(rowOf(html, 'HG530_001468'), /Domain integrity: competent/);
     assert.match(rowOf(html, 'HG530_001323'), /Catalytic integrity: degraded/);
     assert.match(rowOf(html, 'HG530_001214'), /Catalytic integrity: competent/);
+    assert.match(rowOf(html, 'HG530_000575'), /Catalytic integrity: competent \(PIRSR\)/); // T824: the positive-only source says its name
     assert.doesNotMatch(rowOf(html, 'HG530_000579'), /ntegrity/, 'not assessed is no line');
     assert.doesNotMatch(rowOf(html, 'HG530_000574'), /ntegrity/, 'not applicable is no line');
-    assert.strictEqual(nodes(html, (n) => n.attrs?.['data-testid'] === 'gene-integrity').length, 8);
+    assert.strictEqual(nodes(html, (n) => n.attrs?.['data-testid'] === 'gene-integrity').length, 9); // T824: the PIRSR gene is assessed too
     assert.match(html, /aria-label="[^"]*protein class, integrity, localization and secretion/);
     assert.doesNotMatch(html, /Catalytic integrity: not|atalytic-integrity/);
     assert.deepStrictEqual(emptyComponents(html), []);
@@ -484,14 +517,14 @@ export const BgcDataProvider = ({ children }) => children;`;
 
   it('the cluster card and the Annotation set say Integrity check, and count the genes of both kinds', async () => {
     const bgc = scopeOf('genome');
-    Object.assign(bgc.annotation, { integrity_fraction: 0.25, role_counts: {}, level_counts: {}, tailoring_profile: {} });
+    Object.assign(bgc.annotation, { integrity_fraction: 3 / 9, role_counts: {}, level_counts: {}, tailoring_profile: {} });
     const summary = record.bgcAnnotation(bgc).summary;
     assert.strictEqual(summary.integrity.state, 'fraction');
     const card = await render('components/annotation/BgcAnnotationCard.tsx', 'BgcAnnotationCard', { summary, resistanceSurfaced: false });
     const headings = nodes(card, (n) => n.attrs?.['data-testid'] === 'bgc-annotation-integrity').map((n) => text(`<div>${fullText(n)}</div>`));
     assert.strictEqual(headings.length, 1);
     assert.match(headings[0], /^Integrity check\b/);
-    assert.match(headings[0], /2 of 8 assessed genes competent \(25 %\)/);
+    assert.match(headings[0], /3 of 9 assessed genes competent \(33 %\)/);
     assert.doesNotMatch(text(card), /Catalytic integrity/);
     const table = await render('components/explorer/ClusterAnnotationTable.tsx', 'ClusterAnnotationTable', {
       rows: [record.overviewRow(bgc, states)], states, columns: { integrity: true, unknown: false, tfFamilies: false, tcFamilies: false, resistanceCandidates: false, failedAnnotators: false },
@@ -507,7 +540,7 @@ export const BgcDataProvider = ({ children }) => children;`;
     const titles = nodes(html, (n) => n.tag === 'h3').map((n) => fullText(n).trim());
     assert.deepStrictEqual(titles, ['Catalytic integrity', 'Domain integrity']);
     const label = (title) => nodes(html, (n) => n.attrs?.role === 'img' && (n.attrs['aria-label'] ?? '').startsWith(title)).map((n) => n.attrs['aria-label'])[0];
-    assert.match(label('Genes by catalytic integrity'), /Competent 1/);
+    assert.match(label('Genes by catalytic integrity'), /Competent 2/);
     assert.match(label('Genes by catalytic integrity'), /Degraded 2/);
     assert.match(label('Genes by domain integrity'), /Truncated model 1/);
     assert.ok(nodes(html, (n) => /^#\/rules\?rule=BA-9$/.test(n.attrs?.href ?? '')).length === 2, 'each donut keeps the rule link');
@@ -553,8 +586,9 @@ describe('The batteries can fail: mutated copies of the reader and of the dashbo
     ['the title ignores the kind', 'export const integrityTitle = (kind: IntegrityKind | null): string => (kind === null ? INTEGRITY_CHECK_TITLE : INTEGRITY_KIND_LABELS[kind]);', 'export const integrityTitle = (kind: IntegrityKind | null): string => INTEGRITY_CHECK_TITLE;'],
     ['an unknown kind is believed', "typeof value === 'string' && (INTEGRITY_KINDS as readonly string[]).includes(value);", "typeof value === 'string';"],
     ['a missing kind is inferred from the verdict', "const integrityKind = isIntegrityKind(raw.integrity_kind) ? raw.integrity_kind : null;", "const integrityKind = isIntegrityKind(raw.integrity_kind) ? raw.integrity_kind : integrityValue === 'not_assessed' ? 'catalytic' : null;"],
-    ['a record with no kind says Integrity check in a cell', "`${value.kind === null ? 'Integrity' : value.title}: ${value.word}`", '`${value.title}: ${value.word}`'],
-    ['a cell never names the kind', "`${value.kind === null ? 'Integrity' : value.title}: ${value.word}`", '`Integrity: ${value.word}`'],
+    ['a record with no kind says Integrity check in a cell', "`${value.kind === null ? 'Integrity' : value.title}: ${value.word}${value.source === 'pirsr' ? ' (PIRSR)' : ''}`", "`${value.title}: ${value.word}${value.source === 'pirsr' ? ' (PIRSR)' : ''}`"],
+    ['a cell never names the kind', "`${value.kind === null ? 'Integrity' : value.title}: ${value.word}${value.source === 'pirsr' ? ' (PIRSR)' : ''}`", "`Integrity: ${value.word}${value.source === 'pirsr' ? ' (PIRSR)' : ''}`"],
+    ['a PIRSR verdict hides its source', "${value.source === 'pirsr' ? ' (PIRSR)' : ''}", ''],
     ['the labels of the kinds are swapped', "catalytic: 'Catalytic integrity',\n  domain: 'Domain integrity',", "catalytic: 'Domain integrity',\n  catalytic_: 'Catalytic integrity',"],
     ['the new flag has no policy', "  e1_degraded_as_reference: 'P16',\n", ''],
     ['the new flag is not a flag', "  'e1_degraded_as_reference',\n  'structure_te_like',\n];", "  'structure_te_like',\n];"],

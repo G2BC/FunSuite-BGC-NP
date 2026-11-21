@@ -13989,7 +13989,7 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
   const HELPER = 'utils/annotationRecord.ts';
   const FIELDS = [
     'annotation', 'context_rows', 'role_counts', 'level_counts', 'tailoring_profile', 'tf_families', 'tc_families',
-    'integrity_fraction', 'unknown_fraction', 'evidence_ids', 'tools_run', 'protein_class', 'reaction_class', 'function_withheld', 'integrity_checked', 'integrity_kind', 'level_independent', 'level_counts_independent', 'tm_count',
+    'integrity_fraction', 'unknown_fraction', 'evidence_ids', 'tools_run', 'protein_class', 'reaction_class', 'function_withheld', 'integrity_checked', 'integrity_kind', 'integrity_source', 'level_independent', 'level_counts_independent', 'tm_count',
     'level_hint', 'evidence_class', 'locus_tags',
     // T481 (shown since T505): the localization values and the secretion class are read by the helper alone (`geneLocalization`, `geneSecretion`)
     'localization_top', 'localization_set', 'localization_fraction_read', 'localization_partial_sequence', 'gpi_proxy', 'secretion_class',
@@ -23524,7 +23524,7 @@ describe('The integrity check of two kinds is read in one place and named by its
     must(HELPER, /const integrityKind = isIntegrityKind\(raw\.integrity_kind\) \? raw\.integrity_kind : null;/, 'the kind is the record\'s, or none: never inferred');
     must(HELPER, /kind: integrityKind,\s*title: integrityTitle\(integrityKind\),/, 'a verdict carries its kind and its title');
     must(HELPER, /export const integrityTitle = \(kind: IntegrityKind \| null\): string => \(kind === null \? INTEGRITY_CHECK_TITLE : INTEGRITY_KIND_LABELS\[kind\]\);/, 'the title is the kind\'s label, or Integrity check');
-    must(HELPER, /export const integrityLine = \(value: \{ kind: IntegrityKind \| null; title: string; word: string \}\): string => `\$\{value\.kind === null \? 'Integrity' : value\.title\}: \$\{value\.word\}`;/, 'the cell line names the kind, and a record with no kind keeps "Integrity: ..."');
+    must(HELPER, /export const integrityLine = \(value: \{ kind: IntegrityKind \| null; title: string; word: string; source\?: IntegrityVerdictSource \| null \}\): string =>\n  `\$\{value\.kind === null \? 'Integrity' : value\.title\}: \$\{value\.word\}\$\{value\.source === 'pirsr' \? ' \(PIRSR\)' : ''\}`;/, 'the cell line names the kind, a record with no kind keeps "Integrity: ...", and a PIRSR verdict says its source (T824)');
     must(HELPER, /export const INTEGRITY_CHECK_TITLE = 'Integrity check';/, 'the name of the feature is "Integrity check"');
     must(HELPER, /'e1_degraded_as_reference',\s*'structure_te_like',\s*\];/, 'the flag e1_degraded_as_reference is one of the flags, before structure_te_like (the vocabulary\'s order)');
     // the drawer, the tables, the card and the column say it from the reader
@@ -23573,7 +23573,7 @@ describe('The integrity check of two kinds is read in one place and named by its
     };
     caught(HELPER, 'const integrityKind = isIntegrityKind(raw.integrity_kind) ? raw.integrity_kind : null;', "const integrityKind = raw.integrity_kind === undefined ? 'catalytic' : null;", 'never inferred');
     caught(HELPER, 'title: integrityTitle(integrityKind),', 'title: INTEGRITY_CHECK_TITLE,', 'carries its kind and its title');
-    caught(HELPER, "`${value.kind === null ? 'Integrity' : value.title}: ${value.word}`", '`${value.title}: ${value.word}`', 'the cell line names the kind');
+    caught(HELPER, "`${value.kind === null ? 'Integrity' : value.title}: ${value.word}", '`${value.title}: ${value.word}', 'the cell line names the kind');
     caught(HELPER, "  'e1_degraded_as_reference',\n  'structure_te_like',", "  'structure_te_like',", 'one of the flags');
     caught(DRAWER, '{gene.integrity.value.title}</Term>', 'Catalytic integrity</Term>', 'the term is the verdict');
     caught(TABLES[0], '{integrityLine(view.gene.integrity.value)}', 'Integrity: {view.gene.integrity.value.word}', 'the cell line comes from integrityLine');

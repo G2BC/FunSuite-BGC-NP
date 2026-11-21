@@ -293,6 +293,9 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
             <Term rule={<RuleLink id="BA-9" />}>{gene.integrity.value.title}</Term>
             <Value>
               <span className="font-semibold">{gene.integrity.value.word}</span>
+              {gene.integrity.value.sourceWords !== null && (
+                <span className="block text-caption text-slate-600 dark:text-slate-400">From {gene.integrity.value.sourceWords}</span>
+              )}
             </Value>
           </div>
         )}
