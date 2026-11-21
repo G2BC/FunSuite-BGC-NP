@@ -183,8 +183,8 @@ def _synthetic_go_release(
 
 @pytest.fixture
 def corefinder_stand_in(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
-    """A stand-in for the BGC-Finder process of CoreFinder (``tests/corefinder_testkit.py``, T614): with Gene Prediction CoreFinder always runs, over the whole sequence, so a
-    test that consolidates a Gene Prediction input asks for it (``pytestmark = pytest.mark.usefixtures("corefinder_stand_in")`` for a module). The real consolidation,
+    """A stand-in for the BGC-Finder process of CoreFinder (``tests/corefinder_testkit.py``, T614): CoreFinder runs over the cluster GenBank of a BGC a detector called, when asked for
+    (T823: never forced on with Gene Prediction), so a test that consolidates a Gene Prediction input and asks for it needs it (``pytestmark = pytest.mark.usefixtures("corefinder_stand_in")`` for a module). The real consolidation,
     export, checks, summary and integration run; only the process and the asset and package checks are replaced. Returns what it was asked (``commands``,
     ``inputs``) and its ``product`` / ``labels`` to change."""
     from corefinder_testkit import install_corefinder_stand_in

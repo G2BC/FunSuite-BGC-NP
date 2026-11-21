@@ -4,7 +4,6 @@ import type { ConsolidatedBGC } from '../../types/bgc';
 import { Breakable } from '../common/Breakable';
 import { SplitFromTag } from '../common/SplitFromNote';
 import { splitLabel } from '../../utils/bgcSplit';
-import { wholeSequenceLabel } from '../../utils/wholeSequence';
 import { classSwatchColour } from '../../utils/colorScales';
 import { bgcLinkProps, pageLinkProps } from '../../utils/openBgc';
 import { pageWords, rowsWords, type ClusterPage } from '../../utils/clusterTable';
@@ -45,7 +44,7 @@ export const ClusterIdCell: React.FC<{ bgc: ConsolidatedBGC; rowSpan?: number }>
   <th scope="row" rowSpan={rowSpan} className={`${CELL_BASE} pl-2 text-left font-normal`}>
     <a
       {...bgcLinkProps(bgc.consolidated_id)}
-      aria-label={`Inspect BGC ${bgc.consolidated_id}, ${bgc.consensus_class}${wholeSequenceLabel(bgc)}${splitLabel(bgc)}`}
+      aria-label={`Inspect BGC ${bgc.consolidated_id}, ${bgc.consensus_class}${splitLabel(bgc)}`}
       className="inline-flex min-h-6 items-center rounded-sm font-mono text-xs font-semibold text-cyan-700 dark:text-cyan-300 underline-offset-2 hover:underline break-words focus-visible:-outline-offset-2"
     >
       <span>

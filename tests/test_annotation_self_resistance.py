@@ -464,8 +464,9 @@ class TestAStepZeroRunVerifiesBusco:
 
 
 class TestNothingToAssess:
-    def test_a_sample_with_no_bgc_needs_no_dataset_taxonomy_or_genbank(self, tmp_path: Path):
-        """No BGC, no gene to test: nothing is read (the GenBank may not even exist, as the scope reads such a sample), the tool run is done with no row and the summary says so."""
+    def test_a_sample_with_no_bgc_needs_no_dataset_taxonomy_or_genbank_and_is_not_assessable_never_negative(self, tmp_path: Path):
+        """No BGC, no gene of a BGC to test (T823: a Starship no detector called has none): nothing is read (the GenBank may not even exist, as the scope reads such a sample), no row is
+        written, and the tool run says the test is NOT ASSESSABLE (``not_requested`` with ``not_assessable: no_bgc``), never ``done``: an empty run that read "assessed, no candidate" would be a negative."""
         sample = _tree(tmp_path)
         path = sample / step_reports.BGC_MINING_REPORT
         report = json.loads(path.read_text(encoding="utf-8"))
@@ -474,9 +475,13 @@ class TestNothingToAssess:
         (sample / step_reports.BGC_MINING_GENBANK).unlink()
         result = _run_self_resistance(sample)  # no FUNSUITE_BUSCO_LINEAGES_DIR and no taxonomy: a read of either would fail
         run = _tool_run(result)
-        assert run.status == "done" and run.keys_searched == 0 and run.keys_with_rows == 0 and _rows(sample) == []
+        assert run.status == "not_requested" and run.reason is not None and run.reason.startswith("not_assessable: no_bgc: ") and _rows(sample) == []
         summary = result.metadata["annotator_summaries"]["self_resistance"]
-        assert summary["status"] == "nothing_to_assess" and summary["counts"] == {"candidates": 0, "colocation": 0, "bgcs": 0}
+        assert summary["status"] == "not_assessable" and summary["not_assessable"] == "no_bgc" and summary["counts"] == {"candidates": 0, "colocation": 0, "bgcs": 0}
+        # the resistance blocks read it the same way: not assessable for the run, no block on a gene, no BGC to carry one
+        assert result.metadata["reconciliation"]["resistance"]["status"] == "not_assessable"
+        assert result.metadata["reconciliation"]["resistance"]["not_assessable_reason"] == "no_bgc"
+        assert all(gene.self_resistance is None for gene in result.genes) and result.bgcs == []
 
 
 class TestTheRecord:

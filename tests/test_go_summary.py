@@ -20,7 +20,7 @@ from typing import Any
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_annotation_runner import BGC_1, StandInGoSearch, _go_search, _write_tree  # noqa: E402
+from test_annotation_runner import BGC_1, SAMPLE, StandInGoSearch, _go_search, _write_tree  # noqa: E402
 
 from funsuite_bgc_np import go_ontology, step_reports
 from funsuite_bgc_np.bgc_annotate import ANNOTATORS, load_scope, run_bgc_annotate
@@ -330,8 +330,8 @@ class TestTheRecord:
 
 
 class TestTheGroups:
-    def bgc(self, bgc_id, cls, tags, *, whole=False):
-        return SimpleNamespace(bgc_id=bgc_id, consensus_class=cls, whole_sequence=whole, locus_tags=tags)
+    def bgc(self, bgc_id, cls, tags):
+        return SimpleNamespace(bgc_id=bgc_id, consensus_class=cls, locus_tags=tags)
 
     def test_a_genome_groups_the_clusters_by_class_in_the_order_the_classes_first_appear(self):
         groups = groups_of("genome", [self.bgc("B1", "PKS", ["a", "b"]), self.bgc("B2", "NRPS", ["c"]), self.bgc("B3", "PKS", ["b", "d"]), self.bgc("B4", None, ["e"])])
@@ -341,10 +341,10 @@ class TestTheGroups:
             ("unclassified", "class", 1, {"e"}),
         ]
 
-    def test_a_starship_groups_each_detected_cluster_and_never_the_whole_sequence_bgc(self):
-        groups = groups_of("starship", [self.bgc("B1", "PKS", ["a"]), self.bgc("B2", "Other", ["a", "b", "c"], whole=True), self.bgc("B3", "NRPS", ["c"])])
+    def test_a_starship_groups_each_cluster_a_detector_called_and_has_no_group_when_none_did(self):
+        groups = groups_of("starship", [self.bgc("B1", "PKS", ["a"]), self.bgc("B3", "NRPS", ["c"])])
         assert [(g.name, g.kind, g.clusters, set(g.locus_tags)) for g in groups] == [("B1", "cluster", 1, {"a"}), ("B3", "cluster", 1, {"c"})]
-        assert groups_of("starship", [self.bgc("B2", "Other", ["a"], whole=True)]) == [] and groups_of("genome", []) == []
+        assert groups_of("starship", []) == [] and groups_of("genome", []) == []  # T823: no BGC, no group (never a group made of the whole element)
 
 
 class TestTheRecordIsTheContract:
@@ -477,24 +477,31 @@ class TestInAStepRun:
         record = annotate_runner._go_terms(scope, [SimpleNamespace(annotator="eggnog_mapper", status="done")], {})
         assert record.status == "not_assessed" and record.sources == ["eggnog_mapper"] and "funsuite setup --tools go" in (record.reason or "")
 
-    def test_a_gene_prediction_input_groups_by_cluster_and_leaves_the_whole_sequence_bgc_out(self, tmp_path: Path, registry):
+    def test_a_gene_prediction_input_groups_by_cluster_and_a_gene_outside_every_cluster_is_in_the_reference_set_only(self, tmp_path: Path, registry):
         sample = _write_tree(tmp_path)
         path = sample / step_reports.BGC_MINING_REPORT
         report = json.loads(path.read_text(encoding="utf-8"))
         report["metadata"] = {"input_from_step": "gene_prediction"}
-        report["bgcs"][1]["whole_sequence"] = {
-            "rule_version": "2",
-            "reason": "no detector called a BGC",
-            "input_from_step": "gene_prediction",
-            "start": report["bgcs"][1]["max_start"],
-            "end": report["bgcs"][1]["max_end"],
-            "gene_count": 3,
-        }
+        second = report["bgcs"].pop(1)  # one cluster a detector called; the genes of the other are outside every BGC (T823: there is no whole-sequence BGC)
+        report["genes_outside_bgcs"] = [{**gene, "scaffold": SAMPLE} for gene in second["genes"] if gene["locus_tag"] not in {g["locus_tag"] for g in report["bgcs"][0]["genes"]}]
         path.write_text(json.dumps(report), encoding="utf-8")
         scope = load_scope(path)
-        assert [b.whole_sequence for b in scope.bgcs] == [False, True] and {b.consensus_class for b in scope.bgcs} == {"NRPS"}
+        assert [b.bgc_id for b in scope.bgcs] == [BGC_1] and {b.consensus_class for b in scope.bgcs} == {"NRPS"}
         record = GoTermsRecord.model_validate(self._run(tmp_path, registry, tree=sample).metadata["reconciliation"][GO_TERMS_SUMMARY_KEY])
         assert (record.kind, record.reference_set, record.parameters.min_genes) == ("starship", "element_genes", 2)
         assert [(t.group, t.group_kind, t.clusters) for t in record.tests] == [(BGC_1, "cluster", 1)]
-        # the detected cluster holds TST_0001 to TST_0003; TST_0005 lies in the whole-sequence BGC alone, so it is outside every cluster (TST_0004 has no row)
+        # the cluster holds TST_0001 to TST_0003; TST_0005 lies outside every cluster, so it is counted as "rest" (TST_0004 has no row)
         assert {(t.cluster, t.rest) for t in record.slim.terms} == {(3, 1)}
+
+    def test_a_gene_prediction_input_with_no_bgc_has_no_group_and_says_so_it_is_assessed_and_nothing_was_tested(self, tmp_path: Path, registry):
+        sample = _write_tree(tmp_path)
+        path = sample / step_reports.BGC_MINING_REPORT
+        report = json.loads(path.read_text(encoding="utf-8"))
+        report["metadata"] = {"input_from_step": "gene_prediction"}
+        every = {g["locus_tag"]: g for bgc in report["bgcs"] for g in bgc["genes"]}
+        report["bgcs"] = []
+        report["genes_outside_bgcs"] = [{**gene, "scaffold": SAMPLE} for gene in every.values()]
+        path.write_text(json.dumps(report), encoding="utf-8")
+        record = GoTermsRecord.model_validate(self._run(tmp_path, registry, tree=sample).metadata["reconciliation"][GO_TERMS_SUMMARY_KEY])
+        assert (record.status, record.kind) == ("assessed", "starship") and record.tests == []  # no group was tested: never "nothing enriched"
+        assert record.annotated_genes > 0 and all(term.cluster == 0 and term.rest > 0 for term in record.slim.terms)

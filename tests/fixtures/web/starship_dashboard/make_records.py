@@ -16,9 +16,9 @@ import urllib.request
 
 GENE_DROP = {"annotations", "origins", "detector_support", "domains", "function", "is_core", "is_tailoring"}
 ANNOTATION_DROP = {"summary", "evidence_ids", "predicted_product_evidence_ids", "predicted_product_inferences", "method"}
-BGC_KEEP = {"consolidated_id", "scaffold", "consensus_class", "consensus_tier", "max_start", "max_end", "tool_predictions", "core", "mobilome", "whole_sequence", "tier_rule_version", "tier_basis", "genes", "annotation"}
+BGC_KEEP = {"consolidated_id", "scaffold", "consensus_class", "consensus_tier", "max_start", "max_end", "tool_predictions", "core", "mobilome", "tier_rule_version", "tier_basis", "genes", "annotation"}
 BGC_ANNOTATION_DROP = {"context_rows", "curated_match", "mibig_analogue", "curated_match_lookup", "funbgcs_entry", "mibig_entry"}
-METADATA_KEEP = {"input_from_step", "gene_prediction", "bgc_annotate", "tool_runs", "whole_starship_bgc", "captain_max_distance_bp"}
+METADATA_KEEP = {"input_from_step", "gene_prediction", "bgc_annotate", "tool_runs", "captain_max_distance_bp"}
 STEPS_KEEP = {"gene_prediction", "bgc_mining"}
 RECORDS_NOTE = "tests/fixtures/web/starship_dashboard/make_records.py: the served merged dataset of each Starship, cut down to what the dashboard reads"
 

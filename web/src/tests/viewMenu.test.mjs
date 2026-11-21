@@ -15,8 +15,8 @@ import { scenarios } from './miningScenarios.mjs';
 // `More` when they do not fit (§6.7). It is checked over real records, cut down, and against hand-written numbers:
 //   - the genomes of `miningScenarios.mjs` (real consolidations: nine clusters with gene cluster families, six with none, no cluster at all) and six clusters of Af293 with the structures
 //     the tree holds (`structureGallery.records.json`): a genome with compounds, one with none, one with families, one with no cluster;
-//   - SSB000756.1, a Starship of Gene Prediction with one cluster an f-BGM call made (`sequenceGenes.records.json`), and the real whole-sequence BGC of SSB000029.1
-//     (`wholeSequence.records.json`) as the only BGC of a Starship no detector called a cluster on (DERIVED: the dataset of the first with the BGC of the second);
+//   - SSB000756.1, a Starship of Gene Prediction with one cluster an f-BGM call made (`sequenceGenes.records.json`), and the same dataset with no BGC (DERIVED) for a Starship
+//     no detector called a cluster on (the real one is SSB000683.1 of `starshipDashboard.records.json`);
 //   - the widths of the menus the approved mock-ups measured in a real browser (`docs/redesign/mockups/data/view_widths.json`: the item widths in px, the `More` button, the gap), with the
 //     counts of items the proposal states for each window (§6.7);
 // and against mutants: every rule of a copy of the module is changed, and the battery must notice.
@@ -28,7 +28,6 @@ const json = (name) => JSON.parse(read('tests', name));
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
 const SEQUENCE = json('sequenceGenes.records.json'); // a Starship with one detected cluster, and a Gene Prediction record
-const WHOLE_BGC = json('wholeSequence.records.json').whole;
 const GALLERY = json('structureGallery.records.json');
 const WIDTHS = JSON.parse(fs.readFileSync(path.resolve(src, '..', '..', 'docs', 'redesign', 'mockups', 'data', 'view_widths.json'), 'utf-8'));
 
@@ -38,8 +37,8 @@ const REPORTS = {
   genomeBare: scenarios.minimal, // six clusters, no structure and no family
   genomeNoCluster: scenarios.zerobgc,
   starshipCluster: { metadata: clone(SEQUENCE.metadata), bgcs: SEQUENCE.bgcs },
-  starshipNoCluster: { metadata: clone(SEQUENCE.metadata), bgcs: [WHOLE_BGC] }, // keeps its Gene Prediction record
-  starshipNothing: { metadata: { input_from_step: 'gene_prediction' }, bgcs: [WHOLE_BGC] }, // and one that has none
+  starshipNoCluster: { metadata: clone(SEQUENCE.metadata), bgcs: [] }, // keeps its Gene Prediction record
+  starshipNothing: { metadata: { input_from_step: 'gene_prediction' }, bgcs: [] }, // and one that has none
   // DERIVED from the real records above, to ask the rule what no real dataset here shows: a genome that holds a Gene Prediction record, and Starships whose clusters hold compounds or a family
   genomeGenePrediction: { metadata: { gene_prediction: clone(SEQUENCE.metadata.gene_prediction) }, bgcs: GALLERY.af293 },
   starshipCompounds: { metadata: { input_from_step: 'gene_prediction' }, bgcs: GALLERY.af293 },

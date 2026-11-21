@@ -172,7 +172,7 @@ export const StarshipGenesTable: React.FC<{
                 {showVirulence && <th scope="col" className={HEAD_CELL} title={VIRULENCE_COLUMN_TITLE}>Virulence</th>}
                 {showResistance && <th scope="col" className={HEAD_CELL}>Resistance</th>}
                 {view.showClusterColumn && <th scope="col" className={HEAD_CELL}>Cluster and detectors</th>}
-                {view.showCorefinderColumn && <th scope="col" className={HEAD_CELL}>{view.corefinderHeading}</th>}
+                {view.showCorefinderColumn && <th scope="col" className={HEAD_CELL}>CoreFinder</th>}
                 {view.showStarshipColumn && <th scope="col" className={HEAD_CELL}>Starship</th>}
               </tr>
             </thead>

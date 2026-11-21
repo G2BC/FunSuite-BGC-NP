@@ -288,7 +288,7 @@ export const BgcDataProvider = ({ children }) => children;`;
       assert.ok(at >= 0, `the glossary entry ${id}`);
       return fullText(parseHtml(html.slice(html.lastIndexOf('<div', at), html.indexOf('</dl>', at) + 5))).replace(/\s+/g, ' ');
     };
-    assert.match(glossary('help-evidence-tiers'), /multi_evidence[\s\S]*single_evidence[\s\S]*anchor_only[\s\S]*no_detector/);
+    assert.match(glossary('help-evidence-tiers'), /multi_evidence[\s\S]*single_evidence[\s\S]*anchor_only/);
     assert.match(glossary('help-evidence-levels'), /E1 Characterized reference[\s\S]*E5 Nothing informative/);
     assert.match(glossary('help-curated-labels'), /S1 · Same cluster[\s\S]*S2 · Orthologous cluster[\s\S]*S3 · Related, partial[\s\S]*S4 · Weak/);
     assert.match(glossary('help-structure-routes'), /Assembled[\s\S]*Partial[\s\S]*Homology analog[\s\S]*Class only[\s\S]*Needs review[\s\S]*Skipped/);

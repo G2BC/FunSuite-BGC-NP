@@ -201,6 +201,11 @@ class GeneInScope:
     #: The strand the consolidation recorded (``1``, ``-1``, ``0`` or ``None`` for a gene it did not record): reconciliation's
     #: P12 ``possible_split_tf`` compares the strands of adjacent genes (card T484).
     strand: int | None = None
+    #: Where the gene lies on the input (the record's id and the 1-based inclusive span the consolidation recorded; ``None`` when the report records none): P12's ``possible_split_tf`` reads the
+    #: neighbour on the sequence for a gene of a Gene Prediction input, in a BGC or not (T823, D2).
+    scaffold: str | None = None
+    start: int | None = None
+    end: int | None = None
     #: The flags Gene Prediction recorded on the gene, as the consolidated report carries them (``GeneFeature.gene_prediction_flags``, T783); ``None``: not recorded (the input did not
     #: come from Gene Prediction, or the report was written before them). Read, never recomputed; no role, level, class, flag or name of reconciliation reads it.
     gene_prediction_flags: tuple[str, ...] | None = None
@@ -350,7 +355,6 @@ def load_scope(consolidated_json: Path) -> AnnotationScope:
                 core_extent_locus_tags=core_extent,
                 gene_coordinates={gene.locus_tag: (gene.start, gene.end, gene.strand) for gene in bgc.genes},
                 consensus_class=bgc.consensus_class,  # T792: the groups of the GO test
-                whole_sequence=bgc.whole_sequence is not None,
                 # T598: FunBGCeX's call as the report records it (a part of a split BGC takes the call of the FunBGCeX cluster that holds its anchor, T473)
                 funbgcex_similar_bgc=None
                 if funbgcex is None
@@ -399,7 +403,7 @@ def load_scope(consolidated_json: Path) -> AnnotationScope:
             reason = None
         except NoUsableTranslation as exc:
             key, reason = None, why or str(exc)
-        genes[tag] = GeneInScope(tag, protein_id, tuple(sorted(bgc_ids.get(tag, ()))), key, reason, *labels[tag], strand=strands.get(tag), gene_prediction_flags=gp_flags.get(tag))
+        genes[tag] = GeneInScope(tag, protein_id, tuple(sorted(bgc_ids.get(tag, ()))), key, reason, *labels[tag], strand=strands.get(tag), scaffold=scaffold, start=start, end=end, gene_prediction_flags=gp_flags.get(tag))
         if key is not None:
             tags_by_key.setdefault(key, []).append(tag)
             translation_by_key[key] = normalize_translation(translation or "")
@@ -1778,10 +1782,13 @@ def _reconcile(
                     gene.product,
                     len(scope.proteins[gene.seq_key].translation) if gene.seq_key in scope.proteins else None,
                     gene.strand,
+                    gene.scaffold,
+                    gene.start,
+                    gene.end,
                 )
                 for gene in scope.genes.values()
             ],
-            [BgcContext(bgc.bgc_id, bgc.locus_tags, scope.nearest_captains.get(bgc.bgc_id), bgc.whole_sequence) for bgc in scope.bgcs],
+            [BgcContext(bgc.bgc_id, bgc.locus_tags, scope.nearest_captains.get(bgc.bgc_id)) for bgc in scope.bgcs],
             {key: list(rows.values()) for key, rows in rows_by_key.items()},
             bgc_rows,
             runs,

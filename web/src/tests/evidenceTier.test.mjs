@@ -39,9 +39,7 @@ function findings(mod) {
   check('a CASSIS window alone is anchor_only too', mod.tierCode(records.promoter_only), 'anchor_only');
   const scope = mod.tierView(records.predictions_scope);
   check('a basis read from the predictions says why it was not the core', scope.title.includes('the detectors of its predictions were read'), true);
-  const whole = mod.tierView(records.whole_sequence);
-  check('no_detector: kind, code, rank, no types, no count', [whole.kind, whole.code, whole.rank, whole.types, whole.countWords], ['evidence', 'no_detector', 1, [], null]);
-  check('no_detector says it is no tier and never a detection', /not a tier/.test(whole.meaning) && /never a detection/.test(whole.meaning), true);
+  check('no_detector is no tier of this build: a word it does not know is shown as recorded', [mod.tierView({ consensus_tier: 'no_detector' }).kind, mod.tierView({ consensus_tier: 'no_detector' }).rank], ['other', 0]);
   // a report written before the evidence tier: the tool-count word as recorded, no version, no basis, never converted
   const older = mod.tierView(records.older_report_medium);
   check('an older report: Medium is shown as recorded', [older.kind, older.code, older.ruleVersion, older.types, older.countWords], ['legacy', 'Medium', null, [], null]);
@@ -53,8 +51,8 @@ function findings(mod) {
   check('an unknown word is shown as recorded and ranks last', [odd.kind, odd.code, odd.rank], ['other', 'Gold', 0]);
   check('a prototype-named word is not a tier', mod.tierView({ consensus_tier: 'constructor' }).kind, 'other');
   // the order a sort uses: more evidence first
-  const ordered = [records.whole_sequence, records.single, records.multi_two_types, records.anchor_only].sort((a, b) => mod.tierView(b).rank - mod.tierView(a).rank).map(mod.tierCode);
-  check('the sort order', ordered, ['multi_evidence', 'single_evidence', 'anchor_only', 'no_detector']);
+  const ordered = [records.single, records.multi_two_types, records.anchor_only].sort((a, b) => mod.tierView(b).rank - mod.tierView(a).rank).map(mod.tierCode);
+  check('the sort order', ordered, ['multi_evidence', 'single_evidence', 'anchor_only']);
   check('the track subtitle prints the word', mod.tierSubtitle(records.single), 'single_evidence');
   // the filter's options are the words some BGC records, in the producer's order, with their counts
   const facet = mod.tierFacet([records.single, records.multi_two_types, records.multi_three_types, records.anchor_only]);
@@ -67,7 +65,7 @@ function findings(mod) {
   ]);
   check('the facet of no BGC is empty', mod.tierFacet([]), []);
   const glossary = mod.tierGlossary().map((row) => row.word);
-  check('the glossary lists the four words and the three older ones', glossary, ['multi_evidence', 'single_evidence', 'anchor_only', 'no_detector', 'High', 'Medium', 'Low']);
+  check('the glossary lists the three words and the three older ones', glossary, ['multi_evidence', 'single_evidence', 'anchor_only', 'High', 'Medium', 'Low']);
   check('every detector type has its tool', Object.keys(mod.DETECTOR_TYPE_TOOLS), ['rule_hmm', 'curated_homology', 'learned', 'promoter', 'anchor']);
   return found;
 }
@@ -105,7 +103,7 @@ describe('The battery can fail: mutated copies of utils/evidenceTier.ts disagree
     ['an empty tier is given a word', "if (code === '') {", "if (code === 'never') {"],
     ['the word is not trimmed', "typeof value === 'string' ? value.trim() : ''", "typeof value === 'string' ? value : ''"],
     ['a prototype property is a tier', "Object.prototype.hasOwnProperty.call(TIER_WORDS, code)", "code in TIER_WORDS"],
-    ['no_detector ranks above a tier', 'no_detector: {\n    rank: 1,', 'no_detector: {\n    rank: 9,'],
+    ['anchor_only ranks above a tier', 'anchor_only: {\n    rank: 2,', 'anchor_only: {\n    rank: 9,'],
     ['multi_evidence ranks last', 'multi_evidence: {\n    rank: 4,', 'multi_evidence: {\n    rank: 0,'],
     ['the types are re-counted from the scope', 'const types = basis ? [...basis.types] : [];', 'const types = basis ? [...basis.types].slice(0, 1) : [];'],
     ['the count says tools', 'types.length} type${types.length === 1', 'types.length} tool${types.length === 1'],

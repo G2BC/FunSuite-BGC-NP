@@ -370,12 +370,12 @@ class TestTheWorker:
         assert parameters[GENE_PREDICTION] == {"requested": False}
 
     def test_a_ticked_job_never_runs_bigscape_whatever_its_option_said(self, web_job) -> None:
-        """T616 (decided 2026-10-31: "when execute step 0, always skip big-scape"), the mirror of CoreFinder always running with Gene Prediction (T614)."""
+        """T616 (decided 2026-10-31: "when execute step 0, always skip big-scape"). CoreFinder is not forced on with Gene Prediction any more (T823): the job's own choice decides."""
         run, ctx = web_job
         job = run(GenePredictionRequest(strategy=GENEML), skip_bigscape=False)
         assert ctx["mining"]["skip_bigscape"] is True and ctx["mining"]["from_gene_prediction"] is True
         verified = {tool for step, tools in ctx["preflight"] if step == "bgc_mining" for tool in tools}
-        assert "bigscape" not in verified and {"consolidate", "mibig_blast", "corefinder"} <= verified  # the other searches are verified as before
+        assert "bigscape" not in verified and {"consolidate", "mibig_blast"} <= verified and "corefinder" not in verified  # the other searches are verified as before; CoreFinder is the job's choice
         card = job.tools["bigscape"]
         assert (card.status, card.log_snippet) == ("bypassed", pipeline_runner.BIGSCAPE_SKIPPED_WITH_STEP_0)
         assert "Gene Prediction" in card.log_snippet and "always skips it" in card.log_snippet

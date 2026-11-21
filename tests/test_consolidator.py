@@ -966,7 +966,7 @@ class TestCaptainProximity:
 
     def test_merger_without_captains_leaves_the_field_null(self):
         merged = ConsensusMerger().merge(
-            [RawBGC(tool_name="T1", original_id="x", scaffold="chr1", start=1, end=100, raw_class="PKS")]
+            [RawBGC(tool_name="antiSMASH_8", original_id="x", scaffold="chr1", start=1, end=100, raw_class="PKS")]
         )
         assert merged[0].mobilome.nearest_captain is None
         assert merged[0].mobilome.captains == []  # recorded (T632): no captain on the contig
@@ -1105,7 +1105,7 @@ class TestConsensusMergerProvenance:
 
     def test_invalid_coordinates_are_not_placed(self):
         merger = ConsensusMerger()
-        valid = RawBGC(tool_name="T1", original_id="v1", scaffold="s1", start=1000, end=5000, raw_class="A")
+        valid = RawBGC(tool_name="antiSMASH_8", original_id="v1", scaffold="s1", start=1000, end=5000, raw_class="A")  # a BGC needs a detector the tier rule knows (T823)
         invalid_negative = RawBGC(
             tool_name="T2", original_id="inv1", scaffold="s1", start=-10, end=5000, raw_class="B"
         )
@@ -1122,7 +1122,7 @@ class TestConsensusMergerProvenance:
         raw = [
             RawBGC(tool_name="antiSMASH_8", original_id="as_01", scaffold="scaffold_1", start=2000, end=18000, raw_class="NRPS"),
             RawBGC(tool_name="CoreFinder", original_id="cf_01", scaffold="scaffold_1", start=5000, end=12000, raw_class="NRPS"),
-            RawBGC(tool_name="Starfish", original_id="sf_01", scaffold="scaffold_2", start=100, end=900, raw_class="starship"),
+            RawBGC(tool_name="FunBGCeX", original_id="fx_01", scaffold="scaffold_2", start=100, end=900, raw_class="NRPS"),
         ]
         merged = merger.merge(raw)
         assert len(merged) == 2

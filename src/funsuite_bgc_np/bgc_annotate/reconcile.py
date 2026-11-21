@@ -62,7 +62,7 @@ How one gene is decided (§6.1):
    before a core call before a class at the same level; else ``unknown_conserved`` (family or orthology evidence, no
    role-giving class) or ``unknown`` (E5); a gene that would be ``unknown_conserved`` and has evidence that it is an enzyme takes ``other_enzymatic`` (P20, card T825: an accepted EC, a
    reference that shows an activity, a KofamScan KO whose definition names an EC, an InterPro2GO catalytic-activity term; a protein kinase is left out), and where the gene lies decides two roles
-   (P1's ``cluster_membership`` gives ``tailoring`` inside a detected cluster, P20's ``outside_cluster`` takes it away outside one). Then, with the BGCs that list the gene, P4 (it keeps a role the gene's own
+   (P1's ``cluster_membership`` gives ``tailoring`` inside a BGC, P20's ``outside_cluster`` takes it away outside one). Then, with the BGCs that list the gene, P4 (it keeps a role the gene's own
    class gives at E3 or stronger, or the captain's, and only flags: decision 44, card T392), P9 and P13.
 
 Every value lists the evidence ids it rests on (``evidence_ids``), a conflict names the rows that disagree and nothing is
@@ -1084,8 +1084,6 @@ def parse_resources(
     # only flags it; the switch is data so a reader of the policies sees the rule, and a test flips it (T346's rule).
     _require(isinstance(policies["policies"]["P4"].get("class_role_kept"), bool), "P4 class_role_kept is true or false (card T392)")
     _require(isinstance(policies["policies"]["P4"].get("require_ko_support"), bool), "P4 require_ko_support is true or false (card T493)")
-    _require(isinstance(policies["policies"]["P4"].get("detected_clusters_only"), bool), "P4 detected_clusters_only is true or false (card T825)")
-    _require(isinstance(policies["policies"]["P13"].get("detected_clusters_only"), bool), "P13 detected_clusters_only is true or false (card T826)")
     _require(isinstance(policies["policies"]["P12"].get("yield_to_enzyme_class"), bool), "P12 yield_to_enzyme_class is true or false (card T825)")
     try:
         enzyme_rule = enz.parse_rule(
@@ -3216,50 +3214,77 @@ def _tf_review_flags(
     return flags
 
 
+def _bgc_neighbours(gene: GeneInput, bgcs: Sequence[BgcContext]) -> list[tuple[str, str]]:
+    """``(side, locus tag)`` of the previous and next gene of each BGC that lists ``gene``, in the BGC's gene list (a genome input: the scope holds the genes of the BGCs alone, so the
+    adjacency it can know is the BGC's)."""
+    found: list[tuple[str, str]] = []
+    for bgc in bgcs:
+        order = list(dict.fromkeys(bgc.locus_tags))
+        if gene.locus_tag not in order:
+            continue
+        index = order.index(gene.locus_tag)
+        found.extend((side, order[index + step]) for step, side in ((-1, "preceding"), (1, "following")) if 0 <= index + step < len(order))
+    return found
+
+
+def sequence_neighbours(genes: Sequence[GeneInput]) -> dict[str, list[tuple[str, str]]]:
+    """``locus tag -> [(side, neighbour's locus tag)]``: the previous and next gene of each gene on the same record of the input, by position (T823, D2). Only for a gene whose place the
+    scope records. Read over a Gene Prediction input, whose scope holds every gene Gene Prediction kept, in a BGC or not, so the neighbour is the sequence's; a genome's scope holds the genes of the
+    BGCs alone, so its adjacency is the BGC's (:func:`_bgc_neighbours`)."""
+    by_record: dict[str, list[GeneInput]] = {}
+    for gene in genes:
+        if gene.scaffold is not None and gene.start is not None:
+            by_record.setdefault(gene.scaffold, []).append(gene)
+    found: dict[str, list[tuple[str, str]]] = {}
+    for placed in by_record.values():
+        order = sorted(placed, key=lambda g: (g.start or 0, g.end or 0, g.locus_tag))
+        for index, gene in enumerate(order):
+            found[gene.locus_tag] = [
+                (side, order[index + step].locus_tag) for step, side in ((-1, "preceding"), (1, "following")) if 0 <= index + step < len(order)
+            ]
+    return found
+
+
 def _split_tf_flag(
     gene: GeneInput,
-    bgcs: Sequence[BgcContext],
+    neighbours: Sequence[tuple[str, str]],
     by_tag: Mapping[str, GeneInput],
     gene_rows: Mapping[str, Sequence[AnnotationEvidence]],
     tools_done: frozenset[str],
     own_rows: Sequence[Row],
     res: Resources,
 ) -> AnnotationFlag | None:
-    """``possible_split_tf`` (P12, T484, comparison row B23): the gene's call rests on a fungal-specific TF domain alone and the
-    adjacent gene of one of its BGCs, on the same strand, holds a Zn(2)Cys(6) domain and no fungal-specific TF domain, so the two
-    may be one gene split by the gene model (the *R. edulis* pair REDUTMP_056730/056740). Adjacent is the next or previous gene of
-    the BGC's gene list; a strand that is not recorded is never the same strand. Returns ``None`` when no neighbour qualifies."""
+    """``possible_split_tf`` (P12, T484, comparison row B23): the gene's call rests on a fungal-specific TF domain alone and an
+    adjacent gene, on the same strand, holds a Zn(2)Cys(6) domain and no fungal-specific TF domain, so the two
+    may be one gene split by the gene model (the *R. edulis* pair REDUTMP_056730/056740). ``neighbours`` are the genes next to it, as ``(side, locus tag)``: on the sequence for a gene of a
+    Gene Prediction input, in a BGC or not (:func:`sequence_neighbours`, T823), else in the gene list of each BGC that lists it (:func:`_bgc_neighbours`). A strand that is not recorded is
+    never the same strand. Returns ``None`` when no neighbour qualifies. The words name the neighbouring gene and no BGC."""
     review = res.policy("P12")["review"]
     if gene.strand not in (1, -1):
         return None
     candidate = next(
         (r for r in own_rows if r.feature_type == review["candidate_feature_type"] and r.feature_id == review["candidate_id"]), None
     )
-    for bgc in bgcs:
-        order = list(dict.fromkeys(bgc.locus_tags))
-        if gene.locus_tag not in order:
+    for side, neighbour_tag in neighbours:
+        neighbour = by_tag.get(neighbour_tag)
+        if neighbour is None or neighbour.seq_key is None or neighbour.strand != gene.strand:
             continue
-        index = order.index(gene.locus_tag)
-        for step, side in ((-1, "preceding"), (1, "following")):
-            neighbour = by_tag.get(order[index + step]) if 0 <= index + step < len(order) else None
-            if neighbour is None or neighbour.seq_key is None or neighbour.strand != gene.strand:
-                continue
-            subtype = next(
-                (
-                    row
-                    for row in (Row.of(e) for e in gene_rows.get(neighbour.seq_key, ()) if e.annotator in tools_done)
-                    if row.feature_type == review["subtype_feature_type"]
-                ),
-                None,
-            )
-            if subtype is None or subtype.qualifiers.get(review["fungal_specific_qualifier"]):
-                continue
-            return _flag(
-                review["split_flag"],
-                [*([candidate] if candidate is not None else []), subtype],
-                f"the {side} gene {neighbour.locus_tag} of {bgc.bgc_id} is on the same strand and holds a Zn(2)Cys(6) DNA-binding "
-                "domain and no fungal-specific TF domain: the two genes may be one gene split by the gene model (P12, card T484)",
-            )
+        subtype = next(
+            (
+                row
+                for row in (Row.of(e) for e in gene_rows.get(neighbour.seq_key, ()) if e.annotator in tools_done)
+                if row.feature_type == review["subtype_feature_type"]
+            ),
+            None,
+        )
+        if subtype is None or subtype.qualifiers.get(review["fungal_specific_qualifier"]):
+            continue
+        return _flag(
+            review["split_flag"],
+            [*([candidate] if candidate is not None else []), subtype],
+            f"the {side} gene {neighbour.locus_tag} is on the same strand and holds a Zn(2)Cys(6) DNA-binding "
+            "domain and no fungal-specific TF domain: the two genes may be one gene split by the gene model (P12, card T484)",
+        )
     return None
 
 
@@ -3880,6 +3905,11 @@ class GeneInput:
     #: The gene's strand as the consolidation recorded it: ``1``, ``-1`` or ``None`` / ``0`` for a strand that is not recorded. Read by
     #: P12's ``possible_split_tf`` (card T484) alone, which never takes an unrecorded strand for the same strand.
     strand: int | None = None
+    #: Where the gene lies on the input: the record's id and the 1-based inclusive span (``None``: not recorded). P12's ``possible_split_tf`` reads the neighbour on the sequence for a gene of a
+    #: Gene Prediction input (T823, D2: the adjacency is the sequence's, in a BGC or not).
+    scaffold: str | None = None
+    start: int | None = None
+    end: int | None = None
 
 
 @dataclass(frozen=True)
@@ -3889,9 +3919,6 @@ class BgcContext:
     bgc_id: str
     locus_tags: tuple[str, ...]
     nearest_captain: CaptainProximity | None = None
-    #: The BGC is the whole-sequence BGC of a Gene Prediction input (``BgcInput.whole_sequence``, card T614: no detector called a cluster, so the element is the BGC). It is a unit of analysis and
-    #: not a detected cluster (card T825): P4's edge, P20's ``outside_cluster`` and P1's ``cluster_membership`` read the detected clusters only.
-    whole_sequence: bool = False
 
 
 @dataclass
@@ -3916,8 +3943,8 @@ def _edge(tag: str, bgc: BgcContext, anchored: set[str]) -> bool:
 @dataclass(frozen=True)
 class _Placed:
     """The role a gene takes in its place (card T825): the call's own, or the one that where the gene lies decides. ``rule`` is ``"B"`` (P1's cluster membership: a gene the enzyme rule moves, inside a
-    detected cluster, whose confirmed E1 Swiss-Prot Fungi reference states the membership experimentally, is ``tailoring``) or ``"C"`` (P20's ``outside_cluster``: ``tailoring`` on a gene that lies in no
-    detected cluster is ``other_enzymatic``); ``None``: the call's role stands. ``source`` is the words of the role's source and ``rows`` the reference that gave it."""
+    BGC, whose confirmed E1 Swiss-Prot Fungi reference states the membership experimentally, is ``tailoring``) or ``"C"`` (P20's ``outside_cluster``: ``tailoring`` on a gene that lies in no
+    BGC is ``other_enzymatic``); ``None``: the call's role stands. ``source`` is the words of the role's source and ``rows`` the reference that gave it."""
 
     role: str
     source: str | None = None
@@ -3925,13 +3952,13 @@ class _Placed:
     rows: tuple[Row, ...] = ()
 
 
-def _placed_role(call: ProteinCall, in_detected_cluster: bool, res: Resources) -> _Placed:
-    """What the gene's place does to the role ``call`` decided from its rows. A detected cluster is a BGC that lists the gene and is not the whole-sequence BGC of a Gene Prediction input."""
+def _placed_role(call: ProteinCall, in_bgc: bool, res: Resources) -> _Placed:
+    """What the gene's place does to the role ``call`` decided from its rows. A gene lies in a cluster when a BGC lists it, and a BGC exists only because a BGC Mining detector called it (T823)."""
     rule = res.enzyme_role
     if rule is None:
         return _Placed(call.role)
     enzyme = call.enzyme
-    if enzyme is not None and enzyme.moves and enzyme.membership is not None and in_detected_cluster and call.role == rule.role:
+    if enzyme is not None and enzyme.moves and enzyme.membership is not None and in_bgc and call.role == rule.role:
         hit = enzyme.membership
         return _Placed(
             rule.membership.role,
@@ -3940,17 +3967,17 @@ def _placed_role(call: ProteinCall, in_detected_cluster: bool, res: Resources) -
             "B",
             (hit.row,),
         )
-    if call.role == rule.outside_from_role and not in_detected_cluster:
+    if call.role == rule.outside_from_role and not in_bgc:
         return _Placed(
             rule.outside_to_role,
-            f"{call.role_source}, which gives {call.role} only inside a detected cluster; the gene lies in none, so its role is {ROLE_WORDS[rule.outside_to_role].lower()} (P20)",
+            f"{call.role_source}, which gives {call.role} only inside a BGC; the gene lies in none, so its role is {ROLE_WORDS[rule.outside_to_role].lower()} (P20)",
             "C",
         )
     return _Placed(call.role)
 
 
 def _edge_in(tag: str, clusters: Sequence[BgcContext], anchored: set[str], is_core: bool) -> bool:
-    """P4's edge over ``clusters``: the gene lies in at least one, no miner calls it a core gene (``is_core``) and, in every one of them, it is an edge gene (:func:`_edge`)."""
+    """P4's and P13's edge over ``clusters`` (the BGCs that list the gene): the gene lies in at least one, no miner calls it a core gene (``is_core``) and, in every one of them, it is an edge gene (:func:`_edge`)."""
     return bool(clusters) and not is_core and all(_edge(tag, bgc, anchored - {tag}) for bgc in clusters)
 
 
@@ -4093,7 +4120,7 @@ def reconcile(
     ``host_context`` (T677 D2, T686) is the run's declared host (``plant`` | ``animal`` | ``both`` | ``unknown``): the virulence axis (policy P19) copies it onto each gene's block as ``host_track``
     and reads it for the plant-only ``effector_candidate`` and for T688's release gate; it changes no role, class or level.
     ``ontology`` (card T825) is the pinned Gene Ontology: P20's GO sign (InterPro2GO catalytic-activity terms) and its kinase check read it and are **not assessed** without it
-    (``metadata.reconciliation.enzyme_role`` says so); a BGC with ``whole_sequence`` set is no detected cluster.
+    (``metadata.reconciliation.enzyme_role`` says so).
     Raises nothing for a gene: a gene with no row is E5/unknown."""
     res = (res or load_resources()).for_input(step_0)
     if ontology is not None and res.enzyme_role is not None:
@@ -4132,6 +4159,8 @@ def reconcile(
 
     by_tag = {gene.locus_tag: gene for gene in genes}
     bgc_of = {bgc.bgc_id: bgc for bgc in bgcs}
+    # P12's possible_split_tf reads the neighbour on the sequence for a gene of a Gene Prediction input, in a BGC or not (T823, D2); a genome's scope holds the genes of the BGCs alone, so it reads the BGC's list
+    near_on_sequence = sequence_neighbours(genes) if step_0 else None
 
     def call_of(tag: str) -> ProteinCall | None:
         gene = by_tag.get(tag)
@@ -4157,8 +4186,6 @@ def reconcile(
     tally = enz.Tally()
     role_moves: list[tuple[str, str]] = []  # (the role before, the role after) of every gene P6's candidate_role or P19's role_move moved (T826)
     tf_yielded = 0
-    p4_whole_sequence = 0
-    p13_whole_sequence = 0
     kos = res.kos
     axis_rule = res.virulence  # P19 (T686): the virulence axis, a property beside the role that this function never lets touch role, class, reaction class, EC or level
     axis_decisions: dict[str, vax.AxisDecision] = {}
@@ -4219,8 +4246,7 @@ def reconcile(
             continue
         flags = dict(call.flags)
         gene_bgcs = [bgc_of[b] for b in gene.bgc_ids if b in bgc_of]
-        detected_bgcs = [bgc for bgc in gene_bgcs if not bgc.whole_sequence]
-        placed = _placed_role(call, bool(detected_bgcs), res)  # T825: where the gene lies decides P20's outside_cluster and P1's cluster_membership
+        placed = _placed_role(call, bool(gene_bgcs), res)  # T825: where the gene lies decides P20's outside_cluster and P1's cluster_membership
         role = placed.role
         role_words = placed.source  # the words of a role the gene's place, P4's collision or a move decided in place of the call's own (``None``: the call's role_source)
         extra_conflicts: list[AnnotationConflict] = []  # the conflicts of this GENE (the call's are its protein's, shared by every gene with the same sequence)
@@ -4233,7 +4259,7 @@ def reconcile(
         if p12_review["without_dbd_flag"] in flags:
             split = _split_tf_flag(
                 gene,
-                gene_bgcs,
+                near_on_sequence.get(gene.locus_tag) if near_on_sequence is not None and gene.locus_tag in near_on_sequence else _bgc_neighbours(gene, gene_bgcs),
                 by_tag,
                 gene_rows,
                 tools_done,
@@ -4242,11 +4268,8 @@ def reconcile(
             )
             if split is not None:
                 flags[split.flag] = split
-        # P4's edge, in every detected cluster that lists the gene (T825); a gene a miner calls a core gene anchors its BGC and is no edge gene
-        is_edge_anywhere = _edge_in(gene.locus_tag, gene_bgcs, anchored, bool(call.core_rows))  # the edge over every BGC that lists the gene, as before T825
-        is_edge_detected = _edge_in(gene.locus_tag, detected_bgcs, anchored, bool(call.core_rows))  # the edge over the detected clusters only: the whole-sequence BGC of a Gene Prediction input is no cluster
-        is_edge = is_edge_detected if p4["detected_clusters_only"] else is_edge_anywhere  # P4 (T825)
-        p13_edge = is_edge_detected if res.policy("P13")["detected_clusters_only"] else is_edge_anywhere  # P13 (T826): the same rule, its own switch
+        # P4's and P13's edge, in every BGC that lists the gene (a BGC exists only because a BGC Mining detector called it, T823); a gene a miner calls a core gene anchors its BGC and is no edge gene
+        is_edge = _edge_in(gene.locus_tag, gene_bgcs, anchored, bool(call.core_rows))
         rows = [Row.of(evidence) for evidence in gene_rows.get(gene.seq_key or "", ()) if evidence.annotator in tools_done]
         # P4: a listed KEGG ortholog on a gene no miner calls a core gene is flagged with its orthologs and their maps; at a
         # BGC edge the gene becomes housekeeping_likely unless the candidate captain's role (P5) or a role its own class
@@ -4319,8 +4342,6 @@ def reconcile(
             elif is_edge:
                 role = "housekeeping_likely"
                 p4_words = f"Role from P4: a primary-metabolism KEGG ortholog at a BGC edge, {_ko_words(corroborated, res)}."
-            if is_edge_anywhere and not is_edge and corroborated and role != res.policy("P5")["role"] and placed.rule != "B" and not (p4["class_role_kept"] and call.class_vote):
-                p4_whole_sequence += 1  # T825: the gene would be housekeeping_likely at the edge of the whole-sequence BGC, which is no cluster
         # The virulence axis (P19) and the resistance track (P6) are computed here, after the role the class, the votes, P20 and P4 decided, because two of their results give a role (T826, the user's decisions of
         # 2026-11-20): a self-resistance candidate whose documented-target panel matched takes resistance_immunity over every role but three (P6 candidate_role: it NARROWS the guarantee that no row of the track gives the
         # role), then a gene whose virulence association is supported takes virulence over the roles of P19's role_move (it REVERSES the rule that the axis changes no role). Resistance comes first, so a gene that is
@@ -4361,14 +4382,12 @@ def reconcile(
             role = moved_to
         if p4_words and p4_words.startswith("Role from P4") and role != "housekeeping_likely":
             p4_words = f"P4 flags the primary-metabolism KEGG ortholog at a BGC edge; the role is {role}, which P4 does not take."  # a role the resistance or virulence rules gave stands over P4's
-        if is_edge_anywhere:
-            # P13: every edge gene P4 flags (whether P4 gave its role or kept one, card T392) or CoreFinder calls other; the edge is read over the detected clusters (T826: p13_edge)
+        if is_edge:
+            # P13: every edge gene P4 flags (whether P4 gave its role or kept one, card T392) or CoreFinder calls other
             p13 = res.policy("P13")
             weak = [row for row in rows if row.feature_type == res.policy("P10")["corefinder_feature_type"] and row.feature_id == p13["corefinder_label"]]
             coevolution = [row for row in rows if row.feature_type == p13["coevolution_feature_type"]]
-            if (ko_rows or weak) and not coevolution and not p13_edge:
-                p13_whole_sequence += 1  # T826: the gene would carry membership_support_weak at the edge of the whole-sequence BGC, which is no cluster
-            if p13_edge and (ko_rows or weak) and not coevolution:
+            if (ko_rows or weak) and not coevolution:
                 flags["membership_support_weak"] = _flag(
                     "membership_support_weak",
                     [*weak, *ko_rows],
@@ -4559,7 +4578,7 @@ def reconcile(
     summary = _run_summary(
         gene_summaries, res, values, version, [(gene, call_of(gene.locus_tag)) for gene in genes], tools_done, decisions, tool_runs_done, signature_audits
     )
-    summary["enzyme_role"] = _enzyme_summary(res, ontology, tools_done, tally, tf_yielded, p4_whole_sequence, p13_whole_sequence, role_moves)
+    summary["enzyme_role"] = _enzyme_summary(res, ontology, tools_done, tally, tf_yielded, role_moves)
     if axis_rule is not None:
         summary["virulence"] = vax.run_summary(axis_rule, gene_summaries, bgc_summaries, axis_decisions, tool_runs, host_context)
     if resistance_rule is not None:
@@ -4583,14 +4602,11 @@ def _enzyme_summary(
     tools_done: frozenset[str],
     tally: enz.Tally,
     tf_yielded: int,
-    p4_whole_sequence: int,
-    p13_whole_sequence: int,
     role_moves: Sequence[tuple[str, str]],
 ) -> dict[str, Any]:
     """``metadata.reconciliation.enzyme_role`` (cards T825 and T826): P20's fallbacks as applied and what they found: the genes each step (4a transcription-factor name, 4b protein-kinase GO term, 4c enzyme signs, 4d
     known cellular function) gave a role, with the role they ended with and the signs of step 4c, the genes P1's cluster membership gave ``tailoring`` and P20's ``outside_cluster`` took it from, the genes where
-    rule B and P4 collided (T826), the roles P6's ``candidate_role`` and P19's ``role_move`` moved, and the rules of the orchestrator's recommendation (a transcription-factor call that yielded to an enzyme class,
-    a P4 edge and a P13 flag at the whole-sequence BGC that no longer count). **Whether the GO sign could be read**: without the pinned ontology, or with no InterProScan run, A4 and step 4b are not
+    rule B and P4 collided (T826), the roles P6's ``candidate_role`` and P19's ``role_move`` moved, and a transcription-factor call that yielded to an enzyme class. **Whether the GO sign could be read**: without the pinned ontology, or with no InterProScan run, A4 and step 4b are not
     assessed and the other signs decided alone; this record says so."""
     rule = res.enzyme_role
     if rule is None:
@@ -4618,11 +4634,9 @@ def _enzyme_summary(
         "p4_collision_cluster_membership_and_housekeeping": tally.p4_collisions,
         "role_moves": {after: dict(sorted(before.items())) for after, before in sorted(moved.items())},
         "tf_call_yielded_to_enzyme_class": tf_yielded,
-        "p4_edge_at_whole_sequence_bgc_not_counted": p4_whole_sequence,
-        "p13_flag_at_whole_sequence_bgc_not_set": p13_whole_sequence,
         "note": (
             "a gene with no role vote takes, in this order, regulation (a transcription-factor name), signaling (a protein-kinase GO term), other_enzymatic (an accepted EC, a confirmed E1 reference with a reaction "
-            f"class, a KofamScan KO whose definition names an EC or an InterPro2GO catalytic-activity term) or {rule.cellular_role} (a known function that is no enzyme's); P1 and P20 say where a tailoring role needs a detected cluster"
+            f"class, a KofamScan KO whose definition names an EC or an InterPro2GO catalytic-activity term) or {rule.cellular_role} (a known function that is no enzyme's); P1 and P20 say where a tailoring role needs a BGC"
         ),
     }
 

@@ -1293,7 +1293,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             self.send_error_json(str(err), status=400)
             return
         if gene_prediction is not None and bigscape_requested:
-            # BiG-SCAPE is never run with Gene Prediction, the mirror of CoreFinder always running with it (T616): the job would record it skipped, so a request for it is refused
+            # BiG-SCAPE is never run with Gene Prediction (T616): the job would record it skipped, so a request for it is refused
             self.send_error_json(BIGSCAPE_STEP_0_REFUSAL, status=400)
             return
 

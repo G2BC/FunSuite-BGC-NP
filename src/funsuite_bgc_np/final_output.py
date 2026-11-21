@@ -14,7 +14,7 @@
   (:mod:`~funsuite_bgc_np.final_gff3`), BGC Annotate's ``fs_*`` attributes and ``bgc=<ids>`` on a BGC gene: valid GFF3 1.26;
 * ``<sample>.bgc_summary.tsv``: one row per BGC across all five steps (the curated-match label and the structure of record included);
 * ``<sample>.compounds.tsv``: one row per BGC and structure, curated (the join's ``structure_of_record.json``) or predicted;
-* ``<sample>.genes.tsv``: one row per gene of a BGC and, for a Gene Prediction sequence, one row per gene no BGC lists (T636), each with CoreFinder's label, status and scope, the gene's name with where it comes from (``gene_name_source``: the input's, or the symbol of a characterized gene of the same species, T782) and its CAZy families (``cazy_families``, T811);
+* ``<sample>.genes.tsv``: one row per gene of a BGC and, for a Gene Prediction sequence, one row per gene no BGC lists (T636), each with CoreFinder's label and status (T823: CoreFinder labels only the genes of a BGC a detector called), the gene's name with where it comes from (``gene_name_source``: the input's, or the symbol of a characterized gene of the same species, T782) and its CAZy families (``cazy_families``, T811);
 * ``<sample>.genome_summary.tsv``: one wide row (D-O4 = A), so a cohort's files concatenate;
 * ``README.txt`` (what each file and column is) and ``manifest.tsv`` (every file with size and sha256).
 
@@ -70,7 +70,7 @@ FINAL_DIR = FOLDERS["final"]
 
 BGC_SUMMARY_COLUMNS = (
     "sample", "bgc_id", "scaffold", "start", "end", "genes", "consensus_class", "tier", "core_start", "core_end", "core_status", "tools",
-    "evidence_tools", "split_from", "whole_sequence", "mibig_accession", "mibig_similarity", "mibig_analogue_status", "known_cluster", "curated_label",
+    "evidence_tools", "split_from", "mibig_accession", "mibig_similarity", "mibig_analogue_status", "known_cluster", "curated_label",
     "curated_label_name", "curated_record", "curated_compounds", "nearest_captain", "starship_element", "starship_family", "starship_containment", "resistance_candidate_state", "resistance_candidates", "annotation_role_counts", "annotation_level_counts", "annotation_level_counts_independent",
     "structure_route", "structure_source", "structure_of_record", "structure_of_record_reason", "smiles", "structure_completeness",
     "wildcard_status", "structure_scope", "classyfire_class", "npclassifier_pathway", "mibig_chemical_class", "funsuite_rule_based_class", "molecular_weight", "logp", "qed",
@@ -79,10 +79,10 @@ BGC_SUMMARY_COLUMNS = (
 COMPOUND_COLUMNS = ("sample", "bgc_id", "basis", "name", "key", "smiles", "inchikey", "formula", "mass", "origin", "curated_label", "record_id")
 GENE_COLUMNS = (
     "sample", "bgc_id", "locus_tag", "gene_name", "gene_name_source", "product", "product_source", "start", "end", "strand", "role", "level", "level_independent", "protein_class",
-    "cazy_families", "ec", "localization", "secretion_class", "virulence_association", "virulence_level", "virulence_evidence_kinds", "effector_candidate", "predicted_virulence_role", "self_resistance_candidate", "busco_model", "target_family", "integrity", "integrity_kind", "integrity_source", "flags", WEAK_GENE_MODEL_GENE_COLUMN, "origins", "in_bgc", "corefinder_label", "corefinder_status", "corefinder_scope",
+    "cazy_families", "ec", "localization", "secretion_class", "virulence_association", "virulence_level", "virulence_evidence_kinds", "effector_candidate", "predicted_virulence_role", "self_resistance_candidate", "busco_model", "target_family", "integrity", "integrity_kind", "integrity_source", "flags", WEAK_GENE_MODEL_GENE_COLUMN, "origins", "in_bgc", "corefinder_label", "corefinder_status",
 )
 GENOME_COLUMNS = (
-    "sample", "organism", "strain", "tax_id", "assembly_id", "bgcs", "tier_multi_evidence", "tier_single_evidence", "tier_anchor_only", "tier_no_detector", "classes",
+    "sample", "organism", "strain", "tax_id", "assembly_id", "bgcs", "tier_multi_evidence", "tier_single_evidence", "tier_anchor_only", "classes",
     "genes_in_bgcs",
     "known_cluster_counts", "structure_of_record_counts", "starfish_captains", "step_status", "funsuite_version", "layout_version",
 )
@@ -181,7 +181,7 @@ def write_final_genbank_and_gff3(
     written = list(SeqIO.parse(str(gbk), "genbank"))
     starship_genes = starship_gene_attributes(block)  # the genes that are Starship components (T628): their family, state and, when degraded, the note
     extras = {bgc.get("consolidated_id"): _region_extras(bgc, curated.get(bgc.get("consolidated_id")) or {}) for bgc in data.get("bgcs", [])}
-    labels = {tag: fact["label"] for tag, fact in corefinder_facts(data).items() if fact["label"]}  # CoreFinder's label of every gene it labelled, in a BGC or not (T636)
+    labels = {tag: fact["label"] for tag, fact in corefinder_facts(data).items() if fact["label"]}  # CoreFinder's label of every gene it labelled (T636; only a gene of a BGC a detector called has one, T823)
     for record in written:
         for feature in record.features:
             if feature.type == "CDS" and (feature.qualifiers.get("locus_tag") or [None])[0] in labels:
@@ -210,7 +210,8 @@ def write_final_genbank_and_gff3(
         for gene in bgc.get("genes") or []:
             membership.setdefault(gene.get("locus_tag"), []).append(bgc.get("consolidated_id"))
     bgc_lines = [line for line in gff3.read_text(encoding="utf-8").splitlines() if len(line.split("\t")) > 2 and line.split("\t")[2] in (BGC_GFF3_TYPE, *LEGACY_BGC_GFF3_TYPES)]
-    text = clean_gff3("##gff-version 3\n" + "\n".join(bgc_lines) + "\n", {r.id: len(r.seq) for r in written})
+    # (no blank line when there is no BGC line: a Starship no detector called has none, T823)
+    text = clean_gff3("##gff-version 3\n" + "".join(line + "\n" for line in bgc_lines), {r.id: len(r.seq) for r in written})
     matches = read_interproscan_matches(ResultsLayout(sample_dir).locate("bgc_annotate/interproscan/interproscan.tsv"))
     domains = read_antismash_domains(ResultsLayout(sample_dir).tool_dir("bgc_mining", "antismash"))
     text += "".join(line + "\n" for record in written for line in gene_lines(record, membership, matches, domains, starship_genes))
@@ -316,7 +317,7 @@ def bgc_summary_rows(data: dict[str, Any], curated: dict[str, dict[str, Any]]) -
             "genes": len(bgc.get("genes") or []), "consensus_class": bgc.get("consensus_class"), "tier": bgc.get("consensus_tier"),
             "core_start": core.get("start"), "core_end": core.get("end"), "core_status": core.get("status"),
             "tools": _join(detector_tool_names(predicted)), "evidence_tools": _join(_evidence_tools(bgc, predicted)),
-            "split_from": bgc.get("split_from"), "whole_sequence": bool(bgc.get("whole_sequence")),
+            "split_from": bgc.get("split_from"),
             "mibig_accession": hit.get("accession") or hit.get("mibig_accession"), "mibig_similarity": hit.get("similarity"),
             "mibig_analogue_status": analogue.get("status"), "known_cluster": match.get("known_cluster") or analogue.get("known_cluster"),
             "curated_label": match.get("label"), "curated_label_name": match.get("label_name"),
@@ -396,7 +397,7 @@ def gene_rows(data: dict[str, Any]) -> list[dict[str, Any]]:
             "flags": _join([f.get("flag") for f in ann.get("flags") or []]),
             WEAK_GENE_MODEL_GENE_COLUMN: weak_gene_model_cell(gene),  # T783: Gene Prediction's flag, apart from BGC Annotate's flags
             "origins": _join(sorted({o.get("tool") for o in gene.get("origins") or [] if isinstance(o, dict) and o.get("tool")})),
-            "in_bgc": "yes" if bgc_id else "no", "corefinder_label": cf.get("label"), "corefinder_status": cf.get("status"), "corefinder_scope": cf.get("scope"),
+            "in_bgc": "yes" if bgc_id else "no", "corefinder_label": cf.get("label"), "corefinder_status": cf.get("status"),
         }
 
     for bgc in data.get("bgcs", []):
@@ -421,7 +422,7 @@ def genome_row(data: dict[str, Any], curated: dict[str, dict[str, Any]], layout_
         "sample": data.get("sample_id"), "organism": data.get("organism"), "strain": data.get("strain"), "tax_id": data.get("tax_id"),
         "assembly_id": data.get("assembly_id"), "bgcs": len(data.get("bgcs") or []), "tier_multi_evidence": tiers.get("multi_evidence"),
         "tier_single_evidence": tiers.get("single_evidence"), "tier_anchor_only": tiers.get("anchor_only"),
-        "tier_no_detector": tiers.get("no_detector"), "classes": _join(data.get("class_summary")),
+        "classes": _join(data.get("class_summary")),
         "genes_in_bgcs": sum(len(b.get("genes") or []) for b in data.get("bgcs", [])), "known_cluster_counts": _join(known),
         "structure_of_record_counts": _join(basis),
         # every starfish YR call, whichever step made it (T628): Gene Prediction's own, else BGC Mining's (the starship block reads both), else the dataset's
@@ -456,7 +457,7 @@ def _readme(sample: str, present: set[str], notes: list[str] | None = None) -> s
     lines += notes or []
     lines.append(
         "bgc_summary: tools lists the BGC's detectors (the set of the BGC's metadata.tools and tool_count: antiSMASH, f-BGM, FunBGCeX, CASSIS, icsBGC ...); evidence_tools lists the annotators that "
-        "gave it evidence only (CoreFinder, including its answer for a whole Gene Prediction sequence, BiG-SCAPE, the MIBiG search): they never count as detecting the BGC."
+        "gave it evidence only (CoreFinder, BiG-SCAPE, the MIBiG search): they never count as detecting the BGC."
     )
     lines += ["", "GFF3 domain lines (protein_match) are InterProScan's matches on the BGC proteins, placed through the CDS segments. Lists inside a cell are separated by ';'."]
     return "\n".join(lines) + "\n"
@@ -508,7 +509,7 @@ def export_final_output(sample_dir: Path | str) -> dict[str, Any]:
         data, step0_kept_genes(sample_dir) if is_step0_input(data) else None, genes, out / f"{sample}.gbk", out / f"{sample}.gff3"
     )
     name = f"{sample}.genome_summary.tsv"
-    detection = detection_cells(data)  # T644: what a detector found, apart from the whole-sequence BGC the older columns include
+    detection = detection_cells(data)  # T644: what a detector found
     _write_tsv(
         out / name, GENOME_SUMMARY_COLUMNS, [{**genome_row(data, curated, layout.version, block), **code.columns(), **coverage_cells(coverage), **weak_gene_model_cells(data), **detection}]
     )
@@ -543,7 +544,7 @@ def export_final_output(sample_dir: Path | str) -> dict[str, Any]:
     if step_code is not None:  # T651: which code wrote each step, whether more than one commit did, and which steps were written with uncommitted changes; absent: no step recorded it
         final_report["step_provenance"] = step_code
         final_report.update(provenance.commits_summary(step_code))
-    final_report["no_bgc_detected"] = no_bgc_detected(data)  # T644: true exactly when no BGC Mining detector called a BGC (the whole-sequence BGC and evidence-only predictions do not count)
+    final_report["no_bgc_detected"] = no_bgc_detected(data)  # T644: true exactly when no BGC Mining detector called a BGC
     if coverage is not None:  # a Gene Prediction input only (T638); the key is absent for any other input and in a report written before it
         final_report["gene_coverage"] = coverage
     report = dict(data)

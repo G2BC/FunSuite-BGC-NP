@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { BIGSCAPE_WITH_STEP_0_NOTE, COREFINDER_WITH_STEP_0_NOTE } from '../utils/genePredictionLauncher.ts';
+import { BIGSCAPE_WITH_STEP_0_NOTE } from '../utils/genePredictionLauncher.ts';
 import { NO_REASON_RECORDED, miningToolState, noGcfWords } from '../utils/toolStates.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -55,12 +55,11 @@ describe('A Gene Prediction input records BiG-SCAPE as skipped, and the web word
 });
 
 describe('The launcher says BiG-SCAPE is not run with Gene Prediction (T616)', () => {
-  it('names the step by its function, says BiG-SCAPE is skipped and always so, and is the mirror of CoreFinder\'s note', () => {
+  it('names the step by its function and says BiG-SCAPE is skipped and always so', () => {
     assert.match(BIGSCAPE_WITH_STEP_0_NOTE, /^Not run with Gene Prediction:/);
     assert.match(BIGSCAPE_WITH_STEP_0_NOTE, /BiG-SCAPE/);
     assert.match(BIGSCAPE_WITH_STEP_0_NOTE, /always skips/);
     assert.ok(!/Step \d/.test(BIGSCAPE_WITH_STEP_0_NOTE), 'a step is named by its function in the web');
-    assert.ok(COREFINDER_WITH_STEP_0_NOTE.startsWith('Always on with Gene Prediction:'), 'the other note of the launcher is the rule it mirrors');
   });
 
   it('says what the producer\'s reason says (the words are one rule in two places)', () => {

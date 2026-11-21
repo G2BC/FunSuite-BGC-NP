@@ -44,10 +44,8 @@ from Bio.SeqFeature import AfterPosition, BeforePosition, CompoundLocation, Exac
 from Bio.SeqRecord import SeqRecord
 
 from .corefinder_evidence import bgc_annotator_names
-from .corefinder_windows import SequenceWindow, plan_window_sizes, window_file_stem
 from .mibig_label import KNOWN_CLUSTER_EXPORT_FIELD, hit_known_cluster
 from .models import (
-    COREFINDER_INPUT_SCOPES,
     ConsolidatedBGC,
     ConsolidatedSampleReport,
     GeneAnnotation,
@@ -1174,8 +1172,6 @@ def export_consolidated_genbank(
             }
             if p.score is not None:
                 pred_qualifiers["score"] = [f"{p.score:.3f}"]
-            if p.metadata.get("scope") in COREFINDER_INPUT_SCOPES:  # CoreFinder's answer for the whole Gene Prediction sequence (T614) or a window of it (T637), not for this BGC alone
-                pred_qualifiers["scope"] = [str(p.metadata["scope"])]
             pred_feat = SeqFeature(
                 FeatureLocation(p.start - 1, p.end, strand=1),
                 type="cand_cluster",
@@ -1559,7 +1555,7 @@ def _translated_cds_features(
     """``(kept features, dropped CDS)`` of a record that is going to be a tool input (CoreFinder, BiG-SCAPE): every CDS carries a ``/locus_tag``
     (one made from ``gene`` / ``Name`` / ``ID`` or ``<fallback_prefix>_CDS<n>`` when it had none) and a genuine ``/translation`` (the input's, else derived from
     ``seq``); a CDS with no derivable translation is dropped and named with the reason. The features come back sorted by position.
-    The one rule of :func:`export_cluster_genbanks` and :func:`export_sequence_genbanks`."""
+    The rule of :func:`export_cluster_genbanks`."""
     kept: list[SeqFeature] = []
     dropped: list[str] = []
     cds_count = 0
@@ -1695,101 +1691,3 @@ def export_cluster_genbanks(
             result.excluded[out_file] = exclusion
 
     return result
-
-
-#: The directory of the whole-sequence CoreFinder inputs (T614) under the consolidated output directory.
-SEQUENCES_DIR = "sequences"
-
-
-@dataclass
-class SequenceExportResult:
-    """Outcome of :func:`export_sequence_genbanks`: ``files`` maps each GenBank written under ``sequences/`` (CoreFinder's input of a Gene Prediction sequence) to the
-    id of the record it holds, ``cds_counts`` the CDS each holds (all of them carry ``/locus_tag`` and ``/translation``), ``dropped_cds`` the CDS of a
-    record removed from its file because no translation could be derived, and ``excluded`` the records that cannot be an input, with the reason."""
-
-    files: dict[Path, str] = field(default_factory=dict)
-    cds_counts: dict[str, int] = field(default_factory=dict)
-    dropped_cds: dict[str, list[str]] = field(default_factory=dict)
-    excluded: dict[str, str] = field(default_factory=dict)
-    # A sequence of more CDS than one CoreFinder input holds (T637) is written as windows: its id to its windows, in order. ``files`` then holds one file per window
-    # (each mapped to the record's id) and none for the whole sequence; a sequence that fits is one file and has no entry here.
-    windows: dict[str, list[SequenceWindow]] = field(default_factory=dict)
-
-
-def sequence_file_stem(record_id: str) -> str:
-    """The file stem of a record's GenBank under ``sequences/``: its id with every character that is not a letter, digit, ``_``, ``.`` or ``-`` made ``_``."""
-    return re.sub(r"[^A-Za-z0-9_.\-]", "_", record_id)
-
-
-def export_sequence_genbanks(assembly_records: Mapping[str, SeqRecord], output_dir: Path, *, window_cds_max: int | None = None) -> SequenceExportResult:
-    """One GenBank per record of the assembly, the whole record, for CoreFinder (T614: with Gene Prediction CoreFinder's input is the sequence, not a cluster).
-
-    The files are ``<output_dir>/sequences/<record id>.gbk``, tool input exactly as the cluster files are (:func:`export_cluster_genbanks`): the input's gene
-    models with their identity only (:func:`keep_identity_qualifiers`), every CDS with a ``/locus_tag`` and a genuine ``/translation`` (a CDS with none derivable is
-    removed and listed), and the ``*.gbk`` files an earlier export left in ``sequences/`` are removed first. A record with no nucleotide sequence or no CDS with a
-    translation is not written and is listed in ``excluded``. The records are the assembly's own (the id keys carry unversioned aliases: each record once).
-
-    **A record with more CDS than ``window_cds_max`` (``TOOL_DEFAULTS["corefinder"]["window_cds_max"]``, 127, the classifier's cap) is written as windows** (T637,
-    ``consolidation/corefinder_windows.py``): ``<record id>__w<k>.gbk``, non-overlapping, each the consecutive CDS (in coordinate order) the rule plans, sliced from the
-    record over the window's span with only the window's own CDS (each carries its ``/locus_tag`` and ``/translation``). Every CDS is in exactly one window.
-    """
-    sequences_dir = output_dir / SEQUENCES_DIR
-    _remove_stale_cluster_files(sequences_dir)
-    sequences_dir.mkdir(parents=True, exist_ok=True)
-    result = SequenceExportResult()
-    seen: set[int] = set()
-    for rec in assembly_records.values():
-        if id(rec) in seen:
-            continue
-        seen.add(id(rec))
-        if not _sequence_is_defined(rec.seq):
-            result.excluded[rec.id] = f"assembly record '{rec.id}' carries no nucleotide sequence"
-            continue
-        whole = copy.deepcopy(rec)
-        for feat in whole.features:
-            keep_identity_qualifiers(feat)
-        whole.annotations["molecule_type"] = "DNA"
-        kept, dropped = _translated_cds_features(whole.features, whole.seq, whole.id)
-        whole.features = kept
-        cds = sum(1 for feat in kept if feat.type == "CDS")
-        if dropped:
-            result.dropped_cds[rec.id] = dropped
-            comment = "CDS excluded from CoreFinder input (no derivable translation): " + "; ".join(dropped)
-            existing = whole.annotations.get("comment")
-            if isinstance(existing, list):
-                existing = "\n".join(str(x) for x in existing)
-            whole.annotations["comment"] = f"{existing}\n{comment}" if existing else comment
-        if not cds:
-            result.excluded[rec.id] = "no CDS feature with a derivable translation"
-            continue
-        result.cds_counts[rec.id] = cds
-        stem = sequence_file_stem(rec.id)
-        sizes = plan_window_sizes(cds, window_cds_max)
-        if len(sizes) == 1:
-            out_file = sequences_dir / f"{stem}.gbk"
-            _write_genbank(whole, out_file)
-            result.files[out_file] = rec.id
-            continue
-        cds_features = [feat for feat in kept if feat.type == "CDS"]
-        position = 0
-        for index, size in enumerate(sizes, start=1):
-            group = cds_features[position : position + size]
-            position += size
-            tags = tuple(str(feat.qualifiers["locus_tag"][0]) for feat in group)
-            first = min(int(feat.location.start) for feat in group)
-            last = max(int(feat.location.end) for feat in group)
-            # the slice keeps the features wholly inside the span, re-based; a CDS of a neighbouring window that lies inside it (overlapping genes) is not this window's
-            window = copy.deepcopy(whole[first:last])
-            window.features = [feat for feat in window.features if feat.type != "CDS" or str(feat.qualifiers["locus_tag"][0]) in tags]
-            window.id, window.name = f"{rec.id}__w{index}", f"{rec.name or rec.id}__w{index}"
-            window.annotations["molecule_type"] = "DNA"
-            window.description = f"Window {index} of {len(sizes)} of {rec.id}: CDS {tags[0]} to {tags[-1]} ({len(tags)} CDS)"
-            out_file = sequences_dir / f"{window_file_stem(stem, index)}.gbk"
-            _write_genbank(window, out_file)
-            result.files[out_file] = rec.id
-            result.windows.setdefault(rec.id, []).append(
-                SequenceWindow(sequence_id=rec.id, index=index, count=len(sizes), path=out_file, locus_tags=tags, start=first + 1, end=last)
-            )
-    return result
-
-

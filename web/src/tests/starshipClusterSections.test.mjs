@@ -15,7 +15,7 @@ import { bioactivitiesView, callKind, admetLabel } from '../utils/bioactivitiesD
 import { chemicalClassificationView } from '../utils/chemicalClassificationDashboard.ts';
 import { chemicalStructuresView } from '../utils/chemicalStructuresDashboard.ts';
 import { predictedStructure } from '../utils/predictedStructure.ts';
-import { detectedClusters, shortClusterId, starshipDashboardView } from '../utils/starshipDashboard.ts';
+import { shortClusterId, starshipDashboardView } from '../utils/starshipDashboard.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FILE = JSON.parse(fs.readFileSync(path.join(here, 'starshipDashboardClusters.records.json'), 'utf-8'));
@@ -25,7 +25,7 @@ const TYPICAL = FILE.records.typical;
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const tallied = (values) => Object.fromEntries([...values.reduce((m, v) => m.set(v, (m.get(v) ?? 0) + 1), new Map())].sort());
 
-const clustersOf = (record) => detectedClusters(record).map((bgc) => ({ bgc, shortId: shortClusterId(bgc.consolidated_id), classWord: bgc.consensus_class ?? 'Other' }));
+const clustersOf = (record) => (record.bgcs ?? []).map((bgc) => ({ bgc, shortId: shortClusterId(bgc.consolidated_id), classWord: bgc.consensus_class ?? 'Other' }));
 const genesOf = (record) => readDashboardGenes(record).genes;
 const view4 = (record) => bgcAnnotationView({ metadata: record.metadata, clusters: clustersOf(record), genes: genesOf(record) });
 const panelOf = (view, kind) => view.panels.find((p) => p.kind === kind);
@@ -138,8 +138,8 @@ describe('a Starship with no detected cluster has no section 4 and puts what its
 
   it('the example with its cluster taken out of the report is a Starship with no cluster whose families go to Gene Annotation', () => {
     const record = clone(EXAMPLE);
-    record.genes_outside_bgcs = [...record.genes_outside_bgcs, ...record.bgcs[0].genes];
-    record.bgcs[0].whole_sequence = { method: 'funsuite-heuristic:whole-starship-bgc', rule_version: '1', reason: 'derived for the test', input_from_step: 'gene_prediction', detectors_asked: [], detector_predictions: 0, start: 1, end: 93334, gene_count: 46 };
+    record.genes_outside_bgcs = [...record.genes_outside_bgcs, ...record.bgcs[0].genes.map((gene) => ({ ...gene, scaffold: record.bgcs[0].scaffold }))];
+    record.bgcs = [];
     const view = starshipDashboardView(record, null);
     assert.strictEqual(view.bgcAnnotation, null);
     assert.deepStrictEqual(view.geneFamilies.map((p) => p.kind), ['integrity', 'enzymes', 'cazy', 'p450']);

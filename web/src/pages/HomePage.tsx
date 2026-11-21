@@ -42,7 +42,6 @@ import { DEFAULT_HOST_CONTEXT, HOST_CONTEXTS, HOST_CONTEXT_WORDS, readHostContex
 import { DEFAULT_STRUCTURE_SEARCH_SCOPE, STRUCTURE_SEARCH_SCOPES, STRUCTURE_SEARCH_SCOPE_WORDS, type StructureSearchScope } from '../utils/structureSearchScope';
 import {
   BIGSCAPE_WITH_STEP_0_NOTE,
-  COREFINDER_WITH_STEP_0_NOTE,
   FASTA_ALONE_NOTE,
   STARFISH_WITH_STEP_0_NOTE,
   defaultStrategyOption,
@@ -400,9 +399,8 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
     return null;
   };
 
-  /** A tool is part of the run only while it is ticked and, if gated, not locked. CoreFinder is part of every run with Gene Prediction (T614: always with Gene Prediction). */
-  const isSelected = (id: string): boolean =>
-    (id === 'corefinder' && genePrediction) || (!!selectedTools[id] && !(GATED_TOOL_IDS.has(id) && gatedToolLock(id) !== null));
+  /** A tool is part of the run only while it is ticked and, if gated, not locked. CoreFinder is the person's choice, with or without Gene Prediction (T823: it reads the cluster of a BGC a detector called). */
+  const isSelected = (id: string): boolean => !!selectedTools[id] && !(GATED_TOOL_IDS.has(id) && gatedToolLock(id) !== null);
 
   const cassisAnchorIds = cassisAnchorText.split(/[\s,;]+/).filter(Boolean);
 
@@ -1059,9 +1057,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   {BGC_MINING_TOOL_DEFINITIONS.map((tool) => {
                     const lockReason = tool.gated ? gatedToolLock(tool.id) : null;
-                    // CoreFinder is ticked and fixed while Gene Prediction is (T614): it always runs with Gene Prediction
-                    const alwaysWithGenePrediction = tool.id === 'corefinder' && genePrediction;
-                    const isLocked = !!tool.disabled || lockReason !== null || alwaysWithGenePrediction;
+                    const isLocked = !!tool.disabled || lockReason !== null;
                     // T162: the native checkbox below (accent-cyan-700 / dark cyan-500, with its check mark) is what tells a checked
                     // option from an unchecked one; the tinted card and its cyan-400 edge repeat it and stay under 3:1 on purpose.
                     const isChecked = isSelected(tool.id);
@@ -1108,11 +1104,6 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                               ? `Finds and classifies ${starfishWords.plural} of Starships in ${starfishWords.starship ? 'the sequence' : 'one genome'} (starfish Gene Finder). Element boundaries need other genomes and are not computed.`
                               : tool.desc}
                           </p>
-                          {alwaysWithGenePrediction && (
-                            <p className="mt-1.5 text-caption text-slate-700 dark:text-slate-300 leading-snug break-words" data-testid="corefinder-always-with-step-0">
-                              {COREFINDER_WITH_STEP_0_NOTE}
-                            </p>
-                          )}
                           {tool.gated && lockReason !== null && (
                             <p className="mt-1.5 text-caption text-rose-700 dark:text-rose-300 leading-snug break-words">
                               Not available on this server: {lockReason}

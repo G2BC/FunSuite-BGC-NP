@@ -195,7 +195,7 @@ def starship_block(sample_dir: Path, data: dict[str, Any], starbase_comment: dic
         "components": components, "component_counts": component_counts(components),
         "mobile_element_like_pfam_loci": pfam_scan.get("mobile_element_like"), "pfam_release": pfam_scan.get("release"),
         "genes": {"kept": len(report.get("genes") or []), "rejected": len(report.get("rejected") or []), "unsupported": len(report.get("unsupported_candidates") or [])},
-        "bgcs": [{"id": b.get("consolidated_id"), "class": b.get("consensus_class"), "whole_sequence": bool(b.get("whole_sequence"))} for b in data.get("bgcs", [])],
+        "bgcs": [{"id": b.get("consolidated_id"), "class": b.get("consensus_class")} for b in data.get("bgcs", [])],
     }
 
 

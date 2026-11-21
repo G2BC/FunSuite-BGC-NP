@@ -35,7 +35,7 @@ Each Starship runs as one FunSuite web job, the route the pilot ran. The setting
 | Step | What it does | Main tools |
 | --- | --- | --- |
 | Step 0 · Gene Prediction | Predicts the genes and keeps one intact model per gene; names the Starship captain and its family components | geneML 1.3.2, Tiberius 2.0.9, Vipsania 1.1.0, Helixer 0.3.7, ANNEVO 2.3.2; protein evidence from MetaEuk and miniprot against OrthoDB v13 (Pezizomycotina), Swiss-Prot Fungi and MIBiG; TSEBRA combines them; host-genome models from NCBI where a host assembly holds the sequence; starfish |
-| Step 1 · BGC Mining | Calls BGCs; when no detector calls one, the whole Starship is kept as one BGC marked as not a detection | antiSMASH 8.0.4 with KnownClusterBlast on MIBiG 5.0rc1, f-BGM, FunBGCeX 1.0.1, icsBGC, CoreFinder over the whole Starship |
+| Step 1 · BGC Mining | Calls BGCs; a Starship no detector calls a cluster on has no BGC and its genes are annotated as the sequence's genes | antiSMASH 8.0.4 with KnownClusterBlast on MIBiG 5.0rc1, f-BGM, FunBGCeX 1.0.1, icsBGC, CoreFinder over the cluster GenBank of each BGC |
 | Step 2 · BGC Annotate | Gives every Gene Prediction gene one role, evidence level and product name | InterProScan 6.0.3.0 (DeepTMHMM2 left out), eggNOG-mapper 3.0.0-beta6 with eggNOG 7 (Fungi), KofamScan 1.3.0, run_dbcan 5.2.9, CUPP, MEROPS 12.5, TCDB, HIT-EC 2.0.0, ConTP 1.0.0, SignalP 6, DeepLoc 2.1; reference hits against MIBiG 5.0rc1, MITE, Swiss-Prot Fungi and FunBGCs |
 | Step 3 · Chemical Structure | Routes each BGC and predicts a structure where its route allows one | RAIChU 1.0.2; A-domain substrates from antiSMASH, Stachelhaus-NN, MASPR and PARAS 2.0.2 |
 | Curated join | Ties each BGC to curated MIBiG and FunBGCs compounds | FunSuite |
@@ -274,7 +274,7 @@ At the pilot's pace, run time fitted against length gives about 295 h (12 days) 
 - Two lookups during a run are the exceptions. The NCBI host-genome lookup is cached and recorded fetch by fetch. ClassyFire and Deep-PK are web services whose answers cannot be reproduced; the sha256 of each response is recorded.
 - Starbase 0.4.0-pre and MIBiG 5.0rc1 are pre-releases.
 - Transmembrane topology is not assessed in this batch.
-- A Starship with no detected BGC is kept as one whole-sequence BGC, so the later steps run on its genes. It never counts as a detection: `no_bgc_detected` says so.
+- A Starship with no detected BGC has no BGC (a BGC exists only when a detector called it): its genes are annotated as the sequence's genes, the later steps run on zero BGCs and end `complete`, and `no_bgc_detected` says `yes`. The v0.2 batch of the earlier code kept such a Starship as one whole-sequence BGC; those results are kept as they were written.
 - On Gene Prediction input, an f-BGM call that no other detector supports and that holds no core enzyme is kept as evidence only. Its threshold is not calibrated yet.
 - Several thresholds are provisional, including a BGC's core extent and the labels of curated matches.
 - A match to MIBiG or FunBGCs is similarity, never an identification, and a missing match is not a claim of novelty.

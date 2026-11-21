@@ -1,5 +1,5 @@
 /**
- * The gene coverage check of the final output (T638, the user's requirement of 2026-11-01: every gene Gene Prediction kept is annotated by BGC Annotate and CoreFinder
+ * The gene coverage check of the final output (T638, the user's requirement of 2026-11-01: every gene Gene Prediction kept is annotated by BGC Annotate
  * and exported): `final_report.gene_coverage` of the final output's JSON, written by `funsuite export` for a Gene Prediction input (data dictionary §16). The dataset the page
  * loads holds the counts of the genes it lists (`utils/sequenceGenes.ts` `geneCountView`); this file adds what only the written files can say, whether `genes.tsv`, the GenBank
  * and the GFF3 hold every gene, in the exporter's own sentence. A shortfall is degraded (never a failure: the user's decision of 2026-11-01) and one line; a complete check

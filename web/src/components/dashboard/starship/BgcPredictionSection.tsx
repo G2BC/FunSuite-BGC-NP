@@ -39,8 +39,8 @@ const Facts: React.FC<{ cluster: ClusterView }> = ({ cluster }) => {
 
 /**
  * Section 3 of the Starship dashboard, BGC Prediction (T801; the function `bgc_prediction` of `docs/redesign/tools/build_sections.py`): for each detected cluster, what each detector called, as spans
- * on the element with the detector's own class at the right, and the cluster's own facts. A Starship no detector called a cluster on says it in one line (the detectors that ran), and only when BGC
- * Mining recorded that no detector called one: a result with no record of it draws no section. The whole-sequence BGC of such a Starship is a unit of analysis, never a detection, and has no panel.
+ * on the element with the detector's own class at the right, and the cluster's own facts. A Starship no detector called a cluster on says it in one line (the detectors that ran), and only when a
+ * BGC Mining detector ran (its tool run says so) and called none: a result in which none ran draws no section. Its genes are annotated as the sequence's genes, in no cluster.
  */
 export const BgcPredictionSection: React.FC<{ view: BgcPredictionView }> = ({ view }) => {
   if (view.clusters.length === 0) {

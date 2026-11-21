@@ -1,8 +1,8 @@
 // T798: the page of a cluster, RENDERED (Vite's `ssrLoadModule`, `react-dom/server`, as `resultsPlaceRender.test.mjs` does; a server-side render runs no effect and no click, so what is read is the
 // first frame an address gives): its heading said once, the one-row gene strip with its legend and its `Show the full track` button, the title of the view, the CASSIS card in BGC Mining's view and
 // in no other, a Starship's cluster with no Starship Machinery view, the full track's card without a heading of its own, and the width of the page column. The records are real: the cut-down BGC_044
-// of Af293 NC_007199.1 with its BGC Annotate roles (`localizationSecretion.records.json`), BGC_003 of Af293 with the CASSIS boundaries (`cassisBoundaries.records.json`) and the whole-sequence BGC
-// of a Starship (`sequenceGenes.records.json`). Only the BgcDataContext is stood in for. The report each cluster sits in is DERIVED (the scenario `full` of `miningScenarios.mjs` with these BGCs).
+// of Af293 NC_007199.1 with its BGC Annotate roles (`localizationSecretion.records.json`), BGC_003 of Af293 with the CASSIS boundaries (`cassisBoundaries.records.json`) and a Starship's
+// cluster (`sequenceGenes.records.json`). Only the BgcDataContext is stood in for. The report each cluster sits in is DERIVED (the scenario `full` of `miningScenarios.mjs` with these BGCs).
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -33,8 +33,6 @@ const withCassis = { ...clone(annotated), consolidated_id: CASSIS.consolidated_i
 const unsummarised = { ...clone(annotated), consolidated_id: 'BGC_900_NC_007199.1', annotation: null, genes: annotated.genes.map((g) => ({ ...g, annotation: null })) };
 const GENOME_REPORT = { ...scenarios.full, organism: 'Aspergillus fumigatus', strain: 'Af293', species: 'Aspergillus fumigatus', bgcs: [annotated, withCassis, unsummarised] };
 const STARSHIP_REPORT = { ...SEQUENCE, sample_id: 'SSB000756.1' };
-const WHOLE_BGC = json('wholeSequence.records.json').whole;
-const WHOLE_REPORT = { ...SEQUENCE, sample_id: 'SSB000384.1', bgcs: [WHOLE_BGC] };
 const ANNOTATED_ID = annotated.consolidated_id;
 const CASSIS_ID = withCassis.consolidated_id;
 const UNSUMMARISED_ID = unsummarised.consolidated_id;
@@ -206,20 +204,11 @@ describe('The page of a cluster says the cluster once, opens on a one-row gene s
   it('a Starship\'s cluster: one heading, the strip, and no Starship Machinery view in the menu', async () => {
     const html = await renderApp(clusterRoute(STARSHIP_KEY, STARSHIP_CLUSTER, 'bgc-mining'), contextOf(STARSHIP_REPORT, STARSHIP_KEY));
     assert.strictEqual(find(html, (n) => n.tag === 'h1').length, 1);
-    assert.strictEqual(byTestId(html, 'cluster-heading-whole-sequence').length, 0, 'a cluster a detector called is no whole-sequence BGC');
     assert.strictEqual(byTestId(html, 'cluster-gene-strip').length, 1);
     const menu = find(html, (n) => n.tag === 'nav' && n.attrs?.['aria-label'] === `Views of ${STARSHIP_CLUSTER}`)[0];
     const hrefs = everyNode(menu).filter((n) => n.tag === 'a').map((a) => a.attrs.href);
     assert.ok(!hrefs.includes(clusterRoute(STARSHIP_KEY, STARSHIP_CLUSTER, 'starship-machinery')), 'a Starship\'s machinery is on its dashboard, not a view of its cluster');
     assert.strictEqual(hrefs.length, 6);
-  });
-
-  it('the whole-sequence BGC of a Starship has no tier: its tag stands in the heading\'s place', async () => {
-    const html = await renderApp(clusterRoute('ab5f1d891200/SSB000384.1', WHOLE_BGC.consolidated_id, 'bgc-mining'), contextOf(WHOLE_REPORT, 'ab5f1d891200/SSB000384.1'));
-    assert.strictEqual(find(html, (n) => n.tag === 'h1').length, 1);
-    assert.strictEqual(byTestId(html, 'cluster-heading-tier').length, 0, 'nothing predicted it, so it has no tier');
-    assert.match(fullText(byTestId(html, 'cluster-heading-whole-sequence')[0]), /^Whole sequence, no detector called it$/);
-    assert.strictEqual(byTestId(html, 'whole-sequence-note').length, 1, 'the page\'s note says what the rule is, once');
   });
 
   it('a cluster with no gene record says so in one line and keeps the button that opens the full track (its tool evidence)', async () => {

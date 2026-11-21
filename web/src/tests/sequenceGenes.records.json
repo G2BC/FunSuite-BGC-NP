@@ -1,5 +1,5 @@
 {
- "_source": "Cut down from the merged dataset of the reference tree SSB000756.1 (a 62,273 bp Starship of Gene Prediction, 35 genes, one f-BGM call on g00090, CoreFinder over the 35 CDS; made 2026-11-01 by the T632 code), each gene keeping the fields the readers use; the three Starship components are the real ones of starshipComponents.records.json (the same sequence).",
+ "_source": "Cut down from the merged dataset of the reference tree SSB000756.1 (a 62,273 bp Starship of Gene Prediction, 35 genes, one f-BGM call on g00090, CoreFinder over the 35 CDS; made 2026-11-01 by the T632 code), each gene keeping the fields the readers use; the three Starship components are the real ones of starshipComponents.records.json (the same sequence). T823 (a BGC exists only when a detector called it): the keys the producer no longer writes were removed (`whole_sequence`, `metadata.whole_starship_bgc`, `metadata.corefinder.scope` and `.sequences`) and the CoreFinder label of every gene outside every BGC, since CoreFinder now reads the cluster GenBank of a BGC a detector called and no other gene is labelled; no other value was changed.",
  "sample_id": "SSB000756.1",
  "assembly_id": "SSB000756.1",
  "organism": "Aspergillus fumigatus",
@@ -38,7 +38,6 @@
    "mobilome": {
     "nearest_captain": null
    },
-   "whole_sequence": null,
    "method": "funsuite-heuristic:consensus-sweep",
    "metadata": {
     "tool_count": 1,
@@ -283,9 +282,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "detector_support": {
     "method": "funsuite-heuristic:gene-detector-support",
     "support_types": [],
@@ -375,9 +372,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "detector_support": {
     "method": "funsuite-heuristic:gene-detector-support",
     "support_types": [],
@@ -462,9 +457,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "detector_support": {
     "method": "funsuite-heuristic:gene-detector-support",
     "support_types": [],
@@ -549,9 +542,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "detector_support": {
     "method": "funsuite-heuristic:gene-detector-support",
     "support_types": [],
@@ -641,9 +632,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "detector_support": {
     "method": "funsuite-heuristic:gene-detector-support",
     "support_types": [],
@@ -726,9 +715,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "detector_support": {
     "method": "funsuite-heuristic:gene-detector-support",
     "support_types": [],
@@ -813,9 +800,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "detector_support": {
     "method": "funsuite-heuristic:gene-detector-support",
     "support_types": [],
@@ -899,9 +884,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "detector_support": {
     "method": "funsuite-heuristic:gene-detector-support",
     "support_types": [],
@@ -985,10 +968,7 @@
    "function": "biosynthetic-additional",
    "is_core": false,
    "is_tailoring": true,
-   "annotations": {
-    "corefinder_role": "biosynthetic-additional",
-    "corefinder_function": "biosynthetic-additional"
-   },
+   "annotations": {},
    "detector_support": {
     "method": "funsuite-heuristic:gene-detector-support",
     "support_types": [],
@@ -1079,9 +1059,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "detector_support": {
     "method": "funsuite-heuristic:gene-detector-support",
     "support_types": [],
@@ -1165,9 +1143,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "detector_support": {
     "method": "funsuite-heuristic:gene-detector-support",
     "support_types": [],
@@ -1250,9 +1226,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "detector_support": {
     "method": "funsuite-heuristic:gene-detector-support",
     "support_types": [],
@@ -1337,9 +1311,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "detector_support": {
     "method": "funsuite-heuristic:gene-detector-support",
     "support_types": [],
@@ -1429,9 +1401,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "detector_support": {
     "method": "funsuite-heuristic:gene-detector-support",
     "support_types": [],
@@ -1514,9 +1484,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "detector_support": {
     "method": "funsuite-heuristic:gene-detector-support",
     "support_types": [],
@@ -1611,9 +1579,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "detector_support": {
     "method": "funsuite-heuristic:gene-detector-support",
     "support_types": [],
@@ -1698,9 +1664,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "detector_support": {
     "method": "funsuite-heuristic:gene-detector-support",
     "support_types": [],
@@ -1783,9 +1747,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "detector_support": {
     "method": "funsuite-heuristic:gene-detector-support",
     "support_types": [],
@@ -1874,9 +1836,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "detector_support": {
     "method": "funsuite-heuristic:gene-detector-support",
     "support_types": [],
@@ -1959,9 +1919,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "detector_support": {
     "method": "funsuite-heuristic:gene-detector-support",
     "support_types": [],
@@ -2051,9 +2009,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "detector_support": {
     "method": "funsuite-heuristic:gene-detector-support",
     "support_types": [],
@@ -2137,9 +2093,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "detector_support": {
     "method": "funsuite-heuristic:gene-detector-support",
     "support_types": [],
@@ -2229,9 +2183,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "detector_support": {
     "method": "funsuite-heuristic:gene-detector-support",
     "support_types": [],
@@ -2319,9 +2271,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "detector_support": {
     "method": "funsuite-heuristic:gene-detector-support",
     "support_types": [],
@@ -2406,9 +2356,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "detector_support": {
     "method": "funsuite-heuristic:gene-detector-support",
     "support_types": [],
@@ -2492,9 +2440,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "detector_support": {
     "method": "funsuite-heuristic:gene-detector-support",
     "support_types": [],
@@ -2579,10 +2525,7 @@
    "function": "biosynthetic-additional",
    "is_core": false,
    "is_tailoring": true,
-   "annotations": {
-    "corefinder_role": "biosynthetic-additional",
-    "corefinder_function": "biosynthetic-additional"
-   },
+   "annotations": {},
    "detector_support": {
     "method": "funsuite-heuristic:gene-detector-support",
     "support_types": [],
@@ -2673,9 +2616,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "detector_support": {
     "method": "funsuite-heuristic:gene-detector-support",
     "support_types": [],
@@ -2760,9 +2701,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "detector_support": {
     "method": "funsuite-heuristic:gene-detector-support",
     "support_types": [],
@@ -2852,9 +2791,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "detector_support": {
     "method": "funsuite-heuristic:gene-detector-support",
     "support_types": [],
@@ -2937,9 +2874,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "detector_support": {
     "method": "funsuite-heuristic:gene-detector-support",
     "support_types": [],
@@ -3022,9 +2957,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "detector_support": {
     "method": "funsuite-heuristic:gene-detector-support",
     "support_types": [],
@@ -3108,9 +3041,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "detector_support": {
     "method": "funsuite-heuristic:gene-detector-support",
     "support_types": [],
@@ -3195,9 +3126,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "detector_support": {
     "method": "funsuite-heuristic:gene-detector-support",
     "support_types": [],
@@ -3559,36 +3488,7 @@
    "reused": false,
    "reused_from": null,
    "output_dir": "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/results/SSB000756.1/c_step1_bgc_mining/corefinder",
-   "bgcs_enriched": 1,
-   "scope": "sequence",
-   "sequences": [
-    {
-     "sequence_id": "SSB000756.1",
-     "cds_count": 35,
-     "cap": 127,
-     "status": "ran",
-     "reason": null,
-     "raw_class": "Terpene",
-     "mapped_class": "Terpene",
-     "core_genes": [],
-     "tailoring_genes": [
-      "SSB000756.1_g00100",
-      "SSB000756.1_g00280"
-     ],
-     "genes_labelled": 35,
-     "genes_labelled_in_bgcs": 1,
-     "genes_labelled_outside_bgcs": 34,
-     "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4"
-    }
-   ]
-  },
-  "whole_starship_bgc": {
-   "method": "funsuite-heuristic:whole-starship-bgc",
-   "rule_version": "1",
-   "enabled": true,
-   "applied": false,
-   "reason": "1 BGC(s) were called by BGC Mining tools, so no whole-sequence BGC is made",
-   "rule": "When BGC Mining's input is Gene Prediction's annotated GenBank and no BGC Mining tool calls a BGC on it, the consolidation makes one consensus BGC that spans the whole sequence with every gene of Gene Prediction, so the steps after BGC Mining run on it. No detector called it: it has no tool prediction, no detector support and no core, class Other, tier Low. It is a unit of analysis, never a detection."
+   "bgcs_enriched": 1
   },
   "gene_prediction": {
    "strategy": "combined",

@@ -71,9 +71,8 @@ class ConsensusMiningStrategy(MiningStrategy):
     CoreFinder runs only with ``--run-corefinder``, which this strategy never passes: the
     ``corefinder_annotation`` rule's output is what consolidation reads. ``config["from_gene_prediction"]`` (Gene Prediction is part of the run,
     T552) becomes ``--from-gene-prediction`` and ``config["sample_input"]`` ``--sample-input``; the command reads Gene Prediction's GenBank as the
-    assembly, so ``assembly`` is not given with it. **With Gene Prediction CoreFinder always runs** (T614, decided 2026-10-31): ``funsuite consolidate
-    --from-gene-prediction`` runs it over each whole sequence inside the consolidation, whatever ``tools.bgc_mining`` says, so the strategy needs no flag
-    for it and ``common.smk`` refuses ``consolidation.skip_corefinder`` beside ``gene_prediction.enabled``. **With Gene Prediction BiG-SCAPE is
+    assembly, so ``assembly`` is not given with it. **CoreFinder is switched as for a genome, with or without Gene Prediction** (T823: it reads
+    the cluster GenBank of a BGC a detector called and never runs over a whole sequence). **With Gene Prediction BiG-SCAPE is
     never run** (T616, decided 2026-10-31): the same command records ``metadata.bigscape`` as ``skipped`` with the rule's reason and verifies no
     BiG-SCAPE environment, whatever ``skip_bigscape`` says, and the workflow plans no ``bigscape_clustering`` job.
     """
@@ -106,7 +105,7 @@ class ConsensusMiningStrategy(MiningStrategy):
             cmd += ["--gff", str(gff)]
         cmd += config_options(cfg, _VALUE_OPTIONS)
         cmd += only_options(cfg)
-        # the BGC Mining tools the run asked for, as tokens (T627): `whole_sequence.detectors_asked` then reads as the CLI's and the web job's
+        # the BGC Mining tools the run asked for, as tokens (T627): the step status reads them (a tool asked for that left no output makes the step degraded), as with the CLI and the web job
         if cfg.get("asked_tools"):
             cmd += ["--asked-tools", ",".join(str(name) for name in cfg["asked_tools"])]
         # Gene Prediction (T552, opt-in): its annotated GenBank is the assembly, named by the command and checked there; `sample_input` is the file

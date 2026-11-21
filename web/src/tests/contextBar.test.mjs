@@ -16,7 +16,6 @@ import { parseViewRoute } from '../utils/viewRoute.ts';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const utilsDir = path.resolve(here, '..', 'utils');
 const records = JSON.parse(fs.readFileSync(path.join(here, 'contextBar.records.json'), 'utf-8'));
-const wholeRecords = JSON.parse(fs.readFileSync(path.join(here, 'wholeSequence.records.json'), 'utf-8'));
 const source = fs.readFileSync(path.join(utilsDir, 'contextBar.ts'), 'utf-8');
 
 const FOLDER = 'ab5f1d891200';
@@ -27,8 +26,6 @@ const STARSHIP = records.starship.key;
 const bgcOf = (row) => ({ consolidated_id: row.id, consensus_class: row.class, scaffold: row.scaffold, max_start: row.start, max_end: row.end, genes: Array.from({ length: row.genes }, () => ({})) });
 const GENOME_BGCS = records.clusters.map(bgcOf);
 const STARSHIP_BGCS = records.starship.clusters.map(bgcOf);
-// the real whole-sequence BGC of a Starship no detector called a cluster on (wholeSequence.records.json: SSB000029.1)
-const WHOLE_BGC = { ...bgcOf({ id: wholeRecords.whole.consolidated_id, class: wholeRecords.whole.consensus_class, scaffold: wholeRecords.whole.scaffold, start: wholeRecords.whole.max_start, end: wholeRecords.whole.max_end, genes: 27 }), whole_sequence: wholeRecords.whole.whole_sequence };
 
 const AVAILABLE = availableSamplesOf({ samples: records.samples });
 const GROUPS = bar.sampleGroups(AVAILABLE, null);
@@ -136,9 +133,9 @@ describe('The cluster picker lists the clusters a detector called and filters th
     assert.strictEqual(bar.spanWords(1, 1000), '1.0 kb', 'coordinates are 1-based inclusive');
   });
 
-  it('never offers the whole-sequence BGC of a Starship: it is a unit of analysis and no detection', () => {
-    assert.deepStrictEqual(bar.clusterEntries([WHOLE_BGC]), []);
-    assert.strictEqual(bar.clusterEntries([...GENOME_BGCS, WHOLE_BGC]).length, 49);
+  it('offers every BGC of the dataset, each one a BGC a detector called', () => {
+    assert.deepStrictEqual(bar.clusterEntries([]), []);
+    assert.strictEqual(bar.clusterEntries(GENOME_BGCS).length, 49);
   });
 
   it('filters by id, class or scaffold, every word found in any order', () => {
@@ -232,7 +229,6 @@ describe('The trail is one control for each level the sample has (T796, mock-ups
     assert.deepStrictEqual([trail.clusterSteps.previous.id, trail.clusterSteps.next.id], ['BGC_002_Redu_c0001', 'BGC_004_Redu_c0003']);
     assert.strictEqual(trail.showClusterPicker, true);
     assert.strictEqual(trail.view, 'chemical-structure');
-    assert.strictEqual(trail.unofferedCurrent, null);
   });
 
   it('the whole genome: the scope is the path\'s current level (no link), the picker has none chosen and no Prev and Next', () => {
@@ -259,17 +255,10 @@ describe('The trail is one control for each level the sample has (T796, mock-ups
   });
 
   it('a Starship with no detected cluster: the path ends at the whole Starship, no picker that would open an empty list', () => {
-    const trail = bar.buildTrail({ place: { sample: STARSHIP, cluster: null, view: 'dashboard' }, groups: GROUPS, held: held('starship', [WHOLE_BGC]) });
+    const trail = bar.buildTrail({ place: { sample: STARSHIP, cluster: null, view: 'dashboard' }, groups: GROUPS, held: held('starship', []) });
     assert.strictEqual(trail.showClusterPicker, false);
     assert.deepStrictEqual(trail.clusters, []);
     assert.deepStrictEqual(trail.scope, { words: 'Whole Starship', link: null });
-  });
-
-  it('the whole-sequence BGC of a Starship, named by an address, is the path\'s current level and never a choice', () => {
-    const trail = bar.buildTrail({ place: { sample: STARSHIP, cluster: WHOLE_BGC.consolidated_id, view: 'bgc-mining' }, groups: GROUPS, held: held('starship', [WHOLE_BGC]) });
-    assert.strictEqual(trail.unofferedCurrent, WHOLE_BGC.consolidated_id);
-    assert.strictEqual(trail.showClusterPicker, false);
-    assert.strictEqual(trail.current, null);
   });
 
   it('a sample the app does not hold yet: the sample picker alone, named by the key (the folder id is never shown), no scope and no clusters', () => {
@@ -446,7 +435,7 @@ describe('The battery can fail: mutated copies of utils/contextBar.ts disagree w
     eq('neighbours: no wrap at the first', mod.sampleNeighbours(groups, `${FOLDER}/SSB000003.1`)?.previous, null);
     eq('neighbours: no wrap at the last', mod.sampleNeighbours(groups, `${FOLDER}/SSB002361.1`)?.next, null);
     eq('neighbours: a folder of one', mod.sampleNeighbours(mod.sampleGroups(AVAILABLE.filter((s) => s.id === GENOME || s.id === STARSHIP), null), STARSHIP), null);
-    eq('clusters: whole-sequence left out', mod.clusterEntries([WHOLE_BGC, ...GENOME_BGCS]).length, 49);
+    eq('clusters: every BGC offered', mod.clusterEntries(GENOME_BGCS).length, 49);
     eq('clusters: position', mod.clusterEntries(GENOME_BGCS)[2].position, 3);
     eq('clusters: span', mod.clusterEntries(GENOME_BGCS)[0].length, '4.3 kb');
     eq('clusters: gene noun', mod.clusterEntries(GENOME_BGCS)[0].genes, '1 gene');
@@ -465,7 +454,7 @@ describe('The battery can fail: mutated copies of utils/contextBar.ts disagree w
     eq('trail: scope link from a cluster', trail('BGC_003_Redu_c0002', heldGenome).scope.link, `#/s/${GENOME}/all/dashboard`);
     eq('trail: scope current in the whole sample', trail(null, heldGenome).scope.link, null);
     eq('trail: no scope before the dataset', trail(null, null).scope, null);
-    eq('trail: no picker with no cluster', mod.buildTrail({ place: { sample: STARSHIP, cluster: null, view: 'dashboard' }, groups, held: { kind: 'starship', bgcs: [WHOLE_BGC], organism: '', strain: '' } }).showClusterPicker, false);
+    eq('trail: no picker with no cluster', mod.buildTrail({ place: { sample: STARSHIP, cluster: null, view: 'dashboard' }, groups, held: { kind: 'starship', bgcs: [], organism: '', strain: '' } }).showClusterPicker, false);
     eq('trail: no cluster steps for one cluster', mod.buildTrail({ place: { sample: STARSHIP, cluster: 'BGC_001_SSB001884.1', view: 'bgc-mining' }, groups, held: { kind: 'starship', bgcs: STARSHIP_BGCS, organism: '', strain: '' } }).clusterSteps, null);
     eq('back: address', mod.backLink(parseViewRoute(`#/s/${GENOME}/BGC_003_Redu_c0002/bgc-mining`))?.href, `#/s/${GENOME}/BGC_003_Redu_c0002/bgc-mining`);
     eq('back: no place', mod.backLink(null), null);
@@ -503,7 +492,7 @@ describe('The battery can fail: mutated copies of utils/contextBar.ts disagree w
     ['Prev and Next for a folder of one', 'group.samples.length < 2', 'group.samples.length < 1', 'neighbours: a folder of one'],
     ['a Prev that wraps around', 'previous: index > 0 ? group.samples[index - 1] : null', 'previous: group.samples[(index + group.samples.length - 1) % group.samples.length]', 'neighbours: no wrap at the first'],
     ['a Next that wraps around', 'next: index < group.samples.length - 1 ? group.samples[index + 1] : null', 'next: group.samples[(index + 1) % group.samples.length]', 'neighbours: no wrap at the last'],
-    ['the whole-sequence BGC offered', 'bgcs.filter((bgc) => wholeSequenceView(bgc) === null)', 'bgcs.filter(() => true)', 'clusters: whole-sequence left out'],
+    ['a BGC left out of the list', 'return bgcs.map((bgc, index) => ({', 'return bgcs.slice(1).map((bgc, index) => ({', 'clusters: every BGC offered'],
     ['a span in bp', "((end - start + 1) / 1000).toFixed(1)} kb", "(end - start + 1)} kb", 'clusters: span'],
     ['a gene count with no noun', "countWords(bgc.genes.length, 'gene')", 'String(bgc.genes.length)', 'clusters: gene noun'],
     ['a cluster filter that leaves the scaffold out', '[entry.id, entry.className, entry.scaffold]', '[entry.id, entry.className]', 'clusters: filter by scaffold'],

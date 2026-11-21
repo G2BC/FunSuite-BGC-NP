@@ -17,7 +17,6 @@ import type { CazyFamiliesView, GeneScope } from './annotationRecord.ts';
 import { readsStepZeroOutput } from './genePrediction.ts';
 import { tally, tallyBy } from './dashboardTallies.ts';
 import type { Counted } from './dashboardTallies.ts';
-import { wholeSequenceView } from './wholeSequence.ts';
 
 /** One gene as a dashboard counts it. Every field is what a reader of the app gave for the gene; `null` is "not recorded" (BGC Annotate gave the gene no summary, or the field is empty). */
 export interface DashboardGene {
@@ -26,7 +25,7 @@ export interface DashboardGene {
   start: number;
   end: number;
   strand: number | null;
-  /** The detected clusters that list the gene (the whole-sequence BGC of a Starship no detector called is a unit of analysis and is not one). */
+  /** The clusters (BGCs a detector called) that list the gene; `[]` for a gene in none. */
   clusterIds: string[];
   /** BGC Annotate has a summary of the gene. */
   summarised: boolean;
@@ -65,8 +64,6 @@ export interface DashboardGene {
 }
 
 export type DashboardGenes = { state: 'genes'; genes: DashboardGene[] } | { state: 'not_recorded' };
-
-const isDetected = (bgc: ConsolidatedBGC): boolean => wholeSequenceView(bgc) === null;
 
 /** One gene as a row: the summary of BGC Annotate through the app's reader, the clusters that list it by the join of the Gene Prediction sequence. */
 function rowOf(gene: GeneFeature | OutsideBgcGene, scope: GeneScope, clusterIds: string[], report: Pick<ConsolidatedSampleReport, 'metadata'>): DashboardGene {
@@ -144,8 +141,7 @@ export function readDashboardGenes(report: Pick<ConsolidatedSampleReport, 'bgcs'
   if (!fromGenePrediction) return { state: 'not_recorded' };
   const view = stepZeroGenes(report, fromGenePrediction);
   if (view.state !== 'genes') return { state: 'not_recorded' };
-  const detected = new Set((report.bgcs ?? []).filter(isDetected).map((bgc) => bgc.consolidated_id));
-  return { state: 'genes', genes: view.genes.map((row) => rowOf(row.gene, view.scope, row.bgcIds.filter((id) => detected.has(id)), report)) };
+  return { state: 'genes', genes: view.genes.map((row) => rowOf(row.gene, view.scope, row.bgcIds, report)) };
 }
 
 /**
@@ -154,7 +150,7 @@ export function readDashboardGenes(report: Pick<ConsolidatedSampleReport, 'bgcs'
  * `not_recorded`; a Starship (Gene Prediction's output) has its own reader, `readDashboardGenes`, which also holds the genes outside every cluster.
  */
 export function readGenomeGenes(report: Pick<ConsolidatedSampleReport, 'bgcs' | 'metadata'>): DashboardGenes {
-  const clusters = (report.bgcs ?? []).filter(isDetected);
+  const clusters = report.bgcs ?? [];
   if (clusters.length === 0) return { state: 'not_recorded' };
   const seen = new Map<string, { gene: GeneFeature; scope: ConsolidatedBGC; ids: string[] }>();
   for (const bgc of clusters) {

@@ -240,7 +240,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       assert.ok(bgc.max_start > 0, `Start must be positive: ${bgc.max_start}`);
       assert.ok(bgc.max_end >= bgc.max_start, `End must be >= start: ${bgc.max_end} vs ${bgc.max_start}`);
       // the evidence tier (T443 d), or the tool-count word of a report written before it
-      assert.ok(['multi_evidence', 'single_evidence', 'anchor_only', 'no_detector', 'High', 'Medium', 'Low'].includes(bgc.consensus_tier), `Invalid tier: ${bgc.consensus_tier}`);
+      assert.ok(['multi_evidence', 'single_evidence', 'anchor_only', 'High', 'Medium', 'Low'].includes(bgc.consensus_tier), `Invalid tier: ${bgc.consensus_tier}`);
       assert.ok(typeof bgc.consensus_class === 'string');
       assert.ok(Array.isArray(bgc.tool_predictions), 'tool_predictions must be array');
       assert.ok(bgc.tool_predictions.length > 0, 'Every BGC must have >= 1 tool prediction');
@@ -2455,9 +2455,8 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
         const expectedTier = names.size >= 4 ? 'High' : names.size >= 2 ? 'Medium' : 'Low';
         assert.strictEqual(bgc.consensus_tier, expectedTier, `${id}: the tier counts distinct tools, anchor-only ones included`);
       } else {
-        // the evidence tier: a word of the rule, and no_detector exactly when its basis records no detector type
-        assert.ok(['multi_evidence', 'single_evidence', 'anchor_only', 'no_detector'].includes(bgc.consensus_tier), `${id}: ${bgc.consensus_tier}`);
-        assert.strictEqual(bgc.consensus_tier === 'no_detector', bgc.tier_basis.support_types.length === 0, `${id}: no_detector exactly when no type is recorded`);
+        // the evidence tier: a word of the rule (every BGC is one a detector called, so its basis records a detector type)
+        assert.ok(['multi_evidence', 'single_evidence', 'anchor_only'].includes(bgc.consensus_tier), `${id}: ${bgc.consensus_tier}`);
       }
       for (const p of bgc.tool_predictions) {
         const where = `${id}.tool_predictions[${p.tool_name}:${p.original_id}]`;
@@ -3279,14 +3278,14 @@ describe('the BGC Mining run records are typed in models.py, bgc.ts and the data
   });
 
   // T614: with Gene Prediction BGC Annotate annotates every protein Gene Prediction kept; the genes no BGC lists and CoreFinder's per-sequence record are typed and documented in all three places
-  it('types and documents the genes outside every BGC and CoreFinder\'s run over a sequence (T614)', () => {
+  it('types and documents the genes outside every BGC (T614) and has no CoreFinder run over a sequence (T823)', () => {
     // an OutsideBgcGene adds `scaffold` to the GeneFeature it extends, in both places: the interface is read here as `extends GeneFeature`
     const extended = (name) => {
       const start = types.indexOf(`export interface ${name} extends GeneFeature {`);
       assert.ok(start >= 0, `bgc.ts must declare ${name} as an extension of GeneFeature`);
       return [...types.slice(start, types.indexOf('\n}', start)).matchAll(/^ {2}(\w+)\??:/gm)].map((m) => m[1]);
     };
-    for (const entity of ['OutsideBgcGene', 'CorefinderSequenceRun', 'CorefinderWindow']) {
+    for (const entity of ['OutsideBgcGene']) {
       const fields = pydanticFields(models, entity);
       assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
       assert.deepStrictEqual([...(entity === 'OutsideBgcGene' ? extended(entity) : tsInterfaceFields(types, entity))].sort(), [...fields].sort(), `bgc.ts ${entity} must declare exactly the models.py fields`);
@@ -3295,7 +3294,9 @@ describe('the BGC Mining run records are typed in models.py, bgc.ts and the data
     }
     assert.match(types, /export interface OutsideBgcGene extends GeneFeature \{/, 'an OutsideBgcGene is a GeneFeature with the record it lies on');
     assert.match(models, /class OutsideBgcGene\(GeneFeature\):/, 'models.py: the same');
-    assert.ok(pydanticFields(models, 'CorefinderMetadata').includes('sequences') && pydanticFields(models, 'CorefinderMetadata').includes('scope'));
+    // CoreFinder reads the cluster GenBank of a BGC a detector called and never a whole sequence (T823): its record has no per-sequence run and no scope
+    assert.ok(!pydanticFields(models, 'CorefinderMetadata').includes('sequences') && !pydanticFields(models, 'CorefinderMetadata').includes('scope'));
+    assert.ok(!/CorefinderSequenceRun|CorefinderWindow/.test(models) && !/CorefinderSequenceRun|CorefinderWindow/.test(types));
     // the key is written only for a Gene Prediction input: any other report keeps its bytes (the model leaves it out of every dump)
     assert.match(models, /def _omit_genes_outside_bgcs_when_not_recorded/);
   });
@@ -3853,7 +3854,7 @@ describe('the split of a BGC is the same in models.py, bgc.ts and the data dicti
 });
 
 // T443 part (d) (board decisions 56 and 77): the evidence tier. `consensus_tier` keeps its name and takes the words `multi_evidence`, `single_evidence`,
-// `anchor_only` and `no_detector`; `tier_rule_version` and `tier_basis` say how, `metadata.tier_rule` states the rule. Additive (a report written before it
+// and `anchor_only`; `tier_rule_version` and `tier_basis` say how, `metadata.tier_rule` states the rule. Additive (a report written before it
 // holds a tool-count word and no version, `null` meaning "not recorded"), typed and documented in all three places. models.py is the source of truth for the words.
 describe('the evidence tier is the same in models.py, bgc.ts and the data dictionary (T443 d)', () => {
   const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
@@ -3862,7 +3863,7 @@ describe('the evidence tier is the same in models.py, bgc.ts and the data dictio
   const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
   const defaults = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'defaults.py'), 'utf-8');
   const TYPED = ['TierBasis', 'TierRuleMetadata'];
-  const TIERS = ['multi_evidence', 'single_evidence', 'anchor_only', 'no_detector'];
+  const TIERS = ['multi_evidence', 'single_evidence', 'anchor_only'];
 
   it('declares the same fields of the two entities in models.py and bgc.ts and documents every field', () => {
     for (const entity of TYPED) {
@@ -3876,7 +3877,7 @@ describe('the evidence tier is the same in models.py, bgc.ts and the data dictio
     assert.deepStrictEqual(pydanticFields(models, 'TierRuleMetadata'), ['rule_version', 'method', 'parameters', 'tiers', 'tier_fold', 'rule']);
   });
 
-  it('names the four tier words, the legacy words and the three scopes once in each place, in the rule\'s order', () => {
+  it('names the three tier words, the legacy words and the three scopes once in each place, in the rule\'s order', () => {
     const literal = (words) => words.map((w) => `"${w}"`).join(',\\s*');
     assert.match(models, new RegExp(`\\nEvidenceTier = Literal\\[${literal(TIERS)}\\]\\n`));
     assert.match(types, new RegExp(`export type EvidenceTier = ${TIERS.map((w) => `'${w}'`).join(' \\| ')};`));
@@ -3928,10 +3929,10 @@ describe('the evidence tier is the same in models.py, bgc.ts and the data dictio
 
   it('keeps the web\'s words equal to the producer\'s (utils/evidenceTier.ts mirrors TIER_MEANINGS in order)', () => {
     const helper = fs.readFileSync(path.join(webDir, 'src', 'utils', 'evidenceTier.ts'), 'utf-8');
-    const order = [...tier.matchAll(/\n    "(multi_evidence|single_evidence|anchor_only|no_detector)": (?:\(|")/g)].map((m) => m[1]);
+    const order = [...tier.matchAll(/\n    "(multi_evidence|single_evidence|anchor_only)": (?:\(|")/g)].map((m) => m[1]);
     assert.deepStrictEqual(order, TIERS);
-    const web = [...helper.matchAll(/^ {2}(multi_evidence|single_evidence|anchor_only|no_detector): \{/gm)].map((m) => m[1]);
-    assert.deepStrictEqual(web, TIERS, 'utils/evidenceTier.ts must define the four tiers in the producer\'s order');
+    const web = [...helper.matchAll(/^ {2}(multi_evidence|single_evidence|anchor_only): \{/gm)].map((m) => m[1]);
+    assert.deepStrictEqual(web, TIERS, 'utils/evidenceTier.ts must define the three tiers in the producer\'s order');
   });
 });
 
@@ -4233,48 +4234,42 @@ describe('the Gene Prediction report is the same in models.py, bgc.ts and the da
   });
 });
 
-// T589 (the user's rule of 2026-10-30): a Gene Prediction Starship no BGC Mining tool called is analysed as one BGC spanning the whole sequence. Additive (a report written
-// before it loads: the field is absent or `null`), typed and documented in all three places; models.py is the source of truth for the words.
-describe('the whole-sequence BGC is the same in models.py, bgc.ts and the data dictionary (T589)', () => {
+// T823 (the user's rule of 2026-11-21, "BGC only can be found by a BGC prediction tool"): T589's whole-sequence BGC is gone. A BGC exists only because a BGC Mining detector called it, so no
+// record of a BGC no detector called is typed or documented any more, the evidence tier has no word for it, and CoreFinder reads the cluster GenBank of a BGC a detector called and nothing else.
+describe('the whole-sequence BGC is gone from models.py, bgc.ts and the data dictionary (T823)', () => {
   const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
   const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
   const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
   const defaults = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'defaults.py'), 'utf-8');
-  const rule = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'whole_sequence.py'), 'utf-8');
-  const ENTITIES = ['WholeSequenceBgc', 'WholeStarshipRuleMetadata'];
+  const consolidation = path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation');
 
-  it('declares the same fields of the two entities and documents each one', () => {
-    for (const entity of ENTITIES) {
-      const fields = pydanticFields(models, entity);
-      assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
-      assert.deepStrictEqual([...tsInterfaceFields(types, entity)].sort(), [...fields].sort(), `bgc.ts ${entity} must declare exactly the models.py fields`);
-      const documented = [...dictionarySection(dictionary, entity).matchAll(/^\| `(\w+)`(?: \/ `(\w+)`)? \|/gm)].flatMap((m) => [m[1], m[2]]).filter(Boolean);
-      assert.deepStrictEqual([...documented].sort(), [...fields].sort(), `data dictionary ${entity} must document exactly the models.py fields`);
+  it('has no entity, field, rule file or constant of the rule that made a BGC of a whole Gene Prediction sequence', () => {
+    for (const word of ['WholeSequenceBgc', 'WholeStarshipRuleMetadata', 'WHOLE_STARSHIP_BGC_METHOD', 'whole_starship_bgc']) {
+      assert.ok(!models.includes(word), `models.py must not hold ${word}`);
+      assert.ok(!types.includes(word), `bgc.ts must not hold ${word}`);
+      assert.ok(!dictionary.includes(`\`${word}\``) && !dictionary.includes(`### ${word}`), `the data dictionary must not document ${word}`);
     }
-    assert.deepStrictEqual(pydanticFields(models, 'WholeSequenceBgc'), [
-      'method', 'rule_version', 'reason', 'input_from_step', 'detectors_asked', 'detector_predictions', 'start', 'end', 'gene_count',
-    ]);
-    assert.deepStrictEqual(pydanticFields(models, 'WholeStarshipRuleMetadata'), ['method', 'rule_version', 'enabled', 'applied', 'reason', 'rule']);
+    assert.ok(!/\n {4}whole_sequence: /.test(models), 'ConsolidatedBGC has no whole_sequence field');
+    assert.ok(!/\n {2}whole_sequence\??: /.test(types.slice(types.indexOf('export interface ConsolidatedBGC'), types.indexOf('export interface ConsolidatedBGC') + 6000)), 'bgc.ts ConsolidatedBGC has no whole_sequence field');
+    assert.ok(!fs.existsSync(path.join(consolidation, 'whole_sequence.py')), 'the rule file is gone');
+    assert.ok(!/"whole_starship_bgc"/.test(defaults), 'no constant of the rule');
   });
 
-  it('puts the record on the BGC, absent in an older report, and checks the rule record when a report loads', () => {
-    assert.match(models, /\n {4}whole_sequence: WholeSequenceBgc \| None = None\n/);
-    assert.match(types, /\n {2}whole_sequence\?: WholeSequenceBgc \| null;/);
-    assert.match(dictionarySection(dictionary, 'ConsolidatedBGC'), /\| `whole_sequence` \| `WholeSequenceBgc \\\| null` \| No \|[^\n]*never a detection/);
-    assert.match(models, /if value\.get\("whole_starship_bgc"\) is not None:[^\n]*\n\s*WholeStarshipRuleMetadata\.model_validate\(value\["whole_starship_bgc"\]\)/);
-    assert.ok(dictionary.includes('`metadata.whole_starship_bgc`'));
-    // no detector predicted it: the count is the literal 0 in all three places
-    assert.match(models, /detector_predictions: Literal\[0\] = 0/);
-    assert.match(types, /detector_predictions: 0;/);
+  it('keeps no word of CoreFinder over a whole sequence: no scope, no windows, no per-sequence run', () => {
+    for (const word of ['CorefinderSequenceRun', 'CorefinderWindow', 'COREFINDER_WHOLE_SEQUENCE_SCOPE', 'COREFINDER_WINDOW_SCOPE', 'COREFINDER_INPUT_SCOPES']) {
+      assert.ok(!models.includes(word) && !types.includes(word), `${word} is gone`);
+    }
+    assert.ok(!fs.existsSync(path.join(consolidation, 'corefinder_windows.py')), 'the windows of T637 are gone');
+    assert.ok(!/"corefinder": \{/.test(defaults), 'no window constant');
   });
 
-  it('has one home for the method, the version and the switch, which is a constant of the code', () => {
-    assert.match(models, /WHOLE_STARSHIP_BGC_METHOD = heuristic_method\("whole-starship-bgc"\)/);
-    assert.match(rule, /\nWHOLE_STARSHIP_RULE_VERSION = "2"\n/);
-    assert.match(rule, /\nSTEP_0_INPUT = "gene_prediction"\n/);
-    assert.match(defaults, /"whole_starship_bgc": \{"enabled": True\}/);
-    assert.match(defaults, /FIXED_SECTIONS: frozenset\[str\] = frozenset\(\s*\{[^}]*"whole_starship_bgc"/, 'a constant of the code: no flag and no config key');
-    assert.match(dictionarySection(dictionary, 'WholeStarshipRuleMetadata'), /`2`: the revision of the rule/);
+  it('has an evidence tier of three words: a BGC always has a detector type', () => {
+    assert.match(models, /\nEvidenceTier = Literal\["multi_evidence", "single_evidence", "anchor_only"\]\n/);
+    assert.ok(!/no_detector/.test(models) && !/no_detector/.test(types));
+  });
+
+  it('lets a report written before T823 load: its BgcStarshipCargo ignores the removed key', () => {
+    assert.match(models, /class BgcStarshipCargo\(BaseModel\):[\s\S]*?model_config = ConfigDict\(extra="ignore"\)/);
   });
 });
 
@@ -4343,7 +4338,7 @@ describe('CoreFinder evidence-only record is the same in models.py, bgc.ts and t
     assert.match(rule, /\nEVIDENCE_ONLY_RULE_VERSION = "1"\n/);
     assert.match(models, /COREFINDER_EVIDENCE_ONLY_METHOD = heuristic_method\("corefinder-evidence-only"\)/);
     assert.ok(dictionarySection(dictionary, 'ConsolidatedBGC').includes('`corefinder_evidence`'));
-    assert.ok(dictionarySection(dictionary, 'ConsolidatedBGC').includes('stays `[]` and CoreFinder\'s answer is `metadata.corefinder_evidence`'));
+    assert.ok(dictionarySection(dictionary, 'ConsolidatedBGC').includes('which is always one a detector called (T823; a BGC no detector called'));
   });
 
   it('is read by no view: the web reads CoreFinder through the tool states only', () => {

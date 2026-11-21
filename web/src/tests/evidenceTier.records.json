@@ -1,8 +1,8 @@
 {
  "_source": {
   "af293": "funsuite consolidate on a copy of the Af293 tool outputs (antiSMASH 8.0.4 full, f-BGM, FunBGCeX, icsbgc), base origin/main 4869a196 for the older-report records, this branch for the others",
-  "starship": "whole_sequence is the real merger's whole-sequence BGC for the Gene Prediction GenBank of the Starbase curated sequence SSB000384.1",
-  "synthetic": "anchor_only, promoter_only and predictions_scope are the real ConsensusMerger output for a synthetic icsbgc, CASSIS and no-gene prediction"
+  "synthetic": "anchor_only, promoter_only and predictions_scope are the real ConsensusMerger output for a synthetic icsbgc, CASSIS and no-gene prediction",
+  "t823": "a BGC exists only when a BGC Mining detector called it (T823): the record of a whole-sequence BGC (tier no_detector) and the `whole_sequence` key every record carried as null were removed; no value was changed"
  },
  "anchor_only": {
   "consensus_class": "Isocyanide",
@@ -39,8 +39,7 @@
     "original_id": "ics_001",
     "tool_name": "icsbgc"
    }
-  ],
-  "whole_sequence": null
+  ]
  },
  "multi_three_types": {
   "consensus_class": "PKS",
@@ -100,8 +99,7 @@
     "original_id": "BGC_1",
     "tool_name": "f-BGM"
    }
-  ],
-  "whole_sequence": null
+  ]
  },
  "multi_two_types": {
   "consensus_class": "Terpene",
@@ -151,8 +149,7 @@
     "original_id": "BGC2",
     "tool_name": "FunBGCeX"
    }
-  ],
-  "whole_sequence": null
+  ]
  },
  "older_report_low": {
   "consensus_class": "Other",
@@ -175,8 +172,7 @@
     "original_id": "region004",
     "tool_name": "antiSMASH_8"
    }
-  ],
-  "whole_sequence": null
+  ]
  },
  "older_report_medium": {
   "consensus_class": "Terpene",
@@ -206,8 +202,7 @@
     "original_id": "BGC2",
     "tool_name": "FunBGCeX"
    }
-  ],
-  "whole_sequence": null
+  ]
  },
  "predictions_scope": {
   "consensus_class": "Isocyanide",
@@ -253,8 +248,7 @@
     "original_id": "c1",
     "tool_name": "FunBGCeX"
    }
-  ],
-  "whole_sequence": null
+  ]
  },
  "promoter_only": {
   "consensus_class": "Isocyanide",
@@ -291,8 +285,7 @@
     "original_id": "g1:g0_to_g2",
     "tool_name": "CASSIS"
    }
-  ],
-  "whole_sequence": null
+  ]
  },
  "single": {
   "consensus_class": "Other",
@@ -332,42 +325,6 @@
     "original_id": "region004",
     "tool_name": "antiSMASH_8"
    }
-  ],
-  "whole_sequence": null
- },
- "whole_sequence": {
-  "consensus_class": "Other",
-  "consensus_tier": "no_detector",
-  "consolidated_id": "BGC_001_SSB000384.1",
-  "max_end": 7676,
-  "max_start": 1,
-  "metadata": {
-   "tool_count": 0,
-   "tools": []
-  },
-  "scaffold": "SSB000384.1",
-  "split_from": null,
-  "tier_basis": {
-   "genes": 4,
-   "genes_per_type": {},
-   "method": "funsuite-heuristic:evidence-tier",
-   "reason": "no detector type is recorded for any gene or prediction of the BGC, so no BGC Mining tool predicted it",
-   "scope": "envelope",
-   "support_types": [],
-   "types": []
-  },
-  "tier_rule_version": "1:m2:aanchor+promoter",
-  "tool_predictions": [],
-  "whole_sequence": {
-   "detector_predictions": 0,
-   "detectors_asked": [],
-   "end": 7676,
-   "gene_count": 4,
-   "input_from_step": "gene_prediction",
-   "method": "funsuite-heuristic:whole-starship-bgc",
-   "reason": "No BGC Mining tool called a BGC on this sequence from Gene Prediction, so the whole sequence is analysed as one BGC (a FunSuite rule, not a detection).",
-   "rule_version": "2",
-   "start": 1
-  }
+  ]
  }
 }

@@ -536,7 +536,6 @@
         "gbk_annotated",
         "gff3_annotated",
         "missing",
-        "corefinder_reasons",
         "complete",
         "status",
         "summary"
@@ -580,19 +579,12 @@
           "type": "object",
           "required": [
             "step2_annotated",
-            "corefinder_labelled",
             "genes_tsv",
             "gbk_annotated",
             "gff3_annotated"
           ],
           "properties": {
             "step2_annotated": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "corefinder_labelled": {
               "type": "array",
               "items": {
                 "type": "string"
@@ -614,25 +606,6 @@
               "type": "array",
               "items": {
                 "type": "string"
-              }
-            }
-          }
-        },
-        "corefinder_reasons": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": [
-              "reason",
-              "genes"
-            ],
-            "properties": {
-              "reason": {
-                "type": "string"
-              },
-              "genes": {
-                "type": "integer",
-                "minimum": 1
               }
             }
           }

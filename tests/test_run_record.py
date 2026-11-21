@@ -106,11 +106,13 @@ class TestTheCommandRecordHasTheShapeOfAWebJobs:
         stages = self.record(mibig_run=False, bigscape_run=False)["bgc_mining"]
         assert stages["mibig_blast"] == {"run": False} and stages["bigscape"] == {"run": False} and stages["corefinder"] == {"run": False}
 
-    def test_a_step_0_input_never_runs_bigscape_and_always_runs_corefinder_and_the_record_says_it(self) -> None:
+    def test_a_step_0_input_never_runs_bigscape_and_corefinder_is_the_user_s_choice_as_for_a_genome(self) -> None:
         web = pipeline_runner.job_parameters(**JOB, gene_prediction=GenePredictionRequest(strategy="geneml"))["bgc_mining"]
         mine = self.record(bigscape_run=False, step_0=True)["bgc_mining"]
         assert mine["bigscape"] == web["bigscape"] == {"run": False, "skipped_with_step_0": True, "reason": BIGSCAPE_STEP_0_REASON}
-        assert mine["corefinder"] == web["corefinder"] and mine["corefinder"]["always_with_step_0"] is True
+        # CoreFinder is neither forced on nor refused with Gene Prediction (T823): the record says what was asked, as it does for a genome
+        assert mine["corefinder"] == {"run": False} and web["corefinder"] == {"run": not JOB["skip_corefinder"]}
+        assert "always_with_step_0" not in mine["corefinder"] and "always_with_step_0" not in web["corefinder"]
 
     def test_a_command_that_was_not_told_the_tools_records_no_list_so_a_reader_cannot_mistake_the_silence_for_no_tools(self) -> None:
         record = self.record(asked_tools=None)
@@ -125,10 +127,8 @@ class TestTheCommandRecordHasTheShapeOfAWebJobs:
         evidence = {"tool_name": "f-BGM", "method": "upstream:f-bgm@1d5430b"}
         bgc = {"tool_predictions": [evidence, {"tool_name": "antiSMASH_8"}], "metadata": {"corefinder_evidence": {"tool_name": "CoreFinder", "method": "upstream:corefinder@x"}}}
         as_model = SimpleNamespace(tool_predictions=[SimpleNamespace(**evidence), SimpleNamespace(tool_name="antiSMASH_8", method=None)], metadata=bgc["metadata"])
-        metadata = {"bigscape": {"method": "upstream:big-scape@2.0.3"}, "corefinder": {"sequences": [{"status": "ran", "method": "upstream:corefinder@y"}, {"status": "skipped", "method": "no"}]}}
-        expected = {
-            "BiG-SCAPE": ["upstream:big-scape@2.0.3"], "CoreFinder": ["upstream:corefinder@x", "upstream:corefinder@y"], "f-BGM": ["upstream:f-bgm@1d5430b"],
-        }
+        metadata = {"bigscape": {"method": "upstream:big-scape@2.0.3"}}
+        expected = {"BiG-SCAPE": ["upstream:big-scape@2.0.3"], "CoreFinder": ["upstream:corefinder@x"], "f-BGM": ["upstream:f-bgm@1d5430b"]}
         assert run_record.recorded_tool_methods([bgc], metadata) == run_record.recorded_tool_methods([as_model], metadata) == expected
         assert pipeline_runner._recorded_tool_methods({"bgcs": [bgc], "metadata": metadata}) == expected  # the web job writes the same labels it always wrote
 

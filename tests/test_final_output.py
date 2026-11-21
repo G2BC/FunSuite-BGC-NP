@@ -65,7 +65,7 @@ def test_round_trip_numbers_equal_the_report(tmp_path):
     assert (row["structure_completeness"], row["wildcard_status"], row["structure_scope"]) == ("complete", "no_wildcards", "core_scaffold")
     assert list(BGC_SUMMARY_COLUMNS[BGC_SUMMARY_COLUMNS.index("structure_completeness"):][:3]) == ["structure_completeness", "wildcard_status", "structure_scope"]
     genome_row = _rows(out / "S.genome_summary.tsv")[0]
-    assert (genome_row["tier_multi_evidence"], genome_row["tier_single_evidence"], genome_row["tier_anchor_only"], genome_row["tier_no_detector"]) == ("1", "0", "0", "")
+    assert (genome_row["tier_multi_evidence"], genome_row["tier_single_evidence"], genome_row["tier_anchor_only"]) == ("1", "0", "0") and "tier_no_detector" not in genome_row
     assert not {"tier_high", "tier_medium", "tier_low"} & set(genome_row)
     assert float(row["molecular_weight"]) == bgc["bioactivity_properties"]["molecular_weight"]
     assert row["annotation_role_counts"] == "tailoring=1"
@@ -177,7 +177,7 @@ def test_tools_are_the_detectors_and_evidence_tools_the_annotators():
     from funsuite_bgc_np.consolidation.models import detector_tool_names
     from funsuite_bgc_np.final_output import bgc_summary_rows
 
-    corefinder = {"tool_name": "CoreFinder", "metadata": {"scope": "whole_sequence"}}
+    corefinder = {"tool_name": "CoreFinder", "metadata": {}}
     bgc = {"consolidated_id": "B1", "tool_predictions": [{"tool_name": "f-BGM"}, {"tool_name": "antiSMASH"}, {"tool_name": "f-BGM"}, corefinder, {"tool_name": "BiG-SCAPE"}],
            "metadata": {"tools": ["antiSMASH", "f-BGM"], "tool_count": 2}}
     evidence_only = {"consolidated_id": "B2", "tool_predictions": [], "metadata": {"corefinder_evidence": {"raw_class": "Terpene"}}}

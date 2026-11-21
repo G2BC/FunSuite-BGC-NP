@@ -29,11 +29,8 @@ is a RoBERTa token classifier with ``max_position_embeddings = 128`` and relativ
 one CLS row plus one row per CDS. A GenBank input with more than
 :data:`MAX_CDS_PER_INPUT` (127) CDS features cannot be scored by the upstream code (it
 fails inside the attention layer), so the wrapper rejects it up front instead of
-truncating or splitting the cluster, which upstream never does. A Gene Prediction
-sequence of more CDS is the one exception, and FunSuite's own rule, not the wrapper's: the
-consolidation cuts it into non-overlapping windows of at most this many consecutive CDS
-(``consolidation/corefinder_windows.py``, ``funsuite-heuristic:corefinder-windows``, T637) and
-runs each window as an input of its own, so every input the wrapper sees is within the cap.
+truncating or splitting the cluster, which upstream never does. CoreFinder runs on the cluster GenBank
+of a BGC a detector called and on nothing else (T823: never on a whole sequence, so no windowing).
 
 Reuse (T105)
 ------------
@@ -54,7 +51,7 @@ import os
 import pickle
 import shutil
 import sys
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -815,7 +812,6 @@ def annotate_with_corefinder(
     time_limit: TimeLimit | None = None,
     reuse_completed: bool = True,
     threads: int | None = None,
-    inputs: Sequence[Path] | None = None,
     **kwargs: Any,
 ) -> Path:
     """Run CoreFinder annotation for every selected antiSMASH region or genome GenBank.
@@ -836,10 +832,6 @@ def annotate_with_corefinder(
     reused when its ``run`` record equals this one (:func:`reusable_corefinder_run`); otherwise
     the reason is reported and CoreFinder runs again. The assets are verified first either way.
     Consolidation passes ``False`` after deciding on reuse itself.
-
-    ``inputs`` (T614) names the GenBank files to run on, in order, instead of discovering them from ``input_path``: with Gene Prediction consolidation runs CoreFinder over
-    the whole sequence (``consolidated/sequences/<record id>.gbk``), and a directory is never searched for antiSMASH regions in its place. Each file is checked as
-    any input is (:func:`inspect_corefinder_input`, the 127-CDS cap included).
     """
     output_path = resolve_tool_output_dir(
         input_path, output_dir, "corefinder", sample_name=kwargs.get("sample_name")
@@ -856,14 +848,9 @@ def annotate_with_corefinder(
     assets = locate_corefinder_assets(corefinder_script, model_dir)
     script = assets.script
     antismash_candidate = ResultsLayout(sample_root_of(output_path)).tool_dir("bgc_mining", "antismash")
-    explicit_inputs = inputs is not None
-    inputs = (
-        [Path(item).expanduser().resolve() for item in inputs]
-        if inputs is not None
-        else find_corefinder_inputs(
-            input_path,
-            antismash_dir=kwargs.get("antismash_dir", antismash_candidate),
-        )
+    inputs = find_corefinder_inputs(
+        input_path,
+        antismash_dir=kwargs.get("antismash_dir", antismash_candidate),
     )
     run_record = corefinder_run_record(inputs, assets)
 
@@ -1061,7 +1048,7 @@ def annotate_with_corefinder(
 
     if reporter and log_file:
         reporter.progress(
-            f"CoreFinder: annotated {len(rows)} {'sequence' if explicit_inputs else 'BGC cluster'}(s) "
+            f"CoreFinder: annotated {len(rows)} BGC cluster(s) "
             f"({total_core} core enzyme(s), {total_tailoring} tailoring enzyme(s)); method {method}",
             log_file=log_file,
         )

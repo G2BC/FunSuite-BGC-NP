@@ -2,7 +2,7 @@
 
 The rule (``consolidation/evidence_tier.py``; board decisions 56 and 77) replaces the tool-count tier (``High`` from four tools, which no
 consolidation reached on Af293): ``multi_evidence`` (two or more detector types, CASSIS folded into antiSMASH), ``single_evidence`` (one),
-``anchor_only`` (every type an anchor or a promoter one) and ``no_detector`` (no type at all: not a tier, never a detection). The cases are
+``anchor_only`` (every type an anchor or a promoter one); a BGC with no type at all has no tier (T823: a BGC exists only because a detector called it, so it is an error, never a word). The cases are
 synthetic: twelve genes of 800 bp, 200 bp apart (``g1`` 1000-1799 ... ``g12`` 12000-12799) on a contig of 14,000 bp. The measurement on the real
 Af293 run and on the Starbase batch is in ``docs/remediation/tasks/T443-...md``.
 """
@@ -138,8 +138,8 @@ def test_a_wrong_number_stops_the_run_naming_the_key(kwargs: dict[str, Any]):
         TierParameters(**kwargs)
 
 
-def test_the_four_words_have_their_meanings_and_the_metadata_validates():
-    assert tuple(TIER_MEANINGS) == EVIDENCE_TIERS == ("multi_evidence", "single_evidence", "anchor_only", "no_detector")
+def test_the_three_words_have_their_meanings_and_the_metadata_validates():
+    assert tuple(TIER_MEANINGS) == EVIDENCE_TIERS == ("multi_evidence", "single_evidence", "anchor_only")
     assert LEGACY_TIER_WORDS == ("High", "Medium", "Low") and not set(LEGACY_TIER_WORDS) & set(EVIDENCE_TIERS)
     metadata = evidence_tier_metadata()
     assert metadata.method == "funsuite-heuristic:evidence-tier" and metadata.tier_fold == {"promoter": "rule_hmm"}
@@ -231,7 +231,8 @@ def test_the_number_of_tools_decides_nothing_two_tools_of_one_type_and_one_tool_
 
 
 def test_tier_for_types_is_the_one_decision():
-    assert tier_for_types([], []) == "no_detector"
+    with pytest.raises(ValueError, match="at least one detector type"):
+        tier_for_types([], [])
     assert tier_for_types(["anchor"], ["anchor"]) == "anchor_only"
     assert tier_for_types(["promoter"], ["rule_hmm"]) == "anchor_only"
     assert tier_for_types(["anchor", "promoter"], ["anchor", "rule_hmm"]) == "anchor_only"
@@ -290,28 +291,18 @@ def test_a_bgc_with_no_gene_record_reads_the_detectors_of_its_predictions():
     assert bgc.tier_basis.types == ["rule_hmm", "curated_homology"] and "no assembly" in bgc.tier_basis.reason
 
 
-def test_a_bgc_nothing_predicted_is_no_detector_never_a_tier():
+def test_a_bgc_nothing_predicted_has_no_tier_and_is_an_error_never_a_word():
+    """A BGC exists only because a BGC Mining detector called it (T823): the whole-sequence BGC of a Gene Prediction Starship, which had the tier ``no_detector``, is gone."""
     genes = [GeneFeature(locus_tag="g1", start=1000, end=1799, strand=1, detector_support=compute_gene_support("g1", 1000, 1799, []))]
     apply_core_to_genes(genes, compute_core_extent(genes, [], contig_length=CONTIG_LENGTH).bases)
-    tier, basis = compute_evidence_tier(genes, [])
-    assert tier == "no_detector" and basis.support_types == [] and basis.types == [] and basis.scope == "envelope" and basis.genes == 1
-    assert "no BGC Mining tool predicted it" in basis.reason
-    assert compute_evidence_tier([], [])[0] == "no_detector" and compute_evidence_tier([], [])[1].scope == "predictions"
+    with pytest.raises(ValueError, match="no detector type is recorded"):
+        compute_evidence_tier(genes, [])
+    with pytest.raises(ValueError, match="no detector type is recorded"):
+        compute_evidence_tier([], [])
     # a gene list without any detector support record at all (an older assembly of genes) is the same
-    assert compute_evidence_tier([GeneFeature(locus_tag="g1", start=1, end=9, strand=1)], [])[0] == "no_detector"
-    # the whole-sequence BGC of a Gene Prediction Starship goes through the same function (its own test is test_whole_starship_bgc.py)
-    whole = ConsensusMerger().whole_sequence_bgcs({SCAFFOLD: _record()})[0][0]
-    assert whole.consensus_tier == "no_detector" and whole.tier_basis.support_types == [] and whole.tool_predictions == []
-
-
-def test_a_tier_basis_without_a_type_is_no_detector_and_a_no_detector_bgc_has_no_type():
-    kwargs = {"consolidated_id": "B", "scaffold": SCAFFOLD, "consensus_class": "Other", "max_start": 1, "max_end": 9, "mobilome": {}}
-    ConsolidatedBGC(consensus_tier="no_detector", tier_basis=TierBasis(scope="envelope", reason="x"), **kwargs)
-    ConsolidatedBGC(consensus_tier="single_evidence", tier_basis=TierBasis(scope="core", support_types=["rule_hmm"], types=["rule_hmm"]), **kwargs)
-    with pytest.raises(ValidationError, match="no_detector"):
-        ConsolidatedBGC(consensus_tier="no_detector", tier_basis=TierBasis(scope="core", support_types=["rule_hmm"], types=["rule_hmm"]), **kwargs)
-    with pytest.raises(ValidationError, match="no_detector"):
-        ConsolidatedBGC(consensus_tier="single_evidence", tier_basis=TierBasis(scope="envelope", reason="x"), **kwargs)
+    with pytest.raises(ValueError, match="no detector type is recorded"):
+        compute_evidence_tier([GeneFeature(locus_tag="g1", start=1, end=9, strand=1)], [])
+    assert not hasattr(ConsensusMerger, "whole_sequence_bgcs")
 
 
 def test_a_part_of_a_split_bgc_has_its_own_tier():
@@ -331,10 +322,9 @@ def test_a_part_of_a_split_bgc_has_its_own_tier():
 # ------------------------------------------------------------------------------
 
 
-def test_the_summary_always_has_the_three_tiers_and_no_detector_only_when_a_bgc_has_it():
+def test_the_summary_always_has_the_three_tiers():
     assert tier_summary([]) == {"multi_evidence": 0, "single_evidence": 0, "anchor_only": 0}
     assert tier_summary(["multi_evidence", "anchor_only", "multi_evidence"]) == {"multi_evidence": 2, "single_evidence": 0, "anchor_only": 1}
-    assert tier_summary(["no_detector"]) == {"multi_evidence": 0, "single_evidence": 0, "anchor_only": 0, "no_detector": 1}
     assert tier_summary(["High"])["High"] == 1  # a word it does not know is counted as written, never dropped
 
 

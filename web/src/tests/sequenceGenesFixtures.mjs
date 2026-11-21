@@ -1,5 +1,5 @@
 // The records the T639 / T640 tests share (a module, not a test: `node --test` does not run it alone). `sequenceGenes.records.json` is REAL (the merged dataset of the reference Starship
-// SSB000756.1, cut down); `wholeSequenceReport` is DERIVED from it; `syntheticSequence` is SYNTHETIC (a 400-gene sequence of 697,938 bp).
+// SSB000756.1, cut down); `noBgcReport` is DERIVED from it; `syntheticSequence` is SYNTHETIC (a 400-gene sequence of 697,938 bp).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,31 +13,13 @@ export const report = (edit) => {
   return r;
 };
 
-/** A whole-sequence BGC: DERIVED from the real record (every gene is in the one BGC no detector called, none lies outside it). */
-export const wholeSequenceReport = () =>
+/** A Starship no detector called a cluster on: DERIVED from the real record (it has no BGC, and the gene its one BGC listed lies outside, like the 34 others, with no CoreFinder label). */
+export const noBgcReport = () =>
   report((r) => {
-    const bgc = r.bgcs[0];
-    bgc.consensus_class = 'Other';
-    bgc.consensus_tier = 'Low';
-    bgc.tool_predictions = [];
-    bgc.max_start = 1;
-    bgc.max_end = r.metadata.gene_prediction.input_length_bp;
-    bgc.whole_sequence = {
-      start: 1,
-      end: r.metadata.gene_prediction.input_length_bp,
-      gene_count: 35,
-      reason: 'No BGC Mining tool called a BGC on this sequence (asked: antismash, fbgm, funbgcex), so the whole sequence is analysed as one BGC (a FunSuite rule, not a detection).',
-      rule_version: '1',
-      method: 'funsuite-heuristic:whole-starship-bgc',
-      detectors_asked: ['antismash', 'fbgm', 'funbgcex'],
-    };
-    for (const gene of r.genes_outside_bgcs) {
-      const { scaffold, ...rest } = gene;
-      bgc.genes.push({ ...rest, detector_support: { method: 'funsuite-heuristic:gene-detector-support', support_types: [], tier_types: [], detectors: [], in_core: null, core_basis: null } });
-    }
-    bgc.genes.sort((a, b) => a.start - b.start);
-    bgc.genes[bgc.genes.findIndex((g) => g.locus_tag.endsWith('g00090'))].detector_support = { method: 'funsuite-heuristic:gene-detector-support', support_types: [], tier_types: [], detectors: [], in_core: null, core_basis: null };
-    r.genes_outside_bgcs = [];
+    const [bgc] = r.bgcs;
+    for (const gene of bgc.genes) r.genes_outside_bgcs.push({ ...gene, annotations: {}, scaffold: bgc.scaffold, detector_support: { method: 'funsuite-heuristic:gene-detector-support', support_types: [], tier_types: [], detectors: [] } });
+    r.genes_outside_bgcs.sort((a, b) => a.start - b.start);
+    r.bgcs = [];
   });
 
 /** A synthetic Gene Prediction sequence of `n` genes over `length` bp (the largest curated Starship has 697,938 bp and 240 to 395 genes), one detected BGC over genes 100 to 109 and two captains. */

@@ -17,8 +17,8 @@ The rule (:data:`FBGM_EVIDENCE_ONLY_RULE_TEXT`):
 * **Where it runs**: **before** the merge, on the raw predictions, right after the tools' output is read and before the MIBiG search. A group set aside never reaches the
   consensus sweep, so the BGC counter is unbroken (``BGC_001``, ``BGC_002`` ... have no gap), the split rule (T443 c: it needs a core anchor, and a group with no core
   enzyme has none), the core extent (it needs detector support) and the MIBiG search (a call that is not a BGC is not searched) never see it. What remains goes on exactly as
-  before; when nothing remains the whole-sequence BGC rule (T589) applies, as it does when no tool predicted anything: the report then has one BGC that no tool called,
-  and the f-BGM call stays in ``metadata.fbgm_evidence_only``.
+  before; when nothing remains the report has no BGC (T823: a BGC exists only when a BGC Mining detector called it, so a Starship no detector called is a sequence with genes
+  to be annotated, every gene in ``genes_outside_bgcs``) and the f-BGM call stays in ``metadata.fbgm_evidence_only``.
 * **What is kept** (:class:`~funsuite_bgc_np.consolidation.models.FbgmEvidenceOnly`): the call as f-BGM wrote it (id, span, genes, ``#pep``, mean and maximum confidence,
   the core-enzyme and Pfam dictionaries, the method and run directory) and the rule's own ``method`` and version. ``tool_runs`` still says f-BGM ran and how many predictions it
   returned; the step status is unchanged (f-BGM answered: it is not ``failed``).

@@ -1,11 +1,11 @@
-"""T825: the role rules of 2026-11-20 (``docs/bgc_annotate.md`` §6.2 P20, P1 ``cluster_membership``, P4 ``detected_clusters_only``, P12 ``yield_to_enzyme_class``).
+"""T825: the role rules of 2026-11-20 (``docs/bgc_annotate.md`` §6.2 P20, P1 ``cluster_membership``, P12 ``yield_to_enzyme_class``; T823 removed the ``detected_clusters_only`` switches: a BGC exists only when a detector called it).
 
 * **A, the enzyme rule (P20):** a gene that would end ``unknown_conserved`` and has an accepted EC, a confirmed E1 reference with a reaction class, a KofamScan KO whose definition names an EC
   or an InterPro2GO catalytic-activity term takes ``other_enzymatic``; a protein kinase takes ``signaling`` before the signs are read (T826: it was left out in T825); without the ontology the GO sign
   and the kinase step are not assessed. The other steps of P20's fallbacks (T826) are in ``test_new_roles.py``.
-* **B, cluster membership (P1):** inside a detected cluster such a gene whose confirmed E1 Swiss-Prot Fungi reference states membership of a biosynthetic gene cluster takes ``tailoring``.
-* **C, tailoring needs a cluster (P20):** ``tailoring`` on a gene that lies in no detected cluster is ``other_enzymatic``.
-* **D, P4 reads the detected clusters only,** and **E, a transcription-factor call with no DNA-binding domain yields to an enzyme class** (the orchestrator's recommendations).
+* **B, cluster membership (P1):** inside a BGC such a gene whose confirmed E1 Swiss-Prot Fungi reference states membership of a biosynthetic gene cluster takes ``tailoring``.
+* **C, tailoring needs a cluster (P20):** ``tailoring`` on a gene that lies in no BGC is ``other_enzymatic``.
+* **D, P4 and P13 read the BGCs that list the gene** (a gene in no BGC is no edge gene), and **E, a transcription-factor call with no DNA-binding domain yields to an enzyme class**.
 
 Synthetic rows only (the contract's own ``AnnotationEvidence.create``) and a six-line Gene Ontology of the test's own: nothing here runs a tool or reads an installed release.
 """
@@ -137,15 +137,13 @@ def place(
     genes: list[str] | None = None,
     *,
     bgcs: dict[str, list[str]] | None = None,
-    whole: tuple[str, ...] = (),
     ontology: GoOntology | None = ONTOLOGY,
     res: rc.Resources | None = None,
     nomenclature=None,
     tool_runs=None,
     module=None,
 ):
-    """Reconcile ``rows`` for ``genes`` (default: the genes the rows name, in one detected cluster). ``bgcs`` maps a BGC id to its genes (a gene no BGC lists is outside every BGC), ``whole`` names the
-    BGCs that are the whole-sequence BGC of a Gene Prediction input, ``ontology`` the pinned Gene Ontology (``None``: not handed over)."""
+    """Reconcile ``rows`` for ``genes`` (default: the genes the rows name, in one detected cluster). ``bgcs`` maps a BGC id to its genes (a gene no BGC lists is outside every BGC), ``ontology`` the pinned Gene Ontology (``None``: not handed over)."""
     genes = genes or list(dict.fromkeys(row.locus_tag for row in rows)) or ["G1"]
     bgcs = {BGC: genes} if bgcs is None else bgcs
     member_of: dict[str, list[str]] = {}
@@ -157,7 +155,7 @@ def place(
         by_key.setdefault(str(row.seq_key), []).append(row)
     return (module.reconcile if module is not None else reconcile)(
         [GeneInput(tag, None, tuple(sorted(member_of.get(tag, ()))), key(tag), None) for tag in genes],
-        [BgcContext(bgc_id, tuple(tags), None, bgc_id in whole) for bgc_id, tags in bgcs.items()],
+        [BgcContext(bgc_id, tuple(tags), None) for bgc_id, tags in bgcs.items()],
         by_key,
         {},
         ALL_DONE if tool_runs is None else tool_runs,
@@ -360,11 +358,10 @@ class TestClusterMembership:
         assert (gene.protein_class, gene.role) == ("plp_dependent_enzyme", "other_enzymatic")
         assert one([core("antiSMASH"), swiss(), *self.ENZYME]).role == "scaffold_biosynthesis"
 
-    def test_never_outside_a_detected_cluster(self):
+    def test_never_outside_a_bgc(self):
         rows = [pfam("PF99999"), *self.ENZYME, swiss()]
         assert one(rows, bgcs={}).role == "other_enzymatic"  # a gene no BGC lists
-        assert one(rows, whole=(BGC,)).role == "other_enzymatic"  # the whole-sequence BGC is no cluster
-        assert one(rows, bgcs={BGC: ["G1"], "BGC_2": ["G1"]}, whole=(BGC,)).role == "tailoring"  # lists a detected cluster too
+        assert one(rows, bgcs={BGC: ["G1"], "BGC_2": ["G1"]}).role == "tailoring"  # lists a BGC (two)
 
     COLLISION = [*assigned_ko("K01638"), kofam_ec("K09998", ecs=["2.5.1.49"]), swiss(), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
 
@@ -415,18 +412,17 @@ class TestClusterMembership:
 class TestTailoringNeedsACluster:
     P450 = [pfam("PF00067")]
 
-    def test_a_class_s_tailoring_inside_a_detected_cluster_stands(self):
+    def test_a_class_s_tailoring_inside_a_bgc_stands(self):
         gene = one(self.P450)
         assert (gene.role, gene.protein_class, gene.level) == ("tailoring", "cytochrome_p450", "E3")
 
-    @pytest.mark.parametrize("where", ["no BGC", "the whole-sequence BGC"])
-    def test_outside_a_detected_cluster_it_is_other_enzymatic_with_the_class_and_level_unchanged(self, where):
+    def test_outside_a_bgc_it_is_other_enzymatic_with_the_class_and_level_unchanged(self):
         inside = one(self.P450)
-        gene = one(self.P450, bgcs={}) if where == "no BGC" else one(self.P450, whole=(BGC,))
+        gene = one(self.P450, bgcs={})
         assert gene.role == "other_enzymatic"
         for field in ("level", "protein_class", "subclass", "ec", "integrity", "flags", "reaction_class", "product"):
             assert getattr(gene, field) == getattr(inside, field), field
-        assert "which gives tailoring only inside a detected cluster; the gene lies in none, so its role is other enzymatic (P20)" in gene.summary
+        assert "which gives tailoring only inside a BGC; the gene lies in none, so its role is other enzymatic (P20)" in gene.summary
 
     def test_only_tailoring_moves(self):
         outside = {"bgcs": {}}
@@ -448,82 +444,47 @@ class TestTailoringNeedsACluster:
         assert [gene_of(result, tag).role for tag in ("G1", "G2")] == ["tailoring", "other_enzymatic"]
         assert result.summary["enzyme_role"]["tailoring_outside_detected_cluster"] == 1
 
-    def test_a_genome_has_no_whole_sequence_bgc_so_nothing_moves(self):
-        """Every annotated gene of a genome is in a detected cluster: ``BgcContext.whole_sequence`` is false for every BGC of a genome input."""
+    def test_a_genome_has_no_gene_outside_a_bgc_so_nothing_moves(self):
+        """Every annotated gene of a genome is in a BGC a detector called."""
         genes = ["G1", "G2", "G3"]
         rows = [pfam("PF00067", tag) for tag in genes]
         result = place(rows, genes, bgcs={"BGC_1": ["G1", "G2"], "BGC_2": ["G3"]})
         assert {gene.role for gene in result.genes} == {"tailoring"}
 
 
-# --------------------------------------------------------------------------- D: P4 reads the detected clusters
+# --------------------------------------------------------------------------- D: P4 and P13 read the BGCs that list the gene (T823)
 
 
-class TestP4DetectedClusters:
+class TestP4AndP13ReadTheBgcsThatListTheGene:
+    """A BGC exists only because a BGC Mining detector called it (T823), so there is no stand-in BGC to ignore: a gene at the edge of a BGC is an edge gene, and a gene in no BGC (a Gene
+    Prediction gene no detector called) is never one."""
+
     ROWS = [*assigned_ko("K01638"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
-
-    def test_at_the_edge_of_a_detected_cluster_the_gene_is_housekeeping_likely_as_before(self):
-        assert gene_of(place(self.ROWS, ["G1", "G2"])).role == "housekeeping_likely"
-
-    def test_the_whole_sequence_bgc_is_no_edge(self):
-        result = place(self.ROWS, ["G1", "G2"], whole=(BGC,))
-        gene = gene_of(result)
-        assert gene.role == "unknown_conserved" and gene.flag_names >= {"housekeeping_candidate"}  # the flag is P4's and stays
-        assert "membership_support_weak" not in gene.flag_names  # P13 reads the detected clusters too (T826: its own switch, below)
-        assert result.summary["enzyme_role"]["p4_edge_at_whole_sequence_bgc_not_counted"] == 1
-
-    def test_a_gene_in_a_detected_cluster_and_the_whole_sequence_bgc_is_an_edge_of_the_detected_one(self):
-        result = place(self.ROWS, ["G1", "G2"], bgcs={BGC: ["G1", "G2"], "BGC_2": ["G1", "G2"]}, whole=(BGC,))
-        assert gene_of(result).role == "housekeeping_likely"
-
-    def test_the_policy_switch_gives_the_old_rule_back(self):
-        assert POLICIES.count("detected_clusters_only: true") == 2  # P4's (T825) and P13's (T826)
-        old = resources_with(policies=POLICIES.replace("    detected_clusters_only: true\n  P5:", "    detected_clusters_only: false\n  P5:", 1))
-        gene = gene_of(place(self.ROWS, ["G1", "G2"], whole=(BGC,), res=old))
-        assert gene.role == "housekeeping_likely"
-        assert "membership_support_weak" not in gene.flag_names  # P13's own switch is still on
-
-
-# --------------------------------------------------------------------------- P13 reads the detected clusters (T826)
-
-
-class TestP13DetectedClusters:
-    """The flag ``membership_support_weak`` is set at the edge of a DETECTED cluster. On a Starship where no detector called a cluster the whole element is one BGC with every gene in it and usually no anchor
-    gene, so every gene is an edge gene and CoreFinder calls most of them other: the flag said nothing."""
-
     KO = [*assigned_ko("K01638")]
     OTHER = [ev("context_ingest", "corefinder_gene_role", "other", "G1", qualifiers={})]
 
-    def test_a_gene_of_the_whole_sequence_bgc_gets_no_flag(self):
-        for rows in (self.KO, self.OTHER):
-            gene = gene_of(place(rows, ["G1"], whole=(BGC,)))
-            assert "membership_support_weak" not in gene.flag_names
-        assert "housekeeping_candidate" in gene_of(place(self.KO, ["G1"], whole=(BGC,))).flag_names  # P4's flag has no edge condition and is unchanged
-        assert place(self.KO, ["G1"], whole=(BGC,)).summary["enzyme_role"]["p13_flag_at_whole_sequence_bgc_not_set"] == 1
+    def test_at_the_edge_of_a_bgc_the_gene_is_housekeeping_likely(self):
+        assert gene_of(place(self.ROWS, ["G1", "G2"])).role == "housekeeping_likely"
 
-    def test_a_gene_at_the_edge_of_a_detected_cluster_keeps_the_flag(self):
+    def test_a_gene_in_no_bgc_is_no_edge_gene_and_keeps_p4s_flag(self):
+        result = place(self.KO, ["G1"], bgcs={})
+        gene = gene_of(result)
+        assert gene.role == "unknown_conserved" and "housekeeping_candidate" in gene.flag_names  # P4's flag has no edge condition and stays
+        assert "membership_support_weak" not in gene.flag_names  # P13: no BGC, no edge
+        assert "p4_edge_at_whole_sequence_bgc_not_counted" not in result.summary["enzyme_role"] and "p13_flag_at_whole_sequence_bgc_not_set" not in result.summary["enzyme_role"]
+
+    def test_the_switches_of_the_stand_in_are_gone(self):
+        res = rc.load_resources()
+        assert "detected_clusters_only" not in res.policy("P4") and "detected_clusters_only" not in res.policy("P13")
+        assert not hasattr(BgcContext(BGC, ("G1",), None), "whole_sequence")
+
+    def test_a_gene_at_the_edge_of_a_bgc_keeps_the_flag(self):
         for rows in (self.KO, self.OTHER):
             assert "membership_support_weak" in gene_of(place(rows, ["G1"])).flag_names
 
-    def test_a_gene_in_a_detected_cluster_and_the_whole_sequence_bgc_is_judged_by_the_detected_one(self):
-        gene = gene_of(place(self.KO, ["G1"], bgcs={BGC: ["G1"], "BGC_2": ["G1"]}, whole=(BGC,)))
+    def test_a_gene_in_two_bgcs_is_an_edge_gene_when_it_is_one_in_each(self):
+        gene = gene_of(place(self.KO, ["G1"], bgcs={BGC: ["G1"], "BGC_2": ["G1"]}))
         assert "membership_support_weak" in gene.flag_names
-
-    def test_the_switch_gives_the_old_rule_back(self):
-        text = POLICIES.replace("    corefinder_label: other\n    detected_clusters_only: true\n", "    corefinder_label: other\n    detected_clusters_only: false\n", 1)
-        assert text != POLICIES
-        old = resources_with(policies=text)
-        for rows in (self.KO, self.OTHER):
-            assert "membership_support_weak" in gene_of(place(rows, ["G1"], whole=(BGC,), res=old)).flag_names
-
-    def test_nothing_but_the_flag_changes(self):
-        text = POLICIES.replace("    corefinder_label: other\n    detected_clusters_only: true\n", "    corefinder_label: other\n    detected_clusters_only: false\n", 1)
-        old = resources_with(policies=text)
-        new, before = gene_of(place(self.KO, ["G1"], whole=(BGC,))), gene_of(place(self.KO, ["G1"], whole=(BGC,), res=old))
-        a, b = new.model_dump(mode="json"), before.model_dump(mode="json")
-        for field in ("flags", "summary", "evidence_ids"):
-            a.pop(field), b.pop(field)
-        assert a == b and {f for f in before.flag_names} - {f for f in new.flag_names} == {"membership_support_weak"}
 
 
 # --------------------------------------------------------------------------- E: a TF call with no DBD yields to an enzyme class
@@ -583,8 +544,6 @@ class TestThePolicyData:
             ("      from_role: tailoring\n      to_role: other_enzymatic\n", "      from_role: tailoring\n      to_role: transport\n", "outside_cluster"),
             ("      claim: pathway_membership\n", "      claim: ''\n", "cluster_membership claim"),
             ("      p4_collision:\n        role: other_enzymatic\n        curation_status: proposed\n", "      p4_collision:\n        role: other_enzymatic\n        curation_status: maybe\n", "p4_collision"),
-            ("    detected_clusters_only: true\n  P5:", "    detected_clusters_only: maybe\n  P5:", "P4 detected_clusters_only"),
-            ("    corefinder_label: other\n    detected_clusters_only: true\n", "    corefinder_label: other\n    detected_clusters_only: maybe\n", "P13 detected_clusters_only"),
             ("    yield_to_enzyme_class: true\n", "    yield_to_enzyme_class: maybe\n", "yield_to_enzyme_class"),
         ],
     )
@@ -619,20 +578,16 @@ class TestMutants:
 
     MUTANTS = {
         "tailoring outside a cluster stays tailoring": (
-            "if call.role == rule.outside_from_role and not in_detected_cluster:",
+            "if call.role == rule.outside_from_role and not in_bgc:",
             "if False:",
         ),
-        "the whole-sequence BGC is a cluster for the placed role": (
-            "placed = _placed_role(call, bool(detected_bgcs), res)",
-            "placed = _placed_role(call, bool(gene_bgcs), res)",
-        ),
         "membership without the cluster": (
-            "and enzyme.membership is not None and in_detected_cluster and call.role == rule.role:",
+            "and enzyme.membership is not None and in_bgc and call.role == rule.role:",
             "and enzyme.membership is not None and call.role == rule.role:",
         ),
-        "P4 reads every BGC": (
-            'if p4["detected_clusters_only"] else is_edge_anywhere',
-            "if False else is_edge_anywhere",
+        "a gene in no bgc is an edge gene": (
+            "return bool(clusters) and not is_core and all(",
+            "return not is_core and all(",
         ),
         "the enzyme rule also for a gene that has a role": (
             'if role == "unknown_conserved" and not captain_rows and res.enzyme_role is not None:',
@@ -646,9 +601,8 @@ class TestMutants:
 
     CASES = {
         "tailoring outside a cluster stays tailoring": lambda m: place([pfam("PF00067")], bgcs={}, module=m),
-        "the whole-sequence BGC is a cluster for the placed role": lambda m: place([pfam("PF00067")], whole=(BGC,), module=m),
         "membership without the cluster": lambda m: place([pfam("PF99999"), kofam_ec(ecs=["2.5.1.49"]), swiss()], bgcs={}, module=m),
-        "P4 reads every BGC": lambda m: place(TestP4DetectedClusters.ROWS, ["G1", "G2"], whole=(BGC,), module=m),
+        "a gene in no bgc is an edge gene": lambda m: place(TestP4AndP13ReadTheBgcsThatListTheGene.KO, ["G1"], bgcs={}, module=m),
         "the enzyme rule also for a gene that has a role": lambda m: place([pfam("PF00067"), go_row("GO:0016491")], module=m),
         "a transcription-factor call always yields": lambda m: place([*tf_call(basis="dbd"), pfam("PF00155")], module=m),
     }

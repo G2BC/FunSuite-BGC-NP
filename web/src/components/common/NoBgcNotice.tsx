@@ -4,7 +4,6 @@ import { useBgcData } from '../../context/BgcDataContext';
 import { hasToolRuns, toolRunRows } from '../../utils/toolRuns';
 import { ToolRunsList } from './ToolRunsList';
 import { MiningStatesPanel } from './MiningToolStates';
-import { WholeSequenceRuleLine } from './WholeSequenceNote';
 import { pageLinkProps } from '../../utils/openBgc';
 
 /**
@@ -50,8 +49,6 @@ export const NoBgcNotice: React.FC<{
         )}
       </p>
       {detailed && <ToolRunsList rows={toolRunRows(report)} labelledBy="zero-bgc-tools" />}
-      {/* T589: a Gene Prediction input the whole-sequence rule made no BGC for says why, in the record's words */}
-      <WholeSequenceRuleLine />
       {/* T431: the tools that did not run, or were not asked for, with the reason the dataset recorded (the MIBiG search and BiG-SCAPE
           have nothing to search or cluster when no tool called a BGC, and say so) */}
       <MiningStatesPanel

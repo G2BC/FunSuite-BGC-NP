@@ -196,8 +196,8 @@ describe('an older result and an element whose genes have families draw what the
 
   it('with no detected cluster the families of the genes are drawn in Gene Annotation and the chip list has no fourth section', async () => {
     const record = clone(FILE.records.example);
-    record.genes_outside_bgcs = [...record.genes_outside_bgcs, ...record.bgcs[0].genes];
-    record.bgcs[0].whole_sequence = { method: 'funsuite-heuristic:whole-starship-bgc', rule_version: '1', reason: 'derived for the test', input_from_step: 'gene_prediction', detectors_asked: [], detector_predictions: 0, start: 1, end: 93334, gene_count: 46 };
+    record.genes_outside_bgcs = [...record.genes_outside_bgcs, ...record.bgcs[0].genes.map((gene) => ({ ...gene, scaffold: record.bgcs[0].scaffold }))];
+    record.bgcs = [];
     const html = await page(record);
     assert.deepStrictEqual(emptyDashboardParts(html), []);
     const annotation = panelsOf(html, 'Gene Annotation');

@@ -1200,7 +1200,6 @@
     },
     "method": "funsuite-heuristic:annotation-reconcile"
    },
-   "whole_sequence": null,
    "method": "funsuite-heuristic:consensus-sweep",
    "metadata": {
     "tool_count": 1,
@@ -1221,9 +1220,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "domains": [],
    "origins": [],
    "detector_support": {
@@ -1307,9 +1304,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "domains": [],
    "origins": [],
    "detector_support": {
@@ -1399,9 +1394,7 @@
    "function": "other",
    "is_core": false,
    "is_tailoring": false,
-   "annotations": {
-    "corefinder_function": "other"
-   },
+   "annotations": {},
    "domains": [],
    "origins": [],
    "detector_support": {
@@ -1506,25 +1499,7 @@
    "reused": false,
    "reused_from": null,
    "output_dir": "results/SSB000082.1/consolidated/corefinder",
-   "bgcs_enriched": 1,
-   "scope": "sequence",
-   "sequences": [
-    {
-     "sequence_id": "SSB000082.1",
-     "cds_count": 17,
-     "cap": 127,
-     "status": "ran",
-     "reason": null,
-     "raw_class": "Alkaloid",
-     "mapped_class": "Alkaloid",
-     "core_genes": [],
-     "tailoring_genes": [],
-     "genes_labelled": 17,
-     "genes_labelled_in_bgcs": 5,
-     "genes_labelled_outside_bgcs": 12,
-     "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4"
-    }
-   ]
+   "bgcs_enriched": 1
   },
   "bgc_annotate": {
    "status": "annotated",
@@ -1813,5 +1788,6 @@
     }
    }
   }
- }
+ },
+ "_source": "Cut down from the merged dataset of the Starship SSB000082.1. T823 (a BGC exists only when a detector called it): the keys the producer no longer writes were removed (`whole_sequence`, `metadata.corefinder.scope` and `.sequences`, the scope keys of CoreFinder's tool prediction) and the CoreFinder label of every gene outside every BGC; no other value was changed."
 }

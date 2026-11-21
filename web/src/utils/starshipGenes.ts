@@ -5,10 +5,10 @@
  * This file joins what the two readers already give and adds the three decisions the view needs; nothing is read from the record here:
  *
  * - THE ROWS: `stepZeroGenes` (`utils/annotationRecord.ts`, the one join of the genes of the clusters and the genes outside every cluster, with each gene's BGC Annotate summary and CoreFinder
- *   label) and `sequenceGenesView` (`utils/sequenceGenes.ts`: the detectors that put a gene inside a cluster and the Starship marks on it). The weak-model flag is `geneModelFlag`'s, the one
+ *   label, which only a gene of a detected cluster has) and `sequenceGenesView` (`utils/sequenceGenes.ts`: the detectors that put a gene inside a cluster and the Starship marks on it). The weak-model flag is `geneModelFlag`'s, the one
  *   reader of `gene_prediction_flags`.
- * - THE COLUMNS: a column nothing fills is not drawn. `Cluster and detectors` exists only when a detector called a cluster, so no row repeats "Whole sequence, no detector called it"
- *   (`proposal.md` §6.4: the whole-sequence BGC of a Starship no detector called is a unit of analysis, never a detection); `CoreFinder` and `Starship` only when some gene has a value.
+ * - THE COLUMNS: a column nothing fills is not drawn. `Cluster and detectors` exists only when a detector called a cluster (a Starship none did has no cluster to name);
+ *   `CoreFinder` and `Starship` only when some gene has a value.
  * - THE CHOICES: which table (all the genes, or the ones outside every cluster: `genes`), the filter (`q`), the page (`page`) and the open gene (`gene`) are the address's
  *   (`utils/viewRoute.ts`, T799). `shownGenes` applies them: a gene named by the address on no page the address chose is brought to the page that holds it, so the link of the
  *   dashboard's map (`genes?gene=<locus tag>`) opens on it.
@@ -16,20 +16,10 @@
  * Pure: types and the readers above, so `starshipGenes.test.mjs` runs it over real records without a browser.
  */
 import type { ConsolidatedSampleReport, GeneFeature } from '../types/bgc';
-import {
-  corefinderCell,
-  corefinderHeading,
-  geneProductMatches,
-  geneSymbol,
-  stepZeroGenes,
-  type AllGenesScope,
-  type CorefinderLabels,
-  type CorefinderSequenceView,
-} from './annotationRecord.ts';
+import { geneCorefinderLabel, geneProductMatches, geneSymbol, stepZeroGenes, type AllGenesScope } from './annotationRecord.ts';
 import { captainWords, type CaptainWords } from './captainOrientation.ts';
 import { genePredictionSummary, readsStepZeroOutput } from './genePrediction.ts';
 import { geneModelFlag, sequenceGenesView, type GeneModelFlagView, type SequenceMark } from './sequenceGenes.ts';
-import { wholeSequenceView } from './wholeSequence.ts';
 
 type GenesReport = Pick<ConsolidatedSampleReport, 'bgcs' | 'genes_outside_bgcs' | 'metadata' | 'starfish_captains' | 'starship_captain_candidates' | 'starship_components'>;
 
@@ -65,13 +55,11 @@ export const weakModelWords = (flag: GeneModelFlagView): string => `${flag.word}
 export interface StarshipGeneRow {
   gene: GeneFeature;
   locusTag: string;
-  /** The clusters a detector called that list the gene, as ids (the whole-sequence BGC, which no detector called, is none); `[]`: the gene lies in no detected cluster. */
+  /** The clusters (BGCs a detector called) that list the gene, as ids; `[]`: the gene lies in no cluster. */
   clusterIds: string[];
-  /** Every BGC that lists the gene, the whole-sequence BGC included: the key the gene's evidence rows are asked under (`AllGenesScope.placement`). */
-  bgcIds: string[];
   /** The BGC Mining detectors that put the gene inside a detected cluster (display names). */
   detectors: string[];
-  /** CoreFinder's label of the gene (the scope of its run is the column heading's); `null` where it labelled none. */
+  /** CoreFinder's label of the gene; `null` where it labelled none (a gene outside every cluster is none). */
   corefinder: string | null;
   /** The starfish captain, the Starship components and the Pfam captain-family domains on the gene. */
   marks: SequenceMark[];
@@ -99,9 +87,6 @@ export type StarshipGenesView =
       showClusterColumn: boolean;
       showCorefinderColumn: boolean;
       showStarshipColumn: boolean;
-      corefinderHeading: string;
-      labels: CorefinderLabels;
-      corefinder: CorefinderSequenceView;
       captainWords: CaptainWords;
     };
 
@@ -112,16 +97,14 @@ export function starshipGenesView(report: GenesReport | null | undefined): Stars
   if (all.state !== 'genes') return all;
   const sequence = sequenceGenesView(report);
   const detail = new Map(sequence.state === 'genes' ? sequence.rows.map((row) => [row.locusTag, row] as const) : []);
-  const wholeIds = new Set((report.bgcs ?? []).filter((bgc) => wholeSequenceView(bgc) !== null).map((bgc) => bgc.consolidated_id));
   const rows: StarshipGeneRow[] = all.genes.map((entry) => {
     const found = detail.get(entry.gene.locus_tag);
     return {
       gene: entry.gene,
       locusTag: entry.gene.locus_tag,
-      clusterIds: entry.bgcIds.filter((id) => !wholeIds.has(id)),
-      bgcIds: [...entry.bgcIds],
+      clusterIds: [...entry.bgcIds],
       detectors: found?.detectors ?? [],
-      corefinder: corefinderCell(entry.gene, all.labels),
+      corefinder: geneCorefinderLabel(entry.gene),
       marks: found?.marks ?? [],
       modelFlag: geneModelFlag(entry.gene),
     };
@@ -132,15 +115,12 @@ export function starshipGenesView(report: GenesReport | null | undefined): Stars
     sequenceId: summary?.input_record_id ?? all.genes[0]?.scaffold ?? '',
     lengthBp: summary?.input_length_bp ?? null,
     rows,
-    outsideCount: rows.filter((row) => row.bgcIds.length === 0).length,
+    outsideCount: rows.filter((row) => row.clusterIds.length === 0).length,
     inClusterCount: rows.filter((row) => row.clusterIds.length > 0).length,
     scope: all.scope,
     showClusterColumn: rows.some((row) => row.clusterIds.length > 0),
     showCorefinderColumn: rows.some((row) => row.corefinder !== null),
     showStarshipColumn: rows.some((row) => row.marks.length > 0),
-    corefinderHeading: corefinderHeading(all.labels),
-    labels: all.labels,
-    corefinder: all.corefinder,
     captainWords: captainWords(report),
   };
 }
@@ -199,7 +179,7 @@ export function rowMatches(row: StarshipGeneRow, term: string): boolean {
  * is shown (a link to a gene, `genes?gene=<locus tag>`, opens where the gene is); a page the address names is respected.
  */
 export function shownGenes(rows: readonly StarshipGeneRow[], choice: GenesChoice, pageSize: number = GENES_PAGE_SIZE): ShownGenes {
-  const chosen = choice.table === 'outside' ? rows.filter((row) => row.bgcIds.length === 0) : rows;
+  const chosen = choice.table === 'outside' ? rows.filter((row) => row.clusterIds.length === 0) : rows;
   const matching = chosen.filter((row) => rowMatches(row, choice.q));
   const pages = Math.max(1, Math.ceil(matching.length / pageSize));
   const atGene = choice.gene === '' ? -1 : matching.findIndex((row) => row.locusTag === choice.gene);

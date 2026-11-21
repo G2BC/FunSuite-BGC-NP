@@ -125,10 +125,10 @@ def cargo(gene: str = "G1", *, element: str = "SSB900001.1", element_family: str
     )
 
 
-def bgc_cargo(*, containment: str = "contained", fraction: float | None = None, whole: bool = False, element: str = "SSB900001.1") -> AnnotationEvidence:
+def bgc_cargo(*, containment: str = "contained", fraction: float | None = None, element: str = "SSB900001.1") -> AnnotationEvidence:
     return ev("context_ingest", "starship_cargo_bgc", element, heuristic=True, level_hint="E5", bgc_id=BGC,
               qualifiers={"element_id": element, "element_family": "Prometheus", "element_id_source": "starbase_accession", "containment": containment, "overlap_fraction": fraction,
-                          "whole_sequence": whole, "assembly_accession": element, "assembly_accession_basis": "input_record", "rule_version": "1"})
+                          "assembly_accession": element, "assembly_accession_basis": "input_record", "rule_version": "1"})
 
 
 def function_rows(gene: str = "G1") -> list[AnnotationEvidence]:
@@ -524,11 +524,13 @@ class TestTheStarshipPosition:
         assert block(with_cargo).cargo_element_id and block(with_cargo).association == "candidate"
 
     def test_a_bgc_takes_the_position_of_its_row_and_a_bgc_with_no_row_has_none(self):
-        result = axis_run([phi()], bgc_rows={"context_ingest": [bgc_cargo(whole=True)]})
+        result = axis_run([phi()], bgc_rows={"context_ingest": [bgc_cargo()]})
         (summary,) = result.bgcs
         cargo_block = summary.starship_cargo
         assert isinstance(cargo_block, BgcStarshipCargo)
-        assert (cargo_block.element, cargo_block.family, cargo_block.containment, cargo_block.whole_sequence, cargo_block.element_source) == ("SSB900001.1", "Prometheus", "contained", True, "starbase_accession")
+        assert (cargo_block.element, cargo_block.family, cargo_block.containment, cargo_block.element_source) == ("SSB900001.1", "Prometheus", "contained", "starbase_accession")
+        # a report written before T823 carries the key of the removed whole-sequence BGC: the model ignores it rather than refuse the report
+        assert "whole_sequence" not in BgcStarshipCargo.model_fields and BgcStarshipCargo.model_validate({**cargo_block.model_dump(mode="json"), "whole_sequence": True}) == cargo_block
         assert cargo_block.evidence_id in summary.context_rows and cargo_block.method == "funsuite-heuristic:test"
         assert result.summary["virulence"]["starship"]["bgcs_with_cargo_row"] == 1
         partial = axis_run([phi()], bgc_rows={"context_ingest": [bgc_cargo(containment="partial", fraction=0.4)]}).bgcs[0].starship_cargo

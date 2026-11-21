@@ -42,7 +42,6 @@ import { stepStatusOf, missingToolLines } from './stepStatus.ts';
 import { stepTitle } from './steps.ts';
 import type { StepId } from './steps.ts';
 import { MINING_PRODUCERS, miningToolState } from './toolStates.ts';
-import { wholeSequenceCount, wholeSequenceView } from './wholeSequence.ts';
 
 const n0 = (n: number): string => n.toLocaleString('en-US');
 const plural = (n: number, one: string, many: string): string => `${n0(n)} ${n === 1 ? one : many}`;
@@ -146,9 +145,6 @@ export interface MapFigure {
   length: number;
 }
 
-/** The detected clusters of the report: the whole-sequence BGC of a Starship no detector called is a unit of analysis, never one. */
-export const detectedClusters = (report: Pick<ConsolidatedSampleReport, 'bgcs'>): ConsolidatedBGC[] => (report.bgcs ?? []).filter((bgc) => wholeSequenceView(bgc) === null);
-
 /** `BGC_003` of `BGC_003_Redu_c0002`: the counter and its part letter, which name a cluster within one sample. */
 export function shortClusterId(clusterId: string): string {
   const match = /^(BGC_\d+[a-z]?)/.exec(clusterId);
@@ -178,7 +174,7 @@ export function mapFigure(report: ConsolidatedSampleReport, genes: DashboardGene
   if (length === null || genes.state !== 'genes') return null;
   const words = captainWords(report);
   const components = mapComponents(report);
-  const clusters = detectedClusters(report);
+  const clusters = report.bgcs ?? [];
   const mapGenes: MapGene[] = genes.genes.map((gene) => ({
     locusTag: gene.locusTag,
     start: gene.start,
@@ -201,7 +197,7 @@ export function mapFigure(report: ConsolidatedSampleReport, genes: DashboardGene
   if (captains.length > 0) facts.push(plural(captains.length, words.singular, words.plural));
   if (components.length > 0) facts.push(plural(components.length, 'Starship component', 'Starship components'));
   if (clusters.length > 0) facts.push(`${plural(clusters.length, 'cluster', 'clusters')} detected`);
-  else if (wholeSequenceCount(report.bgcs ?? []) > 0) facts.push('No cluster detected');
+  else if (detectorsThatRan(report).length > 0) facts.push('No cluster detected');
   const legend = tallyBy(
     genes.genes.filter((gene) => gene.role !== null),
     (gene) => gene.role,
@@ -384,9 +380,16 @@ export interface BgcPredictionView {
   clusters: ClusterView[];
   /** The one line a Starship with no detected cluster says: the detectors that ran, `null` when none is recorded. */
   noneLine: string | null;
-  /** BGC Mining recorded that no detector called a cluster (the whole-sequence BGC exists): "0 clusters detected" is said only then. */
+  /** A BGC Mining detector ran and called no cluster (the tool runs say so: `miningToolState`): "0 clusters detected" is said only then. */
   noneRecorded: boolean;
 }
+
+/** The BGC detectors of the report that ran (their labels, in the order of `MINING_PRODUCERS`): a detector that answered, even with nothing. */
+const detectorsThatRan = (report: ConsolidatedSampleReport): string[] =>
+  MINING_PRODUCERS.filter((tool) => tool !== 'starfish')
+    .map((tool) => miningToolState(report, tool))
+    .filter((state) => state.kind === 'ran' || state.kind === 'ran_empty')
+    .map((state) => state.label);
 
 /** How far the axis of a cluster's spans reaches past its ends, in bp. */
 const SPAN_MARGIN_BP = 3000;
@@ -420,13 +423,10 @@ function clusterView(bgc: ConsolidatedBGC): ClusterView {
 export const classColour = (classWord: string): string => CLASS_COLORS[classWord] ?? CLASS_COLORS.Other ?? '#64748b';
 
 export function bgcPredictionView(report: ConsolidatedSampleReport): BgcPredictionView {
-  const clusters = detectedClusters(report).map(clusterView);
-  const ran = MINING_PRODUCERS.filter((tool) => tool !== 'starfish')
-    .map((tool) => miningToolState(report, tool))
-    .filter((state) => state.kind === 'ran' || state.kind === 'ran_empty')
-    .map((state) => state.label);
-  const noneRecorded = clusters.length === 0 && wholeSequenceCount(report.bgcs ?? []) > 0;
-  return { clusters, noneRecorded, noneLine: noneRecorded && ran.length > 0 ? `No detector called a cluster on this element. Detectors that ran: ${ran.join(', ')}.` : null };
+  const clusters = (report.bgcs ?? []).map(clusterView);
+  const ran = detectorsThatRan(report);
+  const noneRecorded = clusters.length === 0 && ran.length > 0;
+  return { clusters, noneRecorded, noneLine: noneRecorded ? `No detector called a cluster on this element. Detectors that ran: ${ran.join(', ')}.` : null };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -454,7 +454,7 @@ export interface StarshipDashboardView {
 export function starshipDashboardView(report: ConsolidatedSampleReport, element: ElementRecord | null): StarshipDashboardView {
   const genes = readDashboardGenes(report);
   const summary = genePredictionSummary(report);
-  const clusters: ClusterInput[] = detectedClusters(report).map((bgc) => ({ bgc, shortId: shortClusterId(bgc.consolidated_id), classWord: classWordOf(bgc) }));
+  const clusters: ClusterInput[] = (report.bgcs ?? []).map((bgc) => ({ bgc, shortId: shortClusterId(bgc.consolidated_id), classWord: classWordOf(bgc) }));
   const dashboardGenes = genes.state === 'genes' ? genes.genes : [];
   return {
     head: headView(report, element),

@@ -126,7 +126,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute }) => {
           {(trail !== null || back !== null) && <span className="ctx-sep h-6 w-px shrink-0 bg-slate-300 dark:bg-slate-700" aria-hidden="true" />}
 
           {trail !== null && (
-            <nav ref={trailRef} className="ctx-trail" aria-label={trail.showClusterPicker || trail.unofferedCurrent !== null ? 'Sample and cluster' : 'Sample and scope'}>
+            <nav ref={trailRef} className="ctx-trail" aria-label={trail.showClusterPicker ? 'Sample and cluster' : 'Sample and scope'}>
               <SamplePicker current={trail.sample} groups={groups} />
               {trail.sampleSteps !== null && (
                 <Stepper
@@ -173,14 +173,6 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute }) => {
                       )}
                     />
                   )}
-                </>
-              )}
-              {trail.unofferedCurrent !== null && (
-                <>
-                  <Crumb />
-                  <span aria-current="true" className="inline-flex min-h-7 min-w-0 items-center px-2 py-1 font-mono text-xs font-bold text-slate-900 [overflow-wrap:anywhere] dark:text-slate-100">
-                    {trail.unofferedCurrent}
-                  </span>
                 </>
               )}
             </nav>

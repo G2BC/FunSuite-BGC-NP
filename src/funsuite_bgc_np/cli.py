@@ -98,7 +98,6 @@ from .consolidation.etl import BIGSCAPE_STEP_0_REFUSAL
 from .consolidation.models import GENE_SCOPES, GenePredictionMember
 from .interproscan import INTERPROSCAN_ENGINE_CHOICES, INTERPROSCAN_TOOL, prepare_interproscan, run_interproscan
 from .corefinder import (
-    MAX_CDS_PER_INPUT,
     annotate_with_corefinder,
     bootstrap_corefinder,
     prepare_corefinder,
@@ -1062,7 +1061,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--starfish",
         action="store_true",
         help="Accepted and does nothing: Gene Prediction ALWAYS runs starfish's gene finder for its six gene families (YR captains, DUF3723, FRE, MYB, NLR, PLP) on the "
-        "sequence (T569; always on since T628, board decision 72, as CoreFinder always runs with Gene Prediction): one upstream `starfish annotate` for each family finds its "
+        "sequence (T569; always on since T628, board decision 72): one upstream `starfish annotate` for each family finds its "
         "loci (starfish's models are evidence, never written as genes, and `starfish consolidate` is never run), `starfish sketch` plus the family `hmmsearch` of "
         "BGC Mining then name the candidate captains and their family on Gene Prediction's own genes, and every family locus becomes a Starship component with its state "
         "(intact, disrupted, truncated or remnant: report.starship_components, evidence/starship_components.tsv). Also report.starfish, report.starfish_captains, "
@@ -1206,8 +1205,8 @@ def build_parser() -> argparse.ArgumentParser:
         "(opt-in Gene Prediction: run `funsuite gene-prediction <genome_folder> --output-dir <output-dir>/<sample>/gene_prediction` first). The "
         "folder is the Gene Prediction input, one GenBank or FASTA file, and must still be the file Gene Prediction read: a missing, failed, edited or stale "
         "Gene Prediction output is refused before any tool runs, naming `funsuite gene-prediction`. The report records metadata.input_from_step. "
-        "With it CoreFinder always runs and BiG-SCAPE is never run (recorded as skipped; naming bigscape in --tools is refused). "
-        "Without the flag nothing changes.",
+        "With it BiG-SCAPE is never run (recorded as skipped; naming bigscape in --tools is refused), and a Starship no detector called has no BGC "
+        "(every gene is outside every BGC and BGC Annotate still annotates it). Without the flag nothing changes.",
     )
     mine_parser.add_argument(
         "--tools",
@@ -1229,17 +1228,14 @@ def build_parser() -> argparse.ArgumentParser:
         dest="run_corefinder",
         action="store_true",
         default=False,
-        help=(
-            "Run optional post-consolidation CoreFinder analysis over consolidated BGCs. With --from-gene-prediction CoreFinder always runs, over each whole "
-            "Gene Prediction sequence (every CDS, one input per sequence) and not over the BGCs, and labels every protein BGC Annotate annotates; a sequence with more than "
-            "127 CDS is read in non-overlapping windows of consecutive CDS, as equal as possible, each gene labelled once by its window."
-        ),
+        help="Run optional post-consolidation CoreFinder analysis over consolidated BGCs: one cluster GenBank for each BGC a detector called (with or without --from-gene-prediction; "
+        "with no BGC it does not run).",
     )
     mine_parser.add_argument(
         "--skip-corefinder",
         action="store_true",
         default=False,
-        help="Skip post-consolidation CoreFinder analysis over consolidated BGCs (refused with --from-gene-prediction: CoreFinder always runs with Gene Prediction).",
+        help="Skip post-consolidation CoreFinder analysis over consolidated BGCs (the default, unless --run-corefinder is given).",
     )
     mine_parser.add_argument(
         "--skip-bigscape",
@@ -1956,7 +1952,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=False,
         help="The assembly is Gene Prediction's annotated GenBank, <sample_dir>/gene_prediction/<sample>.gbk (opt-in Gene Prediction), read by name and "
         "refused when it is missing, failed or not the file Gene Prediction wrote; the report records metadata.input_from_step. Not with "
-        "--assembly, --fasta or --gff. With it CoreFinder always runs and BiG-SCAPE is never run (recorded as skipped, with the rule as its reason). "
+        "--assembly, --fasta or --gff. With it BiG-SCAPE is never run (recorded as skipped, with the rule as its reason). "
         "The Snakemake bgc_consolidation rule passes it when gene_prediction.enabled is true.",
     )
     consolidate_parser.add_argument(
@@ -1985,17 +1981,14 @@ def build_parser() -> argparse.ArgumentParser:
         dest="run_corefinder",
         action="store_true",
         default=False,
-        help=(
-            "Run optional post-consolidation CoreFinder analysis over consolidated BGCs. With --from-gene-prediction CoreFinder always runs, over each whole "
-            "Gene Prediction sequence (every CDS, one input per sequence) and not over the BGCs, and labels every protein BGC Annotate annotates; a sequence with more than "
-            "127 CDS is read in non-overlapping windows of consecutive CDS, as equal as possible, each gene labelled once by its window."
-        ),
+        help="Run optional post-consolidation CoreFinder analysis over consolidated BGCs: one cluster GenBank for each BGC a detector called (with or without --from-gene-prediction; "
+        "with no BGC it does not run).",
     )
     consolidate_parser.add_argument(
         "--skip-corefinder",
         action="store_true",
         default=False,
-        help="Skip post-consolidation CoreFinder analysis over consolidated BGCs (refused with --from-gene-prediction: CoreFinder always runs with Gene Prediction).",
+        help="Skip post-consolidation CoreFinder analysis over consolidated BGCs (the default, unless --run-corefinder is given).",
     )
     consolidate_parser.add_argument(
         "--skip-bigscape",
@@ -2030,8 +2023,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         metavar="TOOL[,TOOL...]",
         help=(
-            "The BGC Mining tools the run asked for, as tokens (antismash,fbgm,funbgcex,icsbgc,cassis,starfish). They are recorded as "
-            "whole_sequence.detectors_asked (the same tokens `funsuite bgc-mining` and a web job write) and a tool listed that left "
+            "The BGC Mining tools the run asked for, as tokens (antismash,fbgm,funbgcex,icsbgc,cassis,starfish). A tool listed that left "
             "no output makes the step degraded. The Snakemake bgc_consolidation rule passes tools.bgc_mining. Default: none named "
             "(the tools detected are listed, by their display names, and no tool is said to be missing)."
         ),
@@ -4834,16 +4826,10 @@ def _main(argv: list[str] | None = None) -> int:
         if len(tool_names) == 1 and tool_names[0] == "all":
             tool_names = [t.name for t in registry.list_tools(step=BGC_MINING) if t.name != "corefinder"]
 
-        # CoreFinder is an optional post-consolidation token classifier (not run by default); with --from-gene-prediction it always runs (T614, decided
-        # 2026-10-31): its input is then each whole Gene Prediction sequence, and it labels every protein BGC Annotate annotates
+        # CoreFinder is an optional post-consolidation token classifier (not run by default), switched on and off as for a genome whether or not the input came from
+        # Gene Prediction (T823: it runs only over the cluster GenBank of a BGC a detector called, and is never forced on)
         run_cf = (getattr(args, "run_corefinder", False) or ("corefinder" in tool_names)) and not getattr(args, "skip_corefinder", False)
         if args.from_gene_prediction:
-            if getattr(args, "skip_corefinder", False):
-                parser.error(
-                    "--skip-corefinder: CoreFinder always runs with --from-gene-prediction (it labels every protein Gene Prediction kept; a sequence with more than "
-                    f"{MAX_CDS_PER_INPUT} CDS is read in non-overlapping windows, so every gene is labelled)."
-                )
-            run_cf = True
             # BiG-SCAPE is never run with --from-gene-prediction (T616, decided 2026-10-31): the consolidation records it as skipped, naming the rule.
             # --skip-bigscape stays accepted (it says the same), and naming bigscape in --tools is an explicit request, refused here.
             if "bigscape" in tool_names:
@@ -5290,14 +5276,6 @@ def _main(argv: list[str] | None = None) -> int:
             starfish_dir = hand_off.starfish.directory if hand_off.starfish is not None else None  # Gene Prediction ran starfish on this input (T569)
         reporter = _reporter(args)
         run_cf = getattr(args, "run_corefinder", False) and not getattr(args, "skip_corefinder", False)
-        if args.from_gene_prediction:
-            # CoreFinder always runs with Gene Prediction (T614, decided 2026-10-31): over each whole sequence, labelling every protein BGC Annotate annotates
-            if getattr(args, "skip_corefinder", False):
-                parser.error(
-                    "--skip-corefinder: CoreFinder always runs with --from-gene-prediction (it labels every protein Gene Prediction kept; a sequence with more than "
-                    f"{MAX_CDS_PER_INPUT} CDS is read in non-overlapping windows, so every gene is labelled)."
-                )
-            run_cf = True
         # Pre-flight: every search this consolidation will run (MIBiG DIAMOND, BiG-SCAPE, CoreFinder
         # when asked), against the database directory it will use, before the first prediction is
         # read: a missing DIAMOND, KnownClusterBlast database, Pfam file or BiG-SCAPE env used to

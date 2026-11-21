@@ -7,7 +7,7 @@ import { useGeneCoverage } from '../../utils/useGeneCoverage';
 
 /**
  * A shortfall of the genes of a Gene Prediction sequence, said as the degraded lines it is (T640, T803; the user's requirement of 2026-11-01: every gene Gene Prediction kept is annotated and listed):
- * a gene BGC Annotate has no summary of, a gene CoreFinder gave no label, a count that does not add up, and, from the written files, a gene the final output's `genes.tsv`, GenBank or GFF3 lacks
+ * a gene BGC Annotate has no summary of, a count that does not add up, and, from the written files, a gene the final output's `genes.tsv`, GenBank or GFF3 lacks
  * (`utils/geneCoverage.ts`). Amber, never a failure; nothing at all when every gene is accounted for (the page's count says how many there are, and the reconciling sentence is the count's tooltip).
  * `utils/sequenceGenes.ts` `geneCountView` words the dataset's own counts; the exporter's sentence is read through the one helper.
  */
