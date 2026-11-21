@@ -4338,7 +4338,7 @@ describe('CoreFinder evidence-only record is the same in models.py, bgc.ts and t
     assert.match(rule, /\nEVIDENCE_ONLY_RULE_VERSION = "1"\n/);
     assert.match(models, /COREFINDER_EVIDENCE_ONLY_METHOD = heuristic_method\("corefinder-evidence-only"\)/);
     assert.ok(dictionarySection(dictionary, 'ConsolidatedBGC').includes('`corefinder_evidence`'));
-    assert.ok(dictionarySection(dictionary, 'ConsolidatedBGC').includes('stays `[]` and CoreFinder\'s answer is `metadata.corefinder_evidence`'));
+    assert.ok(dictionarySection(dictionary, 'ConsolidatedBGC').includes('which is always one a detector called (T823; a BGC no detector called'));
   });
 
   it('is read by no view: the web reads CoreFinder through the tool states only', () => {

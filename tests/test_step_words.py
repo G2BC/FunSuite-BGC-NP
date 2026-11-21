@@ -123,8 +123,7 @@ QUOTED_LABEL = re.compile(r"""(?<=")Step 0(?=")|(?<=')Step 0(?='(?!s\b))|(?<=`)S
 #: Fragments that are the user's own words (quoted verbatim, any capitalisation) or another program's / card's numbering, which "Step 0" may stay in.
 ZERO_VERBATIM: tuple[tuple[str, str], ...] = (
     (r"when execute step 0, always skip big-scape", "the user's instruction of 2026-10-31 (T616), quoted verbatim"),
-    (r"if execute step 0, all predicted proteins must be annotated in step 2, including corefinder", "the user's request of 2026-10-31 (T614), quoted verbatim"),
-    (r"for starships that run step 0, even if no BGC can be predicted for the starship", "the user's rule of 2026-10-30 (T589), quoted verbatim"),
+    (r"if execute step 0, all predicted proteins must be annotated in step 2", "the user's request of 2026-10-31 (T614), quoted verbatim (its last words, about CoreFinder, are not quoted: T823)"),
     (r"step 1 run starfish for this task and step 0 should do the same", "the user's decision of 2026-10-29 (T568), quoted verbatim"),
     (r"use the latest version always, step 0 and 1", "the user's decision on the starfish toolkit (T569), quoted verbatim"),
     (r"always, step 0 and 1", "the same quotation, wrapped across two lines"),
@@ -437,7 +436,7 @@ def test_the_step_zero_scan_sees_gene_prediction_named_by_its_number(line: str) 
         'assert step_badge(GENE_PREDICTION) == "Step 0"',
         "the badge `Step 0` of the tab",
         'the user\'s instruction: "when execute step 0, always skip big-scape"',
-        'the user\'s rule: "For Starships that run step 0, even if no BGC can be predicted for the starship, the downstream analysis"',
+        'the user\'s request: "if execute step 0, all predicted proteins must be annotated in step 2"',
         "the BGC Mining ones (Step 1 is not this scan's)",
         "opt-in Gene Prediction runs first",
         "from_step_0 and BIGSCAPE_STEP_0_REASON are identifiers",

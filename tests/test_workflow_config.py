@@ -529,7 +529,7 @@ class TestTheDag:
 
 @pytest.mark.layout2  # the dry run is a subprocess: the layout a fresh run writes
 class TestTheStarfishSwitch:
-    """starfish always runs with Gene Prediction (T628, board decision 72, D1): `gene_prediction.starfish` is implied by `gene_prediction.enabled`, as CoreFinder always runs with it."""
+    """starfish always runs with Gene Prediction (T628, board decision 72, D1): `gene_prediction.starfish` is implied by `gene_prediction.enabled`."""
 
     def test_it_is_implied_by_step_0_whether_or_not_the_key_is_given(self):
         assert _parse_common(_enabled())["GENE_PREDICTION_STARFISH"] is True

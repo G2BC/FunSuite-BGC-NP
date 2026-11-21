@@ -431,8 +431,8 @@ def write_consolidated_tsv(report: ConsolidatedSampleReport, output_file: Path) 
     without a core (written before part (b)) writes the same bytes as before.
 
     A report whose BGCs record a tier basis (T443 part d) has ``TIER_EXPORT_FIELDS`` after the core's: the detector types the tier counted and the
-    tier rule's version (``consensus_tier`` is the column it always was, with the words ``multi_evidence``, ``single_evidence``, ``anchor_only`` or
-    ``no_detector``); a report written before part (d) writes the same bytes as before.
+    tier rule's version (``consensus_tier`` is the column it always was, with the words ``multi_evidence``, ``single_evidence``, or
+    ``anchor_only``); a report written before part (d) writes the same bytes as before.
 
     A report whose MIBiG top hits record a ``known_cluster`` status (T479 judged them; T503, board decision 61) has one more column,
     ``mibig_known_cluster``, after the core's: ``curated_match`` when the hit in ``top_mibig_hit`` may name the BGC, ``weak_similarity``
