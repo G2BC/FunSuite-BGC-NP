@@ -696,7 +696,7 @@ class TestTheRows:
         weak = genes[WEAK_S09]
         # T477 (comparison row B11): the capped family is a row of the level and names no class
         assert (weak.level, weak.role, weak.protein_class, weak.subclass) == ("E4", "unknown_conserved", None, None)
-        assert "MEROPS family S09 counts at most E4: its best hit covers 22.9 % of its MEROPS unit, under the floor of 0.5 (card T340)." in weak.summary
+        assert "MEROPS family S09 counts at most E4: its best hit covers 22.9 % of its MEROPS unit, under the floor of 0.5." in weak.summary
         assert _rows(sample, WEAK_S09)[0]["level_hint"] == "E3"
         for tag in (GLIJ, S10, MIP, M20, KEXIN):
             assert (genes[tag].level, genes[tag].role, genes[tag].protein_class) == ("E3", "other_enzymatic", "peptidase")

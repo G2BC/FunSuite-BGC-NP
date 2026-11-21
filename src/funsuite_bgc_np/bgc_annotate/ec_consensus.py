@@ -380,7 +380,7 @@ def row_checks(row: RowLike, places: Sequence[str]) -> list[Checked]:
 def _dropped_reason(check: Checked, row: RowLike) -> str:
     release = row.qualifiers.get(ecn.RELEASE_QUALIFIER) or "unrecorded"
     why = (check.reason or check.status or "not normalised").replace("_", " ")
-    return f"ENZYME release {release} lists {check.written} as {why}, so it is not an EC number a family can propose (policy P17, card T489)"
+    return f"ENZYME release {release} lists {check.written} as {why}, so it is not an EC number a family can propose (policy P17)"
 
 
 # --------------------------------------------------------------------------- the decision
@@ -560,7 +560,7 @@ def decide(
                                 row.evidence_id,
                                 check.normalised,
                                 f"left out of the orthology vote: {check.normalised} rests only on the eggNOG KEGG ortholog {tied}, "
-                                f"specific to one pathway or compound ({', '.join(assessed.flags)}), which no KofamScan row supports: {assessed.reason} (card T493)",
+                                f"specific to one pathway or compound ({', '.join(assessed.flags)}), which no KofamScan row supports: {assessed.reason}",
                                 kind="orth_ko",
                             )
                         )
@@ -760,7 +760,7 @@ def _veto_degraded(node: str, strong: Sequence[ClassView], integrity_by_pfam: Ma
     if any(not pfams for _, pfams in degraded):
         return None
     described = "; ".join(f"{klass.label} ({', '.join(pfams)})" for klass, pfams in degraded)
-    return f"EC:{node} is carried only by classes whose catalytic domain is degraded: {described}; homology and a learned predictor cannot see a destroyed active site (policy P17, veto b, card T277)"
+    return f"EC:{node} is carried only by classes whose catalytic domain is degraded: {described}; homology and a learned predictor cannot see a destroyed active site (policy P17, veto b)"
 
 
 def _veto_conflict(by_family: Mapping[str, Sequence[Proposal]], strong: Sequence[ClassView], reason: str) -> AnnotationConflict:

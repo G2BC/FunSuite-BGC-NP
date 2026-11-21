@@ -14098,7 +14098,7 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     // T350: the rows come from the server, through the hook, for an annotated cluster only
     assert.match(panel, /return <AnnotatedPanel bgc=\{bgc\} summary=\{view\.summary\} selectedGene=\{selectedGene\} onSelectGene=\{onSelectGene\} \/>;/);
     assert.match(panel, /const \{ servedSampleId, report \} = useBgcData\(\);\s*const states = useMemo\(\(\) => bgcAnnotateStates\(report\.metadata, servedSampleId !== null\), \[report\.metadata, servedSampleId\]\);\s*const secretion = useMemo\(\(\) => secretionRecord\(report\.metadata\), \[report\.metadata\]\);/);
-    assert.match(panel, /<AnnotatorFailures states=\{states\} \/>[\s\S]*?<BgcAnnotationCard summary=\{summary\} resistanceSurfaced=\{resistanceSurfaced\} \/>\s*<GeneRoleTable bgc=\{bgc\} states=\{states\} captain=\{captainWords\(report\)\} secretion=\{secretion\} servedSampleId=\{servedSampleId\} selectedGene=\{selectedGene\} onSelectGene=\{onSelectGene\} corefinder=\{corefinder\} \/>\s*<BgcEvidenceRows rows=\{rows\} states=\{states\} onRetry=\{retry\} \/>/);
+    assert.match(panel, /<AnnotatorFailures states=\{states\} \/>[\s\S]*?<BgcAnnotationCard summary=\{summary\} resistanceSurfaced=\{resistanceSurfaced\} metadata=\{report\.metadata\} \/>\s*<GeneRoleTable bgc=\{bgc\} states=\{states\} captain=\{captainWords\(report\)\} secretion=\{secretion\} metadata=\{report\.metadata\} servedSampleId=\{servedSampleId\} selectedGene=\{selectedGene\} onSelectGene=\{onSelectGene\} corefinder=\{corefinder\} \/>\s*<BgcEvidenceRows rows=\{rows\} states=\{states\} onRetry=\{retry\} \/>/);
     assert.doesNotMatch(panel.slice(panel.indexOf('const AnnotatedPanel')), /AnnotatorStatesPanel/, 'the annotated tab has no box of annotators that did not run');
   });
 
@@ -14383,10 +14383,10 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     if (!hook.includes('if (answered) return { rows: answer.view, retry };') || !hook.includes('return { rows: GENE_EVIDENCE_LOADING_VIEW, retry };')) found.push('until the answer is in, the rows are loading, nothing else');
     if (!hook.includes('}, [needed, bgc, bgcId, servedSampleId, attempt]);')) found.push('the effect depends on everything the request is for');
     if (!/const \{ rows: evidence, retry: retryEvidence \} = useBgcGeneEvidenceRows\(bgc, servedSampleId, openView\?\.state === 'annotated'\);/.test(table)) found.push('the gene table asks for the rows when an annotated gene is open');
-    if (!/evidence=\{evidence\}\s+states=\{states\}\s+secretion=\{secretion\}\s+onRetryEvidence=\{askAgain\}/.test(table)) found.push('the gene table hands the drawer the rows and the way to ask again');
+    if (!/evidence=\{evidence\}\s+states=\{states\}\s+secretion=\{secretion\}\s+metadata=\{metadata\}\s+onRetryEvidence=\{askAgain\}/.test(table)) found.push('the gene table hands the drawer the rows and the way to ask again');
     if (!/const askAgain = \(\) => \{\s*retryEvidence\(\);\s*drawerRef\.current\?\.focus\(\);\s*\};/.test(table)) found.push('asking again gives the focus to the drawer, which the refusal\'s button leaves behind');
     if (/contextRows|ContextRowsView/.test(table)) found.push('the gene table reads the BGC-level rows: a gene\'s rows are the server\'s own');
-    if (!/servedSampleId: string \| null;/.test(table) || (panel.match(/<GeneRoleTable bgc=\{bgc\} states=\{states\} captain=\{captainWords\(report\)\} secretion=\{secretion\} servedSampleId=\{servedSampleId\}/g) ?? []).length !== 2) found.push('the served sample reaches the gene table from the panel, in both of its branches (T629)');
+    if (!/servedSampleId: string \| null;/.test(table) || (panel.match(/<GeneRoleTable bgc=\{bgc\} states=\{states\} captain=\{captainWords\(report\)\} secretion=\{secretion\} metadata=\{report\.metadata\} servedSampleId=\{servedSampleId\}/g) ?? []).length !== 2) found.push('the served sample reaches the gene table from the panel, in both of its branches (T629)');
     for (const [name, code] of Object.entries(sources)) {
       if (name !== 'services/api.ts' && /fetch\([^;]*annotation-evidence/.test(code)) found.push(`${name} asks the gene evidence endpoint itself: services/api.ts does`);
     }
@@ -14426,7 +14426,7 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
       ['asking again leaving the focus on a button that goes', mutate(TABLE, 'retryEvidence();\n    drawerRef.current?.focus();', 'retryEvidence();')],
       ['asking again not asking', mutate(TABLE, 'retryEvidence();\n    drawerRef.current?.focus();', 'drawerRef.current?.focus();')],
       ['the gene table reading the BGC-level rows again', mutate(TABLE, 'servedSampleId: string | null;', 'servedSampleId: string | null;\n  contextRows: ContextRowsView;')],
-      ['the panel not handing the served sample on', mutate(`${ANNOTATION_DIR}/BgcAnnotationPanel.tsx`, '<GeneRoleTable bgc={bgc} states={states} captain={captainWords(report)} secretion={secretion} servedSampleId={servedSampleId}', '<GeneRoleTable bgc={bgc} states={states} secretion={secretion} servedSampleId={null}')],
+      ['the panel not handing the served sample on', mutate(`${ANNOTATION_DIR}/BgcAnnotationPanel.tsx`, '<GeneRoleTable bgc={bgc} states={states} captain={captainWords(report)} secretion={secretion} metadata={report.metadata} servedSampleId={servedSampleId}', '<GeneRoleTable bgc={bgc} states={states} secretion={secretion} metadata={report.metadata} servedSampleId={null}')],
       ['a component asking the endpoint itself', { ...base, [`${ANNOTATION_DIR}/BgcAnnotationPanel.tsx`]: `${base[`${ANNOTATION_DIR}/BgcAnnotationPanel.tsx`]}\nexport const x = () => fetch('/api/results/annotation-evidence?sample=a&bgc=b');` }],
     ];
     for (const [name, sources] of mutants) assert.ok(geneRowsFindings(sources).length > 0, `the scan must catch: ${name}`);
@@ -14454,7 +14454,7 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
   it('shows the role and the level in one cell, a gene with no summary with the BGC Mining tools\' role and its source, and the values and the evidence in the drawer, not the recorded summary again (T281, T371, T629, T769)', () => {
     const table = read('components/annotation/GeneRoleTable.tsx');
     assert.match(table, /const mining = view\.state === 'annotated' \? null : geneRole\(gene, bgc\);/);
-    assert.match(table, /<AnnotationRoleChip role=\{view\.gene\.role\} \/>\s*<EvidenceLevelBadge level=\{view\.gene\.level\} \/>/);
+    assert.match(table, /<AnnotationRoleChip role=\{view\.gene\.role\} \/>\s*<EvidenceLevelBadge level=\{view\.gene\.level\} role=\{view\.gene\.role\} \/>/);
     assert.doesNotMatch(table, /not computed|Roles from the BGC Mining tools: BGC Annotate|Not in the summary/i, 'the table says no cause: the tab\'s line does');
     assert.match(table, /<AnnotationEvidenceDrawer[\s\S]*?gene=\{openView\.gene\}/);
     assert.doesNotMatch(read('components/annotation/AnnotationEvidenceDrawer.tsx'), /\{gene\.summary\}/, 'T769: the drawer does not print the summary again');
@@ -14526,7 +14526,7 @@ describe('The role a view shows for a gene is read in one place, utils/geneColou
     const found = [];
     const table = files['components/annotation/GeneRoleTable.tsx'] ?? '';
     if (!/const mining = view\.state === 'annotated' \? null : geneRole\(gene, bgc\);/.test(table)) found.push('the gene table asks geneRole for each gene BGC Annotate has no summary of');
-    if (!/<AnnotationRoleChip role=\{view\.gene\.role\} \/>\s*<EvidenceLevelBadge level=\{view\.gene\.level\} \/>/.test(table)) found.push('the gene table\'s role cell is BGC Annotate\'s role chip and its level badge');
+    if (!/<AnnotationRoleChip role=\{view\.gene\.role\} \/>\s*<EvidenceLevelBadge level=\{view\.gene\.level\} role=\{view\.gene\.role\} \/>/.test(table)) found.push('the gene table\'s role cell is BGC Annotate\'s role chip and its level badge');
     if (!/data-testid="gene-role-chip"[^>]*?style=\{\{ backgroundColor: mining\.bg, color: mining\.text \}\}\s*>\s*\{mining\.label\}\s*<\/span>\s*<div data-testid="gene-role-source" className="mt-0\.5 text-caption text-slate-600 dark:text-slate-400">\s*\{mining\.sourceWords\}\s*<\/div>/.test(table)) {
       found.push('the gene table\'s BGC Mining role chip says its words, with its source under it');
     }
@@ -14588,7 +14588,7 @@ describe('The role a view shows for a gene is read in one place, utils/geneColou
     const views = [
       ['the table\'s source caption gone', mutate(TABLE, '{mining.sourceWords}', '')],
       ['the table\'s chip in a summary\'s words', mutate(TABLE, '{mining.label}', '{mining.named}')],
-      ['the table\'s level badge gone', mutate(TABLE, '<EvidenceLevelBadge level={view.gene.level} />', '')],
+      ['the table\'s level badge gone', mutate(TABLE, '<EvidenceLevelBadge level={view.gene.level} role={view.gene.role} />', '')],
       ['a synteny pair unnamed', mutate(SYNTENY, '), ${role.named}, matches', ') matches')],
       ['the synteny figure unnamed', mutate(SYNTENY, 'placed.map(({ pair, gene: g }) => `${pair.source_locus}, ${geneRole(g, bgc).named}, to', 'placed.map(({ pair, gene: g }) => `${pair.source_locus} to')],
       ['the synteny legend gone from the page', mutate(SYNTENY, '<ul aria-label="Query gene roles"', '<ul')],
@@ -15718,7 +15718,7 @@ describe('BGC Annotate\'s annotated TSV, GFF3 and GenBank are offered as downloa
     if (page.indexOf('useAnnotationExports(') > page.indexOf('if (bgcs.length === 0 && report.sample_id)')) found.push('every hook runs before the early returns (error #310, T83)');
     must(found, page, /\{set === 'annotation' && <AnnotationExportsCard sampleId=\{servedSampleId\} view=\{annotatedExports\} onRetry=\{retryExports\} \/>\}/, 'the page draws the section with the listing and the way to ask again, in the annotation set only');
     must(found, panel, /const \{ exports: annotatedExports \} = useAnnotationExports\(servedSampleId\);/, 'an annotated cluster\'s tab asks for the listing');
-    must(found, panel, /<ClusterGenbankDownloads sampleId=\{servedSampleId\} bgcId=\{bgc\.consolidated_id\} annotated=\{annotatedExports\} final=\{finalOutput\.files\} \/>\s*<BgcAnnotationCard summary=\{summary\} resistanceSurfaced=\{resistanceSurfaced\} \/>/, 'the tab offers the cluster\'s own GenBank files in one strip above its summary');
+    must(found, panel, /<ClusterGenbankDownloads sampleId=\{servedSampleId\} bgcId=\{bgc\.consolidated_id\} annotated=\{annotatedExports\} final=\{finalOutput\.files\} \/>\s*<BgcAnnotationCard summary=\{summary\} resistanceSurfaced=\{resistanceSurfaced\} metadata=\{report\.metadata\} \/>/, 'the tab offers the cluster\'s own GenBank files in one strip above its summary');
     const hookAt = panel.indexOf('useAnnotationExports(');
     if (hookAt < 0 || hookAt > panel.indexOf('return (', hookAt)) found.push('the hook runs before the tab returns');
     if (/useAnnotationExports\(/.test(panel.slice(panel.indexOf('export const BgcAnnotationPanel')))) found.push('the not-computed tab asks for the listing: only an annotated cluster does');
@@ -16486,8 +16486,10 @@ describe('BGC Annotate says which annotator did not run, with the reason the rep
     const known = new Set([
       'AnnotationBadges.tsx', 'AnnotationEvidenceDrawer.tsx', 'AnnotatorStates.tsx', 'BgcAnnotateCell.tsx', 'BgcAnnotationCard.tsx',
       'BgcAnnotationPanel.tsx', 'BgcEvidenceRows.tsx', 'EvidenceRowsTable.tsx', 'GeneProductDetails.tsx', 'GeneRoleTable.tsx', 'LocalizationSecretion.tsx', 'RowsStateNote.tsx',
-      'VirulenceAxis.tsx', 'ResistanceCandidates.tsx', 'CharacterizedReferences.tsx',
+      'VirulenceAxis.tsx', 'ResistanceCandidates.tsx', 'CharacterizedReferences.tsx', 'FamilyNames.tsx',
     ]);
+    // FamilyNames.tsx (T827) draws nothing of its own: it writes the ids a summary lists with the names the run records (`utils/familyNames.ts`, the one reader), an id with no entry as the id alone, and the
+    // components that hand it ids draw nothing for a list with none or an annotator that did not run
     // CharacterizedReferences.tsx (T782) draws nothing for a gene with no characterized reference (`geneCharacterizedReferences` is empty: a gene that is not the same protein as a characterized gene of
     // the same species, no summary, or a report written before the card), so no table stands empty
     // VirulenceAxis.tsx (T687) draws nothing for a gene or a cluster whose summary carries no block (`geneVirulence` is `not_recorded`, `StarshipCargoView` is `not_recorded`: a report written
@@ -16624,7 +16626,7 @@ describe('The localization call, the partial-sequence flag and the secretion cla
     must(TABLE, /\{gene\.localization\.state === 'value' && <LocalizationCell gene=\{gene\} states=\{states\} \/>\}/, 'the localization cell is the helper\'s view, for a gene that has a call');
     must(TABLE, /const secretion = geneSecretion\(gene, states, record\);/, 'the class is read through the helper with the run\'s record');
     must(TABLE, /<td colSpan=\{columnCount\}/, 'the empty row spans the columns drawn');
-    must(TABLE, /secretion=\{secretion\}\s+onRetryEvidence/, 'the drawer gets the run\'s secretion record');
+    must(TABLE, /secretion=\{secretion\}\s+metadata=\{metadata\}\s+onRetryEvidence/, 'the drawer gets the run\'s secretion record');
     must(TABLE, /aria-label=\{`\$\{subject\.genes\} with their product, role, evidence level, protein class, integrity, localization and secretion/, 'the scroll region is named with the merged columns');
     // the drawer and the gene panel
     must(DRAWER, /<LocalizationDetail gene=\{gene\} states=\{states\} \/>/, 'the drawer\'s localization block is the detail');
@@ -16682,7 +16684,7 @@ describe('The localization call, the partial-sequence flag and the secretion cla
     catches(findings, mutated(TABLE, 'const showWhere = columns.localization.shown || columns.secretion.shown;', 'const showWhere = columns.localization.shown;'), 'when either half has a value');
     catches(findings, mutated(TABLE, '<SecretionChip klass={secretion.secretion.klass} word={secretion.secretion.word} meaning={secretion.secretion.meaning} />', ''), 'the chip of the helper');
     catches(findings, mutated(TABLE, "{gene.localization.state === 'value' && <LocalizationCell gene={gene} states={states} />}", "{gene.localization.state === 'value' ? gene.localization.value : null}"), 'the localization cell is the helper');
-    catches(findings, mutated(TABLE, '          secretion={secretion}\n          onRetryEvidence', '          onRetryEvidence'), 'gets the run\'s secretion record');
+    catches(findings, mutated(TABLE, '          secretion={secretion}\n          metadata={metadata}\n          onRetryEvidence', '          onRetryEvidence'), 'gets the run\'s secretion record');
     // the drawer and the panel
     catches(findings, mutated(DRAWER, '<LocalizationDetail gene={gene} states={states} />', '<span>{gene.localization.state}</span>'), 'the detail');
     catches(findings, mutated(DRAWER, '<SecretionDetail secretion={secretionView.secretion} />', ''), 'a block of the classical-secretion class');
@@ -18711,7 +18713,7 @@ describe('The virulence axis, the Starship position and the host context are dat
     must(AXIS, /role="region"\s+aria-label=\{`\$\{label\} \(scrolls sideways on a narrow screen\)`\}\s+tabIndex=\{0\}/, 'the rows table scrolls in a labelled, focusable region');
     must(AXIS, /if \(block\.evidenceIds\.length === 0\) return null;/, 'a block with no row draws no rows section');
     must(AXIS, /\{ownsState && <RowsStateNote /, 'the state of the rows is drawn once');
-    must(DRAWER, /\{virulence\.state === 'block' && \(\s*<div className="space-y-1 sm:col-span-2" data-testid="annotation-gene-virulence">\s*<Term>Virulence<\/Term>\s*<Value>\s*<VirulenceDetail view=\{virulence\} \/>/, 'the drawer has the Virulence term');
+    must(DRAWER, /\{virulence\.state === 'block' && \(\s*<div className="space-y-1 sm:col-span-2" data-testid="annotation-gene-virulence">\s*<Term>Virulence<\/Term>\s*<Value>\s*<VirulenceDetail view=\{virulence\} role=\{gene\.role\} \/>/, 'the drawer has the Virulence term (T827: with the gene\'s role, so a supported association that gave the role says so)');
     must(DRAWER, /\{virulence\.state === 'block' && virulenceRows !== null && \(\s*<VirulenceEvidenceSection block=\{virulence\.block\} rows=\{virulenceRows\}/, 'the drawer lists the rows behind the statement');
     must(DRAWER, /const virulence = geneVirulence\(gene\);/, 'the drawer asks the helper');
     // the table: a column drawn when some gene has a claim
@@ -19118,7 +19120,7 @@ describe('The web draws no count "without same-strain or same-species donors" (T
     if (REMOVED_COMPONENT in files) found.push(`${REMOVED_COMPONENT}: the component is back`);
     // the drawer's Evidence level term is the level's badge and name
     const drawer = strip(files[DRAWER] ?? '');
-    if (!/<Term rule=\{<RuleLink id="BA-5" \/>\}>Evidence level<\/Term>\s*<Value>\s*<EvidenceLevelBadge level=\{gene\.level\} \/>\s*\{gene\.levelName && <span className="ml-1\.5 font-semibold">\{gene\.levelName\}<\/span>\}\s*<\/Value>/.test(drawer)) found.push(`${DRAWER}: the Evidence level term is the level's badge and name, as BA-5 gives it`);
+    if (!/<Term rule=\{<RuleLink id="BA-5" \/>\}>Evidence level<\/Term>\s*<Value>\s*<EvidenceLevelBadge level=\{gene\.level\} role=\{gene\.role\} \/>\s*\{gene\.levelName && <span className="ml-1\.5 font-semibold">\{gene\.levelName\}<\/span>\}\s*<\/Value>/.test(drawer)) found.push(`${DRAWER}: the Evidence level term is the level's badge and name, as BA-5 gives it`);
     if (!/export interface GeneSummaryView \{/.test(files[HELPER] ?? '')) found.push(`${HELPER}: the gene view is where it was`);
     return found;
   }
@@ -19141,7 +19143,7 @@ describe('The web draws no count "without same-strain or same-species donors" (T
     caught(CARD, "import React, { useMemo } from 'react';", "import React, { useMemo } from 'react';\nimport { donorIndependence } from '../../utils/annotationRecord';", 'donorIndependence');
     caught(DRAWER, '{gene.levelName && <span className="ml-1.5 font-semibold">{gene.levelName}</span>}', '{gene.levelName && <span className="ml-1.5 font-semibold">{gene.levelName}</span>}\n            {gene.levelIndependent && <span className="block">{gene.levelIndependent.words}</span>}', 'levelIndependent');
     caught(DRAWER, '{gene.levelName && <span className="ml-1.5 font-semibold">{gene.levelName}</span>}', '{gene.levelName && <span className="ml-1.5 font-semibold">{gene.levelName}</span>}\n            <span>Without hits to references of the same strain or species: E3</span>', 'Without hits to references of the same strain');
-    caught(DRAWER, '<EvidenceLevelBadge level={gene.level} />', '<EvidenceLevelBadge level={gene.level} />\n            <span>{gene.level_independent}</span>', 'level_independent');
+    caught(DRAWER, '<EvidenceLevelBadge level={gene.level} role={gene.role} />', '<EvidenceLevelBadge level={gene.level} role={gene.role} />\n            <span>{gene.level_independent}</span>', 'level_independent');
     caught(HELPER, 'export interface GeneSummaryView {', 'export const DONOR_INDEPENDENCE_WORDS = "without same-strain or same-species donors";\nexport interface GeneSummaryView {', 'DONOR_INDEPENDENCE');
     caught(HELPER, 'export interface GeneSummaryView {', 'export const donorIndependence = (metadata) => metadata.reconciliation.donor_independence;\nexport interface GeneSummaryView {', 'donorIndependence');
     caught(HELPER, 'export interface GeneSummaryView {', 'export interface LevelIndependentView { level: string }\nexport interface GeneSummaryView {', 'LevelIndependent');
@@ -21764,6 +21766,17 @@ describe("The dashboard's parts: tokens that hold their contrast in both themes,
       if (!tones.every(isHex)) continue;
       for (let i = 0; i < 6; i += 1) for (let j = i + 1; j < 6; j += 1) if (deltaE(tones[i], tones[j]) < 9) wrong.push(`mark: compounds ${i + 1} and ${j + 1} are ${deltaE(tones[i], tones[j]).toFixed(1)} apart in the ${theme} theme, under 9`);
     }
+    // T827: the PIRSR slice of the integrity donut has a tone of its own in each theme, told apart (OKLab delta E >= 12) from the other slices' tones, which are fixed colours of the donut
+    for (const theme of ['light', 'dark']) {
+      const tone = theme === 'light' ? c.chart?.pirsr?.DEFAULT : c.chart?.pirsr?.dark;
+      if (!isHex(tone)) {
+        wrong.push(`chart.pirsr: a ${theme} tone, #rrggbb`);
+        continue;
+      }
+      for (const [state, other] of [['competent', '#047857'], ['truncated model', '#f59e0b'], ['degraded', '#dc2626']]) {
+        if (deltaE(tone, other) < 12) wrong.push(`chart.pirsr: the ${theme} tone ${tone} is ${deltaE(tone, other).toFixed(1)} from the ${state} slice ${other}, under 12`);
+      }
+    }
     // the icicle: paper text on the section's tone itself, ink on each lighter mix, 4.5:1, in both themes and for every section
     const MIXES = [1, 0.45, 0.3, 0.2, 0.12];
     for (const theme of ['light', 'dark']) {
@@ -21806,6 +21819,8 @@ describe("The dashboard's parts: tokens that hold their contrast in both themes,
       ['a heat step whose text is under 4.5:1', (c) => { c.chart['heat-2'].DEFAULT = '#64748b'; }],
       ['a heat step out of order', (c) => { c.chart['heat-3'].DEFAULT = '#e2e8f0'; }],
       ['the paper of the dark theme is white', (c) => { c.chart.paper.dark = '#ffffff'; }],
+      ['the PIRSR slice the colour of the competent one', (c) => { c.chart.pirsr.DEFAULT = '#047857'; }],
+      ['the PIRSR slice without a dark tone', (c) => { delete c.chart.pirsr.dark; }],
       ['two levels the same', (c) => { c.level.e5.DEFAULT = c.level.e4.DEFAULT; }],
       ['E5 a hue instead of the neutral grey', (c) => { c.level.e5.dark = '#c026d3'; }],
       ['a level scale turned the wrong way on a dark page', (c) => { c.level.e1.dark = '#0f766e'; c.level.e4.dark = '#ccfbf1'; }],
@@ -23461,5 +23476,87 @@ describe('The integrity check of two kinds is read in one place and named by its
     // the annotator's id and the pages' words are not the feature's old name
     assert.deepStrictEqual(findings({ ...base, 'components/other/Other.tsx': "export const a = 'catalytic_integrity';" }), []);
     assert.ok(findings({ ...base, [PANELS]: `${base[PANELS]}\nexport const x = integrityPanel(genes);` }).some((f) => f.includes('integrityPanels returns')));
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+// T827 (the user's decisions of 2026-11-21): the pages say the new annotation data in their own words. The words are pinned by `newDataRender.test.mjs`, the palette by `roleColours.test.mjs`; this block pins the
+// wiring in the sources, with mutants: a family is drawn through `FamilyChips` / `FamilyLabel` (never as its raw id), the evidence level beside a role goes through `EvidenceLevelBadge`'s `role`, the virulence
+// section is opened by `virulenceRoleWords`, the role donut's legend has the chart's key alone, and the PIRSR slice has a colour token, not a hex.
+// ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+describe('The pages draw the new annotation data through the readers that name it (T827)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const CARD = 'components/annotation/BgcAnnotationCard.tsx';
+  const DRAWER = 'components/annotation/AnnotationEvidenceDrawer.tsx';
+  const FAMILIES = 'components/annotation/FamilyNames.tsx';
+  const AXIS = 'components/annotation/VirulenceAxis.tsx';
+  const BADGES = 'components/annotation/AnnotationBadges.tsx';
+  const TABLES = ['components/annotation/GeneRoleTable.tsx', 'components/genes/StarshipGenesTable.tsx'];
+  const ROLES = 'components/dashboard/starship/GeneAnnotationSection.tsx';
+  const PANELS = 'utils/bgcAnnotationDashboard.ts';
+  const FILES = [CARD, DRAWER, FAMILIES, AXIS, BADGES, ...TABLES, ROLES, PANELS];
+  const sources = () => Object.fromEntries(FILES.map((rel) => [rel, read(rel)]));
+
+  function findings(all) {
+    const found = [];
+    const must = (rel, pattern, message) => {
+      if (!pattern.test(all[rel] ?? '')) found.push(`${rel}: ${message}`);
+    };
+    const mustNot = (rel, pattern, message) => {
+      const code = (all[rel] ?? '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+      if (pattern.test(code)) found.push(`${rel}: ${message}`);
+    };
+    // item 6: a family is its id and its name, from the one reader; the card and the table lists are FamilyChips, the drawer's subclass a FamilyLabel, and no raw class id is printed
+    must(FAMILIES, /familyName\(metadata, value, kind\)/, 'a chip names its family through utils/familyNames.ts');
+    must(FAMILIES, /\{view\.note !== null && <span data-testid="family-note">/, 'a family the package marks deleted says so');
+    mustNot(FAMILIES, /family_names|reconciliation/, 'the names are read by familyNames.ts alone');
+    must(CARD, /<FamilyChips values=\{view\.values\} metadata=\{metadata\} kind=\{kind\} \/>/, 'the card and the table list their families with their names');
+    must(CARD, /kind="tf_family"/, 'the transcription-factor families are named as such');
+    must(CARD, /kind="tc_family"/, 'the TCDB families are named as such');
+    mustNot(CARD, /\{value\}\s*<\/li>/, 'a family chip is its raw id');
+    must(DRAWER, /Subclass <FamilyLabel view=\{familyName\(metadata, gene\.subclass\)\} \/>/, 'the drawer names the subclass');
+    mustNot(DRAWER, /\{gene\.classId\}/, 'the raw class id is printed under the class words');
+    // item 8: the reaction-class term is drawn only for what it says
+    must(DRAWER, /const ecListed = gene\.ecConsensus \? gene\.ecVotes\.length > 0 : gene\.ec\.length > 0;/, 'the EC term is listed only when there is an EC or a vote');
+    must(DRAWER, /\(gene\.reactionClass \|\| gene\.functionWithheld \|\| ecListed\)/, 'the term is drawn only for a reaction class, a withheld function or a listed EC');
+    mustNot(DRAWER, /gene\.functionWithheld \|\| gene\.ecConsensus/, 'the term is drawn for every gene the consensus recorded');
+    // item 3: the level beside a role a track gives
+    must(BADGES, /levelNameFor\(known, role\)/, 'the badge names its level beside the gene\'s role');
+    for (const rel of [...TABLES, DRAWER]) must(rel, /<EvidenceLevelBadge level=\{[\w.]+\.level\} role=\{[\w.]+\.role\} \/>/, 'the gene\'s level is named with its role');
+    must(DRAWER, /gene\.levelName/, 'the drawer writes the level\'s name for the gene');
+    // item 5: the virulence section says that a supported association gave the role
+    must(AXIS, /virulenceRoleWords\(block\.association, role\)/, 'the virulence section opens with the words of the association and the role');
+    mustNot(AXIS, /VIRULENCE_BESIDE_ROLE_WORDS/, 'the section writes the old words whatever the role');
+    must(DRAWER, /<VirulenceDetail view=\{virulence\} role=\{gene\.role\} \/>/, 'the drawer hands the gene\'s role to the section');
+    // item 7: one swatch for each row of the role donut
+    must(ROLES, /label: roleWords\(role\), plain: roleWords\(role\), count: n, tone:/, 'the role donut\'s row is the words; the chart\'s own key is its swatch');
+    mustNot(ROLES, /label: \(<span className="inline-flex items-baseline gap-1\.5"><RoleSwatch role=\{role\} \/>\{roleWords\(role\)\}<\/span>\), plain/, 'the role donut\'s row has a second swatch');
+    // item 2: the PIRSR slice is a token of the dashboards' set and its own state of the donut
+    must(PANELS, /competent_pirsr: \{ word: 'Competent \(PIRSR, positive only\)', tone: 'var\(--dv-pirsr\)' \}/, 'the PIRSR slice has its words and its colour token');
+    must(PANELS, /gene\.integrity === 'competent' && gene\.integritySource === 'pirsr' \? 'competent_pirsr' : gene\.integrity/, 'a competent verdict of the PIRSR source is its own slice');
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(findings(sources()), []);
+  });
+
+  it('is not defeated: mutated sources are caught (the scan itself)', () => {
+    const base = sources();
+    const caught = (rel, from, to, text) => {
+      assert.ok(base[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      const found = findings({ ...base, [rel]: base[rel].split(from).join(to) });
+      assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    caught(FAMILIES, 'familyName(metadata, value, kind)', 'value', 'names its family through');
+    caught(CARD, '<FamilyChips values={view.values} metadata={metadata} kind={kind} />', '<ul>{view.values.map((value) => <li key={value}>{value}</li>)}</ul>', 'list their families with their names');
+    caught(DRAWER, 'Subclass <FamilyLabel view={familyName(metadata, gene.subclass)} />', 'subclass {gene.subclass}', 'names the subclass');
+    caught(DRAWER, 'const ecListed = gene.ecConsensus ? gene.ecVotes.length > 0 : gene.ec.length > 0;', 'const ecListed = gene.ecConsensus;', 'only when there is an EC or a vote');
+    caught(BADGES, 'levelNameFor(known, role)', 'LEVEL_NAMES[known]', 'beside the gene\'s role');
+    caught(AXIS, 'virulenceRoleWords(block.association, role)', 'virulenceRoleWords(block.association, null)', 'the association and the role');
+    caught(DRAWER, '<VirulenceDetail view={virulence} role={gene.role} />', '<VirulenceDetail view={virulence} role={null} />', 'hands the gene\'s role');
+    caught(TABLES[0], '<EvidenceLevelBadge level={view.gene.level} role={view.gene.role} />', '<EvidenceLevelBadge level={view.gene.level} />', 'named with its role');
+    caught(ROLES, 'label: roleWords(role), plain: roleWords(role), count: n, tone:', 'label: (<span className="inline-flex items-baseline gap-1.5"><RoleSwatch role={role} />{roleWords(role)}</span>), plain: roleWords(role), count: n, tone:', 'second swatch');
+    caught(PANELS, "tone: 'var(--dv-pirsr)' }", "tone: '#34d399' }", 'colour token');
   });
 });

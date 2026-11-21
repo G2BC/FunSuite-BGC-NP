@@ -162,7 +162,7 @@ const ROLE_TAKES: Readonly<Record<AnnotationRole, string>> = {
   activation_processing: 'Activates an enzyme or processes a precursor.',
   transport: 'Moves the product or an intermediate. Needs a transport vote (TCDB, ConTP or a Pfam transporter family) and a transmembrane segment; a topology no source assessed keeps the role, flagged.',
   regulation: 'A transcription-factor call or a known-regulator match.',
-  resistance_immunity: 'Comes only from a confirmed E1 reference whose own role is resistance; no duplication, co-location or resistance-profile signal gives it.',
+  resistance_immunity: 'A confirmed E1 reference whose own role is resistance, or a self-resistance candidate whose protein belongs to a documented target family. A duplication alone, a co-location or a resistance-profile hit never gives it.',
   other_enzymatic: 'An enzyme with no biosynthetic role above: an enzymatic class that gives none, or enzyme evidence with no class.',
   signaling: 'A protein kinase: a serine/threonine, tyrosine or histidine kinase.',
   nonself_recognition: 'An NLR-like, heterokaryon-incompatibility (HET) or HeLo / prion-forming-domain protein.',
@@ -193,8 +193,8 @@ const NEVER_CLAIMS: ReadonlyArray<{ title: string; text: string }> = [
     text: 'Only a collinear NRPS that passes every gate is assembled. A fragment is shown and never scored, and where a curated structure applies the prediction is kept as a benchmark.',
   },
   {
-    title: "Virulence and resistance sit beside a gene's role",
-    text: 'They never set a role, protein class, EC number or evidence level, and no computed signal gives the role resistance / immunity.',
+    title: 'Virulence and resistance roles need evidence',
+    text: 'The virulence and resistance statements sit beside a gene\'s role and never change its protein class, EC number or evidence level. A gene takes the role virulence only when its association is supported, and resistance / immunity only from a confirmed reference or a documented target family; a prediction, a position on a Starship, a co-location or a resistance-profile hit gives neither.',
   },
   {
     title: 'Not assessed is not negative',
@@ -718,8 +718,8 @@ export const AboutPage: React.FC<{ navigate?: (route: string) => void }> = () =>
       name: 'Integrity check (annotator catalytic_integrity)',
       step: BGC_ANNOTATE,
       category: 'Integrity',
-      methodology: 'Cited residue rules (28 rules on 39 Pfam models) on HMMER’s hmmalign (pyhmmer) of the Pfam domains of the InterProScan run; antiSMASH’s active-site finder for KS, AT, ACP and TE domains; the state of a Starship component',
-      role: 'Whether the residues a protein needs are intact, in two kinds: catalytic integrity for an enzyme, domain integrity for a protein that is no enzyme (a regulator, a Starship component). The verdict is competent, degraded, truncated model, not assessed or not applicable. A degraded catalytic domain blocks E1 unless its characterized reference lacks the same residue; E2 needs competent.',
+      methodology: 'Cited residue rules (28 rules on 39 Pfam models) on HMMER’s hmmalign (pyhmmer) of the Pfam domains of the InterProScan run; antiSMASH’s active-site finder for KS, AT, ACP and TE domains; InterProScan’s PIRSR rules, which give a positive verdict only; the state of a Starship component',
+      role: 'Whether the residues a protein needs are intact, in two kinds: catalytic integrity for an enzyme, domain integrity for a protein that is no enzyme (a regulator, a Starship component). The verdict is competent, degraded, truncated model, not assessed or not applicable. A verdict of InterProScan’s PIRSR rule is positive only: it reports a site it finds and never a loss, so it is drawn apart as Competent (PIRSR, positive only). A degraded catalytic domain blocks E1 unless its characterized reference lacks the same residue; E2 needs competent.',
       status: 'heuristic',
       statusNote: 'The rules are FunSuite data, each with its reference (M-CSA and UniProt features); the alignment is HMMER’s own.',
       citation: 'Eddy (2011) PLoS Comput. Biol.',
@@ -799,7 +799,7 @@ export const AboutPage: React.FC<{ navigate?: (route: string) => void }> = () =>
       step: BGC_ANNOTATE,
       category: 'Virulence Phenotypes',
       methodology: 'DIAMOND blastp (ultra-sensitive) of each BGC protein against the PHI-base 4.19 proteins, kept in a plant-host and an animal-host partition; the host context you declare chooses the partitions',
-      role: 'A hit transfers the virulence phenotype of a mutant in a stated pathogen and host (reduced virulence, loss of pathogenicity, increased virulence, effector, tested negative), never a function. A tested negative is evidence against. Recorded beside the role: it sets no role and no level.',
+      role: 'A hit transfers the virulence phenotype of a mutant in a stated pathogen and host (reduced virulence, loss of pathogenicity, increased virulence, effector, tested negative), never a function. A tested negative is evidence against. A hit alone sets no role and no level; a near-identical hit can make the virulence association of a gene supported, and a supported association gives the role virulence (P19).',
       status: 'wrapped',
       statusNote: 'Upstream DIAMOND runs in funsuite-mibig-blast against the pinned PHI-base release, downloaded by funsuite setup; the levels (E2 to E4, never E1) follow floors measured on the proteins of PHI-base itself, by host track, phenotype class and relation of the pathogens; the levels are FunSuite rules, not a PHI-base assertion.',
       citation: 'Urban et al. (2025) Nucleic Acids Res.',
@@ -812,7 +812,7 @@ export const AboutPage: React.FC<{ navigate?: (route: string) => void }> = () =>
       step: BGC_ANNOTATE,
       category: 'Virulence Families',
       methodology: 'Curated lookup of effector- and virulence-associated Pfam, InterPro and MEROPS families over the domain and peptidase rows the same run already holds; no search of its own',
-      role: "Says a protein carries a family curated as effector-specific, virulence-associated or context-only, with the family's host track. The role of the family is a property of its entry, not a function of the protein. Recorded beside the role.",
+      role: "Says a protein carries a family curated as effector-specific, virulence-associated or context-only, with the family's host track. The role of the family is a property of its entry, not a function of the protein. A family curated as effector-specific or virulence-associated can make the association supported, which gives the role virulence (P19).",
       status: 'heuristic',
       statusNote: 'FunSuite code over a curated table (funsuite-heuristic) with a primary reference and DOI for each of its entries, in the resource file; it runs no tool and downloads nothing. The table is proposed, for the PI to review.',
       citation: null,
@@ -851,7 +851,7 @@ export const AboutPage: React.FC<{ navigate?: (route: string) => void }> = () =>
       step: BGC_ANNOTATE,
       category: 'Reconciliation',
       methodology: 'Rule over the rows of PHI-base, the virulence families, the classifiers and the Starship position; correlated sources count once',
-      role: "Writes one statement per gene beside its role: supported, candidate, tested negative or none, with the level and the kinds of evidence, and the plant track's Effector candidate. It changes no role, class, EC number or evidence level.",
+      role: "Writes one statement per gene: supported, candidate, tested negative or none, with the level and the kinds of evidence, and the plant track's Effector candidate. A supported statement gives the gene the role virulence, unless it already has a cluster, transport, regulation, Starship, transposon, meiotic-drive, nonself-recognition, stress-resistance or resistance role; no statement changes a class, EC number or evidence level.",
       status: 'heuristic',
       statusNote: 'funsuite-heuristic:virulence-axis. A gene is supported only when a curated row backs it and the release gate (the calibration measurements) is open for the declared host: the PHI-base, EffectorP and FunVFPred measurements are recorded, so the gate is open under every host. A gene that would be supported while the gate is closed is a candidate and says why.',
       citation: null,
@@ -892,7 +892,7 @@ export const AboutPage: React.FC<{ navigate?: (route: string) => void }> = () =>
       step: BGC_ANNOTATE,
       category: 'Resistance Candidates',
       methodology: 'Two-allele test: a gene of a cluster that is a conserved single-copy marker with a further copy outside every cluster is a candidate (E3 at most); a curated panel of 12 target families adds the documented configurations of a matched family',
-      role: "Flags a cluster and lists the candidate genes with their marker, copy counts and distance to the cluster's boundary. Recorded beside the role: it sets no role, protein class or level. Self-resistance candidates concern a cluster's own product. They are not antifungal-susceptibility predictions and say nothing about clinical resistance.",
+      role: "Flags a cluster and lists the candidate genes with their marker, copy counts and distance to the cluster's boundary. A candidate whose protein belongs to a documented target family gives the gene the role resistance / immunity (P6); any other candidate sets no role, protein class or level. Self-resistance candidates concern a cluster's own product. They are not antifungal-susceptibility predictions and say nothing about clinical resistance.",
       status: 'heuristic',
       statusNote: 'funsuite-heuristic:two-allele-core-duplication; the constants were measured on three Eurotiomycetes genomes with antiSMASH as the only detector and kept, the cluster-level candidates are shown only while the release gate is open (it is closed until the error rate of the criterion is approved), and the panel of target families is proposed, for the PI to review. A candidate’s place relative to the core extent is a field, not a rule. No horizontal-transfer criterion. A Gene Prediction single sequence whose BGC genes carry a marker copy holds no second allele: the test is not assessable for it, which is not a negative.',
       citation: 'Jenkinson et al. (2023) J. Ind. Microbiol. Biotechnol.',
@@ -1319,7 +1319,7 @@ export const AboutPage: React.FC<{ navigate?: (route: string) => void }> = () =>
           </div>
         </div>
         <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed max-w-4xl">
-          A role comes only from evidence at E3 or stronger; weaker evidence is support and never a role alone. The level is the strongest evidence after every cap, and only reconciliation assigns it. A BGC&apos;s evidence tier is read from the detector types behind the genes of its core, not from a count of tools:
+          A role from a protein class comes only from evidence at E3 or stronger; weaker evidence is support and never a role alone. The level is the strongest evidence after every cap, and only reconciliation assigns it. The roles virulence and resistance / immunity are given by their own track, which informs no level, so such a gene can stand at E5: its level then reads &quot;Level not informed: the role comes from the virulence track&quot; (or &quot;the self-resistance track&quot;). A BGC&apos;s evidence tier is read from the detector types behind the genes of its core, not from a count of tools:
         </p>
         <dl className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3 max-w-5xl" data-testid="about-tiers">
           {Object.entries(TIER_WORDS).map(([word, entry]) => (
@@ -1335,13 +1335,13 @@ export const AboutPage: React.FC<{ navigate?: (route: string) => void }> = () =>
       <section aria-labelledby="about-tracks-heading" className="space-y-4">
         <h2 id="about-tracks-heading" className="text-xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
           <Bug className="w-5 h-5 text-rose-600 dark:text-rose-400" aria-hidden="true" />
-          <span>Virulence and Resistance, Beside the Role</span>
+          <span>Virulence and Resistance Tracks</span>
         </h2>
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
           <div className="bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-2 shadow-sm">
             <h3 className="text-sm font-bold text-rose-700 dark:text-rose-400">Virulence: Two Host Tracks</h3>
             <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              Virulence is a statement recorded beside a gene&apos;s role, never a role: the gene keeps its role, class, EC numbers and evidence level whatever it says. Plant and animal hosts are different tracks, and the host context of the sample (plant, animal, both, or not declared) is a value you give; FunSuite never infers it from the organism. A tool that needs a declared host is not requested under an undeclared one, and the report records why. The head of a dashboard names the host context the run declared, the undeclared default included, and its tooltip says why a tool aimed at one host was not requested and whether a release gate is closed. The virulence panel charts only the genes the run grades as supported.
+              Virulence is a statement recorded for each gene: it never changes the gene&apos;s protein class, EC numbers or evidence level, and it gives the role virulence only when it is supported (a curated family or a near-identical PHI-base hit; a prediction never does, and a gene that already has a cluster or functional role keeps it). Plant and animal hosts are different tracks, and the host context of the sample (plant, animal, both, or not declared) is a value you give; FunSuite never infers it from the organism. A tool that needs a declared host is not requested under an undeclared one, and the report records why. The head of a dashboard names the host context the run declared, the undeclared default included, and its tooltip says why a tool aimed at one host was not requested and whether a release gate is closed. The virulence panel charts only the genes the run grades as supported.
             </p>
             <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
               No validated host-matched effector predictor exists for human or animal-pathogenic fungi: on the animal track the evidence shown is curated-reference (PHI-base) and family evidence. A PHI-base hit is the phenotype of a mutant in a stated pathogen and host; a tested negative is evidence against, shown with its species and PubMed id. The Effector candidate chip exists on the plant track only. A Starship position says a gene or cluster lies within an element of the sequence analysed, and nothing about how it got there.
@@ -1350,7 +1350,7 @@ export const AboutPage: React.FC<{ navigate?: (route: string) => void }> = () =>
           <div className="bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-2 shadow-sm">
             <h3 className="text-sm font-bold text-purple-700 dark:text-purple-400">Resistance: Self-Resistance Is Not Antifungal Susceptibility</h3>
             <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              A self-resistance candidate (the flag on a gene and, while its release gate is open, the cluster&apos;s list and the dashboards&apos; summary) is a hypothesis about a cluster: a conserved single-copy gene of the cluster that has a second copy outside every cluster, which is how a cluster can protect its producer from its own product. It is recorded beside the role and sets no role, protein class or evidence level. Self-resistance candidates concern a cluster&apos;s own product. They are not antifungal-susceptibility predictions and say nothing about clinical resistance, and FunSuite does not annotate how a strain responds to antifungal drugs: it calls no CYP51A, FKS1 or other marker of a strain.
+              A self-resistance candidate (the flag on a gene and, while its release gate is open, the cluster&apos;s list and the dashboards&apos; summary) is a hypothesis about a cluster: a conserved single-copy gene of the cluster that has a second copy outside every cluster, which is how a cluster can protect its producer from its own product. It sets no protein class or evidence level, and it sets no role unless the protein belongs to a target family the curated panel documents, in which case the gene takes the role resistance / immunity. Self-resistance candidates concern a cluster&apos;s own product. They are not antifungal-susceptibility predictions and say nothing about clinical resistance, and FunSuite does not annotate how a strain responds to antifungal drugs: it calls no CYP51A, FKS1 or other marker of a strain.
             </p>
             <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
               The test needs the second copy to be in the sequence analysed, so a Gene Prediction single sequence whose clusters hold a copy of such a gene is not assessable, because the second copy would be in the host genome: the result records &quot;not assessable&quot; where a genome records a count, because undefined is not negative. A genome with no candidate records 0, and so does a single sequence whose clusters hold no copy of such a gene, since the test cannot fire on it whatever the host genome holds. A BUSCO marker is a proxy for essentiality, not essentiality. A documented target family is a configuration documented elsewhere (the compound, the species, the kind of evidence and the reference), never the mode of action of this cluster&apos;s product. A match to a bacterial AMR profile (Resfams) is a resemblance to a bacterial model and informs no level. Efflux pumps are annotated as transport.

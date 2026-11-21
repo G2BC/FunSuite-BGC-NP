@@ -1266,10 +1266,10 @@ ingested at all since T370).
   characters, a bare symbol or `protein <symbol>`, a first word `Uncharacterized`, a dangling `subunit`, or one of the Guidelines' phrases and terms to
   avoid. *Not done by P18:* a name is never built by parsing a database title; the input product is never read (decisions 34 and 38; §29).
 
-- **P19 The virulence axis: a property beside the role.** *(Card T686, board decision 79 with T677 D1 = A and D3 = B; policies 1.36.0, rule version 1, `method` `funsuite-heuristic:virulence-axis`;
+- **P19 The virulence axis: a property beside the role, and the role virulence when it is supported.** *(Card T686, board decision 79 with T677 D1 = A and D3 = B; policies 1.36.0, rule version 1, `method` `funsuite-heuristic:virulence-axis`;
   `bgc_annotate/virulence_axis.py`, §32.11.)* Effector and virulence status is a **recorded property of a gene beside its role, never a role**: `GeneAnnotation.virulence` (`VirulenceAnnotation`,
   data dictionary §8.B3) is filled from the gene's `phi_hit`, `virulence_family`, `effector_prediction`, `virulence_prediction` and `starship_cargo_position` rows, **every one in `never_informs_level`**,
-  and it changes no `role`, `protein_class`, `reaction_class`, `ec` or `level`. A row makes a claim only when it says so (a `phi_hit` or classifier row by `polarity`; a family row by its class); its level
+  and it changes no `protein_class`, `reaction_class`, `ec` or `level` (its one effect on the role is T826's `role_move`, below: a supported association gives the role `virulence`). A row makes a claim only when it says so (a `phi_hit` or classifier row by `polarity`; a family row by its class); its level
   is its hint held to the policies' `caps` (a family's read with the gene's secretion class, `virulence_family_table.family_level`; T681's `virulence.secretion_gate`, which P19 reads from the same file).
   **`supported`** needs one positive row at E1-E3 that is **not a classifier** (a PHI-base hit that transfers a virulence phenotype, or a curated `effector_specific` / `virulence_associated` family) **and
   T688's release gate open**: `release_gate.measurements` records T688's measurements 1, 1b, 2 and 3 (each with the sha256 of its record), so `supported` can be set under every `host_context` (plant since 2026-11-05;
@@ -1279,7 +1279,7 @@ ingested at all since T370).
   rises** (T677 D3 = B) only to a measured constant of `classifier_calibration` once it exists (none does): a classifier never gives `supported`, whatever its level. **Secretion gates strength, never
   existence.** The BGC summary carries the Starship cargo position (`starship_cargo`, a position only). Numbers and switches are data (`policies.P19`); `metadata.reconciliation.virulence` records the
   host context, what became of each annotator of the axis (the reasons of the ones that did not run), the release gate, the counts by association and by evidence kind.
-- **P20 The enzyme rule: an enzyme with no role is other enzymatic.** *(Card T825, the user's decisions of 2026-11-20; policies 1.55.0, rule version 1, `method` `funsuite-heuristic:enzyme-role`;
+- **P20 The fallback roles: a gene with no role vote takes regulation, signaling, other enzymatic or other cellular.** *(Card T825, the user's decisions of 2026-11-20; policies 1.55.0, rule version 1, `method` `funsuite-heuristic:enzyme-role`;
   `bgc_annotate/enzyme_role.py`.)* Until T825 a gene with evidence that it is an enzyme and no role-giving class was `unknown_conserved`: 52.3 % of the 25,294 genes of the 368 kept Starships and 43.4 % of the
   1,685 cluster genes of the *Fusarium avenaceum* genome (main eda0da8e). A gene that would otherwise end `unknown_conserved` (no role vote, no captain row, a level below E5) now takes `other_enzymatic`
   when at least one sign holds: **A1** an accepted EC (P17); **A2** a confirmed E1 characterised reference with a reaction class (a shown activity); **A3** a KofamScan `kegg_ko` row (a KO KofamScan assigned) whose

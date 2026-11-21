@@ -399,7 +399,7 @@ class TestClusterMembership:
         gene = gene_of(place(self.COLLISION, ["G1", "G2"], res=res))
         assert gene.role == role and len(gene.conflicts) == conflicts
         if role == "tailoring":
-            assert "P4 keeps the role: the characterized reference Swiss-Prot Fungi:Q4WHT8" in gene.summary and "(P1, card T825)" in gene.summary
+            assert "P4 keeps the role: the characterized reference Swiss-Prot Fungi:Q4WHT8" in gene.summary and "(P1)" in gene.summary
 
     def test_the_collision_role_is_one_of_the_three_the_loader_names(self):
         with pytest.raises(rc.ReconciliationResourceError, match="p4_collision.role"):

@@ -68,7 +68,7 @@ class TestTheEcRoute:
         assert (gene.protein_class, gene.role, gene.level) == (klass, role, "E1")
         label = rc.load_resources().klass(klass).label
         named = "the characterized reference Swiss-Prot Fungi:P00001 (reference P00001)"
-        assert f"The class {label} is named by {named}: its EC {ec[0]} lies in EC " in gene.summary and "which the class map says defines it (P1, card T534)" in gene.summary
+        assert f"The class {label} is named by {named}: its EC {ec[0]} lies in EC " in gene.summary and "which the class map says defines it (P1)" in gene.summary
         assert f"Role from the class {label} (named by {named})" in gene.summary
         assert rows[1].evidence_id in gene.evidence_ids  # the reference is the class's evidence
         facts = result.summary["reference_class"]
@@ -152,7 +152,7 @@ class TestTheNameTable:
         rows = [pfam(OTHER), reference(["2.4.1.-"], activity=False)]
         gene, result = the_gene(rows, res=res)
         assert (gene.protein_class, gene.role, gene.level) == ("glycosyltransferase", "tailoring", "E1")
-        assert "refhits/reference_name_to_class.tsv lists the entry P00001 as that class, signed by PI on 2026-10-30 (P1, card T534)" in gene.summary
+        assert "refhits/reference_name_to_class.tsv lists the entry P00001 as that class, signed by PI on 2026-10-30 (P1)" in gene.summary
         facts = result.summary["reference_class"]
         assert facts["given_by_route"] == {"ec": 0, "name_table": 1} and facts["given_by_class"] == {"glycosyltransferase": 1} and facts["unmapped_entries"] == 0
 

@@ -412,7 +412,7 @@ class TestTheGeneEcs:
         assert {ec for ec, vote in by_ec.items() if vote.status == "rejected"} == {"EC:1.1.1.5", "EC:1.1.1.74", "EC:2.4.1.0"}
         assert {ec for ec, vote in by_ec.items() if vote.status == "single_family"} == {"EC:1.1.1.1", "EC:3.5.1.n3"}  # the transfer lands on the EC the gene has
         assert "ambiguous transfer" in by_ec["EC:1.1.1.5"].reason and "deleted" in by_ec["EC:1.1.1.74"].reason and "unknown" in by_ec["EC:2.4.1.0"].reason
-        assert all(f"ENZYME release {RELEASE}" in vote.reason and "T489" in vote.reason for vote in by_ec.values() if vote.status == "rejected")
+        assert all(f"ENZYME release {RELEASE}" in vote.reason and "policy P17" in vote.reason and "T489" not in vote.reason for vote in by_ec.values() if vote.status == "rejected")
 
     def test_a_row_written_before_the_check_keeps_its_ec_as_written(self) -> None:
         from funsuite_bgc_np.bgc_annotate import ec_consensus as ec_con

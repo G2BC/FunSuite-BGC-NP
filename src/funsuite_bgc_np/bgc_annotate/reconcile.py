@@ -2109,7 +2109,7 @@ def _reaction_class(row: Row, res: Resources, thresholds: Mapping[str, Any]) -> 
         changes = [*([f"follows {_and(followed)}"] if followed else []), *([f"drops {_and(dropped)}"] if dropped else [])]
         notes.append(
             f"The reaction class of {name} reads its EC numbers as ENZYME release {row.qualifiers.get(RELEASE_QUALIFIER) or 'unrecorded'} normalised them: "
-            f"the release {' and '.join(changes)} (P1, card T736)."
+            f"the release {' and '.join(changes)} (P1)."
         )
     if not ecs:
         return None, " ".join(notes) or None
@@ -2120,7 +2120,7 @@ def _reaction_class(row: Row, res: Resources, thresholds: Mapping[str, Any]) -> 
     if cut != ecs:
         notes.append(
             f"The reaction class of {name} (identity {(row.identity or 0.0):.2f}) is cut to {digits} EC field(s) by decision 56's {basis}: "
-            f"{_and([f'EC {ec}' for ec in ecs])} gives {_and([f'EC {ec}' for ec in shown]) if shown else 'no reaction class'} (P1, card T438)."
+            f"{_and([f'EC {ec}' for ec in ecs])} gives {_and([f'EC {ec}' for ec in shown]) if shown else 'no reaction class'} (P1)."
         )
     return (f"{rule.get('prefix', '')}{', '.join(shown)}" if shown else None), " ".join(notes) or None
 
@@ -2281,7 +2281,7 @@ def class_from_reference(
         klass = res.klass(found.class_id)
         words = (
             f"The class {klass.label} is named by the characterized reference {_row_name(row)}: its EC {_and(list(found.ecs))} lies in "
-            f"{_and([f'EC {p}' for p in found.prefixes])}, which the class map says defines it (P1, card T534)."
+            f"{_and([f'EC {p}' for p in found.prefixes])}, which the class map says defines it (P1)."
         )
         notes.append(words)
         return refclass.ReferenceClass(found.class_id, refclass.ROUTE_EC, row, words, found.ecs, found.prefixes), notes
@@ -2295,11 +2295,11 @@ def class_from_reference(
         klass = res.klass(entry.protein_class)
         consistent, why = _consistent(row, klass)
         if not consistent:
-            notes.append(f"The signed row of {refclass.TABLE_NAME} for {_row_name(row)} names the class {klass.label}, which is not used: {why} (P1, card T534).")
+            notes.append(f"The signed row of {refclass.TABLE_NAME} for {_row_name(row)} names the class {klass.label}, which is not used: {why} (P1).")
             continue
         words = (
             f"The class {klass.label} is named by the characterized reference {_row_name(row)}: {refclass.TABLE_NAME} lists the entry "
-            f"{entry.accession} as that class, signed by {entry.signed_by} on {entry.signed_on} (P1, card T534)."
+            f"{entry.accession} as that class, signed by {entry.signed_by} on {entry.signed_on} (P1)."
         )
         notes.append(words)
         return refclass.ReferenceClass(entry.protein_class, refclass.ROUTE_NAME_TABLE, row, words), notes
@@ -2377,11 +2377,11 @@ def call_protein(
         if "T340" in capped:
             notes.append(
                 f"MEROPS family {row.feature_id} counts at most E4: its best hit covers {100 * (row.t_coverage or 0.0):.1f} % "
-                f"of its MEROPS unit, under the floor of {float(values['reconcile_merops_min_unit_coverage']):g} (card T340)."
+                f"of its MEROPS unit, under the floor of {float(values['reconcile_merops_min_unit_coverage']):g}."
             )
 
     for evidence_id in sorted(ko_withheld, key=lambda i: (ko_assessments[i].ko, i)):
-        notes.append(f"{ko_assessments[evidence_id].words()}; it informs no level and is not read by the orthology vote or the naming (card T493).")
+        notes.append(f"{ko_assessments[evidence_id].words()}; it informs no level and is not read by the orthology vote or the naming.")
 
     # T485: the summary says why a TC family counts at most E4 (its row keeps its E3 hint).
     subfamilies = sorted({row.feature_id for row in rows if row.feature_type == p7["feature_type"] and row.qualifiers.get("tc_level") == "subfamily"})
@@ -2394,7 +2394,7 @@ def call_protein(
             if "unchecked" in tc_capped[row.evidence_id]:
                 reasons["unchecked"] = f"{_tm_unchecked_cause(rows, res, tool_runs_done)}, so the membrane transport could not be checked"
             notes.append(
-                f"TC family {row.feature_id} counts at most {p7_caps['max_level']}: {'; '.join(reasons[w] for w in tc_capped[row.evidence_id])} (P7, card T485)."
+                f"TC family {row.feature_id} counts at most {p7_caps['max_level']}: {'; '.join(reasons[w] for w in tc_capped[row.evidence_id])} (P7)."
             )
 
     # T539 (option B): a TC family that only the waiver of the coverage floors gave, and whose hit is no transport call, is no evidence here.
@@ -2403,7 +2403,7 @@ def call_protein(
             notes.append(
                 f"TC family {row.feature_id} rests only on the identity waiver of the coverage floors (identity {100 * (row.identity or 0.0):.1f} %, query coverage "
                 f"{100 * (row.q_coverage or 0.0):.1f} %, target coverage {100 * (row.t_coverage or 0.0):.1f} %) and gives no transport vote, so it is not evidence "
-                f"(P7, card T539): {row.qualifiers.get(tcdb_tr.REASON_QUALIFIER)}."
+                f"(P7): {row.qualifiers.get(tcdb_tr.REASON_QUALIFIER)}."
             )
     # T539 (the user's decision of 2026-10-29): the summary says which TC family gives no transport class or vote (its row stays evidence).
     membrane_classes = set(p7.get("membrane_tc_classes") or ())
@@ -2414,7 +2414,7 @@ def call_protein(
             and str(row.qualifiers.get("tc_class")) in membrane_classes
             and not _casts_transport_vote(row)
         ):
-            notes.append(f"TC family {row.feature_id} gives no transport class or vote: {row.qualifiers.get(tcdb_tr.REASON_QUALIFIER)}; the row stays evidence (P7, card T539).")
+            notes.append(f"TC family {row.feature_id} gives no transport class or vote: {row.qualifiers.get(tcdb_tr.REASON_QUALIFIER)}; the row stays evidence (P7).")
 
     # T477 (annotation pack, comparison row B11): a MEROPS family that T340's floor capped at E4 names no class when the
     # switch is off (decision of the pack's board 58): it stays a row of the level, and the gene's class comes from the others.
@@ -2426,7 +2426,7 @@ def call_protein(
         if row.feature_type == "peptidase_family" and row.qualifiers.get("non_peptidase_homologue") is True:
             notes.append(
                 f"MEROPS {row.qualifiers.get('merops_id') or row.feature_id} ({row.qualifiers.get('name') or row.feature_id}) is a "
-                f"non-peptidase homologue of family {row.feature_id}: it counts as family evidence at E4 and names no peptidase class (card T477)."
+                f"non-peptidase homologue of family {row.feature_id}: it counts as family evidence at E4 and names no peptidase class."
             )
 
     # T483: the GO terms the summary does not count on. It says how many, never which: a tagged term is evidence, and is cited as
@@ -2521,7 +2521,7 @@ def call_protein(
         else:
             notes.append(
                 f"{_and(_tm_skipped_tools(rows, res, tool_runs_done))} gave the protein no full-length topology ({problems}); its "
-                "transmembrane count is the next source's (P7, card T501)."
+                "transmembrane count is the next source's (P7)."
             )
         evidence.update(row.evidence_id for row in [*tm_skipped, *partial])
     # The summary says which TC rows give no transport role, at this place among the notes, once the role is known: a
@@ -2561,7 +2561,7 @@ def call_protein(
             others = sorted(row.feature_id.split(":", 1)[1] for row in other_copies if row.feature_id.startswith(pfam + ":"))
             notes.append(
                 f"{pfam}: the best of its copies is {by_pfam[pfam]}, which the rule reads as the protein's (one intact copy suffices for the family); "
-                f"{len(others)} other cop{'y' if len(others) == 1 else 'ies'} {'is' if len(others) == 1 else 'are'} {_and(others)} (T821)."
+                f"{len(others)} other cop{'y' if len(others) == 1 else 'ies'} {'is' if len(others) == 1 else 'are'} {_and(others)}."
             )
     component_label, component_rows = _component_integrity(rows, res)
     integrity_ran = INTEGRITY_ANNOTATOR in tools_done
@@ -2576,7 +2576,7 @@ def call_protein(
         sites = _and(found) if found else "a catalytic residue"
         notes.append(
             f"antiSMASH's active-site finder reads the {named} domain(s) of the gene as degraded ({sites} not found); P16 counts only "
-            f"{_and(list(res.policy('P16')['asf']['integrity_domains']))} toward the gene's integrity and E1 (card T534)."
+            f"{_and(list(res.policy('P16')['asf']['integrity_domains']))} toward the gene's integrity and E1."
         )
         evidence.update(row.evidence_id for row in lost_domains)
 
@@ -2685,7 +2685,7 @@ def call_protein(
                     below = "a characterized (E1) reference"
                 notes.append(
                     f"The signature{'s' if many else ''} {_and(signatures)} of the class {outranked[0].klass.label} rank{'' if many else 's'} below {below} and "
-                    f"{'are' if many else 'is'} outranked by {by} (§6.1 rule 3, card T788)."
+                    f"{'are' if many else 'is'} outranked by {by} (§6.1 rule 3)."
                 )
                 evidence.update(row.evidence_id for m in outranked for row in m.rows)
                 if not matches:
@@ -2702,7 +2702,7 @@ def call_protein(
             first = structure_found[0]
             named = _and(sorted({str(unit) for row in first.rows for unit in row.qualifiers.get("family_units") or ()}))
             notes.append(
-                f"The class {first.klass.label} rests on a structural neighbour alone ({_and(sorted({_row_name(row) for row in first.rows}))}; family {named}): it counts at most E4 and gives no role (P2, card T287)."
+                f"The class {first.klass.label} rests on a structural neighbour alone ({_and(sorted({_row_name(row) for row in first.rows}))}; family {named}): it counts at most E4 and gives no role (P2)."
             )
 
     # E2 (§5, P16): a specialized classifier's family whose domain, and the gene, are competent.
@@ -2748,7 +2748,7 @@ def call_protein(
     integrity, integrity_kind = integrity_call.label, integrity_call.kind
     if integrity_call.source == res.policies["integrity"]["positive_only"]["value"]:
         named = _and(sorted({row.feature_id.split(":", 1)[0] for row in integrity_rows}))
-        notes.append(f"Catalytic integrity from InterProScan's PIRSR rule {named}: its active-site or metal group holds its residues; this source reports no loss (T824).")
+        notes.append(f"Catalytic integrity from InterProScan's PIRSR rule {named}: its active-site or metal group holds its residues; this source reports no loss.")
 
     # Role votes (§6.1 rule 3, P1, P5, P6, P10, P12).
     role_max = res.policies["role_giving_max_level"]
@@ -2900,7 +2900,7 @@ def call_protein(
         elif level != "E5":
             role = "unknown_conserved"
             role_source = "no role-giving class: " + (
-                f"{_and(sorted({vote.what for vote in withheld_votes}))} would give {gate.role}, withheld ({gate.reason()}; P7, card T522)"
+                f"{_and(sorted({vote.what for vote in withheld_votes}))} would give {gate.role}, withheld ({gate.reason()}; P7)"
                 if withheld_votes
                 else f"the class {klass.label} gives no role"
                 if klass is not None and klass.role is None
@@ -2918,7 +2918,7 @@ def call_protein(
             [row for vote in withheld_votes for row in vote.rows] + gate.cast_rows + gate.tm_rows,
             f"{what} would give the role {gate.role}, which needs a transmembrane segment and one of {gate.needs}: {gate.reason()} (P7)",
         )
-        notes.append(f"The role {gate.role} that {what} would give is withheld: {gate.reason()} (P7, decision 61, cards T522 and T540).")
+        notes.append(f"The role {gate.role} that {what} would give is withheld: {gate.reason()} (P7, decision 61).")
     # T540: the role transport rests on ConTP or on a Pfam transporter family where no TCDB call covers the protein; the summary says so and
     # the rows that cast the vote are the gene's evidence.
     if gate.enforced and not gate.withholds and role == gate.role and not captain_rows and gate.votes and "tcdb" not in gate.votes:
@@ -2926,14 +2926,14 @@ def call_protein(
         notes.append(
             f"The role {gate.role} rests on {_and(_transport_vote_words(gate))}"
             + ("" if gate.topology_unknown else " and a transmembrane segment")
-            + ": no TCDB call covers the protein (P7, card T540)."
+            + ": no TCDB call covers the protein (P7)."
         )
 
     if p7_note is not None and role != "transport":
         at, tc_named = p7_note
         named = " and ".join(f"TC {row.qualifiers.get('tc_level')} {row.feature_id}" for row in tc_named)
         verb = "gives" if len(tc_named) == 1 else "give"
-        notes.insert(at, f"{named} {verb} no transport role: the protein has no transmembrane segment (P7, card T342).")
+        notes.insert(at, f"{named} {verb} no transport role: the protein has no transmembrane segment (P7).")
 
     # P10 flags: an ML core vote with no rule-based call; a rule-based core CoreFinder labels otherwise.
     if (ml_core or corefinder_core) and not rule_core:
@@ -2972,7 +2972,7 @@ def call_protein(
             notes.append(
                 f"CAZy family {family} is named by {_and([rule.label(annotator) for annotator in found.annotators])} "
                 f"(at least {rule.min_annotators} of {', '.join(source.label for source in rule.sources)} agree), which gives "
-                f"the class {gives.label} (P8, decision 45, card T395)."
+                f"the class {gives.label} (P8, decision 45)."
             )
             # T399 (decision 46): an annotator whose vote is its candidate row says so, so a reader never takes it for the
             # annotator's own recommendation.
@@ -2982,7 +2982,7 @@ def call_protein(
                 ):
                     notes.append(
                         f"{rule.label(annotator)}'s vote for {family} is its candidate row: a family one of its methods names, "
-                        f"for which its own agreement rule kept no family row (E4, decision 46, card T399)."
+                        f"for which its own agreement rule kept no family row (E4, decision 46)."
                     )
             evidence.update(row.evidence_id for row in found.rows)
 
@@ -3190,7 +3190,7 @@ def _tf_review_flags(
             own,
             f"the transcription-factor call rests on the fungal-specific TF domain {named} alone, which is TF-specific and not "
             "DNA-binding, and no DNA-binding domain of the list was found: check the gene model for a truncated 5' end, a split "
-            "gene, a frame error or an assembly break (P12, card T484)",
+            "gene, a frame error or an assembly break (P12)",
         )
     if candidate.qualifiers.get(review["zn2cys6_only_qualifier"]) is True:
         subtype = next((r for r in rows if r.feature_type == review["subtype_feature_type"]), None)
@@ -3209,7 +3209,7 @@ def _tf_review_flags(
                     else "not recorded: "
                     + (f"catalytic_integrity assessed no {pfam} domain of this protein" if integrity_ran else "catalytic_integrity did not run")
                 )
-                + "; check the DNA-binding domain (P12, card T484)",
+                + "; check the DNA-binding domain (P12)",
             )
     return flags
 
@@ -3283,7 +3283,7 @@ def _split_tf_flag(
             review["split_flag"],
             [*([candidate] if candidate is not None else []), subtype],
             f"the {side} gene {neighbour.locus_tag} is on the same strand and holds a Zn(2)Cys(6) DNA-binding "
-            "domain and no fungal-specific TF domain: the two genes may be one gene split by the gene model (P12, card T484)",
+            "domain and no fungal-specific TF domain: the two genes may be one gene split by the gene model (P12)",
         )
     return None
 
@@ -3335,7 +3335,7 @@ def _fused_gene_model_flag(matches: Sequence[ClassMatch], res: Resources) -> Ann
         rows,
         "two enzyme or transport classes on domains that do not overlap, " + "; ".join(words) + ": the gene model may merge two genes "
         "(the class order keeps the first as the gene's class; P450-reductase and P450-peroxidase fusions are cited natural fusions "
-        "and are not flagged) (§6.1, card T484)",
+        "and are not flagged) (§6.1)",
     )
 
 
@@ -3364,7 +3364,7 @@ def _go_notes(rows: Sequence[Row], res: Resources) -> list[str]:
         words.append(f"{len(set().union(*tagged.values()))} tagged as over-propagated ({counted}; evidence rows, not product evidence)")
     if not words:
         return []
-    return [f"GO terms: {' and '.join(words)} (card T483)."]
+    return [f"GO terms: {' and '.join(words)}."]
 
 
 def _deciding_rows(level_rows: Sequence[Row], chosen: ClassMatch | None, e1: Row | None, e2: Sequence[Row]) -> list[Row]:
@@ -4294,7 +4294,7 @@ def reconcile(
                         "P5",
                         [*captain_evidence, *ko_rows],
                         f"the Starship captain-family call gives starship_machinery; the primary-metabolism KEGG ortholog {orthologs} points the other way: both are kept, "
-                        "the role stays the captain's (P5, T621)",
+                        "the role stays the captain's (P5)",
                     )
                 )
             if is_edge and role == res.policy("P5")["role"]:
@@ -4302,7 +4302,7 @@ def reconcile(
             elif is_edge and call.class_vote is not None and p4["class_role_kept"]:
                 vote = call.class_vote
                 p4_words = (
-                    f"P4 keeps the role: {vote.what} gives {vote.role} at {vote.level} (card T392), at a BGC edge with the "
+                    f"P4 keeps the role: {vote.what} gives {vote.role} at {vote.level}, at a BGC edge with the "
                     f"primary-metabolism KEGG ortholog {orthologs}."
                 )
             elif is_edge and placed.rule == "B" and res.enzyme_role is not None and corroborated and res.enzyme_role.membership.p4_collision_role not in (placed.role, "housekeeping_likely"):
@@ -4317,13 +4317,13 @@ def reconcile(
                         "P1",
                         [*placed.rows, *corroborated],
                         f"{placed.source} gives {placed.role} (P1 cluster_membership); the primary-metabolism KEGG ortholog {_ko_words(corroborated, res)} gives housekeeping_likely at a BGC edge (P4); "
-                        f"the gene is a catabolic enzyme of primary metabolism, so neither role is given and the enzyme evidence gives {role} (T826)",
+                        f"the gene is a catabolic enzyme of primary metabolism, so neither role is given and the enzyme evidence gives {role}",
                     )
                 )
                 tally.p4_collisions += 1
                 p4_words = (
                     f"P4 does not take the role: the reference {_row_name(placed.rows[0])} states the protein is part of a biosynthetic gene cluster, and the primary-metabolism KEGG ortholog {orthologs} "
-                    f"at the cluster edge says it is a primary-metabolism enzyme; both claims are recorded as a P1 conflict and the enzyme evidence gives {role} (T826)."
+                    f"at the cluster edge says it is a primary-metabolism enzyme; both claims are recorded as a P1 conflict and the enzyme evidence gives {role}."
                 )
             elif is_edge and placed.rule == "B" and res.enzyme_role is not None and res.enzyme_role.membership.p4_collision_role != "housekeeping_likely" and (
                 not corroborated or res.enzyme_role.membership.p4_collision_role == placed.role
@@ -4331,13 +4331,13 @@ def reconcile(
                 # T825: a reference that states, experimentally, that the protein is part of a biosynthetic gene cluster holds its role like a class's does where P4 would not move it anyway (an uncorroborated
                 # eggNOG KO), or in every case when the data says so (``p4_collision.role`` is the role itself)
                 p4_words = (
-                    f"P4 keeps the role: {placed.source} gives {placed.role} at {call.level} (P1, card T825), at a BGC edge with the "
+                    f"P4 keeps the role: {placed.source} gives {placed.role} at {call.level} (P1), at a BGC edge with the "
                     f"primary-metabolism KEGG ortholog {orthologs}."
                 )
             elif is_edge and not corroborated:
                 p4_words = (
                     f"P4 keeps the role at a BGC edge with the primary-metabolism KEGG ortholog {orthologs}: it is an "
-                    "uncorroborated eggNOG KO, which no KofamScan row supports (card T493)."
+                    "uncorroborated eggNOG KO, which no KofamScan row supports."
                 )
             elif is_edge:
                 role = "housekeeping_likely"
@@ -4370,14 +4370,14 @@ def reconcile(
         if moved_to is not None:
             family = resistance_block.target_family if resistance_block is not None else None  # type: ignore[union-attr]
             role_words = (
-                f"the self-resistance candidate rows ({resistance_block.busco_model}: a duplicated conserved gene of the cluster) whose protein belongs to the documented target family {family} (P6, T826)"  # type: ignore[union-attr]
+                f"the self-resistance candidate rows ({resistance_block.busco_model}: a duplicated conserved gene of the cluster) whose protein belongs to the documented target family {family} (P6)"  # type: ignore[union-attr]
             )
             role_moves.append((role, moved_to))
             role = moved_to
         moved_to = vax.moved_role(axis_rule, role, axis.block if axis is not None else None) if axis_rule is not None else None
         if moved_to is not None:
             assert axis is not None
-            role_words = f"the virulence axis: association {axis.block.association} at {axis.block.association_level}, {axis.block.summary.split(': ', 1)[-1].rstrip('.')} (P19, T826)"
+            role_words = f"the virulence axis: association {axis.block.association} at {axis.block.association_level}, {axis.block.summary.split(': ', 1)[-1].rstrip('.')} (P19)"
             role_moves.append((role, moved_to))
             role = moved_to
         if p4_words and p4_words.startswith("Role from P4") and role != "housekeeping_likely":
@@ -4682,7 +4682,7 @@ def _cazy_summary(res: Resources, calls: Sequence[tuple[GeneInput, ProteinCall |
         "note": (
             "a CAZy family at least "
             f"{rule.min_annotators} of {', '.join(source.label for source in rule.sources)} name gives its class; dbCAN's own "
-            "family row still gives it alone; a family only CUPP or only eggNOG-mapper names gives none (decision 45, card T395)"
+            "family row still gives it alone; a family only CUPP or only eggNOG-mapper names gives none (decision 45)"
         ),
     }
 
@@ -4885,7 +4885,7 @@ def _ko_summary(
         },
         "note": (
             f"an eggNOG-mapper KEGG ortholog that the specificity table ({KO_SPECIFICITY_FILE}, {table.version}) flags and that "
-            f"no {rule.support_annotator} row supports informs no level; P4 moves a role only for a supported KO (card T493, "
+            f"no {rule.support_annotator} row supports informs no level; P4 moves a role only for a supported KO ("
             "decisions 58 and 59)"
         ),
     }
@@ -4958,8 +4958,8 @@ def _ec_summary(
         "ml_min_probability": float(values["ec_ml_min_probability"]),
         "ref_min_coverage": float(values[rule.ref_min_coverage_key]),
         "taxon_relation": (
-            f"{ec_con.RELATION_NOT_ASSESSED} (the genome's taxon is not recorded, the reference's does not resolve, or the row predates T437) takes the "
-            f"{values[rule.default_relation_key]} row of the depth table; every other hit takes the row of its taxon relation (T437)"
+            f"{ec_con.RELATION_NOT_ASSESSED} (the genome's taxon is not recorded, the reference's does not resolve, or the row predates the taxon relation) takes the "
+            f"{values[rule.default_relation_key]} row of the depth table; every other hit takes the row of its taxon relation"
         ),
         "depth_by_relation": {relation: [list(row) for row in rows] for relation, rows in values[rule.depth_table_key].items()},
         "families": families,
@@ -5154,7 +5154,7 @@ def _independence_summary(genes: Sequence[GeneAnnotation], tools_done: frozenset
     elif not assessed:
         out["reason"] = (
             "no gene could be assessed: the genome records no NCBI taxid or organism, or the references' taxa do not resolve, or the rows were "
-            "written before the taxon relation (T437). Re-run reference_homology on a genome with a recorded taxon."
+            "written before the taxon relation. Re-run reference_homology on a genome with a recorded taxon."
         )
     else:
         out["reason"] = None
@@ -5270,10 +5270,10 @@ def _run_summary(
         "p7_abc_domain_order": {
             "subfamilies_recorded": len(p7_table),
             "orders": dict(sorted(p7_table.items())),
-            "note": "no TC subfamily's ABC domain order is recorded (card T347): P7 compares the TM count only"
+            "note": "no TC subfamily's ABC domain order is recorded: P7 compares the TM count only"
             if not p7_table
             else (
-                f"{len(p7_table)} TC subfamily order(s), each with its source in {POLICIES_FILE} (card T347): a protein "
+                f"{len(p7_table)} TC subfamily order(s), each with its source in {POLICIES_FILE}: a protein "
                 "with a TC subfamily row among them is compared by its first NBD and first TMD Pfam match"
             ),
         },
@@ -5332,5 +5332,5 @@ def reconciliation_line(report: Any) -> str:
         line += f"; KO evidence: {ko_evidence['ko_rows_withheld']} unsupported pathway-specific eggNOG KO row(s) withheld from the level"
     p4 = summary.get("p4") or {}
     if not p4.get("kos"):
-        line += f"; P4: {p4.get('note', 'no primary-metabolism KO list')} (card {p4.get('decision_card') or 'T346'})"
+        line += f"; P4: {p4.get('note', 'no primary-metabolism KO list')}"
     return line + "."

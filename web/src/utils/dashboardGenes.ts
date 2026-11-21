@@ -10,7 +10,7 @@
  *
  * Pure: no rendering, so `dashboardGenes.test.mjs` runs it without a browser.
  */
-import type { AnnotationRole, ConsolidatedBGC, ConsolidatedSampleReport, GeneFeature, IntegrityKind, OutsideBgcGene } from '../types/bgc';
+import type { AnnotationRole, ConsolidatedBGC, ConsolidatedSampleReport, GeneFeature, IntegrityKind, IntegrityVerdictSource, OutsideBgcGene } from '../types/bgc';
 import { captainWords } from './captainOrientation.ts';
 import { CLASS_LABELS, EVIDENCE_LEVELS, ROLE_WORDS, SECRETION_CLASSES, SECRETION_CLASS_WORDS, classWordFor, geneAnnotation, geneProduct, geneSelfResistance, geneVirulence, stepZeroGenes } from './annotationRecord.ts';
 import type { CazyFamiliesView, GeneScope } from './annotationRecord.ts';
@@ -49,6 +49,8 @@ export interface DashboardGene {
   integrity: string | null;
   /** Which integrity check the verdict is of (T820): `catalytic` (an enzyme) or `domain` (a protein that is no enzyme); `null` where no check applies, none ran, the gene has no summary or the report was written before the kinds. */
   integrityKind: IntegrityKind | null;
+  /** Which check gave the verdict (T824): `pirsr` is InterProScan's PIRSR rule, positive only; `null` where none is recorded (a report written before the sources, or no verdict). */
+  integritySource: IntegrityVerdictSource | null;
   /** The CAZy families the gene carries (T810): `not_recorded` for a result written before them, and for a gene with no summary. */
   cazy: CazyFamiliesView;
   /** The classical-secretion class the summary records (T481), `null` where none is recorded. */
@@ -85,6 +87,7 @@ function rowOf(gene: GeneFeature | OutsideBgcGene, scope: GeneScope, clusterIds:
       ec: [],
       integrity: null,
       integrityKind: null,
+      integritySource: null,
       cazy: { state: 'not_recorded', all: [], catalytic: [], modules: [] },
       secretionClass: null,
       tmCount: null,
@@ -112,6 +115,7 @@ function rowOf(gene: GeneFeature | OutsideBgcGene, scope: GeneScope, clusterIds:
     ec: summary.ec,
     integrity: summary.integrity.state === 'value' ? summary.integrity.value.status : null,
     integrityKind: summary.integrity.state === 'value' ? summary.integrity.value.kind : null,
+    integritySource: summary.integrity.state === 'value' ? summary.integrity.value.source : null,
     cazy: summary.cazyFamilies,
     secretionClass: summary.localizationRecord.secretionClass,
     tmCount: summary.tmCount.state === 'value' ? summary.tmCount.value : null,

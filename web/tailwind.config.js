@@ -71,6 +71,7 @@ export default {
           paper: { DEFAULT: '#ffffff', dark: '#0a0f18' }, // text on a dark heat cell
           line: { DEFAULT: '#e2e8f0', dark: '#23324d' }, // slate-200 / dark-700: a divider, a track outline
           surface: { DEFAULT: '#ffffff', dark: '#0a0f18' }, // the card: white / dark-900
+          pirsr: { DEFAULT: '#34d399', dark: '#6ee7b7' }, // emerald-400 / emerald-300: a competent verdict that rests on InterProScan's PIRSR rule alone (positive only), a slice of the integrity donut
           'tone-1': { DEFAULT: '#0f172a', dark: '#f1f5f9' },
           'tone-2': { DEFAULT: '#64748b', dark: '#94a3b8' },
           'tone-3': { DEFAULT: '#cbd5e1', dark: '#475569' },

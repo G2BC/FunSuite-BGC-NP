@@ -2,12 +2,12 @@ import React, { useId, useState } from 'react';
 import {
   GENE_EVIDENCE_NOT_FOUND,
   SECRETION_CLASS_WORDS,
-  VIRULENCE_BESIDE_ROLE_WORDS,
   VIRULENCE_ALSO_NEGATIVE_DETAIL,
   VIRULENCE_ALSO_NEGATIVE_WORDS,
   VIRULENCE_FAMILY_ROLE_TITLE,
   EFFECTOR_CANDIDATE_TITLE,
   EFFECTOR_CANDIDATE_WORDS,
+  virulenceRoleWords,
   virulenceRowsOf,
   type GeneEvidenceView,
   type GeneVirulenceView,
@@ -23,7 +23,7 @@ import { RowsStateNote } from './RowsStateNote';
  * The virulence axis of a gene and the Starship position of a cluster (T687, board decision 79; the user's decision 80 keeps board decision 73 for this panel: the page shows the data and the
  * declared host context as a value, and why a tool that needs a declared host did not run is a tooltip and the About page, never a sentence here; a tool that FAILED keeps the annotator-failure
  * line of the tab). Every word is the helper's (`utils/annotationRecord.ts`: `geneVirulence`, `virulenceRowsOf`, `virulenceRun`, `StarshipCargoView`), which is the one reader of the records.
- * The axis is a property BESIDE the role: nothing here colours a gene by it or says it is a function.
+ * The axis is a property BESIDE the role: nothing here colours a gene by it or says it is a function. Only a supported association also gives a gene the role virulence (P19), and the section says so for that gene.
  */
 
 const MUTED = 'text-slate-600 dark:text-slate-400';
@@ -128,7 +128,7 @@ const Line: React.FC<{ label: string; testId: string; children: React.ReactNode 
  * The virulence block of one gene in full, for the evidence drawer: the association (also `none` and not assessed, in the card's words), its level and kinds, the host track, the reference behind
  * it or the evidence against it, the plant track's chip, the gene's Starship position, the producer's own sentence and the rows the statement rests on.
  */
-export const VirulenceDetail: React.FC<{ view: GeneVirulenceView }> = ({ view }) => {
+export const VirulenceDetail: React.FC<{ view: GeneVirulenceView; role: string | null }> = ({ view, role }) => {
   if (view.state !== 'block') return null;
   const { block } = view;
   const raised = block.raisedBySecretion === null ? null : (SECRETION_CLASS_WORDS[block.raisedBySecretion as SecretionClass] ?? block.raisedBySecretion);
@@ -189,7 +189,7 @@ export const VirulenceDetail: React.FC<{ view: GeneVirulenceView }> = ({ view })
           {block.summary}
         </span>
       )}
-      <span className={`block text-caption ${MUTED}`}>{VIRULENCE_BESIDE_ROLE_WORDS}</span>
+      <span data-testid="virulence-role-words" className={`block text-caption ${MUTED}`}>{virulenceRoleWords(block.association, role)}</span>
     </span>
   );
 };

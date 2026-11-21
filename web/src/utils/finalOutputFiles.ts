@@ -25,7 +25,7 @@ export const FINAL_ROLE_WORDS: Readonly<Record<string, { label: string; meaning:
   gff3: { label: 'Genes and BGCs (GFF3)', meaning: 'The BGCs and every gene with its mRNA, exon and phased CDS lines, and the Starship elements; GFF3 1.26, checked with GenomeTools.' },
   bgc_summary: { label: 'BGC summary (TSV)', meaning: 'One row per BGC across the five steps, with the curated-match label and compounds.' },
   compounds: { label: 'Compounds (TSV)', meaning: 'One row per BGC and structure: curated (a MIBiG or FunBGCs compound) or predicted.' },
-  genes: { label: 'Genes (TSV)', meaning: 'One row per gene of a BGC with its role, level and product.' },
+  genes: { label: 'Genes (TSV)', meaning: 'One row per gene of a BGC, with its role, level and product; for a Starship the genes no BGC lists are rows too, with an empty BGC.' },
   genome_summary: { label: 'Genome summary (TSV)', meaning: 'One wide row for the sample.' },
   starship_summary: {
     label: 'Starship summary (TSV)',

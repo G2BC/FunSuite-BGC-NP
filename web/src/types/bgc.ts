@@ -228,8 +228,8 @@ export interface EcVote {
 }
 
 /**
- * The virulence axis of a gene (policy P19, T686, board decision 79; `docs/bgc_annotate.md` §32.11, `VirulenceAnnotation` of `models.py`): a recorded property BESIDE the role,
- * never a role. It changes no `role`, `protein_class`, `reaction_class`, `ec` or `level` of the gene. `association`: `supported` (a row of the E1-E3 grade that is not a classifier,
+ * The virulence axis of a gene (policy P19, T686, board decision 79; `docs/bgc_annotate.md` §32.11, `VirulenceAnnotation` of `models.py`): a recorded property BESIDE the role.
+ * It changes no `protein_class`, `reaction_class`, `ec` or `level` of the gene; its one effect on the role is T826's `P19.role_move`: a `supported` association gives a gene whose role is one of the roles the policy lists the role `virulence`. `association`: `supported` (a row of the E1-E3 grade that is not a classifier,
  * and T688's release gate open), `candidate` (a classifier call, an E4 row, or a `supported` the gate withheld: `association_withheld` says so), `tested_negative`, `none` (assessed,
  * nothing) or `null` (not assessed: no virulence annotator ran, the block then holds the Starship cargo position alone). `association_level` is the level of the strongest positive row
  * (`null` unless supported or candidate). `effector_candidate` is plant-track only (`null` elsewhere). `cargo_*` is the gene's own Starship cargo row (T685): a position, never a virulence
@@ -267,8 +267,8 @@ export interface VirulenceAnnotation {
 
 /**
  * The resistance track beside the role (policy P6, T694, board decisions 79 and 80; `docs/bgc_annotate.md` §33.10, `SelfResistanceAnnotation` and `BgcResistanceCandidates` of `models.py`). The rows of the
- * track (R1 `bacterial_amr_model_hit`, R2 `self_resistance_candidate`, the co-location `bgc_colocation`) flag a CLUSTER and set no role: `resistance_immunity` needs a confirmed E1 reference whose own role
- * is resistance. Both blocks are absent (not recorded) in a dataset written before the card, never inferred; `utils/annotationRecord.ts` is the one reader (T695 builds the view).
+ * track (R1 `bacterial_amr_model_hit`, R2 `self_resistance_candidate`, the co-location `bgc_colocation`) flag a CLUSTER: `resistance_immunity` comes from a confirmed E1 reference whose own role is resistance or, since T826 (`P6.candidate_role`), from a candidate (R2)
+ * whose `target_panel_status` is `matched`; no other row of the track gives a role. Both blocks are absent (not recorded) in a dataset written before the card, never inferred; `utils/annotationRecord.ts` is the one reader (T695 builds the view).
  */
 export type ResistanceStatus = 'assessed' | 'not_assessable';
 /** What the curated target panel (T693) said of a candidate's protein: `matched`, `no_match` (InterProScan's rows were read and it is in no listed family) or `not_read` (NOT a finding of no match). */
@@ -334,7 +334,7 @@ export interface PredictedTarget {
   panel_rule_version: string;
 }
 
-/** One candidate gene of a BGC (R2, the two-allele test), copied from its `self_resistance_candidate` row. It flags the cluster; it sets no role, level or class of the gene. */
+/** One candidate gene of a BGC (R2, the two-allele test), copied from its `self_resistance_candidate` row. It flags the cluster; it sets no level or class of the gene, and no role but `resistance_immunity` when its documented target family matched (T826). */
 export interface ResistanceCandidate {
   locus_tag: string;
   evidence_id: string;
@@ -372,7 +372,7 @@ export interface BgcResistanceCandidates {
 }
 
 /**
- * The resistance-track record of a gene (`GeneAnnotation.self_resistance`), a property beside the role. `candidate`: `true` (an R2 row), `false` (a co-located single-copy gene: recorded, never a candidate) or
+ * The resistance-track record of a gene (`GeneAnnotation.self_resistance`), a property beside the role (a candidate whose `target_panel_status` is `matched` also gives the role `resistance_immunity`, T826). `candidate`: `true` (an R2 row), `false` (a co-located single-copy gene: recorded, never a candidate) or
  * `null` (no R2 row). `not_assessable_reason` is set, with `candidate` `null`, when the test is undefined for the input. `bacterial_amr_profile` is the Resfams profile antiSMASH matched (R1: a resemblance
  * that informs no level and sets no role). `evidence_ids` are rows no gene cites in its own `evidence_ids`; the gene rows endpoint serves them.
  */
@@ -864,7 +864,7 @@ export interface BgcAnnotationSummary {
   curated_match?: CuratedMatch | null;
   /** T686: where the BGC lies in its Starship element (T685's row); a position only. Absent or `null` when there is no row (a genome input is not assessable) or in a summary written before the card: never "not cargo". */
   starship_cargo?: BgcStarshipCargo | null;
-  /** T694 (policy P6): the BGC's resistance-candidate block, a statement about the cluster that sets no role. Absent or `null`: not recorded (written before the card, or `self_resistance` did not run), never "no candidate". */
+  /** T694 (policy P6): the BGC's resistance-candidate block, a statement about the cluster (the block sets no role; a candidate gene it lists may carry `resistance_immunity` by T826's rule). Absent or `null`: not recorded (written before the card, or `self_resistance` did not run), never "no candidate". */
   resistance_candidates?: BgcResistanceCandidates | null;
   method: MethodLabel;
 }

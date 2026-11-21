@@ -190,7 +190,7 @@ def assert_the_axis_changes_only_the_role(before, after, resources: rc.Resources
         if now.role != was.role:
             assert now.role == "virulence" and was.role in resources.virulence.move_from_roles, (was.locus_tag, was.role, now.role)
             assert now.virulence is not None and now.virulence.association == "supported"
-            assert "the virulence axis" in now.summary and "(P19, T826)" in now.summary
+            assert "the virulence axis" in now.summary and "(P19)" in now.summary
             moved += 1
     return moved
 

@@ -449,6 +449,17 @@ class TestACandidate:
 
 
 class TestThePanel:
+    def test_a_matched_family_says_its_gene_takes_the_role_and_an_unmatched_candidate_says_it_sets_none(self):
+        """T827: since T826 a candidate whose protein belongs to a documented target family also gives its gene the role resistance_immunity, so the sentences no longer say that no candidate sets a role."""
+        matched = block_run([r2_row(panel="matched")])
+        gene, cluster = block_of(matched), matched.bgcs[0].resistance_candidates
+        assert "sets no level or class; its documented target family also gives the gene the role resistance / immunity" in gene.summary and "sets no role" not in gene.summary
+        assert "a candidate with a documented target family also gives its gene the role resistance / immunity" in cluster.summary and "set no role" not in cluster.summary
+        assert "sets no role" not in sp.PANEL_CLAIM and "rests on the family, not on this cluster's product" in sp.PANEL_CLAIM and sp.RULE_VERSION == "2"
+        unmatched = block_run([r2_row(panel="no_match")])
+        assert "flags the cluster and sets no role, level or class (P6)" in block_of(unmatched).summary
+        assert "They flag the cluster and set no role, level or class of any gene" in unmatched.bgcs[0].resistance_candidates.summary
+
     def test_a_matched_family_is_lifted_verbatim_with_its_evidence_type_beside_it(self):
         row = r2_row(panel="matched")
         result = block_run([row])
@@ -783,7 +794,13 @@ def observed() -> dict[str, Any]:
     na = block_run([pfam("PF00067")], runs=[*ALL_DONE, not_assessable_run()])
     out["not_assessable"] = [na.bgcs[0].resistance_candidates.status, na.bgcs[0].resistance_candidates.candidate_count, block_of(na).not_assessable_reason, block_of(na).candidate]
     out["none"] = [block_run([pfam("PF00067")], runs=RUNS).bgcs[0].resistance_candidates.status, block_run([pfam("PF00067")], runs=ALL_DONE).bgcs[0].resistance_candidates]
-    text = " ".join(strings_of([g.self_resistance.model_dump(mode="json") for g in matched.genes if g.self_resistance] + [b.resistance_candidates.model_dump(mode="json") for b in matched.bgcs]))
+    unmatched = block_run([r2_row(panel="no_match")])  # T827: a candidate with no matched family has its own sentence (it sets no role), a matched one another (its family gives the role)
+    text = " ".join(
+        strings_of(
+            [g.self_resistance.model_dump(mode="json") for run in (matched, unmatched) for g in run.genes if g.self_resistance]
+            + [b.resistance_candidates.model_dump(mode="json") for run in (matched, unmatched) for b in run.bgcs]
+        )
+    )
     out["forbidden"] = [w for w in FORBIDDEN if w in text.casefold()]
     foreign = r2_row("G1", contexts=[{"bgc_id": BGC, "locus_tag": "OTHER", "boundary_distance_bp": 5, "boundary_side": "start", "genes_from_boundary": 0, "in_core_extent": None}])
     other = block_run([foreign], keys={"G1": foreign.seq_key})
@@ -816,6 +833,7 @@ MUTANTS = {
     "a gene with another locus tag's context gets the row": ("and context.get(\"locus_tag\") == locus_tag and (bgc_id is None", "and (bgc_id is None"),
     "the colocation is counted as a candidate": ("        if row.feature_type == rule.colocation_type:\n            colocated += 1\n            continue\n", ""),
     "a forbidden sentence": ("It flags the cluster and sets no role, level or class", "It confers resistance and sets no role, level or class"),
+    "a forbidden sentence on a candidate with a matched family": ("It flags the cluster and sets no level or class; its documented target family", "It confers resistance and sets no level or class; its documented target family"),
 }
 
 

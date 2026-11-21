@@ -5,6 +5,7 @@ import { hasToolRuns, toolRunRows } from '../../utils/toolRuns';
 import { ToolRunsList } from './ToolRunsList';
 import { MiningStatesPanel } from './MiningToolStates';
 import { pageLinkProps } from '../../utils/openBgc';
+import { isStarship } from '../../utils/sampleKind';
 
 /**
  * Shown by every page that lists, draws or scores BGCs when a dataset IS loaded (it has a sample
@@ -24,6 +25,8 @@ export const NoBgcNotice: React.FC<{
   const { report } = useBgcData();
   const tools = report.tools_detected ?? [];
   const detailed = hasToolRuns(report);
+  // a Starship is a sequence, not a genome (T827): the notice says what it analysed
+  const what = isStarship(report) ? 'sequence' : 'genome';
   return (
     <section
       aria-labelledby="zero-bgc-heading"
@@ -37,8 +40,7 @@ export const NoBgcNotice: React.FC<{
         <span className="min-w-0 break-words [overflow-wrap:anywhere]">No consolidated BGCs in {report.sample_id}</span>
       </h2>
       <p id="zero-bgc-tools" className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
-        The run finished and this dataset is loaded, but no mining tool called a candidate BGC in this
-        genome, so there is nothing to {nothingTo}.{' '}
+        The run finished and this dataset is loaded, but no mining tool called a candidate BGC in this {what}, so there is nothing to {nothingTo}.{' '}
         {detailed ? (
           'Tools that reported, with what each one produced:'
         ) : (

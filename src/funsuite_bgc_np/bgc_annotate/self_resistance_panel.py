@@ -34,8 +34,8 @@ from typing import Any
 from ..annotation_contract import evidence_id_for
 
 ANNOTATOR = "self_resistance"
-#: The rule's version: it moves with the matching, the qualifiers or the wording, never with the panel (the panel has its own ``version`` and sha256).
-RULE_VERSION = "1"
+#: The rule's version: it moves with the matching, the qualifiers or the wording, never with the panel (the panel has its own ``version`` and sha256). 2 (T827): the standing sentence ``PANEL_CLAIM`` no longer says the row sets no role.
+RULE_VERSION = "2"
 RESOURCE_PACKAGE = "funsuite_bgc_np.resources"
 RESOURCE_DIR = "resistance"
 TABLE_FILE = "self_resistance_targets.yaml"
@@ -55,7 +55,7 @@ MATCHED, NO_MATCH, NOT_READ = "matched", "no_match", "not_read"
 #: What a reader of a matched row must not conclude. In every row and every summary; T694 and the web quote it, they do not reword it.
 PANEL_CLAIM = (
     "A configuration documented elsewhere: a copy of this protein family lies in a biosynthetic gene cluster whose product is a documented inhibitor of the family. "
-    "It does not say that the product of this cluster acts on the family (R3, the target of this cluster's product, is not computable), it sets no role, and it does not raise the candidate's level."
+    "It does not say that the product of this cluster acts on the family (R3, the target of this cluster's product, is not computable), and it does not raise the candidate's level. The role resistance / immunity it can give the gene (P6) rests on the family, not on this cluster's product."
 )
 EVIDENCE_WORDS: dict[str, str] = {
     "experimental_self_resistance": "resistance shown experimentally",

@@ -332,7 +332,7 @@ class TestReconciliation:
         gene = gene_of(result)
         assert (gene.integrity, gene.level) == ("competent", "E1")
         assert "antiSMASH's active-site finder reads the PKS_DH domain(s) of the gene as degraded (DH catalytic triad not found)" in gene.summary
-        assert "P16 counts only PKS_KS, PKS_AT, ACP and Thioesterase toward the gene's integrity and E1 (card T534)" in gene.summary
+        assert "P16 counts only PKS_KS, PKS_AT, ACP and Thioesterase toward the gene's integrity and E1" in gene.summary
         dh = next(row for row in rows if row.feature_id == "PKS_DH:degraded")
         assert dh.evidence_id in gene.evidence_ids  # the note's row is cited
         kr_only = gene_of(run([*ks_pks(), ref(ec=["2.3.1.-"]), asf_row("PKS_KR", "degraded")]))

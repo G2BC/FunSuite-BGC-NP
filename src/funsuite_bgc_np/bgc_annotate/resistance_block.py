@@ -298,9 +298,12 @@ def _level(rule: ResistanceRule, row: Any) -> str:
 def candidate_words(marker: str, total: int, outside: int, distance: int | None, bgc_id: str | None, family: str | None) -> str:
     """The sentence of a candidate (R2): it flags the cluster and decides nothing. No claim about resistance, essentiality or the product's target (R3 is not computable)."""
     where = f"; {distance:,} bp from the nearer boundary of {bgc_id}" if distance is not None and bgc_id else ""
+    # T827: since T826 a candidate whose protein belongs to a documented target family also gives the gene the role resistance_immunity (P6 candidate_role), except on a Starship, transposon or scaffold gene; the sentence of a
+    # candidate with no matched family is what it always was
+    effect = "It flags the cluster and sets no role, level or class" if not family else "It flags the cluster and sets no level or class; its documented target family also gives the gene the role resistance / immunity, except on a Starship, transposon or scaffold-biosynthesis gene"
     text = (
         f"Duplicated conserved gene in this cluster (self-resistance candidate, R2): BUSCO marker {marker}, {total} counted copies in the assembly, {outside} outside every BGC{where}. "
-        f"It flags the cluster and sets no role, level or class ({POLICY})."
+        f"{effect} ({POLICY})."
     )
     if family:
         text += f" Its protein belongs to the family {family}, which has a configuration documented elsewhere (not this cluster's mode of action)."
@@ -416,7 +419,9 @@ def bgc_words(bgc_id: str, state: RunState, candidates: Sequence[ResistanceCandi
         + ")"
         for c in candidates
     )
-    return f"Self-resistance candidates of {bgc_id} (R2, {POLICY}): {len(candidates)} duplicated conserved gene(s): {listed}. They flag the cluster and set no role, level or class of any gene."
+    # T827: a candidate with a matched family also gives its gene the role resistance / immunity (T826); without one the sentence is what it always was
+    effect = "They flag the cluster and set no level or class of any gene, and a candidate with a documented target family also gives its gene the role resistance / immunity" if any(c.predicted_target is not None for c in candidates) else "They flag the cluster and set no role, level or class of any gene"
+    return f"Self-resistance candidates of {bgc_id} (R2, {POLICY}): {len(candidates)} duplicated conserved gene(s): {listed}. {effect}."
 
 
 def bgc_block(rule: ResistanceRule, bgc_id: str, tags: Sequence[str], facts: Mapping[str, GeneFacts], state: RunState | None) -> BgcResistanceCandidates | None:

@@ -377,6 +377,7 @@ html:has(header :focus-visible) {
   --dv-lv-5: theme('colors.level.e5.DEFAULT');
   --dv-edge: theme('colors.chart.edge.DEFAULT');
   --dv-bar: theme('colors.chart.bar.DEFAULT');
+  --dv-pirsr: theme('colors.chart.pirsr.DEFAULT');
   --dv-ink: theme('colors.chart.ink.DEFAULT');
   --dv-paper: theme('colors.chart.paper.DEFAULT');
   --dv-line: theme('colors.chart.line.DEFAULT');
@@ -432,6 +433,7 @@ html:has(header :focus-visible) {
   --dv-lv-5: theme('colors.level.e5.dark');
   --dv-edge: theme('colors.chart.edge.dark');
   --dv-bar: theme('colors.chart.bar.dark');
+  --dv-pirsr: theme('colors.chart.pirsr.dark');
   --dv-ink: theme('colors.chart.ink.dark');
   --dv-paper: theme('colors.chart.paper.dark');
   --dv-line: theme('colors.chart.line.dark');

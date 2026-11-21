@@ -76,12 +76,14 @@ export const GeneRoleTable: React.FC<{
   captain: CaptainWords;
   /** The run's record of the secretion calibration (`metadata.reconciliation.secretion`), for the open gene's drawer. */
   secretion: SecretionRecordView;
+  /** The dataset's metadata (`report.metadata`): the evidence drawer names the open gene's family from it (`utils/familyNames.ts`). */
+  metadata: unknown;
   servedSampleId: string | null;
   selectedGene: GeneFeature | null;
   onSelectGene: (gene: GeneFeature | null) => void;
   /** True for a Gene Prediction dataset: each gene that CoreFinder labelled shows its label in a CoreFinder column; absent for a genome. */
   corefinder?: boolean;
-}> = ({ bgc, subject = CLUSTER_GENES_SUBJECT, states, captain, secretion, servedSampleId, selectedGene, onSelectGene, corefinder = false }) => {
+}> = ({ bgc, subject = CLUSTER_GENES_SUBJECT, states, captain, secretion, metadata, servedSampleId, selectedGene, onSelectGene, corefinder = false }) => {
   const genes = bgc.genes || [];
   const [searchTerm, setSearchTerm] = useState('');
   const columns = geneColumns(bgc, states);
@@ -256,7 +258,7 @@ export const GeneRoleTable: React.FC<{
                     {view.state === 'annotated' ? (
                       <div className="flex flex-wrap items-center gap-1.5">
                         <AnnotationRoleChip role={view.gene.role} />
-                        <EvidenceLevelBadge level={view.gene.level} />
+                        <EvidenceLevelBadge level={view.gene.level} role={view.gene.role} />
                       </div>
                     ) : (
                       mining && (
@@ -331,6 +333,7 @@ export const GeneRoleTable: React.FC<{
           evidence={evidence}
           states={states}
           secretion={secretion}
+          metadata={metadata}
           onRetryEvidence={askAgain}
           onClose={close}
         />
