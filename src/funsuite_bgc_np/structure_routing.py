@@ -59,7 +59,6 @@ from . import routing_mapping as mapping
 from .consolidation.models import (
     ANALOG_SOURCE_FUNBGCS,
     ANALOG_SOURCE_MIBIG,
-    COREFINDER_INPUT_SCOPES,
     SIMILARITY_BASIS_FUNBGCEX,
     SIMILARITY_BASIS_KCB,
     ADomainFeature,
@@ -396,17 +395,11 @@ _VOTE_COUNTERPARTS: dict[str, Callable[[str], bool]] = {
 
 
 def corefinder_votes(tool_predictions: Sequence[ToolEvidence]) -> list[str]:
-    """The CoreFinder product classes of a BGC, each once, as written (``Alkaloid``, ``NRP``, ``Other``, ``Polyketide`` ...).
-
-    A CoreFinder entry that is the answer for a whole Gene Prediction sequence (``metadata.scope`` ``whole_sequence``, T614) or for a window of a long one
-    (``window``, T637) casts no vote: it is the class of an input that holds loci of other classes, so it cannot contradict the core of one locus (gate G6 would send an
-    NRPS locus of a Starship that also carries a PKS locus to ``REVIEW``). A genome input's entry, CoreFinder's answer for the BGC's own cluster, votes as it always did.
-    """
+    """The CoreFinder product classes of a BGC, each once, as written (``Alkaloid``, ``NRP``, ``Other``, ``Polyketide`` ...): CoreFinder's answer for the BGC's own cluster GenBank
+    (T823: CoreFinder never reads a whole sequence, so every entry is a per-BGC call)."""
     votes: list[str] = []
     for evidence in tool_predictions:
         if re.sub(r"[^a-z0-9]", "", evidence.tool_name.lower()) != "corefinder":
-            continue
-        if evidence.metadata.get("scope") in COREFINDER_INPUT_SCOPES:
             continue
         for part in re.split(r"[,;]", evidence.raw_class or ""):
             vote = part.strip()

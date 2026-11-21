@@ -1268,7 +1268,7 @@ class ChemicalClassifier:
             log.info("BGC-MAC not requested (pass --bgc-mac to run it); every bgc_mac block stays null")
         else:
             log.info("BGC-MAC requested (opt-in, a secondary opinion that sets no class). %s", BGC_MAC_CORRECTNESS_NOTE)
-            if records and all(no_antismash_region):
+            if not records or all(no_antismash_region):  # no BGC at all (T823: a sample no detector called a BGC on) is the same case: nothing for BGC-MAC to read
                 mac_not_started = True
                 log.info("BGC-MAC requested but not started: %s", BGC_MAC_NO_ANTISMASH_REGION_SAMPLE_REASON)
             else:
@@ -1292,7 +1292,7 @@ class ChemicalClassifier:
         if not chamois:
             log.info("CHAMOIS not requested (pass --chamois to run it); every chamois block stays null")
         else:
-            if records and all(chamois_no_region):
+            if not records or all(chamois_no_region):  # no BGC at all (T823) is the same case: nothing for CHAMOIS to read
                 chamois_not_started = True
                 log.info("CHAMOIS requested but not started: %s", CHAMOIS_NO_ANTISMASH_REGION_SAMPLE_REASON)
             else:

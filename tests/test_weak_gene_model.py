@@ -62,7 +62,7 @@ from final_genes_testkit import TAGS, report as merged_report, tree  # noqa: E40
 from gene_prediction_gate_testkit import SEQID, Genome, orf  # noqa: E402
 from test_bgc_mining_from_gene_prediction import step_record_id  # noqa: E402
 from test_step0_every_protein import annotate, consolidated, two_gene_sample  # noqa: E402
-from test_whole_starship_bgc import OPTIONS  # noqa: E402
+from test_a_bgc_needs_a_detector import OPTIONS  # noqa: E402
 
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "gene_prediction" / "real" / "ssb000429_1_tool_genes.json"
 HOST_FIXTURE = Path(__file__).resolve().parent / "fixtures" / "gene_prediction" / "real" / "host_curation_genes.json"

@@ -1418,8 +1418,8 @@ GENE_PREDICTION_ENABLED = _gene_prediction_enabled()
 
 
 def _gene_prediction_starfish():
-    """Whether Gene Prediction runs starfish: always, with Gene Prediction enabled (T628, board decision 72, D1: `gene_prediction.starfish` is implied by `gene_prediction.enabled`, as CoreFinder
-    always runs with Gene Prediction). Starfish's six gene families and the captain calls run there, and BGC Mining's `starfish_mining` is not planned for any sample
+    """Whether Gene Prediction runs starfish: always, with Gene Prediction enabled (T628, board decision 72, D1: `gene_prediction.starfish` is implied by `gene_prediction.enabled`).
+    Starfish's six gene families and the captain calls run there, and BGC Mining's `starfish_mining` is not planned for any sample
     (`get_primary_mining_dirs`, the targets and the gate of the Snakefile): the consolidation reads Gene Prediction's run instead (`--from-gene-prediction`). `gene_prediction.starfish: false`
     beside `enabled: true` is refused when the workflow is parsed (`_check_gene_prediction`).
     """
@@ -1468,16 +1468,6 @@ def _check_gene_prediction():
         raise WorkflowError(
             "'gene_prediction.starfish' is false but Gene Prediction is enabled: starfish's six gene families always run with Gene Prediction (they give the Starship components of the sequence, and "
             "BGC Mining then skips starfish and reads that run). Drop gene_prediction.starfish (it is implied by gene_prediction.enabled), or disable gene_prediction (config/README.md)."
-        )
-    # CoreFinder always runs with Gene Prediction (T614, decided 2026-10-31): the consolidation reads each whole sequence with it, so BGC Annotate annotates
-    # every protein with CoreFinder's label; it needs no antiSMASH region files (that is the `corefinder_annotation` rule's input, a different run)
-    if GENE_PREDICTION_ENABLED and _opt_in_enabled(
-        (config.get("consolidation") or {}).get("skip_corefinder")
-    ):
-        raise WorkflowError(
-            "'consolidation.skip_corefinder' is true but Gene Prediction is enabled: CoreFinder always runs with Gene Prediction (it labels every protein Gene Prediction kept, which "
-            "BGC Annotate then annotates; a sequence with more than 127 CDS is skipped with the reason recorded). Drop consolidation.skip_corefinder, "
-            "or disable gene_prediction (config/README.md)."
         )
     size = section.get("max_sequence_bp")
     if size is not None and (

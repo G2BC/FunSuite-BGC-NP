@@ -10,7 +10,7 @@ What it does, and nothing else:
    (``go_primary_id``), with every ancestor by ``is_a`` and ``part_of`` and without the three roots.
 2. **The reference set.** The genes of the scope that carry at least one such term. On a genome the scope is the genes of the clusters (BGC Annotate annotates no other gene of a genome); on a
    Gene Prediction input it is every gene of the element.
-3. **The test.** For each group of genes (the clusters of one consensus class of a genome; each detected cluster of a Gene Prediction input, never the whole-sequence BGC) and each term at least
+3. **The test.** For each group of genes (the clusters of one consensus class of a genome; each cluster a detector called on a Gene Prediction input; one with no cluster has no group) and each term at least
    ``min_genes`` genes of the group carry: the one-sided hypergeometric test (Fisher's exact test, upper tail: ``scipy.stats.hypergeom.sf``) against the reference set, corrected by Benjamini and
    Hochberg within the group and the aspect. Every term below ``alpha`` is kept with its counts and both p-values; ``lead`` marks, in the order of the p-value, the first term of each line of
    descent.
@@ -70,7 +70,6 @@ class _Bgc(Protocol):
     bgc_id: str
     locus_tags: Sequence[str]
     consensus_class: str | None
-    whole_sequence: bool
 
 
 @dataclass(frozen=True)
@@ -113,8 +112,9 @@ class GoGroup:
 
 def groups_of(kind: GoInputKind, bgcs: Iterable[_Bgc]) -> list[GoGroup]:
     """The groups the test is made for: **a genome**, the genes of the clusters of each consensus class, in the order the classes first appear; **a Gene Prediction input**, the genes of each
-    detected cluster. The BGC a Gene Prediction run made of a whole sequence no detector called is no cluster and is never a group."""
-    detected = [bgc for bgc in bgcs if not bgc.whole_sequence]
+    cluster a detector called. A Gene Prediction input no detector called has no BGC (T823), so it has no group: the record then holds no test, and says so (``tests`` is empty), which is no
+    finding of "nothing enriched" (no group was tested)."""
+    detected = list(bgcs)
     if kind == "starship":
         return [GoGroup(bgc.bgc_id, "cluster", 1, frozenset(bgc.locus_tags)) for bgc in detected]
     by_class: dict[str, list[_Bgc]] = {}

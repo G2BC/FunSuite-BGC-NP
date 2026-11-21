@@ -141,7 +141,6 @@ ZERO_ALLOWED: dict[str, list[tuple[str | None, str]]] = {
     "scripts/starbase_batch/README.md": [("| Step 0 \u00b7 Gene Prediction | Predicts the genes", "the table that numbers every step: the other rows read Step 1 to Step 5")],
     "web/src/tests/genePredictionPage.test.mjs": [("'Step 0: Gene Prediction',", "the heading the page renders: the web's step label is its badge and its title")],
     "web/src/tests/frontendGuidelines.test.mjs": [("'Not run with Step 0: BGC Mining always skips BiG-SCAPE'", "a planted mutant: the guard must catch a step number typed in the launcher's note")],
-    "src/funsuite_bgc_np/consolidation/models.py": [("For Starships that run Step 0, even if no BGC", "the user's rule of 2026-10-30 (T589), quoted")],
     "src/funsuite_bgc_np/cassis.py": [("(steps 0-3,", "the steps of the upstream cassis.pl program, not of ours")],
     "tests/test_cassis.py": [("steps 0-3", "the steps of the upstream cassis.pl program, not of ours")],
     "tests/test_annotation_antismash_harvest.py": [("(card step 0-2)", "the steps of one task card, not one of the five")],

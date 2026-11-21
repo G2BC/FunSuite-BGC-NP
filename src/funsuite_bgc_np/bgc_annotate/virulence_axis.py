@@ -672,7 +672,6 @@ def bgc_cargo(rows: Iterable[AnnotationEvidence]) -> BgcStarshipCargo | None:
         element_source=q.get("element_id_source") or None,
         containment=q["containment"],
         overlap_fraction=q.get("overlap_fraction") if q["containment"] == "partial" or q.get("overlap_fraction") is not None else None,
-        whole_sequence=bool(q.get("whole_sequence")),
         assembly_accession=q.get("assembly_accession") or None,
         assembly_accession_basis=q.get("assembly_accession_basis") or None,
         evidence_id=row.evidence_id,

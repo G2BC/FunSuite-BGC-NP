@@ -1184,8 +1184,8 @@ class TestP4KeepsAClassRole:
             'call.class_vote is not None and call.role in p4["biosynthetic_roles"] and',
         ),
         "P13 only for housekeeping_likely (T346's P13)": (
-            "if p13_edge and (ko_rows or weak) and not coevolution:",
-            'if p13_edge and (role == "housekeeping_likely" or weak) and not coevolution:',
+            "            if (ko_rows or weak) and not coevolution:",
+            '            if (role == "housekeeping_likely" or weak) and not coevolution:',
         ),
         "the flag without its ortholog and maps": (
             'f"a primary-metabolism KEGG ortholog (P4): {orthologs}"',
@@ -3440,13 +3440,38 @@ class TestP12ReviewFlags:
         gene = gene_of(result, "G2")
         assert gene.flag_names == {"tf_without_dbd_check_gene_model", "possible_split_tf"}
         flag = next(f for f in gene.flags if f.flag == "possible_split_tf")
-        assert "the preceding gene G1" in flag.reason and BGC in flag.reason and "may be one gene split" in flag.reason
+        assert "the preceding gene G1" in flag.reason and BGC not in flag.reason and "may be one gene split" in flag.reason  # the words name the neighbouring gene, not a BGC (T823)
         subtype = next(r for r in rows if r.feature_type == "tf_subtype")
         assert subtype.evidence_id in flag.evidence_ids
         assert (gene.role, gene.level) == ("regulation", "E3")
         # the Zn2Cys6 gene itself is not flagged, and its call is unchanged
         neighbour = gene_of(result, "G1")
         assert not neighbour.flags and (neighbour.role, neighbour.level) == ("regulation", "E3")
+
+    def test_a_gene_outside_every_bgc_reads_its_neighbour_on_the_sequence(self):
+        """T823, D2: on a Gene Prediction input the neighbour is the sequence's, in a BGC or not (a Starship no detector called has no BGC at all)."""
+        def split(places, *, bgcs=None, step_0=True):
+            rows = [*zn2cys6_gene("G1"), *mhr_only("G2")]
+            by_key: dict[str, list[AnnotationEvidence]] = {}
+            for row in rows:
+                by_key.setdefault(str(row.seq_key), []).append(row)
+            member_of = {tag: tuple(b for b, tags in (bgcs or {}).items() if tag in tags) for tag in places}
+            genes = [GeneInput(tag, None, member_of[tag], key(tag), None, strand=1, scaffold=where[0], start=where[1], end=where[2]) for tag, where in places.items()]
+            result = reconcile(genes, [BgcContext(b, tuple(tags), None) for b, tags in (bgcs or {}).items()], by_key, {}, ALL_DONE, bgc_searchers={"antismash_harvest", "context_ingest"}, step_0=step_0)
+            return gene_of(result, "G2")
+
+        near = {"G1": ("s", 100, 400), "G2": ("s", 500, 800)}
+        gene = split(near)
+        assert gene.bgc_ids == [] and "possible_split_tf" in gene.flag_names
+        assert "the preceding gene G1" in next(f for f in gene.flags if f.flag == "possible_split_tf").reason
+        # a gene between them or another record: not adjacent
+        between = {"G1": ("s", 100, 400), "G3": ("s", 420, 480), "G2": ("s", 500, 800)}
+        assert "possible_split_tf" not in split(between).flag_names  # G3 lies between them
+        assert "possible_split_tf" not in split({"G1": ("s", 100, 400), "G2": ("t", 500, 800)}).flag_names
+        # in a BGC the same flag, with the neighbour on the sequence
+        assert "possible_split_tf" in split(near, bgcs={BGC: ["G1", "G2"]}).flag_names
+        # the sequence's neighbour may be a gene outside the BGC the gene is in
+        assert "possible_split_tf" in split(near, bgcs={BGC: ["G2"]}).flag_names
 
     def test_the_neighbour_may_follow(self):
         rows = [*mhr_only("G1"), *zn2cys6_gene("G2")]
@@ -3671,7 +3696,10 @@ class TestT484Mutants:
         "any strand is the same strand": ("neighbour.strand != gene.strand", "False"),
         "a gene of an unrecorded strand may be split": ("    if gene.strand not in (1, -1):\n        return None\n    candidate", "    candidate"),
         "an MHR neighbour is a split": ('if subtype is None or subtype.qualifiers.get(review["fungal_specific_qualifier"]):', "if subtype is None:"),
-        "the neighbour need not be adjacent": ('((-1, "preceding"), (1, "following"))', '((-2, "preceding"), (2, "following"))'),
+        "the neighbour need not be adjacent": (
+            'found.extend((side, order[index + step]) for step, side in ((-1, "preceding"), (1, "following"))',
+            'found.extend((side, order[index + step]) for step, side in ((-2, "preceding"), (2, "following"))',
+        ),
         "an unassessed domain is competent": ('and status != "competent":', 'and status not in (None, "competent"):'),
         "a canonical spacing is flagged": ('spacing.get(review["canonical_key"]) is False', 'spacing.get(review["canonical_key"]) is not None'),
         "a Zn2Cys6 beside another DBD is flagged": ('if candidate.qualifiers.get(review["zn2cys6_only_qualifier"]) is True:', "if True:"),

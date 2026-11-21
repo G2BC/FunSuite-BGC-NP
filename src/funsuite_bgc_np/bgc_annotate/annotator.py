@@ -120,10 +120,8 @@ class BgcInput:
     core_extent_locus_tags: tuple[str, ...] | None = None
     gene_coordinates: Mapping[str, tuple[int, int, int | None]] = field(default_factory=dict, hash=False, compare=False)
     funbgcex_similar_bgc: Mapping[str, Any] | None = field(default=None, hash=False, compare=False)
-    #: **T792** (the GO terms of the genes tested by group, ``bgc_annotate/go_summary.py``; neither is in any fingerprint, no annotator reads them): the BGC's consensus class as the report records it
-    #: and whether it is the BGC a Gene Prediction run made of a whole sequence no detector called (``ConsolidatedBGC.whole_sequence`` is set), which is no cluster.
+    #: **T792** (the GO terms of the genes tested by group, ``bgc_annotate/go_summary.py``; not in any fingerprint, no annotator reads it): the BGC's consensus class as the report records it.
     consensus_class: str | None = field(default=None, hash=False, compare=False)
-    whole_sequence: bool = field(default=False, hash=False, compare=False)
 
 
 @dataclass(frozen=True)

@@ -1276,7 +1276,8 @@ def discover_bgcs(
 
     With ``from_gene_prediction`` BiG-SCAPE is never run (T616, decided 2026-10-31: "when execute step 0, always skip big-scape"): the consolidation records
     ``metadata.bigscape`` as ``skipped`` with the rule's reason, and asking for BiG-SCAPE (``run_bigscape=True``, or ``bigscape`` in ``tools``) is a
-    ``ValueError`` naming the rule, as skipping CoreFinder is (T614). ``skip_bigscape`` is accepted, as the default every caller passes.
+    ``ValueError`` naming the rule. ``skip_bigscape`` is accepted, as the default every caller passes. CoreFinder is switched on and off as for a genome (T823: it runs only over the
+    cluster GenBank of a BGC a detector called, never over a whole sequence, and is not forced on).
 
     ``kwargs`` holds every BGC Mining tool's options and the consolidation's at once; each tool
     picks its own (``BaseTool.run_options``) and the consolidation the ones
@@ -1343,15 +1344,8 @@ def discover_bgcs(
         if bigscape_requested:
             raise ValueError(f"discover_bgcs(): {BIGSCAPE_STEP_0_REFUSAL}")
         run_bs = False
-    # CoreFinder is optional, not run by default unless explicitly requested; with Gene Prediction it always runs (T614, decided 2026-10-31), over each whole sequence.
-    if from_gene_prediction and (consolidation_options.get("skip_corefinder") or consolidation_options.get("run_corefinder") is False):
-        raise ValueError(
-            "discover_bgcs(): CoreFinder always runs with Gene Prediction (from_gene_prediction): it labels every protein Gene Prediction kept, which BGC Annotate then annotates. "
-            "Do not skip it (skip_corefinder, run_corefinder=False)."
-        )
-    run_cf = _consolidation_switch(consolidation_options, "corefinder", corefinder_requested or bool(from_gene_prediction))
-    if from_gene_prediction:
-        run_cf = True
+    # CoreFinder is optional, not run by default unless explicitly requested, with or without Gene Prediction (T823: the T614 rule that forced it on is gone)
+    run_cf = _consolidation_switch(consolidation_options, "corefinder", corefinder_requested)
     # `kwargs` holds every BGC Mining tool's options at once; consolidate_sample takes only its own
     # named ones (no **kwargs since T97), so the others (f-BGM, FunBGCeX, CASSIS, ... options)
     # stay with the tools.

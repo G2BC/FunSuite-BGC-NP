@@ -290,7 +290,7 @@ timeouts:
 #   finder for its six gene families (YR captains, DUF3723, FRE, MYB, NLR, PLP), names the candidate captains and their
 #   family on Gene Prediction's own genes and records one Starship component for every family locus (intact, disrupted, truncated
 #   or remnant: `funsuite gene-prediction`, evidence/starship_components.tsv). There is no key for it: it is implied by
-#   `enabled`, as CoreFinder always runs with Gene Prediction, and `starfish: false` beside `enabled: true` stops the workflow
+#   `enabled`, and `starfish: false` beside `enabled: true` stops the workflow
 #   when it is parsed (the old `starfish: true` stays accepted and changes nothing). BGC Mining then SKIPS starfish for
 #   every sample (`starfish_mining` is not planned, `tools.bgc_mining: [starfish]` notwithstanding) and the
 #   consolidation reads Gene Prediction's run (results/<sample>/gene_prediction/starfish/) with the same parser, records
@@ -481,9 +481,8 @@ bigscape:
 # or touching; the boundary is inclusive), to be reported as that BGC's `mobilome.nearest_captain`
 # with its orientation against the BGC's first gene: a whole number, 0 or more, never a string
 # (YAML reads `1e3` as one). A value larger than the contig reports the nearest captain at any
-# distance. The report records it as `metadata.captain_max_distance_bp`. `skip_corefinder: true` stops
-# the workflow when it is parsed while `gene_prediction.enabled` is true (T614): with Gene Prediction CoreFinder
-# always runs, over each whole sequence, so BGC Annotate annotates every protein with its label.
+# distance. The report records it as `metadata.captain_max_distance_bp`. CoreFinder is switched as for a genome, with or without
+# Gene Prediction (T823): it reads the cluster GenBank of a BGC a detector called, never a whole sequence, and is never forced on.
 # With Gene Prediction BiG-SCAPE is never run (T616): `gene_prediction.enabled: true` plans no `bigscape_clustering`
 # job and verifies no BiG-SCAPE environment, whatever `tools.bgc_mining` lists and `skip_bigscape` says,
 # and the report records `metadata.bigscape` as skipped, with the rule as the reason.

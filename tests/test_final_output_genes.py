@@ -1,4 +1,4 @@
-"""T636: the final output carries every Gene Prediction gene, with its BGC Annotate summary and CoreFinder's label, in genes.tsv, the GenBank and the GFF3 (a tiny synthetic sample; no tool runs)."""
+"""T636: the final output carries every Gene Prediction gene, with its BGC Annotate summary and CoreFinder's label where CoreFinder labelled it (the genes of a BGC a detector called, T823), in genes.tsv, the GenBank and the GFF3 (a tiny synthetic sample; no tool runs)."""
 
 from __future__ import annotations
 
@@ -37,48 +37,52 @@ def _gff3(path: Path) -> tuple[dict[str, dict[str, str]], dict[str, dict[str, st
     return genes, cds
 
 
-def test_a_step0_sample_exports_every_gene_with_its_annotation_and_corefinder_label(tmp_path):
+def test_a_step0_sample_exports_every_gene_with_its_annotation_and_corefinder_label_of_the_genes_it_read(tmp_path):
     root = tree(tmp_path)
     export_final_output(root)
     out = root / "h_final_output"
     rows = _rows(out / "S.genes.tsv")
-    assert tuple(rows[0]) == GENE_COLUMNS
+    assert tuple(rows[0]) == GENE_COLUMNS and "corefinder_scope" not in GENE_COLUMNS
     assert [r["locus_tag"] for r in rows] == list(TAGS)  # the BGC's gene first, then the genes no BGC lists
     assert [(r["bgc_id"], r["in_bgc"]) for r in rows] == [("BGC_001", "yes"), ("", "no"), ("", "no")]
-    assert [(r["corefinder_label"], r["corefinder_status"], r["corefinder_scope"]) for r in rows] == [(LABELS[t], "labelled", "sequence") for t in TAGS]
+    # CoreFinder read the cluster GenBank of the BGC alone (T823): its gene has the label, the genes outside every BGC say they were never read
+    not_read = "not_read: CoreFinder reads the cluster GenBank of a BGC a detector called, and this gene is outside every BGC"
+    assert [(r["corefinder_label"], r["corefinder_status"]) for r in rows] == [(LABELS["S_g1"], "labelled"), ("", not_read), ("", not_read)]
     assert {r["role"] for r in rows} == {"unknown"} and {r["level"] for r in rows} == {"E5"} and {r["product"] for r in rows} == {"hypothetical protein"}
     cds = _gbk_cds(out / "S.gbk")
     assert sorted(cds) == list(TAGS)
     for tag in TAGS:
         q = cds[tag]
         assert q["fs_role"] == ["unknown"] and q["fs_level"] == ["E5"] and q["fs_integrity"] == ["not_applicable"] and q["product"] == ["hypothetical protein"], tag
-        assert q[COREFINDER_QUALIFIER] == [LABELS[tag]] and "fs_method" in q and any(n.startswith("BGC Annotate: ") for n in q["note"]), tag
+        assert "fs_method" in q and any(n.startswith("BGC Annotate: ") for n in q["note"]), tag
+    assert cds["S_g1"][COREFINDER_QUALIFIER] == [LABELS["S_g1"]] and COREFINDER_QUALIFIER not in cds["S_g2"] and COREFINDER_QUALIFIER not in cds["S_g3"]
     genes, first_cds = _gff3(out / "S.gff3")
     assert sorted(genes) == list(TAGS) == sorted(first_cds)
     for tag in TAGS:
         a = first_cds[tag]
-        assert a["fs_role"] == "unknown" and a["fs_level"] == "E5" and a["product"] == "hypothetical protein" and a[COREFINDER_QUALIFIER] == LABELS[tag] and "fs_note" in a, tag
+        assert a["fs_role"] == "unknown" and a["fs_level"] == "E5" and a["product"] == "hypothetical protein" and "fs_note" in a, tag
+    assert first_cds["S_g1"][COREFINDER_QUALIFIER] == LABELS["S_g1"] and COREFINDER_QUALIFIER not in first_cds["S_g2"]
     assert genes["S_g1"]["bgc"] == "BGC_001" and "bgc" not in genes["S_g2"] and "bgc" not in genes["S_g3"]  # bgc=<ids> only on a gene of a BGC
 
 
 def test_a_gene_corefinder_did_not_label_says_why(tmp_path):
-    data = report(drop_label="S_g3")
+    data = report(drop_label="S_g1")
     export_final_output(tree(tmp_path, data))
     rows = {r["locus_tag"]: r for r in _rows(tmp_path / "S" / "h_final_output" / "S.genes.tsv")}
-    assert (rows["S_g3"]["corefinder_label"], rows["S_g3"]["corefinder_scope"]) == ("", "")
-    assert rows["S_g3"]["corefinder_status"] == "not_labelled: CoreFinder named no label for the gene"
-    assert COREFINDER_QUALIFIER not in _gbk_cds(tmp_path / "S" / "h_final_output" / "S.gbk")["S_g3"]  # no label, no qualifier
-    skipped = {"status": "completed", "scope": "sequence", "sequences": [{"sequence_id": "S", "cds_count": 200, "cap": 127, "status": "skipped", "reason": "200 CDS, above the 127-CDS cap"}]}
+    assert rows["S_g1"]["corefinder_label"] == ""
+    assert rows["S_g1"]["corefinder_status"] == "not_labelled: CoreFinder named no label for the gene"
+    assert COREFINDER_QUALIFIER not in _gbk_cds(tmp_path / "S" / "h_final_output" / "S.gbk")["S_g1"]  # no label, no qualifier
+    skipped = {"status": "skipped", "reason": "no cluster GenBank carries a CDS with a translation"}
     stripped = report(corefinder=skipped)
     for gene in [*stripped["bgcs"][0]["genes"], *stripped["genes_outside_bgcs"]]:
         gene["annotations"] = {}
     facts = corefinder_facts(stripped)
-    assert {f["status"] for f in facts.values()} == {"skipped: 200 CDS, above the 127-CDS cap"} and {f["scope"] for f in facts.values()} == {""}
-    # a Gene Prediction report with no CoreFinder record at all is not_run (CoreFinder always runs with Gene Prediction); a failed run says its error
+    assert {f["status"] for f in facts.values()} == {"skipped: no cluster GenBank carries a CDS with a translation"}
+    # a report with no CoreFinder record at all says nothing (CoreFinder is opt-in, with or without Gene Prediction); a failed run says its error
     none = report(corefinder={})
     for gene in [*none["bgcs"][0]["genes"], *none["genes_outside_bgcs"]]:
         gene["annotations"] = {}
-    assert {f["status"] for f in corefinder_facts(none).values()} == {"not_run: the report records no CoreFinder run"}
+    assert {f["status"] for f in corefinder_facts(none).values()} == {""}
     failed = report(corefinder={"status": "failed", "error": "BGC-Finder exited 1"})
     for gene in [*failed["bgcs"][0]["genes"], *failed["genes_outside_bgcs"]]:
         gene["annotations"] = {}
@@ -94,17 +98,17 @@ def test_a_genome_report_keeps_its_rows_and_gets_the_new_columns_empty(tmp_path)
     out = root / "h_final_output"
     rows = _rows(out / "S.genes.tsv")
     assert [r["locus_tag"] for r in rows] == ["S_g1"] and rows[0]["bgc_id"] == "BGC_001"  # the genes of the BGCs alone, as before
-    assert (rows[0]["in_bgc"], rows[0]["corefinder_label"], rows[0]["corefinder_status"], rows[0]["corefinder_scope"]) == ("yes", "", "", "")
+    assert (rows[0]["in_bgc"], rows[0]["corefinder_label"], rows[0]["corefinder_status"]) == ("yes", "", "")
     cds = _gbk_cds(out / "S.gbk")
     assert "fs_role" in cds["S_g1"] and COREFINDER_QUALIFIER not in cds["S_g1"] and "fs_role" not in cds["S_g2"] and "fs_role" not in cds["S_g3"]  # no summary for a gene no BGC lists
     readme = (out / "README.txt").read_text(encoding="utf-8")
     assert "This report records no genes outside the BGCs (the input is a genome" in readme
 
 
-def test_a_genome_run_of_corefinder_per_bgc_has_the_bgc_scope():
+def test_a_genome_run_of_corefinder_per_bgc_labels_the_genes_of_its_bgcs():
     data = report(outside=False, step0=False, corefinder={"status": "completed", "output_dir": "x", "bgcs_enriched": 1})
     facts = corefinder_facts(data)
-    assert facts["S_g1"] == {"label": "biosynthetic", "status": "labelled", "scope": "bgc"}
+    assert facts["S_g1"] == {"label": "biosynthetic", "status": "labelled"}
 
 
 def test_an_older_step0_report_exports_the_bgc_genes_and_says_so(tmp_path):
@@ -116,36 +120,21 @@ def test_an_older_step0_report_exports_the_bgc_genes_and_says_so(tmp_path):
     assert "This report records no genes outside the BGCs (a Gene Prediction report written before T614)" in (out / "README.txt").read_text(encoding="utf-8")
 
 
-def test_a_whole_sequence_bgc_lists_every_gene_once_and_nothing_is_outside(tmp_path):
-    """The whole-sequence BGC of a Gene Prediction Starship (T589): every gene is a gene of the BGC, ``genes_outside_bgcs`` is ``[]``: the rows are as before, now with the CoreFinder columns."""
-    data = report()
-    data["bgcs"][0]["genes"] = [*data["bgcs"][0]["genes"], *({k: v for k, v in gene.items() if k != "scaffold"} for gene in data["genes_outside_bgcs"])]
-    data["bgcs"][0]["whole_sequence"] = {"rule_version": "1", "reason": "no detector called a BGC", "input_from_step": "gene_prediction", "start": 1, "end": 160, "gene_count": 3}
-    data["genes_outside_bgcs"] = []
+def test_a_sequence_with_no_bgc_lists_every_gene_outside_every_bgc(tmp_path):
+    """A Gene Prediction Starship no detector called (T823): no BGC, every gene is in ``genes_outside_bgcs`` with an empty ``bgc_id``, annotated all the same."""
+    data = report(with_bgc=False)
+    assert data["bgcs"] == [] and [g["locus_tag"] for g in data["genes_outside_bgcs"]] == list(TAGS) and "corefinder" not in data["metadata"]
     root = tree(tmp_path, data)
     export_final_output(root)
     out = root / "h_final_output"
     rows = _rows(out / "S.genes.tsv")
-    assert [(r["locus_tag"], r["bgc_id"], r["in_bgc"], r["corefinder_label"]) for r in rows] == [(t, "BGC_001", "yes", LABELS[t]) for t in TAGS]
-    assert "This report records no genes outside the BGCs" not in (out / "README.txt").read_text(encoding="utf-8")  # recorded, and none
+    assert [(r["locus_tag"], r["bgc_id"], r["in_bgc"], r["corefinder_label"], r["corefinder_status"]) for r in rows] == [(t, "", "no", "", "") for t in TAGS]
+    assert "This report records no genes outside the BGCs" not in (out / "README.txt").read_text(encoding="utf-8")  # recorded, and all of them
     assert sorted(_gbk_cds(out / "S.gbk")) == list(TAGS) and all("fs_role" in q for q in _gbk_cds(out / "S.gbk").values())
-
-
-def test_the_scope_is_the_recorded_word_as_written():
-    """``corefinder_scope`` prints ``metadata.corefinder.scope`` as it is; a run that records none is the per-BGC run."""
-    recorded = report(corefinder={"status": "completed", "scope": "sequence", "sequences": []})
-    assert {fact["scope"] for fact in corefinder_facts(recorded).values()} == {"sequence"}
-    assert {fact["scope"] for fact in corefinder_facts(report(corefinder={"status": "completed"})).values()} == {"bgc"}
-
-
-def test_a_gene_a_window_labelled_has_the_window_scope():
-    """T637: the run's scope stays ``sequence``; a gene a window of a longer sequence labelled records ``annotations.corefinder_window`` and is ``window``."""
-    data = report(corefinder={"status": "completed", "scope": "sequence", "sequences": []})
-    windowed = data["genes_outside_bgcs"][0]
-    windowed.setdefault("annotations", {})["corefinder_window"] = 2
-    facts = corefinder_facts(data)
-    assert facts[windowed["locus_tag"]]["scope"] == "window"
-    assert {fact["scope"] for tag, fact in facts.items() if tag != windowed["locus_tag"]} == {"sequence"}
+    genes, first_cds = _gff3(out / "S.gff3")
+    assert sorted(genes) == list(TAGS) and all("bgc" not in genes[t] for t in TAGS)
+    text = (out / "S.gff3").read_text(encoding="utf-8")
+    assert "biosynthetic_gene_cluster" not in text and not any(line == "" for line in text.splitlines())  # no BGC line and no blank line
 
 
 def test_the_final_genes_and_bgc_tables_carry_the_independent_level_t731():

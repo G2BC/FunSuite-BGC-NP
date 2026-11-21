@@ -1,18 +1,14 @@
-"""CoreFinder's answer for a BGC that no BGC Mining detector called is evidence only (T611).
+"""CoreFinder's answer for a BGC that no BGC Mining detector called is evidence only (T611, kept as a guard by T823).
 
 CoreFinder is an annotator, never a detector (:data:`~funsuite_bgc_np.consolidation.models.ANNOTATOR_TOOL_KEYS`, T447). For a BGC a detector
 called, ``funsuite consolidate --run-corefinder`` adds CoreFinder's product class as one more ``tool_predictions`` entry and lets it name a BGC
-whose detectors said ``Other`` (``ConsolidationEngine.integrate_corefinder_results``). That is wrong for a BGC **no detector called**: the
-whole-sequence BGC of a Gene Prediction Starship (T589) has no tool prediction, class ``Other`` and tier ``no_detector`` by rule, and CoreFinder's class of
-a 28 kb sequence with no core and no tailoring gene (``Alkaloid``, the user's ``SSB000082.1``) must not turn it into a predicted alkaloid BGC in the
-JSON, the TSV, the GFF3, the GenBank and every step after BGC Mining.
+whose detectors said ``Other`` (``ConsolidationEngine.integrate_corefinder_results``). That would be wrong for a BGC **no detector called**:
+CoreFinder's class of such a BGC must not turn it into a predicted BGC in the JSON, the TSV, the GFF3, the GenBank and every step after BGC Mining.
 
-The rule (:func:`evidence_only_reason`) is about the BGC, not about the sample or the input: a BGC with **no detecting tool among its
-predictions** keeps CoreFinder's answer as evidence only, whatever put it in the report. Two conditions give it today (the whole-sequence BGC
-carries ``whole_sequence``; any other BGC with no detector prediction is the same case). A CoreFinder run over a whole Gene Prediction sequence (card T614, the
-user's decision of 2026-10-31) applies the rule **per BGC**: its labels reach every gene; a BGC a detector called takes the sequence's product class as one
-``CoreFinder`` tool prediction (``metadata.scope`` ``whole_sequence``, the sequence's id and span) and, when its detectors said ``Other``, as its class, exactly as a BGC
-of a genome input takes its cluster's answer; a BGC no detector called keeps it as evidence only. What is kept (:func:`corefinder_evidence_record`, ``ConsolidatedBGC.metadata["corefinder_evidence"]``):
+T611 wrote the rule for the whole-sequence BGC of a Gene Prediction Starship (T589), a BGC made by a FunSuite rule when no tool called one. **T823 removed that BGC: a BGC
+exists only when a BGC Mining detector called it**, so no consolidation makes a BGC with no detector prediction today and this rule is a guard: it keeps the answer of
+CoreFinder out of ``tool_predictions`` for any BGC that has none from a detecting tool. The rule (:func:`evidence_only_reason`) is about the BGC, not about the sample
+or the input. What is kept (:func:`corefinder_evidence_record`, ``ConsolidatedBGC.metadata["corefinder_evidence"]``):
 
 * CoreFinder's product class as it answered (``raw_class``) and the canonical class it maps to (``mapped_class``), with the BGC id, the
   CoreFinder input id and span, the core and tailoring genes it named and its ``method`` (``upstream:bgc-finder@<commit>``);
@@ -43,11 +39,6 @@ COREFINDER_EVIDENCE_KEY = "corefinder_evidence"
 #: Moves with any change to the rule below (which BGCs it covers, what it keeps).
 EVIDENCE_ONLY_RULE_VERSION = "1"
 
-EVIDENCE_ONLY_REASON_WHOLE_SEQUENCE = (
-    "No BGC Mining detector called this BGC: it is the whole-sequence BGC of a Gene Prediction sequence, a unit of analysis and not a "
-    "detection. CoreFinder's product class and span are therefore evidence only: they add no tool prediction and change neither the class nor "
-    "the tier. CoreFinder's labels of the genes are kept as gene labels."
-)
 EVIDENCE_ONLY_REASON_NO_DETECTOR = (
     "No BGC Mining detector predicted this BGC, so CoreFinder's product class and span are evidence only: they add no tool prediction and "
     "change neither the class nor the tier. CoreFinder's labels of the genes are kept as gene labels."
@@ -60,11 +51,9 @@ COREFINDER_NAME = "CoreFinder"
 def evidence_only_reason(bgc: ConsolidatedBGC) -> str | None:
     """Why CoreFinder's answer for ``bgc`` is evidence only, or ``None`` when a detector called the BGC (the answer then stays a tool prediction).
 
-    A BGC is *called by no detector* when it is the whole-sequence BGC (``whole_sequence``) or none of its ``tool_predictions`` is a detecting
-    tool's (CoreFinder, BiG-SCAPE and the MIBiG search annotate and never detect: :func:`detector_tool_names`).
+    A BGC is *called by no detector* when none of its ``tool_predictions`` is a detecting tool's (CoreFinder, BiG-SCAPE and the MIBiG search annotate and never
+    detect: :func:`detector_tool_names`).
     """
-    if bgc.whole_sequence is not None:
-        return EVIDENCE_ONLY_REASON_WHOLE_SEQUENCE
     if not detector_tool_names(evidence.tool_name for evidence in bgc.tool_predictions):
         return EVIDENCE_ONLY_REASON_NO_DETECTOR
     return None
@@ -83,7 +72,7 @@ def corefinder_evidence_record(
     span: tuple[int, int] | None = None,
 ) -> CorefinderEvidenceOnly:
     """The record of CoreFinder's answer for ``bgc`` kept as evidence only; the input id and span are the BGC's own (its cluster file's name and span) unless
-    ``original_id`` and ``span`` name another input: with Gene Prediction CoreFinder reads the whole sequence (T614), and the BGC keeps the sequence's id and span."""
+    ``original_id`` and ``span`` name another input."""
     return CorefinderEvidenceOnly(
         bgc_id=bgc.consolidated_id,
         original_id=original_id or bgc.consolidated_id,

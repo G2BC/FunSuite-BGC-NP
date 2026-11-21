@@ -86,7 +86,7 @@ def gene(tag: str, start: int, end: int, strand: int = 1, scaffold: str = RECORD
 
 def bgc(bgc_id: str, start: int, end: int, genes: list[dict[str, Any]], scaffold: str = RECORD, **extra: Any) -> dict[str, Any]:
     return {
-        "consolidated_id": bgc_id, "scaffold": scaffold, "consensus_class": "Other", "consensus_tier": "no_detector", "max_start": start, "max_end": end, "mobilome": {},
+        "consolidated_id": bgc_id, "scaffold": scaffold, "consensus_class": "Other", "consensus_tier": "single_evidence", "max_start": start, "max_end": end, "mobilome": {},
         "genes": [{k: v for k, v in g.items() if k != "scaffold"} for g in genes], **extra,
     }
 
@@ -355,7 +355,7 @@ class TestTheRows:
         (row,) = rows(read_context(report, proteins_for(report), sample), "starship_cargo_bgc")
         assert (row["bgc_id"], row["level_hint"], row["evidence_class"], row["method"], row["feature_id"]) == ("BGC_001", "E5", "genomic_context", cargo.BGC_METHOD, f"cargo:{RECORD}")
         q = row["qualifiers"]
-        assert (q["containment"], q["overlap_fraction"], q["overlap_bp"], q["whole_sequence"]) == ("contained", 1.0, 901, False)
+        assert (q["containment"], q["overlap_fraction"], q["overlap_bp"]) == ("contained", 1.0, 901) and "whole_sequence" not in q
         assert (q["bgc_start"], q["bgc_end"], q["bgc_extent_basis"]) == (1600, 2500, "envelope")
         assert (q["distance_to_element_start_bp"], q["distance_to_element_end_bp"]) == (1599, 2500)
         assert (q["element_id"], q["element_family"], q["assembly_accession"]) == (RECORD, "Prometheus", RECORD)
@@ -370,14 +370,13 @@ class TestTheRows:
         assert (q["containment"], q["overlap_bp"], q["overlap_fraction"]) == ("partial", 101, 0.2519)
         assert (q["distance_to_element_start_bp"], q["distance_to_element_end_bp"]) == (4899, -300)
 
-    def test_the_whole_sequence_bgc_of_a_step_0_run_has_its_row_marked_and_is_contained(self, step0_tree):
+    def test_a_bgc_a_detector_called_over_the_whole_record_is_contained_with_no_distance_to_either_end(self, step0_tree):
         sample, sha = step0_tree
-        whole = {"rule_version": "1", "reason": "no BGC Mining tool called a BGC", "input_from_step": "gene_prediction", "start": 1, "end": LENGTH, "gene_count": 3}
-        report = make_report(sha, bgcs=[bgc("BGC_001", 1, LENGTH, [GENES[t] for t in ("C1", "C2", "C3")], whole_sequence=whole)])
+        report = make_report(sha, bgcs=[bgc("BGC_001", 1, LENGTH, [GENES[t] for t in ("C1", "C2", "C3")])])
         (row,) = rows(read_context(report, proteins_for(report), sample), "starship_cargo_bgc")
         q = row["qualifiers"]
-        assert (q["whole_sequence"], q["containment"], q["overlap_fraction"]) == (True, "contained", 1.0)
-        assert (q["distance_to_element_start_bp"], q["distance_to_element_end_bp"]) == (0, 0)
+        assert (q["containment"], q["overlap_fraction"]) == ("contained", 1.0)
+        assert (q["distance_to_element_start_bp"], q["distance_to_element_end_bp"]) == (0, 0) and "whole_sequence" not in q
 
     def test_a_bgc_on_another_record_has_no_row_and_the_summary_names_it(self, step0_tree):
         sample, sha = step0_tree
@@ -574,7 +573,7 @@ class TestEndToEnd:
     def test_the_cache_follows_the_element_a_new_report_of_step_0_is_read_again(self, tree):
         first = self.annotate(tree)
         second = self.annotate(tree)  # nothing changed: the cache serves it
-        assert gene_state(first) == gene_state(second) and INGEST_VERSION == "5"
+        assert gene_state(first) == gene_state(second) and INGEST_VERSION == "6"
         rows_before = [r["qualifiers"]["element_length_bp"] for r in self.table(tree) if r["feature_type"] == "starship_cargo_position"]
         assert set(rows_before) == {LENGTH}
         # Gene Prediction's report changes (a longer record): the consolidated report is byte-identical, yet the rows must follow
@@ -606,7 +605,7 @@ class TestEndToEnd:
 # --------------------------------------------------------------------------- the real consolidation of a Gene Prediction sample
 
 from test_bgc_mining_from_gene_prediction import Step0, step_record_id  # noqa: E402
-from test_whole_starship_bgc import OPTIONS, STEP_0, write_fbgm_call  # noqa: E402
+from test_a_bgc_needs_a_detector import OPTIONS, STEP_0, write_fbgm_call  # noqa: E402
 
 
 class TestOnARealStep0Consolidation:
@@ -636,17 +635,15 @@ class TestOnARealStep0Consolidation:
         assert all(q["element_id"] == record and q["assembly_accession"] == record and q["boundary_basis"] == "input_record_ends" for q in genes.values())
         (bgc_row,) = self.rows(step, "starship_cargo_bgc", bgc=True)
         q = json.loads(bgc_row["qualifiers"])
-        assert (q["containment"], q["whole_sequence"], q["element_end"]) == ("contained", False, 3000)
+        assert (q["containment"], q["element_end"]) == ("contained", 3000) and "whole_sequence" not in q
         assert report.metadata["annotator_summaries"][ANNOTATOR]["sources"]["starship_cargo"]["status"] == "ingested"
 
-    def test_the_whole_sequence_bgc_has_its_row_marked(self, tmp_path):
+    def test_a_starship_no_detector_called_has_no_bgc_row_and_a_cargo_row_for_each_gene(self, tmp_path):
         step = Step0(tmp_path)
         self.consolidated(step, asked_tools=["antismash", "fbgm"])
-        self.annotate(step)
-        (row,) = self.rows(step, "starship_cargo_bgc", bgc=True)
-        q = json.loads(row["qualifiers"])
-        assert (q["whole_sequence"], q["containment"], q["distance_to_element_start_bp"], q["distance_to_element_end_bp"]) == (True, "contained", 0, 0)
+        report = self.annotate(step)
         assert len(self.rows(step, "starship_cargo_position")) == 2
+        assert report.bgcs == [] and report.metadata["annotator_summaries"][ANNOTATOR]["sources"]["starship_cargo"]["bgc_rows"] == 0
 
     def test_the_comment_of_the_input_names_the_element(self, tmp_path, monkeypatch):
         import test_bgc_mining_from_gene_prediction as kit
@@ -662,7 +659,8 @@ class TestOnARealStep0Consolidation:
 
         monkeypatch.setattr(kit, "write_inputs", with_starbase_data)
         step = Step0(tmp_path)
-        self.consolidated(step)
+        write_fbgm_call(step)  # a BGC a detector called: with none there is no BGC row (T823)
+        self.consolidated(step, asked_tools=["fbgm"])
         self.annotate(step)
         found = {json.loads(r["qualifiers"])["element_family"] for r in self.rows(step, "starship_cargo_position")}
         assert found == {"Prometheus"}

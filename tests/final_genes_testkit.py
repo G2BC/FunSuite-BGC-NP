@@ -1,4 +1,5 @@
-"""A tiny Gene Prediction sample tree for the final output's gene tests (T636, T638): one 150 bp sequence, three genes (``S_g1`` in the BGC, ``S_g2`` and ``S_g3`` outside), the merged
+"""A tiny Gene Prediction sample tree for the final output's gene tests (T636, T638): one 150 bp sequence, three genes (``S_g1`` in the BGC, ``S_g2`` and ``S_g3`` outside; CoreFinder reads the
+BGC's cluster GenBank only, T823, so only ``S_g1`` carries its label unless ``labelled_outside``), the merged
 report the model classes write, BGC Mining's GenBank and Gene Prediction's report. No tool runs; every value is made by the code under test or typed here."""
 
 from __future__ import annotations
@@ -36,14 +37,16 @@ def annotation(tag: str, bgc_ids: list[str]) -> GeneAnnotation:
 
 def report(
     *, outside: bool = True, drop_annotation: str | None = None, drop_label: str | None = None, corefinder: dict[str, Any] | None = None, step0: bool = True,
-    detectors: tuple[str, ...] = (), evidence: tuple[str, ...] = (), gp_flags: dict[str, list[str]] | None = None,
+    detectors: tuple[str, ...] = (), evidence: tuple[str, ...] = (), gp_flags: dict[str, list[str]] | None = None, labelled_outside: bool = False, with_bgc: bool = True,
 ) -> dict[str, Any]:
     """The merged report (as a dict) of the tiny sample: ``S_g1`` in ``BGC_001``, the others in ``genes_outside_bgcs``; ``drop_*`` leave one gene's summary or CoreFinder label out;
     ``detectors`` / ``evidence`` name the tools whose prediction ``BGC_001`` carries (T644: a detector, or an annotator such as CoreFinder); ``gp_flags`` are the flags Gene Prediction
-    recorded on each gene (T783: ``GeneFeature.gene_prediction_flags``, by locus tag; ``None`` = not recorded)."""
+    recorded on each gene (T783: ``GeneFeature.gene_prediction_flags``, by locus tag; ``None`` = not recorded). ``with_bgc=False`` is a Starship no detector called: no BGC, every gene outside."""
 
     def labels(tag: str) -> dict[str, Any]:
-        return {} if tag == drop_label else {"corefinder_function": LABELS[tag]}
+        if tag == drop_label or (tag != "S_g1" and not labelled_outside) or (tag == "S_g1" and not with_bgc):
+            return {}
+        return {"corefinder_function": LABELS[tag]}
 
     def feature(tag: str) -> dict[str, Any]:
         start, end = SPANS[tag]
@@ -56,17 +59,16 @@ def report(
         tool_predictions=[ToolEvidence(tool_name=name, original_id=f"{name}_1", raw_class="Terpene", start=1, end=30) for name in (*detectors, *evidence)],
     )
     model = ConsolidatedSampleReport(
-        sample_id="S", created_at="2026-11-01T00:00:00Z", bgcs=[bgc],
-        genes_outside_bgcs=[OutsideBgcGene.model_validate({**feature(tag), "scaffold": "S"}) for tag in TAGS[1:]] if outside else None,
+        sample_id="S", created_at="2026-11-01T00:00:00Z", bgcs=[bgc] if with_bgc else [],
+        genes_outside_bgcs=[OutsideBgcGene.model_validate({**feature(tag), "scaffold": "S"}) for tag in (TAGS[1:] if with_bgc else TAGS)] if outside else None,
     )
     data = {key: value for key, value in model.model_dump(mode="json").items() if key != "step_status"}  # a report with no step status of its own: the key is absent, as the web's merge leaves it
-    sequence_run = {"sequence_id": "S", "cds_count": 3, "cap": 127, "status": "ran", "raw_class": "Terpene", "mapped_class": "Terpene", "genes_labelled": 3}
     data["metadata"] = {
         "input_from_step": "gene_prediction" if step0 else None,
         "step_status": {"bgc_mining": {"level": "complete", "method": "funsuite-heuristic:step-status", "unit": "tool_run", "summary": "s", "tools": []}},
     }
-    if corefinder != {}:  # {} is a report that records no CoreFinder run (the key is absent)
-        data["metadata"]["corefinder"] = {"status": "completed", "scope": "sequence", "sequences": [sequence_run]} if corefinder is None else corefinder
+    if corefinder != {} and with_bgc:  # {} is a report that records no CoreFinder run (the key is absent), and CoreFinder does not run on a sequence with no BGC (T823)
+        data["metadata"]["corefinder"] = {"status": "completed", "reused": False, "bgcs_enriched": 1} if corefinder is None else corefinder
     return data
 
 

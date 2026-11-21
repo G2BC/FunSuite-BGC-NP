@@ -109,7 +109,7 @@ def run_consolidation_job(
     Gene Prediction's report recorded.
 
     ``asked_tools`` (T627) are the BGC Mining tools the run asked for, as tokens (``tools.bgc_mining`` of the config, starfish left out when
-    Gene Prediction ran it): ``funsuite consolidate --asked-tools``, so ``whole_sequence.detectors_asked`` holds the same tokens as with the CLI and the
+    Gene Prediction ran it): ``funsuite consolidate --asked-tools``, so the step status reads the same tokens as with the CLI and the
     web job. ``None`` or empty names none.
     """
     mining = StrategyFactory.get_mining_strategy(strategy)

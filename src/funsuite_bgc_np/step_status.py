@@ -697,17 +697,8 @@ def mining_status(report: ConsolidatedSampleReport, asked_tools: Iterable[str] |
     for key, label in (("corefinder", "CoreFinder"), ("mibig_blast", "MIBiG search"), ("bigscape", "BiG-SCAPE")):
         record = report.metadata.get(key)
         status = record.get("status") if isinstance(record, Mapping) else None
-        if key == "corefinder" and status == "skipped" and record.get("scope") == "sequence":
-            # With Gene Prediction CoreFinder is always asked (T614): a sequence it was not run on (one with no CDS that carries a translation; a longer one than
-            # its 127-CDS cap is read in windows, T637) is a tool asked for that gave no result, said with the recorded reason, so the step is ``degraded`` (never a failure: every other annotator still annotates every protein)
-            tools.append(
-                StepToolStatus(tool=key, label=label, state="failed", reasons=[StepStatusReason(reason=_text(record.get("reason")), count=1)])
-            )
-        elif status == "completed":
+        if status == "completed":
             note = _text(record.get("summary"))
-            skipped = [run for run in record.get("sequences") or [] if isinstance(run, Mapping) and run.get("status") == "skipped"]
-            if skipped:  # another sequence of the same run was skipped (T614)
-                note = "; ".join([n for n in [note, *(_text(run.get("reason")) for run in skipped)] if n])
             tools.append(StepToolStatus(tool=key, label=label, state="answered", note=note))
         elif status == "failed":
             tools.append(

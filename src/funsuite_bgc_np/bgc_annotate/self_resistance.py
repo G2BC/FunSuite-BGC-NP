@@ -109,6 +109,13 @@ NOT_ASSESSABLE_SENTENCE = (
     "assembly, which is not in the input: the two-allele test is undefined for it, not negative; no candidate and no co-location is written, and a test against the host assembly "
     "is not built yet (card T698)"
 )
+#: The code of a sample with no BGC (T823: a BGC exists only when a BGC Mining detector called it, so a Starship no detector called has none): the test needs a gene of a BGC, so it is
+#: undefined, not negative; the tool run's reason is ``not_assessable: <this key>: <sentence>``, the same shape as the single-sequence code above, so the resistance blocks read it the same way.
+NOT_ASSESSABLE_NO_BGC = "no_bgc"
+NOT_ASSESSABLE_NO_BGC_SENTENCE = (
+    "the sample has no BGC (no BGC Mining detector called one), so there is no gene of a BGC to test for a second allele: the two-allele test is undefined for it, not negative; "
+    "no candidate and no co-location is written"
+)
 #: The rule of a Gene Prediction input, recorded in its summary and reading key (the user's narrowing of T689 D5 on 2026-11-06, card T698).
 SINGLE_SEQUENCE_RULE = (
     "T698 (the user's narrowing of T689 D5, 2026-11-06): a Gene Prediction single sequence is assessed when no gene of its BGCs carries a marker copy (the test cannot fire "
@@ -615,7 +622,7 @@ class SelfResistance(Annotator):
             with self._lock:
                 self._run = _Run(no_bgcs=True, rule=rule)
                 self._searched = None
-            context.log(f"{ANNOTATOR}: the sample has no consolidated BGC: nothing to assess")
+            context.log(f"{ANNOTATOR}: the sample has no consolidated BGC: the two-allele test is not assessable (no gene of a BGC to test)")
             return AnnotatorDescription(tool_version=FUNSUITE_VERSION, version_source="live", parameters={"no_bgcs": True, "rule_version": rule.version, "raw_version": RAW_VERSION})
         pins = busco.load_pins()
         taxonomy = Taxonomy.open_installed()
@@ -847,14 +854,21 @@ class SelfResistance(Annotator):
             state = self._run
         rule = state.rule.record()
         if state.no_bgcs:
+            # T823: a sample with no BGC has no gene of a BGC to test. The test is undefined, not negative: the tool run is ``not_requested`` with ``not_assessable: no_bgc: ...`` (the shape of the
+            # single-sequence code), never ``done``, so the resistance blocks and the run's record read "not assessable" and never "assessed, none".
+            reason = f"not_assessable: {NOT_ASSESSABLE_NO_BGC}: {NOT_ASSESSABLE_NO_BGC_SENTENCE}"
             summary = {
-                "status": "nothing_to_assess",
-                "reason": "the sample has no consolidated BGC, so there is no gene to test",
+                "status": "not_assessable",
+                "not_assessable": NOT_ASSESSABLE_NO_BGC,
+                "reason": NOT_ASSESSABLE_NO_BGC_SENTENCE,
                 "rule": rule,
                 "claim": CLAIM,
                 "counts": {"candidates": 0, "colocation": 0, "bgcs": 0},
             }
-            return replace(description, summary=summary)
+            run = ToolRunDescription(
+                tool=TOOL, tool_version=FUNSUITE_VERSION, version_source="live", databases=description.databases, inputs=description.inputs, not_run_reason=reason
+            )
+            return replace(description, summary=summary, tool_runs=(run,))
         stats: dict[str, Any] | None = None
         for directory in context.chunk_dirs:
             if (directory / SEARCH_FILE).is_file():

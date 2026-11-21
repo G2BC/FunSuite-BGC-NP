@@ -1573,11 +1573,10 @@ class CoreExtentMetadata(BaseModel):
 
 #: The tiers of a BGC a detector called (``ConsolidatedBGC.consensus_tier``), by the detector types that support the genes of its core:
 #: ``multi_evidence`` (two or more types, counted as a tier counts them: CASSIS folded into antiSMASH), ``single_evidence`` (one type),
-#: ``anchor_only`` (every type is an anchor or a promoter one: the BGC is a located anchor gene or a CASSIS window and nothing else), and
-#: ``no_detector`` (no detector type is recorded for it: the whole-sequence BGC of a Gene Prediction Starship, which no tool called; not a tier,
-#: and never a detection). The meanings are :data:`funsuite_bgc_np.consolidation.evidence_tier.TIER_MEANINGS`. The tool-count words an
+#: ``anchor_only`` (every type is an anchor or a promoter one: the BGC is a located anchor gene or a CASSIS window and nothing else). A BGC exists only because a
+#: detector called it (T823), so every BGC has at least one type. The meanings are :data:`funsuite_bgc_np.consolidation.evidence_tier.TIER_MEANINGS`. The tool-count words an
 #: older report holds (``High`` / ``Medium`` / ``Low``) are :data:`LEGACY_TIER_WORDS`: they load, and are drawn as recorded.
-EvidenceTier = Literal["multi_evidence", "single_evidence", "anchor_only", "no_detector"]
+EvidenceTier = Literal["multi_evidence", "single_evidence", "anchor_only"]
 EVIDENCE_TIERS: tuple[str, ...] = get_args(EvidenceTier)
 #: The three words of the tool-count tier a report written before T443 part d holds in ``consensus_tier`` (``High`` from four tools, which
 #: no consolidation reached on Af293). Read as recorded; no consolidation writes one any more.
@@ -1597,7 +1596,7 @@ class TierBasis(BaseModel):
     distinct types the genes of that scope carry as a boundary counts them (``GeneSupport.support_types``: ``promoter`` counted) and
     ``types`` the same as a tier counts them (``GeneSupport.tier_types``: ``promoter`` folded into ``rule_hmm``); both in the canonical order
     of :data:`DETECTOR_TYPES`. ``genes`` is how many genes of the scope were read and ``genes_per_type`` how many of them carry each tier type
-    (``{}`` for the ``predictions`` scope, which reads no gene). ``no_detector`` is the tier of a BGC with no type at all.
+    (``{}`` for the ``predictions`` scope, which reads no gene).
     """
 
     model_config = ConfigDict(extra="ignore")
@@ -2758,19 +2757,18 @@ class BgcStarshipCargo(BaseModel):
     A POSITION and nothing else, so the BGC page can state it: it changes no class, tier, detector or role of the BGC, and says nothing about how the cluster arrived or what it does
     (``docs/bgc_annotate.md`` §13.10, §32.8). ``element`` is Starbase's accession from the input's ``##Starbase-Data##`` comment, else the input record (``element_source``);
     ``family`` is the comment's family (``null`` without it; starfish's captain profile is never written as the element's family). ``containment`` is ``contained`` (all of the
-    BGC's envelope lies in the element) or ``partial`` with ``overlap_fraction``; it is reported and never rounded to "inside". ``whole_sequence`` is true for the BGC a Gene Prediction run made of the
-    whole sequence because no tool called one: a unit of analysis, never a detection. ``assembly_accession`` is the sequence analysed (``assembly_accession_basis`` ``input_record``; the
+    BGC's envelope lies in the element) or ``partial`` with ``overlap_fraction``; it is reported and never rounded to "inside". Only a BGC a detector called has one (T823: a Starship no detector called
+    has no BGC). ``assembly_accession`` is the sequence analysed (``assembly_accession_basis`` ``input_record``; the
     assembly a Starship was cut from is Starbase's ``host_assembly``, not analysed). ``evidence_id`` is the BGC-level row, in ``context_rows``.
     """
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="ignore")
 
     element: str
     family: str | None = None
     element_source: str | None = None
     containment: StarshipContainment
     overlap_fraction: float | None = Field(default=None, ge=0.0, le=1.0)
-    whole_sequence: bool = False
     assembly_accession: str | None = None
     assembly_accession_basis: str | None = None
     evidence_id: str
@@ -4774,57 +4772,6 @@ class ReferenceFamily(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# A Gene Prediction Starship that no BGC Mining tool called is analysed as one BGC (T589)
-# ---------------------------------------------------------------------------
-
-#: ``method`` of the whole-sequence BGC and of its rule's record: FunSuite's own rule, never a detector's call.
-WHOLE_STARSHIP_BGC_METHOD = heuristic_method("whole-starship-bgc")
-
-
-class WholeSequenceBgc(BaseModel):
-    """``ConsolidatedBGC.whole_sequence`` (T589, the user's rule of 2026-10-30): this BGC is the whole sequence, made by a FunSuite rule.
-
-    "For Starships that run Step 0, even if no BGC can be predicted for the Starship, the downstream analysis must run normally considering
-    the whole sequence as a BGC." When the input of BGC Mining is Gene Prediction's output (``metadata.input_from_step`` ``gene_prediction``) and the
-    consolidation finds no BGC from any tool, it makes ONE consensus BGC that spans the whole record with every gene of Gene Prediction. No detector
-    called it: ``detectors_asked`` are the BGC Mining tools the run asked for and ``detector_predictions`` is always ``0``; the BGC has no
-    tool prediction, no per-gene detector support and therefore no core (the core-extent rule needs detector support). It is a unit of
-    analysis, never a detected BGC, and every view says so. ``start`` / ``end`` are 1-based inclusive. Absent: a BGC a detector called
-    (every report written before T589).
-    """
-
-    model_config = ConfigDict(extra="ignore")
-
-    method: MethodLabel = WHOLE_STARSHIP_BGC_METHOD
-    rule_version: str
-    reason: str
-    input_from_step: str
-    detectors_asked: list[str] = Field(default_factory=list)
-    detector_predictions: Literal[0] = 0
-    start: int = Field(ge=1)
-    end: int = Field(ge=1)
-    gene_count: int = Field(ge=0)
-
-
-class WholeStarshipRuleMetadata(BaseModel):
-    """``ConsolidatedSampleReport.metadata["whole_starship_bgc"]`` (T589): the rule, written for every consolidation of a Gene Prediction input.
-
-    ``enabled`` is ``TOOL_DEFAULTS["whole_starship_bgc"]["enabled"]``; ``applied`` says whether this report's BGC is the whole-sequence one,
-    and ``reason`` says why or why not (a detector called a BGC; the rule is off; the input holds more than one record). Absent: the input
-    was not Gene Prediction's output (the rule never applies to it) or the report was written before T589.
-    """
-
-    model_config = ConfigDict(extra="ignore")
-
-    method: MethodLabel = WHOLE_STARSHIP_BGC_METHOD
-    rule_version: str
-    enabled: bool
-    applied: bool
-    reason: str
-    rule: str
-
-
-# ---------------------------------------------------------------------------
 # An f-BGM call that nothing supports is evidence, not a BGC, on a Gene Prediction Starship (T641)
 # ---------------------------------------------------------------------------
 
@@ -4942,7 +4889,7 @@ class MibigBgcSearch(BaseModel):
     The BGC's ``status`` rolls up its tool predictions' (``predictions``): ``searched`` when at least one was searched, else ``skipped_parser_hit`` when one
     kept its own tool's MIBiG hit, else ``no_query_proteins`` (the BGC's ``reason`` is then the first prediction's). A BGC with no ``mibig_top_hit`` and the
     status ``searched`` is "searched, no hit"; with ``no_query_proteins`` it was not searched, and that is no answer. ``null`` on the BGC is "not recorded":
-    a report written before T444, a search that was skipped or one of a BGC with no tool prediction (the whole-sequence BGC of a Gene Prediction input); it is never
+    a report written before T444, a search that was skipped or one of a BGC with no tool prediction; it is never
     inferred from the hit.
     """
 
@@ -4962,7 +4909,7 @@ class ConsolidatedBGC(BaseModel):
     consolidated_id: str
     scaffold: str
     consensus_class: str
-    # The evidence tier (T443 part d, board decisions 56 and 77): ``multi_evidence``, ``single_evidence``, ``anchor_only`` or ``no_detector``
+    # The evidence tier (T443 part d, board decisions 56 and 77): ``multi_evidence``, ``single_evidence`` or ``anchor_only``
     # (:data:`EvidenceTier`), from the detector types of the genes of the BGC's core. A report written before part (d) holds the
     # tool-count words ``High`` / ``Medium`` / ``Low`` (:data:`LEGACY_TIER_WORDS`) and no ``tier_rule_version``: read as recorded.
     consensus_tier: str
@@ -5021,9 +4968,6 @@ class ConsolidatedBGC(BaseModel):
     # BGC Annotate's summary of the BGC (T263, spec §2.2): never written by the consolidation (``null`` in
     # ``fungi_bgc_consolidated.json``); the server's merge puts it here from ``bgc_annotate/bgc_annotate.json``.
     annotation: BgcAnnotationSummary | None = None
-    # A Gene Prediction Starship no BGC Mining tool called, analysed as one BGC spanning the whole sequence (T589): present only on that BGC,
-    # which has ``method`` ``funsuite-heuristic:whole-starship-bgc`` and no detector prediction. ``null``: a detector called this BGC.
-    whole_sequence: WholeSequenceBgc | None = None
     method: MethodLabel | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
@@ -5033,12 +4977,6 @@ class ConsolidatedBGC(BaseModel):
         if value is not None and value.get("method") is not None:
             validate_method_label(value["method"])
         return value
-
-    @model_validator(mode="after")
-    def _tier_agrees_with_its_basis(self) -> ConsolidatedBGC:
-        if self.tier_basis is not None and (self.consensus_tier == "no_detector") != (not self.tier_basis.support_types):
-            raise ValueError("a BGC is no_detector exactly when its tier basis records no detector type")
-        return self
 
 
 class BigscapeEdge(BaseModel):
@@ -5427,90 +5365,6 @@ class MibigBlastMetadata(BaseModel):
         return self
 
 
-#: ``ToolEvidence.metadata["scope"]`` of a ``CoreFinder`` entry that is the answer for a whole Gene Prediction sequence, not for the BGC alone (T614, the user's
-#: decision of 2026-10-31): ``original_id`` is then the sequence's id and the span is the sequence's. A genome input's entry (one cluster, one answer) has no ``scope``.
-#: ``web/src/utils/boundaryProvenance.ts`` ``COREFINDER_WHOLE_SEQUENCE_SCOPE`` is the same string, and G6 of the structure routing reads no vote from such an entry.
-COREFINDER_WHOLE_SEQUENCE_SCOPE = "whole_sequence"
-
-#: ``ToolEvidence.metadata["scope"]`` of a ``CoreFinder`` entry that is the answer for the **window(s)** of a long Gene Prediction sequence its genes lie in (T637): CoreFinder read the
-#: sequence in non-overlapping windows of at most 127 CDS. ``original_id`` is the sequence's id, the span is that of the window(s) (``metadata.windows`` lists their indices) and,
-#: like the whole-sequence answer, it is not a call about the BGC alone (G6 of the structure routing reads no vote from it).
-COREFINDER_WINDOW_SCOPE = "window"
-
-#: The scopes of a ``CoreFinder`` entry whose input is larger than the BGC (a Gene Prediction sequence, or a window of it).
-COREFINDER_INPUT_SCOPES = (COREFINDER_WHOLE_SEQUENCE_SCOPE, COREFINDER_WINDOW_SCOPE)
-
-
-class CorefinderWindow(BaseModel):
-    """One window of a long Gene Prediction sequence in ``CorefinderSequenceRun.windows`` (T637, ``docs/bgc_mining.md`` §2.3, data dictionary §1.O).
-
-    A sequence of more CDS than the classifier scores in one input (``max_cds_per_input`` 127) is cut into non-overlapping windows of consecutive CDS in coordinate order
-    (rule ``funsuite-heuristic:corefinder-windows``); each window is one CoreFinder input and each gene is labelled once, by its window. ``index`` is 1-based, ``input`` the
-    GenBank CoreFinder read (``<record id>__w<k>.gbk``), ``locus_tags`` the CDS CoreFinder labelled in it, in coordinate order (``first_locus_tag`` / ``last_locus_tag`` their ends),
-    ``start`` / ``end`` the 1-based inclusive span of those CDS on the sequence, ``raw_class`` / ``mapped_class`` CoreFinder's product class of **this window** as it answered
-    (evidence of the window only: no class is derived for the sequence) and ``core_genes`` / ``tailoring_genes`` the locus tags it labelled ``biosynthetic`` /
-    ``biosynthetic-additional``.
-    """
-
-    model_config = ConfigDict(extra="ignore")
-
-    index: int = Field(ge=1)
-    input: str
-    first_locus_tag: str
-    last_locus_tag: str
-    start: int = Field(ge=1)
-    end: int = Field(ge=1)
-    cds_count: int = Field(ge=0)
-    locus_tags: list[str] = Field(default_factory=list)
-    raw_class: str
-    mapped_class: str
-    core_genes: list[str] = Field(default_factory=list)
-    tailoring_genes: list[str] = Field(default_factory=list)
-
-
-class CorefinderSequenceRun(BaseModel):
-    """One Gene Prediction sequence of CoreFinder's run in ``metadata["corefinder"]["sequences"]`` (T614, ``docs/bgc_mining.md`` §2.3).
-
-    With Gene Prediction CoreFinder's input is the sequence (every CDS, one input per sequence), never a cluster. ``status`` is ``ran`` or ``skipped`` (a record with no CDS that has a
-    translation, with ``reason``). A sequence of at most ``cap`` CDS (the published classifier scores at most ``max_cds_per_input`` = 127) is **one input, the whole sequence**: it
-    records CoreFinder's product class of the sequence as it answered (``raw_class``) and the canonical class it maps to (``mapped_class``). A longer one is **read in
-    windows** (T637, the user's decision of 2026-11-01): ``windows`` lists them, ``window_cds_max`` / ``window_rule`` / ``window_rule_version`` say the rule that cut it, and
-    ``raw_class`` / ``mapped_class`` are ``null``: no class is derived for the sequence, each window's class is evidence of that window (:class:`CorefinderWindow`). ``windows`` is
-    ``null`` for a sequence that fits one input and in every report written before T637. A BGC a detector called takes the answer of the input(s) its genes lie in as one ``CoreFinder`` entry in ``tool_predictions`` (``metadata.scope``
-    :data:`COREFINDER_WHOLE_SEQUENCE_SCOPE` or :data:`COREFINDER_WINDOW_SCOPE`, the sequence's id and the input's span); the class replaces its `Other` only when CoreFinder labelled one of its
-    genes ``biosynthetic`` (T642) and, with windows, the windows holding those genes agree; a BGC no detector called keeps it as evidence only (T611).
-    ``genes_labelled`` counts the genes CoreFinder labelled (equal to ``cds_count`` for a sequence that ran), ``genes_labelled_in_bgcs`` / ``genes_labelled_outside_bgcs`` split them by whether a
-    consolidated BGC lists the gene; ``core_genes`` / ``tailoring_genes`` are the locus tags it labelled ``biosynthetic`` / ``biosynthetic-additional``.
-    """
-
-    model_config = ConfigDict(extra="ignore")
-
-    sequence_id: str
-    cds_count: int = Field(ge=0)
-    cap: int = Field(ge=1)
-    status: Literal["ran", "skipped"]
-    reason: str | None = None
-    raw_class: str | None = None
-    mapped_class: str | None = None
-    core_genes: list[str] = Field(default_factory=list)
-    tailoring_genes: list[str] = Field(default_factory=list)
-    genes_labelled: int | None = Field(default=None, ge=0)
-    genes_labelled_in_bgcs: int | None = Field(default=None, ge=0)
-    genes_labelled_outside_bgcs: int | None = Field(default=None, ge=0)
-    method: MethodLabel | None = None
-    # T637: only for a sequence cut into windows (``null`` for one that fits an input, and in a report written before T637)
-    windows: list[CorefinderWindow] | None = None
-    window_cds_max: int | None = Field(default=None, ge=1)
-    window_rule: MethodLabel | None = None
-    window_rule_version: str | None = None
-
-    @model_validator(mode="after")
-    def _check_sequence_run(self) -> CorefinderSequenceRun:
-        if self.status == "skipped" and not self.reason:
-            raise ValueError("a skipped sequence says why (reason)")
-        return self
-
-
 class CorefinderMetadata(BaseModel):
     """``ConsolidatedSampleReport.metadata["corefinder"]`` (typed in T431): the consolidation's CoreFinder run.
 
@@ -5530,14 +5384,9 @@ class CorefinderMetadata(BaseModel):
     reused_from: str | None = None
     output_dir: str | None = None
     bgcs_enriched: int | None = None
-    # How many of the BGCs it enriched are ones no detector called (the whole-sequence BGC of a Gene Prediction input, T611): their
-    # CoreFinder answer is kept as evidence only (``ConsolidatedBGC.metadata["corefinder_evidence"]``). Written only when above 0.
+    # How many of the BGCs it enriched are ones no detector called (T611's guard; none is made today): their CoreFinder answer is kept as evidence only
+    # (``ConsolidatedBGC.metadata["corefinder_evidence"]``). Written only when above 0.
     bgcs_evidence_only: int | None = None
-    # What CoreFinder's inputs were (T614): ``bgc`` (one input per consolidated BGC, ``clusters/*.gbk``: today's run) or ``sequence`` (one input per Gene
-    # Prediction sequence: the whole record, every CDS). ``null``: not recorded (a report written before T614), which is the ``bgc`` run.
-    scope: Literal["bgc", "sequence"] | None = None
-    # With ``scope`` ``sequence``: what became of each sequence (``CorefinderSequenceRun``): ran, or was skipped with the reason.
-    sequences: list[CorefinderSequenceRun] | None = None
 
 
 #: ``rule`` of :class:`CorefinderEvidenceOnly`: FunSuite's own decision that CoreFinder's answer for a BGC no detector called is evidence only.
@@ -5549,9 +5398,8 @@ class CorefinderEvidenceOnly(BaseModel):
 
     CoreFinder annotates (:data:`ANNOTATOR_TOOL_KEYS`): it labels the genes of a BGC and names a product class for the input it read.
     For a BGC a detector called, that class is one more entry of ``tool_predictions`` and may name a BGC whose detectors said ``Other``. For
-    a BGC **no detector called** (today the whole-sequence BGC of a Gene Prediction input, ``whole_sequence``: ``tool_predictions`` is ``[]``, class
-    ``Other``, tier ``Low``) CoreFinder's answer must not turn a unit of analysis into a prediction or give it a class, so it is kept **as
-    evidence only**: this record, the genes' own CoreFinder labels (``GeneFeature.annotations``, ``function``, ``is_core``,
+    a BGC **no detector called** (none is made since T823: a BGC exists only because a detector called it, so this is a guard) CoreFinder's answer
+    must not turn it into a prediction or give it a class, so it is kept **as evidence only**: this record, the genes' own CoreFinder labels (``GeneFeature.annotations``, ``function``, ``is_core``,
     ``is_tailoring``) and nothing in ``tool_predictions``, ``consensus_class`` or ``consensus_tier``. BGC Annotate's ``context_ingest``
     reads the record (``corefinder_product_class`` row, E4) and the labels (``corefinder_gene_role`` rows).
 
@@ -5662,8 +5510,6 @@ class ConsolidatedSampleReport(BaseModel):
             CoreExtentMetadata.model_validate(value["core_extent"])
         if value.get("tier_rule") is not None:
             TierRuleMetadata.model_validate(value["tier_rule"])
-        if value.get("whole_starship_bgc") is not None:  # the rule of a Gene Prediction input (T589)
-            WholeStarshipRuleMetadata.model_validate(value["whole_starship_bgc"])
         if value.get("fbgm_evidence_only") is not None:  # the f-BGM calls of a Gene Prediction input kept as evidence (T641)
             FbgmEvidenceOnlyMetadata.model_validate(value["fbgm_evidence_only"])
         if value.get("split_rule") is not None:

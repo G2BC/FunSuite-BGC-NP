@@ -63,7 +63,7 @@ def _get(obj: Any, key: str) -> Any:
 
 def recorded_tool_methods(bgcs: Iterable[Any], metadata: Mapping[str, Any] | None) -> dict[str, list[str]]:
     """The ``method`` labels a report already carries, by tool: those of the BGC Mining evidence (``bgcs[].tool_predictions[]``), CoreFinder's
-    evidence-only record (T611) and its Gene Prediction runs (T614) and BiG-SCAPE's. Copied, never composed: a tool whose evidence has no label (antiSMASH's) is absent.
+    evidence-only record (T611) and BiG-SCAPE's. Copied, never composed: a tool whose evidence has no label (antiSMASH's) is absent.
 
     ``bgcs`` are the BGCs as the report holds them, models or dictionaries (the consolidation calls it before the report is written, the web job and
     the manifest after).
@@ -79,11 +79,6 @@ def recorded_tool_methods(bgcs: Iterable[Any], metadata: Mapping[str, Any] | Non
         if isinstance(kept, Mapping) and kept.get("tool_name") and kept.get("method"):
             methods.setdefault(str(kept["tool_name"]), set()).add(str(kept["method"]))
     metadata = metadata or {}
-    # CoreFinder's run over a whole Gene Prediction sequence (T614) is recorded once per sequence, not on a BGC
-    sequences = (metadata.get("corefinder") or {}).get("sequences") if isinstance(metadata.get("corefinder"), Mapping) else None
-    for run in sequences if isinstance(sequences, list) else []:
-        if isinstance(run, Mapping) and run.get("status") == "ran" and run.get("method"):
-            methods.setdefault("CoreFinder", set()).add(str(run["method"]))
     bigscape = metadata.get("bigscape")
     if isinstance(bigscape, Mapping) and bigscape.get("method"):
         methods.setdefault("BiG-SCAPE", set()).add(str(bigscape["method"]))

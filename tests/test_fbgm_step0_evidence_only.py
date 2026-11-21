@@ -28,7 +28,6 @@ from funsuite_bgc_np.consolidation.models import (
     FBGM_EVIDENCE_ONLY_METHOD,
     ConsolidatedSampleReport,
     FbgmEvidenceOnlyMetadata,
-    WholeStarshipRuleMetadata,
 )
 from funsuite_bgc_np.consolidation.parsers.base import RawBGC
 from funsuite_bgc_np.consolidation.parsers.fbgm import FBGM_CSV_COLUMNS
@@ -36,7 +35,7 @@ from funsuite_bgc_np.defaults import FIXED_SECTIONS, TOOL_DEFAULTS
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_bgc_mining_from_gene_prediction import Step0, step_record_id  # noqa: E402
-from test_whole_starship_bgc import OPTIONS, STEP_0  # noqa: E402
+from test_a_bgc_needs_a_detector import OPTIONS, STEP_0  # noqa: E402
 
 pytestmark = pytest.mark.usefixtures("corefinder_stand_in")
 
@@ -88,21 +87,15 @@ def with_extra_predictions(monkeypatch, *extra: RawBGC) -> None:
 
 
 class TestALoneFbgmCallWithNoCoreEnzymeOnAStep0SequenceIsEvidence:
-    def test_it_is_no_bgc_and_the_whole_sequence_rule_applies(self, tmp_path):
+    def test_it_is_no_bgc_and_the_sequence_has_none(self, tmp_path):
         step = Step0(tmp_path)
         write_fbgm_run(step, [lone_call()])
         report = consolidated(step, asked_tools=["antismash", "fbgm"])
-        assert report.total_consolidated_bgcs == 1 and len(report.bgcs) == 1
-        (bgc,) = report.bgcs
-        # the one BGC is the whole-sequence BGC (T589), which no tool called: f-BGM's call is not a tool prediction of it
-        assert bgc.whole_sequence is not None and bgc.tool_predictions == [] and bgc.consolidated_id == f"BGC_001_{step_record_id()}"
-        assert "f-BGM" not in bgc.metadata["tools"] and bgc.metadata["tool_count"] == 0
-        assert all(not gene.origins for gene in bgc.genes)  # f-BGM's call left no origin on the gene it covered
-        assert report.total_consolidated_bgcs == 1 and report.metadata["total_raw_predictions"] == 0
-        rule = WholeStarshipRuleMetadata.model_validate(report.metadata["whole_starship_bgc"])
-        assert rule.applied is True
-        assert "f-BGM's 1 call(s)" in bgc.whole_sequence.reason and "metadata.fbgm_evidence_only" in bgc.whole_sequence.reason
-        assert "not a detection" in bgc.whole_sequence.reason and "antismash, fbgm" in bgc.whole_sequence.reason
+        # f-BGM's call is evidence, not a BGC, and no detector called another one: the Starship has no BGC (T823) and both of its genes are outside every BGC
+        assert report.total_consolidated_bgcs == 0 and report.bgcs == []
+        assert [gene.locus_tag for gene in report.genes_outside_bgcs or []] == [G1, G2]
+        assert all(not gene.origins for gene in report.genes_outside_bgcs or [])  # f-BGM's call left no origin on the gene it covered
+        assert report.metadata["total_raw_predictions"] == 0 and "whole_starship_bgc" not in report.metadata
 
     def test_the_call_is_kept_with_everything_f_bgm_wrote_for_it(self, tmp_path):
         step = Step0(tmp_path)
@@ -141,7 +134,7 @@ class TestALoneFbgmCallWithNoCoreEnzymeOnAStep0SequenceIsEvidence:
         loaded = ConsolidatedSampleReport.model_validate(data)  # the contract round-trips
         assert len(loaded.metadata[FBGM_EVIDENCE_KEY]["records"]) == 1
         tsv = (step.sample_dir / "consolidated" / "fungi_bgc_consolidated.tsv").read_text(encoding="utf-8").splitlines()
-        assert len(tsv) == 2 and "f-BGM" not in tsv[1].split("\t")  # one BGC: the whole-sequence one, with no tool
+        assert len(tsv) == 1  # no BGC: the header alone
 
     def test_every_other_region_goes_on_exactly_as_before_and_ids_have_no_gap(self, tmp_path, monkeypatch):
         """f-BGM's lone call and a region another detector called: the call is aside, the region is ``BGC_001`` (the counter never saw the call)."""
@@ -150,11 +143,10 @@ class TestALoneFbgmCallWithNoCoreEnzymeOnAStep0SequenceIsEvidence:
         with_extra_predictions(monkeypatch, antismash(1400, 2000, [G2]))
         report = consolidated(step)
         (bgc,) = report.bgcs
-        assert bgc.consolidated_id == f"BGC_001_{step_record_id()}" and bgc.whole_sequence is None
+        assert bgc.consolidated_id == f"BGC_001_{step_record_id()}"
         assert bgc.metadata["tools"] == ["antiSMASH_8"] and (bgc.max_start, bgc.max_end) == (1400, 2000)
         assert [call.original_id for call in FbgmEvidenceOnlyMetadata.model_validate(report.metadata[FBGM_EVIDENCE_KEY]).records] == ["BGC_1"]
         assert report.metadata["total_raw_predictions"] == 1
-        assert report.metadata["whole_starship_bgc"]["applied"] is False
 
 
 class TestEveryOtherCaseKeepsTheBgc:
@@ -163,16 +155,15 @@ class TestEveryOtherCaseKeepsTheBgc:
         write_fbgm_run(step, [lone_call(core=["PKS"], mean="0.9", max="0.9")])
         report = consolidated(step, asked_tools=["fbgm"])
         (bgc,) = report.bgcs
-        assert bgc.whole_sequence is None and bgc.metadata["tools"] == ["f-BGM"] and bgc.tool_predictions
+        assert bgc.metadata["tools"] == ["f-BGM"] and bgc.tool_predictions
         assert FbgmEvidenceOnlyMetadata.model_validate(report.metadata[FBGM_EVIDENCE_KEY]).records == []
-        assert report.metadata["whole_starship_bgc"]["applied"] is False
 
     def test_a_low_confidence_call_with_a_core_enzyme_is_kept_too(self, tmp_path):
         """No confidence floor (the user's decision): the core enzyme alone keeps a call, whatever its confidence."""
         step = Step0(tmp_path)
         write_fbgm_run(step, [lone_call(core=["NRPS"])])
         report = consolidated(step)
-        assert [bgc.metadata["tools"] for bgc in report.bgcs] == [["f-BGM"]] and report.bgcs[0].whole_sequence is None
+        assert [bgc.metadata["tools"] for bgc in report.bgcs] == [["f-BGM"]]
 
     def test_another_detector_that_overlaps_it_keeps_both(self, tmp_path, monkeypatch):
         step = Step0(tmp_path)
@@ -180,7 +171,7 @@ class TestEveryOtherCaseKeepsTheBgc:
         with_extra_predictions(monkeypatch, antismash(150, 950, [G1]))
         report = consolidated(step)
         (bgc,) = report.bgcs
-        assert bgc.whole_sequence is None and bgc.metadata["tools"] == ["antiSMASH_8", "f-BGM"]
+        assert bgc.metadata["tools"] == ["antiSMASH_8", "f-BGM"]
         assert FbgmEvidenceOnlyMetadata.model_validate(report.metadata[FBGM_EVIDENCE_KEY]).records == []
 
     def test_a_genome_input_keeps_the_same_lone_call_and_records_nothing(self, tmp_path):
@@ -188,8 +179,8 @@ class TestEveryOtherCaseKeepsTheBgc:
         write_fbgm_run(step, [lone_call()])
         report = consolidated(step, input_from_step=None, asked_tools=["fbgm"])
         (bgc,) = report.bgcs
-        assert bgc.whole_sequence is None and bgc.metadata["tools"] == ["f-BGM"] and bgc.tool_predictions
-        assert FBGM_EVIDENCE_KEY not in report.metadata and "whole_starship_bgc" not in report.metadata
+        assert bgc.metadata["tools"] == ["f-BGM"] and bgc.tool_predictions
+        assert FBGM_EVIDENCE_KEY not in report.metadata
         assert report.metadata["total_raw_predictions"] == 1
         assert not any("kept as evidence only" in note for note in report.metadata["tool_runs"]["f-BGM"]["notes"])
 
@@ -207,7 +198,7 @@ class TestEveryOtherCaseKeepsTheBgc:
         write_fbgm_run(step, [lone_call()])
         report = consolidated(step)
         (bgc,) = report.bgcs
-        assert bgc.whole_sequence is None and bgc.metadata["tools"] == ["f-BGM"]
+        assert bgc.metadata["tools"] == ["f-BGM"]
         record = FbgmEvidenceOnlyMetadata.model_validate(report.metadata[FBGM_EVIDENCE_KEY])
         assert (record.enabled, record.records) == (False, [])
 

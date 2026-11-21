@@ -19,8 +19,8 @@ of evidence.
 **The rule (version** :data:`TIER_RULE_VERSION` **).** Take the genes of the BGC's core extent (``GeneSupport.in_core``); the types are the
 union of their types:
 
-1. no type at all -> ``no_detector``. Not a tier: nothing a detector predicted is in this BGC (the whole-sequence BGC of a Gene Prediction Starship
-   that no tool called). It is never a detection and never ranks above a tier.
+1. no type at all -> an error: a BGC exists only because a BGC Mining detector called it (T823), so it always has a type (until T823 the whole-sequence BGC of a
+   Gene Prediction Starship, which no tool called, had the tier ``no_detector``; no such BGC is made any more).
 2. every type, counted as a boundary counts them (CASSIS apart), is one of ``anchor_only_types`` (``anchor``, ``promoter``) -> ``anchor_only``:
    the BGC is an anchor gene icsbgc located or a CASSIS window and no tool predicted a cluster around it ("a BGC with only an anchor never
    rises above the lowest tier", decision 56).
@@ -75,10 +75,6 @@ TIER_MEANINGS: dict[str, str] = {
         "every detector type supporting the BGC's core genes is an anchor gene or a CASSIS window (icsbgc, cassis.pl): no tool predicted a "
         "cluster around it"
     ),
-    "no_detector": (
-        "no detector type is recorded for the BGC: no BGC Mining tool predicted it (the whole-sequence BGC of a Gene Prediction Starship); not a tier, "
-        "and never a detection"
-    ),
 }
 if tuple(TIER_MEANINGS) != EVIDENCE_TIERS:  # the words and their meanings are one list
     raise RuntimeError("TIER_MEANINGS must list the words of models.EvidenceTier in order")
@@ -86,14 +82,14 @@ if tuple(TIER_MEANINGS) != EVIDENCE_TIERS:  # the words and their meanings are o
 #: The rule in words (``metadata.tier_rule.rule``).
 TIER_RULE_TEXT = (
     "The tier is read from the detector types (antiSMASH rule_hmm, FunBGCeX curated_homology, f-BGM learned, CASSIS promoter, icsbgc anchor) of the "
-    "genes of the BGC's core extent. A BGC with no type is no_detector (nothing a detector predicted). One whose every type is an anchor or a "
+    "genes of the BGC's core extent. One whose every type is an anchor or a "
     "promoter one is anchor_only. One with at least multi_evidence_min_types types, counted with CASSIS folded into antiSMASH, is "
     "multi_evidence; one with a single type is single_evidence. When the core is empty the types of every gene of the BGC are read, and when "
     "the BGC records no supported gene the detectors of its predictions are; the record says which. Annotators (CoreFinder, BiG-SCAPE, the "
     "MIBiG search) are never a type."
 )
 
-_NO_TYPE_REASON = "no detector type is recorded for any gene or prediction of the BGC, so no BGC Mining tool predicted it"
+_NO_TYPE_REASON = "no detector type is recorded for any gene or prediction of the BGC"
 _EMPTY_CORE_REASON = "the BGC's core has no gene with a detector type (it is empty), so the detector types of every gene of the BGC were read"
 _NO_SUPPORTED_GENE_REASON = (
     "the BGC records no gene that a detector supports (no assembly gave its genes), so the detectors of its predictions were read"
@@ -205,8 +201,8 @@ def compute_evidence_tier(
         tier_types = _ordered(TIER_TYPE_FOLD.get(kind, kind) for kind in support)
         basis = TierBasis(scope="predictions", reason=_NO_SUPPORTED_GENE_REASON, support_types=support, types=tier_types)
         return tier_for_types(support, tier_types, p), basis
-    basis = TierBasis(scope="envelope" if genes else "predictions", reason=_NO_TYPE_REASON, genes=len(genes))
-    return "no_detector", basis
+    # A BGC exists only because a BGC Mining detector called it (T823): one with no detector type has no tier, and none is made up
+    raise ValueError(f"{_NO_TYPE_REASON}, but a BGC exists only because a BGC Mining detector called it")
 
 
 def tier_for_types(
@@ -214,12 +210,12 @@ def tier_for_types(
 ) -> str:
     """The tier word for the types a BGC's core genes carry: ``support`` as a boundary counts them, ``tier_types`` as a tier counts them.
 
-    The one place the four tiers are decided (:func:`compute_evidence_tier` reads the types and calls it; a test checks a recorded tier against
+    The one place the three tiers are decided (:func:`compute_evidence_tier` reads the types and calls it; a test checks a recorded tier against
     the types its own ``tier_basis`` records with it).
     """
     p = parameters or TierParameters.from_defaults()
     if not support:
-        return "no_detector"
+        raise ValueError("a BGC has at least one detector type (T823: a BGC exists only because a BGC Mining detector called it)")
     if all(kind in p.anchor_only_types for kind in support):
         return "anchor_only"
     if len(tier_types) >= p.multi_evidence_min_types:
@@ -228,8 +224,7 @@ def tier_for_types(
 
 
 def tier_summary(tiers: Iterable[str]) -> dict[str, int]:
-    """``ConsolidatedSampleReport.tier_summary``: how many BGCs have each tier. The three tiers are always keys (0 when none); ``no_detector`` is
-    a key only when a BGC has it, and a word that is not one of the four (a tool-count word an older report holds) is counted as written."""
+    """``ConsolidatedSampleReport.tier_summary``: how many BGCs have each tier. The three tiers are always keys (0 when none), and a word that is not one of them is counted as written."""
     counts = {"multi_evidence": 0, "single_evidence": 0, "anchor_only": 0}
     for tier in tiers:
         counts[tier] = counts.get(tier, 0) + 1

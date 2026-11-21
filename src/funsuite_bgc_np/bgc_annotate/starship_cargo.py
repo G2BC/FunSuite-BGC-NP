@@ -11,8 +11,7 @@ is ``None`` and the ``sketch`` neighbourhood is never a boundary. Therefore:
 * **Gene Prediction input** (``metadata.input_from_step`` ``gene_prediction``): the input record IS the element, as the person gave it. Its identity comes from the
   ``##Starbase-Data##`` comment when the input has one (``starship.parse_starbase_comment``: accession, family, navis, haplotype; every boundary row is kept and none is
   canonical, Starbase OQ-004), else from the record id. The distances are to the record's two ends, and the row says so (``boundary_basis`` ``input_record_ends``). Every gene
-  that is not starfish machinery is cargo of it; every consolidated BGC lies in it (``contained``), the whole-sequence BGC of a Gene Prediction run too (``whole_sequence`` true: it is a unit of
-  analysis and never a detection).
+  that is not starfish machinery is cargo of it; every consolidated BGC, which a BGC Mining detector called (T823), lies in it (``contained``) or overlaps it (``partial``).
 * **Genome input**: not assessable. No row is written and the annotator's summary says why; the absence of a row is never "not cargo".
 
 **Machinery is not cargo.** A gene that is a starfish captain, a captain-family Pfam candidate, a gene of any of starfish's six family loci (``StarshipComponent``, in whatever
@@ -355,15 +354,13 @@ def bgc_qualifiers(
     contig: str,
     start: int,
     end: int,
-    whole_sequence: bool,
     captains: Sequence[Mapping[str, Any]],
     captains_from: str | None,
 ) -> dict[str, Any] | None:
     """The qualifiers of a ``starship_cargo_bgc`` row, or ``None`` when the BGC shares no base with the element.
 
     ``containment`` is ``contained`` (all of the BGC's extent lies in the element) or ``partial`` with ``overlap_fraction`` and ``overlap_bp``; the extent is the BGC's envelope
-    (``max_start`` to ``max_end``, the union of its tools' predictions). ``whole_sequence`` is true for the BGC a Gene Prediction run made of the whole sequence because no tool called one: it is
-    trivially contained and is no detection.
+    (``max_start`` to ``max_end``, the union of its tools' predictions).
     """
     found = containment(start, end, element.start, element.end)
     if found is None:
@@ -383,7 +380,6 @@ def bgc_qualifiers(
         "captain_positions": captain_positions(start, end, None, captains, contig),
         "captains_from": captains_from,
         "captain_families": sorted({str(c["captain_family"]) for c in captains if c.get("captain_family")}),
-        "whole_sequence": whole_sequence,
     }
 
 

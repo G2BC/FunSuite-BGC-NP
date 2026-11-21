@@ -1,11 +1,11 @@
 """With Gene Prediction, BGC Mining always skips BiG-SCAPE (T616, ``docs/bgc_mining.md`` §2.2, ``docs/gene_prediction.md`` §3).
 
-The user's instruction of 2026-10-31: "when execute step 0, always skip big-scape", the mirror of CoreFinder always running with Gene Prediction (T614). The
+The user's instruction of 2026-10-31: "when execute step 0, always skip big-scape". The
 consolidation applies the rule itself from ``input_from_step`` and records ``metadata.bigscape`` as ``skipped`` with a reason that names it (the web words the
 recorded reason unchanged); ``discover_bgcs`` and the CLI refuse an explicit request for BiG-SCAPE together with Gene Prediction; the pre-flight lists no ``bigscape``; the
 web job forces the skip and records it in ``metadata.parameters`` (``tests/test_server_gene_prediction.py``); the workflow plans no job (``tests/test_workflow_config.py``).
 An input of a genome is unchanged. The trees are the Gene Prediction trees the step's own writer makes (a synthetic sequence, no predictor); the BGC-Finder process of CoreFinder is
-stood in for (``tests/corefinder_testkit.py``, which every Gene Prediction consolidation needs) and so is the BiG-SCAPE stage, so a run that started it would fail the test.
+stood in for (``tests/corefinder_testkit.py``; CoreFinder runs only when asked for, T823) and so is the BiG-SCAPE stage, so a run that started it would fail the test.
 """
 
 from __future__ import annotations
@@ -32,9 +32,9 @@ from funsuite_bgc_np.setup_tools import required_tools_for_consolidation
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_bgc_mining_from_gene_prediction import Step0  # noqa: E402
-from test_whole_starship_bgc import STEP_0, write_fbgm_call  # noqa: E402
+from test_a_bgc_needs_a_detector import STEP_0, write_fbgm_call  # noqa: E402
 
-# With Gene Prediction CoreFinder always runs (T614): the BGC-Finder process is stood in for in every test of this module
+# the BGC-Finder process is stood in for in every test of this module (a test that asks for CoreFinder gets the stand-in, never torch)
 pytestmark = pytest.mark.usefixtures("corefinder_stand_in")
 
 #: The one place a test finds what the stage did: BiG-SCAPE is never started for real (a start fails the test), and the stage that would make its record is a spy.
@@ -115,9 +115,9 @@ class TestTheConsolidationAppliesTheRule:
         assert bigscape == [] and report.metadata["bigscape"] == {"status": "skipped", "reason": BIGSCAPE_STEP_0_REASON}
 
     def test_the_rule_stops_it_with_no_candidate_too_and_the_reason_is_still_the_rules(self, tmp_path, bigscape):
-        step = Step0(tmp_path)  # no detector called anything: the whole-sequence BGC of T589 is no prediction, so BiG-SCAPE never sees it either
+        step = Step0(tmp_path)  # no detector called anything: the Starship has no BGC (T823), so there is nothing to cluster either
         report = consolidated(step, asked_tools=["fbgm"])
-        assert report.total_consolidated_bgcs == 1 and report.bgcs[0].whole_sequence is not None
+        assert report.total_consolidated_bgcs == 0 and report.bgcs == []
         assert bigscape == [] and report.metadata["bigscape"] == {"status": "skipped", "reason": BIGSCAPE_STEP_0_REASON}
 
     def test_the_stage_is_not_planned_and_the_log_says_the_rule(self, tmp_path, bigscape):
@@ -126,7 +126,7 @@ class TestTheConsolidationAppliesTheRule:
         consolidated(step, reporter=reporter, run_bigscape=True, skip_bigscape=False)
         assert BIGSCAPE_STEP_0_REASON in reporter.lines
         assert "BiG-SCAPE Clustering" not in [name for name, _, _ in reporter.started]
-        assert {count for _, _, count in reporter.started} == {2}  # the consensus merge and CoreFinder: the stages the numbers count
+        assert {count for _, _, count in reporter.started} == {1}  # the consensus merge alone: the stages the numbers count (CoreFinder is not forced on with Gene Prediction, T823)
 
     def test_the_step_status_counts_it_as_not_requested_never_as_a_failure(self, tmp_path, bigscape):
         step = sample_with_a_candidate(tmp_path)

@@ -40,7 +40,6 @@ BGC_KEEP = {
     "structure_prediction",
     "mibig_top_hit",
     "funbgcs_similar_bgc",
-    "whole_sequence",
     "envelope",
     "split_from",
     "chemical_classification",

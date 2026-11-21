@@ -225,8 +225,8 @@ onstart:
     # passes them (T118): verified whenever `consolidate` is listed, even if `mibig_blast` /
     # `bigscape` are not (their own rules would be the only other reason to gate them), and a
     # skipped search is not verified. The rule never passes --run-corefinder, so CoreFinder is
-    # gated only through its own `tools.bgc_mining` entry, and, with Gene Prediction (`gene_prediction.enabled`), always: `funsuite
-    # consolidate --from-gene-prediction` runs CoreFinder over each whole sequence (T614, decided 2026-10-31) and never BiG-SCAPE (T616).
+    # gated only through its own `tools.bgc_mining` entry, with or without Gene Prediction (T823: it is switched as for a genome, never forced
+    # on); `funsuite consolidate --from-gene-prediction` never runs BiG-SCAPE (T616).
     if {"consolidate", "consolidation"} & set(bgc_mining_gate):
         from funsuite_bgc_np.setup_tools import required_tools_for_consolidation
 
@@ -240,7 +240,6 @@ onstart:
                 skip_bigscape=bool(
                     consolidation_config.get("skip_bigscape", False)
                 ),
-                run_corefinder=GENE_PREDICTION_ENABLED,
                 from_gene_prediction=GENE_PREDICTION_ENABLED,
             )
             if t not in bgc_mining_gate

@@ -659,7 +659,10 @@ class TestBigscapeNeverRunsWithStep0:
         assert "bigscape" in gate(only_consolidate)["bgc_mining"]
         assert "bigscape" not in gate({**only_consolidate, **_enabled()})["bgc_mining"]
         assert "bigscape" not in gate({**only_consolidate, **_enabled(), "consolidation": {"skip_bigscape": False}})["bgc_mining"]
-        assert "mibig_blast" in gate({**only_consolidate, **_enabled()})["bgc_mining"] and "corefinder" in gate({**only_consolidate, **_enabled()})["bgc_mining"]
+        # CoreFinder is not forced on with Gene Prediction (T823): the gate verifies it through its own `tools.bgc_mining` entry only
+        assert "mibig_blast" in gate({**only_consolidate, **_enabled()})["bgc_mining"] and "corefinder" not in gate({**only_consolidate, **_enabled()})["bgc_mining"]
+        listed_corefinder = {**NO_TOOLS, "tools": {**NO_TOOLS["tools"], "bgc_mining": ["corefinder", "consolidate"]}}
+        assert "corefinder" in gate({**listed_corefinder, **_enabled()})["bgc_mining"]
 
     def test_the_parse_accepts_the_shipped_defaults_with_step_0_and_refuses_nothing_new(self):
         _parse_common({**self.LISTED, **_enabled(), "consolidation": {"skip_bigscape": False}})

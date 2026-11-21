@@ -156,7 +156,6 @@ from ..paras import (
     model_method,
     model_tool,
 )
-from ..corefinder import MAX_CDS_PER_INPUT
 from ..paras_driver import MODELS as PARAS_MODELS
 from ..gene_prediction import STRATEGY_TOOLS, check_single_sequence_input
 from ..gene_prediction.hand_off import INPUT_FROM_STEP, file_sha256 as hand_off_file_sha256
@@ -1811,10 +1810,6 @@ def job_parameters(
                 gcf_min_genomes=GCF_MIN_GENOMES,
             )
     bgc_mining["corefinder"] = {"run": not skip_corefinder}
-    if gene_prediction is not None:
-        # CoreFinder always runs with Gene Prediction (T614, decided 2026-10-31), over each whole sequence: its inputs are the sequences, not the BGCs, and a sequence with
-        # more than the cap of CDS is read in non-overlapping windows of at most that many (T637, decided 2026-11-01)
-        bgc_mining["corefinder"] = {"run": True, "always_with_step_0": True, "scope": "sequence", "max_cds_per_input": MAX_CDS_PER_INPUT}
 
     # ``cupp`` (the job's opt-in CUPP option, T339; decision 38's opt-in pattern) adds the cupp annotator to the defaults.
     # ``hitec`` (the job's HIT-EC switch, T471, decision 58; ON unless false) keeps the default-on ec_predictor_hitec annotator
@@ -2191,12 +2186,13 @@ def _report_chemical_structure_status(
     """
     preds = report.predictions
     with_structure = sum(1 for p in preds if p.predicted_structure_smiles)
+    # With no BGC (T823: a sample no BGC Mining detector called a BGC on) there is nothing to route, and the route words would be empty
+    routed = f"{report.total_bgcs} BGC(s) routed: {route_count_words(report.route_counts, report.total_bgcs, zeros=False)}" if report.total_bgcs else "No BGC to route (no BGC Mining detector called one)"
     job_manager.update_tool_status(
         job_id,
         "tractability",
         "completed",
-        f"{report.total_bgcs} BGC(s) routed: {route_count_words(report.route_counts, report.total_bgcs, zeros=False)}; "
-        f"{with_structure} of {len(preds)} carry a structure",
+        f"{routed}; {with_structure} of {len(preds)} carry a structure",
         str(routes_tsv) if routes_tsv is not None and routes_tsv.is_file() else str(report_json),
     )
 
@@ -3281,9 +3277,7 @@ def run_pipeline_worker(
         job_manager.fail_job(job_id, _invalid_sample_name_message(sample_name))
         return
     if gene_prediction is not None:
-        # CoreFinder always runs with Gene Prediction (T614, decided 2026-10-31): whatever the launcher's CoreFinder box said, it labels every protein of the sequence
-        skip_corefinder = False
-        # ... and BiG-SCAPE never does (T616, decided 2026-10-31): the consolidation records it as skipped, naming the rule
+        # BiG-SCAPE is never run with Gene Prediction (T616, decided 2026-10-31): the consolidation records it as skipped, naming the rule
         skip_bigscape = True
     input_p = Path(input_folder).resolve()
     out_root = Path(output_root).resolve()
@@ -3644,19 +3638,7 @@ def run_pipeline_worker(
                 if cf_dir is not None and cf_dir.is_dir()
                 else None
             )
-            if cf_status == "completed" and cf_meta.get("scope") == "sequence":
-                # with Gene Prediction CoreFinder read each whole sequence (T614): say what it labelled, in the BGCs and outside every BGC
-                runs = [run for run in cf_meta.get("sequences") or [] if isinstance(run, dict) and run.get("status") == "ran"]
-                job_manager.update_tool_status(
-                    job_id,
-                    "corefinder",
-                    "completed",
-                    f"Labelled {sum(run.get('genes_labelled') or 0 for run in runs)} gene(s) of {len(runs)} sequence(s) "
-                    f"({sum(run.get('genes_labelled_in_bgcs') or 0 for run in runs)} in BGCs, "
-                    f"{sum(run.get('genes_labelled_outside_bgcs') or 0 for run in runs)} outside every BGC)",
-                    str(cf_summary) if cf_summary else "",
-                )
-            elif cf_status == "completed":
+            if cf_status == "completed":
                 job_manager.update_tool_status(
                     job_id,
                     "corefinder",
@@ -3668,6 +3650,9 @@ def run_pipeline_worker(
                 job_manager.update_tool_status(
                     job_id, "corefinder", "bypassed", f"CoreFinder skipped: {cf_meta.get('reason', 'no input')}"
                 )
+            elif not cf_meta and not consolidated_data.get("bgcs"):
+                # CoreFinder reads the cluster GenBank of a BGC a detector called and nothing else (T823): with no BGC it has no input and does not run
+                job_manager.update_tool_status(job_id, "corefinder", "bypassed", "CoreFinder not run: no BGC Mining detector called a BGC")
             else:
                 job_manager.update_tool_status(
                     job_id,
