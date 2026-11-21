@@ -2427,6 +2427,25 @@ describe('The resistance track of a cluster and of a gene is read in the card\'s
   for (const [name, check] of RESISTANCE) it(name, () => check(record));
 });
 
+describe('The seven roles of T826 are words, meanings, categories and fills of their own, told apart from every other role', () => {
+  const NEW_ROLES = ['signaling', 'nonself_recognition', 'meiotic_drive', 'virulence', 'stress_resistance', 'dna_chromatin', 'other_cellular'];
+  it('lists them after other_enzymatic, in the vocabulary\'s order, each with a word, a meaning and no MIBiG category', () => {
+    const order = [...record.ANNOTATION_ROLES];
+    assert.strictEqual(order.length, 20);
+    assert.deepStrictEqual(order.slice(order.indexOf('other_enzymatic') + 1, order.indexOf('other_enzymatic') + 8), NEW_ROLES);
+    for (const role of NEW_ROLES) {
+      assert.ok(record.ROLE_WORDS[role] && record.ROLE_MEANINGS[role], role);
+      assert.deepStrictEqual(record.ROLE_MIBIG_CATEGORIES[role], [], `${role} is a FunSuite role`);
+      assert.strictEqual(record.roleWord(role), record.ROLE_WORDS[role]);
+    }
+  });
+  it('gives each of the twenty roles its own fill (the legend of the track, the strip and the charts tells them apart by colour and by words)', () => {
+    const fills = Object.values(colours.ANNOTATION_ROLE_COLORS).map((c) => c.bg);
+    assert.strictEqual(new Set(fills).size, fills.length);
+    for (const role of NEW_ROLES) assert.ok(colours.ANNOTATION_ROLE_COLORS[role], role);
+  });
+});
+
 describe('Each role has a fill whose ink holds 4.5:1, and the colour never stands alone (T281)', () => {
   it('fills every role of the vocabulary, with the ink readableTextColor gives', () => {
     assert.deepStrictEqual(Object.keys(colours.ANNOTATION_ROLE_COLORS), [...record.ANNOTATION_ROLES]);

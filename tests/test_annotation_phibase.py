@@ -724,11 +724,15 @@ class TestKeptApartFromFunction:
         # T686: the rows put the gene on the virulence axis, a property BESIDE the role (policy P19); nothing else of the gene moves
         # (the planted E2 row is `supported` under the default host: the shipped release gate is open for every host once T688's measurement 3 is recorded, 2026-11-07)
         assert with_phi.pop("virulence")["association"] == "supported" and without.pop("virulence")["association"] == "none"
+        # T826 (P19 role_move): a gene whose association is `supported` takes the role virulence over the roles of the policy's list: the role is the one thing that moves
+        # (here from other_cellular, P20 step 4d: the reference is no enzyme's); level, class, EC and product stay
+        assert (without.pop("role"), with_phi.pop("role")) == ("other_cellular", "virulence")
         assert with_phi == without
-        assert without["level"] == "E1" and without["role"] != "unknown"
-        # and a gene with phi_hit rows alone is what a gene with no evidence is
+        assert without["level"] == "E1"
+        # and a gene with phi_hit rows alone has no function evidence: its level is E5 as a gene with no evidence has; T826 (P19 role_move): its `supported` association gives the role virulence, a role a gene
+        # with no level can have (the rows inform no level)
         alone = run(phi, tool_runs=runs).genes[0]
-        assert (alone.role, alone.level) == ("unknown", "E5")
+        assert (alone.role, alone.level, alone.protein_class) == ("virulence", "E5", None) and alone.virulence.association == "supported"
 
     def test_no_function_reader_names_the_type(self):
         """No module that gives a protein class, a reaction class, an EC number, a reference-derived class or a product name reads ``phi_hit`` or the annotator."""

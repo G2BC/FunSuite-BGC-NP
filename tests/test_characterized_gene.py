@@ -310,7 +310,9 @@ class TestNothingReadsTheSymbolOrTheName:
     def test_no_role_class_level_flag_conflict_or_ec_changes_with_the_text_of_the_name_or_the_symbol(self):
         def reword(raw):
             if raw["db_name"] == "swissprot_fungi":
-                raw["qualifiers"]["name"] = "Zzz quite another protein name"
+                # T826 (P20 step 4a, the user's decision of 2026-11-20): a characterized reference named as a transcription factor gives regulation to a gene with no role vote, so
+                # the one thing about a reference's name that a role reads is whether it names a transcription factor; the reworded name keeps saying so and nothing else of the gene may move
+                raw["qualifiers"]["name"] = "Zzz quite another transcription factor name"
                 raw["qualifiers"]["source_details"]["gene_names"] = ["zzzA"]
 
         rows = _rows(G190, "afum_cluster_ssb002279")

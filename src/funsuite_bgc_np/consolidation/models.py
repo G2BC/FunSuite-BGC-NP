@@ -157,6 +157,14 @@ AnnotationRole = Literal[
     "regulation",
     "resistance_immunity",
     "other_enzymatic",
+    # T826 (the user's decisions of 2026-11-20): roles for genes whose function is known and is not biosynthetic. Roles are only added: a report written before has none of them.
+    "signaling",
+    "nonself_recognition",
+    "meiotic_drive",
+    "virulence",
+    "stress_resistance",
+    "dna_chromatin",
+    "other_cellular",
     "starship_machinery",
     "te_derived",
     "housekeeping_likely",
@@ -241,6 +249,18 @@ BgcAnnotateStatus = Literal["annotated", "no_annotator_run"]
 #: The values of the four lists above, in their order (``typing.get_args`` of each).
 EVIDENCE_LEVELS: tuple[str, ...] = get_args(EvidenceLevel)
 ANNOTATION_ROLES: tuple[str, ...] = get_args(AnnotationRole)
+#: The roles a gene can have at level E5 besides ``unknown`` (T826): the roles given by rows that inform no level (the virulence axis, a self-resistance candidate), which may reach a gene no other row informs.
+ROLES_WITHOUT_A_LEVEL: tuple[str, ...] = ("virulence", "resistance_immunity")
+#: The roles T826 added: a BGC summary written before it has no key for them in ``role_counts``, which reads as 0 (no gene of an older report has such a role).
+ROLES_ADDED_LATER: tuple[str, ...] = (
+    "signaling",
+    "nonself_recognition",
+    "meiotic_drive",
+    "virulence",
+    "stress_resistance",
+    "dna_chromatin",
+    "other_cellular",
+)
 INTEGRITY_STATUSES: tuple[str, ...] = get_args(IntegrityStatus)
 INTEGRITY_KINDS: tuple[str, ...] = get_args(IntegrityKind)
 INTEGRITY_SOURCES: tuple[str, ...] = get_args(IntegrityVerdictSource)
@@ -1243,7 +1263,10 @@ class GeneAnnotation(BaseModel):
             raise ValueError("a flag is set once")
         # §5 and §6.1: a gene at E5 is unknown, and an unknown gene has nothing informative (E5); a gene with no
         # evidence row is E5.
-        if (self.level == "E5") != (self.role == "unknown"):
+        # T826: the two roles that rows which inform no level can give (the virulence axis and a self-resistance candidate: policies P19 role_move and P6 candidate_role) may stand at E5.
+        if self.role == "unknown" and self.level != "E5":
+            raise ValueError("a gene is at E5 exactly when its role is unknown (spec §5, §6.1)")
+        if self.level == "E5" and self.role not in ("unknown", *ROLES_WITHOUT_A_LEVEL):
             raise ValueError("a gene is at E5 exactly when its role is unknown (spec §5, §6.1)")
         if not self.evidence_ids and self.level != "E5":
             raise ValueError("a gene with no evidence row is at E5 (spec §5)")
@@ -2816,6 +2839,14 @@ class BgcAnnotationSummary(BaseModel):
     #: ``self_resistance`` did not run), never "no candidate".
     resistance_candidates: BgcResistanceCandidates | None = None
     method: MethodLabel
+
+    @field_validator("role_counts", mode="before")
+    @classmethod
+    def _older_role_counts(cls, counts: Any) -> Any:
+        """A summary written before T826 has no key for the seven roles it added: they read as 0 (roles are only added, so no gene of that report has one)."""
+        if isinstance(counts, dict) and any(role in counts for role in ANNOTATION_ROLES) and not set(ROLES_ADDED_LATER) & set(counts):
+            return {**counts, **dict.fromkeys(ROLES_ADDED_LATER, 0)}
+        return counts
 
     @model_validator(mode="after")
     def _check_bgc(self) -> BgcAnnotationSummary:

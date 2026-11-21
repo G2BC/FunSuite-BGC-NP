@@ -909,7 +909,7 @@ class TestP1References:
     def test_mibig_other_or_two_categories_give_no_role(self):
         for category in (["Other"], ["Tailoring", "Transport"]):
             gene = gene_of(run([pfam("PF04082"), ref(database="MIBiG", accession="BGC1:Z", category=category)]))
-            assert gene.role == "unknown_conserved"
+            assert gene.role == "other_cellular"  # no role from the category (P1); T826 step 4d: a confirmed E1 reference with no sign of an enzyme gives other_cellular
 
 
 class TestP2StructuralHits:
@@ -1184,8 +1184,8 @@ class TestP4KeepsAClassRole:
             'call.class_vote is not None and call.role in p4["biosynthetic_roles"] and',
         ),
         "P13 only for housekeeping_likely (T346's P13)": (
-            "if (ko_rows or weak) and not coevolution:",
-            'if (role == "housekeeping_likely" or weak) and not coevolution:',
+            "if p13_edge and (ko_rows or weak) and not coevolution:",
+            'if p13_edge and (role == "housekeeping_likely" or weak) and not coevolution:',
         ),
         "the flag without its ortholog and maps": (
             'f"a primary-metabolism KEGG ortholog (P4): {orthologs}"',
@@ -3345,7 +3345,7 @@ class TestP12TranscriptionFactors:
 
     def test_a_reference_s_regulation_category_alone_is_no_regulation(self):
         gene = gene_of(run([pfam("PF04082"), ref(database="MIBiG", accession="BGC1:T", category=["Regulation"])]))
-        assert gene.role == "unknown_conserved" and "(P12)" in gene.summary
+        assert gene.role == "other_cellular" and "(P12)" in gene.summary  # T826 step 4d: the reference is E1 and the protein is no enzyme; still no regulation
 
 
 # --------------------------------------------------------------------------- T484: review flags, no level change
@@ -4347,9 +4347,11 @@ class TestTransposableElementSignatures:
         assert te.fallback is not None and te.fallback.pfam == set(self.MOVED_PFAM) and te.fallback.interpro == set(self.MOVED_INTERPRO)  # ... but its fallback ones
         assert [k.id for k in res.classes if k.fallback is not None] == ["transposable_element"]
         assert set(self.DOMESTICATED) == domesticated.any.interpro and not domesticated.any.pfam
+        # T826 (the user's decisions of 2026-11-20): the chromodomain entries are the class `chromatin_reader`'s (a role dna_chromatin); no other class of the map matches a signature T776 left out
+        taken_by_t826 = {"chromatin_reader": {"IPR000953", "IPR023780"}}
         for klass in res.classes:
             for matcher in (klass.any, *klass.all, *([klass.none] if klass.none else []), *([klass.fallback] if klass.fallback else [])):
-                assert not set(self.EXCLUDED) & (matcher.pfam | matcher.interpro), klass.id
+                assert not (set(self.EXCLUDED) - taken_by_t826.get(klass.id, set())) & (matcher.pfam | matcher.interpro), klass.id
                 assert not set(self.BROAD_FOLDS) & (matcher.pfam | matcher.interpro), klass.id
         assert (te.role, domesticated.role) == ("te_derived", "te_derived")
         ids = [k.id for k in res.classes]
@@ -4430,6 +4432,11 @@ class TestTransposableElementSignatures:
                 # T825 (P20, the user's decision of 2026-11-20): the batch recorded this gene before the enzyme rule; a gene with an enzyme sign (here the KofamScan KO's EC) now takes other_enzymatic
                 assert "enzyme evidence with no role-giving class (P20)" in gene.summary, name
                 expected = "other_enzymatic"
+            if expected == "unknown_conserved" and gene.role == "dna_chromatin":
+                # T826 (the user's decisions of 2026-11-20): a chromodomain or BRCT entry is a chromatin or DNA-maintenance protein, the role dna_chromatin (the TE classes are the ones this test is about)
+                assert gene.protein_class in ("chromatin_reader", "dna_repair_replication_protein"), name
+                assert name in ("chromo_only", "brct_only"), name
+                continue
             assert (gene.role, gene.protein_class) == (expected, case["kept"]["protein_class"]), name
 
     @pytest.mark.parametrize(
@@ -4529,8 +4536,10 @@ class TestTransposableElementSignatures:
     def test_an_ambiguous_signature_alone_does_not_give_te_derived(self, name):
         case = self.case(name)
         gene = run_real(case["rows"])
-        assert (gene.role, gene.protein_class) == (case["kept"]["role"], case["kept"]["protein_class"]) == ("unknown_conserved", None)
-        assert any(row.feature_id in self.EXCLUDED or row.qualifiers.get("interpro") in self.EXCLUDED for row in case["rows"])
+        assert (case["kept"]["role"], case["kept"]["protein_class"]) == ("unknown_conserved", None)
+        # T826: no TE class; the chromodomain and the BRCT entry are a chromatin reader and a DNA-maintenance protein now (the role dna_chromatin)
+        assert (gene.role, gene.protein_class) == ("dna_chromatin", {"chromo_only": "chromatin_reader", "brct_only": "dna_repair_replication_protein"}[name])
+        assert gene.role != "te_derived" and any(row.feature_id in self.EXCLUDED or row.qualifiers.get("interpro") in self.EXCLUDED for row in case["rows"])
 
     # ------------------------------------------------------------------------------------------------ T788: the CCHC knuckle and the RNase H domain
     @pytest.mark.parametrize(
@@ -4660,7 +4669,7 @@ class TestTransposableElementSignatures:
         reference = self.e1_reference(**reference_fields)
         gene = gene_of(run([*self.signature_rows(signature), reference]))
         without = gene_of(run([pfam("PF99999"), reference]))  # the same gene before T788: the reference and a Pfam domain no class names
-        role = "other_enzymatic" if reference_fields.get("ec") else "unknown_conserved"  # T825: an E1 reference that shows an activity with an EC is evidence that the gene is an enzyme (P20, A1 and A2)
+        role = "other_enzymatic" if reference_fields.get("ec") else "other_cellular"  # T825: an E1 reference that shows an activity with an EC is evidence that the gene is an enzyme (P20, A1 and A2); T826: with no enzyme sign it is a known function that is no enzyme's (step 4d)
         assert (gene.role, gene.protein_class, gene.level) == (without.role, without.protein_class, without.level) == (role, None, "E1"), label
         assert not gene.conflicts, label
         a, b = gene.model_dump(mode="json"), without.model_dump(mode="json")

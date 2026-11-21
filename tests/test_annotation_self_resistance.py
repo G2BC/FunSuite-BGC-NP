@@ -123,9 +123,19 @@ def _tool_run(report):
     return next(run for run in report.tool_runs if run.annotator == "self_resistance")
 
 
-def _gene_view(report) -> list[dict[str, Any]]:
-    keys = ("locus_tag", "role", "level", "integrity", "protein_class", "flags", "conflicts", "summary")
+def _gene_view(report, *, drop: tuple[str, ...] = ()) -> list[dict[str, Any]]:
+    """The fields of every gene a run decides; ``drop`` leaves some out (T826: a candidate whose documented-target panel matched takes the role ``resistance_immunity``, and its summary says so)."""
+    keys = tuple(key for key in ("locus_tag", "role", "level", "integrity", "protein_class", "flags", "conflicts", "summary") if key not in drop)
     return [{key: gene.model_dump(mode="json").get(key) for key in keys} for gene in report.genes]
+
+
+def _matched_candidates(report) -> set[str]:
+    """The genes whose self-resistance block is a candidate with a matched panel: the one case in which a row of the track gives a role (T826, policy P6 ``candidate_role``)."""
+    return {g.locus_tag for g in report.genes if g.self_resistance is not None and g.self_resistance.candidate is True and g.self_resistance.target_panel_status == "matched"}
+
+
+def _roles(report) -> dict[str, str]:
+    return {gene.locus_tag: gene.role for gene in report.genes}
 
 
 # --------------------------------------------------------------------------- BUSCO's length rule, assignment and the decision (pure)
@@ -357,8 +367,11 @@ class TestAcceptance:
         with_rows = _run(_tree(tmp_path / "a"), [sr.SelfResistance()])
         without = _run(_tree(tmp_path / "b"), [Silent()])
         assert [r for r in _rows(tmp_path / "a" / SAMPLE)] and not [r for r in _rows(tmp_path / "b" / SAMPLE)]
-        assert _gene_view(with_rows) == _gene_view(without)
-        assert [gene.role for gene in with_rows.genes] and "resistance_immunity" not in {gene.role for gene in with_rows.genes}
+        # T826: the rows set no level, class, integrity, flag or conflict; the ONE role they can give is resistance_immunity, to a candidate whose documented-target panel matched
+        assert _gene_view(with_rows, drop=("role", "summary")) == _gene_view(without, drop=("role", "summary"))
+        matched = _matched_candidates(with_rows)
+        assert {t for t, role in _roles(with_rows).items() if role == "resistance_immunity"} == matched  # this run reads no InterProScan rows, so no panel matched: the role is nobody's
+        assert {t: r for t, r in _roles(with_rows).items() if t not in matched} == {t: r for t, r in _roles(without).items() if t not in matched}
 
     def test_a_step_0_sequence_whose_bgc_genes_carry_a_marker_is_not_assessable_not_negative(self, tmp_path: Path, world: FakeTaxonomy):
         """T698: the search runs; TST_0001 and TST_0002 of the BGC carry a marker copy, whose second allele would be in the host assembly, so the test is undefined: no row, and the

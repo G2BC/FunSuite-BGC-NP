@@ -195,13 +195,16 @@ class TestThePoliciesKeepBothAxesBesideTheRole:
             assert rc.row_level(row, res, values)[0] == expected, name
 
     @pytest.mark.parametrize("name", GENE_TYPES)
-    def test_a_gene_with_only_a_row_of_the_new_types_keeps_role_and_level_of_a_gene_with_none(self, name):
+    def test_a_gene_with_only_a_row_of_the_new_types_keeps_its_level_and_only_a_supported_family_gives_it_a_role(self, name):
         hint = NEW_TYPES[name][2]
         annotator = _annotator_of(name)
         with_row = run([ev(annotator, name, "X", level_hint=hint)], tool_runs=[*ALL_DONE, done(annotator)]).genes[0]
         without = run([ev("interproscan_ingest", "domain", "PF99999", "G1", level_hint="E5", qualifiers={"member": "Pfam"})]).genes[0]
-        assert (with_row.role, with_row.level, with_row.flags, with_row.conflicts) == (without.role, without.level, without.flags, without.conflicts)
-        assert with_row.role == "unknown" and with_row.level == "E5"
+        # T826: a row of the virulence track informs no level; a virulence_family row at E3 makes the association `supported` (the shipped gate is open), which gives the role `virulence` (P19 role_move) and
+        # nothing else; every other new type changes nothing of the gene
+        assert (with_row.level, with_row.flags, with_row.conflicts) == (without.level, without.flags, without.conflicts)
+        assert with_row.level == "E5" and without.role == "unknown"
+        assert with_row.role == ("virulence" if name == "virulence_family" else "unknown")
 
     def test_the_guard_is_the_list_without_it_a_row_would_give_the_gene_a_level(self):
         res = rc.load_resources()

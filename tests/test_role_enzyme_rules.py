@@ -1,7 +1,8 @@
 """T825: the role rules of 2026-11-20 (``docs/bgc_annotate.md`` §6.2 P20, P1 ``cluster_membership``, P4 ``detected_clusters_only``, P12 ``yield_to_enzyme_class``).
 
 * **A, the enzyme rule (P20):** a gene that would end ``unknown_conserved`` and has an accepted EC, a confirmed E1 reference with a reaction class, a KofamScan KO whose definition names an EC
-  or an InterPro2GO catalytic-activity term takes ``other_enzymatic``; a protein kinase is left out; without the ontology the GO sign is not assessed.
+  or an InterPro2GO catalytic-activity term takes ``other_enzymatic``; a protein kinase takes ``signaling`` before the signs are read (T826: it was left out in T825); without the ontology the GO sign
+  and the kinase step are not assessed. The other steps of P20's fallbacks (T826) are in ``test_new_roles.py``.
 * **B, cluster membership (P1):** inside a detected cluster such a gene whose confirmed E1 Swiss-Prot Fungi reference states membership of a biosynthetic gene cluster takes ``tailoring``.
 * **C, tailoring needs a cluster (P20):** ``tailoring`` on a gene that lies in no detected cluster is ``other_enzymatic``.
 * **D, P4 reads the detected clusters only,** and **E, a transcription-factor call with no DNA-binding domain yields to an enzyme class** (the orchestrator's recommendations).
@@ -20,6 +21,7 @@ from test_annotation_reconcile import (
     RESOURCES,
     assigned_ko,
     core,
+    egg_ko,
     ev,
     gene_of,
     key,
@@ -192,9 +194,9 @@ class TestTheEnzymeRule:
         assert (gene.role, gene.level, gene.reaction_class) == ("other_enzymatic", "E1", "EC 3.2.1.-")
         assert "the characterized reference Swiss-Prot Fungi:Q4WHT8 (reference Q4WHT8) with the reaction class EC 3.2.1.-" in gene.summary
         assert shows.evidence_id in gene.evidence_ids
-        # E1 for a pathway claim and no activity: the level, no reaction class, no sign
+        # E1 for a pathway claim and no activity: the level, no reaction class, no sign: P20 step 4d (T826) gives it the role other_cellular (a known function with no sign of an enzyme)
         gene = one([pfam("PF99999"), swiss(text="Cellulase.", claims=("pathway_membership",), ec=("3.2.1.4",), activity=False)])
-        assert (gene.role, gene.level, gene.reaction_class) == ("unknown_conserved", "E1", None)
+        assert (gene.role, gene.level, gene.reaction_class) == ("other_cellular", "E1", None)
 
     def test_a_kofamscan_ko_that_names_an_ec_makes_an_enzyme_a3(self):
         row = kofam_ec(ecs=["2.3.1.85"])
@@ -249,15 +251,15 @@ class TestTheEnzymeRule:
         result = place(rows, tool_runs=runs)
         assert result.summary["enzyme_role"]["go_sign"]["reason"] == "interproscan_ingest did not finish in this run"
 
-    def test_a_protein_kinase_is_left_out_whatever_its_other_signs(self):
+    def test_a_protein_kinase_is_signaling_whatever_its_other_signs(self):
         for term in ("GO:0004672", "GO:0004674"):  # the root and a descendant
             rows = [pfam("PF99999"), kofam_ec(ecs=["2.7.11.1"]), go_row(term), go_row("GO:0016491")]
             gene = one(rows)
-            assert gene.role == "unknown_conserved", term
-            assert "The enzyme rule (P20) leaves the gene out" in gene.summary and f"{term}" in gene.summary
-        assert one([pfam("PF99999"), go_row("GO:0016301")]).role == "other_enzymatic"  # kinase activity in general (a sugar kinase) is an enzyme: the exclusion is protein kinases
+            assert gene.role == "signaling", term  # T826: it was left out (unknown_conserved) in T825; the kinase step comes before the signs
+            assert f"the InterPro2GO protein-kinase term {term}" in gene.summary and "(P20 step 4b)" in gene.summary
+        assert one([pfam("PF99999"), go_row("GO:0016301")]).role == "other_enzymatic"  # kinase activity in general (a sugar kinase) is an enzyme: the step reads protein kinases
         result = place([pfam("PF99999"), kofam_ec(ecs=["2.7.11.1"]), go_row("GO:0004674")])
-        assert result.summary["enzyme_role"]["left_out_as_protein_kinase"] == 1 and result.summary["enzyme_role"]["genes_moved"] == 0
+        assert result.summary["enzyme_role"]["by_step"] == {"4a": 0, "4b": 1, "4c": 0, "4d": 0} and result.summary["enzyme_role"]["genes_moved"] == 1
 
     def test_the_level_the_class_and_the_flags_do_not_change(self):
         rows = [pfam("PF99999"), go_row("GO:0016491")]
@@ -286,8 +288,8 @@ class TestTheEnzymeRule:
             pfam("PF99999", "G3"),
         ]  # fmt: skip
         summary = place(rows, ["G1", "G2", "G3"]).summary["enzyme_role"]
-        assert summary["genes_moved"] == 2 and summary["by_sign"] == {"A1": 0, "A2": 0, "A3": 1, "A4": 2}
-        assert summary["by_final_role"] == {"other_enzymatic": 2} and summary["method"] == "funsuite-heuristic:enzyme-role" and summary["rule_version"] == "1"
+        assert summary["genes_moved"] == 2 and summary["by_sign"] == {"A1": 0, "A2": 0, "A3": 1, "A4": 2} and summary["by_step"] == {"4a": 0, "4b": 0, "4c": 2, "4d": 0}
+        assert summary["by_final_role"] == {"other_enzymatic": 2} and summary["method"] == "funsuite-heuristic:enzyme-role" and summary["rule_version"] == "2"
 
     def test_p4_still_takes_a_role_the_class_does_not_give(self):
         """The enzyme rule decides before P4: at the edge of a BGC a gene with a supported primary-metabolism KO and no class is housekeeping_likely, as before."""
@@ -348,9 +350,9 @@ class TestClusterMembership:
 
     def test_a_gene_needs_the_enzyme_rule_first(self):
         """The reference alone moves nothing: the gene must be one the enzyme rule moves."""
-        assert one([pfam("PF99999"), swiss()]).role == "unknown_conserved"
+        assert one([pfam("PF99999"), swiss()]).role == "other_cellular"  # no enzyme sign: step 4d (T826), not a cluster gene
         kinase = one([pfam("PF99999"), *self.ENZYME, go_row("GO:0004672"), swiss()])
-        assert kinase.role == "unknown_conserved"  # a protein kinase is left out of every part of the rule
+        assert kinase.role == "signaling"  # a protein kinase is signaling before the signs (and so the cluster membership) are read
 
     def test_never_over_a_class_or_a_core_call(self):
         plp = pfam("PF00155")  # a PLP-dependent enzyme: the class gives other_enzymatic
@@ -364,14 +366,47 @@ class TestClusterMembership:
         assert one(rows, whole=(BGC,)).role == "other_enzymatic"  # the whole-sequence BGC is no cluster
         assert one(rows, bgcs={BGC: ["G1"], "BGC_2": ["G1"]}, whole=(BGC,)).role == "tailoring"  # lists a detected cluster too
 
-    def test_p4_keeps_the_role_at_an_edge_and_the_switch_gives_it_back(self):
-        rows = [*assigned_ko("K01638"), kofam_ec("K09998", ecs=["2.5.1.49"]), swiss(), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
-        kept = gene_of(place(rows, ["G1", "G2"]))
-        assert kept.role == "tailoring" and "housekeeping_candidate" in kept.flag_names
-        assert "P4 keeps the role: the characterized reference Swiss-Prot Fungi:Q4WHT8" in kept.summary and "(P1, card T825)" in kept.summary
-        assert "p4_keeps_role: true" in POLICIES
-        off = resources_with(policies=POLICIES.replace("p4_keeps_role: true", "p4_keeps_role: false"))
-        assert gene_of(place(rows, ["G1", "G2"], res=off)).role == "housekeeping_likely"
+    COLLISION = [*assigned_ko("K01638"), kofam_ec("K09998", ecs=["2.5.1.49"]), swiss(), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
+
+    def test_a_gene_rule_b_places_that_p4_would_make_housekeeping_likely_is_other_enzymatic_and_a_conflict_records_both_claims(self):
+        """T826 (the user's decision of 2026-11-20): fumarylacetoacetase and its kin are catabolic primary-metabolism enzymes whose Swiss-Prot entry says "part of the ... gene cluster": neither claim is right."""
+        gene = gene_of(place(self.COLLISION, ["G1", "G2"]))
+        assert gene.role == "other_enzymatic" and "housekeeping_candidate" in gene.flag_names and "membership_support_weak" in gene.flag_names
+        assert [c.policy for c in gene.conflicts] == ["P1"]
+        note = gene.conflicts[0].note
+        assert "Swiss-Prot Fungi:Q4WHT8" in note and "gives tailoring (P1 cluster_membership)" in note and "K01638" in note and "gives housekeeping_likely at a BGC edge (P4)" in note and "enzyme evidence gives other_enzymatic" in note
+        assert swiss().evidence_id in gene.conflicts[0].evidence_ids
+        assert "P4 does not take the role" in gene.summary and "Role from enzyme evidence with no role-giving class (P20)" in gene.summary
+        assert (gene.level, gene.protein_class) == ("E1", None)
+        assert place(self.COLLISION, ["G1", "G2"]).summary["enzyme_role"]["p4_collision_cluster_membership_and_housekeeping"] == 1
+
+    def test_a_gene_that_only_carries_the_flag_keeps_the_cluster_membership_role(self):
+        """The rule is narrow: the flag alone moves nothing. A gene that is not an edge gene, or whose KO is an uncorroborated eggNOG KO, keeps tailoring."""
+        inside = [*assigned_ko("K01638"), kofam_ec("K09998", ecs=["2.5.1.49"]), swiss(), core("antiSMASH", "G0"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
+        gene = gene_of(place(inside, ["G0", "G1", "G2"]))  # an anchor gene lies before it: no edge
+        assert gene.role == "tailoring" and "housekeeping_candidate" in gene.flag_names and not gene.conflicts
+        eggnog_only = [egg_ko("K01638"), kofam_ec("K09998", ecs=["2.5.1.49"]), swiss(), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
+        gene = gene_of(place(eggnog_only, ["G1", "G2"]))  # an edge gene, but its KO is uncorroborated: P4 does not move it
+        assert gene.role == "tailoring" and "housekeeping_candidate" in gene.flag_names and not gene.conflicts and "P4 keeps the role" in gene.summary
+        assert any("uncorroborated eggNOG KO" in (flag.reason or "") for flag in gene.flags)
+
+    def test_a_gene_with_no_enzyme_sign_is_never_placed_by_rule_b_and_keeps_housekeeping_likely(self):
+        rows = [*assigned_ko("K01638"), swiss(), pfam("PF00668", "G2"), core("antiSMASH", "G2")]  # the reference states membership, no sign says it is an enzyme
+        gene = gene_of(place(rows, ["G1", "G2"]))
+        assert gene.role == "housekeeping_likely" and not gene.conflicts
+
+    @pytest.mark.parametrize(("role", "conflicts"), [("tailoring", 0), ("housekeeping_likely", 0), ("other_enzymatic", 1)])
+    def test_the_collision_role_is_data(self, role, conflicts):
+        assert "      p4_collision:\n        role: other_enzymatic\n" in POLICIES
+        res = resources_with(policies=POLICIES.replace("      p4_collision:\n        role: other_enzymatic\n", f"      p4_collision:\n        role: {role}\n"))
+        gene = gene_of(place(self.COLLISION, ["G1", "G2"], res=res))
+        assert gene.role == role and len(gene.conflicts) == conflicts
+        if role == "tailoring":
+            assert "P4 keeps the role: the characterized reference Swiss-Prot Fungi:Q4WHT8" in gene.summary and "(P1, card T825)" in gene.summary
+
+    def test_the_collision_role_is_one_of_the_three_the_loader_names(self):
+        with pytest.raises(rc.ReconciliationResourceError, match="p4_collision.role"):
+            resources_with(policies=POLICIES.replace("      p4_collision:\n        role: other_enzymatic\n", "      p4_collision:\n        role: transport\n"))
 
 
 # --------------------------------------------------------------------------- C: tailoring needs a cluster
@@ -434,7 +469,7 @@ class TestP4DetectedClusters:
         result = place(self.ROWS, ["G1", "G2"], whole=(BGC,))
         gene = gene_of(result)
         assert gene.role == "unknown_conserved" and gene.flag_names >= {"housekeeping_candidate"}  # the flag is P4's and stays
-        assert "membership_support_weak" in gene.flag_names  # P13 reads every BGC, as before
+        assert "membership_support_weak" not in gene.flag_names  # P13 reads the detected clusters too (T826: its own switch, below)
         assert result.summary["enzyme_role"]["p4_edge_at_whole_sequence_bgc_not_counted"] == 1
 
     def test_a_gene_in_a_detected_cluster_and_the_whole_sequence_bgc_is_an_edge_of_the_detected_one(self):
@@ -442,9 +477,53 @@ class TestP4DetectedClusters:
         assert gene_of(result).role == "housekeeping_likely"
 
     def test_the_policy_switch_gives_the_old_rule_back(self):
-        assert "detected_clusters_only: true" in POLICIES
-        old = resources_with(policies=POLICIES.replace("detected_clusters_only: true", "detected_clusters_only: false"))
-        assert gene_of(place(self.ROWS, ["G1", "G2"], whole=(BGC,), res=old)).role == "housekeeping_likely"
+        assert POLICIES.count("detected_clusters_only: true") == 2  # P4's (T825) and P13's (T826)
+        old = resources_with(policies=POLICIES.replace("    detected_clusters_only: true\n  P5:", "    detected_clusters_only: false\n  P5:", 1))
+        gene = gene_of(place(self.ROWS, ["G1", "G2"], whole=(BGC,), res=old))
+        assert gene.role == "housekeeping_likely"
+        assert "membership_support_weak" not in gene.flag_names  # P13's own switch is still on
+
+
+# --------------------------------------------------------------------------- P13 reads the detected clusters (T826)
+
+
+class TestP13DetectedClusters:
+    """The flag ``membership_support_weak`` is set at the edge of a DETECTED cluster. On a Starship where no detector called a cluster the whole element is one BGC with every gene in it and usually no anchor
+    gene, so every gene is an edge gene and CoreFinder calls most of them other: the flag said nothing."""
+
+    KO = [*assigned_ko("K01638")]
+    OTHER = [ev("context_ingest", "corefinder_gene_role", "other", "G1", qualifiers={})]
+
+    def test_a_gene_of_the_whole_sequence_bgc_gets_no_flag(self):
+        for rows in (self.KO, self.OTHER):
+            gene = gene_of(place(rows, ["G1"], whole=(BGC,)))
+            assert "membership_support_weak" not in gene.flag_names
+        assert "housekeeping_candidate" in gene_of(place(self.KO, ["G1"], whole=(BGC,))).flag_names  # P4's flag has no edge condition and is unchanged
+        assert place(self.KO, ["G1"], whole=(BGC,)).summary["enzyme_role"]["p13_flag_at_whole_sequence_bgc_not_set"] == 1
+
+    def test_a_gene_at_the_edge_of_a_detected_cluster_keeps_the_flag(self):
+        for rows in (self.KO, self.OTHER):
+            assert "membership_support_weak" in gene_of(place(rows, ["G1"])).flag_names
+
+    def test_a_gene_in_a_detected_cluster_and_the_whole_sequence_bgc_is_judged_by_the_detected_one(self):
+        gene = gene_of(place(self.KO, ["G1"], bgcs={BGC: ["G1"], "BGC_2": ["G1"]}, whole=(BGC,)))
+        assert "membership_support_weak" in gene.flag_names
+
+    def test_the_switch_gives_the_old_rule_back(self):
+        text = POLICIES.replace("    corefinder_label: other\n    detected_clusters_only: true\n", "    corefinder_label: other\n    detected_clusters_only: false\n", 1)
+        assert text != POLICIES
+        old = resources_with(policies=text)
+        for rows in (self.KO, self.OTHER):
+            assert "membership_support_weak" in gene_of(place(rows, ["G1"], whole=(BGC,), res=old)).flag_names
+
+    def test_nothing_but_the_flag_changes(self):
+        text = POLICIES.replace("    corefinder_label: other\n    detected_clusters_only: true\n", "    corefinder_label: other\n    detected_clusters_only: false\n", 1)
+        old = resources_with(policies=text)
+        new, before = gene_of(place(self.KO, ["G1"], whole=(BGC,))), gene_of(place(self.KO, ["G1"], whole=(BGC,), res=old))
+        a, b = new.model_dump(mode="json"), before.model_dump(mode="json")
+        for field in ("flags", "summary", "evidence_ids"):
+            a.pop(field), b.pop(field)
+        assert a == b and {f for f in before.flag_names} - {f for f in new.flag_names} == {"membership_support_weak"}
 
 
 # --------------------------------------------------------------------------- E: a TF call with no DBD yields to an enzyme class
@@ -491,7 +570,7 @@ class TestATfCallWithoutADbdYieldsToAnEnzymeClass:
 class TestThePolicyData:
     def test_the_package_policies_load_and_state_the_rule(self):
         rule = rc.load_resources().enzyme_role
-        assert rule is not None and rule.role == "other_enzymatic" and rule.rule_version == "1"
+        assert rule is not None and rule.role == "other_enzymatic" and rule.rule_version == "2"
         assert rule.go_root == "GO:0003824" and "GO:0003824" in rule.go_generic and rule.kinase_roots == ("GO:0004672",)
         assert rule.outside_from_role == "tailoring" and rule.membership.role == "tailoring" and rule.membership.claim == "pathway_membership"
 
@@ -503,8 +582,9 @@ class TestThePolicyData:
             ("    method: funsuite-heuristic:enzyme-role\n", "    method: other\n", "P20 method"),
             ("      from_role: tailoring\n      to_role: other_enzymatic\n", "      from_role: tailoring\n      to_role: transport\n", "outside_cluster"),
             ("      claim: pathway_membership\n", "      claim: ''\n", "cluster_membership claim"),
-            ("      p4_keeps_role: true\n", "      p4_keeps_role: yes please\n", "p4_keeps_role"),
-            ("    detected_clusters_only: true\n", "    detected_clusters_only: maybe\n", "detected_clusters_only"),
+            ("      p4_collision:\n        role: other_enzymatic\n        curation_status: proposed\n", "      p4_collision:\n        role: other_enzymatic\n        curation_status: maybe\n", "p4_collision"),
+            ("    detected_clusters_only: true\n  P5:", "    detected_clusters_only: maybe\n  P5:", "P4 detected_clusters_only"),
+            ("    corefinder_label: other\n    detected_clusters_only: true\n", "    corefinder_label: other\n    detected_clusters_only: maybe\n", "P13 detected_clusters_only"),
             ("    yield_to_enzyme_class: true\n", "    yield_to_enzyme_class: maybe\n", "yield_to_enzyme_class"),
         ],
     )

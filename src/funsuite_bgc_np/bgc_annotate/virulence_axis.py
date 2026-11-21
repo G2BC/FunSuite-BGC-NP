@@ -1,10 +1,11 @@
 """The virulence axis: policy P19 of BGC Annotate's reconciliation (T686, board decision 79; ``docs/bgc_annotate.md`` §6.2 P19 and §32.11).
 
-Effector and virulence status is a **recorded property of a gene beside its role, never a role** (T677 D1 = A). This module is the pure part of that decision: from a gene's
+Effector and virulence status is a **recorded property of a gene beside its role** (T677 D1 = A). Since T826 (the user's decision of 2026-11-20, which REVERSES T677 D1 for one case) a gene whose association
+is ``supported`` ALSO takes the role ``virulence`` when its role is one of a list the policy holds as data (:func:`moved_role`); nothing else the axis reads gives a role, and no field but the role changes. This module is the pure part of that decision: from a gene's
 rows of the virulence axis (``phi_hit``, ``virulence_family``, ``effector_prediction``, ``virulence_prediction``, ``starship_cargo_position``) it builds the
 :class:`~funsuite_bgc_np.consolidation.models.VirulenceAnnotation` of ``GeneAnnotation.virulence``; from a BGC's ``starship_cargo_bgc`` row the
 :class:`~funsuite_bgc_np.consolidation.models.BgcStarshipCargo` of ``BgcAnnotationSummary.starship_cargo``; and it words both. It reads no file, runs no tool and writes
-no ``role``, ``protein_class``, ``reaction_class``, ``ec`` or ``level``: those are reconciliation's, decided before and independently of everything here (every feature type
+no ``protein_class``, ``reaction_class``, ``ec`` or ``level``, and the only role it can write is ``virulence``, only from ``supported``, only over the roles of ``role_move.from_roles`` (every feature type
 the axis reads is in the policies' ``never_informs_level``, and ``tests/test_virulence_axis.py`` compares every gene of a real results tree with and without the rows).
 
 **The rule** (the data is ``policies.P19`` of ``resources/annotation_policies.yaml``; :func:`parse_rule` reads and checks it):
@@ -49,6 +50,24 @@ HOST_TRACKS: tuple[str, ...] = get_args(VirulenceHostTrack)
 LEVELS = ("E1", "E2", "E3", "E4", "E5")
 #: The words of the three polarities a row can have on the axis.
 POSITIVE, NEGATIVE, NO_CLAIM = "positive", "negative", "none"
+#: The roles a virulence move may NEVER replace (T826, the user's decision of 2026-11-20): a cluster role, transport, regulation, a Starship or transposon role, and the new roles that say what the protein is
+#: (meiotic drive, nonself recognition, stress resistance) or that it is the cluster's self-resistance. The loader refuses a ``role_move.from_roles`` that holds one.
+NEVER_REPLACED_BY_VIRULENCE = frozenset(
+    {
+        "scaffold_biosynthesis",
+        "tailoring",
+        "precursor_biosynthesis",
+        "activation_processing",
+        "transport",
+        "regulation",
+        "starship_machinery",
+        "te_derived",
+        "meiotic_drive",
+        "nonself_recognition",
+        "stress_resistance",
+        "resistance_immunity",
+    }
+)
 
 
 def _rank(level: str) -> int:
@@ -135,6 +154,10 @@ class VirulenceRule:
     classifier_tracks: Mapping[str, str]
     calibration: Mapping[str, Mapping[str, Calibration | None]]
     gate: ReleaseGate
+    #: T826: the role a ``supported`` association gives, the association that gives it and the roles it may replace (``policies.P19.role_move``).
+    move_role: str = "virulence"
+    move_association: str = "supported"
+    move_from_roles: frozenset[str] = frozenset()
 
     def feature_types(self, kind: str) -> tuple[str, ...]:
         return tuple(ft for ft, k in self.kind_of.items() if k == kind)
@@ -211,6 +234,14 @@ def parse_rule(entry: Mapping[str, Any], *, feature_types: Iterable[str], annota
             calibration[feature_type][track] = Calibration(
                 str(constant["level"]), None if constant.get("min_score") is None else float(constant["min_score"]), str(constant["measured"]), str(constant["source"])
             )
+    move = entry.get("role_move")
+    _require(
+        isinstance(move, Mapping) and set(move) == {"role", "association", "from_roles"},
+        "role_move is {role, association, from_roles} (T826): the one way the axis gives a role",
+    )
+    _require(move["role"] == "virulence" and move["association"] == "supported", "role_move gives the role virulence and only from the association supported (T826: a candidate, a tested negative, a classifier row and a position never give it)")
+    from_roles = frozenset(str(r) for r in move.get("from_roles") or ())
+    _require(bool(from_roles) and not from_roles & NEVER_REPLACED_BY_VIRULENCE, f"role_move.from_roles holds no role the user keeps ({sorted(from_roles & NEVER_REPLACED_BY_VIRULENCE)}): a cluster role, transport, regulation, starship_machinery, te_derived, meiotic_drive, nonself_recognition, stress_resistance and resistance_immunity are never replaced")
     gate = entry.get("release_gate") or {}
     measurements = {str(k): dict(v or {}) for k, v in (gate.get("measurements") or {}).items()}
     names = {str(k): str(v) for k, v in (gate.get("names") or {}).items()}
@@ -249,7 +280,18 @@ def parse_rule(entry: Mapping[str, Any], *, feature_types: Iterable[str], annota
         classifier_tracks=tracks,
         calibration=calibration,
         gate=ReleaseGate(measurements, requires, classifier_requires, names, tuple(str(i) for i in gate.get("secretion_lowering_requires") or ())),
+        move_role=str(move["role"]),
+        move_association=str(move["association"]),
+        move_from_roles=from_roles,
     )
+
+
+def moved_role(rule: VirulenceRule, role: str, block: VirulenceAnnotation | None) -> str | None:
+    """The role the virulence axis gives a gene whose role is ``role`` (T826): ``virulence`` when the axis was assessed and its association is ``supported`` (a gene that would be supported where a release gate is
+    open for the measurements it needs; a withheld ``supported`` is a ``candidate`` and gives nothing) and ``role`` is one of ``role_move.from_roles``; ``None`` otherwise. A pure function of the block."""
+    if block is None or block.association != rule.move_association or role not in rule.move_from_roles:
+        return None
+    return rule.move_role
 
 
 # --------------------------------------------------------------------------- the rows of one gene

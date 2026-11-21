@@ -202,8 +202,10 @@ describe('The records of the integrity check are the contract of the new vocabul
     }
   });
 
-  it('the reconciliation of the records is the vocabulary 1.27.0 and the new flag rides the E1 gene whose degraded domain its reference lacks', () => {
-    assert.match(vocab, /^version: "1\.27\.0"$/m);
+  it('the reconciliation of the records is the vocabulary 1.27.0, which a later vocabulary only extends, and the new flag rides the E1 gene whose degraded domain its reference lacks', () => {
+    // the records are a frozen replay made under vocabulary 1.27.0 (T820); a later card that adds terms (T826: seven roles, 1.28.0) moves the vocabulary file on and leaves the records as they were
+    const [major, minor] = vocab.match(/^version: "(\d+)\.(\d+)\.\d+"$/m).slice(1).map(Number);
+    assert.ok(major > 1 || (major === 1 && minor >= 27), 'the vocabulary is 1.27.0 or later');
     for (const sample of Object.values(FILE.samples)) assert.match(sample.reconciliation_version, /-1\.27\.0$/);
     const gene = FILE.samples.genome.genes.find((g) => g.locus_tag === 'HG530_006911');
     assert.deepStrictEqual([gene.level, gene.integrity, gene.integrity_kind], ['E1', 'degraded', 'catalytic']);

@@ -79,7 +79,9 @@
 # its id `catalytic_integrity` and the feature types their names (identifiers that results trees record); `integrity_status` is also read from the state of a Starship
 # component (`context_ingest`'s rows), never written by it. The new flag `e1_degraded_as_reference` (P16): an E1 gene with a degraded domain whose characterized
 # reference is a protein the domain's rule lists as lacking the same residue (the rule's `members_without`): it keeps E1.
-version: "1.27.0"
+# 1.28.0 (T826, the user's decisions of 2026-11-20): seven roles for genes whose function is known and is not biosynthetic (§4.3): signaling, nonself_recognition, meiotic_drive, virulence,
+# stress_resistance, dna_chromatin and other_cellular. Roles are only added, so a report written before loads unchanged (its role_counts lack the seven keys, which read as 0).
+version: "1.28.0"
 
 # §5. Only reconciliation (T279) assigns a gene's level; an annotator writes `level_hint`.
 levels:
@@ -692,6 +694,27 @@ roles:
   other_enzymatic:
     mibig: [Other]
     meaning: "an enzyme with no biosynthetic role above: an enzymatic class that gives none, or enzyme evidence with no class (P20)"
+  signaling:
+    mibig: []
+    meaning: a protein kinase (serine/threonine, tyrosine or histidine kinase)
+  nonself_recognition:
+    mibig: []
+    meaning: an NLR-like, heterokaryon-incompatibility (HET) or HeLo / prion-forming-domain protein
+  meiotic_drive:
+    mibig: []
+    meaning: a spore-killer (SPOK) protein
+  virulence:
+    mibig: []
+    meaning: a gene whose virulence association is supported by a curated virulence family or a near-identical PHI-base reference (P19)
+  stress_resistance:
+    mibig: []
+    meaning: an enzyme that detoxifies a toxic compound (arsenic, formaldehyde), not self-resistance to the cluster's own product; a pump that exports one is a transporter (transport)
+  dna_chromatin:
+    mibig: []
+    meaning: a chromatin or DNA-maintenance protein (histone modification and reading, DNA repair and replication)
+  other_cellular:
+    mibig: []
+    meaning: a non-enzyme with a characterized reference or an assigned KEGG ortholog that fits no role above
   starship_machinery:
     mibig: []
     meaning: the genes of starfish's six gene families on a Starship sequence (the YR captain family, DUF3723, FRE, MYB, NLR and PLP; decisions 36 and 72, P5)
