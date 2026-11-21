@@ -172,6 +172,10 @@ IntegrityStatus = Literal["competent", "degraded", "truncated_model", "not_asses
 #: ligands of its active site) or ``domain`` (a protein that is no enzyme: the residues a binding domain needs, or the
 #: completeness of a Starship component's domain).
 IntegrityKind = Literal["catalytic", "domain"]
+#: Where a verdict of the integrity check comes from (T824, spec §4.4), in the order that decides when several give the gene's label: one of FunSuite's
+#: residue rules, antiSMASH's active-site finder, the state Gene Prediction recorded for a Starship component, or InterProScan's PIRSR (positive only:
+#: InterProScan reports a PIRSR group only when all its residues pass, so this source gives competent and never a loss).
+IntegrityVerdictSource = Literal["residue_rule", "antismash_asf", "starship_component", "pirsr"]
 #: The flags reconciliation sets (spec §4.5).
 AnnotationFlagName = Literal[
     "no_usable_translation",
@@ -239,6 +243,7 @@ EVIDENCE_LEVELS: tuple[str, ...] = get_args(EvidenceLevel)
 ANNOTATION_ROLES: tuple[str, ...] = get_args(AnnotationRole)
 INTEGRITY_STATUSES: tuple[str, ...] = get_args(IntegrityStatus)
 INTEGRITY_KINDS: tuple[str, ...] = get_args(IntegrityKind)
+INTEGRITY_SOURCES: tuple[str, ...] = get_args(IntegrityVerdictSource)
 #: The integrity values that are a verdict on the family's residues: the denominator of a BGC's integrity fraction.
 INTEGRITY_ASSESSED = frozenset({"competent", "degraded", "truncated_model"})
 
@@ -1069,6 +1074,10 @@ class GeneAnnotation(BaseModel):
     #: give the gene's label it is ``catalytic``. ``null``: no check applies (``integrity`` ``not_applicable``: no protein class and
     #: no domain a rule covers), no check ran (``integrity`` ``null``) or a report written before T820 (not recorded, never inferred).
     integrity_kind: IntegrityKind | None = None
+    #: T824 (policies 1.54.0): where the verdict comes from (:data:`IntegrityVerdictSource`); ``pirsr`` is positive only (InterProScan's PIRSR reports a group
+    #: only when all its residues pass, so it gives ``competent`` and never a loss, and only to a gene no other source reads). ``null``: no verdict
+    #: (``integrity`` ``not_assessed``, ``not_applicable`` or ``null``) or a report written before T824 (not recorded, never inferred).
+    integrity_source: IntegrityVerdictSource | None = None
     #: T438 (policies 1.26.0, board decision 56): whether a residue check of the integrity check read the gene of an E1 call. Set only on a gene at the
     #: level E1: ``True`` when at least one of its domains was assessed (competent, truncated_model or, were it allowed, degraded: a degraded
     #: domain blocks E1), ``False`` when no residue rule covers it or ``catalytic_integrity`` did not run (``integrity`` ``not_assessed`` or ``null``:
@@ -1267,6 +1276,10 @@ class GeneAnnotation(BaseModel):
             raise ValueError(
                 f"integrity is set only when {INTEGRITY_ANNOTATOR}, {ASF_INTEGRITY_ANNOTATOR} or {COMPONENT_INTEGRITY_ANNOTATOR} ran on the gene (spec §4.4, T534, T820)"
             )
+        if self.integrity_source is not None and self.integrity not in INTEGRITY_ASSESSED:
+            raise ValueError("integrity_source names where a verdict (competent, degraded, truncated_model) comes from: it is null without one (spec §4.4, T824)")
+        if self.integrity_source == "pirsr" and self.integrity != "competent":
+            raise ValueError("InterProScan's PIRSR is a positive-only source: it gives competent and never a loss (spec §4.4, T824)")
         if self.integrity_kind is not None and self.integrity in (None, "not_applicable"):
             raise ValueError("integrity_kind names the check a verdict or a not_assessed is of: it is null when no check ran or none applies (spec §4.4, T820)")
         if (self.localization is not None or self.tm_count is not None) and LOCALIZATION_ANNOTATOR not in self.tools_run:
@@ -3039,6 +3052,7 @@ GENE_ANNOTATION_EXPORT_FIELDS = (
     "fs_level_independent",
     "fs_integrity",
     "fs_integrity_kind",
+    "fs_integrity_source",
     "fs_ec",
     "fs_ec_support",
     *VIRULENCE_GENE_EXPORT_FIELDS,
@@ -3129,6 +3143,9 @@ def gene_annotation_export_facts(annotation: GeneAnnotation | None) -> dict[str,
     if annotation.integrity_kind is not None:
         # T820: which integrity check the verdict is of (catalytic or domain); a gene no check applies to, and a report written before T820, write nothing
         facts["fs_integrity_kind"] = annotation.integrity_kind
+    if annotation.integrity_source is not None:
+        # T824: where the verdict comes from (pirsr: InterProScan's PIRSR, positive only); no verdict, and a report written before T824, write nothing
+        facts["fs_integrity_source"] = annotation.integrity_source
     if annotation.ec and annotation.ec_rule_version is not None:
         # The accepted ECs, comma-separated (GFF3's separator for several values), and the families behind each (T474). A summary
         # written before the consensus holds the union of eggNOG's ECs, which no export calls accepted: it writes none.

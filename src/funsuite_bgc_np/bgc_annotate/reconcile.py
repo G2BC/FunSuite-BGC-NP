@@ -83,6 +83,7 @@ from ..captain_words import CANDIDATE_CAPTAIN, CaptainWords, captain_words
 from ..consolidation.models import (
     ANNOTATION_RECONCILE_METHOD,
     INTEGRITY_ANNOTATOR,
+    INTEGRITY_SOURCES,
     LOCALIZATION_ANNOTATOR,
     AnnotationConflict,
     AnnotationDatabase,
@@ -730,6 +731,12 @@ def parse_resources(
         and bool(copies_rule.get("best"))
         and sorted(copies_rule.get("best_order") or ()) == sorted(severity),
         "integrity copies names the qualifier of a best-copy row, its value and the order of every integrity label from the best (T821)",
+    )
+    positive_rule = integrity_rule.get("positive_only")
+    _require(isinstance(positive_rule, Mapping) and bool(positive_rule.get("qualifier")) and bool(positive_rule.get("value")), "integrity positive_only names a qualifier and its value (T824)")
+    _require(
+        list((integrity_rule.get("sources") or {}).get("precedence") or ()) == list(INTEGRITY_SOURCES) and positive_rule.get("value") in INTEGRITY_SOURCES,
+        "integrity sources precedence lists every source of GeneAnnotation.integrity_source, in the model's order (T824)",
     )
     components = integrity_rule.get("component_states")
     _require(
@@ -1603,6 +1610,8 @@ class ProteinCall:
     integrity_checked: bool | None = None
     #: T820: the kind of integrity check ``integrity`` is the verdict of (catalytic or domain); None when no check applies or none ran.
     integrity_kind: str | None = None
+    #: T824: the source of the verdict (residue_rule, antismash_asf, starship_component, pirsr); None for no verdict.
+    integrity_source: str | None = None
     #: T534 (P1): the class a characterized reference gave a gene that had none (by its EC, or by a signed row of the PI's table), or, for an E1 gene
     #: with no class that neither route gave one, its confirmed E1 references, best identity first (``class_gap_references``: the unmapped entry of the report).
     reference_class: refclass.ReferenceClass | None = None
@@ -1730,6 +1739,13 @@ def _integrity(rows: Sequence[Row], res: Resources) -> tuple[str | None, dict[st
                 by_pfam[pfam] = status
         elif pfam not in by_pfam or severity.index(status) < severity.index(by_pfam[pfam]):
             by_pfam[pfam] = status
+    # T824: a positive-only row (InterProScan's PIRSR) counts only for a gene no other integrity row reads
+    positive = res.policies["integrity"]["positive_only"]
+    positive_rows = [row for row in used if row.qualifiers.get(positive["qualifier"]) == positive["value"]]
+    if positive_rows and len(positive_rows) < len(used):
+        used = [row for row in used if row not in positive_rows]
+        for row in positive_rows:
+            by_pfam.pop(row.feature_id.split(":", 1)[0], None)
     # T821: the other copies of a best-copy model are evidence, not the verdict: they neither label the gene nor block E1
     other_copies = [row for row in used if row.feature_id.split(":", 1)[0] in best_copy and row.feature_id.split(":", 1)[1] != by_pfam[row.feature_id.split(":", 1)[0]]]
     used = [row for row in used if row not in other_copies]
@@ -1759,10 +1775,20 @@ def _component_integrity(rows: Sequence[Row], res: Resources) -> tuple[str | Non
 
 @dataclass(frozen=True)
 class IntegrityCall:
-    """The gene's integrity (§4.4, T820): its label and the kind of integrity check the label is of (``None``: no check applies, or none ran)."""
+    """The gene's integrity (§4.4, T820): its label, the kind of integrity check the label is of (``None``: no check applies, or none ran) and, for a
+    verdict, its source (T824: ``residue_rule``, ``antismash_asf``, ``starship_component`` or ``pirsr``; ``None`` for no verdict)."""
 
     label: str | None
     kind: str | None
+    source: str | None = None
+
+
+def _row_source(row: Row, res: Resources) -> str:
+    """The source of an integrity row (T824): InterProScan's PIRSR (positive only), antiSMASH's active-site finder, or one of FunSuite's residue rules."""
+    positive = res.policies["integrity"]["positive_only"]
+    if row.qualifiers.get(positive["qualifier"]) == positive["value"]:
+        return str(positive["value"])
+    return "antismash_asf" if row.annotator == res.policy("P16")["asf"]["annotator"] else "residue_rule"
 
 
 def _integrity_call(integrity_rows: Sequence[Row], component_label: str | None, klass: ProteinClass | None, ran: bool, res: Resources) -> IntegrityCall:
@@ -1776,18 +1802,22 @@ def _integrity_call(integrity_rows: Sequence[Row], component_label: str | None, 
     severity = list(rule["severity"])
     kinds = rule["kinds"]
     verdicts: dict[str, str] = {}
+    sources: dict[str, set[str]] = {}
 
-    def note(kind: str, status: str) -> None:
+    def note(kind: str, status: str, source: str) -> None:
         if kind not in verdicts or severity.index(status) < severity.index(verdicts[kind]):
             verdicts[kind] = status
+        sources.setdefault(status, set()).add(source)
 
     for row in integrity_rows:
-        note(str(row.qualifiers.get(kinds["qualifier"]) or kinds["default"]), row.feature_id.split(":", 1)[1])
+        note(str(row.qualifiers.get(kinds["qualifier"]) or kinds["default"]), row.feature_id.split(":", 1)[1], _row_source(row, res))
     if component_label is not None:
-        note(str(rule["component_states"]["kind"]), component_label)
+        note(str(rule["component_states"]["kind"]), component_label, "starship_component")
     if verdicts:
         label = min(verdicts.values(), key=severity.index)
-        return IntegrityCall(label, next(kind for kind in kinds["precedence"] if verdicts.get(kind) == label))
+        # a row that reads not_assessed (the stretch aligns to no match state) is no verdict: it has no source
+        source = next(source for source in rule["sources"]["precedence"] if source in sources.get(label, set())) if vocabulary().integrity.get(label) else None
+        return IntegrityCall(label, next(kind for kind in kinds["precedence"] if verdicts.get(kind) == label), source)
     if not ran:
         return IntegrityCall(None, None)
     entry = rule["no_verdict"]["no_class" if klass is None else "enzyme_class" if klass.enzyme else "other_class"]
@@ -2634,6 +2664,9 @@ def call_protein(
     # characterized reference may have given since the verdict was read (a verdict is the rows' and does not move; the E1 rule above read the class it had).
     integrity_call = _integrity_call(integrity_rows, component_label, klass, integrity_ran, res)
     integrity, integrity_kind = integrity_call.label, integrity_call.kind
+    if integrity_call.source == res.policies["integrity"]["positive_only"]["value"]:
+        named = _and(sorted({row.feature_id.split(":", 1)[0] for row in integrity_rows}))
+        notes.append(f"Catalytic integrity from InterProScan's PIRSR rule {named}: its active-site or metal group holds its residues; this source reports no loss (T824).")
 
     # Role votes (§6.1 rule 3, P1, P5, P6, P10, P12).
     role_max = res.policies["role_giving_max_level"]
@@ -2975,6 +3008,7 @@ def call_protein(
         other_classes=other,
         integrity=integrity,
         integrity_kind=integrity_kind,
+        integrity_source=integrity_call.source,
         integrity_by_pfam=by_pfam,
         reaction_class=reaction_class,
         ec=ec_decision.ec,
@@ -4159,6 +4193,7 @@ def reconcile(
             level_independent=independent_level_of(gene.locus_tag),
             integrity=call.integrity,
             integrity_kind=call.integrity_kind,
+            integrity_source=call.integrity_source,
             localization=call.localization if LOCALIZATION_ANNOTATOR in tools_done else None,
             tm_count=call.tm_count if LOCALIZATION_ANNOTATOR in tools_done else None,
             localization_top=call.localization_top,

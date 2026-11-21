@@ -139,6 +139,7 @@ ANNOTATION_FEATURE_COLUMNS: tuple[str, ...] = (
     "level_independent",
     "integrity",
     "integrity_kind",
+    "integrity_source",
     "reaction_class",
     "ec",
     "ec_support",
@@ -208,6 +209,7 @@ class AnnotationFeature:
     level: str
     level_independent: str | None
     integrity: str | None
+    integrity_source: str | None  # T824: residue_rule, antismash_asf, starship_component or pirsr (positive only); None = no verdict or not recorded
     integrity_kind: str | None  # T820: which integrity check the verdict is of (catalytic or domain); None = no check applies, none ran or not recorded
     reaction_class: str | None
     ec: tuple[str, ...]
@@ -257,6 +259,7 @@ class AnnotationFeature:
             level_independent=gene.level_independent,  # T731 (T437, T535): the level without the hits to references of the same strain or species; empty = not assessed, never a copy of `level`
             integrity=gene.integrity,
             integrity_kind=gene.integrity_kind,
+            integrity_source=gene.integrity_source,
             reaction_class=gene.reaction_class,
             ec=tuple(gene.ec),
             ec_support=tuple(ec_support_words(gene)),

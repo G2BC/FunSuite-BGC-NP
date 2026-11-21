@@ -4992,8 +4992,10 @@ class TestTheIntegrityCheckHasTwoKinds:
     def test_the_model_refuses_a_kind_without_a_check_and_e1_beside_degraded_without_the_flag(self):
         gene = gene_of(run([pfam("PF00067"), integrity("PF00067", "competent")]))
         for update, message in (
-            ({"integrity": "not_applicable"}, "integrity_kind names the check"),
-            ({"integrity": None, "tools_run": []}, "integrity_kind names the check"),
+            ({"integrity": "not_applicable", "integrity_source": None}, "integrity_kind names the check"),
+            ({"integrity": None, "integrity_source": None, "tools_run": []}, "integrity_kind names the check"),
+            ({"integrity": "not_assessed"}, "integrity_source names where a verdict"),
+            ({"integrity": "degraded", "integrity_source": "pirsr"}, "PIRSR is a positive-only source"),
         ):
             with pytest.raises(ValueError, match=message):
                 models.GeneAnnotation.model_validate({**gene.model_dump(), **update})
@@ -5003,6 +5005,36 @@ class TestTheIntegrityCheckHasTwoKinds:
             models.GeneAnnotation.model_validate({**dumped, "flags": [flag for flag in dumped["flags"] if flag["flag"] != "e1_degraded_as_reference"]})
         with pytest.raises(ValueError, match="the flag e1_degraded_as_reference is of an E1 gene whose integrity is degraded"):
             models.GeneAnnotation.model_validate({**gene.model_dump(), "level": "E3", "flags": [{"flag": "e1_degraded_as_reference", "reason": "x", "evidence_ids": []}]})
+
+    @staticmethod
+    def pirsr(rule: str = "PIRSR000001-1", gene: str = "G1") -> AnnotationEvidence:
+        return ev("catalytic_integrity", "integrity_status", f"{rule}:competent", gene, heuristic=True,
+                  qualifiers={"integrity_source": "pirsr", "positive_only": True, "integrity_kind": "catalytic", "status": "competent", "signature": rule, "site_labels": ["ACT_SITE"]})
+
+    def test_interproscan_pirsr_is_a_positive_only_source_used_only_where_nothing_else_reads_the_gene(self):
+        """T824 (option A): a PIRSR row gives competent, of the kind catalytic and the source pirsr, to a gene no other integrity row reads, says so in
+        the summary and counts as a residue check of an E1 gene; it never overrides a verdict of FunSuite's rules or a Starship component's."""
+        alone = gene_of(run([pfam("PF00067"), self.pirsr()]))
+        assert (alone.integrity, alone.integrity_kind, alone.integrity_source) == ("competent", "catalytic", "pirsr")
+        assert "Catalytic integrity from InterProScan's PIRSR rule PIRSR000001-1: its active-site or metal group holds its residues; this source reports no loss (T824)." in alone.summary
+        assert models.gene_annotation_export_facts(alone)["fs_integrity_source"] == "pirsr"
+        # a verdict of FunSuite's residue rules wins, whatever it is: the PIRSR row neither lifts a degraded gene nor counts beside a competent one
+        degraded = gene_of(run([pfam("PF00067"), integrity("PF00067", "degraded"), self.pirsr()]))
+        assert (degraded.integrity, degraded.integrity_source) == ("degraded", "residue_rule") and "PIRSR" not in degraded.summary
+        competent = gene_of(run([pfam("PF00067"), integrity("PF00067", "competent"), self.pirsr()]))
+        assert (competent.integrity, competent.integrity_source) == ("competent", "residue_rule")
+        # a disrupted Starship component is a verdict too: degraded, never lifted by PIRSR
+        component = gene_of(run([TestTheIntegrityCheckHasTwoKinds.component("disrupted"), self.pirsr()]))
+        assert (component.integrity, component.integrity_source) == ("degraded", "starship_component")
+        # an E1 gene read only by PIRSR is checked: no e1_without_integrity_check
+        e1 = gene_of(run([pfam("PF00891"), ref(ec=["2.1.1.-"]), self.pirsr()]))
+        assert e1.level == "E1" and e1.integrity_checked is True and "e1_without_integrity_check" not in [flag.flag for flag in e1.flags]
+        # the sources of the other verdicts
+        assert gene_of(run([pfam("PF00067"), integrity("PF00067", "truncated_model")])).integrity_source == "residue_rule"
+        finder = ev("antismash_harvest", "integrity_status", "PKS_KS:competent", qualifiers={"status": "competent"})
+        assert gene_of(run([finder])).integrity_source == "antismash_asf"
+        assert gene_of(run([TestTheIntegrityCheckHasTwoKinds.component("intact")])).integrity_source == "starship_component"
+        assert gene_of(run([pfam("PF00067")])).integrity_source is None  # not_assessed: no verdict, no source
 
     def test_the_relabelling_changes_no_level_flag_or_role(self):
         """What P16 read from the label not_applicable it now reads from the class: a transporter at E1 carries no P16 flag, an enzyme and a

@@ -256,8 +256,15 @@ def _table(sample: Path) -> list[dict[str, Any]]:
         return [{**row, "qualifiers": json.loads(row["qualifiers"])} for row in csv.DictReader(handle, delimiter="\t")]
 
 
-def _rows(sample: Path, locus_tag: str, feature_type: str | None = None) -> list[dict[str, Any]]:
-    return [r for r in _table(sample) if r["locus_tag"] == locus_tag and (feature_type is None or r["feature_type"] == feature_type)]
+def _rows(sample: Path, locus_tag: str, feature_type: str | None = None, *, pirsr: bool = False) -> list[dict[str, Any]]:
+    """The rows of a gene; an ``integrity_status`` row of InterProScan's PIRSR (T824, positive only) only with ``pirsr``, the residue rules' otherwise."""
+    return [
+        r
+        for r in _table(sample)
+        if r["locus_tag"] == locus_tag
+        and (feature_type is None or r["feature_type"] == feature_type)
+        and (feature_type != "integrity_status" or (r["method"] == catalytic.PIRSR_METHOD) == pirsr)
+    ]
 
 
 def _summary(report: BgcAnnotateReport) -> dict[str, Any]:
@@ -866,7 +873,7 @@ class TestTheModels:
 class TestTheRows:
     def test_the_labels_of_the_real_domains(self, annotated):
         sample, report = annotated
-        labels = sorted((r["locus_tag"], r["feature_id"]) for r in _table(sample) if r["feature_type"] == "integrity_status")
+        labels = sorted((r["locus_tag"], r["feature_id"]) for r in _table(sample) if r["feature_type"] == "integrity_status" and r["method"] == INTEGRITY_METHOD)
         assert labels == [
             ("AFUA_6G00290", "PF00155:competent"),
             ("AFUA_6G00310", "PF00450:competent"),
@@ -906,6 +913,9 @@ class TestTheRows:
     def test_the_rows_carry_their_provenance(self, annotated):
         sample, _ = annotated
         rows = _table(sample)
+        pirsr = [row for row in rows if row["method"] == catalytic.PIRSR_METHOD]  # T824: InterProScan's PIRSR rows name their own database
+        assert pirsr and all(row["db_name"] == "PIRSR" and row["db_version"] == "2025_05" and row["feature_type"] == "integrity_status" for row in pirsr)
+        rows = [row for row in rows if row not in pirsr]
         for row in rows:
             assert row["tool"] == "funsuite" and row["annotator"] == ANNOTATOR
             assert row["evidence_class"] == "rule_based_inference" and row["level_hint"] == "E3"
@@ -1120,6 +1130,27 @@ class TestTheRows:
         assert ("PIRSR", "MOD_RES: N6-(pyridoxal phosphate)lysine") in members
         assert all(s["start"] <= int(lys["q_start"]) <= s["end"] for s in lys["qualifiers"]["upstream_sites"])
         assert _summary(report)["catalytic_sites"]["with_an_upstream_site"] > 0
+
+    def test_interproscan_pirsr_gives_positive_only_rows_with_its_sites(self, annotated):
+        """T824 (option A): a PIRSR location InterProScan reported with an active-site or metal site is one ``integrity_status`` row
+        ``<PIRSR rule>:competent``, positive only, with the reported sites and the rule that reads them; a group with binding sites only gives none."""
+        sample, report = annotated
+        rows = [r for r in _table(sample) if r["feature_type"] == "integrity_status" and r["method"] == catalytic.PIRSR_METHOD]
+        assert rows, "the fixture's InterProScan run holds PIRSR matches with catalytic sites"
+        for row in rows:
+            q = row["qualifiers"]
+            assert row["feature_id"].startswith("PIRSR") and row["feature_id"].endswith(":competent")
+            assert q["integrity_source"] == "pirsr" and q["positive_only"] is True and q["integrity_kind"] == "catalytic" and q["status"] == "competent"
+            assert set(q["site_labels"]) & {"ACT_SITE", "METAL"} and q["sites"] and q["status_rule"] == catalytic.PIRSR_RULE
+            assert q["interproscan_version"]
+        assert _summary(report)["pirsr"]["rows"] == len(rows) and _summary(report)["pirsr"]["genes"] == len({r["locus_tag"] for r in rows})
+        # a binding-only group gives no row
+        binding = {"signature": "PIRSR000000-1", "release": "2025_05", "start": 1, "end": 90, "evalue": 1e-20, "score": 50.0,
+                   "sites": [{"description": "BINDING: NAD", "residue": "T", "start": 12, "end": 12}]}
+        assert catalytic.pirsr_rows([binding], "6.0.3.0") == []
+        metal = dict(binding, sites=[*binding["sites"], {"description": "METAL: Zn(2+)", "residue": "H", "start": 40, "end": 40}])
+        (made,) = catalytic.pirsr_rows([metal, dict(metal, start=100, end=190)], "6.0.3.0")  # two locations of one rule: one row
+        assert made["feature_id"] == "PIRSR000000-1:competent" and made["qualifiers"]["site_labels"] == ["BINDING", "METAL"]
 
     def test_the_summary(self, annotated):
         _, report = annotated

@@ -2,7 +2,7 @@
 
 ``PYTHONPATH=src python tests/fixtures/annotation/integrity_kinds/make_integrity_kinds_fixture.py rows <tree copy> <InterProScan run dir>``
     writes ``<tree copy>/d_step2_bgc_annotate/evidence/catalytic_integrity.tsv`` again with the annotator's own functions (``catalytic.read_run``, ``domains_of``,
-    ``align_to_model``, ``assess``, ``domain_rows``) on the kept InterProScan run of the tree: no tool runs, nothing is searched. It needs the Pfam models of the
+    ``align_to_model``, ``assess``, ``domain_rows``, ``pirsr_rows``) on the kept InterProScan run of the tree: no tool runs, nothing is searched. It needs the Pfam models of the
     rules (``FUNSUITE_CATALYTIC_INTEGRITY_DIR``, made by ``funsuite setup --tools catalytic_integrity``). ``<tree copy>`` is a scratch copy: the kept tree is never written.
 
 ``PYTHONPATH=src python tests/fixtures/annotation/integrity_kinds/make_integrity_kinds_fixture.py records <out.json> <tag>=<tree copy> [<tag>=<tree copy> ...]``
@@ -60,6 +60,7 @@ def integrity_rows(tree: Path, run_dir: Path) -> int:
                 assessment = catalytic.assess(model, alignment, threshold)
                 aligned = alignment if assessment.status != catalytic.NOT_ASSESSED else None
                 rows.extend(catalytic.domain_rows(rule, model, domain, aligned, assessment, found.sites, rule_set.pfam_release, threshold, protein.translation))
+        rows.extend(catalytic.pirsr_rows(found.pirsr, reading.version))  # T824: InterProScan's PIRSR, positive only (as CatalyticIntegrity.annotate writes them)
         for tag in protein.locus_tags:
             gene = scope.genes[tag]
             identity = {"locus_tag": tag, "protein_id": gene.protein_id, "bgc_ids": list(gene.bgc_ids), "seq_key": key, "annotator": catalytic.ANNOTATOR}
