@@ -3993,8 +3993,17 @@ class TestP16E2:
         # a hit under T340's floor is E4, never an E2 source
         partial = merops_row("S10", identity=0.4, q_coverage=0.3, t_coverage=0.4)
         assert gene_of(run([partial, pfam("PF00450"), integrity("PF00450", "competent")])).level == "E3"
-        # P16's table lists S10 beside S08 and S09
-        assert rc.load_resources().policy("P16")["e2_sources"]["peptidase_family"]["by_feature_id"] == {"S08": ["PF00082"], "S09": ["PF00326"], "S10": ["PF00450"]}
+        # P16's table lists S10 beside S08 and S09, and since T822 item 3 A01 (PF00026)
+        assert rc.load_resources().policy("P16")["e2_sources"]["peptidase_family"]["by_feature_id"] == {"S08": ["PF00082"], "S09": ["PF00326"], "S10": ["PF00450"], "A01": ["PF00026"]}
+
+    def test_t822_an_a01_family_with_its_aspartic_dyad_competent_is_e2(self):
+        """T822 item 3 (the user's "3 add" of 2026-11-21): an A01 peptidase family whose PF00026 domain reads competent is an E2 source, as S08, S09
+        and S10 are; a degraded dyad or another family's competent domain leaves it at E3."""
+        a01 = merops_row("A01", merops_id="A01.018", name="penicillopepsin", identity=0.62, q_coverage=0.9, t_coverage=0.92)
+        gene = gene_of(run([a01, pfam("PF00026"), integrity("PF00026", "competent")]))
+        assert (gene.level, gene.protein_class, gene.subclass, gene.integrity) == ("E2", "peptidase", "A01", "competent")
+        assert gene_of(run([a01, pfam("PF00026"), integrity("PF00026", "degraded", lost_essential_sites=["asp2"])])).level == "E3"
+        assert gene_of(run([a01, integrity("PF00082", "competent")])).level == "E3"
 
     def test_t477_a_non_peptidase_homologue_is_never_an_e2_source(self):
         """Even with the unit's own Pfam domain competent (the S09.979 acetylcholinesterase of AFUA_7G01180 has none, but a

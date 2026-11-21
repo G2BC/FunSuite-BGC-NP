@@ -1106,7 +1106,8 @@ ingested at all since T370).
   T477)." A row with no `non_peptidase_homologue` qualifier (written before T477) names no peptidase class; the annotator's
   cache key moved (builder version 2, rows version 2), so every run searches again. There is no inhibitor class: an
   inhibitor unit's row (`inhibitor` true, among them the 115 homologues of inhibitor families) names none. (2) **S10 is an
-  E2 source:** `by_feature_id` lists `S10: [PF00450]` beside S08 (PF00082) and S09 (PF00326), so a MEROPS S10 family on a
+  E2 source:** `by_feature_id` lists `S10: [PF00450]` beside S08 (PF00082) and S09 (PF00326) (and, since T822 item 3, `A01: [PF00026]`, the
+  aspartic-peptidase rule of T820: the user's "3 add" of 2026-11-21), so a MEROPS S10 family on a
   gene whose PF00450 domain T277's `serine_carboxypeptidase_triad` (T334, T388) reads `competent` is E2 (AFUA_6G00310,
   S10.014 carboxypeptidase O at 79.6 %, and AFUA_5G14610). (3) **A capped row names no class.**
   `reconcile_class_from_capped_rows` (**false**, §23 item 9) takes the class away from a MEROPS family T340's floor capped:

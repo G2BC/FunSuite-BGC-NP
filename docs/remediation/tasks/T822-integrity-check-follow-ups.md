@@ -1,6 +1,6 @@
 # T822 · Integrity check: what T820's review left for a decision
 
-**Status:** item 1 done (t820-integrity-check, the user's "follow all recommendations" of 2026-11-20); items 2 to 6 todo (each needs the user's yes or no: no option was recommended for them)
+**Status:** done (t820-integrity-check). The user's answers: item 1 "follow all recommendations" (2026-11-20), built; of 2026-11-21: item 2 "a" (leave), item 3 "add" (built), item 4 "a" (no check), item 5 "b" (moved to card T824, which starts with the check of InterProScan's output), item 6 "a" (stop here)
 
 **Feature:** BGC Annotate · the integrity check (BA-9)
 
@@ -41,3 +41,13 @@ eight models have none (PF00067, PF00172, PF00096, PF00082, PF00202, PF01212, PF
 FDB34 are on the carboxylesterase list. For the best-copy ABC rule only the proteins with no intact domain are listed (31 of the 514 with a degenerate
 one: the half transporters TAP1 and ABCG8 among them). Measured on the *Fusarium* replay: 4 genes keep E1 beside a degraded domain
 (`e1_degraded_as_reference`; references FGM5, terpene cyclase 4, SubE, IliA).
+
+## Outcome of items 2 to 6 (the user's answers of 2026-11-21)
+
+- **Item 2 (a):** left as it is. Measured first on the *Fusarium avenaceum* replay: 3 genes have a characterized reference blocked by a degraded domain,
+  all three Swiss-Prot entries that keep the residue the gene lost (a correct block); no MIBiG, MITE or FunBGCs reference is affected.
+- **Item 3 (add):** P16's E2 sources gain `A01: [PF00026]` (policies 1.53.0). Measured: the 3 A01 peptidases of the run with a competent dyad
+  (HG530_003853, HG530_003974, HG530_013749) rise from E3 to E2, nothing else moves; on the kept batch of 368 Starships nothing moves.
+- **Item 4 (a):** no completeness check for MFS transporters.
+- **Item 5 (b):** card T824; its first step, the check of what InterProScan 6 reports for a PIRSR or SFLD match, is done there.
+- **Item 6 (a):** no further family survey.
