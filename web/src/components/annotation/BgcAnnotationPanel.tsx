@@ -102,8 +102,8 @@ const AnnotatedPanel: React.FC<{
     <div data-testid="bgc-annotation-panel" className="space-y-6">
       <AnnotatorFailures states={states} />
       <ClusterGenbankDownloads sampleId={servedSampleId} bgcId={bgc.consolidated_id} annotated={annotatedExports} final={finalOutput.files} />
-      <BgcAnnotationCard summary={summary} resistanceSurfaced={resistanceSurfaced} />
-      <GeneRoleTable bgc={bgc} states={states} captain={captainWords(report)} secretion={secretion} servedSampleId={servedSampleId} selectedGene={selectedGene} onSelectGene={onSelectGene} corefinder={corefinder} />
+      <BgcAnnotationCard summary={summary} resistanceSurfaced={resistanceSurfaced} metadata={report.metadata} />
+      <GeneRoleTable bgc={bgc} states={states} captain={captainWords(report)} secretion={secretion} metadata={report.metadata} servedSampleId={servedSampleId} selectedGene={selectedGene} onSelectGene={onSelectGene} corefinder={corefinder} />
       <BgcEvidenceRows rows={rows} states={states} onRetry={retry} />
     </div>
   );
@@ -126,7 +126,7 @@ export const BgcAnnotationPanel: React.FC<{
       <div data-testid="bgc-annotation-panel" className="space-y-6">
         <ClusterNotComputed note={annotationAbsenceNote(states, view.state, view.note)} />
         <AnnotatorFailures states={states} reconciliation={false} />
-        <GeneRoleTable bgc={bgc} states={states} captain={captainWords(report)} secretion={secretion} servedSampleId={servedSampleId} selectedGene={selectedGene} onSelectGene={onSelectGene} corefinder={corefinder} />
+        <GeneRoleTable bgc={bgc} states={states} captain={captainWords(report)} secretion={secretion} metadata={report.metadata} servedSampleId={servedSampleId} selectedGene={selectedGene} onSelectGene={onSelectGene} corefinder={corefinder} />
       </div>
     );
   }

@@ -75,7 +75,7 @@ export const ClusterAnnotationRows: React.FC<ColumnSetProps> = ({ page, all, onI
                 {annotationAbsenceNote(states, row.state, row.note)}
               </td>
             ) : (
-              <AnnotatedCells row={row} states={states} columns={columns} />
+              <AnnotatedCells row={row} states={states} columns={columns} metadata={report.metadata} />
             )}
           </tr>
         ))}
@@ -84,7 +84,7 @@ export const ClusterAnnotationRows: React.FC<ColumnSetProps> = ({ page, all, onI
   );
 };
 
-const AnnotatedCells: React.FC<{ row: Extract<OverviewRow, { state: 'annotated' }>; states: ReturnType<typeof bgcAnnotateStates>; columns: ReturnType<typeof annotationColumns> }> = ({ row, states, columns }) => {
+const AnnotatedCells: React.FC<{ row: Extract<OverviewRow, { state: 'annotated' }>; states: ReturnType<typeof bgcAnnotateStates>; columns: ReturnType<typeof annotationColumns>; metadata: unknown }> = ({ row, states, columns, metadata }) => {
   const { summary } = row;
   return (
     <>
@@ -128,15 +128,19 @@ const AnnotatedCells: React.FC<{ row: Extract<OverviewRow, { state: 'annotated' 
           <IntegrityWords integrity={summary.integrity} states={states} />
         </td>
       )}
-      {columns.unknown && <td className={CELL}>{unknownWords(summary.unknown)}</td>}
+      {columns.unknown && (
+        <td className={CELL}>
+          <span className="whitespace-nowrap">{unknownWords(summary.unknown)}</span>
+        </td>
+      )}
       {columns.tfFamilies && (
         <td className={CELL_BASE}>
-          <FamilyList view={summary.tfFamilies} what="a transcription-factor family" states={states} />
+          <FamilyList view={summary.tfFamilies} what="a transcription-factor family" states={states} metadata={metadata} kind="tf_family" />
         </td>
       )}
       {columns.tcFamilies && (
         <td className={CELL_BASE}>
-          <FamilyList view={summary.tcFamilies} what="a TCDB transporter family" states={states} />
+          <FamilyList view={summary.tcFamilies} what="a TCDB transporter family" states={states} metadata={metadata} kind="tc_family" />
         </td>
       )}
       {columns.resistanceCandidates && (

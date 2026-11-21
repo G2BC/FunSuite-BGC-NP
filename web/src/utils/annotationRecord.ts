@@ -68,7 +68,7 @@ import { BGC_ANNOTATE, BGC_MINING, CHEMICAL_STRUCTURE, stepTitle } from './steps
 // Mirrors of the producer's files (each checked against its file by annotationRecord.test.mjs)
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** The 13 roles of `annotation_vocab.yaml`, in its order (decision 38). */
+/** The 20 roles of `annotation_vocab.yaml`, in its order (decision 38's thirteen, then T826's seven). */
 export const ANNOTATION_ROLES: readonly AnnotationRole[] = [
   'scaffold_biosynthesis',
   'tailoring',
@@ -339,8 +339,8 @@ export const POLICY_TITLES: Readonly<Record<string, string>> = {
   P16: 'Levels exactly as §5',
   P17: 'EC numbers need independent agreement',
   P18: 'Predicted product names: a ranked ladder, ENZYME names first',
-  P19: 'The virulence axis: a property beside the role',
-  P20: 'The enzyme rule: an enzyme with no role is other enzymatic',
+  P19: 'The virulence axis: a property beside the role, and the role virulence when it is supported',
+  P20: 'The fallback roles: a gene with no role vote takes regulation, signaling, other enzymatic or other cellular',
 };
 
 /** The method families of the EC consensus (P17, T474), as `resources/annotation_policies.yaml` labels them (`P17.families.<id>.label`). */
@@ -491,6 +491,23 @@ export const roleWord = (role: string): string => (isRole(role) ? ROLE_WORDS[rol
 
 /** `E3: Family from sequence models or orthology`; an unknown level as recorded. */
 export const levelWord = (level: string): string => (isLevel(level) ? `${level}: ${LEVEL_NAMES[level]}` : level);
+
+/**
+ * The two roles that may stand at E5 because the track gives them, not an evidence level (`ROLES_WITHOUT_A_LEVEL` of `consolidation/models.py`, T826: the rows of the virulence axis and of the self-resistance track
+ * inform no level), each with the words that say where the role comes from (T827, the user's decision of 2026-11-21: wording only, no rule changed). E5's own name, "Nothing informative", would say the gene has no
+ * evidence, which for these two roles is not what E5 means.
+ */
+export const ROLE_WITHOUT_A_LEVEL_WORDS: Readonly<Record<string, string>> = {
+  virulence: 'Level not informed: the role comes from the virulence track',
+  resistance_immunity: 'Level not informed: the role comes from the self-resistance track',
+};
+
+/** The name of a level beside a gene's role: E5 beside `virulence` or `resistance_immunity` is "Level not informed: ...", every other pair is the level's own name; an unknown level is `null`. */
+export const levelNameFor = (level: string, role: string | null): string | null => {
+  if (!isLevel(level)) return null;
+  if (level === 'E5' && role !== null && Object.prototype.hasOwnProperty.call(ROLE_WITHOUT_A_LEVEL_WORDS, role)) return ROLE_WITHOUT_A_LEVEL_WORDS[role];
+  return LEVEL_NAMES[level];
+};
 
 /** An integrity value as written, its underscores read as spaces (`truncated_model` is "truncated model"). */
 export const integrityWord = (value: string): string => value.split('_').join(' ');
@@ -2060,7 +2077,7 @@ function geneSummary(raw: Record<string, unknown>, bgcRun: readonly string[], ca
     roleMeaning: isRole(role) ? ROLE_MEANINGS[role] : null,
     roleMibig: isRole(role) ? ROLE_MIBIG_CATEGORIES[role] : [],
     level,
-    levelName: isLevel(level) ? LEVEL_NAMES[level] : null,
+    levelName: levelNameFor(level, role),
     levelDefinition: isLevel(level) ? LEVEL_DEFINITIONS[level] : null,
     classId,
     classWord: classId === null ? null : captain ? classWordFor(classId, captain) : classWord(classId),
@@ -3094,6 +3111,15 @@ export const VIRULENCE_FAMILY_ROLE_TITLE = 'A property of the family entry, not 
 
 /** What the evidence drawer's section opens with: the axis is a property beside the role. */
 export const VIRULENCE_BESIDE_ROLE_WORDS = 'Recorded beside the role: it sets no role, protein class, reaction class, EC number or evidence level of this gene.';
+
+/**
+ * What the section opens with for a gene whose association is `supported` and whose role is `virulence` (T827; policy P19's role move, T826): the statement gives the role, and nothing else of the gene. A gene
+ * whose association is supported but whose role is another one (transport, regulation ... a role P19 never replaces) keeps the words above.
+ */
+export const VIRULENCE_GIVES_ROLE_WORDS = 'This gene has the role virulence because its association is supported (P19). It sets no protein class, reaction class, EC number or evidence level.';
+
+/** The opening words of the virulence section of the gene whose block says `association` and whose role is `role`. */
+export const virulenceRoleWords = (association: string | null, role: string | null): string => (association === 'supported' && role === 'virulence' ? VIRULENCE_GIVES_ROLE_WORDS : VIRULENCE_BESIDE_ROLE_WORDS);
 
 /** The statement of the animal track: no host-matched effector predictor exists for human and animal pathogens (the review of the pack, §5.5-§5.7; the host-context chip's tooltip and the About page). */
 export const VIRULENCE_TWO_TRACK_WORDS =

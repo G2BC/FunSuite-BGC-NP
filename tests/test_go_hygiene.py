@@ -371,7 +371,7 @@ class TestReconciliation:
         rows = [pfam("PF00067"), stamped_go("GO:0006268", "obsolete_replaced_by:GO:0006260"), stamped_go("GO:0009058", "do_not_annotate"), stamped_go("GO:0016787")]
         gene = gene_of(run(rows))
         assert "2 support item(s) in 2 informative row(s)" in gene.summary  # the domain and the one current term
-        assert "GO terms: 2 obsolete or do-not-annotate (they inform no level) (card T483)." in gene.summary
+        assert "GO terms: 2 obsolete or do-not-annotate (they inform no level)." in gene.summary
         assert "GO:" not in gene.summary and "obsolete DNA unwinding" not in gene.summary
 
     def test_p14_counts_a_go_term_on_its_primary_id(self):

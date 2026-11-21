@@ -48,6 +48,27 @@ export function columnWidths(columns: readonly GenesColumn[]): Record<string, nu
   return Object.fromEntries(columns.map((column) => [column, Math.round((COLUMN_WEIGHTS[column] / total) * 1000) / 10]));
 }
 
+/** What each column of the table holds, in the words of the table's caption (T827: the caption lists the columns that are drawn, never a column the table has no value for). */
+const CAPTION_WORDS: Readonly<Record<GenesColumn, string>> = {
+  gene: 'locus tag',
+  product: 'product',
+  role: 'role and evidence level',
+  class: 'protein class and integrity',
+  where: 'localization and secretion',
+  virulence: 'virulence',
+  resistance: 'resistance',
+  cluster: 'cluster',
+  corefinder: 'CoreFinder label',
+  starship: 'Starship machinery',
+};
+
+/** The table's caption for the columns it draws, in their order: "Every gene Gene Prediction kept on the sequence, in coordinate order, with its locus tag, product and role and evidence level". */
+export function genesTableCaption(drawn: readonly GenesColumn[]): string {
+  const words = drawn.map((column) => CAPTION_WORDS[column]);
+  const list = words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
+  return `Every gene Gene Prediction kept on the sequence, in coordinate order, with its ${list}`;
+}
+
 /** The words of the weak-model flag in a row (the evidence drawer's line has the term `Gene model`): the flag's own word and what it flags. */
 export const weakModelWords = (flag: GeneModelFlagView): string => `${flag.word} model`;
 

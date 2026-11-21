@@ -175,35 +175,38 @@ export const TOOL_COLORS: Record<string, string> = {
 };
 
 /**
- * The fill of each BGC Annotate role (T281; the 20 roles of `annotation_vocab.yaml`: decision 38's thirteen and, since T826, signaling orange, nonself recognition fuchsia, meiotic drive yellow, virulence red, stress resistance green, DNA and chromatin sky, other cellular stone), for the role chips of the
- * BGC Annotate tab and the gene table and for the track when it colours genes by BGC Annotate's role. A chip always carries the
- * role's words too (`utils/annotationRecord.ts` `ROLE_WORDS`): the colour is never the only cue. `border` is the -700 of the
- * hue (the track's arrow outline) and `text` the ink `readableTextColor` gives (4.5:1 on every fill, `frontendGuidelines.test.mjs`).
- * Where a role has a BGC Mining twin it keeps that hue (scaffold indigo, tailoring cyan, transport amber, regulation emerald,
- * resistance pink, unknown slate); the starfish captain's gene keeps the purple of the track's captain markers.
+ * The fill of each BGC Annotate role (T281; the 20 roles of `annotation_vocab.yaml`: decision 38's thirteen and, since T826, signaling, nonself recognition, meiotic drive, virulence, stress resistance, DNA and chromatin, other
+ * cellular), for the role chips of the BGC Annotate tab and the gene table and for the track and the maps when they colour genes by BGC Annotate's role. A chip always carries the role's words too
+ * (`utils/annotationRecord.ts` `ROLE_WORDS`): the colour is never the only cue, and a gene of unknown role is drawn as an outline.
+ * `border` is the darker tone of the hue (the arrow's outline, 5:1 or more on white) and `text` the ink `readableTextColor` gives (4.5:1 on every fill); a fill holds 3:1 on the lightest dark surface (dark-800).
+ * Every two fills differ by at least 16 in CIEDE2000, so no two roles are told apart by a hair of colour (T827; `roleColours.test.mjs` computes it for every pair of the twenty, and the palette's
+ * nearest pair is 16.3). Where a role has a BGC Mining twin it keeps that hue (scaffold indigo, tailoring cyan, transport amber, regulation emerald, resistance pink, unknown slate), and
+ * seven fills are the Tailwind 500s they always were (transport, regulation, resistance, virulence, starship machinery, housekeeping, unknown conserved); the others moved along their own hue by lightness or
+ * chroma, and the five that sat close to another role (T826's signaling, meiotic drive, stress resistance, DNA and chromatin, other cellular) took their own: signaling a vermilion, meiotic drive a mustard,
+ * stress resistance a deep green, DNA and chromatin a petrol blue, other cellular a tan (not a second grey). The starfish captain's gene keeps the purple of the track's captain markers.
  */
 const annotationRole = (bg: string, border: string) => ({ bg, border, text: readableTextColor(bg) });
 export const ANNOTATION_ROLE_COLORS: Record<string, { bg: string; border: string; text: string }> = {
-  scaffold_biosynthesis: annotationRole('#6366f1', '#4338ca'), // indigo
-  tailoring: annotationRole('#06b6d4', '#0e7490'), // cyan
-  precursor_biosynthesis: annotationRole('#8b5cf6', '#6d28d9'), // violet
-  activation_processing: annotationRole('#14b8a6', '#0f766e'), // teal
+  scaffold_biosynthesis: annotationRole('#4b69ed', '#1248bf'), // indigo-blue
+  tailoring: annotationRole('#06b7d8', '#007997'), // cyan
+  precursor_biosynthesis: annotationRole('#997bbd', '#735995'), // lilac
+  activation_processing: annotationRole('#159993', '#00746f'), // teal
   transport: annotationRole('#f59e0b', '#b45309'), // amber
   regulation: annotationRole('#10b981', '#047857'), // emerald
   resistance_immunity: annotationRole('#ec4899', '#be185d'), // pink
-  other_enzymatic: annotationRole('#3b82f6', '#1d4ed8'), // blue
-  signaling: annotationRole('#f97316', '#c2410c'), // orange
-  nonself_recognition: annotationRole('#d946ef', '#a21caf'), // fuchsia
-  meiotic_drive: annotationRole('#eab308', '#a16207'), // yellow
+  other_enzymatic: annotationRole('#1e93f6', '#006fc9'), // azure
+  signaling: annotationRole('#f37224', '#bd4b00'), // vermilion
+  nonself_recognition: annotationRole('#ed5aff', '#b729c9'), // magenta
+  meiotic_drive: annotationRole('#e7c62a', '#826d00'), // mustard
   virulence: annotationRole('#dc2626', '#991b1b'), // red
-  stress_resistance: annotationRole('#22c55e', '#15803d'), // green
-  dna_chromatin: annotationRole('#0ea5e9', '#0369a1'), // sky
-  other_cellular: annotationRole('#a8a29e', '#57534e'), // stone
+  stress_resistance: annotationRole('#249c0c', '#007600'), // deep green
+  dna_chromatin: annotationRole('#0f7596', '#005270'), // petrol blue
+  other_cellular: annotationRole('#ae906f', '#856a4c'), // tan
   starship_machinery: annotationRole('#9333ea', '#6b21a8'), // purple, as the captain markers
-  te_derived: annotationRole('#f43f5e', '#be123c'), // rose
+  te_derived: annotationRole('#f66c72', '#be414b'), // coral
   housekeeping_likely: annotationRole('#84cc16', '#4d7c0f'), // lime
   unknown_conserved: annotationRole('#94a3b8', '#475569'), // slate-400
-  unknown: annotationRole('#64748b', '#334155'), // slate-500
+  unknown: annotationRole('#6c7281', '#4b505d'), // grey-blue, drawn as an outline wherever it can be
 };
 
 /** The fill of a role the palette does not hold (a newer vocabulary): neutral, as the role's words say what it is. */

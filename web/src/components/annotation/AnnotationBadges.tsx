@@ -1,6 +1,6 @@
 import React from 'react';
 import { ANNOTATION_ROLE_COLORS, ANNOTATION_ROLE_FALLBACK } from '../../utils/colorScales';
-import { LEVEL_NAMES, roleWord } from '../../utils/annotationRecord';
+import { LEVEL_NAMES, levelNameFor, roleWord } from '../../utils/annotationRecord';
 import type { EvidenceLevel } from '../../types/bgc';
 
 /**
@@ -54,10 +54,13 @@ const LEVEL_TONES: Readonly<Record<EvidenceLevel, string>> = {
 };
 const NEUTRAL_TONE = 'border-slate-500 dark:border-slate-400 bg-slate-50 dark:bg-dark-950 text-slate-700 dark:text-slate-300';
 
-/** A level as a badge: the code is shown, the vocabulary's name is in the accessible name and the tooltip. */
-export const EvidenceLevelBadge: React.FC<{ level: string }> = ({ level }) => {
+/**
+ * A level as a badge: the code is shown, the vocabulary's name is in the accessible name and the tooltip. Beside a gene's role (`role`), E5 of the role virulence or resistance / immunity
+ * is named "Level not informed: the role comes from the ... track" (T827): the track gives that role, no evidence level informs it.
+ */
+export const EvidenceLevelBadge: React.FC<{ level: string; role?: string | null }> = ({ level, role = null }) => {
   const known = (level in LEVEL_NAMES ? level : null) as EvidenceLevel | null;
-  const name = known ? LEVEL_NAMES[known] : null;
+  const name = known ? levelNameFor(known, role) : null;
   return (
     <span
       data-testid="evidence-level-badge"

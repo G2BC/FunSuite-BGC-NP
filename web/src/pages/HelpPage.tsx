@@ -356,7 +356,7 @@ export const HelpPage: React.FC = () => {
       term: 'Evidence Levels',
       badge: 'E1 to E5',
       badgeClass: 'bg-cyan-100 text-cyan-800 border-cyan-300 dark:bg-cyan-950 dark:text-cyan-300 dark:border-cyan-800',
-      description: 'The strongest evidence behind a gene\'s annotation after every cap. A role comes only from E3 or stronger; weaker evidence is support. Only reconciliation assigns a level, and virulence and resistance rows, localization and EC predictions never change one.',
+      description: 'The strongest evidence behind a gene\'s annotation after every cap. A role from a class comes only from E3 or stronger; weaker evidence is support. Only reconciliation assigns a level, and virulence and resistance rows, localization and EC predictions never change one. The roles virulence and resistance / immunity come from their own track and inform no level: such a gene can stand at E5, which then reads \'Level not informed: the role comes from the virulence track\' (or the self-resistance track).',
       levels: true,
     },
     {
@@ -376,7 +376,7 @@ export const HelpPage: React.FC = () => {
       term: 'Host Context',
       badge: 'Declared, never inferred',
       badgeClass: 'bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950 dark:text-rose-300 dark:border-rose-800',
-      description: 'Where the host of the sequence\'s organism lives. Virulence evidence is on two tracks, plant and animal, and a tool aimed at one track runs only under a host that fits. Virulence and resistance statements sit beside a gene\'s role and never set it.',
+      description: 'Where the host of the sequence\'s organism lives. Virulence evidence is on two tracks, plant and animal, and a tool aimed at one track runs only under a host that fits. A virulence statement gives a gene the role virulence only when it is supported, and a resistance statement gives resistance / immunity only from a documented target family; neither changes a class, EC number or level.',
       hosts: true,
     },
     {

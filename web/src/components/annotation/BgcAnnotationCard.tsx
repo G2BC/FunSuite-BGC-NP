@@ -11,6 +11,8 @@ import {
   type MibigAnalogueView,
 } from '../../utils/annotationRecord';
 import { AnnotationRoleChip, EvidenceLevelBadge } from './AnnotationBadges';
+import { FamilyChips } from './FamilyNames';
+import type { FamilyNameKind } from '../../types/bgc';
 import { AnnotatorNotRun } from './AnnotatorStates';
 import { KnownClusterChip } from '../common/KnownClusterCell';
 import { RuleLink } from '../common/RuleLink';
@@ -39,15 +41,8 @@ export const IntegrityWords: React.FC<{ integrity: BgcSummaryView['integrity']; 
     if (run.state === 'not_recorded' || run.kind !== 'failed') return null;
     return <AnnotatorNotRun states={states} annotator="catalytic_integrity" unit="cluster" fallback={null} />;
   }
-  return (
-    <>
-      {integrity.state === 'none_assessed'
-        ? 'None assessed'
-        : integrity.parts
-          ? `${integrity.parts.competent} of ${integrity.parts.assessed} (${percent(integrity.fraction)})`
-          : percent(integrity.fraction)}
-    </>
-  );
+  // the parts of "3 of 7 (43 %)" stay on one line: a percentage in parentheses never wraps onto a line of its own (T827)
+  return <span className="whitespace-nowrap">{integrity.state === 'none_assessed' ? 'None assessed' : integrity.parts ? `${integrity.parts.competent} of ${integrity.parts.assessed} (${percent(integrity.fraction)})` : percent(integrity.fraction)}</span>;
 };
 
 /** The share of genes of unknown role in words. Shared with the step page (T351). */
@@ -62,26 +57,14 @@ const Heading: React.FC<{ children: React.ReactNode; rule?: React.ReactNode }> =
   </div>
 );
 
-/** The family names of a list that has values, as chips; nothing for a list with none or not run (the data pages draw no "none" line). */
-const FamilyValues: React.FC<{ view: AnnotatorListView }> = ({ view }) =>
-  view.state !== 'values' ? null : (
-    <ul className="flex flex-wrap gap-1.5 list-none">
-      {view.values.map((value) => (
-        <li
-          key={value}
-          className="px-2 py-0.5 rounded-md border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-dark-950 font-mono text-caption text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]"
-        >
-          {value}
-        </li>
-      ))}
-    </ul>
-  );
+/** The families of a list that has values, as chips with their names (T827); nothing for a list with none or not run (the data pages draw no "none" line). */
+const FamilyValues: React.FC<{ view: AnnotatorListView; metadata: unknown; kind: FamilyNameKind }> = ({ view, metadata, kind }) => (view.state !== 'values' ? null : <FamilyChips values={view.values} metadata={metadata} kind={kind} />);
 
 /**
  * A family list as a table cell or a card block (T630, board decision 73: data first): the families the genes carry; nothing for a cluster whose genes carry none
  * and for an annotator that did not run, except an annotator that FAILED, which keeps its state word.
  */
-export const FamilyList: React.FC<{ view: AnnotatorListView; what: string; states: AnnotateStatesView }> = ({ view, states }) => {
+export const FamilyList: React.FC<{ view: AnnotatorListView; what: string; states: AnnotateStatesView; metadata: unknown; kind: FamilyNameKind }> = ({ view, states, metadata, kind }) => {
   if (view.state === 'not_run') {
     const run = annotatorNotRun(states, view.annotator);
     if (run.state === 'not_recorded' || run.kind !== 'failed') return null;
@@ -92,18 +75,7 @@ export const FamilyList: React.FC<{ view: AnnotatorListView; what: string; state
     );
   }
   if (view.state === 'none') return null;
-  return (
-    <ul className="flex flex-wrap gap-1.5 list-none">
-      {view.values.map((value) => (
-        <li
-          key={value}
-          className="px-2 py-0.5 rounded-md border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-dark-950 font-mono text-caption text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]"
-        >
-          {value}
-        </li>
-      ))}
-    </ul>
-  );
+  return <FamilyChips values={view.values} metadata={metadata} kind={kind} />;
 };
 
 /**
@@ -181,7 +153,7 @@ export const CuratedMatchBlock: React.FC<{ view: CuratedMatchView }> = ({ view }
  * families, the curated match as three short lines or, when the cluster has none, the one analogue as one line. No sentence repeats a count the chips give (the share of genes of
  * unknown role), none lists the annotators that ran, and none explains a rule (the rules document holds them). A failed annotator is the one short line the panel draws above the card.
  */
-export const BgcAnnotationCard: React.FC<{ summary: BgcSummaryView; resistanceSurfaced: boolean }> = ({ summary, resistanceSurfaced }) => {
+export const BgcAnnotationCard: React.FC<{ summary: BgcSummaryView; resistanceSurfaced: boolean; metadata: unknown }> = ({ summary, resistanceSurfaced, metadata }) => {
   const integrity = summary.integrity;
   const showIntegrity = integrity.state === 'fraction';
   const tfShown = summary.tfFamilies.state === 'values';
@@ -260,14 +232,14 @@ export const BgcAnnotationCard: React.FC<{ summary: BgcSummaryView; resistanceSu
         {tfShown && (
           <div className="space-y-2" data-testid="bgc-annotation-tf">
             <Heading>Transcription-factor families</Heading>
-            <FamilyValues view={summary.tfFamilies} />
+            <FamilyValues view={summary.tfFamilies} metadata={metadata} kind="tf_family" />
           </div>
         )}
 
         {tcShown && (
           <div className="space-y-2" data-testid="bgc-annotation-tc">
             <Heading>Transporter families (TCDB)</Heading>
-            <FamilyValues view={summary.tcFamilies} />
+            <FamilyValues view={summary.tcFamilies} metadata={metadata} kind="tc_family" />
           </div>
         )}
       </div>

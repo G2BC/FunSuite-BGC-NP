@@ -18,7 +18,7 @@ import { geneRole } from '../../utils/geneColour';
 import { strandMark } from '../../utils/geneStrand';
 import { bgcLinkProps, isPlainLeftClick } from '../../utils/openBgc';
 import { geneDetectorSupport, geneModelFlag } from '../../utils/sequenceGenes';
-import { GENES_TABLE_WIDE_QUERY, columnWidths, shortClusterId, weakModelWords, type GenesColumn, type ShownGenes, type StarshipGeneRow, type StarshipGenesView } from '../../utils/starshipGenes';
+import { GENES_TABLE_WIDE_QUERY, columnWidths, genesTableCaption, shortClusterId, weakModelWords, type GenesColumn, type ShownGenes, type StarshipGeneRow, type StarshipGenesView } from '../../utils/starshipGenes';
 import { useBgcGeneEvidenceRows } from '../../utils/useBgcGeneEvidenceRows';
 import { useHeightVariable } from '../../utils/useHeightVariable';
 import { useMediaMatch } from '../../utils/useMediaMatch';
@@ -58,13 +58,15 @@ export const StarshipGenesTable: React.FC<{
   shown: ShownGenes;
   states: AnnotateStatesView;
   secretion: SecretionRecordView;
+  /** The dataset's metadata (`report.metadata`): the evidence drawer names the open gene's family from it (`utils/familyNames.ts`). */
+  metadata: unknown;
   servedSampleId: string | null;
   /** The gene whose evidence is open (the address's `gene`), or `null`. */
   selectedGene: GeneFeature | null;
   onSelectGene: (gene: GeneFeature | null) => void;
   /** The address of this place with the gene `tag` open, or with none open (`null`): what the gene's link links to. */
   hrefOfGene: (tag: string | null) => string;
-}> = ({ view, shown, states, secretion, servedSampleId, selectedGene, onSelectGene, hrefOfGene }) => {
+}> = ({ view, shown, states, secretion, metadata, servedSampleId, selectedGene, onSelectGene, hrefOfGene }) => {
   const { scope, captainWords } = view;
   const columns = geneColumns(scope, states);
   // the merged cells: a column is drawn when some gene has a value in either half of it
@@ -142,6 +144,7 @@ export const StarshipGenesTable: React.FC<{
           evidence={evidence}
           states={states}
           secretion={secretion}
+          metadata={metadata}
           onRetryEvidence={askAgain}
           onClose={close}
         />
@@ -156,7 +159,7 @@ export const StarshipGenesTable: React.FC<{
           className="genes-region rounded-2xl px-3 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
         >
           <table data-testid="starship-genes-table" className="w-full min-w-[62rem] border-separate border-spacing-0 text-left text-xs">
-            <caption className="sr-only">Every gene Gene Prediction kept on the sequence, in coordinate order, with its product, role, evidence level, protein class, localization and secretion, cluster, CoreFinder label and Starship machinery</caption>
+            <caption className="sr-only">{genesTableCaption(drawn)}</caption>
             <colgroup>
               {drawn.map((column) => (
                 <col key={column} className="genes-col" style={{ '--genes-col': `${widths[column]}%` } as React.CSSProperties} />
@@ -251,7 +254,7 @@ export const StarshipGenesTable: React.FC<{
                       {annotation.state === 'annotated' ? (
                         <div className="flex flex-wrap items-center gap-1.5">
                           <AnnotationRoleChip role={annotation.gene.role} />
-                          <EvidenceLevelBadge level={annotation.gene.level} />
+                          <EvidenceLevelBadge level={annotation.gene.level} role={annotation.gene.role} />
                         </div>
                       ) : (
                         mining && (

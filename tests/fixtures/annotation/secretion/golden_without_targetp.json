@@ -699,7 +699,7 @@
   "role": "unknown",
   "secretion_class": "classical",
   "secretion_reasons": [],
-  "summary_sentence": "Unknown (E5): no row of the 14 annotator(s) that ran informs a role or a level. DeepTMHMM2 gave the protein no full-length topology (DeepTMHMM2 wrote no prediction for it); its transmembrane count is the next source's (P7, card T501). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role).",
+  "summary_sentence": "Unknown (E5): no row of the 14 annotator(s) that ran informs a role or a level. DeepTMHMM2 gave the protein no full-length topology (DeepTMHMM2 wrote no prediction for it); its transmembrane count is the next source's (P7). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role).",
   "tm_count": 0
  },
  "signalp_not_run": {

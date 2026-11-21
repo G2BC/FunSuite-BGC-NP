@@ -16,11 +16,13 @@ import {
   type GeneSummaryView,
   type SecretionRecordView,
 } from '../../utils/annotationRecord';
+import { familyName } from '../../utils/familyNames';
 import type { GeneDetectorSupportView, GeneModelFlagView } from '../../utils/sequenceGenes';
 import { RuleLink } from '../common/RuleLink';
 import { AnnotationRoleChip, EvidenceLevelBadge } from './AnnotationBadges';
 import { CharacterizedReferences } from './CharacterizedReferences';
 import { EvidenceRowsTable } from './EvidenceRowsTable';
+import { FamilyLabel } from './FamilyNames';
 import { LocalizationDetail, SecretionDetail } from './LocalizationSecretion';
 import { GeneProductDetails } from './GeneProductDetails';
 import { RowsStateNote } from './RowsStateNote';
@@ -134,11 +136,13 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
     states: AnnotateStatesView;
     /** The run's record of the secretion calibration (`metadata.reconciliation.secretion`). */
     secretion: SecretionRecordView;
+    /** The dataset's metadata (`report.metadata`): the gene's family is named from `reconciliation.family_names` (`utils/familyNames.ts`, T827). */
+    metadata: unknown;
     onRetryEvidence: () => void;
     id: string;
     onClose: () => void;
   }
->(({ gene, symbol, references, place, productView, detectorSupport, modelFlag, evidence, states, secretion, onRetryEvidence, id, onClose }, ref) => {
+>(({ gene, symbol, references, place, productView, detectorSupport, modelFlag, evidence, states, secretion, metadata, onRetryEvidence, id, onClose }, ref) => {
   const headingId = `${id}-heading`;
   // a report written before the values (T481) has only the call the table prints: the drawer draws a localization block for a call with its values (T769: no "Not recorded")
   const locView = gene.localization.state === 'value' ? geneLocalization(gene, states) : null;
@@ -151,6 +155,8 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
   const productRows = predicted ? geneEvidenceOf(evidence, gene.locusTag, predicted.evidenceIds) : null;
   // the virulence axis (T687, P19): the rows its statement rests on are not among the gene's `evidence_ids` (a PHI-base hit decides no value of the gene), the block lists them itself
   const virulence = geneVirulence(gene);
+  // the reaction class and EC block is drawn only for what it says (T827): a gene the consensus found nothing for has no votes, and an empty term is not drawn
+  const ecListed = gene.ecConsensus ? gene.ecVotes.length > 0 : gene.ec.length > 0;
   const virulenceRows = virulence.state === 'block' && virulence.block.evidenceIds.length > 0 ? geneEvidenceOf(evidence, gene.locusTag, virulence.block.evidenceIds) : null;
   // the section that comes first draws the state of the rows (loading, the server's refusal and its button); the later ones do not repeat it
   const virulenceOwnsState = gene.evidenceIds.length === 0 && !(predicted && predicted.evidenceIds.length > 0);
@@ -255,7 +261,7 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
         <div className="space-y-1">
           <Term rule={<RuleLink id="BA-5" />}>Evidence level</Term>
           <Value>
-            <EvidenceLevelBadge level={gene.level} />
+            <EvidenceLevelBadge level={gene.level} role={gene.role} />
             {gene.levelName && <span className="ml-1.5 font-semibold">{gene.levelName}</span>}
           </Value>
         </div>
@@ -264,14 +270,15 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
             <Term>Protein class</Term>
             <Value>
               {gene.classWord}
-              <span className="block font-mono text-caption text-slate-600 dark:text-slate-400">
-                {gene.classId}
-                {gene.subclass && <> · subclass {gene.subclass}</>}
-              </span>
+              {gene.subclass && (
+                <span data-testid="annotation-gene-subclass" className="block text-caption text-slate-600 dark:text-slate-400">
+                  Subclass <FamilyLabel view={familyName(metadata, gene.subclass)} />
+                </span>
+              )}
             </Value>
           </div>
         )}
-        {(gene.reactionClass || gene.functionWithheld || gene.ecConsensus || gene.ec.length > 0) && (
+        {(gene.reactionClass || gene.functionWithheld || ecListed) && (
           <div className="space-y-1">
             <Term rule={<RuleLink id="BA-21" />}>Reaction class and EC numbers</Term>
             <Value>
@@ -334,7 +341,7 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
           <div className="space-y-1 sm:col-span-2" data-testid="annotation-gene-virulence">
             <Term>Virulence</Term>
             <Value>
-              <VirulenceDetail view={virulence} />
+              <VirulenceDetail view={virulence} role={gene.role} />
             </Value>
           </div>
         )}

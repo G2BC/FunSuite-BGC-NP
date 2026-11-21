@@ -1870,7 +1870,7 @@ class TestTheKoQualifiers:
         # reconciliation: the withheld KO leaves MKLP's genes at E5, the other two at E3
         genes = {gene.locus_tag: gene for gene in report.genes}
         assert (genes["TST_0001"].level, genes["TST_0003"].level) == ("E5", "E5") and genes["TST_0002"].level == genes["TST_0005"].level == "E3"
-        assert "card T493" in genes["TST_0001"].summary
+        assert "is not read by the orthology vote or the naming" in genes["TST_0001"].summary and "card T" not in genes["TST_0001"].summary
         assert report.metadata["reconciliation"]["ko_evidence"]["ko_rows_withheld"] == 2  # per gene: TST_0001 and TST_0003
 
     def test_nothing_of_them_is_stored_in_the_cache_and_a_rerun_writes_the_same_tables(self, sample: Path, registry):

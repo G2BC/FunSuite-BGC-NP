@@ -584,7 +584,7 @@ class TestAVirulenceRoleFromASupportedAssociation:
         after = gene_of(vir_run([*rows, *self.SUPPORT()]))
         assert after.virulence is not None and after.virulence.association == "supported"
         assert after.role == "virulence", role
-        assert "Role from the virulence axis: association supported at E3" in after.summary and "(P19, T826)" in after.summary
+        assert "Role from the virulence axis: association supported at E3" in after.summary and "(P19)" in after.summary
         # nothing but the role (and what the role says) changes
         a, b = before.model_dump(mode="json"), after.model_dump(mode="json")
         for field in ("role", "summary", "virulence", "evidence_ids", "tools_run"):
@@ -683,7 +683,7 @@ class TestAResistanceRoleFromAMatchedCandidate:
         gene = gene_of(result)
         assert block_of(result).target_panel_status == "matched" and block_of(result).candidate is True
         assert gene.role == "resistance_immunity", role
-        assert "the self-resistance candidate rows" in gene.summary and "documented target family CYP51/ERG11 (P6, T826)" in gene.summary
+        assert "the self-resistance candidate rows" in gene.summary and "documented target family CYP51/ERG11 (P6)" in gene.summary
         a, b = before.model_dump(mode="json"), gene.model_dump(mode="json")
         for field in ("role", "summary", "self_resistance", "evidence_ids"):
             a.pop(field), b.pop(field)

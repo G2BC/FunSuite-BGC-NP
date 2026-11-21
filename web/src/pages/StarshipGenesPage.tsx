@@ -115,6 +115,7 @@ export const StarshipGenesPage: React.FC<{ headingId: string }> = ({ headingId }
             shown={shown}
             states={states}
             secretion={secretion}
+            metadata={report.metadata}
             servedSampleId={servedSampleId}
             selectedGene={selectedGene}
             onSelectGene={selectGene}

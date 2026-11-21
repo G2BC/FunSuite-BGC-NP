@@ -815,7 +815,7 @@ class TestP1References:
         stamps = {"3.1.1.1": ("transferred", "2.1.1.4")}  # written as an esterase, ENZYME's release follows it to a methyltransferase (consistent: T495)
         gene = gene_of(run([*self.METHYLTRANSFERASE, ref(ec=["3.1.1.1"], enzyme=stamps, relation="R2")]))
         assert gene.level == "E1" and gene.reaction_class == "EC 2.1.1.4"  # the base printed EC 3.1.1.1, the number the release no longer holds
-        assert "reads its EC numbers as ENZYME release" in gene.summary and "follows 3.1.1.1 to 2.1.1.4" in gene.summary and "card T736" in gene.summary
+        assert "reads its EC numbers as ENZYME release" in gene.summary and "follows 3.1.1.1 to 2.1.1.4" in gene.summary and "(P1)." in gene.summary and "card T" not in gene.summary
 
     def test_the_reaction_class_of_an_ec_enzyme_dropped_is_none_and_the_summary_says_why(self):
         for status in ("deleted", "unknown", "ambiguous_transfer"):
@@ -951,7 +951,7 @@ class TestP4Housekeeping:
         assert not gene_of(result).flags and result.summary["p4"]["kos"] == 0
         assert "flags no gene" in result.summary["p4"]["note"] and result.summary["p4"]["decision_card"] == "T346"
         line = rc.reconciliation_line(report_of(result))
-        assert "P4: the primary-metabolism KO list is empty: P4 flags no gene (card T346)" in line
+        assert "P4: the primary-metabolism KO list is empty: P4 flags no gene" in line
 
     def test_the_package_list_flags_a_primary_metabolism_ortholog_and_the_summary_names_its_maps_and_release(self):
         """Malate synthase (K01638: 00620, 00630) is listed; a glutathione S-transferase (K00799, 00480 left out) is not."""
@@ -1105,20 +1105,20 @@ class TestP4KeepsAClassRole:
             (flag,) = [f for f in gene.flags if f.flag == "housekeeping_candidate"]
             assert flag.reason == f"a primary-metabolism KEGG ortholog (P4): {ko} ({self.MAPS[ko]})", tag
             kept = edge and role != "housekeeping_likely"
-            assert ("(card T392)" in gene.summary) == kept, tag
+            assert ("P4 keeps the role:" in gene.summary) == kept and "card T" not in gene.summary, tag
             assert ("Role from P4:" in gene.summary) == (role == "housekeeping_likely"), tag
         tailoring = self.measured("AFUA_6G00510")
         assert tailoring.level == "E3" and tailoring.protein_class == "medium_chain_dehydrogenase"
         assert (
             "Role from the class medium-chain dehydrogenase/reductase. P4 keeps the role: the class medium-chain "
-            "dehydrogenase/reductase gives tailoring at E3 (card T392), at a BGC edge with the primary-metabolism KEGG "
+            "dehydrogenase/reductase gives tailoring at E3, at a BGC edge with the primary-metabolism KEGG "
             "ortholog K00002 (map00010, map00561, map00620)."
         ) in tailoring.summary
         (p13,) = [f for f in tailoring.flags if f.flag == "membership_support_weak"]
         assert p13.reason.startswith("an edge gene with a primary-metabolism KEGG ortholog (P4) or that CoreFinder calls other")
         spt = self.measured("AFUA_6G00300")  # E1 from its reference; the role is its PLP class's
         assert (spt.level, spt.protein_class, spt.reaction_class) == ("E1", "plp_dependent_enzyme", "EC 2.3.-.-")  # T438: identity under 0.60, two EC fields
-        assert "the class pyridoxal 5'-phosphate-dependent enzyme gives other_enzymatic at E3 (card T392)" in spt.summary
+        assert "the class pyridoxal 5'-phosphate-dependent enzyme gives other_enzymatic at E3" in spt.summary
         none = self.measured("AFUA_6G00260")
         assert none.protein_class is None and "Role from P4: a primary-metabolism KEGG ortholog at a BGC edge, K01613 (map00564)." in none.summary
 
@@ -1151,7 +1151,7 @@ class TestP4KeepsAClassRole:
         # at its unit's floor the family is E3, the class gives other_enzymatic and P4 keeps it
         whole = merops_row("S09", t_coverage=0.97)
         kept = gene_of(run([whole, *rows[1:]], ["G1", "G2"]))
-        assert (kept.level, kept.role) == ("E3", "other_enzymatic") and "(card T392)" in kept.summary
+        assert (kept.level, kept.role) == ("E3", "other_enzymatic") and "P4 keeps the role:" in kept.summary and "card T" not in kept.summary
 
     def test_a_reference_s_role_with_no_role_giving_class_is_not_a_class_role(self):
         """Decision 44 keeps a role the gene's own class gives; a characterized MIBiG gene's own category (P1) on a protein
@@ -1400,7 +1400,7 @@ class TestKoWithheldFromTheLevel:
         gene = gene_of(run([pfam("PF00067"), egg_ko(HELB1), kofam_ko(HELB1, ratio=0.3)]))
         assert (
             "KEGG ortholog K21445 (eggnog_mapper) is specific to one pathway or compound (R3); KofamScan's best hit for K21445 is at "
-            "0.30 of its threshold, under 0.5; it informs no level and is not read by the orthology vote or the naming (card T493)."
+            "0.30 of its threshold, under 0.5; it informs no level and is not read by the orthology vote or the naming."
         ) in gene.summary
 
     def test_ko_support_a_supported_flagged_ko_informs_the_level_as_before(self):
@@ -1414,7 +1414,7 @@ class TestKoWithheldFromTheLevel:
         with_ko = gene_of(run([pfam("PF00109"), pfam("PF02801"), pfam("PF00550"), egg_ko(LOVB)]))
         without = gene_of(run([pfam("PF00109"), pfam("PF02801"), pfam("PF00550")]))
         assert (with_ko.level, with_ko.role, with_ko.protein_class) == (without.level, without.role, without.protein_class)
-        assert with_ko.summary != without.summary and "card T493" in with_ko.summary
+        assert with_ko.summary != without.summary and "is not read by the orthology vote or the naming" in with_ko.summary and "card T" not in with_ko.summary
 
     def test_ko_support_a_withheld_row_is_not_a_support_item(self):
         gene = gene_of(run([egg_ko(LOVB), pfam("PF00109")]))
@@ -1515,7 +1515,7 @@ class TestP4CorroboratedKo:
                 assert f"uncorroborated eggNOG KO: {ko} (KofamScan has no hit for {ko})" in flag.reason
         # T346's rule with the KO supported is what T346 measured: the support is what keeps the role
         assert self.measured("AFUA_6G00510", res=t346).role == "housekeeping_likely"
-        assert "an uncorroborated eggNOG KO, which no KofamScan row supports (card T493)" in self.measured("AFUA_6G00510", supported=False, res=t346).summary
+        assert "an uncorroborated eggNOG KO, which no KofamScan row supports" in self.measured("AFUA_6G00510", supported=False, res=t346).summary
 
     def test_p4_a_gene_with_no_class_role_keeps_what_its_evidence_gives_not_housekeeping_likely(self):
         gene = self.measured("AFUA_6G00260", supported=False)  # K01613: no class, so T392 gave it housekeeping_likely
@@ -1690,7 +1690,7 @@ class TestP7Transporters:
         (conflict,) = gene.conflicts
         assert conflict.policy == "P7" and conflict.evidence_ids == [family.evidence_id]
         assert conflict.note == "TC family 1.A.1 (class 1) is a membrane transport system; the protein has no transmembrane segment"
-        assert "TC family 1.A.1 gives no transport role: the protein has no transmembrane segment (P7, card T342)." in gene.summary
+        assert "TC family 1.A.1 gives no transport role: the protein has no transmembrane segment (P7)." in gene.summary
         assert family.level_hint == "E3" and family.evidence_id in gene.evidence_ids
         # the sentence sits where P7 is decided, before the references P1 does not confirm (as on the ligase AFUA_6G13920)
         ligase = gene_of(run([tc("1.A.1", tc_class="1"), pfam("PF00501"), integrity("PF00501", "degraded"), ref(ec=["6.2.1.-"], accession="Q4WLD5")]))
@@ -1729,7 +1729,7 @@ class TestP7Transporters:
         rows = [tc("2.A.1.3", level="subfamily", family="2.A.1"), tc("2.A.1")]
         gene = gene_of(run(rows))
         assert (gene.role, gene.protein_class) == ("unknown_conserved", None) and [c.policy for c in gene.conflicts] == ["P7", "P7"]
-        assert "TC family 2.A.1 and TC subfamily 2.A.1.3 give no transport role: the protein has no transmembrane segment (P7, card T342)." in gene.summary
+        assert "TC family 2.A.1 and TC subfamily 2.A.1.3 give no transport role: the protein has no transmembrane segment (P7)." in gene.summary
         domain = gene_of(run([*rows, pfam("PF07690")]))
         # T522: the class is the protein's, and no membrane segment withholds the role MFS_1 would give (the TCDB call is there)
         assert (domain.role, domain.protein_class, domain.subclass) == ("unknown_conserved", "mfs_transporter", "2.A.1.3")
@@ -1897,12 +1897,12 @@ class TestP7Transporters:
     def test_the_run_summary_names_the_table(self):
         summary = run([tc("3.A.1.201", level="subfamily", tc_class="3", family="3.A.1"), *tm(n=12)]).summary["p7_abc_domain_order"]
         assert summary["subfamilies_recorded"] == 11 and summary["orders"]["3.A.1.205"] == "NBD-TMD"
-        assert list(summary["orders"]) == sorted(summary["orders"]) and "card T347" in summary["note"]
+        assert list(summary["orders"]) == sorted(summary["orders"]) and "TC subfamily order(s)" in summary["note"] and "card T" not in summary["note"]
         empty = run([tc("3.A.1.201", level="subfamily", tc_class="3")], res=resources_with(policies=policies_with_abc_orders({})))
         assert empty.summary["p7_abc_domain_order"] == {
             "subfamilies_recorded": 0,
             "orders": {},
-            "note": "no TC subfamily's ABC domain order is recorded (card T347): P7 compares the TM count only",
+            "note": "no TC subfamily's ABC domain order is recorded: P7 compares the TM count only",
         }
 
 
@@ -1917,7 +1917,7 @@ class TestP7TransporterCaps:
         gene = gene_of(run([family, *tm(n=6)], res=putative_class_9()))
         assert (gene.protein_class, gene.level, gene.role, gene.subclass) == ("tcdb_putative_transport_system", "E4", "unknown_conserved", "9.A.48")
         assert not gene.conflicts and not gene.flags and gene.tm_count == 6
-        assert "TC family 9.A.48 counts at most E4: TCDB class 9 holds incompletely characterized transport systems and no TC subfamily is reached (P7, card T485)." in gene.summary
+        assert "TC family 9.A.48 counts at most E4: TCDB class 9 holds incompletely characterized transport systems and no TC subfamily is reached (P7)." in gene.summary
         assert family.level_hint == "E3" and family.evidence_id in gene.evidence_ids  # the row is unchanged
         # a class of 1 to 5 is not capped by its class
         assert (gene_of(run([tc("2.A.57", tc_class="2"), *tm(n=6)])).level, gene_of(run([tc("2.A.57", tc_class="2"), *tm(n=6)])).role) == ("E3", "transport")
@@ -1926,7 +1926,7 @@ class TestP7TransporterCaps:
         rows = [tc("9.A.48", tc_class="9"), tc("9.A.48.1", level="subfamily", tc_class="9", family="9.A.48"), *tm(n=6)]
         gene = gene_of(run(rows, res=putative_class_9()))
         assert (gene.protein_class, gene.level, gene.role, gene.subclass) == ("tcdb_putative_transport_system", "E3", "transport", "9.A.48.1")
-        assert "TC family 9.A.48 counts at most E4: TCDB class 9 holds incompletely characterized transport systems and only the TC subfamily 9.A.48.1 is not capped (P7, card T485)." in gene.summary
+        assert "TC family 9.A.48 counts at most E4: TCDB class 9 holds incompletely characterized transport systems and only the TC subfamily 9.A.48.1 is not capped (P7)." in gene.summary
         assert all(row.evidence_id in gene.evidence_ids for row in rows[:2])  # ... and the subfamily row decides the level
 
     def test_a_class_9_family_with_no_tm_source_gives_both_reasons_in_one_note(self):
@@ -1934,7 +1934,7 @@ class TestP7TransporterCaps:
         assert (gene.protein_class, gene.level, gene.role, gene.flag_names) == ("tcdb_putative_transport_system", "E4", "unknown_conserved", {"tm_unchecked"})
         assert (
             "TC family 9.A.48 counts at most E4: TCDB class 9 holds incompletely characterized transport systems and no TC subfamily is reached; "
-            "no transmembrane source (DeepTMHMM2, Phobius) ran, so the membrane transport could not be checked (P7, card T485)."
+            "no transmembrane source (DeepTMHMM2, Phobius) ran, so the membrane transport could not be checked (P7)."
         ) in gene.summary
 
     def test_a_class_9_family_with_no_membrane_segment_is_still_a_p7_conflict(self):
@@ -1951,7 +1951,7 @@ class TestP7TransporterCaps:
         (flag,) = gene.flags
         assert flag.flag == "tm_unchecked" and flag.evidence_ids == [family.evidence_id]
         assert flag.reason == "no transmembrane source (DeepTMHMM2, Phobius) ran, so TC family 2.A.57 could not be checked against a membrane segment (P7)"
-        assert "TC family 2.A.57 counts at most E4: no transmembrane source (DeepTMHMM2, Phobius) ran, so the membrane transport could not be checked (P7, card T485)." in gene.summary
+        assert "TC family 2.A.57 counts at most E4: no transmembrane source (DeepTMHMM2, Phobius) ran, so the membrane transport could not be checked (P7)." in gene.summary
         assert not gene.conflicts and family.evidence_id in gene.evidence_ids
         # a TM source that ran leaves the family at E3 and the gene unflagged: with helices, and with none (a conflict instead)
         assert (gene_of(run([family, *tm(n=1)])).level, gene_of(run([family, *tm(n=1)])).flag_names) == ("E3", frozenset())
@@ -2083,7 +2083,7 @@ class TestTcdbRowsThatAreNoTransportVote:
             assert (gene.role, gene.protein_class, gene.subclass, gene.level) == ("unknown_conserved", None, None, "E3"), tag  # the row stays evidence
             assert not gene.conflicts and not gene.flags and row.evidence_id in gene.evidence_ids, tag
             assert f"TC family 5.B.1 {self.NO_VOTE}: TCDB subclass 5.B names no solute transport system (only 1.A, 1.B, 2.A, 3.A do)" in gene.summary
-            assert "(P7, card T539)" in gene.summary
+            assert "(P7)" in gene.summary
         # ... and, with no transmembrane segment, no P7 mismatch either: the row claims no membrane transport
         assert not gene_of(run([tc("5.B.1", tc_class="5")])).conflicts
 
@@ -2112,7 +2112,7 @@ class TestTcdbRowsThatAreNoTransportVote:
         listed = tc("2.A.57", tc_class="2", ref_id="2.A.57.3.3|OXN28687")
         gene = gene_of(run([listed, pfam("PF07690"), *tm(n=12)]))
         assert (gene.protein_class, gene.role, gene.subclass, gene.flag_names) == ("mfs_transporter", "transport", None, frozenset())
-        assert "The role transport rests on the Pfam family PF07690 and a transmembrane segment: no TCDB call covers the protein (P7, card T540)." in gene.summary
+        assert "The role transport rests on the Pfam family PF07690 and a transmembrane segment: no TCDB call covers the protein (P7)." in gene.summary
         no_source = [r for r in ALL_DONE if r.tool != "DeepTMHMM2"]
         votes = [pfam("PF07690"), contp(0.3)]
         voting = gene_of(run([*votes, tc("2.A.1")], tool_runs=no_source))  # ConTP + a TCDB vote: the role is kept, flagged
@@ -2150,7 +2150,7 @@ class TestTcdbRowsThatAreNoTransportVote:
         gene = gene_of(run([weak]))
         assert (gene.level, gene.role, gene.protein_class) == ("E5", "unknown", None) and weak.evidence_id not in gene.evidence_ids
         assert "TC family 9.A.34 rests only on the identity waiver of the coverage floors (identity 52.5 %, query coverage 6.8 %, target coverage 12.4 %)" in gene.summary
-        assert "gives no transport vote, so it is not evidence (P7, card T539)" in gene.summary
+        assert "gives no transport vote, so it is not evidence (P7)" in gene.summary
         # the same kind of row without the waiver is the evidence it was (T538's floors: a family row of a group translocator, class 4): E3, kept
         plain = gene_of(run([ev("tcdb", "transporter_tc", "4.C.1", identity=0.525, q_coverage=0.9, t_coverage=0.9, qualifiers={"tc_level": "family", "tc_class": "4", "tc_family": "4.C.1"})]))
         assert plain.level == "E3" and "rests only on the identity waiver" not in plain.summary and self.NO_VOTE in plain.summary
@@ -2219,7 +2219,7 @@ class TestTransportRoleVotes:
         flag = self.flag_of(gene)
         assert flag.reason.endswith(f"which needs a transmembrane segment and one of a TCDB call or a ConTP call or a Pfam transporter family: {self.NO_VOTE} (P7)")
         assert reference.evidence_id in flag.evidence_ids and reference.evidence_id in gene.evidence_ids
-        assert f"is withheld: {self.NO_VOTE} (P7, decision 61, cards T522 and T540)." in gene.summary
+        assert f"is withheld: {self.NO_VOTE} (P7, decision 61)." in gene.summary
         # the switch off: the vote gives the role alone, as before T522
         monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_transport_requires_tcdb_and_tm", False)
         gene = gene_of(run([reference, *tm(n=12)]))
@@ -2231,7 +2231,7 @@ class TestTransportRoleVotes:
             gene = gene_of(run([domain, *tm(n=8)]))
             assert (gene.protein_class, gene.role, gene.level, gene.tm_count) == (klass, "transport", "E3", 8)
             assert not gene.flags and not gene.conflicts
-            assert f"The role transport rests on the Pfam family {accession} and a transmembrane segment: no TCDB call covers the protein (P7, card T540)." in gene.summary
+            assert f"The role transport rests on the Pfam family {accession} and a transmembrane segment: no TCDB call covers the protein (P7)." in gene.summary
             assert domain.evidence_id in gene.evidence_ids
         # the Pfam family alone, with no segment, is no role
         gene = gene_of(run([pfam("PF07690"), *tm(n=0)]))
@@ -2241,7 +2241,7 @@ class TestTransportRoleVotes:
         reference, call = self.transport_reference(), contp(0.307, "2.A.1.2")
         gene = gene_of(run([reference, call, *tm(n=12)]))
         assert (gene.role, self.flags(gene)) == ("transport", frozenset())
-        assert "The role transport rests on ConTP's nearest TC prototype 2.A.1.2 at distance 0.307 and a transmembrane segment: no TCDB call covers the protein (P7, card T540)." in gene.summary
+        assert "The role transport rests on ConTP's nearest TC prototype 2.A.1.2 at distance 0.307 and a transmembrane segment: no TCDB call covers the protein (P7)." in gene.summary
         assert call.evidence_id in gene.evidence_ids
         # ConTP alone creates no role: a class or a reference has to propose it
         gene = gene_of(run([call, *tm(n=12)]))
@@ -2565,7 +2565,7 @@ class TestTransmembraneCountNotAssessed:
         check = tm_check()
         gene = gene_of(run([check, *phobius(n=2)], tool_runs=self.WITH_PHOBIUS))
         assert gene.tm_count == 2 and not gene.flags
-        assert "DeepTMHMM2 gave the protein no full-length topology (DeepTMHMM2 wrote no prediction for it); its transmembrane count is the next source's (P7, card T501)." in gene.summary
+        assert "DeepTMHMM2 gave the protein no full-length topology (DeepTMHMM2 wrote no prediction for it); its transmembrane count is the next source's (P7)." in gene.summary
         assert check.evidence_id in gene.evidence_ids
         none = gene_of(run([check], tool_runs=self.WITH_PHOBIUS))  # Phobius ran and saw no segment: that is a count
         assert none.tm_count == 0 and not none.flags
@@ -2592,7 +2592,7 @@ class TestTransmembraneCountNotAssessed:
         assert unchecked.evidence_ids == [family.evidence_id]
         assert (
             "TC family 1.A.1 counts at most E4: DeepTMHMM2 gave the protein no full-length topology and no other transmembrane source "
-            "answered, so the membrane transport could not be checked (P7, card T485)."
+            "answered, so the membrane transport could not be checked (P7)."
         ) in gene.summary
         assert family.level_hint == "E3"  # the row is unchanged
         # a run with no TM source at all keeps its own words
@@ -2733,7 +2733,7 @@ class TestP8CazyConsensus:
         assert {row.evidence_id for row in rows} <= set(gene.evidence_ids)  # the class names the rows of the tools that agreed
         assert "Class: glycosyltransferase (GT31)." in gene.summary and "Role from the class glycosyltransferase." in gene.summary  # T791: the family the consensus names is the subclass
         assert "CAZy family GT31 is named by CUPP and eggNOG-mapper (at least 2 of dbCAN, CUPP, eggNOG-mapper agree)" in gene.summary
-        assert "gives the class glycosyltransferase (P8, decision 45, card T395)." in gene.summary
+        assert "gives the class glycosyltransferase (P8, decision 45)." in gene.summary
         assert not gene.conflicts
 
     @pytest.mark.parametrize(
@@ -2885,13 +2885,13 @@ class TestP8CazyConsensus:
         agreed = edge(cupp_group("GT31"), eggnog_cazy("GT31"))
         assert (agreed.protein_class, agreed.role, agreed.level) == ("glycosyltransferase", "tailoring", "E3")
         assert agreed.flag_names == {"housekeeping_candidate", "membership_support_weak"}
-        assert "P4 keeps the role: the class glycosyltransferase gives tailoring at E3 (card T392)" in agreed.summary
-        assert "gives the class glycosyltransferase (P8, decision 45, card T395)." in agreed.summary
+        assert "P4 keeps the role: the class glycosyltransferase gives tailoring at E3" in agreed.summary
+        assert "gives the class glycosyltransferase (P8, decision 45)." in agreed.summary
         alone = edge(eggnog_cazy("GT31"))  # one annotator: no consensus, no class, so P4's own role
         assert (alone.protein_class, alone.role) == (None, "housekeeping_likely") and "Role from P4:" in alone.summary
         held = edge(dbcan_family("GH16"), cupp_group("GT31"), eggnog_cazy("GT31"))
         assert (held.protein_class, held.role) == ("carbohydrate_active_enzyme", "other_enzymatic")
-        assert "P4 keeps the role: the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) gives other_enzymatic at E3 (card T392)" in held.summary
+        assert "P4 keeps the role: the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) gives other_enzymatic at E3" in held.summary
 
     def test_the_run_summary_says_what_the_consensus_found(self):
         genes = ["G1", "G2", "G3", "G4"]
@@ -2921,8 +2921,8 @@ class TestP8DbcanCandidate:
         assert (gene.protein_class, gene.role, gene.level) == ("glycosyltransferase", "tailoring", "E3")
         assert {row.evidence_id for row in rows} <= set(gene.evidence_ids)
         assert "CAZy family GT31 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree)" in gene.summary
-        assert "gives the class glycosyltransferase (P8, decision 45, card T395)." in gene.summary
-        assert "dbCAN's vote for GT31 is its candidate row: a family one of its methods names, for which its own agreement rule kept no family row (E4, decision 46, card T399)." in gene.summary
+        assert "gives the class glycosyltransferase (P8, decision 45)." in gene.summary
+        assert "dbCAN's vote for GT31 is its candidate row: a family one of its methods names, for which its own agreement rule kept no family row (E4, decision 46)." in gene.summary
         assert not gene.conflicts and "dbcan" in gene.tools_run
 
     def test_a_candidate_and_eggnog_mapper_give_the_class_in_a_run_without_cupp(self):
@@ -3004,7 +3004,7 @@ class TestP8DbcanCandidate:
         gene = gene_of(run(rows, ["G1", "G2"], tool_runs=WITH_CUPP))
         assert (gene.protein_class, gene.role, gene.level) == ("glycosyltransferase", "tailoring", "E3")
         assert gene.flag_names == {"housekeeping_candidate", "membership_support_weak"}
-        assert "P4 keeps the role: the class glycosyltransferase gives tailoring at E3 (card T392)" in gene.summary
+        assert "P4 keeps the role: the class glycosyltransferase gives tailoring at E3" in gene.summary
 
     def test_the_run_summary_names_the_candidate_sources_and_what_the_consensus_found(self):
         rows = [dbcan_candidate("GT31", "G1"), cupp_group("GT31", "G1"), dbcan_candidate("GH5", "G2")]
@@ -3949,7 +3949,7 @@ class TestP1ReactionClassDepth:
         # the synthetic hit records no taxon relation (T437): R4's row, 3 fields from 0.60, 2 from 0.40
         gene = gene_of(run([*self.ROWS, ref(identity=0.95, ec=["2.1.1.293"])]))
         assert gene.level == "E1" and gene.reaction_class == "EC 2.1.1.-"
-        assert "is cut to 3 EC field(s) by decision 56's R4 row (taxon relation not assessed): EC 2.1.1.293 gives EC 2.1.1.- (P1, card T438)." in gene.summary
+        assert "is cut to 3 EC field(s) by decision 56's R4 row (taxon relation not assessed): EC 2.1.1.293 gives EC 2.1.1.- (P1)." in gene.summary
         low = gene_of(run([*self.ROWS, ref(identity=0.55, ec=["2.1.1.293"])]))
         assert low.reaction_class == "EC 2.1.-.-" and "cut to 2 EC field(s)" in low.summary
 
@@ -4073,7 +4073,7 @@ class TestMeropsNonPeptidaseHomologues:
         assert (gene.level, gene.role, gene.protein_class, gene.subclass) == ("E4", "unknown_conserved", None, None)
         assert row.evidence_id in gene.evidence_ids
         assert f"MEROPS {unit['merops_id']} ({unit['name']}) is a non-peptidase homologue of family {unit['family']}" in gene.summary
-        assert "names no peptidase class (card T477)" in gene.summary and "Class:" not in gene.summary
+        assert "names no peptidase class" in gene.summary and "Class:" not in gene.summary
         # a hit under T340's floor is not also capped: the homologue's E4 is its own, the summary says one thing
         assert "T340" not in gene.summary
 
@@ -4651,7 +4651,7 @@ class TestTransposableElementSignatures:
         assert not gene.conflicts, label
         label_te = rc.load_resources().klass("transposable_element").label
         assert f"The signature {signature} of the class {label_te} ranks below a functional class and is outranked by the class " in gene.summary, label
-        assert "(§6.1 rule 3, card T788)" in gene.summary
+        assert "(§6.1 rule 3)" in gene.summary
         assert "Other classes in its evidence" not in gene.summary  # the outranked signature is not listed as a class of the gene
         assert all(row.evidence_id in gene.evidence_ids for row in self.signature_rows(signature))  # the signature's own row is cited as evidence of the gene
 
@@ -4703,7 +4703,7 @@ class TestTransposableElementSignatures:
         a, b = gene.model_dump(mode="json"), without.model_dump(mode="json")
         assert {key for key in a if a[key] != b[key]} <= {"summary", "evidence_ids", "support_items", "informative_rows"}, label
         label_te = rc.load_resources().klass("transposable_element").label
-        assert f"The signature {signature} of the class {label_te} ranks below a characterized (E1) reference and is outranked by the characterized reference Swiss-Prot Fungi:P40009 (reference P40009) (§6.1 rule 3, card T788)." in gene.summary
+        assert f"The signature {signature} of the class {label_te} ranks below a characterized (E1) reference and is outranked by the characterized reference Swiss-Prot Fungi:P40009 (reference P40009) (§6.1 rule 3)." in gene.summary
         assert all(row.evidence_id in gene.evidence_ids for row in self.signature_rows(signature)) and reference.evidence_id in gene.evidence_ids
 
     def test_t788_an_e3_reference_a_kofamscan_ko_or_a_class_less_family_does_not_outrank(self):
@@ -4817,7 +4817,7 @@ class TestSwitches:
         # T477 (comparison row B11): the capped row is still a row of the level, and names no class
         assert (gene.level, gene.role, gene.protein_class, gene.subclass) == ("E4", "unknown_conserved", None, None)
         assert partial.level_hint == "E3" and partial.evidence_id in gene.evidence_ids
-        assert "MEROPS family S09 counts at most E4: its best hit covers 22.9 % of its MEROPS unit, under the floor of 0.5 (card T340)." in gene.summary
+        assert "MEROPS family S09 counts at most E4: its best hit covers 22.9 % of its MEROPS unit, under the floor of 0.5." in gene.summary
         # at the floor, or with no unit coverage recorded, a MEROPS family is E3; a row of another type is never capped
         for t_coverage in (0.5, 0.97, None):
             whole = merops_row("S10", t_coverage=t_coverage)
@@ -5019,7 +5019,7 @@ class TestTheIntegrityCheckHasTwoKinds:
                 integrity("PF00005", "degraded", lost_essential_sites=["catalytic_glu"], **best), integrity("PF00005", "competent", **best)]
         gene = gene_of(run(rows))
         assert (gene.integrity, gene.integrity_kind, gene.level) == ("competent", "catalytic", "E1")
-        assert "PF00005: the best of its copies is competent, which the rule reads as the protein's (one intact copy suffices for the family); 1 other copy is degraded (T821)." in gene.summary
+        assert "PF00005: the best of its copies is competent, which the rule reads as the protein's (one intact copy suffices for the family); 1 other copy is degraded." in gene.summary
         degraded_id = next(r.evidence_id for r in rows if r.feature_id == "PF00005:degraded")
         assert degraded_id in gene.evidence_ids
         # two degenerate copies: degraded, and E1 is blocked as before
@@ -5059,7 +5059,7 @@ class TestTheIntegrityCheckHasTwoKinds:
         the summary and counts as a residue check of an E1 gene; it never overrides a verdict of FunSuite's rules or a Starship component's."""
         alone = gene_of(run([pfam("PF00067"), self.pirsr()]))
         assert (alone.integrity, alone.integrity_kind, alone.integrity_source) == ("competent", "catalytic", "pirsr")
-        assert "Catalytic integrity from InterProScan's PIRSR rule PIRSR000001-1: its active-site or metal group holds its residues; this source reports no loss (T824)." in alone.summary
+        assert "Catalytic integrity from InterProScan's PIRSR rule PIRSR000001-1: its active-site or metal group holds its residues; this source reports no loss." in alone.summary
         assert models.gene_annotation_export_facts(alone)["fs_integrity_source"] == "pirsr"
         # a verdict of FunSuite's residue rules wins, whatever it is: the PIRSR row neither lifts a degraded gene nor counts beside a competent one
         degraded = gene_of(run([pfam("PF00067"), integrity("PF00067", "degraded"), self.pirsr()]))

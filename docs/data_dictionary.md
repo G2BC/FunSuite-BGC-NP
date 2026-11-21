@@ -1890,7 +1890,7 @@ undefined is not negative) and (c) a gene with a bacterial AMR profile (R1). An 
 | `not_assessable_reason` | `string \| null` | No | The annotator's code (`single_sequence_input`) when the test is undefined for the gene's input; set with `candidate` `null`. Undefined is not negative: a view must not word it as "no candidate". |
 | `bacterial_amr_profile` | `string \| null` | No | The name of the Resfams profile antiSMASH matched (R1, T690): `ABC_efflux`. A resemblance to a profile built from bacterial resistance genes: E5, informs no level, sets no role; worded "matches bacterial AMR profile <name>", never "resistance gene". |
 | `evidence_ids` | `list[string]` | No | The rows behind the block (the R2 row and the R1 rows), sorted. **None is in the gene's own `evidence_ids`** (they decide nothing): the gene rows endpoint (§8.M) serves them. |
-| `summary` | `string` | Yes | Template text (spec §6.1): "Duplicated conserved gene in this cluster (self-resistance candidate, R2): BUSCO marker ..., N counted copies in the assembly, M outside every BGC; D bp from the nearer boundary of BGC_x. It flags the cluster and sets no role, level or class (P6)."; the co-location, not-assessable and R1 sentences likewise. No sentence says "resistance gene", "resistant to", "confers resistance", "antifungal resistance" or "mechanism of action". |
+| `summary` | `string` | Yes | Template text (spec §6.1): "Duplicated conserved gene in this cluster (self-resistance candidate, R2): BUSCO marker ..., N counted copies in the assembly, M outside every BGC; D bp from the nearer boundary of BGC_x. It flags the cluster and sets no role, level or class (P6)." (a candidate whose documented target family matched says instead "It flags the cluster and sets no level or class; its documented target family also gives the gene the role resistance / immunity, except on a Starship, transposon or scaffold-biosynthesis gene (P6)", T827); the co-location, not-assessable and R1 sentences likewise. No sentence says "resistance gene", "resistant to", "confers resistance", "antifungal resistance" or "mechanism of action". |
 | `rule_version` | `string` | Yes | `policies.P6.candidate_block.rule_version` (`"1"`). |
 | `method` | `string` | Yes | `funsuite-heuristic:resistance-candidates`. |
 
@@ -2295,7 +2295,7 @@ Where a predicted BGC lies in the Starship element it is on, copied from T685's 
 ### E23. Sub-Entity: `BgcResistanceCandidates` (`BgcAnnotationSummary.resistance_candidates`, T694)
 
 The BGC's **resistance-candidate block** (policy P6; spec §6.2 P6 and §33.10): the genes of the cluster that pass the two-allele duplicated-core-gene test (R2, `self_resistance`, §33.7), copied from their `self_resistance_candidate` rows
-with the curated panel's reading (T693, §33.8). **A statement about the cluster that sets no role, level or class** of any gene, and not a claim about what the cluster's product does (R3 is not computable) or about clinical antifungal resistance (card T697).
+with the curated panel's reading (T693, §33.8). **A statement about the cluster that sets no level or class** of any gene (and no role, but for a candidate whose documented target family matched: its gene then takes `resistance_immunity`, P6 `candidate_role`, T826), and not a claim about what the cluster's product does (R3 is not computable) or about clinical antifungal resistance (card T697).
 `null` in the summary means "not recorded" and is never read as "no candidate".
 
 | Field | Type | Required | Description |
@@ -2312,7 +2312,7 @@ with the curated panel's reading (T693, §33.8). **A statement about the cluster
 
 ### E24. Sub-Entity: `ResistanceCandidate` (`BgcResistanceCandidates.candidates`, T694)
 
-One candidate gene, copied from its `self_resistance_candidate` row (§8.J5) for this BGC. It flags the cluster; it sets no role, level or class of the gene.
+One candidate gene, copied from its `self_resistance_candidate` row (§8.J5) for this BGC. It flags the cluster; it sets no level or class of the gene, and no role but `resistance_immunity` when its documented target family matched (P6 `candidate_role`, T826).
 
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
@@ -3239,25 +3239,27 @@ The dataset holds no GO term, and the rows endpoint (§8.M) serves a gene's rows
 
 On the kept *Fusarium avenaceum* run (`GCA_012959155.1`) 963 of 1,685 genes carry a term (11,109 rows read: 78 not current, 1,617 tagged, 9,414 used) and eight classes are tested: terpene 14 terms below `alpha` of 523 tested, PKS 23 of 605, isocyanide 4 of 135, NRPS 18 of 717, alkaloid 1 of 69, Other 11 of 77, hybrid PKS-NRPS none of 420 and RiPP none of 2. On the kept Starship `SSB002279.1` 19 of 46 genes carry a term (11 in its cluster), 35 terms are tested for the cluster and none is below `alpha`, and 27 terms of the yeast slim are carried. `utils/goTerms.ts` (`goTerms(metadata)`, `leadTerms`, `groupsWithSignificantTerms`, `slimTerms`, `slimIsSplit`) is the web's one reader.
 
-### R. The enzyme rule's record: `metadata.reconciliation.enzyme_role` (T825)
+### R. The fallback roles' record: `metadata.reconciliation.enzyme_role` (T825, T826)
 
-The report's own record of the enzyme rule (policy P20, `docs/bgc_annotate.md` §6.2, rules BA-49 and BA-50 of `docs/features_and_rules.md`), written by every reconciliation. It holds no gene and is **not** copied into the dataset the web loads (the merge copies `secretion`, `virulence`, `resistance`, `family_names` and `go_terms` only); it says what the rule did in the run and, above all, whether its GO sign could be read.
+The report's own record of policy P20, the four steps that give a gene with no role vote a role (`docs/bgc_annotate.md` §6.2, rules BA-49 to BA-53 of `docs/features_and_rules.md`), written by every reconciliation. It holds no gene and is **not** copied into the dataset the web loads (the merge copies `secretion`, `virulence`, `resistance`, `family_names` and `go_terms` only); it says what the rule did in the run and, above all, whether its GO sign could be read. The key keeps its name from T825, when the rule gave `other_enzymatic` alone.
 
 | Key | Type | Description |
 | :--- | :--- | :--- |
 | `method` | `string` | `funsuite-heuristic:enzyme-role`. |
-| `rule_version` | `string` | The rule's version (`policies.P20.rule_version`), `1`. |
-| `role` | `string` | The role the rule gives, `other_enzymatic`. |
-| `go_sign` | `object` | `{assessed: true, release, sha256, data_version}` of the pinned Gene Ontology when the sign A4 and the protein-kinase check were read, else `{assessed: false, reason}` (the ontology was not handed to reconciliation, or InterProScan did not finish in the run): the other three signs then decided alone. |
-| `genes_moved` | `int` | The genes the rule applied to (a sign and no protein-kinase term). |
-| `by_final_role` | `object` | The final role of each of them: `other_enzymatic`, `tailoring` (placed by P1's cluster membership) or `housekeeping_likely` (P4 at a cluster edge). |
-| `by_sign` | `object` | The genes by sign `A1` to `A4`; a gene with several signs is counted under each. |
-| `left_out_as_protein_kinase` | `int` | The genes with a sign that a protein-kinase GO term left out. |
+| `rule_version` | `string` | The rule's version (`policies.P20.rule_version`), `2` since T826 (`1` in a report written by T825). |
+| `role` | `string` | The role of step 4c, the enzyme signs, `other_enzymatic`. The other steps give `regulation` (4a), `signaling` (4b) and `other_cellular` (4d); `by_step` counts the genes of each, and `note` says the order. |
+| `go_sign` | `object` | `{assessed: true, release, sha256, data_version}` of the pinned Gene Ontology when the GO sign A4 and the protein-kinase step 4b were read, else `{assessed: false, reason}` (the ontology was not handed to reconciliation, or InterProScan did not finish in the run): the other signs then decided alone. |
+| `genes_moved` | `int` | The genes the rule applied to (a step gave them a role). |
+| `by_step` | `object` | The genes each step gave a role, by step id (`4a` transcription-factor name, `4b` protein-kinase GO term, `4c` enzyme signs, `4d` known cellular function). |
+| `by_final_role` | `object` | The final role of each of them: `other_enzymatic`, `tailoring` (placed by P1's cluster membership), `housekeeping_likely` (P4 at a cluster edge) or a role a later rule gave. |
+| `by_sign` | `object` | The genes by enzyme sign `A1` to `A4` of step 4c; a gene with several signs is counted under each. |
 | `tailoring_outside_detected_cluster` | `int` | The genes whose `tailoring` role became `other_enzymatic` because they lie in no detected cluster. |
+| `p4_collision_cluster_membership_and_housekeeping` | `int` | The genes where P1's cluster membership (`tailoring`) and P4's primary-metabolism edge reading (`housekeeping_likely`) both claim the gene: each takes `other_enzymatic` and a P1 conflict records both claims (T826). |
+| `role_moves` | `object` | The roles P6's `candidate_role` (`resistance_immunity`) and P19's `role_move` (`virulence`) moved: `{role after: {role before: genes}}`. |
 | `tf_call_yielded_to_enzyme_class` | `int` | The genes whose transcription-factor call (no DNA-binding domain) yielded to an enzyme class (P12). |
-| `note` | `string` | The rule in words. |
+| `note` | `string` | The four steps in words, in their order. |
 
-A report written before T825 has no such key (not recorded). The role meaning of `other_enzymatic` (§8.B, the vocabulary) is "an enzyme with no biosynthetic role above: an enzymatic class that gives none, or enzyme evidence with no class (P20)".
+A report written before T825 has no such key (not recorded); one written by T825 has `rule_version` `1` and no `by_step`, `p4_collision_cluster_membership_and_housekeeping` or `role_moves`, and a `left_out_as_protein_kinase` count that T826 removed (a protein kinase is `signaling`, step 4b, not left out). The role meaning of `other_enzymatic` (§8.B, the vocabulary) is "an enzyme with no biosynthetic role above: an enzymatic class that gives none, or enzyme evidence with no class (P20)".
 
 ---
 

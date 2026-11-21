@@ -153,9 +153,14 @@ export interface BgcAnnotationView {
 // The element-wide panels: the integrity check and the gene families
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** The five states of the integrity check, each with its words and its colour; a state this build does not know is printed as recorded. */
+/**
+ * The states of the integrity check, each with its words and its colour; a state this build does not know is printed as recorded. `competent_pirsr` is not a verdict of the record but a slice of
+ * the donut (T827, the user's decision of 2026-11-21): a competent verdict whose source is InterProScan's PIRSR rule, which reports a site it finds and never a loss, so it is drawn apart from the
+ * competent verdicts of the checks that can also report a loss. Its colour is the token `--dv-pirsr` of the dashboards' set.
+ */
 export const INTEGRITY_STATES: Readonly<Record<string, { word: string; tone: string }>> = {
   competent: { word: 'Competent', tone: '#047857' },
+  competent_pirsr: { word: 'Competent (PIRSR, positive only)', tone: 'var(--dv-pirsr)' },
   truncated_model: { word: 'Truncated model', tone: '#f59e0b' },
   degraded: { word: 'Degraded', tone: '#dc2626' },
   not_applicable: { word: 'Not applicable', tone: 'var(--dv-tone-3)' },
@@ -202,16 +207,16 @@ function membersLine(entries: readonly (readonly [string, number])[], limit = 7)
   return shown.join(' · ') + (entries.length > limit ? ` · and ${entries.length - limit} more` : '');
 }
 
-const INTEGRITY_ASSESSED = new Set(['competent', 'degraded', 'truncated_model']);
+const INTEGRITY_ASSESSED = new Set(['competent', 'competent_pirsr', 'degraded', 'truncated_model']);
 
 /** The states a donut of one kind draws, in the order of the card's words (T820): `not_applicable` has no kind, so it has no row in either. */
-export const INTEGRITY_KIND_ROW_ORDER: readonly string[] = ['competent', 'degraded', 'truncated_model', 'not_assessed'];
+export const INTEGRITY_KIND_ROW_ORDER: readonly string[] = ['competent', 'competent_pirsr', 'degraded', 'truncated_model', 'not_assessed'];
 
 /** One donut of the integrity check over the given genes, `null` unless a check gave some gene a verdict (competent, degraded or truncated model). */
 function integrityDonut(genes: readonly DashboardGene[], panel: { key: string; title: string }, order: readonly string[]): BarsPanel | null {
   const read = tallyBy(
     genes.filter((gene) => gene.integrity !== null),
-    (gene) => gene.integrity,
+    (gene) => (gene.integrity === 'competent' && gene.integritySource === 'pirsr' ? 'competent_pirsr' : gene.integrity),
   );
   if (read.length === 0 || !read.some(([status]) => INTEGRITY_ASSESSED.has(status))) return null;
   const rank = (status: string): number => (order.indexOf(status) === -1 ? 99 : order.indexOf(status));

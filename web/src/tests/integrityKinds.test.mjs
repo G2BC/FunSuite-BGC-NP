@@ -70,11 +70,11 @@ const EXPECTED = {
 /** The donuts the fixture's genes must give, written by hand: [key, title, [status, count]...] in the order a donut lists its states. */
 const DONUTS = {
   genome: [
-    ['integrity-catalytic', 'Catalytic integrity', [['competent', 2], ['degraded', 2], ['truncated_model', 2], ['not_assessed', 2]], 8],
+    ['integrity-catalytic', 'Catalytic integrity', [['competent', 1], ['competent_pirsr', 1], ['degraded', 2], ['truncated_model', 2], ['not_assessed', 2]], 8], // T827: HG530_000575, InterProScan's PIRSR, is a slice of its own
     ['integrity-domain', 'Domain integrity', [['competent', 1], ['degraded', 1], ['truncated_model', 1], ['not_assessed', 1]], 4],
   ],
   starship: [
-    ['integrity-catalytic', 'Catalytic integrity', [['competent', 2], ['not_assessed', 2]], 4],
+    ['integrity-catalytic', 'Catalytic integrity', [['competent', 1], ['competent_pirsr', 1], ['not_assessed', 2]], 4], // T827: SSB002279.1_g00410, InterProScan's PIRSR
     ['integrity-domain', 'Domain integrity', [['competent', 2], ['degraded', 1], ['not_assessed', 1]], 4],
   ],
 };
@@ -90,6 +90,7 @@ function reportOf(sample, edit) {
 }
 const stripKinds = (annotation) => {
   delete annotation.integrity_kind;
+  delete annotation.integrity_source; // a result written before the kinds (T820) was written before the sources (T824) too
 };
 const rowsOf = (report) => {
   const genes = dashboardGenes.readGenomeGenes(report);
@@ -177,6 +178,13 @@ function panelBattery(dashboard, genes) {
     a.integrity = a.integrity_kind === null ? 'not_applicable' : 'not_assessed';
   })).genes;
   check(dashboard.integrityPanels(none).length === 0, 'no verdict, no donut');
+  // T827: the PIRSR slice has its words and its colour token, and a kind whose only assessed verdict is the PIRSR rule's is still drawn
+  const slice = dashboard.integrityPanels(genes.readGenomeGenes(reportOf('genome')).genes)[0]?.rows.find((r) => r.key === 'competent_pirsr');
+  check(slice?.label === 'Competent (PIRSR, positive only)' && slice?.tone === 'var(--dv-pirsr)', 'the PIRSR slice has its words and its token');
+  const onlyPirsr = genes.readGenomeGenes(reportOf('genome', (a) => {
+    if (a.integrity_kind === 'catalytic' && a.integrity_source !== 'pirsr') a.integrity = 'not_assessed';
+  })).genes;
+  check(same(dashboard.integrityPanels(onlyPirsr).map((p) => p.key), ['integrity-catalytic', 'integrity-domain']), 'a kind whose only verdict is the PIRSR rule\'s is drawn');
   // the element-wide panels: the donuts come first, in the order catalytic then domain, and every key is its own
   const element = dashboard.elementPanels({}, genes.readGenomeGenes(reportOf('genome')).genes, null);
   check(same(element.slice(0, 2).map((p) => p.key), ['integrity-catalytic', 'integrity-domain']), 'the element-wide panels start with the two donuts');
@@ -301,7 +309,7 @@ describe('The reader says the kind of every verdict and infers none (T820)', () 
 describe('The dashboards draw one donut for each kind of integrity check, over the genes of that kind (T820)', () => {
   it('the genes of the records give the two donuts of the oracle, catalytic then domain, each with the states in the order competent, degraded, truncated model, not assessed', () => {
     for (const sample of ['genome', 'starship']) assert.deepStrictEqual(donutsOf(panels, rowsOf(reportOf(sample))), DONUTS[sample], sample);
-    assert.deepStrictEqual([...panels.INTEGRITY_KIND_ROW_ORDER], ['competent', 'degraded', 'truncated_model', 'not_assessed']);
+    assert.deepStrictEqual([...panels.INTEGRITY_KIND_ROW_ORDER], ['competent', 'competent_pirsr', 'degraded', 'truncated_model', 'not_assessed']);
   });
 
   it('a gene no check applies to is in neither donut, and a gene row carries its verdict and kind from the reader', () => {
@@ -318,6 +326,27 @@ describe('The dashboards draw one donut for each kind of integrity check, over t
     const [panel, ...rest] = panels.integrityPanels(older);
     assert.deepStrictEqual([rest.length, panel.key, panel.title, panel.kind, panel.total], [0, 'integrity', 'Integrity check', 'integrity', 13]);
     assert.deepStrictEqual(panel.rows.map((r) => [r.key, r.count]), [['competent', 3], ['truncated_model', 3], ['degraded', 3], ['not_applicable', 1], ['not_assessed', 3]]);
+  });
+
+  it('a competent verdict that rests on InterProScan\'s PIRSR rule is a slice of its own, "Competent (PIRSR, positive only)", in the colour token --dv-pirsr, and no other verdict is (T827)', () => {
+    for (const sample of ['genome', 'starship']) {
+      const rows = rowsOf(reportOf(sample));
+      const pirsr = rows.filter((g) => g.integritySource === 'pirsr');
+      assert.deepStrictEqual(pirsr.map((g) => [g.integrity, g.integrityKind]), [['competent', 'catalytic']], `${sample}: the real PIRSR gene of the record`);
+      const [catalytic] = panels.integrityPanels(rows);
+      const slice = catalytic.rows.find((r) => r.key === 'competent_pirsr');
+      assert.deepStrictEqual([slice.label, slice.plain, slice.count, slice.tone], ['Competent (PIRSR, positive only)', 'Competent (PIRSR, positive only)', 1, 'var(--dv-pirsr)'], sample);
+      const competent = catalytic.rows.find((r) => r.key === 'competent');
+      assert.strictEqual(competent.tone, '#047857');
+      assert.strictEqual(catalytic.total, catalytic.rows.reduce((sum, r) => sum + r.count, 0), 'the slices add up to the genes of the kind: no gene is counted twice or lost');
+      assert.ok(catalytic.rows.map((r) => r.key).indexOf('competent_pirsr') === catalytic.rows.map((r) => r.key).indexOf('competent') + 1, 'the slice follows Competent');
+    }
+    // DERIVED: no real gene has another source on a competent verdict beside PIRSR in these records, so the other cases are made by editing the source of the real genes
+    const rowsFrom = (edit) => rowsOf(reportOf('genome', edit));
+    const mapOf = (rows) => Object.fromEntries(panels.integrityPanels(rows)[0].rows.map((r) => [r.key, r.count]));
+    assert.deepStrictEqual(mapOf(rowsFrom((a) => { if (a.integrity_source === 'pirsr') a.integrity_source = 'residue_rule'; })), { competent: 2, degraded: 2, truncated_model: 2, not_assessed: 2 }, 'a competent verdict of a residue rule is plain Competent');
+    assert.deepStrictEqual(mapOf(rowsFrom((a) => { if (a.integrity_source === 'pirsr') delete a.integrity_source; })), { competent: 2, degraded: 2, truncated_model: 2, not_assessed: 2 }, 'a verdict with no recorded source is plain Competent (a result written before T824)');
+    assert.deepStrictEqual(mapOf(rowsFrom((a) => { if (a.integrity === 'degraded') a.integrity_source = 'pirsr'; })), { competent: 1, competent_pirsr: 1, degraded: 2, truncated_model: 2, not_assessed: 2 }, 'only a competent verdict is the slice: a degraded verdict that carried the source would stay Degraded');
   });
 
   it('a kind with no verdict is not drawn, a result with no verdict has no donut (DERIVED)', () => {
@@ -542,7 +571,7 @@ export const BgcDataProvider = ({ children }) => children;`;
     const titles = nodes(html, (n) => n.tag === 'h3').map((n) => fullText(n).trim());
     assert.deepStrictEqual(titles, ['Catalytic integrity', 'Domain integrity']);
     const label = (title) => nodes(html, (n) => n.attrs?.role === 'img' && (n.attrs['aria-label'] ?? '').startsWith(title)).map((n) => n.attrs['aria-label'])[0];
-    assert.match(label('Genes by catalytic integrity'), /Competent 2/);
+    assert.match(label('Genes by catalytic integrity'), /Competent 1, Competent \(PIRSR, positive only\) 1/); // T827: the PIRSR slice is drawn beside Competent, in the picture's name and the legend
     assert.match(label('Genes by catalytic integrity'), /Degraded 2/);
     assert.match(label('Genes by domain integrity'), /Truncated model 1/);
     assert.ok(nodes(html, (n) => /^#\/rules\?rule=BA-9$/.test(n.attrs?.href ?? '')).length === 2, 'each donut keeps the rule link');
@@ -612,6 +641,11 @@ describe('The batteries can fail: mutated copies of the reader and of the dashbo
     ['the legacy panel is titled by a kind', "{ key: 'integrity', title: INTEGRITY_CHECK_TITLE }", "{ key: 'integrity', title: 'Catalytic integrity' }"],
     ['the two donuts share a key', 'key: `integrity-${kind}`,', "key: 'integrity',"],
     ['the donuts keep the legacy order of the states', '      INTEGRITY_KIND_ROW_ORDER,\n    );', '      Object.keys(INTEGRITY_STATES),\n    );'],
+    ['the PIRSR slice is merged into Competent', "(gene.integrity === 'competent' && gene.integritySource === 'pirsr' ? 'competent_pirsr' : gene.integrity)", 'gene.integrity'],
+    ['every verdict of a PIRSR source is the slice', "(gene.integrity === 'competent' && gene.integritySource === 'pirsr' ? 'competent_pirsr' : gene.integrity)", "(gene.integritySource === 'pirsr' ? 'competent_pirsr' : gene.integrity)"],
+    ['the slice is drawn after Degraded', "['competent', 'competent_pirsr', 'degraded', 'truncated_model', 'not_assessed']", "['competent', 'degraded', 'competent_pirsr', 'truncated_model', 'not_assessed']"],
+    ['the slice has a colour of a hex of its own', "tone: 'var(--dv-pirsr)'", "tone: '#34d399'"],
+    ['the slice does not count as assessed', "new Set(['competent', 'competent_pirsr', 'degraded', 'truncated_model'])", "new Set(['competent', 'degraded', 'truncated_model'])"],
     ['a donut is not of kind integrity', "    kind: 'integrity',\n    key: panel.key,", "    kind: 'checks',\n    key: panel.key,"],
     ['the element panels leave the donuts out', 'return [...integrityPanels(genes), precursorTailoring', 'return [precursorTailoring'],
   ];
@@ -621,6 +655,11 @@ describe('The batteries can fail: mutated copies of the reader and of the dashbo
       assert.ok(noticed(() => panelBattery(m, dashboardGenes)), `the battery did not notice: ${name}`);
     });
   }
+
+  it('the dashboard battery fails when a gene row loses its source', async () => {
+    const genes = await mutant('dashboardGenes.ts', "integritySource: summary.integrity.state === 'value' ? summary.integrity.value.source : null,", 'integritySource: null,');
+    assert.ok(noticed(() => panelBattery(panels, genes)), 'the battery did not notice a gene row with no source');
+  });
 
   it('the dashboard battery fails when a gene row loses its kind', async () => {
     const genes = await mutant('dashboardGenes.ts', 'integrityKind: summary.integrity.state === \'value\' ? summary.integrity.value.kind : null,', 'integrityKind: null,');

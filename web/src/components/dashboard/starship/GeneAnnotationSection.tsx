@@ -81,7 +81,7 @@ const Coverage: React.FC<{ rows: GeneAnnotationView['coverage'] }> = ({ rows }) 
   </ul>
 );
 
-/** The panel of the genes by role (rule BA-11). */
+/** The panel of the genes by role (rule BA-11). The donut's own key is the legend's one swatch for a row (T827: a second swatch beside it, the dashed outline of the unknown role, contradicted the key). */
 export function rolePanel(genes: readonly DashboardGene[]): PanelItem | false {
   const roles = roleTally(genes);
   if (roles.length === 0) return false;
@@ -93,7 +93,7 @@ export function rolePanel(genes: readonly DashboardGene[]): PanelItem | false {
     body: (
       <Donut
         name="Genes by role"
-        parts={roles.map(([role, n]) => ({ key: role, label: (<span className="inline-flex items-baseline gap-1.5"><RoleSwatch role={role} />{roleWords(role)}</span>), plain: roleWords(role), count: n, tone: (ANNOTATION_ROLE_COLORS[role] ?? ANNOTATION_ROLE_FALLBACK).bg }))}
+        parts={roles.map(([role, n]) => ({ key: role, label: roleWords(role), plain: roleWords(role), count: n, tone: (ANNOTATION_ROLE_COLORS[role] ?? ANNOTATION_ROLE_FALLBACK).bg }))}
         centre={formatCount(roles.reduce((sum, [, n]) => sum + n, 0))}
         centreLabel="genes"
       />
