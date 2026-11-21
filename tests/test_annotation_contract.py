@@ -174,7 +174,7 @@ class TestTheVocabularyIsTheSpec:
         assert re.fullmatch(r"[0-9a-f]{64}", schema["sha256"])
 
     def test_integrity_and_flags_are_spec_sections_4_4_and_4_5(self):
-        integrity = re.findall(r"`(\w+)` \(", _spec_section("### 4.4 Integrity (T277)").split("\n\n")[1])
+        integrity = re.findall(r"`(\w+)` \(", _spec_section("### 4.4 Integrity check (T277, T820)").split("\n\n")[1])
         assert list(vocabulary().integrity) == integrity
         flags_text = _spec_section("### 4.5 Flags and conflicts")
         flag_sentence = flags_text.split("Flags set by reconciliation")[1].split("A\nconflict")[0].split("A conflict")[0]
@@ -195,6 +195,7 @@ class TestTheVocabularyIsTheSpec:
             "transport_role_withheld": "P7",  # T522
             "e1_without_integrity_check": "P16",  # T438
             "e1_truncated_integrity": "P16",
+            "e1_degraded_as_reference": "P16",  # T820
             "structure_te_like": "P2",  # T785
         }
 
@@ -532,7 +533,7 @@ class TestTheGeneSummary:
             ({"integrity_checked": True}, "set only on an E1 gene"),
             ({"level": "E1", "integrity": "not_assessed", "integrity_checked": False, "tools_run": ["antismash_harvest", "catalytic_integrity"]}, "carries the flag e1_without_integrity_check"),
             ({"level": "E1", "integrity": "competent", "integrity_checked": True, "tools_run": ["antismash_harvest", "catalytic_integrity"], "flags": [{"flag": "e1_without_integrity_check", "reason": "x"}]}, "carries the flag e1_without_integrity_check"),
-            ({"integrity": "competent", "tools_run": ["context_ingest"]}, "only when catalytic_integrity or antismash_harvest ran"),
+            ({"integrity": "competent", "tools_run": ["reference_homology"]}, "only when catalytic_integrity, antismash_harvest or context_ingest ran"),
             ({"tools_run": ["antismash_harvest", "catalytic_integrity"]}, "integrity is set when catalytic_integrity ran"),
             ({"tm_count": 2}, "from the localization annotator"),
             ({"role": "housekeeping_likely"}, "only to a housekeeping_candidate"),

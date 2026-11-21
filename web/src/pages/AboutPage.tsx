@@ -708,11 +708,11 @@ export const AboutPage: React.FC<{ navigate?: (route: string) => void }> = () =>
       limit: 'Non-commercial research licence.',
     },
     {
-      name: 'Catalytic integrity (annotator catalytic_integrity)',
+      name: 'Integrity check (annotator catalytic_integrity)',
       step: BGC_ANNOTATE,
       category: 'Integrity',
-      methodology: 'Cited residue rules on HMMER’s hmmalign (pyhmmer) of the Pfam domains of the InterProScan run; antiSMASH’s active-site finder for KS, AT, ACP and TE domains',
-      role: 'Whether the catalytic sites of a domain are intact: competent, degraded, truncated model, not assessed or not applicable. A degraded domain blocks E1; E2 needs competent.',
+      methodology: 'Cited residue rules (28 rules on 39 Pfam models) on HMMER’s hmmalign (pyhmmer) of the Pfam domains of the InterProScan run; antiSMASH’s active-site finder for KS, AT, ACP and TE domains; the state of a Starship component',
+      role: 'Whether the residues a protein needs are intact, in two kinds: catalytic integrity for an enzyme, domain integrity for a protein that is no enzyme (a regulator, a Starship component). The verdict is competent, degraded, truncated model, not assessed or not applicable. A degraded catalytic domain blocks E1 unless its characterized reference lacks the same residue; E2 needs competent.',
       status: 'heuristic',
       statusNote: 'The rules are FunSuite data, each with its reference (M-CSA and UniProt features); the alignment is HMMER’s own.',
       citation: 'Eddy (2011) PLoS Comput. Biol.',
@@ -1212,7 +1212,7 @@ export const AboutPage: React.FC<{ navigate?: (route: string) => void }> = () =>
             outputs="Role and evidence level of each gene (JSON)"
           >
             <p>
-              Gives every gene of each consolidated BGC one role, an evidence level from E1 to E5, an integrity verdict for its catalytic sites and a product name, and each BGC a curated-match label. Annotators such as <Tool step={BGC_ANNOTATE}>InterProScan</Tool> and <Tool step={BGC_ANNOTATE}>KofamScan</Tool> write evidence rows; reconciliation then applies the policies as data.
+              Gives every gene of each consolidated BGC one role, an evidence level from E1 to E5, an integrity check (catalytic or domain) and a product name, and each BGC a curated-match label. Annotators such as <Tool step={BGC_ANNOTATE}>InterProScan</Tool> and <Tool step={BGC_ANNOTATE}>KofamScan</Tool> write evidence rows; reconciliation then applies the policies as data.
             </p>
           </StepCard>
 

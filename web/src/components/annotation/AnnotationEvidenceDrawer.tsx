@@ -29,7 +29,7 @@ import { VirulenceDetail, VirulenceEvidenceSection } from './VirulenceAxis';
 
 /**
  * The evidence behind one gene's BGC Annotate summary (T281, spec §2.2, §4.5, §5): every value reconciliation decided (the role and level as a chip and a badge with the
- * level's name, the protein class, the reaction class and EC numbers, the integrity, the localization and the secretion class with its reasons), the flags and conflicts with
+ * level's name, the protein class, the reaction class and EC numbers, the integrity check (named by its kind), the localization and the secretion class with its reasons), the flags and conflicts with
  * their policies and reasons and the evidence rows the values rest on. T769 (board review of 2026-11-08): no sentence explains a rule or a vocabulary term (the meaning of a role,
  * the definition of a level, the note of a flag), none lists the annotators that searched the gene or did not run (a failed annotator is the panel's one line), none repeats the
  * recorded summary the values above already give, and a value the gene has none of is not written. The rows are not in the dataset the page loads: the page asks the server for the rows behind the cluster's gene
@@ -290,9 +290,12 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
         )}
         {gene.integrity.state === 'value' && gene.integrity.value.assessed === true && (
           <div className="space-y-1">
-            <Term rule={<RuleLink id="BA-9" />}>Catalytic integrity</Term>
+            <Term rule={<RuleLink id="BA-9" />}>{gene.integrity.value.title}</Term>
             <Value>
               <span className="font-semibold">{gene.integrity.value.word}</span>
+              {gene.integrity.value.sourceWords !== null && (
+                <span className="block text-caption text-slate-600 dark:text-slate-400">From {gene.integrity.value.sourceWords}</span>
+              )}
             </Value>
           </div>
         )}

@@ -72,7 +72,14 @@
 # a reaction class or an EC number. ESMFold and the TM-align recall of the P450s are not built.
 # 1.26.0 (T785, the user's decision of 2026-11-12, option A): the review flag `structure_te_like` (P2): a dark gene (final role unknown or unknown_conserved) whose structural neighbour is a listed
 # transposon unit or a target named as a transposon protein. It changes no role, class, level, reaction class, EC, conflict or name (the user: names are important even for transposon proteins).
-version: "1.26.0"
+# 1.27.0 (T820, the user's request of 2026-11-20: "rename the feature to integrity check ... Catalytic integrity for enzymes, Domain integrity for others (regulators,
+# starship machinery, etc.)"): the feature is the INTEGRITY CHECK and has two kinds, the new list `integrity_kinds` (catalytic, domain) and the new GeneAnnotation field
+# `integrity_kind`. `not_assessed` now means a gene whose protein class is known and whose domains no rule covers, and `not_applicable` a gene with no protein class and no
+# domain a rule covers (until 1.26.0: `not_applicable` was a class that is no enzyme family and `not_assessed` every other gene without a verdict). The annotator keeps
+# its id `catalytic_integrity` and the feature types their names (identifiers that results trees record); `integrity_status` is also read from the state of a Starship
+# component (`context_ingest`'s rows), never written by it. The new flag `e1_degraded_as_reference` (P16): an E1 gene with a degraded domain whose characterized
+# reference is a protein the domain's rule lists as lacking the same residue (the rule's `members_without`): it keeps E1.
+version: "1.27.0"
 
 # §5. Only reconciliation (T279) assigns a gene's level; an annotator writes `level_hint`.
 levels:
@@ -701,8 +708,10 @@ roles:
     mibig: []
     meaning: no informative evidence (level E5)
 
-# §4.4 (T277). `assessed: true` is a verdict on the family's essential residues: these genes are the
-# denominator of a BGC's integrity fraction (competent / assessed).
+# §4.4 (T277, T820): the verdicts of the integrity check. `assessed: true` is a verdict on the family's essential
+# residues (or, for a Starship component, on its domain): these genes are the denominator of a BGC's integrity fraction
+# (competent / assessed). `not_assessed`: the gene has a protein class and no rule covers its domains; `not_applicable`:
+# the gene has no protein class and no domain a rule covers, so no check applies.
 integrity:
   competent:
     assessed: true
@@ -714,6 +723,16 @@ integrity:
     assessed: false
   not_applicable:
     assessed: false
+
+# §4.4 (T820): the two kinds of integrity check. A residue rule names its kind (catalytic_rules.yaml `integrity_kind`), each
+# row it makes carries it, and GeneAnnotation.integrity_kind is the kind of the check that gave the gene its label.
+integrity_kinds:
+  catalytic:
+    label: Catalytic integrity
+    checks: an enzyme - the residues its catalysis needs (a catalytic residue, a cofactor or metal ligand of the active site)
+  domain:
+    label: Domain integrity
+    checks: a protein that is no enzyme - the residues a binding domain needs to fold or bind, or the completeness of a Starship component's domain
 
 # §4.5. The flags reconciliation sets and the rule that sets each one.
 flags:
@@ -746,6 +765,8 @@ flags:
   e1_without_integrity_check:
     set_by: P16
   e1_truncated_integrity:
+    set_by: P16
+  e1_degraded_as_reference:
     set_by: P16
   structure_te_like:
     set_by: P2

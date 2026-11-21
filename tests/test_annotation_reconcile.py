@@ -27,6 +27,7 @@ from funsuite_bgc_np.annotation_contract import vocabulary
 from funsuite_bgc_np.bgc_annotate import context_ingest as ci
 from funsuite_bgc_np.bgc_annotate import reconcile as rc
 from funsuite_bgc_np.bgc_annotate.reconcile import BgcContext, GeneInput, Row, reconcile
+from funsuite_bgc_np.consolidation import models
 from funsuite_bgc_np.consolidation.models import (
     ANNOTATION_RECONCILE_METHOD,
     AnnotationEvidence,
@@ -3865,9 +3866,10 @@ class TestP16E1Gate:
         assert [flag.flag for flag in unread.flags] == ["e1_without_integrity_check"]
         assert "no residue rule covers its domains" in unread.flags[0].reason
         # a transporter has no catalytic site to check: E1, no P16 flag, integrity_checked not set (with no TCDB call and no transmembrane
-        # segment T522's transport_role_withheld is its only flag)
+        # segment T522's transport_role_withheld is its only flag). T820: its label is not_assessed of the kind domain (a domain check
+        # applies to a class that is no enzyme family and no rule covers its domains), where it was not_applicable
         transporter = gene_of(run([pfam("PF07690"), ref(ec=[])]))
-        assert (transporter.level, transporter.integrity, transporter.integrity_checked) == ("E1", "not_applicable", None)
+        assert (transporter.level, transporter.integrity, transporter.integrity_kind, transporter.integrity_checked) == ("E1", "not_assessed", "domain", None)
         assert [flag.flag for flag in transporter.flags] == ["transport_role_withheld"]
         # a gene whose only domains were assessed elsewhere and one not assessed here: the read domain counts as checked
         mixed = gene_of(run([pfam("PF00891"), ref(ec=["2.1.1.-"]), integrity("PF00891", "competent"), integrity("PF00067", "not_assessed")]))
@@ -3991,8 +3993,17 @@ class TestP16E2:
         # a hit under T340's floor is E4, never an E2 source
         partial = merops_row("S10", identity=0.4, q_coverage=0.3, t_coverage=0.4)
         assert gene_of(run([partial, pfam("PF00450"), integrity("PF00450", "competent")])).level == "E3"
-        # P16's table lists S10 beside S08 and S09
-        assert rc.load_resources().policy("P16")["e2_sources"]["peptidase_family"]["by_feature_id"] == {"S08": ["PF00082"], "S09": ["PF00326"], "S10": ["PF00450"]}
+        # P16's table lists S10 beside S08 and S09, and since T822 item 3 A01 (PF00026)
+        assert rc.load_resources().policy("P16")["e2_sources"]["peptidase_family"]["by_feature_id"] == {"S08": ["PF00082"], "S09": ["PF00326"], "S10": ["PF00450"], "A01": ["PF00026"]}
+
+    def test_t822_an_a01_family_with_its_aspartic_dyad_competent_is_e2(self):
+        """T822 item 3 (the user's "3 add" of 2026-11-21): an A01 peptidase family whose PF00026 domain reads competent is an E2 source, as S08, S09
+        and S10 are; a degraded dyad or another family's competent domain leaves it at E3."""
+        a01 = merops_row("A01", merops_id="A01.018", name="penicillopepsin", identity=0.62, q_coverage=0.9, t_coverage=0.92)
+        gene = gene_of(run([a01, pfam("PF00026"), integrity("PF00026", "competent")]))
+        assert (gene.level, gene.protein_class, gene.subclass, gene.integrity) == ("E2", "peptidase", "A01", "competent")
+        assert gene_of(run([a01, pfam("PF00026"), integrity("PF00026", "degraded", lost_essential_sites=["asp2"])])).level == "E3"
+        assert gene_of(run([a01, integrity("PF00082", "competent")])).level == "E3"
 
     def test_t477_a_non_peptidase_homologue_is_never_an_e2_source(self):
         """Even with the unit's own Pfam domain competent (the S09.979 acetylcholinesterase of AFUA_7G01180 has none, but a
@@ -4848,14 +4859,211 @@ class TestSwitches:
 # --------------------------------------------------------------------------- the summaries and their properties
 
 
+class TestTheIntegrityCheckHasTwoKinds:
+    """T820 (the user's request of 2026-11-20: "Catalytic integrity for enzymes, Domain integrity for others (regulators, starship machinery,
+    etc.)"): a verdict is of the kind of the check that gave it, a Starship component's state is a domain-integrity verdict, a gene with no
+    verdict takes label and kind from its class, and a degraded domain does not block the E1 of a reference that lacks the residue itself."""
+
+    def test_the_policies_carry_the_kinds_the_component_states_and_the_no_verdict_rule(self):
+        rule = rc.load_resources().policies["integrity"]
+        assert rule["kinds"] == {"qualifier": "integrity_kind", "default": "catalytic", "precedence": ["catalytic", "domain"]}
+        assert rule["component_states"]["labels"] == {"intact": "competent", "truncated": "truncated_model", "disrupted": "degraded"}
+        assert rule["component_states"]["feature_types"] == ["starship_captain", "starship_family_gene"] and rule["component_states"]["kind"] == "domain"
+        assert rule["no_verdict"] == {
+            "enzyme_class": {"integrity": "not_assessed", "kind": "catalytic"},
+            "other_class": {"integrity": "not_assessed", "kind": "domain"},
+            "no_class": {"integrity": "not_applicable", "kind": None},
+        }
+        assert rc.load_resources().policy("P16")["e1_degraded_as_reference"] == {"qualifier": "members_without", "flag": "e1_degraded_as_reference"}
+
+    def test_a_row_gives_its_kind_and_a_row_that_names_none_is_catalytic(self):
+        # the residue rule on the Zn2Cys6 domain is a domain-integrity rule: its rows say so
+        regulator = gene_of(run([pfam("PF00172"), ev("transcription_factors", "tf_candidate", "tf", level_hint="E3", heuristic=True, qualifiers={"tf_basis": "dbd", "dbd_detected": True}), integrity("PF00172", "competent", integrity_kind="domain")]))
+        assert (regulator.integrity, regulator.integrity_kind) == ("competent", "domain")
+        assert "Domain integrity competent." in regulator.summary
+        # a row written before T820, and a row of antiSMASH's active-site finder, name no kind: catalytic
+        old = gene_of(run([pfam("PF00067"), integrity("PF00067", "competent")]))
+        assert (old.integrity, old.integrity_kind) == ("competent", "catalytic") and "Catalytic integrity competent." in old.summary
+        finder = ev("antismash_harvest", "integrity_status", "PKS_KS:competent", qualifiers={"status": "competent"})
+        assert gene_of(run([finder])).integrity_kind == "catalytic"
+
+    def test_the_kind_is_that_of_the_check_that_gave_the_label_and_catalytic_wins_a_tie(self):
+        zinc, p450 = ("PF00172", "domain"), ("PF00067", "catalytic")
+        cases = {
+            ("competent", "degraded"): ("degraded", "catalytic"),  # the P450's row is the most severe
+            ("degraded", "competent"): ("degraded", "domain"),  # the zinc cluster's row is
+            ("competent", "competent"): ("competent", "catalytic"),  # both give the label: catalytic
+            ("truncated_model", "truncated_model"): ("truncated_model", "catalytic"),
+        }
+        for (zinc_status, p450_status), expected in cases.items():
+            gene = gene_of(run([pfam(zinc[0]), pfam(p450[0], start=300, end=700), integrity(zinc[0], zinc_status, integrity_kind=zinc[1]), integrity(p450[0], p450_status, integrity_kind=p450[1])]))
+            assert (gene.integrity, gene.integrity_kind) == expected, (zinc_status, p450_status)
+
+    def test_a_gene_no_check_applies_to_says_integrity_without_a_kind(self):
+        gene = gene_of(run([pfam("PF99999")]))
+        assert gene.integrity == "not_applicable" and gene.integrity_kind is None and "Integrity not_applicable." in gene.summary
+        # the gene's export facts name the kind only where there is one
+        assert "fs_integrity_kind" not in models.gene_annotation_export_facts(gene)
+        assert models.gene_annotation_export_facts(gene_of(run([pfam("PF00067")])))["fs_integrity_kind"] == "catalytic"
+
+    @staticmethod
+    def component(state: str | None, feature_type: str = "starship_family_gene", family: str = "nlr") -> AnnotationEvidence:
+        qualifiers = {"component_family": family, "component_id": "SC001", "component_source": "starfish"}
+        if state is not None:
+            qualifiers |= {"component_state": state, "component_reasons": [f"the component is {state}"]}
+        return ev("context_ingest", feature_type, f"{family}:starfish", qualifiers=qualifiers)
+
+    def test_the_state_of_a_starship_component_is_the_domain_integrity_of_its_gene(self):
+        for state, label in {"intact": "competent", "truncated": "truncated_model", "disrupted": "degraded"}.items():
+            gene = gene_of(run([self.component(state)]))
+            assert (gene.role, gene.integrity, gene.integrity_kind) == ("starship_machinery", label, "domain"), state
+            assert f"Domain integrity {label}." in gene.summary
+        # a starfish call on a genome records no state: no verdict, and the class (no enzyme family) gives not_assessed of the kind domain
+        genome = gene_of(run([self.component(None)]))
+        assert (genome.integrity, genome.integrity_kind) == ("not_assessed", "domain")
+        # the component's state is a verdict even when the residue-rule annotator did not run on the gene
+        runs = [r for r in ALL_DONE if r.annotator != "catalytic_integrity"]
+        alone = gene_of(run([self.component("intact")], tool_runs=runs))
+        assert (alone.integrity, alone.integrity_kind) == ("competent", "domain")
+
+    def test_the_most_severe_of_a_residue_verdict_and_a_component_state_is_the_label(self):
+        captain = lambda state: self.component(state, "starship_captain", "tyr")  # noqa: E731
+        both = gene_of(run([captain("disrupted"), pfam("PF00067"), integrity("PF00067", "competent")]))
+        assert (both.integrity, both.integrity_kind) == ("degraded", "domain")
+        other = gene_of(run([captain("intact"), pfam("PF00067"), integrity("PF00067", "truncated_model")]))
+        assert (other.integrity, other.integrity_kind) == ("truncated_model", "catalytic")
+
+    def test_a_disrupted_component_blocks_e1_and_is_no_residue_check(self):
+        # a characterized reference that names no EC is consistent with the component's class (no enzyme family) and with the captain's
+        rows = [ref(ec=[])]
+        intact = gene_of(run([*rows, self.component("intact")]))
+        assert (intact.level, intact.integrity, intact.integrity_kind) == ("E1", "competent", "domain")
+        blocked = gene_of(run([*rows, self.component("disrupted")]))
+        assert blocked.level != "E1" and blocked.integrity == "degraded"
+        assert "not E1: integrity degraded (the Starship component nlr is disrupted: a called lesion lies in the gene) (P16)" in blocked.summary
+        # a component's state is no residue check: the class of a family component is no enzyme family, so nothing is said of a residue check
+        # (as for any such class), and the captain, a recombinase with no residue rule, still says that no residue rule read it
+        assert intact.integrity_checked is None and not [flag for flag in intact.flags if flag.flag.startswith("e1_")]
+        captain = gene_of(run([*rows, self.component("intact", "starship_captain", "tyr")]))
+        assert (captain.level, captain.integrity, captain.integrity_kind, captain.integrity_checked) == ("E1", "competent", "domain", False)
+        assert [flag.flag for flag in captain.flags if flag.flag.startswith("e1_")] == ["e1_without_integrity_check"]
+
+    def test_a_degraded_domain_does_not_block_a_reference_that_lacks_the_residue_itself(self):
+        rows = [pfam("PF00891"), ref(accession="I1SAJ7", ec=["2.1.1.-"])]
+        degraded = lambda listed: integrity("PF00501", "degraded", members_without=listed, lost_essential_sites=["glutamate"])  # noqa: E731
+        # the reference is one of the reviewed proteins the rule lists without the residue: E1 stays, the label stays degraded, the flag says why
+        kept = gene_of(run([*rows, degraded(["I1SAJ7", "O53521"])]))
+        assert (kept.level, kept.integrity, kept.integrity_kind, kept.integrity_checked) == ("E1", "degraded", "catalytic", True)
+        (flag,) = [flag for flag in kept.flags if flag.flag == "e1_degraded_as_reference"]
+        assert flag.reason == (
+            "a domain lacks an essential residue (PF00501) and so does the characterized reference I1SAJ7, which the rule lists among the "
+            "reviewed proteins without it, so E1 stays (P16)"
+        )
+        assert "Flags: e1_degraded_as_reference." in kept.summary
+        # another reference, a rule that lists none, and a second degraded domain whose rule does not list the reference: blocked, as before
+        for row in (degraded(["O53521"]), degraded([]), integrity("PF00501", "degraded")):
+            blocked = gene_of(run([*rows, row]))
+            assert blocked.level != "E1" and not [flag for flag in blocked.flags if flag.flag == "e1_degraded_as_reference"]
+            assert "not E1: integrity degraded (PF00501: an essential residue is lost) (P16)" in blocked.summary
+        two = gene_of(run([*rows, degraded(["I1SAJ7"]), integrity("PF00067", "degraded", members_without=["P99999"])]))
+        assert two.level != "E1" and "integrity degraded (PF00067 and PF00501: an essential residue is lost) (P16)" in two.summary
+
+    def test_a_best_copy_rule_gives_the_verdict_of_its_best_copy_and_the_other_copies_neither_label_nor_block(self):
+        """T821 (option A): an ABC transporter with one degenerate nucleotide-binding domain reads competent; the degraded copy is evidence and
+        a note, and does not block E1; a rule that reads its most severe copy is unchanged."""
+        best = {"copies": "best"}
+        rows = [pfam("PF00005"), pfam("PF00005", start=600, end=800), ref(ec=["7.6.2.2"]),
+                integrity("PF00005", "degraded", lost_essential_sites=["catalytic_glu"], **best), integrity("PF00005", "competent", **best)]
+        gene = gene_of(run(rows))
+        assert (gene.integrity, gene.integrity_kind, gene.level) == ("competent", "catalytic", "E1")
+        assert "PF00005: the best of its copies is competent, which the rule reads as the protein's (one intact copy suffices for the family); 1 other copy is degraded (T821)." in gene.summary
+        degraded_id = next(r.evidence_id for r in rows if r.feature_id == "PF00005:degraded")
+        assert degraded_id in gene.evidence_ids
+        # two degenerate copies: degraded, and E1 is blocked as before
+        both = gene_of(run([*rows[:3], integrity("PF00005", "degraded", **best), integrity("PF00005", "degraded", lost_essential_sites=["walker_a_lys"], **best)]))
+        assert both.integrity == "degraded" and both.level != "E1"
+        # the best order: truncated before degraded, and a copy not aligned is the last resort
+        order = gene_of(run([pfam("PF00005"), integrity("PF00005", "degraded", **best), integrity("PF00005", "truncated_model", **best), integrity("PF00005", "not_assessed", **best)]))
+        assert order.integrity == "truncated_model"
+        # without the qualifier (a rule that reads its most severe copy, or a row written before T821) the most severe copy decides, as before
+        severe = gene_of(run([pfam("PF00005"), integrity("PF00005", "degraded"), integrity("PF00005", "competent")]))
+        assert severe.integrity == "degraded" and "the best of its copies" not in severe.summary
+
+    def test_the_model_refuses_a_kind_without_a_check_and_e1_beside_degraded_without_the_flag(self):
+        gene = gene_of(run([pfam("PF00067"), integrity("PF00067", "competent")]))
+        for update, message in (
+            ({"integrity": "not_applicable", "integrity_source": None}, "integrity_kind names the check"),
+            ({"integrity": None, "integrity_source": None, "tools_run": []}, "integrity_kind names the check"),
+            ({"integrity": "not_assessed"}, "integrity_source names where a verdict"),
+            ({"integrity": "degraded", "integrity_source": "pirsr"}, "PIRSR is a positive-only source"),
+        ):
+            with pytest.raises(ValueError, match=message):
+                models.GeneAnnotation.model_validate({**gene.model_dump(), **update})
+        e1 = gene_of(run([pfam("PF00891"), ref(accession="I1SAJ7", ec=["2.1.1.-"]), integrity("PF00501", "degraded", members_without=["I1SAJ7"])]))
+        dumped = e1.model_dump()
+        with pytest.raises(ValueError, match="E1 needs no degraded catalytic domain"):
+            models.GeneAnnotation.model_validate({**dumped, "flags": [flag for flag in dumped["flags"] if flag["flag"] != "e1_degraded_as_reference"]})
+        with pytest.raises(ValueError, match="the flag e1_degraded_as_reference is of an E1 gene whose integrity is degraded"):
+            models.GeneAnnotation.model_validate({**gene.model_dump(), "level": "E3", "flags": [{"flag": "e1_degraded_as_reference", "reason": "x", "evidence_ids": []}]})
+
+    @staticmethod
+    def pirsr(rule: str = "PIRSR000001-1", gene: str = "G1") -> AnnotationEvidence:
+        return ev("catalytic_integrity", "integrity_status", f"{rule}:competent", gene, heuristic=True,
+                  qualifiers={"integrity_source": "pirsr", "positive_only": True, "integrity_kind": "catalytic", "status": "competent", "signature": rule, "site_labels": ["ACT_SITE"]})
+
+    def test_interproscan_pirsr_is_a_positive_only_source_used_only_where_nothing_else_reads_the_gene(self):
+        """T824 (option A): a PIRSR row gives competent, of the kind catalytic and the source pirsr, to a gene no other integrity row reads, says so in
+        the summary and counts as a residue check of an E1 gene; it never overrides a verdict of FunSuite's rules or a Starship component's."""
+        alone = gene_of(run([pfam("PF00067"), self.pirsr()]))
+        assert (alone.integrity, alone.integrity_kind, alone.integrity_source) == ("competent", "catalytic", "pirsr")
+        assert "Catalytic integrity from InterProScan's PIRSR rule PIRSR000001-1: its active-site or metal group holds its residues; this source reports no loss (T824)." in alone.summary
+        assert models.gene_annotation_export_facts(alone)["fs_integrity_source"] == "pirsr"
+        # a verdict of FunSuite's residue rules wins, whatever it is: the PIRSR row neither lifts a degraded gene nor counts beside a competent one
+        degraded = gene_of(run([pfam("PF00067"), integrity("PF00067", "degraded"), self.pirsr()]))
+        assert (degraded.integrity, degraded.integrity_source) == ("degraded", "residue_rule") and "PIRSR" not in degraded.summary
+        competent = gene_of(run([pfam("PF00067"), integrity("PF00067", "competent"), self.pirsr()]))
+        assert (competent.integrity, competent.integrity_source) == ("competent", "residue_rule")
+        # a disrupted Starship component is a verdict too: degraded, never lifted by PIRSR
+        component = gene_of(run([TestTheIntegrityCheckHasTwoKinds.component("disrupted"), self.pirsr()]))
+        assert (component.integrity, component.integrity_source) == ("degraded", "starship_component")
+        # an E1 gene read only by PIRSR is checked: no e1_without_integrity_check
+        e1 = gene_of(run([pfam("PF00891"), ref(ec=["2.1.1.-"]), self.pirsr()]))
+        assert e1.level == "E1" and e1.integrity_checked is True and "e1_without_integrity_check" not in [flag.flag for flag in e1.flags]
+        # the sources of the other verdicts
+        assert gene_of(run([pfam("PF00067"), integrity("PF00067", "truncated_model")])).integrity_source == "residue_rule"
+        finder = ev("antismash_harvest", "integrity_status", "PKS_KS:competent", qualifiers={"status": "competent"})
+        assert gene_of(run([finder])).integrity_source == "antismash_asf"
+        assert gene_of(run([TestTheIntegrityCheckHasTwoKinds.component("intact")])).integrity_source == "starship_component"
+        assert gene_of(run([pfam("PF00067")])).integrity_source is None  # not_assessed: no verdict, no source
+
+    def test_the_relabelling_changes_no_level_flag_or_role(self):
+        """What P16 read from the label not_applicable it now reads from the class: a transporter at E1 carries no P16 flag, an enzyme and a
+        gene with no class at E1 carry e1_without_integrity_check, exactly as before the labels moved."""
+        flags = lambda gene: [flag.flag for flag in gene.flags if flag.flag.startswith("e1_")]  # noqa: E731
+        transporter = gene_of(run([pfam("PF07690"), ref(ec=[])]))
+        assert transporter.level == "E1" and transporter.integrity_checked is None and flags(transporter) == []
+        enzyme = gene_of(run([pfam("PF00891"), ref(ec=["2.1.1.-"])]))
+        assert enzyme.level == "E1" and enzyme.integrity_checked is False and flags(enzyme) == ["e1_without_integrity_check"]
+        unclassed = gene_of(run([pfam("PF99999"), ref(ec=[])]))
+        assert (unclassed.level, unclassed.integrity, unclassed.integrity_checked) == ("E1", "not_applicable", False)
+        assert flags(unclassed) == ["e1_without_integrity_check"]
+
+
 class TestTheSummaries:
     def test_integrity_is_the_most_severe_label_not_applicable_for_a_non_enzyme_and_none_without_its_annotator(self):
         rows = [pfam("PF00067"), integrity("PF00067", "competent"), pfam("PF00106", start=300, end=500), integrity("PF00106", "truncated_model")]
         assert gene_of(run(rows)).integrity == "truncated_model"
-        assert gene_of(run([pfam("PF07690")])).integrity == "not_applicable"
-        assert gene_of(run([pfam("PF04082")])).integrity == "not_assessed"
+        # T820: with no verdict the class decides. A class that is no enzyme family (a transporter) is not_assessed of the kind domain, an
+        # enzyme class (a P450 with no row) not_assessed of the kind catalytic, and a gene with no protein class not_applicable with no kind
+        transporter = gene_of(run([pfam("PF07690")]))
+        assert (transporter.protein_class, transporter.integrity, transporter.integrity_kind) == ("mfs_transporter", "not_assessed", "domain")
+        enzyme = gene_of(run([pfam("PF00067")]))
+        assert (enzyme.protein_class, enzyme.integrity, enzyme.integrity_kind) == ("cytochrome_p450", "not_assessed", "catalytic")
+        unclassed = gene_of(run([pfam("PF99999")]))
+        assert (unclassed.protein_class, unclassed.integrity, unclassed.integrity_kind) == (None, "not_applicable", None)
         runs = [r for r in ALL_DONE if r.annotator != "catalytic_integrity"]
-        assert gene_of(run([pfam("PF07690")], tool_runs=runs)).integrity is None
+        not_run = gene_of(run([pfam("PF07690")], tool_runs=runs))
+        assert not_run.integrity is None and not_run.integrity_kind is None
 
     def test_a_gene_without_a_usable_translation(self):
         result = reconcile(

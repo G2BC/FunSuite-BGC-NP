@@ -445,7 +445,7 @@ export interface StarshipDashboardView {
   chemicalStructures: ChemicalStructuresView | null;
   chemicalClassification: ChemicalClassificationView | null;
   bioactivities: BioactivitiesView | null;
-  /** The catalytic-integrity and gene-family panels of an element with no detected cluster, drawn in Gene Annotation (an element with a cluster draws them in section 4); empty for one with a cluster. */
+  /** The integrity-check and gene-family panels of an element with no detected cluster, drawn in Gene Annotation (an element with a cluster draws them in section 4); empty for one with a cluster. */
   geneFamilies: BgcAnnotationPanel[];
   elementRecord: ElementRecord['rows'];
 }

@@ -1,8 +1,15 @@
-"""The catalytic-site rules of BGC Annotate and the Pfam models they are written on (T277; spec ``docs/bgc_annotate.md``
-§4.4 and §16).
+"""The residue rules of BGC Annotate's integrity check and the Pfam models they are written on (T277, T820; spec
+``docs/bgc_annotate.md`` §4.4 and §16).
+
+The integrity check has two kinds (T820, :data:`INTEGRITY_KINDS`): **catalytic integrity**, for an enzyme (the residues
+its catalysis needs: a catalytic residue, a cofactor or metal ligand of the active site), and **domain integrity**, for a
+protein that is no enzyme (the residues a binding domain needs to fold or bind: the zinc ligands of a DNA-binding
+domain). Each rule says which kind it checks (``integrity_kind``); the file, the annotator and the setup tool keep the
+names they had when every rule was catalytic (``catalytic_rules.yaml``, ``catalytic_integrity``): they are identifiers
+that results trees and installations record.
 
 ``resources/catalytic_rules.yaml`` (package data, written by ``resources/build_catalytic_rules.py``; edit it there)
-holds one rule per enzyme family: the Pfam models it applies to, pinned by accession version, HMMER checksum, length
+holds one rule per family: the Pfam models it applies to, pinned by accession version, HMMER checksum, length
 and the sha256 of the model's text, and on each model the essential and supporting sites as **match states** of that
 model, each with the residues allowed there. The match states were not typed: the build aligned each cited reference
 protein (a UniProtKB entry pinned by entry and sequence version and by sequence key) to the model with HMMER's
@@ -50,7 +57,21 @@ ACTIVE = "active"
 DRAFT = "draft"
 RULE_STATUSES = (ACTIVE, DRAFT)
 #: The kinds of site a rule checks (the words of the rows and the spec, §16).
-RULE_KINDS = ("catalytic", "catalytic_motif", "cofactor_ligand", "cofactor_binding_motif", "metal_ligand", "structural_metal")
+RULE_KINDS = ("catalytic", "catalytic_motif", "cofactor_ligand", "cofactor_attachment", "cofactor_binding_motif", "metal_ligand", "structural_metal")
+#: The two kinds of integrity check (T820, spec §4.4): ``catalytic`` for an enzyme's catalytic residues and the ligands of
+#: its active site, ``domain`` for the residues a non-enzyme domain needs (the zinc ligands of a DNA-binding domain). A
+#: rule names its kind (``integrity_kind``), each row it makes carries it, and reconciliation gives the gene the kind of
+#: the check that decided its label.
+CATALYTIC_KIND = "catalytic"
+DOMAIN_KIND = "domain"
+INTEGRITY_KINDS = (CATALYTIC_KIND, DOMAIN_KIND)
+#: How a gene's verdict for a model is read when the protein carries several copies of the model's domain (T821, spec §4.4):
+#: ``most_severe`` (a variant copy is a finding about the protein: the modules of a synthetase) or ``best`` (one intact copy
+#: suffices for the protein's function: a cited source says so for the family, the full-size ABC transporters whose first
+#: nucleotide-binding site is degenerate, the arrays of C2H2 zinc fingers). Every copy is a row either way.
+MOST_SEVERE_COPY = "most_severe"
+BEST_COPY = "best"
+COPY_READINGS = (MOST_SEVERE_COPY, BEST_COPY)
 #: Pfam's licence (https://www.ebi.ac.uk/interpro/about/pfam/: the Pfam data are CC0).
 PFAM_LICENCE = "CC0 1.0"
 SETUP_HINT = f"Run 'funsuite setup --tools {TOOL}' (it needs InterProScan installed: 'funsuite setup --tools interproscan')."
@@ -88,6 +109,10 @@ class ModelRule:
     sha256: str
     sites: tuple[Site, ...]
     extent: tuple[int, int] = (0, 0)
+    #: T820: the reviewed UniProtKB entries (accessions) with a domain of the model that lacks an essential residue of the rule, as the
+    #: curation measured them when the rule was written (``()`` for a rule whose members were not measured). A degraded row carries the
+    #: list, and reconciliation keeps the E1 of a gene whose characterized reference is one of them (P16).
+    members_without: tuple[str, ...] = ()
 
     @property
     def extent_length(self) -> int:
@@ -111,6 +136,17 @@ class Reference:
     model: str
     residues: Mapping[str, str]
     sources: tuple[Mapping[str, Any], ...]
+    #: T821: the stretch of the reference (1-based inclusive) that is aligned to the model, for a reference that carries several
+    #: copies of the domain (a C2H2 zinc-finger array): aligned whole, HMMER would pick one copy and, with a residue mutated,
+    #: another. ``None``: the whole protein, as every reference written before.
+    region: tuple[int, int] | None = None
+
+    def stretch(self, sequence: str) -> tuple[str, int]:
+        """The part of ``sequence`` that is aligned to the model and the position of its first residue (the annotator aligns each
+        domain's own stretch the same way)."""
+        if self.region is None:
+            return sequence, 1
+        return sequence[self.region[0] - 1 : self.region[1]], self.region[0]
 
     def position(self, site_id: str) -> int:
         return int(self.residues[site_id][1:])
@@ -133,6 +169,10 @@ class Rule:
     references: tuple[Reference, ...]
     citations: tuple[Mapping[str, Any], ...]
     exceptions: tuple[str, ...] = ()
+    #: Which integrity check the rule is (T820): ``catalytic`` (an enzyme's catalysis) or ``domain`` (a non-enzyme domain).
+    integrity_kind: str = CATALYTIC_KIND
+    #: T821: how several copies of the domain on one protein are read (:data:`COPY_READINGS`).
+    copies: str = MOST_SEVERE_COPY
 
     @property
     def active(self) -> bool:
@@ -189,6 +229,12 @@ def parse_rules(data: Mapping[str, Any], sha256: str = "") -> RuleSet:
             raise CatalyticRulesError(f"{RULES_FILE}: rule {rule_id} has the status {status!r} ({', '.join(RULE_STATUSES)})")
         if kind not in RULE_KINDS:
             raise CatalyticRulesError(f"{RULES_FILE}: rule {rule_id} has the kind {kind!r} ({', '.join(RULE_KINDS)})")
+        integrity_kind = str(_need(raw, "integrity_kind", rule_id))
+        if integrity_kind not in INTEGRITY_KINDS:
+            raise CatalyticRulesError(f"{RULES_FILE}: rule {rule_id} has the integrity kind {integrity_kind!r} ({', '.join(INTEGRITY_KINDS)})")
+        copies = str(_need(raw, "copies", rule_id))
+        if copies not in COPY_READINGS:
+            raise CatalyticRulesError(f"{RULES_FILE}: rule {rule_id} reads its copies as {copies!r} ({', '.join(COPY_READINGS)})")
         models = []
         for model in _need(raw, "models", rule_id):
             accession = str(_need(model, "accession", rule_id))
@@ -222,6 +268,7 @@ def parse_rules(data: Mapping[str, Any], sha256: str = "") -> RuleSet:
                     sha256=str(_need(model, "sha256", f"{rule_id}/{accession}")),
                     sites=sites,
                     extent=(extent[0], extent[1]),
+                    members_without=tuple(str(accession) for accession in model.get("members_without") or ()),
                 )
             )
         references = []
@@ -240,6 +287,7 @@ def parse_rules(data: Mapping[str, Any], sha256: str = "") -> RuleSet:
                     model=model,
                     residues={str(k): str(v) for k, v in (_need(ref, "residues", f"{rule_id}/{accession}")).items()},
                     sources=tuple(dict(source) for source in ref.get("sources") or ()),
+                    region=None if ref.get("region") is None else (int(ref["region"][0]), int(ref["region"][1])),
                 )
             )
         rule = Rule(
@@ -252,6 +300,8 @@ def parse_rules(data: Mapping[str, Any], sha256: str = "") -> RuleSet:
             references=tuple(references),
             citations=tuple(dict(citation) for citation in raw.get("citations") or ()),
             exceptions=tuple(str(text) for text in raw.get("exceptions") or ()),
+            integrity_kind=integrity_kind,
+            copies=copies,
         )
         model_ids = {model.accession for model in rule.models}
         for ref in rule.references:

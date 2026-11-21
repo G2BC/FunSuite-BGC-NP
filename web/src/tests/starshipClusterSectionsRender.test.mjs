@@ -57,7 +57,7 @@ describe('the dashboard of SSB002279.1 draws sections 4 to 7 as the approved pag
   });
 
   it('the panels of sections 4 to 7 are the page\'s, in its order', () => {
-    assert.deepStrictEqual(panelsOf(html, 'BGC Annotation'), ['Roles: the cluster against the rest of the element', 'Core enzymes', 'Catalytic integrity', 'Precursor and tailoring enzymes', 'CAZymes', 'P450', 'Regulator families', 'Curated reference match: BGC_001']);
+    assert.deepStrictEqual(panelsOf(html, 'BGC Annotation'), ['Roles: the cluster against the rest of the element', 'Core enzymes', 'Integrity check', 'Precursor and tailoring enzymes', 'CAZymes', 'P450', 'Regulator families', 'Curated reference match: BGC_001']);
     assert.deepStrictEqual(panelsOf(html, 'Chemical Structures'), ['Compounds of the structure of record', 'Closest characterized clusters']);
     assert.deepStrictEqual(panelsOf(html, 'Chemical Classification'), ['NP-Classifier', 'ClassyFire', 'Substituents', 'Alternative parents', 'CHAMOIS classes: BGC_001', 'Classes of the cluster']);
     assert.deepStrictEqual(panelsOf(html, 'Bioactivities, Pharmacokinetics and ADMET'), ['Against the approved drugs', 'Physicochemical properties', 'Toxicity calls', 'ADMET-AI: percentile among approved drugs', 'Deep-PK: the calls', 'Deep-PK: the measured values']);
@@ -201,7 +201,7 @@ describe('an older result and an element whose genes have families draw what the
     const html = await page(record);
     assert.deepStrictEqual(emptyDashboardParts(html), []);
     const annotation = panelsOf(html, 'Gene Annotation');
-    for (const title of ['Catalytic integrity', 'Precursor and tailoring enzymes', 'CAZymes', 'P450']) assert.ok(annotation.includes(title), title);
+    for (const title of ['Integrity check', 'Precursor and tailoring enzymes', 'CAZymes', 'P450']) assert.ok(annotation.includes(title), title);
     assert.strictEqual(panelsOf(html, 'BGC Annotation'), null);
   });
 });

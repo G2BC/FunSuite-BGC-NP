@@ -90,8 +90,8 @@ function item(panel: GenomeAnnotationPanel): PanelItem {
 /**
  * Section 4 of the GENOME dashboard, BGC Annotation (T804; the function `bgc_annotation` (genome branch) of `docs/redesign/tools/build_sections.py`): what the genes of the clusters are, over every cluster.
  * Heading figures: the clusters with a curated match (S1, S2), related (S3) and weak (S4), the scaffold biosynthesis genes, the tailoring enzymes and the families of regulators and of transporters.
- * Panels, in the user's order: role composition of every cluster; curated label; how close to a curated cluster; protein class; gene roles by class; core enzymes; catalytic checks of the cores; catalytic
- * integrity; precursor and tailoring enzymes; CAZymes; P450; MEROPS; regulator families; transporter families; the virulence axis; the self-resistance summary, only while the release gate of the track is
+ * Panels, in the user's order: role composition of every cluster; curated label; how close to a curated cluster; protein class; gene roles by class; core enzymes; catalytic checks of the cores;
+ * the integrity check of each kind; precursor and tailoring enzymes; CAZymes; P450; MEROPS; regulator families; transporter families; the virulence axis; the self-resistance summary, only while the release gate of the track is
  * open. A panel is drawn only when the result has records for it, and a chart that names a cluster is a link to it. `null` for a result with no gene summary of any cluster.
  */
 export const GenomeBgcAnnotationSection: React.FC<{ view: GenomeBgcAnnotationView | null }> = ({ view }) => {

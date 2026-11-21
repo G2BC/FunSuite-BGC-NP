@@ -1,11 +1,15 @@
-"""BGC Annotate: catalytic-site and integrity checks on HMM alignments (T277; spec ``docs/bgc_annotate.md``
-§3, §4.1, §4.4, §5, §7, §8, §9 and §16, "The catalytic-integrity annotator").
+"""BGC Annotate: the integrity check, residue rules on HMM alignments (T277, T820; spec ``docs/bgc_annotate.md``
+§3, §4.1, §4.4, §5, §7, §8, §9 and §16, "The integrity check").
 
-A family label is not a working enzyme: homology and EC predictors keep the original function on proteins whose
-catalytic residues are gone (spec §9 quotes the EnzymARC benchmark). The annotator ``catalytic_integrity`` checks, on
-the proteins of the consolidated BGCs, the residues a cited source makes essential for a family, and labels each
-domain's integrity. It writes evidence, never a role or a level (spec §3.3); reconciliation (T279) reads the labels
-(P9, P16; E2 needs integrity ``competent`` for the family).
+A family label is not a working protein: homology and EC predictors keep the original function on proteins whose
+catalytic residues are gone (spec §9 quotes the EnzymARC benchmark). The annotator ``catalytic_integrity`` (the
+identifier it has had since every rule was catalytic; the feature is the **integrity check**) checks, on the proteins
+in scope, the residues a cited source makes essential for a family, and labels each domain's integrity. A rule is of
+one of two kinds (T820, ``catalytic_rules.INTEGRITY_KINDS``): **catalytic integrity** for an enzyme's catalytic
+residues and active-site ligands, **domain integrity** for the residues a non-enzyme domain needs (the zinc ligands
+of the Zn2Cys6 DNA-binding domain); every row carries its rule's kind (``integrity_kind``). It writes evidence, never
+a role or a level (spec §3.3); reconciliation (T279) reads the labels (P9, P16; E2 needs integrity ``competent`` for
+the family).
 
 * **Which domains.** The Pfam matches of the InterProScan run of the BGC proteins that ``interproscan_ingest`` makes
   earlier in the same BGC Annotate run (decision 41, T316; read, never run again: ``AnnotatorContext.runs``), streamed
@@ -86,8 +90,9 @@ from .interproscan_ingest import (
 ANNOTATOR = "catalytic_integrity"
 TOOL = "funsuite"
 #: The version of this module's reading, alignment and labels: it is in the cache key, so a change assesses every
-#: protein again (2: the ``motif_canonical`` qualifier of the heme-thiolate Cys row, T488).
-CATALYTIC_VERSION = "2"
+#: protein again (2: the ``motif_canonical`` qualifier of the heme-thiolate Cys row, T488; 3: the ``integrity_kind``
+#: qualifier of every row, T820; 4: the ``copies`` qualifier, T821; 5: the positive-only rows of InterProScan's PIRSR, T824).
+CATALYTIC_VERSION = "5"
 
 CATALYTIC_SITE = "catalytic_site"
 INTEGRITY_STATUS = "integrity_status"
@@ -115,12 +120,29 @@ NOT_COVERED = "not_covered"
 CHAIN_TOLERANCE_STATES = 10
 #: The InterProScan members whose site annotations are cross-referenced in a ``catalytic_site`` row.
 SITE_MEMBERS = ("PIRSR", "CDD", "SFLD")
+#: T824 (the user's option A of 2026-11-21): InterProScan reports a group of a PIRSR rule's sites only when every residue of the group meets its
+#: condition, and drops a location with no such group (``pipeline/modules/pirsr/main.nf``, ``PARSE_PIRSR``). A reported group whose sites carry one of
+#: these labels (a catalytic residue, a metal ligand) is positive evidence of catalytic integrity; it can never show a loss.
+PIRSR = "PIRSR"
+PIRSR_CATALYTIC_LABELS = ("ACT_SITE", "METAL")
+PIRSR_SOURCE = "pirsr"
+PIRSR_METHOD = heuristic_method("pirsr-integrity")
+PIRSR_RULE = (
+    "competent when InterProScan reports a group of the PIRSR rule whose sites include an active-site residue (ACT_SITE) or a metal ligand (METAL): "
+    "InterProScan reports a group only when every residue of the group meets the rule's condition (pipeline/modules/pirsr/main.nf), so a "
+    "reported group shows its residues are there; a lost residue is not reported, so this source never gives degraded"
+)
 STATUS_RULE = (
     "truncated_model when the aligned match states cover less than the coverage threshold of the model's extent (the "
     "match states the rule's references align to) or do not reach an essential site; else degraded when an essential site holds another residue or a deletion; else competent; "
     "not_assessed when the protein's stretch does not align to the model"
 )
 ALIGNER = "hmmalign"
+#: What each kind of integrity check is (T820, spec §4.4): the words of a row's ``integrity_kind_means``.
+INTEGRITY_KIND_MEANS = {
+    cr.CATALYTIC_KIND: "catalytic integrity: the residues an enzyme's catalysis needs (a catalytic residue, a cofactor or metal ligand of the active site)",
+    cr.DOMAIN_KIND: "domain integrity: the residues a domain that is no enzyme needs to fold or bind (the zinc ligands of a DNA-binding domain)",
+}
 
 
 @dataclass(frozen=True)
@@ -447,6 +469,8 @@ class _ProteinReading:
     length: int
     locations: dict[str, list[Location]] = field(default_factory=dict)
     sites: list[dict[str, Any]] = field(default_factory=list)
+    #: T824: each location of a PIRSR match InterProScan reported, with its sites (a location exists only with a passing group)
+    pirsr: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass
@@ -489,6 +513,18 @@ def read_run(run_dir: Path, record: Mapping[str, Any], scope: Mapping[str, Prote
                 if library.casefold() == "pfam":
                     releases.add(str(library_release.get("version") or ""))
                 for location in match.get("locations") or []:
+                    if library.upper() == PIRSR:  # T824
+                        loc_start, loc_end = _int(location.get("start")), _int(location.get("end"))
+                        reported = [
+                            {"description": _clean(site.get("description")), "residue": _clean(where.get("residue")), "start": _int(where.get("start")), "end": _int(where.get("end"))}
+                            for site in location.get("sites") or []
+                            for where in site.get("siteLocations") or []
+                        ]
+                        if loc_start is not None and loc_end is not None and reported:
+                            reading.pirsr.append(
+                                {"signature": accession, "release": str(library_release.get("version") or ""), "start": loc_start, "end": loc_end,
+                                 "evalue": _float(location.get("evalue")), "score": _float(location.get("score")), "sites": reported}
+                            )
                     if library.upper() in SITE_MEMBERS:
                         for site in location.get("sites") or []:
                             for where in site.get("siteLocations") or []:
@@ -593,6 +629,8 @@ def domain_rows(
         "rule": rule.id,
         "family": rule.family,
         "kind": rule.kind,
+        "integrity_kind": rule.integrity_kind,
+        "copies": rule.copies,
         "model": model.accession,
         "model_version": model.version,
         "model_name": model.name,
@@ -651,9 +689,56 @@ def domain_rows(
                 "lost_essential_sites": assessment.lost,
                 "uncovered_essential_sites": assessment.not_covered,
                 "degraded_means": "an essential residue of the family is not there; not a call that the protein is nonfunctional (spec §4.4, P9)",
+                "integrity_kind_means": INTEGRITY_KIND_MEANS[rule.integrity_kind],
+                # T820: the characterized proteins the rule's curation found without the residue; reconciliation keeps the E1 of a gene whose reference is one (P16)
+                **({"members_without": list(model.members_without)} if assessment.status == DEGRADED and model.members_without else {}),
             },
         )
     )
+    return rows
+
+
+def pirsr_rows(locations: Sequence[Mapping[str, Any]], interproscan_version: str) -> list[dict[str, Any]]:
+    """T824 (option A): one ``integrity_status`` row ``<PIRSR rule>:competent`` per PIRSR location InterProScan reported with a site labelled
+    :data:`PIRSR_CATALYTIC_LABELS`; positive only (``positive_only``, ``integrity_source`` ``pirsr``). Two locations of one rule are one row (the first)."""
+    rows: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for location in locations:
+        labels = sorted({str(site.get("description") or "").split(":", 1)[0].strip() for site in location["sites"]})
+        if not set(labels) & set(PIRSR_CATALYTIC_LABELS) or location["signature"] in seen:
+            continue
+        seen.add(location["signature"])
+        rows.append(
+            _row(
+                INTEGRITY_STATUS,
+                PIRSR_METHOD,
+                feature_id=f"{location['signature']}:{COMPETENT}",
+                feature_label=f"InterProScan PIRSR rule {location['signature']}: its {', '.join(label for label in labels if label in PIRSR_CATALYTIC_LABELS)} group holds its residues",
+                q_start=location["start"],
+                q_end=location["end"],
+                db_name=PIRSR,  # the rule's database and release, as InterProScan names them, not FunSuite's rules file
+                db_version=location["release"] or None,
+                score=location["score"],
+                score_kind="hmmsearch_bits" if location["score"] is not None else None,
+                evalue=location["evalue"],
+                qualifiers={
+                    "rule": PIRSR_SOURCE,
+                    "integrity_source": PIRSR_SOURCE,
+                    "positive_only": True,
+                    "integrity_kind": cr.CATALYTIC_KIND,
+                    "status": COMPETENT,
+                    "signature": location["signature"],
+                    "pirsr_release": location["release"],
+                    "interproscan_version": interproscan_version,
+                    "site_labels": labels,
+                    "sites": list(location["sites"]),
+                    "evalue": location["evalue"],
+                    "score": location["score"],
+                    "status_rule": PIRSR_RULE,
+                    "integrity_kind_means": INTEGRITY_KIND_MEANS[cr.CATALYTIC_KIND],
+                },
+            )
+        )
     return rows
 
 
@@ -785,6 +870,8 @@ class CatalyticIntegrity(Annotator):
                             protein.translation,
                         )
                     )
+            # T824: InterProScan's PIRSR as a positive-only source; reconciliation reads these rows only for a gene no rule of FunSuite's read
+            rows[protein.seq_key].extend(pirsr_rows(protein_reading.pirsr, reading.version))
         (workdir / "alignments.sto").write_text("".join(block for block in stockholm if block), encoding="utf-8")
         with self._lock:
             self._seconds += time.monotonic() - started
@@ -817,6 +904,7 @@ class CatalyticIntegrity(Annotator):
         """``metadata.annotator_summaries.catalytic_integrity``: the run read, the rules and models, the domains by label
         and by rule, the genes behind each label, and the rows per feature type."""
         by_status: dict[str, int] = {status: 0 for status in STATUSES}
+        by_kind: dict[str, dict[str, int]] = {kind: {} for kind in cr.INTEGRITY_KINDS}
         by_rule: dict[str, dict[str, int]] = {}
         genes_by_status: dict[str, set[str]] = {status: set() for status in STATUSES}
         gene_worst: dict[str, str] = {}
@@ -824,6 +912,7 @@ class CatalyticIntegrity(Annotator):
         by_type: dict[str, dict[str, int]] = {}
         genes_by_type: dict[str, set[str]] = {}
         assessed = 0
+        pirsr: dict[str, Any] = {"rows": 0, "genes": set(), "rules": set()}  # T824: InterProScan's PIRSR rows, apart from the residue rules' domains
         sites: dict[str, Any] = {"gene_rows": 0, "essential": 0, "by_state": {PRESENT: 0, SUBSTITUTED: 0}, "with_an_upstream_site": 0}
         for key, protein_rows in rows.items():
             tags = context.proteins[key].locus_tags if key in context.proteins else ()
@@ -839,12 +928,20 @@ class CatalyticIntegrity(Annotator):
                     sites["with_an_upstream_site"] += len(tags) if qualifiers.get("upstream_sites") else 0
                 if feature_type != INTEGRITY_STATUS:
                     continue
+                if qualifiers.get("integrity_source") == PIRSR_SOURCE:
+                    pirsr["rows"] += len(tags)
+                    pirsr["genes"].update(tags)
+                    pirsr["rules"].add(str(qualifiers.get("signature")))
+                    continue
                 status = str(qualifiers.get("status"))
                 rule = str(qualifiers.get("rule"))
                 assessed += len(tags)
                 by_status[status] = by_status.get(status, 0) + len(tags)
                 by_rule.setdefault(rule, {}).setdefault(status, 0)
                 by_rule[rule][status] += len(tags)
+                kind = str(qualifiers.get("integrity_kind") or cr.CATALYTIC_KIND)
+                by_kind.setdefault(kind, {}).setdefault(status, 0)
+                by_kind[kind][status] += len(tags)
                 genes_by_status.setdefault(status, set()).update(tags)
                 for tag in tags:
                     previous = gene_worst.get(tag)
@@ -881,6 +978,7 @@ class CatalyticIntegrity(Annotator):
                 "version": rule_set.version,
                 "pfam_release": rule_set.pfam_release,
                 "active": [rule.id for rule in rule_set.active_rules()],
+                "by_integrity_kind": {kind: [rule.id for rule in rule_set.active_rules() if rule.integrity_kind == kind] for kind in cr.INTEGRITY_KINDS},
                 "draft": [rule.id for rule in rule_set.rules if not rule.active],
                 "left_out": [str(entry.get("rule") or entry.get("what") or "") for entry in rule_set.left_out],
                 "models": sorted(rule_set.active_models()),
@@ -897,6 +995,7 @@ class CatalyticIntegrity(Annotator):
                 "assessed": assessed,
                 "genes": len(gene_worst),
                 "by_status": dict(by_status),
+                "by_integrity_kind": {kind: dict(sorted(counts.items())) for kind, counts in by_kind.items()},
                 "by_rule": {rule: dict(sorted(counts.items())) for rule, counts in sorted(by_rule.items())},
                 "aligned_now": domains_now,
                 "wall_time_s": round(seconds, 3),
@@ -909,6 +1008,8 @@ class CatalyticIntegrity(Annotator):
                 "most_severe_label_order": list(STATUSES),
                 "by_status": {status: sorted(tags) for status, tags in genes_by_status.items() if tags},
             },
+            # T824: InterProScan's PIRSR as a positive-only source (reconciliation reads a row only for a gene no other source reads)
+            "pirsr": {"rows": pirsr["rows"], "genes": len(pirsr["genes"]), "rules": sorted(pirsr["rules"]), "labels": list(PIRSR_CATALYTIC_LABELS), "rule": PIRSR_RULE},
             "flagged": {status: sorted(entries, key=lambda e: (e["locus_tag"], str(e["model"]), e["span"])) for status, entries in flagged.items() if entries},
             # a site whose residue InterProScan's PIRSR, CDD or SFLD member also annotates (an upstream corroboration of
             # the rule's position, never an input of the label)

@@ -13009,7 +13009,7 @@ describe('A step number is spelled in utils/steps.ts only; the stages and labels
     // The About page's BGC Annotate panel says what the step gives each gene and each BGC and that reconciliation decides (the annotators are its
     // Tools line and the encyclopedia's rows: InterProScan and SMIPS run on the proteins of the BGCs only), and names its outputs
     assert.match(about, /<StepCard\s+step=\{BGC_ANNOTATE\}\s/);
-    assert.match(about, /one role, an evidence level from E1 to E5, an integrity verdict for its catalytic sites and a product name, and each BGC a curated-match label/);
+    assert.match(about, /one role, an evidence level from E1 to E5, an integrity check \(catalytic or domain\) and a product name, and each BGC a curated-match label/);
     assert.match(about, /write evidence rows; reconciliation then applies the policies as data\./);
     assert.match(about, /Every installed member \(CATH-Gene3D, CDD, Pfam, PANTHER, PIRSF, SUPERFAMILY and more\) with GO terms and pathways, on the proteins of the consolidated BGCs only/);
     assert.doesNotMatch(about, /so no gene carries a role|reconciliation that gives each gene one role and level is not built/);
@@ -13989,7 +13989,7 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
   const HELPER = 'utils/annotationRecord.ts';
   const FIELDS = [
     'annotation', 'context_rows', 'role_counts', 'level_counts', 'tailoring_profile', 'tf_families', 'tc_families',
-    'integrity_fraction', 'unknown_fraction', 'evidence_ids', 'tools_run', 'protein_class', 'reaction_class', 'function_withheld', 'integrity_checked', 'level_independent', 'level_counts_independent', 'tm_count',
+    'integrity_fraction', 'unknown_fraction', 'evidence_ids', 'tools_run', 'protein_class', 'reaction_class', 'function_withheld', 'integrity_checked', 'integrity_kind', 'integrity_source', 'level_independent', 'level_counts_independent', 'tm_count',
     'level_hint', 'evidence_class', 'locus_tags',
     // T481 (shown since T505): the localization values and the secretion class are read by the helper alone (`geneLocalization`, `geneSecretion`)
     'localization_top', 'localization_set', 'localization_fraction_read', 'localization_partial_sequence', 'gpi_proxy', 'secretion_class',
@@ -14123,7 +14123,7 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     }
     const table = sources[`${ANNOTATION_DIR}/GeneRoleTable.tsx`] ?? '';
     // T614, T803: the table is the table of a BGC's genes (the genes no BGC lists are the Starship's Genes view's); its region is named by the subject's noun phrase ("Genes of this cluster")
-    if (!/role="region"\s+aria-label=\{`\$\{subject\.genes\} with their product, role, evidence level, protein class, catalytic integrity, localization and secretion \(scrolls on a narrow screen\)`\}\s+tabIndex=\{0\}\s+className="overflow-auto max-h-\[32rem\][^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"/.test(table)
+    if (!/role="region"\s+aria-label=\{`\$\{subject\.genes\} with their product, role, evidence level, protein class, integrity, localization and secretion \(scrolls on a narrow screen\)`\}\s+tabIndex=\{0\}\s+className="overflow-auto max-h-\[32rem\][^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"/.test(table)
       || !/genes: 'Genes of this cluster',/.test(table) || /genes: 'Genes outside every BGC',/.test(table)) {
       found.push('the gene role table is a labelled scroll region with the ring pair');
     }
@@ -16625,7 +16625,7 @@ describe('The localization call, the partial-sequence flag and the secretion cla
     must(TABLE, /const secretion = geneSecretion\(gene, states, record\);/, 'the class is read through the helper with the run\'s record');
     must(TABLE, /<td colSpan=\{columnCount\}/, 'the empty row spans the columns drawn');
     must(TABLE, /secretion=\{secretion\}\s+onRetryEvidence/, 'the drawer gets the run\'s secretion record');
-    must(TABLE, /aria-label=\{`\$\{subject\.genes\} with their product, role, evidence level, protein class, catalytic integrity, localization and secretion/, 'the scroll region is named with the merged columns');
+    must(TABLE, /aria-label=\{`\$\{subject\.genes\} with their product, role, evidence level, protein class, integrity, localization and secretion/, 'the scroll region is named with the merged columns');
     // the drawer and the gene panel
     must(DRAWER, /<LocalizationDetail gene=\{gene\} states=\{states\} \/>/, 'the drawer\'s localization block is the detail');
     must(DRAWER, /<div className="space-y-1" data-testid="annotation-gene-secretion">\s*<Term rule=\{<RuleLink id="BA-25" \/>\}>Classical secretion<\/Term>\s*<Value>\s*<SecretionDetail secretion=\{secretionView\.secretion\} \/>/, 'the drawer has a block of the classical-secretion class, only for a gene that has one');
@@ -23036,7 +23036,7 @@ describe('A genome\'s Clusters view is ONE table of its clusters in three sets o
     must(PARTS, /if \(page\.pages <= 1\) return null;/, 'no pager for one page');
     mustNot(PARTS, /useState|window\.scrollTo|\btext-white\b|\bopacity-/, 'a state, a scroll, white text or an opacity');
     // the Annotation set: the value columns are drawn only for a value, the rows say "not computed" in one cell
-    must(ANNOTATION, /\{columns\.integrity && <th scope="col" className=\{HEAD_CELL\}>Catalytic integrity<\/th>\}/, 'the integrity column needs a residue check');
+    must(ANNOTATION, /\{columns\.integrity && <th scope="col" className=\{HEAD_CELL\}>Integrity check<\/th>\}/, 'the integrity column needs a residue check');
     must(ANNOTATION, /\{columns\.tfFamilies && <th scope="col" className=\{HEAD_CELL\}>Transcription-factor families<\/th>\}/, 'the family columns need a name');
     must(ANNOTATION, /\{columns\.failedAnnotators && <th scope="col" className=\{HEAD_CELL\}>Failed annotators<\/th>\}/, 'the annotators that ran are a method list, not data: only a failure has a column (T630)');
     must(ANNOTATION, /<td colSpan=\{columnCount - 2\} className=\{CELL\} data-testid="bgc-annotate-row-note">/, 'a cluster with no summary says so in one cell and shows no count');
@@ -23133,7 +23133,7 @@ describe('A genome\'s Clusters view is ONE table of its clusters in three sets o
       ['a page link that keeps the window where it was', PARTS, '<a {...pageLinkProps(href)} aria-label={name}', '<a href={href} aria-label={name}'],
       ['the end of the list removed', PARTS, 'role="link" aria-disabled="true"', 'aria-hidden="true"'],
       ['a pager for one page', PARTS, 'if (page.pages <= 1) return null;', ''],
-      ['the integrity column always drawn', ANNOTATION, '{columns.integrity && <th scope="col" className={HEAD_CELL}>Catalytic integrity</th>}', '<th scope="col" className={HEAD_CELL}>Catalytic integrity</th>'],
+      ['the integrity column always drawn', ANNOTATION, '{columns.integrity && <th scope="col" className={HEAD_CELL}>Integrity check</th>}', '<th scope="col" className={HEAD_CELL}>Integrity check</th>'],
       ['the family column always drawn', ANNOTATION, '{columns.tfFamilies && <th scope="col" className={HEAD_CELL}>Transcription-factor families</th>}', '<th scope="col" className={HEAD_CELL}>Transcription-factor families</th>'],
       ['the annotators that ran back', ANNOTATION, '{columns.failedAnnotators && <th scope="col" className={HEAD_CELL}>Failed annotators</th>}', '<th scope="col" className={HEAD_CELL}>Failed annotators</th>'],
       ['a row of counts for a cluster with no summary', ANNOTATION, '<td colSpan={columnCount - 2} className={CELL} data-testid="bgc-annotate-row-note">', '<td colSpan={1} className={CELL} data-testid="bgc-annotate-row-note">'],
@@ -23490,5 +23490,116 @@ describe('The host context of the run is a fact of a dashboard head, with a tool
     assert.ok(asked.some((f) => f.includes('reads the host context line')), JSON.stringify(asked));
     // the About page that stops saying it is found
     caught(ABOUT, 'The head of a dashboard names the host context the run declared', 'The unit line names the host context the run declared', 'the About page says the head names');
+  });
+});
+
+describe('The integrity check of two kinds is read in one place and named by its kind (T820)', () => {
+  // T820: the feature is the INTEGRITY CHECK, of two kinds: "Catalytic integrity" (an enzyme) and "Domain integrity" (a protein that is no enzyme: a regulator, a Starship component). The reader
+  // (`utils/annotationRecord.ts`) gives a verdict its `kind` and `title`, and says "Integrity check" for a record that names no kind (a report written before T820: never inferred); the words of
+  // the two kinds live THERE alone (`INTEGRITY_KIND_LABELS`, kept equal to the vocabulary by `annotationRecord.test.mjs`), so a table, the drawer, the card and the dashboards ask for them. The
+  // dashboards draw one donut for each kind (`integrityPanels`), the legacy single donut for a result with no kind. `integrityKinds.test.mjs` renders it; this block pins what a source scan can.
+  const read = (...parts) => fs.readFileSync(path.join(webSrcDir, ...parts), 'utf-8');
+  const strip = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const HELPER = 'utils/annotationRecord.ts';
+  const DRAWER = 'components/annotation/AnnotationEvidenceDrawer.tsx';
+  const TABLES = ['components/annotation/GeneRoleTable.tsx', 'components/genes/StarshipGenesTable.tsx'];
+  const CARD = 'components/annotation/BgcAnnotationCard.tsx';
+  const COLUMN = 'components/explorer/ClusterAnnotationTable.tsx';
+  const SECTION = 'components/dashboard/sections/BgcAnnotationSection.tsx';
+  const PANELS = 'utils/bgcAnnotationDashboard.ts';
+  const GENOME = 'utils/genomeBgcAnnotation.ts';
+  const GENES = 'utils/dashboardGenes.ts';
+  const ABOUT = 'pages/AboutPage.tsx';
+  // the Chemical Structure record's own `integrity` of a CORE enzyme (antiSMASH's active-site checks of a PKS or NRPS core) is a catalytic check by definition and says so: it is no gene's verdict
+  const CORE_CHECK = ['components/structure/CoreRouteTable.tsx', 'utils/structureRoute.ts'];
+  const sourcesNow = () => Object.fromEntries(getAllFiles(webSrcDir, ['.ts', '.tsx']).filter((f) => !path.relative(webSrcDir, f).startsWith('tests')).map((f) => [path.relative(webSrcDir, f), fs.readFileSync(f, 'utf-8')]));
+
+  function findings(all) {
+    const found = [];
+    const code = (rel) => strip(all[rel] ?? '');
+    const must = (rel, pattern, why) => {
+      if (!pattern.test(code(rel))) found.push(`${rel}: ${why}`);
+    };
+    // the reader: a verdict has its kind and title, an unknown or missing kind is no kind, and the cell line names the kind
+    must(HELPER, /const integrityKind = isIntegrityKind\(raw\.integrity_kind\) \? raw\.integrity_kind : null;/, 'the kind is the record\'s, or none: never inferred');
+    must(HELPER, /kind: integrityKind,\s*title: integrityTitle\(integrityKind\),/, 'a verdict carries its kind and its title');
+    must(HELPER, /export const integrityTitle = \(kind: IntegrityKind \| null\): string => \(kind === null \? INTEGRITY_CHECK_TITLE : INTEGRITY_KIND_LABELS\[kind\]\);/, 'the title is the kind\'s label, or Integrity check');
+    must(HELPER, /export const integrityLine = \(value: \{ kind: IntegrityKind \| null; title: string; word: string; source\?: IntegrityVerdictSource \| null \}\): string =>\n  `\$\{value\.kind === null \? 'Integrity' : value\.title\}: \$\{value\.word\}\$\{value\.source === 'pirsr' \? ' \(PIRSR\)' : ''\}`;/, 'the cell line names the kind, a record with no kind keeps "Integrity: ...", and a PIRSR verdict says its source (T824)');
+    must(HELPER, /export const INTEGRITY_CHECK_TITLE = 'Integrity check';/, 'the name of the feature is "Integrity check"');
+    must(HELPER, /'e1_degraded_as_reference',\s*'structure_te_like',\s*\];/, 'the flag e1_degraded_as_reference is one of the flags, before structure_te_like (the vocabulary\'s order)');
+    // the drawer, the tables, the card and the column say it from the reader
+    must(DRAWER, /<Term rule=\{<RuleLink id="BA-9" \/>\}>\{gene\.integrity\.value\.title\}<\/Term>/, 'the term is the verdict\'s title, with the rule link BA-9');
+    for (const rel of TABLES) {
+      must(rel, /\{integrityLine\(/, 'the cell line comes from integrityLine');
+      if (/Integrity: \{/.test(code(rel))) found.push(`${rel}: a table writes "Integrity:" itself`);
+    }
+    must(CARD, /<Heading rule=\{<RuleLink id="BA-9" \/>\}>Integrity check<\/Heading>/, 'the card\'s heading is "Integrity check" (the fraction counts both kinds)');
+    must(COLUMN, /\{columns\.integrity && <th scope="col" className=\{HEAD_CELL\}>Integrity check<\/th>\}/, 'the column heading is "Integrity check"');
+    // the dashboards: one donut for each kind, named by its title, from the one function
+    must(SECTION, /name=\{panel\.kind === 'checks' \? 'Core enzymes by the active-site check' : `Genes by \$\{panel\.title\.toLowerCase\(\)\}`\}/, 'the donut\'s name follows its title');
+    must(PANELS, /return INTEGRITY_KINDS\.flatMap\(\(kind\) => \{/, 'one donut for each kind, catalytic then domain');
+    must(PANELS, /genes\.filter\(\(gene\) => gene\.integrityKind === kind\)/, 'each donut counts the genes of its kind');
+    must(PANELS, /key: `integrity-\$\{kind\}`, title: INTEGRITY_KIND_LABELS\[kind\]/, 'each donut has its own key and the kind\'s label as its title');
+    must(PANELS, /\.\.\.integrityPanels\(genes\), precursorTailoring/, 'the element-wide panels start with the integrity donuts');
+    must(GENOME, /\.\.\.integrityPanels\(genes\),/, 'the genome\'s section draws the donuts too');
+    must(GENES, /integrityKind: summary\.integrity\.state === 'value' \? summary\.integrity\.value\.kind : null,/, 'a gene row carries the kind the reader gave');
+    must(GENES, /e1_degraded_as_reference: 'E1 with a degraded domain, as in its reference',/, 'the short words of the new flag');
+    // the words of the kinds are typed in the reader alone, and no source calls the feature "catalytic integrity" in a heading, a caption or an accessible name
+    for (const [rel, source] of Object.entries(all)) {
+      const body = strip(source);
+      if (CORE_CHECK.includes(rel)) continue;
+      if (rel !== HELPER && /['"`>]Catalytic integrity|['"`>]Domain integrity/.test(body)) found.push(`${rel}: spells the label of an integrity kind (read INTEGRITY_KIND_LABELS through the reader)`);
+      if (/catalytic[- ]integrity(?!_)/i.test(body.replace(/'catalytic_integrity'|"catalytic_integrity"/g, '')) && rel !== HELPER && !rel.startsWith('pages/')) found.push(`${rel}: calls the feature "catalytic integrity" (it is the integrity check, of two kinds)`);
+    }
+    if (/integrityPanel\(/.test(code(PANELS)) || /integrityPanel\(/.test(code(GENOME))) found.push('one panel is gone: integrityPanels returns a donut for each kind');
+    // the About page names the feature and its two kinds
+    must(ABOUT, /name: 'Integrity check \(annotator catalytic_integrity\)',/, 'the About page names the integrity check');
+    if (!/catalytic integrity for an enzyme, domain integrity for a protein that is no enzyme/.test(all[ABOUT] ?? '')) found.push(`${ABOUT}: the entry says the two kinds`);
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    const all = sourcesNow();
+    assert.ok(Object.keys(all).length > 250, 'the scan reads the app');
+    assert.deepStrictEqual(findings(all), []);
+  });
+
+  it('is not defeated: mutated sources are caught', () => {
+    const base = sourcesNow();
+    const caught = (rel, from, to, text) => {
+      assert.ok(base[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      const found = findings({ ...base, [rel]: base[rel].replace(from, to) });
+      assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    caught(HELPER, 'const integrityKind = isIntegrityKind(raw.integrity_kind) ? raw.integrity_kind : null;', "const integrityKind = raw.integrity_kind === undefined ? 'catalytic' : null;", 'never inferred');
+    caught(HELPER, 'title: integrityTitle(integrityKind),', 'title: INTEGRITY_CHECK_TITLE,', 'carries its kind and its title');
+    caught(HELPER, "`${value.kind === null ? 'Integrity' : value.title}: ${value.word}", '`${value.title}: ${value.word}', 'the cell line names the kind');
+    caught(HELPER, "  'e1_degraded_as_reference',\n  'structure_te_like',", "  'structure_te_like',", 'one of the flags');
+    caught(DRAWER, '{gene.integrity.value.title}</Term>', 'Catalytic integrity</Term>', 'the term is the verdict');
+    caught(TABLES[0], '{integrityLine(view.gene.integrity.value)}', 'Integrity: {view.gene.integrity.value.word}', 'the cell line comes from integrityLine');
+    caught(TABLES[1], '{integrityLine(annotation.gene.integrity.value)}', 'Integrity: {annotation.gene.integrity.value.word}', 'the cell line comes from integrityLine');
+    caught(CARD, '>Integrity check</Heading>', '>Catalytic integrity</Heading>', 'the card\'s heading');
+    caught(COLUMN, '>Integrity check</th>', '>Catalytic integrity</th>', 'the column heading');
+    caught(SECTION, '`Genes by ${panel.title.toLowerCase()}`', "'Genes by catalytic integrity'", 'the donut\'s name follows its title');
+    caught(PANELS, 'genes.filter((gene) => gene.integrityKind === kind)', 'genes', 'each donut counts the genes of its kind');
+    caught(PANELS, 'key: `integrity-${kind}`, title: INTEGRITY_KIND_LABELS[kind]', "key: 'integrity', title: INTEGRITY_KIND_LABELS[kind]", 'its own key');
+    caught(PANELS, '...integrityPanels(genes), precursorTailoring', 'precursorTailoring', 'start with the integrity donuts');
+    caught(GENOME, '...integrityPanels(genes),', '', 'the genome\'s section draws the donuts too');
+    caught(GENES, "integrityKind: summary.integrity.state === 'value' ? summary.integrity.value.kind : null,", 'integrityKind: null,', 'a gene row carries the kind');
+    caught(GENES, "  e1_degraded_as_reference: 'E1 with a degraded domain, as in its reference',\n", '', 'short words of the new flag');
+    caught(ABOUT, "name: 'Integrity check (annotator catalytic_integrity)',", "name: 'Catalytic integrity (annotator catalytic_integrity)',", 'names the integrity check');
+    caught(ABOUT, 'catalytic integrity for an enzyme, domain integrity for a protein that is no enzyme', 'catalytic integrity for an enzyme', 'the entry says the two kinds');
+    // a source that spells a kind's label, or calls the feature by its old name, is found
+    for (const [extra, text] of [
+      ['export const T = () => <th scope="col">Catalytic integrity</th>;', 'spells the label of an integrity kind'],
+      ['export const T = () => <caption>Genes with their catalytic integrity</caption>;', 'calls the feature "catalytic integrity"'],
+      ['export const T = () => <th scope="col">Catalytic-integrity share</th>;', 'calls the feature "catalytic integrity"'],
+    ]) {
+      const found = findings({ ...base, 'components/other/Other.tsx': extra });
+      assert.ok(found.some((f) => f.includes(text)), `${extra}: ${JSON.stringify(found)}`);
+    }
+    // the annotator's id and the pages' words are not the feature's old name
+    assert.deepStrictEqual(findings({ ...base, 'components/other/Other.tsx': "export const a = 'catalytic_integrity';" }), []);
+    assert.ok(findings({ ...base, [PANELS]: `${base[PANELS]}\nexport const x = integrityPanel(genes);` }).some((f) => f.includes('integrityPanels returns')));
   });
 });

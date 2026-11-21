@@ -10,8 +10,8 @@ every active rule must pass on each of its cited reference proteins and fail on 
 
 | File | What it is | Written by |
 | --- | --- | --- |
-| `pfam_rules.hmm.gz` | the 28 Pfam 38.2 models the rules name, each the release's own text from its `HMMER3/f` line to its `//` line (gzip, no time stamp); the tests check each against the version, HMMER checksum and sha256 the rules pin | `src/funsuite_bgc_np/resources/build_catalytic_rules.py --fixture tests/fixtures/annotation/catalytic_integrity` (from the InterProScan 6.0.3.0 install's `data/pfam/38.2/pfam_a.hmm`) |
-| `references.faa` | the 65 reference proteins of the rules, each the UniProtKB sequence of the entry version the rules pin (UniSave), named by accession; the tests check each against its pinned sequence key | the same build |
+| `pfam_rules.hmm.gz` | the 39 Pfam 38.2 models the rules name (T820 added ten, of nine rules; T821 the C2H2 finger's), each the release's own text from its `HMMER3/f` line to its `//` line (gzip, no time stamp); the tests check each against the version, HMMER checksum and sha256 the rules pin | `src/funsuite_bgc_np/resources/build_catalytic_rules.py --fixture tests/fixtures/annotation/catalytic_integrity` (from the InterProScan 6.0.3.0 install's `data/pfam/38.2/pfam_a.hmm`) |
+| `references.faa` | the 97 reference proteins of the rules, each the UniProtKB sequence of the entry version the rules pin (UniSave), named by accession; the tests check each against its pinned sequence key | the same build |
 | `interproscan/` | T316's InterProScan 6.0.3.0 run of the 177 BGC proteins of `NC_007199.1` (*A. fumigatus* Af293 chromosome 6, RefSeq `GCF_000002655.1`; InterPro 110.0, the free members and SignalP 6 from the user's licensed copy, `--goterms --pathways`), as `interproscan_ingest` assembled it in `bgc_annotate/interproscan/`, trimmed: `interproscan.json`, `interproscan.tsv`, `proteins.fasta` and the record `NC_007199.1_interproscan_run.json` | `python tests/fixtures/annotation/catalytic_integrity/trim_catalytic_run.py <results>/NC_007199.1 tests/fixtures/annotation/catalytic_integrity` (the same input gives the same bytes) |
 
 ## What `interproscan/` keeps
@@ -54,7 +54,7 @@ unchanged; the record's `proteome` and `results` are recomputed for the trimmed 
 
 ## Licences
 
-Pfam: CC0 1.0. UniProtKB (the 65 reference sequences, Swiss-Prot and TrEMBL entries): CC BY 4.0. UniProt's statement,
+Pfam: CC0 1.0. UniProtKB (the 97 reference sequences, Swiss-Prot and TrEMBL entries): CC BY 4.0. UniProt's statement,
 reproduced as its licence asks: "We have chosen to apply the Creative Commons Attribution 4.0 International (CC BY 4.0)
 License (https://creativecommons.org/licenses/by/4.0/) to all copyrightable parts of our databases. All databases and
 documents in the UniProt FTP directory may be copied and redistributed freely, without advance permission, provided that

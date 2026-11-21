@@ -143,12 +143,20 @@ const MIRRORS = [
     const integrity = vocabSection('integrity');
     assert.deepStrictEqual([...m.INTEGRITY_STATUSES], [...integrity.keys()]);
     for (const [value, entry] of integrity) assert.strictEqual(m.INTEGRITY_ASSESSED[value], entry.assessed, `${value} assessed`);
-    const section = specBetween('### 4.4 Integrity (T277)', '### 4.5');
+    const section = specBetween('### 4.4 Integrity check (T277, T820)', '### 4.5');
     for (const value of integrity.keys()) {
       const paren = section.match(new RegExp(`\`${value}\` \\(([^)]*)\\)`));
       assert.ok(paren, `spec §4.4 explains ${value}`);
       assert.strictEqual(m.INTEGRITY_MEANINGS[value], paren[1].split(';')[0].trim(), `${value} meaning`);
     }
+  }],
+  ['the two kinds of integrity check and their labels are the vocabulary\'s (T820)', (m) => {
+    const kinds = vocabSection('integrity_kinds');
+    assert.deepStrictEqual([...m.INTEGRITY_KINDS], [...kinds.keys()]);
+    for (const [kind, entry] of kinds) assert.strictEqual(m.INTEGRITY_KIND_LABELS[kind], entry.label, `${kind} label`);
+    assert.strictEqual(Object.keys(m.INTEGRITY_KIND_LABELS).length, 2);
+    assert.deepStrictEqual([m.integrityTitle('catalytic'), m.integrityTitle('domain'), m.integrityTitle(null)], ['Catalytic integrity', 'Domain integrity', m.INTEGRITY_CHECK_TITLE]);
+    assert.strictEqual(m.INTEGRITY_CHECK_TITLE, 'Integrity check');
   }],
   ['the flags and the rule that sets each are the vocabulary\'s; the policy titles are spec §6.2\'s', (m) => {
     const flags = vocabSection('flags');
@@ -372,7 +380,7 @@ const REAL = [
       [g.role, g.roleWord, g.level, g.levelName, g.classId, g.classWord, g.reactionClass, g.ec],
       ['other_enzymatic', 'Other enzymatic', 'E1', 'Characterized reference, no catalytic site lost', 'plp_dependent_enzyme', "pyridoxal 5'-phosphate-dependent enzyme", 'EC 2.3.1.50', ['EC:2.3.1.50']],
     );
-    assert.deepStrictEqual(g.integrity, { state: 'value', value: { status: 'competent', word: 'competent', meaning: 'every essential residue present', assessed: true, degraded: false } });
+    assert.deepStrictEqual(g.integrity, { state: 'value', value: { status: 'competent', word: 'competent', meaning: 'every essential residue present', assessed: true, degraded: false, kind: null, title: 'Integrity check', source: null, sourceWords: null } });
     assert.deepStrictEqual(g.localization, { state: 'value', value: 'Endoplasmic reticulum' });
     assert.deepStrictEqual(g.tmCount, { state: 'value', value: 0 });
     assert.deepStrictEqual([g.flags, g.conflicts, g.evidenceIds.length, g.searched, g.notSearched, g.notRun], [[], [], 6, ALL_ANNOTATORS, [], ['kofamscan', 'cupp', 'ec_predictor_hitec', 'contp', 'phibase', 'virulence_families', 'effector_predict', 'funvfpred', 'self_resistance', 'structure_search', 'curated_match']]);
@@ -395,7 +403,7 @@ const REAL = [
     const te = m.geneAnnotation(geneOf(b7, 'AFUA_6G09470'), b7).gene;
     assert.deepStrictEqual([te.roleWord, te.classWord, te.ec], ['Transposable-element-derived', 'transposable-element-derived protein (transposase, integrase or reverse transcriptase)', ['EC:3.1.1.79', 'EC:4.1.1.105', 'EC:4.1.1.28']]);
     const truncated = m.geneAnnotation(geneOf(b7, 'AFUA_6G09520'), b7).gene;
-    assert.deepStrictEqual(truncated.integrity.value, { status: 'truncated_model', word: 'truncated model', meaning: 'the alignment covers less than 70 % of the model', assessed: true, degraded: false });
+    assert.deepStrictEqual(truncated.integrity.value, { status: 'truncated_model', word: 'truncated model', meaning: 'the alignment covers less than 70 % of the model', assessed: true, degraded: false, kind: null, title: 'Integrity check', source: null, sourceWords: null });
 
     const b8 = bgcOf('BGC_008_NC_007199.1');
     const conflicted = m.geneAnnotation(geneOf(b8, 'AFUA_6G12050'), b8).gene;
@@ -405,7 +413,7 @@ const REAL = [
 
     const b9 = bgcOf('BGC_009_NC_007199.1');
     const degraded = m.geneAnnotation(geneOf(b9, 'AFUA_6G13970'), b9).gene;
-    assert.deepStrictEqual(degraded.integrity.value, { status: 'degraded', word: 'degraded', meaning: 'at least one essential residue lost', assessed: true, degraded: true });
+    assert.deepStrictEqual(degraded.integrity.value, { status: 'degraded', word: 'degraded', meaning: 'at least one essential residue lost', assessed: true, degraded: true, kind: null, title: 'Integrity check', source: null, sourceWords: null });
     assert.strictEqual(degraded.summary, geneOf(b9, 'AFUA_6G13970').annotation.summary);
   }],
   ['a real run that ran no annotator is the not-computed state, for the BGC and for each of its genes', (m) => {

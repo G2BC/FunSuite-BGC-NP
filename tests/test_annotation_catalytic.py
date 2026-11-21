@@ -17,7 +17,7 @@ the same BGC Annotate run by ``interproscan_ingest``, decision 41) to the pinned
   standing in for InterProScan's and SMIPS's processes only: its rows, its labels, its summary, the cache and the
   failures; and the wiring.
 
-The models are the rules' 28 Pfam 38.2 models (``pfam_rules.hmm.gz``, Pfam is CC0) and the references their pinned
+The models are the rules' 39 Pfam 38.2 models (``pfam_rules.hmm.gz``, Pfam is CC0) and the references their pinned
 UniProtKB sequences (``references.faa``); nothing here needs ``funsuite setup`` or the network.
 """
 
@@ -111,6 +111,14 @@ NRPS_PKS_DOMAINS = {
 #: The NRPS/PKS domain families a rule checks by the user's decision, and the rule (decision 43, card T365: the thioester
 #: reductase domain, which antiSMASH 8.0.4's --asf does not check).
 DECIDED_NRPS_PKS_RULES = {"PF07993": "thioester_reductase_tyr_lys"}
+#: T820 (the user's request of 2026-11-20: rules for the families that had none, "NRPS condensation and carrier domains" among the candidates
+#: named to the user): the adenylation, condensation and carrier domains of a nonribosomal peptide synthetase, which the finder does not check.
+#: PF00550 is also the ACP of a polyketide synthase, which the finder does check: the rule's reading stands beside the finder's there.
+REQUESTED_NRPS_RULES = {
+    "PF00501": "adenylate_forming_a5_glutamate",
+    "PF00668": "condensation_domain_hhxxxdg",
+    "PF00550": "carrier_protein_ppant_serine",
+}
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -248,8 +256,15 @@ def _table(sample: Path) -> list[dict[str, Any]]:
         return [{**row, "qualifiers": json.loads(row["qualifiers"])} for row in csv.DictReader(handle, delimiter="\t")]
 
 
-def _rows(sample: Path, locus_tag: str, feature_type: str | None = None) -> list[dict[str, Any]]:
-    return [r for r in _table(sample) if r["locus_tag"] == locus_tag and (feature_type is None or r["feature_type"] == feature_type)]
+def _rows(sample: Path, locus_tag: str, feature_type: str | None = None, *, pirsr: bool = False) -> list[dict[str, Any]]:
+    """The rows of a gene; an ``integrity_status`` row of InterProScan's PIRSR (T824, positive only) only with ``pirsr``, the residue rules' otherwise."""
+    return [
+        r
+        for r in _table(sample)
+        if r["locus_tag"] == locus_tag
+        and (feature_type is None or r["feature_type"] == feature_type)
+        and (feature_type != "integrity_status" or (r["method"] == catalytic.PIRSR_METHOD) == pirsr)
+    ]
 
 
 def _summary(report: BgcAnnotateReport) -> dict[str, Any]:
@@ -278,6 +293,7 @@ class TestTheRules:
             "duf3328_hxxhc",
             "abc_nbd_atpase",
             "zn2cys6_zinc_cluster",
+            "c2h2_zinc_finger",  # T821: the domain rule of the C2H2 finger, read by its best copy
             "subtilase_triad",
             "prolyl_oligopeptidase_triad",
             "plp_schiff_base_lysine",
@@ -287,9 +303,19 @@ class TestTheRules:
             "tgs1_cap_methyltransferase",
             "thioester_reductase_tyr_lys",
             "carboxylesterase_triad",
+            # T820: nine families surveyed on the reviewed UniProtKB entries of their models
+            "aldo_keto_reductase_tyr_lys",
+            "gmc_oxidoreductase_histidine",
+            "fe2og_oxygenase_facial_triad",
+            "polyprenyl_synthase_farm",
+            "aspartic_peptidase_a1_dyad",
+            "dmats_diphosphate_arginine",
+            "carrier_protein_ppant_serine",
+            "condensation_domain_hhxxxdg",
+            "adenylate_forming_a5_glutamate",
         ]
-        assert RULE_SET.pfam_release == "38.2" and RULE_SET.interproscan == "6.0.3.0" and RULE_SET.version == "5"
-        assert len(RULE_SET.by_model) == 28
+        assert RULE_SET.pfam_release == "38.2" and RULE_SET.interproscan == "6.0.3.0" and RULE_SET.version == "6"
+        assert len(RULE_SET.by_model) == 39
         data = yaml.safe_load(RULES.read_text(encoding="utf-8"))
         resolved = data["pubmed_ids_resolved"]
         for rule in RULE_SET.rules:
@@ -298,8 +324,8 @@ class TestTheRules:
                 assert re.fullmatch(r"[0-9a-f]{64}", ref.seq_key) and ref.entry_version > 0 and ref.sequence_version > 0
                 assert ref.sources, ref.uniprot
                 for source in ref.sources:
-                    # read for T277 (2026-10-20), T334, T365 and T388 (2026-10-21) or T486 (2026-10-28)
-                    assert source["db"] in {"M-CSA", "UniProtKB", "PubMed", "motif"} and source["read"] in {"2026-10-20", "2026-10-21", "2026-10-28"}
+                    # read for T277 (2026-10-20), T334, T365 and T388 (2026-10-21), T486 (2026-10-28) or T820 (2026-11-20)
+                    assert source["db"] in {"M-CSA", "UniProtKB", "PubMed", "motif"} and source["read"] in {"2026-10-20", "2026-10-21", "2026-10-28", "2026-11-20"}
                     if source["db"] == "M-CSA":
                         assert re.fullmatch(r"M\d{4}", source["id"]) and source["url"].endswith(f"/entry/{int(source['id'][1:])}/")
                     if source["db"] == "PubMed":
@@ -423,7 +449,7 @@ class TestTheRules:
         (chain,) = [s for s in uniprot if s["feature"] == "Chain"]
         assert chain["position"] == 112 and len(REFERENCES["P00729"]) - 111 == 421
         assert [cpy.position(site) - 111 for site in ("serine", "aspartate", "histidine")] == [146, 338, 397]
-        assert "decision 44" in carboxypeptidase.rationale and carboxypeptidase.exceptions == ()
+        assert "decision 44" in carboxypeptidase.rationale and [e for e in carboxypeptidase.exceptions if "T822" not in e] == []  # T822 adds the sentence of its counts
         # a domain loses its label only with its serine or its histidine, whichever reference it is
         for ref in carboxypeptidase.references:
             sequence = REFERENCES[ref.uniprot]
@@ -521,15 +547,106 @@ class TestTheRules:
         assert both.status == DEGRADED and both.lost == ["nucleophile", "histidine"]
 
     def test_no_rule_checks_an_nrps_or_pks_domain_but_the_one_the_user_decided(self):
-        """antiSMASH --asf checks the NRPS/PKS active sites (harvested by T267, §7): no rule repeats them. The one exception
-        is the user's decision 43 (T365): a rule on the thioester reductase (R) domain, which --asf does not check."""
+        """antiSMASH --asf checks the active sites of a polyketide synthase (harvested by T267, §7): no rule repeats the KS, AT, KR, DH or TE
+        checks. The exceptions are the user's: decision 43 (T365), a rule on the thioester reductase (R) domain, which --asf does not check, and
+        T820 (the request of 2026-11-20), the adenylation, condensation and carrier domains of a nonribosomal peptide synthetase, which --asf
+        does not check either."""
         decided = set(RULE_SET.by_model) & NRPS_PKS_DOMAINS
-        assert decided == set(DECIDED_NRPS_PKS_RULES)
+        assert decided == set(DECIDED_NRPS_PKS_RULES) | set(REQUESTED_NRPS_RULES)
         for accession, rule_id in DECIDED_NRPS_PKS_RULES.items():
             rule, _ = RULE_SET.by_model[accession]
             assert rule.id == rule_id and "decision 43" in rule.rationale and "--asf checks no reductase domain" in rule.rationale
-        for _, model in RULE_SET.by_model.values():
-            assert not re.search(r"AMP-binding|Condensation|PP-binding|ketoacyl|Acyl_transf|PKS|NRPS|^KR$|Thioesterase", model.name), model.name
+        for accession, rule_id in REQUESTED_NRPS_RULES.items():
+            assert RULE_SET.by_model[accession][0].id == rule_id
+        assert "the finder does not check" in RULE_SET.by_model["PF00550"][0].rationale
+        for accession, (_, model) in RULE_SET.by_model.items():
+            if accession not in REQUESTED_NRPS_RULES:
+                assert not re.search(r"AMP-binding|Condensation|PP-binding|ketoacyl|Acyl_transf|PKS|NRPS|^KR$|Thioesterase", model.name), model.name
+
+    def test_a_rule_names_its_kind_of_integrity_check(self):
+        """T820: a rule is of one of the two kinds of integrity check, catalytic (an enzyme's residues) or domain (a domain that is no enzyme's):
+        the Zn2Cys6 rule is the one domain rule; the file says each rule's kind and the parser refuses a rule that names none or another."""
+        assert cr.INTEGRITY_KINDS == ("catalytic", "domain") == tuple(vocabulary().integrity_kinds)
+        assert [rule.id for rule in RULE_SET.rules if rule.integrity_kind == cr.DOMAIN_KIND] == ["zn2cys6_zinc_cluster", "c2h2_zinc_finger"]
+        assert all(rule.integrity_kind in cr.INTEGRITY_KINDS for rule in RULE_SET.rules)
+        assert cr.CATALYTIC_KIND in catalytic.INTEGRITY_KIND_MEANS and set(catalytic.INTEGRITY_KIND_MEANS) == set(cr.INTEGRITY_KINDS)
+        data = yaml.safe_load(RULES.read_text(encoding="utf-8"))
+        assert all(rule["integrity_kind"] in cr.INTEGRITY_KINDS for rule in data["rules"])
+        for value in (None, "structural"):
+            broken = yaml.safe_load(RULES.read_text(encoding="utf-8"))
+            if value is None:
+                del broken["rules"][0]["integrity_kind"]
+            else:
+                broken["rules"][0]["integrity_kind"] = value
+            with pytest.raises(cr.CatalyticRulesError, match="integrity"):
+                cr.parse_rules(broken)
+
+    def test_the_new_rules_list_the_reviewed_members_without_the_residue_and_a_degraded_row_carries_the_list(self):
+        """T820: for each rule written from a survey of the reviewed UniProtKB entries of its model, the model lists the entries with a
+        domain that lacks an essential residue (the proteins the rule's exceptions name). A degraded row carries the list, which P16 reads
+        to keep the E1 of a gene whose characterized reference is one of them; a competent row carries none."""
+        listed = {accession: model.members_without for accession, (_, model) in RULE_SET.by_model.items() if model.members_without}
+        # T820's nine rules and, since T822, the eighteen older ones: every model but those whose reviewed members all carry the residues
+        assert {accession for accession, (_, model) in RULE_SET.by_model.items() if not model.members_without} == {"PF00067", "PF00172", "PF00096", "PF00082", "PF00202", "PF01212", "PF00282", "PF00450"}
+        assert sum(len(members) for members in listed.values()) == 439
+        for members in listed.values():
+            assert list(members) == sorted(members) and all(re.fullmatch(r"[A-Z0-9]{6,10}", accession) for accession in members)
+        # the proteins the kept runs meet: NRPS5 of Fusarium graminearum, the isocyanide synthases and NRPS1 of Aspergillus fumigatus; and, on the
+        # carboxylesterase rule, VdtD of the viriditoxin cluster, the case T822 named (aacG and FDB34 too)
+        assert "I1SAJ7" in listed["PF00501"] and {"Q4W9F7", "Q4WED9"} == set(listed["PF02668"]) and "Q4WT66" in listed["PF00550"]
+        assert {"A0A443HK52", "A0A1L9X9H4", "W7MSI0"} <= set(listed["PF00135"])
+        # a rule that reads its best copy lists only the proteins none of whose copies holds every residue (31 of the 514 with a degenerate one)
+        assert len(listed["PF00005"]) == 31 and "Q03518" in listed["PF00005"]
+        t820 = {"PF00026", "PF00248", "PF00348", "PF00501", "PF00550", "PF00668", "PF02668", "PF03171", "PF05199", "PF11991"}
+        for accession, members in listed.items():
+            rule, _ = RULE_SET.by_model[accession]
+            text = " ".join(rule.exceptions)
+            if accession in t820:  # T820's rules name each protein in words
+                assert all(member in text for member in members), (rule.id, [member for member in members if member not in text])
+            else:  # T822's sentence of the counts
+                assert f"reviewed UniProtKB entries of {accession}" in text and "T822" in text, rule.id
+                assert f"{len(members)} " in text, (rule.id, len(members))
+        rule, model = RULE_SET.by_model["PF00501"]
+        ref = next(r for r in rule.references if r.uniprot == "P69451")
+        sequence = REFERENCES[ref.uniprot]
+        domain = catalytic.Domain("PF00501", (Location(1, len(sequence), 1, model.length, 1, len(sequence), 100.0, 1e-30),), (1, len(sequence)))
+
+        def status_row(protein: str) -> dict[str, Any]:
+            alignment = align_to_model(MODELS["PF00501"], protein)
+            return catalytic.domain_rows(rule, model, domain, alignment, assess(model, alignment), [], RULE_SET.pfam_release, 0.7, protein)[-1]
+
+        competent, degraded = status_row(sequence), status_row(mutated(sequence, ref.position("glutamate")))
+        assert competent["feature_id"] == "PF00501:competent" and "members_without" not in competent["qualifiers"]
+        assert degraded["feature_id"] == "PF00501:degraded" and degraded["qualifiers"]["members_without"] == list(model.members_without)
+        assert competent["qualifiers"]["integrity_kind"] == degraded["qualifiers"]["integrity_kind"] == "catalytic"
+        assert competent["qualifiers"]["integrity_kind_means"].startswith("catalytic integrity: ")
+
+    def test_two_rules_read_their_best_copy_each_with_its_reason_and_a_finger_reference_is_aligned_on_its_finger(self):
+        """T821 (option A): the full-size ABC transporters (one degenerate nucleotide-binding site; Ernst et al. 2008) and the C2H2 finger arrays
+        read the best copy of their domain on a protein; every other rule its most severe copy. A reference of a domain that a protein carries
+        in an array is aligned on one copy (``region``): aligned whole, HMMER picks one finger and, with a ligand mutated, another."""
+        assert {rule.id for rule in RULE_SET.rules if rule.copies == cr.BEST_COPY} == {"abc_nbd_atpase", "c2h2_zinc_finger"}
+        assert all(rule.copies in cr.COPY_READINGS for rule in RULE_SET.rules)
+        abc = _rule("abc_nbd_atpase")
+        assert any(citation.get("id") == "18356296" and "only one of the two NBD composite sites" in citation["says"] for citation in abc.citations)
+        c2h2 = _rule("c2h2_zinc_finger")
+        assert c2h2.integrity_kind == cr.DOMAIN_KIND and "best finger" in c2h2.rationale
+        assert {ref.uniprot: ref.region for ref in c2h2.references} == {"P25490": (321, 351), "Q13422": (140, 172)}
+        model = c2h2.models[0]
+        yy1 = next(ref for ref in c2h2.references if ref.uniprot == "P25490")
+        whole = align_to_model(MODELS["PF00096"], REFERENCES["P25490"])
+        on_whole = {value[0]: state for state, value in whole.states.items() if value}
+        assert on_whole.get(yy1.position("cys1")) != model.site("cys1").match_state  # aligned whole, another finger is picked
+        stretch = align_to_model(MODELS["PF00096"], *yy1.stretch(REFERENCES["P25490"]))
+        assert assess(model, stretch, 0.70).status == COMPETENT
+        broken = align_to_model(MODELS["PF00096"], *yy1.stretch(mutated(REFERENCES["P25490"], yy1.position("cys2"))))
+        assert assess(model, broken, 0.70).status == DEGRADED
+        data = yaml.safe_load(RULES.read_text(encoding="utf-8"))
+        broken_file = yaml.safe_load(RULES.read_text(encoding="utf-8"))
+        broken_file["rules"][0]["copies"] = "first"
+        with pytest.raises(cr.CatalyticRulesError, match="reads its copies"):
+            cr.parse_rules(broken_file)
+        assert all("copies" in rule for rule in data["rules"])
 
     def test_every_reference_is_the_pinned_sequence_and_holds_its_cited_residues(self):
         for rule in RULE_SET.rules:
@@ -551,7 +668,7 @@ class TestTheRules:
         rule = _rule(rule_id)
         ref = next(r for r in rule.references if r.uniprot == uniprot)
         model = _model_of(rule, ref)
-        alignment = align_to_model(MODELS[model.accession], REFERENCES[uniprot])
+        alignment = align_to_model(MODELS[model.accession], *ref.stretch(REFERENCES[uniprot]))
         on_state = {value[0]: state for state, value in alignment.states.items() if value}
         for site_id in ref.residues:
             assert on_state[ref.position(site_id)] == model.site(site_id).match_state, (rule_id, uniprot, site_id)
@@ -560,7 +677,7 @@ class TestTheRules:
     def test_each_extent_is_the_span_its_references_align_to(self):
         for rule in RULE_SET.rules:
             for model in rule.models:
-                spans = [align_to_model(MODELS[model.accession], REFERENCES[r.uniprot]) for r in rule.references if r.model == model.accession]
+                spans = [align_to_model(MODELS[model.accession], *r.stretch(REFERENCES[r.uniprot])) for r in rule.references if r.model == model.accession]
                 assert model.extent == (min(a.first for a in spans), max(a.last for a in spans)), model.accession
         # Pfam's FMO-like model has 532 states and every reference aligns to its first ~220 (measured; the yeast FMO too)
         assert cr.load_rules().by_model["PF00743"][1].extent == (3, 220)
@@ -573,7 +690,7 @@ class TestTheRules:
         ref = next(r for r in rule.references if r.uniprot == uniprot)
         model = _model_of(rule, ref)
         sequence = REFERENCES[uniprot]
-        result = _assess(model, sequence)
+        result = assess(model, align_to_model(MODELS[model.accession], *ref.stretch(sequence)), 0.70)
         assert result.status == COMPETENT, result.reason
         assert all(call.state == PRESENT for call in result.calls if call.site.id in ref.residues)
         essential = [site for site in model.sites if site.essential]
@@ -582,10 +699,14 @@ class TestTheRules:
             if site.id not in ref.residues:
                 continue
             replacement = "G" if ref.residue(site.id) == "A" else "A"
-            broken = _assess(model, mutated(sequence, ref.position(site.id), replacement))
+            broken = assess(model, align_to_model(MODELS[model.accession], *ref.stretch(mutated(sequence, ref.position(site.id), replacement))), 0.70)
             if site.essential:
                 assert broken.status == DEGRADED, (site.id, broken.reason)
-                assert broken.lost == [site.id]
+                # T821: in the 23 states of a C2H2 finger a mutated ligand can move its partner of the same pair off its state too (measured on both
+                # references: cys2 takes cys1 along, his1 takes his2), never a ligand of the other pair; everywhere else the mutated site is the only one lost
+                pairs = {"cys1": ["cys1", "cys2"], "cys2": ["cys1", "cys2"], "his1": ["his1", "his2"], "his2": ["his1", "his2"]}
+                expected = [[site.id], pairs[site.id]] if rule.id == "c2h2_zinc_finger" else [[site.id]]
+                assert broken.lost in expected, (site.id, broken.lost)
                 call = next(c for c in broken.calls if c.site.id == site.id)
                 assert call.state in (SUBSTITUTED, DELETED)
             else:
@@ -693,9 +814,9 @@ class TestTheRules:
 class TestTheModels:
     def test_setup_copies_the_pinned_models_from_the_interproscan_install(self, installed):
         health = cr.check_catalytic_integrity_health()
-        assert health["ready"] and health["rules"] == {"active": 18, "draft": 0} and health["pfam_release"] == "38.2"
+        assert health["ready"] and health["rules"] == {"active": 28, "draft": 0} and health["pfam_release"] == "38.2"
         manifest = json.loads((installed / cr.MANIFEST_FILE).read_text(encoding="utf-8"))
-        assert manifest["pfam_release"] == "38.2" and len(manifest["models"]) == 28 and manifest["licence"] == "CC0 1.0"
+        assert manifest["pfam_release"] == "38.2" and len(manifest["models"]) == 39 and manifest["licence"] == "CC0 1.0"
         assert sorted(cr.load_models(installed)) == sorted(RULE_SET.by_model)
         before = (installed / cr.MODELS_FILE).stat().st_mtime_ns
         cr.bootstrap_catalytic_integrity()  # complete: kept
@@ -752,7 +873,7 @@ class TestTheModels:
 class TestTheRows:
     def test_the_labels_of_the_real_domains(self, annotated):
         sample, report = annotated
-        labels = sorted((r["locus_tag"], r["feature_id"]) for r in _table(sample) if r["feature_type"] == "integrity_status")
+        labels = sorted((r["locus_tag"], r["feature_id"]) for r in _table(sample) if r["feature_type"] == "integrity_status" and r["method"] == INTEGRITY_METHOD)
         assert labels == [
             ("AFUA_6G00290", "PF00155:competent"),
             ("AFUA_6G00310", "PF00450:competent"),
@@ -792,6 +913,9 @@ class TestTheRows:
     def test_the_rows_carry_their_provenance(self, annotated):
         sample, _ = annotated
         rows = _table(sample)
+        pirsr = [row for row in rows if row["method"] == catalytic.PIRSR_METHOD]  # T824: InterProScan's PIRSR rows name their own database
+        assert pirsr and all(row["db_name"] == "PIRSR" and row["db_version"] == "2025_05" and row["feature_type"] == "integrity_status" for row in pirsr)
+        rows = [row for row in rows if row not in pirsr]
         for row in rows:
             assert row["tool"] == "funsuite" and row["annotator"] == ANNOTATOR
             assert row["evidence_class"] == "rule_based_inference" and row["level_hint"] == "E3"
@@ -1007,6 +1131,27 @@ class TestTheRows:
         assert all(s["start"] <= int(lys["q_start"]) <= s["end"] for s in lys["qualifiers"]["upstream_sites"])
         assert _summary(report)["catalytic_sites"]["with_an_upstream_site"] > 0
 
+    def test_interproscan_pirsr_gives_positive_only_rows_with_its_sites(self, annotated):
+        """T824 (option A): a PIRSR location InterProScan reported with an active-site or metal site is one ``integrity_status`` row
+        ``<PIRSR rule>:competent``, positive only, with the reported sites and the rule that reads them; a group with binding sites only gives none."""
+        sample, report = annotated
+        rows = [r for r in _table(sample) if r["feature_type"] == "integrity_status" and r["method"] == catalytic.PIRSR_METHOD]
+        assert rows, "the fixture's InterProScan run holds PIRSR matches with catalytic sites"
+        for row in rows:
+            q = row["qualifiers"]
+            assert row["feature_id"].startswith("PIRSR") and row["feature_id"].endswith(":competent")
+            assert q["integrity_source"] == "pirsr" and q["positive_only"] is True and q["integrity_kind"] == "catalytic" and q["status"] == "competent"
+            assert set(q["site_labels"]) & {"ACT_SITE", "METAL"} and q["sites"] and q["status_rule"] == catalytic.PIRSR_RULE
+            assert q["interproscan_version"]
+        assert _summary(report)["pirsr"]["rows"] == len(rows) and _summary(report)["pirsr"]["genes"] == len({r["locus_tag"] for r in rows})
+        # a binding-only group gives no row
+        binding = {"signature": "PIRSR000000-1", "release": "2025_05", "start": 1, "end": 90, "evalue": 1e-20, "score": 50.0,
+                   "sites": [{"description": "BINDING: NAD", "residue": "T", "start": 12, "end": 12}]}
+        assert catalytic.pirsr_rows([binding], "6.0.3.0") == []
+        metal = dict(binding, sites=[*binding["sites"], {"description": "METAL: Zn(2+)", "residue": "H", "start": 40, "end": 40}])
+        (made,) = catalytic.pirsr_rows([metal, dict(metal, start=100, end=190)], "6.0.3.0")  # two locations of one rule: one row
+        assert made["feature_id"] == "PIRSR000000-1:competent" and made["qualifiers"]["site_labels"] == ["BINDING", "METAL"]
+
     def test_the_summary(self, annotated):
         _, report = annotated
         summary = _summary(report)
@@ -1022,7 +1167,7 @@ class TestTheRows:
                 "reason": "essential residue(s) lost: gxgxxg_gly2 (G expected, S at 9)",
             }
         ]
-        assert summary["rules"]["sha256"] == cr.rules_sha256() and len(summary["rules"]["active"]) == 18
+        assert summary["rules"]["sha256"] == cr.rules_sha256() and len(summary["rules"]["active"]) == 28
         assert summary["min_model_coverage"] == 0.70 and summary["interproscan"]["pfam_releases"] == ["38.2"]
         (run,) = [r for r in report.tool_runs if r.annotator == ANNOTATOR]
         assert run.status == "done" and run.tool == "funsuite"
