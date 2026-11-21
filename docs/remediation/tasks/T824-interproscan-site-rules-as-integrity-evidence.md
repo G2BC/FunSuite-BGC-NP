@@ -1,6 +1,6 @@
 # T824 · Integrity check: InterProScan's own site rules (PIRSR, SFLD) as a second source
 
-**Status:** blocked (the check of what InterProScan 6 reports is done, below; the user chooses between the options before any code)
+**Status:** done (t820-integrity-check; option A, the user's answer of 2026-11-21; see the Outcome)
 
 **Feature:** BGC Annotate · the integrity check (BA-9)
 
@@ -46,3 +46,26 @@ whose catalytic integrity is still `not_assessed` after T820-T822, 50 carry a PI
 - SFLD stays out under every option until `sfld_postprocess`'s site output is verified.
 
 **Recommendation: A**, as a separate, labelled source (`verdict_source: pirsr`), shown and exported as such.
+
+## Outcome (option A)
+
+**Decision:** A (the user, 2026-11-21: "a").
+
+- `catalytic_integrity` (`catalytic.pirsr_rows`, catalytic version 5) writes one `integrity_status` row `<PIRSR rule>:competent` for each PIRSR
+  location InterProScan reported with an `ACT_SITE` or `METAL` site: `funsuite-heuristic:pirsr-integrity`, `db_name` `PIRSR` and its release,
+  score and E-value, qualifiers `integrity_source` `pirsr`, `positive_only` true, the reported sites and their labels; a binding-only group gives
+  none; the summary counts them apart (`pirsr`).
+- Reconciliation (policies 1.54.0, `integrity.positive_only`, `integrity.sources`) reads a PIRSR row only for a gene no other integrity row or
+  Starship component reads; it gives `competent`, kind `catalytic`, and says so in the summary. `GeneAnnotation.integrity_source` names the source of
+  every verdict (`residue_rule`, `antismash_asf`, `starship_component`, `pirsr`; the model refuses a source without a verdict and a PIRSR source
+  that is not `competent`); exports `fs_integrity_source` and the column `integrity_source`.
+- Web: `IntegrityVerdictSource` in `types/bgc.ts`; the reader gives each verdict `source` and `sourceWords`; the gene tables say "Catalytic
+  integrity: competent (PIRSR)", the drawer "From InterProScan's PIRSR rule (positive only: it reports no loss)".
+- **The count was wider than the 21 first measured:** that number counted only the enzyme-class genes. The rule as described ("a gene with no
+  verdict from FunSuite's rules") also reads genes with no protein class: on the *Fusarium avenaceum* replay 81 genes gain a PIRSR verdict (21 of an
+  enzyme class, 60 with no class: protein kinases, sulfatases, dioxygenases, amidohydrolases the class map does not classify); 11 E1 genes lose
+  `e1_without_integrity_check`. On the kept batch of 368 Starships: 887 genes (168 of an enzyme class, 719 with none), 55 E1 genes. No level, role
+  or class changes in either.
+- Tests: `tests/test_annotation_catalytic.py` (the PIRSR rows on the real Af293 fixture, a binding-only group, one row per rule),
+  `tests/test_annotation_reconcile.py` (positive only, never over another source, the sources of every verdict, the model's checks),
+  `web/src/tests/integrityKinds.test.mjs` (the source read from the record, "(PIRSR)", a mutant that hides it).

@@ -539,6 +539,22 @@ last two were the other way round (`not_applicable` meant "not an enzyme family"
 changes no role, level, class, flag or conflict: P16 reads the class, as before. A report written before T820 keeps its
 labels and has no kind (`null`: not recorded, never inferred).
 
+**InterProScan's PIRSR as a positive-only source (T824, option A, the user's answer of 2026-11-21).** InterProScan 6 reports a group
+of a PIRSR rule's sites only when every residue of the group meets the rule's condition, and drops a location with no such group
+(`pipeline/modules/pirsr/main.nf`, `PARSE_PIRSR`): a reported group shows its residues are there, and a lost residue is never
+reported. `catalytic_integrity` therefore writes, for each PIRSR location InterProScan reported with an active-site (`ACT_SITE`) or
+metal (`METAL`) site, one `integrity_status` row `<PIRSR rule>:competent` (`funsuite-heuristic:pirsr-integrity`, `db_name` `PIRSR`
+with its release, qualifiers `integrity_source` `pirsr`, `positive_only` true, the reported sites; a group with binding sites only
+gives none), and reconciliation reads such a row only for a gene no other integrity source reads (policies `integrity.positive_only`):
+it gives `competent` of the kind `catalytic` and never a loss, never overrides FunSuite's rules, antiSMASH's active-site finder or
+a Starship component, and counts as a residue check of an E1 gene. `GeneAnnotation.integrity_source` names the source of every verdict
+(`residue_rule`, `antismash_asf`, `starship_component`, `pirsr`; policies `integrity.sources`); the summary says when the verdict is
+PIRSR's, the exports write `fs_integrity_source` / `integrity_source`, and the web marks it "(PIRSR)". SFLD is not read: a match is
+kept whether or not it carries sites, and what `sfld_postprocess` reports was not verified. *Measured* (replays): on the *Fusarium
+avenaceum* run 81 genes gain a PIRSR verdict (21 of an enzyme class, 60 with no protein class: kinases, sulfatases, dioxygenases
+the class map does not classify), 11 E1 genes lose `e1_without_integrity_check`; on the kept batch of 368 Starships 887 genes
+(168 of an enzyme class, 719 with none) and 55; no level, role or class changes in either.
+
 **Several copies of a domain (T821, option A, the user's "follow all recommendations" of 2026-11-20).** A model's verdict on a
 gene is the verdict of its most severe copy (a synthetase with one dead carrier domain is a finding), except for a rule that
 reads its **best copy** (`copies: best`; policies `integrity.copies`, order competent, truncated_model, degraded,
