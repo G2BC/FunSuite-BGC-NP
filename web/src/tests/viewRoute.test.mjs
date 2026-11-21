@@ -142,7 +142,7 @@ describe('The address of a place: #/s/<sample>/<cluster or all>/<view>?<query> (
 
   it('keeps the views of a cluster in the order the view menu lists them (T797)', async () => {
     const { viewMenuItems } = await import('../utils/viewMenu.ts');
-    const genome = { kind: 'genome', clusterIds: ['BGC_001_x'], wholeSequenceIds: [], hasCompounds: false, hasGcfNetwork: false, hasGenePrediction: false };
+    const genome = { kind: 'genome', clusterIds: ['BGC_001_x'], hasCompounds: false, hasGcfNetwork: false, hasGenePrediction: false };
     assert.deepStrictEqual(viewMenuItems('BGC_001_x', genome).map((item) => item.view), [...route.CLUSTER_VIEWS]);
     assert.deepStrictEqual(viewMenuItems('BGC_001_x', genome).map((item) => route.TAB_OF_CLUSTER_VIEW[item.view]), [...BGC_TAB_IDS]);
   });

@@ -17,7 +17,6 @@ import { CLASS_COLORS, formatToolDisplayName } from './colorScales.ts';
 import { detectorToolNames } from './detectorTools.ts';
 import { tally } from './dashboardTallies.ts';
 import { EVIDENCE_TIER_CODES, hasTwoDetectorTypes, tierCode } from './evidenceTier.ts';
-import { wholeSequenceView } from './wholeSequence.ts';
 import { hasNearestCaptain, recordedProximities } from './starshipMachinery.ts';
 import type { CaptainProximityView } from './starshipMachinery.ts';
 
@@ -79,7 +78,6 @@ export function shortId(clusterId: string): string {
 /** The detected clusters of a result, in the order of its report. */
 export function genomeClusters(report: Pick<ConsolidatedSampleReport, 'bgcs'>): GenomeCluster[] {
   return (report.bgcs ?? [])
-    .filter((bgc) => wholeSequenceView(bgc) === null)
     .map((bgc): GenomeCluster => {
       const match = curatedMatch(bgc);
       const matched = match !== null && match.state === 'matched' ? match : null;

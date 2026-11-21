@@ -161,13 +161,6 @@ export function fastaWithoutGff(files: readonly string[]): boolean {
 }
 
 /**
- * What the launcher says of the CoreFinder box while the Gene Prediction box is ticked (T614, decided 2026-10-31): CoreFinder always runs with Gene Prediction, so the
- * box is ticked and cannot be unticked. Its input is then the whole sequence (not the BGCs) and it labels every protein BGC Annotate annotates; the 127-CDS cap of
- * the published classifier is `CoreFinder`'s own (`corefinder.MAX_CDS_PER_INPUT`, which `genePredictionLauncher.test.mjs` keeps equal).
- */
-export const COREFINDER_WITH_STEP_0_NOTE = `Always on with ${TITLE}: CoreFinder reads every CDS and labels every protein that BGC Annotate then annotates. A sequence of at most 127 CDS is one CoreFinder input; a longer one is read in non-overlapping windows of at most 127 CDS.`;
-
-/**
  * What the launcher says of BiG-SCAPE while the Gene Prediction box is ticked (T616, decided 2026-10-31: BGC Mining always skips BiG-SCAPE for a Gene Prediction input). The launcher has no
  * BiG-SCAPE box (it runs after every discovery), so the one line that says it runs automatically says instead that a Gene Prediction input never runs it: BGC Mining skips
  * it, and the report records `metadata.bigscape` as skipped with the producer's reason, which the GCF Network page and the BGC Explorer word unchanged.
@@ -176,7 +169,7 @@ export const BIGSCAPE_WITH_STEP_0_NOTE = `Not run with ${TITLE}: BGC Mining alwa
 
 /**
  * What the launcher says under the Gene Prediction box about starfish (T628, board decision 72, D1, decided 2026-10-31): Gene Prediction always runs starfish on its six gene
- * families, as CoreFinder always runs with it, so there is no box and no option; it records the state of each family locus and BGC Mining then skips starfish and reads this
+ * families, so there is no box and no option; it records the state of each family locus and BGC Mining then skips starfish and reads this
  * run (the hand-off of T569). The BGC Mining starfish box keeps working for a genome input.
  */
 export const STARFISH_WITH_STEP_0_NOTE = `Always on with ${TITLE}: it runs starfish on its six gene families (the YR captain family, DUF3723, FRE, MYB, NLR and PLP) and records a state for each family locus (intact, disrupted, truncated or remnant). BGC Mining then skips starfish and reads this run.`;

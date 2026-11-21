@@ -5,7 +5,7 @@
  * Everything that can be decided without a browser is decided here, as pure functions, and `contextBar.test.mjs` runs them over real records:
  *
  * - the LISTS the two pickers open: the samples of the server's own results and of each opened results folder (`sampleGroups`), the clusters a detector called
- *   (`clusterEntries`: the whole-sequence BGC of a Starship is a unit of analysis and never a detection, so it is never offered), and the FILTER each applies as its field is typed in
+ *   (`clusterEntries`: every BGC of a dataset is one a detector called), and the FILTER each applies as its field is typed in
  *   (`filterSamples`, `filterClusters`: every word the person typed must be found, in any order, whatever its case);
  * - PREV and NEXT: the neighbours of a sample inside the opened folder it belongs to, in the folder's order (`sampleNeighbours`; the server's own results and a folder of one have none), and
  *   the neighbours of a cluster among the detected ones (`clusterNeighbours`; a sample with one cluster has none);
@@ -16,7 +16,7 @@
  * - the KEYS of a picker (`pickerKeyAction`, `pickerButtonKeyAction`): Down and Up move through the list, Home and End jump, Enter follows, Escape closes and returns the focus to the
  *   button, a printable key goes to the field. Hand-written, as the project has no component library, and the one new piece of keyboard code the design adds.
  *
- * It reads each recorded fact through the helper that already owns it (`utils/sampleKind.ts`, `utils/wholeSequence.ts`, `utils/resultsFolders.ts`, `utils/viewRoute.ts`,
+ * It reads each recorded fact through the helper that already owns it (`utils/sampleKind.ts`, `utils/resultsFolders.ts`, `utils/viewRoute.ts`,
  * `utils/sampleViews.ts`) and adds none.
  *
  * Pure: types and the readers it joins are imported with their `.ts` names.
@@ -28,7 +28,6 @@ import type { ResultsFolder } from './resultsFolders.ts';
 import type { SampleKind } from './sampleKind.ts';
 import { scopeWords, viewName } from './sampleViews.ts';
 import { isClusterViewOffered } from './viewMenu.ts';
-import { wholeSequenceView } from './wholeSequence.ts';
 import { DEFAULT_CLUSTER_VIEW, DEFAULT_WHOLE_SAMPLE_VIEW, buildViewRoute, isClusterView, wholeSampleRoute } from './viewRoute.ts';
 import type { ClusterView, ViewRoute } from './viewRoute.ts';
 
@@ -190,13 +189,9 @@ export interface ClusterEntry {
 /** `71.6 kb` for a span of 71,600 bp (1-based inclusive coordinates). */
 export const spanWords = (start: number, end: number): string => `${((end - start + 1) / 1000).toFixed(1)} kb`;
 
-/**
- * The clusters a detector called, in the dataset's order. The whole-sequence BGC of a Starship (`utils/wholeSequence.ts`: no detector called a cluster, so the unit of analysis is the
- * whole sequence) is not one and is never offered (`proposal.md` §6.1, default 6).
- */
+/** The clusters of the dataset, in its order: every one is a BGC a detector called. */
 export function clusterEntries(bgcs: readonly ConsolidatedBGC[]): ClusterEntry[] {
-  const detected = bgcs.filter((bgc) => wholeSequenceView(bgc) === null);
-  return detected.map((bgc, index) => ({
+  return bgcs.map((bgc, index) => ({
     id: bgc.consolidated_id,
     position: index + 1,
     className: bgc.consensus_class,
@@ -220,7 +215,7 @@ export interface ClusterNeighbours {
   next: ClusterEntry | null;
 }
 
-/** The position of `id` among `entries` and its neighbours; `null` when `id` is not one of them (no cluster chosen, or the whole-sequence BGC of a Starship). */
+/** The position of `id` among `entries` and its neighbours; `null` when `id` is not one of them (no cluster chosen). */
 export function clusterNeighbours(entries: readonly ClusterEntry[], id: string | null): ClusterNeighbours | null {
   if (id === null) return null;
   const index = entries.findIndex((entry) => entry.id === id);
@@ -284,8 +279,6 @@ export interface Trail {
   clusterSteps: ClusterNeighbours | null;
   /** The cluster picker is drawn: a detector called at least one cluster (no picker that would open an empty list). */
   showClusterPicker: boolean;
-  /** The id of the cluster the address names when it is not offered (the whole-sequence BGC of a Starship): said as the path's current level, never as a choice. */
-  unofferedCurrent: string | null;
   /** The view a choice of cluster opens. */
   view: ClusterView;
 }
@@ -306,8 +299,6 @@ export function buildTrail(input: TrailInput): Trail | null {
   const clusters = held === null ? [] : clusterEntries(held.bgcs);
   const current = input.place.cluster === null ? null : (clusters.find((entry) => entry.id === input.place.cluster) ?? null);
   const kind = held?.kind ?? 'genome';
-  const unofferedCurrent =
-    held !== null && input.place.cluster !== null && current === null && held.bgcs.some((bgc) => bgc.consolidated_id === input.place.cluster) ? input.place.cluster : null;
   const steps = clusterNeighbours(clusters, current?.id ?? null);
   return {
     sample,
@@ -317,7 +308,6 @@ export function buildTrail(input: TrailInput): Trail | null {
     current,
     clusterSteps: steps !== null && steps.count > 1 ? steps : null,
     showClusterPicker: clusters.length > 0,
-    unofferedCurrent,
     view: viewForClusterChoice(input.place, kind),
   };
 }

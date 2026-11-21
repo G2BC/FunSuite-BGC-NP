@@ -41,7 +41,6 @@ import {
   isWholeSampleView,
 } from './viewRoute.ts';
 import type { ClusterView, ViewQuery, ViewRoute, WholeSampleView } from './viewRoute.ts';
-import { wholeSequenceView } from './wholeSequence.ts';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The facts of a sample
@@ -50,10 +49,8 @@ import { wholeSequenceView } from './wholeSequence.ts';
 /** What the address of a sample is decided from. */
 export interface SampleFacts {
   kind: SampleKind;
-  /** The ids of the clusters of the dataset, in its order (the whole-sequence BGC of a Starship no tool called is one of them: see `wholeSequenceIds`). */
+  /** The ids of the clusters of the dataset, in its order: every one a BGC a detector called. */
   clusterIds: readonly string[];
-  /** The ids of the BGCs that are the whole Gene Prediction sequence, no detector having called a cluster: a unit of analysis, never a detection. */
-  wholeSequenceIds: readonly string[];
   /** Some cluster holds a structure to draw, curated or predicted (`utils/structureGallery.ts`). */
   hasCompounds: boolean;
   /** Some cluster is in a gene cluster family (`gcf_id`): one genome reports MIBiG reference families instead and has none. */
@@ -68,7 +65,6 @@ export function sampleFacts(report: Pick<ConsolidatedSampleReport, 'metadata' | 
   return {
     kind: sampleKind(report),
     clusterIds: bgcs.map((bgc) => bgc.consolidated_id),
-    wholeSequenceIds: bgcs.filter((bgc) => wholeSequenceView(bgc) !== null).map((bgc) => bgc.consolidated_id),
     hasCompounds: structureCount(bgcs) > 0,
     hasGcfNetwork: bgcs.some((bgc) => typeof bgc.gcf_id === 'string' && bgc.gcf_id !== ''),
     hasGenePrediction: hasGenePrediction(report),
@@ -225,9 +221,6 @@ export function legacyRedirect(legacy: LegacyRoute, sample: string, facts: Sampl
     case 'bgc': {
       if (!facts.clusterIds.includes(legacy.bgcId)) {
         return hereTo(sample, whole('dashboard'), `The old address named the cluster "${legacy.bgcId}", which this ${kindWord(facts.kind)} does not hold. This is its dashboard.`);
-      }
-      if (starship && facts.wholeSequenceIds.includes(legacy.bgcId)) {
-        return hereTo(sample, whole('dashboard'), 'The old address named the whole sequence, which no detector called a cluster. This is the Starship\'s dashboard.');
       }
       // a Starship's machinery is on its dashboard, not a view of a cluster
       if (starship && legacy.tab === 'mobilome') return hereTo(sample, whole('dashboard'), null);

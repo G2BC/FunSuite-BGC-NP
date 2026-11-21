@@ -181,7 +181,7 @@ def write_final_genbank_and_gff3(
     written = list(SeqIO.parse(str(gbk), "genbank"))
     starship_genes = starship_gene_attributes(block)  # the genes that are Starship components (T628): their family, state and, when degraded, the note
     extras = {bgc.get("consolidated_id"): _region_extras(bgc, curated.get(bgc.get("consolidated_id")) or {}) for bgc in data.get("bgcs", [])}
-    labels = {tag: fact["label"] for tag, fact in corefinder_facts(data).items() if fact["label"]}  # CoreFinder's label of every gene it labelled, in a BGC or not (T636)
+    labels = {tag: fact["label"] for tag, fact in corefinder_facts(data).items() if fact["label"]}  # CoreFinder's label of every gene it labelled (T636; only a gene of a BGC a detector called has one, T823)
     for record in written:
         for feature in record.features:
             if feature.type == "CDS" and (feature.qualifiers.get("locus_tag") or [None])[0] in labels:
@@ -457,7 +457,7 @@ def _readme(sample: str, present: set[str], notes: list[str] | None = None) -> s
     lines += notes or []
     lines.append(
         "bgc_summary: tools lists the BGC's detectors (the set of the BGC's metadata.tools and tool_count: antiSMASH, f-BGM, FunBGCeX, CASSIS, icsBGC ...); evidence_tools lists the annotators that "
-        "gave it evidence only (CoreFinder, including its answer for a whole Gene Prediction sequence, BiG-SCAPE, the MIBiG search): they never count as detecting the BGC."
+        "gave it evidence only (CoreFinder, BiG-SCAPE, the MIBiG search): they never count as detecting the BGC."
     )
     lines += ["", "GFF3 domain lines (protein_match) are InterProScan's matches on the BGC proteins, placed through the CDS segments. Lists inside a cell are separated by ';'."]
     return "\n".join(lines) + "\n"

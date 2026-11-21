@@ -1,7 +1,6 @@
 // T797: the view menu RENDERED (Vite's `ssrLoadModule` and `react-dom/server`, as `contextBarRender.test.mjs` and `resultsPlaceRender.test.mjs` do: a server-side render runs no effect, so what
 // is read is the first frame an address gives, with every item in the row and no `More`). The real `App` is drawn over a real genome (nine clusters of `miningScenarios.mjs`, with gene
-// cluster families), a real Starship with one cluster (`sequenceGenes.records.json`, SSB000756.1) and a Starship no detector called a cluster on (DERIVED from the real whole-sequence BGC of
-// `wholeSequence.records.json`); the `More` list is drawn open from the fit that `fitViews` makes over the widths the approved mock-ups measured (`view_widths.json`), through the
+// cluster families), a real Starship with one cluster (`sequenceGenes.records.json`, SSB000756.1) and a Starship no detector called a cluster on (DERIVED: the same dataset with no BGC); the `More` list is drawn open from the fit that `fitViews` makes over the widths the approved mock-ups measured (`view_widths.json`), through the
 // `moreInitiallyOpen` prop the render tests use. Only the BgcDataContext is stood in for.
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert';
@@ -22,14 +21,13 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(here, '..', '..');
 const json = (name) => JSON.parse(fs.readFileSync(path.join(here, name), 'utf-8'));
 const SEQUENCE = json('sequenceGenes.records.json');
-const WHOLE = json('wholeSequence.records.json');
 const WIDTHS = JSON.parse(fs.readFileSync(path.resolve(webRoot, '..', 'docs', 'redesign', 'mockups', 'data', 'view_widths.json'), 'utf-8'));
 
 const GENOME_KEY = scenarios.full.sample_id;
 const STARSHIP_KEY = 'ab5f1d891200/SSB000756.1';
 const GENOME_REPORT = { ...scenarios.full, organism: 'Aspergillus fumigatus', strain: 'Af293', species: 'Aspergillus fumigatus' };
 const STARSHIP_REPORT = { ...SEQUENCE, sample_id: 'SSB000756.1' };
-const NO_CLUSTER_REPORT = { ...STARSHIP_REPORT, bgcs: [WHOLE.whole] }; // DERIVED: the real whole-sequence BGC as the only BGC of a Starship
+const NO_CLUSTER_REPORT = { ...STARSHIP_REPORT, bgcs: [] }; // DERIVED: a Starship no detector called a cluster on has no BGC
 const GENOME_CLUSTER = GENOME_REPORT.bgcs[1].consolidated_id;
 const STARSHIP_CLUSTER = SEQUENCE.bgcs[0].consolidated_id;
 

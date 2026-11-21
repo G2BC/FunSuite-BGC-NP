@@ -820,8 +820,8 @@ export type StarshipContainment = 'contained' | 'partial';
 
 /**
  * Where a predicted BGC lies in its Starship element (T686 reads T685's `starship_cargo_bgc` row; `BgcStarshipCargo` of `models.py`): a POSITION and nothing else. It changes no class, tier,
- * detector or role of the BGC and says nothing about how the cluster arrived or what it does. `family` is the family Starbase's comment gives (`null` without it). `whole_sequence`
- * is the BGC a Gene Prediction run made of the whole sequence because no tool called one: a unit of analysis, never a detection. `evidence_id` is the BGC-level row.
+ * detector or role of the BGC and says nothing about how the cluster arrived or what it does. `family` is the family Starbase's comment gives (`null` without it). A BGC exists only
+ * because a detector called it (T823): a report written before it may carry a key of the removed rule, which the server ignores and this type does not hold. `evidence_id` is the BGC-level row.
  */
 export interface BgcStarshipCargo {
   element: string;
@@ -829,7 +829,6 @@ export interface BgcStarshipCargo {
   element_source: string | null;
   containment: StarshipContainment;
   overlap_fraction: number | null;
-  whole_sequence: boolean;
   assembly_accession: string | null;
   assembly_accession_basis: string | null;
   evidence_id: string;
@@ -1344,36 +1343,6 @@ export interface CoreExtentMetadata {
 }
 
 /**
- * `ConsolidatedBGC.whole_sequence` (T589; data dictionary §2.I): this BGC is the whole Gene Prediction sequence, made by the FunSuite rule
- * `funsuite-heuristic:whole-starship-bgc` because no BGC Mining tool called a BGC on it. No detector called it (`detector_predictions` is
- * always `0`): it is a unit of analysis, never a detection. 1-based inclusive. Read by `utils/wholeSequence.ts` alone.
- */
-export interface WholeSequenceBgc {
-  method: MethodLabel;
-  rule_version: string;
-  reason: string;
-  input_from_step: string;
-  detectors_asked: string[];
-  detector_predictions: 0;
-  start: number;
-  end: number;
-  gene_count: number;
-}
-
-/**
- * `ConsolidatedSampleReport.metadata.whole_starship_bgc` (T589; data dictionary §1.M): the rule of the whole-sequence BGC and what it did
- * for this report. Written for every consolidation of a Gene Prediction input; absent for any other input and for a report written before T589.
- */
-export interface WholeStarshipRuleMetadata {
-  method: MethodLabel;
-  rule_version: string;
-  enabled: boolean;
-  applied: boolean;
-  reason: string;
-  rule: string;
-}
-
-/**
  * One f-BGM prediction kept as **evidence only** on a Gene Prediction sequence (`metadata.fbgm_evidence_only.records[]`, T641; data dictionary §1.Q): no other BGC Mining
  * detector overlapped it and it named no putative core enzyme, so the consolidation did not make it a BGC. Everything f-BGM wrote for the call is kept as it wrote it; `method`
  * and `rule_version` are the FunSuite rule that set it aside. 1-based inclusive. Not read by any view yet.
@@ -1548,10 +1517,10 @@ export interface GeneSupportMetadata {
 /**
  * The evidence tier of a BGC (`ConsolidatedBGC.consensus_tier`, T443 part d, board decisions 56 and 77; data dictionary §2): `multi_evidence`
  * (two or more detector types support the genes of its core, CASSIS folded into antiSMASH), `single_evidence` (one), `anchor_only` (every type an
- * anchor or a promoter one) and `no_detector` (no detector type is recorded: the whole-sequence BGC of a Gene Prediction Starship; not a tier). The words are
+ * anchor or a promoter one); a BGC exists only because a detector called it (T823), so every BGC has a tier. The words are
  * codes, shown as they are. A report written before part (d) holds the tool-count words `High`, `Medium` or `Low` instead (`LegacyTierWord`).
  */
-export type EvidenceTier = 'multi_evidence' | 'single_evidence' | 'anchor_only' | 'no_detector';
+export type EvidenceTier = 'multi_evidence' | 'single_evidence' | 'anchor_only';
 /** The tool-count words of a report written before T443 part d (`High` from four tools, `Medium` from two, `Low` below); read as recorded. */
 export type LegacyTierWord = 'High' | 'Medium' | 'Low';
 
@@ -1621,7 +1590,7 @@ export interface GeneFeature {
 /**
  * A gene of a Gene Prediction sequence that no consolidated BGC lists (T614; data dictionary §2.K, `ConsolidatedSampleReport.genes_outside_bgcs`): with
  * Gene Prediction BGC Annotate annotates every protein Gene Prediction kept, the genes of the BGCs and these. It has the identity of a gene of a BGC (locus tag, the input's labels,
- * coordinates, strand) and the `scaffold` it lies on; `annotations` holds CoreFinder's labels (CoreFinder reads the whole sequence with Gene Prediction), `function` /
+ * coordinates, strand) and the `scaffold` it lies on; `annotations` holds no CoreFinder label (CoreFinder reads the cluster GenBank of a BGC a detector called and never a whole sequence, T823), `function` /
  * `is_core` / `is_tailoring` the gene kind they give; `detector_support` and `origins` hold no detector. BGC Annotate's `annotation` (with `bgc_ids` `[]`) is set
  * by the server's merge.
  */
@@ -3052,11 +3021,6 @@ export interface ConsolidatedBGC {
   bioactivity_properties?: BioactivityProperties | null;
   /** BGC Annotate's summary of the BGC (T263); null in the consolidated report, set by the server's merge. */
   annotation?: BgcAnnotationInDataset | null;
-  /**
-   * A Gene Prediction Starship no BGC Mining tool called, analysed as one BGC spanning the whole sequence (T589): present only on that BGC, never a
-   * detection. Absent or `null`: a detector called this BGC (every report written before T589). Read by `utils/wholeSequence.ts` alone.
-   */
-  whole_sequence?: WholeSequenceBgc | null;
   // `funsuite-heuristic:consensus-sweep` on every record written by the FunSuite Consensus Merger.
   method?: MethodLabel | null;
   metadata?: JsonObject;
@@ -3268,67 +3232,13 @@ export interface CorefinderMetadata {
   reused_from?: string | null;
   output_dir?: string | null;
   bgcs_enriched?: number | null;
-  /** How many of the BGCs it enriched no detector called (T611): CoreFinder's answer for them is kept as evidence only, see `CorefinderEvidenceOnly`. Written only when above 0. */
+  /** How many of the BGCs it enriched no detector called (T611's guard; none is made since T823): CoreFinder's answer for them is kept as evidence only, see `CorefinderEvidenceOnly`. Written only when above 0. */
   bgcs_evidence_only?: number | null;
-  /** What CoreFinder's inputs were (T614): `bgc` (one cluster GenBank per BGC) or `sequence` (one input per Gene Prediction sequence: the whole record). Absent: not recorded, which is the `bgc` run. */
-  scope?: 'bgc' | 'sequence' | null;
-  /** With `scope` `sequence`: what became of each sequence. */
-  sequences?: CorefinderSequenceRun[] | null;
 }
 
 /**
- * One Gene Prediction sequence of CoreFinder's run (`metadata.corefinder.sequences`, T614; data dictionary §1.N): `ran`, or `skipped` with the reason (a record with no
- * CDS that carries a translation). A sequence of at most `cap` CDS (127) is one input and records CoreFinder's product class of the sequence (`raw_class`, `mapped_class`).
- * A longer one is read in non-overlapping windows (T637): `windows` lists them (`CorefinderWindow`), `raw_class` / `mapped_class` are null (no class is derived for the
- * sequence) and each gene records its window in `annotations.corefinder_window`. A BGC a detector called takes the answer of the input(s) its genes lie in as one `CoreFinder`
- * entry of its `tool_predictions` (`metadata.scope` `whole_sequence` or `window`, the sequence's id and the input's span) that names the BGC's class when its detectors said
- * `Other` only if CoreFinder labelled one of its genes `biosynthetic` (T642) and, with windows, the windows holding them agree; a BGC no detector called keeps it as evidence only.
- */
-export interface CorefinderSequenceRun {
-  sequence_id: string;
-  cds_count: number;
-  cap: number;
-  status: 'ran' | 'skipped';
-  reason?: string | null;
-  raw_class?: string | null;
-  mapped_class?: string | null;
-  core_genes?: string[];
-  tailoring_genes?: string[];
-  genes_labelled?: number | null;
-  genes_labelled_in_bgcs?: number | null;
-  genes_labelled_outside_bgcs?: number | null;
-  method?: MethodLabel | null;
-  /** Only for a sequence read in windows (T637): the windows, in order. Null or absent for a sequence read as one input and in a report written before T637. */
-  windows?: CorefinderWindow[] | null;
-  window_cds_max?: number | null;
-  /** `funsuite-heuristic:corefinder-windows`: the FunSuite rule that cut the sequence. */
-  window_rule?: MethodLabel | null;
-  window_rule_version?: string | null;
-}
-
-/**
- * One window of a Gene Prediction sequence of more than 127 CDS (`metadata.corefinder.sequences[].windows`, T637; data dictionary §1.O): a non-overlapping run of consecutive
- * CDS in coordinate order that CoreFinder read as one input, each gene labelled once by its window. `raw_class` / `mapped_class` are CoreFinder's class of this window: evidence of
- * the window only.
- */
-export interface CorefinderWindow {
-  index: number;
-  input: string;
-  first_locus_tag: string;
-  last_locus_tag: string;
-  start: number;
-  end: number;
-  cds_count: number;
-  locus_tags?: string[];
-  raw_class: string;
-  mapped_class: string;
-  core_genes?: string[];
-  tailoring_genes?: string[];
-}
-
-/**
- * `ConsolidatedBGC.metadata.corefinder_evidence` (T611; data dictionary §2.J): CoreFinder's answer for a BGC no BGC Mining detector called (today
- * the whole-sequence BGC of a Gene Prediction input), kept as evidence only: it adds no tool prediction and changes neither `consensus_class` nor
+ * `ConsolidatedBGC.metadata.corefinder_evidence` (T611; data dictionary §2.J): CoreFinder's answer for a BGC no BGC Mining detector called (none is made since T823: a guard),
+ * kept as evidence only: it adds no tool prediction and changes neither `consensus_class` nor
  * `consensus_tier`. `raw_class` is CoreFinder's product class as it answered, `mapped_class` the canonical class it maps to. The labels of
  * the genes stay on the genes. Absent on a BGC a detector called and in a report written before T611. Not read by any view.
  */

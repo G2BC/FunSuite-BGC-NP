@@ -1,4 +1,4 @@
-// T637, T640 and T642 (CoreFinder's windows and labels on a cluster's page of a Gene Prediction sequence) RENDERED the way `starshipGenesRender.test.mjs` renders its page: the real components through
+// T637, T640 and T642, as T823 left them (CoreFinder's labels on a cluster's page of a Gene Prediction sequence: only a gene of a BGC a detector called has one) RENDERED the way `starshipGenesRender.test.mjs` renders its page: the real components through
 // Vite's `ssrLoadModule`, read as HTML for what a person sees; only the BgcDataContext is stood in for. Until T808 this file also rendered the dashboard's whole-sequence track and BGC Annotate's step page
 // of the sequence; both are retired (the Starship's element map and `Genes` view replace them). The records are the REAL ones of SSB000756.1 (`sequenceGenes.records.json`) and a genome's; the
 // variants are DERIVED from them (`sequenceGenes.test.mjs` builds all of them).
@@ -12,7 +12,7 @@ import { createServer } from 'vite';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { emptyComponents, fullText, parseHtml } from './htmlReader.mjs';
-import { syntheticSequence, wholeSequenceReport } from './sequenceGenesFixtures.mjs';
+import { syntheticSequence } from './sequenceGenesFixtures.mjs';
 
 // the sample the links of this file are built for
 const SAMPLE = 'NC_007199.1';
@@ -29,34 +29,14 @@ const edit = (fn) => {
 
 const scenarios = {
   real: clone(REAL),
-  whole: wholeSequenceReport(),
   not_recorded: edit((r) => delete r.genes_outside_bgcs),
   genome: edit((r) => {
     delete r.genes_outside_bgcs;
     delete r.metadata.input_from_step;
     delete r.metadata.corefinder;
   }),
-  skipped: edit((r) => {
-    r.metadata.corefinder = { status: 'skipped', scope: 'sequence', reason: 'CoreFinder was not run on sequence S: it has 130 CDS, above the 127-CDS cap', sequences: [] };
-    for (const g of [...r.genes_outside_bgcs, ...r.bgcs[0].genes]) delete g.annotations.corefinder_function;
-  }),
   shortfall: edit((r) => {
     delete r.genes_outside_bgcs[3].annotation;
-    delete r.genes_outside_bgcs[4].annotations.corefinder_function;
-  }),
-  // DERIVED: a sequence of more than 127 CDS read by CoreFinder in windows (T637: the run-level scope stays `sequence`, the run lists its `windows`, has no class of its own and each gene
-  // a window labelled has `annotations.corefinder_window`; the field names are the producer's, `models.py` `CorefinderWindow`)
-  windowed: edit((r) => {
-    const run = r.metadata.corefinder.sequences[0];
-    run.raw_class = null;
-    run.mapped_class = null;
-    run.window_cds_max = 127;
-    run.window_rule = 'funsuite-heuristic:corefinder-windows';
-    run.window_rule_version = '1';
-    run.windows = [1, 2, 3].map((index) => ({ index, input: `SSB000756.1.window${index}.gbk`, first_locus_tag: 'a', last_locus_tag: 'b', start: 1, end: 100, cds_count: 12, raw_class: 'Other', mapped_class: 'Other' }));
-    [...r.bgcs[0].genes, ...r.genes_outside_bgcs].forEach((g, i) => {
-      g.annotations.corefinder_window = 1 + (i % 3);
-    });
   }),
   no_bgc: edit((r) => {
     r.genes_outside_bgcs.push(...r.bgcs[0].genes.map((g) => ({ ...g, scaffold: 'SSB000756.1' })));
@@ -65,7 +45,7 @@ const scenarios = {
   long: syntheticSequence(),
 };
 
-describe('The BGC page of a Gene Prediction sequence: CoreFinder\'s windows and labels (T637, T640, T642)', () => {
+describe('The BGC page of a Gene Prediction sequence: CoreFinder\'s labels (T640, T823)', () => {
   let vite;
   let load;
   const render = async (file, name, props, context) => {
@@ -119,29 +99,25 @@ export const BgcDataProvider = ({ children }) => children;`;
   const text = (html) => fullText(parseHtml(html)).replace(/\s+/g, ' ').replace(/ ([:.,;)])/g, '$1').replace(/\( /g, '(');
   const count = (html, testid) => (html.match(new RegExp(`data-testid="${testid}"`, 'g')) ?? []).length;
 
-  it('the BGC page\'s tool predictions: a CoreFinder answer for a window is the window\'s, not the BGC\'s own span, and the recorded reason its class did not name the BGC\'s class is one line (T637, T642; DERIVED)', async () => {
-    const reason = 'CoreFinder labelled no gene of this BGC biosynthetic';
+  it('the BGC page\'s tool predictions: a CoreFinder answer is the BGC\'s own prediction, with no scope word and no line about a class kept as evidence (T823; DERIVED)', async () => {
     const bgc = clone(scenarios.real.bgcs[0]);
     bgc.tool_predictions = [
       ...bgc.tool_predictions,
-      { tool_name: 'CoreFinder', original_id: 'SSB000756.1', raw_class: 'Terpene, Other', start: 1, end: 40_000, score: null, method: 'upstream:bgc-finder@873bd128', metadata: { scope: 'window', sequence_id: 'SSB000756.1', sequence_length: 62_273, class_replaced: false, windows: [1, 2], window_count: 2, class_kept_as_evidence: reason } },
-      { tool_name: 'CoreFinder', original_id: 'SSB000756.1', raw_class: 'Terpene', start: 1, end: 62_273, score: null, method: 'upstream:bgc-finder@873bd128', metadata: { scope: 'whole_sequence', sequence_id: 'SSB000756.1', class_replaced: true } },
+      { tool_name: 'CoreFinder', original_id: 'BGC_001_SSB000756.1', raw_class: 'Terpene', start: bgc.max_start, end: bgc.max_end, score: null, method: 'upstream:bgc-finder@873bd128', metadata: {} },
     ];
     const context = { ...contextOf('real'), report: { ...scenarios.real, taxonomy: [], bgcs: [bgc] } };
     const html = await render('components/inspector/ToolConsensusMatrix.tsx', 'ToolConsensusMatrix', { bgc }, context);
     const t = text(html);
-    assert.strictEqual(count(html, 'class-kept-as-evidence'), 1, 'only the entry that records a reason says one');
-    assert.ok(t.includes(`Class kept as evidence: ${reason}`));
-    assert.ok(t.includes('Window of the sequence'), 'the window is not "Tool\'s own span"');
-    assert.ok(t.includes('Whole sequence'));
-    assert.strictEqual((t.match(/Tool's own span/g) ?? []).length, 0, 'T772b: a tool\'s own span says nothing in every row; only a window and the whole sequence are worded');
+    assert.strictEqual(count(html, 'class-kept-as-evidence'), 0);
+    assert.ok(!t.includes('Window of the sequence') && !t.includes('Whole sequence'));
+    assert.strictEqual((t.match(/Tool's own span/g) ?? []).length, 0, 'T772b: a tool\'s own span says nothing in every row');
     assert.deepStrictEqual(emptyComponents(html), []);
   });
 
-  it('the BGC page\'s tab shows CoreFinder\'s label and scope under the gene of the BGC, and a genome\'s tab shows none (T640)', async () => {
+  it('the BGC page\'s tab shows CoreFinder\'s label under the gene of the BGC, and a genome\'s tab shows none (T640)', async () => {
     const bgc = scenarios.real.bgcs[0];
     const html = await tab('real', bgc);
-    assert.match(text(html), /CoreFinder \(whole sequence\)/);
+    assert.match(text(html), /CoreFinder/);
     assert.match(html, /data-testid="gene-corefinder"[^>]*>other</);
     assert.strictEqual(count(html, 'gene-corefinder'), 1);
     assert.doesNotMatch(html, /data-testid="gene-bgc"/, 'a cluster\'s own table has no BGC column');

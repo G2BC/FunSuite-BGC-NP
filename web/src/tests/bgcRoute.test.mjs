@@ -23,7 +23,7 @@ const read = (...parts) => fs.readFileSync(path.join(src, ...parts), 'utf-8');
 
 /** The ids of the tabs the view menu lists for a cluster of a genome (all seven views), in its order (`utils/viewMenu.ts`, T797). */
 function visualizerTabIds() {
-  const genome = { kind: 'genome', clusterIds: ['BGC_001_x'], wholeSequenceIds: [], hasCompounds: false, hasGcfNetwork: false, hasGenePrediction: false };
+  const genome = { kind: 'genome', clusterIds: ['BGC_001_x'], hasCompounds: false, hasGcfNetwork: false, hasGenePrediction: false };
   return viewMenuItems('BGC_001_x', genome).map((item) => TAB_OF_CLUSTER_VIEW[item.view]);
 }
 

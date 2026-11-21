@@ -9,12 +9,11 @@ import * as heading from '../utils/clusterHeading.ts';
 import * as colours from '../utils/colorScales.ts';
 
 // T798 (`docs/redesign/proposal.md` §6.2, mock-up `a1`): the heading of a cluster page is drawn once, from the report. This file runs `utils/clusterHeading.ts` over the real BGCs of
-// `evidenceTier.records.json` (Af293 and one Starship: a three-type tier, a two-type tier, a report written before the evidence tier, a whole-sequence BGC) and `wholeSequence.records.json`
-// (the real whole-sequence BGC of a Starship), with a few DERIVED variants marked as such (a gene list, a class the palette does not hold, a report that records no tier).
+// `evidenceTier.records.json` (Af293: a three-type tier, a two-type tier, a report written before the evidence tier), with a few DERIVED variants marked as such (a gene list, a class the
+// palette does not hold, a report that records no tier). Every BGC is one a detector called (T823), so every cluster has a tier.
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const TIERS = JSON.parse(fs.readFileSync(path.join(here, 'evidenceTier.records.json'), 'utf-8'));
-const WHOLE = JSON.parse(fs.readFileSync(path.join(here, 'wholeSequence.records.json'), 'utf-8')).whole;
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const withGenes = (bgc, count) => ({ ...clone(bgc), genes: Array.from({ length: count }, (_, i) => ({ locus_tag: `g${i}`, start: bgc.max_start + i, end: bgc.max_start + i + 1, strand: 1 })) });
 
@@ -31,7 +30,7 @@ function battery(m) {
   check(three.tier !== null && three.tier.code === 'multi_evidence' && three.tier.counted === '3 types', `the tier is multi_evidence counted in 3 types, got ${JSON.stringify(three.tier)}`);
   check(three.tier !== null && three.tier.title.startsWith('multi_evidence: '), 'the tier carries its explanation as the tooltip');
   check(three.location === 'NC_007194.1:322,044-395,585 (73.5 kb)', `the place is the span of the consensus BGC, 1-based inclusive, with its length: ${three.location}`);
-  check(three.genes === '22 genes' && three.wholeSequence === null, 'the genes, and no whole-sequence tag for a detected BGC');
+  check(three.genes === '22 genes', 'the genes');
 
   // a two-type tier, and the singular
   const two = m.clusterHeadingView(withGenes(TIERS.multi_two_types, 1));
@@ -42,12 +41,6 @@ function battery(m) {
   check(older.tier !== null && older.tier.code === 'Medium' && older.tier.counted === '2 tools', `an older report's tier is its word counted in tools, got ${JSON.stringify(older.tier)}`);
   const olderOne = m.clusterHeadingView(withGenes(TIERS.older_report_low, 3));
   check(olderOne.tier !== null && olderOne.tier.counted === '1 tool', `one tool is "1 tool", got ${JSON.stringify(olderOne.tier)}`);
-
-  // the whole-sequence BGC of a Starship has no tier (nothing predicted it): its tag stands in its place
-  const whole = m.clusterHeadingView(WHOLE);
-  check(whole.tier === null, 'a whole-sequence BGC has no tier');
-  check(whole.wholeSequence !== null && whole.wholeSequence.tag === 'Whole sequence, no detector called it' && whole.wholeSequence.title.includes('whole sequence'), `a whole-sequence BGC says it is one, got ${JSON.stringify(whole.wholeSequence)}`);
-  check(whole.location.startsWith(`${WHOLE.scaffold}:1-77,903 (`) && whole.location.endsWith('(77.9 kb)'), `the whole-sequence BGC's place: ${whole.location}`);
 
   // DERIVED: a class the palette does not hold takes the neutral swatch, never another class's; a report that records no tier says none
   const odd = m.clusterHeadingView({ ...clone(TIERS.single), consensus_class: 'Some new class' });
@@ -73,7 +66,7 @@ describe('The heading of a cluster page, as data (T798)', () => {
 describe('The battery can fail: mutated copies of utils/clusterHeading.ts disagree with it (T798)', () => {
   const utils = path.join(here, '..', 'utils');
   const source = fs.readFileSync(path.join(utils, 'clusterHeading.ts'), 'utf-8');
-  const imports = Object.fromEntries(['colorScales', 'coordinateMath', 'boundaryProvenance', 'evidenceTier', 'wholeSequence'].map((name) => [`from './${name}.ts'`, `from '${pathToFileURL(path.join(utils, `${name}.ts`)).href}'`]));
+  const imports = Object.fromEntries(['colorScales', 'coordinateMath', 'boundaryProvenance', 'evidenceTier'].map((name) => [`from './${name}.ts'`, `from '${pathToFileURL(path.join(utils, `${name}.ts`)).href}'`]));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-cluster-heading-'));
   after(() => fs.rmSync(dir, { recursive: true, force: true }));
   let n = 0;
@@ -87,12 +80,10 @@ describe('The battery can fail: mutated copies of utils/clusterHeading.ts disagr
   };
   const MUTANTS = [
     ['the span is 0-based (one base short)', 'const span = Math.max(1, bgc.max_end - bgc.max_start + 1);', 'const span = Math.max(1, bgc.max_end - bgc.max_start);'],
-    ['a whole-sequence BGC has a tier', 'tier: whole !== null || view.code === \'\' ? null :', 'tier: view.code === \'\' ? null :'],
-    ['a report with no tier invents one', "tier: whole !== null || view.code === '' ? null :", "tier: whole !== null ? null :"],
+    ['a report with no tier invents one', "tier: view.code === '' ? null :", "tier: false ? null :"],
     ['the tier is counted in tools whatever the report is', "const counted = view.kind === 'evidence' ? view.countWords : toolCount > 0", 'const counted = toolCount > 0'],
     ['an older tier is counted in types', "const counted = view.kind === 'evidence' ? view.countWords : toolCount > 0 ? `${toolCount} tool${toolCount > 1 ? 's' : ''}` : null;", "const counted = view.countWords;"],
     ['one tool is "1 tools"', "`${toolCount} tool${toolCount > 1 ? 's' : ''}`", '`${toolCount} tools`'],
-    ['the whole-sequence tag is dropped', 'wholeSequence: whole === null ? null : { tag: whole.tag, title: whole.rest },', 'wholeSequence: null,'],
     ['the class swatch is looked up through the prototype', 'Object.prototype.hasOwnProperty.call(CLASS_COLORS, bgc.consensus_class) ? CLASS_COLORS[bgc.consensus_class] : CLASS_COLORS.Other', '(CLASS_COLORS[bgc.consensus_class] ?? CLASS_COLORS.Other)'],
     ['an unknown class takes another class\'s swatch', 'CLASS_COLORS[bgc.consensus_class] : CLASS_COLORS.Other,', 'CLASS_COLORS[bgc.consensus_class] : CLASS_COLORS.PKS,'],
     ['one gene is "1 genes"', "`${genes} ${genes === 1 ? 'gene' : 'genes'}`", '`${genes} genes`'],

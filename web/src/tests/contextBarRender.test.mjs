@@ -1,7 +1,7 @@
 // T796: the context bar RENDERED (Vite's `ssrLoadModule` and `react-dom/server`, as `resultsPlaceRender.test.mjs` does; a server-side render runs no effect, so this is the first frame an
 // address gives). The real `App` is drawn over a real genome (six clusters of Af293, `miningScenarios.mjs`), a real Starship (`sequenceGenes.records.json`, SSB000756.1: one cluster) and
 // the real sample list (`contextBar.records.json`: 369 samples); the picker panels are drawn open through the `initiallyOpen` prop the render tests use. A Starship with no detected
-// cluster is DERIVED from the real whole-sequence BGC of `wholeSequence.records.json`. Only the BgcDataContext is stood in for.
+// cluster is DERIVED (the same dataset with no BGC). Only the BgcDataContext is stood in for.
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -21,7 +21,6 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(here, '..', '..');
 const json = (name) => JSON.parse(fs.readFileSync(path.join(here, name), 'utf-8'));
 const SEQUENCE = json('sequenceGenes.records.json');
-const WHOLE = json('wholeSequence.records.json');
 const SAMPLES = json('contextBar.records.json').samples;
 const GENOME_SCENARIO = scenarios.full;
 
@@ -29,8 +28,8 @@ const GENOME_KEY = GENOME_SCENARIO.sample_id;
 const STARSHIP_KEY = 'ab5f1d891200/SSB001884.1';
 const GENOME_REPORT = { ...GENOME_SCENARIO, organism: 'Aspergillus fumigatus', strain: 'Af293', species: 'Aspergillus fumigatus' };
 const STARSHIP_REPORT = { ...SEQUENCE, sample_id: 'SSB001884.1' }; // the real dataset of a Starship with one cluster, keyed as a sample of the real folder list
-// DERIVED: the real whole-sequence BGC (SSB000029.1) as the only BGC of a Starship no detector called a cluster on
-const NO_CLUSTER_REPORT = { ...STARSHIP_REPORT, bgcs: [WHOLE.whole] };
+// DERIVED: a Starship no detector called a cluster on has no BGC
+const NO_CLUSTER_REPORT = { ...STARSHIP_REPORT, bgcs: [] };
 const GENOME_CLUSTERS = GENOME_REPORT.bgcs.map((b) => b.consolidated_id);
 const STARSHIP_CLUSTER = SEQUENCE.bgcs[0].consolidated_id;
 
@@ -212,20 +211,12 @@ describe('The context bar is the first row of the header on every page (T796)', 
     assert.match(html, /<nav class="ctx-trail" aria-label="Sample and cluster">/);
   });
 
-  it('a Starship with no detected cluster (DERIVED from the real whole-sequence BGC): the path ends at the whole Starship, no cluster picker', async () => {
+  it('a Starship with no detected cluster (DERIVED: no BGC): the path ends at the whole Starship, no cluster picker', async () => {
     const html = await renderApp(wholeSampleRoute(STARSHIP_KEY, 'dashboard'), contextOf(NO_CLUSTER_REPORT, STARSHIP_KEY));
     const trail = trailOf(html);
     assert.match(html, /<nav class="ctx-trail" aria-label="Sample and scope">/);
     assert.ok(!find(trail, (n) => n.tag === 'button' && /^Cluster: /.test(n.attrs['aria-label'] ?? '')), 'no picker that would open an empty list');
     assert.match(fullText(trail), /Whole Starship/);
-  });
-
-  it('the whole-sequence BGC of a Starship, named by an address, is the path\'s current level and no choice', async () => {
-    const html = await renderApp(clusterRoute(STARSHIP_KEY, WHOLE.whole.consolidated_id, 'bgc-mining'), contextOf(NO_CLUSTER_REPORT, STARSHIP_KEY));
-    const trail = trailOf(html);
-    const current = everyNode(trail).filter((n) => n.attrs?.['aria-current'] === 'true').map((n) => fullText(n).trim());
-    assert.deepStrictEqual(current, [WHOLE.whole.consolidated_id]);
-    assert.ok(!find(trail, (n) => n.tag === 'button' && /^Cluster: /.test(n.attrs['aria-label'] ?? '')));
   });
 
   it('a sample the app does not hold yet: the sample picker alone, named by the sample', async () => {

@@ -2,11 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, ListTree, Search } from 'lucide-react';
 import type { GeneFeature } from '../../types/bgc';
 import {
-  corefinderCell,
-  corefinderHeading,
   geneAnnotation,
   geneCharacterizedReferences,
   geneColumns,
+  geneCorefinderLabel,
   geneProduct,
   geneProductMatches,
   geneSecretion,
@@ -17,7 +16,6 @@ import {
   VIRULENCE_COLUMN_TITLE,
   TM_NOT_ASSESSED_CAPTION,
   type AnnotateStatesView,
-  type CorefinderLabels,
   type GeneScope,
   type GeneSummaryView,
   type SecretionRecordView,
@@ -48,8 +46,8 @@ import { VirulenceCell } from './VirulenceAxis';
 
 /**
  * What the table is the genes of: a BGC (the BGC page's tab). The nouns are the subject's, so a table of other genes could name them; the only one drawn is a cluster's, since T803 gave a Starship's genes one
- * table of their own (`components/genes/StarshipGenesTable.tsx`, which draws the cells of this one for every gene Gene Prediction kept). CoreFinder's label is a column (its run's scope in the heading,
- * once) when the caller passes `corefinder` (a Gene Prediction dataset: CoreFinder read the whole sequence, so every gene carries a label of its own, a gene of a BGC too).
+ * table of their own (`components/genes/StarshipGenesTable.tsx`, which draws the cells of this one for every gene Gene Prediction kept). CoreFinder's label is a column, drawn only where some gene has one,
+ * when the caller passes `corefinder` (a Gene Prediction dataset; a genome's table keeps what it was).
  */
 export interface GeneTableSubject {
   testId: string;
@@ -81,9 +79,9 @@ export const GeneRoleTable: React.FC<{
   servedSampleId: string | null;
   selectedGene: GeneFeature | null;
   onSelectGene: (gene: GeneFeature | null) => void;
-  /** CoreFinder's labels (`corefinderLabels(...)`): given, each gene shows its label in a CoreFinder column whose heading says the scope of the run; `null` / absent for a genome. */
-  corefinder?: CorefinderLabels | null;
-}> = ({ bgc, subject = CLUSTER_GENES_SUBJECT, states, captain, secretion, servedSampleId, selectedGene, onSelectGene, corefinder = null }) => {
+  /** True for a Gene Prediction dataset: each gene that CoreFinder labelled shows its label in a CoreFinder column; absent for a genome. */
+  corefinder?: boolean;
+}> = ({ bgc, subject = CLUSTER_GENES_SUBJECT, states, captain, secretion, servedSampleId, selectedGene, onSelectGene, corefinder = false }) => {
   const genes = bgc.genes || [];
   const [searchTerm, setSearchTerm] = useState('');
   const columns = geneColumns(bgc, states);
@@ -141,8 +139,8 @@ export const GeneRoleTable: React.FC<{
 
   const term = searchTerm.trim().toLowerCase();
   const shownGenes = term === '' ? genes : genes.filter((g) => g.locus_tag.toLowerCase().includes(term) || (g.gene_name && g.gene_name.toLowerCase().includes(term)) || geneProductMatches(g, term));
-  // CoreFinder's label is a column of its own, its scope said once in the heading (T772b)
-  const showCorefinder = corefinder !== null && genes.some((g) => corefinderCell(g, corefinder) !== null);
+  // CoreFinder's label is a column of its own, drawn only where some gene has one
+  const showCorefinder = corefinder && genes.some((g) => geneCorefinderLabel(g) !== null);
   const columnCount = 3 + (showCorefinder ? 1 : 0) + (showClass ? 1 : 0) + (showVirulence ? 1 : 0) + (showResistance ? 1 : 0) + (showWhere ? 1 : 0);
 
   return (
@@ -187,7 +185,7 @@ export const GeneRoleTable: React.FC<{
               <th scope="col" className="py-2 pr-3">Gene</th>
               <th scope="col" className="py-2 pr-3">Product</th>
               <th scope="col" className="py-2 pr-3">Role and level</th>
-              {showCorefinder && <th scope="col" className="py-2 pr-3">{corefinderHeading(corefinder)}</th>}
+              {showCorefinder && <th scope="col" className="py-2 pr-3">CoreFinder</th>}
               {showClass && <th scope="col" className="py-2 pr-3">Protein class and integrity</th>}
               {showVirulence && <th scope="col" className="py-2 pr-3" title={VIRULENCE_COLUMN_TITLE}>Virulence</th>}
               {showResistance && <th scope="col" className="py-2 pr-3">Resistance</th>}
@@ -279,7 +277,7 @@ export const GeneRoleTable: React.FC<{
                   </td>
                   {showCorefinder && (
                     <td data-testid="gene-corefinder" className="py-2.5 pr-3 min-w-[7rem] text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
-                      {corefinderCell(gene, corefinder)}
+                      {geneCorefinderLabel(gene)}
                     </td>
                   )}
                   {showClass && (

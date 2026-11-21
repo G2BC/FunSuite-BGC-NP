@@ -6,7 +6,6 @@ import { AnnotationExportsCard } from '../components/common/AnnotationExports';
 import { GeneCountShortfall } from '../components/genes/GeneCountShortfall';
 import { StarshipGenesFilters, GenesPager } from '../components/genes/StarshipGenesFilters';
 import { StarshipGenesTable } from '../components/genes/StarshipGenesTable';
-import { CorefinderSequenceNote } from '../components/genes/CorefinderSequenceNote';
 import { bgcAnnotateStates, secretionRecord } from '../utils/annotationRecord';
 import { sampleNameOfKey } from '../utils/resultsFolders';
 import { sampleDisplayFields } from '../utils/sampleKey';
@@ -18,11 +17,11 @@ import { useViewChoices } from '../utils/useViewChoices';
 
 /**
  * The Starship's `Genes` view, `#/s/<sample>/all/genes` (T803, `docs/redesign/proposal.md` §6.4 and §6.5, mock-up `a7`): every gene Gene Prediction kept, in one table, in place of the two
- * gene tables the sequence had (BGC Mining's, under the whole-sequence track, and BGC Annotate's, with the roles and the evidence). The heading carries the sequence, its organism and length and
+ * gene tables the sequence had (BGC Mining's and BGC Annotate's, with the roles and the evidence). The heading carries the sequence, its organism and length and
  * how many genes there are; under it the filter and the table (`components/genes/`). The choices inside the view are the address's (`utils/viewRoute.ts`): the filter `q`, the table `genes`
  * (every gene, or the ones no cluster lists), the page `page` and the open gene `gene` (the dashboard's map links each flag here with the gene in it). `utils/starshipGenes.ts` decides the rows,
- * the columns and the page; a shortfall of the genes (a gene with no summary, no CoreFinder label or missing from the written files) is the only thing said beside the table, in the degraded lines of
- * `GeneCountShortfall`, and CoreFinder says something only where it was skipped or failed (decision 73: data first, no explanation of a rule). After the table, the annotated TSV, GFF3 and GenBank of
+ * the columns and the page; a shortfall of the genes (a gene with no summary or missing from the written files) is the only thing said beside the table, in the degraded lines of
+ * `GeneCountShortfall` (decision 73: data first, no explanation of a rule). After the table, the annotated TSV, GFF3 and GenBank of
  * BGC Annotate are a strip of the view (T808: the home of the whole-sample BGC Annotate page's downloads; `AnnotationExportsCard`, the one the Clusters view's annotation set draws).
  */
 const NOTE_CLASSES = 'flex items-start gap-2 rounded-2xl border border-dashed border-slate-400 dark:border-slate-600 bg-slate-50 dark:bg-dark-950/40 p-4';
@@ -93,7 +92,6 @@ export const StarshipGenesPage: React.FC<{ headingId: string }> = ({ headingId }
       </div>
 
       <GeneCountShortfall />
-      <CorefinderSequenceNote view={view.corefinder} />
 
       {total === 0 ? (
         <p data-testid="no-genes" className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">

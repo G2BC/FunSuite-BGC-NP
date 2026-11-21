@@ -3,7 +3,7 @@ import { Layers } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { TOOL_COLORS, formatToolDisplayName } from '../../utils/colorScales';
 import { formatCoords, formatBp } from '../../utils/coordinateMath';
-import { BOUNDARY_SCOPE_WORDS, boundaryProvenance, classKeptAsEvidence } from '../../utils/boundaryProvenance';
+import { boundaryProvenance } from '../../utils/boundaryProvenance';
 import { toolScoreView } from '../../utils/toolScores';
 import { useBgcData } from '../../context/BgcDataContext';
 import { MiningCallsNote } from '../common/MiningToolStates';
@@ -26,7 +26,7 @@ export const ToolConsensusMatrix: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc })
   }
 
   // T772b: a column no prediction has a value for is not drawn (a filler in every row of the Tool score column or the class column), and a basis every row
-  // shares ("Tool's own span") is not written under each of them: only a span that is not the tool's own (the whole sequence) says so
+  // shares ("Tool's own span") is not written under each of them: only a span that is not the tool's own says so
   const showScore = preds.some((p) => toolScoreView(p.tool_name, p.score).recorded);
 
   return (
@@ -96,12 +96,6 @@ export const ToolConsensusMatrix: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc })
                         {p.raw_class}
                       </span>
                     ) : null}
-                    {/* T642: the recorded reason CoreFinder's class did not name the BGC's class, one line, nothing inferred */}
-                    {classKeptAsEvidence(p) !== null && (
-                      <p data-testid="class-kept-as-evidence" className="mt-1 max-w-[16rem] text-caption text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
-                        {classKeptAsEvidence(p)}
-                      </p>
-                    )}
                   </td>
                   <td className="py-3 font-mono text-slate-600 dark:text-slate-300 text-xs">
                     {formatCoords(p.start, p.end)}
@@ -120,7 +114,6 @@ export const ToolConsensusMatrix: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc })
                       </div>
                     ) : (
                       <div className="space-y-1 min-w-[12rem]">
-                        {boundary.scope !== undefined && <span className="text-slate-700 dark:text-slate-300">{BOUNDARY_SCOPE_WORDS[boundary.scope]}</span>}
                         {boundary.method !== null && <p className="font-mono text-caption text-slate-600 dark:text-slate-400 break-words">{boundary.method}</p>}
                       </div>
                     )}

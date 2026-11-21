@@ -10,7 +10,7 @@ import { formatToolDisplayName } from './colorScales.ts';
  * - `not_computed`: the producer recorded `metadata.boundary_method = not_computed`: the span is
  *   the anchor gene alone (an icsBGC anchor-only locus, a SMIPS anchor gene), never a cluster.
  * - `tool_span`: nothing about boundaries was recorded, so the span is the tool's own prediction;
- *   `method` is the evidence's provenance label when one was recorded. With `scope` (below) the span is the whole sequence the tool read.
+ *   `method` is the evidence's provenance label when one was recorded.
  */
 export type BoundaryKind = 'delimited' | 'not_computed' | 'tool_span';
 
@@ -20,21 +20,9 @@ export interface BoundaryProvenance {
   method: string | null;
   /** Why the producer computed no boundary (`metadata.boundary_note`), when it said so. */
   note: string | null;
-  /** Only when the producer recorded `metadata.scope` `whole_sequence` (T614: CoreFinder's answer for a whole Gene Prediction sequence, which a BGC a detector called takes as its
-   * tool prediction) or `window` (T637: its answer for the window(s) of a longer sequence its genes lie in): the span is the input's and the answer is not a call about this BGC alone. */
-  scope?: CorefinderInputScope;
 }
 
-/** `ToolEvidence.metadata.scope` of an answer for a window of a long sequence (T637): `COREFINDER_WINDOW_SCOPE` of `consolidation/models.py` (a test keeps the two equal). */
-export const COREFINDER_WINDOW_SCOPE = 'window';
-
-/** The scopes of a CoreFinder entry whose input is larger than the BGC (`COREFINDER_INPUT_SCOPES` of `consolidation/models.py`). */
-export type CorefinderInputScope = typeof COREFINDER_WHOLE_SEQUENCE_SCOPE | typeof COREFINDER_WINDOW_SCOPE;
-
 export const BOUNDARY_NOT_COMPUTED = 'not_computed';
-
-/** `ToolEvidence.metadata.scope` of an answer for a whole sequence: `COREFINDER_WHOLE_SEQUENCE_SCOPE` of `consolidation/models.py` (a test keeps the two equal). */
-export const COREFINDER_WHOLE_SEQUENCE_SCOPE = 'whole_sequence';
 
 /** The one sentence every view uses for a span that is an anchor gene (T125). */
 export const ANCHOR_ONLY_TEXT = 'anchor gene only: no cluster boundary computed';
@@ -53,30 +41,7 @@ export function boundaryProvenance(
   if (boundaryMethod !== null) {
     return { kind: 'delimited', method: boundaryMethod, note };
   }
-  const scope = recorded(evidence.metadata?.scope);
-  const inputScope: CorefinderInputScope | null = scope === COREFINDER_WHOLE_SEQUENCE_SCOPE ? COREFINDER_WHOLE_SEQUENCE_SCOPE : scope === COREFINDER_WINDOW_SCOPE ? COREFINDER_WINDOW_SCOPE : null;
-  return {
-    kind: 'tool_span',
-    method: recorded(evidence.method),
-    note,
-    ...(inputScope !== null ? { scope: inputScope } : {}),
-  };
-}
-
-/** What a span is of, in one or two words, for a table cell: the whole sequence, a window of it, or, with no scope (the tool's own prediction, the case of every other row), nothing (T772b: a word under every row says nothing). */
-export const BOUNDARY_SCOPE_WORDS: Readonly<Record<CorefinderInputScope, string>> = {
-  [COREFINDER_WHOLE_SEQUENCE_SCOPE]: 'Whole sequence',
-  [COREFINDER_WINDOW_SCOPE]: 'Window of the sequence',
-};
-
-/**
- * Why CoreFinder's class did NOT name the BGC's class (`metadata.class_kept_as_evidence` of its tool prediction, T642: the input is larger than the BGC, so the class names it
- * only when CoreFinder labelled one of its genes biosynthetic), as recorded, in one short line; `null` when the producer recorded none (the class named the BGC's, or the entry is
- * a genome's own prediction): never inferred from the class or the scope.
- */
-export function classKeptAsEvidence(evidence: Pick<ToolEvidence, 'metadata'>): string | null {
-  const reason = recorded(evidence.metadata?.class_kept_as_evidence);
-  return reason === null ? null : `Class kept as evidence: ${reason}`;
+  return { kind: 'tool_span', method: recorded(evidence.method), note };
 }
 
 /**
@@ -87,10 +52,6 @@ export function classKeptAsEvidence(evidence: Pick<ToolEvidence, 'metadata'>): s
 export function boundarySentence(provenance: BoundaryProvenance, toolDisplayName: string): string {
   if (provenance.kind === 'not_computed') return ANCHOR_ONLY_TEXT;
   if (provenance.kind === 'delimited') return `cluster span, borders computed by ${provenance.method}`;
-  if (provenance.scope !== undefined) {
-    const input = provenance.scope === COREFINDER_WINDOW_SCOPE ? 'a window of the sequence' : 'the whole sequence';
-    return `${toolDisplayName}'s answer for ${input}, not for this BGC alone (${provenance.method ?? 'method not recorded'})`;
-  }
   return `${toolDisplayName}'s own predicted span (${provenance.method ?? 'method not recorded'})`;
 }
 

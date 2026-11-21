@@ -1,10 +1,10 @@
 // T639 and T640 (the user's requirement of 2026-11-01: every gene of a Gene Prediction sequence shown on the BGC Mining and the BGC Annotate pages): the readers
-// `utils/sequenceGenes.ts` (the sequence's genes for BGC Mining's page and the count line of BGC Annotate's), `stepZeroGenes` / `corefinderLabels` of `utils/annotationRecord.ts` (the
-// join of the genes of the BGCs and the genes outside them, with CoreFinder's label) without a browser (the geometry of the whole-sequence track was retired with its page, T808).
-// The records are REAL: `sequenceGenes.records.json` is the merged dataset of the reference Starship SSB000756.1 (62,273 bp, 35 genes, one f-BGM call on g00090 as BGC_001, CoreFinder over the
-// 35 CDS, made 2026-11-01 by the T632 code), each gene cut down to the fields the readers use, with the three components of `starshipComponents.records.json` (the same sequence).
-// DERIVED from it, by editing the record, and said so where used: a whole-sequence BGC (the tree of SSB000034.1 no longer exists), a report that predates `genes_outside_bgcs`, a genome, a
-// shortfall (a gene with no summary, a gene with no label, a kept count that differs). SYNTHETIC: a 400-gene sequence of 697,938 bp (the largest curated Starship) for the long track.
+// `utils/sequenceGenes.ts` (the sequence's genes for BGC Mining's page and the count line of BGC Annotate's), `stepZeroGenes` of `utils/annotationRecord.ts` (the
+// join of the genes of the BGCs and the genes outside them) without a browser (the geometry of the whole-sequence track was retired with its page, T808).
+// The records are REAL: `sequenceGenes.records.json` is the merged dataset of the reference Starship SSB000756.1 (62,273 bp, 35 genes, one f-BGM call on g00090 as BGC_001, made 2026-11-01 by the T632
+// code; the keys T823 removed are removed from it, and the CoreFinder label of the genes outside the BGC, which CoreFinder no longer gives; `_source` says so), each gene cut down to the fields the readers use,
+// with the three components of `starshipComponents.records.json` (the same sequence). DERIVED from it, by editing the record, and said so where used: a Starship no detector called a cluster on (no BGC, every gene outside),
+// a report that predates `genes_outside_bgcs`, a genome, a shortfall (a gene with no summary, a kept count that differs). SYNTHETIC: a 400-gene sequence of 697,938 bp (the largest curated Starship) for the long track.
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -13,11 +13,11 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import * as sg from '../utils/sequenceGenes.ts';
-import { OUTSIDE_GENES_NOT_RECORDED, corefinderCell, corefinderHeading, corefinderLabels, stepZeroGenes } from '../utils/annotationRecord.ts';
+import { OUTSIDE_GENES_NOT_RECORDED, geneCorefinderLabel, stepZeroGenes } from '../utils/annotationRecord.ts';
 import { svgTextMetrics } from '../utils/svgText.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-import { R, clone, report, syntheticSequence, wholeSequenceReport } from './sequenceGenesFixtures.mjs';
+import { R, clone, noBgcReport, report, syntheticSequence } from './sequenceGenesFixtures.mjs';
 
 const rowOf = (view, suffix) => view.rows.find((row) => row.locusTag.endsWith(suffix));
 
@@ -38,10 +38,9 @@ describe('BGC Mining lists every gene of the Gene Prediction sequence, from the 
     assert.ok(view.rows.filter((row) => row.bgcIds.length === 0).every((row) => row.detectors.length === 0));
   });
 
-  it('carries CoreFinder\'s label on all 35 genes, the gene of the BGC included, and the scope of its run once, in the heading (T772b)', () => {
-    assert.ok(view.rows.every((row) => row.corefinder !== null && !/scope|sequence/.test(row.corefinder)));
+  it('carries CoreFinder\'s label on the gene of the BGC alone: it reads the cluster GenBank of a BGC a detector called, so a gene outside every BGC has none (T823)', () => {
     assert.strictEqual(rowOf(view, 'g00090').corefinder, 'other');
-    assert.strictEqual(rowOf(view, 'g00100').corefinder, 'biosynthetic-additional');
+    assert.ok(view.rows.filter((row) => row.bgcIds.length === 0).every((row) => row.corefinder === null));
   });
 
   it('marks the two captains with their state and the myb component, and nothing else', () => {
@@ -67,10 +66,11 @@ describe('BGC Mining lists every gene of the Gene Prediction sequence, from the 
     assert.ok(!rowOf(v, 'g00010').marks[0].text.startsWith('Candidate'), 'a Starship sequence has captains, not candidate captains');
   });
 
-  it('is a whole-sequence BGC, never a detection: all 35 genes lie in it alone and no detector put one there (DERIVED from the real record)', () => {
-    const v = sg.sequenceGenesView(wholeSequenceReport());
+  it('lists the 35 genes of a Starship no detector called a cluster on, each in no BGC and with no detector (DERIVED from the real record)', () => {
+    const v = sg.sequenceGenesView(noBgcReport());
     assert.strictEqual(v.state, 'genes');
-    assert.ok(v.rows.every((row) => row.wholeSequenceOnly && row.detectors.length === 0 && row.bgcIds.length === 1));
+    assert.strictEqual(v.rows.length, 35);
+    assert.ok(v.rows.every((row) => row.detectors.length === 0 && row.bgcIds.length === 0));
   });
 
   it('keeps the existing words for a Gene Prediction report that predates the genes outside the BGCs, and lists none (DERIVED)', () => {
@@ -86,7 +86,6 @@ describe('BGC Mining lists every gene of the Gene Prediction sequence, from the 
     assert.deepStrictEqual(sg.sequenceGenesView(genome), { state: 'not_applicable' });
     assert.strictEqual(sg.geneCountView(genome), null);
     assert.deepStrictEqual(sg.sequenceGenesView(null), { state: 'not_applicable' });
-    assert.strictEqual(corefinderLabels(genome.metadata, false), null, 'a genome\'s table shows no CoreFinder line');
   });
 
   it('falls back to the gene\'s own origins for the detectors in a report that records no detector support, annotators left out (DERIVED)', () => {
@@ -98,21 +97,10 @@ describe('BGC Mining lists every gene of the Gene Prediction sequence, from the 
     assert.deepStrictEqual(rowOf(sg.sequenceGenesView(r), 'g00090').detectors, ['antiSMASH']);
   });
 
-  it('words a gene a window of a long sequence labelled with the scope "window", the run-level word staying "sequence" (T637)', () => {
-    const r = report((x) => {
-      x.genes_outside_bgcs[0].annotations.corefinder_window = 2;
-      x.genes_outside_bgcs[1].annotations.corefinder_window = 0; // not a window index: the run's word
-    });
-    const v = sg.sequenceGenesView(r);
-    assert.strictEqual(r.metadata.corefinder.scope, 'sequence');
-    // T772b: a row prints the label alone, and `window` only for a gene a window labelled; the run's scope is the column heading, said once
-    assert.strictEqual(rowOf(v, 'g00010').corefinder, 'other (window)');
-    assert.strictEqual(rowOf(v, 'g00020').corefinder, 'other');
-    assert.strictEqual(corefinderCell(r.genes_outside_bgcs[0], corefinderLabels(r.metadata, true)), 'other (window)');
-    assert.strictEqual(corefinderCell(r.genes_outside_bgcs[2], corefinderLabels(r.metadata, true)), 'other');
-    assert.strictEqual(corefinderHeading(corefinderLabels({ corefinder: { scope: 'recorded-word' } }, true)), 'CoreFinder (recorded-word scope)');
-    assert.strictEqual(corefinderHeading(corefinderLabels({}, true)), 'CoreFinder');
-    assert.strictEqual(corefinderCell({ annotations: {} }, corefinderLabels(r.metadata, true)), null);
+  it('reads the label CoreFinder recorded on a gene, and none where it recorded none', () => {
+    assert.strictEqual(geneCorefinderLabel(R.bgcs[0].genes[0]), 'other');
+    assert.strictEqual(geneCorefinderLabel(R.genes_outside_bgcs[0]), null);
+    assert.strictEqual(geneCorefinderLabel({ annotations: {} }), null);
   });
 });
 
@@ -124,7 +112,6 @@ describe('BGC Annotate\'s step page reconciles the counts and lists every gene i
     assert.deepStrictEqual(all.genes.map((row) => row.gene.start), [...all.genes.map((row) => row.gene.start)].sort((a, b) => a - b));
     assert.strictEqual(all.inBgcs, 1);
     assert.strictEqual(all.outside, 34);
-    assert.strictEqual(all.labelled, 35);
     assert.strictEqual(all.annotated, 35);
     const placement = all.scope.placement;
     assert.deepStrictEqual(placement.bgcIds('SSB000756.1_g00090'), ['BGC_001_SSB000756.1']);
@@ -144,28 +131,23 @@ describe('BGC Annotate\'s step page reconciles the counts and lists every gene i
     assert.ok(scope.annotation.tools_run.includes('reference_homology') || scope.annotation.tools_run.includes('merops'));
   });
 
-  it('counts 35 / 35 / 35 on the real record: "Gene Prediction kept 35 genes; BGC Annotate annotated 35 (1 in BGCs, 34 outside every BGC); CoreFinder labelled 35."', () => {
+  it('counts 35 / 35 on the real record: "Gene Prediction kept 35 genes; BGC Annotate annotated 35 (1 in BGCs, 34 outside every BGC)."', () => {
     const view = sg.geneCountView(report());
-    assert.strictEqual(view.line, 'Gene Prediction kept 35 genes; BGC Annotate annotated 35 (1 in BGCs, 34 outside every BGC); CoreFinder labelled 35.');
+    assert.strictEqual(view.line, 'Gene Prediction kept 35 genes; BGC Annotate annotated 35 (1 in BGCs, 34 outside every BGC).');
     assert.deepStrictEqual(view.warnings, []);
   });
 
-  it('words the whole-sequence BGC as a unit of analysis in the count line (DERIVED)', () => {
-    assert.strictEqual(sg.geneCountView(wholeSequenceReport()).line, 'Gene Prediction kept 35 genes; BGC Annotate annotated 35 (35 in the whole-sequence BGC, which no detector called); CoreFinder labelled 35.');
+  it('says every gene is outside every BGC in the count line of a Starship no detector called a cluster on (DERIVED)', () => {
+    assert.strictEqual(sg.geneCountView(noBgcReport()).line, 'Gene Prediction kept 35 genes; BGC Annotate annotated 35 (35 outside every BGC).');
   });
 
-  it('names the locus tags of a shortfall: a gene with no summary, a gene with no label (DERIVED)', () => {
+  it('names the locus tags of a shortfall: a gene with no summary (DERIVED)', () => {
     const r = report((x) => {
       delete x.genes_outside_bgcs[0].annotation;
-      delete x.genes_outside_bgcs[1].annotations.corefinder_function;
-      delete x.genes_outside_bgcs[2].annotations.corefinder_function;
     });
     const view = sg.geneCountView(r);
-    assert.strictEqual(view.line, 'Gene Prediction kept 35 genes; BGC Annotate annotated 34 (1 in BGCs, 33 outside every BGC); CoreFinder labelled 33.');
-    assert.deepStrictEqual(view.warnings, [
-      `BGC Annotate has no summary of 1 gene: ${r.genes_outside_bgcs[0].locus_tag}.`,
-      `CoreFinder gave no label to 2 genes: ${r.genes_outside_bgcs[1].locus_tag}, ${r.genes_outside_bgcs[2].locus_tag}.`,
-    ]);
+    assert.strictEqual(view.line, 'Gene Prediction kept 35 genes; BGC Annotate annotated 34 (1 in BGCs, 33 outside every BGC).');
+    assert.deepStrictEqual(view.warnings, [`BGC Annotate has no summary of 1 gene: ${r.genes_outside_bgcs[0].locus_tag}.`]);
   });
 
   it('says a gene Gene Prediction kept that the dataset does not list, with the two counts (DERIVED: 36 kept)', () => {
@@ -173,16 +155,6 @@ describe('BGC Annotate\'s step page reconciles the counts and lists every gene i
       x.metadata.gene_prediction.gene_count = 36;
     });
     assert.deepStrictEqual(sg.geneCountView(r).warnings, ['Gene Prediction kept 36 genes and this dataset lists 35.']);
-  });
-
-  it('does not name every gene when CoreFinder skipped the sequence: its own line says why (DERIVED)', () => {
-    const r = report((x) => {
-      x.metadata.corefinder = { status: 'skipped', scope: 'sequence', reason: 'CoreFinder was not run on sequence S: it has 130 CDS, above the 127-CDS cap', sequences: [] };
-      for (const gene of [...x.genes_outside_bgcs, ...x.bgcs[0].genes]) delete gene.annotations.corefinder_function;
-    });
-    const view = sg.geneCountView(r);
-    assert.match(view.line, /CoreFinder labelled 0\.$/);
-    assert.deepStrictEqual(view.warnings, []);
   });
 
   it('caps the names of a long shortfall at ten and counts the rest (DERIVED)', () => {
@@ -226,18 +198,16 @@ describe('the battery can fail: mutated copies of the readers disagree with it (
   const outputs = (m) =>
     JSON.stringify([
       m.sequenceGenesView(report()),
-      m.sequenceGenesView(wholeSequenceReport()),
+      m.sequenceGenesView(noBgcReport()),
       m.sequenceGenesView(report((r) => delete r.genes_outside_bgcs)),
       m.geneCountView(report()),
-      m.geneCountView(wholeSequenceReport()),
-      m.geneCountView(report((r) => { delete r.genes_outside_bgcs[0].annotation; delete r.genes_outside_bgcs[1].annotations.corefinder_function; })),
+      m.geneCountView(noBgcReport()),
+      m.geneCountView(report((r) => { delete r.genes_outside_bgcs[0].annotation; })),
       m.geneCountView(report((r) => { r.metadata.gene_prediction.gene_count = 36; })),
       // a report with no detector support: the gene's own origins name the detectors, annotators left out
       m.sequenceGenesView(report((r) => { const g = r.bgcs[0].genes[0]; delete g.detector_support; g.origins = [{ tool_name: 'antiSMASH' }, { tool_name: 'CoreFinder' }]; })).rows.map((row) => row.detectors),
-      // a detector's support left on a gene of the whole-sequence BGC
-      m.sequenceGenesView(report((r) => { const w = wholeSequenceReport(); r.bgcs = w.bgcs; r.genes_outside_bgcs = []; r.bgcs[0].genes[r.bgcs[0].genes.findIndex((g) => g.locus_tag.endsWith('g00090'))].detector_support = clone(R.bgcs[0].genes[0].detector_support); })).rows.map((row) => row.detectors),
-      // CoreFinder skipped the sequence: no label, one line of its own, no shortfall named
-      m.geneCountView(report((r) => { r.metadata.corefinder = { status: 'skipped', scope: 'sequence', reason: 'cap', sequences: [] }; for (const g of [...r.genes_outside_bgcs, ...r.bgcs[0].genes]) delete g.annotations.corefinder_function; })),
+      // a detector's support left on a gene no BGC lists (DERIVED): the gene lies in no cluster, so it has no detector
+      m.sequenceGenesView(report((r) => { r.genes_outside_bgcs[0].detector_support = clone(R.bgcs[0].genes[0].detector_support); })).rows.map((row) => row.detectors),
       // a long shortfall
       m.geneCountView(report((r) => { for (const g of r.genes_outside_bgcs.slice(0, 15)) delete g.annotation; })),
     ]);
@@ -245,14 +215,13 @@ describe('the battery can fail: mutated copies of the readers disagree with it (
 
   const READER = [
     ['a detector is read from the annotators too', ".filter((name) => !isAnnotatorTool(name))", ''],
-    ['the detectors of a whole-sequence BGC are listed', 'detectors: detected.length > 0 ? detectorsOf(gene) : [],', 'detectors: detectorsOf(gene),'],
-    ['the whole-sequence BGC is counted as detected', 'inBgcs: genes.filter((gene) => gene.bgcIds.length > 0 && !wholeOnly(gene.bgcIds)).length,', 'inBgcs: genes.filter((gene) => gene.bgcIds.length > 0).length,'],
+    ['the detectors of a gene in no BGC are listed', 'detectors: bgcIds.length > 0 ? detectorsOf(gene) : [],', 'detectors: detectorsOf(gene),'],
+    ['a gene in no BGC is counted as in one', 'inBgcs: genes.filter((gene) => gene.bgcIds.length > 0).length,', 'inBgcs: genes.length,'],
     ['the captain is worded as a candidate', 'text: captain.captain_family ? `${words.Singular} ${captain.captain_family}` : `${words.Singular}, no family hit`,', 'text: captain.captain_family ? `Candidate captain ${captain.captain_family}` : `Candidate captain, no family hit`,'],
     ['the YR component is not joined to the captain', "row.family === 'tyr' && row.gene === captain.gene_id", 'false'],
     ['the kept count is not compared', 'if (kept !== null && kept !== total)', 'if (false)'],
-    ['a label shortfall is said when CoreFinder skipped the sequence', "if (all.corefinder.state === 'ran' && all.withoutLabel.length > 0) {", 'if (all.withoutLabel.length > 0) {'],
     ['the names of a shortfall are not capped', 'tags.length <= NAMED_TAGS_MAX ?', 'true ?'],
-    ['the line forgets the whole-sequence BGC', "if (counts.inWhole > 0) parts.push(`${counts.inWhole.toLocaleString('en-US')} in the whole-sequence BGC, which no detector called`);", ''],
+    ['the line forgets the genes outside every BGC', "if (counts.outside > 0) parts.push(`${counts.outside.toLocaleString('en-US')} outside every BGC`);", ''],
   ];
   for (const [name, from, to] of READER) {
     it(`notices: ${name}`, async () => {
@@ -265,15 +234,8 @@ describe('the battery can fail: mutated copies of the readers disagree with it (
     ['a gene of a BGC is also listed outside it', 'if (!byTag.has(gene.locus_tag))', 'if (true)'],
     ['the genes are not in coordinate order', 'a.scaffold.localeCompare(b.scaffold) || a.gene.start - b.gene.start || a.gene.end - b.gene.end || a.gene.locus_tag.localeCompare(b.gene.locus_tag)', '0'],
     ['a gene in two BGCs keeps one id', 'else if (!known.bgcIds.includes(bgc.consolidated_id)) known.bgcIds.push(bgc.consolidated_id);', ''],
-    ['a gene with no label counts as labelled', 'const withLabel = genes.filter((row) => geneCorefinderLabel(row.gene) !== null);', 'const withLabel = genes;'],
     ['a gene with no summary counts as annotated', 'const summarised = genes.filter((row) => isObject(row.gene.annotation));', 'const summarised = genes;'],
-    ['the scope word is typed', 'return isObject(record) ? text(record.scope) : null;', "return 'sequence';"],
-    ['a gene a window labelled is worded with the run\'s scope', "return typeof window === 'number' && Number.isFinite(window) && window >= 1 ? 'window' : labels.scope;", 'return labels.scope;'],
-    ['any number is a window index', 'window >= 1 ?', 'window >= 0 ?'],
     ['the evidence of a gene outside every BGC is asked under a BGC', "const key = bgcIdsOf.get(locusTag)?.[0] ?? OUTSIDE_BGCS_ID;", "const key = bgcIdsOf.get(locusTag)?.[0] ?? 'x';"],
-    ['a genome gets the CoreFinder line', 'return fromGenePrediction ? { scope: corefinderScopeWord(metadata) } : null;', 'return { scope: corefinderScopeWord(metadata) };'],
-    ['the heading has no scope', "return scope === 'sequence' ? 'CoreFinder (whole sequence)' : `CoreFinder (${scope} scope)`;", "return 'CoreFinder';"],
-    ['a window gene is worded as the run', "geneCorefinderScope(gene, labels) === 'window' && labels.scope !== 'window' ? `${label} (window)` : label", 'label'],
   ];
   const recordOutputs = (m) => {
     const noGenes = report((r) => delete r.genes_outside_bgcs);
@@ -293,19 +255,12 @@ describe('the battery can fail: mutated copies of the readers disagree with it (
       // the same gene in a BGC and in the list outside: it is in the BGC
       m.stepZeroGenes(report((r) => r.genes_outside_bgcs.push({ ...clone(r.bgcs[0].genes[0]), scaffold: 'SSB000756.1' })), true).genes.map((row) => row.bgcIds),
       guarded(() => {
-        const v = m.stepZeroGenes(report((r) => { delete r.genes_outside_bgcs[0].annotation; delete r.genes_outside_bgcs[1].annotations.corefinder_function; }), true);
-        return [v.annotated, v.labelled, v.withoutSummary, v.withoutLabel];
+        const v = m.stepZeroGenes(report((r) => { delete r.genes_outside_bgcs[0].annotation; }), true);
+        return [v.annotated, v.withoutSummary];
       }),
-      m.corefinderCell({ annotations: { corefinder_function: 'other', corefinder_window: 2 } }, m.corefinderLabels(report().metadata, true)),
-      m.corefinderCell({ annotations: { corefinder_function: 'other', corefinder_window: 0 } }, m.corefinderLabels(report().metadata, true)),
-      m.corefinderHeading(m.corefinderLabels(report().metadata, true)),
-      m.corefinderLabels({ corefinder: { scope: 'recorded-word' } }, true),
-      m.corefinderLabels(report().metadata, false),
-      m.corefinderLabels(report().metadata, true),
-      m.corefinderCell(report().genes_outside_bgcs[0], m.corefinderLabels(report().metadata, true)),
     ]);
   };
-  const recordReal = recordOutputs({ stepZeroGenes, corefinderLabels, corefinderCell, corefinderHeading });
+  const recordReal = recordOutputs({ stepZeroGenes });
   for (const [name, from, to] of RECORD) {
     it(`notices in the join: ${name}`, async () => {
       const mutant = await loadMutant('annotationRecord.ts', from, to);

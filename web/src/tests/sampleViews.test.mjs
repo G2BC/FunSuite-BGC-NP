@@ -15,7 +15,7 @@ import { viewMenuItems } from '../utils/viewMenu.ts';
 // sends every address the app had before T795 to its new place by kind of sample (the table of `docs/redesign/proposal.md` §6.6), says which of today's pages draws a place, and
 // words a place's title, heading and live line. It is checked over real records, cut down:
 //   - SSB000756.1, a Starship of Gene Prediction with one cluster an f-BGM call made (`sequenceGenes.records.json`, T632's tree);
-//   - SSB000029.1, a Starship no detector called a cluster on: its one BGC is the whole sequence (`wholeSequence.records.json`);
+//   - a Starship no detector called a cluster on (DERIVED: it has no BGC; the real one is SSB000683.1 of `starshipDashboard.records.json`);
 //   - six clusters of Af293 and one of SSB001884.1, each with the structure the tree holds (`structureGallery.records.json`): the genome, whose clusters have compounds.
 // and against mutants: every rule of a copy of the module is changed, and the battery must notice.
 
@@ -26,23 +26,21 @@ const json = (name) => JSON.parse(read('tests', name));
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
 const SEQUENCE = json('sequenceGenes.records.json'); // a Starship with one detected cluster, and a Gene Prediction record
-const WHOLE_BGC = json('wholeSequence.records.json').whole;
 const GALLERY = json('structureGallery.records.json');
 const STARSHIP_CLUSTER = SEQUENCE.bgcs[0].consolidated_id;
-const WHOLE_ID = WHOLE_BGC.consolidated_id;
 const GENOME_IDS = GALLERY.af293.map((b) => b.consolidated_id);
 const GENOME_CLUSTER = GENOME_IDS[0];
 
 /** The four samples the checks use: each is a dataset (`metadata`, `bgcs`) as the server serves it. */
 const STARSHIP = { metadata: clone(SEQUENCE.metadata), bgcs: SEQUENCE.bgcs };
-const STARSHIP_WHOLE = { metadata: { input_from_step: 'gene_prediction' }, bgcs: [WHOLE_BGC] };
+const STARSHIP_EMPTY = { metadata: { input_from_step: 'gene_prediction' }, bgcs: [] };
 const GENOME = { metadata: { tools_detected: [] }, bgcs: GALLERY.af293 };
 const GENOME_NO_STRUCTURE = { metadata: {}, bgcs: GALLERY.af293.map((b) => ({ consolidated_id: b.consolidated_id, consensus_class: b.consensus_class, scaffold: b.scaffold })) };
 const GENOME_WITH_FAMILIES = { metadata: {}, bgcs: GALLERY.af293.map((b, i) => ({ ...b, gcf_id: i < 2 ? 'FAM_00001' : null })) };
 
 const FACTS = {
   starship: views.sampleFacts(STARSHIP),
-  whole: views.sampleFacts(STARSHIP_WHOLE),
+  empty: views.sampleFacts(STARSHIP_EMPTY),
   genome: views.sampleFacts(GENOME),
   bare: views.sampleFacts(GENOME_NO_STRUCTURE),
   families: views.sampleFacts(GENOME_WITH_FAMILIES),
@@ -60,19 +58,19 @@ function findings(mod) {
   };
   const facts = {
     starship: mod.sampleFacts(STARSHIP),
-    whole: mod.sampleFacts(STARSHIP_WHOLE),
+    empty: mod.sampleFacts(STARSHIP_EMPTY),
     genome: mod.sampleFacts(GENOME),
     bare: mod.sampleFacts(GENOME_NO_STRUCTURE),
     families: mod.sampleFacts(GENOME_WITH_FAMILIES),
   };
 
   // 1. the facts of a sample, from the records
-  check('a Starship with a detected cluster', facts.starship, { kind: 'starship', clusterIds: [STARSHIP_CLUSTER], wholeSequenceIds: [], hasCompounds: false, hasGcfNetwork: false, hasGenePrediction: true });
-  check('a Starship whose one BGC is the whole sequence', facts.whole, { kind: 'starship', clusterIds: [WHOLE_ID], wholeSequenceIds: [WHOLE_ID], hasCompounds: false, hasGcfNetwork: false, hasGenePrediction: false });
-  check('a genome with compounds', facts.genome, { kind: 'genome', clusterIds: GENOME_IDS, wholeSequenceIds: [], hasCompounds: true, hasGcfNetwork: false, hasGenePrediction: false });
+  check('a Starship with a detected cluster', facts.starship, { kind: 'starship', clusterIds: [STARSHIP_CLUSTER], hasCompounds: false, hasGcfNetwork: false, hasGenePrediction: true });
+  check('a Starship no detector called a cluster on', facts.empty, { kind: 'starship', clusterIds: [], hasCompounds: false, hasGcfNetwork: false, hasGenePrediction: false });
+  check('a genome with compounds', facts.genome, { kind: 'genome', clusterIds: GENOME_IDS, hasCompounds: true, hasGcfNetwork: false, hasGenePrediction: false });
   check('a genome with no structure', facts.bare.hasCompounds, false);
   check('a genome with two clusters in a family', [facts.families.hasGcfNetwork, facts.genome.hasGcfNetwork], [true, false]);
-  check('no report at all is a genome with nothing', mod.sampleFacts(null), { kind: 'genome', clusterIds: [], wholeSequenceIds: [], hasCompounds: false, hasGcfNetwork: false, hasGenePrediction: false });
+  check('no report at all is a genome with nothing', mod.sampleFacts(null), { kind: 'genome', clusterIds: [], hasCompounds: false, hasGcfNetwork: false, hasGenePrediction: false });
   check('a report with no bgcs', mod.sampleFacts({ metadata: {} }).clusterIds, []);
   check('an empty family id is no family', mod.sampleFacts({ metadata: {}, bgcs: [{ consolidated_id: 'BGC_001_x', gcf_id: '' }, { consolidated_id: 'BGC_002_x', gcf_id: null }] }).hasGcfNetwork, false);
 
@@ -90,7 +88,7 @@ function findings(mod) {
     bare: ['dashboard', 'clusters'],
     families: ['dashboard', 'clusters', 'compounds', 'gcf-network'],
     starship: ['dashboard', 'genes', 'gene-prediction'],
-    whole: ['dashboard', 'genes'],
+    empty: ['dashboard', 'genes'],
   };
   for (const [name, offered] of Object.entries(OFFERED)) {
     for (const view of WHOLE_VIEWS) {
@@ -106,7 +104,7 @@ function findings(mod) {
   check('clusters of a Starship is sent to the dashboard with a line', decide(facts.starship, R('clusters')), ['redirect', R('dashboard'), 'The address asked for the view "…", which only a genome has. This is the Starship\'s dashboard.']);
   check('compounds of a genome with none', decide(facts.bare, R('compounds')), ['redirect', R('dashboard'), 'The address asked for the view "…", which this genome has nothing to show for: no cluster holds a compound. This is the genome\'s dashboard.']);
   check('the GCF network of a genome with no family', decide(facts.genome, R('gcf-network')), ['redirect', R('dashboard'), 'The address asked for the view "…", which this genome has nothing to show for: it reports no gene cluster family. This is the genome\'s dashboard.']);
-  check('Gene Prediction of a sample with no record', decide(facts.whole, R('gene-prediction')), ['redirect', R('dashboard'), 'The address asked for the view "…", which needs a Gene Prediction record, and this Starship has none. This is the Starship\'s dashboard.']);
+  check('Gene Prediction of a sample with no record', decide(facts.empty, R('gene-prediction')), ['redirect', R('dashboard'), 'The address asked for the view "…", which needs a Gene Prediction record, and this Starship has none. This is the Starship\'s dashboard.']);
   check('a query is kept', decide(facts.genome, R('clusters', { columns: 'annotation' })), shown(R('clusters', { columns: 'annotation' })));
   for (const view of ['bgc-mining', 'bgc-annotate', 'chemical-structure', 'chemical-classification', 'bioactivity-properties', 'starship-machinery', 'synteny']) {
     check(`${view} of a cluster of a genome`, decide(facts.genome, C(GENOME_CLUSTER, view)), shown(C(GENOME_CLUSTER, view)));
@@ -115,7 +113,6 @@ function findings(mod) {
       ? ['redirect', R('dashboard'), 'The address asked for the view "…" of a cluster, which a Starship\'s cluster does not have: the machinery belongs to the element and is on its dashboard. This is the Starship\'s dashboard.']
       : shown(C(STARSHIP_CLUSTER, view)));
   }
-  check('the whole sequence of a Starship opens at its new address (its page exists until the dashboards do)', decide(facts.whole, C(WHOLE_ID, 'bgc-mining')), shown(C(WHOLE_ID, 'bgc-mining')));
   check('a sample alone opens on the dashboard, with no line', decide(facts.genome, `#/s/${S}`), ['redirect', R('dashboard'), null]);
   check('the whole sample with no view opens on the dashboard, with no line', decide(facts.starship, `#/s/${S}/all`), ['redirect', R('dashboard'), null]);
   check('a cluster with no view opens on BGC Mining, with no line', decide(facts.genome, `#/s/${S}/${GENOME_CLUSTER}`), ['redirect', C(GENOME_CLUSTER, 'bgc-mining'), null]);
@@ -158,7 +155,7 @@ function findings(mod) {
   // (it asked for nothing wrong), whatever query it carried; the four names are the ones `RETIRED_STEP_VIEWS` lists
   for (const name of ['bgc-annotate', 'chemical-structure', 'chemical-classification', 'bioactivity-properties']) {
     const row = TABLE.find(([route]) => route === `#/${name}`);
-    for (const [kind, expected] of [['genome', row[1]], ['bare', row[2]], ['starship', row[3]], ['whole', row[3]]]) {
+    for (const [kind, expected] of [['genome', row[1]], ['bare', row[2]], ['starship', row[3]], ['empty', row[3]]]) {
       check(`the retired view ${name} of ${kind} goes where #/${name} goes`, decide(facts[kind], R(name)), ['redirect', expected[0], expected[1]]);
       check(`the retired view ${name} of ${kind}, with a query, drops it`, decide(facts[kind], R(name, { columns: 'chemistry', page: '3' })), ['redirect', expected[0], expected[1]]);
     }
@@ -166,7 +163,7 @@ function findings(mod) {
   check('a retired step view of a cluster is no whole-sample view', decide(facts.genome, C(GENOME_CLUSTER, 'bgc-annotate')), shown(C(GENOME_CLUSTER, 'bgc-annotate')));
   check('#/gene-prediction of a genome with no record of it', L(facts.genome, '#/gene-prediction'), [R('dashboard'), 'This genome has no Gene Prediction view: the step did not run. This is its dashboard.']);
   check('#/gene-prediction of a Starship', L(facts.starship, '#/gene-prediction'), [R('gene-prediction'), NO]);
-  check('#/gene-prediction of a Starship with no record of it', L(facts.whole, '#/gene-prediction'), [R('dashboard'), 'This Starship has no Gene Prediction view: the step did not run. This is its dashboard.']);
+  check('#/gene-prediction of a Starship with no record of it', L(facts.empty, '#/gene-prediction'), [R('dashboard'), 'This Starship has no Gene Prediction view: the step did not run. This is its dashboard.']);
   check('#/gcf-network of a genome with families', L(facts.families, '#/gcf-network'), [R('gcf-network'), NO]);
   check('#/gcf-network of a genome with none', L(facts.genome, '#/gcf-network'), [R('dashboard'), 'This genome has no gene cluster family network. This is its dashboard.']);
   const starshipWithFamilies = mod.sampleFacts({ metadata: { input_from_step: 'gene_prediction' }, bgcs: [{ consolidated_id: 'BGC_001_x', gcf_id: 'FAM_1' }] });
@@ -174,9 +171,8 @@ function findings(mod) {
   check('#/gcf-network of a Starship', L(facts.starship, '#/gcf-network'), [R('dashboard'), 'This Starship has no gene cluster family network. This is its dashboard.']);
   // a cluster's page
   check('#/bgcs/<id> of a genome', L(facts.genome, `#/bgcs/${GENOME_CLUSTER}`), [C(GENOME_CLUSTER, 'bgc-mining'), NO]);
-  check('#/bgcs/<id> of a genome is the cluster even if its id were a whole sequence (a genome has none)', L({ ...facts.genome, wholeSequenceIds: [GENOME_CLUSTER] }, `#/bgcs/${GENOME_CLUSTER}`), [C(GENOME_CLUSTER, 'bgc-mining'), NO]);
   check('#/bgcs/<id> of a Starship', L(facts.starship, `#/bgcs/${STARSHIP_CLUSTER}`), [C(STARSHIP_CLUSTER, 'bgc-mining'), NO]);
-  check('#/bgcs/<id> of a Starship is the dashboard when the id is the whole sequence', L(facts.whole, `#/bgcs/${WHOLE_ID}`), [R('dashboard'), 'The old address named the whole sequence, which no detector called a cluster. This is the Starship\'s dashboard.']);
+  check('#/bgcs/<id> of a Starship that has no cluster', L(facts.empty, '#/bgcs/BGC_001_SSB000683.1'), [R('dashboard'), 'The old address named the cluster "…", which this Starship does not hold. This is its dashboard.']);
   check('#/bgcs/<id> of a cluster the sample does not hold', L(facts.genome, '#/bgcs/BGC_999_x'), [R('dashboard'), 'The old address named the cluster "…", which this genome does not hold. This is its dashboard.']);
   const TAB_VIEWS = { consensus: 'bgc-mining', annotate: 'bgc-annotate', genes: 'bgc-annotate', structure: 'chemical-structure', classification: 'chemical-classification', bioactivity: 'bioactivity-properties', mobilome: 'starship-machinery', synteny: 'synteny' };
   for (const [tab, view] of Object.entries(TAB_VIEWS)) {
@@ -280,7 +276,6 @@ describe('The battery can fail: mutated copies of utils/sampleViews.ts disagree 
   };
   const MUTANTS = [
     ['a Starship is a genome', 'kind: sampleKind(report),', "kind: 'genome',"],
-    ['the whole sequence is a detection', 'wholeSequenceIds: bgcs.filter((bgc) => wholeSequenceView(bgc) !== null)', 'wholeSequenceIds: bgcs.filter((bgc) => wholeSequenceView(bgc) === null)'],
     ['a genome never has compounds', 'hasCompounds: structureCount(bgcs) > 0,', 'hasCompounds: false,'],
     ['a genome always has compounds', 'hasCompounds: structureCount(bgcs) > 0,', 'hasCompounds: true,'],
     ['a family needs no id', "hasGcfNetwork: bgcs.some((bgc) => typeof bgc.gcf_id === 'string' && bgc.gcf_id !== ''),", 'hasGcfNetwork: bgcs.length > 0,'],
@@ -314,8 +309,6 @@ describe('The battery can fail: mutated copies of utils/sampleViews.ts disagree 
     ['a Starship has a GCF network', 'return !starship && facts.hasGcfNetwork', 'return facts.hasGcfNetwork'],
     ['a genome without families has the GCF network', 'return !starship && facts.hasGcfNetwork', 'return !starship'],
     ['an unknown cluster is opened', 'if (!facts.clusterIds.includes(legacy.bgcId)) {', 'if (false) {'],
-    ['the whole sequence of a Starship is opened', 'if (starship && facts.wholeSequenceIds.includes(legacy.bgcId)) {', 'if (false) {'],
-    ['the whole sequence of a genome is the dashboard', 'if (starship && facts.wholeSequenceIds.includes(legacy.bgcId)) {', 'if (facts.wholeSequenceIds.includes(legacy.bgcId)) {'],
     ['a Starship\'s machinery is a view of its cluster', "if (starship && legacy.tab === 'mobilome') return hereTo(sample, whole('dashboard'), null);", ''],
     ['a genome\'s machinery is the dashboard', "if (starship && legacy.tab === 'mobilome')", "if (legacy.tab === 'mobilome')"],
     ['a tab names no view', 'const view = legacy.tab === null ? DEFAULT_CLUSTER_VIEW : CLUSTER_VIEW_OF_TAB[legacy.tab];', 'const view = DEFAULT_CLUSTER_VIEW;'],

@@ -1,7 +1,7 @@
 // T803: the reader of the Starship's `Genes` view, `utils/starshipGenes.ts`, without a browser: the rows (the join of the genes of the clusters and the genes outside them, with the detectors, the
 // Starship marks, CoreFinder's label and the weak-model flag), the columns that exist, the page the address asks for, the words of the count, and the filter.
 // Records: REAL, cut down: `sequenceGenes.records.json` (SSB000756.1: 35 genes, one in the cluster f-BGM called, two captains and a myb component) and `outsideGenes.records.json` (SSB000082.1: 8
-// genes, 3 outside its BGC). DERIVED by editing the record, as the render test does: no detected cluster (the whole-sequence BGC), a report that predates `genes_outside_bgcs`, a genome, a weak
+// genes, 3 outside its BGC). DERIVED by editing the record, as the render test does: no detected cluster (no BGC at all), a report that predates `genes_outside_bgcs`, a genome, a weak
 // model. SYNTHETIC: 400 genes. A battery of mutated copies of the module closes the file.
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert';
@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import * as sg from '../utils/starshipGenes.ts';
 import { OUTSIDE_GENES_NOT_RECORDED } from '../utils/annotationRecord.ts';
-import { clone, report, syntheticSequence, wholeSequenceReport } from './sequenceGenesFixtures.mjs';
+import { clone, noBgcReport, report, syntheticSequence } from './sequenceGenesFixtures.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SMALL = JSON.parse(fs.readFileSync(path.join(here, 'outsideGenes.records.json'), 'utf-8'));
@@ -31,25 +31,26 @@ describe('The Starship\'s gene rows are the join of the two gene lists, in coord
     assert.strictEqual(view.sequenceId, 'SSB000756.1');
     assert.strictEqual(view.lengthBp, 62_273);
     assert.deepStrictEqual(view.rows.filter((row) => row.clusterIds.length > 0).map((row) => [row.locusTag, row.clusterIds, row.detectors]), [['SSB000756.1_g00090', ['BGC_001_SSB000756.1'], ['f-BGM']]]);
-    assert.ok(view.rows.filter((row) => row.bgcIds.length === 0).every((row) => row.clusterIds.length === 0 && row.detectors.length === 0));
+    assert.ok(view.rows.filter((row) => row.clusterIds.length === 0).every((row) => row.clusterIds.length === 0 && row.detectors.length === 0));
   });
 
-  it('draws the cluster, CoreFinder and Starship columns for this Starship, with CoreFinder\'s scope once in the heading, and carries the marks', () => {
+  it('draws the cluster, CoreFinder and Starship columns for this Starship, carries the marks, and gives CoreFinder\'s label to the gene of the cluster alone', () => {
     assert.strictEqual(view.showClusterColumn, true);
     assert.strictEqual(view.showCorefinderColumn, true);
     assert.strictEqual(view.showStarshipColumn, true);
-    assert.strictEqual(view.corefinderHeading, 'CoreFinder (whole sequence)');
     assert.deepStrictEqual(view.rows.filter((row) => row.marks.length > 0).map((row) => row.locusTag.replace('SSB000756.1_', '')), ['g00010', 'g00210', 'g00350']);
-    assert.strictEqual(rowOf(view, 'g00100').corefinder, 'biosynthetic-additional');
+    assert.deepStrictEqual(view.rows.filter((row) => row.corefinder !== null).map((row) => [row.locusTag, row.corefinder]), [['SSB000756.1_g00090', 'other']]);
   });
 
-  it('has no cluster column for a Starship no detector called a cluster on: the whole-sequence BGC is a unit of analysis, never a cluster of a gene (DERIVED)', () => {
-    const whole = sg.starshipGenesView(wholeSequenceReport());
-    assert.strictEqual(whole.state, 'genes');
-    assert.strictEqual(whole.showClusterColumn, false);
-    assert.ok(whole.rows.every((row) => row.clusterIds.length === 0 && row.bgcIds.length === 1), 'each gene is listed by the whole-sequence BGC only');
-    assert.strictEqual(whole.outsideCount, 0, 'no gene lies outside the unit of analysis: nothing to switch to');
-    assert.strictEqual(whole.inClusterCount, 0);
+  it('has no cluster column and no CoreFinder column for a Starship no detector called a cluster on: every gene lies outside every cluster (DERIVED)', () => {
+    const none = sg.starshipGenesView(noBgcReport());
+    assert.strictEqual(none.state, 'genes');
+    assert.strictEqual(none.showClusterColumn, false);
+    assert.strictEqual(none.showCorefinderColumn, false);
+    assert.strictEqual(none.rows.length, 35);
+    assert.ok(none.rows.every((row) => row.clusterIds.length === 0), 'no gene is in a cluster');
+    assert.strictEqual(none.outsideCount, 35);
+    assert.strictEqual(none.inClusterCount, 0);
   });
 
   it('carries the weak-model flag of a flagged gene through the one reader, and none for a gene with no flag or none recorded (DERIVED)', () => {
@@ -89,7 +90,7 @@ describe('The table the address chooses: which genes, which filter, which page (
     assert.strictEqual(sg.shownGenes(view.rows, ALL).matching.length, 35);
     const outside = sg.shownGenes(view.rows, { ...ALL, table: 'outside' });
     assert.strictEqual(outside.matching.length, 34);
-    assert.ok(outside.matching.every((row) => row.bgcIds.length === 0));
+    assert.ok(outside.matching.every((row) => row.clusterIds.length === 0));
     assert.strictEqual(outside.chosenCount, 34);
   });
 
@@ -166,17 +167,17 @@ describe('the battery can fail: mutated copies of the reader disagree with it (T
   const long = syntheticSequence();
   const outputs = (m) => {
     const v = m.starshipGenesView(report((r) => { r.genes_outside_bgcs[2].gene_prediction_flags = ['weak_gene_model']; }));
-    const w = m.starshipGenesView(wholeSequenceReport());
+    const w = m.starshipGenesView(noBgcReport());
     const l = m.starshipGenesView(long);
     const shown = (view2, choice) => { const s = m.shownGenes(view2.rows, choice); return [s.chosenCount, s.matching.map((row) => row.locusTag), s.pageRows.length, s.page, s.pages, s.first, s.last, m.showingWords(s)]; };
-    const skipped = m.starshipGenesView(report((r) => { for (const g of [...r.genes_outside_bgcs, ...r.bgcs[0].genes]) delete g.annotations.corefinder_function; }));
+    const skipped = m.starshipGenesView(report((r) => { for (const g of r.bgcs[0].genes) delete g.annotations.corefinder_function; }));
     const named = m.starshipGenesView(report((r) => { r.genes_outside_bgcs[1].gene_name = 'abcX'; }));
     return JSON.stringify([
       [skipped.showCorefinderColumn, skipped.rows.filter((row) => row.corefinder !== null).length],
       m.starshipGenesView(null),
       shown(named, { table: 'all', q: 'abcx', page: null, gene: '' }),
       shown(l, { table: 'all', q: '1', page: null, gene: '' }),
-      v.rows.map((row) => [row.locusTag, row.clusterIds, row.bgcIds, row.detectors, row.corefinder, row.marks.length, row.modelFlag?.code ?? null]),
+      v.rows.map((row) => [row.locusTag, row.clusterIds, row.detectors, row.corefinder, row.marks.length, row.modelFlag?.code ?? null]),
       [v.outsideCount, v.inClusterCount, v.showClusterColumn, v.showCorefinderColumn, v.showStarshipColumn, v.lengthBp, v.sequenceId],
       [w.showClusterColumn, w.outsideCount, w.rows.map((row) => row.clusterIds.length)],
       [m.starshipGenesView(report((r) => delete r.metadata.gene_prediction)).lengthBp],
@@ -201,17 +202,16 @@ describe('the battery can fail: mutated copies of the reader disagree with it (T
   const MUTANTS = [
     ['the page is not a hundred', 'export const GENES_PAGE_SIZE = 100;', 'export const GENES_PAGE_SIZE = 50;'],
     ['another window for the sticky header', "'(min-width: 1280px) and (min-height: 501px)'", "'(min-width: 1280px)'"],
-    ['the whole-sequence BGC is a cluster of a gene', 'clusterIds: entry.bgcIds.filter((id) => !wholeIds.has(id)),', 'clusterIds: entry.bgcIds,'],
     ['the detectors are not carried', 'detectors: found?.detectors ?? [],', 'detectors: [],'],
     ['the marks are not carried', 'marks: found?.marks ?? [],', 'marks: [],'],
-    ['CoreFinder\'s label is not carried', 'corefinder: corefinderCell(entry.gene, all.labels),', 'corefinder: null,'],
+    ['CoreFinder\'s label is not carried', 'corefinder: geneCorefinderLabel(entry.gene),', 'corefinder: null,'],
     ['the weak flag is not carried', 'modelFlag: geneModelFlag(entry.gene),', 'modelFlag: null,'],
-    ['the outside count is the whole-sequence BGC\'s too', 'outsideCount: rows.filter((row) => row.bgcIds.length === 0).length,', 'outsideCount: rows.filter((row) => row.clusterIds.length === 0).length,'],
+    ['the outside count is every gene', 'outsideCount: rows.filter((row) => row.clusterIds.length === 0).length,', 'outsideCount: rows.length,'],
     ['the cluster column for every Starship', 'showClusterColumn: rows.some((row) => row.clusterIds.length > 0),', 'showClusterColumn: true,'],
     ['CoreFinder\'s column for every Starship', 'showCorefinderColumn: rows.some((row) => row.corefinder !== null),', 'showCorefinderColumn: true,'],
     ['the length is the farthest gene', 'lengthBp: summary?.input_length_bp ?? null,', 'lengthBp: summary?.input_length_bp ?? 0,'],
     ['a genome has genes', 'if (!report) return { state: \'not_applicable\' };', ''],
-    ['the table `outside` lists every gene', "const chosen = choice.table === 'outside' ? rows.filter((row) => row.bgcIds.length === 0) : rows;", 'const chosen = rows;'],
+    ['the table `outside` lists every gene', "const chosen = choice.table === 'outside' ? rows.filter((row) => row.clusterIds.length === 0) : rows;", 'const chosen = rows;'],
     ['the filter is case sensitive', 'const needle = term.trim().toLowerCase();', 'const needle = term.trim();'],
     ['the filter does not trim', 'const needle = term.trim().toLowerCase();', 'const needle = term.toLowerCase();'],
     ['the filter does not read the cluster', 'row.clusterIds.some((id) => id.toLowerCase().includes(needle)) ||', ''],

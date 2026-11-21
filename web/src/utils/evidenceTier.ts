@@ -21,10 +21,6 @@ export const TIER_WORDS: Record<EvidenceTier, { rank: number; meaning: string }>
     rank: 2,
     meaning: 'Every detector type behind the BGC is an anchor gene (icsbgc) or a CASSIS window: no tool predicted a cluster around it.',
   },
-  no_detector: {
-    rank: 1,
-    meaning: 'No detector type is recorded for the BGC: no BGC Mining tool predicted it. This is not a tier, and it is never a detection.',
-  },
 };
 
 /** The tool-count words of a report written before the evidence tier, in rank order, with what they counted. */
@@ -46,7 +42,7 @@ export const DETECTOR_TYPE_TOOLS: Record<DetectorType, string> = {
 /** The Help glossary entry of a detector type, and the title of the code wherever the code is shown (T467): `Detector type: antiSMASH (profile-HMM rules).` */
 export const detectorTypeGlossary = (type: DetectorType): string => `Detector type: ${DETECTOR_TYPE_TOOLS[type]}.`;
 
-const TIER_ORDER: readonly string[] = ['multi_evidence', 'single_evidence', 'anchor_only', 'no_detector', 'High', 'Medium', 'Low'];
+const TIER_ORDER: readonly string[] = ['multi_evidence', 'single_evidence', 'anchor_only', 'High', 'Medium', 'Low'];
 
 export interface TierView {
   /** `evidence`: a word of the detector-type rule; `legacy`: a tool-count word of an older report; `other`: a word this build does not know, shown as recorded; `unrecorded`: the BGC records no tier. */
@@ -115,7 +111,7 @@ export const hasTwoDetectorTypes = (code: string | null | undefined): boolean =>
 /** The shape that stands for an evidence tier beside its code, so the tier never rests on colour: a filled circle, a ring, a dashed ring. */
 export type TierMarkKind = 'filled' | 'ring' | 'dashed';
 
-/** The tier codes that have a mark, strongest first: a tool-count word of an older report is not comparable and has none, and `no_detector` is no tier. */
+/** The tier codes that have a mark, strongest first: a tool-count word of an older report is not comparable and has none. */
 export const MARKED_TIER_CODES: readonly string[] = ['multi_evidence', 'single_evidence', 'anchor_only'];
 
 /** The mark of a tier code, or `null` for a word that has none. */

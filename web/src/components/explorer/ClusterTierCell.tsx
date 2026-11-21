@@ -2,15 +2,12 @@ import React from 'react';
 import type { ConsolidatedBGC } from '../../types/bgc';
 import { evidenceBasis } from '../../utils/boundaryProvenance';
 import { tierView } from '../../utils/evidenceTier';
-import { wholeSequenceView } from '../../utils/wholeSequence';
-import { WholeSequenceBadge } from '../common/WholeSequenceNote';
 
 /**
  * The evidence tier of a cluster in the Overview set of the cluster table (T806, mock-up `a3`): the word as the report recorded it and, under it, how it was counted, as plain text. The reader is `tierView` of `utils/evidenceTier.ts`: the word is a code printed as it is, an older report's tool-count
- * word is shown as recorded, and a whole-sequence cluster (no detector called it) is the badge that says so, never a tier.
+ * word is shown as recorded.
  */
 export const ClusterTierCell: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
-  if (wholeSequenceView(bgc) !== null) return <WholeSequenceBadge bgc={bgc} />;
   const view = tierView(bgc);
   const basis = evidenceBasis(bgc.tool_predictions);
   const count = basis.tools.length;

@@ -9,7 +9,6 @@ import {
   bgcAnnotateStates,
   resistanceGate,
   bgcAnnotation,
-  corefinderLabels,
   secretionRecord,
   type AnnotateStatesView,
   type BgcSummaryView,
@@ -95,8 +94,8 @@ const AnnotatedPanel: React.FC<{
   // T696: the cluster's resistance-candidate block is drawn only while the release gate is open
   const resistanceSurfaced = useMemo(() => resistanceGate(report.metadata).surfaced, [report.metadata]);
   const { rows, retry } = useBgcContextRows(bgc, servedSampleId);
-  // with Gene Prediction CoreFinder labels every gene, a gene of a BGC too (T640); a genome's table keeps what it was
-  const corefinder = useMemo(() => corefinderLabels(report.metadata, readsStepZeroOutput(report)), [report]);
+  // a Gene Prediction dataset's table has a CoreFinder column where some gene has a label; a genome's table keeps what it was
+  const corefinder = useMemo(() => readsStepZeroOutput(report), [report]);
   const { exports: annotatedExports } = useAnnotationExports(servedSampleId);
   const finalOutput = useFinalOutputFiles(servedSampleId);
   return (
@@ -118,7 +117,7 @@ export const BgcAnnotationPanel: React.FC<{
   const { report, servedSampleId } = useBgcData();
   const states = useMemo(() => bgcAnnotateStates(report.metadata, servedSampleId !== null), [report.metadata, servedSampleId]);
   const secretion = useMemo(() => secretionRecord(report.metadata), [report.metadata]);
-  const corefinder = useMemo(() => corefinderLabels(report.metadata, readsStepZeroOutput(report)), [report]);
+  const corefinder = useMemo(() => readsStepZeroOutput(report), [report]);
   const view = bgcAnnotation(bgc);
   if (view.state !== 'annotated') {
     // No summary of the cluster: the one line that says why, a failure's line, and the genes with the BGC Mining tools' role (the gene table of the old
