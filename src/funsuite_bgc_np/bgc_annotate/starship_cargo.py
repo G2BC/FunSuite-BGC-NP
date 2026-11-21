@@ -49,7 +49,7 @@ GENOME_KIND = "genome"
 #: Why a genome input has no cargo row (the annotator's summary and the docs quote it).
 GENOME_NOT_ASSESSABLE = (
     "BGC Mining's input is a genome: starfish delimits no Starship element on a single genome (its element search needs empty insertion sites in other genomes), "
-    "so the position of a gene or a BGC in an element is not assessable here. No row is written, and the absence of one says nothing about whether a gene is cargo (T685)"
+    "so the position of a gene or a BGC in an element is not assessable here. No row is written, and the absence of one says nothing about whether a gene is cargo"
 )
 #: What the element is on a Gene Prediction input, said in every row.
 ELEMENT_BASIS = (
@@ -58,7 +58,7 @@ ELEMENT_BASIS = (
 )
 #: The limit of what a position says, in every row (the three points the literature does not establish are in the docs, §13.10).
 POSITION_POLICY = (
-    "T685, decision 79: a position only, recorded at E5; it changes no role and no level, and says nothing about how the gene arrived or what it does"
+    "Decision 79: a position only, recorded at E5; it changes no role and no level, and says nothing about how the gene arrived or what it does"
 )
 
 #: How an element's id was taken.

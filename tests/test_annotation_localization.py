@@ -569,7 +569,7 @@ class TestTheContainerAndTheTopologyCheck:
         )
         [note] = [w.message for w in report.bgc_annotate_warnings if "no full-length topology" in w.message]
         assert note.startswith("DeepTMHMM2 gave no full-length topology for 2 protein(s) of the scope")
-        assert "AFUA_6G03480" in note and "AFUA_6G08480" in note and "card T501" in note
+        assert "AFUA_6G03480" in note and "AFUA_6G08480" in note and "card T501" not in note
         # the check judges and records; DeepTMHMM2's own matches are unchanged, and each protein it named has one tm_topology_check row
         # (T481), the problem in its qualifiers, which reconciliation reads as "not assessed"
         checks = [row for row in _table(sample) if row["feature_type"] == "tm_topology_check"]
@@ -598,7 +598,7 @@ class TestTheContainerAndTheTopologyCheck:
         # is not a failure, and it is not full-length either)
         assert localization._topology_summary(None) == {
             "status": "not_recorded",
-            "why": "the run's record has no results.deeptmhmm2: it was made before card T482",
+            "why": "the run's record has no results.deeptmhmm2: it was made before that check was recorded",
         }
         assert localization.topology_notes(None) == []
 
@@ -801,7 +801,7 @@ class TestEveryProteinTheCheckNamesHasARow:
     def test_the_note_states_what_the_card_does(self, tmp_path):
         check, _ = self._record(tmp_path, 4)
         (note,) = topology_notes(check)
-        assert "not assessed (null, or Phobius's where Phobius ran)" in note and "tm_topology_not_assessed" in note and "card T501" in note
+        assert "not assessed (null, or Phobius's where Phobius ran)" in note and "tm_topology_not_assessed" in note and "card T501" not in note
         assert "still counts it as none" not in note
 
 

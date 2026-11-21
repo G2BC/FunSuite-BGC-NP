@@ -356,7 +356,7 @@ export const HelpPage: React.FC = () => {
       term: 'Evidence Levels',
       badge: 'E1 to E5',
       badgeClass: 'bg-cyan-100 text-cyan-800 border-cyan-300 dark:bg-cyan-950 dark:text-cyan-300 dark:border-cyan-800',
-      description: 'The strongest evidence behind a gene\'s annotation after every cap. A role from a class comes only from E3 or stronger; weaker evidence is support. Only reconciliation assigns a level, and virulence and resistance rows, localization and EC predictions never change one. The roles virulence and resistance / immunity come from their own track and inform no level: such a gene can stand at E5, which then reads \'Level not informed: the role comes from the virulence track\' (or the self-resistance track).',
+      description: 'The strongest evidence behind a gene\'s annotation after every cap. A class, a reference or a core call gives a role only from E3 or stronger; weaker evidence is support, and a gene with no such vote takes a fallback role from a named fact (a transcription-factor name, a protein-kinase GO term, enzyme evidence, a known function that is no enzyme\'s). Only reconciliation assigns a level, and virulence and resistance rows, localization and EC predictions never change one. The roles virulence and resistance / immunity come from their own track and inform no level: such a gene keeps the level its other evidence reaches and can stand at E5, which then reads \'Level not informed: the role comes from the virulence track\' (or the self-resistance track).',
       levels: true,
     },
     {

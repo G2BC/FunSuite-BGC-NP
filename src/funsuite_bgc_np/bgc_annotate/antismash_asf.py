@@ -201,7 +201,7 @@ def read_message(table: AsfTable, domain: str, text: str, *, where: str = "", an
         + (f" for it (it lists: {'; '.join(known)})" if known else f" ({domain!r} is a domain the table lists no sentence for)")
         + (f"; this run is antiSMASH {antismash_version}" if antismash_version else "")
         + ". antiSMASH has changed the finder or the JSON is not antiSMASH's: compare antismash/modules/active_site_finder/analysis.py "
-        "with the table and extend it before this run is harvested (T534). Nothing is skipped silently."
+        "with the table and extend it before this run is harvested. Nothing is skipped silently."
     )
 
 

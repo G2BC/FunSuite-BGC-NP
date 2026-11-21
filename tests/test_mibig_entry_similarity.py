@@ -565,7 +565,7 @@ class TestTheRunner:
         summary = report.metadata["annotator_summaries"]["reference_homology"]["mibig_entry_similarity"]
         assert summary["derived"] is True and summary["release"] == RELEASE and summary["rows"] == len(rows)
         assert summary["search_limits"]["query_cover_percent"] == 50.0 and summary["rule"]["mibig_entry_query_coverage_basis"] == "core"
-        assert "T510" in summary["entry_class"]["rule"] and "T437" in summary["non_independent"]["rule"]
+        assert "ribosomal class" in summary["entry_class"]["rule"] and "decision 56" in summary["non_independent"]["rule"] and "T510" not in summary["entry_class"]["rule"] and "T437" not in summary["non_independent"]["rule"]
         assert summary["entry_class"]["rows"] == {"with_class": 0, "without_class": len(rows), "ripp_core_rule_exempt": 0}  # the test tree's curated table records no class (T510)
         assert summary["non_independent"]["rows_by_independence"] == {"non_independent": 0, "independent": 0, "not_assessed": len(rows)}  # the test tree's genome records no taxon
         # a second run reads every protein from the cache and makes the same BGC rows again (never cached, never stale)
@@ -950,7 +950,7 @@ class TestTheRippAdaptationT510:
         proteins = {key: _Protein((tag,)) for tag, key in _tag_to_key().items()}
         out, summary = mes.derive_rows([bgc], proteins, _rows(self.PAIRS), {ENTRY: 4}, RULE, self._genes("ribosomal"))
         assert len(out[bgc.bgc_id]) == 1 and summary["entry_class"]["rows"] == {"with_class": 1, "without_class": 0, "ripp_core_rule_exempt": 1}
-        assert "ribosomal" in summary["entry_class"]["rule"] and "T510" in summary["entry_class"]["rule"]
+        assert "ribosomal" in summary["entry_class"]["rule"] and "T510" not in summary["entry_class"]["rule"]
         _, bare = mes.derive_rows([bgc], proteins, _rows(self.PAIRS), {ENTRY: 4}, RULE, None)
         assert bare["entry_class"]["rows"] == {"with_class": 0, "without_class": 1, "ripp_core_rule_exempt": 0}
 

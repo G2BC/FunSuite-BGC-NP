@@ -149,7 +149,7 @@ class TestTheMessageTable:
             asf.read_domain(table, domain, ["found active site histidines: True", sentence] if domain == "PKS_KS" else [sentence], where="records[0]", antismash_version="8.9.9")
         text = str(refused.value)
         assert repr(sentence) in text and repr(domain) in text and "records[0]" in text
-        assert asf.MESSAGES_FILE in text and "antiSMASH 8.9.9" in text and "T534" in text and "Nothing is skipped silently" in text
+        assert asf.MESSAGES_FILE in text and "antiSMASH 8.9.9" in text and "T534" not in text and "Nothing is skipped silently" in text
 
     @pytest.mark.parametrize(
         ("edit", "says"),

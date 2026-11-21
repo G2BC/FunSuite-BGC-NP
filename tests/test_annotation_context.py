@@ -495,7 +495,7 @@ class TestCoreCalls:
         assert not [r for r in _table(sample) if r["feature_id"].startswith("FunBGCeX:")]
         calls = _summary(result)["sources"]["core_calls"]
         assert "FunBGCeX" not in calls["ingested"] and calls["funbgcex_core_calls_not_recorded"] == sorted(stale)
-        assert any("before T327" in w.message and "re-run the consolidation" in w.message for w in result.bgc_annotate_warnings)
+        assert any("before FunBGCeX's per-gene calls were read" in w.message and "T327" not in w.message and "re-run the consolidation" in w.message for w in result.bgc_annotate_warnings)
 
     def test_a_funbgcex_call_without_a_method_gives_no_row(self, tmp_path):
         report = _report()

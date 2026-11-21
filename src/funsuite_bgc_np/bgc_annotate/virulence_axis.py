@@ -760,7 +760,7 @@ def run_summary(
         "classifier_calibration": {
             "constants": {ft: {track: (None if c is None else {"level": c.level, "min_score": c.min_score, "measured": c.measured, "source": c.source}) for track, c in by_track.items()} for ft, by_track in rule.calibration.items()},
             "rows_raised": sum(d.calibrated_rows for d in decisions.values()),
-            "note": "a classifier starts at its cap and rises only to a measured constant (T677 D3 = B); a null constant is none measured, so the cap holds",
+            "note": "a classifier starts at its cap and rises only to a measured constant (decision 79); a null constant is none measured, so the cap holds",
         },
         "secretion_gate": {
             "reads": "virulence.secretion_gate",
@@ -769,7 +769,7 @@ def run_summary(
             "rows_lowered": 0,
             "lowering_allowed": not rule.gate.missing_for_secretion_lowering(),
             "lowering_requires": list(rule.gate.secretion_lowering_requires),
-            "note": "the secretion class raises an effector_specific family to E2 and removes no row; no level is lowered, and none may be until T688's measurement 4 is recorded",
+            "note": "the secretion class raises an effector_specific family to E2 and removes no row; no level is lowered, and none may be until measurement 4 of the virulence calibration is recorded",
         },
         "correlated_sources": {"genes_with_correlated_rows": sum(1 for d in decisions.values() if d.correlated_rows), "rows_counted_once": sum(d.correlated_rows for d in decisions.values())},
         "effector_candidates": sum(1 for b in blocks if b.effector_candidate),

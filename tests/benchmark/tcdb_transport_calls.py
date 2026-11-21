@@ -379,7 +379,7 @@ def build_exclusions(
                 "basis": "machinery_name",
                 "reason": (
                     f"TCDB names the family '{item['name']}': the proteins it lists move, insert or sort proteins or RNA, or build the complexes that do "
-                    "(T538's machinery stratum), not solutes."
+                    "(the machinery stratum), not solutes."
                 ),
                 "measured": {"false_calls": calls.get("false", 0), "transporter_calls": calls.get("real", 0), "machinery_calls": calls.get("machinery", 0)},
             }

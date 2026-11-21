@@ -85,8 +85,8 @@ STARTING_CAP = "E5"
 LEVEL_HINT = STARTING_CAP
 LEVEL_ORDER = ("E1", "E2", "E3", "E4", "E5")
 LEVEL_RULE = (
-    "E5: a virulence classifier trained on Candida (Saccharomycotina) and evaluated on one Pezizomycotina species is evidence of a candidate only (spec §5, P3, T677 D3 = B); "
-    "reconciliation may raise it only to the level T688's measured constants give, once they exist; it never informs a level and never sets a role"
+    "E5: a virulence classifier trained on Candida (Saccharomycotina) and evaluated on one Pezizomycotina species is evidence of a candidate only (spec §5, P3, decision 79); "
+    "reconciliation may raise it only to the level its measured calibration gives, once there is one; it never informs a level and never sets a role"
 )
 #: The host track FunVFPred's positive class belongs to (T677 D2): a virulence factor of an animal (human) pathogen.
 HOST_TRACK = "animal"

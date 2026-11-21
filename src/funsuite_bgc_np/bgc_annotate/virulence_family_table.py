@@ -80,11 +80,11 @@ CAZY_PATTERN = re.compile(r"^(GH|GT|PL|CE|AA|CBM)\d+$")
 
 LEVEL_RULE = (
     "context_only: E5; effector_specific: E2 when the gene's secretion_class is classical, else E3; virulence_associated: E3; "
-    "capped by the weakest of the source rows' level hints below E3 and, for a MEROPS hit under the unit-coverage floor, at E4 (T340)"
+    "capped by the weakest of the source rows' level hints below E3 and, for a MEROPS hit under the unit-coverage floor, at E4"
 )
 SECRETION_NOT_READ_NOTE = (
-    "the secretion class is a reconciliation output (T481) and is not read here: level_hint is the level without it and "
-    "level_if_classically_secreted is the level P19 (T686) applies where the gene's secretion_class is classical"
+    "the secretion class is a reconciliation output and is not read here: level_hint is the level without it and "
+    "level_if_classically_secreted is the level P19 applies where the gene's secretion_class is classical"
 )
 
 _ENTRY_KEYS = {
@@ -444,7 +444,7 @@ def family_row(hit: FamilyHit, seq_key: str, *, tool_version: str, db_version: s
     cap_reasons: list[str] = []
     if family.source == "peptidase_family" and rows and all(row.get("t_coverage") is not None and float(row["t_coverage"]) < floor for row in rows):
         without, classical = weaker(without, "E4"), weaker(classical, "E4")
-        cap_reasons.append(f"T340: the MEROPS hit covers under {floor:g} of its unit")
+        cap_reasons.append(f"the MEROPS hit covers under {floor:g} of its unit")
     qualifiers: dict[str, Any] = {
         "family_class": family.klass,
         "track": family.track,

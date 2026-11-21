@@ -93,7 +93,7 @@ REF_HIT = "ref_hit"
 #: again.
 ROWS_VERSION = "5"  # 5 (T437): the taxon relation of the hit to the genome (``taxon_relation`` and its siblings, ``non_independent``); 4 (T468): the level and the function that transfers (``experimental``, ``experimental_activity``, ``ec_transferable``, ``function_withheld``; no ``e1_withheld``); 3 (T490): the per-EC qualifiers; 2 (T445): the claim-level ``experimental``
 LEVEL_NOTE = (
-    "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) "
+    "E1 is a candidate until reconciliation (class consistency, the P450 identity of P1) and integrity "
     "confirm it (spec §5)"
 )
 

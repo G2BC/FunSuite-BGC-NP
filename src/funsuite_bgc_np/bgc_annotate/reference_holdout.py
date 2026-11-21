@@ -69,7 +69,7 @@ KCB_DATABASE = "knownclusterblast"
 NOT_HELD_OUT: tuple[str, ...] = (
     "TCDB and MEROPS (the design does not filter them), eggNOG-mapper and PHI-base (other databases of other annotators)",
     "BGC Mining's own KnownClusterBlast hits of MIBiG (consolidation's mibig_top_hit and the tool predictions' mibig_hits): they are made before BGC Annotate runs and cannot be held out from it, so "
-    "Chemical Structure's analog hit (structure_routing.analog_hits), which reads mibig_top_hit, is NOT held out (T731 item 4); context_ingest's mibig_hit rows are held out, apart (annotator_summaries.context_ingest.mibig_hit_holdout)",
+    "Chemical Structure's analog hit (structure_routing.analog_hits), which reads mibig_top_hit, is NOT held out; context_ingest's mibig_hit rows are held out, apart (annotator_summaries.context_ingest.mibig_hit_holdout)",
 )
 KCB_LIMIT = (
     "context_ingest writes the BGC's top hit and the rank-1 hit of each tool prediction as rows; a BGC whose row is left out does not gain the hit ranked second, which is not a row, so a held-out "

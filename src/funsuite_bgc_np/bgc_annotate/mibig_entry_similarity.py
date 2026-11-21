@@ -103,18 +103,18 @@ SCORE_KIND = "mibig_entry_one_to_one_percent"
 #: The coverage bases (``mibig_entry_query_coverage_basis``) and what they mean.
 COVERAGE_BASES = {
     "envelope": "the genes of the BGC (the consolidated BGC's whole gene list, the union of the BGC Mining tools' spans)",
-    "core": "the genes of the BGC's core extent (T443 part b); a BGC whose report records no core, or an empty one, cannot be judged",
+    "core": "the genes of the BGC's core extent; a BGC whose report records no core, or an empty one, cannot be judged",
 }
 LEVEL_HINT = "E4"
 NON_INDEPENDENT_REASON = (
-    "the taxon relation of the entry's organism to the genome (T437, decision 56): a row is non_independent when the entry is of the same strain or "
+    "the taxon relation of the entry's organism to the genome (decision 56): a row is non_independent when the entry is of the same strain or "
     "species as the genome (R0, R1, R2: BGC0003307 is Af293's own gliotoxin cluster), null when the relation is not assessed (the genome records no "
     "taxon, or the entry's taxon does not resolve)"
 )
 ENTRY_CLASS_RULE = (
-    "the entry's biosynthetic classes (biosynthesis.classes[].class) are those of the curated MIBiG table (funsuite setup --tools curated_bgc, T596), as MIBiG writes "
-    "them; T479's RiPP adaptation (a ribosomal entry whose precursor no gene of the BGC paired is judged without the core-gene check and flagged "
-    "ripp_core_rule_exempt) applies to an entry with a ribosomal class (card T510); an entry the table records no class for is judged without it"
+    "the entry's biosynthetic classes (biosynthesis.classes[].class) are those of the curated MIBiG table (funsuite setup --tools curated_bgc), as MIBiG writes "
+    "them; the label rule's RiPP adaptation (a ribosomal entry whose precursor no gene of the BGC paired is judged without the core-gene check and flagged "
+    "ripp_core_rule_exempt) applies to an entry with a ribosomal class; an entry the table records no class for is judged without it"
 )
 #: How a source is named in a sentence.
 SOURCE_WORDS = {
@@ -126,8 +126,8 @@ SOURCE_WORDS = {
 SOURCE_ORDER = {name: index for index, name in enumerate(MIBIG_ANALOGUE_SOURCES)}
 ANALOGUE_RULE = (
     "Among the eligible mibig_hit rows (KnownClusterBlast, MIBiG 4.0 or 5.0rc1 as recorded on each hit, all taxa), mibig_entry_similarity rows (reference_homology, "
-    "MIBiG 5.0rc1, fungal entries) and funbgcs_entry_similarity rows (reference_homology, FunBGCs, T598) of the BGC: the highest one-to-one similarity, then the larger reference, then KnownClusterBlast "
-    "(a final release) before the MIBiG 5.0rc1 entries (a pre-release) before the FunBGCs entries, then the accession. A hit is eligible under T479's rule "
+    "MIBiG 5.0rc1, fungal entries) and funbgcs_entry_similarity rows (reference_homology, FunBGCs) of the BGC: the highest one-to-one similarity, then the larger reference, then KnownClusterBlast "
+    "(a final release) before the MIBiG 5.0rc1 entries (a pre-release) before the FunBGCs entries, then the accession. A hit is eligible under the label rule "
     "(consolidation.mibig_label). Entries judged and left out below the floor on matched genes (mibig_entry_min_matched_genes, funbgcs_entry_min_matched_genes) are counted in judged_below_floor "
     "and count as hits judged for known_cluster; none of them could be eligible. Similarity, never an identification or a novelty claim."
 )
@@ -516,7 +516,7 @@ def entry_rows_with_left_out(
                 "coverage": ENTRY_METHOD,
                 "one_to_one": "funsuite-heuristic:mibig-one-to-one",
                 "eligibility": ELIGIBILITY_METHOD,
-                "entry_gene_order": "curated MIBiG table of funsuite setup --tools curated_bgc (T596; positions of the genes, T625: KnownClusterBlast 5.0 build)" if genes is not None and genes.positions else "curated MIBiG table of funsuite setup --tools curated_bgc (T596)",
+                "entry_gene_order": "curated MIBiG table of funsuite setup --tools curated_bgc (positions of the genes: the KnownClusterBlast 5.0 build)" if genes is not None and genes.positions else "curated MIBiG table of funsuite setup --tools curated_bgc",
             },
         }
         if detail:
@@ -599,8 +599,8 @@ def derive_rows(
             "rows_left_out_by_bgc": dict(sorted(left_out_by_bgc.items())),
             "note": (
                 "A (BGC, entry) pair is a row only when the one-to-one matching pairs at least mibig_entry_min_matched_genes genes of "
-                "the BGC with genes of the entry (board decision 61, T523). The entries it leaves out are counted here; a row of one "
-                "matched gene could never be eligible under T479's rule, so no analogue depends on them."
+                "the BGC with genes of the entry (board decision 61). The entries it leaves out are counted here; a row of one "
+                "matched gene could never be eligible under the label rule, so no analogue depends on them."
             ),
         },
         "rows_by_eligibility": status,

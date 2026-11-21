@@ -27,6 +27,7 @@ import { geneDetectorSupport, geneModelFlag } from '../../utils/sequenceGenes';
 import { useBgcGeneEvidenceRows } from '../../utils/useBgcGeneEvidenceRows';
 import { AnnotationRoleChip, EvidenceLevelBadge, SecretionChip } from './AnnotationBadges';
 import { AnnotationEvidenceDrawer } from './AnnotationEvidenceDrawer';
+import { GeneSubclass } from './FamilyNames';
 import { LocalizationCell } from './LocalizationSecretion';
 import { ResistanceCell } from './ResistanceCandidates';
 import { VirulenceCell } from './VirulenceAxis';
@@ -287,7 +288,7 @@ export const GeneRoleTable: React.FC<{
                       {view.state === 'annotated' && (
                         <>
                           {view.gene.classWord !== null && <div>{view.gene.classWord}</div>}
-                          {view.gene.subclass && <div className="font-mono text-caption text-slate-600 dark:text-slate-400 break-all">{view.gene.subclass}</div>}
+                          {view.gene.subclass && <GeneSubclass id={view.gene.subclass} metadata={metadata} />}
                           {integrityShown(view.gene) && view.gene.integrity.state === 'value' && (
                             <div data-testid="gene-integrity" className={view.gene.integrity.value.degraded ? 'text-caption font-semibold text-amber-900 dark:text-amber-200' : 'text-caption text-slate-700 dark:text-slate-300'}>
                               {integrityLine(view.gene.integrity.value)}

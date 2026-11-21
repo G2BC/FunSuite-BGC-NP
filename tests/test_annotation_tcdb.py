@@ -814,7 +814,7 @@ class TestTheRows:
         (family,) = protein_rows([hit], refs, "2.2.8", "2026-10-21")
         q = family["qualifiers"]
         assert q["family_floors_waived"] is True and q["levels_reached"] == ["family"] and q["thresholds"]["family_coverage_waiver_min_identity"] == 0.30
-        assert "or at identity >= 0.3 whatever its coverages (T539)" in q["level_rule"]
+        assert "or at identity >= 0.3 whatever its coverages" in q["level_rule"] and "T539" not in q["level_rule"]
         plain = protein_rows([{**hit, "qcovhsp": 80.3, "scovhsp": 80.0}], refs, "2.2.8", "2026-10-21")  # reaches the floors (and the subfamily's)
         assert {r["qualifiers"]["family_floors_waived"] for r in plain} == {False} and [r["qualifiers"]["tc_level"] for r in plain][:2] == ["family", "subfamily"]
 

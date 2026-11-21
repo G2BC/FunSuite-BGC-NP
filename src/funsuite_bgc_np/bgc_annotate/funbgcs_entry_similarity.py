@@ -89,13 +89,13 @@ PAIRS_SCHEMA = PAIR_SCHEMA
 #: The FunBGCs ids that are clusters (an ``FPROT`` entry is one protein of ``proteins.csv``: no cluster, no pair).
 FBGC_PREFIX = "FBGC"
 ENTRY_CLASS_NOTE = (
-    "FunBGCs records no biosynthetic class for an entry, so T479's RiPP adaptation (a RiPP entry whose precursor no gene paired) cannot be applied; the entry's metabolite is "
+    "FunBGCs records no biosynthetic class for an entry, so the RiPP adaptation of the label rule (a RiPP entry whose precursor no gene paired) cannot be applied; the entry's metabolite is "
     "FunBGCs' own name, never a class"
 )
 NON_INDEPENDENT_REASON = (
-    "the taxon relation of the entry's organism to the genome (T437, decision 56), read from the organism name of the matched genes' ref_hit rows through the reviewed synonym "
+    "the taxon relation of the entry's organism to the genome (decision 56), read from the organism name of the matched genes' ref_hit rows through the reviewed synonym "
     "table: a row is non_independent when the entry is of the same strain or species as the genome (R0, R1, R2), null when the relation is not assessed (FunBGCs gives no "
-    "NCBI taxon id for its proteins: T596's GenBank taxon id is recorded as entry_taxid_genbank, and T600 decides what it may add)"
+    "NCBI taxon id for its proteins: the GenBank taxon id of the curated table is recorded as entry_taxid_genbank, and the curated-match decision says what it may add)"
 )
 
 
@@ -425,7 +425,7 @@ def entry_rows_with_left_out(
                 "coverage": ENTRY_METHOD,
                 "one_to_one": "funsuite-heuristic:mibig-one-to-one",
                 "eligibility": ELIGIBILITY_METHOD,
-                "entry_genes_and_positions": "curated FunBGCs table of funsuite setup --tools curated_bgc (T596)",
+                "entry_genes_and_positions": "curated FunBGCs table of funsuite setup --tools curated_bgc",
             },
         }
         if detail:
@@ -517,8 +517,8 @@ def derive_rows(
             "rows_left_out_by_bgc": dict(sorted(left_out_by_bgc.items())),
             "note": (
                 "A (BGC, entry) pair is a row only when the one-to-one matching pairs at least funbgcs_entry_min_matched_genes genes of the BGC with genes of the entry "
-                "(the floor of T523, applied to FunBGCs by T598). The entries it leaves out are counted here; a row of one matched gene could never be eligible under "
-                "T479's rule, so no analogue depends on them."
+                "(the floor of the MIBiG rows, applied to FunBGCs). The entries it leaves out are counted here; a row of one matched gene could never be eligible under "
+                "the label rule, so no analogue depends on them."
             ),
         },
         "rows_by_eligibility": status,

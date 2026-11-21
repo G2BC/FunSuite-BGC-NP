@@ -379,7 +379,7 @@ class TestTheRows:
         floor = TOOL_DEFAULTS["bgc_annotate"]["reconcile_merops_min_unit_coverage"]
         [hit] = hits_of(rows_read(merops=[peptidase("S08", t_coverage=floor - 0.01)]))
         row = row_of(hit)
-        assert row["level_hint"] == "E4" and row["qualifiers"]["level_if_classically_secreted"] == "E4" and row["qualifiers"]["level_cap"][0].startswith("T340")
+        assert row["level_hint"] == "E4" and row["qualifiers"]["level_if_classically_secreted"] == "E4" and row["qualifiers"]["level_cap"][0].startswith("the MEROPS hit covers under")
         [at] = hits_of(rows_read(merops=[peptidase("S08", t_coverage=floor)]))
         assert row_of(at)["level_hint"] == "E3" and "level_cap" not in row_of(at)["qualifiers"]
 

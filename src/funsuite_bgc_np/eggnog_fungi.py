@@ -81,7 +81,7 @@ WHOLE_PROTEINS = 59_389_145
 SCOPE_NOTE = (
     "eggNOG-mapper searches the Fungi-only DIAMOND database (the proteins eggNOG 7 places under Fungi, NCBI taxid 4751, derived "
     "from the installed eggNOG 7 database at setup), not the whole one: function that eggNOG would transfer from a non-fungal "
-    "ortholog is not found (measured, T594: 1 of 22 proteins of SSB000029.1, whose best seed in the whole database is a "
+    "ortholog is not found (measured: 1 of 22 proteins of SSB000029.1, whose best seed in the whole database is a "
     "bacterium, lost 9 KEGG orthologs and 24 GO terms; the 1,065 BGC proteins of Af293 lost none), and an E-value is that of the "
     "smaller database, so it is lower"
 )
