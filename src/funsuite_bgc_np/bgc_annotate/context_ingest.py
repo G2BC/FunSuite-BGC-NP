@@ -132,8 +132,8 @@ COREFINDER_ANNOTATION_KEY = "corefinder_function"
 
 #: Why a miner's core genes, which the report records per gene, are not this annotator's ``miner_core_call`` rows.
 CORE_CALLS_READ_ELSEWHERE: dict[str, str] = {
-    ANTISMASH: "antismash_harvest (T267) writes antiSMASH's core genes from its JSON",
-    SMIPS: "interproscan_ingest (T268) writes SMIPS's anchors from its anchor table",
+    ANTISMASH: "antismash_harvest writes antiSMASH's core genes from its JSON",
+    SMIPS: "interproscan_ingest writes SMIPS's anchors from its anchor table",
     CASSIS: "a cassis.pl cluster's core gene is the anchor it was given (SMIPS's, or the user's), not a call of CASSIS",
     COREFINDER: "its labels are corefinder_gene_role rows: an independent vote (P10), not a miner's core call",
 }
@@ -508,7 +508,7 @@ class _Reader:
             summary["funbgcex_core_calls_not_recorded"] = sorted(unrecorded)
             self.notes.append(
                 f"the consolidated report records no per-gene core calls of FunBGCeX for {len(unrecorded)} prediction(s) "
-                f"({', '.join(sorted(unrecorded)[:10])}): a report written before T327, whose core_genes hold FunBGCeX's "
+                f"({', '.join(sorted(unrecorded)[:10])}): a report written before FunBGCeX's per-gene calls were read, whose core_genes hold FunBGCeX's "
                 "class label, or a FunBGCeX run without its <genome>_analysis.csv (metadata.tool_runs['FunBGCeX'].notes "
                 "says so); re-run the consolidation to ingest them"
             )
@@ -643,7 +643,7 @@ class _Reader:
                     "end": candidate.end,
                     "strand": candidate.strand,
                     "coord_source": "Gene Prediction gene model",
-                    "policy": CAPTAIN_POLICY + "; a Pfam captain-family call is a candidate, never a captain call (T621)",
+                    "policy": CAPTAIN_POLICY + "; a Pfam captain-family call is a candidate, never a captain call",
                     **self._component_qualifiers(candidate.locus_tag, "tyr"),
                 },
             )
@@ -846,7 +846,7 @@ class _Reader:
             policy=cargo.POSITION_POLICY,
         )
         if self.report.genes_outside_bgcs is None:
-            summary["genes_outside_bgcs"] = "not recorded: this Gene Prediction report predates T614, so only the genes of the BGCs have a cargo row"
+            summary["genes_outside_bgcs"] = "not recorded: this Gene Prediction report predates the record of the genes outside the BGCs, so only the genes of the BGCs have a cargo row"
         return summary
 
     # -- BiG-SCAPE
@@ -1013,7 +1013,7 @@ class _Reader:
         elif search_status is None:
             known["not_assessed"] = {
                 "bgcs": sorted(without),
-                "why": "the consolidated report records no MIBiG search (a report written before T431)",
+                "why": "the consolidated report records no MIBiG search (a report written before the search was recorded)",
             }
         else:
             by_status[KNOWN_CLUSTER_NONE] = sorted(without_any)
@@ -1033,7 +1033,7 @@ class _Reader:
         if unrecorded:
             known["not_recorded"] = {
                 "bgcs": sorted(unrecorded),
-                "why": "the top hit records no eligibility (a report written before T479): no known_cluster status is inferred",
+                "why": "the top hit records no eligibility (a report written before the MIBiG label rule): no known_cluster status is inferred",
             }
         return {
             "bgcs_with_a_hit": sum(sources.values()),
@@ -1085,7 +1085,7 @@ class _Reader:
                         "accession": entry.accession,
                         "metabolite": entry.description,
                         "similarity_column": "Similarity score",
-                        "not_mibig": "an entry of the FunBGCs database FunBGCeX ships (T134)",
+                        "not_mibig": "an entry of the FunBGCs database FunBGCeX ships",
                     },
                 ),
             )

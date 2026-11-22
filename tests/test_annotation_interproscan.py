@@ -625,7 +625,7 @@ class TestTheMembers:
         assert members["DeepTMHMM2"]["status"] == "run" and members["DeepTMHMM2"]["deep_learning"] is True
         assert members["DeepTMHMM2"]["locations_on_scope_proteins"] == 1  # AFUA_6G09540's signal peptide
         # DeepTMHMM2 is a source of the localization annotator (spec §4.1)
-        assert members["DeepTMHMM2"]["rows"] == "none here: left to the localization annotator (T275)"
+        assert members["DeepTMHMM2"]["rows"] == "none here: left to the localization annotator"
         # TMbed is not run (decision 41, card T329): the summary says why, and nothing of it reaches the run
         tmbed = members["TMbed"]
         assert tmbed["status"] == "not_run" and tmbed["why"].startswith("not run by FunSuite: TMbed 1.0.2")
@@ -1302,7 +1302,7 @@ class TestTheSearchSize:
         report = _run(sample)
         run = _tool_run(report)
         assert run.status == "failed" and "holds 5 distinct sequences, more than the 4 InterProScan searches together" in run.reason
-        assert "card T332" in run.reason and not (sample / EVIDENCE).exists()
+        assert "PIRSF and PIRSR E-values come from searches of other sizes" in run.reason and "card T332" not in run.reason and not (sample / EVIDENCE).exists()
 
 
 @pytest.mark.integration

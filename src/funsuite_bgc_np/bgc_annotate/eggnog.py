@@ -122,12 +122,12 @@ SEED_IDENTITY_BASIS = (
 )
 #: The ``.emapper.annotations`` columns not turned into rows, and why.
 COLUMNS_NOT_ROWS: dict[str, str] = {
-    "PFAMs": "InterProScan owns Pfam domains (T268)",
+    "PFAMs": "InterProScan owns Pfam domains",
     "KEGG_Module": "no feature type of the vocabulary",
     "KEGG_Reaction": "no feature type of the vocabulary",
     "KEGG_rclass": "no feature type of the vocabulary",
     "BRITE": "no feature type of the vocabulary",
-    "KEGG_TC": "no feature type of the vocabulary (TCDB, T274, owns transporter classes)",
+    "KEGG_TC": "no feature type of the vocabulary (TCDB owns transporter classes)",
     "BiGG_Reaction": "no feature type of the vocabulary",
 }
 
@@ -546,7 +546,7 @@ class EggnogMapper(Annotator):
         ko_identity = summary["seed_identity"]["genes_with_kegg_ko"]
         p4_identity = summary["seed_identity"]["genes_with_p4_kegg_ko"]
         context.log(
-            f"{ANNOTATOR}: seed identity (T487; Af293-like best cases are near 1.0): the {ko_identity['n']} gene(s) with a KEGG "
+            f"{ANNOTATOR}: seed identity (Af293-like best cases are near 1.0): the {ko_identity['n']} gene(s) with a KEGG "
             f"ortholog have a median of {ko_identity['median']} and {ko_identity['at_or_above_self_hit']} at or above "
             f"{summary['seed_identity']['self_hit_identity']:g}; the {p4_identity['n']} with a KEGG ortholog of P4's list, "
             f"{p4_identity['median']} and {p4_identity['at_or_above_self_hit']}"

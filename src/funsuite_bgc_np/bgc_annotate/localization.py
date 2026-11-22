@@ -456,7 +456,7 @@ def topology_check_row(problem: str | None, length: int | None, md5: str | None)
                 "sequence_md5": md5,
                 "meaning": (
                     "DeepTMHMM2 writes a record only for the proteins it calls membrane proteins; this protein's prediction is not "
-                    "a full-length topology (T482's check), so its transmembrane segments are not assessed"
+                    "a full-length topology (the full-length check), so its transmembrane segments are not assessed"
                 ),
             }
         ),
@@ -925,7 +925,7 @@ def _topology_summary(check: Mapping[str, Any] | None) -> dict[str, Any]:
     ``interproscan_ingest.assemble_run``) as the summary states it: the status and counts, the longest protein and the
     first proteins and genes that fail. ``status`` ``not_recorded`` for a run made before card T482."""
     if check is None:
-        return {"status": "not_recorded", "why": "the run's record has no results.deeptmhmm2: it was made before card T482"}
+        return {"status": "not_recorded", "why": "the run's record has no results.deeptmhmm2: it was made before that check was recorded"}
     failing = [item for item in check.get("not_full_length") or [] if isinstance(item, Mapping)]
     return {
         "status": check.get("status"),
@@ -961,13 +961,13 @@ def topology_notes(check: Mapping[str, Any] | None) -> list[str]:
             f"{', '.join(genes[:_TOPOLOGY_NAMED])}{', ...' if len(genes) > _TOPOLOGY_NAMED else ''}): their transmembrane "
             "segments are unknown; each has a tm_topology_check row, so reconciliation leaves its transmembrane count "
             "not assessed (null, or Phobius's where Phobius ran), flags the gene tm_topology_not_assessed and does not "
-            "count it as having no transmembrane helix after the signal peptide (card T501)"
+            "count it as having no transmembrane helix after the signal peptide"
         )
         named = len(failing) + len(check.get("not_full_length_rest") or [])
         if int(check.get("not_full_length_total") or 0) > named:
             notes.append(
                 f"the run's record names {named} of the {check.get('not_full_length_total')} proteins DeepTMHMM2 gave no "
-                "full-length topology (a record made before card T501 lists at most 200); the others have no "
+                "full-length topology (a record made before every failing protein was listed names at most 200); the others have no "
                 "tm_topology_check row and their transmembrane count is not marked as not assessed"
             )
     for state in check.get("chunks") or []:
@@ -1131,7 +1131,7 @@ class Localization(Annotator):
         """The run's container engine in one phrase for the log: ``docker, 7934 MiB, arm64, images emulated``."""
         facts = container_facts(record)
         if not facts["recorded"]:
-            return "engine not recorded (the run predates card T482)"
+            return "engine not recorded (the run predates the engine record)"
         if facts["execution"] == "native":
             return ", ".join(["native, no containers", str(facts["engine_architecture"] or "architecture not reported"), "nothing emulated"])
         memory = facts["engine_memory_bytes"]
@@ -1631,7 +1631,7 @@ class Localization(Annotator):
             },
             "topology_check": {
                 "genes": sorted(unchecked),
-                "note": "genes whose protein T482's check found no full-length DeepTMHMM2 topology for (tm_topology_check rows)",
+                "note": "genes whose protein the full-length check found no DeepTMHMM2 topology for (tm_topology_check rows)",
             },
             "deeploc": deeploc_summary,
             "scope": {

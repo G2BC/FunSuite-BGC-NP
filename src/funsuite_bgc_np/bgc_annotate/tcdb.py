@@ -99,7 +99,7 @@ def level_rules(limits: Mapping[str, float | None]) -> dict[str, str]:
         "family": (
             f"E3: the TC family of DIAMOND's best hit at identity >= {limits['family_min_identity']:g}, query coverage >= "
             f"{limits['family_min_q_coverage']:g} and target coverage >= {limits['family_min_t_coverage']:g}"
-            + ("" if waiver is None else f", or at identity >= {waiver:g} whatever its coverages (T539)")
+            + ("" if waiver is None else f", or at identity >= {waiver:g} whatever its coverages")
             + " (spec §5: a TCDB family without a verified site)"
         ),
         "subfamily": (

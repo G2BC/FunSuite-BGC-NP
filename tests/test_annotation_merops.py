@@ -642,7 +642,7 @@ class TestTheRows:
         )
         assert q["second_best"]["merops_id"] == "M19.001" and q["second_best"]["same_family"] is True
         assert q["second_best"]["name"] == "membrane dipeptidase" and q["second_best"]["organism"] == "Homo sapiens"
-        assert q["unit_ranges"] == [[18, 366]] and q["s_start"] == 1 and q["rank"] == 1 and "T277" in q["level_rule"]
+        assert q["unit_ranges"] == [[18, 366]] and q["s_start"] == 1 and q["rank"] == 1 and "T277" not in q["level_rule"] and "catalytic_integrity annotator" in q["level_rule"]
 
     def test_the_kexin_and_an_inhibitor(self, annotated):
         sample, _report = annotated
@@ -667,7 +667,7 @@ class TestTheRows:
         q = row["qualifiers"]
         assert (q["merops_id"], q["mernum"], q["name"]) == (merops_id, mernum, name)
         assert q["non_peptidase_homologue"] is True and q["inhibitor"] is False and q["family"] == family
-        assert q["level_rule"].startswith("E4: DIAMOND's best hit is a MEROPS non-peptidase homologue") and "T477" in q["level_rule"]
+        assert q["level_rule"].startswith("E4: DIAMOND's best hit is a MEROPS non-peptidase homologue") and "T477" not in q["level_rule"] and "never an E2 source" in q["level_rule"]
         assert (q["rank"], q["catalytic_type"]) == (1, mdb.catalytic_type(family))  # the family's own type is still recorded
         # the unit is the real X.9nn one of the pinned library
         assert _references()[mernum]["merops_id"] == merops_id and _references()[mernum]["non_peptidase_homologue"] is True

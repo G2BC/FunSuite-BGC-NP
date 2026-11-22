@@ -413,7 +413,7 @@ class TestTheRows:
         sample, sha = step0_tree
         report = make_report(sha, outside=False)
         reading = read_context(report, proteins_for(report), sample)
-        assert sorted(cargo_of(reading)) == ["C1", "C2"] and "predates T614" in reading.summary["starship_cargo"]["genes_outside_bgcs"]
+        assert sorted(cargo_of(reading)) == ["C1", "C2"] and "predates the record of the genes outside the BGCs" in reading.summary["starship_cargo"]["genes_outside_bgcs"]
 
     def test_a_genome_input_writes_no_row_and_the_summary_says_why_without_a_warning(self, step0_tree):
         sample, _sha = step0_tree

@@ -702,9 +702,13 @@ Rules:
    `te_confusable` DBD and one of the added signatures keeps the TF annotator's `tf` row (E3), and the TE class, ahead of the
    transcription-factor class, decides the gene's class and role (the four fallback signatures excepted: a TF call outranks them). As T279
    built it (§23): the gene's class is the first class of the class map, in its precedence order, among those its rows
-   reach at their strongest level; a role is given only by evidence at `E3` or stronger (E4 evidence, ML, heuristics,
+   reach at their strongest level; a role is given by a vote only from evidence at `E3` or stronger (E4 evidence, ML, heuristics,
    bacterial-trained predictions, a reference under the E3 identity, a MEROPS family under the unit-coverage floor, is
-   support and never a role alone, P2, P3, P11, P15, P16), so a gene whose rows reach E4 but name no role-giving class is `unknown_conserved` too; and the role votes are,
+   support and never a role alone, P2, P3, P11, P15, P16), so a gene whose rows reach E4 but name no role-giving class is `unknown_conserved` too. A gene with no role vote
+   and a level below E5 then takes a **fallback** role from a named fact of the gene, in the order of P20's `fallbacks` (a transcription-factor name gives `regulation`, a
+   protein-kinase GO term `signaling`, enzyme evidence `other_enzymatic`, a known function that is no enzyme's `other_cellular`), and two rules move a role after it is decided:
+   P19's `role_move` (a supported virulence association gives `virulence`) and P6's `candidate_role` (a self-resistance candidate whose documented-target panel matched
+   gives `resistance_immunity`); the rows behind those two inform no level, so the gene keeps the level its other evidence reaches, which may be E5. The role votes are,
    strongest level first and at one level in this order, a characterized reference's own role (P1), a rule-based miner's
    core call (P10) and the class's role, after the captain's (P5), which takes precedence over all. The class order keeps
    one class for a protein that two classes describe; where those classes are two enzyme or transport classes on domains that
@@ -2420,7 +2424,7 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
     (`interproscan.nextflow_buffer_underflow`; `Join mismatch` is recorded when present and not required, because it is a consequence; any other
     failure, a time limit and a cancel are not retried and fail exactly as before). The new attempt is a new Nextflow session in the same output
     directory (no `-resume`): the failed session's task directories, `.nextflow/`, partial outputs and trace are removed first, its Nextflow log is
-    kept as `interproscan_nextflow.attempt<N>.log`, and `interproscan.log` holds both attempts in order with a `# FunSuite (card T726)` line between
+    kept as `interproscan_nextflow.attempt<N>.log`, and `interproscan.log` holds both attempts in order with a `# FunSuite: attempt <N> died of ...` line between
     them. Both attempts share the run's one time limit. *Never silent*: the run's record gets `retries` (per failed attempt `attempt`, `reason`
     `nextflow_buffer_underflow`, `signature`, `check_script`, `join_mismatch`, `returncode`, `started`, `finished`, `seconds`, `log`,
     `nextflow_log`, `log_tail`; written as soon as the attempt fails, absent when there was none) and `runs[]` the attempt that made the outputs (or

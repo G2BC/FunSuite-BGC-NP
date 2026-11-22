@@ -101,7 +101,7 @@ PHENOTYPE_METHOD = "funsuite-heuristic:phibase-phenotype-class"
 GENUS_METHOD = taxrel.RELATION_METHOD
 LEVEL_NOTE = (
     "A PHI-base hit transfers a virulence phenotype of a mutant (the gene was disrupted in the pathogen named and the host named), not a function, "
-    "and does not say the gene is a virulence factor in this organism. Not E1 at first release (T679, decision 79); reconciliation (T686) may cap "
+    "and does not say the gene is a virulence factor in this organism. Not E1 at first release (decision 79); reconciliation may cap "
     "the level, never raise it; the type informs no level of the gene"
 )
 
@@ -203,7 +203,7 @@ class PhibaseRules:
         return {
             "floors": self.floors,
             "measurement": self.measurement,
-            "status": f"measured by T688 measurement {self.measurement.get('id')} on {self.measurement.get('measured_on')} (separately for the plant and animal tracks, by phenotype class and relation)",
+            "status": f"measured by measurement {self.measurement.get('id')} of the virulence calibration on {self.measurement.get('measured_on')} (separately for the plant and animal tracks, by phenotype class and relation)",
         }
 
     def text(self, track: str, klass: str, relation: str) -> str:
@@ -216,7 +216,7 @@ class PhibaseRules:
 
         return (
             f"{track}-host track, {klass} phenotype, {relation.replace('_', ' ')}: E2 {words(e2)}; E3 {words(e3)}; E4 below; never E1 "
-            f"(floors measured by T688 measurement {self.measurement.get('id')}, {self.measurement.get('measured_on')})"
+            f"(floors measured by measurement {self.measurement.get('id')} of the virulence calibration, {self.measurement.get('measured_on')})"
         )
 
 
@@ -946,7 +946,7 @@ def summarize(
         "by_phenotype_class": {code: {"gene_rows": v["gene_rows"], "genes": len(v["genes"])} for code, v in sorted(by_class.items())},
         "level_hints": dict(sorted(levels.items())),
         "thresholds": rules.record(),
-        "e1": "not claimed at first release (T679, decision 79)",
+        "e1": "not claimed at first release (decision 79)",
         "rows": {"gene_rows": gene_rows, "genes": len(genes)},
     }
 

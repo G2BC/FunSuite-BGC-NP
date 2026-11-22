@@ -107,7 +107,7 @@ NOT_ASSESSABLE = "single_sequence_input"
 NOT_ASSESSABLE_SENTENCE = (
     "the input is a single Gene Prediction sequence and a gene of its BGCs carries a copy of a conserved single-copy BUSCO marker, whose second allele would be in the host "
     "assembly, which is not in the input: the two-allele test is undefined for it, not negative; no candidate and no co-location is written, and a test against the host assembly "
-    "is not built yet (card T698)"
+    "is not built yet"
 )
 #: The code of a sample with no BGC (T823: a BGC exists only when a BGC Mining detector called it, so a Starship no detector called has none): the test needs a gene of a BGC, so it is
 #: undefined, not negative; the tool run's reason is ``not_assessable: <this key>: <sentence>``, the same shape as the single-sequence code above, so the resistance blocks read it the same way.
@@ -118,7 +118,7 @@ NOT_ASSESSABLE_NO_BGC_SENTENCE = (
 )
 #: The rule of a Gene Prediction input, recorded in its summary and reading key (the user's narrowing of T689 D5 on 2026-11-06, card T698).
 SINGLE_SEQUENCE_RULE = (
-    "T698 (the user's narrowing of T689 D5, 2026-11-06): a Gene Prediction single sequence is assessed when no gene of its BGCs carries a marker copy (the test cannot fire "
+    "The user's decision of 2026-11-06: a Gene Prediction single sequence is assessed when no gene of its BGCs carries a marker copy (the test cannot fire "
     "whatever the host assembly holds) and not assessable when one does (the second allele would be in the host assembly)"
 )
 #: What the summary of an assessed Gene Prediction input says.
@@ -127,7 +127,7 @@ SINGLE_SEQUENCE_ASSESSED_NOTE = (
 )
 #: What the rows and the summary say a marker is (never "essential").
 ESSENTIALITY_NOTE = "A BUSCO marker is a conserved single-copy gene, a proxy for essentiality and not essentiality; a duplicated one in a BGC is a hypothesis about the cluster, never a gene role."
-CLAIM = "R2 (T689): a copy of a conserved single-copy BUSCO marker inside a BGC with a further copy outside every BGC; it flags the cluster and never sets a role, a level or a class"
+CLAIM = "R2: a copy of a conserved single-copy BUSCO marker inside a BGC with a further copy outside every BGC; it flags the cluster and never sets a role, a level or a class"
 RAW_VERSION = "1"  # the layout of the kept files below; in the cache key
 
 PROTEOME_FILE = "proteome.tsv"

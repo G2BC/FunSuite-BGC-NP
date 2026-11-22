@@ -147,7 +147,7 @@ def test_the_default_set_is_every_free_member_of_the_release_but_tmbed() -> None
     # TMbed is not run (decision 41, card T329: a near subset of DeepTMHMM2's output at 1.4-1.5 times its run time):
     # no member, no image pinned or pulled, and the record of a run or an install says why
     assert interproscan.member("TMbed") is None and canonical_interproscan_application("tmbed") is None
-    assert "TMbed" not in DEFAULT_APPLICATIONS and "TMbed" in NOT_OFFERED and "card T329" in NOT_OFFERED["TMbed"]
+    assert "TMbed" not in DEFAULT_APPLICATIONS and "TMbed" in NOT_OFFERED and "decision 41" in NOT_OFFERED["TMbed"] and "T329" not in NOT_OFFERED["TMbed"]
     assert not any("tmbed" in image for image in INTERPROSCAN_IMAGE_DIGESTS)
     # the licensed members are wired, never in the default set
     assert [m.name for m in LICENSED_MEMBERS] == ["SignalP-Euk", "Phobius"]
@@ -269,7 +269,7 @@ def test_interproscan_data_problems_mirror_find_databases(tmp_path: Path) -> Non
     # TMbed is no member FunSuite runs (card T329): asked for by name, it is refused, saying so
     [refused] = interproscan_data_problems(install, ["Pfam", "tmbed"])
     assert refused.startswith("TMbed: an application of InterProScan 6.0.3.0 that FunSuite does not run: TMbed 1.0.2")
-    assert "card T329" in refused and refused.endswith("Remove it from --applications / smips.applications.")
+    assert "decision 41" in refused and "T329" not in refused and refused.endswith("Remove it from --applications / smips.applications.")
 
     # a missing database directory is named with its member, CATH's at its subdirectory
     (install / "data" / "pfam" / "38.2").rmdir()
@@ -1702,7 +1702,7 @@ def test_the_retry_helper_starts_a_new_session_and_records_the_failed_one(tmp_pa
     assert not files["work"].exists() and not (tmp_path / ".nextflow").exists() and not files["stale"].exists()
     assert not files["nextflow_log"].exists() and (tmp_path / "interproscan_nextflow.attempt1.log").read_text() == "nextflow log\n"
     text = files["log"].read_text(encoding="utf-8")
-    assert text.index("$ attempt 1") < text.index("ERROR ~ Buffer underflow.") < text.index("# FunSuite (card T726)") < text.index("$ attempt 2")
+    assert text.index("$ attempt 1") < text.index("ERROR ~ Buffer underflow.") < text.index("# FunSuite: attempt 1 died") < text.index("$ attempt 2")
     [message] = said
     assert "Nextflow's Buffer underflow" in message and "attempt 2 of 2" in message and "new Nextflow session" in message
     assert interproscan.underflow_retry_words(outcome.retries) == "retried once after Nextflow's Buffer underflow"
@@ -2008,10 +2008,11 @@ def test_the_treegrafter_defect_is_the_releases_script_and_its_diagnosis() -> No
 
     assert re.fullmatch(r"[0-9a-f]{64}", PINNED_TREEGRAFTER["TREEGRAFTER_DEFECT_SHA256"]) and TREEGRAFTER_SCRIPT == "bin/treegrafter.py"
     assert PINNED_TREEGRAFTER["TREEGRAFTER_DEFECT_SHA256"] == "bf30c68aa8782d427a827b73838452f896905136b0dd3f5db61e5bc988dbefe6"
-    for words in (INTERPROSCAN_VERSION, "Tree_MSF/<family>.AN.fasta", "summed length", "alignment width", "exit status 0", "#360", "T326"):
+    for words in (INTERPROSCAN_VERSION, "Tree_MSF/<family>.AN.fasta", "summed length", "alignment width", "exit status 0", "#360"):
         assert words in TREEGRAFTER_DEFECT, words
-    # since card T343 setup installs the fix, which the diagnosis names
-    assert "'funsuite setup --tools interproscan' installs it in place of the release's script (card T343)" in TREEGRAFTER_DEFECT
+    # since card T343 setup installs the fix, which the diagnosis names (and names no card: a reader of the summary has none)
+    assert "'funsuite setup --tools interproscan' installs it in place of the release's script." in TREEGRAFTER_DEFECT
+    assert "T326" not in TREEGRAFTER_DEFECT and "T343" not in TREEGRAFTER_DEFECT
 
 
 def test_upstreams_fixed_treegrafter_script_is_pinned_as_decided() -> None:

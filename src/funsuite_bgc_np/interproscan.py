@@ -321,7 +321,7 @@ NOT_OFFERED: dict[str, str] = {
     "DeepTMHMM": "DeepTMHMM 1.0, obtained by email from BioLib; DeepTMHMM2 replaces it (decision 40)",
     "TMbed": (
         "TMbed 1.0.2 predicts the same kinds of segments as DeepTMHMM2 (helices and beta strands with their orientation, "
-        "signal peptides) and, measured on Af293 chromosome 6 (card T329, decision 41), adds nothing material to "
+        "signal peptides) and, measured on Af293 chromosome 6 (decision 41), adds nothing material to "
         "DeepTMHMM2's predictions (2 of 1,245 proteins with a transmembrane segment DeepTMHMM2 does not call, neither "
         "supported by DeepLoc 2.1) for 1.4 to 1.5 times its run time, so DeepTMHMM2 is kept and TMbed is not run"
     ),
@@ -2482,9 +2482,9 @@ TREEGRAFTER_DEFECT = (
     f"InterProScan {INTERPROSCAN_VERSION}'s TreeGrafter step assigns no PANTHER subfamily: its {TREEGRAFTER_SCRIPT} pads "
     "each query to the summed length of every sequence of the family's reference alignment (Tree_MSF/<family>.AN.fasta) "
     "instead of the alignment's width, so EPA-ng refuses every query ('The reference and query alignment files do not "
-    "seem to have the same alignment width!') and the task still ends with exit status 0 (card T326). Upstream's fix "
+    "seem to have the same alignment width!') and the task still ends with exit status 0. Upstream's fix "
     "(commit 3c7942b of ebi-pf-team/interproscan6, pull request #360) is in no release; 'funsuite setup --tools "
-    "interproscan' installs it in place of the release's script (card T343)."
+    "interproscan' installs it in place of the release's script."
 )
 #: A PANTHER subfamily accession, the ``model-ac`` InterProScan writes for a match TreeGrafter gave one.
 PANTHER_SUBFAMILY = re.compile(r"PTHR\d+:SF\d+")
@@ -2518,7 +2518,7 @@ def treegrafter_script_commit(sha256: str | None) -> str | None:
 TREEGRAFTER_PATCH_STATEMENT = (
     f"InterProScan {INTERPROSCAN_VERSION} with one unreleased upstream patch: {TREEGRAFTER_SCRIPT} of commit "
     f"{TREEGRAFTER_FIX_COMMIT[:7]} of ebi-pf-team/interproscan6 (pull request #360, in no tagged release; checked against the "
-    f"tags up to {INTERPROSCAN_VERSION} on 2026-10-29), put in place of the release's own script by 'funsuite setup' (card T343). "
+    f"tags up to {INTERPROSCAN_VERSION} on 2026-10-29), put in place of the release's own script by 'funsuite setup'. "
     "Every other file is the release's."
 )
 
@@ -3014,13 +3014,13 @@ def run_with_buffer_underflow_retry(
         message = (
             f"{BUFFER_UNDERFLOW_WORDS} ('{found['signature']}') stopped the run after {records[-1]['seconds']:.0f} s: "
             "InterProScan's members that call splitFasta on the same FASTA share one cache marker file, and one of them read it while "
-            "another was writing it (a race inside Nextflow, card T726). Running InterProScan again, once, in a new Nextflow session "
+            "another was writing it (a race inside Nextflow). Running InterProScan again, once, in a new Nextflow session "
             f"(attempt {number + 1} of {allowed + 1}); the failed attempt stays in {log.name}" + (f" and {kept}" if kept else "")
         )
         if progress is not None:
             progress(message)
         with open(log, "a", encoding="utf-8") as handle:
-            handle.write(f"# FunSuite (card T726): attempt {number} died of {BUFFER_UNDERFLOW_WORDS}; attempt {number + 1} follows in a new session\n")
+            handle.write(f"# FunSuite: attempt {number} died of {BUFFER_UNDERFLOW_WORDS}; attempt {number + 1} follows in a new session\n")
         shutil.rmtree(work_dir, ignore_errors=True)
         shutil.rmtree(out_dir / ".nextflow", ignore_errors=True)
         for path in stale:
@@ -3300,7 +3300,7 @@ def run_interproscan_on_proteins(
         if outcome.retries:
             retried = (
                 f"\nThis was attempt {len(outcome.retries) + 1}: the run had been started again once after {BUFFER_UNDERFLOW_WORDS} "
-                f"(card T726; the first attempt's log is in {log.name}, its record in 'retries' of {manifest_file.name})"
+                f"(the first attempt's log is in {log.name}, its record in 'retries' of {manifest_file.name})"
                 + (f", and this attempt died of {BUFFER_UNDERFLOW_WORDS} as well" if outcome.signature else "")
                 + "."
             )

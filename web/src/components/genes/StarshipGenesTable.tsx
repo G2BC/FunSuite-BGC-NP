@@ -23,6 +23,7 @@ import { useBgcGeneEvidenceRows } from '../../utils/useBgcGeneEvidenceRows';
 import { useHeightVariable } from '../../utils/useHeightVariable';
 import { useMediaMatch } from '../../utils/useMediaMatch';
 import { AnnotationEvidenceDrawer } from '../annotation/AnnotationEvidenceDrawer';
+import { GeneSubclass } from '../annotation/FamilyNames';
 import { AnnotationRoleChip, EvidenceLevelBadge } from '../annotation/AnnotationBadges';
 import { WhereCell } from '../annotation/GeneRoleTable';
 import { ResistanceCell } from '../annotation/ResistanceCandidates';
@@ -278,7 +279,7 @@ export const StarshipGenesTable: React.FC<{
                         {annotation.state === 'annotated' && (
                           <>
                             {annotation.gene.classWord !== null && <div>{annotation.gene.classWord}</div>}
-                            {annotation.gene.subclass && <div className="font-mono text-caption text-slate-600 dark:text-slate-400 break-all">{annotation.gene.subclass}</div>}
+                            {annotation.gene.subclass && <GeneSubclass id={annotation.gene.subclass} metadata={metadata} />}
                             {integrityShown(annotation.gene) && annotation.gene.integrity.state === 'value' && (
                               <div data-testid="gene-integrity" className={annotation.gene.integrity.value.degraded ? 'text-caption font-semibold text-amber-900 dark:text-amber-200' : 'text-caption text-slate-700 dark:text-slate-300'}>
                                 {integrityLine(annotation.gene.integrity.value)}

@@ -57,14 +57,14 @@ ROWS_VERSION = "2"  # 2 (T477): a non-peptidase homologue's row is labelled so a
 LEVEL_HINT = "E3"
 LEVEL_RULE = (
     "E3: a MEROPS family from DIAMOND's best hit to a MEROPS peptidase or inhibitor unit, without a verified catalytic "
-    "site (spec §5); active sites are the catalytic_integrity annotator's (T277)"
+    "site (spec §5); active sites are the catalytic_integrity annotator's"
 )
 #: The level hint of a row whose best hit is a non-peptidase homologue (T477): the protein is placed in the family, but the
 #: unit it matches lacks catalytic residues, so the row is support for the family and not evidence of a peptidase.
 NON_PEPTIDASE_HOMOLOGUE_LEVEL_HINT = "E4"
 NON_PEPTIDASE_HOMOLOGUE_LEVEL_RULE = (
     "E4: DIAMOND's best hit is a MEROPS non-peptidase homologue (" + mdb.NON_PEPTIDASE_HOMOLOGUE_RULE + "): the protein is placed "
-    "in the family and is not shown to be a peptidase, so the row gives no peptidase class and is never an E2 source (T477)"
+    "in the family and is not shown to be a peptidase, so the row gives no peptidase class and is never an E2 source"
 )
 BEST_HIT_RULE = "the target with the highest bit score, then the lowest E-value, then the lowest MERNUM"
 #: The metadata of a target a row's ``second_best`` repeats.

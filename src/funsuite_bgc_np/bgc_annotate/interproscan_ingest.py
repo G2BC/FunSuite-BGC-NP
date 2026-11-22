@@ -194,14 +194,13 @@ ARCHITECTURE_RULE_TEXT = (
 #: The members whose locations make the architecture (InterProScan's library names), in the order they are taken.
 ARCHITECTURE_MEMBERS = ("Pfam", "NCBIFAM")
 #: The localization annotator owns these members' facts (spec §4.1, §8: ``signal_peptide``, ``tm_topology``).
-LOCALIZATION_CARD = "T275"
 #: The localization members spec §4.1 names as the sources of those facts; the localization annotator writes their rows.
 #: Any other localization member found in a run's JSON (TMbed, DeepTMHMM 1.0, SignalP-Prok: FunSuite runs none of them,
 #: ``interproscan.NOT_OFFERED``; TMbed since card T329) gives no row there either: it is counted.
 LOCALIZATION_SOURCE_MEMBERS = ("SignalP-Euk", "DeepTMHMM2", "Phobius")
 NOT_A_LOCALIZATION_SOURCE = (
     "none: not a localization source of spec §4.1 (SignalP 6, DeepTMHMM2 and Phobius); the localization annotator "
-    f"({LOCALIZATION_CARD}) counts it and writes no row (FunSuite does not run it: interproscan.NOT_OFFERED)"
+    "counts it and writes no row (FunSuite does not run it: interproscan.NOT_OFFERED)"
 )
 
 
@@ -981,7 +980,7 @@ def search_size(run_dir: Path) -> int:
         raise InterProScanRunUnusable(
             f"{run_dir / RUN_PROTEOME} holds {sequences} distinct sequences, more than the {INTERPROSCAN_BATCH_SIZE} "
             "InterProScan searches together: its PIRSF and PIRSR E-values come from searches of other sizes than the "
-            f"run's (card T332). A chunk of {ANNOTATOR} holds at most {InterProScanIngest.chunk_size}."
+            f"run's. A chunk of {ANNOTATOR} holds at most {InterProScanIngest.chunk_size}."
         )
     return sequences
 
@@ -1189,7 +1188,7 @@ def _assembled_topology(
         ran_anywhere = True
         entry = (record.get("results") or {}).get("deeptmhmm2")
         if not isinstance(entry, Mapping):
-            chunk_states.append({"chunk": directory.name, "state": "not_recorded", "reason": "the chunk was run before card T482"})
+            chunk_states.append({"chunk": directory.name, "state": "not_recorded", "reason": "the chunk was run before that check was recorded"})
             unchecked += len(keys)
             continue
         if not entry.get("checked"):
@@ -1436,7 +1435,7 @@ def _retry_note(retries: Sequence[Mapping[str, Any]]) -> str:
     chunks = sorted({str(retry.get("chunk")) for retry in retries})
     return (
         f"InterProScan {underflow_retry_words(retries)} in {len(chunks)} chunk(s) ({', '.join(chunks)}): the members that split the same FASTA "
-        "raced on Nextflow's cache marker file (card T726); each failed attempt is in 'retries' of the run's record and the run was "
+        "raced on Nextflow's cache marker file; each failed attempt is in 'retries' of the run's record and the run was "
         "started again in a new Nextflow session"
     )
 
@@ -1465,7 +1464,7 @@ def _members(record: Mapping[str, Any], ingest: _Ingest) -> dict[str, Any]:
             entry["rows"] = "none: the run did not have this member"
         elif use.kind == _LOCALIZATION:
             entry["rows"] = (
-                f"none here: left to the localization annotator ({LOCALIZATION_CARD})"
+                "none here: left to the localization annotator"
                 if _application_key(name) in {_application_key(m) for m in LOCALIZATION_SOURCE_MEMBERS}
                 else NOT_A_LOCALIZATION_SOURCE
             )
@@ -1802,7 +1801,7 @@ class InterProScanIngest(Annotator):
         }
         if unplaced:
             notes.append(
-                "InterPro cross-references pathways the pathway rule (card T325) cannot place: "
+                "InterPro cross-references pathways the pathway rule cannot place: "
                 + ", ".join(f"{group} ({count})" for group, count in unplaced.items())
                 + "; they are left out and counted in metadata.annotator_summaries.interproscan_ingest.pathways (a later "
                 "Reactome or InterPro release may need FunSuite's table of Reactome species)"

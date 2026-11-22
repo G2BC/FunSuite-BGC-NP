@@ -169,8 +169,8 @@ class CuratedMatchAnnotator(Annotator):
                         "reference_holdout": {
                             **holdout.asked(),
                             "excluded_taxon_relations": sorted(holdout.excluded_relations),
-                            "note": "entries whose organism has one of these taxon relations to the genome decide no label and corroborate none (T607's rule); entries of --exclude-reference-taxon are out through the held-out ref_hit rows; "
-                            "the KnownClusterBlast rows of context_ingest it reads are held out by the same rule (T731 item 4, context_ingest's mibig_hit_holdout)",
+                            "note": "entries whose organism has one of these taxon relations to the genome decide no label and corroborate none (the hold-out rule); entries of --exclude-reference-taxon are out through the held-out ref_hit rows; "
+                            "the KnownClusterBlast rows of context_ingest it reads are held out by the same rule (context_ingest's mibig_hit_holdout)",
                         }
                     }
                     if holdout.active
@@ -197,7 +197,7 @@ class CuratedMatchAnnotator(Annotator):
                 },
                 "supercluster_sources_by_bgc": {bgc_id: item["supercluster"] for bgc_id, item in sorted(by_bgc.items()) if item["supercluster"]},
                 "genes_outside_bgcs": (
-                    "a gene that no BGC lists has no locus to match: no curated match is made for it (T614: BGC Annotate annotates it, a curated match is a BGC's)"
+                    "a gene that no BGC lists has no locus to match: no curated match is made for it (BGC Annotate annotates it, but a curated match is a BGC's)"
                 ),
                 "note": (
                     "A record is a BGC's match to one locus of the curated databases and the label of what it may claim (S1 same_cluster, S2 orthologous_cluster, S3 related_partial, "

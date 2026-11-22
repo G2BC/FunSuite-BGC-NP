@@ -46,7 +46,7 @@ excluded:
   name: The Peroxisomal Pore-forming Pex11 (Pex11) Family
   basis: machinery_name
   reason: 'TCDB names the family ''The Peroxisomal Pore-forming Pex11 (Pex11) Family'': the proteins it lists move, insert or sort proteins or RNA, or build the complexes
-    that do (T538''s machinery stratum), not solutes.'
+    that do (the machinery stratum), not solutes.'
   measured:
     false_calls: 0
     transporter_calls: 0
@@ -68,7 +68,7 @@ excluded:
   name: The Type 10 Protein Secretion System (T10SS) Family
   basis: machinery_name
   reason: 'TCDB names the family ''The Type 10 Protein Secretion System (T10SS) Family'': the proteins it lists move, insert or sort proteins or RNA, or build the
-    complexes that do (T538''s machinery stratum), not solutes.'
+    complexes that do (the machinery stratum), not solutes.'
   measured:
     false_calls: 0
     transporter_calls: 0
@@ -78,7 +78,7 @@ excluded:
   name: The Outer Membrane Protein Insertion Porin (Bam Complex) (OmpIP) Family
   basis: machinery_name
   reason: 'TCDB names the family ''The Outer Membrane Protein Insertion Porin (Bam Complex) (OmpIP) Family'': the proteins it lists move, insert or sort proteins
-    or RNA, or build the complexes that do (T538''s machinery stratum), not solutes.'
+    or RNA, or build the complexes that do (the machinery stratum), not solutes.'
   measured:
     false_calls: 0
     transporter_calls: 1
@@ -88,7 +88,7 @@ excluded:
   name: The Outer Membrane LolAB Lipoprotein Insertion Apparatus (LolAB) Family
   basis: machinery_name
   reason: 'TCDB names the family ''The Outer Membrane LolAB Lipoprotein Insertion Apparatus (LolAB) Family'': the proteins it lists move, insert or sort proteins
-    or RNA, or build the complexes that do (T538''s machinery stratum), not solutes.'
+    or RNA, or build the complexes that do (the machinery stratum), not solutes.'
   measured:
     false_calls: 0
     transporter_calls: 0
@@ -98,7 +98,7 @@ excluded:
   name: The Capsule Biogenesis/Assembly (CBA) Family
   basis: machinery_name
   reason: 'TCDB names the family ''The Capsule Biogenesis/Assembly (CBA) Family'': the proteins it lists move, insert or sort proteins or RNA, or build the complexes
-    that do (T538''s machinery stratum), not solutes.'
+    that do (the machinery stratum), not solutes.'
   measured:
     false_calls: 0
     transporter_calls: 0
@@ -120,7 +120,7 @@ excluded:
   name: The Membrane Protein Insertase (YidC/Alb3/Oxa1) Family
   basis: machinery_name
   reason: 'TCDB names the family ''The Membrane Protein Insertase (YidC/Alb3/Oxa1) Family'': the proteins it lists move, insert or sort proteins or RNA, or build
-    the complexes that do (T538''s machinery stratum), not solutes.'
+    the complexes that do (the machinery stratum), not solutes.'
   measured:
     false_calls: 0
     transporter_calls: 0
@@ -154,7 +154,7 @@ excluded:
   name: The General Secretory Pathway (Sec) Family
   basis: machinery_name
   reason: 'TCDB names the family ''The General Secretory Pathway (Sec) Family'': the proteins it lists move, insert or sort proteins or RNA, or build the complexes
-    that do (T538''s machinery stratum), not solutes.'
+    that do (the machinery stratum), not solutes.'
   measured:
     false_calls: 0
     transporter_calls: 2
@@ -164,7 +164,7 @@ excluded:
   name: The Mitochondrial Protein Translocase (MPT) Family
   basis: machinery_name
   reason: 'TCDB names the family ''The Mitochondrial Protein Translocase (MPT) Family'': the proteins it lists move, insert or sort proteins or RNA, or build the
-    complexes that do (T538''s machinery stratum), not solutes.'
+    complexes that do (the machinery stratum), not solutes.'
   measured:
     false_calls: 0
     transporter_calls: 6
@@ -174,7 +174,7 @@ excluded:
   name: The Chloroplast Envelope Protein Translocase (CEPT or Tic-Toc) Family
   basis: machinery_name
   reason: 'TCDB names the family ''The Chloroplast Envelope Protein Translocase (CEPT or Tic-Toc) Family'': the proteins it lists move, insert or sort proteins or
-    RNA, or build the complexes that do (T538''s machinery stratum), not solutes.'
+    RNA, or build the complexes that do (the machinery stratum), not solutes.'
   measured:
     false_calls: 2
     transporter_calls: 0
@@ -184,7 +184,7 @@ excluded:
   name: The Endoplasmic Reticular Retrotranslocon (ER-RT) Family
   basis: machinery_name
   reason: 'TCDB names the family ''The Endoplasmic Reticular Retrotranslocon (ER-RT) Family'': the proteins it lists move, insert or sort proteins or RNA, or build
-    the complexes that do (T538''s machinery stratum), not solutes.'
+    the complexes that do (the machinery stratum), not solutes.'
   measured:
     false_calls: 15
     transporter_calls: 1
@@ -194,7 +194,7 @@ excluded:
   name: The Nuclear mRNA Exporter (mRNA-E) Family
   basis: machinery_name
   reason: 'TCDB names the family ''The Nuclear mRNA Exporter (mRNA-E) Family'': the proteins it lists move, insert or sort proteins or RNA, or build the complexes
-    that do (T538''s machinery stratum), not solutes.'
+    that do (the machinery stratum), not solutes.'
   measured:
     false_calls: 3
     transporter_calls: 0
@@ -204,7 +204,7 @@ excluded:
   name: The Guided Entry of Tail Anchored Protein (GET) Family
   basis: machinery_name
   reason: 'TCDB names the family ''The Guided Entry of Tail Anchored Protein (GET) Family'': the proteins it lists move, insert or sort proteins or RNA, or build
-    the complexes that do (T538''s machinery stratum), not solutes.'
+    the complexes that do (the machinery stratum), not solutes.'
   measured:
     false_calls: 0
     transporter_calls: 0
@@ -214,7 +214,7 @@ excluded:
   name: The Peroxisomal Protein Importer (PPI) Family
   basis: machinery_name
   reason: 'TCDB names the family ''The Peroxisomal Protein Importer (PPI) Family'': the proteins it lists move, insert or sort proteins or RNA, or build the complexes
-    that do (T538''s machinery stratum), not solutes.'
+    that do (the machinery stratum), not solutes.'
   measured:
     false_calls: 2
     transporter_calls: 1
@@ -224,7 +224,7 @@ excluded:
   name: The C-terminal Tail-Anchored Membrane Protein Biogenesis/ Insertion Complex (TAMP-B) Family
   basis: machinery_name
   reason: 'TCDB names the family ''The C-terminal Tail-Anchored Membrane Protein Biogenesis/ Insertion Complex (TAMP-B) Family'': the proteins it lists move, insert
-    or sort proteins or RNA, or build the complexes that do (T538''s machinery stratum), not solutes.'
+    or sort proteins or RNA, or build the complexes that do (the machinery stratum), not solutes.'
   measured:
     false_calls: 0
     transporter_calls: 0
@@ -234,7 +234,7 @@ excluded:
   name: The Transcription-coupled TREX/TAP Nuclear mRNA Export Complex (TREX) Family
   basis: machinery_name
   reason: 'TCDB names the family ''The Transcription-coupled TREX/TAP Nuclear mRNA Export Complex (TREX) Family'': the proteins it lists move, insert or sort proteins
-    or RNA, or build the complexes that do (T538''s machinery stratum), not solutes.'
+    or RNA, or build the complexes that do (the machinery stratum), not solutes.'
   measured:
     false_calls: 0
     transporter_calls: 0
@@ -244,7 +244,7 @@ excluded:
   name: The Type VII or ESX Protein Secretion System (T7SS) Family
   basis: machinery_name
   reason: 'TCDB names the family ''The Type VII or ESX Protein Secretion System (T7SS) Family'': the proteins it lists move, insert or sort proteins or RNA, or build
-    the complexes that do (T538''s machinery stratum), not solutes.'
+    the complexes that do (the machinery stratum), not solutes.'
   measured:
     false_calls: 0
     transporter_calls: 0
@@ -254,7 +254,7 @@ excluded:
   name: The Endoplasmic Reticulum Membrane Protein Insertion Complex (EMC) Family
   basis: machinery_name
   reason: 'TCDB names the family ''The Endoplasmic Reticulum Membrane Protein Insertion Complex (EMC) Family'': the proteins it lists move, insert or sort proteins
-    or RNA, or build the complexes that do (T538''s machinery stratum), not solutes.'
+    or RNA, or build the complexes that do (the machinery stratum), not solutes.'
   measured:
     false_calls: 0
     transporter_calls: 0
@@ -264,7 +264,7 @@ excluded:
   name: The Mitochondrial Inner Membrane i-AAA Protease Complex (MIMP) Family
   basis: machinery_name
   reason: 'TCDB names the family ''The Mitochondrial Inner Membrane i-AAA Protease Complex (MIMP) Family'': the proteins it lists move, insert or sort proteins or
-    RNA, or build the complexes that do (T538''s machinery stratum), not solutes.'
+    RNA, or build the complexes that do (the machinery stratum), not solutes.'
   measured:
     false_calls: 1
     transporter_calls: 0
@@ -274,7 +274,7 @@ excluded:
   name: The Endoplasmic Reticulum Surface Retrieval Pathway (ER-SURF) Family
   basis: machinery_name
   reason: 'TCDB names the family ''The Endoplasmic Reticulum Surface Retrieval Pathway (ER-SURF) Family'': the proteins it lists move, insert or sort proteins or
-    RNA, or build the complexes that do (T538''s machinery stratum), not solutes.'
+    RNA, or build the complexes that do (the machinery stratum), not solutes.'
   measured:
     false_calls: 0
     transporter_calls: 0
@@ -284,7 +284,7 @@ excluded:
   name: The Endosomal Sorting Complexes Required for Transport III (ESCRT-III) Family
   basis: machinery_name
   reason: 'TCDB names the family ''The Endosomal Sorting Complexes Required for Transport III (ESCRT-III) Family'': the proteins it lists move, insert or sort proteins
-    or RNA, or build the complexes that do (T538''s machinery stratum), not solutes.'
+    or RNA, or build the complexes that do (the machinery stratum), not solutes.'
   measured:
     false_calls: 1
     transporter_calls: 0

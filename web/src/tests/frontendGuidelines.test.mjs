@@ -23560,3 +23560,60 @@ describe('The pages draw the new annotation data through the readers that name i
     caught(PANELS, "tone: 'var(--dv-pirsr)' }", "tone: '#34d399' }", 'colour token');
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+// T828 item 1 (the user's "correct them", 2026-11-21): the class cell of a gene table names the subclass of a gene through `GeneSubclass` (`FamilyNames.tsx`), which reads `utils/familyNames.ts`: the name where
+// the record gives one with the id in the tooltip and in text for a screen reader, a subfamily as its id "in" its family, an id with no entry as the id alone. The words are pinned by `subclassCell.test.mjs`;
+// this block pins the wiring in the two tables, with mutants: a table that prints `gene.subclass` itself, or a cell that drops the name or the id's tooltip, fails.
+// ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+describe('The gene tables write the subclass through the family reader (T828)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const FAMILIES = 'components/annotation/FamilyNames.tsx';
+  const CLUSTER_TABLE = 'components/annotation/GeneRoleTable.tsx';
+  const STARSHIP_TABLE = 'components/genes/StarshipGenesTable.tsx';
+  const FILES = [FAMILIES, CLUSTER_TABLE, STARSHIP_TABLE];
+  const sources = () => Object.fromEntries(FILES.map((rel) => [rel, read(rel)]));
+
+  function findings(all) {
+    const found = [];
+    const must = (rel, pattern, message) => {
+      if (!pattern.test(all[rel] ?? '')) found.push(`${rel}: ${message}`);
+    };
+    const mustNot = (rel, pattern, message) => {
+      const code = (all[rel] ?? '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+      if (pattern.test(code)) found.push(`${rel}: ${message}`);
+    };
+    // the cell: the one reader names the id, the name is the visible text and the id its tooltip and screen-reader text
+    must(FAMILIES, /<FamilyCompact view=\{familyName\(metadata, id\)\} \/>/, 'the subclass line names the id through utils/familyNames.ts');
+    must(FAMILIES, /<span title=\{view\.id\}>\s*<span data-testid="family-name">\{view\.name\}<\/span>\s*<span className="sr-only"> \(\{view\.id\}\)<\/span>/, 'a named family shows its name with the id as its tooltip and in text for a screen reader');
+    must(FAMILIES, /<span data-testid="family-name"> in \{parentName\}<\/span>/, 'a subfamily with no name of its own is its id "in" the name of its family');
+    must(FAMILIES, /\{note\}/, 'the note an entry carries (deleted from InterPro) stays visible');
+    mustNot(FAMILIES, /family_names|reconciliation/, 'the names are read by familyNames.ts alone');
+    // the two tables draw it, and neither prints the raw subclass
+    for (const rel of [CLUSTER_TABLE, STARSHIP_TABLE]) {
+      must(rel, /<GeneSubclass id=\{[\w.]+\.subclass\} metadata=\{metadata\} \/>/, 'the class cell names the subclass of the gene');
+      mustNot(rel, /\{[\w.]*gene\.subclass\}\s*<\/div>/, 'the class cell prints the raw subclass id');
+    }
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(findings(sources()), []);
+  });
+
+  it('is not defeated: mutated sources are caught (the scan itself)', () => {
+    const base = sources();
+    const caught = (rel, from, to, text) => {
+      assert.ok(base[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      const found = findings({ ...base, [rel]: base[rel].split(from).join(to) });
+      assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    caught(FAMILIES, '<FamilyCompact view={familyName(metadata, id)} />', '<span className="font-mono">{id}</span>', 'names the id through');
+    caught(FAMILIES, '<span title={view.id}>', '<span>', 'the id as its tooltip');
+    caught(FAMILIES, '<span className="sr-only"> ({view.id})</span>', '', 'in text for a screen reader');
+    caught(FAMILIES, '<span data-testid="family-name"> in {parentName}</span>', '', '"in" the name of its family');
+    caught(FAMILIES, '{note}', '', 'stays visible');
+    caught(CLUSTER_TABLE, '<GeneSubclass id={view.gene.subclass} metadata={metadata} />', '<div className="font-mono text-caption">{view.gene.subclass}</div>', 'names the subclass of the gene');
+    caught(STARSHIP_TABLE, '<GeneSubclass id={annotation.gene.subclass} metadata={metadata} />', '<div className="font-mono text-caption">{annotation.gene.subclass}</div>', 'names the subclass of the gene');
+  });
+});

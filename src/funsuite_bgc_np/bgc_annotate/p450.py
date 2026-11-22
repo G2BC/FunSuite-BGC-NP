@@ -1239,7 +1239,7 @@ def summarize(
                 "status": status.get("status"),
                 "statement": status.get("statement"),
                 "known_cause": status.get("known_cause"),
-                "source": "the run's record, results.panther (card T326)",
+                "source": "the run's record, results.panther",
             },
             "rows_by_rank": by_rank,
             "genes_by_family": {family: len(tags) for family, tags in sorted(families.items())},
