@@ -3024,7 +3024,7 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
         "--output", str(sample_dir / "bgc_annotate" / "bgc_annotate.json"),
         "--cpus", "1",
         "--log-dir", str(log_dir),
-        "--annotators=antismash_harvest,interproscan_ingest,context_ingest,reference_homology,eggnog_mapper,kofamscan,dbcan,merops,tcdb,localization,transcription_factors,catalytic_integrity,p450,ec_predictor_hitec,contp,phibase,virulence_families,effector_predict,funvfpred,self_resistance,curated_match",
+        "--annotators=antismash_harvest,interproscan_ingest,context_ingest,reference_homology,eggnog_mapper,kofamscan,dbcan,merops,tcdb,localization,transcription_factors,catalytic_integrity,p450,ec_predictor_hitec,contp,phibase,virulence_families,effector_predict,host_localization,funvfpred,self_resistance,curated_match",
     ]
     assert log_dir.name == "bgc_annotate"
     env = seen["bgc_annotate"]["env"]
@@ -3051,7 +3051,7 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
     )
     # The thresholds record names what BGC Annotate ran with (decision 21).
     record = json.loads((sample_dir / CONSOLIDATED).read_text())["metadata"]["parameters"]
-    assert {key: value for key, value in record["bgc_annotate"].items() if key not in ("interproscan", "smips", "eggnog_mapper", "kofamscan", "dbcan", "cupp", "ec_predictor_hitec", "contp", "phibase", "effector_predict", "funvfpred", "curated_match", "merops", "tcdb", "p450", "structure_search")} == {
+    assert {key: value for key, value in record["bgc_annotate"].items() if key not in ("interproscan", "smips", "eggnog_mapper", "kofamscan", "dbcan", "cupp", "ec_predictor_hitec", "contp", "phibase", "effector_predict", "host_localization", "funvfpred", "curated_match", "merops", "tcdb", "p450", "structure_search")} == {
         "annotators": [
             "antismash_harvest",
             "interproscan_ingest",
@@ -3071,6 +3071,7 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
             "phibase",
             "virulence_families",
             "effector_predict",
+            "host_localization",
             "funvfpred",
             "self_resistance",
             "curated_match",
@@ -3560,7 +3561,7 @@ def test_a_job_whose_annotators_are_not_installed_fails_at_the_preflight_before_
             raise AssertionError("never run")
 
     monkeypatch.setitem(ANNOTATORS, "dbcan", NeedsChamois)
-    for name in ("interproscan_ingest", "reference_homology", "eggnog_mapper", "kofamscan", "merops", "tcdb", "localization", "transcription_factors", "catalytic_integrity", "p450", "ec_predictor_hitec", "contp", "phibase", "virulence_families", "effector_predict", "funvfpred", "self_resistance", "curated_match"):  # verified elsewhere
+    for name in ("interproscan_ingest", "reference_homology", "eggnog_mapper", "kofamscan", "merops", "tcdb", "localization", "transcription_factors", "catalytic_integrity", "p450", "ec_predictor_hitec", "contp", "phibase", "virulence_families", "effector_predict", "host_localization", "funvfpred", "self_resistance", "curated_match"):  # verified elsewhere
         monkeypatch.delitem(ANNOTATORS, name)
     monkeypatch.setattr(
         pipeline_runner,
@@ -3598,7 +3599,7 @@ def test_a_licensed_tool_of_an_annotator_is_verified_when_chosen_and_said_not_ch
             raise AssertionError("never run")
 
     monkeypatch.setitem(ANNOTATORS, "dbcan", NeedsChamoisMaybeDeepLoc)
-    for name in ("interproscan_ingest", "reference_homology", "eggnog_mapper", "kofamscan", "merops", "tcdb", "localization", "transcription_factors", "catalytic_integrity", "p450", "ec_predictor_hitec", "contp", "phibase", "virulence_families", "effector_predict", "funvfpred", "self_resistance", "curated_match"):  # verified elsewhere
+    for name in ("interproscan_ingest", "reference_homology", "eggnog_mapper", "kofamscan", "merops", "tcdb", "localization", "transcription_factors", "catalytic_integrity", "p450", "ec_predictor_hitec", "contp", "phibase", "virulence_families", "effector_predict", "host_localization", "funvfpred", "self_resistance", "curated_match"):  # verified elsewhere
         monkeypatch.delitem(ANNOTATORS, name)
     verified: list[list[str]] = []
 
@@ -3646,7 +3647,7 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
     from funsuite_bgc_np.defaults import TOOL_DEFAULTS
 
     record = _parameters(cpus=3)["bgc_annotate"]
-    assert {key: record[key] for key in record if key not in ("interproscan", "smips", "eggnog_mapper", "kofamscan", "dbcan", "cupp", "ec_predictor_hitec", "contp", "phibase", "effector_predict", "funvfpred", "curated_match", "merops", "tcdb", "p450", "structure_search")} == {
+    assert {key: record[key] for key in record if key not in ("interproscan", "smips", "eggnog_mapper", "kofamscan", "dbcan", "cupp", "ec_predictor_hitec", "contp", "phibase", "effector_predict", "host_localization", "funvfpred", "curated_match", "merops", "tcdb", "p450", "structure_search")} == {
         "annotators": [
             "antismash_harvest",
             "interproscan_ingest",
@@ -3666,6 +3667,7 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
             "phibase",
             "virulence_families",
             "effector_predict",
+            "host_localization",
             "funvfpred",
             "self_resistance",
             "curated_match",
@@ -3879,6 +3881,7 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
         "phibase",
         "virulence_families",
         "effector_predict",
+        "host_localization",
         "funvfpred",
         "self_resistance",
         "curated_match",
@@ -3903,13 +3906,14 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
         "phibase",
         "virulence_families",
         "effector_predict",
+        "host_localization",
         "funvfpred",
         "self_resistance",
         "curated_match",
     ]
     command = pipeline_runner.bgc_annotate_command(Path("python"), tmp_path / "c.json", tmp_path, tmp_path / "logs", 3, record["annotators"])
     assert "--timeout-min" not in command and command[-1] == (
-        "--annotators=antismash_harvest,interproscan_ingest,context_ingest,reference_homology,eggnog_mapper,kofamscan,dbcan,merops,tcdb,localization,transcription_factors,catalytic_integrity,p450,ec_predictor_hitec,contp,phibase,virulence_families,effector_predict,funvfpred,self_resistance,curated_match"
+        "--annotators=antismash_harvest,interproscan_ingest,context_ingest,reference_homology,eggnog_mapper,kofamscan,dbcan,merops,tcdb,localization,transcription_factors,catalytic_integrity,p450,ec_predictor_hitec,contp,phibase,virulence_families,effector_predict,host_localization,funvfpred,self_resistance,curated_match"
     )
     assert pipeline_runner.bgc_annotate_command(Path("python"), tmp_path / "c.json", tmp_path, tmp_path / "logs", 3)[-1] == "--annotators="
     from funsuite_bgc_np.cli import build_parser

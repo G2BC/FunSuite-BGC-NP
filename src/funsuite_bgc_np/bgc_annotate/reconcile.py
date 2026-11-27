@@ -95,6 +95,7 @@ from ..consolidation.models import (
     BgcAnnotationSummary,
     CaptainProximity,
     GeneAnnotation,
+    HostLocalizationAnnotation,
     SecretionClass,
     SecretionReason,
 )
@@ -115,6 +116,7 @@ from . import product_names as pn
 from . import structure_te_like as ste
 from . import tcdb_transport as tcdb_tr
 from . import reference_class as refclass
+from . import host_localization_block as hlb
 from . import resistance_block as rb
 from . import virulence_axis as vax
 from .cazy_families import CAZY_MODULE_CLASS, class_of_family, ordered_families
@@ -4247,6 +4249,8 @@ def reconcile(
     resistance_rule = res.resistance
     resistance_state = rb.run_state(resistance_rule, tool_runs) if resistance_rule is not None else None
     resistance_facts: dict[str, rb.GeneFacts] = {}
+    #: T831: the gene's host-localization block by locus tag, for the BGC roll-up below. ``None`` for a gene the annotator wrote no row for.
+    host_localization_blocks: dict[str, HostLocalizationAnnotation | None] = {}
 
     def axis_cap(row: Any, level: str) -> str:
         return _apply_caps(level, row, res)[0]
@@ -4423,6 +4427,10 @@ def reconcile(
             facts = rb.gene_facts(resistance_rule, call.rows, gene.locus_tag)
             resistance_facts[gene.locus_tag] = facts
             resistance_block = rb.gene_block(resistance_rule, facts, locus_tag=gene.locus_tag, in_bgc=bool(gene.bgc_ids), state=resistance_state)
+        # T831: where LOCALIZER predicts the protein would go inside a plant cell, copied from its rows. A property beside the role: nothing of the gene
+        # but this block depends on it, and no policy reads it.
+        host_block = hlb.gene_block(call.rows)
+        host_localization_blocks[gene.locus_tag] = host_block
         moved_to = rb.resistance_role(resistance_rule, role, resistance_block) if resistance_rule is not None else None
         if moved_to is not None:
             family = resistance_block.target_family if resistance_block is not None else None  # type: ignore[union-attr]
@@ -4524,6 +4532,7 @@ def reconcile(
             tools_run=tools_run,
             virulence=axis.block if axis is not None else None,
             self_resistance=resistance_block,  # T694 (P6): a property beside the role; the summary text below is the function's, unchanged
+            host_localization=host_block,  # T831: where the protein would go inside a plant cell; a property beside the role, read by no policy
             # T686: the conjunction of T685 (a cargo row and a virulence claim) is the one sentence the axis adds to the gene's summary; every other gene's summary is what it was
             summary=_summary_text(call, gene, role, flag_list, [*call.conflicts, *extra_conflicts], tools_run, p4_words, role_words)
             + (f" {axis.starship_sentence}" if axis is not None and axis.starship_sentence else ""),
@@ -4634,6 +4643,8 @@ def reconcile(
                 starship_cargo=vax.bgc_cargo(context.values()),  # T686: T685's position of the BGC in its Starship element, copied; it changes no class, tier, detector or role
                 # T694 (P6): the BGC's resistance-candidate block, copied from the rows of the resistance track; it changes no class, tier, detector, role or level
                 resistance_candidates=rb.bgc_block(resistance_rule, bgc.bgc_id, tags, resistance_facts, resistance_state) if resistance_rule is not None else None,
+                # T831: what LOCALIZER found among the BGC's secreted proteins, inside a plant cell; copied from the gene blocks, it changes no class, tier, detector, role or level
+                host_localization=hlb.bgc_block([(tag, host_localization_blocks.get(tag)) for tag in tags]),
                 method=ANNOTATION_RECONCILE_METHOD,
             )
         )

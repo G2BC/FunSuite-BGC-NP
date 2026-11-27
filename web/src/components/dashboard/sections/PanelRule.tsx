@@ -24,6 +24,8 @@ export function panelRule(rule: string | null): React.ReactNode {
       return <RuleLink id="BA-28" />;
     case 'BA-31':
       return <RuleLink id="BA-31" />;
+    case 'BA-54':
+      return <RuleLink id="BA-54" />;
     case 'VX-5':
       return <RuleLink id="VX-5" />;
     case 'RS-2':

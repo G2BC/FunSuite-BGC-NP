@@ -16,6 +16,8 @@ import type { BioactivitiesView } from './bioactivitiesDashboard.ts';
 import type { ChemicalClassificationView } from './chemicalClassificationDashboard.ts';
 import { chemicalStructuresView } from './chemicalStructuresDashboard.ts';
 import type { ChemicalStructuresView } from './chemicalStructuresDashboard.ts';
+import { hostLocalizationPanel } from './bgcAnnotationDashboard.ts';
+import type { HostLocalizationPanel } from './bgcAnnotationDashboard.ts';
 import { atlasView } from './clusterAtlas.ts';
 import type { AtlasView } from './clusterAtlas.ts';
 import { geneAnnotationFigures, readGenomeGenes, topologyTable } from './dashboardGenes.ts';
@@ -48,6 +50,11 @@ export interface GenomeGeneAnnotationView {
   genes: readonly DashboardGene[];
   figures: GeneAnnotationFigures;
   topology: TopologyTable | null;
+  /**
+   * Where LOCALIZER predicts the clusters' secreted proteins would go inside a PLANT cell (T831), beside the fungal cell's localization panel. `null` when no gene carries a block: the run
+   * declared no plant host (the annotator is gated), it did not run, or the result was written before the card.
+   */
+  hostLocalization: HostLocalizationPanel | null;
   /** The GO terms over-represented in the clusters of each class; `null` for a result with no GO block, or one with no class that has a term. */
   go: GenomeGo | null;
   coverage: CoverageRow[];
@@ -89,7 +96,7 @@ export function genomeDashboardView(report: ConsolidatedSampleReport): GenomeDas
   return {
     head: headView(report, null),
     geneAnnotation: genes.some((gene) => gene.summarised)
-      ? { genes, figures: geneAnnotationFigures(genes), topology: topologyTable(genes), go: go === null ? null : { ...go, unit: goUnit(go) }, coverage: annotatorCoverage(report.metadata) }
+      ? { genes, figures: geneAnnotationFigures(genes), topology: topologyTable(genes), hostLocalization: hostLocalizationPanel(genes), go: go === null ? null : { ...go, unit: goUnit(go) }, coverage: annotatorCoverage(report.metadata) }
       : null,
     bgcPrediction,
     atlas: bgcPrediction !== null && bgcPrediction.atlas ? atlasView(clusters, genes) : null,

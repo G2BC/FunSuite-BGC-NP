@@ -85,6 +85,7 @@ from .fbgm_evidence import (
 from .models import (
     BGC_ANNOTATION_EXPORT_FIELDS,
     BGC_CURATED_GFF3_FIELDS,
+    BGC_HOST_LOCALIZATION_GFF3_FIELDS,
     BGC_RESISTANCE_GFF3_FIELDS,
     BGC_STARSHIP_GFF3_FIELDS,
     CAPTAIN_EXPORT_FIELDS,
@@ -640,7 +641,7 @@ def write_consolidated_gff3(
                 # a list is comma-separated in GFF3 (each value escaped alone, so a comma in a compound name is %2C and the list is not ambiguous)
                 attrs.extend(
                     f"{name}={','.join(gff3_attribute_value(item) for item in curated[column].split(';'))}"
-                    for name, column in (*BGC_CURATED_GFF3_FIELDS, *BGC_STARSHIP_GFF3_FIELDS, *BGC_RESISTANCE_GFF3_FIELDS)  # T686: the BGC's Starship cargo position beside the curated match; T694: its resistance-candidate block
+                    for name, column in (*BGC_CURATED_GFF3_FIELDS, *BGC_STARSHIP_GFF3_FIELDS, *BGC_RESISTANCE_GFF3_FIELDS, *BGC_HOST_LOCALIZATION_GFF3_FIELDS)  # T686: the BGC's Starship cargo position beside the curated match; T694: its resistance-candidate block; T831: what LOCALIZER found inside a plant cell
                     if curated.get(column)
                 )
             fh.write(_gff3_columns(b.scaffold, "FungiBGC-Consolidate", BGC_GFF3_TYPE, b.max_start, b.max_end, "+", ".", attrs))

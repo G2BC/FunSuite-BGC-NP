@@ -310,6 +310,8 @@ export const ANNOTATORS: readonly string[] = [
   'phibase',
   'virulence_families',
   'effector_predict',
+  // T831: LOCALIZER, host-gated to a plant host like `effector_predict`; the vocabulary places it after that annotator and before `funvfpred`
+  'host_localization',
   'funvfpred',
   'self_resistance',
   'structure_search',
@@ -697,6 +699,8 @@ export interface BgcSummaryView {
   starshipCargo: StarshipCargoView;
   /** The cluster's resistance-candidate block (T694's `resistance_candidates`, policy P6): a statement about the cluster that sets no role; `not_recorded` draws nothing, never "no candidate". */
   resistanceBlock: ResistanceBlockView;
+  /** What LOCALIZER found among the cluster's genes (T831's `host_localization`): where its secreted proteins would go inside a PLANT cell; `not_recorded` draws nothing, never "nothing is targeted". */
+  hostLocalization: BgcHostLocalizationView;
 }
 
 export type BgcAnnotationView =
@@ -1674,6 +1678,7 @@ export function bgcAnnotation(bgc?: Pick<ConsolidatedBGC, 'annotation' | 'genes'
       curatedMatch: curatedMatch(bgc) ?? { state: 'not_recorded', note: CURATED_MATCH_NOT_RECORDED },
       starshipCargo: starshipCargoView(raw.starship_cargo),
       resistanceBlock: resistanceBlockView(raw.resistance_candidates),
+      hostLocalization: bgcHostLocalization(bgc),
     },
   };
 }
@@ -1917,6 +1922,8 @@ export interface GeneSummaryView {
   selfResistanceRecord: SelfResistanceRecord | null;
   /** The cluster's candidate record for this gene (copy counts, distance, documented target), or `null`: the gene's own block does not carry the compound or the species. */
   clusterCandidate: ResistanceCandidateView | null;
+  /** The gene's host-localization block as recorded (T831: where the protein would go inside a PLANT cell), or `null` when the summary carries none; read through `geneHostLocalization`. */
+  hostLocalizationRecord: HostLocalizationRecord | null;
   flags: FlagView[];
   conflicts: ConflictView[];
   /** The reason of the `no_usable_translation` flag: no annotator ran on the gene. */
@@ -2095,6 +2102,7 @@ function geneSummary(raw: Record<string, unknown>, bgcRun: readonly string[], ca
     virulenceRecord: virulenceBlockRecord(raw.virulence),
     selfResistanceRecord: selfResistanceRecord(raw.self_resistance),
     clusterCandidate: bgcRaw === undefined ? null : clusterCandidateOf(bgcRaw, text(raw.locus_tag) ?? ''),
+    hostLocalizationRecord: hostLocalizationRecord(raw.host_localization),
     flags,
     conflicts,
     noTranslation: flags.find((flag) => flag.flag === 'no_usable_translation')?.reason ?? null,
@@ -3960,6 +3968,279 @@ export function resistanceRun(metadata?: unknown): ResistanceRunView {
   };
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Where a secreted protein would go once it is INSIDE A PLANT CELL (T831, the LOCALIZER annotator `host_localization`)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * LOCALIZER predicts where a SECRETED FUNGAL protein would go once it has entered a PLANT cell. **It is not the fungal cell's localization**, which is `localization_top` /
+ * `localization_set` / `secretion_class` (T481, read by `geneLocalization` and `geneSecretion` above): fungi have no chloroplast, so a chloroplast call here is never a statement about the
+ * fungus that secretes the protein. Every word this module writes says "in the plant cell" or names the compartment as the plant's, so the two readings can never be confused.
+ *
+ * The states of the data, told apart and never read as one another:
+ * - `not_recorded`: the summary carries no block. A dataset written before the card, or a run in which the annotator did not run (the host gate: the run declared no plant host). NOT "none".
+ * - `assessed` with no call: LOCALIZER was asked and called no compartment. A RESULT.
+ * - `not_assessed`: it was not asked, and `reason` is the producer's words for why (no recorded signal peptide, an ambiguous residue).
+ *
+ * The probability and the window are the transit-peptide classifier's: the NUCLEUS has neither (LOCALIZER prints no probability for an NLS and names its motifs instead), so its probability
+ * is `null` and is never shown as `0`. It sets no role and no level, and no policy reads it.
+ */
+
+/** The compartments of the HOST PLANT cell, each named as the plant's so no reader takes it for the fungal cell's (a `mitochondrion` here is the plant's). */
+export const HOST_COMPARTMENT_WORDS = {
+  chloroplast: 'Plant chloroplast',
+  mitochondrion: 'Plant mitochondrion',
+  nucleus: 'Plant nucleus',
+} as const;
+
+export const HOST_COMPARTMENTS: readonly string[] = ['chloroplast', 'mitochondrion', 'nucleus'];
+const isCompartment = (value: unknown): value is keyof typeof HOST_COMPARTMENT_WORDS =>
+  value === 'chloroplast' || value === 'mitochondrion' || value === 'nucleus';
+
+/** A compartment in words; one this build does not know is printed as recorded, its underscores read as spaces. */
+export const hostCompartmentWords = (compartment: string): string =>
+  isCompartment(compartment) ? HOST_COMPARTMENT_WORDS[compartment] : compartment.split('_').join(' ');
+
+/**
+ * The heading of the BGC-level section. The gene table's column and the drawer's term are the short words "In the plant cell", written in those components as `Virulence` and `Resistance` are,
+ * with `HOST_LOCALIZATION_TITLE` as their tooltip: what a reader must not confuse it with is the tooltip's and the About page's, never a sentence of the page (board decision 73).
+ */
+export const HOST_LOCALIZATION_HEADING = 'Inside the plant cell';
+
+/** What the column's and the heading's tooltip says (the long sentence; the page itself keeps the short labels, board decision 73). */
+export const HOST_LOCALIZATION_TITLE =
+  'Where LOCALIZER predicts a secreted protein would go once it is inside a plant cell (a transit peptide or a nuclear localization signal). It is not where the protein goes in the fungus that secretes it, and it sets no role and no level.';
+
+/** The same point in one short sentence, beside a call: a reader of the block is never told it is the fungal cell's localization. */
+export const HOST_LOCALIZATION_CLARIFICATION = 'Predicted for the protein inside a plant cell, not in the fungus that secretes it.';
+
+/** LOCALIZER was asked and called no compartment: a RESULT, never "not assessed". */
+export const HOST_LOCALIZATION_NO_CALL_WORDS = 'No plant-cell compartment called';
+/** It was not asked (the reason follows, in the producer's words). */
+export const HOST_LOCALIZATION_NOT_ASSESSED_WORDS = 'Not assessed';
+
+/** One compartment LOCALIZER called, as a view: every number is the record's and the nucleus keeps its `null` probability (never `0`). */
+export interface HostLocalizationCallView {
+  compartment: string;
+  /** `Plant chloroplast`. */
+  word: string;
+  /** The transit-peptide classifier's probability, or `null` for the nucleus, which LOCALIZER prints none for. */
+  probability: number | null;
+  /** `probability 0.999`, or `null` where the record holds none (never `probability 0`). */
+  probabilityWords: string | null;
+  /** The transit peptide's window, 1-based in the FULL protein (`62–130`); `null` for a nucleus call and where the record holds none. */
+  windowWords: string | null;
+  /** The same window where LOCALIZER read it, in the mature sequence (`41–109`); `null` where the record holds none. */
+  matureWindowWords: string | null;
+  /** The NLS motifs of a nucleus call, as recorded; `[]` for a transit peptide. */
+  motifs: string[];
+  evidenceId: string;
+}
+
+/** A gene's `host_localization` block as the summary records it, field for field (a view words it; `geneHostLocalization`). */
+export interface HostLocalizationRecord {
+  status: string;
+  reason: string | null;
+  compartments: string[];
+  calls: HostLocalizationCallView[];
+  signalPeptideEnd: number | null;
+  signalPeptideSource: string | null;
+  evidenceIds: string[];
+  summary: string;
+  ruleVersion: string;
+  method: string;
+}
+
+function hostCallView(raw: unknown): HostLocalizationCallView | null {
+  if (!isObject(raw)) return null;
+  const compartment = text(raw.compartment);
+  const evidenceId = text(raw.evidence_id);
+  if (compartment === null || evidenceId === null) return null;
+  const probability = count(raw.probability);
+  const start = count(raw.start);
+  const end = count(raw.end);
+  const matureStart = count(raw.mature_start);
+  const matureEnd = count(raw.mature_end);
+  return {
+    compartment,
+    word: hostCompartmentWords(compartment),
+    probability,
+    // a nucleus call has no probability: the record holds null and nothing is written, never `probability 0`
+    probabilityWords: probability === null ? null : `probability ${probability}`,
+    windowWords: start === null || end === null ? null : `${start.toLocaleString('en-US')}–${end.toLocaleString('en-US')}`,
+    matureWindowWords: matureStart === null || matureEnd === null ? null : `${matureStart.toLocaleString('en-US')}–${matureEnd.toLocaleString('en-US')}`,
+    motifs: strings(raw.motifs),
+    evidenceId,
+  };
+}
+
+/** The block as recorded, or `null` for anything that is no block (a key that is absent or null, a value that is no object, a block with no status): "not recorded", never a state of its own. */
+export function hostLocalizationRecord(raw: unknown): HostLocalizationRecord | null {
+  if (!isObject(raw)) return null;
+  const status = text(raw.status);
+  if (status === null) return null;
+  return {
+    status,
+    reason: text(raw.reason),
+    compartments: strings(raw.compartments),
+    calls: (Array.isArray(raw.calls) ? raw.calls : []).map(hostCallView).filter((call): call is HostLocalizationCallView => call !== null),
+    signalPeptideEnd: count(raw.signal_peptide_end),
+    signalPeptideSource: text(raw.signal_peptide_source),
+    evidenceIds: strings(raw.evidence_ids),
+    summary: text(raw.summary) ?? '',
+    ruleVersion: text(raw.rule_version) ?? '',
+    method: text(raw.method) ?? '',
+  };
+}
+
+/** What a gene's block holds, in the three states of the data. `inCell` is true only for a call: the table shows a result, the drawer says what the block holds. */
+export type GeneHostLocalizationView =
+  /** The summary carries no block: nothing is drawn, and never "none" (the run's own record says whether the annotator ran). */
+  | { state: 'not_recorded'; inCell: false; inDrawer: false }
+  | {
+      state: 'assessed';
+      /** True only when LOCALIZER called a compartment: an assessed gene with none is a result the drawer words, not a cell. */
+      inCell: boolean;
+      inDrawer: true;
+      calls: HostLocalizationCallView[];
+      /** The compartments called, in the recorded order, as one string; `HOST_LOCALIZATION_NO_CALL_WORDS` where none was called. */
+      words: string;
+      /** Where the mature sequence was cut and which tool recorded the site; `null` where the record does not say. */
+      signalPeptideWords: string | null;
+      summary: string;
+      evidenceIds: string[];
+      ruleVersion: string;
+      method: string;
+    }
+  | {
+      state: 'not_assessed';
+      inCell: false;
+      inDrawer: true;
+      /** `Not assessed`; the producer's reason is `reason`, printed after it. */
+      words: string;
+      reason: string | null;
+      signalPeptideWords: string | null;
+      summary: string;
+      evidenceIds: string[];
+      ruleVersion: string;
+      method: string;
+    };
+
+const hostSignalWords = (record: HostLocalizationRecord): string | null => {
+  if (record.signalPeptideEnd === null) return null;
+  const site = `Mature sequence cut after residue ${record.signalPeptideEnd.toLocaleString('en-US')}`;
+  return record.signalPeptideSource === null ? site : `${site} (${record.signalPeptideSource})`;
+};
+
+/** A gene's host-localization statement, as the cell, the drawer and the column decision read it. */
+export function geneHostLocalization(gene: Pick<GeneSummaryView, 'hostLocalizationRecord'>): GeneHostLocalizationView {
+  const record = gene.hostLocalizationRecord;
+  if (record === null) return { state: 'not_recorded', inCell: false, inDrawer: false };
+  const signalPeptideWords = hostSignalWords(record);
+  if (record.status !== 'assessed') {
+    return {
+      state: 'not_assessed',
+      inCell: false,
+      inDrawer: true,
+      words: HOST_LOCALIZATION_NOT_ASSESSED_WORDS,
+      reason: record.reason,
+      signalPeptideWords,
+      summary: record.summary,
+      evidenceIds: record.evidenceIds,
+      ruleVersion: record.ruleVersion,
+      method: record.method,
+    };
+  }
+  return {
+    state: 'assessed',
+    inCell: record.calls.length > 0,
+    inDrawer: true,
+    calls: record.calls,
+    words: record.calls.length === 0 ? HOST_LOCALIZATION_NO_CALL_WORDS : record.calls.map((call) => call.word).join(', '),
+    signalPeptideWords,
+    summary: record.summary,
+    evidenceIds: record.evidenceIds,
+    ruleVersion: record.ruleVersion,
+    method: record.method,
+  };
+}
+
+/** One gene of the cluster LOCALIZER called a compartment for, as the BGC-level section lists it. */
+export interface HostLocalizationGeneView {
+  locusTag: string;
+  compartments: string[];
+  /** `Plant chloroplast, Plant nucleus`. */
+  words: string;
+  /** The probabilities the record holds, each already in words; a compartment the record holds none for (the nucleus) has no entry. */
+  probabilityWords: string[];
+}
+
+/** What LOCALIZER found among the genes of one cluster. */
+export type BgcHostLocalizationView =
+  /** The summary carries no block: nothing is drawn, never "nothing is targeted". */
+  | { state: 'not_recorded' }
+  | {
+      state: 'recorded';
+      /** True when some gene of the cluster was called: the section is drawn only then (an assessed cluster with none is a result the tooltip words). */
+      hasCalls: boolean;
+      assessed: number;
+      notAssessed: number;
+      /** The genes called per compartment, in the order chloroplast, mitochondrion, nucleus, then anything the record adds. */
+      byCompartment: { compartment: string; word: string; genes: number }[];
+      genes: HostLocalizationGeneView[];
+      /** The producer's own sentence (the tooltip), with the standing clarification after it. */
+      titleLines: string[];
+      summary: string;
+      ruleVersion: string;
+      method: string;
+    };
+
+/** The cluster's `host_localization` block as the section reads it (a summary with none is `not_recorded`). */
+export function bgcHostLocalization(bgc: { annotation?: unknown } | null | undefined): BgcHostLocalizationView {
+  const annotation: unknown = bgc?.annotation;
+  const raw = isObject(annotation) ? annotation.host_localization : undefined;
+  if (!isObject(raw)) return { state: 'not_recorded' };
+  const assessed = count(raw.genes_assessed);
+  if (assessed === null) return { state: 'not_recorded' };
+  const counts = isObject(raw.by_compartment) ? raw.by_compartment : {};
+  const order = (compartment: string): number => (HOST_COMPARTMENTS.indexOf(compartment) === -1 ? HOST_COMPARTMENTS.length : HOST_COMPARTMENTS.indexOf(compartment));
+  const byCompartment = Object.entries(counts)
+    .flatMap(([compartment, value]) => {
+      const genes = count(value);
+      return genes === null || genes <= 0 ? [] : [{ compartment, word: hostCompartmentWords(compartment), genes }];
+    })
+    .sort((a, b) => order(a.compartment) - order(b.compartment) || a.compartment.localeCompare(b.compartment));
+  const genes = (Array.isArray(raw.genes) ? raw.genes : []).flatMap((entry): HostLocalizationGeneView[] => {
+    if (!isObject(entry)) return [];
+    const locusTag = text(entry.locus_tag);
+    if (locusTag === null) return [];
+    const compartments = strings(entry.compartments);
+    const probabilities: string[] = [];
+    for (const [key, field] of [
+      ['chloroplast', 'chloroplast_probability'],
+      ['mitochondrion', 'mitochondrion_probability'],
+    ] as const) {
+      const value = count(entry[field]);
+      // a compartment the record holds no probability for (and the nucleus, which LOCALIZER prints none for) has no entry: never `0`
+      if (value !== null) probabilities.push(`${hostCompartmentWords(key)} ${value}`);
+    }
+    return [{ locusTag, compartments, words: compartments.map(hostCompartmentWords).join(', '), probabilityWords: probabilities }];
+  });
+  const summary = text(raw.summary) ?? '';
+  return {
+    state: 'recorded',
+    hasCalls: genes.length > 0,
+    assessed,
+    notAssessed: count(raw.genes_not_assessed) ?? 0,
+    byCompartment,
+    genes,
+    titleLines: [...(summary === '' ? [] : [summary]), HOST_LOCALIZATION_CLARIFICATION],
+    summary,
+    ruleVersion: text(raw.rule_version) ?? '',
+    method: text(raw.method) ?? '',
+  };
+}
+
 // --- the host context of the run, as the head of a dashboard says it (T813) -----------------------------------------------
 
 /** The resistance track's release gate in words, for the host-context tooltip: nothing for an open gate and nothing for a dataset that records none (a gate not recorded is not a gate that is closed). */
@@ -4026,6 +4307,8 @@ export interface GeneColumnsView {
   virulenceColumn: GeneColumnState;
   /** The resistance track (T695): drawn when some gene of the cluster is a self-resistance candidate or has a bacterial AMR profile. */
   resistanceColumn: GeneColumnState;
+  /** Where a secreted protein would go inside a PLANT cell (T831): drawn when LOCALIZER called a compartment for some gene of the cluster. */
+  hostLocalizationColumn: GeneColumnState;
 }
 
 /**
@@ -4070,6 +4353,11 @@ export function geneColumns(bgc: GeneScope, states: AnnotateStatesView = ANNOTAT
     virulenceColumn: column((gene) => geneVirulence(gene).state === 'block' && geneVirulence(gene).inCell),
     // T695: a gene that is a candidate or has a bacterial AMR profile is a statement; a co-location and a test that is not assessable are the drawer's
     resistanceColumn: column((gene) => geneSelfResistance(gene).inCell),
+    // T831: a gene LOCALIZER called a compartment of the plant cell for is a result; an assessed gene with no call and one it was not asked about are the drawer's
+    hostLocalizationColumn: column((gene) => geneHostLocalization(gene).inCell, {
+      annotator: 'host_localization',
+      every: (gene) => gene.hostLocalizationRecord === null,
+    }),
   };
 }
 

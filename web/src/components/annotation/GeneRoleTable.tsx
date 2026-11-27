@@ -6,6 +6,7 @@ import {
   geneCharacterizedReferences,
   geneColumns,
   geneCorefinderLabel,
+  geneHostLocalization,
   geneProduct,
   geneProductMatches,
   geneSecretion,
@@ -13,6 +14,7 @@ import {
   geneSymbol,
   geneVirulence,
   integrityLine,
+  HOST_LOCALIZATION_TITLE,
   VIRULENCE_COLUMN_TITLE,
   TM_NOT_ASSESSED_CAPTION,
   type AnnotateStatesView,
@@ -28,6 +30,7 @@ import { useBgcGeneEvidenceRows } from '../../utils/useBgcGeneEvidenceRows';
 import { AnnotationRoleChip, EvidenceLevelBadge, SecretionChip } from './AnnotationBadges';
 import { AnnotationEvidenceDrawer } from './AnnotationEvidenceDrawer';
 import { GeneSubclass } from './FamilyNames';
+import { HostLocalizationCell } from './HostLocalization';
 import { LocalizationCell } from './LocalizationSecretion';
 import { ResistanceCell } from './ResistanceCandidates';
 import { VirulenceCell } from './VirulenceAxis';
@@ -95,6 +98,8 @@ export const GeneRoleTable: React.FC<{
   const showVirulence = columns.virulenceColumn.shown;
   // T695: the resistance column is drawn when some gene is a self-resistance candidate or has a bacterial AMR profile (a co-location and a test that is not assessable are the drawer's)
   const showResistance = columns.resistanceColumn.shown;
+  // T831: the plant-cell column is drawn when LOCALIZER called a compartment of the host plant cell for some gene (an assessed gene with no call, and one it was not asked about, are the drawer's)
+  const showHostLocalization = columns.hostLocalizationColumn.shown;
   const openTag = selectedGene && genes.some((g) => g.locus_tag === selectedGene.locus_tag) ? selectedGene.locus_tag : null;
   const openGene = openTag ? genes.find((g) => g.locus_tag === openTag) ?? null : null;
   const openView = openGene ? geneAnnotation(openGene, bgc, captain) : null;
@@ -144,7 +149,9 @@ export const GeneRoleTable: React.FC<{
   const shownGenes = term === '' ? genes : genes.filter((g) => g.locus_tag.toLowerCase().includes(term) || (g.gene_name && g.gene_name.toLowerCase().includes(term)) || geneProductMatches(g, term));
   // CoreFinder's label is a column of its own, drawn only where some gene has one
   const showCorefinder = corefinder && genes.some((g) => geneCorefinderLabel(g) !== null);
-  const columnCount = 3 + (showCorefinder ? 1 : 0) + (showClass ? 1 : 0) + (showVirulence ? 1 : 0) + (showResistance ? 1 : 0) + (showWhere ? 1 : 0);
+  const columnCount = 3 + (showCorefinder ? 1 : 0) + (showClass ? 1 : 0) + (showVirulence ? 1 : 0) + (showResistance ? 1 : 0) + (showHostLocalization ? 1 : 0) + (showWhere ? 1 : 0);
+  // the wide columns of the track beside the role (the virulence axis, the resistance track, the plant-cell prediction): each widens the table's least width, so a narrow screen scrolls it
+  const wide = (showVirulence ? 1 : 0) + (showResistance ? 1 : 0) + (showHostLocalization ? 1 : 0);
 
   return (
     <section
@@ -181,7 +188,7 @@ export const GeneRoleTable: React.FC<{
         tabIndex={0}
         className="overflow-auto max-h-[32rem] rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-1 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
       >
-        <table className={`w-full text-left text-xs border-collapse ${columnCount > 3 ? (showVirulence && showResistance ? 'min-w-[68rem]' : showVirulence || showResistance ? 'min-w-[56rem]' : 'min-w-[44rem]') : 'min-w-[30rem]'}`}>
+        <table className={`w-full text-left text-xs border-collapse ${columnCount > 3 ? (wide >= 3 ? 'min-w-[80rem]' : wide === 2 ? 'min-w-[68rem]' : wide === 1 ? 'min-w-[56rem]' : 'min-w-[44rem]') : 'min-w-[30rem]'}`}>
           <caption className="sr-only">{subject.genes} with the product, role, evidence level, protein class, integrity, localization and classical-secretion class BGC Annotate decided for each</caption>
           <thead>
             <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-semibold uppercase tracking-wider text-caption">
@@ -192,6 +199,7 @@ export const GeneRoleTable: React.FC<{
               {showClass && <th scope="col" className="py-2 pr-3">Protein class and integrity</th>}
               {showVirulence && <th scope="col" className="py-2 pr-3" title={VIRULENCE_COLUMN_TITLE}>Virulence</th>}
               {showResistance && <th scope="col" className="py-2 pr-3">Resistance</th>}
+              {showHostLocalization && <th scope="col" className="py-2 pr-3" title={HOST_LOCALIZATION_TITLE}>In the plant cell</th>}
               {showWhere && <th scope="col" className="py-2">Localization and secretion</th>}
             </tr>
           </thead>
@@ -306,6 +314,11 @@ export const GeneRoleTable: React.FC<{
                   {showResistance && (
                     <td className="py-2.5 pr-3 min-w-[12rem] text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
                       {view.state === 'annotated' && <ResistanceCell view={geneSelfResistance(view.gene)} />}
+                    </td>
+                  )}
+                  {showHostLocalization && (
+                    <td className="py-2.5 pr-3 min-w-[11rem] text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
+                      {view.state === 'annotated' && <HostLocalizationCell view={geneHostLocalization(view.gene)} />}
                     </td>
                   )}
                   {showWhere && (

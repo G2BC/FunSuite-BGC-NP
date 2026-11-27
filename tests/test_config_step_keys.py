@@ -167,6 +167,7 @@ class TestShippedConfigs(unittest.TestCase):
                         "phibase",
                         "virulence_families",
                         "effector_predict",
+                        "host_localization",
                         "funvfpred",
                         "self_resistance",
                         "curated_match",

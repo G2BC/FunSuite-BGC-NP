@@ -37,7 +37,9 @@ _check_results_layout()  # the rules write layout 2: a sample with a layout-1 tr
 # context_ingest, T269; reference_homology, T270, DIAMOND against the characterized references;
 # eggnog_mapper, T271, eggNOG-mapper v3 with the eggNOG 7 data; kofamscan, T492, KofamScan with the KOfam profiles; dbcan, T272, run_dbcan; merops,
 # T273, DIAMOND against the MEROPS units; tcdb, T274, DIAMOND against the TCDB proteins; phibase, T679, DIAMOND against the PHI-base host-track partitions
-# (a virulence phenotype, never a function; `bgc_annotate.host_context` chooses the partition); effector_predict, T682, EffectorP 3.0 (E4 at most, only under host context plant or both); funvfpred, T683, FunVFPred (E5, only under host context animal or both);
+# (a virulence phenotype, never a function; `bgc_annotate.host_context` chooses the partition); effector_predict, T682, EffectorP 3.0 (E4 at most, only under host context plant or both);
+# host_localization, T831, LOCALIZER on the proteins localization recorded a signal peptide for, cut at that site (where the protein would go inside a PLANT cell, never the
+# fungal cell's localization; E4 at most, only under host context plant or both); funvfpred, T683, FunVFPred (E5, only under host context animal or both);
 # localization, T275, transcription_factors, T276, catalytic_integrity, T277, and p450, T278,
 # which read interproscan_ingest's run), those whose BGC Mining input
 # tools.bgc_mining makes (`_bgc_annotate_annotators` of common.smk, the web job's rule:

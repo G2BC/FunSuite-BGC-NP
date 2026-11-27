@@ -788,8 +788,10 @@ class TestTheHostGate:
         """The batch declares no host (`unknown`): nothing of the virulence track's classifiers is demanded on the Linux host."""
         defaults = default_annotator_names()
         unknown = required_tools_for_step("bgc_annotate", annotators=defaults, host_context="unknown")
-        assert "effectorp" not in unknown and "funvfpred" not in unknown
-        assert unknown == [t for t in required_tools_for_step("bgc_annotate", annotators=defaults) if t not in ("effectorp", "funvfpred")]
+        # T831 added a third host-gated tool, LOCALIZER (plant, both): a run that declares no host needs none of the three
+        assert "effectorp" not in unknown and "funvfpred" not in unknown and "localizer" not in unknown
+        assert unknown == [t for t in required_tools_for_step("bgc_annotate", annotators=defaults) if t not in ("effectorp", "funvfpred", "localizer")]
+        assert "localizer" in required_tools_for_step("bgc_annotate", annotators=defaults, host_context="plant")
         assert "funvfpred" in required_tools_for_step("bgc_annotate", annotators=defaults, host_context="animal")
         assert "effectorp" in required_tools_for_step("bgc_annotate", annotators=defaults, host_context="plant")
 

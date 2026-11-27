@@ -219,6 +219,7 @@ def test_tool_envs_match_their_specs() -> None:
         "hitec",
         "contp",
         "effectorp",
+        "localizer",
         "funvfpred",
         "baktfold",
         "geneml",
@@ -391,6 +392,7 @@ def test_install_runs_envs_then_assets_then_rule_envs_then_verification(phases) 
     stored = mocks.store.call_args.args[0]
     assert stored == {
         "FUNSUITE_MEME_DIR": "/envs/funsuite-meme/bin",
+        "FUNSUITE_LOCALIZER_ENV": "/envs/funsuite-localizer",
         "FUNSUITE_MASPR_ENV": "/envs/funsuite-maspr",
         "FUNSUITE_NPCLASSIFIER_ENV": "/envs/funsuite-npclassifier",
         "FUNSUITE_PARAS_ENV": "/envs/funsuite-paras",

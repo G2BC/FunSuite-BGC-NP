@@ -1,5 +1,5 @@
 import React from 'react';
-import type { BarsPanel, BgcAnnotationPanel, BgcAnnotationView, CuratedPanel, DomainsPanel, FamiliesPanel, FamilyRowView, ResistancePanel, RolesPanel, VirulencePanel } from '../../../utils/bgcAnnotationDashboard';
+import type { BarsPanel, BgcAnnotationPanel, BgcAnnotationView, CuratedPanel, DomainsPanel, FamiliesPanel, FamilyRowView, HostLocalizationPanel, ResistancePanel, RolesPanel, VirulencePanel } from '../../../utils/bgcAnnotationDashboard';
 import { domainTone } from '../../../utils/bgcAnnotationDashboard';
 import { ANNOTATION_ROLE_COLORS, ANNOTATION_ROLE_FALLBACK, readableTextColor } from '../../../utils/colorScales';
 import { roleWords } from '../../../utils/dashboardGenes';
@@ -190,6 +190,28 @@ const Resistance: React.FC<{ panel: ResistancePanel }> = ({ panel }) => (
   </div>
 );
 
+/**
+ * Where the genes' secreted proteins would go once they are inside a PLANT cell (T831): the genes called per compartment of the plant cell, then the genes LOCALIZER was asked about against the
+ * genes it was not. Counts only, and every label names the compartment as the plant's: this is not the fungal cell's localization, which the Gene Annotation section draws from its own fields.
+ */
+const HostLocalization: React.FC<{ panel: HostLocalizationPanel }> = ({ panel }) => (
+  <div>
+    <FigureLine items={panel.figures} />
+    {panel.compartments.length > 0 && (
+      <>
+        <SubHeading>Genes by the compartment of the plant cell</SubHeading>
+        <RankedBars name="Genes by the compartment of the plant cell LOCALIZER called" rows={panel.compartments.map((row) => ({ key: row.key, label: row.label, count: row.count, tone: row.tone }))} />
+      </>
+    )}
+    {panel.assessed.length > 0 && (
+      <>
+        <SubHeading>By what LOCALIZER was asked</SubHeading>
+        <WholeBar name="Genes by what LOCALIZER was asked about them" parts={panel.assessed.map((row) => ({ key: row.key, label: row.label, count: row.count, tone: row.tone }))} />
+      </>
+    )}
+  </div>
+);
+
 /** The body of one panel. */
 export const BgcAnnotationBody: React.FC<{ panel: BgcAnnotationPanel }> = ({ panel }) => {
   switch (panel.kind) {
@@ -207,6 +229,8 @@ export const BgcAnnotationBody: React.FC<{ panel: BgcAnnotationPanel }> = ({ pan
       return <Virulence panel={panel} />;
     case 'resistance':
       return <Resistance panel={panel} />;
+    case 'hostLocalization':
+      return <HostLocalization panel={panel} />;
     default:
       return <Families panel={panel} />;
   }

@@ -468,6 +468,7 @@ TIMEOUT_CONFIG_KEYS = (
     "tcdb",
     "phibase",
     "effectorp",
+    "localizer",
     "funvfpred",
     "baktfold",
     "gene_prediction",
@@ -990,7 +991,9 @@ BGC_ANNOTATE_STRATEGIES = ("ensemble",)
 #: context_ingest) and T679 phibase (DIAMOND against the host-track partitions of PHI-base 4.19: a virulence phenotype, default, needs no BGC Mining tool; the host context
 #: `bgc_annotate.host_context` chooses the partition) and T680 virulence_families (the curated effector- and virulence-associated families, default, no switch: it reads the domain, peptidase_family and
 #: cazy_family rows of interproscan_ingest, merops and dbcan of the same job and runs no tool) and T682 effector_predict (EffectorP 3.0 with WEKA 3.8.4, default, no switch: it runs only under
-#: `bgc_annotate.host_context` plant or both, records itself not requested under any other, and writes an effector_prediction row at E4 at most) and T683 funvfpred (FunVFPred, default, no switch: it runs only under
+#: `bgc_annotate.host_context` plant or both, records itself not requested under any other, and writes an effector_prediction row at E4 at most) and T831 host_localization (LOCALIZER 1.0.5 with WEKA 3.6.12, default, no switch: it runs only under
+#: `bgc_annotate.host_context` plant or both, on the proteins the localization annotator found a signal peptide for, cut at the cleavage site, records itself not requested under any other, and writes a
+#: host_localization_prediction row at E4 at most: where the protein would go INSIDE A PLANT CELL, never the fungal cell's localization) and T683 funvfpred (FunVFPred, default, no switch: it runs only under
 #: `bgc_annotate.host_context` animal or both, records itself not requested under any other, and writes a virulence_prediction row at E5, not locally calibrated) and T692 self_resistance (the two-allele duplicated-core-gene test of the resistance submodule, default, no switch: it needs the BUSCO odb12.2 datasets and the NCBI taxonomy
 #: `funsuite setup` installs and reads the whole proteome from the consolidated GenBank). Reconciliation (T279) is
 #: no annotator a config lists: it runs last in every BGC Annotate run.
@@ -1014,6 +1017,7 @@ BGC_ANNOTATE_ANNOTATORS = (
     "phibase",
     "virulence_families",
     "effector_predict",
+    "host_localization",
     "funvfpred",
     "self_resistance",
     "structure_search",
@@ -1032,6 +1036,7 @@ BGC_ANNOTATE_ANNOTATORS = (
 #: `bgc_annotate.contp.enabled: false`) or curated_match (T600: the decision over the BGC rows of reference_homology and context_ingest, needs no BGC Mining tool) or
 #: virulence_families (T680: a lookup over the rows of interproscan_ingest, merops and dbcan of the same job, which `_check_bgc_annotate` requires interproscan_ingest for);
 #: effector_predict (T682: EffectorP 3.0 on the BGC proteins, needs no BGC Mining tool; host-gated to plant or both);
+#: host_localization (T831: LOCALIZER 1.0.5 on the proteins `localization` found a signal peptide for, read from its rows when it runs in the same job (optional: `Annotator.reads_rows`, no refusal, and no run of its own); needs no BGC Mining tool; host-gated to plant or both);
 #: funvfpred (T683: FunVFPred on the BGC proteins, needs no BGC Mining tool; host-gated to animal or both);
 #: self_resistance (T692: HMMER 3.4 through pyhmmer on the whole proteome of the consolidated GenBank, needs no BGC Mining tool);
 #: localization, transcription_factors, catalytic_integrity and p450 (T278: P450 clades, project groups
@@ -1058,6 +1063,7 @@ BGC_ANNOTATE_DEFAULT_ANNOTATORS = (
     "phibase",
     "virulence_families",
     "effector_predict",
+    "host_localization",
     "funvfpred",
     "self_resistance",
     "curated_match",

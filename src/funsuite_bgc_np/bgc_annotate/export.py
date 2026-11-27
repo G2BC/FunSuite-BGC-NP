@@ -65,6 +65,7 @@ from ..consolidation.models import (
     cazy_families_text,
     ec_support_words,
     gene_name_and_source,
+    host_localization_export_facts,
     self_resistance_export_facts,
 )
 from ..step_reports import (
@@ -160,6 +161,9 @@ ANNOTATION_FEATURE_COLUMNS: tuple[str, ...] = (
     "self_resistance_candidate",
     "busco_model",
     "target_family",
+    # T831: where LOCALIZER predicts the protein would go inside a PLANT cell, and the transit peptide's window in the full protein
+    "host_localization",
+    "host_localization_window",
     "flags",
     "conflicts",
     "tools_run",
@@ -231,6 +235,8 @@ class AnnotationFeature:
     self_resistance_candidate: str | None
     busco_model: str | None
     target_family: str | None
+    host_localization: str | None
+    host_localization_window: str | None
     flags: tuple[str, ...]
     conflicts: tuple[str, ...]
     tools_run: tuple[str, ...]
@@ -283,6 +289,9 @@ class AnnotationFeature:
             self_resistance_candidate=self_resistance_export_facts(gene).get("fs_self_resistance_candidate"),
             busco_model=None if gene.self_resistance is None else gene.self_resistance.busco_model,
             target_family=None if gene.self_resistance is None else gene.self_resistance.target_family,
+            # T831: the host-localization record, a property beside the role; empty for a gene with none and for a report written before the card
+            host_localization=host_localization_export_facts(gene).get("fs_host_localization"),
+            host_localization_window=host_localization_export_facts(gene).get("fs_host_localization_window"),
             flags=tuple(flag.flag for flag in gene.flags),
             conflicts=tuple(conflict.policy for conflict in gene.conflicts),
             tools_run=tuple(gene.tools_run),

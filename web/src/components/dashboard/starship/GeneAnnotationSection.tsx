@@ -7,6 +7,7 @@ import type { GeneAnnotationView, GoView } from '../../../utils/starshipDashboar
 import { ANNOTATION_ROLE_COLORS, ANNOTATION_ROLE_FALLBACK } from '../../../utils/colorScales';
 import { roleWords } from '../../../utils/dashboardGenes';
 import { DashboardSection } from '../DashboardSection';
+import { bgcAnnotationItem } from '../sections/BgcAnnotationSection';
 import type { PanelItem } from '../Panel';
 import { ChartKeys } from '../charts/ChartKeys';
 import { Donut } from '../charts/Donut';
@@ -189,19 +190,21 @@ export const geneAnnotationFigureList = (figures: GeneAnnotationFigures): { valu
 /**
  * Section 2 of the Starship dashboard, Gene Annotation (T801; the function `gene_annotation` of `docs/redesign/tools/build_sections.py`): what the genes of the element are. Heading figures: the
  * genes, those with an assigned role, at level E1 or E2, with a product name, with an EC number, the transporters and the regulation genes. Panels, in this order: role, evidence level by role,
- * protein class (the 12 most frequent), localization, where a product name comes from, review flags, GO terms and annotator coverage. A panel is drawn only when the result has records for it:
+ * protein class (the 12 most frequent), localization, where the secreted proteins would go inside a PLANT cell (T831: LOCALIZER's prediction, beside the fungal cell's localization above it), where a product name comes from, review flags, GO terms and annotator coverage. A panel is drawn only when the result has records for it:
  * a result with no GO block draws no GO panel, and a figure that no gene has a value for is not drawn. `extra` are the panels a Starship with no detected cluster draws here that a Starship with
  * one draws in the BGC Annotation section (the integrity check and the families of the genes). The genome's section is `components/dashboard/genome/GenomeGeneAnnotationSection.tsx`, which
  * shares these panels.
  */
 export const GeneAnnotationSection: React.FC<{ view: GeneAnnotationView | null; extra?: readonly PanelItem[] }> = ({ view, extra = [] }) => {
   if (view === null) return null;
-  const { genes, figures, go, coverage } = view;
+  const { genes, figures, go, coverage, hostLocalization } = view;
   const panels: (PanelItem | false)[] = [
     rolePanel(genes),
     levelPanel(genes),
     classPanel(genes),
     localizationPanel(genes),
+    // T831: where the secreted proteins would go inside a PLANT cell, beside the fungal cell's localization above it
+    hostLocalization !== null && bgcAnnotationItem(hostLocalization),
     namingPanel(genes),
     flagsPanel(genes),
     ...extra,

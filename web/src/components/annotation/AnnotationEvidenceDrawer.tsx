@@ -4,10 +4,12 @@ import {
   GENE_EVIDENCE_NOT_FOUND,
   GENE_NOT_SEARCHED,
   geneEvidenceOf,
+  geneHostLocalization,
   geneLocalization,
   geneSecretion,
   geneSelfResistance,
   geneVirulence,
+  HOST_LOCALIZATION_TITLE,
   type AnnotateStatesView,
   type GeneEvidenceRowsView,
   type CharacterizedReferenceView,
@@ -23,6 +25,7 @@ import { AnnotationRoleChip, EvidenceLevelBadge } from './AnnotationBadges';
 import { CharacterizedReferences } from './CharacterizedReferences';
 import { EvidenceRowsTable } from './EvidenceRowsTable';
 import { FamilyLabel } from './FamilyNames';
+import { HostLocalizationDetail, HostLocalizationEvidenceSection } from './HostLocalization';
 import { LocalizationDetail, SecretionDetail } from './LocalizationSecretion';
 import { GeneProductDetails } from './GeneProductDetails';
 import { RowsStateNote } from './RowsStateNote';
@@ -164,6 +167,10 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
   const resistance = geneSelfResistance(gene);
   const resistanceRows = resistance.state === 'block' && resistance.inDrawer && resistance.evidenceIds.length > 0 ? geneEvidenceOf(evidence, gene.locusTag, resistance.evidenceIds) : null;
   const resistanceOwnsState = virulenceOwnsState && !(virulence.state === 'block' && virulence.block.evidenceIds.length > 0);
+  // T831: where the protein would go inside a PLANT cell (LOCALIZER); its rows decide no value of the gene either, so the block lists them itself
+  const host = geneHostLocalization(gene);
+  const hostRows = host.state !== 'not_recorded' && host.evidenceIds.length > 0 ? geneEvidenceOf(evidence, gene.locusTag, host.evidenceIds) : null;
+  const hostOwnsState = resistanceOwnsState && resistanceRows === null;
   return (
     <section
       ref={ref}
@@ -353,6 +360,16 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
             </Value>
           </div>
         )}
+        {host.state !== 'not_recorded' && (
+          <div className="space-y-1 sm:col-span-2" data-testid="annotation-gene-host-localization">
+            <Term>
+              <span title={HOST_LOCALIZATION_TITLE}>In the plant cell</span>
+            </Term>
+            <Value>
+              <HostLocalizationDetail view={host} />
+            </Value>
+          </div>
+        )}
       </dl>
 
       {(gene.flags.length > 0 || gene.conflicts.length > 0) && (
@@ -424,6 +441,10 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
 
       {resistance.state === 'block' && resistanceRows !== null && (
         <ResistanceEvidenceSection evidenceIds={resistance.evidenceIds} rows={resistanceRows} locusTag={gene.locusTag} ownsState={resistanceOwnsState} onRetry={onRetryEvidence} />
+      )}
+
+      {hostRows !== null && host.state !== 'not_recorded' && (
+        <HostLocalizationEvidenceSection evidenceIds={host.evidenceIds} rows={hostRows} locusTag={gene.locusTag} ownsState={hostOwnsState} onRetry={onRetryEvidence} />
       )}
 
       {predicted && productRows && predicted.evidenceIds.length > 0 && (

@@ -91,7 +91,7 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    host is an explicit input (`host_context`, §32.2) and not an inference. No row of these submodules sets a role or raises a gene's level (§5 rule 7,
    `never_informs_level`); the one resistance role, `resistance_immunity`, still needs a confirmed E1 reference (P6). The foundation (T677 + T689) built
    only the declarations and the `host_context` option; the annotators, setup assets, reconciliation and web panels are the lane cards named in §32.6
-   and §33.5, and nothing there is described as built until its card is done. Five are built: T679's `phibase` (§32.9), T680's `virulence_families` (§32.7), T682's `effector_predict` (§32.12), T683's `funvfpred` (§32.15) and T692's `self_resistance` (§33.7). T685 built the two Starship cargo rows of `context_ingest` (§13 item 10, §32.8).
+   and §33.5, and nothing there is described as built until its card is done. Five are built: T679's `phibase` (§32.9), T680's `virulence_families` (§32.7), T682's `effector_predict` (§32.12), T683's `funvfpred` (§32.15) and T692's `self_resistance` (§33.7). T685 built the two Starship cargo rows of `context_ingest` (§13 item 10, §32.8). T831 added one more host-gated annotator beside them, `host_localization` (LOCALIZER, §32.16): where a protein the fungus secretes would go **once it is inside a plant cell**, which is not the fungal cell's localization (§14) and is no virulence claim; its rows inform no level and no policy reads them.
 
 ## 2. Outputs
 
@@ -342,7 +342,7 @@ Each annotator records one tool-run entry per sample in the report: annotator, t
 at least one row, wall time, and the status (`done`, `failed`, `not_requested` for an opt-in tool left off). An annotator that
 runs several tools records one entry per tool, its keys with rows counted from the rows that name the tool, and a tool that
 did not run in the sample (a licensed tool not installed, a member the InterProScan run left out) is `not_requested` with the
-reason (T275, §14: `AnnotatorDescription.tool_runs`). An annotator whose positive class needs a declared host (EffectorP, T682, built, §32.12, and FunVFPred, T683, built, §32.15; `virulence_families`, T680, does so for its plant-track part, §32.7)
+reason (T275, §14: `AnnotatorDescription.tool_runs`). An annotator whose positive class needs a declared host (EffectorP, T682, built, §32.12, FunVFPred, T683, built, §32.15, and LOCALIZER, T831, built, §32.16; `virulence_families`, T680, does so for its plant-track part, §32.7)
 is to record `not_requested` with the reason `host_context.host_gate_reason` gives when the run's `host_context` (§32.3) is `unknown` ("host context
 undeclared") or the other track's host, so the absence is stated and never silent. Versions are
 **captured live**: `tool_version` from the running tool's own version output; `db_version` from the database's own release
@@ -441,6 +441,7 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `phi_hit` | T679 | sequence_similarity | **Declared in 1.24.0 (T677), written by `phibase` (T679, built).** One row per claim of a DIAMOND hit to a PHI-base 4.19 protein, in the host-track partition(s) `host_context` allows: it transfers a virulence **phenotype** (loss of pathogenicity, reduced or increased virulence, effector, tested negative), never a function; E2 to E4, E1 is not claimed at first release (§32.9) |
 | `virulence_family` | T680 | sequence_model_match | **Declared in 1.24.0 (T677), written by `virulence_families` (built by T680, §32.7).** A curated effector- or virulence-associated Pfam / InterPro / MEROPS family read from rows the pipeline already holds, with its class (`effector_specific`, `virulence_associated`, `context_only`) and its host track; `context_only` is E5 |
 | `effector_prediction` | T682 | ml_prediction | **Declared in 1.24.0 (T677), written by `effector_predict` (built by T682, §32.12).** EffectorP 3.0, plant track only (`host_context` plant or both): an ML classifier that starts at E4 and may rise only to the level T688's measured constants give (decision 79, T677 D3 = B; **T688 measurement 2, 2026-11-05: the cap stands**, §32.14); never a role |
+| `host_localization_prediction` | T831 | ml_prediction | **Declared and written in 1.29.0 by `host_localization` (built by T831, §32.16).** LOCALIZER, plant track only (`host_context` plant or both), on a protein the `localization` annotator recorded a signal peptide for, cut at that cleavage site: where the protein would go **once it is inside a plant cell** (a chloroplast or mitochondrial transit peptide, or a nuclear localization signal, with the window in the full protein; the nucleus has motifs and no probability). **This is not the fungal cell's localization** (§14), which is `localization`'s `subcellular_location` and `signal_peptide` rows: fungi have no chloroplast. A protein that is not secreted, or whose mature sequence carries an ambiguous residue, is `not_assessed` with the reason; **E4** (P3's cap), in `never_informs_level`, and **no policy reads it**; never a role |
 | `virulence_prediction` | T683 | ml_prediction | **Declared in 1.24.0 (T677), written by `funvfpred` (built by T683, §32.15).** FunVFPred, animal / human track (`host_context` animal or both), trained on *Candida*: E5 until locally calibrated, then no higher than the level T688's measured constants give (measurement 3 was run on 2026-11-07 and the cap stands: E5, §32.14); never a role |
 | `starship_cargo_position` | T269 | genomic_context | **Built by T685 (declared in 1.24.0 by T677), written by `context_ingest` (§13 item 10, §32.8).** Where a gene that is not starfish machinery lies in the Starship element it is on: the element (id, family), the distance to each end, the place against every captain, the anchor of the claim (`assembly_accession`). On a Gene Prediction input the input record is the element; a genome input delimits none and gets no row. A position: E5, informs no level and no role |
 | `starship_cargo_bgc` (**BGC**) | T269 | genomic_context | **Built by T685 (declared in 1.24.0 by T677), written by `context_ingest` (§13 item 10, §32.8).** A consolidated BGC that lies in, or overlaps, the Starship element of a Gene Prediction input: `containment` `contained` or `partial` with the overlapping fraction, the distance to each end, the place against every captain. A position and never a detection, E5 |
@@ -449,9 +450,9 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `bgc_colocation` | T692 | genomic_context | **Declared in 1.24.0 (T689), written by `self_resistance` (T692, §33.7).** A conserved single-copy BUSCO gene inside a BGC with no second allele outside every BGC, kept apart from a candidate: E4, recorded and never a candidate, never a role |
 
 Dropped from the pack: `starship_machinery` / `starship_context` element calls (decision 36), `bgc_mac_class_scores` (BGC-MAC
-stays in Chemical Classification), `cluster_homology` (cblaster dropped: one genome per sample), `transit_peptide` (no standalone transit-peptide tool has a card;
+stays in Chemical Classification), `cluster_homology` (cblaster dropped: one genome per sample), `transit_peptide` (no standalone transit-peptide tool for the **fungal** cell has a card;
 DeepLoc 2.1 reports the sorting signals behind its call; T275 records them in the qualifiers of its `subcellular_location`
-rows, §14),
+rows, §14; the transit peptides T831's `host_localization_prediction` records are the **plant** cell's, §32.16, and are no part of this type),
 `a_domain_specificity` (Chemical Structure's). `subcellular_location` came back with decision 40 (DeepLoc 2.1 from the user's own copy), and
 `cupp_group`, dropped from the pack because no offline licensed CUPP existed then, with decision 42 (T339: the CC BY 4.0 CUPP
 2023 release its authors put on Zenodo on 2026-10-08, an opt-in annotator, §24).
@@ -1509,6 +1510,7 @@ the Snakemake key `bgc_annotate.host_context`, a web job's JSON string `host_con
 | `phibase` | T679 | DIAMOND against the host-track partitions (plant-host, animal-host) of PHI-base 4.19 (setup asset T678, tool `phibase`; `host_context` chooses the partition, `both` and `unknown` search both) on the scope's proteins: one `phi_hit` row per claim of each hit, transferring a virulence phenotype of a mutant, never a function; informs no role, class, EC or level (§32.9) |
 | `virulence_families` | T680 | curated effector- and virulence-associated Pfam / InterPro / MEROPS families (`resources/virulence/virulence_families.yaml`, 23 entries, `curation_status: proposed`) read from the `domain` and `peptidase_family` rows of `interproscan_ingest` and `merops` of the same step run: a `virulence_family` row for each family a protein carries, E3 (`effector_specific` E2 when the gene is classically secreted, applied by P19 from the row's `level_if_classically_secreted`) or E5 (`context_only`); plant-track families only under `host_context` plant or both; runs no tool, downloads nothing, informs no level (§32.7) |
 | `effector_predict` | T682 | EffectorP 3.0 (Sperschneider & Dodds 2022) with WEKA 3.8.4, run as its own process (`python EffectorP.py`, setup tool `effectorp`, helper env `funsuite-effectorp`) on every protein in scope, default but host-gated: only under `host_context` plant or both; one `effector_prediction` row per protein, E4 at most, with the probabilities EffectorP printed, the authors' stated false-positive rate of the class called, `correlated_with: [sscp_features]` and `training_overlap_unmeasured`; under any other host context it records itself `not_requested` with the reason and writes no row; never a role (§32.12) |
+| `host_localization` | T831 | LOCALIZER (Sperschneider et al. 2017, *Sci. Rep.* 7:44598) with WEKA 3.6.12 and NLStradamus, run as its own process (`python Scripts/LOCALIZER.py -e -M`, setup tool `localizer`, helper env `funsuite-localizer`: python, OpenJDK, perl and EMBOSS) on the proteins of the scope **for which `localization` recorded a signal peptide**, the mature sequence cut at that cleavage site, default but host-gated: only under `host_context` plant or both; one `host_localization_prediction` row per compartment of the **plant** cell called (a chloroplast or mitochondrial transit peptide with its probability and its window in the full protein, or an NLS with its motifs and no probability), else the stated negative, else `not_assessed` with the reason (no signal peptide recorded, or an ambiguous residue upstream would draw at random); E4, in `never_informs_level`, read by no policy; **not the fungal cell's localization** (§14) and no virulence claim; under any other host context it records itself `not_requested` with the reason and writes no row (§32.16) |
 | `funvfpred` | T683 | FunVFPred (Kaur & Acharya 2026; a random forest on the composition and the UniRep embedding of a protein, trained on *Candida* virulence factors) run by FunSuite's own batch driver (`funvfpred_driver.py`, setup tool `funvfpred`, helper env `funsuite-funvfpred`) on every protein in scope, default but host-gated: only under `host_context` animal or both; one `virulence_prediction` row per protein, **E5 until locally calibrated**, with the forest's probabilities, `correlated_with: [phibase, sscp_features]`, `training_clade`, `evaluated_on` and `locally_calibrated: false`; under any other host context it records itself `not_requested` with the reason and writes no row; never a role (§32.15) |
 | `self_resistance` | T692 | the two-allele duplicated-core-gene test (R2 of T689), `bgc_annotate/self_resistance.py`, default, no switch: HMMER 3.4 (pyhmmer, in process) with the profiles and the per-marker score cutoffs of the BUSCO odb12.2 dataset of the sample's lineage (setup asset T691, T701, `funsuite setup --tools busco_lineages`; the dataset is chosen from the NCBI taxonomy among eight, a class, an order or a phylum or the kingdom Fungi as the recorded fallback; §33.9) against the WHOLE proteome of the assembly, read from the consolidated GenBank; a gene of a BGC with at least one further copy of the same conserved single-copy marker outside every BGC is a `self_resistance_candidate` (E3), one with none a `bgc_colocation` (E4); both flag the cluster and set no role, level or class; since T693 a candidate whose protein belongs to a family of the curated target panel (assigned from `interproscan_ingest`'s `domain` rows of the same run) also gains the configurations documented elsewhere for it, without any change of level (§33.8); a Gene Prediction single sequence is `not_assessable: single_sequence_input` and its pre-flight verifies no BUSCO dataset (§33.7, §33.9) |
 | `curated_match` | T600 | the curated-match decision S1 to S4 (`bgc_annotate/curated_match.py`, §31): from the BGC rows of `reference_homology` (the MIBiG 5.0rc1 and FunBGCs entry rows) and `context_ingest` (the KnownClusterBlast hits) and the curated tables of `funsuite setup --tools curated_bgc`, one consolidated record per locus with a label of what the match may claim; runs no tool, searches no protein, derived on every run and never cached; no switch |
@@ -7575,7 +7577,8 @@ never a novelty claim.
 ## 32. The virulence submodule (decision 79: foundation T677, lane cards T678-T688)
 
 **Status: the foundation (T677), PHI-base's asset (T678), the `phibase` (T679, §32.9), `virulence_families` (T680, §32.7) and `effector_predict` (T682, §32.12) and `funvfpred` (T683, §32.15) annotators, the two Starship cargo rows of `context_ingest` (T685, §13 item 10, §32.8), TargetP and the secretion gate (T681, §32.10) and reconciliation's virulence axis with the contract and the exports (T686, P19, §32.11) and the web panel (T687, §32.13) are built.** T677 declared the vocabulary, the policies' starting rules and the `host_context` option.
-No other virulence annotator or setup asset exists yet; each is a lane card named in §32.6.
+No other virulence annotator or setup asset exists yet; each is a lane card named in §32.6. **T831 added one more host-gated annotator after the pack, `host_localization` (LOCALIZER, §32.16)**: it is not a virulence
+claim and informs no level, but it is gated on the same `host_context` (§32.3), so it is specified here, beside `effector_predict`, and not in §14, whose question is the fungal cell's.
 
 
 ### 32.1 Why a separate axis
@@ -7631,7 +7634,7 @@ input". The cache key of an annotator includes the host context only if the anno
 batch (`scripts/starbase_batch`) passes no host context, so its runs are `unknown`; a per-sample host would be one more key in the batch's job options,
 which needs a table of hosts per Starship that does not exist yet.
 
-**The pre-flight reads the host context too (T683).** A host-gated annotator asks for its files and its environment only under a host context that runs it (`Annotator.required_tools_for(input_from_step, host_context)`; EffectorP under `plant` and `both`, FunVFPred under `animal` and `both`), so a run that declares no host (`unknown`: the curated-Starship batch on the Linux host) verifies and needs neither installed, and `funsuite setup` still installs both. Every path asks the one function: `funsuite bgc-annotate` with its `--host-context`, a web job with its JSON `host_context`, and the Snakemake `onstart` gate with `bgc_annotate.host_context` (`required_tools_for_step("bgc_annotate", ..., host_context=)`); each says what it left out and why (`tools_left_out_for_host`: `effectorp: not verified, effector_predict does not run: host context undeclared (...)`). A library call that names no host (`host_context=None`) leaves nothing out. A tool left out is never run: the annotator's `describe` raises on missing files only after the gate has let it run.
+**The pre-flight reads the host context too (T683).** A host-gated annotator asks for its files and its environment only under a host context that runs it (`Annotator.required_tools_for(input_from_step, host_context)`; EffectorP under `plant` and `both`, FunVFPred under `animal` and `both`, and since T831 LOCALIZER under `plant` and `both`, §32.16), so a run that declares no host (`unknown`: the curated-Starship batch on the Linux host) verifies and needs none of the three installed, and `funsuite setup` still installs all three. Every path asks the one function: `funsuite bgc-annotate` with its `--host-context`, a web job with its JSON `host_context`, and the Snakemake `onstart` gate with `bgc_annotate.host_context` (`required_tools_for_step("bgc_annotate", ..., host_context=)`); each says what it left out and why (`tools_left_out_for_host`: `effectorp: not verified, effector_predict does not run: host context undeclared (...)`). A library call that names no host (`host_context=None`) leaves nothing out. A tool left out is never run: the annotator's `describe` raises on missing files only after the gate has let it run.
 
 ### 32.4 What the vocabulary declares (1.24.0)
 
@@ -7645,6 +7648,12 @@ which needs a table of hosts per Starship that does not exist yet.
 | `context_ingest` (T269) | T685 | `starship_cargo_bgc` | BGC | genomic_context | E5, a position, never a detection; **built** (§32.8) |
 
 All six types are in `never_informs_level` and carry their starting caps in the policies' `caps` (§5 rule 7).
+
+One more host-gated type was declared after the pack, in **vocabulary 1.29.0** (policies 1.60.0), and is no virulence claim:
+
+| Annotator (default) | Card | Feature type | Scope | Evidence class | Level rule |
+|---|---|---|---|---|---|
+| `host_localization` | T831 | `host_localization_prediction` | gene | ml_prediction | E4, the cap of P3; in `never_informs_level`, and **no policy reads it at all** (it is not a classifier of the virulence axis: P19 does not list it, because no measurement calibrates it); **built** (§32.16) |
 
 ### 32.5 What a virulence call may claim
 
@@ -8166,6 +8175,161 @@ tool asked for it) and the driver's whole answer in `raw/`.
 **Not done here.** FungalRV (2011, adhesins, not effectors) is not wired: it stays the conditional follow-up of the pack, with the verification of its distribution and licence as the precondition, and its output
 would be labelled `adhesin`, never `effector`. The web panel was built by T687 (§32.13); the calibration and the rise above E5 (T688 measurement 3, §32.14: the cap stands) and the measurement of the training overlap (T688, T715) were other cards'. The reconciliation of the
 row into the gene's `virulence` block and P19 (T686, §32.11) was built by its own card, which reads this card's row and changes nothing of it.
+
+### 32.16 The `host_localization` annotator: where a secreted protein would go inside the plant cell (T831)
+
+`bgc_annotate/host_localization.py`; **default**, no switch, **host-gated** like `effector_predict`; required tool `localizer`
+(`localizer.py`: the pinned files and the helper environment); `chunk_size` 200, one CPU a chunk (LOCALIZER is serial); the pure
+rule that turns the rows into the two blocks is `bgc_annotate/host_localization_block.py`; the standalone `funsuite localizer`
+(item 14).
+
+**It answers a different question from `localization` (T275, §14), and the two are never one.** `localization` says where the
+protein goes **in the fungus that makes it** (SignalP 6, DeepTMHMM2, Phobius, DeepLoc 2.1, TargetP 2.0). This annotator says
+where a protein the fungus **secretes** would go **once it is inside a plant cell**: a chloroplast transit peptide, a
+mitochondrial transit peptide or a nuclear localization signal. Fungi have no chloroplast, so a chloroplast call here is never a
+claim about the fungal cell, and every sentence the annotator and the blocks write says so (`PLANT_CELL_NOTE` on every
+row, `NOT_THE_FUNGAL_CELL` and `LOCALIZERS_QUESTION` in the blocks). The use case is a fungal effector delivered into a plant
+cell and then imported into a host organelle; the feature type is its own (`host_localization_prediction`) for the same reason.
+
+**1. The tool, as its own process.** LOCALIZER (Sperschneider, Catanzariti, DeBoer, Petre, Gardiner, Singh, Taylor, Dodds,
+Jones, Manners, Kazan and Taylor, "LOCALIZER: subcellular localization prediction of both plant and effector proteins in the
+plant cell", *Scientific Reports* 7:44598, 2017, doi:10.1038/srep44598;
+[github.com/JanaSperschneider/LOCALIZER](https://github.com/JanaSperschneider/LOCALIZER)) predicts a chloroplast or
+mitochondrial transit peptide with WEKA 3.6.12 support vector machines over a sliding window of the sequence, and a nuclear
+localization signal with a motif search plus NLStradamus. `python Scripts/LOCALIZER.py -e -M -i <chunk.faa> -o <out>` is run
+through `reporting.run_process` under the step's time limit with the helper environment's interpreter and its `bin/` first on
+`PATH`; FunSuite reads upstream's own table (`localizer.parse_table`) and re-implements nothing. **Why effector mode (`-e`) is
+the mode:** ChloroP, TargetP and DeepLoc look for a transit peptide at a **plant** protein's own N-terminus, and on a secreted
+fungal effector they find the secretion signal there instead; LOCALIZER's effector mode reads the sequence with the signal
+peptide removed.
+
+**2. The upstream pin, and why it is not the tag.** The pin is the head commit
+`f9ed4cb6061f148ccd8d1142628cfbad168926a8` (2024-07-31), three commits past the newest tag `v1.0.5` (2020-06-25). Those three
+commits replace Biopython's `ProtParam.ProteinAnalysis.secondary_structure_fraction` and `.aromaticity` with a hand-written
+reimplementation and drop the Biopython dependency, and that is not cosmetic: **Biopython 1.82 changed both the letter sets and
+the return order** of that method (its own docstring: "prior to v1.82, this method wrongly returned (Sheet, Turn, Helix) while
+claiming to return (Helix, Turn, Sheet)"), while the `.model` files were **not** retrained. Measured on 2026-11-27 on upstream's
+own test set and on *Ustilago maydis* UmPce3 (UMAG_05928, UniProt A0A0D1BVZ6, 381 aa):
+
+| Build | ToxA (upstream's README states `Y (0.877 \| 62-130)`) | UmPce3 |
+| :--- | :--- | :--- |
+| the pinned head commit, no Biopython | `Y (0.877 \| 62-130)`: reproduces it | `Y (0.999 \| 120-141)` |
+| `v1.0.5` with Biopython 1.79 | `Y (0.877 \| 62-130)`: reproduces it | `Y (0.999 \| 120-141)` |
+| `v1.0.5` with Biopython 1.88 | `-`: **the call is lost** | `Y (0.999 \| 87-118)` |
+
+Biopython 1.79 computes helix `VIYFWL`, turn `NPGS` and sheet `EMAL`, in that order, which is exactly what the pinned commit
+reimplements. **So the helper environment carries no Biopython on purpose**, and a Biopython added to it would silently change
+the answers. For a reader who compares with the literature: Damoo et al. (bioRxiv, doi:10.64898/2026.03.23.713812, UmPce3
+targets the maize chloroplast) report the transit peptide at **87-118**, which is what the `v1.0.5`-with-current-Biopython build
+gives; a correctly pinned FunSuite run reports **120-141** at the same probability 0.999. The chloroplast **call** agrees in
+every build; only the window differs.
+
+**3. Host-gated.** The annotator runs under `host_context` `plant` or `both`. Under `animal` or `unknown` it runs nothing,
+writes no row, and its tool run (`LOCALIZER`) is `not_requested` with `host_gate_reason`'s sentence (§32.3), whose `what` is
+`LOCALIZER's positive class (a transit peptide or an NLS that acts inside a plant cell)`; the absence is stated in every such
+run, because the annotator is default. The pre-flight verifies the tool only under a host context that runs it
+(`required_tools_for`, §32.3), so a run that declares no host, such as the curated-Starship batch, needs neither LOCALIZER nor
+its Java, perl and EMBOSS environment installed. The cache key holds whether the gate stopped the run, **not** the host context,
+so a `plant` and a `both` run share one cache and a gated run is another key; the host context is in the reading key.
+
+**4. Secreted proteins only, cut at the recorded site.** LOCALIZER is asked **only** about a protein for which `localization`
+recorded a `signal_peptide` row (`reads_rows = ("localization",)`), and the mature sequence is cut at that cleavage site and
+passed with `-M` ("already mature"). The site is the greatest `q_end` of the protein's signal-peptide rows: the whole signal
+peptide spans `1..end`, and SignalP's N, H and C sub-regions end at or before it. Upstream's own `-S n` instead cuts a fixed 20
+residues; a protein that is not secreted would then lose 20 real residues and be scored on nonsense, so a protein with **no**
+signal-peptide row is not asked and gets a `not_assessed` row saying so. The reconciled `secretion_class` (T481, §14.10) is a
+reconciliation output no annotator can read, so the signal-peptide row is the annotator-visible fact, and each row records which
+tool recorded it (SignalP 6 through the InterProScan run, or TargetP 2.0). When `localization` did not finish in the same step
+run, every protein is refused with that reason: undefined is not negative. Which proteins are asked about is each protein's
+**digest** (`skip`, or `mature:<the residue the signal peptide ends at>`), not the cache key, so a protein that becomes secreted
+is asked about, one whose cleavage site moves is asked again, and no other protein is re-run.
+
+**5. Coordinates: the window is in the full protein.** LOCALIZER reports 1-based positions **in the sequence submitted**, which
+is the mature one, so the annotator adds the signal peptide's length back (`window_in_protein`) and keeps LOCALIZER's own
+positions beside them (`mature_start`, `mature_end`). Verified against upstream on its own ToxA: `-e -S 20` on the full
+178-residue protein reports `62-130` and `-M` on the same protein pre-stripped by 20 reports `42-110`, at the same probability
+0.877. A row's `q_start` / `q_end` are therefore the window in the full protein, like every other row of the contract (§3.1).
+
+**6. The nucleus has no probability.** Upstream finds an NLS with a motif search plus NLStradamus and prints the motifs, no
+probability and no window. A nucleus call therefore carries `probability`, `start` and `end` `null` -- **never 0** -- and names
+its motifs (`nls_motifs`); the contract refuses a nucleus call with a probability or a window and one without a motif, and
+refuses motifs on a transit-peptide call.
+
+**7. A protein with an ambiguous residue is refused.** Upstream's `functions.filterX` replaces every `B`, `Z` and `X` with
+`random.choice` and seeds nothing, so such a protein gets a different answer at every run. Measured: a 381-residue protein with
+20 `X` residues gave `0.998 | 89-109`, `0.999 | 120-141` and **no call** in three runs of the same input. `localizer.assessable`
+refuses it and the row is `not_assessed` with that reason, never a score (`TOOL_DEFAULTS["localizer"]["refuse_ambiguous_residues"]`).
+A protein with no ambiguous residue is reproducible (three runs, the same line).
+
+**8. The rows, and the level.** One `host_localization_prediction` row per compartment called, else one row for the negative
+(`feature_id` `none`: LOCALIZER was asked and called nothing, which is a result), else one `not_assessed` row with the reason.
+Vocabulary 1.29.0 declares the feature type (scope gene, evidence class `ml_prediction`, emitted by `host_localization`) and
+policies 1.60.0 put it in `never_informs_level`: `level_hint` is `E4`, the cap of P3 for an `ml_prediction`, and the row
+**informs no level, sets no role, no protein class and no EC, and no policy reads it at all**. It is deliberately **not** a
+classifier of the virulence axis (P19 does not list it), because no measurement calibrates it. A call carries `polarity`
+`positive` and the negative and the refusal `none`; `method` is `upstream:localizer@1.0.5` for a row LOCALIZER produced and
+`funsuite-heuristic:localizer-scope` for the `not_assessed` row, which is FunSuite's own statement that LOCALIZER was not asked
+(`tool` `funsuite`, never upstream's name on a row it did not produce). Each chunk keeps LOCALIZER's own table, its console and
+its input in `raw/host_localization/<chunk>/`; a new rows version or level re-reads those tables (`reread`) and runs nothing.
+Data dictionary §8.J10.
+
+**9. The two blocks beside the role (`host_localization_block.py`, `rule_version` `1`,
+`funsuite-heuristic:host-localization-block`).** `GeneAnnotation.host_localization` (`HostLocalizationAnnotation`) and
+`BgcAnnotationSummary.host_localization` (`BgcHostLocalization`) **copy** the rows: the module computes no probability, moves no
+window and decides nothing, and it runs after the role is decided, so no `role`, `protein_class`, `reaction_class`, `ec`,
+`level`, flag or conflict of a gene depends on it (`tests/test_host_localization_block.py` reconciles a tree with and without
+the rows and compares every other field). A gene's block is `assessed` (LOCALIZER ran on the mature sequence; `compartments`
+`[]` means it was asked and called none, a result) or `not_assessed` with the reason, and records the cut
+(`signal_peptide_end`, `signal_peptide_source`); `null` is **"not recorded"** -- a report written before the card, or a run in
+which the annotator did not run, the host gate included -- and never "nothing is targeted". A BGC's block counts the genes
+asked about and the genes not, the reasons, the compartments called and the genes with a call. Both carry their own sentence
+(§6.1), which always ends with the statement that this is the plant cell and not the fungus. Data dictionary §8.B6-B7 and
+§8.E26-E27.
+
+**10. The exports.** The gene's GFF3 `CDS` attributes, GenBank CDS qualifiers and the final output gain `fs_host_localization`
+(`chloroplast(0.999);nucleus`, or `none` when LOCALIZER was asked and called nothing, or `not_assessed` when it was not asked; a
+gene with no block writes nothing, never "none") and `fs_host_localization_window` (`chloroplast:120-141`, 1-based in the full
+protein; the nucleus has no window and is left out). The annotated gene table `fungi_bgc_annotated_genes.tsv` and the final
+output's `genes.tsv` gain the columns `host_localization` and `host_localization_window`, and the annotated **BGC table**
+`fungi_bgc_annotated.tsv` gains `host_localization_assessed`, `host_localization_compartments` (`chloroplast:2;nucleus:1`) and
+`host_localization_genes` (`BGC_HOST_LOCALIZATION_EXPORT_FIELDS`, before `annotation_method`); a BGC with no block writes
+nothing, never a zero. The BGC's three facts are **not** attributes of its `gene_cluster` line in the annotated GFF3 and are
+**not** columns of the final output's `bgc_summary.tsv`: `BGC_HOST_LOCALIZATION_GFF3_FIELDS` is declared and not yet written
+there (the gene's two values are in every gene export). Data dictionary §8.K.
+
+**11. Installation (`funsuite setup --tools localizer`).** The source archive of the pinned commit (122,541,228 bytes,
+sha256-pinned) is downloaded and of it the **14 files a run reads** (about 8 MB) are kept in `third_party/localizer`
+(`FUNSUITE_LOCALIZER_DIR`), each pinned by size and sha256 in `resources/localizer/localizer_files.tsv`: the five python modules
+(`Scripts/LOCALIZER.py`, `functions.py`, `localization.py`, `output.py`, `parameters.py`), `Scripts/nlstradamus.pl`, the two
+`.model` files (`Scripts/MODEL_FILES/CHLOROPLAST_NOTCHLOROPLAST.model`, `MITOCHONDRIA_NOTMITOCHONDRIA.model`), the two licences
+(`LICENCE.txt`, `COPYING.txt`), the two test FASTA files (`Scripts/Effector_Testing.fasta`, `Plant_Testing.fasta`) and
+`Scripts/weka-3-6-12/weka.jar` with WEKA's `COPYING`, taken from the WEKA 3.6.12 zip the repository ships
+(`Scripts/weka-3-6-12.zip`, 24,335,916 bytes, sha256-pinned). The layout under `Scripts/` is kept because `LOCALIZER.py`
+derives the paths of WEKA, the models and NLStradamus from its own directory. **The 95 MB EMBOSS source tarball the repository
+ships is not installed**: `pepstats` comes from the `emboss` package of the helper environment, reached through the one launcher
+FunSuite writes at the path upstream looks it up at (`Scripts/EMBOSS-6.5.7/emboss/pepstats`), so no upstream file is edited.
+The helper environment `funsuite-localizer` (`workflow/envs/localizer.yaml`, `FUNSUITE_LOCALIZER_ENV`) is python 3.12, OpenJDK
+17, perl >= 5.30 and EMBOSS 6.6.0 -- bioconda's only osx-arm64 release; upstream's README names 6.5.7, which bioconda has for
+osx-64 alone, and 6.6.0's `pepstats` was verified to reproduce upstream's own documented output. Nothing is downloaded at run
+time and there is no database. `funsuite bootstrap-localizer` installs the files alone.
+
+**12. Licence.** The "CSIRO Open Source Software License Agreement (GPLv3)": the GNU GPL version 3 with CSIRO's additional
+warranty and liability terms under clause 7 (the same licence shape as EffectorP 3.0's, by the same author). The bundled WEKA
+3.6.12 and NLStradamus are under the GNU GPL too. All of it runs only as separate processes and is downloaded by each user at
+setup, never shipped with FunSuite (`docs/third_party_licenses.md`, `NOTICE`).
+
+**13. Cost.** Serial, with no threads option: `predict_localization` is called once per protein and each call launches
+`pepstats`, two JVMs and `perl nlstradamus.pl` -- about one second a protein. Chunks are 200 proteins, one CPU each, so chunks
+run side by side; `timeouts.localizer = 1440` bounds the standalone command.
+
+**14. `funsuite localizer`** (the standalone run; a sample's BGC proteins or `--fasta`, `--output`, `--timeout-min`; the
+Snakemake adapter `LocalizerAdapter` wraps it): `localizer.tsv` (one line per protein: the compartments, each transit peptide's
+probability and window, the NLS motifs, the level hint), `localizer.json` and LOCALIZER's own files (`raw/`) in
+`<sample>/localizer/`. It takes the sequences **as given** and passes `-M`: it cuts no signal peptide, because it has no
+annotation to cut at, and its record says so; it applies no host gate (a person who runs the tool asked for it) and its record
+says so too.
+
+**Not done here.** No calibration of the level: the row is E4 and no policy reads it. The web panel is not part of this card.
 
 ## 33. The resistance submodule (decision 79: foundation T689, lane cards T690-T696)
 

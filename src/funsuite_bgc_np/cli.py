@@ -64,6 +64,7 @@ from .baktfold import (
 )
 from .bgc_annotate.effector_predict import run_effectorp_command
 from .bgc_annotate.funvfpred import run_funvfpred_command
+from .bgc_annotate.host_localization import run_localizer_command
 from .bgc_annotate.tcdb import run_tcdb
 from .bgc_annotate.refhits import ReferenceHomology, read_query_fasta, run_refhits
 from .bgc_annotate.reference_holdout import HOLDOUT_MODES, NEIGHBOUR_MIN_IDENTITY, HoldoutError, HoldoutFilter, HoldoutRequest
@@ -195,6 +196,13 @@ from .funvfpred import (
     OVERLAP_SCOPES as FUNVFPRED_OVERLAP_SCOPES,
     SAMPLE_DIR as FUNVFPRED_SAMPLE_DIR,
     bootstrap_funvfpred,
+)
+from .localizer import (
+    LOCALIZER_COMMIT,
+    LOCALIZER_VERSION,
+    SAMPLE_DIR as LOCALIZER_SAMPLE_DIR,
+    WEKA_VERSION as LOCALIZER_WEKA_VERSION,
+    bootstrap_localizer,
 )
 from .phibase_db import PHIBASE_DIR
 from .phibase_db import RELEASE as PHIBASE_RELEASE
@@ -558,6 +566,8 @@ LOGS_BESIDE_EFFECTORP_INPUT = LOGS_BESIDE_REFHITS_INPUT
 LOGS_BESIDE_BAKTFOLD_INPUT = LOGS_BESIDE_REFHITS_INPUT
 #: ``funvfpred`` (T683) takes the same input too.
 LOGS_BESIDE_FUNVFPRED_INPUT = LOGS_BESIDE_REFHITS_INPUT
+#: ``localizer`` (T831) takes the same input too.
+LOGS_BESIDE_LOCALIZER_INPUT = LOGS_BESIDE_REFHITS_INPUT
 
 
 def _positive_taxid(text: str) -> int:
@@ -2146,6 +2156,10 @@ def build_parser() -> argparse.ArgumentParser:
         "funvfpred (T683: FunVFPred, a random forest on the composition and the UniRep embedding of each protein, trained on Candida virulence factors, run only under "
         "--host-context animal or both: a virulence_prediction row is a classifier's call, E5 until it is measured here, and never a role; under any other host context it "
         "records itself not requested, with the reason; needs 'funsuite setup --tools funvfpred') and "
+        f"host_localization (T831: LOCALIZER {LOCALIZER_VERSION} (WEKA {LOCALIZER_WEKA_VERSION}) on the proteins the localization annotator found a signal peptide for, cut at its cleavage site, run only "
+        "under --host-context plant or both: a host_localization_prediction row says where the protein would go INSIDE A PLANT CELL (a chloroplast or mitochondrial transit peptide, a nuclear "
+        "localization signal), never where it goes in the fungal cell, which is the localization annotator's; E4 at most and never a role; under any other host context it records itself "
+        "not requested, with the reason; needs 'funsuite setup --tools localizer') and "
         "self_resistance (T692: the two-allele duplicated-core-gene test of the resistance submodule: HMMER 3.4 searches the whole proteome of the "
         "consolidated GenBank with the profiles and score cutoffs of the BUSCO odb12.2 dataset of the sample's lineage (one of eight: a Pezizomycotina class, the order Agaricales, the phyla Ascomycota or Basidiomycota, else the kingdom Fungi); a gene of a BGC with a further copy of the same "
         "conserved single-copy marker outside every BGC is a self_resistance_candidate (E3), one with none a bgc_colocation (E4); it flags the cluster and never "
@@ -2187,7 +2201,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Comma-separated annotators to run (tools.bgc_annotate in config/config.yaml); an empty value runs none. "
         "Default: the built annotators the specification runs by default (antismash_harvest, interproscan_ingest, "
         "context_ingest, reference_homology, eggnog_mapper, kofamscan, dbcan, merops, tcdb, localization, transcription_factors, "
-        "catalytic_integrity, p450, ec_predictor_hitec, contp, phibase, virulence_families, effector_predict, funvfpred, self_resistance, curated_match). Reconciliation (annotation_reconcile, spec §6) then runs on every run and is never "
+        "catalytic_integrity, p450, ec_predictor_hitec, contp, phibase, virulence_families, effector_predict, host_localization, funvfpred, self_resistance, curated_match). Reconciliation (annotation_reconcile, spec §6) then runs on every run and is never "
         "listed: it gives each gene one role, level and summary and each BGC its counts. An opt-in annotator (cupp, structure_search) runs "
         "when listed here or asked for by its own flag.",
     )
@@ -2259,7 +2273,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_HOST_CONTEXT,
         help="Where the host of this organism lives (T677 D2, board decision 79; bgc_annotate.host_context in config/config.yaml; the launcher's list): "
         "plant, animal (humans included), both, or unknown (the default: nothing declared). The host is never inferred from the organism or the genome. "
-        "An annotator whose positive class needs a declared host (the virulence track's EffectorP for plants, FunVFPred for animals) runs "
+        "An annotator whose positive class needs a declared host (the virulence track's EffectorP and LOCALIZER for plants, FunVFPred for animals) runs "
         "only under a host it fits, and under unknown records itself not_requested, 'host context undeclared'; its tools are then not verified by the pre-flight either "
         "(T683: a run that declares no host needs neither installed); the host-agnostic annotators ignore it. "
         "It is handed to every annotator as AnnotatorContext.options['host_context'] and recorded in the report's metadata.host_context.",
@@ -2994,6 +3008,49 @@ def build_parser() -> argparse.ArgumentParser:
         "(installation only; the environment comes from `funsuite setup --tools effectorp`).",
     )
     _add_log_dir_option(bootstrap_effectorp_parser, LOGS_IN_CWD)
+
+    # LOCALIZER (T831): where a protein would go INSIDE A PLANT CELL, standalone; BGC Annotate's host_localization annotator runs it on the proteins the localization
+    # annotator found a signal peptide for, under --host-context plant or both.
+    localizer_parser = subparsers.add_parser(
+        "localizer",
+        help=f"Run LOCALIZER {LOCALIZER_VERSION} (Sperschneider et al. 2017, doi:10.1038/srep44598; WEKA {LOCALIZER_WEKA_VERSION} support vector machines and a motif scan) on proteins, offline, "
+        "with the files and the helper environment `funsuite setup --tools localizer` installs. It predicts, for a protein INSIDE A PLANT CELL, a chloroplast transit peptide, "
+        "a mitochondrial transit peptide or a nuclear localization signal; it is NOT the fungal cell's localization (fungi have no chloroplast): that is the localization annotator's. "
+        "Given a sample directory (or its fungi_bgc_consolidated.json) it runs on the proteins of the consolidated BGCs and writes "
+        f"{LOCALIZER_SAMPLE_DIR}/ in the sample; given --fasta, on the proteins of the FASTA. The sequences are taken as given and passed as mature (-M): this command cuts no signal "
+        "peptide, while BGC Annotate's host_localization annotator cuts at the cleavage site the localization annotator recorded and runs only those proteins. A protein with an "
+        "ambiguous residue (B, Z, X) is refused, because upstream draws a random residue for it and the answer would change at every run. LOCALIZER is serial and starts several "
+        "programs for every protein (about one second each). It was trained on plant and plant-pathogen proteins, so a call on any other input is uncalibrated; the command does not "
+        "apply the annotator's host gate (host context plant or both) and says so in localizer.json. Writes localizer.tsv, localizer.json and LOCALIZER's own files (raw/).",
+    )
+    localizer_parser.add_argument(
+        "sample_dir_or_json",
+        nargs="?",
+        default=None,
+        help="A sample results directory (e.g. results/NC_007199.1) or its consolidated JSON: its BGC proteins are run.",
+    )
+    localizer_parser.add_argument(
+        "--fasta",
+        "-f",
+        default=None,
+        help="A protein FASTA to run instead of a sample (the first word of each header is the identifier); needs --output.",
+    )
+    localizer_parser.add_argument(
+        "--output",
+        "-o",
+        dest="output_dir",
+        default=None,
+        help=f"Output directory (created). Default for a sample: <sample>/{LOCALIZER_SAMPLE_DIR}/.",
+    )
+    _add_log_dir_option(localizer_parser, LOGS_BESIDE_LOCALIZER_INPUT)
+
+    bootstrap_localizer_parser = subparsers.add_parser(
+        "bootstrap-localizer",
+        help=f"Download the source archive of LOCALIZER {LOCALIZER_VERSION} at its pinned commit ({LOCALIZER_COMMIT[:10]}, 123 MB) and install LOCALIZER.py, its python modules, "
+        f"NLStradamus, the two WEKA models, WEKA {LOCALIZER_WEKA_VERSION}'s weka.jar and the licences into third_party/localizer, each verified against its pinned size and sha256 "
+        "(installation only; the environment comes from `funsuite setup --tools localizer`).",
+    )
+    _add_log_dir_option(bootstrap_localizer_parser, LOGS_IN_CWD)
 
     # Baktfold (T287 split (a)): the structure search, standalone; split (b), BGC Annotate's annotator, is not built.
     baktfold_parser = subparsers.add_parser(
@@ -3991,6 +4048,7 @@ def build_parser() -> argparse.ArgumentParser:
         (tcdb_parser, "tcdb", "the DIAMOND search"),
         (phibase_parser, "phibase", "the DIAMOND searches"),
         (effectorp_parser, "effectorp", "the EffectorP run"),
+        (localizer_parser, "localizer", "the LOCALIZER run"),
         (funvfpred_parser, "funvfpred", "the FunVFPred driver run"),
         (baktfold_parser, "baktfold", "the Baktfold run (ProstT5 and the Foldseek searches together)"),
     ):
@@ -5500,7 +5558,7 @@ def _main(argv: list[str] | None = None) -> int:
         # The input's kind decides what is verified (T701, decision 80): a Gene Prediction single-sequence input leaves out the assets an annotator reads nothing of for it.
         for tool in tools_left_out_for_input(annotator_names, scope.input_from_step):
             reporter.initialization(f"{tool}: not verified, the input is a Gene Prediction single sequence and no annotator of this run reads it")
-        # The host context decides what is verified too (T683, decision 79): a host-gated annotator (EffectorP for plant or both, FunVFPred for animal or both) that does not run under
+        # The host context decides what is verified too (T683, decision 79): a host-gated annotator (EffectorP and LOCALIZER for plant or both, FunVFPred for animal or both) that does not run under
         # it records itself not requested and needs its files and environment installed no more than a tool the run never calls; a host that declares none (the curated-Starship batch)
         # needs neither.
         for tool, why in tools_left_out_for_host(annotator_names, args.host_context, scope.input_from_step):
@@ -7266,6 +7324,64 @@ def _main(argv: list[str] | None = None) -> int:
         reporter.complete_tool(BGC_ANNOTATE, 1, 1, name, details=f"{record['queries_called_effector']} effector call(s), {record['wall_time_s']} s")
         reporter.close()
 
+    elif args.command == "localizer":
+        if bool(args.sample_dir_or_json) == bool(args.fasta):
+            parser.error("give a sample directory (or its fungi_bgc_consolidated.json) or --fasta, one of the two")
+        localizer_identities: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] | None = None
+        localizer_skipped: list[str] = []
+        if args.fasta:
+            if not args.output_dir:
+                parser.error("--fasta needs --output (the directory the results are written to)")
+            try:
+                localizer_proteins, localizer_skipped = read_query_fasta(Path(args.fasta).expanduser().resolve())
+            except (OSError, ValueError) as exc:
+                parser.error(str(exc))
+            out_dir = Path(args.output_dir).expanduser().resolve()
+            what = f"{len(localizer_proteins)} protein(s) of {args.fasta}"
+        else:
+            consolidated_json, localizer_dir = _resolve_consolidated_input(parser, args.sample_dir_or_json, Path(LOCALIZER_SAMPLE_DIR))
+            try:
+                scope = load_scope(consolidated_json)
+            except ReportInputError as exc:
+                parser.error(str(exc))
+            localizer_proteins = [(key, protein.translation) for key, protein in scope.proteins.items()]
+            localizer_identities = {
+                key: (
+                    protein.locus_tags,
+                    tuple(sorted({bgc for tag in protein.locus_tags for bgc in scope.genes[tag].bgc_ids})),
+                )
+                for key, protein in scope.proteins.items()
+            }
+            out_dir = Path(args.output_dir).expanduser().resolve() if args.output_dir else localizer_dir
+            what = f"{len(localizer_proteins)} distinct protein(s) of the {len(scope.bgcs)} consolidated BGC(s) of {scope.sample_id}"
+        reporter = _reporter(args)
+        ensure_tool_ready("localizer", reporter=reporter, auto_download=False)
+        reporter.complete_initialization()
+        name = f"LOCALIZER {LOCALIZER_VERSION} (WEKA {LOCALIZER_WEKA_VERSION})"
+        log = reporter.start_tool(BGC_ANNOTATE, 1, 1, name)
+        reporter.progress(
+            f"Running LOCALIZER on {what}, as given (mature, -M; no signal peptide is cut here) and one protein at a time, about a second each (it predicts where a protein "
+            "would go inside a plant cell; the host gate of the annotator is not applied here)...",
+            log_file=log,
+        )
+        for line in localizer_skipped:
+            reporter.progress(f"Skipped {line}", log_file=log)
+        record = run_localizer_command(
+            localizer_proteins,
+            out_dir,
+            TimeLimit.start("localizer", args.timeout_min, tool="LOCALIZER (funsuite localizer)"),
+            identities=localizer_identities,
+        )
+        print(
+            f"localizer: {record['queries_with_a_compartment']} of {record['queries']} protein(s) called a plant-cell compartment ({record['by_compartment']}; LOCALIZER "
+            f"{record['tool_version']}, plant cell, not the fungal cell; level hint {record['level_hint']})"
+        )
+        reporter.progress(f"Saved the LOCALIZER calls to: {out_dir}", log_file=log)
+        reporter.complete_tool(
+            BGC_ANNOTATE, 1, 1, name, details=f"{record['queries_with_a_compartment']} compartment call(s), {record['wall_time_s']} s"
+        )
+        reporter.close()
+
     elif args.command == "funvfpred":
         if bool(args.sample_dir_or_json) == bool(args.fasta):
             parser.error("give a sample directory (or its fungi_bgc_consolidated.json) or --fasta, one of the two")
@@ -7428,6 +7544,16 @@ def _main(argv: list[str] | None = None) -> int:
         bootstrap_effectorp(reporter=reporter)
         reporter.progress("EffectorP and WEKA verified and ready.", log_file=log)
         reporter.complete_tool(None, 1, 1, "Bootstrap EffectorP Assets")
+        reporter.close()
+
+    elif args.command == "bootstrap-localizer":
+        reporter = _reporter(args, stage="Installation")
+        reporter.complete_initialization()
+        log = reporter.start_tool(None, 1, 1, "Bootstrap LOCALIZER Assets")
+        reporter.progress(f"Downloading LOCALIZER {LOCALIZER_VERSION} at its pinned commit and installing it with WEKA {LOCALIZER_WEKA_VERSION}...", log_file=log)
+        bootstrap_localizer(reporter=reporter)
+        reporter.progress("LOCALIZER and WEKA verified and ready.", log_file=log)
+        reporter.complete_tool(None, 1, 1, "Bootstrap LOCALIZER Assets")
         reporter.close()
 
     elif args.command == "bootstrap-paras":

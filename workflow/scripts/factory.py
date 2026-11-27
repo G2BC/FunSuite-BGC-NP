@@ -39,6 +39,7 @@ try:
         HitecAdapter,
         IcsBgcAdapter,
         InterProScanAdapter,
+        LocalizerAdapter,
         MasprAdapter,
         MeropsAdapter,
         MetaeukAdapter,
@@ -105,6 +106,7 @@ except (ImportError, ValueError):
         HitecAdapter,
         IcsBgcAdapter,
         InterProScanAdapter,
+        LocalizerAdapter,
         MasprAdapter,
         MeropsAdapter,
         MetaeukAdapter,
@@ -255,6 +257,11 @@ class ToolAdapterFactory:
         # BGC proteins or a protein FASTA: an effector classifier trained on plant-pathogen effectors, E4 at most. Standalone, with no host gate: the bgc_annotate rule runs the
         # same program as its effector_predict annotator, gated to host_context plant or both.
         "effectorp": EffectorpAdapter,
+        # LOCALIZER (T831): `funsuite localizer`, python Scripts/LOCALIZER.py with WEKA 3.6.12 (funsuite-localizer, files `funsuite setup --tools localizer` installs), on a sample's BGC
+        # proteins or a protein FASTA: where a protein would go INSIDE A PLANT CELL (a chloroplast or mitochondrial transit peptide, a nuclear localization signal), never the fungal cell's
+        # localization. Standalone, with no host gate and no signal-peptide cut: the bgc_annotate rule runs the same program as its host_localization annotator, gated to host_context
+        # plant or both, on the proteins `localization` found a signal peptide for.
+        "localizer": LocalizerAdapter,
         # FunVFPred (T683): `funsuite funvfpred`, upstream's feature functions and random forest in the driver of funsuite-funvfpred (files `funsuite setup --tools funvfpred` installs),
         # on a sample's BGC proteins or a protein FASTA: an animal / human-track virulence classifier, E5 until locally calibrated. Standalone, with no host gate: the bgc_annotate rule
         # runs the same program as its funvfpred annotator, gated to host_context animal or both.
