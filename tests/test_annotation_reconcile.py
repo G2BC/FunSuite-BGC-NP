@@ -973,7 +973,7 @@ class TestP4Housekeeping:
         assert gene_of(result, "G1").role == "housekeeping_likely" and gene_of(result, "G5").role == "housekeeping_likely"
         middle = gene_of(result, "G3")
         assert middle.role == "unknown_conserved" and middle.flag_names == {"housekeeping_candidate"}
-        assert "membership_support_weak" in gene_of(result, "G1").flag_names  # P13: housekeeping_likely at an edge
+        assert "membership_support_weak" not in gene_of(result, "G1").flag_names  # P13 (T829): a KO with no CoreFinder `other` is not weak membership
 
     def test_a_core_gene_is_never_a_candidate(self):
         res = resources_with(kos=self.KOS)
@@ -1096,7 +1096,8 @@ class TestP4KeepsAClassRole:
 
     def expected_flags(self, tag: str) -> set[str]:
         _, _, label, edge, _, _ = self.MEASURED[tag]
-        return {"housekeeping_candidate", "membership_support_weak"} if edge else {"housekeeping_candidate"}
+        # P13 (T829): an edge gene with its listed KO is weak only when CoreFinder also calls it `other`
+        return {"housekeeping_candidate", "membership_support_weak"} if edge and label == "other" else {"housekeeping_candidate"}
 
     def test_the_measured_cases_keep_the_role_their_class_gives_and_carry_the_flag(self):
         for tag, (_, ko, _, edge, _, role) in self.MEASURED.items():
@@ -1114,8 +1115,9 @@ class TestP4KeepsAClassRole:
             "dehydrogenase/reductase gives tailoring at E3, at a BGC edge with the primary-metabolism KEGG "
             "ortholog K00002 (map00010, map00561, map00620)."
         ) in tailoring.summary
-        (p13,) = [f for f in tailoring.flags if f.flag == "membership_support_weak"]
-        assert p13.reason.startswith("an edge gene with a primary-metabolism KEGG ortholog (P4) or that CoreFinder calls other")
+        assert "membership_support_weak" not in tailoring.flag_names  # CoreFinder calls it biosynthetic-additional (T829)
+        (p13,) = [f for f in self.measured("AFUA_6G08440").flags if f.flag == "membership_support_weak"]  # CoreFinder `other` and the KO
+        assert p13.reason.startswith("an edge gene with a primary-metabolism KEGG ortholog (P4) that CoreFinder also calls other")
         spt = self.measured("AFUA_6G00300")  # E1 from its reference; the role is its PLP class's
         assert (spt.level, spt.protein_class, spt.reaction_class) == ("E1", "plp_dependent_enzyme", "EC 2.3.-.-")  # T438: identity under 0.60, two EC fields
         assert "the class pyridoxal 5'-phosphate-dependent enzyme gives other_enzymatic at E3" in spt.summary
@@ -1160,13 +1162,15 @@ class TestP4KeepsAClassRole:
         rows = [pfam("PF04082"), mibig, *assigned_ko("K01638"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
         assert gene_of(run(rows[:2])).role == "tailoring"
         gene = gene_of(run(rows, ["G1", "G2"]))
-        assert gene.role == "housekeeping_likely" and gene.flag_names == {"housekeeping_candidate", "membership_support_weak", "e1_without_integrity_check"}
+        assert gene.role == "housekeeping_likely" and gene.flag_names == {"housekeeping_candidate", "e1_without_integrity_check"}  # no CoreFinder `other`: no P13 flag (T829)
 
     def test_the_captain_keeps_its_role_and_carries_both_flags(self):
         captain = ev("context_ingest", "starship_captain", "captain:YR1")
-        rows = [captain, *assigned_ko("K01638"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
+        rows = [captain, *assigned_ko("K01638"), corefinder("other"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
         gene = gene_of(run(rows, ["G1", "G2"]))
         assert gene.role == "starship_machinery" and gene.flag_names == {"housekeeping_candidate", "membership_support_weak"}
+        alone = gene_of(run([rows[0], *rows[1:-3], *rows[-2:]], ["G1", "G2"]))  # the KO without CoreFinder's `other` (T829)
+        assert alone.role == "starship_machinery" and alone.flag_names == {"housekeeping_candidate"}
         assert "P4 keeps the candidate captain's role (P5) at a BGC edge with the primary-metabolism KEGG ortholog K01638" in gene.summary
 
     MUTANTS = {
@@ -1183,9 +1187,13 @@ class TestP4KeepsAClassRole:
             "call.class_vote is not None and",
             'call.class_vote is not None and call.role in p4["biosynthetic_roles"] and',
         ),
-        "P13 only for housekeeping_likely (T346's P13)": (
+        "P13 with either signal (the rule before T829)": (
+            "            if ((ko_rows and weak) if both else (ko_rows or weak)) and not coevolution:",
             "            if (ko_rows or weak) and not coevolution:",
-            '            if (role == "housekeeping_likely" or weak) and not coevolution:',
+        ),
+        "P13 only for housekeeping_likely (T346's P13)": (
+            "            if ((ko_rows and weak) if both else (ko_rows or weak)) and not coevolution:",
+            '            if (role == "housekeeping_likely" and weak) and not coevolution:',
         ),
         "the flag without its ortholog and maps": (
             'f"a primary-metabolism KEGG ortholog (P4): {orthologs}"',
@@ -2884,7 +2892,7 @@ class TestP8CazyConsensus:
 
         agreed = edge(cupp_group("GT31"), eggnog_cazy("GT31"))
         assert (agreed.protein_class, agreed.role, agreed.level) == ("glycosyltransferase", "tailoring", "E3")
-        assert agreed.flag_names == {"housekeeping_candidate", "membership_support_weak"}
+        assert agreed.flag_names == {"housekeeping_candidate"}  # no CoreFinder `other`: no P13 flag (T829)
         assert "P4 keeps the role: the class glycosyltransferase gives tailoring at E3" in agreed.summary
         assert "gives the class glycosyltransferase (P8, decision 45)." in agreed.summary
         alone = edge(eggnog_cazy("GT31"))  # one annotator: no consensus, no class, so P4's own role
@@ -3003,7 +3011,7 @@ class TestP8DbcanCandidate:
         rows = [dbcan_candidate("GT31"), cupp_group("GT31"), *ko, pfam("PF00668", "G2"), core("antiSMASH", "G2")]
         gene = gene_of(run(rows, ["G1", "G2"], tool_runs=WITH_CUPP))
         assert (gene.protein_class, gene.role, gene.level) == ("glycosyltransferase", "tailoring", "E3")
-        assert gene.flag_names == {"housekeeping_candidate", "membership_support_weak"}
+        assert gene.flag_names == {"housekeeping_candidate"}  # no CoreFinder `other`: no P13 flag (T829)
         assert "P4 keeps the role: the class glycosyltransferase gives tailoring at E3" in gene.summary
 
     def test_the_run_summary_names_the_candidate_sources_and_what_the_consensus_found(self):
@@ -3766,12 +3774,40 @@ def rc_p450_partners() -> tuple[str, ...]:
 
 
 class TestP13Membership:
-    def test_an_edge_gene_corefinder_calls_other_is_weak_and_an_inner_one_is_not(self):
-        rows = [corefinder("other", "G1"), pfam("PF00668", "G2"), corefinder("other", "G3"), pfam("PF00067", "G4"), corefinder("other", "G5")]
-        result = run(rows, ["G1", "G2", "G3", "G4", "G5"])
-        assert gene_of(result, "G1").flag_names == {"membership_support_weak"}
-        assert gene_of(result, "G5").flag_names == {"membership_support_weak"}
-        assert not gene_of(result, "G3").flags
+    """P13 (T829, the user's option B of 2026-11-23): an edge gene is weak only with BOTH signals, a listed primary-metabolism KEGG ortholog (P4) and CoreFinder's
+    `other`; either alone flags nothing, and an inner gene is never weak."""
+
+    KOS = ko_document(["K00001"])
+
+    def rows(self, tag: str, *, ko: bool, other: bool) -> list[AnnotationEvidence]:
+        return [*(assigned_ko("K00001", tag) if ko else []), *([corefinder("other", tag)] if other else [])]
+
+    def layout(self, *, ko: bool, other: bool, res: rc.Resources):
+        rows = [*self.rows("G1", ko=ko, other=other), pfam("PF00668", "G2"), *self.rows("G3", ko=ko, other=other), pfam("PF00067", "G4"), *self.rows("G5", ko=ko, other=other)]
+        return run(rows, ["G1", "G2", "G3", "G4", "G5"], res=res)
+
+    def test_an_edge_gene_is_weak_only_with_both_signals_and_an_inner_one_never(self):
+        res = resources_with(kos=self.KOS)
+        assert res.policy("P13")["require_both_signals"] is True
+        both = self.layout(ko=True, other=True, res=res)
+        for tag in ("G1", "G5"):
+            (flag,) = [f for f in gene_of(both, tag).flags if f.flag == "membership_support_weak"]
+            assert flag.reason == "an edge gene with a primary-metabolism KEGG ortholog (P4) that CoreFinder also calls other, with no co-evolution support (P13)"
+            assert set(flag.evidence_ids) == {row.evidence_id for row in self.rows(tag, ko=True, other=True)}  # CoreFinder's row and the KO rows
+        assert "membership_support_weak" not in gene_of(both, "G3").flag_names
+        for ko, other in ((True, False), (False, True)):
+            alone = self.layout(ko=ko, other=other, res=res)
+            assert not any("membership_support_weak" in gene_of(alone, tag).flag_names for tag in ("G1", "G3", "G5")), (ko, other)
+
+    def test_either_signal_is_the_policy_switched_off(self):
+        """``require_both_signals: false`` gives back the rule before T829: either signal flags an edge gene."""
+        text = (RESOURCES / rc.POLICIES_FILE).read_text()
+        assert text.count("    require_both_signals: true") == 1
+        res = resources_with(policies=text.replace("    require_both_signals: true", "    require_both_signals: false"), kos=self.KOS)
+        for ko, other in ((True, False), (False, True), (True, True)):
+            result = self.layout(ko=ko, other=other, res=res)
+            assert "membership_support_weak" in gene_of(result, "G1").flag_names and "membership_support_weak" in gene_of(result, "G5").flag_names, (ko, other)
+            assert "membership_support_weak" not in gene_of(result, "G3").flag_names
 
     def test_a_core_gene_is_never_an_edge_gene(self):
         result = run([core("antiSMASH", "G1"), corefinder("other", "G1"), pfam("PF00067", "G2")], ["G1", "G2"])
