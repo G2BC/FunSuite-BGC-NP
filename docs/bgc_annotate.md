@@ -1071,6 +1071,17 @@ ingested at all since T370).
   "contradicts" is a reference vote or the gene's class giving another role at the same or a stronger level, unless the
   class is one a miner may call a core gene (`core_compatible`: a UbiA prenyltransferase SMIPS anchors as `DMATS`, a
   polyprenyl diphosphate synthase); a contradicted call sets no role and is a P10 conflict.
+  **Since T830 (the user's rule of 2026-11-27, "Original BGC roles prevail always over downstream annotation"; policies
+  1.59.0) a core call is never contradicted:** `core_call_prevails` makes a rule-based call give `scaffold_biosynthesis`
+  at any level and over every class or reference of another role, and `ml_core_vote_prevails` does the same for an ML core
+  vote (f-BGM, CoreFinder `biosynthetic`, FunBGCeX `RiPP PP`) with no rule-based call; the class or reference that would
+  have decided is a P10 conflict ("... which prevails over ..."), the protein class, integrity, EC and name are unchanged,
+  P4 flags a primary-metabolism ortholog of such a gene at an edge and keeps the role, an ML-only core gene stays at most
+  E4 with `core_ml_only`, and only P5 (Starship machinery) still precedes it. With a switch off the rule above applies.
+  Measured by a read-only replay of reconciliation on the kept trees: the role of 11 of 515 genes of *R. edulis* NMJ514
+  and 21 of 1,685 of *F. avenaceum* KA13 moves to `scaffold_biosynthesis` (adenylate-forming enzymes, UstYa oxidases,
+  polyprenyl diphosphate synthases, DMATS and UbiA prenyltransferases, a terpene cyclase, ML-only core genes), every one
+  a gene BGC Mining called a core gene; nothing else but their summaries and conflicts changes.
 - **P11 Unconfirmed sources.** A gene whose only family evidence is the unconfirmed fungal SM library (T283), or a gene from
   ORF rescue (T291), stays ≤ E4 unless the BGC holds a DUF3328 protein and the ORF has a signal peptide.
   **Whose signal peptide (T488, comparison row C20, policies 1.16.0; specified before T283 and T291 build the exception, so

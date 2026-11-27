@@ -285,9 +285,9 @@ class TestTheClassesAndTheirPrecedence:
     def test_a_miner_s_core_call_is_never_contradicted_by_the_nlr_like_class_a_broad_family(self):
         gene = one([core("antiSMASH"), pfam("PF99999", interpro="IPR053137")])
         assert gene.role == "scaffold_biosynthesis" and not [c for c in gene.conflicts if c.policy == "P10"]
-        # ... but another new class, a specific one, is contradicting as every class is (P10)
+        # ... but another new class, a specific one, is a P10 conflict as every class is; the core call prevails (T830)
         other = one([core("antiSMASH"), dom("PF00069", "IPR000719")])
-        assert other.role == "signaling" and [c.policy for c in other.conflicts] == ["P10"]
+        assert other.role == "scaffold_biosynthesis" and other.protein_class == "protein_kinase" and [c.policy for c in other.conflicts] == ["P10"]
 
     def test_the_kinase_class_takes_the_kinase_domains_and_not_the_folds_the_user_left_out(self):
         for entry in ("IPR000719", "IPR040976", "IPR004166", "IPR005467", "IPR001245", "IPR050285", "IPR050660", "IPR050956"):

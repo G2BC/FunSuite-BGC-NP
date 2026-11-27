@@ -1079,6 +1079,12 @@ def parse_resources(
             miner in p10["rule_based_miners"] and bool(labels) and names(labels, colon=True),
             f"P10 ml_labels {miner!r}: {labels!r} (a miner of rule_based_miners, then the labels of its calls that are ML votes)",
         )
+    # T830 (the user's rule of 2026-11-27, "Original BGC roles prevail always over downstream annotation"): whether a core call
+    # of the BGC Mining detectors gives the gene its role whatever a class or a reference says (true), or only when none of
+    # another role contradicts it at the same or a stronger level (false, the rule before T830); the second switch does the
+    # same for an ML core vote with no rule-based call (f-BGM, CoreFinder's biosynthetic label, FunBGCeX's RiPP PP).
+    for key in ("core_call_prevails", "ml_core_vote_prevails"):
+        _require(isinstance(p10.get(key), bool), f"P10 {key} is true or false ({p10.get(key)!r})")
 
     # P4 (decision 44, card T392): a gene whose class gives a role at role_giving_max_level or stronger keeps it, and P4
     # only flags it; the switch is data so a reader of the policies sees the rule, and a test flips it (T346's rule).
@@ -1542,6 +1548,11 @@ def go_product_evidence(rows: Iterable[Row], res: Resources) -> list[Row]:
     ]
 
 
+def _core_vote_name(row: Row, p10: Mapping[str, Any]) -> str:
+    """How a summary names an ML core vote: a miner's call by its feature id, CoreFinder's gene label as ``CoreFinder:<label>``."""
+    return f"CoreFinder:{row.feature_id}" if row.feature_type == p10["corefinder_feature_type"] else row.feature_id
+
+
 def core_call_kind(feature_id: str, p10: Mapping[str, Any]) -> str | None:
     """How P10 counts a ``miner_core_call`` row, read from its feature id ``<miner>:<label>``: ``"rule_based"`` (a call
     of ``rule_based_miners``), ``"ml"`` (a vote of ``ml_miners``, or a label ``ml_labels`` names for a rule-based miner:
@@ -1602,6 +1613,8 @@ class ProteinCall:
     class_matches: list[ClassMatch]
     e1_reference: Row | None
     biosynthetic: bool = False
+    #: T830: the role is a BGC Mining core vote's that prevails (P10 core_call_prevails / ml_core_vote_prevails): P4 then flags and keeps it.
+    core_prevailed: bool = False
     #: The role the gene's own class gives at role_giving_max_level (E3) or stronger, as the class votes it (§6.1 rule 3),
     #: or None when its class gives no role at that level: P4 keeps such a role and only flags (decision 44, card T392).
     class_vote: Vote | None = None
@@ -2804,8 +2817,27 @@ def call_protein(
     corefinder_core = [row for row in corefinder if row.feature_id == p10["corefinder_core_label"]]
     corefinder_other = [row for row in corefinder if row.feature_id != p10["corefinder_core_label"]]
     core_level = _stronger(*(levels[row.evidence_id] for row in rule_core)) if rule_core else "E5"
-    if rule_core and _rank(core_level) <= _rank(role_max):
+    # T830: a core call that prevails gives the role at any level (the role of the gene the BGC Mining detectors named its
+    # core); one that does not prevails only from role_giving_max_level (E3), as every vote.
+    core_prevails = False
+    informing_ids = frozenset(row.evidence_id for row in informing)
+    if rule_core and (p10["core_call_prevails"] or _rank(core_level) <= _rank(role_max)):
         votes.append(Vote("core_call", p10["role"], core_level, rule_core, f"the core call {', '.join(sorted(r.feature_id for r in rule_core))}"))
+        core_prevails = bool(p10["core_call_prevails"])
+    elif not rule_core and p10["ml_core_vote_prevails"] and (
+        ml_rows := [row for row in (*ml_core, *corefinder_core) if row.evidence_id in informing_ids]
+    ):
+        # only a vote that informs the level (a CoreFinder label the policies never let inform one gives no role)
+        votes.append(
+            Vote(
+                "core_call",
+                p10["role"],
+                _stronger(*(levels[row.evidence_id] for row in ml_rows)),
+                ml_rows,
+                f"the ML core vote {', '.join(sorted({_core_vote_name(r, p10) for r in ml_rows}))}",
+            )
+        )
+        core_prevails = True
     class_vote = None
     if chosen and chosen.klass.role and _rank(chosen.level) <= _rank(role_max):
         what = f"the class {chosen.klass.label}"
@@ -2820,6 +2852,7 @@ def call_protein(
     kind_order = {"reference": 0, "core_call": 1, "class": 2, "syntenic": 3}
 
     role_source: str
+    forced: Vote | None = None  # T830: the core vote that prevails (P10), which decides the role
     if captain_rows:
         role = str(p5["role"])
         first = captain_rows[0]
@@ -2854,7 +2887,27 @@ def call_protein(
         # P10: a rule-based core call is contradicted by a reference or a class (not core_compatible) of another role
         # at the same or a stronger level; then it does not set the role, and the conflict is recorded.
         core_vote = next((vote for vote in votes if vote.kind == "core_call"), None)
-        if core_vote is not None:
+        if core_vote is not None and core_prevails:
+            # T830: the core call of the BGC Mining detectors decides; every vote of another role is kept as a P10 conflict
+            others = [
+                vote
+                for vote in votes
+                if vote.kind not in ("core_call", "syntenic")
+                and vote.role != core_vote.role
+                and not (vote.kind == "class" and chosen is not None and chosen.klass.core_compatible)  # a core-compatible class is no contradiction
+            ]
+            if others:
+                conflicts.append(
+                    _conflict(
+                        "P10",
+                        [*core_vote.rows, *(r for vote in others for r in vote.rows)],
+                        f"{core_vote.what} makes the gene scaffold_biosynthesis, which prevails over "
+                        + ", ".join(f"{vote.role} from {vote.what}" for vote in others)
+                        + " (a BGC Mining core call prevails)",
+                    )
+                )
+            forced = core_vote
+        elif core_vote is not None:
             contradicting = [
                 vote
                 for vote in votes
@@ -2874,12 +2927,12 @@ def call_protein(
                     )
                 )
         if votes:
-            winner = min(votes, key=lambda v: (_rank(v.level), kind_order[v.kind]))
+            winner = forced if forced is not None else min(votes, key=lambda v: (_rank(v.level), kind_order[v.kind]))
             role, role_source = winner.role, winner.what
             evidence.update(row.evidence_id for row in winner.rows)
             reference = next((vote for vote in votes if vote.kind == "reference"), None)
             class_vote = next((vote for vote in votes if vote.kind == "class"), None)
-            if reference is not None and class_vote is not None and reference.role != class_vote.role:
+            if forced is None and reference is not None and class_vote is not None and reference.role != class_vote.role:
                 conflicts.append(
                     _conflict(
                         "P1",
@@ -3127,6 +3180,7 @@ def call_protein(
         support_items=support_items(informing, res),
         informing_rows=len(informing),
         core_rows=core_rows,
+        core_prevailed=forced is not None,
         class_matches=matches,
         e1_reference=e1_reference,
         biosynthetic=biosynthetic,
@@ -4297,7 +4351,10 @@ def reconcile(
                         "the role stays the captain's (P5)",
                     )
                 )
-            if is_edge and role == res.policy("P5")["role"]:
+            if is_edge and call.core_prevailed and role == res.policy("P10")["role"]:
+                # T830: a BGC Mining core vote prevails over P4 too (a core call of a miner never reaches here: its KO rows are not read)
+                p4_words = f"P4 keeps the role: a BGC Mining core vote gives {role} (P10), at a BGC edge with the primary-metabolism KEGG ortholog {orthologs}."
+            elif is_edge and role == res.policy("P5")["role"]:
                 p4_words = f"P4 keeps the {res.captain_words.possessive} role (P5) at a BGC edge with the primary-metabolism KEGG ortholog {orthologs}."
             elif is_edge and call.class_vote is not None and p4["class_role_kept"]:
                 vote = call.class_vote
