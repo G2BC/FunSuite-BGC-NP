@@ -368,7 +368,7 @@ class TestClusterMembership:
     def test_a_gene_rule_b_places_that_p4_would_make_housekeeping_likely_is_other_enzymatic_and_a_conflict_records_both_claims(self):
         """T826 (the user's decision of 2026-11-20): fumarylacetoacetase and its kin are catabolic primary-metabolism enzymes whose Swiss-Prot entry says "part of the ... gene cluster": neither claim is right."""
         gene = gene_of(place(self.COLLISION, ["G1", "G2"]))
-        assert gene.role == "other_enzymatic" and "housekeeping_candidate" in gene.flag_names and "membership_support_weak" in gene.flag_names
+        assert gene.role == "other_enzymatic" and "housekeeping_candidate" in gene.flag_names and "membership_support_weak" not in gene.flag_names  # no CoreFinder `other` (T829)
         assert [c.policy for c in gene.conflicts] == ["P1"]
         note = gene.conflicts[0].note
         assert "Swiss-Prot Fungi:Q4WHT8" in note and "gives tailoring (P1 cluster_membership)" in note and "K01638" in note and "gives housekeeping_likely at a BGC edge (P4)" in note and "enzyme evidence gives other_enzymatic" in note
@@ -479,11 +479,12 @@ class TestP4AndP13ReadTheBgcsThatListTheGene:
         assert not hasattr(BgcContext(BGC, ("G1",), None), "whole_sequence")
 
     def test_a_gene_at_the_edge_of_a_bgc_keeps_the_flag(self):
-        for rows in (self.KO, self.OTHER):
-            assert "membership_support_weak" in gene_of(place(rows, ["G1"])).flag_names
+        assert "membership_support_weak" in gene_of(place([*self.KO, *self.OTHER], ["G1"])).flag_names
+        for rows in (self.KO, self.OTHER):  # T829: one signal alone is not weak membership
+            assert "membership_support_weak" not in gene_of(place(rows, ["G1"])).flag_names
 
     def test_a_gene_in_two_bgcs_is_an_edge_gene_when_it_is_one_in_each(self):
-        gene = gene_of(place(self.KO, ["G1"], bgcs={BGC: ["G1"], "BGC_2": ["G1"]}))
+        gene = gene_of(place([*self.KO, *self.OTHER], ["G1"], bgcs={BGC: ["G1"], "BGC_2": ["G1"]}))
         assert "membership_support_weak" in gene.flag_names
 
 

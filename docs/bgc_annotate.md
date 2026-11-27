@@ -1096,8 +1096,14 @@ ingested at all since T370).
   (a missing verdict counts as not competent, as P16 reads it) carries `dbd_motif_noncanonical`. §15 item 12, §23 item 16.
   *T825:* a transcription-factor call that rests on `tf_candidate` rows whose basis is the fungal-specific TF domains alone (`tf_specific_non_dbd`: no DNA-binding domain was found, no known-regulator ortholog supports it) **yields to an enzyme class** the gene also matches with a role at E3 or stronger (`yield_to_enzyme_class`): the enzyme class is the gene's class and gives the role, the transcription-factor call is a P12 conflict, the review flag stays. Nothing yields when an enzyme class already wins by its level or its place in the class map.
 - **P13 Membership support.** An edge gene (P4's definition) that P4 flags (whether P4 made it `housekeeping_likely` or kept
-  its role, card T392), or that CoreFinder calls `other`, and has no co-evolution support (T290, when enabled) is flagged
-  `membership_support_weak`: a flag, never a change of the BGC.
+  its role, card T392) **and** that CoreFinder calls `other`, and has no co-evolution support (T290, when enabled) is flagged
+  `membership_support_weak`: a flag, never a change of the BGC. **Both signals are needed (T829, the user's option B of 2026-11-23,
+  `require_both_signals: true`; `false` is the rule before it, either signal):** CoreFinder labels most genes of a cluster `other`
+  (377 of the 487 genes it labelled on the *R. edulis* genome) and most genes outside the core are edge genes, so either signal
+  alone flagged 332 of that genome's 515 cluster genes, 322 of them through CoreFinder; with both, 28 are flagged there and 34 of
+  the 1,685 of the *Fusarium avenaceum* genome (630 before), measured by a replay of reconciliation on the kept evidence tables.
+  The flag's reason says "an edge gene with a primary-metabolism KEGG ortholog (P4) that CoreFinder also calls other". No role,
+  level, class, EC, integrity, conflict, name or other flag moves; `housekeeping_candidate` still names every listed ortholog.
   T290 is not built, so no gene has co-evolution support yet. **A gene no BGC lists has no edge, so it is never flagged (T823).** Until T823 the whole-sequence BGC of a Gene Prediction input was the whole element with no anchor gene, so every gene of a Starship no detector called a cluster on was an edge gene and CoreFinder called most of them `other`: the flag said nothing (17,051 of the 25,294 genes of the 368 kept Starships; 434, the genes of a detected cluster, are flagged without it; the 628 flagged genes of the *Fusarium avenaceum* genome all lie in clusters and keep it). `housekeeping_candidate` is P4's and has no edge condition. No role, level, class, EC, integrity, conflict or name moves with it.
 - **P14 Declared overlaps are counted once** (§7). The same fact from antiSMASH and another annotator (same accession or GO term
   and overlapping coordinates) is one support item that lists both sources, never counted twice for a level or a role. The

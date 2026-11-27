@@ -4383,16 +4383,22 @@ def reconcile(
         if p4_words and p4_words.startswith("Role from P4") and role != "housekeeping_likely":
             p4_words = f"P4 flags the primary-metabolism KEGG ortholog at a BGC edge; the role is {role}, which P4 does not take."  # a role the resistance or virulence rules gave stands over P4's
         if is_edge:
-            # P13: every edge gene P4 flags (whether P4 gave its role or kept one, card T392) or CoreFinder calls other
+            # P13: an edge gene P4 flags (whether P4 gave its role or kept one, card T392) that CoreFinder also calls other (T829: both; either before it)
             p13 = res.policy("P13")
             weak = [row for row in rows if row.feature_type == res.policy("P10")["corefinder_feature_type"] and row.feature_id == p13["corefinder_label"]]
             coevolution = [row for row in rows if row.feature_type == p13["coevolution_feature_type"]]
-            if (ko_rows or weak) and not coevolution:
+            both = p13["require_both_signals"]  # T829: both signals, or either (the rule before it)
+            if ((ko_rows and weak) if both else (ko_rows or weak)) and not coevolution:
                 flags["membership_support_weak"] = _flag(
                     "membership_support_weak",
                     [*weak, *ko_rows],
-                    "an edge gene with a primary-metabolism KEGG ortholog (P4) or that CoreFinder calls other, with no "
-                    "co-evolution support (P13)",
+                    (
+                        "an edge gene with a primary-metabolism KEGG ortholog (P4) that CoreFinder also calls other, with no "
+                        "co-evolution support (P13)"
+                        if both
+                        else "an edge gene with a primary-metabolism KEGG ortholog (P4) or that CoreFinder calls other, with no "
+                        "co-evolution support (P13)"
+                    ),
                 )
         p9 = res.policy("P9")
         if call.klass is not None and any(m.klass.id == p9["hydrolase_class"] for m in call.class_matches):
