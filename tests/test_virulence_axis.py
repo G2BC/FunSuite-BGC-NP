@@ -836,8 +836,11 @@ def _planted_phibase(translations: list[str]) -> Any:
 
 
 class TestOnARealResultsTree:
-    def run(self, sample: Path, registry, *, with_axis: bool, host: str = "unknown"):
-        proteins = [str(r.seq) for r in context_tests.SeqIO.parse(str(context_tests.FIXTURE / "proteins.fasta"), "fasta")]
+    def run(self, sample: Path, registry, *, with_axis: bool, host: str = "unknown", first: tuple[str, ...] = ()):
+        """``first``: locus tags whose proteins take the planted PHI-base claims (the fixture's order otherwise)."""
+        records = list(context_tests.SeqIO.parse(str(context_tests.FIXTURE / "proteins.fasta"), "fasta"))
+        records.sort(key=lambda r: r.id not in first)  # stable: the named genes first, each part in the fixture's order
+        proteins = [str(r.seq) for r in records]
         annotators: list[Any] = [ContextIngest()]
         if with_axis:
             annotators.append(_planted_phibase(proteins))
@@ -850,7 +853,11 @@ class TestOnARealResultsTree:
         import shutil
 
         shutil.rmtree(af293 / "bgc_annotate")
-        after = self.run(af293, registry, with_axis=True, host="both")
+        # T830: a gene BGC Mining calls a core gene keeps scaffold_biosynthesis, which the axis never replaces; the positive claim
+        # goes to the first gene of the fixture whose role it may move
+        movable = rc.load_resources().virulence.move_from_roles
+        first = next(g.locus_tag for g in before.genes if g.role in movable)
+        after = self.run(af293, registry, with_axis=True, host="both", first=(first,))
         assert len(before.genes) == len(after.genes) >= 60
         moved = assert_the_axis_changes_only_the_role(before.genes, after.genes, rc.load_resources())  # T826: the role, to virulence, from supported, and nothing else
         assert moved >= 1
