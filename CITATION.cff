@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+message: >-
+  If you use FunSuite-BGC-NP, please cite it as below, with the version and commit
+  your run records, and cite the tools and databases whose results you report
+  (docs/tools.md lists the reference of each).
+title: "FunSuite-BGC-NP: end-to-end fungal genome mining and chemical bioactivity prediction"
+type: software
+authors:
+  - given-names: "Alexandre Rafael"
+    family-names: "Lenz"
+  - given-names: "Aaron Alexander"
+    family-names: "Vogan"
+repository-code: "https://github.com/G2BC/FunSuite-BGC-NP"
+url: "https://github.com/G2BC/FunSuite-BGC-NP"
+license: AGPL-3.0-or-later
+abstract: >-
+  FunSuite-BGC-NP finds the biosynthetic gene clusters of a fungal genome or
+  Starship, annotates their genes with graded evidence, predicts what can be
+  predicted of the natural product, and shows all of it in a local web
+  application. It wraps the published tools of each stage, merges their
+  answers and records for every value the tool or rule that produced it.
+keywords:
+  - fungal genomics
+  - biosynthetic gene clusters
+  - natural products
+  - genome mining
+  - Starships
+  - functional annotation

@@ -8,7 +8,7 @@
 #   export STARBASE_EXPORT=/path/to/starbase-0.4.0-pre-genbank
 #   scripts/starbase_batch/run_batch.sh --only SSB000003.1
 #   nohup scripts/starbase_batch/run_batch.sh > ~/funsuite-batch/batch.out 2>&1 &
-# On the Linux workstation (README.md, "On a Linux workstation"): --workers 4 --cpus 8 --batch-dir /mnt/sda/vogan_lab/alexander/funsuite-batch/starbase-curated
+# On the Linux workstation (README.md, "On a Linux workstation"): --workers 4 --cpus 8 --batch-dir /data/funsuite/funsuite-batch/starbase-curated
 # Results go to ~/funsuite-batch/starbase-curated unless --batch-dir names another folder.
 # To stop after the Starships that run: touch <batch dir>/STOP. At once: kill $(cat <batch dir>/batch.pid). To resume: run again.
 set -u

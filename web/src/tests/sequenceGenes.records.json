@@ -3487,7 +3487,7 @@
    "status": "completed",
    "reused": false,
    "reused_from": null,
-   "output_dir": "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/results/SSB000756.1/c_step1_bgc_mining/corefinder",
+   "output_dir": "/Users/localuser/Documents/work/dev/FunSuite-BGC-NP/results/SSB000756.1/c_step1_bgc_mining/corefinder",
    "bgcs_enriched": 1
   },
   "gene_prediction": {

@@ -1,4 +1,4 @@
-$ /private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/08fb5a09-599c-40ef-b0bd-b9f350bc0a47/scratchpad/cassis-perl/bin/perl /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/cassis/cassis.pl --annotation annotation.tsv --genome genome.fasta --dir . --anchor AFUA_6G09660 --cluster AFUA_6G09660 --prediction --meme 1.0e+005 --fimo 0.00006 --frequency 14 --gap-length 2 --num-cpus 8 --verbose
+$ /private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/08fb5a09-599c-40ef-b0bd-b9f350bc0a47/scratchpad/cassis-perl/bin/perl /Users/localuser/Documents/work/dev/FunSuite-BGC-NP/third_party/cassis/cassis.pl --annotation annotation.tsv --genome genome.fasta --dir . --anchor AFUA_6G09660 --cluster AFUA_6G09660 --prediction --meme 1.0e+005 --fimo 0.00006 --frequency 14 --gap-length 2 --num-cpus 8 --verbose
 (0) Wed Sep 23 12:58:40 2026 - SETTINGS …
 Genome annotation file: annotation.tsv
 Genomic sequence file: genome.fasta
@@ -47,9 +47,17 @@ Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghosts
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 1/250Progress: 2/250Progress: 3/250Progress: 4/250Progress: 5/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 1/250
+Progress: 2/250
+Progress: 3/250
+Progress: 4/250
+Progress: 5/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 6/250Progress: 7/250Progress: 8/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 6/250
+Progress: 7/250
+Progress: 8/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
@@ -57,15 +65,29 @@ Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghosts
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 9/250Progress: 10/250Progress: 11/250Progress: 12/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 9/250
+Progress: 10/250
+Progress: 11/250
+Progress: 12/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 13/250Progress: 14/250Progress: 15/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 13/250
+Progress: 14/250
+Progress: 15/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 16/250Progress: 17/250Progress: 18/250Progress: 19/250Progress: 20/250Progress: 21/250Progress: 22/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 16/250
+Progress: 17/250
+Progress: 18/250
+Progress: 19/250
+Progress: 20/250
+Progress: 21/250
+Progress: 22/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
@@ -73,11 +95,26 @@ Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghosts
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 23/250Progress: 24/250Progress: 25/250Progress: 26/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 23/250
+Progress: 24/250
+Progress: 25/250
+Progress: 26/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 27/250Progress: 28/250Progress: 29/250Progress: 30/250Progress: 31/250Progress: 32/250Progress: 33/250Progress: 34/250Progress: 35/250Progress: 36/250Progress: 37/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 27/250
+Progress: 28/250
+Progress: 29/250
+Progress: 30/250
+Progress: 31/250
+Progress: 32/250
+Progress: 33/250
+Progress: 34/250
+Progress: 35/250
+Progress: 36/250
+Progress: 37/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
@@ -85,7 +122,11 @@ Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghosts
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 38/250Progress: 39/250Progress: 40/250Progress: 41/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 38/250
+Progress: 39/250
+Progress: 40/250
+Progress: 41/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
@@ -93,7 +134,13 @@ Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghosts
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 42/250Progress: 43/250Progress: 44/250Progress: 45/250Progress: 46/250Progress: 47/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 42/250
+Progress: 43/250
+Progress: 44/250
+Progress: 45/250
+Progress: 46/250
+Progress: 47/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
@@ -101,13 +148,22 @@ Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghosts
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 48/250Progress: 49/250Progress: 50/250Progress: 51/250Progress: 52/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 48/250
+Progress: 49/250
+Progress: 50/250
+Progress: 51/250
+Progress: 52/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 53/250Progress: 54/250Progress: 55/250Progress: 56/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 53/250
+Progress: 54/250
+Progress: 55/250
+Progress: 56/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
@@ -117,7 +173,12 @@ Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghosts
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 57/250Progress: 58/250Progress: 59/250Progress: 60/250Progress: 61/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 57/250
+Progress: 58/250
+Progress: 59/250
+Progress: 60/250
+Progress: 61/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
@@ -127,11 +188,20 @@ Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghosts
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 62/250Progress: 63/250Progress: 64/250Progress: 65/250Progress: 66/250Progress: 67/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 62/250
+Progress: 63/250
+Progress: 64/250
+Progress: 65/250
+Progress: 66/250
+Progress: 67/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 68/250Progress: 69/250Progress: 70/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 68/250
+Progress: 69/250
+Progress: 70/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
@@ -139,29 +209,46 @@ Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghosts
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 71/250Progress: 72/250Progress: 73/250Progress: 74/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 71/250
+Progress: 72/250
+Progress: 73/250
+Progress: 74/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 75/250Progress: 76/250Progress: 77/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 75/250
+Progress: 76/250
+Progress: 77/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 78/250Progress: 79/250Progress: 80/250Progress: 81/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 78/250
+Progress: 79/250
+Progress: 80/250
+Progress: 81/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 82/250Progress: 83/250Progress: 84/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 82/250
+Progress: 83/250
+Progress: 84/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 85/250Progress: 86/250Progress: 87/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 85/250
+Progress: 86/250
+Progress: 87/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
@@ -169,9 +256,14 @@ Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghosts
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 88/250Progress: 89/250Progress: 90/250Progress: 91/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 88/250
+Progress: 89/250
+Progress: 90/250
+Progress: 91/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 92/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 92/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
@@ -179,35 +271,54 @@ Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghosts
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 93/250Progress: 94/250Progress: 95/250Progress: 96/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 93/250
+Progress: 94/250
+Progress: 95/250
+Progress: 96/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 97/250Progress: 98/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 97/250
+Progress: 98/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 99/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 99/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 100/250Progress: 101/250Progress: 102/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 100/250
+Progress: 101/250
+Progress: 102/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 103/250Progress: 104/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 103/250
+Progress: 104/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 105/250Progress: 106/250Progress: 107/250Progress: 108/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 105/250
+Progress: 106/250
+Progress: 107/250
+Progress: 108/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 109/250Progress: 110/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 109/250
+Progress: 110/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 111/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 111/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
@@ -215,15 +326,24 @@ Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghosts
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 112/250Progress: 113/250Progress: 114/250Progress: 115/250Progress: 116/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 112/250
+Progress: 113/250
+Progress: 114/250
+Progress: 115/250
+Progress: 116/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 117/250Progress: 118/250Progress: 119/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 117/250
+Progress: 118/250
+Progress: 119/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 120/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 120/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
@@ -231,239 +351,361 @@ Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghosts
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 121/250Progress: 122/250Progress: 123/250Progress: 124/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 121/250
+Progress: 122/250
+Progress: 123/250
+Progress: 124/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 125/250Progress: 126/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 125/250
+Progress: 126/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 127/250Progress: 128/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 127/250
+Progress: 128/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 129/250Progress: 130/250Progress: 131/250Progress: 132/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 129/250
+Progress: 130/250
+Progress: 131/250
+Progress: 132/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 133/250Progress: 134/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 133/250
+Progress: 134/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 135/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 135/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 136/250Progress: 137/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 136/250
+Progress: 137/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 138/250Progress: 139/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 138/250
+Progress: 139/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 140/250Progress: 141/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 140/250
+Progress: 141/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 142/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 142/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 143/250Progress: 144/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 143/250
+Progress: 144/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 145/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 145/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 146/250Progress: 147/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 146/250
+Progress: 147/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 148/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 148/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 149/250Progress: 150/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 149/250
+Progress: 150/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 151/250Progress: 152/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 151/250
+Progress: 152/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 153/250Progress: 154/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 153/250
+Progress: 154/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 155/250Progress: 156/250Progress: 157/250Progress: 158/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 155/250
+Progress: 156/250
+Progress: 157/250
+Progress: 158/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 159/250Progress: 160/250Progress: 161/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 159/250
+Progress: 160/250
+Progress: 161/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 162/250Progress: 163/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 162/250
+Progress: 163/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 164/250Progress: 165/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 164/250
+Progress: 165/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 166/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 166/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 167/250Progress: 168/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 167/250
+Progress: 168/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 169/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 169/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 170/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 170/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 171/250Progress: 172/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 171/250
+Progress: 172/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 173/250Progress: 174/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 173/250
+Progress: 174/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 175/250Progress: 176/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 175/250
+Progress: 176/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 177/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 177/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 178/250Progress: 179/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 178/250
+Progress: 179/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 180/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 180/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 181/250Progress: 182/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 181/250
+Progress: 182/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 183/250Progress: 184/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 183/250
+Progress: 184/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 185/250Progress: 186/250Progress: 187/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 185/250
+Progress: 186/250
+Progress: 187/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 188/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 188/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 189/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 189/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 190/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 190/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 191/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 191/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 192/250Progress: 193/250Progress: 194/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 192/250
+Progress: 193/250
+Progress: 194/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 195/250Progress: 196/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 195/250
+Progress: 196/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 197/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 197/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 198/250Progress: 199/250Progress: 200/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 198/250
+Progress: 199/250
+Progress: 200/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 201/250Progress: 202/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 201/250
+Progress: 202/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 203/250Progress: 204/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 203/250
+Progress: 204/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 205/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 205/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 206/250Progress: 207/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 206/250
+Progress: 207/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 208/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 208/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 209/250Progress: 210/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 209/250
+Progress: 210/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 211/250Progress: 212/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 211/250
+Progress: 212/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 213/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 213/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 214/250Progress: 215/250Progress: 216/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 214/250
+Progress: 215/250
+Progress: 216/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 217/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 217/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 218/250Progress: 219/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 218/250
+Progress: 219/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 220/250Progress: 221/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 220/250
+Progress: 221/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 222/250Progress: 223/250Progress: 224/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 222/250
+Progress: 223/250
+Progress: 224/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 225/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 225/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 226/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 226/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 227/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 227/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 228/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 228/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 229/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 229/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 230/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 230/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 231/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 231/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 232/250Progress: 233/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 232/250
+Progress: 233/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 234/250Progress: 235/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 234/250
+Progress: 235/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 236/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 236/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 237/250Progress: 238/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 237/250
+Progress: 238/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 239/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 239/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 240/250Progress: 241/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 240/250
+Progress: 241/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 242/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+
+Progress: 242/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
@@ -479,7 +721,15 @@ Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghosts
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
 Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
-Progress: 243/250Progress: 244/250Progress: 245/250Progress: 246/250Progress: 247/250Progress: 248/250Progress: 249/250Progress: 250/250
+
+Progress: 243/250
+Progress: 244/250
+Progress: 245/250
+Progress: 246/250
+Progress: 247/250
+Progress: 248/250
+Progress: 249/250
+Progress: 250/250
 
   motif   e-value (motif score)
   +0_-3   3.3e+004                
@@ -737,7 +987,227 @@ Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghosts
 --> 3. best motif score:   +8_-6   4.3e-005
 
 (5) Running FIMO …
-Progress: 1/220Progress: 2/220Progress: 3/220Progress: 4/220Progress: 5/220Progress: 6/220Progress: 7/220Progress: 8/220Progress: 9/220Progress: 10/220Progress: 11/220Progress: 12/220Progress: 13/220Progress: 14/220Progress: 15/220Progress: 16/220Progress: 17/220Progress: 18/220Progress: 19/220Progress: 20/220Progress: 21/220Progress: 22/220Progress: 23/220Progress: 24/220Progress: 25/220Progress: 26/220Progress: 27/220Progress: 28/220Progress: 29/220Progress: 30/220Progress: 31/220Progress: 32/220Progress: 33/220Progress: 34/220Progress: 35/220Progress: 36/220Progress: 37/220Progress: 38/220Progress: 39/220Progress: 40/220Progress: 41/220Progress: 42/220Progress: 43/220Progress: 44/220Progress: 45/220Progress: 46/220Progress: 47/220Progress: 48/220Progress: 49/220Progress: 50/220Progress: 51/220Progress: 52/220Progress: 53/220Progress: 54/220Progress: 55/220Progress: 56/220Progress: 57/220Progress: 58/220Progress: 59/220Progress: 60/220Progress: 61/220Progress: 62/220Progress: 63/220Progress: 64/220Progress: 65/220Progress: 66/220Progress: 67/220Progress: 68/220Progress: 69/220Progress: 70/220Progress: 71/220Progress: 72/220Progress: 73/220Progress: 74/220Progress: 75/220Progress: 76/220Progress: 77/220Progress: 78/220Progress: 79/220Progress: 80/220Progress: 81/220Progress: 82/220Progress: 83/220Progress: 84/220Progress: 85/220Progress: 86/220Progress: 87/220Progress: 88/220Progress: 89/220Progress: 90/220Progress: 91/220Progress: 92/220Progress: 93/220Progress: 94/220Progress: 95/220Progress: 96/220Progress: 97/220Progress: 98/220Progress: 99/220Progress: 100/220Progress: 101/220Progress: 102/220Progress: 103/220Progress: 104/220Progress: 105/220Progress: 106/220Progress: 107/220Progress: 108/220Progress: 109/220Progress: 110/220Progress: 111/220Progress: 112/220Progress: 113/220Progress: 114/220Progress: 115/220Progress: 116/220Progress: 117/220Progress: 118/220Progress: 119/220Progress: 120/220Progress: 121/220Progress: 122/220Progress: 123/220Progress: 124/220Progress: 125/220Progress: 126/220Progress: 127/220Progress: 128/220Progress: 129/220Progress: 130/220Progress: 131/220Progress: 132/220Progress: 133/220Progress: 134/220Progress: 135/220Progress: 136/220Progress: 137/220Progress: 138/220Progress: 139/220Progress: 140/220Progress: 141/220Progress: 142/220Progress: 143/220Progress: 144/220Progress: 145/220Progress: 146/220Progress: 147/220Progress: 148/220Progress: 149/220Progress: 150/220Progress: 151/220Progress: 152/220Progress: 153/220Progress: 154/220Progress: 155/220Progress: 156/220Progress: 157/220Progress: 158/220Progress: 159/220Progress: 160/220Progress: 161/220Progress: 162/220Progress: 163/220Progress: 164/220Progress: 165/220Progress: 166/220Progress: 167/220Progress: 168/220Progress: 169/220Progress: 170/220Progress: 171/220Progress: 172/220Progress: 173/220Progress: 174/220Progress: 175/220Progress: 176/220Progress: 177/220Progress: 178/220Progress: 179/220Progress: 180/220Progress: 181/220Progress: 182/220Progress: 183/220Progress: 184/220Progress: 185/220Progress: 186/220Progress: 187/220Progress: 188/220Progress: 189/220Progress: 190/220Progress: 191/220Progress: 192/220Progress: 193/220Progress: 194/220Progress: 195/220Progress: 196/220Progress: 197/220Progress: 198/220Progress: 199/220Progress: 200/220Progress: 201/220Progress: 202/220Progress: 203/220Progress: 204/220Progress: 205/220Progress: 206/220Progress: 207/220Progress: 208/220Progress: 209/220Progress: 210/220Progress: 211/220Progress: 212/220Progress: 213/220Progress: 214/220Progress: 215/220Progress: 216/220Progress: 217/220Progress: 218/220Progress: 219/220Progress: 220/220
+
+Progress: 1/220
+Progress: 2/220
+Progress: 3/220
+Progress: 4/220
+Progress: 5/220
+Progress: 6/220
+Progress: 7/220
+Progress: 8/220
+Progress: 9/220
+Progress: 10/220
+Progress: 11/220
+Progress: 12/220
+Progress: 13/220
+Progress: 14/220
+Progress: 15/220
+Progress: 16/220
+Progress: 17/220
+Progress: 18/220
+Progress: 19/220
+Progress: 20/220
+Progress: 21/220
+Progress: 22/220
+Progress: 23/220
+Progress: 24/220
+Progress: 25/220
+Progress: 26/220
+Progress: 27/220
+Progress: 28/220
+Progress: 29/220
+Progress: 30/220
+Progress: 31/220
+Progress: 32/220
+Progress: 33/220
+Progress: 34/220
+Progress: 35/220
+Progress: 36/220
+Progress: 37/220
+Progress: 38/220
+Progress: 39/220
+Progress: 40/220
+Progress: 41/220
+Progress: 42/220
+Progress: 43/220
+Progress: 44/220
+Progress: 45/220
+Progress: 46/220
+Progress: 47/220
+Progress: 48/220
+Progress: 49/220
+Progress: 50/220
+Progress: 51/220
+Progress: 52/220
+Progress: 53/220
+Progress: 54/220
+Progress: 55/220
+Progress: 56/220
+Progress: 57/220
+Progress: 58/220
+Progress: 59/220
+Progress: 60/220
+Progress: 61/220
+Progress: 62/220
+Progress: 63/220
+Progress: 64/220
+Progress: 65/220
+Progress: 66/220
+Progress: 67/220
+Progress: 68/220
+Progress: 69/220
+Progress: 70/220
+Progress: 71/220
+Progress: 72/220
+Progress: 73/220
+Progress: 74/220
+Progress: 75/220
+Progress: 76/220
+Progress: 77/220
+Progress: 78/220
+Progress: 79/220
+Progress: 80/220
+Progress: 81/220
+Progress: 82/220
+Progress: 83/220
+Progress: 84/220
+Progress: 85/220
+Progress: 86/220
+Progress: 87/220
+Progress: 88/220
+Progress: 89/220
+Progress: 90/220
+Progress: 91/220
+Progress: 92/220
+Progress: 93/220
+Progress: 94/220
+Progress: 95/220
+Progress: 96/220
+Progress: 97/220
+Progress: 98/220
+Progress: 99/220
+Progress: 100/220
+Progress: 101/220
+Progress: 102/220
+Progress: 103/220
+Progress: 104/220
+Progress: 105/220
+Progress: 106/220
+Progress: 107/220
+Progress: 108/220
+Progress: 109/220
+Progress: 110/220
+Progress: 111/220
+Progress: 112/220
+Progress: 113/220
+Progress: 114/220
+Progress: 115/220
+Progress: 116/220
+Progress: 117/220
+Progress: 118/220
+Progress: 119/220
+Progress: 120/220
+Progress: 121/220
+Progress: 122/220
+Progress: 123/220
+Progress: 124/220
+Progress: 125/220
+Progress: 126/220
+Progress: 127/220
+Progress: 128/220
+Progress: 129/220
+Progress: 130/220
+Progress: 131/220
+Progress: 132/220
+Progress: 133/220
+Progress: 134/220
+Progress: 135/220
+Progress: 136/220
+Progress: 137/220
+Progress: 138/220
+Progress: 139/220
+Progress: 140/220
+Progress: 141/220
+Progress: 142/220
+Progress: 143/220
+Progress: 144/220
+Progress: 145/220
+Progress: 146/220
+Progress: 147/220
+Progress: 148/220
+Progress: 149/220
+Progress: 150/220
+Progress: 151/220
+Progress: 152/220
+Progress: 153/220
+Progress: 154/220
+Progress: 155/220
+Progress: 156/220
+Progress: 157/220
+Progress: 158/220
+Progress: 159/220
+Progress: 160/220
+Progress: 161/220
+Progress: 162/220
+Progress: 163/220
+Progress: 164/220
+Progress: 165/220
+Progress: 166/220
+Progress: 167/220
+Progress: 168/220
+Progress: 169/220
+Progress: 170/220
+Progress: 171/220
+Progress: 172/220
+Progress: 173/220
+Progress: 174/220
+Progress: 175/220
+Progress: 176/220
+Progress: 177/220
+Progress: 178/220
+Progress: 179/220
+Progress: 180/220
+Progress: 181/220
+Progress: 182/220
+Progress: 183/220
+Progress: 184/220
+Progress: 185/220
+Progress: 186/220
+Progress: 187/220
+Progress: 188/220
+Progress: 189/220
+Progress: 190/220
+Progress: 191/220
+Progress: 192/220
+Progress: 193/220
+Progress: 194/220
+Progress: 195/220
+Progress: 196/220
+Progress: 197/220
+Progress: 198/220
+Progress: 199/220
+Progress: 200/220
+Progress: 201/220
+Progress: 202/220
+Progress: 203/220
+Progress: 204/220
+Progress: 205/220
+Progress: 206/220
+Progress: 207/220
+Progress: 208/220
+Progress: 209/220
+Progress: 210/220
+Progress: 211/220
+Progress: 212/220
+Progress: 213/220
+Progress: 214/220
+Progress: 215/220
+Progress: 216/220
+Progress: 217/220
+Progress: 218/220
+Progress: 219/220
+Progress: 220/220
 (6) Counting BINDING SITES per promoter …
   motif   frequency
   +0_-3       0 binding sites in      0 promoters   0.00 % of all promoters

@@ -1,6 +1,6 @@
 # TE signature rows (T776)
 
-`rows.json`: the real BGC Annotate evidence rows of eleven genes of the kept EBC Starship batch (368 curated Starbase Starships,
+`rows.json`: the real BGC Annotate evidence rows of eleven genes of the kept workstation Starship batch (368 curated Starbase Starships,
 `results/<sample>/d_step2_bgc_annotate/evidence/*.tsv`), cut down to what decides each case of
 `tests/test_annotation_reconcile.py::TestTransposableElementSignatures`:
 

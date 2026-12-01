@@ -2305,7 +2305,7 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
     `deeptmhmm2: {requested: false, reason}` (a job that leaves nothing out has no such key). The member is never left out silently: the
     memory of the engine (or, on a native install, of the host: item 13) does not decide it, only this switch. What is lost, and that it is said, is in §14.11. Since T657 a native Linux install runs DeepTMHMM2 too (item 13), so the switch means the same on every platform; with T306's Phobius (the user's licensed copy) a Linux run has a transmembrane source whichever of the two the user leaves out.
 
-13. **Without containers (T656, the user's decision of 2026-11-02 for the EBC workstation: no root, no Docker access, no Podman or Apptainer, a full home disk: "no containers. interpro is linux native. just install it").**
+13. **Without containers (T656, the user's decision of 2026-11-02 for the Linux workstation: no root, no Docker access, no Podman or Apptainer, a full home disk: "no containers. interpro is linux native. just install it").**
     InterProScan 6's own documentation lists a container runtime as a requirement, so this is FunSuite's deployment, not upstream's documented one,
     and it is recorded as such everywhere (`execution: native`). The pipeline does not need the containers: without `-profile <engine>` Nextflow
     ignores each process's `container` directive and runs its script on the host, which finds its tool by name on `PATH` (the project's `bin/` is
@@ -2335,7 +2335,7 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
     `run_config_text(..., signalp_bin=, deeptmhmm2_bin=)`; a container run is untouched): no `-profile`; `PATH` led by the native environment's `bin/`; no `PYTHONPATH` and no
     perl library variable of the caller's shell; `FUNSUITE_INTERPROSCAN_LIB`; Nextflow's home and temporary directory (`NXF_HOME`, `NXF_TEMP`, `TMPDIR`) and the cache
     directories the tools would put in `HOME` (`MPLCONFIGDIR`, `XDG_CACHE_HOME`) in
-    `<run directory>/.funsuite_native/`, removed after the run, never in the user's `HOME` or `/tmp` (the EBC home disk is full: it is where a default
+    `<run directory>/.funsuite_native/`, removed after the run, never in the user's `HOME` or `/tmp` (the workstation's home disk is full: it is where a default
     Nextflow run keeps its home and plugin directory); the SignalP processes (`withName: 'RUN_SIGNALP_.*'`: `subworkflows/signalp` includes the module's two processes under the aliases `RUN_SIGNALP_CPU_EUK`, `RUN_SIGNALP_GPU_EUK` and the `_PROK` pair, and `withName` matches the alias) put the SignalP runtime's `bin/` first on their
     own `PATH` through a `beforeScript` of the run's Nextflow config, so no other process sees its `python`, and the DeepTMHMM2 processes
     (`withName: 'RUN_DEEPTMHMM2_.*'`: `RUN_DEEPTMHMM2_CPU` and `_GPU`) put theirs first the same way (T657); the executor's memory is the host's usable memory
@@ -2382,7 +2382,7 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
     exactly as for an engine. It is a limit, not what is free at that moment: another user's jobs on a shared host are not predictable, and the answer must be the same when the
     pre-flight is repeated. A host that reports nothing is not judged (`engine_memory_bytes: null`). The executor's `memory` is the same number (floored at 8,192 MiB and then
     recorded as `executor_memory_floored`), and the record says where it was read (`scheduling.memory_source`). One run holds about two DeepTMHMM2 tasks at once (half the run's CPUs
-    each, item 11), so a run in DeepTMHMM2's phase holds up to about 15 GB; twelve runs at once (the EBC batch) up to about 180 GB.
+    each, item 11), so a run in DeepTMHMM2's phase holds up to about 15 GB; twelve runs at once (the workstation batch) up to about 180 GB.
     *An install made by T656* lists one application fewer (no DeepTMHMM2): its pre-flight says the record does not list what is expected and asks for `funsuite setup --tools
     interproscan`, which creates the environment and rewrites the record and keeps the pipeline and the data.
     *Measured* (T656, 2026-11-02, a linux/amd64 `ubuntu:22.04` container on the Apple-silicon development host, 4 CPUs, run as an unprivileged user with
@@ -2416,12 +2416,12 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
     DeepTMHMM2 alone, the six proteins, `--cpus 4` so two threads for its task): the native run 88 s (the DeepTMHMM2 task 59.0 s, peak 5.80 GB) and the container route on the Mac
     (Docker, the same code, `execution` `container`, the image emulated) 89 s (61.8 s, 6.18 GB): the six prediction records, the 49 TSV rows and the JSON (order-insensitive)
     identical, `results.deeptmhmm2` 6 of 6 full-length in both, and the native run's config carried the `beforeScript` of `RUN_DEEPTMHMM2_.*` and the host's memory
-    (7,934 MiB, floored to 8,192, recorded). No `~/.nextflow` was written. **Not measured:** the speed on a real x86 CPU (the EBC host: `docs/linux_host.md` section 4.6 has the
+    (7,934 MiB, floored to 8,192, recorded). No `~/.nextflow` was written. **Not measured:** the speed on a real x86 CPU (the workstation host: `docs/linux_host.md` section 4.6 has the
     commands), a DeepTMHMM2 task of 100 proteins as the pipeline cuts them (the peak here is that of the largest of these runs, 5.6 GB; T482's 7.4 GB was measured on the container route
     and the floor stays), and a full `funsuite bgc-annotate` on a native install (the run function BGC Annotate calls was run, not the annotator).
 
 14. **A run Nextflow stops with `ERROR ~ Buffer underflow.` is run again once, in a new session (T726, the user's request of 2026-11-07).**
-    In the EBC batch of the 368 curated Starships (v0.2.0, native InterProScan, 12 workers of 4 CPUs) four Starships (SSB0005281.1, SSB0005223.1,
+    In the workstation batch of the 368 curated Starships (v0.2.0, native InterProScan, 12 workers of 4 CPUs) four Starships (SSB0005281.1, SSB0005223.1,
     SSB000288.1, SSB000665.1) failed in this annotator: one chunk's Nextflow run died about 20 s after it started with `ERROR ~ Buffer underflow.`
     (SSB000665.1 printed it twice), `-- Check script '.../pipeline/subworkflows/cath/main.nf' at line: 18` and `Join mismatch for the following entries:
     key=0 values=`, and each completed when the whole Starship was run again. *What was verified* (the classes of the Nextflow 26.04.3 jar in
@@ -3098,7 +3098,7 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
     `route` (`kind` `native` or `container`, and for a container the `engine`, `image`, `image_digest`, `platform`, `engine_architecture`, `emulated`, `engine_cpus`: read from the engine, never guessed from the host), `version_output` (the text
     and status the load check read) and `chunks_by_route`, counted from `raw/localization/<chunk>/targetp_run.json`, which each chunk keeps beside its summary (`not recorded` for a chunk made before T706); the tool run's `command` is the process
     as it started (the `docker run ...` with placeholders for the paths, the container's name and the caller's ids). **The route is not in the cache key:** the build is the same file (its manifest sha256 is in the key) and the container only supplies
-    a Linux userland; DTU's own example gives the shipped summary (made by DTU's native Linux run) byte for byte in the container. **Not measured:** the same proteins on a native Linux host against this Mac's container run (no Linux host was available to the card; the EBC
+    a Linux userland; DTU's own example gives the shipped summary (made by DTU's native Linux run) byte for byte in the container. **Not measured:** the same proteins on a native Linux host against this Mac's container run (no Linux host was available to the card; the workstation
     commands of `docs/linux_host.md` §4.7 do it). Floating-point differences between an emulated and a native CPU are possible in the last digit of a probability (six decimals), and `chunks_by_route` says which chunks came from which. Measured 2026-11-05 on this Mac (Docker Desktop 29.7.2, an arm64 VM, so the amd64 image is emulated; `docker
     info`: 10 CPUs): the pre-flight (`funsuite setup --check-only --tools targetp`) takes 1.5 s in all; `localization` on the 7 proteins of the trimmed Af293 fixture, 3 CPUs, took 6.6 s (TargetP's process 5.6 s), its summary equal to a direct container run of the same
     proteins (rows and parsed calls identical: 1 `SP`, 1 `mTP`, 5 `noTP`), and the 11 proteins of the first measurement (8 residues to 6,000, a terminal `*`) gave the same summary under the hardened flags as under the plain recipe.
@@ -5105,7 +5105,7 @@ a transporter's consistency with its topology is reconciliation's (P7, T279).
    downloads are pinned by size and sha256 with the date they were downloaded, **2026-11-04** (T665; first **2026-10-21**, with the substrate
    table renewed on 2026-10-22 by T428), which every run records as
    the database's version (`version_source` `pinned`, §3.4). **T665 (2026-11-04):** by 2026-11-03 the family table had grown (141,797 to 142,267 bytes) and the substrate script
-   answered HTTP 404 (it answered 200 on each of the four requests of 2026-11-04, with the same sorted lines each time), so a new installation (the EBC
+   answered HTTP 404 (it answered 200 on each of the four requests of 2026-11-04, with the same sorted lines each time), so a new installation (the workstation
    workstation, 2026-11-02) failed the pins. The user decided (decision 78) to re-pin the current state and recalibrate. What changed between the pins: the FASTA
    is the same file (`Last-Modified` 2025-08-04, sha256 `b0c74f910da3`); the family table has 2,301 lines (2,294), no longer has `9.B.62` (The Copper Resistance
    (CopD) Family), the only family of the FASTA whose row changed; the substrate table has 9,227 systems (9,224) and none of the 8,805
@@ -7251,7 +7251,7 @@ uninformative input that no rung names stays `hypothetical protein`.
       `proposed_none` and its gene count: the PI's to-sign list), the genes a signed `none` leaves unnamed and the tables' counts. `tests/benchmark/product_name_audit.py <results
       tree or batch>` reads kept trees (no tool runs, nothing is written), asks the package's own `product_names.signature_outcome` over the package's own tables and prints the
       three numbers below, the refusals, the signatures that wait and the N6 names that change; `tests/test_product_names_signatures.py` runs a real cut-down record for each cause.
-    - **Measured** on the 368-Starship batch (25,294 genes; kept trees of the EBC run of 2026-11-05; the kept trees hold no `z_work` caches and there is no reconcile-only
+    - **Measured** on the 368-Starship batch (25,294 genes; kept trees of the workstation run of 2026-11-05; the kept trees hold no `z_work` caches and there is no reconcile-only
       command, so the measurement re-runs `reconciliation` on the kept evidence tables: `reconcile()` over all 25,294 genes with the base commit's code reproduces every kept
       predicted name and rung (25,294 of 25,294), and the branch's code is compared with it). **Genes named `hypothetical protein`: kept 17,630 (69.7 %); as built 15,603 (61.7 %), the
       unsigned tables giving no name (1,558 named by N6 and 469 by N6c); if the PI signed every proposed row 14,521 (57.4 %)** (N6 1,558, N6a 437, N6b 727, N6c 387 named).
@@ -7312,7 +7312,7 @@ uninformative input that no rung names stays `hypothetical protein`.
       under the locus tag in the gene table and the sources in the evidence drawer (`utils/annotationRecord.ts` `geneSymbol`, `geneCharacterizedReferences`).
     - **Nothing reads it.** No role, class, level, flag, conflict, EC or summary reads a symbol or the text of a name (`tests/test_characterized_gene.py` rewrites the name and the symbol of the
       rows and compares every other field). `metadata.reconciliation.product_names` counts `genes_with_characterized_reference`, `genes_with_gene_symbol` and `gene_symbol_by_source`.
-    - **Measured** on the 368-Starship batch (25,294 genes; kept trees of the EBC run of 2026-11-05; `reconcile()` re-run on the kept evidence tables with the input labels the batch has, none:
+    - **Measured** on the 368-Starship batch (25,294 genes; kept trees of the workstation run of 2026-11-05; `reconcile()` re-run on the kept evidence tables with the input labels the batch has, none:
       the base commit, T780's, reproduces role, level and class of 25,294 of 25,294 genes and every name T780 produced; `reconciliation` replayed on one CPU for each code version). **70 genes have a
       characterized reference** (62 Swiss-Prot Fungi alone, 8 Swiss-Prot Fungi and FunBGCs: the afumA to afumD genes of SSB001884.1 and SSB002279.1; the 72 genes whose best Swiss-Prot hit is at
       95 % lose pgaB, whose every hit is of another family (R4), and one whose relation is not assessed). **68 take a name from rung N0b** (`hypothetical protein` 8, an InterPro name 22, a signature
@@ -8191,8 +8191,7 @@ claim about the fungal cell, and every sentence the annotator and the blocks wri
 row, `NOT_THE_FUNGAL_CELL` and `LOCALIZERS_QUESTION` in the blocks). The use case is a fungal effector delivered into a plant
 cell and then imported into a host organelle; the feature type is its own (`host_localization_prediction`) for the same reason.
 
-**1. The tool, as its own process.** LOCALIZER (Sperschneider, Catanzariti, DeBoer, Petre, Gardiner, Singh, Taylor, Dodds,
-Jones, Manners, Kazan and Taylor, "LOCALIZER: subcellular localization prediction of both plant and effector proteins in the
+**1. The tool, as its own process.** LOCALIZER (Sperschneider, Catanzariti, DeBoer, Petre, Gardiner, Singh, Dodds and Taylor, "LOCALIZER: subcellular localization prediction of both plant and effector proteins in the
 plant cell", *Scientific Reports* 7:44598, 2017, doi:10.1038/srep44598;
 [github.com/JanaSperschneider/LOCALIZER](https://github.com/JanaSperschneider/LOCALIZER)) predicts a chloroplast or
 mitochondrial transit peptide with WEKA 3.6.12 support vector machines over a sliding window of the sequence, and a nuclear

@@ -1,6 +1,6 @@
 """LOCALIZER wrapper: the installation, the pre-flight and the run of BGC Annotate's host-localization annotator (T831).
 
-LOCALIZER (Sperschneider, Catanzariti, DeBoer, Petre, Gardiner, Singh, Taylor, Dodds, Jones, Manners, Kazan, Taylor,
+LOCALIZER (Sperschneider, Catanzariti, DeBoer, Petre, Gardiner, Singh, Dodds and Taylor,
 "LOCALIZER: subcellular localization prediction of both plant and effector proteins in the plant cell", *Scientific Reports*
 7:44598, 2017, doi:10.1038/srep44598; https://github.com/JanaSperschneider/LOCALIZER) predicts, for a protein inside a PLANT
 cell, a chloroplast transit peptide, a mitochondrial transit peptide and a nuclear localization signal. Its two transit-peptide

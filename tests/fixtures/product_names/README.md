@@ -1,6 +1,6 @@
 # product_names fixtures (T778)
 
-`signature_genes.json`: the InterProScan `domain` rows of 27 genes (20 of T778, 7 of T780) of the **368-Starship batch** of 2026-11-05 (FunSuite-BGC-NP v0.2.0, run on the EBC
+`signature_genes.json`: the InterProScan `domain` rows of 27 genes (20 of T778, 7 of T780) of the **368-Starship batch** of 2026-11-05 (FunSuite-BGC-NP v0.2.0, run on the workstation
 workstation; the kept results trees `results/<sample>/d_step2_bgc_annotate/evidence/interproscan_ingest.tsv`, InterProScan 6.0.3.0, Pfam 38.2), one gene for each
 cause that left a gene named `hypothetical protein` under policy P18 rule version 3 (`docs/bgc_annotate.md` section 29 item 15). Each gene keeps its sample, locus tag,
 protein length (residues), the product and `product_source` the kept tree gave it (`kept_product`, `kept_source`) and its `domain` rows with the fields the naming reads

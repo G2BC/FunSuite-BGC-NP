@@ -36,7 +36,7 @@ describe('The sample picker lists the server\'s own results and each opened fold
     assert.strictEqual(AVAILABLE.length, 369);
     assert.deepStrictEqual(GROUPS.map((group) => [group.id, group.label, group.samples.length]), [
       [null, 'Results folder of this server', 1],
-      [FOLDER, '/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results', 368],
+      [FOLDER, '/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results', 368],
     ]);
     assert.strictEqual(bar.sampleCount(GROUPS), 369);
     assert.strictEqual(GROUPS[0].samples[0].key, GENOME);

@@ -1,6 +1,6 @@
 # Starbase curated Starship batch
 
-This folder runs FunSuite-BGC-NP over the 368 curated Starships of Starbase 0.4.0-pre. v0.1.0 ran them one at a time on one Mac; v0.2.0 runs all 368 again on a Linux workstation, the EBC workstation, twelve at a time on all its 48 threads (`--workers`, "On a Linux workstation" below). Each Starship's genes are predicted (Gene Prediction) and annotated, and each Starship is searched for biosynthetic gene clusters (BGCs) through the five analysis steps. The run produces the per-Starship results and the batch-wide tables behind the Mycology Nordics 2026 poster.
+This folder runs FunSuite-BGC-NP over the 368 curated Starships of Starbase 0.4.0-pre. v0.1.0 ran them one at a time on one Mac; v0.2.0 runs all 368 again on a Linux workstation, the Linux workstation, twelve at a time on all its 48 threads (`--workers`, "On a Linux workstation" below). Each Starship's genes are predicted (Gene Prediction) and annotated, and each Starship is searched for biosynthetic gene clusters (BGCs) through the five analysis steps. The run produces the per-Starship results and the batch-wide tables behind the Mycology Nordics 2026 poster.
 
 A Starship that fails is recorded with its reason, and the batch moves on to the next one. Failures are revisited by hand at the end.
 
@@ -70,7 +70,7 @@ v0.2.0 (linux-x86_64) was set up on the Linux workstation below, where the batch
 
 | Item | Value |
 | --- | --- |
-| Machine | The EBC workstation, a server shared with other users, used without root |
+| Machine | The Linux workstation, a server shared with other users, used without root |
 | Operating system | Ubuntu 22.04.5 LTS, Linux 5.15.0-181, glibc 2.35 |
 | CPU | 2 Intel Xeon Gold 6126 at 2.60 GHz: 2 sockets x 12 cores x 2 threads, 48 logical CPUs, AVX-512 |
 | Memory | 503 GiB |
@@ -148,7 +148,7 @@ scripts/starbase_batch/run_batch.sh --environment
 
 ## On a Linux workstation
 
-The same scripts run on the EBC workstation (Ubuntu 22.04, 2 x Xeon Gold 6126, 48 threads and 503 GiB of memory shared with other users) with 12 Starships at a time and 4 threads each, which takes all 48 threads. Memory is not the limit: the Mac ran one Starship at a time in 32 GB, so twelve fit easily in the 487 GiB the workstation had available (not measured there per Starship). What differs from the Mac:
+The same scripts run on the Linux workstation (Ubuntu 22.04, 2 x Xeon Gold 6126, 48 threads and 503 GiB of memory shared with other users) with 12 Starships at a time and 4 threads each, which takes all 48 threads. Memory is not the limit: the Mac ran one Starship at a time in 32 GB, so twelve fit easily in the 487 GiB the workstation had available (not measured there per Starship). What differs from the Mac:
 
 | | Mac | Linux workstation |
 | --- | --- | --- |
@@ -158,7 +158,7 @@ The same scripts run on the EBC workstation (Ubuntu 22.04, 2 x Xeon Gold 6126, 4
 | FunSuite servers | One, on 127.0.0.1:8710 | One for each worker, on 127.0.0.1:8710 to 8721, each with its own folders under `uploads/` and `server_cwd/` and its own log in `logs/` |
 | Environment record | `ENVIRONMENT-macos-arm64.md` | `ENVIRONMENT-linux-x86_64.md`: the operating system, kernel, glibc, CPU and AVX-512, memory, load, the free space of the batch folder and of `TMPDIR`, the open files limit, how InterProScan runs, conda and the FunSuite commit |
 
-The workers take Starships from one queue, the shortest first (with `--longest-first`, the longest first: then the long Starships do not run together at the end while the other workers wait, so the batch ends sooner; the EBC command uses it), and each worker runs one Starship at a time. `--cpus` is the threads of each Starship, not of the batch. A worker's server that stops fails only the Starship it was running and is started again; the other workers go on. The state files (`status.tsv`, `summary.tsv`, `failed.tsv`) are written one at a time and every Starship is recorded the moment it ends; `summary.tsv` shows a Starship that is running as `running`. The time-left estimate in the log divides the work left by the workers.
+The workers take Starships from one queue, the shortest first (with `--longest-first`, the longest first: then the long Starships do not run together at the end while the other workers wait, so the batch ends sooner; the workstation command uses it), and each worker runs one Starship at a time. `--cpus` is the threads of each Starship, not of the batch. A worker's server that stops fails only the Starship it was running and is started again; the other workers go on. The state files (`status.tsv`, `summary.tsv`, `failed.tsv`) are written one at a time and every Starship is recorded the moment it ends; `summary.tsv` shows a Starship that is running as `running`. The time-left estimate in the log divides the work left by the workers.
 
 The servers listen on 127.0.0.1 only, but the FunSuite server has no authentication and the workstation has other users logged in: any of them can reach those ports while the batch runs.
 
@@ -167,36 +167,36 @@ The workers share one IP address. Each server asks NCBI for host-genome annotati
 Before the first run:
 
 1. `funsuite setup` has finished on the host, and `funsuite setup --check-only` ends with every tool ready (`docs/linux_host.md`).
-2. The host profile is sourced with the work root, so that `HOME`, `TMPDIR` and the caches are off the full system disk: `source scripts/linux_host/funsuite-host.sh /mnt/sda/vogan_lab/alexander`. The batch refuses to start with under 5 GB free in `TMPDIR` (or `/tmp` when it is unset) and says so.
+2. The host profile is sourced with the work root, so that `HOME`, `TMPDIR` and the caches are off the full system disk: `source scripts/linux_host/funsuite-host.sh /data/funsuite`. The batch refuses to start with under 5 GB free in `TMPDIR` (or `/tmp` when it is unset) and says so.
 3. The Starbase export is on the work disk, and the results go there too, with 40 GB or more free.
 
 Run from the repository root. Check one Starship first, with the workers' thread count:
 
 ```bash
-export STARBASE_EXPORT=/mnt/sda/vogan_lab/alexander/starbase-0.4.0-pre-genbank
-scripts/starbase_batch/run_batch.sh --only SSB000003.1 --cpus 8 --batch-dir /mnt/sda/vogan_lab/alexander/funsuite-batch/check
+export STARBASE_EXPORT=/data/funsuite/starbase-0.4.0-pre-genbank
+scripts/starbase_batch/run_batch.sh --only SSB000003.1 --cpus 8 --batch-dir /data/funsuite/funsuite-batch/check
 ```
 
 Then start the whole batch in the background and follow its log (`--workers 12` starts twelve servers, so the first lines take a few minutes):
 
 ```bash
-mkdir -p /mnt/sda/vogan_lab/alexander/funsuite-batch
-nohup scripts/starbase_batch/run_batch.sh --workers 12 --cpus 4 --longest-first --batch-dir /mnt/sda/vogan_lab/alexander/funsuite-batch/starbase-curated > /mnt/sda/vogan_lab/alexander/funsuite-batch/batch.out 2>&1 &
-tail -f /mnt/sda/vogan_lab/alexander/funsuite-batch/starbase-curated/logs/driver.log
+mkdir -p /data/funsuite/funsuite-batch
+nohup scripts/starbase_batch/run_batch.sh --workers 12 --cpus 4 --longest-first --batch-dir /data/funsuite/funsuite-batch/starbase-curated > /data/funsuite/funsuite-batch/batch.out 2>&1 &
+tail -f /data/funsuite/funsuite-batch/starbase-curated/logs/driver.log
 ```
 
 `tmux` works as well: run the `nohup` command without `nohup`, `&` and the redirection, inside a tmux session, so that the log stays on the screen.
 
 To stop or resume:
 
-- `touch /mnt/sda/vogan_lab/alexander/funsuite-batch/starbase-curated/STOP`: every worker finishes the Starship it runs and takes no new one.
-- `kill $(cat /mnt/sda/vogan_lab/alexander/funsuite-batch/starbase-curated/batch.pid)`, or Ctrl-C in the terminal: every running job is cancelled at once and recorded as interrupted; the next run moves its partial results to `attempts/` and runs it again.
+- `touch /data/funsuite/funsuite-batch/starbase-curated/STOP`: every worker finishes the Starship it runs and takes no new one.
+- `kill $(cat /data/funsuite/funsuite-batch/starbase-curated/batch.pid)`, or Ctrl-C in the terminal: every running job is cancelled at once and recorded as interrupted; the next run moves its partial results to `attempts/` and runs it again.
 - Run the `nohup` command again to resume. Completed and failed Starships are skipped, and `--workers` and `--cpus` may differ from the earlier run.
 
 Once `funsuite setup` has finished, write the Linux environment record (the folder named in `--batch-dir` is the one whose disk it describes) and commit it beside the Mac's:
 
 ```bash
-scripts/starbase_batch/run_batch.sh --environment --batch-dir /mnt/sda/vogan_lab/alexander/funsuite-batch/starbase-curated > scripts/starbase_batch/ENVIRONMENT-linux-x86_64.md
+scripts/starbase_batch/run_batch.sh --environment --batch-dir /data/funsuite/funsuite-batch/starbase-curated > scripts/starbase_batch/ENVIRONMENT-linux-x86_64.md
 ```
 
 ## How the batch handles problems

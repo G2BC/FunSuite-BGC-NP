@@ -28,7 +28,7 @@ Update the host's checkout to the tag, as for v0.2.0 (`~/funsuite-ebc` is the Ma
 ```bash
 git -C ~/funsuite-ebc fetch --tags origin
 git -C ~/funsuite-ebc checkout v0.2.1
-rsync -a --exclude '/web/node_modules' ~/funsuite-ebc/ alexanderlenz@ebc-compute-16.ebc.uu.se:/mnt/sda/vogan_lab/alexander/FunSuite-BGC-NP/
+rsync -a --exclude '/web/node_modules' ~/funsuite-ebc/ <user>@<linux-host>:/mnt/sda/vogan_lab/alexander/FunSuite-BGC-NP/
 ```
 
 Then on the host, run the two Starships again through the batch, which records them as completed and collects their tables:
