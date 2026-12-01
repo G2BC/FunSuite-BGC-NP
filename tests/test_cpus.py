@@ -450,7 +450,8 @@ class TestAdaptersAndStrategies:
         "miniprot": ({}, "--cpus"),
     }
     #: No CPU-bound program: FunBGCeX (-w 1, one genome per process, T74) and the REST clients.
-    NO_CPUS = ("funbgcex", "npclassifier", "classyfire", "deeppk", "effectorp")  # EffectorP starts its 60 WEKA runs one after the other (T682)
+    # EffectorP starts its 60 WEKA runs one after the other (T682); LOCALIZER is serial too and starts pepstats, two JVMs and perl per protein (T831)
+    NO_CPUS = ("funbgcex", "npclassifier", "classyfire", "deeppk", "effectorp", "localizer")
 
     def _run(self, tool: str, config: dict, threads, tmp_path: Path) -> list[str]:
         from factory import ToolAdapterFactory

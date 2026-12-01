@@ -102,6 +102,7 @@ DATABASE_SOURCES: dict[str, tuple[DatabaseSource, ...]] = {
     "hitec": (_source("HIT-EC", "hitec", "hitec_root", "HITEC_MANIFEST", "version", "tag"),),
     "contp": (_source("ConTP", "contp", "contp_root", "CONTP_MANIFEST", "version", "tag"),),
     "effectorp": (_source("EffectorP", "effectorp", "effectorp_root", "EFFECTORP_MANIFEST", "version", "release_tag"),),
+    "localizer": (_source("LOCALIZER", "localizer", "localizer_root", "LOCALIZER_MANIFEST", "version", "release_tag"),),
     "funvfpred": (_source("FunVFPred", "funvfpred", "funvfpred_root", "FUNVFPRED_MANIFEST", "version"),),
     "baktfold": (_source("Baktfold database and ProstT5", "baktfold", "baktfold_root", "BAKTFOLD_MANIFEST", "database_version", "baktfold_version"),),
     "baktfold_labels": (_source("Baktfold label tables (InterPro, Pfam)", "baktfold_labels", "labels_root", "MANIFEST", "interpro_release", "pfam_release"),),

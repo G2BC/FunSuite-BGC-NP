@@ -1,0 +1,34 @@
+# Helper environment of BGC Annotate's host-localization annotator (T831): the runtime of LOCALIZER
+# (Sperschneider et al., Sci. Rep. 7:44598, 2017, doi:10.1038/srep44598; https://github.com/JanaSperschneider/LOCALIZER;
+# CSIRO Open Source Software License Agreement (GPLv3)).
+# LOCALIZER is a python 3 program (standard library only at the pinned commit) that starts three other programs by name:
+# `java` for the WEKA 3.6.12 support vector machines (weka.jar out of the zip the distribution ships, unzipped under
+# third_party/localizer by `funsuite setup --tools localizer`), `perl` for the NLStradamus script it ships, and `pepstats`
+# of the EMBOSS suite. So this environment holds python, an OpenJDK, perl and EMBOSS, nothing else. There is no system Java
+# on a clean Mac, and the 95 MB EMBOSS source tarball the distribution ships is deliberately NOT built: `pepstats` comes
+# from the `emboss` package here, reached through the one launcher `funsuite setup` writes at the path LOCALIZER derives
+# from its own Scripts/ directory, so no upstream file is edited.
+# Not a rule environment and a spec WITHOUT the funsuite package. BGC Annotate's `host_localization` annotator and
+# `funsuite localizer` run `python Scripts/LOCALIZER.py` (the pinned copy in third_party/localizer,
+# FUNSUITE_LOCALIZER_DIR) with this environment's interpreter and `bin/` first on PATH. `funsuite setup --tools localizer`
+# creates it and stores FUNSUITE_LOCALIZER_ENV (its prefix) in the funsuite environments. By hand:
+#   conda env create -f workflow/envs/localizer.yaml
+#   export FUNSUITE_LOCALIZER_ENV="$(conda env list | awk '$1=="funsuite-localizer"{print $NF}')"
+# The pins: python 3.12 (LOCALIZER.py runs on any python 3); openjdk 17 (WEKA 3.6.12 is Java 6 code; 17 is the long-term-support
+# release conda-forge builds for osx-arm64, osx-64, linux-64 and linux-aarch64, so no Rosetta); perl >= 5.30 as the cassis
+# environment pins it (NLStradamus is plain perl, verified on 5.44.0); emboss 6.6.0, the only release bioconda builds for
+# osx-arm64 (upstream's README names 6.5.7, which bioconda has for osx-64 alone; 6.6.0's pepstats was verified on 2026-11-27
+# to reproduce upstream's own documented output for its test set, `ToxA Y (0.877 | 62-130)`).
+# **Biopython is deliberately absent.** The pinned commit needs none, and biopython 1.82 changed both the letter sets and the
+# return order of ProtParam's secondary_structure_fraction, which the older v1.0.5 code path feeds to WEKA models that were
+# never retrained: with biopython 1.88 that path loses ToxA's chloroplast call entirely.
+# A test keeps LOCALIZER_PINNED_VERSIONS equal to these pins.
+name: funsuite-localizer
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.12
+  - openjdk=17
+  - perl>=5.30
+  - emboss=6.6.0

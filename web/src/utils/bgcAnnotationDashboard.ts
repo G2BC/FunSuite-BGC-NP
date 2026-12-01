@@ -17,7 +17,7 @@
  * Pure: no rendering, so `bgcAnnotationDashboard.test.mjs` runs it without a browser over the real records of the approved page.
  */
 import type { ConsolidatedBGC } from '../types/bgc';
-import { CLASS_LABELS, INTEGRITY_CHECK_TITLE, INTEGRITY_KINDS, INTEGRITY_KIND_LABELS, bgcAnnotation, curatedMatch, resistanceGate, type CuratedSourceView } from './annotationRecord.ts';
+import { CLASS_LABELS, HOST_COMPARTMENTS, INTEGRITY_CHECK_TITLE, INTEGRITY_KINDS, INTEGRITY_KIND_LABELS, bgcAnnotation, curatedMatch, hostCompartmentWords, resistanceGate, type CuratedSourceView } from './annotationRecord.ts';
 import type { DashboardGene } from './dashboardGenes.ts';
 import { roleWords } from './dashboardGenes.ts';
 import { ANNOTATION_ROLE_COLORS, ANNOTATION_ROLE_FALLBACK } from './colorScales.ts';
@@ -132,6 +132,20 @@ export interface VirulencePanel extends PanelBase {
   notCharted: string[];
 }
 
+/**
+ * Where the secreted proteins of the genes would go once they are inside a PLANT cell (T831, LOCALIZER): the genes called per compartment of the plant cell and the assessed-against-not-assessed
+ * split, counts only. **Not the fungal cell's localization** (fungi have no chloroplast), so every label names the compartment as the plant's; it sets no role and no level, and no gene is named.
+ */
+export interface HostLocalizationPanel extends PanelBase {
+  kind: 'hostLocalization';
+  /** The genes called per compartment of the plant cell, in the order chloroplast, mitochondrion, nucleus; a gene called for two compartments is counted under each. */
+  compartments: { key: string; label: string; count: number; tone: string }[];
+  /** The genes LOCALIZER was asked about and the genes it was not, as the parts of one whole; a part of 0 is not drawn. */
+  assessed: { key: string; label: string; count: number; tone: string }[];
+  /** `17 of 24 secreted proteins asked about were called`: the figures, never a gene. */
+  figures: { value: string; label: string }[];
+}
+
 export interface ResistancePanel extends PanelBase {
   kind: 'resistance';
   figures: { value: string; label: string }[];
@@ -141,7 +155,7 @@ export interface ResistancePanel extends PanelBase {
   copies: { key: string; label: string; count: number; tone: string }[];
 }
 
-export type BgcAnnotationPanel = RolesPanel | BarsPanel | DomainsPanel | FamiliesPanel | CuratedPanel | VirulencePanel | ResistancePanel;
+export type BgcAnnotationPanel = RolesPanel | BarsPanel | DomainsPanel | FamiliesPanel | CuratedPanel | VirulencePanel | ResistancePanel | HostLocalizationPanel;
 
 export interface BgcAnnotationView {
   /** The clusters with a curated reference of the label S1 or S2, and the label of the first cluster. */
@@ -169,6 +183,13 @@ export const INTEGRITY_STATES: Readonly<Record<string, { word: string; tone: str
 
 /** The colour of a role's bars: the one the role has everywhere else on the page. */
 const roleTone = (role: string): string => (ANNOTATION_ROLE_COLORS[role] ?? ANNOTATION_ROLE_FALLBACK).bg;
+
+/** The tone of each compartment of the HOST PLANT cell (T831), one token per compartment and one value per theme (`--dv-host-*` of `index.css`); a compartment with no token takes the section's bar. */
+const HOST_COMPARTMENT_TONES: Readonly<Record<string, string>> = {
+  chloroplast: 'var(--dv-host-chloroplast)',
+  mitochondrion: 'var(--dv-host-mitochondrion)',
+  nucleus: 'var(--dv-host-nucleus)',
+};
 
 /** The part of a bar that is not the cluster: the neutral of the page's ramp in the theme in force. */
 const REST_TONE = 'var(--dv-tone-3)';
@@ -392,11 +413,15 @@ export function meropsPanel(metadata: unknown, genes: readonly DashboardGene[], 
 }
 
 /**
- * The element-wide panels of the gene families, in the order of the page: the integrity check (a donut for each kind), precursor and tailoring enzymes, CAZymes, P450, MEROPS. `inside` is the locus tags of the genes of
- * the detected clusters (each bar is then split into the cluster and the rest of the element), or `null` for a Starship with no detected cluster and for a genome (one part).
+ * The element-wide panels of the gene families, in the order of the page: the integrity check (a donut for each kind), precursor and tailoring enzymes, CAZymes, P450, MEROPS and, last, where the
+ * genes' secreted proteins would go inside a PLANT cell (T831, drawn only where a gene carries that block). `inside` is the locus tags of the genes of the detected clusters (each bar is then split
+ * into the cluster and the rest of the element), or `null` for a Starship with no detected cluster and for a genome (one part).
  */
 export function elementPanels(metadata: unknown, genes: readonly DashboardGene[], inside: ReadonlySet<string> | null): BgcAnnotationPanel[] {
-  return [...integrityPanels(genes), precursorTailoring(genes, inside), cazymePanel(metadata, genes, inside), p450Panel(metadata, genes, inside), meropsPanel(metadata, genes, inside)].filter((panel): panel is BarsPanel | FamiliesPanel => panel !== null);
+  // prettier-ignore
+  return [...integrityPanels(genes), precursorTailoring(genes, inside), cazymePanel(metadata, genes, inside), p450Panel(metadata, genes, inside), meropsPanel(metadata, genes, inside)].filter(
+    (panel): panel is BarsPanel | FamiliesPanel => panel !== null,
+  );
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -687,6 +712,44 @@ export function virulencePanel(metadata: unknown, genes: readonly DashboardGene[
     notCharted: [
       ...(claimed.length - supported.length > 0 ? [`${n0(claimed.length - supported.length)} candidates not charted`] : []),
       ...(negative > 0 ? [`${n0(negative)} tested, no virulence phenotype`] : []),
+    ],
+  };
+}
+
+/**
+ * Where the genes' secreted proteins would go inside a PLANT cell (T831, rule BA-54): the genes called per compartment of the plant cell and the genes LOCALIZER was asked about against the genes
+ * it was not. `null` where no gene of the set carries the block (a result written before the card, or a run the host gate stopped: LOCALIZER runs only under a declared plant host), so the panel
+ * does not exist for a run that never asked; a set whose genes were all asked about and none called keeps the panel, which is a result. Counts only: no gene is named, and nothing here is the
+ * fungal cell's localization.
+ *
+ * It is drawn in the GENE ANNOTATION section of both dashboards (the user's instruction of 2026-11-27), beside the fungal cell's localization panel, not in BGC Annotation: the two Gene
+ * Annotation views build it (`starshipDashboard.geneAnnotationView`, `genomeDashboard`) and their sections draw it. It lives here because it reads a `DashboardGene` and shares the panel kinds.
+ */
+export function hostLocalizationPanel(genes: readonly DashboardGene[]): HostLocalizationPanel | null {
+  const read = genes.filter((gene) => gene.hostLocalization !== null);
+  if (read.length === 0) return null;
+  const assessed = read.filter((gene) => gene.hostLocalization?.status === 'assessed');
+  const called = assessed.filter((gene) => (gene.hostLocalization?.compartments ?? []).length > 0);
+  const compartments = HOST_COMPARTMENTS.flatMap((compartment) => {
+    const count = called.filter((gene) => (gene.hostLocalization?.compartments ?? []).includes(compartment)).length;
+    return count === 0 ? [] : [{ key: compartment, label: hostCompartmentWords(compartment), count, tone: HOST_COMPARTMENT_TONES[compartment] ?? 'var(--dv-bar)' }];
+  });
+  return {
+    kind: 'hostLocalization',
+    key: 'host-localization',
+    title: 'Inside the plant cell',
+    unit: 'genes; a gene called for two compartments is counted under each',
+    rule: 'BA-54',
+    span: 4,
+    compartments,
+    assessed: [
+      { key: 'called', label: 'Called a compartment', count: called.length, tone: 'var(--dv-bar)' },
+      { key: 'none', label: 'Asked about, none called', count: assessed.length - called.length, tone: 'var(--dv-tone-3)' },
+      { key: 'not_assessed', label: 'Not asked about', count: read.length - assessed.length, tone: 'var(--dv-tone-4)' },
+    ].filter((part) => part.count > 0),
+    figures: [
+      { value: `${n0(called.length)} of ${n0(assessed.length)}`, label: 'secreted proteins asked about were called' },
+      ...(read.length - assessed.length > 0 ? [{ value: n0(read.length - assessed.length), label: 'not asked about' }] : []),
     ],
   };
 }

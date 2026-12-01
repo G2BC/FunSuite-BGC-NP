@@ -29,6 +29,7 @@ from .funvfpred import FunvfpredAdapter
 from .hitec import HitecAdapter
 from .icsbgc import IcsBgcAdapter
 from .interproscan import InterProScanAdapter
+from .localizer import LocalizerAdapter
 from .maspr import MasprAdapter
 from .merops import MeropsAdapter
 from .metaeuk import MetaeukAdapter
@@ -71,6 +72,7 @@ __all__ = [
     "HitecAdapter",
     "IcsBgcAdapter",
     "InterProScanAdapter",
+    "LocalizerAdapter",
     "MasprAdapter",
     "MeropsAdapter",
     "MibigBlastAdapter",

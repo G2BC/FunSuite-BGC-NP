@@ -699,6 +699,17 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     "effectorp": {
         "fungal_mode": False,
     },
+    # BGC Annotate's host-localization annotator (T831, spec docs/bgc_annotate.md §32.16): the constants of every `host_localization` run, a constant of the code
+    # (see FIXED_SECTIONS), recorded in the run and in the cache key. `mode` is LOCALIZER's own `-e` (effector mode: the protein is asked about as it would be
+    # inside a plant cell, with its secretion signal removed); `mature_input` is its `-M`, which says the sequence given is already mature, so FunSuite cuts at
+    # the cleavage site SignalP or TargetP recorded for the protein instead of upstream's fixed `-S 20` guess. `refuse_ambiguous_residues` is FunSuite's own
+    # reproducibility rule: upstream's functions.filterX replaces every B, Z and X with random.choice and seeds nothing, so a protein carrying one is recorded
+    # `not_assessed` rather than given a score that changes at every run. The window probability floor (0.6) is LOCALIZER's own constant, not an option here.
+    "localizer": {
+        "mode": "effector",
+        "mature_input": True,
+        "refuse_ambiguous_residues": True,
+    },
     # BGC Annotate's animal-track virulence classifier (T683, board decision 79, spec docs/bgc_annotate.md §32.13): the constants of every `funvfpred` run, a constant of the
     # code (see FIXED_SECTIONS), recorded in the run and in the cache key. `unirep_max_residues` is upstream's own (`extract_unirep_features` encodes `seq[:1024]`; AAC and DDE use
     # the whole protein) and is not an option; the forest has no decision threshold of its own (its call is the larger of the two class probabilities). `model` (T715, board
@@ -1151,6 +1162,7 @@ FIXED_SECTIONS: frozenset[str] = frozenset(
         "tcdb",
         "phibase",
         "effectorp",
+        "localizer",
         "funvfpred",
         "baktfold",
         "structure_search",
@@ -1253,6 +1265,10 @@ TOOL_TIMEOUTS_MIN: dict[str, int] = {
     # `funsuite effectorp` (T682): EffectorP 3.0 on a sample's BGC proteins or a FASTA; inside `funsuite bgc-annotate` (the effector_predict annotator) it runs under
     # bgc_annotate.
     "effectorp": 1440,
+    # `funsuite localizer` (T831): LOCALIZER on a sample's secreted BGC proteins or a FASTA. It is serial and launches pepstats, two JVMs and perl for EVERY protein
+    # (about one second each, measured on 2026-11-27), so a chunk of a few hundred proteins is minutes; inside `funsuite bgc-annotate` (the host_localization
+    # annotator) it runs under bgc_annotate.
+    "localizer": 1440,
     # `funsuite funvfpred` (T683): FunVFPred's random forest and TAPE's UniRep embedding on a sample's BGC proteins or a FASTA (about 7 ms a residue on one CPU); inside `funsuite bgc-annotate`
     # (the funvfpred annotator) it runs under bgc_annotate.
     "funvfpred": 1440,

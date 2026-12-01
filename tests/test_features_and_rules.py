@@ -131,9 +131,9 @@ def test_a_release_pin_the_document_states_is_the_codes():
     text = _text()
     missing = [phrase for phrase, _ in pins if phrase not in text]
     assert missing == [], f"the document does not state: {missing}"
-    # Twenty-one annotators run by default, one is opt-in, reconciliation runs last.
-    assert len(default_annotator_names()) == 21
-    assert "Twenty-one annotators run by default" in text
+    # Twenty-two annotators run by default (T831 added host_localization), one is opt-in, reconciliation runs last.
+    assert len(default_annotator_names()) == 22
+    assert "Twenty-two annotators run by default" in text
 
 
 def test_rule_ids_are_unique_and_every_reference_resolves():

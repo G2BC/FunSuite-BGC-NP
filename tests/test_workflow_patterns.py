@@ -531,6 +531,7 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "helixer_linux.yaml": set(),  # the same helper env on Linux, with the rust that can share an environment with HDF5 1.12.1 there (T658)
     "contp.yaml": set(),  # helper env of ConTP 1.0.0, run by the batch driver of the contp annotator (T540)
     "effectorp.yaml": set(),  # helper env of EffectorP 3.0 (python and OpenJDK 17), run as its own process by the effector_predict annotator (T682)
+    "localizer.yaml": set(),  # helper env of LOCALIZER (python, OpenJDK 17, perl, EMBOSS), run as its own process by the host_localization annotator (T831)
     "funvfpred.yaml": set(),  # helper env of FunVFPred, whose batch driver the funvfpred annotator runs by path (T683)
     "baktfold.yaml": set(),  # helper env of Baktfold 0.4.0, whose baktfold program `funsuite baktfold` runs as two processes (T287)
     "geneml.yaml": set(),  # helper env of geneML 1.3.2, whose `geneml` command Gene Prediction runs as its own process (T548)
@@ -622,6 +623,7 @@ HELPER_ENVS = {
     "helixer_linux.yaml",
     "contp.yaml",
     "effectorp.yaml",
+    "localizer.yaml",
     "funvfpred.yaml",
     "baktfold.yaml",
     "geneml.yaml",
@@ -2783,17 +2785,20 @@ class TestOnstartBgcAnnotateGate(unittest.TestCase):
         tools_of.assert_called_once_with(["self_resistance", "reference_homology"], "gene_prediction", "unknown")
 
     def test_the_gate_asks_for_a_host_gated_classifier_only_under_a_host_that_runs_it(self):
-        """T683 (decision 79): `bgc_annotate.host_context` is the sample's host for the whole run; EffectorP (plant, both) and FunVFPred (animal, both) record themselves
-        not requested under any other host, so a run that declares none (the curated-Starship batch) needs neither installed."""
-        listed = _no_bgc_mining(bgc_annotate=["effector_predict", "funvfpred", "reference_homology"])
+        """T683 (decision 79), T831: `bgc_annotate.host_context` is the sample's host for the whole run; EffectorP and LOCALIZER (plant, both) and FunVFPred (animal, both)
+        record themselves not requested under any other host, so a run that declares none (the curated-Starship batch) needs none of the three installed."""
+        listed = _no_bgc_mining(bgc_annotate=["effector_predict", "host_localization", "funvfpred", "reference_homology"])
         seen = {
-            host: [tool for tool in _gate({"tools": listed, **({} if host is None else {"bgc_annotate": {"host_context": host}})})["tools"]["bgc_annotate"] if tool in ("effectorp", "funvfpred")]
+            host: [tool for tool in _gate({"tools": listed, **({} if host is None else {"bgc_annotate": {"host_context": host}})})["tools"]["bgc_annotate"] if tool in ("effectorp", "localizer", "funvfpred")]
             for host in (None, "unknown", "plant", "animal", "both")
         }
-        self.assertEqual(seen, {None: [], "unknown": [], "plant": ["effectorp"], "animal": ["funvfpred"], "both": ["effectorp", "funvfpred"]})
+        self.assertEqual(
+            seen,
+            {None: [], "unknown": [], "plant": ["effectorp", "localizer"], "animal": ["funvfpred"], "both": ["effectorp", "localizer", "funvfpred"]},
+        )
         with mock.patch("funsuite_bgc_np.bgc_annotate.annotator.annotator_tools", return_value=[]) as tools_of:
             _gate({"tools": listed, "bgc_annotate": {"host_context": "animal"}})
-        tools_of.assert_called_once_with(["effector_predict", "funvfpred", "reference_homology"], None, "animal")
+        tools_of.assert_called_once_with(["effector_predict", "host_localization", "funvfpred", "reference_homology"], None, "animal")
 
 
 class TestOnstartAntismashProfile(unittest.TestCase):
@@ -4349,6 +4354,7 @@ _TIMEOUT_COMMANDS = {
     "tcdb": "tcdb",
     "phibase": "phibase",
     "effectorp": "effectorp",
+    "localizer": "localizer",
     "funvfpred": "funvfpred",
     "baktfold": "baktfold",
     "gene-prediction": "gene_prediction",
@@ -4392,6 +4398,7 @@ _TIMEOUT_ADAPTERS = {
     "tcdb": ({}, "tcdb"),
     "phibase": ({}, "phibase"),
     "effectorp": ({}, "effectorp"),
+    "localizer": ({}, "localizer"),
     "funvfpred": ({}, "funvfpred"),
     "baktfold": ({}, "baktfold"),
     "geneml": ({}, "geneml"),

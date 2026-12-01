@@ -87,6 +87,7 @@ from .eggnog import EGGNOG_ENV_FILE, EGGNOG_ENV_NAME, EGGNOG_ENV_VAR
 from .fbgm import FBGM_ENV_FILE, FBGM_ENV_NAME, FBGM_ENV_VAR
 from .contp import CONTP_ENV_FILE, CONTP_ENV_NAME, CONTP_ENV_VAR
 from .effectorp import EFFECTORP_ENV_FILE, EFFECTORP_ENV_NAME, EFFECTORP_ENV_VAR
+from .localizer import LOCALIZER_ENV_FILE, LOCALIZER_ENV_NAME, LOCALIZER_ENV_VAR
 from .funvfpred import FUNVFPRED_ENV_FILE, FUNVFPRED_ENV_NAME, FUNVFPRED_ENV_VAR
 from .hitec import HITEC_ENV_FILE, HITEC_ENV_NAME, HITEC_ENV_VAR, HITEC_MACOS_ENV_FILE
 from .funbgcex import FUNBGCEX_ENV_FILE, FUNBGCEX_ENV_NAME, FUNBGCEX_ENV_VAR
@@ -346,6 +347,18 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         EFFECTORP_ENV_NAME,
         carries_funsuite=False,
         variable=EFFECTORP_ENV_VAR,
+    ),
+    # The runtime of the LOCALIZER wrapper (T831): python 3.12, conda-forge's OpenJDK 17 (the WEKA 3.6.12 support vector machines), perl (the NLStradamus script the
+    # distribution ships) and bioconda's EMBOSS 6.6.0, whose `pepstats` LOCALIZER starts by name; the 95 MB EMBOSS source tarball upstream ships is not built, so the
+    # one launcher `funsuite setup` writes points at this environment's pepstats. BGC Annotate's host_localization annotator and `funsuite localizer` run
+    # `python Scripts/LOCALIZER.py` with this interpreter and the JVM's bin/ on PATH, from any funsuite environment. Biopython is deliberately absent (see the spec).
+    # Every package has a native osx-arm64, osx-64 and linux-64 build, so no Rosetta.
+    CondaEnvSpec(
+        "localizer",
+        LOCALIZER_ENV_FILE,
+        LOCALIZER_ENV_NAME,
+        carries_funsuite=False,
+        variable=LOCALIZER_ENV_VAR,
     ),
     # The runtime of the FunVFPred wrapper (T683, board decision 79): python 3.12, conda-forge's CPU PyTorch 2.7.0, scikit-learn 1.6.1, numpy 2.0.2 and the rest of the authors'
     # Docker image's versions, and TAPE (tape-proteins 0.5, PyPI only, installed hash-checked by funvfpred.post-deploy.sh): the batch driver imports upstream's predict_virulence.py in

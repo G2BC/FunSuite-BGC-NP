@@ -17,6 +17,7 @@ import { AnnotatorNotRun } from './AnnotatorStates';
 import { KnownClusterChip } from '../common/KnownClusterCell';
 import { RuleLink } from '../common/RuleLink';
 import { KNOWN_CLUSTER_WORDS } from '../../utils/knownCluster';
+import { HostLocalizationSection } from './HostLocalization';
 import { ResistanceCandidatesSection } from './ResistanceCandidates';
 import { StarshipPositionLine } from './VirulenceAxis';
 
@@ -261,6 +262,8 @@ export const BgcAnnotationCard: React.FC<{ summary: BgcSummaryView; resistanceSu
       <StarshipPositionLine view={summary.starshipCargo} />
 
       <ResistanceCandidatesSection view={summary.resistanceBlock} surfaced={resistanceSurfaced} />
+
+      <HostLocalizationSection view={summary.hostLocalization} />
     </section>
   );
 };

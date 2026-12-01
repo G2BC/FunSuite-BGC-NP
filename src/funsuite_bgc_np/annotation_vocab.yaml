@@ -81,7 +81,10 @@
 # reference is a protein the domain's rule lists as lacking the same residue (the rule's `members_without`): it keeps E1.
 # 1.28.0 (T826, the user's decisions of 2026-11-20): seven roles for genes whose function is known and is not biosynthetic (§4.3): signaling, nonself_recognition, meiotic_drive, virulence,
 # stress_resistance, dna_chromatin and other_cellular. Roles are only added, so a report written before loads unchanged (its role_counts lack the seven keys, which read as 0).
-version: "1.28.0"
+# 1.29.0 (T831): the annotator `host_localization` (LOCALIZER, host-gated to host_context plant or both) and its feature type `host_localization_prediction`, where a secreted protein would go
+# once it is inside the HOST PLANT cell (a chloroplast or mitochondrial transit peptide, or an NLS). It is NOT the `localization` annotator's question, which is the fungal cell's: fungi have
+# no chloroplast, and a row of this type says so. An ml_prediction, so P3 holds it at E4; it is in `never_informs_level`, informs no level, sets no role and no policy reads it.
+version: "1.29.0"
 
 # §5. Only reconciliation (T279) assigns a gene's level; an annotator writes `level_hint`.
 levels:
@@ -194,6 +197,11 @@ annotators:
   # Built by T682 (decision 79): EffectorP 3.0, host-gated to host_context plant or both, E4 at most; bgc_annotate/effector_predict.py, docs/bgc_annotate.md §32.12.
   effector_predict:
     card: T682
+    default: true
+  # Built by T831: LOCALIZER, host-gated to host_context plant or both, on the proteins `localization` recorded a signal peptide for, cut at that site; E4 at most;
+  # bgc_annotate/host_localization.py, docs/bgc_annotate.md §32.16. It must come after `localization`, whose signal_peptide rows it reads.
+  host_localization:
+    card: T831
     default: true
   funvfpred:
     card: T683
@@ -616,6 +624,15 @@ feature_types:
     source: EffectorP 3.0, plant track only (host_context plant or both); an ML classifier capped at E4, which may rise only to the level T688's measured constants give; never sets a role (T682, T677 D3 = B, decision 79)
     emitters:
       - {card: T682, annotator: effector_predict, evidence_class: ml_prediction}
+  host_localization_prediction:
+    scope: [gene]
+    source: >-
+      LOCALIZER, plant track only (host_context plant or both), on a protein the localization annotator recorded a signal peptide for, cut at that cleavage site and given
+      to LOCALIZER's effector mode as a mature sequence: where the protein would go once it is INSIDE A PLANT CELL (a chloroplast or mitochondrial transit peptide, or a
+      nuclear localization signal). This is not the fungal cell's localization, which is the `localization` annotator's `subcellular_location` and `signal_peptide` rows;
+      fungi have no chloroplast. An ML classifier capped at E4; it informs no level, sets no role and no policy reads it (T831)
+    emitters:
+      - {card: T831, annotator: host_localization, evidence_class: ml_prediction}
   virulence_prediction:
     scope: [gene]
     source: FunVFPred, animal / human track (host_context animal or both); an ML classifier trained on Candida, E5 until locally calibrated and then no higher than the level T688's measured constants give; never sets a role (T683, T677 D3 = B, decision 79)

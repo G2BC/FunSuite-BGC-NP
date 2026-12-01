@@ -13,8 +13,8 @@
  */
 import type { ConsolidatedBGC, ConsolidatedSampleReport, GenePredictionSummary } from '../types/bgc';
 import { bgcAnnotateStates, classWordFor, hostContextLine } from './annotationRecord.ts';
-import { bgcAnnotationView, elementPanels } from './bgcAnnotationDashboard.ts';
-import type { BgcAnnotationPanel, BgcAnnotationView, ClusterInput } from './bgcAnnotationDashboard.ts';
+import { bgcAnnotationView, elementPanels, hostLocalizationPanel } from './bgcAnnotationDashboard.ts';
+import type { BgcAnnotationPanel, BgcAnnotationView, ClusterInput, HostLocalizationPanel } from './bgcAnnotationDashboard.ts';
 import { bioactivitiesView } from './bioactivitiesDashboard.ts';
 import type { BioactivitiesView } from './bioactivitiesDashboard.ts';
 import { chemicalClassificationView } from './chemicalClassificationDashboard.ts';
@@ -338,12 +338,17 @@ export interface GeneAnnotationView {
   figures: GeneAnnotationFigures;
   go: GoView | null;
   coverage: CoverageRow[];
+  /**
+   * Where LOCALIZER predicts the element's secreted proteins would go inside a PLANT cell (T831), beside the fungal cell's localization panel. `null` when no gene carries a block: the run
+   * declared no plant host (the annotator is gated), it did not run, or the result was written before the card.
+   */
+  hostLocalization: HostLocalizationPanel | null;
 }
 
 /** The Gene Annotation section: `null` where the dataset holds no gene or none that BGC Annotate summarised. */
 export function geneAnnotationView(report: ConsolidatedSampleReport, genes: DashboardGenes): GeneAnnotationView | null {
   if (genes.state !== 'genes' || !genes.genes.some((gene) => gene.summarised)) return null;
-  return { genes: genes.genes, figures: geneAnnotationFigures(genes.genes), go: goSlimView(report.metadata), coverage: annotatorCoverage(report.metadata) };
+  return { genes: genes.genes, figures: geneAnnotationFigures(genes.genes), go: goSlimView(report.metadata), coverage: annotatorCoverage(report.metadata), hostLocalization: hostLocalizationPanel(genes.genes) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

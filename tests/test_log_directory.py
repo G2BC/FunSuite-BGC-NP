@@ -99,6 +99,7 @@ ROWS: dict[str, Row] = {
     "tcdb": (["{tmp}/results/S1"], _under("results", "S1")),
     "phibase": (["{tmp}/results/S1"], _under("results", "S1")),
     "effectorp": (["{tmp}/results/S1"], _under("results", "S1")),
+    "localizer": (["{tmp}/results/S1"], _under("results", "S1")),
     "funvfpred": (["{tmp}/results/S1"], _under("results", "S1")),
     "baktfold": (["{tmp}/results/S1"], _under("results", "S1")),
     # nothing to be beside: the current directory (setup, bootstrap-*) or each web job's own sample (view)
@@ -113,6 +114,7 @@ ROWS: dict[str, Row] = {
     "bootstrap-hitec": ([], lambda tmp: None),
     "bootstrap-contp": ([], lambda tmp: None),
     "bootstrap-effectorp": ([], lambda tmp: None),
+    "bootstrap-localizer": ([], lambda tmp: None),
     "bootstrap-funvfpred": ([], lambda tmp: None),
     "bootstrap-baktfold": ([], lambda tmp: None),
     "bootstrap-tiberius": ([], lambda tmp: None),

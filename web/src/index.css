@@ -400,6 +400,9 @@ html:has(header :focus-visible) {
   --dv-compound-6: theme('colors.mark.compound-6.DEFAULT');
   --dv-curated: theme('colors.mark.curated.DEFAULT');
   --dv-predicted: theme('colors.mark.predicted.DEFAULT');
+  --dv-host-chloroplast: theme('colors.host.chloroplast.DEFAULT');
+  --dv-host-mitochondrion: theme('colors.host.mitochondrion.DEFAULT');
+  --dv-host-nucleus: theme('colors.host.nucleus.DEFAULT');
   --dv-family-ipr: theme('colors.family.ipr');
   --dv-family-pfam: theme('colors.family.pfam');
   --dv-family-other: theme('colors.family.other');
@@ -448,6 +451,9 @@ html:has(header :focus-visible) {
   --dv-heat-2: theme('colors.chart.heat-2.dark');
   --dv-heat-3: theme('colors.chart.heat-3.dark');
   --dv-heat-4: theme('colors.chart.heat-4.dark');
+  --dv-host-chloroplast: theme('colors.host.chloroplast.dark');
+  --dv-host-mitochondrion: theme('colors.host.mitochondrion.dark');
+  --dv-host-nucleus: theme('colors.host.nucleus.dark');
   --dv-compound-1: theme('colors.mark.compound-1.dark');
   --dv-compound-2: theme('colors.mark.compound-2.dark');
   --dv-compound-3: theme('colors.mark.compound-3.dark');

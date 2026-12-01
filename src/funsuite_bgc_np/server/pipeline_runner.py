@@ -55,6 +55,7 @@ from ..bgc_annotate import structure_search as structure_search_module
 from ..bgc_annotate.curated_match import gene_roles_version as curated_gene_roles_version
 from ..bgc_annotate.phibase import tracks_for as phibase_tracks_for
 from ..bgc_annotate.effector_predict import gate_reason as effectorp_gate_reason
+from ..bgc_annotate.host_localization import gate_reason as localizer_gate_reason
 from ..bgc_annotate.family_names import FAMILY_NAMES_SUMMARY_KEY
 from ..bgc_annotate.go_summary import GO_TERMS_SUMMARY_KEY
 from ..bgc_annotate.funvfpred import gate_reason as funvfpred_gate_reason
@@ -108,6 +109,7 @@ from ..kofamscan import DATABASE_RELEASE as KOFAM_DATABASE_RELEASE
 from ..kofamscan import KOFAMSCAN_COMMIT, KOFAMSCAN_VERSION
 from ..effectorp import EFFECTORP_COMMIT, EFFECTORP_VERSION, STATED_FALSE_POSITIVE_RATES as EFFECTORP_RATES, WEKA_VERSION as EFFECTORP_WEKA_VERSION
 from ..funvfpred import FUNVFPRED_COMMIT, FUNVFPRED_VERSION, MODEL_LICENCES, selected_model_kind
+from ..localizer import LOCALIZER_COMMIT, LOCALIZER_VERSION, WEKA_VERSION as LOCALIZER_WEKA_VERSION
 from ..merops_db import LIBRARY as MEROPS_LIBRARY
 from ..merops_db import RELEASE as MEROPS_RELEASE
 from ..phibase_db import RELEASE as PHIBASE_RELEASE
@@ -2017,6 +2019,18 @@ def job_parameters(
             "stated_false_positive_rates": dict(EFFECTORP_RATES),
             "options": defaults("effectorp"),
         }
+    if "host_localization" in annotators:
+        # LOCALIZER (T831): the release and commit, WEKA's version, whether the job's host context lets it run (a gated job records the reason) and the constants of every
+        # run (copied from the table). Its answer is about the inside of a plant cell, never the fungal cell's localization, which `localization` records.
+        localizer_gate = localizer_gate_reason(check_host_context(host_context))
+        bgc_annotate["host_localization"] = {
+            "version": LOCALIZER_VERSION,
+            "commit": LOCALIZER_COMMIT,
+            "weka": LOCALIZER_WEKA_VERSION,
+            "runs": localizer_gate is None,
+            "host_gate_reason": localizer_gate,
+            "options": defaults("localizer"),
+        }
     if "funvfpred" in annotators:
         # FunVFPred (T683): the code commit, whether the job's host context lets it run (a gated job records the reason), the level a row starts at (E5, not locally calibrated),
         # the forest that answers and the constants of every run (copied from the table).
@@ -3413,7 +3427,7 @@ def run_pipeline_worker(
                 job_id,
                 f"Pre-flight verification ({step_position(BGC_ANNOTATE)}): {tool}: not verified, the input is a Gene Prediction single sequence and no annotator of this job reads it",
             )
-        # The job's host context decides what is verified too (T683, decision 79): a host-gated annotator (EffectorP for plant or both, FunVFPred for animal or both) that does not run under it
+        # The job's host context decides what is verified too (T683, decision 79): a host-gated annotator (EffectorP and LOCALIZER for plant or both, FunVFPred for animal or both) that does not run under it
         # records itself not requested and its files and environment are not demanded, as `funsuite bgc-annotate --host-context` does.
         for tool, why in tools_left_out_for_host(parameters[BGC_ANNOTATE]["annotators"], host_context, annotate_input):
             job_manager.append_log(job_id, f"Pre-flight verification ({step_position(BGC_ANNOTATE)}): {tool}: not verified, {why}")

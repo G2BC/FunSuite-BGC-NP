@@ -408,6 +408,21 @@ licences. FunSuite's licence does not change any of these terms.
   redistributed with FunSuite. EffectorP was trained on plant-pathogen effectors; its output is a prediction
   capped at E4 and never a role.
 
+- LOCALIZER, the predictor of chloroplast and mitochondrial transit peptides and nuclear localization
+  signals for plant proteins and for fungal effectors inside the plant cell
+  (T831; https://github.com/JanaSperschneider/LOCALIZER, commit f9ed4cb6061f148ccd8d1142628cfbad168926a8;
+  Sperschneider, Catanzariti, DeBoer, Petre, Gardiner, Singh, Taylor, Dodds, Jones, Manners, Kazan and Taylor,
+  Scientific Reports 7:44598, 2017, DOI 10.1038/srep44598) and the WEKA 3.6.12 and NLStradamus programs it starts,
+  run by `funsuite setup --tools localizer`, `funsuite localizer` and BGC Annotate's `host_localization`
+  annotator as separate processes: LOCALIZER is licensed by CSIRO "on the terms of the GNU General Public License
+  version 3" with the additional warranty and liability terms of its LICENCE.txt ("CSIRO Open Source Software
+  License Agreement (GPLv3)"), WEKA and the bundled nlstradamus.pl under the GNU GPL. All of them are downloaded
+  at setup into third_party/localizer, with their licence files, and never redistributed with FunSuite. EMBOSS
+  6.6.0 (GPL-2.0-or-later), of which only `pepstats` is run, comes from bioconda's package in the helper
+  environment funsuite-localizer; the EMBOSS source tarball the distribution ships is not installed, and no
+  upstream file is edited. LOCALIZER answers where a protein a fungus secretes would go once it is inside a PLANT
+  cell; it is not the fungal cell's localization, and its output is a prediction capped at E4 and never a role.
+
 - FunVFPred, the random-forest virulence-factor classifier for fungal proteins
   (T683; https://github.com/ekjotkaurm/FunVFPred, commit 1909ded170096a599b9edcbcb90853fbbb0f5e5a, MIT, Copyright (c) 2024 ekjotkaurm;
   Kaur and Acharya, iScience 29(9):117217, 2026, DOI 10.1016/j.isci.2026.117217), run by `funsuite setup --tools funvfpred`

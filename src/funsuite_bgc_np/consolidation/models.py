@@ -984,6 +984,171 @@ class SelfResistanceAnnotation(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# Where a secreted protein would go once it is INSIDE A PLANT CELL (T831, the LOCALIZER annotator `host_localization`;
+# docs/bgc_annotate.md §32.16, docs/data_dictionary.md §8.J10). This is NOT the fungal cell's localization, which is
+# `GeneAnnotation.localization_top` / `localization_set` / `secretion_class` (T481): fungi have no chloroplast.
+# ---------------------------------------------------------------------------
+
+#: The compartments of the HOST PLANT cell LOCALIZER can name. ``mitochondrion`` here is the plant's, not the fungus's.
+HostCompartment = Literal["chloroplast", "mitochondrion", "nucleus"]
+#: Whether LOCALIZER was asked about the protein: ``assessed`` (it ran on the mature sequence) or ``not_assessed`` (it was not asked,
+#: and ``reason`` says why: no recorded signal peptide, or an ambiguous residue it would replace at random). A run the host gate
+#: stopped writes no row and so no block at all (``host_localization`` ``null``), and the annotator's summary records the gate.
+HostLocalizationStatus = Literal["assessed", "not_assessed"]
+
+
+class HostLocalizationCall(BaseModel):
+    """One compartment of the host plant cell LOCALIZER called for a gene, exactly as it printed it (T831).
+
+    ``probability`` and the window are the transit-peptide classifier's; the **nucleus has neither** (upstream finds an NLS with a
+    motif search and NLStradamus and prints no probability), so for it ``probability``, ``start`` and ``end`` are ``null`` -- never
+    ``0`` -- and ``motifs`` names the NLS motifs. ``start`` and ``end`` are 1-based inclusive **in the full protein**: LOCALIZER
+    reports them in the mature sequence it was given and the annotator adds the signal peptide's length back, keeping its own
+    positions in ``mature_start`` / ``mature_end``.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    compartment: HostCompartment
+    probability: float | None = Field(default=None, ge=0.0, le=1.0)
+    start: int | None = Field(default=None, ge=1)
+    end: int | None = Field(default=None, ge=1)
+    mature_start: int | None = Field(default=None, ge=1)
+    mature_end: int | None = Field(default=None, ge=1)
+    motifs: list[str] = Field(default_factory=list)
+    evidence_id: str
+
+    @model_validator(mode="after")
+    def _check_host_call(self) -> HostLocalizationCall:
+        _require_ids([self.evidence_id], "host_localization evidence_id", EVIDENCE_ID_PATTERN)
+        if self.compartment == "nucleus":
+            if self.probability is not None or self.start is not None or self.end is not None:
+                raise ValueError("LOCALIZER prints no probability and no window for the nucleus: it names NLS motifs")
+            if not self.motifs:
+                raise ValueError("a nucleus call names its NLS motif(s)")
+        else:
+            if self.probability is None or self.start is None or self.end is None:
+                raise ValueError("a transit-peptide call carries its probability and its window")
+            if self.end < self.start or (self.mature_end is not None and self.mature_start is not None and self.mature_end < self.mature_start):
+                raise ValueError("a window ends at or after it starts")
+            if self.motifs:
+                raise ValueError("NLS motifs belong to the nucleus call alone")
+        return self
+
+
+class HostLocalizationGene(BaseModel):
+    """One gene of a BGC for which LOCALIZER called a compartment of the host plant cell (T831): ``BgcHostLocalization.genes``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    locus_tag: str
+    compartments: list[HostCompartment] = Field(min_length=1)
+    chloroplast_probability: float | None = Field(default=None, ge=0.0, le=1.0)
+    mitochondrion_probability: float | None = Field(default=None, ge=0.0, le=1.0)
+
+    @model_validator(mode="after")
+    def _check_host_gene(self) -> HostLocalizationGene:
+        if len(set(self.compartments)) != len(self.compartments):
+            raise ValueError("a compartment is called at most once for a gene")
+        if self.chloroplast_probability is not None and "chloroplast" not in self.compartments:
+            raise ValueError("a chloroplast probability belongs to a gene with a chloroplast call")
+        if self.mitochondrion_probability is not None and "mitochondrion" not in self.compartments:
+            raise ValueError("a mitochondrion probability belongs to a gene with a mitochondrion call")
+        return self
+
+
+class BgcHostLocalization(BaseModel):
+    """What LOCALIZER found among the genes of one BGC (T831): ``BgcAnnotationSummary.host_localization``.
+
+    **A statement about proteins inside the HOST PLANT cell that sets no role, class, tier or level.** ``genes_assessed`` counts the
+    genes LOCALIZER was asked about (those with a recorded signal peptide) and ``genes_not_assessed`` the rest, with
+    ``not_assessed_reasons`` naming why; ``by_compartment`` counts the genes called per compartment, and ``genes`` lists the genes
+    with a call. An empty ``genes`` with ``genes_assessed`` above 0 is a result: the cluster's secreted proteins were asked about and
+    none was called. ``null`` (the block absent) is "not recorded": a report written before the card, or a run in which
+    ``host_localization`` did not run (the host gate, or a failure), which the annotator's summary states.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    genes_assessed: int = Field(ge=0)
+    genes_not_assessed: int = Field(default=0, ge=0)
+    by_compartment: dict[str, int] = Field(default_factory=dict)
+    not_assessed_reasons: dict[str, int] = Field(default_factory=dict)
+    genes: list[HostLocalizationGene] = Field(default_factory=list)
+    summary: str
+    rule_version: str
+    method: MethodLabel
+
+    @model_validator(mode="after")
+    def _check_bgc_host_block(self) -> BgcHostLocalization:
+        tags = [gene.locus_tag for gene in self.genes]
+        if len(tags) != len(set(tags)):
+            raise ValueError("a gene is listed once")
+        if len(self.genes) > self.genes_assessed:
+            raise ValueError("a gene with a call was assessed")
+        for compartment, count in self.by_compartment.items():
+            if compartment not in ("chloroplast", "mitochondrion", "nucleus"):
+                raise ValueError(f"{compartment} is no compartment of the host plant cell")
+            if count != sum(1 for gene in self.genes if compartment in gene.compartments):
+                raise ValueError("by_compartment counts the genes of `genes` that carry the compartment")
+        if not self.summary:
+            raise ValueError("the host_localization block carries its template text (spec §6.1)")
+        if not self.method.startswith("funsuite-heuristic:"):
+            raise ValueError("the host_localization block is reconciliation's, a FunSuite rule: its method is funsuite-heuristic")
+        return self
+
+
+class HostLocalizationAnnotation(BaseModel):
+    """Where a gene's protein would go once it is inside the HOST PLANT cell (T831): ``GeneAnnotation.host_localization``.
+
+    **It is not the fungal cell's localization** (``localization_top``, ``localization_set``, ``secretion_class``): fungi have no
+    chloroplast, and a call here says only what LOCALIZER predicts for the protein after it has entered a plant cell. A recorded
+    property BESIDE the role: it changes no ``role``, ``protein_class``, ``reaction_class``, ``ec`` or ``level`` of the gene, and no
+    policy reads it (a contract test asserts it).
+
+    ``status`` is ``assessed`` (LOCALIZER ran on the mature sequence) or ``not_assessed`` (it was not asked: ``reason`` says why -- no
+    signal peptide is recorded for the protein, or its mature sequence carries an ambiguous residue LOCALIZER would replace at
+    random). A run the host gate stopped writes no row and so no block at all. ``compartments`` are the compartments called, in
+    the order chloroplast, mitochondrion, nucleus; ``[]`` with ``status`` ``assessed`` means LOCALIZER was asked and called none,
+    which is a result. ``signal_peptide_end`` is the residue the signal peptide ends at, the site the mature sequence was cut at,
+    and ``signal_peptide_source`` the tool that recorded it.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: HostLocalizationStatus
+    reason: str | None = None
+    #: Deliberately not a status of its own: a run the host gate stopped has no block at all. See :data:`HostLocalizationStatus`.
+    compartments: list[HostCompartment] = Field(default_factory=list)
+    calls: list[HostLocalizationCall] = Field(default_factory=list)
+    signal_peptide_end: int | None = Field(default=None, ge=1)
+    signal_peptide_source: str | None = None
+    evidence_ids: list[str] = Field(default_factory=list)
+    summary: str
+    rule_version: str
+    method: MethodLabel
+
+    @model_validator(mode="after")
+    def _check_host_localization(self) -> HostLocalizationAnnotation:
+        _require_ids(self.evidence_ids, "host_localization evidence_ids", EVIDENCE_ID_PATTERN)
+        if self.compartments != [call.compartment for call in self.calls]:
+            raise ValueError("compartments lists the compartments of calls, in the same order")
+        if len(set(self.compartments)) != len(self.compartments):
+            raise ValueError("a compartment is called at most once for a gene")
+        if self.status != "assessed" and self.calls:
+            raise ValueError("a gene LOCALIZER was not asked about has no call (undefined is not negative)")
+        if self.status != "assessed" and self.reason is None:
+            raise ValueError("a status that is not assessed says why, in the producer's words")
+        if self.status == "assessed" and self.signal_peptide_end is None:
+            raise ValueError("an assessed gene records the site its mature sequence was cut at")
+        if not self.summary:
+            raise ValueError("the host_localization block carries its template text (spec §6.1)")
+        if not self.method.startswith("funsuite-heuristic:"):
+            raise ValueError("the host_localization block is reconciliation's, a FunSuite rule: its method is funsuite-heuristic")
+        return self
+
+
+# ---------------------------------------------------------------------------
 # A characterized gene takes its gene symbol and product from the source that records it (T782; policy P18 rung N0b_characterized_gene,
 # docs/bgc_annotate.md §29 item 16, docs/data_dictionary.md §8.B5). A gene that is the same protein as a characterized gene of the same
 # species is that gene (or an allele of it): its name and symbol are its identity, not a function inferred from homology.
@@ -1164,6 +1329,11 @@ class GeneAnnotation(BaseModel):
     #: T694 (policies 1.37.0, decision 79, T689 D1 = A): the resistance-track record of the gene (:class:`SelfResistanceAnnotation`, policy P6), a property BESIDE the role that changes no role, class,
     #: reaction class, EC or level. ``null`` in a report written before the card ("not recorded", never inferred) and for a gene the resistance annotators wrote no row for.
     self_resistance: SelfResistanceAnnotation | None = None
+    #: T831: where this gene's protein would go once it is INSIDE A PLANT CELL (:class:`HostLocalizationAnnotation`, LOCALIZER), a property
+    #: BESIDE the role that changes no role, class, reaction class, EC or level and that no policy reads. It is NOT the fungal cell's
+    #: localization (``localization_top``, ``secretion_class``): fungi have no chloroplast. ``null`` in a report written before the card
+    #: ("not recorded", never inferred) and in a run whose host context is not ``plant`` or ``both``.
+    host_localization: HostLocalizationAnnotation | None = None
     summary: str
     method: MethodLabel
 
@@ -2836,6 +3006,10 @@ class BgcAnnotationSummary(BaseModel):
     #: distance and, where the curated panel matched, the documented target family. A statement about the cluster that sets no role. ``null``: not recorded (a summary written before the card, or
     #: ``self_resistance`` did not run), never "no candidate".
     resistance_candidates: BgcResistanceCandidates | None = None
+    #: T831: what LOCALIZER found among the BGC's genes (:class:`BgcHostLocalization`): the secreted proteins that would reach a compartment of the HOST PLANT cell. A statement about
+    #: proteins inside a plant cell that sets no role, class, tier or level, and that no policy reads. ``null``: not recorded (a summary written before the card, or
+    #: ``host_localization`` did not run, which under a host context that is not ``plant`` or ``both`` is every run), never "nothing is targeted".
+    host_localization: BgcHostLocalization | None = None
     method: MethodLabel
 
     @field_validator("role_counts", mode="before")
@@ -3060,6 +3234,47 @@ RESISTANCE_GENE_EXPORT_FIELDS = (
 )
 #: What ``fs_self_resistance_candidate`` says when the test could not be made for the gene's input.
 SELF_RESISTANCE_NOT_ASSESSABLE = "not_assessable"
+#: The names of a gene's host-localization record in the GFF3 (``CDS`` line), the GenBank (CDS qualifier) and the final output (T831), in this order; the gene table's columns are the same
+#: names without ``fs_`` (``host_localization``, ``host_localization_window``). ``fs_host_localization`` names the compartments of the HOST PLANT cell LOCALIZER called, with each transit
+#: peptide's probability (``chloroplast(0.999);nucleus``), or :data:`HOST_LOCALIZATION_NONE` when it was asked and called none, or :data:`HOST_LOCALIZATION_NOT_ASSESSED` when it was not
+#: asked; a gene with no record writes nothing, never "none". ``fs_host_localization_window`` is the transit peptide's 1-based window in the full protein.
+HOST_LOCALIZATION_GENE_EXPORT_FIELDS = (
+    "fs_host_localization",
+    "fs_host_localization_window",
+)
+#: What ``fs_host_localization`` says for a gene LOCALIZER was asked about and called no compartment for (a result), and for one it was not asked about (undefined is not negative).
+HOST_LOCALIZATION_NONE = "none"
+HOST_LOCALIZATION_NOT_ASSESSED = "not_assessed"
+#: How several compartments of one gene are written in an export: the ids in the order chloroplast, mitochondrion, nucleus, semicolon separated, as the other lists of those tables are.
+HOST_LOCALIZATION_SEPARATOR = ";"
+
+
+def host_localization_text(annotation: HostLocalizationAnnotation | None) -> str:
+    """The compartments of a gene's host-localization block as one export value (T831).
+
+    ``chloroplast(0.999)`` for a transit peptide with its probability, ``nucleus`` for an NLS (LOCALIZER prints no probability for
+    it), several joined by ``;`` in the recorded order; :data:`HOST_LOCALIZATION_NONE` when LOCALIZER was asked and called none and
+    :data:`HOST_LOCALIZATION_NOT_ASSESSED` when it was not asked; ``""`` for a gene with no block, which writes no value at all.
+    """
+    if annotation is None:
+        return ""
+    if annotation.status != "assessed":
+        return HOST_LOCALIZATION_NOT_ASSESSED
+    if not annotation.calls:
+        return HOST_LOCALIZATION_NONE
+    parts = [call.compartment if call.probability is None else f"{call.compartment}({call.probability})" for call in annotation.calls]
+    return HOST_LOCALIZATION_SEPARATOR.join(parts)
+
+
+def host_localization_window_text(annotation: HostLocalizationAnnotation | None) -> str:
+    """The transit-peptide windows of a gene's block, 1-based in the full protein (``chloroplast:62-130``), semicolon separated.
+
+    The nucleus has no window (LOCALIZER names NLS motifs for it), so it is left out; ``""`` when there is none to write.
+    """
+    if annotation is None or annotation.status != "assessed":
+        return ""
+    parts = [f"{call.compartment}:{call.start}-{call.end}" for call in annotation.calls if call.start is not None and call.end is not None]
+    return HOST_LOCALIZATION_SEPARATOR.join(parts)
 #: How the CAZy families of a gene are written in an export (T811): the ids in the recorded order, comma separated (``GH55,CBM50``). The gene table, the annotated and the final
 #: ``genes.tsv`` use it too, so the one value reads the same in every file; ``;`` stays the separator of the other lists of those tables.
 CAZY_FAMILIES_SEPARATOR = ","
@@ -3086,6 +3301,7 @@ GENE_ANNOTATION_EXPORT_FIELDS = (
     "fs_ec_support",
     *VIRULENCE_GENE_EXPORT_FIELDS,
     *RESISTANCE_GENE_EXPORT_FIELDS,
+    *HOST_LOCALIZATION_GENE_EXPORT_FIELDS,
     "fs_method",
 )
 #: What starts the ``Note`` (GFF3) / ``/note`` (GenBank) that carries a gene's template summary.
@@ -3100,6 +3316,16 @@ BGC_STARSHIP_GFF3_FIELDS = tuple((name, name) for name in BGC_STARSHIP_EXPORT_FI
 BGC_RESISTANCE_EXPORT_FIELDS = ("resistance_candidate_state", "resistance_candidate_count", "resistance_candidate_genes")
 #: The same facts as attributes of a BGC's ``gene_cluster`` line in the annotated GFF3.
 BGC_RESISTANCE_GFF3_FIELDS = tuple((name, name) for name in BGC_RESISTANCE_EXPORT_FIELDS)
+#: The columns of a BGC's host-localization block in the BGC table, the final output and the GFF3 (T831): the secreted proteins of the
+#: cluster LOCALIZER was asked about, the compartments of the HOST PLANT cell it called with the genes counted per compartment, and the
+#: genes with a call. A BGC with no block (not recorded, or the host gate) writes nothing, never a zero.
+BGC_HOST_LOCALIZATION_EXPORT_FIELDS = (
+    "host_localization_assessed",
+    "host_localization_compartments",
+    "host_localization_genes",
+)
+#: The same facts as attributes of a BGC's ``gene_cluster`` line in the annotated GFF3.
+BGC_HOST_LOCALIZATION_GFF3_FIELDS = tuple((name, name) for name in BGC_HOST_LOCALIZATION_EXPORT_FIELDS)
 #: The columns of a BGC's summary in the BGC table, appended after the consolidated ones: its genes counted per role
 #: and per level (every role and level, ``0`` for none) and, since T535, per level without the hits to references of the same strain or species (``annotation_level_independent_<level>``,
 #: empty when any gene of the BGC is not assessed), the two fractions, the tailoring profile, the TF and TC
@@ -3125,6 +3351,7 @@ BGC_ANNOTATION_EXPORT_FIELDS = (
     "annotation_curated_compounds",
     *BGC_STARSHIP_EXPORT_FIELDS,
     *BGC_RESISTANCE_EXPORT_FIELDS,
+    *BGC_HOST_LOCALIZATION_EXPORT_FIELDS,
     "annotation_method",
 )
 
@@ -3184,6 +3411,7 @@ def gene_annotation_export_facts(annotation: GeneAnnotation | None) -> dict[str,
             facts["fs_ec_support"] = ",".join(support)
     facts.update(virulence_export_facts(annotation))
     facts.update(self_resistance_export_facts(annotation))
+    facts.update(host_localization_export_facts(annotation))  # T831: where the protein would go inside a plant cell
     facts["fs_method"] = annotation.method
     return facts
 
@@ -3227,6 +3455,22 @@ def self_resistance_export_facts(annotation: GeneAnnotation | None) -> dict[str,
         facts["fs_busco_model"] = block.busco_model
     if block.target_family:
         facts["fs_target_family"] = block.target_family
+    return facts
+
+
+def host_localization_export_facts(annotation: GeneAnnotation | None) -> dict[str, str]:
+    """A gene's host-localization record as the export values of :data:`HOST_LOCALIZATION_GENE_EXPORT_FIELDS` (T831), in their order.
+
+    Exactly the report's values and only the ones it holds: ``{}`` for a gene with no summary and for a summary written before the
+    card (``host_localization`` ``null``: "not recorded" writes nothing, and so does a run the host gate stopped).
+    """
+    block = None if annotation is None else annotation.host_localization
+    if block is None:
+        return {}
+    facts: dict[str, str] = {"fs_host_localization": host_localization_text(block)}
+    window = host_localization_window_text(block)
+    if window:
+        facts["fs_host_localization_window"] = window
     return facts
 
 
@@ -3400,6 +3644,12 @@ def bgc_annotation_export_facts(summary: BgcAnnotationSummary | None) -> dict[st
         if resistance.status == "assessed":
             facts["resistance_candidate_count"] = str(resistance.candidate_count)
             facts["resistance_candidate_genes"] = ";".join(candidate.locus_tag for candidate in resistance.candidates)
+    # T831: what LOCALIZER found among the cluster's secreted proteins, inside a PLANT cell (no role, no class); empty for a BGC with no block
+    host = summary.host_localization
+    if host is not None:
+        facts["host_localization_assessed"] = str(host.genes_assessed)
+        facts["host_localization_compartments"] = ";".join(f"{compartment}:{count}" for compartment, count in sorted(host.by_compartment.items()))
+        facts["host_localization_genes"] = ";".join(gene.locus_tag for gene in host.genes)
     facts["annotation_method"] = summary.method
     return facts
 

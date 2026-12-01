@@ -74,7 +74,10 @@ class TestTheVocabularyDeclaresBothTracks:
         # after contp and before curated_match, so each may read the rows of the annotators before it (localization, interproscan_ingest, merops)
         order = list(vocab.annotators)
         assert order.index("contp") < order.index("phibase") < order.index("self_resistance") < order.index("curated_match") < order.index("annotation_reconcile")
-        assert order[order.index("phibase") : order.index("self_resistance") + 1] == list(NEW_ANNOTATORS)
+        # T831 put host_localization between effector_predict and funvfpred, inside this span: the five keep their order, others may sit between them
+        span = order[order.index("phibase") : order.index("self_resistance") + 1]
+        assert [name for name in span if name in NEW_ANNOTATORS] == list(NEW_ANNOTATORS)
+        assert set(span) - set(NEW_ANNOTATORS) == {"host_localization"}
         assert order.index("localization") < order.index("effector_predict") and order.index("merops") < order.index("virulence_families")
 
     def test_the_registry_and_the_file_agree_on_what_is_built(self):

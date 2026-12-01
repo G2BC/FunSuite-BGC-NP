@@ -35,7 +35,15 @@ from typing import Any
 from . import __version__, provenance
 from .consolidation.corefinder_evidence import COREFINDER_EVIDENCE_KEY, COREFINDER_NAME
 from .consolidation.etl import BGC_GFF3_TYPE, LEGACY_BGC_GFF3_TYPES
-from .consolidation.models import annotator_tool_names, cazy_families_text, detector_tool_names, tool_key
+from .consolidation.models import (
+    HOST_LOCALIZATION_NONE,
+    HOST_LOCALIZATION_NOT_ASSESSED,
+    HOST_LOCALIZATION_SEPARATOR,
+    annotator_tool_names,
+    cazy_families_text,
+    detector_tool_names,
+    tool_key,
+)
 from .final_detection import DETECTION_COLUMNS, STARSHIP_DETECTION_COLUMNS, detection_cells, no_bgc_detected
 from .final_detection import readme_lines as detection_readme_lines
 from .final_genes import (
@@ -71,7 +79,7 @@ FINAL_DIR = FOLDERS["final"]
 BGC_SUMMARY_COLUMNS = (
     "sample", "bgc_id", "scaffold", "start", "end", "genes", "consensus_class", "tier", "core_start", "core_end", "core_status", "tools",
     "evidence_tools", "split_from", "mibig_accession", "mibig_similarity", "mibig_analogue_status", "known_cluster", "curated_label",
-    "curated_label_name", "curated_record", "curated_compounds", "nearest_captain", "starship_element", "starship_family", "starship_containment", "resistance_candidate_state", "resistance_candidates", "annotation_role_counts", "annotation_level_counts", "annotation_level_counts_independent",
+    "curated_label_name", "curated_record", "curated_compounds", "nearest_captain", "starship_element", "starship_family", "starship_containment", "resistance_candidate_state", "resistance_candidates", "host_localization_assessed", "host_localization_compartments", "host_localization_genes", "annotation_role_counts", "annotation_level_counts", "annotation_level_counts_independent",
     "structure_route", "structure_source", "structure_of_record", "structure_of_record_reason", "smiles", "structure_completeness",
     "wildcard_status", "structure_scope", "classyfire_class", "npclassifier_pathway", "mibig_chemical_class", "funsuite_rule_based_class", "molecular_weight", "logp", "qed",
     "antibacterial_score", "antifungal_score", "cytotoxic_anticancer_score",
@@ -79,7 +87,7 @@ BGC_SUMMARY_COLUMNS = (
 COMPOUND_COLUMNS = ("sample", "bgc_id", "basis", "name", "key", "smiles", "inchikey", "formula", "mass", "origin", "curated_label", "record_id")
 GENE_COLUMNS = (
     "sample", "bgc_id", "locus_tag", "gene_name", "gene_name_source", "product", "product_source", "start", "end", "strand", "role", "level", "level_independent", "protein_class",
-    "cazy_families", "ec", "localization", "secretion_class", "virulence_association", "virulence_level", "virulence_evidence_kinds", "effector_candidate", "predicted_virulence_role", "self_resistance_candidate", "busco_model", "target_family", "integrity", "integrity_kind", "integrity_source", "flags", WEAK_GENE_MODEL_GENE_COLUMN, "origins", "in_bgc", "corefinder_label", "corefinder_status",
+    "cazy_families", "ec", "localization", "secretion_class", "virulence_association", "virulence_level", "virulence_evidence_kinds", "effector_candidate", "predicted_virulence_role", "self_resistance_candidate", "busco_model", "target_family", "host_localization", "host_localization_window", "integrity", "integrity_kind", "integrity_source", "flags", WEAK_GENE_MODEL_GENE_COLUMN, "origins", "in_bgc", "corefinder_label", "corefinder_status",
 )
 GENOME_COLUMNS = (
     "sample", "organism", "strain", "tax_id", "assembly_id", "bgcs", "tier_multi_evidence", "tier_single_evidence", "tier_anchor_only", "classes",
@@ -146,8 +154,24 @@ def _region_extras(bgc: dict[str, Any], entry: dict[str, Any]) -> dict[str, str]
         "starship_element": cargo.get("element"), "starship_family": cargo.get("family"), "starship_containment": cargo.get("containment"),
         # T694 (policy P6): whether the two-allele test could be made for the BGC and which genes passed it; a statement about the cluster, no role. Empty for a BGC with no block (not recorded)
         "resistance_candidate_state": resistance.get("status"), "resistance_candidates": _resistance_genes(resistance),
+        # T831: what LOCALIZER found among the cluster's secreted proteins, inside a PLANT cell; empty for a BGC with no block (not recorded)
+        **_host_localization_cells_of_bgc(annotation.get("host_localization") or {}),
     }
     return {name: str(value) for name, value in extras.items() if value not in (None, "")}
+
+
+def _host_localization_cells_of_bgc(block: dict[str, Any]) -> dict[str, str]:
+    """The BGC's host-localization columns (T831): the secreted proteins asked about, the compartments of the HOST PLANT cell with
+    the genes counted per compartment, and the genes with a call. ``{}`` for a BGC with no block (not recorded, or the host gate),
+    never a zero."""
+    if not block:
+        return {}
+    return {
+        "host_localization_assessed": str(block.get("genes_assessed", "")),
+        # the same string the annotated BGC table writes (`chloroplast:1;nucleus:1`), so one column name means one format everywhere
+        "host_localization_compartments": ";".join(f"{name}:{count}" for name, count in sorted((block.get("by_compartment") or {}).items())),
+        "host_localization_genes": _join([g.get("locus_tag") for g in block.get("genes") or [] if isinstance(g, dict)]),
+    }
 
 
 def _resistance_genes(block: dict[str, Any]) -> str:
@@ -231,6 +255,24 @@ def _self_resistance_cell(block: dict[str, Any]) -> str | None:
     if block.get("candidate") is not None:
         return str(block["candidate"]).lower()
     return "not_assessable" if block.get("not_assessable_reason") else None
+
+
+def _host_localization_cells(block: dict[str, Any]) -> tuple[str | None, str | None]:
+    """The compartments of the HOST PLANT cell LOCALIZER called for the gene and the transit peptide's window in the full protein (T831).
+
+    ``chloroplast(0.999);nucleus`` and ``chloroplast:120-141``; ``none`` when LOCALIZER was asked and called nothing (a result) and
+    ``not_assessed`` when it was not asked; both empty for a gene with no record (never ``none``).
+    """
+    if not block:
+        return None, None
+    if block.get("status") != "assessed":
+        return HOST_LOCALIZATION_NOT_ASSESSED, None
+    calls = block.get("calls") or []
+    if not calls:
+        return HOST_LOCALIZATION_NONE, None
+    parts = [c["compartment"] if c.get("probability") is None else f"{c['compartment']}({c['probability']})" for c in calls]
+    windows = [f"{c['compartment']}:{c['start']}-{c['end']}" for c in calls if c.get("start") is not None and c.get("end") is not None]
+    return HOST_LOCALIZATION_SEPARATOR.join(parts), (HOST_LOCALIZATION_SEPARATOR.join(windows) or None)
 
 
 def _join(values: Any) -> str:
@@ -325,6 +367,7 @@ def bgc_summary_rows(data: dict[str, Any], curated: dict[str, dict[str, Any]]) -
             "nearest_captain": _get(bgc, "mobilome", "nearest_captain", "gene_id") or _get(bgc, "mobilome", "nearest_captain", "locus_tag"),
             "starship_element": cargo.get("element"), "starship_family": cargo.get("family"), "starship_containment": cargo.get("containment"),
             "resistance_candidate_state": resistance.get("status"), "resistance_candidates": _resistance_genes(resistance) or None,
+            **{k: v or None for k, v in _host_localization_cells_of_bgc(annotation.get("host_localization") or {}).items()},
             "annotation_role_counts": _join({k: v for k, v in (annotation.get("role_counts") or {}).items() if v}),
             "annotation_level_counts": _join({k: v for k, v in (annotation.get("level_counts") or {}).items() if v}),
             # T731 (T437, T535): the same counts over each gene's level without the hits to references of the same strain or species; empty = not assessed (the BGC has a gene that was not), never a copy
@@ -391,6 +434,9 @@ def gene_rows(data: dict[str, Any]) -> list[dict[str, Any]]:
             "virulence_association": axis.get("association"), "virulence_level": axis.get("association_level"), "virulence_evidence_kinds": _join(axis.get("evidence_kinds")),
             "effector_candidate": None if axis.get("effector_candidate") is None else str(axis["effector_candidate"]).lower(), "predicted_virulence_role": axis.get("predicted_virulence_role"),
             "self_resistance_candidate": _self_resistance_cell(resistant), "busco_model": resistant.get("busco_model"), "target_family": resistant.get("target_family"),
+            # T831: where LOCALIZER predicts the protein would go inside a PLANT cell (never the fungal cell's localization, which is the `localization` column)
+            "host_localization": _host_localization_cells(ann.get("host_localization") or {})[0],
+            "host_localization_window": _host_localization_cells(ann.get("host_localization") or {})[1],
             "integrity": ann.get("integrity"),
             "integrity_kind": ann.get("integrity_kind"),
             "integrity_source": ann.get("integrity_source"),  # T824: where the verdict comes from (pirsr: InterProScan's PIRSR, positive only)  # T820: which integrity check the verdict is of (catalytic or domain); empty where no check applies or the report records none

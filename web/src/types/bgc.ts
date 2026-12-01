@@ -395,6 +395,79 @@ export interface SelfResistanceAnnotation {
 }
 
 /**
+ * Where a secreted protein would go once it is INSIDE A PLANT CELL (T831, the LOCALIZER annotator `host_localization`; `HostLocalizationAnnotation`, `BgcHostLocalization` and their parts in
+ * `models.py`). **This is not the fungal cell's localization**, which is `localization_top` / `localization_set` / `secretion_class` (T481): fungi have no chloroplast, so a chloroplast call
+ * here is never a statement about the fungus that secretes the protein. A recorded property BESIDE the role: it changes no `role`, `protein_class`, `reaction_class`, `ec` or `level` of the
+ * gene, and no policy reads it. Both blocks are absent or `null` (not recorded) in a dataset written before the card and in a run in which the annotator did not run (the host gate: the run
+ * declared no plant host), never "nothing is targeted"; `utils/annotationRecord.ts` is the one reader (`geneHostLocalization`, `bgcHostLocalization`, T831).
+ */
+export type HostCompartment = 'chloroplast' | 'mitochondrion' | 'nucleus';
+/**
+ * Whether LOCALIZER was asked about the protein: `assessed` (it ran on the mature sequence; `compartments` `[]` is then a RESULT, not missing data) or `not_assessed` (it was not asked and
+ * `reason` says why: no recorded signal peptide, or an ambiguous residue it would replace at random). A run the host gate stopped writes no row and so no block at all.
+ */
+export type HostLocalizationStatus = 'assessed' | 'not_assessed';
+
+/**
+ * One compartment of the host plant cell LOCALIZER called, exactly as it printed it. `probability` and the window are the transit-peptide classifier's; the **nucleus has neither** (upstream
+ * finds an NLS with a motif search and prints no probability), so for it `probability`, `start` and `end` are `null` -- never `0` -- and `motifs` names the NLS motifs. `start` and `end` are
+ * 1-based inclusive **in the full protein** (the annotator added the signal peptide's length back); `mature_start` / `mature_end` are LOCALIZER's own positions in the mature sequence.
+ */
+export interface HostLocalizationCall {
+  compartment: HostCompartment;
+  probability: number | null;
+  start: number | null;
+  end: number | null;
+  mature_start: number | null;
+  mature_end: number | null;
+  motifs: string[];
+  evidence_id: string;
+}
+
+/**
+ * A gene's block (`GeneAnnotation.host_localization`): the status and, for a gene that was not asked about, the producer's reason; the compartments called in the order chloroplast,
+ * mitochondrion, nucleus; the residue the signal peptide ends at (the site the mature sequence was cut at) and the tool that recorded it; the rows behind the block and the producer's own
+ * sentence, which says what the block is not.
+ */
+export interface HostLocalizationAnnotation {
+  status: HostLocalizationStatus;
+  reason: string | null;
+  compartments: HostCompartment[];
+  calls: HostLocalizationCall[];
+  signal_peptide_end: number | null;
+  signal_peptide_source: string | null;
+  evidence_ids: string[];
+  summary: string;
+  rule_version: string;
+  method: MethodLabel;
+}
+
+/** One gene of a BGC LOCALIZER called a compartment of the host plant cell for (`BgcHostLocalization.genes`); a probability is `null` for a compartment the gene does not carry and for the nucleus. */
+export interface HostLocalizationGene {
+  locus_tag: string;
+  compartments: HostCompartment[];
+  chloroplast_probability: number | null;
+  mitochondrion_probability: number | null;
+}
+
+/**
+ * What LOCALIZER found among the genes of one BGC (`BgcAnnotationSummary.host_localization`): a statement about proteins inside the HOST PLANT cell that sets no role, class, tier or level.
+ * `genes_assessed` counts the genes it was asked about (those with a recorded signal peptide) and `genes_not_assessed` the rest, with `not_assessed_reasons` naming why; `by_compartment`
+ * counts the genes called per compartment and `genes` lists the genes with a call. An empty `genes` with `genes_assessed` above 0 is a RESULT: the cluster's secreted proteins were asked
+ * about and none was called.
+ */
+export interface BgcHostLocalization {
+  genes_assessed: number;
+  genes_not_assessed: number;
+  by_compartment: Record<string, number>;
+  not_assessed_reasons: Record<string, number>;
+  genes: HostLocalizationGene[];
+  summary: string;
+  rule_version: string;
+  method: MethodLabel;
+}
+
+/**
  * BGC Annotate's summary of a gene (spec §2.2): `GeneFeature.annotation`. `tools_run` lists the annotators that
  * searched the gene (listed with no row: searched, no hit; not listed: not run). `integrity` is null when no integrity
  * check ran on the gene. `method` is `funsuite-heuristic:annotation-reconcile`.
@@ -502,6 +575,11 @@ export interface GeneAnnotation {
   virulence?: VirulenceAnnotation | null;
   /** T694 (policy P6): the resistance track's record of the gene, a property beside the role; absent or `null` in a dataset written before the card, and for a gene the resistance annotators wrote no row for. */
   self_resistance?: SelfResistanceAnnotation | null;
+  /**
+   * T831: where this gene's protein would go once it is INSIDE A PLANT CELL (LOCALIZER), a property beside the role that sets none. NOT the fungal cell's localization (`localization_top`,
+   * `localization_set`, `secretion_class`). Absent or `null` in a dataset written before the card and in a run the host gate stopped (the run declared no plant host), never "nothing is targeted".
+   */
+  host_localization?: HostLocalizationAnnotation | null;
   summary: string;
   method: MethodLabel;
 }
@@ -866,6 +944,12 @@ export interface BgcAnnotationSummary {
   starship_cargo?: BgcStarshipCargo | null;
   /** T694 (policy P6): the BGC's resistance-candidate block, a statement about the cluster (the block sets no role; a candidate gene it lists may carry `resistance_immunity` by T826's rule). Absent or `null`: not recorded (written before the card, or `self_resistance` did not run), never "no candidate". */
   resistance_candidates?: BgcResistanceCandidates | null;
+  /**
+   * T831: what LOCALIZER found among the BGC's genes -- the secreted proteins that would reach a compartment of the HOST PLANT cell. A statement about proteins inside a plant cell that sets
+   * no role, class, tier or level. Absent or `null`: not recorded (written before the card, or `host_localization` did not run, which under a host context that is not `plant` or `both` is
+   * every run), never "nothing is targeted".
+   */
+  host_localization?: BgcHostLocalization | null;
   method: MethodLabel;
 }
 

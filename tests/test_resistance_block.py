@@ -39,6 +39,7 @@ from funsuite_bgc_np.bgc_annotate.export import ANNOTATION_FEATURE_COLUMNS, Anno
 from funsuite_bgc_np.bgc_annotate.reconcile import BgcContext, GeneInput, reconcile
 from funsuite_bgc_np.consolidation.models import (
     BGC_ANNOTATION_EXPORT_FIELDS,
+    BGC_HOST_LOCALIZATION_EXPORT_FIELDS,
     BGC_RESISTANCE_EXPORT_FIELDS,
     GENE_ANNOTATION_EXPORT_FIELDS,
     RESISTANCE_GENE_EXPORT_FIELDS,
@@ -900,7 +901,8 @@ class TestOnTheSyntheticGenome:
         with open(exports / "fungi_bgc_annotated.tsv", encoding="utf-8", newline="") as handle:
             rows = list(csv.DictReader(handle, delimiter="\t"))
         header = list(rows[0])
-        assert header[-4:] == [*BGC_RESISTANCE_EXPORT_FIELDS, "annotation_method"]
+        # T831 put the host-localization columns after the resistance ones, before the method
+        assert header[-7:] == [*BGC_RESISTANCE_EXPORT_FIELDS, *BGC_HOST_LOCALIZATION_EXPORT_FIELDS, "annotation_method"]
         assert {r["resistance_candidate_state"] for r in rows} == {"assessed"} and {r["resistance_candidate_count"] for r in rows} <= {"0", "1"}
         assert [r["resistance_candidate_genes"] for r in rows].count("TST_0001") == 1
         # the server serves the rows the blocks cite though no gene's own evidence_ids does

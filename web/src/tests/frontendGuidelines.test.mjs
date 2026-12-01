@@ -13103,12 +13103,13 @@ describe('A gene shows what the input file names it and no functional annotation
     // T640: the table of every gene (Gene Prediction) had a "BGC" column after the gene, drawn only for a table that had the placement of its genes; T803 gave a Starship's genes one table of their own
     // (`StarshipGenesTable`, its own block at the end of this file), so this one is a cluster's: no BGC column
     // T772b: and, for a Gene Prediction dataset, CoreFinder's label in a column of its own, drawn only where some gene has one (T823)
-    if (JSON.stringify(headers) !== JSON.stringify(['Gene', 'Product', 'Role and level', 'CoreFinder', 'Protein class and integrity', 'Virulence', 'Resistance', 'Localization and secretion'])) {
+    // T831: "In the plant cell" (drawn only when LOCALIZER called a compartment of the host plant cell for some gene) is the eighth, before where the protein goes in the FUNGUS
+    if (JSON.stringify(headers) !== JSON.stringify(['Gene', 'Product', 'Role and level', 'CoreFinder', 'Protein class and integrity', 'Virulence', 'Resistance', 'In the plant cell', 'Localization and secretion'])) {
       found.push(`the gene table has the gene, its product and the merged role, class and localization cells only, got ${JSON.stringify(headers)}`);
     }
     // one cell per column after the gene's own (the one `<td colSpan=...>` is the row a search that matches no gene shows: a filter state, not a column)
     // T687: the Virulence column (drawn only when some gene has a claim on the axis) is the sixth; T695: the Resistance column (drawn only when some gene is a candidate or has a bacterial AMR profile) the seventh
-    if ((code.match(/<td (?!colSpan)/g) ?? []).length !== 7) found.push('one cell per column after the gene cell: seven <td> (CoreFinder\'s label is the fourth, T772b)');
+    if ((code.match(/<td (?!colSpan)/g) ?? []).length !== 8) found.push('one cell per column after the gene cell: eight <td> (CoreFinder\'s label is the fourth, T772b; the plant cell\'s the eighth, T831)');
     if (ANNOTATION_LINKS.test(code) || ANNOTATION_LINKS.test(stripComments(track))) found.push('no link of a gene to an annotation database');
     // T794, T803: the BGC id of a gene was the one link, in the table of every gene; that table is the Starship's (components/genes/StarshipGenesTable.tsx), and this one holds no link
     if (/<a\s/.test(code)) found.push('the gene table and its drawer hold no link');
@@ -14007,6 +14008,8 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     'virulence', 'starship_cargo',
     // T695: the resistance track's three records (a gene's block, a cluster's block, the run's record) are read by the helper alone
     'self_resistance', 'resistance_candidates', 'resistance',
+    // T831: where a secreted protein would go inside a PLANT cell (a gene's block and a cluster's) is read by `geneHostLocalization` and `bgcHostLocalization` alone
+    'host_localization',
     // T782: the gene symbol of a characterized gene of the same species and the sources behind it are read by `geneSymbol` and `geneCharacterizedReferences` alone
     'gene_symbol', 'gene_symbol_source', 'gene_symbol_evidence_ids', 'gene_symbol_inferences', 'characterized_references',
     // T535: the run's record of the genes that rest on references of the genome's own strain or species (`metadata.reconciliation.donor_independence`); since 2026-11-10 the web draws none of it (the exports carry it), so no file reads it
@@ -16486,7 +16489,7 @@ describe('BGC Annotate says which annotator did not run, with the reason the rep
     const known = new Set([
       'AnnotationBadges.tsx', 'AnnotationEvidenceDrawer.tsx', 'AnnotatorStates.tsx', 'BgcAnnotateCell.tsx', 'BgcAnnotationCard.tsx',
       'BgcAnnotationPanel.tsx', 'BgcEvidenceRows.tsx', 'EvidenceRowsTable.tsx', 'GeneProductDetails.tsx', 'GeneRoleTable.tsx', 'LocalizationSecretion.tsx', 'RowsStateNote.tsx',
-      'VirulenceAxis.tsx', 'ResistanceCandidates.tsx', 'CharacterizedReferences.tsx', 'FamilyNames.tsx',
+      'VirulenceAxis.tsx', 'ResistanceCandidates.tsx', 'CharacterizedReferences.tsx', 'FamilyNames.tsx', 'HostLocalization.tsx',
     ]);
     // FamilyNames.tsx (T827) draws nothing of its own: it writes the ids a summary lists with the names the run records (`utils/familyNames.ts`, the one reader), an id with no entry as the id alone, and the
     // components that hand it ids draw nothing for a list with none or an annotator that did not run
@@ -16500,6 +16503,9 @@ describe('BGC Annotate says which annotator did not run, with the reason the rep
     // T803: AllGenesSection.tsx (T640) and OutsideGenesSection.tsx (T614) are gone: a Starship's genes are ONE table, the `Genes` view, in components/genes/ (the block at the end of this file)
     // GeneProductDetails.tsx (T509) draws nothing for a gene whose summary records no product (`geneProduct` is `not_recorded`: BGC Annotate has no
     // summary of the gene, or its report was written before T475), so a sample BGC Annotate did not run on shows the input's label as before
+    // HostLocalization.tsx (T831) draws nothing for a gene or a cluster whose summary carries no block (`geneHostLocalization` is `not_recorded`, `bgcHostLocalization` is `not_recorded`: a
+    // result written before the card, or a run the host gate stopped, LOCALIZER running only under a declared plant host), nothing in a cell for a gene it called no compartment for (the
+    // drawer says that it was asked and called none, which is a result) and nothing for a cluster no gene of which was called
     for (const name of fs.readdirSync(path.join(webSrcDir, ANNOTATION_DIR))) assert.ok(known.has(name), `${name} is new: say in this block what it draws when its annotator did not run (T432)`);
   });
 
@@ -23615,5 +23621,157 @@ describe('The gene tables write the subclass through the family reader (T828)', 
     caught(FAMILIES, '{note}', '', 'stays visible');
     caught(CLUSTER_TABLE, '<GeneSubclass id={view.gene.subclass} metadata={metadata} />', '<div className="font-mono text-caption">{view.gene.subclass}</div>', 'names the subclass of the gene');
     caught(STARSHIP_TABLE, '<GeneSubclass id={annotation.gene.subclass} metadata={metadata} />', '<div className="font-mono text-caption">{annotation.gene.subclass}</div>', 'names the subclass of the gene');
+  });
+});
+
+describe('Where a secreted protein would go inside a PLANT cell is drawn as data, told apart from the fungal cell, and read from one helper (T831)', () => {
+  // T831: LOCALIZER predicts where a protein the fungus SECRETES would go once it is inside a PLANT cell. It is NOT the fungal cell's localization, which is the same table's
+  // "Localization and secretion" cell (T481, `LocalizationSecretion.tsx`): fungi have no chloroplast. So every label of this feature names the compartment as the PLANT's
+  // (`HOST_COMPARTMENT_WORDS`), the gene table's column is headed "In the plant cell" and the long sentence that says what the prediction is not is the column's and the heading's
+  // TOOLTIP and the About page, never a paragraph of the page (board decision 73). `utils/annotationRecord.ts` is the one reader (the T281 scan lists `host_localization`);
+  // `hostLocalization.test.mjs` runs the reader over records built from the contract with mutants, `hostLocalizationRender.test.mjs` renders the components. This block pins the
+  // shapes of the components and the dashboards' panel, with mutants of the sources.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const HELPER = 'utils/annotationRecord.ts';
+  const HOST = 'components/annotation/HostLocalization.tsx';
+  const TABLE = 'components/annotation/GeneRoleTable.tsx';
+  const DRAWER = 'components/annotation/AnnotationEvidenceDrawer.tsx';
+  const CARD = 'components/annotation/BgcAnnotationCard.tsx';
+  const PANELS = 'utils/bgcAnnotationDashboard.ts';
+  const SECTION = 'components/dashboard/sections/BgcAnnotationSection.tsx';
+  const GENOME = 'utils/genomeBgcAnnotation.ts';
+  const GENES = 'utils/dashboardGenes.ts';
+  const RULE = 'components/dashboard/sections/PanelRule.tsx';
+  const ABOUT = 'pages/AboutPage.tsx';
+  const CSS = 'index.css';
+  // T831's panel is drawn in GENE Annotation on both dashboards (the user's instruction of 2026-11-27), beside the fungal cell's localization panel: these four own it.
+  const STARSHIP_VIEW = 'utils/starshipDashboard.ts';
+  const STARSHIP_SECTION = 'components/dashboard/starship/GeneAnnotationSection.tsx';
+  const GENOME_VIEW = 'utils/genomeDashboard.ts';
+  const GENOME_SECTION = 'components/dashboard/genome/GenomeGeneAnnotationSection.tsx';
+  const FILES = [HELPER, HOST, TABLE, DRAWER, CARD, PANELS, SECTION, GENOME, GENES, RULE, ABOUT, CSS, STARSHIP_VIEW, STARSHIP_SECTION, GENOME_VIEW, GENOME_SECTION];
+  const sources = () => Object.fromEntries(FILES.map((rel) => [rel, read(rel)]));
+  const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+
+  function findings(all) {
+    const found = [];
+    const must = (rel, pattern, message) => {
+      if (!pattern.test(all[rel] ?? '')) found.push(`${rel}: ${message}`);
+    };
+    const mustNot = (rel, pattern, message) => {
+      if (pattern.test(all[rel] ?? '')) found.push(`${rel}: ${message}`);
+    };
+    // the words: every compartment is the PLANT's, and the long sentence is the tooltip's
+    must(HELPER, /export const HOST_COMPARTMENT_WORDS = \{\s*chloroplast: 'Plant chloroplast',\s*mitochondrion: 'Plant mitochondrion',\s*nucleus: 'Plant nucleus',/, 'each compartment is named as the plant\'s, so no reader takes it for the fungal cell');
+    must(HELPER, /export const HOST_LOCALIZATION_TITLE =\s*\n?\s*'Where LOCALIZER predicts a secreted protein would go once it is inside a plant cell[^']*not where the protein goes in the fungus that secretes it[^']*'/, 'the tooltip says what the prediction is and what it is not');
+    must(HELPER, /export const HOST_LOCALIZATION_CLARIFICATION = 'Predicted for the protein inside a plant cell, not in the fungus that secretes it\.';/, 'the standing clarification');
+    must(HELPER, /probabilityWords: probability === null \? null : `probability \$\{probability\}`,/, 'a probability LOCALIZER did not print is written nowhere, never as 0 (the nucleus has none)');
+    must(HELPER, /inCell: record\.calls\.length > 0,/, 'a gene asked about with no call writes nothing in the cell: the drawer says that result');
+    must(HELPER, /hostLocalizationColumn: column\(\(gene\) => geneHostLocalization\(gene\)\.inCell, \{/, 'the column follows the cell');
+    // the cell, the detail and the rows: each drawn only for what the record holds
+    must(HOST, /if \(view\.state !== 'assessed' \|\| !view\.inCell\) return null;/, 'the cell is drawn only for a gene LOCALIZER called a compartment for');
+    must(HOST, /if \(view\.state === 'not_recorded'\) return null;/, 'the drawer\'s block is drawn only for a gene with a record (never "none")');
+    must(HOST, /if \(view\.state !== 'recorded' \|\| !view\.hasCalls\) return null;/, 'the cluster\'s section is drawn only where a gene was called');
+    must(HOST, /if \(evidenceIds\.length === 0\) return null;/, 'a block with no row draws no rows section');
+    must(HOST, /\{ownsState && <RowsStateNote /, 'the state of the rows is drawn once');
+    must(HOST, /<EvidenceRowsTable rows=\{rows\.shown\} label=\{`Evidence rows behind the plant-cell prediction of \$\{locusTag\}`\}/, 'the rows are the evidence rows table of the other rows');
+    must(HOST, /title=\{view\.titleLines\.join\('\\n'\)\}\s*\n?\s*aria-describedby=\{descriptionId\}/, 'the heading\'s tooltip is the helper\'s lines, described for a screen reader');
+    must(HOST, /<span id=\{descriptionId\} className="sr-only">\s*\{view\.titleLines\.join\(' '\)\}\s*<\/span>/, 'a screen reader reads the same words as the tooltip');
+    // the gene table and the drawer
+    must(TABLE, /const showHostLocalization = columns\.hostLocalizationColumn\.shown;/, 'the column is the helper\'s decision');
+    must(TABLE, /\{showHostLocalization && <th scope="col" className="py-2 pr-3" title=\{HOST_LOCALIZATION_TITLE\}>In the plant cell<\/th>\}/, 'the column is headed "In the plant cell", the long sentence its tooltip');
+    must(TABLE, /\{showHostLocalization && \(\s*<td [^>]*>\s*\{view\.state === 'annotated' && <HostLocalizationCell view=\{geneHostLocalization\(view\.gene\)\} \/>\}/, 'the cells are drawn only with their column');
+    must(DRAWER, /const host = geneHostLocalization\(gene\);/, 'the drawer asks the helper');
+    must(DRAWER, /\{host\.state !== 'not_recorded' && \(\s*<div className="space-y-1 sm:col-span-2" data-testid="annotation-gene-host-localization">\s*<Term>\s*<span title=\{HOST_LOCALIZATION_TITLE\}>In the plant cell<\/span>/, 'the drawer has the term, with the sentence as its tooltip');
+    must(DRAWER, /\{hostRows !== null && host\.state !== 'not_recorded' && \(\s*<HostLocalizationEvidenceSection evidenceIds=\{host\.evidenceIds\}/, 'the drawer lists the rows behind the prediction');
+    must(CARD, /<HostLocalizationSection view=\{summary\.hostLocalization\} \/>/, 'the cluster\'s card draws the section');
+    // the dashboards: counts only, the tones are tokens with a value per theme, and the panel cites the rule of the plant cell
+    must(PANELS, /rule: 'BA-54',/, 'the panel cites the rule of the plant-cell prediction');
+    must(RULE, /case 'BA-54':\s*\n\s*return <RuleLink id="BA-54" \/>;/, 'the rule is a link to the rules page');
+    must(PANELS, /const read = genes\.filter\(\(gene\) => gene\.hostLocalization !== null\);\s*\n\s*if \(read\.length === 0\) return null;/, 'no panel for a set no gene of which carries the block (the host gate, or a result written before the card)');
+    must(PANELS, /chloroplast: 'var\(--dv-host-chloroplast\)',\s*\n\s*mitochondrion: 'var\(--dv-host-mitochondrion\)',\s*\n\s*nucleus: 'var\(--dv-host-nucleus\)',/, 'each compartment\'s tone is a token, never a hex');
+    // Gene Annotation on BOTH dashboards, never the BGC Annotation section: the two views build the panel and the two sections draw it after the fungal cell's localization
+    must(STARSHIP_VIEW, /hostLocalization: hostLocalizationPanel\(genes\.genes\)/, "the Starship's Gene Annotation view builds the panel");
+    must(GENOME_VIEW, /hostLocalization: hostLocalizationPanel\(genes\)/, "the genome's Gene Annotation view builds the panel");
+    must(STARSHIP_SECTION, /localizationPanel\(genes\),\s*\n\s*\/\/[^\n]*\n\s*hostLocalization !== null && bgcAnnotationItem\(hostLocalization\),/, "the Starship's section draws it after the fungal cell's localization");
+    must(GENOME_SECTION, /topologyPanel\(view\),\s*\n\s*\/\/[^\n]*\n\s*hostLocalization !== null && bgcAnnotationItem\(hostLocalization\),/, "the genome's section draws it after the fungal cell's localization");
+    if (/hostLocalizationPanel/.test(stripComments(all[PANELS] ?? '').split('export function elementPanels')[1]?.split('\n}')[0] ?? '')) found.push(`${PANELS}: elementPanels no longer draws the plant-cell panel (it is Gene Annotation's)`);
+    if (/hostLocalizationPanel/.test(stripComments(all[GENOME] ?? ''))) found.push(`${GENOME}: the genome's BGC Annotation section no longer draws the plant-cell panel (it is Gene Annotation's)`);
+    must(GENES, /hostLocalization: host\.state === 'not_recorded' \? null : \{ status: host\.state, compartments: host\.state === 'assessed' \? host\.calls\.map\(\(call\) => call\.compartment\) : \[\] \},/, 'a gene row carries the status and the compartments the reader gave');
+    for (const name of ['chloroplast', 'mitochondrion', 'nucleus']) {
+      if (!new RegExp(`--dv-host-${name}: theme\\('colors\\.host\\.${name}\\.DEFAULT'\\)`).test(all[CSS] ?? '') || !new RegExp(`--dv-host-${name}: theme\\('colors\\.host\\.${name}\\.dark'\\)`).test(all[CSS] ?? '')) {
+        found.push(`index.css: --dv-host-${name} has a light and a dark value from the config`);
+      }
+    }
+    const panel = /const HostLocalization: React\.FC<[\s\S]*?\n\);\n/.exec(all[SECTION] ?? '')?.[0] ?? '';
+    if (panel === '' || /<table|<tr\b|<td\b|locusTag|\.genes\b/.test(panel)) found.push(`${SECTION}: the plant-cell panel is counts and charts: no table and no gene named`);
+    // the components spell no sentence the helper owns, and nothing of an absence (decision 73)
+    const hostCode = stripComments(all[HOST] ?? '');
+    if (/No plant-cell compartment called|Not assessed|not asked|Not requested|Not computed|not computed|fungi have no chloroplast|not in the fungus/.test(hostCode)) {
+      found.push(`${HOST}: a component spells a sentence of an absence or the standing clarification (the helper holds the words)`);
+    }
+    mustNot(HOST, /dangerouslySetInnerHTML|\btext-white\b|\bopacity-\d|animate-pulse|\bsticky\b|(?<!dark:)text-slate-[45]00(?! dark)|text-\[(?:[0-9]|10)px\]/, 'injected markup, white text, a dimmed element, a sticky bar, a low-contrast class or a size under the floor');
+    mustNot(HOST, /role="button"|onClick|<a\s/, 'a control or a link of its own (the section draws data)');
+    // the About page: the tool, its status, its version and what it does not claim
+    must(ABOUT, /name: 'LOCALIZER',\s+step: BGC_ANNOTATE,[\s\S]*?status: 'wrapped',[\s\S]*?doi: '10\.1038\/srep44598',/, 'LOCALIZER is wrapped, with its DOI');
+    must(ABOUT, /version: '1\.0\.5 \(commit f9ed4cb6\) with WEKA 3\.6\.12',/, 'the version, the commit and WEKA\'s version');
+    must(ABOUT, /limit: 'Predicts where a protein would go inside a plant cell; plant host track only\.',/, 'what it predicts and for which host track');
+    must(ABOUT, /not where it goes in the fungus that secretes it: fungi have no chloroplast/, 'the About page says it is not the fungal cell\'s localization');
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(findings(sources()), []);
+  });
+
+  it('is not defeated: mutated sources are caught (the scan itself)', () => {
+    const base = sources();
+    const caught = (rel, from, to, text) => {
+      assert.ok(base[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      const found = findings({ ...base, [rel]: base[rel].replace(from, to) });
+      assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    caught(HELPER, "chloroplast: 'Plant chloroplast',", "chloroplast: 'Chloroplast',", 'named as the plant\'s');
+    caught(HELPER, 'probabilityWords: probability === null ? null : `probability ${probability}`,', 'probabilityWords: `probability ${probability ?? 0}`,', 'never as 0');
+    caught(HELPER, 'inCell: record.calls.length > 0,', 'inCell: true,', 'writes nothing in the cell');
+    caught(HOST, "if (view.state !== 'assessed' || !view.inCell) return null;", "if (view.state !== 'assessed') return null;", 'only for a gene LOCALIZER called a compartment for');
+    caught(HOST, "if (view.state !== 'recorded' || !view.hasCalls) return null;", "if (view.state !== 'recorded') return null;", 'only where a gene was called');
+    caught(HOST, "if (view.state === 'not_recorded') return null;", '', 'only for a gene with a record');
+    caught(HOST, 'if (evidenceIds.length === 0) return null;', '', 'draws no rows section');
+    caught(HOST, '{ownsState && <RowsStateNote ', '{<RowsStateNote ', 'drawn once');
+    caught(HOST, "<span id={descriptionId} className=\"sr-only\">", '<span id={descriptionId} hidden>', 'reads the same words as the tooltip');
+    caught(HOST, 'const MUTED = ', "const NOTE = 'No plant-cell compartment called';\nconst MUTED = ", 'sentence of an absence');
+    caught(HOST, 'const MUTED = ', "const DIM = 'opacity-60';\nconst MUTED = ", 'a dimmed element');
+    caught(HOST, 'const MUTED = ', 'const X = <button type="button" onClick={() => {}}>x</button>;\nconst MUTED = ', 'a control or a link of its own');
+    caught(TABLE, 'const showHostLocalization = columns.hostLocalizationColumn.shown;', 'const showHostLocalization = true;', 'the helper\'s decision');
+    caught(TABLE, '<th scope="col" className="py-2 pr-3" title={HOST_LOCALIZATION_TITLE}>In the plant cell</th>', '<th scope="col" className="py-2 pr-3">Localization</th>', 'headed "In the plant cell"');
+    caught(DRAWER, 'const host = geneHostLocalization(gene);', 'const host = { state: \'not_recorded\' };', 'the drawer asks the helper');
+    caught(CARD, '<HostLocalizationSection view={summary.hostLocalization} />', '', 'the cluster\'s card draws the section');
+    caught(PANELS, "rule: 'BA-54',", 'rule: null,', 'cites the rule');
+    caught(PANELS, "chloroplast: 'var(--dv-host-chloroplast)',", "chloroplast: '#047857',", 'never a hex');
+    caught(PANELS, 'if (read.length === 0) return null;', 'if (false) return null;', 'no panel for a set no gene of which carries the block');
+    caught(STARSHIP_VIEW, 'hostLocalization: hostLocalizationPanel(genes.genes)', 'hostLocalization: null', "the Starship's Gene Annotation view builds the panel");
+    caught(GENOME_VIEW, 'hostLocalization: hostLocalizationPanel(genes)', 'hostLocalization: null', "the genome's Gene Annotation view builds the panel");
+    caught(STARSHIP_SECTION, 'hostLocalization !== null && bgcAnnotationItem(hostLocalization),', '', "the Starship's section draws it");
+    caught(GENOME_SECTION, 'hostLocalization !== null && bgcAnnotationItem(hostLocalization),', '', "the genome's section draws it");
+    caught(SECTION, '<FigureLine items={panel.figures} />\n    {panel.compartments.length > 0 && (', '<FigureLine items={panel.figures} /><table><tr><td>{panel.locusTag}</td></tr></table>\n    {panel.compartments.length > 0 && (', 'no table and no gene named');
+    caught(CSS, "--dv-host-nucleus: theme('colors.host.nucleus.dark');", '', '--dv-host-nucleus');
+    caught(ABOUT, "limit: 'Predicts where a protein would go inside a plant cell; plant host track only.',", 'limit: null,', 'what it predicts and for which host track');
+  });
+
+  it('scans the T281 reader for the field of the feature (mutants)', () => {
+    const files = Object.fromEntries(
+      getAllFiles(webSrcDir, ['.ts', '.tsx'])
+        .filter((file) => !file.includes(`${path.sep}tests${path.sep}`))
+        .map((file) => [path.relative(webSrcDir, file).split(path.sep).join('/'), fs.readFileSync(file, 'utf-8')]),
+    );
+    const guard = fs.readFileSync(path.join(webSrcDir, 'tests', 'frontendGuidelines.test.mjs'), 'utf-8');
+    assert.match(guard, /\/\/ T831[^\n]*\n\s*'host_localization',/, 'the T281 scan lists the field of the feature');
+    assert.ok(files[HELPER].includes('annotation.host_localization'));
+    assert.ok(files[HELPER].includes('raw.host_localization'));
+    for (const [rel, code] of Object.entries(files)) {
+      if (rel === HELPER || rel === 'types/bgc.ts') continue;
+      assert.ok(!/\.host_localization\b/.test(code), `${rel} reads the record of the feature: ask ${HELPER}`);
+    }
   });
 });

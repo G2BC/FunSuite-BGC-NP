@@ -12,7 +12,7 @@
  */
 import type { AnnotationRole, ConsolidatedBGC, ConsolidatedSampleReport, GeneFeature, IntegrityKind, IntegrityVerdictSource, OutsideBgcGene } from '../types/bgc';
 import { captainWords } from './captainOrientation.ts';
-import { CLASS_LABELS, EVIDENCE_LEVELS, ROLE_WORDS, SECRETION_CLASSES, SECRETION_CLASS_WORDS, classWordFor, geneAnnotation, geneProduct, geneSelfResistance, geneVirulence, stepZeroGenes } from './annotationRecord.ts';
+import { CLASS_LABELS, EVIDENCE_LEVELS, ROLE_WORDS, SECRETION_CLASSES, SECRETION_CLASS_WORDS, classWordFor, geneAnnotation, geneHostLocalization, geneProduct, geneSelfResistance, geneVirulence, stepZeroGenes } from './annotationRecord.ts';
 import type { CazyFamiliesView, GeneScope } from './annotationRecord.ts';
 import { readsStepZeroOutput } from './genePrediction.ts';
 import { tally, tallyBy } from './dashboardTallies.ts';
@@ -63,6 +63,11 @@ export interface DashboardGene {
   virulenceAxis: { association: string | null; claims: boolean; level: string | null; kinds: string[]; predictedRole: string | null } | null;
   /** The gene's resistance-track block (T694, policy P6): the candidate flag, the copies of its marker outside every cluster and its place against the core extent; `null` where the summary carries none. */
   selfResistance: { candidate: boolean | null; copiesOutside: number | null; inCoreExtent: boolean | null; targetPanelStatus: string | null } | null;
+  /**
+   * Where LOCALIZER predicts the protein would go once it is inside a PLANT cell (T831): the status and the compartments called (`[]` with `assessed` is a RESULT, not missing data).
+   * `null` where the summary carries no block (a result written before the card, or a run the host gate stopped), never "nothing is targeted". NOT the fungal cell's localization.
+   */
+  hostLocalization: { status: string; compartments: string[] } | null;
 }
 
 export type DashboardGenes = { state: 'genes'; genes: DashboardGene[] } | { state: 'not_recorded' };
@@ -94,12 +99,14 @@ function rowOf(gene: GeneFeature | OutsideBgcGene, scope: GeneScope, clusterIds:
       gpiProxy: null,
       virulenceAxis: null,
       selfResistance: null,
+      hostLocalization: null,
     };
   }
   const summary = view.gene;
   const product = geneProduct(gene);
   const virulence = geneVirulence(summary);
   const resistance = geneSelfResistance(summary);
+  const host = geneHostLocalization(summary);
   return {
     ...base,
     summarised: true,
@@ -133,6 +140,8 @@ function rowOf(gene: GeneFeature | OutsideBgcGene, scope: GeneScope, clusterIds:
             targetPanelStatus: summary.selfResistanceRecord.targetPanelStatus,
           }
         : null,
+    // T831: the status and the compartments as the block records them; an assessed gene with no call keeps `[]`, which the panel counts as a result
+    hostLocalization: host.state === 'not_recorded' ? null : { status: host.state, compartments: host.state === 'assessed' ? host.calls.map((call) => call.compartment) : [] },
   };
 }
 

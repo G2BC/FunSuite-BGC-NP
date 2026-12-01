@@ -83,6 +83,13 @@ export default {
           'heat-3': { DEFAULT: '#475569', dark: '#94a3b8' },
           'heat-4': { DEFAULT: '#1e293b', dark: '#e2e8f0' },
         },
+        // T831: the compartments of the HOST PLANT cell a secreted protein would reach (LOCALIZER). Not the fungal cell's: fungi have no chloroplast, and every label names the plant's compartment.
+        // Each tone is a colour a section already uses, so each holds 3:1 on a card in both themes, and every filled part also draws the `chart.edge` outline.
+        host: {
+          chloroplast: { DEFAULT: '#047857', dark: '#34d399' }, // emerald-700 / emerald-400
+          mitochondrion: { DEFAULT: '#b45309', dark: '#fbbf24' }, // amber-700 / amber-400
+          nucleus: { DEFAULT: '#4338ca', dark: '#818cf8' }, // indigo-700 / indigo-400
+        },
         mark: {
           'compound-1': { DEFAULT: '#0e7490', dark: '#22d3ee' }, // cyan-700 / cyan-400
           'compound-2': { DEFAULT: '#c2410c', dark: '#fb923c' }, // orange-700 / orange-400

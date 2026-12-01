@@ -118,10 +118,14 @@ containers:
 # Pfam / InterPro / MEROPS families a protein carries, read from the domain and peptidase_family rows of `interproscan_ingest` and `merops` of the same job, so it needs `interproscan_ingest` in this list; it runs no
 # tool and downloads nothing, has no switch, and writes the plant-track families only under `bgc_annotate.host_context` plant or both), `effector_predict` (T682, board decision 79: EffectorP 3.0 with WEKA 3.8.4 on the same proteins, run only under
 # `bgc_annotate.host_context` plant or both, because its positive class occurs in plant-pathogen input only; under any other host context it records itself not requested, with the reason, and
-# writes no row; a row is a classifier's call, E4 at most, and never a role; it needs no BGC Mining tool and the files and the Java environment `funsuite setup --tools effectorp` installs; it has no switch: name the annotators here to leave it out), `funvfpred` (T683, board decision 79: FunVFPred, a random forest on the composition and the UniRep embedding of each protein, trained on Candida
+# writes no row; a row is a classifier's call, E4 at most, and never a role; it needs no BGC Mining tool and the files and the Java environment `funsuite setup --tools effectorp` installs; it has no switch: name the annotators here to leave it out), `host_localization` (T831: LOCALIZER 1.0.5 with WEKA 3.6.12, where a protein would go INSIDE A PLANT CELL: a chloroplast or mitochondrial transit peptide or a nuclear localization signal;
+# it is NOT the fungal cell's localization, which is `localization`'s. It runs only on the proteins `localization` found a signal peptide for, cut at the cleavage site, and only under `bgc_annotate.host_context` plant or both (a plant cell is
+# the only place its classes exist); under any other host context it records itself not requested, with the reason, and writes no row; a row is a classifier's call, E4 at most, and never a role; LOCALIZER is serial and takes about a second
+# for each protein; it needs no BGC Mining tool and the files and the environment `funsuite setup --tools localizer` installs (the pre-flight asks for them only under a host context that runs it); it has no switch: name the annotators here
+# to leave it out), `funvfpred` (T683, board decision 79: FunVFPred, a random forest on the composition and the UniRep embedding of each protein, trained on Candida
 # virulence factors, on the same proteins, run only under `bgc_annotate.host_context` animal (humans included) or both; under any other host context it records itself not requested, with the reason, and writes no row;
 # a row is a classifier's call, E5 until it is measured on the Pezizomycotina (T688), and never a role; it needs no BGC Mining tool and the files and the environment `funsuite setup --tools funvfpred` installs
-# (the pre-flight asks for them only under a host context that runs it, so a run that declares none, such as the curated-Starship batch, needs neither FunVFPred nor EffectorP installed); it has no switch:
+# (the pre-flight asks for them only under a host context that runs it, so a run that declares none, such as the curated-Starship batch, needs none of FunVFPred, EffectorP and LOCALIZER installed); it has no switch:
 # name the annotators here to leave it out), `self_resistance` (T692, board decision 79, the resistance submodule's R2: the
 # two-allele duplicated-core-gene test; HMMER 3.4 through pyhmmer searches the WHOLE proteome of the consolidated GenBank with the profiles and the score cutoffs of the BUSCO odb12.2 dataset of the sample's
 # lineage, and a gene of a BGC with a further copy of the same conserved single-copy marker outside every BGC is a `self_resistance_candidate` (E3), one with none a `bgc_colocation` (E4); it flags
@@ -175,6 +179,7 @@ tools:
     - "phibase"
     - "virulence_families"
     - "effector_predict"
+    - "host_localization"
     - "funvfpred"
     - "self_resistance"
     - "curated_match"
@@ -238,6 +243,7 @@ timeouts:
   tcdb: 1440 # standalone `funsuite tcdb` (DIAMOND against the TCDB proteins, T274); inside `funsuite bgc-annotate` (the tcdb annotator) it runs under bgc_annotate
   phibase: 1440 # standalone `funsuite phibase` (DIAMOND against the PHI-base host-track partitions, T679); inside `funsuite bgc-annotate` (the phibase annotator) it runs under bgc_annotate
   effectorp: 1440 # standalone `funsuite effectorp` (EffectorP 3.0 with WEKA 3.8.4, T682); inside `funsuite bgc-annotate` (the effector_predict annotator) it runs under bgc_annotate
+  localizer: 1440 # standalone `funsuite localizer` (LOCALIZER 1.0.5 with WEKA 3.6.12, T831); inside `funsuite bgc-annotate` (the host_localization annotator) it runs under bgc_annotate
   funvfpred: 1440 # standalone `funsuite funvfpred` (FunVFPred, T683); inside `funsuite bgc-annotate` (the funvfpred annotator) it runs under bgc_annotate
   baktfold: 1440 # standalone `funsuite baktfold` (Baktfold 0.4.0: ProstT5 on the CPU and Foldseek against the four structure databases, T287); BGC Annotate's opt-in structure_search annotator runs it on the proteins of the BGCs
   deeploc2: 1440 # standalone `funsuite deeploc2` (DeepLoc 2.1 driver, licensed, T293); inside `funsuite bgc-annotate` (the localization annotator, T275) it runs under bgc_annotate
@@ -553,7 +559,7 @@ bgc_annotate:
     enabled: true
   # The host of this organism (T677 D2, board decision 79): one of `plant`, `animal` (humans included), `both` or `unknown` (the default: nothing
   # declared; the host is never inferred from the organism or the genome). An annotator whose positive class needs a declared host (the virulence track's
-  # EffectorP for plants and FunVFPred for animals, once built) runs only under a host it fits and, under `unknown`, records itself `not_requested`,
+  # EffectorP and LOCALIZER for plants and FunVFPred for animals) runs only under a host it fits and, under `unknown`, records itself `not_requested`,
   # "host context undeclared"; the host-agnostic annotators ignore it. It is passed as `funsuite bgc-annotate --host-context` and recorded in the
   # report's `metadata.host_context`. One value for the whole run: set it for the genomes of this config's samples.
   host_context: "unknown"

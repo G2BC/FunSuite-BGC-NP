@@ -119,6 +119,7 @@ from .baktfold_labels import bootstrap_baktfold_labels, check_baktfold_labels_he
 from .baktfold_labels import deep_problems as baktfold_labels_deep_problems
 from .hitec import bootstrap_hitec, check_hitec_health
 from .effectorp import bootstrap_effectorp, check_effectorp_health, effectorp_deep_problems
+from .localizer import bootstrap_localizer, check_localizer_health, localizer_deep_problems
 from .funvfpred import bootstrap_funvfpred, check_funvfpred_health, funvfpred_deep_problems
 from .contp import bootstrap_contp, check_contp_health
 from .gene_prediction.annevo import (
@@ -456,6 +457,12 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # (weka.jar out of the WEKA zip the repository ships, pinned by size and sha256), in third_party/effectorp (FUNSUITE_EFFECTORP_DIR), and its helper environment
     # funsuite-effectorp (FUNSUITE_EFFECTORP_ENV: python 3.12 and OpenJDK 17, nothing else). GPL-3.0 (CSIRO's licence agreement); run only as its own process.
     SetupStep("effectorp", helpers=("effectorp",)),
+    # BGC Annotate's host-localization annotator (T831): LOCALIZER (the source archive of the pinned commit, 123 MB, checked by size and sha256, of which 8 MB are
+    # kept: its five python modules, nlstradamus.pl, the two WEKA models, the licences and the two test FASTA files) with WEKA 3.6.12 (weka.jar and COPYING out of
+    # the WEKA zip the repository ships, pinned by size and sha256), in third_party/localizer (FUNSUITE_LOCALIZER_DIR), and its helper environment
+    # funsuite-localizer (FUNSUITE_LOCALIZER_ENV: python 3.12, OpenJDK 17, perl and EMBOSS 6.6.0, whose pepstats replaces the 95 MB EMBOSS tarball upstream ships).
+    # GPL-3.0 (CSIRO's licence agreement); run only as its own process. It predicts where a secreted protein goes inside the PLANT cell, never in the fungal cell.
+    SetupStep("localizer", helpers=("localizer",)),
     # BGC Annotate's animal-track virulence classifier (T683, board decision 79, T677 D4: installed unconditionally, small and CPU-only): FunVFPred's code (two files at the pinned
     # commit of its repository, MIT), its trained random forest (the authors' FunVFPred-GUI repository, no licence stated), TAPE's UniRep babbler-1900 configuration and weights (73 MB, the
     # files TAPE would download at run time), each checked by size and sha256, in third_party/funvfpred (FUNSUITE_FUNVFPRED_DIR), and its helper environment funsuite-funvfpred
@@ -662,6 +669,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "tcdb",
         "phibase",
         "effectorp",
+        "localizer",
         "funvfpred",
         "baktfold",
         "baktfold_labels",
@@ -1607,6 +1615,12 @@ def check_tool_health(
         # helper environment's interpreter and its OpenJDK (`java -version`); nothing else runs and nothing is downloaded.
         return check_effectorp_health()
 
+    elif name == "localizer":
+        # LOCALIZER and WEKA 3.6.12 of BGC Annotate's host_localization annotator (T831): the pinned files (size; sha256 in setup and --check-only), the pepstats
+        # launcher FunSuite writes, and the helper environment's interpreter, OpenJDK, perl and EMBOSS at their pinned versions; nothing else runs and nothing is
+        # downloaded.
+        return check_localizer_health()
+
     elif name == "funvfpred":
         # FunVFPred of BGC Annotate's funvfpred annotator (T683): the pinned files (size; the sha256 of the executed ones, and every one in setup and --check-only), the helper
         # environment's interpreter, its packages at their pinned versions and the requirements of tape-proteins; nothing runs and nothing is downloaded.
@@ -2192,6 +2206,9 @@ def bootstrap_tool(
     elif name == "effectorp":
         bootstrap_effectorp(reporter=reporter)
         return True
+    elif name == "localizer":
+        bootstrap_localizer(reporter=reporter)
+        return True
     elif name == "funvfpred":
         bootstrap_funvfpred(reporter=reporter)
         return True
@@ -2686,6 +2703,7 @@ DEEP_SHA256_CHECKS: dict[str, Callable[[], list[str]]] = {
     "gene_evidence": evidence_deep_problems,
     "phibase": phibase_deep_problems,
     "effectorp": effectorp_deep_problems,
+    "localizer": localizer_deep_problems,
     "funvfpred": funvfpred_deep_problems,
     "baktfold": baktfold_deep_problems,
     "baktfold_labels": baktfold_labels_deep_problems,
