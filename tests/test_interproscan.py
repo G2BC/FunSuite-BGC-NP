@@ -416,6 +416,12 @@ def test_licensed_config_follows_the_copies_installed(tmp_path: Path) -> None:
     (install / "funsuite_install.json").write_text(json.dumps(record), encoding="utf-8")
     (install / LICENSED_CONFIG).write_text(text, encoding="utf-8")
     assert licensed_config_problems(install, SIGNALP) == []
+    # written by an earlier version: another header comment, the same settings, so no setup is asked for again
+    earlier = text.replace("(FunSuite-BGC-NP)", "(FunSuite-BGC-NP, an earlier version)")
+    assert earlier != text and earlier.startswith("// Written by 'funsuite setup'")
+    (install / LICENSED_CONFIG).write_text(earlier, encoding="utf-8")
+    assert licensed_config_problems(install, SIGNALP) == []
+    (install / LICENSED_CONFIG).write_text(text, encoding="utf-8")
     # edited by hand, or gone
     (install / LICENSED_CONFIG).write_text(text.replace("fast", "slow"), encoding="utf-8")
     [problem] = licensed_config_problems(install, SIGNALP)

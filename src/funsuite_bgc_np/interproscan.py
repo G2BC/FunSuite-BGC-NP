@@ -498,11 +498,18 @@ def _groovy_string(value: str) -> str:
     return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
 
 
+def licensed_config_settings(text: str) -> str:
+    """``text`` without its ``//`` comment lines: what a ``licensed.conf`` configures. The header comment names the
+    program that wrote the file and its wording may differ between versions of FunSuite, so an installation is
+    compared on its settings and an earlier header does not ask for ``funsuite setup`` again."""
+    return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("//"))
+
+
 def licensed_config_text(settings: Mapping[str, Mapping[str, str]]) -> str:
     """The ``licensed.conf`` of ``settings`` (:func:`licensed_member_settings`), in the layout of
     ``docs/licensed_applications.md``: ``params { appsConfig { <key> { dir = ...; mode = ... } } }``."""
     lines = [
-        "// Written by 'funsuite setup' (FunSuite-BGC-NP, card T255): the licensed InterProScan members",
+        "// Written by 'funsuite setup' (FunSuite-BGC-NP): the licensed InterProScan members",
         "// installed from the user's own copies. Passed to InterProScan with -c; never edit by hand.",
         "params {",
         "  appsConfig {",
@@ -965,7 +972,8 @@ def interproscan_deep_problems() -> list[str]:
 
 def licensed_config_problems(install_dir: str | Path, licensed: Mapping[str, Mapping[str, str]] | None = None) -> list[str]:
     """Why the licensed members configured in ``install_dir`` differ from the copies installed (``[]``:
-    the same). ``licensed.conf`` must hold exactly :func:`licensed_config_text` of the installed copies,
+    the same). ``licensed.conf`` must configure exactly what :func:`licensed_config_text` of the installed copies does
+    (its settings, :func:`licensed_config_settings`; comment lines are not compared),
     and none when no copy is installed: otherwise a run would skip a copy the user installed, or name one
     that is gone."""
     present = licensed_member_settings() if licensed is None else dict(licensed)
@@ -996,7 +1004,8 @@ def licensed_config_problems(install_dir: str | Path, licensed: Mapping[str, Map
             written = config.read_text(encoding="utf-8")
         except OSError:
             written = None
-        if written != expected and not problems:
+        same = written is not None and licensed_config_settings(written) == licensed_config_settings(expected)
+        if not same and not problems:
             problems.append(f"{config} is missing or was changed by hand. {rerun}")
     elif config.exists():
         problems.append(f"{config} exists although no licensed member is installed. {rerun}")
