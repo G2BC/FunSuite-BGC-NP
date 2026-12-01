@@ -174,7 +174,7 @@ MASPR_HELPER_ENV_HINT = (
 #: Why ``--maspr-startup-timeout`` / ``chemical_structure.maspr_startup_timeout`` / the adapter's
 #: ``startup_timeout`` are refused (T190): refused, never read as an alias or ignored.
 RETIRED_STARTUP_TIMEOUT_MESSAGE = (
-    "--maspr-startup-timeout (chemical_structure.maspr_startup_timeout) was removed in T190: MASPR no longer "
+    "--maspr-startup-timeout (chemical_structure.maspr_startup_timeout) was removed: MASPR no longer "
     "runs a server, so there is no start-up to wait for; upstream's predictor is called by a "
     "batch driver process in the funsuite-maspr environment. Drop it: the driver run is bounded "
     "by --timeout-min (timeouts.maspr in config/config.yaml for `funsuite maspr`, timeouts.chemical_structure "

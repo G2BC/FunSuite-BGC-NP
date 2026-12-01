@@ -842,7 +842,7 @@ class TestTheInput:
     def test_no_run_fails_the_annotator_saying_what_to_do(self, tmp_path):
         report = _run(_tree(tmp_path), maker=False)
         [run] = [r for r in report.tool_runs if r.annotator == ANNOTATOR]
-        assert run.status == "failed" and "interproscan_ingest makes earlier in the same BGC Annotate run (decision 41)" in run.reason
+        assert run.status == "failed" and "interproscan_ingest makes earlier in the same BGC Annotate run" in run.reason
         assert not (tmp_path / SAMPLE / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).exists()
 
     def test_a_run_interproscan_ingest_could_not_make_fails_it_too(self, tmp_path):

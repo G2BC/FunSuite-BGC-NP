@@ -344,7 +344,7 @@ def retired_root_note(root: Path) -> str:
     names = retired[0] if len(retired) == 1 else ", ".join(retired[:-1]) + " and " + retired[-1]
     verb = "is" if len(retired) == 1 else "are"
     note = (
-        f" {names} {verb} no longer read (since T292 the clone's one default directory is {root}): "
+        f" {names} {verb} no longer read (the clone's one default directory is {root}): "
         f"'funsuite setup --tools bgc_mac_map' installs the clone there"
     )
     if not root.exists():

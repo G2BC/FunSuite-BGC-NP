@@ -107,7 +107,7 @@ COVERAGE_BASES = {
 }
 LEVEL_HINT = "E4"
 NON_INDEPENDENT_REASON = (
-    "the taxon relation of the entry's organism to the genome (decision 56): a row is non_independent when the entry is of the same strain or "
+    "the taxon relation of the entry's organism to the genome: a row is non_independent when the entry is of the same strain or "
     "species as the genome (R0, R1, R2: BGC0003307 is Af293's own gliotoxin cluster), null when the relation is not assessed (the genome records no "
     "taxon, or the entry's taxon does not resolve)"
 )
@@ -599,7 +599,7 @@ def derive_rows(
             "rows_left_out_by_bgc": dict(sorted(left_out_by_bgc.items())),
             "note": (
                 "A (BGC, entry) pair is a row only when the one-to-one matching pairs at least mibig_entry_min_matched_genes genes of "
-                "the BGC with genes of the entry (board decision 61). The entries it leaves out are counted here; a row of one "
+                "the BGC with genes of the entry. The entries it leaves out are counted here; a row of one "
                 "matched gene could never be eligible under the label rule, so no analogue depends on them."
             ),
         },

@@ -701,7 +701,7 @@ def read_mibig(
         if status == "active":
             selected[accession] = entry
         elif status == "retired":
-            stats.leave_out("fungal entry retired in MIBiG 5.0rc1 (T439 will index it as weak_similarity only)")
+            stats.leave_out("fungal entry retired in MIBiG 5.0rc1 (not indexed)")
         else:
             stats.leave_out(f"fungal entry {status} in MIBiG 5.0rc1")
 
@@ -733,7 +733,7 @@ def read_mibig(
         if (entry.get("genes") or {}).get("to_add"):
             raise ValueError(
                 f"{accession}: genes.to_add lists genes MIBiG's own record translated, which the NCBI route cannot reproduce; "
-                "the entry's proteins need MIBiG's protein FASTA (card T491, re-pin when 5.0 final has one)"
+                "the entry's proteins need MIBiG's protein FASTA (re-pin when 5.0 final has one)"
             )
         for index, (locus_accession, start_, stop_) in enumerate(_loci_of(entry)):
             if fetch is None:
@@ -1858,18 +1858,18 @@ def manifest_problems(manifest: Mapping[str, Any], root: Path) -> list[str]:
     for source in SOURCES:
         scope = (databases.get(source.key) or {}).get("taxon_scope")
         if scope != TAXON_SCOPE_RECORD[source.key]:
-            errors.append(f"the {source.title} database of {root} was built for another taxonomic scope than the package's (T490)")
+            errors.append(f"the {source.title} database of {root} was built for another taxonomic scope than the package's")
     if manifest.get("reference_taxon_scope") != dict(REFERENCE_TAXON_SCOPE):
-        errors.append(f"{root} was built for another reference taxon scope than the package's {dict(REFERENCE_TAXON_SCOPE)} (T490)")
+        errors.append(f"{root} was built for another reference taxon scope than the package's {dict(REFERENCE_TAXON_SCOPE)}")
     details = (((databases.get(MIBIG.key) or {}).get("parse") or {}).get("details")) or {}
     if (details.get("content_manifest") or {}).get("sha256") != mibig_content_sha256():
-        errors.append(f"the MIBiG database of {root} was built against another content manifest than the package's {MIBIG_CONTENT_FILE} (T491)")
+        errors.append(f"the MIBiG database of {root} was built against another content manifest than the package's {MIBIG_CONTENT_FILE}")
     if (details.get("taxonomy") or {}).get("source_sha256") != pinned_taxonomy_sha256():
-        errors.append(f"the MIBiG database of {root} had its fungal entries chosen with another NCBI Taxonomy than the package's pinned archive (T491)")
+        errors.append(f"the MIBiG database of {root} had its fungal entries chosen with another NCBI Taxonomy than the package's pinned archive")
     recorded = ((databases.get(SWISSPROT_FUNGI.key) or {}).get("claim_patterns") or {}).get("sha256")
     if recorded != claims_mod.load_patterns().sha256:
         errors.append(
-            f"the Swiss-Prot claims of {root} were read with other claim patterns than the package's {claims_mod.PATTERNS_FILE} (T445)"
+            f"the Swiss-Prot claims of {root} were read with other claim patterns than the package's {claims_mod.PATTERNS_FILE}"
         )
     benchmark = manifest.get("benchmark") or {}
     if benchmark.get("leakage_sha256") != leakage_sha256():

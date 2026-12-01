@@ -328,7 +328,6 @@ class TestNoReaderOfANumberedKey(unittest.TestCase):
                     yield path
         yield REPO_ROOT / ".tests" / "integration" / "config" / "config.yaml"
         yield REPO_ROOT / "README.md"
-        yield REPO_ROOT / "CLAUDE.md"
         yield REPO_ROOT / "AGENTS.md"
         yield from (REPO_ROOT / ".claude").rglob("*.md")
         for path in (REPO_ROOT / "docs").glob("*.md"):
@@ -893,7 +892,7 @@ class TestTheDirsSectionIsRemoved(unittest.TestCase):
         ):
             with self.subTest(value=value):
                 message = _refusal({"dirs": value})
-                self.assertTrue(message.startswith(f"Removed config section(s): {named}nothing ever read it (T378)."), message)
+                self.assertTrue(message.startswith(f"Removed config section(s): {named}nothing ever read it."), message)
                 self.assertIn("start Snakemake with --directory <dir> (-d)", message)
                 self.assertIn("--conda-prefix <project>/.snakemake/conda", message)
                 self.assertTrue(message.endswith(". Delete the section (config/README.md)."), message)
@@ -1017,7 +1016,7 @@ class TestARealDryRun(unittest.TestCase):
                     self.assertIn("WorkflowError", output)
                     self.assertIn(
                         "Removed config section(s): dirs (dirs.genomes, dirs.logs, dirs.results, dirs.tmp): nothing ever "
-                        "read it (T378).",
+                        "read it.",
                         output,
                     )
                     self.assertIn("start Snakemake with --directory <dir> (-d)", output)

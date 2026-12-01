@@ -76,7 +76,7 @@ def main_cli() -> None:
     parser.add_argument("--maspr-k", type=int, default=None, help="Ranked MASPR labels per A-domain (engine maspr; default 5)")
     parser.add_argument("--maspr-flank", type=int, default=None, help="Residues added to an antiSMASH AMP-binding feature for a MASPR window (engine maspr; default 250)")
     parser.add_argument("--maspr-startup-timeout", type=float, default=None, help=argparse.SUPPRESS)  # removed in T190: refused below
-    parser.add_argument("--paras", action="store_true", help="Ask PARAS (on by default since T453; kept so an older command line works)")
+    parser.add_argument("--paras", action="store_true", help="Ask PARAS (on by default; kept so an older command line works)")
     parser.add_argument("--no-paras", action="store_true", help="Do not ask PARAS (chemical_structure.paras.enabled: false)")
     parser.add_argument("--paras-model", default=None, help="PARAS model (chemical_structure.paras.model; default paras; not with --no-paras)")
     parser.add_argument("--gene-scope", choices=["core", "envelope"], default=None, help="The genes of each BGC the step reads (chemical_structure.gene_scope; default: funsuite chemical-structure's own, core)")

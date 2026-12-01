@@ -41,7 +41,7 @@ class MasprAdapter(ToolAdapter):
         cfg = config or {}
         if cfg.get("startup_timeout") is not None:
             raise ValueError(
-                "the maspr config key startup_timeout was removed in T190: MASPR no longer runs a "
+                "the maspr config key startup_timeout was removed: MASPR no longer runs a "
                 "server, so there is no start-up to wait for; upstream's predictor is called by a "
                 "batch driver process in the funsuite-maspr environment. Drop the key: the driver "
                 "run is bounded by timeouts.maspr (--timeout-min)."

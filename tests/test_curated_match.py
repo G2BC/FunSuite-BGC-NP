@@ -539,7 +539,7 @@ class TestOneEntryJudged:
 
     def test_a_retired_entry_never_decides_and_says_why(self) -> None:
         record = _judge_mibig(kit.SIX, kit.all_pairs(6), status="retired")
-        assert record.entry_status == "retired" and record.decides is False and "D-C3" in (record.not_deciding_reason or "")
+        assert record.entry_status == "retired" and record.decides is False and "never the basis of a label" in (record.not_deciding_reason or "")
         assert record.label == "S1"  # what it would earn alone is recorded; it decides nothing (see the consolidation)
 
     def test_locus_evidence_and_quality_are_recorded_and_change_nothing(self) -> None:

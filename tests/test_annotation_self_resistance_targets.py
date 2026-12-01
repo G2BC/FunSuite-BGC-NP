@@ -38,7 +38,7 @@ from test_annotation_virulence_families import domain  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 RESOURCE_DIR = REPO_ROOT / "src" / "funsuite_bgc_np" / "resources" / "resistance"
-PACK = REPO_ROOT / "docs" / "remediation" / "claude_science_pack_2026-11-04" / "evidence"
+PACK = REPO_ROOT / "tests" / "fixtures" / "snapshots"  # snapshots kept with the tests
 SPEC = (REPO_ROOT / "docs" / "bgc_annotate.md").read_text(encoding="utf-8")
 DICTIONARY = (REPO_ROOT / "docs" / "data_dictionary.md").read_text(encoding="utf-8")
 
@@ -524,14 +524,13 @@ class TestScopeAndDocumentation:
             "never creates a candidate",
             "build_self_resistance_targets.py",
             "predicted_target",
-            "T694",
             "housekeeping.yaml",
             "reading key",
         ):
             assert needle in section, needle
         for qualifier in ("target_panel_status", "target_family", "documented_compounds", "documented_species", "evidence_type", "documented_cases", "target_matches", "target_panel_claim"):
             assert f"`{qualifier}`" in DICTIONARY, qualifier
-        assert "T693" in SPEC[SPEC.index("### 33.5") : SPEC.index("### 33.6")] and "not built" not in re.search(r"\| T693 \|[^\n]*", SPEC).group(0)  # type: ignore[union-attr]
+        assert "not built" not in section[: section.index("### 33.9")]  # the panel is described as built
 
     def test_the_card_files_are_where_the_card_says(self):
         for name in ("self_resistance_targets.yaml", "build_self_resistance_targets.py", "self_resistance_targets.verification.json"):

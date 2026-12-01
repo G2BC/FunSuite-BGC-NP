@@ -201,8 +201,8 @@ class CuratedMatchAnnotator(Annotator):
                 ),
                 "note": (
                     "A record is a BGC's match to one locus of the curated databases and the label of what it may claim (S1 same_cluster, S2 orthologous_cluster, S3 related_partial, "
-                    "S4 weak): similarity and a label, never an identification and never a novelty claim. MIBiG's quality and locus evidence are recorded and never change a label "
-                    "(board decision 68 D-C7); a retired entry never decides one (D-C3)."
+                    "S4 weak): similarity and a label, never an identification and never a novelty claim. MIBiG's quality and locus evidence are recorded and never change a label"
+                    "; a retired entry never decides one."
                 ),
             }
         return out

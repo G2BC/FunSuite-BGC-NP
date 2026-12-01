@@ -331,7 +331,7 @@ class TestTheRows:
         run_dir = _assembled(sample)
         assert interproscan.interproscan_run_problems(run_dir) == []
         record = interproscan.load_interproscan_run(run_dir)
-        assert record["scope"] == {"proteins": "the proteins of the consolidated BGCs (BGC Annotate's scope, decision 41)", "annotator": ANNOTATOR}
+        assert record["scope"] == {"proteins": "the proteins of the consolidated BGCs (BGC Annotate's scope)", "annotator": ANNOTATOR}
         assert (record["proteome"]["proteins"], record["proteome"]["sequence_keys"], record["results"]["json_results"]) == (5, 5, 5)
         assert record["members"]["run"] == [*interproscan.DEFAULT_APPLICATIONS, "SignalP-Euk"]
         assert record["members"]["deep_learning"] == DEEP_LEARNING

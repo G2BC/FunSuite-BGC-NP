@@ -52,7 +52,7 @@ CURATED_TOOL = "curated:mibig"
 #: Why no scorer or service reads a re-assembly: the same consumers and the same rule as an alternative assembly of T234 (``assembly_alternatives.ALTERNATIVE_WITHHELD_CONSUMERS``).
 WITHHELD_REASON = (
     "a structure re-assembled with curated A-domain substrates is a ranked alternative, not the predicted structure: no scorer or service runs on it "
-    "(BGC-MAP, NP-Classifier, ClassyFire, the PIKAChU mass, ADMET-AI, Deep-PK; T113, T230, board decision 68 D-C1)"
+    "(BGC-MAP, NP-Classifier, ClassyFire, the PIKAChU mass, ADMET-AI, Deep-PK)"
 )
 
 #: The ``reassembly`` record of the join's report when the join was asked to run none.

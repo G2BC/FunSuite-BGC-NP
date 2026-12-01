@@ -1118,7 +1118,7 @@ def test_tool_registry_registration(tmp_path: Path) -> None:
     cassis_tool = registry.get("cassis")
     assert isinstance(cassis_tool, CASSISTool)
     assert (cassis_tool.step, cassis_tool.step_name) == ("bgc_mining", "BGC Identification")
-    assert "cassis.pl" in cassis_tool.description and "T33" in cassis_tool.description
+    assert "cassis.pl" in cassis_tool.description and "T33" not in cassis_tool.description
     assert "disabled" not in cassis_tool.description
     # SMIPS and InterProScan left BGC Mining (decision 41, T316): neither is a registered BGC Mining tool.
     for name in ("smips", "interproscan"):
@@ -2312,7 +2312,7 @@ def test_bgc_mining_refuses_smips_and_interproscan(tmp_path: Path, capsys: pytes
         with patch("funsuite_bgc_np.cli.ensure_tool_ready") as ready, pytest.raises(SystemExit) as stop:
             main(["bgc-mining", "data/genomes/x", "--tools", tools, "--no-consolidate"])
         assert stop.value.code == 2
-        assert "no longer run in BGC Mining (decision 41)" in capsys.readouterr().err
+        assert "no longer run in BGC Mining: BGC Annotate runs InterProScan" in capsys.readouterr().err
         ready.assert_not_called()
     with pytest.raises(KeyError, match="'smips' is not registered"):
         discover_bgcs([str(tmp_path / "S1")], output_dir=tmp_path / "results", tools="smips", consolidate=False)

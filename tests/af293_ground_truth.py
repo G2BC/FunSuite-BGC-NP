@@ -20,8 +20,8 @@ REPOSITORY = Path(__file__).resolve().parents[1]
 FIXTURE_DIR = Path(__file__).resolve().parent / "fixtures" / "af293"
 GROUND_TRUTH_CSV = FIXTURE_DIR / "af293_ground_truth.csv"
 LOCUS_TAGS_TSV = FIXTURE_DIR / "af293_locus_tags.tsv"
-#: The audit's own file, which the fixture's first columns copy cell for cell.
-AUDIT_CSV = REPOSITORY / "docs" / "remediation" / "audit_2026-10-23" / "af293_ground_truth.csv"
+#: The audit's own file (a snapshot kept with the tests), which the fixture's first columns copy cell for cell.
+AUDIT_CSV = FIXTURE_DIR.parent / "snapshots" / "af293_ground_truth.csv"
 
 #: The 19 columns of the audit's file, in its order: never edited in the fixture (a correction is a T459 column or note).
 AUDIT_COLUMNS = (

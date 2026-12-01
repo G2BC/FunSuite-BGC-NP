@@ -97,13 +97,13 @@ def main_cli() -> None:
         "--antismash-dir",
         type=Path,
         default=None,
-        help="icsbgc / cassis: the sample's antiSMASH output, whose CASSIS-delimited core genes cassis.pl skips (T260)",
+        help="icsbgc / cassis: the sample's antiSMASH output, whose CASSIS-delimited core genes cassis.pl skips",
     )
     parser.add_argument(
         "--standalone-cassis-dir",
         type=Path,
         default=None,
-        help="icsbgc: the sample's standalone CASSIS output, whose cassis.pl runs icsbgc reads instead of repeating (T321)",
+        help="icsbgc: the sample's standalone CASSIS output, whose cassis.pl runs icsbgc reads instead of repeating",
     )
     args = parser.parse_args()
 

@@ -2774,7 +2774,7 @@ export const SECRETION_CLASS_MEANINGS: Readonly<Record<SecretionClass, string>> 
     "a SignalP Sec/SPI signal peptide, no TM_HELIX of the TM source (the one tm_count uses) starting after the signal peptide's end, no ER-retention [HKR]DEL, no GPI proxy, and each of these assessed",
   sp_retained: 'a signal peptide and a reason: tm_helix_after_signal_peptide, er_retention_signal, gpi_anchor_proxy (the proxy usable and positive)',
   topology_not_assessed:
-    'a signal peptide, no reason against, and the helix half not assessed: deeptmhmm2_no_full_length_topology (a tm_topology_check row and no other TM source answering the protein, T501) or no_tm_source_run',
+    'a signal peptide, no reason against, and the helix half not assessed: deeptmhmm2_no_full_length_topology (a tm_topology_check row and no other TM source answering the protein) or no_tm_source_run',
   gpi_not_assessed:
     'the same, topology assessed, and the GPI half not: gpi_proxy_not_used (never measured, measured under another model or release, or PPV under the minimum) or deeploc_not_run',
   targetp_only: 'no SignalP signal peptide, TargetP 2.0 calls one (targetp_disagrees_with_signalp): a second opinion, never classical',

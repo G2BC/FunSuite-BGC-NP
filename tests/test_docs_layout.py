@@ -44,8 +44,8 @@ GUIDES = {
 #: An old docs file name, as a reader would spell it.
 OLD_NAME = re.compile(r"step_0[1-4]_(?:" + "|".join(re.escape(old[len("step_0N_"):-3]) for old in MOVED) + r")\*?\.md")
 #: Files that may still spell an old name, with the reason. A comment-only edit of a rule env renames the env Snakemake
-#: builds for every rule that uses it and forces every host to rerun `funsuite setup` (CLAUDE.md, "Setup & preflight"),
-#: so these two comments change with the env's next real spec change (card T300 lists the rule-env comments).
+#: builds for every rule that uses it and forces every host to rerun `funsuite setup`,
+#: so these two comments change with the env's next real spec change.
 OLD_NAME_ALLOWED = {
     "workflow/envs/npclassifier.yaml",
     "workflow/envs/paras.yaml",
@@ -54,12 +54,13 @@ OLD_NAME_ALLOWED = {
 
 def _tracked(*patterns: str) -> list[str]:
     result = subprocess.run(["git", "ls-files", "--", *patterns], cwd=REPO_ROOT, capture_output=True, text=True, check=True, timeout=60)
-    return result.stdout.split()
+    # a file deleted from the working tree but not yet committed is still listed by git: it is not there to read
+    return [rel for rel in result.stdout.split() if (REPO_ROOT / rel).exists()]
 
 
 def test_the_table_is_the_specs_rename_table():
     spec = (DOCS / "pipeline_five_steps.md").read_text(encoding="utf-8")
-    section = spec[spec.index("### 3.9 Docs (T254)"):spec.index("## 4. Legacy policy")]
+    section = spec[spec.index("### 3.9 Docs"):spec.index("## 4. Legacy policy")]
     rows = dict(re.findall(r"^\| `docs/(step_0[1-4]_\w+\.md)` \| `docs/(\w+\.md)` \|", section, flags=re.MULTILINE))
     assert rows == MOVED
 

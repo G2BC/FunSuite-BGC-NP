@@ -1,7 +1,7 @@
 // T805: sections 5 to 7 of the GENOME dashboard as DATA (`utils/chemicalStructuresDashboard.ts` with `kind: 'genome'`, `genomeChemicalClassification.ts`, `bioactivitiesDashboard.ts`, `chartGeometry.shadeAbove`,
 // `structureRoute.aDomainsOfRecord`, `curatedClassification.ruleBasedClass`), over the REAL served dataset of GCA_012959155.1 (*Fusarium avenaceum* KA13: 81 clusters, 12 structures of record, 70 CHAMOIS answers),
-// cut down by `tests/fixtures/web/genome_dashboard/make_genome_records.py` and kept gzipped in `genomeDashboard.records.json.gz`. The numbers are those of the approved page f1; the tallies of the mock-up's own
-// snapshot of the same records (`docs/redesign/mockups/data/viz_genome_fusarium.json`, counted in Python) are the second counting, so a count is checked against another one, not against itself. The curated
+// cut down by `tests/fixtures/web/genome_dashboard/make_genome_records.py` and kept gzipped in `genomeDashboard.records.json.gz`. The numbers are those of the approved page f1; the tallies of a
+// snapshot of the same records kept with the tests (`fixtures/snapshots/viz_genome_fusarium.json`, counted in Python) are the second counting, so a count is checked against another one, not against itself. The curated
 // join of the served tree was made again on a scratch copy (`funsuite curated-join`), the only way a kept tree shows its curated structures to the server.
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
@@ -25,7 +25,7 @@ import { aDomainsOfRecord } from '../utils/structureRoute.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const RECORD = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(here, 'genomeDashboard.records.json.gz'))).toString('utf-8')).records.fusarium;
-const SNAP = JSON.parse(fs.readFileSync(path.join(here, '..', '..', '..', 'docs', 'redesign', 'mockups', 'data', 'viz_genome_fusarium.json'), 'utf-8'));
+const SNAP = JSON.parse(fs.readFileSync(path.join(here, 'fixtures', 'snapshots', 'viz_genome_fusarium.json'), 'utf-8'));
 const clone = (value) => JSON.parse(JSON.stringify(value));
 /** The values counted as the mock-up's tool counts them: the commonest first, ties by name. */
 const tallied = (values) => {

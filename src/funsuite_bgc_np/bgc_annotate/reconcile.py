@@ -707,7 +707,7 @@ def parse_resources(
             f"{POLICIES_FILE}: never_informs_level qualifiers of {feature_type} is {{qualifier: [values]}}",
         )
     go = policies.get("go_hygiene")
-    _require(isinstance(go, Mapping), f"{POLICIES_FILE}: go_hygiene is a mapping (T483)")
+    _require(isinstance(go, Mapping), f"{POLICIES_FILE}: go_hygiene is a mapping")
     _require(go.get("feature_type") in vocab.feature_types, f"{POLICIES_FILE}: go_hygiene feature_type is no feature type")
     for key in ("status_qualifier", "primary_id_qualifier", "tags_qualifier"):
         _require(isinstance(go.get(key), str) and bool(go[key]), f"{POLICIES_FILE}: go_hygiene {key}")
@@ -727,7 +727,7 @@ def parse_resources(
     severity = list((policies.get("integrity") or {}).get("severity") or ())
     _require(
         bool(p16.get("e1_blocking_integrity")) and set(p16["e1_blocking_integrity"]) <= set(severity) - {"competent"},
-        "P16 e1_blocking_integrity lists integrity labels that are not competent (T438)",
+        "P16 e1_blocking_integrity lists integrity labels that are not competent",
     )
     # T820: the two kinds of integrity check, the Starship component states that are a domain-integrity verdict, and the label of a gene with no verdict
     integrity_rule = policies.get("integrity") or {}
@@ -737,7 +737,7 @@ def parse_resources(
         and bool(kinds_rule.get("qualifier"))
         and kinds_rule.get("default") in vocab.integrity_kinds
         and sorted(kinds_rule.get("precedence") or ()) == sorted(vocab.integrity_kinds),
-        "integrity kinds names the qualifier of a row's kind, a default kind and the precedence of every kind of the vocabulary (T820)",
+        "integrity kinds names the qualifier of a row's kind, a default kind and the precedence of every kind of the vocabulary",
     )
     copies_rule = integrity_rule.get("copies")
     _require(
@@ -745,13 +745,13 @@ def parse_resources(
         and bool(copies_rule.get("qualifier"))
         and bool(copies_rule.get("best"))
         and sorted(copies_rule.get("best_order") or ()) == sorted(severity),
-        "integrity copies names the qualifier of a best-copy row, its value and the order of every integrity label from the best (T821)",
+        "integrity copies names the qualifier of a best-copy row, its value and the order of every integrity label from the best",
     )
     positive_rule = integrity_rule.get("positive_only")
-    _require(isinstance(positive_rule, Mapping) and bool(positive_rule.get("qualifier")) and bool(positive_rule.get("value")), "integrity positive_only names a qualifier and its value (T824)")
+    _require(isinstance(positive_rule, Mapping) and bool(positive_rule.get("qualifier")) and bool(positive_rule.get("value")), "integrity positive_only names a qualifier and its value")
     _require(
         list((integrity_rule.get("sources") or {}).get("precedence") or ()) == list(INTEGRITY_SOURCES) and positive_rule.get("value") in INTEGRITY_SOURCES,
-        "integrity sources precedence lists every source of GeneAnnotation.integrity_source, in the model's order (T824)",
+        "integrity sources precedence lists every source of GeneAnnotation.integrity_source, in the model's order",
     )
     components = integrity_rule.get("component_states")
     _require(
@@ -763,7 +763,7 @@ def parse_resources(
         and isinstance(components.get("labels"), Mapping)
         and bool(components["labels"])
         and set(components["labels"].values()) <= {name for name, assessed in vocab.integrity.items() if assessed},
-        "integrity component_states names feature types, the qualifier of a component's state, a kind and the verdict each state is (T820)",
+        "integrity component_states names feature types, the qualifier of a component's state, a kind and the verdict each state is",
     )
     no_verdict = integrity_rule.get("no_verdict")
     _require(
@@ -776,81 +776,81 @@ def parse_resources(
             and (entry.get("kind") is None or entry["kind"] in vocab.integrity_kinds)
             for entry in no_verdict.values()
         ),
-        "integrity no_verdict gives the label (never a verdict) and the kind of a gene with no verdict, by its class (T820)",
+        "integrity no_verdict gives the label (never a verdict) and the kind of a gene with no verdict, by its class",
     )
     truncated = p16.get("e1_truncated_blocks_when")
     _require(
         isinstance(truncated, Mapping) and truncated.get("status") in severity and bool(truncated.get("qualifiers")),
-        "P16 e1_truncated_blocks_when names an integrity label and the qualifiers of the sites that make it block (T438)",
+        "P16 e1_truncated_blocks_when names an integrity label and the qualifiers of the sites that make it block",
     )
     for key in ("e1_unchecked_flag", "e1_truncated_flag"):
-        _require(p16.get(key) in vocab.flags, f"P16 {key} is no flag of the vocabulary (T438)")
+        _require(p16.get(key) in vocab.flags, f"P16 {key} is no flag of the vocabulary")
     as_reference = p16.get("e1_degraded_as_reference")
     _require(
         isinstance(as_reference, Mapping) and bool(as_reference.get("qualifier")) and as_reference.get("flag") in vocab.flags,
-        "P16 e1_degraded_as_reference names the qualifier of a degraded row that lists the proteins lacking the residue, and a flag of the vocabulary (T820)",
+        "P16 e1_degraded_as_reference names the qualifier of a degraded row that lists the proteins lacking the residue, and a flag of the vocabulary",
     )
     asf_rule = p16.get("asf")
     _require(
         isinstance(asf_rule, Mapping) and asf_rule.get("annotator") in vocab.annotators and bool(asf_rule.get("integrity_domains")),
-        "P16 asf names the annotator of antiSMASH's active-site finder rows and the domains whose state counts toward the gene's integrity (T534)",
+        "P16 asf names the annotator of antiSMASH's active-site finder rows and the domains whose state counts toward the gene's integrity",
     )
     _require(
         set(asf_rule["integrity_domains"]) <= set(asf_messages.load_table().domains),
-        "P16 asf integrity_domains lists a domain antismash_asf_messages.yaml does not know (T534)",
+        "P16 asf integrity_domains lists a domain antismash_asf_messages.yaml does not know",
     )
     p7 = policies["policies"]["P7"]
     _require(p7.get("family_level_switch") in TOOL_DEFAULTS["bgc_annotate"], "P7 names no switch")
     caps = p7.get("family_caps")
-    _require(isinstance(caps, Mapping), "P7 family_caps is a mapping (T485)")
+    _require(isinstance(caps, Mapping), "P7 family_caps is a mapping")
     _require(caps.get("unchecked_switch") in TOOL_DEFAULTS["bgc_annotate"], "P7 family_caps names no unchecked_switch")
     _require(caps.get("unchecked_flag") in vocab.flags, "P7 family_caps unchecked_flag is no flag of the vocabulary")
-    _require(p7.get("not_assessed_flag") in vocab.flags, "P7 not_assessed_flag is no flag of the vocabulary (T501)")
+    _require(p7.get("not_assessed_flag") in vocab.flags, "P7 not_assessed_flag is no flag of the vocabulary")
     transport = p7.get("transport_role")
-    _require(isinstance(transport, Mapping), "P7 transport_role is a mapping (T522)")
-    _require(transport.get("switch") in TOOL_DEFAULTS["bgc_annotate"], "P7 transport_role names no switch (T522)")
-    _require(transport.get("flag") in vocab.flags, "P7 transport_role flag is no flag of the vocabulary (T522)")
-    _require(transport.get("role") in vocab.roles, "P7 transport_role role is no role of the vocabulary (T522)")
+    _require(isinstance(transport, Mapping), "P7 transport_role is a mapping")
+    _require(transport.get("switch") in TOOL_DEFAULTS["bgc_annotate"], "P7 transport_role names no switch")
+    _require(transport.get("flag") in vocab.flags, "P7 transport_role flag is no flag of the vocabulary")
+    _require(transport.get("role") in vocab.roles, "P7 transport_role role is no role of the vocabulary")
     votes = transport.get("votes")
-    _require(isinstance(votes, list) and bool(votes), "P7 transport_role votes is a list (T540)")
+    _require(isinstance(votes, list) and bool(votes), "P7 transport_role votes is a list")
     ids = [vote.get("id") for vote in votes]
-    _require(len(set(ids)) == len(ids) and all(isinstance(i, str) and i for i in ids), "P7 transport_role votes have distinct ids (T540)")
+    _require(len(set(ids)) == len(ids) and all(isinstance(i, str) and i for i in ids), "P7 transport_role votes have distinct ids")
     for vote in votes:
         where = f"P7 transport_role vote {vote.get('id')!r}"
-        _require(vote.get("annotator") in vocab.annotators, f"{where}: annotator is no annotator of the vocabulary (T540)")
-        _require(vote.get("feature_type") in vocab.feature_types, f"{where}: feature_type is no feature type of the vocabulary (T540)")
+        _require(vote.get("annotator") in vocab.annotators, f"{where}: annotator is no annotator of the vocabulary")
+        _require(vote.get("feature_type") in vocab.feature_types, f"{where}: feature_type is no feature type of the vocabulary")
         for key in ("name", "label", "absent"):
-            _require(isinstance(vote.get(key), str) and bool(vote[key]), f"{where}: {key} is a sentence (T540)")
+            _require(isinstance(vote.get(key), str) and bool(vote[key]), f"{where}: {key} is a sentence")
         _require(
             not vote.get("tc_levels") or set(vote["tc_levels"]) <= {"family", "subfamily"},
-            f"{where}: tc_levels are TC levels (family, subfamily) (T522, T540)",
+            f"{where}: tc_levels are TC levels (family, subfamily)",
         )
         _require(
             vote.get("tc_classes_from") in (None, "membrane_tc_classes")
             and not (vote.get("tc_classes_from") and vote.get("tc_classes") is not None),
-            f"{where}: tc_classes_from is membrane_tc_classes, and no list beside it (T540)",
+            f"{where}: tc_classes_from is membrane_tc_classes, and no list beside it",
         )
         if vote.get("tc_classes") is not None:
             _require(
                 bool(vote["tc_classes"]) and set(vote["tc_classes"]) <= set(p7.get("membrane_tc_classes") or ()),
-                f"{where}: tc_classes are membrane classes of P7 (T540)",
+                f"{where}: tc_classes are membrane classes of P7",
             )
         if vote.get("accessions") is not None:
             _require(
                 bool(vote["accessions"]) and all(_is_pfam(accession) for accession in vote["accessions"]),
-                f"{where}: accessions are Pfam accessions (T540)",
+                f"{where}: accessions are Pfam accessions",
             )
-        _require(isinstance(vote.get("absent_detail"), str) and bool(vote["absent_detail"]), f"{where}: absent_detail is a sentence (T540)")
+        _require(isinstance(vote.get("absent_detail"), str) and bool(vote["absent_detail"]), f"{where}: absent_detail is a sentence")
     _require(
         isinstance(transport.get("with_segment"), Mapping) and 1 <= int(transport["with_segment"].get("min_votes", 0)) <= len(votes),
-        "P7 transport_role with_segment.min_votes is a count of the votes (T540)",
+        "P7 transport_role with_segment.min_votes is a count of the votes",
     )
     unknown = transport.get("unknown_topology")
-    _require(isinstance(unknown, Mapping), "P7 transport_role unknown_topology is a mapping (T540)")
-    _require(unknown.get("subfamily_of") in ids, "P7 transport_role unknown_topology.subfamily_of is a vote id (T540)")
+    _require(isinstance(unknown, Mapping), "P7 transport_role unknown_topology is a mapping")
+    _require(unknown.get("subfamily_of") in ids, "P7 transport_role unknown_topology.subfamily_of is a vote id")
     _require(
         bool(unknown.get("all_of")) and set(unknown["all_of"]) <= set(ids),
-        "P7 transport_role unknown_topology.all_of lists vote ids (T540)",
+        "P7 transport_role unknown_topology.all_of lists vote ids",
     )
     _require(caps.get("max_level") in _LEVELS and bool(caps.get("levels")), "P7 family_caps has a max_level and the TC levels it caps")
     _require(
@@ -872,7 +872,7 @@ def parse_resources(
     _require(
         isinstance(aa_families, list) and bool(aa_families) and len(set(map(str, aa_families))) == len(aa_families)
         and all(str(f).startswith("AA") and str(f)[2:].isdigit() for f in aa_families),
-        "P8 cazy_families lists CAZy auxiliary-activity families (AA<n>), once each (T488: cazy_families.SM_OVERLAP_FAMILIES reads it)",
+        "P8 cazy_families lists CAZy auxiliary-activity families (AA<n>), once each (cazy_families.SM_OVERLAP_FAMILIES reads it)",
     )
     # T488 (comparison row C20): P11's exception names whose signal_peptide rows open it; applied once T283/T291 are built.
     listed: list[str] = []
@@ -932,16 +932,16 @@ def parse_resources(
             isinstance(subclass_prefixes, list)
             and all(isinstance(prefix, str) and bool(prefix) for prefix in subclass_prefixes)
             and (not subclass_prefixes or subclass_from is not None),
-            f"{where}: subclass_prefixes lists prefixes of the feature ids of the subclass_from rows (T791)",
+            f"{where}: subclass_prefixes lists prefixes of the feature ids of the subclass_from rows",
         )
         subclass_fallback_prefixes = raw.get("subclass_fallback_prefixes") or []
         _require(
             isinstance(subclass_fallback_prefixes, list)
             and all(isinstance(prefix, str) and bool(prefix) for prefix in subclass_fallback_prefixes)
             and (not subclass_fallback_prefixes or bool(subclass_prefixes)),
-            f"{where}: subclass_fallback_prefixes lists prefixes the subclass takes when no row has one of subclass_prefixes (T810)",
+            f"{where}: subclass_fallback_prefixes lists prefixes the subclass takes when no row has one of subclass_prefixes",
         )
-        _require("product_name" in raw, f"{where}: product_name is required (a generic name, or null: policy P18, card T476)")
+        _require("product_name" in raw, f"{where}: product_name is required (a generic name, or null: policy P18)")
         product_name = raw["product_name"]
         _require(product_name is None or (isinstance(product_name, str) and bool(product_name.strip())), f"{where}: product_name is a name or null")
         classes.append(
@@ -985,7 +985,7 @@ def parse_resources(
         and list(p1_reference.get("routes") or ()) == [refclass.ROUTE_EC, refclass.ROUTE_NAME_TABLE]
         and isinstance(p1_reference.get("name_table_needs_shown_activity"), bool)
         and all(isinstance(p1_reference.get(key), str) and p1_reference[key] for key in ("ec_qualifier", "ec_normalised_qualifier")),
-        "P1 class_from_reference names the database, the two routes (ec, name_table), the EC qualifiers and name_table_needs_shown_activity (T534)",
+        "P1 class_from_reference names the database, the two routes (ec, name_table), the EC qualifiers and name_table_needs_shown_activity",
     )
     p12 = policies["policies"]["P12"]
     _require(p12.get("class") in ids, "P12 names the transcription-factor class of the class map")
@@ -995,7 +995,7 @@ def parse_resources(
     )
     # T484 (comparison rows B23, B27): P12's review flags are data; each names a flag of the vocabulary and a feature type of it.
     review = p12.get("review")
-    _require(isinstance(review, Mapping), "P12 review is a mapping (T484)")
+    _require(isinstance(review, Mapping), "P12 review is a mapping")
     for key in ("without_dbd_flag", "split_flag", "zn2cys6_flag"):
         _require(review.get(key) in vocab.flags, f"P12 review {key} is no flag of the vocabulary")
     for key in ("candidate_feature_type", "family_feature_type", "subtype_feature_type"):
@@ -1006,7 +1006,7 @@ def parse_resources(
     # feature type it reads and the package table that lists the units; it changes no role, class, level or name.
     p2 = policies["policies"]["P2"]
     te_like = p2.get("te_like")
-    _require(isinstance(te_like, Mapping), "P2 te_like is a mapping (T785)")
+    _require(isinstance(te_like, Mapping), "P2 te_like is a mapping")
     _require(te_like.get("flag") == ste.FLAG and ste.FLAG in vocab.flags, f"P2 te_like flag is {ste.FLAG}, a flag of the vocabulary")
     _require(bool(te_like.get("roles")) and set(te_like["roles"]) <= {"unknown", "unknown_conserved"}, "P2 te_like roles are unknown and/or unknown_conserved: the flag is for a dark gene")
     _require(te_like.get("feature_type") == STRUCTURE_HIT and STRUCTURE_HIT in vocab.feature_types, "P2 te_like reads the structure_hit rows")
@@ -1021,7 +1021,7 @@ def parse_resources(
         raise ReconciliationResourceError(f"{ste.TABLE_NAME}: {exc}") from exc
     # T484 (comparison row B21): the fused-gene-model flag, its classes' roles and the domains of the cited natural fusions.
     fused = policies.get("fused_gene_models")
-    _require(isinstance(fused, Mapping), "fused_gene_models is a mapping (T484)")
+    _require(isinstance(fused, Mapping), "fused_gene_models is a mapping")
     _require(fused.get("flag") in vocab.flags, "fused_gene_models flag is no flag of the vocabulary")
     _require(fused.get("span_feature_type") in vocab.feature_types, "fused_gene_models span_feature_type is no feature type")
     _require(bool(fused.get("roles")) and set(fused["roles"]) <= set(vocab.roles), "fused_gene_models roles are roles of the vocabulary")
@@ -1039,7 +1039,7 @@ def parse_resources(
     )
     _require(
         [entry.id for entry in classes if entry.role == "starship_machinery"] == ["starship_captain", "starship_family_component"],
-        "P5: one class for the captain and one for the genes of the other starfish families (T628)",
+        "P5: one class for the captain and one for the genes of the other starfish families",
     )
     p5_expected = policies["policies"]["P5"].get("expected_class_overrides")
     _require(
@@ -1049,7 +1049,7 @@ def parse_resources(
         and len(set(p5_expected["classes"])) == len(p5_expected["classes"])
         and all(isinstance(name, str) and name in ids for name in p5_expected["classes"])
         and not {entry.id for entry in classes if entry.role == "starship_machinery"} & set(p5_expected["classes"]),
-        "P5 expected_class_overrides is {curation_status, classes}: class ids of the class map, each once, none of them a Starship class (T826)",
+        "P5 expected_class_overrides is {curation_status, classes}: class ids of the class map, each once, none of them a Starship class",
     )
     p5_types = policies["policies"]["P5"].get("feature_types")
     _require(
@@ -1090,9 +1090,9 @@ def parse_resources(
 
     # P4 (decision 44, card T392): a gene whose class gives a role at role_giving_max_level or stronger keeps it, and P4
     # only flags it; the switch is data so a reader of the policies sees the rule, and a test flips it (T346's rule).
-    _require(isinstance(policies["policies"]["P4"].get("class_role_kept"), bool), "P4 class_role_kept is true or false (card T392)")
-    _require(isinstance(policies["policies"]["P4"].get("require_ko_support"), bool), "P4 require_ko_support is true or false (card T493)")
-    _require(isinstance(policies["policies"]["P12"].get("yield_to_enzyme_class"), bool), "P12 yield_to_enzyme_class is true or false (card T825)")
+    _require(isinstance(policies["policies"]["P4"].get("class_role_kept"), bool), "P4 class_role_kept is true or false")
+    _require(isinstance(policies["policies"]["P4"].get("require_ko_support"), bool), "P4 require_ko_support is true or false")
+    _require(isinstance(policies["policies"]["P12"].get("yield_to_enzyme_class"), bool), "P12 yield_to_enzyme_class is true or false")
     try:
         enzyme_rule = enz.parse_rule(
             policies["policies"]["P20"],
@@ -1144,7 +1144,7 @@ def parse_resources(
     for probe in _RESFAMS_GENERIC_ROWS:
         _require(
             _apply_caps("E3", probe, _CapsOnly(policies))[0] == "E5",
-            f"{POLICIES_FILE}: caps no longer hold antiSMASH's generic row of a Resfams hit ({probe.feature_type} {probe.feature_id}) at E5 (decision 80, T694)",
+            f"{POLICIES_FILE}: caps no longer hold antiSMASH's generic row of a Resfams hit ({probe.feature_type} {probe.feature_id}) at E5",
         )
     try:
         product_policy = pn.parse_policy(policies["policies"]["P18"], vocab, TOOL_DEFAULTS["bgc_annotate"])
@@ -1165,7 +1165,7 @@ def parse_resources(
         f"{POLICIES_FILE}: localization partial_min_fraction names no threshold",
     )
     secretion = policies.get("secretion")
-    _require(isinstance(secretion, Mapping), f"{POLICIES_FILE}: no secretion section (T481)")
+    _require(isinstance(secretion, Mapping), f"{POLICIES_FILE}: no secretion section")
     _require(
         secretion.get("gpi_proxy_min_ppv") in TOOL_DEFAULTS["bgc_annotate"],
         f"{POLICIES_FILE}: secretion gpi_proxy_min_ppv names no threshold",
@@ -1184,11 +1184,11 @@ def parse_resources(
         )
     _require(
         any(source.get("not_assessed_feature_type") for source in policies["tm_count_sources"]),
-        f"{POLICIES_FILE}: no TM source names a not_assessed_feature_type (T501)",
+        f"{POLICIES_FILE}: no TM source names a not_assessed_feature_type",
     )
     # T681: TargetP 2.0 as a second opinion: its tool, the rows of its signal-peptide call, the one class and the one reason it adds
     targetp = secretion.get("targetp")
-    _require(isinstance(targetp, Mapping), f"{POLICIES_FILE}: secretion has no targetp section (T681)")
+    _require(isinstance(targetp, Mapping), f"{POLICIES_FILE}: secretion has no targetp section")
     _require(
         targetp["signal_peptide"]["feature_type"] in vocab.feature_types,
         f"{POLICIES_FILE}: secretion targetp names {targetp['signal_peptide']['feature_type']}, which is no feature type",
@@ -2134,7 +2134,7 @@ def _reaction_class(row: Row, res: Resources, thresholds: Mapping[str, Any]) -> 
     shown = [ec for ec in cut if ec]
     if cut != ecs:
         notes.append(
-            f"The reaction class of {name} (identity {(row.identity or 0.0):.2f}) is cut to {digits} EC field(s) by decision 56's {basis}: "
+            f"The reaction class of {name} (identity {(row.identity or 0.0):.2f}) is cut to {digits} EC field(s) by the EC depth table's {basis}: "
             f"{_and([f'EC {ec}' for ec in ecs])} gives {_and([f'EC {ec}' for ec in shown]) if shown else 'no reaction class'} (P1)."
         )
     return (f"{rule.get('prefix', '')}{', '.join(shown)}" if shown else None), " ".join(notes) or None
@@ -2473,7 +2473,7 @@ def call_protein(
                         [*match.rows, *given[0].rows],
                         f"the CAZy consensus {', '.join(sorted({found.family for found in consensus.values() if cazy_class_of(found.family, res) is match.klass}))} "
                         f"would give the class {match.klass.label}; dbCAN's own family gives the class {given[0].klass.label}, which stands "
-                        "(the consensus adds classes and takes none away, decision 45)",
+                        "(the consensus adds classes and takes none away)",
                     )
                 )
         matches = [match for match in with_consensus if match.klass.id not in cazy_held_back]
@@ -2973,7 +2973,7 @@ def call_protein(
             [row for vote in withheld_votes for row in vote.rows] + gate.cast_rows + gate.tm_rows,
             f"{what} would give the role {gate.role}, which needs a transmembrane segment and one of {gate.needs}: {gate.reason()} (P7)",
         )
-        notes.append(f"The role {gate.role} that {what} would give is withheld: {gate.reason()} (P7, decision 61).")
+        notes.append(f"The role {gate.role} that {what} would give is withheld: {gate.reason()} (P7).")
     # T540: the role transport rests on ConTP or on a Pfam transporter family where no TCDB call covers the protein; the summary says so and
     # the rows that cast the vote are the gene's evidence.
     if gate.enforced and not gate.withholds and role == gate.role and not captain_rows and gate.votes and "tcdb" not in gate.votes:
@@ -3027,7 +3027,7 @@ def call_protein(
             notes.append(
                 f"CAZy family {family} is named by {_and([rule.label(annotator) for annotator in found.annotators])} "
                 f"(at least {rule.min_annotators} of {', '.join(source.label for source in rule.sources)} agree), which gives "
-                f"the class {gives.label} (P8, decision 45)."
+                f"the class {gives.label} (P8)."
             )
             # T399 (decision 46): an annotator whose vote is its candidate row says so, so a reader never takes it for the
             # annotator's own recommendation.
@@ -3037,7 +3037,7 @@ def call_protein(
                 ):
                     notes.append(
                         f"{rule.label(annotator)}'s vote for {family} is its candidate row: a family one of its methods names, "
-                        f"for which its own agreement rule kept no family row (E4, decision 46)."
+                        f"for which its own agreement rule kept no family row (E4)."
                     )
             evidence.update(row.evidence_id for row in found.rows)
 
@@ -4756,7 +4756,7 @@ def _cazy_summary(res: Resources, calls: Sequence[tuple[GeneInput, ProteinCall |
         "note": (
             "a CAZy family at least "
             f"{rule.min_annotators} of {', '.join(source.label for source in rule.sources)} name gives its class; dbCAN's own "
-            "family row still gives it alone; a family only CUPP or only eggNOG-mapper names gives none (decision 45)"
+            "family row still gives it alone; a family only CUPP or only eggNOG-mapper names gives none"
         ),
     }
 
@@ -4959,8 +4959,7 @@ def _ko_summary(
         },
         "note": (
             f"an eggNOG-mapper KEGG ortholog that the specificity table ({KO_SPECIFICITY_FILE}, {table.version}) flags and that "
-            f"no {rule.support_annotator} row supports informs no level; P4 moves a role only for a supported KO ("
-            "decisions 58 and 59)"
+            f"no {rule.support_annotator} row supports informs no level; P4 moves a role only for a supported KO"
         ),
     }
 
@@ -5115,7 +5114,7 @@ def _signature_summary(res: Resources, decisions: Mapping[str, naming.ProductDec
     return {
         "method": pn.SIGNATURE_NAME_METHOD,
         "rule": (
-            "a gene whose rows hold an InterPro Family, Domain or Repeat entry, or a superfamily, CDD or PANTHER signature a SIGNED row of the PI's tables names, is never 'hypothetical protein'; "
+            "a gene whose rows hold an InterPro Family, Domain or Repeat entry, or a superfamily, CDD or PANTHER signature a SIGNED row of the maintainers' tables names, is never 'hypothetical protein'; "
             "this counts the genes that are, with the rule that refused each"
         ),
         "genes_unnamed_with_a_signature": carrying,
@@ -5217,7 +5216,7 @@ def _independence_summary(genes: Sequence[GeneAnnotation], tools_done: frozenset
     out: dict[str, Any] = {
         "rule": (
             "A reference hit to a protein of the same strain or the same species as the genome is flagged non_independent (R0, R1, R2 of the taxon relation): "
-            "it counts, as decision 56 says, and the gene's rows are read a second time without those hits to give level_independent."
+            "it counts, and the gene's rows are read a second time without those hits to give level_independent."
         ),
         "assessed": bool(assessed),
         "genes_assessed": len(assessed),
@@ -5399,7 +5398,7 @@ def reconciliation_line(report: Any) -> str:
         e1 = donors["e1"]
         line += (
             f"; E1 {e1['assessed_genes']} of {e1['all_genes']} gene(s) assessed, {e1['without_same_strain_or_species_donors']} "
-            f"without same-strain or same-species donors (decision 56: both are shown)"
+            f"without same-strain or same-species donors (both are shown)"
         )
     ko_evidence = summary.get("ko_evidence") or {}
     if ko_evidence.get("ko_rows_withheld"):

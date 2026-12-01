@@ -1069,7 +1069,7 @@ class TestDocumentation:
             assert needle in spec, needle
 
     def test_the_new_variables_have_a_row_in_the_docs_and_claude(self) -> None:
-        documents = (("docs/installation.md", "docs/setup_assets.md"), ("CLAUDE.md",))
+        documents = (("docs/installation.md", "docs/setup_assets.md"),)
         for name in ("ORTHODB", "GENE_EVIDENCE"):
             for document in documents:
                 assert f"FUNSUITE_{name}_DIR" in "".join((REPO_ROOT / d).read_text(encoding="utf-8") for d in document), (name, document)

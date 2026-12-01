@@ -255,7 +255,7 @@ logger = logging.getLogger(f"funsuite.{CHEMICAL_CLASSIFICATION}")
 
 #: Why NP-Classifier's answer for the predicted scaffold of a curated BGC is not the BGC's class (T603): it is kept in ``predicted_benchmark`` alone.
 BENCHMARK_ONLY_WITHHELD = (
-    "curated structure of record ({basis}): the predicted scaffold is classified locally for the benchmark only (predicted_benchmark), never as the class of the BGC (board decision 68)"
+    "curated structure of record ({basis}): the predicted scaffold is classified locally for the benchmark only (predicted_benchmark), never as the class of the BGC"
 )
 
 #: Provenance label of ``funsuite_rule_based_class`` (see ``rule_based_class``).
@@ -316,7 +316,7 @@ BGC_MAC_NOT_REQUESTED_ERROR = "skipped (BGC-MAC is opt-in: --bgc-mac not given)"
 BGC_MAC_SKIPPED_REASON = "skipped (--skip-bgc-mac)"
 
 BGC_MAC_NOT_REQUESTED_REASON = (
-    "not requested (opt-in since decision 55: --bgc-mac / chemical_classification.bgc_mac.enabled: true; the web does not "
+    "not requested (opt-in: --bgc-mac / chemical_classification.bgc_mac.enabled: true; the web does not "
     "run it): no BGC-MAC run happened"
 )
 
@@ -407,8 +407,7 @@ def mibig_class_of_hit(
     if refusal is not None:
         hit = f"{mibig_hit.get('accession') or 'unnamed'} ({mibig_hit.get('description') or 'no description'})"
         return None, (
-            f"the MIBiG top hit {hit} may not name this BGC ({refusal}); it is kept as evidence and gives no class "
-            "(board decision 56)"
+            f"the MIBiG top hit {hit} may not name this BGC ({refusal}); it is kept as evidence and gives no class"
         )
     cluster_type = mibig_hit.get("cluster_type")
     if isinstance(cluster_type, str) and cluster_type.strip():
@@ -417,7 +416,7 @@ def mibig_class_of_hit(
     if is_funbgcs_accession(mibig_hit.get("accession")):
         return None, (
             f"the entry {hit} in mibig_top_hit is a FunBGCs-database entry (FunBGCeX's Similar BGC, "
-            "stored there by a report written before T134), not a MIBiG hit; no class is inferred "
+            "stored there by a report written by an earlier version), not a MIBiG hit; no class is inferred "
             "from it"
         )
     if cluster_type is None:
@@ -1205,7 +1204,7 @@ class ChemicalClassifier:
         written) when the sample has no report, the file is not JSON or it is not a report.
         """
         if bgc_mac and skip_bgc_mac:
-            raise ValueError("bgc_mac=True and skip_bgc_mac=True contradict each other: BGC-MAC is opt-in (decision 55)")
+            raise ValueError("bgc_mac=True and skip_bgc_mac=True contradict each other: BGC-MAC is opt-in")
         log = setup_logger(log_file)
         step_input = self.read_input(input_path)
         source_json, sample_dir, records = step_input.source_json, step_input.sample_dir, step_input.records
@@ -1359,7 +1358,7 @@ class ChemicalClassifier:
         unique_smiles = list(dict.fromkeys([*unique_smiles, *curated_whole]))
         if superseded:
             log.info(
-                "%d BGC(s) have a curated structure of record: their predicted scaffold is classified locally (NP-Classifier) for the benchmark only and is not sent to ClassyFire (board decision 68 D-C1); "
+                "%d BGC(s) have a curated structure of record: their predicted scaffold is classified locally (NP-Classifier) for the benchmark only and is not sent to ClassyFire; "
                 "%d curated compound(s) with a whole structure are classified (a curated compound is a known, published compound: it may be sent to ClassyFire)",
                 len(superseded), len(curated_whole),
             )

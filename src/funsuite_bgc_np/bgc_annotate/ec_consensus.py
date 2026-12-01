@@ -718,7 +718,7 @@ def _reference_proposals(
             codes = best.qualifiers.get("ec_evidence")
             evidence_codes = codes.get(check.written) if isinstance(codes, Mapping) else None
             note = (
-                f"{name} at identity {best.identity:.2f}: {digits} EC field(s) by decision 56's {basis}"
+                f"{name} at identity {best.identity:.2f}: {digits} EC field(s) by the EC depth table's {basis}"
                 + (f"; {check.normalised} cut to {ec}" if ec != check.normalised else "")
                 + ("; experimental in Swiss-Prot" if check.written in (best.qualifiers.get("ec_experimental") or ()) else "")
                 + (f"; evidence {', '.join(evidence_codes)}" if evidence_codes else "")
@@ -727,7 +727,7 @@ def _reference_proposals(
         if withheld and best.qualifiers.get("experimental"):  # a reference with no experimental evidence at all is not remarked on: nothing was expected of it
             decision.words.append(
                 f"{name} ({best.feature_id}, identity {best.identity:.2f}) states {', '.join(f'EC {w}' for w in withheld)}, which the "
-                f"characterised-reference family does not propose: " + _not_transferred_reason(best) + " (policy P17, decision 61)."
+                f"characterised-reference family does not propose: " + _not_transferred_reason(best) + " (policy P17)."
             )
 
 

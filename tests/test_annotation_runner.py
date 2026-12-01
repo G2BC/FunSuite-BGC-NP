@@ -334,7 +334,7 @@ class TestNoAnnotator:
     def test_an_annotator_of_the_specification_not_built_yet_is_refused_naming_its_card(self, monkeypatch):
         # every annotator of the specification is built since T278: take one out of the registry
         monkeypatch.delitem(ANNOTATORS, "p450")
-        with pytest.raises(ValueError, match=re.escape("not built yet (card T278)")):
+        with pytest.raises(ValueError, match=re.escape("not built yet.")):
             resolve_annotators(["p450"])
 
     def test_the_report_says_no_annotator_ran_and_holds_no_placeholder(self, sample: Path, registry):
@@ -1623,7 +1623,7 @@ class TestTheCommand:
         monkeypatch.delitem(ANNOTATORS, "p450")  # every annotator of the specification is built since T278
         with pytest.raises(SystemExit) as stop:
             main(["bgc-annotate", str(sample), "--annotators", "p450", "--log-dir", str(tmp_path / "logs")])
-        assert stop.value.code == 2 and "not built yet (card T278)" in capsys.readouterr().err
+        assert stop.value.code == 2 and "not built yet." in capsys.readouterr().err
         assert not (tmp_path / "logs").exists() and not (sample / step_reports.BGC_ANNOTATE_REPORT).exists()
 
     def test_a_missing_genbank_is_a_usage_error_before_any_work(self, sample: Path, tmp_path: Path, capsys):

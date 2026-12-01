@@ -261,8 +261,8 @@ PHOBIUS = LicensedPackage(
 TARGETP_DARWIN_BUILD_WHY = (
     "it is the macOS (Mach-O) build, which FunSuite does not run: DTU's Darwin build of 2019 does not load on a current macOS (measured on "
     "macOS 27.2: dyld prints \"segment '__DWARF' filesize exceeds vmsize\" and the program aborts, exit 134) and the licence forbids modifying it. FunSuite runs TargetP's "
-    "Linux x86-64 build (targetp-2.0.Linux.tar.gz from the same DTU page): natively on a Linux host and, on macOS, in a linux/amd64 container "
-    "(board decision 80). Extract the Linux archive and give 'funsuite setup' that directory"
+    "Linux x86-64 build (targetp-2.0.Linux.tar.gz from the same DTU page): natively on a Linux host and, on macOS, in a linux/amd64 container. "
+    "Extract the Linux archive and give 'funsuite setup' that directory"
 )
 
 #: TargetP 2.0 (Almagro Armenteros et al., *Life Sci. Alliance* 2019, doi:10.26508/lsa.201900429; DTU Health Tech,

@@ -109,7 +109,7 @@ TOOL = "starfish"
 LABEL = "starfish (gene families)"
 #: What `funsuite gene-prediction --starfish` says (T628, board decision 72, D1): the option is accepted for older scripts and changes nothing.
 STARFISH_ALWAYS_ON_NOTE = (
-    "note: --starfish does nothing: Gene Prediction always runs starfish's six gene families (T628, board decision 72); no option turns it off. "
+    "note: --starfish does nothing: Gene Prediction always runs starfish's six gene families; no option turns it off. "
     "BGC Mining then skips starfish and reads Gene Prediction's run"
 )
 #: Where phase 1 and phase 2 write, relative to the step's output directory: a single-genome starfish run directory with the layout of BGC Mining's.

@@ -33,7 +33,7 @@ ROUTING_TOOLS = (TOOL_ANTISMASH, TOOL_FUNBGCEX, TOOL_FBGM)
 
 #: Where the approved tables are (the authority), and when and how they were approved.
 MAPPING_SOURCE = "docs/chemical_structure_routing_mapping.md"
-MAPPING_APPROVAL = "2026-10-08, card T226 (the 29 answers)"
+MAPPING_APPROVAL = "2026-10-08 (the 29 answers)"
 
 ROUTES = ("A_ASSEMBLE", "A_PARTIAL", "B_HOMOLOGY", "B_CLASS", "REVIEW", "SKIP")
 

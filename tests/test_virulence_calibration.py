@@ -718,7 +718,7 @@ class TestTheReleaseGate:
 
     def test_a_requirement_the_card_does_not_define_is_a_problem(self):
         problems = cal.gate_problems({}, {}, {}, {"plant": ["1", "7"]}, records={})
-        assert problems == ["supported_requires.plant names measurement(s) 7 that T688 does not define"]
+        assert problems == ["supported_requires.plant names measurement(s) 7 that the calibration does not define"]
 
     def test_the_gate_is_what_the_card_says(self):
         """Plant track: measurements 1 and 2. Animal track: 1 and 3. Both classifiers need their own; measurement 4 before the secretion gate may lower a level."""

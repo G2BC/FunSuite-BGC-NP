@@ -93,7 +93,7 @@ ENTRY_CLASS_NOTE = (
     "FunBGCs' own name, never a class"
 )
 NON_INDEPENDENT_REASON = (
-    "the taxon relation of the entry's organism to the genome (decision 56), read from the organism name of the matched genes' ref_hit rows through the reviewed synonym "
+    "the taxon relation of the entry's organism to the genome, read from the organism name of the matched genes' ref_hit rows through the reviewed synonym "
     "table: a row is non_independent when the entry is of the same strain or species as the genome (R0, R1, R2), null when the relation is not assessed (FunBGCs gives no "
     "NCBI taxon id for its proteins: the GenBank taxon id of the curated table is recorded as entry_taxid_genbank, and the curated-match decision says what it may add)"
 )

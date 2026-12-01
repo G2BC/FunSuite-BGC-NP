@@ -797,7 +797,7 @@ class CASSISParser(BaseParser):
                 f"anchor {kept.anchor}: cassis.pl reported {len(ranked)} clusters; the one with the most genes, "
                 f"{kept.result_dir.name} ({genes_text(gene_counts[index])}, rank {index + 1} in cassis.pl's order), is its "
                 f"CASSIS prediction; the other(s) stay boundary evidence only: {others} "
-                f"({MOST_GENES_SELECTION}, decision 42)"
+                f"({MOST_GENES_SELECTION})"
             )
         evidence = [self._boundary(cluster, method, original_id) for cluster in ranked]
         return self._to_raw_bgc(kept, manifest, method, known_scaffolds, original_id, selection, evidence)

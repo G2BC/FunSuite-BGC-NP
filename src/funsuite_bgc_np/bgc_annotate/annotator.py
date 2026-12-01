@@ -429,11 +429,11 @@ def register_annotator(cls: type[Annotator]) -> type[Annotator]:
         if order.index(read) >= order.index(name):
             raise ValueError(f"annotator {name} reads the BGC rows of {read}, which runs after it in the vocabulary's order")
     if getattr(cls, "derives_bgc_rows", False) and getattr(cls, "bgc_rows", False):
-        raise ValueError(f"annotator {name} both searches the BGCs (bgc_rows) and derives BGC rows from its gene rows (derives_bgc_rows, T480)")
+        raise ValueError(f"annotator {name} both searches the BGCs (bgc_rows) and derives BGC rows from its gene rows (derives_bgc_rows)")
     ec_fields = getattr(cls, "ec_fields", {}) or {}
     if ec_fields:
         if "enzyme" not in cls.required_tools:
-            raise ValueError(f"annotator {name} carries EC numbers (ec_fields) and must require the 'enzyme' tool (T489)")
+            raise ValueError(f"annotator {name} carries EC numbers (ec_fields) and must require the 'enzyme' tool")
         for feature_type, places in ec_fields.items():
             if feature_type not in vocab.feature_types:
                 raise ValueError(f"annotator {name} names {feature_type!r} in ec_fields, which is no feature type of the vocabulary")
@@ -441,12 +441,12 @@ def register_annotator(cls: type[Annotator]) -> type[Annotator]:
     go_terms = tuple(getattr(cls, "go_terms", ()) or ())
     if go_terms:
         if "go" not in cls.required_tools:
-            raise ValueError(f"annotator {name} carries GO terms (go_terms) and must require the 'go' tool (T483)")
+            raise ValueError(f"annotator {name} carries GO terms (go_terms) and must require the 'go' tool")
         for feature_type in go_terms:
             if feature_type not in vocab.feature_types:
                 raise ValueError(f"annotator {name} names {feature_type!r} in go_terms, which is no feature type of the vocabulary")
     elif getattr(cls, "go_bulk_transfer", False):
-        raise ValueError(f"annotator {name} sets go_bulk_transfer and names no go_terms feature type (T483)")
+        raise ValueError(f"annotator {name} sets go_bulk_transfer and names no go_terms feature type")
     ANNOTATORS[name] = cls
     return cls
 
@@ -508,9 +508,8 @@ def resolve_annotators(names: Sequence[str] | None) -> list[Annotator]:
         if name in vocab.reconciliation_annotators:
             raise ValueError(f"{name} is reconciliation (spec §6), not an annotator a run lists. Built annotators: {built}.")
         if name in vocab.annotators:
-            card = vocab.annotators[name].get("card")
             raise ValueError(
-                f"{name} is an annotator of the BGC Annotate specification that is not built yet (card {card}). "
+                f"{name} is an annotator of the BGC Annotate specification that is not built yet. "
                 f"Built annotators: {built}."
             )
         raise ValueError(f"unknown annotator {name!r}. Built annotators: {built}.")
@@ -522,7 +521,7 @@ def resolve_annotators(names: Sequence[str] | None) -> list[Annotator]:
                 maker = run_maker(run)
                 raise ValueError(
                     f"{name} reads the {run} run that {maker or 'no built annotator'} makes earlier in the same BGC Annotate "
-                    f"run: list {maker} too" + (" (decision 41: InterProScan runs on the BGC proteins in this step)" if maker else "")
+                    f"run: list {maker} too" + (" (InterProScan runs on the BGC proteins in this step)" if maker else "")
                     + "."
                 )
         if ANNOTATORS[name].provides_run:

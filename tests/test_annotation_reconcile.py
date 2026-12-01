@@ -2252,7 +2252,7 @@ class TestTransportRoleVotes:
         flag = self.flag_of(gene)
         assert flag.reason.endswith(f"which needs a transmembrane segment and one of a TCDB call or a ConTP call or a Pfam transporter family: {self.NO_VOTE} (P7)")
         assert reference.evidence_id in flag.evidence_ids and reference.evidence_id in gene.evidence_ids
-        assert f"is withheld: {self.NO_VOTE} (P7, decision 61)." in gene.summary
+        assert f"is withheld: {self.NO_VOTE} (P7)." in gene.summary
         # the switch off: the vote gives the role alone, as before T522
         monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_transport_requires_tcdb_and_tm", False)
         gene = gene_of(run([reference, *tm(n=12)]))
@@ -2766,7 +2766,7 @@ class TestP8CazyConsensus:
         assert {row.evidence_id for row in rows} <= set(gene.evidence_ids)  # the class names the rows of the tools that agreed
         assert "Class: glycosyltransferase (GT31)." in gene.summary and "Role from the class glycosyltransferase." in gene.summary  # T791: the family the consensus names is the subclass
         assert "CAZy family GT31 is named by CUPP and eggNOG-mapper (at least 2 of dbCAN, CUPP, eggNOG-mapper agree)" in gene.summary
-        assert "gives the class glycosyltransferase (P8, decision 45)." in gene.summary
+        assert "gives the class glycosyltransferase (P8)." in gene.summary
         assert not gene.conflicts
 
     @pytest.mark.parametrize(
@@ -2919,7 +2919,7 @@ class TestP8CazyConsensus:
         assert (agreed.protein_class, agreed.role, agreed.level) == ("glycosyltransferase", "tailoring", "E3")
         assert agreed.flag_names == {"housekeeping_candidate"}  # no CoreFinder `other`: no P13 flag (T829)
         assert "P4 keeps the role: the class glycosyltransferase gives tailoring at E3" in agreed.summary
-        assert "gives the class glycosyltransferase (P8, decision 45)." in agreed.summary
+        assert "gives the class glycosyltransferase (P8)." in agreed.summary
         alone = edge(eggnog_cazy("GT31"))  # one annotator: no consensus, no class, so P4's own role
         assert (alone.protein_class, alone.role) == (None, "housekeeping_likely") and "Role from P4:" in alone.summary
         held = edge(dbcan_family("GH16"), cupp_group("GT31"), eggnog_cazy("GT31"))
@@ -2939,7 +2939,7 @@ class TestP8CazyConsensus:
         assert summary["genes_with_consensus"] == 3 and summary["genes_by_family"] == {"GH3": 1, "GT31": 2}
         assert summary["families_by_annotators"] == {"cupp+eggnog_mapper": 2, "dbcan+eggnog_mapper": 1}
         assert summary["classes_added"] == {"glycosyltransferase": 1}
-        assert "decision 45" in summary["note"]
+        assert "only eggNOG-mapper names gives none" in summary["note"]
 
 
 class TestP8DbcanCandidate:
@@ -2954,8 +2954,8 @@ class TestP8DbcanCandidate:
         assert (gene.protein_class, gene.role, gene.level) == ("glycosyltransferase", "tailoring", "E3")
         assert {row.evidence_id for row in rows} <= set(gene.evidence_ids)
         assert "CAZy family GT31 is named by dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree)" in gene.summary
-        assert "gives the class glycosyltransferase (P8, decision 45)." in gene.summary
-        assert "dbCAN's vote for GT31 is its candidate row: a family one of its methods names, for which its own agreement rule kept no family row (E4, decision 46)." in gene.summary
+        assert "gives the class glycosyltransferase (P8)." in gene.summary
+        assert "dbCAN's vote for GT31 is its candidate row: a family one of its methods names, for which its own agreement rule kept no family row (E4)." in gene.summary
         assert not gene.conflicts and "dbcan" in gene.tools_run
 
     def test_a_candidate_and_eggnog_mapper_give_the_class_in_a_run_without_cupp(self):
@@ -3050,7 +3050,7 @@ class TestP8DbcanCandidate:
             "candidate_feature_type": "cazy_family_candidate",
         }
         assert summary["genes_with_consensus"] == 1 and summary["families_by_annotators"] == {"dbcan+cupp": 1}
-        assert summary["classes_added"] == {"glycosyltransferase": 1} and "decision 45" in summary["note"]
+        assert summary["classes_added"] == {"glycosyltransferase": 1} and "only eggNOG-mapper names gives none" in summary["note"]
 
     SCENARIOS = {
         "a dbCAN candidate and CUPP give the class": (lambda module: gene_of(run([dbcan_candidate("GT31"), cupp_group("GT31")], tool_runs=WITH_CUPP, module=module)).protein_class, "glycosyltransferase"),
@@ -4043,7 +4043,7 @@ class TestP1ReactionClassDepth:
         # the synthetic hit records no taxon relation (T437): R4's row, 3 fields from 0.60, 2 from 0.40
         gene = gene_of(run([*self.ROWS, ref(identity=0.95, ec=["2.1.1.293"])]))
         assert gene.level == "E1" and gene.reaction_class == "EC 2.1.1.-"
-        assert "is cut to 3 EC field(s) by decision 56's R4 row (taxon relation not assessed): EC 2.1.1.293 gives EC 2.1.1.- (P1)." in gene.summary
+        assert "is cut to 3 EC field(s) by the EC depth table's R4 row (taxon relation not assessed): EC 2.1.1.293 gives EC 2.1.1.- (P1)." in gene.summary
         low = gene_of(run([*self.ROWS, ref(identity=0.55, ec=["2.1.1.293"])]))
         assert low.reaction_class == "EC 2.1.-.-" and "cut to 2 EC field(s)" in low.summary
 

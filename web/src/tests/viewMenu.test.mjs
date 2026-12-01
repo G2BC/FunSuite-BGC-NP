@@ -17,8 +17,8 @@ import { scenarios } from './miningScenarios.mjs';
 //     the tree holds (`structureGallery.records.json`): a genome with compounds, one with none, one with families, one with no cluster;
 //   - SSB000756.1, a Starship of Gene Prediction with one cluster an f-BGM call made (`sequenceGenes.records.json`), and the same dataset with no BGC (DERIVED) for a Starship
 //     no detector called a cluster on (the real one is SSB000683.1 of `starshipDashboard.records.json`);
-//   - the widths of the menus the approved mock-ups measured in a real browser (`docs/redesign/mockups/data/view_widths.json`: the item widths in px, the `More` button, the gap), with the
-//     counts of items the proposal states for each window (§6.7);
+//   - the widths of the menus measured in a real browser (a snapshot kept with the tests, `fixtures/snapshots/view_widths.json`: the item widths in px, the `More` button, the gap), with the
+//     counts of items the design states for each window;
 // and against mutants: every rule of a copy of the module is changed, and the battery must notice.
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -29,7 +29,7 @@ const clone = (value) => JSON.parse(JSON.stringify(value));
 
 const SEQUENCE = json('sequenceGenes.records.json'); // a Starship with one detected cluster, and a Gene Prediction record
 const GALLERY = json('structureGallery.records.json');
-const WIDTHS = JSON.parse(fs.readFileSync(path.resolve(src, '..', '..', 'docs', 'redesign', 'mockups', 'data', 'view_widths.json'), 'utf-8'));
+const WIDTHS = JSON.parse(read('tests', 'fixtures', 'snapshots', 'view_widths.json'));
 
 const REPORTS = {
   genomeCompounds: { metadata: {}, bgcs: GALLERY.af293 },
@@ -131,22 +131,22 @@ function findings(mod) {
   check('a genome\'s cluster (seven items) at 1280, 1152, 1100, 1024, 768, 390 and 320 px', [1280, 1152, 1100, 1024, 768, 390, 320].map((window) => rowOf('cluster', window)), [7, 6, 5, 5, 4, 2, 1]);
   check('a Starship\'s cluster (six items): all six fit down to 1082 px', [1280, 1152, 1100, 1024, 768, 390, 320].map((window) => rowOf('cluster_starship', window)), [6, 6, 6, 5, 4, 2, 1]);
   check('the menus of the whole sample fit down to 320 px, with no More', [320, 390, 768].map((window) => [rowOf('genome', window), rowOf('starship', window)]), [[2, 3], [2, 3], [2, 3]]);
-  // the thresholds the mock-ups' own width rules state, read from their pages: a8 (a genome's cluster, BGC Mining current) and a4 (a Starship's cluster, Chemical Structure current, which
-  // the rule never hides): at the width N an item is shown, one pixel narrower it is in More
-  const rules = (file) => [...fs.readFileSync(path.resolve(src, '..', '..', 'docs', 'redesign', 'mockups', file), 'utf-8').matchAll(/@media \(width < (\d+)px\) \{ \.v-(\d+) \{ display: none; \}/g)].map((m) => [Number(m[1]), Number(m[2])]);
+  // the thresholds of the width rules measured in a real browser, kept with the tests as two small stylesheets: a genome's cluster (BGC Mining current) and a Starship's cluster (Chemical
+  // Structure current, which the rule never hides): at the width N an item is shown, one pixel narrower it is in More
+  const rules = (file) => [...read('tests', 'fixtures', 'snapshots', file).matchAll(/@media \(width < (\d+)px\) \{ \.v-(\d+) \{ display: none; \}/g)].map((m) => [Number(m[1]), Number(m[2])]);
   const shown = (name, window, current) => new Set(mod.fitViews(input(name, barOf(window), current)).row);
   const slack = (width) => (width >= 1100 ? 0 : 16);
-  const a8 = rules('a8-more-menu-open.html');
-  if (a8.length !== 6) found.push(`a8 states ${a8.length} width rules, not 6`);
-  for (const [width, view] of a8) {
-    if (!shown('cluster', width, 0).has(view)) found.push(`a8: item ${view} should be in the row at ${width} px`);
-    if (shown('cluster', width - 2 - slack(width), 0).has(view)) found.push(`a8: item ${view} should be in More at ${width - 2 - slack(width)} px`);
+  const genomeRules = rules('view_menu_breakpoints_genome_cluster.css');
+  if (genomeRules.length !== 6) found.push(`the genome's cluster states ${genomeRules.length} width rules, not 6`);
+  for (const [width, view] of genomeRules) {
+    if (!shown('cluster', width, 0).has(view)) found.push(`a genome's cluster: item ${view} should be in the row at ${width} px`);
+    if (shown('cluster', width - 2 - slack(width), 0).has(view)) found.push(`a genome's cluster: item ${view} should be in More at ${width - 2 - slack(width)} px`);
   }
-  const a4 = rules('a4-starship-chemical-structure.html');
-  if (a4.length !== 5) found.push(`a4 states ${a4.length} width rules, not 5`);
-  for (const [width, view] of a4) {
-    if (!shown('cluster_starship', width, 2).has(view)) found.push(`a4: item ${view} should be in the row at ${width} px`);
-    if (shown('cluster_starship', width - 2 - slack(width), 2).has(view)) found.push(`a4: item ${view} should be in More at ${width - 2 - slack(width)} px`);
+  const starshipRules = rules('view_menu_breakpoints_starship_cluster.css');
+  if (starshipRules.length !== 5) found.push(`the Starship's cluster states ${starshipRules.length} width rules, not 5`);
+  for (const [width, view] of starshipRules) {
+    if (!shown('cluster_starship', width, 2).has(view)) found.push(`a Starship's cluster: item ${view} should be in the row at ${width} px`);
+    if (shown('cluster_starship', width - 2 - slack(width), 2).has(view)) found.push(`a Starship's cluster: item ${view} should be in More at ${width - 2 - slack(width)} px`);
   }
   const at1100 = mod.fitViews(input('cluster', barOf(1100)));
   check('the items that leave are the last ones, in order', [at1100.row, at1100.more], [[0, 1, 2, 3, 4], [5, 6]]);

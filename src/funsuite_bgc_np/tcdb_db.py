@@ -109,7 +109,7 @@ SNAPSHOT_NOTE = (
     "TCDB has no numbered release. The four files were downloaded on 2026-11-04 and are pinned as they were then: the "
     "FASTA of every protein (/public/tcdb, Last-Modified 2025-08-04, byte for byte the file pinned on 2026-10-21: 24,281 "
     "proteins), and the family, substrate and TC-System tables the site generates at each request, which TCDB had changed "
-    "since 2026-10-22 (T665: the family table 2,294 -> 2,301 lines and without 9.B.62, the substrate table 9,224 -> 9,227 "
+    "since 2026-10-22 (the family table 2,294 -> 2,301 lines and without 9.B.62, the substrate table 9,224 -> 9,227 "
     "systems, the TC-System page 64 -> 65 named classes and subclasses). No protein of the FASTA gained or lost a substrate "
     "or a class name and only the proteins of 9.B.62 lost a family name, so the sequences searched are the same ones."
 )

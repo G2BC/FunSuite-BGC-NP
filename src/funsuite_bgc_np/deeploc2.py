@@ -86,7 +86,7 @@ DEEPLOC2_ESM_MODEL = "esm1b_t33_650M_UR50S"
 ACCURATE_REFUSAL = (
     "DeepLoc 2.1's Accurate model (ProtT5-XL-UniRef50, about 32 GB of memory) is not installed: upstream "
     "downloads its weights from Hugging Face the first time it runs, and FunSuite downloads nothing at run "
-    "time (board decision 40). Use the Fast model (ESM-1b), which 'funsuite setup --tools deeploc2' installs."
+    "time. Use the Fast model (ESM-1b), which 'funsuite setup --tools deeploc2' installs."
 )
 
 #: The two files fair-esm 2.0.0 reads for ``esm1b_t33_650M_UR50S`` (``esm.pretrained``

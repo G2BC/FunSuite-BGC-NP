@@ -303,7 +303,7 @@ def _reason_for(kept: KeptModel) -> str:
         names = ", ".join(f"{tool} {cid}" for tool, cid in kept.displaced)
         return (
             f"It replaces the consensus model {names}: it ranks higher by support ({evidence}; {protein}; CDS {a.contender.footprint.cds_length} nt), "
-            f"the preference rule of the rescue (T584 option B). {RESCUE_METHOD}"
+            f"the preference rule of the rescue. {RESCUE_METHOD}"
         )
     if kept.kind == "single_source":
         return f"The consensus left the locus empty; {a.contender.tool} is the only predictor with a model there, and it is kept ({protein}). {RESCUE_METHOD}"

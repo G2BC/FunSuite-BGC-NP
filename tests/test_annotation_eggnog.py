@@ -254,7 +254,7 @@ class TestThePins:
         in the code, the env file, the summary and the spec, and says only what the source shows."""
         exception = eg.DIAMOND_PIN_EXCEPTION
         assert exception["diamond_version"] == eg.DIAMOND_VERSION == "2.1.24"
-        assert exception["exception_to"].startswith("the newest release") and "decisions 33 and 37" in exception["exception_to"]
+        assert exception["exception_to"].startswith("the newest release") and "decision" not in exception["exception_to"]
         assert exception["source"] == f"{eg.EMAPPER_REPO_URL}/blob/{eg.EMAPPER_TAG}/apptainer/eggnog-mapper.def"
         assert exception["source_detail"] == "%arguments, line 8: DIAMOND_VERSION=2.1.24"
         assert re.fullmatch(r"[0-9a-f]{64}", exception["source_sha256"]) and exception["read_on"] == "2026-10-29"
@@ -543,7 +543,7 @@ class TestSetup:
         monkeypatch.setattr(eg, "distribution_version", lambda python, dist: "2.1.15")
         (fake_env / "diamond").write_text("#!/bin/sh\necho 'diamond version 2.2.8'\n", encoding="utf-8")
         text = " ".join(eg.check_eggnog_health()["errors"])
-        assert "eggnog-mapper 2.1.15" in text and "3.0.0b6 (v3.0.0-beta6) is pinned (decision 33)" in text
+        assert "eggnog-mapper 2.1.15" in text and "3.0.0b6 (v3.0.0-beta6) is pinned. Recreate" in text
         assert "DIAMOND 2.2.8" in text and "2.1.24" in text
         (fake_env / "emapper.py").unlink()
         assert "'emapper.py' not found" in " ".join(eg.check_eggnog_health()["errors"])

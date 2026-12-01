@@ -55,7 +55,7 @@ Each Starship runs as one FunSuite web job, the route the pilot ran. The setting
 | eggNOG-mapper | Default sensitivity, Fungi-only database | The sensitive search was left off by choice |
 | Standalone CASSIS | Not run | It needs the anchor genes' locus tags before the run, and Gene Prediction makes those tags; icsBGC still delimits its own anchors with CASSIS |
 | BiG-SCAPE | Not run | BGC Mining never runs it on Gene Prediction output |
-| DeepTMHMM2 | Left out of InterProScan (`"deeptmhmm2": false`, T655) | In the pilot it set InterProScan's pace at about 20 s per protein on one core, while nine of ten cores sat idle |
+| DeepTMHMM2 | Left out of InterProScan (`"deeptmhmm2": false`) | In the pilot it set InterProScan's pace at about 20 s per protein on one core, while nine of ten cores sat idle |
 | CPUs | On the Mac: all 10 for each Starship, one Starship at a time. On the Linux workstation: 8 for each of 4 Starships at a time | On the Mac one Starship already kept the cores about 85% busy, and memory use reached 20 GB of 32. The workstation has 48 threads shared with other users: 4 x 8 takes 32 |
 
 Leaving DeepTMHMM2 out has three consequences, as the pipeline's own rules apply them:
@@ -74,11 +74,11 @@ v0.2.0 (linux-x86_64) was set up on the Linux workstation below, where the batch
 | Operating system | Ubuntu 22.04.5 LTS, Linux 5.15.0-181, glibc 2.35 |
 | CPU | 2 Intel Xeon Gold 6126 at 2.60 GHz: 2 sockets x 12 cores x 2 threads, 48 logical CPUs, AVX-512 |
 | Memory | 503 GiB |
-| Container engine | None: InterProScan's member tools run natively (T656) |
+| Container engine | None: InterProScan's member tools run natively |
 | Conda | conda 26.9.4 (Miniforge, installed under the work disk by `scripts/linux_host/install_miniforge.sh`); 37 FunSuite conda environments: the root `funsuite-bgc-np` and one for each tool |
 | FunSuite-BGC-NP | v0.2.0 |
 
-The batch uses all 48 threads: twelve Starships at a time, four threads each (decided on 2026-11-04; a Starship of a few dozen genes spends most of its time loading models and databases, which more threads barely shorten, and the 490 GiB of page cache hold those databases once for every worker). The machine is shared, so other users' jobs slow it down. Home and `/tmp` are on a full disk there, so `scripts/linux_host/funsuite-host.sh` puts every cache and temporary file on the work disk (`docs/linux_host.md`). SignalP 6 and DeepLoc 2.1 are the user's licensed copies, installed from the Mac's.
+The batch uses all 48 threads: twelve Starships at a time, four threads each (a Starship of a few dozen genes spends most of its time loading models and databases, which more threads barely shorten, and the 490 GiB of page cache hold those databases once for every worker). The machine is shared, so other users' jobs slow it down. Home and `/tmp` are on a full disk there, so `scripts/linux_host/funsuite-host.sh` puts every cache and temporary file on the work disk (`docs/linux_host.md`). SignalP 6 and DeepLoc 2.1 are the user's licensed copies, installed from the Mac's.
 
 v0.1.0 (macos-arm64) was prepared on the Mac below; its full record is `ENVIRONMENT-macos-arm64.md`.
 

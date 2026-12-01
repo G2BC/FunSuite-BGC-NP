@@ -644,7 +644,7 @@ def parse_templates(text: str) -> FamilyTemplates:
     _require(isinstance(tcdb, Mapping) and bool(tcdb), f"{TEMPLATES_FILE}: tcdb.families is a table")
     _require(isinstance(tf, Mapping) and bool(tf), f"{TEMPLATES_FILE}: tf.dbd is a table")
     _require(all(re.fullmatch(r"[1-9]\.[A-Z]\.\d+", str(k)) for k in tcdb), f"{TEMPLATES_FILE}: a TCDB family is V.W.X (2.A.1)")
-    _require(not any(str(k).startswith(("8.", "9.")) for k in tcdb), f"{TEMPLATES_FILE}: a family of TC class 8 or 9 gets no name (decision of the card)")
+    _require(not any(str(k).startswith(("8.", "9.")) for k in tcdb), f"{TEMPLATES_FILE}: a family of TC class 8 or 9 gets no name")
     for table, label in ((cazy.get("prefixes"), "cazy.prefixes"), (cazy.get("binding_module"), "cazy.binding_module")):
         _require(isinstance(table, Mapping) and bool(table) and all("{n}" in str(v) for v in table.values()), f"{TEMPLATES_FILE}: {label} templates hold {{n}}")
     _require(isinstance(cazy.get("classes"), list) and bool(cazy["classes"]), f"{TEMPLATES_FILE}: cazy.classes")
@@ -956,7 +956,7 @@ def parse_policy(raw: Any, vocab: Any, defaults: Mapping[str, Any]) -> ProductPo
         f"P18 lists the rungs {', '.join(RUNGS)} in this order, each with a label",
     )
     signatures = raw.get("signatures")
-    _require(isinstance(signatures, Mapping), "P18 has a signatures section (T778)")
+    _require(isinstance(signatures, Mapping), "P18 has a signatures section")
     for key in ("identifier_entry_types", "identifier_members", "locus_tag_patterns"):
         _require(isinstance(signatures.get(key), list) and bool(signatures[key]) and all(isinstance(v, str) for v in signatures[key]), f"P18 signatures.{key} is a non-empty list of names")
     _require(set(signatures["identifier_entry_types"]) <= {"Family", "Domain", "Repeat"}, "P18 signatures.identifier_entry_types lists InterPro Family, Domain or Repeat")

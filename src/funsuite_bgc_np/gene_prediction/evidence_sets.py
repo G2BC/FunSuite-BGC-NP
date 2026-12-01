@@ -195,8 +195,8 @@ def organism_list_text() -> str:
     digest = hashlib.sha256(data).hexdigest()
     if digest != ORGANISM_LIST_SHA256:
         raise EvidenceSetError(
-            f"The organism list {ORGANISM_LIST_FILE} has sha256 {digest}, not the pinned {ORGANISM_LIST_SHA256}. The list is a "
-            "decision of the project (T561 N4 A): reinstall the package; never edit it."
+            f"The organism list {ORGANISM_LIST_FILE} has sha256 {digest}, not the pinned {ORGANISM_LIST_SHA256}. The list is "
+            "fixed by the project: reinstall the package; never edit it."
         )
     return data.decode("utf-8")
 
@@ -1068,7 +1068,7 @@ def select_mibig_ascomycota(
     if no_taxon:
         raise EvidenceSetError(
             f"{len(no_taxon)} MIBiG proteins of the refhits build carry no taxon id ({', '.join(no_taxon[:5])}...): the light set filters "
-            "MIBiG by each entry's taxon and never infers it. Stop and review the build (T491)."
+            "MIBiG by each entry's taxon and never infers it. Stop and review the build."
         )
     inside: dict[int, bool] = {}
     phylum_of: dict[int, str] = {}
@@ -1083,7 +1083,7 @@ def select_mibig_ascomycota(
     if unresolved:
         raise EvidenceSetError(
             f"The pinned NCBI Taxonomy does not resolve the MIBiG taxon ids {', '.join(unresolved)}: nothing is inferred. Review the "
-            "taxdump pin or the MIBiG build (T491)."
+            "taxdump pin or the MIBiG build."
         )
     kept: list[str] = []
     left_out: list[str] = []

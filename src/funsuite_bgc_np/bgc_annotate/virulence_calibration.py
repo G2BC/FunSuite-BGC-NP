@@ -154,7 +154,7 @@ def judgement_calls() -> dict[str, Any]:
         if not isinstance(calls[key], dict) or not calls[key].get("reason"):
             raise CalibrationError(f"judgement_calls.{key} must state its reason")
     if not calls["decided"].get("by") or not calls["decided"].get("pi_may_overturn"):
-        raise CalibrationError("judgement_calls.decided states who decided and that the PI may overturn it")
+        raise CalibrationError("judgement_calls.decided states who decided and that the maintainers may overturn it")
     for level in ("e2", "e3"):
         if not 0.0 < float(calls["targets"][level]) < 1.0:
             raise CalibrationError(f"judgement_calls.targets.{level} is a probability")
@@ -1422,5 +1422,5 @@ def gate_problems(
     for host, needs in supported_requires.items():
         unknown = [m for m in needs if m not in MEASUREMENTS]
         if unknown:
-            problems.append(f"supported_requires.{host} names measurement(s) {', '.join(unknown)} that T688 does not define")
+            problems.append(f"supported_requires.{host} names measurement(s) {', '.join(unknown)} that the calibration does not define")
     return problems

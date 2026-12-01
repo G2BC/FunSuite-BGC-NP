@@ -3754,7 +3754,7 @@ def check_image_health(tool: str, image: str, apptainer_args: str = "") -> dict[
             f"pins {STARFISH_TOOLKIT_VERSIONS[binary]} (starfish {STARFISH_TOOLKIT_VERSIONS['starfish']}, "
             f"MetaEuk {STARFISH_TOOLKIT_VERSIONS['metaeuk']}, HMMER {STARFISH_TOOLKIT_VERSIONS['hmmsearch']}, "
             f"bedtools {STARFISH_TOOLKIT_VERSIONS['bedtools']}: workflow/envs/starfish_toolkit.yaml). An image "
-            "with other versions would mix them with the host toolkit of the other step (board decision 65, U28)."
+            "with other versions would mix them with the host toolkit of the other step."
         )
     if status["errors"]:
         status["ready"] = False

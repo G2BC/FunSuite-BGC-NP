@@ -101,7 +101,7 @@ PHENOTYPE_METHOD = "funsuite-heuristic:phibase-phenotype-class"
 GENUS_METHOD = taxrel.RELATION_METHOD
 LEVEL_NOTE = (
     "A PHI-base hit transfers a virulence phenotype of a mutant (the gene was disrupted in the pathogen named and the host named), not a function, "
-    "and does not say the gene is a virulence factor in this organism. Not E1 at first release (decision 79); reconciliation may cap "
+    "and does not say the gene is a virulence factor in this organism. Not E1 at first release; reconciliation may cap "
     "the level, never raise it; the type informs no level of the gene"
 )
 
@@ -946,7 +946,7 @@ def summarize(
         "by_phenotype_class": {code: {"gene_rows": v["gene_rows"], "genes": len(v["genes"])} for code, v in sorted(by_class.items())},
         "level_hints": dict(sorted(levels.items())),
         "thresholds": rules.record(),
-        "e1": "not claimed at first release (decision 79)",
+        "e1": "not claimed at first release",
         "rows": {"gene_rows": gene_rows, "genes": len(genes)},
     }
 

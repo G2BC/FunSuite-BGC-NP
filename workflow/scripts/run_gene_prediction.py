@@ -82,7 +82,7 @@ def run_gene_prediction_job(
         record = json.loads(report.read_text(encoding="utf-8")).get("starfish")
         if not record:
             raise RuntimeError(
-                f"Gene Prediction always runs starfish (T628) but {report} holds no starfish record (starfish failed in Gene Prediction, or no predictor answered): see the log of the "
+                f"Gene Prediction always runs starfish but {report} holds no starfish record (starfish failed in Gene Prediction, or no predictor answered): see the log of the "
                 "gene_prediction rule. BGC Mining does not run starfish when Gene Prediction ran."
             )
     logger.info(f"✓ Gene Prediction finished for {sample_id}: {genbank}")
@@ -122,7 +122,7 @@ def main_cli() -> None:
     parser.add_argument(
         "--starfish",
         action="store_true",
-        help="Accepted and does nothing: Gene Prediction always runs starfish's six gene families and the captain calls on its genes (T628; funsuite gene-prediction --starfish)",
+        help="Accepted and does nothing: Gene Prediction always runs starfish's six gene families and the captain calls on its genes (funsuite gene-prediction --starfish)",
     )
     parser.add_argument("--log", type=Path, default=None, help="Log file")
     parser.add_argument("--threads", type=int, default=None, help="CPUs (funsuite gene-prediction --cpus; default: every available CPU)")

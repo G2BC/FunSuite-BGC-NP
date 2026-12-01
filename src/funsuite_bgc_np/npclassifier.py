@@ -180,7 +180,7 @@ RETIRED_REST_SETTINGS: dict[str, str] = {
     "cache_dir": "--npclassifier-cache-dir",
 }
 RETIRED_REST_MESSAGE = (
-    "{setting} was removed in T191: NP-Classifier no longer runs through the GNPS2 REST service, so "
+    "{setting} was removed: NP-Classifier no longer runs through the GNPS2 REST service, so "
     "there is no endpoint, request timeout, retry count, request rate or answer cache to set. "
     "Upstream's classifier runs locally in the funsuite-npclassifier environment that 'funsuite "
     "setup --tools npclassifier' installs; the run is bounded by --timeout-min (timeouts.npclassifier "

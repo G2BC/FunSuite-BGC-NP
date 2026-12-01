@@ -200,7 +200,7 @@ class TestTheRegistries:
         assert "FUNSUITE_HELIXER_DIR names this directory" in hx.helixer_asset_problems()[0]
 
     def test_the_variables_have_their_rows_in_the_docs_and_claude_md(self):
-        for document in (("docs/installation.md", "docs/setup_assets.md"), ("CLAUDE.md",)):
+        for document in (("docs/installation.md", "docs/setup_assets.md"),):
             text = "".join((REPO_ROOT / name).read_text(encoding="utf-8") for name in document)
             for variable in ("FUNSUITE_HELIXER_DIR", "FUNSUITE_HELIXER_ENV"):
                 assert variable in text, (document, variable)

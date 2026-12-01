@@ -583,13 +583,13 @@ def _add_holdout_options(parser: argparse.ArgumentParser) -> None:
         "--holdout",
         choices=HOLDOUT_MODES,
         default=HOLDOUT_MODES[0],
-        help="Hold-out of the characterized-reference databases (T441, board decision 56 Q8; bgc_annotate.holdout in config/config.yaml; no web option: a web job runs production): "
+        help="Hold-out of the characterized-reference databases (bgc_annotate.holdout in config/config.yaml; no web option: a web job runs production): "
         "'species' leaves out of reference_homology's four databases (MIBiG, MITE, Swiss-Prot Fungi, FunBGCs) the hits to references of the genome's own record, strain and species "
-        "(T437's taxon relations R0 to R2), 'genus' also those of its genus (R3), and either also every hit at "
+        "(taxon relations R0 to R2), 'genus' also those of its genus (R3), and either also every hit at "
         f"{NEIGHBOUR_MIN_IDENTITY * 100:.0f} %% identity or more (the neighbour rule of the <db>_benchmark databases applied to the genome's proteins). A hit whose reference has no resolvable taxon is kept "
         "and counted. The genome's NCBI taxon must be recorded (sample sheet, GenBank /db_xref taxon, --tax-id): without it the mode is refused, never run as 'none'. TCDB, MEROPS, "
         "eggNOG-mapper and PHI-base are not held out. BGC Annotate's KnownClusterBlast rows (context_ingest's mibig_hit rows) of an excluded relation or taxon are also left out, before the analogue is chosen and "
-        "before curated_match reads them (T731); BGC Mining's own mibig_top_hit, which Chemical Structure's analog hit reads, cannot be held out and is not. It is applied when the kept DIAMOND tables are read (the annotator's reading key): a change of "
+        "before curated_match reads them; BGC Mining's own mibig_top_hit, which Chemical Structure's analog hit reads, cannot be held out and is not. It is applied when the kept DIAMOND tables are read (the annotator's reading key): a change of "
         "the mode searches nothing, and the report records it (metadata.reference_holdout). Default: none (production).",
     )
     parser.add_argument(
@@ -599,7 +599,7 @@ def _add_holdout_options(parser: argparse.ArgumentParser) -> None:
         type=_positive_taxid,
         default=[],
         metavar="TAXID",
-        help="Leave out the hits whose reference's lineage contains this NCBI taxid (repeatable; with or without --holdout; T535 item 1). The taxid must be in the pinned NCBI taxonomy. "
+        help="Leave out the hits whose reference's lineage contains this NCBI taxid (repeatable; with or without --holdout). The taxid must be in the pinned NCBI taxonomy. "
         "Same reading, same record, same limits as --holdout.",
     )
 
@@ -683,8 +683,8 @@ def _add_consolidation_search_args(parser: argparse.ArgumentParser) -> None:
         "The BiG-SCAPE run and the MIBiG DIAMOND search that consolidation makes over the "
         "candidate BGCs (skipped with --skip-bigscape / --skip-mibig-blast). The BiG-SCAPE run "
         "also compares the candidates with the MIBiG 4.0 set that `funsuite setup --tools bigscape` "
-        "installs: one genome reports each BGC's MIBiG reference family and no gcf_id (T451). With --from-gene-prediction "
-        "BiG-SCAPE is never run (T616): the report records it as skipped, so --bigscape-cutoff / --bigscape-classify have no effect.",
+        "installs: one genome reports each BGC's MIBiG reference family and no gcf_id. With --from-gene-prediction "
+        "BiG-SCAPE is never run: the report records it as skipped, so --bigscape-cutoff / --bigscape-classify have no effect.",
     )
     group.add_argument(
         "--bigscape-cutoff",
@@ -989,7 +989,7 @@ def _add_host_model_options(parser: argparse.ArgumentParser, *, lookup_flag: boo
             "sequence on it, lift its annotation (RefSeq before GenBank) and judge it with the intact-model gate; the models and their "
             "provenance go into the report and host_model_defects.tsv. This is the decided exception to 'no download at run time': every fetch is "
             "cached (FUNSUITE_NCBI_CACHE_DIR, default ~/.cache/funsuite/ncbi), recorded and loud on failure. The strategies `combined` and `combined_evm` "
-            "curate the consensus with the intact host models (T565): they retrieve genes the predictors missed, correct predictions the protein evidence does not "
+            "curate the consensus with the intact host models: they retrieve genes the predictors missed, correct predictions the protein evidence does not "
             "defend and record host annotation errors (host_model_conflicts.tsv, host_model_defects.tsv); `--host-assembly` and `--host-models` imply this.",
         )
     parser.add_argument(
@@ -1071,7 +1071,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--starfish",
         action="store_true",
         help="Accepted and does nothing: Gene Prediction ALWAYS runs starfish's gene finder for its six gene families (YR captains, DUF3723, FRE, MYB, NLR, PLP) on the "
-        "sequence (T569; always on since T628, board decision 72): one upstream `starfish annotate` for each family finds its "
+        "sequence: one upstream `starfish annotate` for each family finds its "
         "loci (starfish's models are evidence, never written as genes, and `starfish consolidate` is never run), `starfish sketch` plus the family `hmmsearch` of "
         "BGC Mining then name the candidate captains and their family on Gene Prediction's own genes, and every family locus becomes a Starship component with its state "
         "(intact, disrupted, truncated or remnant: report.starship_components, evidence/starship_components.tsv). Also report.starfish, report.starfish_captains, "
@@ -1083,7 +1083,7 @@ def build_parser() -> argparse.ArgumentParser:
     # Host-genome models standalone command (T564): the host step of Gene Prediction without the predictors around it
     host_models_parser = subparsers.add_parser(
         "host-models",
-        help="Gene Prediction's host-genome models (T564, minimap2 2.31 and GenomeTools 1.6.6 in funsuite-minimap2; NCBI at run time): find the host "
+        help="Gene Prediction's host-genome models (minimap2 2.31 and GenomeTools 1.6.6 in funsuite-minimap2; NCBI at run time): find the host "
         "assembly of ONE small genomic sequence (--host-assembly, DBLINK Assembly:, the Starbase comment, the organism name), choose its "
         "annotation (a GenBank assembly with a current annotated paired RefSeq assembly uses RefSeq), place the sequence on it "
         "(coordinates, contig or assembly route, accepted at a full-length identity of 0.99), lift the host models onto it and judge them "
@@ -1221,7 +1221,7 @@ def build_parser() -> argparse.ArgumentParser:
     mine_parser.add_argument(
         "--tools",
         default="antismash",
-        help="Comma-separated BGC Mining tools to run ('antismash', 'fbgm', 'funbgcex', 'cassis', 'icsbgc', 'starfish', or 'all'). Default: antismash. InterProScan and SMIPS are no BGC Mining tools (decision 41): BGC Annotate runs them on the proteins of the consolidated BGCs (funsuite bgc-annotate). Note: CoreFinder is an optional post-consolidation token classifier (enable via --run-corefinder or by including 'corefinder' in --tools).",
+        help="Comma-separated BGC Mining tools to run ('antismash', 'fbgm', 'funbgcex', 'cassis', 'icsbgc', 'starfish', or 'all'). Default: antismash. InterProScan and SMIPS are no BGC Mining tools: BGC Annotate runs them on the proteins of the consolidated BGCs (funsuite bgc-annotate). Note: CoreFinder is an optional post-consolidation token classifier (enable via --run-corefinder or by including 'corefinder' in --tools).",
     )
     mine_parser.add_argument(
         "--output-dir", default="results", help="Root directory for the BGC Mining outputs."
@@ -1683,14 +1683,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--antismash-dir",
         default=None,
         help=(
-            "The sample's antiSMASH output directory (<output-dir>/<sample>/antismash, with its JSON report). CASSIS runs once per anchor gene (decision 35): an anchor that is a core gene of an antiSMASH run with --cassis (profile 'full') was already delimited by antiSMASH's own CASSIS, so cassis.pl skips it and records why; its locus takes antiSMASH's CASSIS borders (boundary_method upstream:antismash-cassis@<version>), a recorded deviation from Fungal_ICSBGCs. Not read with --skip-cassis. 'funsuite bgc-mining', the Snakemake rule and a web job name it themselves when antiSMASH is part of the run. Default: none (cassis.pl delimits every anchor)."
+            "The sample's antiSMASH output directory (<output-dir>/<sample>/antismash, with its JSON report). CASSIS runs once per anchor gene: an anchor that is a core gene of an antiSMASH run with --cassis (profile 'full') was already delimited by antiSMASH's own CASSIS, so cassis.pl skips it and records why; its locus takes antiSMASH's CASSIS borders (boundary_method upstream:antismash-cassis@<version>), a recorded deviation from Fungal_ICSBGCs. Not read with --skip-cassis. 'funsuite bgc-mining', the Snakemake rule and a web job name it themselves when antiSMASH is part of the run. Default: none (cassis.pl delimits every anchor)."
         ),
     )
     icsbgc_parser.add_argument(
         "--standalone-cassis-dir",
         default=None,
         help=(
-            "The sample's standalone CASSIS output directory (<output-dir>/<sample>/cassis, written by 'funsuite cassis' on the same genome). CASSIS runs once per anchor gene (decision 42): an anchor that run already gave to cassis.pl, with the same cut-offs (icsbgc's are cassis.pl's defaults), is not run again; its locus is read from that run's <anchor>_all_predictions.csv and the skip is recorded (skipped_anchors, reason delimited_by_standalone_cassis). A named directory without a finished run is an error. Not read with --skip-cassis. 'funsuite bgc-mining', the Snakemake rule and a web job name it themselves when CASSIS is part of the run. Default: none."
+            "The sample's standalone CASSIS output directory (<output-dir>/<sample>/cassis, written by 'funsuite cassis' on the same genome). CASSIS runs once per anchor gene: an anchor that run already gave to cassis.pl, with the same cut-offs (icsbgc's are cassis.pl's defaults), is not run again; its locus is read from that run's <anchor>_all_predictions.csv and the skip is recorded (skipped_anchors, reason delimited_by_standalone_cassis). A named directory without a finished run is an error. Not read with --skip-cassis. 'funsuite bgc-mining', the Snakemake rule and a web job name it themselves when CASSIS is part of the run. Default: none."
         ),
     )
     icsbgc_parser.add_argument(
@@ -1711,7 +1711,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     cassis_parser = subparsers.add_parser(
         "cassis",
-        help=f"{step_title(BGC_MINING)}: promoter-motif BGC borders around anchor genes with the upstream cassis.pl (MEME/FIMO), run once per anchor (--anchor, --anchors-file, --anchors-from-smips); borders come only from cassis.pl, read by the consolidation parser (T33).",
+        help=f"{step_title(BGC_MINING)}: promoter-motif BGC borders around anchor genes with the upstream cassis.pl (MEME/FIMO), run once per anchor (--anchor, --anchors-file, --anchors-from-smips); borders come only from cassis.pl, read by the consolidation parser.",
     )
     cassis_parser.add_argument(
         "genome_folder",
@@ -1736,7 +1736,7 @@ def build_parser() -> argparse.ArgumentParser:
     cassis_parser.add_argument(
         "--anchors-from-smips",
         action="store_true",
-        help="Also take the anchors a standalone 'funsuite smips' run listed for this sample (<output-dir>/<sample>/smips/<sample>_smips_anchors.txt); run it first. SMIPS is no BGC Mining tool (decision 41).",
+        help="Also take the anchors a standalone 'funsuite smips' run listed for this sample (<output-dir>/<sample>/smips/<sample>_smips_anchors.txt); run it first. SMIPS is no BGC Mining tool.",
     )
     cassis_parser.add_argument(
         "--gap-length",
@@ -1775,7 +1775,7 @@ def build_parser() -> argparse.ArgumentParser:
     cassis_parser.add_argument(
         "--antismash-dir",
         default=None,
-        help="The sample's antiSMASH output directory (<output-dir>/<sample>/antismash, with its JSON report). CASSIS runs once per anchor gene (decision 35): an anchor that is a core gene of an antiSMASH run with --cassis (profile 'full') was already delimited by antiSMASH's own CASSIS, so cassis.pl skips it and records why in <sample>_cassis_runs.json (skipped_anchors). 'funsuite bgc-mining', the Snakemake rule and a web job name it themselves when antiSMASH is part of the run. Default: none (cassis.pl delimits every anchor).",
+        help="The sample's antiSMASH output directory (<output-dir>/<sample>/antismash, with its JSON report). CASSIS runs once per anchor gene: an anchor that is a core gene of an antiSMASH run with --cassis (profile 'full') was already delimited by antiSMASH's own CASSIS, so cassis.pl skips it and records why in <sample>_cassis_runs.json (skipped_anchors). 'funsuite bgc-mining', the Snakemake rule and a web job name it themselves when antiSMASH is part of the run. Default: none (cassis.pl delimits every anchor).",
     )
     cassis_parser.add_argument(
         "--meme-bin-dir",
@@ -1792,7 +1792,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     smips_parser = subparsers.add_parser(
         "smips",
-        help="Standalone: secondary metabolite anchor genes (PKS, NRPS, DMATS, hybrids) of a genome with the upstream smips.pl on InterProScan 6 output: the run of 'funsuite interproscan' on the genome (--interproscan-run), a TSV computed elsewhere (--interproscan-tsv), or InterProScan run here on SMIPS's five members (funsuite-smips env: Nextflow + a container engine). In the pipeline SMIPS runs in BGC Annotate on the InterProScan run of the BGC proteins (decision 41) and adds no BGC.",
+        help="Standalone: secondary metabolite anchor genes (PKS, NRPS, DMATS, hybrids) of a genome with the upstream smips.pl on InterProScan 6 output: the run of 'funsuite interproscan' on the genome (--interproscan-run), a TSV computed elsewhere (--interproscan-tsv), or InterProScan run here on SMIPS's five members (funsuite-smips env: Nextflow + a container engine). In the pipeline SMIPS runs in BGC Annotate on the InterProScan run of the BGC proteins and adds no BGC.",
     )
     smips_parser.add_argument(
         "genome_folder",
@@ -1814,12 +1814,12 @@ def build_parser() -> argparse.ArgumentParser:
     smips_parser.add_argument(
         "--interproscan-run",
         action="store_true",
-        help="Read the InterProScan run of this sample's genome (<output-dir>/<sample>/interproscan/, written by 'funsuite interproscan' for the same --output-dir; T256) instead of running InterProScan: the rows of the --applications members for this genome's proteins. The run must have finished on this genome's proteome with those members.",
+        help="Read the InterProScan run of this sample's genome (<output-dir>/<sample>/interproscan/, written by 'funsuite interproscan' for the same --output-dir) instead of running InterProScan: the rows of the --applications members for this genome's proteins. The run must have finished on this genome's proteome with those members.",
     )
     smips_parser.add_argument(
         "--applications",
         default=",".join(SMIPS_APPLICATIONS),
-        help="Comma-separated InterProScan member databases smips.pl reads (InterProScan 5 spellings are accepted): the --applications of the run made here, or the members whose rows are read from --interproscan-run. Default: the smips.pl set, %(default)s; 'funsuite setup --tools interproscan' installs every free member (T255), and a member it did not install is refused.",
+        help="Comma-separated InterProScan member databases smips.pl reads (InterProScan 5 spellings are accepted): the --applications of the run made here, or the members whose rows are read from --interproscan-run. Default: the smips.pl set, %(default)s; 'funsuite setup --tools interproscan' installs every free member, and a member it did not install is refused.",
     )
     smips_parser.add_argument(
         "--precalc-lookup",
@@ -1831,7 +1831,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     interproscan_parser = subparsers.add_parser(
         "interproscan",
-        help="Standalone: InterProScan 6.0.3.0 once over every protein of a genome (T256): the installed member set (every free member, plus SignalP 6 and Phobius when your licensed copies are installed), GO terms and pathways, JSON and TSV in <output-dir>/<sample>/interproscan/; 'funsuite smips --interproscan-run' can read it. In the pipeline BGC Annotate runs InterProScan on the proteins of the consolidated BGCs only (decision 41). Needs the install of 'funsuite setup --tools interproscan', Nextflow (funsuite-smips env) and the container engine it pulled the images with (or, for a native install on Linux x86_64, T656, the member-tool conda environments: no DeepTMHMM2 there, so name --applications without it); nothing is downloaded.",
+        help="Standalone: InterProScan 6.0.3.0 once over every protein of a genome: the installed member set (every free member, plus SignalP 6 and Phobius when your licensed copies are installed), GO terms and pathways, JSON and TSV in <output-dir>/<sample>/interproscan/; 'funsuite smips --interproscan-run' can read it. In the pipeline BGC Annotate runs InterProScan on the proteins of the consolidated BGCs only. Needs the install of 'funsuite setup --tools interproscan', Nextflow (funsuite-smips env) and the container engine it pulled the images with (or, for a native install on Linux x86_64, the member-tool conda environments: no DeepTMHMM2 there, so name --applications without it); nothing is downloaded.",
     )
     interproscan_parser.add_argument(
         "genome_folder",
@@ -1848,7 +1848,7 @@ def build_parser() -> argparse.ArgumentParser:
     interproscan_parser.add_argument(
         "--skip-deep-learning",
         action="store_true",
-        help="Leave out the deep-learning members (DeepTMHMM2 and SignalP 6; FunSuite does not run TMbed, card T329), which take hours per thousand proteins on a CPU (docs/bgc_mining.md 2.1.2). The run records them as not run.",
+        help="Leave out the deep-learning members (DeepTMHMM2 and SignalP 6; FunSuite does not run TMbed), which take hours per thousand proteins on a CPU (docs/bgc_mining.md 2.1.2). The run records them as not run.",
     )
     interproscan_parser.add_argument(
         "--precalc-lookup",
@@ -2126,11 +2126,11 @@ def build_parser() -> argparse.ArgumentParser:
         "tcdb (DIAMOND against the TCDB proteins: the TC family, subfamily and substrates of each protein's best hit, each "
         "at its own identity and coverage thresholds; needs 'funsuite setup --tools tcdb'), "
         "interproscan_ingest (InterProScan 6 with every installed member, "
-        "GO terms and pathways, then SMIPS, on the proteins of the consolidated BGCs, decision 41: needs a container "
+        "GO terms and pathways, then SMIPS, on the proteins of the consolidated BGCs: needs a container "
         "engine; its run is written to interproscan/ and read by the next four), localization (signal peptides and "
         "topology from the InterProScan run, the "
         "PTS1/PTS2 rules and, when your licensed copy is installed, DeepLoc 2.1 on the BGC genes), "
-        "transcription_factors (the PI's TF domain list on the InterProScan run, the Zn2Cys6 subtype rules and DIAMOND "
+        "transcription_factors (the curated TF domain list on the InterProScan run, the Zn2Cys6 subtype rules and DIAMOND "
         "against the known regulators; writes tables/transcription_factors.family_counts.bgc_genes.tsv), catalytic_integrity "
         "(the integrity check: the cited residue rules on hmmalign alignments of the run's Pfam domains, catalytic integrity for "
         "an enzyme and domain integrity for a domain that is no enzyme's: competent, degraded, "
@@ -2145,26 +2145,26 @@ def build_parser() -> argparse.ArgumentParser:
         f"contp (ConTP {CONTP_VERSION}, a non-commercial licence: the nearest TC prototype and the substrates of each protein, called a transporter "
         "within a distance cut-off, a FunSuite rule; a vote of the role transport, never a level; needs 'funsuite setup --tools contp'; "
         "--no-contp turns it off) and "
-        "phibase (T679: DIAMOND against the host-track partitions of PHI-base 4.19, chosen by --host-context: a phi_hit row transfers a virulence "
+        "phibase (DIAMOND against the host-track partitions of PHI-base 4.19, chosen by --host-context: a phi_hit row transfers a virulence "
         "phenotype of a mutant, never a function, and informs no role or level; needs 'funsuite setup --tools phibase') and "
-        "virulence_families (T680: the curated effector- and virulence-associated Pfam / InterPro / MEROPS families a protein carries, read from the "
+        "virulence_families (the curated effector- and virulence-associated Pfam / InterPro / MEROPS families a protein carries, read from the "
         "domain and peptidase_family rows of interproscan_ingest and merops of the same run; runs no tool and downloads nothing; the plant-track "
         "families are written only under --host-context plant or both; evidence beside the role, it sets no role, class or level) and "
-        "effector_predict (T682: EffectorP 3.0 on the same proteins, run only under --host-context plant or both: an effector_prediction row is a classifier's call "
+        "effector_predict (EffectorP 3.0 on the same proteins, run only under --host-context plant or both: an effector_prediction row is a classifier's call "
         "trained on plant-pathogen effectors, E4 at most and never a role; under any other host context it records itself not requested, with the reason; "
         "needs 'funsuite setup --tools effectorp') and "
-        "funvfpred (T683: FunVFPred, a random forest on the composition and the UniRep embedding of each protein, trained on Candida virulence factors, run only under "
+        "funvfpred (FunVFPred, a random forest on the composition and the UniRep embedding of each protein, trained on Candida virulence factors, run only under "
         "--host-context animal or both: a virulence_prediction row is a classifier's call, E5 until it is measured here, and never a role; under any other host context it "
         "records itself not requested, with the reason; needs 'funsuite setup --tools funvfpred') and "
-        f"host_localization (T831: LOCALIZER {LOCALIZER_VERSION} (WEKA {LOCALIZER_WEKA_VERSION}) on the proteins the localization annotator found a signal peptide for, cut at its cleavage site, run only "
+        f"host_localization (LOCALIZER {LOCALIZER_VERSION} (WEKA {LOCALIZER_WEKA_VERSION}) on the proteins the localization annotator found a signal peptide for, cut at its cleavage site, run only "
         "under --host-context plant or both: a host_localization_prediction row says where the protein would go INSIDE A PLANT CELL (a chloroplast or mitochondrial transit peptide, a nuclear "
         "localization signal), never where it goes in the fungal cell, which is the localization annotator's; E4 at most and never a role; under any other host context it records itself "
         "not requested, with the reason; needs 'funsuite setup --tools localizer') and "
-        "self_resistance (T692: the two-allele duplicated-core-gene test of the resistance submodule: HMMER 3.4 searches the whole proteome of the "
+        "self_resistance (the two-allele duplicated-core-gene test of the resistance submodule: HMMER 3.4 searches the whole proteome of the "
         "consolidated GenBank with the profiles and score cutoffs of the BUSCO odb12.2 dataset of the sample's lineage (one of eight: a Pezizomycotina class, the order Agaricales, the phyla Ascomycota or Basidiomycota, else the kingdom Fungi); a gene of a BGC with a further copy of the same "
         "conserved single-copy marker outside every BGC is a self_resistance_candidate (E3), one with none a bgc_colocation (E4); it flags the cluster and never "
         "sets a role; not assessable on a Gene Prediction single sequence, which needs no dataset installed; a genome needs 'funsuite setup --tools busco_lineages' and 'taxdump') and "
-        "curated_match (T600: what a BGC's match to a curated reference, an entry of MIBiG 5.0rc1 or of FunBGCs, may claim, S1 same_cluster to S4 weak, "
+        "curated_match (what a BGC's match to a curated reference, an entry of MIBiG 5.0rc1 or of FunBGCs, may claim, S1 same_cluster to S4 weak, "
         "one consolidated record per locus; runs no tool, reads the BGC rows of reference_homology and context_ingest and the tables "
         "'funsuite setup --tools curated_bgc' installs; similarity and a label, never an identification or a novelty claim). "
         "Reconciliation then gives each gene one role, level and summary, and the exports carry them: "
@@ -2208,7 +2208,7 @@ def build_parser() -> argparse.ArgumentParser:
     annotate_parser.add_argument(
         "--cupp",
         action="store_true",
-        help=f"Also run the opt-in cupp annotator (T339, off by default; bgc_annotate.cupp.enabled in config/config.yaml): CUPP "
+        help=f"Also run the opt-in cupp annotator (off by default; bgc_annotate.cupp.enabled in config/config.yaml): CUPP "
         f"{CUPP_VERSION} with its {CUPP_LIBRARY_VERSION} library (Zenodo record {CUPP_ZENODO_RECORD}, CC BY 4.0), the CUPP "
         "group, CAZy family, subfamily and EC numbers of each annotation it marks significant, offline; needs 'funsuite setup "
         "--tools cupp' and about 11 GB of memory while its library is loaded (about 40 s per run). Added to the default "
@@ -2217,7 +2217,7 @@ def build_parser() -> argparse.ArgumentParser:
     annotate_parser.add_argument(
         "--structure-search",
         action="store_true",
-        help="Also run the opt-in structure_search annotator (T287 split (b), off by default; bgc_annotate.structure_search.enabled in config/config.yaml, the launcher's box): "
+        help="Also run the opt-in structure_search annotator (off by default; bgc_annotate.structure_search.enabled in config/config.yaml, the launcher's box): "
         f"Baktfold {BAKTFOLD_VERSION} predicts the 3Di structure string of each protein of 100 residues or more with ProstT5 ON THE CPU and searches it with Foldseek in Swiss-Prot, "
         "AFDBClusters, PDB and CATH, offline; a protein whose best informative hit has a family or superfamily label gets a structure_hit row (evidence E4: a class and a name, never a "
         "role; a dark gene whose structural neighbour is a transposon protein also carries the review flag structure_te_like, which changes no role, class or name). Needs 'funsuite setup --tools baktfold_labels' (which also installs baktfold: 17 GB, explicit-only) and about 8 GB of memory; one chunk loads the databases in about "
@@ -2227,24 +2227,24 @@ def build_parser() -> argparse.ArgumentParser:
         "--structure-search-scope",
         choices=STRUCTURE_SEARCH_SCOPES,
         default=STRUCTURE_SEARCH_DEFAULT_SCOPE,
-        help="Which proteins the structure search covers (T287 split (b); bgc_annotate.structure_search.scope in config/config.yaml, the launcher's list). 'all' (the default): every protein "
+        help="Which proteins the structure search covers (bgc_annotate.structure_search.scope in config/config.yaml, the launcher's list). 'all' (the default): every protein "
         "of 100 residues or more. 'dark': only the proteins the InterProScan rows of the same run leave unnamed (no informative domain of any member but COILS and MobiDB-lite); it needs "
         "interproscan_ingest in --annotators. Every protein not searched is counted in the report's summary with its reason. An error without --structure-search.",
     )
     annotate_parser.add_argument(
         "--eggnog-sensitive",
         action="store_true",
-        help="Search eggNOG-mapper's DIAMOND database at the sensitive sensitivity with --iterate (T594, opt-in; "
+        help="Search eggNOG-mapper's DIAMOND database at the sensitive sensitivity with --iterate (opt-in; "
         "bgc_annotate.eggnog_mapper.sensitive: true in config/config.yaml, the launcher's box). The search is always of the "
         "Fungi-only database `funsuite setup --tools eggnog` derives; by default DIAMOND's default sensitivity runs on it "
-        "(T594 measured 2.2 to 2.7 times less CPU than sensitive on the whole database, and the Fungi-only database 5.8 to 6.3 "
+        "(measured: 2.2 to 2.7 times less CPU than sensitive on the whole database, and the Fungi-only database 5.8 to 6.3 "
         "times less than the whole one at sensitive). "
         f"Both are in the cache key, so a tree annotated with the other search is searched again. {EGGNOG_FUNGI_NOTE}.",
     )
     annotate_parser.add_argument(
         "--no-hitec",
         action="store_true",
-        help=f"Do not run the ec_predictor_hitec annotator (T471; default on, as bgc_annotate.hitec.enabled: true in "
+        help=f"Do not run the ec_predictor_hitec annotator (default on, as bgc_annotate.hitec.enabled: true in "
         f"config/config.yaml): HIT-EC {HITEC_VERSION}, the ML voter of the EC consensus, and its checkpoint, code and "
         "helper environment (`funsuite setup --tools hitec`) are then not required. Removed from the default annotators; "
         "naming ec_predictor_hitec in --annotators together with it is an error.",
@@ -2252,7 +2252,7 @@ def build_parser() -> argparse.ArgumentParser:
     annotate_parser.add_argument(
         "--no-contp",
         action="store_true",
-        help=f"Do not run the contp annotator (T540; default on, as bgc_annotate.contp.enabled: true in config/config.yaml): ConTP "
+        help=f"Do not run the contp annotator (default on, as bgc_annotate.contp.enabled: true in config/config.yaml): ConTP "
         f"{CONTP_VERSION}, under a non-commercial licence ({CONTP_LICENCE_NOTICE[:150]}...), its transporter vote for the role transport, and its "
         "files, ESM-2 650M and helper environment (`funsuite setup --tools contp`) are then not required. Removed from the default annotators; "
         "naming contp in --annotators together with it is an error.",
@@ -2260,7 +2260,7 @@ def build_parser() -> argparse.ArgumentParser:
     annotate_parser.add_argument(
         "--no-deeptmhmm2",
         action="store_true",
-        help="Leave DeepTMHMM2 out of the InterProScan run of the interproscan_ingest annotator (T655; default on, as "
+        help="Leave DeepTMHMM2 out of the InterProScan run of the interproscan_ingest annotator (default on, as "
         "bgc_annotate.deeptmhmm2.enabled: true in config/config.yaml; the launcher's box). Measured on a laptop (six Starships, 2026-11-01) it is "
         "the critical path of the run: its image is amd64-only and runs under emulation, one CPU a protein at about 20 s a protein, while every "
         "other member took under 10 minutes. Without it no DeepTMHMM2 topology is made: a gene's transmembrane count is not assessed (null) unless "
@@ -2271,11 +2271,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--host-context",
         choices=HOST_CONTEXTS,
         default=DEFAULT_HOST_CONTEXT,
-        help="Where the host of this organism lives (T677 D2, board decision 79; bgc_annotate.host_context in config/config.yaml; the launcher's list): "
+        help="Where the host of this organism lives (bgc_annotate.host_context in config/config.yaml; the launcher's list): "
         "plant, animal (humans included), both, or unknown (the default: nothing declared). The host is never inferred from the organism or the genome. "
         "An annotator whose positive class needs a declared host (the virulence track's EffectorP and LOCALIZER for plants, FunVFPred for animals) runs "
         "only under a host it fits, and under unknown records itself not_requested, 'host context undeclared'; its tools are then not verified by the pre-flight either "
-        "(T683: a run that declares no host needs neither installed); the host-agnostic annotators ignore it. "
+        "(a run that declares no host needs neither installed); the host-agnostic annotators ignore it. "
         "It is handed to every annotator as AnnotatorContext.options['host_context'] and recorded in the report's metadata.host_context.",
     )
     _add_holdout_options(annotate_parser)
@@ -2353,8 +2353,8 @@ def build_parser() -> argparse.ArgumentParser:
         dest="gene_scope",
         choices=GENE_SCOPES,
         default=DEFAULT_GENE_SCOPE,
-        help="The genes of each BGC the step reads (T443 part b): 'core' (default) is the core extent BGC Mining recorded, the "
-        "genes its detectors agree on; 'envelope' is the whole BGC, the union of every prediction, as before T443. A BGC whose "
+        help="The genes of each BGC the step reads: 'core' (default) is the core extent BGC Mining recorded, the "
+        "genes its detectors agree on; 'envelope' is the whole BGC, the union of every prediction (the earlier behaviour). A BGC whose "
         "report records no core is read whole and its record says so (metadata.gene_scope). BGC Annotate always annotates the envelope.",
     )
     structure_parser.add_argument(
@@ -2664,7 +2664,7 @@ def build_parser() -> argparse.ArgumentParser:
     eggnog_parser.add_argument(
         "--sensitive",
         action="store_true",
-        help="Search at DIAMOND's sensitive sensitivity with --iterate (T594, opt-in; the default is its default sensitivity), still on the "
+        help="Search at DIAMOND's sensitive sensitivity with --iterate (opt-in; the default is its default sensitivity), still on the "
         "Fungi-only database: it costs more CPU and finds the weakest seed orthologs.",
     )
     _add_log_dir_option(eggnog_parser, LOGS_BESIDE_EGGNOG_INPUT)
@@ -2952,7 +2952,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--host-context",
         choices=HOST_CONTEXTS,
         default=DEFAULT_HOST_CONTEXT,
-        help="Where the host of this organism lives (T677 D2, as for bgc-annotate): plant searches the plant-host partition only, animal the animal-host partition "
+        help="Where the host of this organism lives (as for bgc-annotate): plant searches the plant-host partition only, animal the animal-host partition "
         "only, both and unknown (the default) both; the partition not searched is said in phibase.json with the reason.",
     )
     phibase_parser.add_argument(
@@ -3111,7 +3111,7 @@ def build_parser() -> argparse.ArgumentParser:
         "evaluated on one Pezizomycotina species, Aspergillus fumigatus, at a 1:1 class ratio: its probability is not a probability at natural prevalence and a call is evidence of "
         "a candidate, never a finding. The command does not apply the annotator's host gate (host context animal or both) and says so in funvfpred.json. About 7 ms a residue on "
         "one CPU. Answers with the forest FunSuite retrained at setup from the repository's MIT-licensed feature matrix (--model authors: the file the authors publish without a "
-        "licence). Writes funvfpred.tsv (the forest's label and probabilities), funvfpred_scores.tsv (accession and probability, the table T688's measurement 3 reads with "
+        "licence). Writes funvfpred.tsv (the forest's label and probabilities), funvfpred_scores.tsv (accession and probability, the table the virulence calibration reads with "
         "--scores), funvfpred.json and the driver's whole answer (raw/).",
     )
     funvfpred_parser.add_argument(
@@ -3146,7 +3146,7 @@ def build_parser() -> argparse.ArgumentParser:
         choices=FUNVFPRED_OVERLAP_SCOPES,
         default=None,
         help="Also declare, for each protein, whether it is identical or close to a protein FunVFPred was trained on (stratum identical_or_near: >= 95 %% identity and >= 90 %% "
-        "coverage of both proteins (the smaller of the two); homologous: >= 40 %% and >= 60 %%; none), and write funvfpred_training_overlap.tsv, the table T688's measurement 3 reads with --overlap. "
+        "coverage of both proteins (the smaller of the two); homologous: >= 40 %% and >= 60 %%; none), and write funvfpred_training_overlap.tsv, the table the virulence calibration reads with --overlap. "
         "'all' compares with the authors' 1,232 proteins, 'training' with the 862 the forests were fitted on. Searches with the DIAMOND of funsuite-mibig-blast; needs no download.",
     )
     _add_log_dir_option(funvfpred_parser, LOGS_BESIDE_FUNVFPRED_INPUT)
@@ -3277,7 +3277,7 @@ def build_parser() -> argparse.ArgumentParser:
         dest="bgc_mac",
         action="store_true",
         default=False,
-        help="Also run BGC-MAC, the attention-ensemble biosynthetic class (opt-in, off by default since decision 55; "
+        help="Also run BGC-MAC, the attention-ensemble biosynthetic class (opt-in, off by default; "
         "upstream's code in the funsuite-bgc-mac-map env that FUNSUITE_BGC_MAC_MAP_ENV names, the web never runs it). "
         "Measured correctness: "
         + BGC_MAC_CORRECTNESS_NOTE
@@ -3290,7 +3290,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--skip-bgc-mac",
         action="store_true",
         default=False,
-        help="Accepted and ignored: BGC-MAC is off unless --bgc-mac asks for it (decision 55), so there is nothing to skip. "
+        help="Accepted and ignored: BGC-MAC is off unless --bgc-mac asks for it, so there is nothing to skip. "
         "Kept so that existing command lines keep working.",
     )
     classify_parser.add_argument(
@@ -3433,7 +3433,7 @@ def build_parser() -> argparse.ArgumentParser:
     results_parser = subparsers.add_parser(
         "results",
         help=(
-            "Work on a results tree: `results migrate <sample dir>` moves a finished tree written before T612 into the sortable layout 2 "
+            "Work on a results tree: `results migrate <sample dir>` moves a finished tree written in the earlier layout into the sortable layout 2 "
             "(a_input ... h_final_output, results_manifest.json; nothing is deleted, a second copy goes to trash_to_review/), "
             "`results manifest <sample dir>` writes results_manifest.json (sha256 of every file outside z_work/ and trash_to_review/; `--verify` checks it). No tool runs."
         ),
@@ -3463,7 +3463,7 @@ def build_parser() -> argparse.ArgumentParser:
             f"{STRUCTURE_OF_RECORD_REPORT.as_posix()}, and the benchmark of the prediction against the curated compounds ({CURATED_VS_PREDICTED_TABLE.as_posix()}: formula, skeleton and Morgan Tanimoto). "
             f"{step_title(CHEMICAL_STRUCTURE)}'s own report is never rewritten; {step_title(CHEMICAL_CLASSIFICATION)} and {step_title(BIOACTIVITY_PROPERTIES)} wait for the join and never send "
             "the predicted scaffold of a curated BGC to an external service. A BGC whose curated A-domain architecture matched is also re-assembled with MIBiG's substrates by RAIChU (one subprocess "
-            "of funsuite-raichu, a ranked alternative, T617; --skip-reassembly leaves it out). Nothing is downloaded."
+            "of funsuite-raichu, a ranked alternative; --skip-reassembly leaves it out). Nothing is downloaded."
         ),
     )
     join_parser.add_argument(
@@ -3474,7 +3474,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--skip-reassembly",
         action="store_true",
         help=(
-            "Do not re-assemble the structure of a BGC whose curated A-domain architecture matched with MIBiG's substrates (T617). By default the join runs RAIChU once, as a subprocess of the "
+            "Do not re-assemble the structure of a BGC whose curated A-domain architecture matched with MIBiG's substrates. By default the join runs RAIChU once, as a subprocess of the "
             "funsuite-raichu environment (FUNSUITE_RAICHU_ENV), for every such BGC and records the result as a ranked alternative (`curated_reassembly`, never the headline, never scored); "
             "a missing environment stops the join before anything is written. With this option each due BGC records `not_requested`."
         ),
@@ -3910,7 +3910,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         metavar="TOOLS",
         help=(
-            "Which licensed tools to use (T668): "
+            "Which licensed tools to use: "
             + ", ".join(LICENSED_TOOLS)
             + " (comma-separated), 'all', 'none', or 'ask' (ask again at the terminal). Setup asks this before it installs anything; "
             "this is the answer when there is no terminal (a script, the Linux host) and it replaces a choice recorded earlier. The tools "
@@ -3944,9 +3944,9 @@ def build_parser() -> argparse.ArgumentParser:
         choices=INTERPROSCAN_ENGINE_CHOICES,
         metavar="{" + ",".join(INTERPROSCAN_ENGINE_CHOICES) + "}",
         help=(
-            "How the member tools of InterProScan 6 are installed (tool 'interproscan', T656). 'native': conda environments, no containers (Linux x86_64 "
-            "only: refused elsewhere; the user's decision of 2026-11-02 for a host with no usable container engine; DeepTMHMM2 gets its own conda "
-            "environment, card T657: python 3.12, torch 2.10.0, the package, its checkpoints and ESM-2 650M, about 2.7 GB of downloads). 'docker', 'podman', 'apptainer' or 'singularity': the pinned images, pulled with that "
+            "How the member tools of InterProScan 6 are installed (tool 'interproscan'). 'native': conda environments, no containers (Linux x86_64 "
+            "only: refused elsewhere; meant for a host with no usable container engine; DeepTMHMM2 gets its own conda "
+            "environment: python 3.12, torch 2.10.0, the package, its checkpoints and ESM-2 650M, about 2.7 GB of downloads). 'docker', 'podman', 'apptainer' or 'singularity': the pinned images, pulled with that "
             "engine (it must answer). 'auto' (the default): what an existing install says; otherwise native on Linux x86_64 and the first usable "
             "container engine elsewhere. The choice is recorded in funsuite_install.json (execution) and choosing another reinstalls the member tools "
             "(the pipeline and the data are kept). Cannot be combined with --check-only."
@@ -3978,7 +3978,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="PATH",
         help=(
             "Register an existing OrthoDB v13.0 Pezizomycotina partition (Pezizomycotina_odb13.fa, 8,269,117,541 bytes) for Gene Prediction's protein "
-            "evidence instead of building it (tool 'orthodb_pezizomycotina', T562): its md5 must be b5c7a3ed8ab185401e76dc6c11089494; nothing is "
+            "evidence instead of building it (tool 'orthodb_pezizomycotina'): its md5 must be b5c7a3ed8ab185401e76dc6c11089494; nothing is "
             "downloaded. It is hard-linked into third_party/orthodb (FUNSUITE_ORTHODB_DIR) when on the same disk, else copied."
         ),
     )
@@ -3988,7 +3988,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         metavar="DIR",
         help=(
-            "Register an existing Baktfold database directory (the one `baktfold install` made, or another asset root; tool 'baktfold', T287) instead of downloading "
+            "Register an existing Baktfold database directory (the one `baktfold install` made, or another asset root; tool 'baktfold') instead of downloading "
             "the 8.7 GB database tarball and the 5.6 GB ProstT5 weights: every file must match its pinned size and sha256; nothing is downloaded. Files are "
             "hard-linked into third_party/baktfold (FUNSUITE_BAKTFOLD_DIR) when on the same disk, else copied."
         ),
@@ -3999,7 +3999,7 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "Store the 39.2 GB OrthoDB archive odb13v0_aa_fasta.gz (resumable) while building the Pezizomycotina partition, instead of "
             "streaming it through md5, gunzip and the selection in one pass without ever writing it (the default; tool "
-            "'orthodb_pezizomycotina', T562). Needs 39.2 GB more free disk space."
+            "'orthodb_pezizomycotina'). Needs 39.2 GB more free disk space."
         ),
     )
     _add_log_dir_option(setup_parser, LOGS_IN_CWD)
@@ -4610,8 +4610,8 @@ def _metaeuk_command(parser: argparse.ArgumentParser, args: argparse.Namespace) 
         details=f"{parameters['calls']} call(s), {parameters['predictions']} prediction(s), {parameters['preselected_orthodb_proteins']} OrthoDB protein(s) pre-selected",
     )
     print(
-        "MetaEuk's models are evidence for miniprot and EVM (T558, T559), never genes: the intact-model gate, the locus tags, the annotated GenBank and "
-        "gene_prediction.json come with T551, so no gene is kept or annotated yet.",
+        "MetaEuk's models are evidence for miniprot and EVM, never genes: the intact-model gate, the locus tags, the annotated GenBank and "
+        "gene_prediction.json are made by `funsuite gene-prediction`, so no gene is kept or annotated by this command.",
         file=sys.stderr,
     )
     reporter.close()
@@ -4746,7 +4746,7 @@ def _miniprot_command(parser: argparse.ArgumentParser, args: argparse.Namespace)
         ),
     )
     print(
-        "miniprot's alignments are evidence for the gate's lesion rules (D6, D7), the support classes and the combiners (T559), never genes: nothing is kept or annotated by this command.",
+        "miniprot's alignments are evidence for the gate's lesion rules, the support classes and the combiners, never genes: nothing is kept or annotated by this command.",
         file=sys.stderr,
     )
     reporter.close()
@@ -4865,7 +4865,7 @@ def _main(argv: list[str] | None = None) -> int:
         moved = sorted({"interproscan", "smips"} & set(tool_names))
         if moved:
             parser.error(
-                f"--tools: {', '.join(moved)} no longer run in BGC Mining (decision 41): BGC Annotate runs InterProScan "
+                f"--tools: {', '.join(moved)} no longer run in BGC Mining: BGC Annotate runs InterProScan "
                 "and SMIPS on the proteins of the consolidated BGCs (funsuite bgc-annotate); 'funsuite interproscan' "
                 "and 'funsuite smips' run them alone on a genome."
             )
@@ -5595,7 +5595,7 @@ def _main(argv: list[str] | None = None) -> int:
         if reference_holdout.active:
             reporter.progress(
                 f"Reference hold-out ({reference_holdout.mode}): reference_homology (and curated_match, which follows it) leave out {reference_holdout.words()} "
-                "when the kept DIAMOND tables are read, and the KnownClusterBlast rows of the same entries are left out of context_ingest's rows (T731); no search is repeated.",
+                "when the kept DIAMOND tables are read, and the KnownClusterBlast rows of the same entries are left out of context_ingest's rows; no search is repeated.",
                 log_file=log,
             )
         if not annotators:
@@ -5880,13 +5880,13 @@ def _main(argv: list[str] | None = None) -> int:
         bgc_mac = bool(getattr(args, "bgc_mac", False))
         if bgc_mac and getattr(args, "skip_bgc_mac", False):
             parser.error(
-                "--bgc-mac and --skip-bgc-mac contradict each other: BGC-MAC is opt-in since decision 55, so --skip-bgc-mac "
+                "--bgc-mac and --skip-bgc-mac contradict each other: BGC-MAC is opt-in, so --skip-bgc-mac "
                 "has no effect; drop it (or drop --bgc-mac)."
             )
         reporter = _reporter(args)
         if getattr(args, "skip_bgc_mac", False):
             reporter.warn(
-                "--skip-bgc-mac has no effect: BGC-MAC is opt-in since decision 55 and runs only with --bgc-mac. "
+                "--skip-bgc-mac has no effect: BGC-MAC is opt-in and runs only with --bgc-mac. "
                 "It was not requested here, so no BGC-MAC run happens."
             )
         skip_npclassifier = getattr(args, "skip_npclassifier", False)

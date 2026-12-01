@@ -147,11 +147,11 @@ class TestTheRegistries:
         monkeypatch.setenv("FUNSUITE_TIBERIUS_DIR", str(tmp_path / "elsewhere"))
         assert tb.tiberius_root() == (tmp_path / "elsewhere").resolve()
         assert "FUNSUITE_TIBERIUS_DIR names this directory" in tb.tiberius_asset_problems()[0]
-        # geneML's model is a file of its wheel: no asset directory, so no row for a FUNSUITE_GENEML_DIR (CLAUDE.md)
-        assert gm.GENEML_DIR_VAR not in (REPO_ROOT / "CLAUDE.md").read_text(encoding="utf-8")
+        # geneML's model is a file of its wheel: no asset directory, so no row for a FUNSUITE_GENEML_DIR
+        assert gm.GENEML_DIR_VAR not in (REPO_ROOT / "docs" / "setup_assets.md").read_text(encoding="utf-8")
 
     def test_the_variables_have_their_rows_in_the_docs_and_claude_md(self):
-        for document in (("docs/installation.md", "docs/setup_assets.md"), ("CLAUDE.md",)):
+        for document in (("docs/installation.md", "docs/setup_assets.md"),):
             text = "".join((REPO_ROOT / name).read_text(encoding="utf-8") for name in document)
             for variable in ("FUNSUITE_TIBERIUS_DIR", "FUNSUITE_TIBERIUS_ENV", "FUNSUITE_GENEML_ENV"):
                 assert variable in text, (document, variable)

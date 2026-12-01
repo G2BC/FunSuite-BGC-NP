@@ -347,10 +347,10 @@ def missing_entries_notice(sample: str, unarchived: list[str]) -> str:
         f"{count} of results/{sample} could not be archived, so they are not in this ZIP:\n\n"
         + "\n".join(f"  {line}" for line in unarchived)
         + "\n\nA link to nothing is either a link written with an absolute path (f-BGM's "
-        "putative_BGC.csv and putative_BGC_detail before T138) in a tree that was copied or moved "
+        "putative_BGC.csv and putative_BGC_detail, in a tree written by an earlier version) in a tree that was copied or moved "
         "afterwards (docs/results.md, 'Moving or copying a results tree', gives the repair), or a relative link "
         "to a sibling that is gone: usually a tool's own scratch folder it removed at the end of its run "
-        "(MetaEuk's 'latest' link in starfish's geneFinder/ before T627; `funsuite results migrate` removes it). "
+        "(MetaEuk's 'latest' link in starfish's geneFinder/ in a tree written by an earlier version; `funsuite results migrate` removes it). "
         "Nothing of the results is lost in either case.\n"
     )
 
@@ -1097,7 +1097,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         moved = sorted(tool_set & set(MOVED_TO_BGC_ANNOTATE))
         if moved:
             self.send_error_json(
-                f"{', '.join(moved)} no longer run in BGC Mining (decision 41): every job's BGC Annotate runs InterProScan "
+                f"{', '.join(moved)} no longer run in BGC Mining: every job's BGC Annotate runs InterProScan "
                 "and SMIPS on the proteins of the consolidated BGCs. Remove them from tools.",
                 status=400,
             )
@@ -1169,7 +1169,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             if source != "ids":
                 self.send_error_json(
                     "CASSIS needs anchor genes: cassis_anchor_source 'ids' with cassis_anchors (locus tags of the genome "
-                    "annotation); SMIPS lists no anchor in BGC Mining (decision 41) and cassis.pl has no genome-wide mode",
+                    "annotation); SMIPS lists no anchor in BGC Mining and cassis.pl has no genome-wide mode",
                     status=400,
                 )
                 return

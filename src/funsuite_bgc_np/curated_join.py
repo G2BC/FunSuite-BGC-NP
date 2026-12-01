@@ -211,7 +211,7 @@ def decide_structure_of_record(
         return _fallback(prediction, f"The best curated match is {best.label} ({best.label_name}, claim {best.claim}): it stores {what}, not a structure.", **base), [], None
     if best.claim not in ("curated_compound_set", "curated_analogue"):
         return (
-            _fallback(prediction, f"The best curated match is {best.label} with the claim {best.claim} (D-C2's reversion): no curated structure replaces the prediction.", **base),
+            _fallback(prediction, f"The best curated match is {best.label} with the claim {best.claim}: no curated structure replaces the prediction.", **base),
             [],
             None,
         )
@@ -221,7 +221,7 @@ def decide_structure_of_record(
         return (
             _fallback(
                 prediction,
-                f"The best curated match is {best.label} but none of its compounds{listed} has a structure (T597 found none for it), so no curated structure replaces the prediction.",
+                f"The best curated match is {best.label} but none of its compounds{listed} has a structure, so no curated structure replaces the prediction.",
                 compound_names=list(dict.fromkeys(names)),
                 **base,
             ),
@@ -230,9 +230,9 @@ def decide_structure_of_record(
         )
     basis = "curated" if best.label == "S1" else "curated_analogue"
     claim_words = (
-        "the curated compound set of the same cluster (D-C1)"
+        "the curated compound set of the same cluster"
         if basis == "curated"
-        else "the reference compound of an orthologous cluster, an analogue and not claimed identical (D-C2)"
+        else "the reference compound of an orthologous cluster, an analogue and not claimed identical"
     )
     return (
         StructureOfRecord(
@@ -287,7 +287,7 @@ def mibig_class_of_record(summary: BgcAnnotationSummary | None) -> MibigClassOfR
     records = _records_of(summary)
     best = next((r for r in records if r.record_id == match.best.record_id), match.best)
     if best.label not in ("S1", "S2"):
-        return none(f"The best curated match is {best.label} ({best.label_name}): only an S1 or S2 donor gives MIBiG's class (decision 68), so the class is left empty.", best)
+        return none(f"The best curated match is {best.label} ({best.label_name}): only an S1 or S2 donor gives MIBiG's class, so the class is left empty.", best)
     if best.mibig is None:
         return none("The curated donor has no MIBiG entry (FunBGCs only), and FunBGCs records no biosynthetic class.", best)
     bio = best.facts.biosynthesis if best.facts is not None else None
@@ -525,7 +525,7 @@ def write_benchmark(rows: Sequence[Sequence[str]], output_file: Path) -> int:
 CURATED_DRAWINGS_DIR_NAME = "curated_structures"
 
 #: Why a curated structure with a wildcard atom is not drawn (T113: a fragment is not a compound).
-WILDCARD_NOT_DRAWN = "the SMILES has a wildcard atom, so it is a fragment and not a compound (T113): it is listed as text and nothing is drawn"
+WILDCARD_NOT_DRAWN = "the SMILES has a wildcard atom, so it is a fragment and not a compound: it is listed as text and nothing is drawn"
 
 
 def draw_curated_structures(report: StructureOfRecordReport, report_path: Path) -> tuple[int, int]:
@@ -697,7 +697,7 @@ def ensure_join(sample_dir: Path, *, log: Any = None) -> StructureOfRecordReport
 
 #: Why the predicted scaffold of a BGC whose structure of record is curated is not sent to an external service (board decision 68 D-C1).
 EXTERNAL_SERVICE_WITHHELD = (
-    "curated structure of record ({basis}): the predicted scaffold is kept as a benchmark, classified locally, and is never sent to an external service (board decision 68 D-C1)"
+    "curated structure of record ({basis}): the predicted scaffold is kept as a benchmark, classified locally, and is never sent to an external service"
 )
 
 

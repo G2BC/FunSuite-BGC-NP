@@ -144,7 +144,7 @@ class SelectionParameters:
             "paras_vote_fraction_floor": self.paras_vote_fraction_floor,
             "paras_alternative_min_vote_fraction": self.paras_alternative_min_vote_fraction,
             "paras_alternatives_kept": self.paras_alternatives_kept,
-            "floor_status": "provisional: replaced by T441's precision-against-vote-fraction curve",
+            "floor_status": "provisional: to be replaced by a measured precision-against-vote-fraction curve",
             "method": SUBSTRATE_SELECTION_METHOD,
         }
 

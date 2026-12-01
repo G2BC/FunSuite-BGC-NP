@@ -717,15 +717,15 @@ class VirulenceAnnotation(BaseModel):
         if self.association == "supported" and not {"curated_reference", "family"} & set(self.evidence_kinds):
             raise ValueError("supported needs a row that is not a classifier: a curated reference or a family (P19)")
         if self.level_raised_by_secretion is not None and not positive:
-            raise ValueError("level_raised_by_secretion records the class that raised the level of a supported or candidate association (T681's gate)")
+            raise ValueError("level_raised_by_secretion records the class that raised the level of a supported or candidate association")
         if self.association_withheld is not None and self.association != "candidate":
-            raise ValueError("association_withheld says why a supported was not set: it comes with candidate (P19, T688's release gate)")
+            raise ValueError("association_withheld says why a supported was not set: it comes with candidate (P19)")
         if self.association is None and (self.independent_supports or self.effector_candidate is not None or self.predicted_virulence_role or self.reference_phenotype):
             raise ValueError("a gene whose axis was not assessed carries no support, effector candidate or reference (P19)")
         if self.effector_candidate is not None and self.host_track not in ("plant", "both"):
-            raise ValueError("effector_candidate is plant-track only: null on the animal track and under an undeclared host (T686)")
+            raise ValueError("effector_candidate is plant-track only: null on the animal track and under an undeclared host")
         if (self.cargo_element_id is None) != ("cargo_position" not in self.evidence_kinds):
-            raise ValueError("cargo_element_id is set exactly when cargo_position is among the evidence kinds (T685)")
+            raise ValueError("cargo_element_id is set exactly when cargo_position is among the evidence kinds")
         if not self.summary:
             raise ValueError("the virulence block carries its template text (spec §6.1)")
         if not self.method.startswith("funsuite-heuristic:"):
@@ -825,9 +825,9 @@ class PredictedTargetFamily(BaseModel):
     @model_validator(mode="after")
     def _check_family(self) -> PredictedTargetFamily:
         if self.evidence_type != self.evidence_types[0] or len(set(self.evidence_types)) != len(self.evidence_types):
-            raise ValueError("evidence_type is the strongest of evidence_types, which lists each kind once, strongest first (T693)")
+            raise ValueError("evidence_type is the strongest of evidence_types, which lists each kind once, strongest first")
         if not self.documented_words.startswith("A configuration documented elsewhere"):
-            raise ValueError("documented_words is a configuration documented elsewhere, never a mode of action of this cluster (T693, R3 is not computable)")
+            raise ValueError("documented_words is a configuration documented elsewhere, never a mode of action of this cluster")
         return self
 
 
@@ -969,7 +969,7 @@ class SelfResistanceAnnotation(BaseModel):
         if self.target_family is not None and self.target_panel_status != "matched":
             raise ValueError("target_family is set exactly when the panel matched")
         if self.target_panel_status is not None and self.candidate is not True:
-            raise ValueError("the target panel interprets a candidate and nothing else (T693): a co-location or a gene with no R2 row has no panel status")
+            raise ValueError("the target panel interprets a candidate and nothing else: a co-location or a gene with no R2 row has no panel status")
         if self.target_panel_status == "matched" and self.target_family is None:
             raise ValueError("a matched panel status names the family")
         if self.not_assessable_reason is not None and self.candidate is not None:
@@ -1345,7 +1345,7 @@ class GeneAnnotation(BaseModel):
     def _check_product(self) -> GeneAnnotation:
         """The product fields agree (T475): the source says where the product comes from and the product is what it says."""
         if (self.product is None) != (self.product_source is None):
-            raise ValueError("product and product_source are recorded together or not at all (T475)")
+            raise ValueError("product and product_source are recorded together or not at all")
         if self.gene_name is not None and not self.gene_name.strip():
             raise ValueError("gene_name is the input's gene name or null, never blank")
         if self.product is not None:
@@ -1354,7 +1354,7 @@ class GeneAnnotation(BaseModel):
             assert self.product_source is not None
             if not PRODUCT_SOURCE_PATTERN.match(self.product_source):
                 raise ValueError(
-                    f"product_source {self.product_source!r} is not 'input_annotation', 'none' or 'funsuite:<rule>' (T475)"
+                    f"product_source {self.product_source!r} is not 'input_annotation', 'none' or 'funsuite:<rule>'"
                 )
             if self.product_source == PRODUCT_SOURCE_NONE and self.product != NO_NAME_PRODUCT:
                 raise ValueError(f"a gene with product_source none is named {NO_NAME_PRODUCT!r}")
@@ -1370,12 +1370,12 @@ class GeneAnnotation(BaseModel):
                 or self.predicted_product_rule_version is not None
                 or self.predicted_product_inferences
             ):
-                raise ValueError("predicted_product_* values come with a predicted_product (T475)")
+                raise ValueError("predicted_product_* values come with a predicted_product")
         else:
             if not self.predicted_product.strip():
                 raise ValueError("a predicted_product is never blank")
             if self.predicted_product_source is None or not self.predicted_product_source.startswith(PRODUCT_SOURCE_FUNSUITE_PREFIX):
-                raise ValueError("a predicted_product comes with its source, 'funsuite:<rule>' (T475)")
+                raise ValueError("a predicted_product comes with its source, 'funsuite:<rule>'")
             if not PRODUCT_SOURCE_PATTERN.match(self.predicted_product_source):
                 raise ValueError(f"predicted_product_source {self.predicted_product_source!r} is not 'funsuite:<rule>'")
             if not self.predicted_product_rule_version:
@@ -1391,15 +1391,15 @@ class GeneAnnotation(BaseModel):
         """The gene symbol of a characterized gene (T782): the symbol, its source and its evidence come together, and the source is one of the gene's characterized references."""
         if self.gene_symbol is None:
             if self.gene_symbol_source is not None or self.gene_symbol_evidence_ids or self.gene_symbol_inferences:
-                raise ValueError("gene_symbol_* values come with a gene_symbol (T782)")
+                raise ValueError("gene_symbol_* values come with a gene_symbol")
             return
         if not self.gene_symbol.strip():
             raise ValueError("a gene_symbol is never blank")
         if self.gene_symbol_source is None or not GENE_SYMBOL_SOURCE_PATTERN.match(self.gene_symbol_source):
-            raise ValueError("a gene_symbol comes with its source, 'swissprot_fungi:<accession>' or 'funbgcs:<protein id>' (T782)")
+            raise ValueError("a gene_symbol comes with its source, 'swissprot_fungi:<accession>' or 'funbgcs:<protein id>'")
         source, _, accession = self.gene_symbol_source.partition(":")
         if not any(ref.source == source and ref.accession == accession and ref.symbol == self.gene_symbol for ref in self.characterized_references):
-            raise ValueError("a gene_symbol is the symbol of one of the gene's characterized_references (T782)")
+            raise ValueError("a gene_symbol is the symbol of one of the gene's characterized_references")
         _require_ids(self.gene_symbol_evidence_ids, "gene_symbol_evidence_ids", EVIDENCE_ID_PATTERN)
         bad = [value for value in self.gene_symbol_inferences if not INFERENCE_PATTERN.match(value)]
         if bad:
@@ -1421,7 +1421,7 @@ class GeneAnnotation(BaseModel):
         else:
             accepted = sorted(vote.ec for vote in self.ec_votes if vote.status == "accepted")
             if sorted(self.ec) != accepted:
-                raise ValueError("ec holds exactly the accepted EC votes (P17, decision 58 U2)")
+                raise ValueError("ec holds exactly the accepted EC votes (P17)")
             if len({vote.ec for vote in self.ec_votes}) != len(self.ec_votes):
                 raise ValueError("an EC is voted on once")
         if not self.summary:
@@ -1443,22 +1443,22 @@ class GeneAnnotation(BaseModel):
         if self.reaction_class is not None and self.level != "E1":
             raise ValueError("a reaction_class is set only from an E1 reference (P1)")
         if self.function_withheld is not None and (self.level != "E1" or self.reaction_class is not None):
-            raise ValueError("function_withheld says why an E1 gene has no reaction class: it is set only on an E1 gene without one (P1, T468)")
+            raise ValueError("function_withheld says why an E1 gene has no reaction class: it is set only on an E1 gene without one (P1)")
         if self.subclass is not None and self.protein_class is None:
             raise ValueError("a subclass is a subclass of the gene's protein_class")
         if self.cazy_families is not None and (len(set(self.cazy_families)) != len(self.cazy_families) or any(not family.strip() for family in self.cazy_families)):
-            raise ValueError("cazy_families lists each CAZy family once, none blank (T810)")
+            raise ValueError("cazy_families lists each CAZy family once, none blank")
         if self.level == "E1" and self.integrity == "degraded" and "e1_degraded_as_reference" not in names:
             raise ValueError(
-                "E1 needs no degraded catalytic domain (P16, T438: a gene no residue rule read keeps its E1 and carries a flag), unless its characterized "
-                "reference lacks the same residue and the gene carries the flag e1_degraded_as_reference (T820)"
+                "E1 needs no degraded catalytic domain (P16: a gene no residue rule read keeps its E1 and carries a flag), unless its characterized "
+                "reference lacks the same residue and the gene carries the flag e1_degraded_as_reference"
             )
         if "e1_degraded_as_reference" in names and (self.level != "E1" or self.integrity != "degraded"):
-            raise ValueError("the flag e1_degraded_as_reference is of an E1 gene whose integrity is degraded (P16, T820)")
+            raise ValueError("the flag e1_degraded_as_reference is of an E1 gene whose integrity is degraded (P16)")
         if self.integrity_checked is not None and self.level != "E1":
-            raise ValueError("integrity_checked says whether a residue check read the gene of an E1 call: it is set only on an E1 gene (P16, T438)")
+            raise ValueError("integrity_checked says whether a residue check read the gene of an E1 call: it is set only on an E1 gene (P16)")
         if (self.integrity_checked is False) != ("e1_without_integrity_check" in names):
-            raise ValueError("an E1 gene no residue check read carries the flag e1_without_integrity_check, and only that one (P16, T438)")
+            raise ValueError("an E1 gene no residue check read carries the flag e1_without_integrity_check, and only that one (P16)")
         # The Starship captain role is E2 when two independent searches (a Pfam call and starfish's YR profiles) agree (T621, board decision 70, D-O5): a recombinase has no
         # catalytic-site rule of the kind spec §5 means, so its integrity stays as assessed.
         if self.level == "E2" and self.integrity != "competent" and self.role != "starship_machinery":
@@ -1467,16 +1467,16 @@ class GeneAnnotation(BaseModel):
             raise ValueError(f"integrity is set when {INTEGRITY_ANNOTATOR} ran on the gene (spec §4.4)")
         if self.integrity is not None and not {INTEGRITY_ANNOTATOR, ASF_INTEGRITY_ANNOTATOR, COMPONENT_INTEGRITY_ANNOTATOR} & set(self.tools_run):
             raise ValueError(
-                f"integrity is set only when {INTEGRITY_ANNOTATOR}, {ASF_INTEGRITY_ANNOTATOR} or {COMPONENT_INTEGRITY_ANNOTATOR} ran on the gene (spec §4.4, T534, T820)"
+                f"integrity is set only when {INTEGRITY_ANNOTATOR}, {ASF_INTEGRITY_ANNOTATOR} or {COMPONENT_INTEGRITY_ANNOTATOR} ran on the gene (spec §4.4)"
             )
         if self.integrity_source is not None and self.integrity not in INTEGRITY_ASSESSED:
-            raise ValueError("integrity_source names where a verdict (competent, degraded, truncated_model) comes from: it is null without one (spec §4.4, T824)")
+            raise ValueError("integrity_source names where a verdict (competent, degraded, truncated_model) comes from: it is null without one (spec §4.4)")
         if self.integrity_source == "pirsr" and self.integrity != "competent":
-            raise ValueError("InterProScan's PIRSR is a positive-only source: it gives competent and never a loss (spec §4.4, T824)")
+            raise ValueError("InterProScan's PIRSR is a positive-only source: it gives competent and never a loss (spec §4.4)")
         if self.integrity_kind is not None and self.integrity in (None, "not_applicable"):
-            raise ValueError("integrity_kind names the check a verdict or a not_assessed is of: it is null when no check ran or none applies (spec §4.4, T820)")
+            raise ValueError("integrity_kind names the check a verdict or a not_assessed is of: it is null when no check ran or none applies (spec §4.4)")
         if (self.localization is not None or self.tm_count is not None) and LOCALIZATION_ANNOTATOR not in self.tools_run:
-            raise ValueError(f"localization and tm_count come from the {LOCALIZATION_ANNOTATOR} annotator (T275)")
+            raise ValueError(f"localization and tm_count come from the {LOCALIZATION_ANNOTATOR} annotator")
         localized = (
             self.localization_top,
             self.localization_set,
@@ -1486,21 +1486,21 @@ class GeneAnnotation(BaseModel):
             self.secretion_class,
         )
         if (any(value is not None for value in localized) or self.secretion_reasons) and LOCALIZATION_ANNOTATOR not in self.tools_run:
-            raise ValueError(f"the localization and secretion values come from the {LOCALIZATION_ANNOTATOR} annotator (T481)")
+            raise ValueError(f"the localization and secretion values come from the {LOCALIZATION_ANNOTATOR} annotator")
         if (self.localization_fraction_read is None) != (self.localization_partial_sequence is None):
-            raise ValueError("localization_partial_sequence is set exactly when localization_fraction_read is (T481)")
+            raise ValueError("localization_partial_sequence is set exactly when localization_fraction_read is")
         if self.secretion_class is None and self.secretion_reasons:
-            raise ValueError("secretion_reasons explain a secretion_class (T481)")
+            raise ValueError("secretion_reasons explain a secretion_class")
         # T681: the disagreement with TargetP is the one reason a classical gene may carry; a gene with no SignalP signal peptide has it only as targetp_only
         other_reasons = [reason for reason in self.secretion_reasons if reason != "targetp_disagrees_with_signalp"]
         if self.secretion_class in ("classical", "deeploc_extracellular_only", "not_secreted") and other_reasons:
-            raise ValueError(f"a {self.secretion_class} gene has no secretion reason (T481)")
+            raise ValueError(f"a {self.secretion_class} gene has no secretion reason")
         if self.secretion_class in ("deeploc_extracellular_only", "not_secreted") and self.secretion_reasons:
-            raise ValueError(f"a {self.secretion_class} gene has no secretion reason (T481)")
+            raise ValueError(f"a {self.secretion_class} gene has no secretion reason")
         if self.secretion_class in ("sp_retained", "topology_not_assessed", "gpi_not_assessed") and not other_reasons:
-            raise ValueError(f"a {self.secretion_class} gene says why (T481)")
+            raise ValueError(f"a {self.secretion_class} gene says why")
         if self.secretion_class == "targetp_only" and self.secretion_reasons != ["targetp_disagrees_with_signalp"]:
-            raise ValueError("a targetp_only gene's one reason is targetp_disagrees_with_signalp (T681)")
+            raise ValueError("a targetp_only gene's one reason is targetp_disagrees_with_signalp")
         if self.role == "housekeeping_likely" and "housekeeping_candidate" not in names:
             raise ValueError("housekeeping_likely is given only to a housekeeping_candidate (P4)")
         if "no_usable_translation" in names:
@@ -2595,13 +2595,13 @@ class CuratedMatchSourceRecord(BaseModel):
     @model_validator(mode="after")
     def _check_source(self) -> CuratedMatchSourceRecord:
         if self.decides != (self.entry_status == "active"):
-            raise ValueError("an entry decides exactly when the curated table holds it as active (D-C3: a retired or pending entry never decides)")
+            raise ValueError("an entry decides exactly when the curated table holds it as active (a retired or pending entry never decides)")
         if not self.decides and not self.not_deciding_reason:
             raise ValueError("an entry that does not decide says why")
         if self.label_basis == "own_strain_near_identical" and self.label != "S1":
-            raise ValueError("the own-strain rule (T737) labels S1 and nothing else")
+            raise ValueError("the own-strain rule labels S1 and nothing else")
         if self.label_waived and self.label_basis != "own_strain_near_identical":
-            raise ValueError("only the own-strain rule (T737) waives S1 checks")
+            raise ValueError("only the own-strain rule waives S1 checks")
         return self
 
 
@@ -2830,13 +2830,13 @@ class CuratedMatchRecord(BaseModel):
         if CURATED_MATCH_LABEL_NAMES[self.label] != self.label_name:
             raise ValueError("label_name is the name of the label")
         if self.label_basis == "own_strain_near_identical" and self.label != "S1":
-            raise ValueError("the own-strain rule (T737) labels S1 and nothing else")
+            raise ValueError("the own-strain rule labels S1 and nothing else")
         if set(self.source_labels) != set(CURATED_MATCH_SOURCES):
             raise ValueError(f"source_labels has one entry for each source: {', '.join(CURATED_MATCH_SOURCES)}")
         if not self.source_records:
             raise ValueError("a record has at least one source record")
         if self.label == "S4" and (self.compounds or self.facts is not None):
-            raise ValueError("an S4 record stores no compound and no curated fact (T601)")
+            raise ValueError("an S4 record stores no compound and no curated fact")
         if not self.method.startswith("funsuite-heuristic:"):
             raise ValueError("a curated match is a FunSuite rule: its method is funsuite-heuristic")
         return self
@@ -2952,7 +2952,7 @@ class BgcStarshipCargo(BaseModel):
         if not EVIDENCE_ID_PATTERN.match(self.evidence_id):
             raise ValueError("evidence_id is the id of the BGC-level starship_cargo_bgc row")
         if self.containment == "partial" and self.overlap_fraction is None:
-            raise ValueError("a partial containment records the overlapping fraction (T685: reported, never rounded to inside)")
+            raise ValueError("a partial containment records the overlapping fraction (reported, never rounded to inside)")
         if not self.method.startswith("funsuite-heuristic:"):
             raise ValueError("a cargo position is a FunSuite rule: its method is funsuite-heuristic")
         return self
@@ -3040,7 +3040,7 @@ class BgcAnnotationSummary(BaseModel):
             or any(count < 0 for count in independent.values())
             or sum(independent.values()) != len(self.locus_tags)
         ):
-            raise ValueError("level_counts_independent has every key and counts each gene of the BGC once (T437)")
+            raise ValueError("level_counts_independent has every key and counts each gene of the BGC once")
         if any(count < 1 for count in self.tailoring_profile.values()):
             raise ValueError("tailoring_profile counts the classes present (each at least 1)")
         if sum(self.tailoring_profile.values()) > self.role_counts["tailoring"]:
@@ -3056,9 +3056,9 @@ class BgcAnnotationSummary(BaseModel):
                 raise ValueError("context_rows holds this BGC's own BGC-level rows, each under its evidence_id")
         _require_annotators(self.tools_run, "tools_run")
         if self.starship_cargo is not None and self.context_rows and self.starship_cargo.evidence_id not in self.context_rows:
-            raise ValueError("starship_cargo names a BGC-level row of this BGC: its evidence_id is among the context_rows (T685)")
+            raise ValueError("starship_cargo names a BGC-level row of this BGC: its evidence_id is among the context_rows")
         if self.curated_match is not None and (self.curated_match_lookup is None or self.curated_match_lookup.state != "searched"):
-            raise ValueError("a curated match is the result of a lookup that searched (T600, decision 52): a BGC that was not searched has no statement about curated matches")
+            raise ValueError("a curated match is the result of a lookup that searched: a BGC that was not searched has no statement about curated matches")
         if not self.method.startswith("funsuite-heuristic:"):
             raise ValueError("a BGC summary is reconciliation's, a FunSuite rule: its method is funsuite-heuristic")
         return self
@@ -5922,7 +5922,7 @@ class BgcAnnotateReport(BaseModel):
             if bgc.level_counts_independent is not None:
                 levels = [gene.level_independent for gene in members]
                 if None in levels or any(bgc.level_counts_independent[key] != levels.count(key) for key in bgc.level_counts_independent):
-                    raise ValueError(f"BGC {bgc.bgc_id}: level_counts_independent must count its genes' level_independent (T437)")
+                    raise ValueError(f"BGC {bgc.bgc_id}: level_counts_independent must count its genes' level_independent")
             assessed = [gene.integrity for gene in members if gene.integrity in INTEGRITY_ASSESSED]
             expected = assessed.count("competent") / len(assessed) if assessed else None
             if bgc.integrity_fraction != expected:

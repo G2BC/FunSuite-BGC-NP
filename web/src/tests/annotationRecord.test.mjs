@@ -143,7 +143,7 @@ const MIRRORS = [
     const integrity = vocabSection('integrity');
     assert.deepStrictEqual([...m.INTEGRITY_STATUSES], [...integrity.keys()]);
     for (const [value, entry] of integrity) assert.strictEqual(m.INTEGRITY_ASSESSED[value], entry.assessed, `${value} assessed`);
-    const section = specBetween('### 4.4 Integrity check (T277, T820)', '### 4.5');
+    const section = specBetween('### 4.4 Integrity check', '### 4.5');
     for (const value of integrity.keys()) {
       const paren = section.match(new RegExp(`\`${value}\` \\(([^)]*)\\)`));
       assert.ok(paren, `spec §4.4 explains ${value}`);
@@ -1170,7 +1170,7 @@ const PRODUCT_MIRRORS = [
     assert.strictEqual(m.PRODUCT_SOURCE_NONE, constant('PRODUCT_SOURCE_NONE'));
     assert.strictEqual(m.PRODUCT_SOURCE_FUNSUITE_PREFIX, constant('PRODUCT_SOURCE_FUNSUITE_PREFIX'));
     // and the dictionary says the three the same way (§8.B)
-    const row = dictionaryText.split('\n').find((line) => line.startsWith('| `product_source` | `string \\| null` | No | T475:'));
+    const row = dictionaryText.split('\n').find((line) => line.startsWith('| `product_source` | `string \\| null` | No | '));
     assert.ok(row, 'the dictionary describes product_source');
     for (const value of [m.PRODUCT_SOURCE_INPUT, `${m.PRODUCT_SOURCE_FUNSUITE_PREFIX}<rule>`, m.PRODUCT_SOURCE_NONE]) assert.ok(row.includes(`\`${value}\``), `${value} is in the dictionary's row`);
     // the placeholder of a gene with source none is FunSuite's word; the real records of the fixture hold exactly models.py's
@@ -1431,13 +1431,11 @@ const blockOf = (m, bgc, tag) => {
   return view.block;
 };
 const cardTable = () => {
-  const dir = path.join(repoRoot, 'docs', 'remediation', 'tasks');
-  const file = fs.readdirSync(dir).find((name) => name.startsWith('T687-'));
-  assert.ok(file, 'the card T687 is in docs/remediation/tasks');
-  const text = fs.readFileSync(path.join(dir, file), 'utf-8');
+  const text = fs.readFileSync(path.join(here, 'fixtures', 'snapshots', 'virulence_wording_table.md'), 'utf-8');
   const at = text.indexOf('| Value | The page\'s words |');
-  assert.ok(at >= 0, 'the card has its wording table');
-  return Object.fromEntries([...text.slice(at, text.indexOf('\n\n', at)).matchAll(/^\s*\| `(\w+)` \| (.+) \|$/gm)].map((x) => [x[1], x[2]]));
+  assert.ok(at >= 0, 'the snapshot has the wording table');
+  const end = text.indexOf('\n\n', at);
+  return Object.fromEntries([...text.slice(at, end < 0 ? undefined : end).matchAll(/^\s*\| `(\w+)` \| (.+) \|$/gm)].map((x) => [x[1], x[2]]));
 };
 const FORBIDDEN_PHRASES = ['horizontally transferred', 'acquired by horizontal transfer', 'effector cargo'];
 const stringsOf = (value, out = []) => {
@@ -1908,17 +1906,15 @@ const R_COLOC = 'AFUA_6G03540';
 const R_AMR = 'AFUA_6G03375';
 const R_FORBIDDEN = ['resistant to', 'antifungal resistance', 'confers resistance', 'mechanism of action', 'resistance gene'];
 const resCard = () => {
-  const dir = path.join(repoRoot, 'docs', 'remediation', 'tasks');
-  const file = fs.readdirSync(dir).find((name) => name.startsWith('T695-'));
-  assert.ok(file, 'the card T695 is in docs/remediation/tasks');
-  const text = fs.readFileSync(path.join(dir, file), 'utf-8');
+  const text = fs.readFileSync(path.join(here, 'fixtures', 'snapshots', 'resistance_wording.md'), 'utf-8');
   const at = text.indexOf("| Thing | The page's words |");
-  assert.ok(at >= 0, 'the card has its wording table');
-  const table = Object.fromEntries([...text.slice(at, text.indexOf('\n\n', at)).matchAll(/^\s*\| `(\w+)`(?: present)? \| (.+) \|$/gm)].map((x) => [x[1], x[2]]));
+  assert.ok(at >= 0, 'the snapshot has the wording table');
+  const end = text.indexOf('\n\n', at);
+  const table = Object.fromEntries([...text.slice(at, end < 0 ? undefined : end).matchAll(/^\s*\| `(\w+)`(?: present)? \| (.+) \|$/gm)].map((x) => [x[1], x[2]]));
   const clarification = /\*"(Self-resistance candidates concern[^"]+)"\*/.exec(text);
   const notAssessable = /\*\*"(Not assessable — single-sequence input)"\*\*/.exec(text);
   const noCandidate = /\*\*"(No resistance candidate)"\*\*/.exec(text);
-  assert.ok(clarification && notAssessable && noCandidate, 'the card holds the clarification and the two states in quotes');
+  assert.ok(clarification && notAssessable && noCandidate, 'the snapshot holds the clarification and the two states in quotes');
   return { table, clarification: clarification[1].replace(/\s+/g, ' '), notAssessable: notAssessable[1], noCandidate: noCandidate[1] };
 };
 const resSummary = (m, bgc) => {

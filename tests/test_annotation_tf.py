@@ -521,11 +521,11 @@ class TestTheList:
             for accession in row["match_accessions"].split(";")[1:]:
                 if accession not in subfamilies:
                     assert f"{accession} (" in line, (row["replaces"], accession)
-        assert "IPR007087 is obsolete, IPR013087 is valid with the" in section
-        assert "**Named by a decision: IPR012294.**" in section and 'the user\'s answer of 2026-11-20 is "Yes"' in section
+        assert "IPR007087 is obsolete and IPR013087 is valid with the subfamilies" in " ".join(section.split())
+        assert "**Named by choice: IPR012294.**" in section and "IPR012295, \"TBP domain superfamily\"" in section and "and it is matched" in section
         # every entry below an entry of the list has one line: matched, or left out with the script's reason
         below = text.split("## Subfamilies: the entries below an entry of the list (105 matched, 17 left out)", 1)[1].split("\n## ", 1)[0]
-        assert "only transcription factors" in below and "never by that entry's parent" in below
+        assert "**Only transcription factors.**" in below and "never by that entry's parent" in below
         for row in rows:
             for subfamily in filter(None, row["subfamilies"].split(";")):
                 (line,) = [line for line in below.splitlines() if line.startswith(f"| {subfamily} |")]
@@ -544,12 +544,12 @@ class TestTheList:
         for row in rows:
             if row["issues"] or row["tf_role"] == "conditional":
                 assert row["accession"] in text, row["accession"]
-        # decision 42 (T331): IPR012340 is not in Shelest 2017's Table 1 and is the PI's own addition; the six answers are said
-        assert "IPR012340" in text and "the PI's own addition, kept, source `PI`" in text and "not verified" not in text
-        assert "The six questions of card T331" in text and "board decision 43" in text
-        assert "LovE" in text and "Q9Y7D3 (added)" in text  # the known regulator the rule could not source, added by decision 42
-        # decision 48 (T401): the TE families are confirmed, the rule's regulators stay `auto`, the duplicate counts table is dropped
-        assert "board decision 48" in text and "`curation_status` is `confirmed` on every" in text and "stays as built" in text
+        # IPR012340 is not in Shelest 2017's Table 1 and is the maintainers' own addition; the six answers are said
+        assert "IPR012340" in text and "the maintainers' own addition, kept, source `PI`" in text and "not verified" not in text
+        assert "## The six questions and what was decided" in text
+        assert "LovE" in text and "Q9Y7D3 (added)" in text  # the known regulator the rule could not source, added
+        # the TE families are confirmed, the rule's regulators stay `auto`, the duplicate counts table is dropped
+        assert "`curation_status` is `confirmed` on every" in text and "stays as built" in text
         assert "stays `proposed`" not in text and "not decided" not in text and "kept as built" not in text
 
     def test_families_join_the_two_lists(self):
@@ -1109,7 +1109,7 @@ class TestTheCddAndPantherSignatures:
 
     def test_the_validation_document_records_the_signatures_their_releases_and_the_f_box(self):
         text = (REPO_ROOT / "docs" / "tf_list_validation.md").read_text(encoding="utf-8")
-        section = text.split("## The signatures added after the workbook (card T779)", 1)[1].split("\n## ", 1)[0]
+        section = text.split("## The signatures added after the workbook", 1)[1].split("\n## ", 1)[0]
         for accession in ("cd14688", "cd14686", "cd12148", "PTHR47785"):
             (line,) = [line for line in section.splitlines() if line.startswith(f"| {accession} |")]
             assert ("CDD (3.21)" if accession.startswith("cd") else "PANTHER (19.0)") in line
@@ -1919,7 +1919,7 @@ class TestTheRun:
         sample = _tree(tmp_path)
         report = _run(sample, maker=False)
         (run,) = [run for run in report.tool_runs if run.annotator == ANNOTATOR]
-        assert run.status == "failed" and "interproscan_ingest makes earlier in the same BGC Annotate run (decision 41)" in run.reason
+        assert run.status == "failed" and "interproscan_ingest makes earlier in the same BGC Annotate run" in run.reason
 
     def test_a_list_change_is_a_new_cache_key(self, tmp_path, fixture_search, monkeypatch):
         sample = _tree(tmp_path)

@@ -85,7 +85,7 @@ def not_assessed(n: int, minimum: int, *, what: str = "item(s)") -> dict[str, An
         "n": n,
         "min_n": check(minimum),
         "text": NOT_ASSESSED_AT_DEPTH,
-        "reason": f"{n} {what}, fewer than the {minimum} a cell needs (T723)",
+        "reason": f"{n} {what}, fewer than the {minimum} a cell needs",
     }
 
 

@@ -61,8 +61,8 @@ BOUNDARY_RULE = (
 BOUNDARY_RULE_ANTISMASH = (
     "antiSMASH CASSIS: of the anchor's predictions in the CASSIS module of the antiSMASH JSON, the one with the most "
     "genes as antiSMASH counted them (its 'genes' qualifier), the first of equal ones in antiSMASH's ranking (most "
-    "abundant first): FunSuite's rule funsuite-heuristic:most-genes (T369, decision 42), because antiSMASH --cassis "
-    "already delimited this antiSMASH core gene and CASSIS runs once per anchor gene (decision 35); a deviation from "
+    "abundant first): FunSuite's rule funsuite-heuristic:most-genes, because antiSMASH --cassis "
+    "already delimited this antiSMASH core gene and CASSIS runs once per anchor gene; a deviation from "
     "Fungal_ICSBGCs, which delimits every anchor with cassis.pl"
 )
 #: What ``boundary_motif_score`` is, by border producer.

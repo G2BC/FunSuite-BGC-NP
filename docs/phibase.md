@@ -1,15 +1,15 @@
-# PHI-base 4.19: the pathogen-host interaction database FunSuite installs (T678)
+# PHI-base 4.19: the pathogen-host interaction database FunSuite installs
 
-The asset half of the virulence submodule (board decision 79; `effector_review.md` §5.1 and §11.4 of the pack of 2026-11-04). **T678 installs and verifies the asset (T700 added the proteins read through NCBI Protein, builder version 2); the
-DIAMOND search and the annotator that turns a hit into a `phi_hit` row are T679's** (`bgc_annotate/phibase.py`, `docs/bgc_annotate.md` §32.9, `docs/data_dictionary.md` §8.J6;
-the standalone `funsuite phibase`, §8 below): `phibase` and `taxdump` are in the pre-flight of BGC Annotate since T679. Code: `src/funsuite_bgc_np/phibase_db.py`. Tests:
+The asset half of the virulence submodule (`effector_review.md` §5.1 and §11.4). **The setup tool installs and verifies the asset (builder version 2 also reads proteins through NCBI Protein); the
+DIAMOND search and the annotator that turns a hit into a `phi_hit` row belong to BGC Annotate** (`bgc_annotate/phibase.py`, `docs/bgc_annotate.md` §32.9, `docs/data_dictionary.md` §8.J6;
+the standalone `funsuite phibase`, §8 below): `phibase` and `taxdump` are in the pre-flight of BGC Annotate. Code: `src/funsuite_bgc_np/phibase_db.py`. Tests:
 `tests/test_setup_phibase.py` (fixtures in `tests/fixtures/phibase/`) and `tests/test_annotation_phibase.py`.
 
 PHI-base (https://www.phi-base.org/; Urban et al. 2025, *Nucleic Acids Res.* 53(D1):D826-D838, doi:10.1093/nar/gkae1084; earlier doi:10.1093/nar/gkz904 and
 doi:10.1093/nar/gkab1037) catalogues genes whose mutation changed the outcome of a pathogen-host interaction. A record says that a pathogen gene was
 deleted or mutated and that the pathogen's virulence was `reduced`, `lost` (loss of pathogenicity), `increased`, or `unaffected` (a **tested negative**),
 on which host and on what experimental evidence. It is the phenotype of a mutant, not a molecular function: it is searched by its own annotator and
-never through `reference_homology` (T679's `phibase` annotator).
+never through `reference_homology` (the `phibase` annotator).
 
 ## 1. Commands
 
@@ -24,7 +24,7 @@ FUNSUITE_PHIBASE_DIR=/data/phibase funsuite setup --tools phibase
 `FUNSUITE_PHIBASE_DIR` is the asset root (default `third_party/phibase`; strict when set). The step needs `taxdump` (the pathogen and host groups are read
 from the pinned NCBI Taxonomy) and the DIAMOND of `funsuite-mibig-blast`; it has no environment of its own. Setup is resumable and a rebuild is offline:
 every download and every UniProt and NCBI Protein answer is kept in `<root>/cache/`. A stale installation (another builder version, another DIAMOND) is rebuilt from
-the cache in about a second, with no connection. An installation of builder version 1 (before T700) fails its pre-flight and asks for `funsuite setup --tools phibase`,
+the cache in about a second, with no connection. An installation of builder version 1 fails its pre-flight and asks for `funsuite setup --tools phibase`,
 which reads the 382 GenBank and EMBL protein accessions from NCBI Protein (4 requests) and rebuilds the databases from the cache (8 seconds in all on the Mac). Nothing is downloaded at run time.
 
 ## 2. What is pinned
@@ -65,7 +65,7 @@ UniParc's search was intermittently unavailable (HTTP 503 `Backend fetch failed`
 first build; the client retries, validates the answer against `X-Total-Results` and never records an error body as an answer. A setup that still cannot
 get an answer stops with the URL and is resumed by running it again: it is not a skip.
 
-**Records with a GenBank or EMBL protein accession are read through NCBI Protein (T700, builder version 2).** 702 of the 3,119 records that say `no data found`
+**Records with a GenBank or EMBL protein accession are read through NCBI Protein (builder version 2).** 702 of the 3,119 records that say `no data found`
 for the protein hold, in `GeneLocusID`, a GenBank or EMBL **protein** accession: `IdentifierTypeOfGeneLocusID` typed `Genbank` (683), `GenBank` (7: the same database) or `EMBL` (12) and
 the shape of NCBI's own protein accessions (three letters and five or seven digits, an optional version; `phibase_db.ncbi_protein_accession`). They name 382 distinct accessions (Pezizomycotina:
 86 records, 63 accessions; Bacteria 604 records; other Fungi 6; Oomycota 6) and are read from NCBI Protein **at setup only**: `efetch.fcgi?db=protein&rettype=fasta`,
@@ -169,7 +169,7 @@ reproduce them** (`CountMismatch`, nothing is built), so a change of format or o
 | `pezizomycotina_species_names` | 130 |
 | `pezizomycotina_uniprot_accessions` | 4,487 |
 
-The figures of the pack's review and of the card (T678: 24,123 interactions, 10,968 protein identifiers, 348 species, Bacteria 12,083, Pezizomycotina 8,523
+The figures of the review (24,123 interactions, 10,968 protein identifiers, 348 species, Bacteria 12,083, Pezizomycotina 8,523
 over 4,447 proteins in 126 species, other Fungi 2,512, Oomycetes 432) were checked against the real file on 2026-11-04. **They reproduce exactly, and only,
 from a lossy reading**: counting every row below the header (the second row is PHI-base's row of column labels, not a record: 24,123 rows, 24,122
 records), reading a taxid with a trailing no-break space as missing (22 records) and a taxid NCBI has merged into another as unclassified (130
@@ -187,28 +187,28 @@ animal hosts (358 on mammals; the NCBI Protein records add no mammalian-host pro
 determinant)` 3,458, `loss of pathogenicity` 1,389, `increased virulence (hypervirulence)` 1,370, `lethal` 184, `chemistry target: ...` 50, `enhanced antagonism` 4,
 none recorded 2.
 
-## 6. What T679 may rely on
+## 6. What the annotator may rely on
 
 * `phibase_db.database_files(partition)` names `phibase`, `phibase_plant` or `phibase_animal` (`.faa`, `.dmnd`); `check_phibase_health()` is the pre-flight and
   `installed_references(accessions)` the metadata of the proteins a search hit.
 * The DIAMOND that searches must be the DIAMOND that built the databases (the manifest records `diamond_version`; the pre-flight compares it with
-  `diamond version`, T487). The databases are plain `diamond makedb` output of the FASTA files, ids = accessions.
+  `diamond version`). The databases are plain `diamond makedb` output of the FASTA files, ids = accessions.
 * `unaffected pathogenicity` records are in the database: a hit to a protein whose interactions are all tested negatives is evidence against a virulence
-  association (T679 item 4); do not filter them out.
+  association; do not filter them out.
 * The release is `manifest["release_tag"]` (`PHIbase_release_v4.19`) and `manifest["release_commit"]`; a tool run quotes them as its database version.
 
 ## 7. Known limits
 
-* 3,119 records (13 %) have no UniProt protein; 701 of the 702 that hold a GenBank or EMBL protein id are read through NCBI Protein (builder version 2, T700), 2,418 (10 %) stay without a protein.
+* 3,119 records (13 %) have no UniProt protein; 701 of the 702 that hold a GenBank or EMBL protein id are read through NCBI Protein (builder version 2), 2,418 (10 %) stay without a protein.
 * The sequence of the 381 proteins read from NCBI Protein is NCBI's of the day its answer was recorded (2026-11-20; the cache holds the day): an accession written without a version gets the latest version then.
 * The sequence of the 620 proteins read from UniProtKB is UniProt's of release 2026_04, not PHI-base's of 2026-02: a later setup may read another release for
   a protein UniProt has updated since (the manifest and the cache record the release). The other 10,320 are fixed by sha256 or by UniParc's immutable ids.
-  The maintainers' Zenodo record of pinned data (T673) can carry the cache for exact reproducibility on a host that sets up later.
+  The maintainers' Zenodo record of pinned data can carry the cache for exact reproducibility on a host that sets up later.
 * The pathogen and host groups depend on the NCBI Taxonomy snapshot (`taxdmp_2026-10-01`); the build records its sha256 and the pre-flight refuses an
   installation made from another.
 * PHI-base 5 (`ensembl/phibase5_interactions_export.csv`, 2,396 rows) is two orders of magnitude smaller than PHI-base 4 today; follow 5.x when it grows.
 
-## 8. The search (T679)
+## 8. The search
 
 ```bash
 funsuite phibase results/NC_007199.1 --host-context both --cpus 4          # a sample's BGC proteins -> results/NC_007199.1/phibase/
@@ -223,7 +223,7 @@ host kingdom, grouped by phenotype class and by whether the pathogen is of the g
 hosts, evidence and PubMed ids kept in the row. A hit to a tested negative (`unaffected pathogenicity`) is a row of `polarity` `negative`, evidence against a virulence
 association. See `docs/bgc_annotate.md` §32.9 for the level rule and `docs/data_dictionary.md` §8.J6 for the row.
 
-**The level of a row (T688).** The floors that give a `phi_hit` its level are measured, on PHI-base's own proteins (a leave-one-out search with the query and its >= 95 % neighbours removed; the hits at >= 95 % to
+**The level of a row.** The floors that give a `phi_hit` its level are measured, on PHI-base's own proteins (a leave-one-out search with the query and its >= 95 % neighbours removed; the hits at >= 95 % to
 another record measured apart), by host track, phenotype class and relation of the pathogens: `docs/benchmarks/virulence_calibration.md` is the report, `docs/bgc_annotate.md` §32.14 the specification,
 `resources/virulence/phibase_transfer_calibration.json` the record. In short: on the plant track a strong phenotype is E3 from identity 0.30 and E2 for a copy of the query (>= 0.95); on the animal track and for a
 tested negative no floor is reliable (E4). The numbers of this document's section 5 (24,122 records, 8,643 Pezizomycotina interactions, 4,487 UniProt accessions) are the ones the calibration reads from the CSV; its proteins are those of builder version 2 (the 63

@@ -972,7 +972,7 @@ class TestTheCommand:
         assert self.checked == ["metaeuk", "gene_evidence"] == list(METAEUK_TOOLS)
         assert "Step 0/5 — Gene Prediction" in stdout and "16 call(s) in 2 prediction(s)" in stdout and "upstream:metaeuk@7.bba0d80" in stdout
         assert "metaeuk_preselection.tsv" in stdout and "metaeuk_protein_alignments.gff3" in stdout
-        assert "never genes" in stderr and "T551" in stderr
+        assert "never genes" in stderr and "funsuite gene-prediction" in stderr
         assert (out / "evidence" / "metaeuk_hits.tsv").is_file() and not (out / "candidates").exists()
         assert (tmp_path / "logs0").is_dir()
 

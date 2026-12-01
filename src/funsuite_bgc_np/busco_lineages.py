@@ -165,7 +165,7 @@ CITATION = (
 ESSENTIALITY_NOTE = (
     "A BUSCO marker is a conserved single-copy gene, a proxy for essentiality and not essentiality: experimentally determined fungal "
     "essential-gene sets are not distributed as pinned, redistributable, licence-verified files, so experimental essentiality is a manual "
-    "annotation of the curated panel (T693), not a bulk asset."
+    "annotation of the curated panel, not a bulk asset."
 )
 
 _HEX32 = re.compile(r"^[0-9a-f]{32}$")

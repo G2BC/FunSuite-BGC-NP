@@ -207,7 +207,7 @@ FAMILY_METHOD = heuristic_method("tf-domain-list")
 CANDIDATE_METHOD = heuristic_method("tf-candidate")
 SUBTYPE_METHOD = heuristic_method("zn2cys6-subtype")
 CANDIDATE_RULE = (
-    "tf: at least one dbd family of the PI's list (a te_confusable one does not count when the protein also matches a "
+    "tf: at least one dbd family of the maintainers' list (a te_confusable one does not count when the protein also matches a "
     "transposable-element family of te_domains.tsv; it then counts as conditional); tf_coregulator: else at least one "
     "coregulator family; conditional_only: else only conditional families"
 )
@@ -316,7 +316,7 @@ def load_tf_list() -> tuple[TfListEntry, ...]:
         if row["status"] != CURRENT_STATUS:
             raise ValueError(
                 f"{TF_DOMAINS_FILE}: {row['accession']} has the status {row['status']!r}: the list names valid accessions only "
-                "(resources/tf/build_tf_resources.py resolves an obsolete one, card T816)"
+                "(resources/tf/build_tf_resources.py resolves an obsolete one)"
             )
         entries.append(
             TfListEntry(
@@ -713,11 +713,11 @@ def candidate_row(families: Sequence[_Family], te: Sequence[_Location]) -> dict[
     coregulator = [f.key for f in families if f.role == COREGULATOR]
     conditional = [f.key for f in families if f.role == CONDITIONAL or (f.role == DBD and (f.discounted or f.held))]
     if dbd:
-        candidate, label, level = CANDIDATE_TF, "transcription factor: a DNA-binding domain of the PI's list", DBD_LEVEL
+        candidate, label, level = CANDIDATE_TF, "transcription factor: a DNA-binding domain of the maintainers' list", DBD_LEVEL
     elif coregulator:
-        candidate, label, level = CANDIDATE_COREGULATOR, "co-regulator: a co-regulator domain of the PI's list, no DNA-binding domain", HEURISTIC_LEVEL
+        candidate, label, level = CANDIDATE_COREGULATOR, "co-regulator: a co-regulator domain of the maintainers' list, no DNA-binding domain", HEURISTIC_LEVEL
     else:
-        candidate, label, level = CANDIDATE_CONDITIONAL, "conditional domains of the PI's list only: not a TF call", HEURISTIC_LEVEL
+        candidate, label, level = CANDIDATE_CONDITIONAL, "conditional domains of the maintainers' list only: not a TF call", HEURISTIC_LEVEL
     # T484 (rows B23, B24, B27): what the call rests on. A "real" DNA-binding family is a counting one that is not a fungal-specific
     # TF domain (the list flags those tf_specific_non_dbd: TF-specific, not DNA-binding).
     real = [f for f in counting if not f.non_dbd]
@@ -997,7 +997,7 @@ class TranscriptionFactors(Annotator):
         )
         context.log(
             f"{ANNOTATOR}: InterProScan {reading.version} run on InterPro {reading.interpro_version} ({reading.results} "
-            f"sequence(s), {reading.run_genes} gene(s)) read in {read_seconds} s; the PI's list ({len(tf_list)} accessions); "
+            f"sequence(s), {reading.run_genes} gene(s)) read in {read_seconds} s; the maintainers' list ({len(tf_list)} accessions); "
             f"DIAMOND {version} against {database['entries']} known regulators"
         )
         thresholds = ortholog_thresholds()

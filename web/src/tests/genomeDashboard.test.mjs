@@ -1,6 +1,6 @@
 // T804: the genome dashboard as DATA (`utils/genomeDashboard.ts`, `genomeBgcPrediction.ts`, `genomeBgcAnnotation.ts`, `clusterAtlas.ts`, the genome parts of `dashboardGenes.ts` and `goTerms.ts`), over the REAL served
 // dataset of GCA_012959155.1 (*Fusarium avenaceum* KA13: 81 clusters, 1,685 genes, with the blocks of the back-end lane), cut down by `tests/fixtures/web/genome_dashboard/make_genome_records.py` and kept gzipped in
-// `genomeDashboard.records.json.gz`. The numbers are those of the approved page f1; where the mock-up's own snapshot of the same records holds the tally (`docs/redesign/mockups/data/viz_genome_fusarium.json`,
+// `genomeDashboard.records.json.gz`. The numbers are those of the approved page f1; where a snapshot of the same records kept with the tests holds the tally (`fixtures/snapshots/viz_genome_fusarium.json`,
 // `dash_genome_fusarium.json`, made in Python) the view is compared with it, so a count is checked against a second counting. The self-resistance panel exists only while the release gate of the track is open: the
 // real result's gate is closed, so the open case is DERIVED in the test by changing the record.
 import { describe, it } from 'node:test';
@@ -18,7 +18,7 @@ import { goCircleSize, goEnrichmentView, goPStep } from '../utils/goTerms.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FILE = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(here, 'genomeDashboard.records.json.gz'))).toString('utf-8'));
-const mocks = path.join(here, '..', '..', '..', 'docs', 'redesign', 'mockups', 'data');
+const mocks = path.join(here, 'fixtures', 'snapshots');
 const VIZ = JSON.parse(fs.readFileSync(path.join(mocks, 'viz_genome_fusarium.json'), 'utf-8'));
 const DASH = JSON.parse(fs.readFileSync(path.join(mocks, 'dash_genome_fusarium.json'), 'utf-8'));
 const GO = JSON.parse(fs.readFileSync(path.join(mocks, 'go_genome_fusarium.json'), 'utf-8'));

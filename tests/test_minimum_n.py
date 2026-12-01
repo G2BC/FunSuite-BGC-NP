@@ -69,7 +69,7 @@ class TestTheCell:
             return {"precision": 1.0}
 
         cell = mn.cell(29, 30, statistic, what="gene(s)")
-        assert cell == {"status": "not_assessed", "n": 29, "min_n": 30, "text": "not assessed at this depth", "reason": "29 gene(s), fewer than the 30 a cell needs (T723)"}
+        assert cell == {"status": "not_assessed", "n": 29, "min_n": 30, "text": "not assessed at this depth", "reason": "29 gene(s), fewer than the 30 a cell needs"}
         assert calls == [], "the statistic of a cell below the minimum is not even computed"
 
     def test_at_the_minimum_the_statistic_is_the_cell(self) -> None:
@@ -144,7 +144,7 @@ class TestTheVirulenceCalibrationReadsIt:
 
 
 class TestTheDocsSayIt:
-    @pytest.mark.parametrize("path", ["docs/bgc_annotate.md", "CLAUDE.md"])
+    @pytest.mark.parametrize("path", ["docs/bgc_annotate.md"])
     def test_the_rule_is_documented(self, path: str) -> None:
         text = (REPO / path).read_text(encoding="utf-8")
         assert "minimum_n" in text and "not assessed at this depth" in text

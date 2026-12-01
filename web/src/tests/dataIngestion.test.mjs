@@ -382,7 +382,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.match(proximity, /strand_relation\?: 'same' \| 'opposite' \| 'undetermined';/);
     // the discriminator is documented where the reader of the data looks for it
     const section = dictionarySection(dictionary, 'CaptainProximity');
-    assert.match(section, /`captain_strand` is `null` only in a record written before T192/);
+    assert.match(section, /`captain_strand` is `null` only in such a record/);
     assert.match(section, /not recorded/i);
 
     // the threshold: the report records it whichever path ran, and the dictionary says where
@@ -515,7 +515,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     for (const field of REMOVED_GENE_FIELDS) {
       assert.ok(!fields.includes(field) && !documented.includes(field), `${field} is no GeneFeature field any more`);
     }
-    assert.match(section, /decision 34/);
+    assert.match(section, /Identity only from the input file/);
     assert.match(section, /\| `product` \| `string \\\| null` \| No \| [^|]*identity label[^|]*never evidence/);
     assert.match(section, /\| `annotations` \| [^\n]*CoreFinder[^\n]*nothing of the input file/);
     // T783: the flags Gene Prediction recorded on the gene, `null` = not recorded (never "no flag"), the key left out of a dump when `null`; the flag words are `GenePredictionGeneFlag`'s
@@ -1448,7 +1448,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     // T774: MASPR joins a domain with no sequence of its own the same way, with its own label, on the same field
     assert.match(dictionarySection(dictionary, 'PredictorCall'), /`join_method`[^\n]*`funsuite-heuristic:maspr-single-a-domain-join`/);
     assert.match(models, /def _read_score_kind\(cls, data: Any\) -> Any:/);
-    assert.match(dictionarySection(dictionary, 'PredictorCall'), /Before T243 no call carries `alternatives`; before T453 none carries `score_type` or `implausible_for_taxon`/);
+    assert.match(dictionarySection(dictionary, 'PredictorCall'), /A call written by an earlier version may lack `alternatives`, `score_type`, `implausible_for_taxon` or `join_method`/);
     // what the record and the report say, documented
     const adomain = dictionarySection(dictionary, 'ADomainFeature');
     for (const key of ['paras_domain', 'paras_note', 'chemical_structure_start', 'domain_nr', 'join_method']) assert.ok(adomain.includes(`\`${key}\``), `ADomainFeature metadata must document ${key}`);
@@ -1574,7 +1574,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     ]) {
       assert.match(models, line);
     }
-    assert.match(dictionarySection(dictionary, 'CoreEvidence'), /Reading a T227 report/);
+    assert.match(dictionarySection(dictionary, 'CoreEvidence'), /Reading a report written before the routes were computed/);
     // The six routes are the same set in the model, the TypeScript union and the mapping module, in the dictionary's words.
     const routes = ['A_ASSEMBLE', 'A_PARTIAL', 'B_HOMOLOGY', 'B_CLASS', 'REVIEW', 'SKIP'];
     assert.match(models, /StructureRoute = Literal\["A_ASSEMBLE", "A_PARTIAL", "B_HOMOLOGY", "B_CLASS", "REVIEW", "SKIP"\]/);
@@ -1748,7 +1748,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     // the two values of decision D4 (no homology transfer), null in an older report, in the three places
     assert.match(models, /structure_source: Literal\["assembled", "none"\] \| None = None/);
     assert.match(types, /structure_source\?: 'assembled' \| 'none' \| null;/);
-    assert.match(record, /`"assembled"`[\s\S]*`"none"`[\s\S]*`null` in a report written before T233/);
+    assert.match(record, /`"assembled"`[\s\S]*`"none"`[\s\S]*`null` in a report written by an earlier version/);
     // every record gets its source from the one function, and the alias only from `tractability_tier_for`
     assert.strictEqual(producer.match(/structure_source=structure_source_for\(/g)?.length, 3, 'The Chemical Structure step must set structure_source on the bypassed, partial and assembled records');
     const aliasAssignments = [...producer.matchAll(/tractability_tier=([^\n,]+)/g)].map((m) => m[1]);
@@ -1867,7 +1867,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       const section = dictionarySection(dictionary, entity);
       for (const field of fields) assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${entity} must document ${field}`);
     }
-    assert.match(dictionarySection(dictionary, 'FunbgcexHomologue'), /Reading an older report: before T372/);
+    assert.match(dictionarySection(dictionary, 'FunbgcexHomologue'), /Reading an older report: `funbgcex_ripp_calls` is not written and loads as `null`/);
     // the record's field: optional, null by default, typed and documented
     assert.ok(pydanticFields(models, 'TierAStructurePrediction').includes('funbgcex_ripp_calls'));
     assert.match(models, /\n {4}funbgcex_ripp_calls: list\[FunbgcexRippCall\] \| None = None {2}#/);
@@ -1914,7 +1914,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const section = dictionarySection(dictionary, 'HintSmiles');
     for (const field of ['svg', 'svg_method']) assert.ok(section.includes(`| \`${field}\` |`), `the dictionary documents ${field}`);
     assert.ok(section.includes('`svg_content` is not in the report') && section.includes('merge_step_reports'), 'the dictionary says where svg_content comes from');
-    assert.ok(section.includes('Before T245 a hint has no `svg`'), 'the dictionary says how an older report reads');
+    assert.ok(section.includes('In a report written before the drawing existed a hint has no `svg`'), 'the dictionary says how an older report reads');
     assert.ok(dictionary.includes('`hint_svgs_drawn` and `hint_svgs_failed`'), 'the report metadata counts are documented');
     // the producer: PIKAChU's documented call, nothing drawn by FunSuite, the file beside the report, recorded relative to the tree
     assert.ok(drawing.includes('from pikachu.general import read_smiles, svg_from_smiles') && (drawing.match(/svg_from_smiles\(text, str\(target\)\)/g) ?? []).length === 1, 'the wrapper calls svg_from_smiles once');
@@ -2046,7 +2046,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.match(models, /top_k_skipped: list\[str\] = Field\(default_factory=list\)/);
     assert.match(types, /\n {2}top_k_skipped\?: string\[\];/);
     const domainSection = dictionarySection(dictionary, 'DisagreeingDomain');
-    assert.ok(domainSection.includes('`top_k_skipped`') && domainSection.includes('exceeded `cap`') && domainSection.includes('before T238'));
+    assert.ok(domainSection.includes('`top_k_skipped`') && domainSection.includes('exceeded `cap`') && domainSection.includes('in a report written by an earlier version, which loads with `[]`'));
     assert.ok(dictionarySection(dictionary, 'AlternativesSearch').includes('the predictors\' own calls first'));
 
     // The rule lives in the pure module and in RaichuRunner.resolve_substrate only: the pure function chooses, the runner applies it.
@@ -2208,7 +2208,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       assert.match(row, /on the scaffold/, `the dictionary row of ${field} must name the coordinate system`);
     }
     const dictionaryStart = section.split('\n').find((line) => line.startsWith('| `start` |')) ?? '';
-    assert.match(dictionaryStart, /T150/);
+    assert.match(dictionaryStart, /a report written by an earlier version may hold region-relative numbers/);
   });
 
   // T183: ADomainFeature.strand is 1, -1 or 0 ("not recorded") in all three places, and its default is 0: the model
@@ -2225,7 +2225,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.match(typeBody, /strand: number; \/\/ 1 or -1; 0 = not recorded \(T176, T183\)/);
     const section = dictionarySection(dictionary, 'ADomainFeature');
     const row = section.split('\n').find((line) => line.startsWith('| `strand` |')) ?? '';
-    assert.match(row, /`0` is \*\*not recorded\*\* \(T176, T183\)/);
+    assert.match(row, /`0` is \*\*not recorded\*\*/);
     assert.match(row, /never read as forward/);
     assert.match(row, /The model's default is `0`/);
   });
@@ -2253,7 +2253,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     for (const field of ['predictions', 'notes']) {
       assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ToolRun must document ${field}`);
     }
-    assert.match(section, /older than T141|before T141/);
+    assert.match(section, /A report written by an earlier version has no `tool_runs` at all/);
     assert.match(section, /free-form/);
     const metadataRow = dictionary.split('\n').find((line) => line.startsWith('| `metadata` | `dict[string, any]` | No | Additional pipeline provenance')) ?? '';
     assert.ok(metadataRow.includes('`tool_runs`'), 'the report metadata row must name tool_runs');
@@ -2278,7 +2278,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       assert.ok(classification.includes(`\`${key}\``), `data dictionary ChemicalClassification must document ${key}`);
     }
     assert.ok(classification.includes('an older report may still carry `npclassifier_http_status`'), 'the section must say an older report may carry the retired status');
-    assert.match(dictionary, /a report written before T141 has none, and loads and renders as before/);
+    assert.match(dictionary, /a report written by an earlier version has none, and loads and renders as before/);
     // T429: BGC-MAC and ADMET-AI say why a record has none of their values in the same way (the producer writes the key, the three places name it).
     assert.match(chemicalClassification, /meta\["bgc_mac_error"\] = bgc_mac_error/);
     // T455: BGC-MAC is opt-in, so the record says whether it was requested and the error is written only for a run that asked for it
@@ -2291,7 +2291,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.match(models, /``metadata\["admet_ai_error"\]``/);
     assert.match(types, /`metadata\.bgc_mac_error`/);
     assert.ok(classification.includes('`bgc_mac_error`'), 'data dictionary ChemicalClassification must document bgc_mac_error');
-    assert.match(dictionary, /\*\*A report written before T429 has none\*\*/);
+    assert.match(dictionary, /\*\*A report written by an earlier version has none\*\*/);
     assert.match(dictionary, /`admet_ai_error` is also written, as `skipped \(--skip-admet-ai/);
   });
 
@@ -2321,7 +2321,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       assert.ok(types.includes(`\`metadata.${key}\``), `bgc.ts must document ${key}`);
       assert.ok(dictionarySection(dictionary, 'TierAStructurePrediction').includes(`\`metadata.${key}\``), `the data dictionary (TierAStructurePrediction) must document ${key}`);
     }
-    assert.match(dictionary, /\*\*A report written before T430 has none of the four\*\*/);
+    assert.match(dictionary, /\*\*A report written by an earlier version has none of the four\*\*/);
     // the web: the three `<tool>_error` keys are read where every other one is, and the PARAS key beside the state that asks for it
     assert.match(reasons, /export type StructureService = 'bgc_map' \| 'raichu' \| 'ripp_hunter';/);
     assert.match(states, /serviceReason\(sp, service\)/);
@@ -2607,7 +2607,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.match(fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'run_record.py'), 'utf-8'), /WEB_SOURCE = "funsuite-web"/);
     assert.match(dictionary, /carries `metadata\.parameters`/);
     // T448: a CLI or Snakemake consolidation writes the shorter record, and the dictionary says which reports have which
-    assert.match(section, /A CLI or Snakemake run records what it was asked, too \(T448\)/);
+    assert.match(section, /A CLI or Snakemake run records what it was asked, too\./);
     assert.match(section, /`funsuite-cli`/);
     assert.match(section, /`funsuite-snakemake`/);
     // Optional everywhere: a report without it (the CLI, Snakemake, before T126) is a valid ConsolidatedSampleReport.
@@ -2633,7 +2633,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.match(types, /chemical_structure\?: JsonObject & \{ routing\?: JobRoutingParameters \};/);
     const jobSection = dictionarySection(dictionary, 'JobParameters');
     for (const key of ['routing', ...keys]) assert.ok(jobSection.includes(`\`${key}\``), `§1.C must document chemical_structure.${key}`);
-    assert.match(jobSection, /`routing` \(T235\)/);
+    assert.match(jobSection, /`routing`: the structure routing's two constants/);
     for (const field of keys) assert.ok(pydanticFields(fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8'), 'RoutingProvenance').includes(field));
     // The runner copies the table (every key it has) and types no number of its own.
     assert.ok(runner.includes('"routing": defaults("structure_routing"),'), 'job_parameters copies TOOL_DEFAULTS["structure_routing"]');
@@ -2899,7 +2899,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     }
     // the summary field is optional (a summary written before the card has none) and a view has to say "not recorded", never "no analogue"
     assert.match(types, /\n {2}mibig_analogue\?: MibigAnalogue \| null;/);
-    assert.match(dictionarySection(dictionary, 'BgcAnnotationSummary'), /\| `mibig_analogue` \|[^\n]*`null` in a summary written before the card/);
+    assert.match(dictionarySection(dictionary, 'BgcAnnotationSummary'), /\| `mibig_analogue` \|[^\n]*`null` in a summary written by an earlier version/);
     // the three numbers and the feature type
     for (const [name, value] of [['mibig_entry_min_identity', '0.30'], ['mibig_entry_min_query_coverage', '0.25'], ['mibig_entry_query_coverage_basis', '"core"']]) {
       assert.match(defaults, new RegExp(`"${name}": ${value},`), `TOOL_DEFAULTS must hold ${name} ${value}`);
@@ -2920,7 +2920,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.match(dictionarySection(dictionary, 'funbgcs_entry_similarity'), /pairs_schema/, 'the dictionary must say the shape of the pairs T599 adopts');
     // a summary written before T598 has two keys per source record: typed as Partial, documented
     assert.match(types, /sources: Partial<Record<MibigAnalogueSourceName, boolean>>;/);
-    assert.match(dictionarySection(dictionary, 'MibigAnalogue'), /before T598/);
+    assert.match(dictionarySection(dictionary, 'MibigAnalogue'), /A summary written by an earlier version has two sources/);
     // the export columns of the annotated BGC table are the ones the dictionary names
     const fields = models.slice(models.indexOf('BGC_ANNOTATION_EXPORT_FIELDS = ('), models.indexOf('def ec_support_words'));
     for (const [, column] of fields.matchAll(/"(annotation_mibig\w*)"/g)) {
@@ -3666,7 +3666,7 @@ describe('the core extent is the same in models.py, bgc.ts and the data dictiona
   it('writes the core columns of the TSV after the captain\'s and before the annotation\'s, and the dictionary says so', () => {
     const fields = [...models.match(/CORE_EXPORT_FIELDS = \(([^)]*)\)/)[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
     assert.deepStrictEqual(fields, ['core_status', 'core_start', 'core_end', 'core_gene_count', 'core_runs', 'core_rule_version']);
-    const heading = dictionary.indexOf('### F. Core Facts in the TSV (T443 part b)');
+    const heading = dictionary.indexOf('### F. Core Facts in the TSV');
     assert.ok(heading >= 0, 'the dictionary must have the core-facts section of the TSV (§2.F)');
     const section = dictionary.slice(heading, dictionary.indexOf('\n---', heading));
     for (const field of fields) assert.ok(section.includes(`\`${field}\``), `data dictionary §2.F must name ${field}`);
@@ -3760,14 +3760,14 @@ describe('A ClassyFire answer records how it was matched, in all three places (T
 
   it('types the three keys and documents them with the report count and the TSV column', () => {
     assert.deepStrictEqual([...tsInterfaceFields(types, 'ClassyFireMatchKeys')].sort(), ['entity_inchikey', 'inchikey', 'matched_on']);
-    const paragraph = dictionary.slice(dictionary.indexOf('**How ClassyFire\'s answer was matched to the structure (T462'));
+    const paragraph = dictionary.slice(dictionary.indexOf('**How ClassyFire\'s answer was matched to the structure.**'));
     assert.ok(paragraph.length > 0, 'the dictionary has the T462 paragraph');
     for (const key of ['inchikey', 'entity_inchikey', 'matched_on', 'metadata.classyfire_stereo_free', 'classyfire_matched_on']) {
       assert.ok(paragraph.slice(0, paragraph.indexOf('\n\n', 10)).includes(`\`${key}\``), `the dictionary paragraph names ${key}`);
     }
     assert.match(dictionary, /\| `classyfire_matched_on` \| `string` \|/);
     assert.match(classification, /"classyfire_stereo_free": cf_stereo_free/);
-    assert.ok(dictionary.includes('`classyfire_stereo_free` (T462'), 'the report metadata row names the count');
+    assert.ok(dictionary.includes('`classyfire_stereo_free` (how many of those classes'), 'the report metadata row names the count');
   });
 
   it('is carried by the real records: the keys, the flag, and none in a record written before', () => {
@@ -4338,7 +4338,7 @@ describe('CoreFinder evidence-only record is the same in models.py, bgc.ts and t
     assert.match(rule, /\nEVIDENCE_ONLY_RULE_VERSION = "1"\n/);
     assert.match(models, /COREFINDER_EVIDENCE_ONLY_METHOD = heuristic_method\("corefinder-evidence-only"\)/);
     assert.ok(dictionarySection(dictionary, 'ConsolidatedBGC').includes('`corefinder_evidence`'));
-    assert.ok(dictionarySection(dictionary, 'ConsolidatedBGC').includes('which is always one a detector called (T823; a BGC no detector called'));
+    assert.ok(dictionarySection(dictionary, 'ConsolidatedBGC').includes('which is always one a detector called (a BGC no detector called'));
   });
 
   it('is read by no view: the web reads CoreFinder through the tool states only', () => {
