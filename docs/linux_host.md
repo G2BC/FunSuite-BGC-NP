@@ -280,7 +280,7 @@ python -m pytest -m "not integration" -q tests/test_env_pins.py
 
 ## 7. How this was checked
 
-**Where.** A linux/amd64 `ubuntu:22.04` container (glibc 2.35, run by Rosetta on an Apple-silicon Mac, 4 CPUs, 12 GB) whose userland is what the workstation inventory lists and nothing more (git, curl, wget, rsync, perl, python3: no compiler, no conda, no root), the user `alexanderlenz` (uid 1029), the work root `/data/funsuite` on a volume, and Miniforge 26.9.4-1 installed by `install_miniforge.sh`. Everything below ran through the package's own code (`setup_envs.ensure_tool_env`, `funsuite setup`).
+**Where.** A linux/amd64 `ubuntu:22.04` container (glibc 2.35, run by Rosetta on an Apple-silicon Mac, 4 CPUs, 12 GB) whose userland is what the workstation inventory lists and nothing more (git, curl, wget, rsync, perl, python3: no compiler, no conda, no root), an ordinary user account, the work root `/data/funsuite` on a volume, and Miniforge 26.9.4-1 installed by `install_miniforge.sh`. Everything below ran through the package's own code (`setup_envs.ensure_tool_env`, `funsuite setup`).
 
 **Solves.** `mamba env create --dry-run` for linux-64 with glibc 2.35 and Miniforge's default channel configuration, for `environment.yml` and all 37 files of `workflow/envs/`: every one solves except `helixer.yaml` (section 3, item 1; `helixer_linux.yaml` solves and builds) and `hitec_macos.yaml` (`libblas=*=*accelerate`: a macOS file, not used on Linux).
 
