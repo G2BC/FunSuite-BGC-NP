@@ -3,7 +3,7 @@
   "method": "cassis",
   "citation": "Wolf T, Shelest V, Nath N, Shelest E. CASSIS and SMIPS: promoter-based prediction of secondary metabolite gene clusters in eukaryotic genomes. Bioinformatics. 2016;32(8):1138-1143. doi:10.1093/bioinformatics/btv713",
   "tool_version": {
-    "cassis_script": "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/cassis/cassis.pl",
+    "cassis_script": "/Users/localuser/Documents/work/dev/FunSuite-BGC-NP/third_party/cassis/cassis.pl",
     "cassis_commit": "aacb8540849a90a3fb7040a7bbb6677395337319",
     "perl": "v5.32.1",
     "meme": "4.12.0",
@@ -32,7 +32,7 @@
       "cluster": "AFUA_6G09660",
       "command": [
         "/private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/08fb5a09-599c-40ef-b0bd-b9f350bc0a47/scratchpad/cassis-perl/bin/perl",
-        "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/cassis/cassis.pl",
+        "/Users/localuser/Documents/work/dev/FunSuite-BGC-NP/third_party/cassis/cassis.pl",
         "--annotation",
         "annotation.tsv",
         "--genome",

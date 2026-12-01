@@ -15,7 +15,7 @@
    "organism": "Penicilliopsis zonata",
    "strain": "CBS 506.65",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000004.1",
@@ -23,7 +23,7 @@
    "organism": "Penicillium roqueforti",
    "strain": "CBS 147310",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000008.1",
@@ -31,7 +31,7 @@
    "organism": "Talaromyces rugulosus",
    "strain": "W13939",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000013.1",
@@ -39,7 +39,7 @@
    "organism": "Alternaria gaisen",
    "strain": "FERA 650",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000018.1",
@@ -47,7 +47,7 @@
    "organism": "Penicillium roqueforti",
    "strain": "LCP06133",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000022.1",
@@ -55,7 +55,7 @@
    "organism": "Penicillium nalgiovense",
    "strain": "FM193",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000028.1",
@@ -63,7 +63,7 @@
    "organism": "Talaromyces marneffei",
    "strain": "11CN-20-091",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000034.1",
@@ -71,7 +71,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "Af293fromAspGD",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000035.1",
@@ -79,7 +79,7 @@
    "organism": "Penicillium chrysogenum",
    "strain": "Wisconsin541255",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000057.1",
@@ -87,7 +87,7 @@
    "organism": "Penicillium roqueforti",
    "strain": "JCM 22842",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000063.1",
@@ -95,7 +95,7 @@
    "organism": "Cladophialophora psammophila",
    "strain": "CBS 110553",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000068.1",
@@ -103,7 +103,7 @@
    "organism": "Aspergillus luchuensis",
    "strain": "TK-88",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000075.1",
@@ -111,7 +111,7 @@
    "organism": "Fusarium culmorum",
    "strain": "UK99",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000080.1",
@@ -119,7 +119,7 @@
    "organism": "Aspergillus fischeri",
    "strain": "IBT 3003",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000084.1",
@@ -127,7 +127,7 @@
    "organism": "Macrophomina phaseolina",
    "strain": "mp247",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000087.1",
@@ -135,7 +135,7 @@
    "organism": "Penicillium roqueforti",
    "strain": "LCP06136",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000093.1",
@@ -143,7 +143,7 @@
    "organism": ".",
    "strain": "",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000100.1",
@@ -151,7 +151,7 @@
    "organism": "Aspergillus phoenicis",
    "strain": "ATCC13157",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000115.1",
@@ -159,7 +159,7 @@
    "organism": "Aspergillus niger",
    "strain": "vanTieghemATCC13496",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000129.1",
@@ -167,7 +167,7 @@
    "organism": "Penicillium roqueforti",
    "strain": "LCP06136",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000141.1",
@@ -175,7 +175,7 @@
    "organism": "Byssochlamys sp",
    "strain": "IMV00236",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000142.1",
@@ -183,7 +183,7 @@
    "organism": "Paecilomyces variotii",
    "strain": "CBS 144490 HYG1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000145.1",
@@ -191,7 +191,7 @@
    "organism": "Fusarium poae",
    "strain": "2516",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000155.1",
@@ -199,7 +199,7 @@
    "organism": "Aspergillus thermomutatus",
    "strain": "HMR AF 39",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000159.1",
@@ -207,7 +207,7 @@
    "organism": "Aspergillus flavus",
    "strain": "Og0222",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000174.1",
@@ -215,7 +215,7 @@
    "organism": "Penicillium chrysogenum",
    "strain": "Wisconsin541255",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000179.1",
@@ -223,7 +223,7 @@
    "organism": "Aspergillus oryzae",
    "strain": "RIB40",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000180.1",
@@ -231,7 +231,7 @@
    "organism": "Aspergillus felis",
    "strain": "FM324",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000186.1",
@@ -239,7 +239,7 @@
    "organism": "Penicillium roqueforti",
    "strain": "LCP06136",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000190.1",
@@ -247,7 +247,7 @@
    "organism": "Aspergillus flavus",
    "strain": "AF13",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000196.1",
@@ -255,7 +255,7 @@
    "organism": "Aspergillus niger",
    "strain": "CICC 2243",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000205.1",
@@ -263,7 +263,7 @@
    "organism": "Penicillium chrysogenum",
    "strain": "IF4SW-F1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000206.1",
@@ -271,7 +271,7 @@
    "organism": "Podospora anserina",
    "strain": "S mat+",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000210.1",
@@ -279,7 +279,7 @@
    "organism": "Penicillium chrysogenum",
    "strain": "Pch1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000217.1",
@@ -287,7 +287,7 @@
    "organism": ".",
    "strain": "",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000218.1",
@@ -295,7 +295,7 @@
    "organism": "Aspergillus cibarius",
    "strain": "DTO 197-D3",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000228.1",
@@ -303,7 +303,7 @@
    "organism": "Macrophomina phaseolina",
    "strain": "mp102",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000235.1",
@@ -311,7 +311,7 @@
    "organism": "Bipolaris maydis",
    "strain": "C4",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000237.1",
@@ -319,7 +319,7 @@
    "organism": "Fusarium oxysporum",
    "strain": "VPRI42339",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000247.1",
@@ -327,7 +327,7 @@
    "organism": "Aspergillus flavus",
    "strain": "NC-E-6-3-1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000251.1",
@@ -335,7 +335,7 @@
    "organism": "Penicillium roqueforti",
    "strain": "LCP06133",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000267.1",
@@ -343,7 +343,7 @@
    "organism": "Fonsecaea pedrosoi",
    "strain": "CBS 271.37",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000270.1",
@@ -351,7 +351,7 @@
    "organism": "Bipolaris sorokiniana",
    "strain": "BS112",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000271.1",
@@ -359,7 +359,7 @@
    "organism": "Orbilia oligospora",
    "strain": "TWF106",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000274.1",
@@ -367,7 +367,7 @@
    "organism": ".",
    "strain": "",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000288.1",
@@ -375,7 +375,7 @@
    "organism": "Melanconium sp.",
    "strain": "NRRL 54901",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000289.1",
@@ -383,7 +383,7 @@
    "organism": "Letharia lupina",
    "strain": "WasteWater1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000290.1",
@@ -391,7 +391,7 @@
    "organism": "Fusarium oxysporum",
    "strain": "RBG7070",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000300.1",
@@ -399,7 +399,7 @@
    "organism": "Pyrenophora tritici-repentis",
    "strain": "V0001 V1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000302.1",
@@ -407,7 +407,7 @@
    "organism": "Aspergillus awamori",
    "strain": "IFM 58123",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000310.1",
@@ -415,7 +415,7 @@
    "organism": "Phaeomoniella chlamydospora",
    "strain": "UCRPC4",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000313.1",
@@ -423,7 +423,7 @@
    "organism": "Spiromastix sp",
    "strain": "SCSIOF190",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000318.1",
@@ -431,7 +431,7 @@
    "organism": "Talaromyces stipitatus",
    "strain": "ATCC10500",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000322.1",
@@ -439,7 +439,7 @@
    "organism": "Penicillium roqueforti",
    "strain": "LCP06133",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000323.1",
@@ -447,7 +447,7 @@
    "organism": "Exserohilum turcicum",
    "strain": "Et28A",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000331.1",
@@ -455,7 +455,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "AF293",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000335.1",
@@ -463,7 +463,7 @@
    "organism": "Talaromyces islandicus",
    "strain": "PIS",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000339.1",
@@ -471,7 +471,7 @@
    "organism": "Macrophomina phaseolina",
    "strain": "MO00014",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000343.1",
@@ -479,7 +479,7 @@
    "organism": "Cladophialophora psammophila",
    "strain": "CBS 110553",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000347.1",
@@ -487,7 +487,7 @@
    "organism": "Penicillium roqueforti",
    "strain": "LCP06133",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000355.1",
@@ -495,7 +495,7 @@
    "organism": "Aspergillus flavus",
    "strain": "NC-E-6-3-1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000359.1",
@@ -503,7 +503,7 @@
    "organism": "Macrophomina phaseolina",
    "strain": "mp040",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000361.1",
@@ -511,7 +511,7 @@
    "organism": "Fusarium fujikuroi",
    "strain": "E282",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000369.1",
@@ -519,7 +519,7 @@
    "organism": "Bipolaris victoriae",
    "strain": "FI3",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000370.1",
@@ -527,7 +527,7 @@
    "organism": "Penicillium roqueforti",
    "strain": "LCP06133",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000373.1",
@@ -535,7 +535,7 @@
    "organism": "Talaromyces rugulosus",
    "strain": "W13939",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000380.1",
@@ -543,7 +543,7 @@
    "organism": "Alternaria alternata",
    "strain": "PN1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000384.1",
@@ -551,7 +551,7 @@
    "organism": "Penicillium nalgiovense",
    "strain": "FM193",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000386.1",
@@ -559,7 +559,7 @@
    "organism": "Podospora anserina",
    "strain": "S",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000390.1",
@@ -567,7 +567,7 @@
    "organism": "Bipolaris maydis",
    "strain": "PR9b",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000395.1",
@@ -575,7 +575,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "E-1-46-2",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000402.1",
@@ -583,7 +583,7 @@
    "organism": "Fusarium proliferatum",
    "strain": "ITEM 2341",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000405.1",
@@ -591,7 +591,7 @@
    "organism": "Penicillium roqueforti",
    "strain": "DTO 039-G3",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000406.1",
@@ -599,7 +599,7 @@
    "organism": "Aspergillus flavus",
    "strain": "NRZ-2017-435",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000408.1",
@@ -607,7 +607,7 @@
    "organism": "Penicillium roqueforti",
    "strain": "LCP06133",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000414.1",
@@ -615,7 +615,7 @@
    "organism": "Penicillium roqueforti",
    "strain": "LCP06136",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000421.1",
@@ -623,7 +623,7 @@
    "organism": "Penicillium roqueforti",
    "strain": "LCP06136",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000427.1",
@@ -631,7 +631,7 @@
    "organism": "Aspergillus novofumigatus",
    "strain": "IBT 16806",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000429.1",
@@ -639,7 +639,7 @@
    "organism": "Penicillium roqueforti",
    "strain": "LCP06133",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000430.1",
@@ -647,7 +647,7 @@
    "organism": "Penicillium roqueforti",
    "strain": "LCP06133",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000432.1",
@@ -655,7 +655,7 @@
    "organism": "Penicillium sp",
    "strain": "str12",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000447.1",
@@ -663,7 +663,7 @@
    "organism": "Paecilomyces variotii",
    "strain": "CBS 144490 HYG1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000449.1",
@@ -671,7 +671,7 @@
    "organism": "Botryosphaeria dothidea",
    "strain": "LW-Hubei",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000450.1",
@@ -679,7 +679,7 @@
    "organism": "Penicillium griseoroseum",
    "strain": "IF7SW-F5",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000459.1",
@@ -687,7 +687,7 @@
    "organism": "Fonsecaea nubica",
    "strain": "CBS 269.64",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000466.1",
@@ -695,7 +695,7 @@
    "organism": "Alternaria tenuissima",
    "strain": "FERA 743",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000475.1",
@@ -703,7 +703,7 @@
    "organism": "Spiromastix sp",
    "strain": "SCSIOF190",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000480.1",
@@ -711,7 +711,7 @@
    "organism": "Penicillium decumbens",
    "strain": "IBT 11843",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000495.1",
@@ -719,7 +719,7 @@
    "organism": "Penicillium roqueforti",
    "strain": "CBS 147318",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000502.1",
@@ -727,7 +727,7 @@
    "organism": "Monascus ruber",
    "strain": "NRRL 1597",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000508.1",
@@ -735,7 +735,7 @@
    "organism": "Alternaria solani",
    "strain": "NL03003",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000510.1",
@@ -743,7 +743,7 @@
    "organism": "Penicillium chrysogenum",
    "strain": "PB3102",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000514.1",
@@ -751,7 +751,7 @@
    "organism": "Bipolaris maydis",
    "strain": "HAW225",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000515.1",
@@ -759,7 +759,7 @@
    "organism": "Aspergillus vadensis",
    "strain": "CBS113365",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005202.1",
@@ -767,7 +767,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "B71",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005203.1",
@@ -775,7 +775,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "B71",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005204.1",
@@ -783,7 +783,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "B71",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005205.1",
@@ -791,7 +791,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "B71",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005206.1",
@@ -799,7 +799,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "B71",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005207.1",
@@ -807,7 +807,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "B71",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005208.1",
@@ -815,7 +815,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "B71",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005209.1",
@@ -823,7 +823,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "B71",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005210.1",
@@ -831,7 +831,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "wheat infecting strain; isolate: Br48",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005211.1",
@@ -839,7 +839,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "wheat infecting strain; isolate: Br48",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005212.1",
@@ -847,7 +847,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "wheat infecting strain; isolate: Br48",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005213.1",
@@ -855,7 +855,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "wheat infecting strain; isolate: Br48",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005214.1",
@@ -863,7 +863,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "wheat infecting strain; isolate: Br48",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005215.1",
@@ -871,7 +871,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "wheat infecting strain; isolate: Br48",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005216.1",
@@ -879,7 +879,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "wheat infecting strain; isolate: Br48",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005217.1",
@@ -887,7 +887,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "wheat infecting strain; isolate: Br48",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005218.1",
@@ -895,7 +895,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005219.1",
@@ -903,7 +903,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005220.1",
@@ -911,7 +911,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005221.1",
@@ -919,7 +919,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005222.1",
@@ -927,7 +927,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005223.1",
@@ -935,7 +935,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005224.1",
@@ -943,7 +943,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005225.1",
@@ -951,7 +951,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "LpKY97",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005226.1",
@@ -959,7 +959,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "LpKY97",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005227.1",
@@ -967,7 +967,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "LpKY97",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005228.1",
@@ -975,7 +975,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "LpKY97",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005229.1",
@@ -983,7 +983,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "LpKY97",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000523.1",
@@ -991,7 +991,7 @@
    "organism": "Penicillium camemberti",
    "strain": "IIF8SW-F2",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005230.1",
@@ -999,7 +999,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "LpKY97",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005231.1",
@@ -1007,7 +1007,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "70-15",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005232.1",
@@ -1015,7 +1015,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "70-15",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005233.1",
@@ -1023,7 +1023,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "70-15",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005234.1",
@@ -1031,7 +1031,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "70-15",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005235.1",
@@ -1039,7 +1039,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "70-15",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005236.1",
@@ -1047,7 +1047,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "Guy11",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005237.1",
@@ -1055,7 +1055,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "Guy11",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005238.1",
@@ -1063,7 +1063,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "Guy11",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005239.1",
@@ -1071,7 +1071,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "Guy11",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000524.1",
@@ -1079,7 +1079,7 @@
    "organism": "Penicillium roqueforti",
    "strain": "LCP06133",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005240.1",
@@ -1087,7 +1087,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "O-135",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005241.1",
@@ -1095,7 +1095,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "O-135",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005242.1",
@@ -1103,7 +1103,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "O-135",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005243.1",
@@ -1111,7 +1111,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "O-135",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005244.1",
@@ -1119,7 +1119,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "O-135",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005245.1",
@@ -1127,7 +1127,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "O-135",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005246.1",
@@ -1135,7 +1135,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "O-137",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005247.1",
@@ -1143,7 +1143,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "O-137",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005248.1",
@@ -1151,7 +1151,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "O-137",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005249.1",
@@ -1159,7 +1159,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "O-137",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005250.1",
@@ -1167,7 +1167,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "O-137",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005251.1",
@@ -1175,7 +1175,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "O-219",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005252.1",
@@ -1183,7 +1183,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "O-219",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005253.1",
@@ -1191,7 +1191,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "O-219",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005254.1",
@@ -1199,7 +1199,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "O-219",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005255.1",
@@ -1207,7 +1207,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "O-219",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005256.1",
@@ -1215,7 +1215,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "O-219",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005257.1",
@@ -1223,7 +1223,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "O-219",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005258.1",
@@ -1231,7 +1231,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005259.1",
@@ -1239,7 +1239,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005260.1",
@@ -1247,7 +1247,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005261.1",
@@ -1255,7 +1255,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005262.1",
@@ -1263,7 +1263,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005263.1",
@@ -1271,7 +1271,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005264.1",
@@ -1279,7 +1279,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005265.1",
@@ -1287,7 +1287,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "P131",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005266.1",
@@ -1295,7 +1295,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "P131",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005267.1",
@@ -1303,7 +1303,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "P131",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005268.1",
@@ -1311,7 +1311,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "P131",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005269.1",
@@ -1319,7 +1319,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "P131",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005270.1",
@@ -1327,7 +1327,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "P131",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005271.1",
@@ -1335,7 +1335,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "T3",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005272.1",
@@ -1343,7 +1343,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "T3",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005273.1",
@@ -1351,7 +1351,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "T3",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005274.1",
@@ -1359,7 +1359,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "T3",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005275.1",
@@ -1367,7 +1367,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "T3",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005276.1",
@@ -1375,7 +1375,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "T3",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005277.1",
@@ -1383,7 +1383,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "TF05-1MC7",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005278.1",
@@ -1391,7 +1391,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "TF05-1MC7",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005279.1",
@@ -1399,7 +1399,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "TF05-1MC7",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005280.1",
@@ -1407,7 +1407,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "TF05-1MC7",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005281.1",
@@ -1415,7 +1415,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "TF05-1MC7",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005282.1",
@@ -1423,7 +1423,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "TF05-1MC7",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005283.1",
@@ -1431,7 +1431,7 @@
    "organism": "Pyricularia oryzae",
    "strain": "TF05-1MC7",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005284.1",
@@ -1439,7 +1439,7 @@
    "organism": "Penicillium salamii",
    "strain": "",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005285.1",
@@ -1447,7 +1447,7 @@
    "organism": "Penicillium chrysogenum",
    "strain": "P2niaD18",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005286.1",
@@ -1455,7 +1455,7 @@
    "organism": "Penicillium camemberti",
    "strain": "FM013",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005287.1",
@@ -1463,7 +1463,7 @@
    "organism": "Penicillium rubens",
    "strain": "Wisconsin541255",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005288.1",
@@ -1471,7 +1471,7 @@
    "organism": "Botrytis cinerea",
    "strain": "B0510",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005289.1",
@@ -1479,7 +1479,7 @@
    "organism": "Verticillium dahliae",
    "strain": "CQ2",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005290.1",
@@ -1487,7 +1487,7 @@
    "organism": "Verticillium dahliae",
    "strain": "XJ592",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005291.1",
@@ -1495,7 +1495,7 @@
    "organism": "Verticillium dahliae",
    "strain": "CQ2",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005292.1",
@@ -1503,7 +1503,7 @@
    "organism": "Verticillium dahliae",
    "strain": "XJ592",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005293.1",
@@ -1511,7 +1511,7 @@
    "organism": "Verticillium dahliae",
    "strain": "JR2",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005295.1",
@@ -1519,7 +1519,7 @@
    "organism": "Verticillium dahliae",
    "strain": "MPI-CAGE",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005298.1",
@@ -1527,7 +1527,7 @@
    "organism": "Verticillium dahliae",
    "strain": "Gf-Cb5",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000530.1",
@@ -1535,7 +1535,7 @@
    "organism": "Aspergillus lentulus",
    "strain": "IFM 60648",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005304.1",
@@ -1543,7 +1543,7 @@
    "organism": "Verticillium longisporum",
    "strain": "VL20",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005305.1",
@@ -1551,7 +1551,7 @@
    "organism": "Verticillium dahliae",
    "strain": "VdB09",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005306.1",
@@ -1559,7 +1559,7 @@
    "organism": "Verticillium dahliae",
    "strain": "CBS385.49",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005307.1",
@@ -1567,7 +1567,7 @@
    "organism": "Verticillium dahliae",
    "strain": "GF1192",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005308.1",
@@ -1575,7 +1575,7 @@
    "organism": "Verticillium dahliae",
    "strain": "GF1300",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005311.1",
@@ -1583,7 +1583,7 @@
    "organism": "Verticillium dahliae",
    "strain": "JR2",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005318.1",
@@ -1591,7 +1591,7 @@
    "organism": "Verticillium dahliae",
    "strain": "VdB09",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005319.1",
@@ -1599,7 +1599,7 @@
    "organism": "Verticillium dahliae",
    "strain": "Vd-H5",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000532.1",
@@ -1607,7 +1607,7 @@
    "organism": "Exserohilum rostratum",
    "strain": "ER1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005320.1",
@@ -1615,7 +1615,7 @@
    "organism": "Verticillium dahliae",
    "strain": "Vd-R1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005321.1",
@@ -1623,7 +1623,7 @@
    "organism": "Verticillium isaacii",
    "strain": "PD660",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB0005323.1",
@@ -1631,7 +1631,7 @@
    "organism": "Verticillium dahliae",
    "strain": "JR2",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000533.1",
@@ -1639,7 +1639,7 @@
    "organism": "Aspergillus nidulans",
    "strain": "SP-2605-48",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000536.1",
@@ -1647,7 +1647,7 @@
    "organism": "Trichoderma asperellum",
    "strain": "TAIK4",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000542.1",
@@ -1655,7 +1655,7 @@
    "organism": "Fonsecaea pedrosoi",
    "strain": "CBS 271.37",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000547.1",
@@ -1663,7 +1663,7 @@
    "organism": "Penicillium roqueforti",
    "strain": "LCP06133",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000551.1",
@@ -1671,7 +1671,7 @@
    "organism": "Trichoderma asperellum",
    "strain": "CBS 433.97",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000555.1",
@@ -1679,7 +1679,7 @@
    "organism": "Alternaria tenuissima",
    "strain": "FERA 743",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000560.1",
@@ -1687,7 +1687,7 @@
    "organism": "Penicillium sp",
    "strain": "str12",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000568.1",
@@ -1695,7 +1695,7 @@
    "organism": "Fonsecaea pedrosoi",
    "strain": "CBS 271.37",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000569.1",
@@ -1703,7 +1703,7 @@
    "organism": "Fusarium fujikuroi",
    "strain": "E282",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000577.1",
@@ -1711,7 +1711,7 @@
    "organism": "Fusarium oxysporum",
    "strain": "MPISDFRAT0094",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000590.1",
@@ -1719,7 +1719,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "A1160",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000593.1",
@@ -1727,7 +1727,7 @@
    "organism": "Morchella conica",
    "strain": "CCBAS932",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000597.1",
@@ -1735,7 +1735,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "E-1-46-2",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000598.1",
@@ -1743,7 +1743,7 @@
    "organism": "Aspergillus sojae",
    "strain": "NBRC4239",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000599.1",
@@ -1751,7 +1751,7 @@
    "organism": "Aspergillus welwitschiae",
    "strain": "CBS13954b",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000600.1",
@@ -1759,7 +1759,7 @@
    "organism": "Fusarium oxysporum",
    "strain": "VPRI42420",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000607.1",
@@ -1767,7 +1767,7 @@
    "organism": "Fusarium oxysporum",
    "strain": "F1004",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000613.1",
@@ -1775,7 +1775,7 @@
    "organism": "Talaromyces marneffei",
    "strain": "11CN-20-091",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000618.1",
@@ -1783,7 +1783,7 @@
    "organism": "Bipolaris zeicola",
    "strain": "GZL10",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000619.1",
@@ -1791,7 +1791,7 @@
    "organism": "Penicillium roqueforti",
    "strain": "DTO 032-C6",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000621.1",
@@ -1799,7 +1799,7 @@
    "organism": "Penicillium rubens",
    "strain": "43M1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000623.1",
@@ -1807,7 +1807,7 @@
    "organism": "Penicillium roqueforti",
    "strain": "LCP06133",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000637.1",
@@ -1815,7 +1815,7 @@
    "organism": "Penicillium sp. IBT 35674x",
    "strain": "",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000638.1",
@@ -1823,7 +1823,7 @@
    "organism": "Penicillium oxalicum",
    "strain": "SGAir0226",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000643.1",
@@ -1831,7 +1831,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "47-4",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000644.1",
@@ -1839,7 +1839,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "47-4",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000645.1",
@@ -1847,7 +1847,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "NRZ-2017-076",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000646.1",
@@ -1855,7 +1855,7 @@
    "organism": "Penicillium rolfsii",
    "strain": "F1880",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000647.1",
@@ -1863,7 +1863,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "NRZ-2017-282",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000654.1",
@@ -1871,7 +1871,7 @@
    "organism": "Penicillium sp",
    "strain": "str12",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000655.1",
@@ -1879,7 +1879,7 @@
    "organism": "Aspergillus sojae",
    "strain": "SMF134",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000657.1",
@@ -1887,7 +1887,7 @@
    "organism": "Talaromyces marneffei",
    "strain": "11CN-20-091",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000658.1",
@@ -1895,7 +1895,7 @@
    "organism": "Talaromyces marneffei",
    "strain": "11CN-20-091",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000659.1",
@@ -1903,7 +1903,7 @@
    "organism": "Talaromyces marneffei",
    "strain": "11CN-20-091",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000660.1",
@@ -1911,7 +1911,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "CAPA D",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000661.1",
@@ -1919,7 +1919,7 @@
    "organism": "Talaromyces marneffei",
    "strain": "11CN-20-091",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000662.1",
@@ -1927,7 +1927,7 @@
    "organism": "Fonsecaea pedrosoi",
    "strain": "CBS 271.37",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000663.1",
@@ -1935,7 +1935,7 @@
    "organism": "Fonsecaea pedrosoi",
    "strain": "CBS 271.37",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000664.1",
@@ -1943,7 +1943,7 @@
    "organism": "Fonsecaea pedrosoi",
    "strain": "CBS 271.37",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000665.1",
@@ -1951,7 +1951,7 @@
    "organism": "Fonsecaea pedrosoi",
    "strain": "CBS 271.37",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000666.1",
@@ -1959,7 +1959,7 @@
    "organism": "Cladophialophora psammophila",
    "strain": "CBS 110553",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000667.1",
@@ -1967,7 +1967,7 @@
    "organism": "Cladophialophora psammophila",
    "strain": "CBS 110553",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000668.1",
@@ -1975,7 +1975,7 @@
    "organism": "Macrophomina phaseolina",
    "strain": "mp102",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000676.1",
@@ -1983,7 +1983,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "08-36-03-25",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000682.1",
@@ -1991,7 +1991,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "47-10",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000683.1",
@@ -1999,7 +1999,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "47-10",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000685.1",
@@ -2007,7 +2007,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "47-10",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000700.1",
@@ -2015,7 +2015,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "09-7500806",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000701.1",
@@ -2023,7 +2023,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "09-7500806",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000710.1",
@@ -2031,7 +2031,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "12-7504462",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000720.1",
@@ -2039,7 +2039,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "12-7505220",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000739.1",
@@ -2047,7 +2047,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "A-fum-AFIS-13708-CDC-14",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000759.1",
@@ -2055,7 +2055,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "A-fum-AFUG-100413-0667",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000764.1",
@@ -2063,7 +2063,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "A-fum-COH-400",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000765.1",
@@ -2071,7 +2071,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "A-fum-COH-400",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000773.1",
@@ -2079,7 +2079,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "A-fum-COH-762",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000776.1",
@@ -2087,7 +2087,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "A-fum-COH-880",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000778.1",
@@ -2095,7 +2095,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "A-fum-COH-880",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000779.1",
@@ -2103,7 +2103,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "A-fum-COH-880",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000816.1",
@@ -2111,7 +2111,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "Afu-218-E11",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000839.1",
@@ -2119,7 +2119,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "Af65",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000850.1",
@@ -2127,7 +2127,7 @@
    "organism": "Aspergillus flavus",
    "strain": "Og0222",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000871.1",
@@ -2135,7 +2135,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "AF100-1-8",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000909.1",
@@ -2143,7 +2143,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "AF100-3B",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB000996.1",
@@ -2151,7 +2151,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "AF100-12-18",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB001649.1",
@@ -2159,7 +2159,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "ATCC42202",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB001652.1",
@@ -2167,7 +2167,7 @@
    "organism": "Aspergillus flavus",
    "strain": "Og0222",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB001665.1",
@@ -2175,7 +2175,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "A1160",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB001743.1",
@@ -2183,7 +2183,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "B5258_CDC-22",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB001747.1",
@@ -2191,7 +2191,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "B5269_CDC-24",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB001750.1",
@@ -2199,7 +2199,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "B5269_CDC-24",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB001760.1",
@@ -2207,7 +2207,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "B5289_CDC-25",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB001761.1",
@@ -2215,7 +2215,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "B5289_CDC-25",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB001774.1",
@@ -2223,7 +2223,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "B5461_CDC-2",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB001817.1",
@@ -2231,7 +2231,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "B6893_CDC-4",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB001824.1",
@@ -2239,7 +2239,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "B7444_CDC-7",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB001828.1",
@@ -2247,7 +2247,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "B7518_CDC-26",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB001832.1",
@@ -2255,7 +2255,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "B7586_CDC-30",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB001833.1",
@@ -2263,7 +2263,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "B7586_CDC-30",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB001838.1",
@@ -2271,7 +2271,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "B7594_CDC-27",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB001862.1",
@@ -2279,7 +2279,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "CF098",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB001874.1",
@@ -2287,7 +2287,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "CM2141",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB001884.1",
@@ -2295,7 +2295,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "CM2733",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB001895.1",
@@ -2303,7 +2303,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "CM3249b",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB001902.1",
@@ -2311,7 +2311,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "CM3262",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB001903.1",
@@ -2319,7 +2319,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "CM3262",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB001911.1",
@@ -2327,7 +2327,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "CM4602",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB001913.1",
@@ -2335,7 +2335,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "CM4602",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB001917.1",
@@ -2343,7 +2343,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "CM4946",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB001932.1",
@@ -2351,7 +2351,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "CM6458",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB001935.1",
@@ -2359,7 +2359,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "CM7510",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB001936.1",
@@ -2367,7 +2367,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "CM7510",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB001945.1",
@@ -2375,7 +2375,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "CM7560",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB001955.1",
@@ -2383,7 +2383,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "CM7632",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB001962.1",
@@ -2391,7 +2391,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "F4S1B",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB001968.1",
@@ -2399,7 +2399,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "F7763",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB001982.1",
@@ -2407,7 +2407,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "F12636",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB001995.1",
@@ -2415,7 +2415,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "F14403",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB001999.1",
@@ -2423,7 +2423,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "F14513G",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002003.1",
@@ -2431,7 +2431,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "F14946G",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002020.1",
@@ -2439,7 +2439,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "F16134",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002021.1",
@@ -2447,7 +2447,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "F16134",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002039.1",
@@ -2455,7 +2455,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "F18085",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002057.1",
@@ -2463,7 +2463,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "F20140",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002096.1",
@@ -2471,7 +2471,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "IFM-59355-1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002107.1",
@@ -2479,7 +2479,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "IFM-59356-1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002109.1",
@@ -2487,7 +2487,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "IFM-59356-1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002167.1",
@@ -2495,7 +2495,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "ISSF-21",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002184.1",
@@ -2503,7 +2503,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "MO54056EXP",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002193.1",
@@ -2511,7 +2511,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "MO68507EXP",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002200.1",
@@ -2519,7 +2519,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "MO69250EXP",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002211.1",
@@ -2527,7 +2527,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "MO79587EXP",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002214.1",
@@ -2535,7 +2535,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "MO91298SB",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002216.1",
@@ -2543,7 +2543,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "MO91298SB",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002231.1",
@@ -2551,7 +2551,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "RSF2S8",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002242.1",
@@ -2559,7 +2559,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "SF1S6",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002244.1",
@@ -2567,7 +2567,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "SF2S6",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002260.1",
@@ -2575,7 +2575,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "47-10",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002274.1",
@@ -2583,7 +2583,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "NRZ-2017-076",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002275.1",
@@ -2591,7 +2591,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "A1160",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002279.1",
@@ -2599,7 +2599,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "CEA10-lr",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002280.1",
@@ -2607,7 +2607,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "CEA10-lr",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002281.1",
@@ -2615,7 +2615,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "CEA10-lr",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002282.1",
@@ -2623,7 +2623,7 @@
    "organism": "Aspergillus fumigatus",
    "strain": "CEA10-lr",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002295.1",
@@ -2631,7 +2631,7 @@
    "organism": ".",
    "strain": "",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002296.1",
@@ -2639,7 +2639,7 @@
    "organism": "Gaeumannomyces tritici",
    "strain": "R3111a1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002297.1",
@@ -2647,7 +2647,7 @@
    "organism": "Gaeumannomyces tritici",
    "strain": "R3111a1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002298.1",
@@ -2655,7 +2655,7 @@
    "organism": "Gaeumannomyces tritici",
    "strain": "R3111a1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002299.1",
@@ -2663,7 +2663,7 @@
    "organism": "Gaeumannomyces tritici",
    "strain": "R3111a1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002300.1",
@@ -2671,7 +2671,7 @@
    "organism": "Gaeumannomyces tritici",
    "strain": "R3111a1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002301.1",
@@ -2679,7 +2679,7 @@
    "organism": "Gaeumannomyces tritici",
    "strain": "R3111a1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002302.1",
@@ -2687,7 +2687,7 @@
    "organism": "Gaeumannomyces tritici",
    "strain": "R3111a1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002303.1",
@@ -2695,7 +2695,7 @@
    "organism": "Gaeumannomyces tritici",
    "strain": "R3111a1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002304.1",
@@ -2703,7 +2703,7 @@
    "organism": "Gaeumannomyces tritici",
    "strain": "R3111a1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002305.1",
@@ -2711,7 +2711,7 @@
    "organism": "Gaeumannomyces tritici",
    "strain": "R3111a1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002306.1",
@@ -2719,7 +2719,7 @@
    "organism": "Gaeumannomyces tritici",
    "strain": "R3111a1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002307.1",
@@ -2727,7 +2727,7 @@
    "organism": "Gaeumannomyces tritici",
    "strain": "R3111a1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002308.1",
@@ -2735,7 +2735,7 @@
    "organism": "Gaeumannomyces tritici",
    "strain": "R3111a1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002309.1",
@@ -2743,7 +2743,7 @@
    "organism": "Gaeumannomyces tritici",
    "strain": "R3111a1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002310.1",
@@ -2751,7 +2751,7 @@
    "organism": "Gaeumannomyces tritici",
    "strain": "R3111a1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002311.1",
@@ -2759,7 +2759,7 @@
    "organism": "Gaeumannomyces tritici",
    "strain": "R3111a1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002312.1",
@@ -2767,7 +2767,7 @@
    "organism": "Gaeumannomyces tritici",
    "strain": "R3111a1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002313.1",
@@ -2775,7 +2775,7 @@
    "organism": "Gaeumannomyces tritici",
    "strain": "R3111a1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002314.1",
@@ -2783,7 +2783,7 @@
    "organism": "Gaeumannomyces tritici",
    "strain": "R3111a1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002315.1",
@@ -2791,7 +2791,7 @@
    "organism": "Gaeumannomyces tritici",
    "strain": "R3111a1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002316.1",
@@ -2799,7 +2799,7 @@
    "organism": "Gaeumannomyces tritici",
    "strain": "R3111a1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002317.1",
@@ -2807,7 +2807,7 @@
    "organism": "Gaeumannomyces tritici",
    "strain": "R3111a1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002318.1",
@@ -2815,7 +2815,7 @@
    "organism": "Gaeumannomyces tritici",
    "strain": "R3111a1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002319.1",
@@ -2823,7 +2823,7 @@
    "organism": "Gaeumannomyces tritici",
    "strain": "R3111a1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002320.1",
@@ -2831,7 +2831,7 @@
    "organism": "Gaeumannomyces tritici",
    "strain": "R3111a1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002321.1",
@@ -2839,7 +2839,7 @@
    "organism": "Gaeumannomyces tritici",
    "strain": "R3111a1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002322.1",
@@ -2847,7 +2847,7 @@
    "organism": "Gaeumannomyces tritici",
    "strain": "R3111a1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002323.1",
@@ -2855,7 +2855,7 @@
    "organism": "Gaeumannomyces tritici",
    "strain": "R3111a1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002324.1",
@@ -2863,7 +2863,7 @@
    "organism": "Gaeumannomyces tritici",
    "strain": "R3111a1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002342.1",
@@ -2871,7 +2871,7 @@
    "organism": "Verticillium isaacii",
    "strain": "PD618",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002343.1",
@@ -2879,7 +2879,7 @@
    "organism": "Verticillium dahliae",
    "strain": "XJ511",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002344.1",
@@ -2887,7 +2887,7 @@
    "organism": "Verticillium dahliae",
    "strain": "VD991",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002346.1",
@@ -2895,7 +2895,7 @@
    "organism": "Verticillium longisporum",
    "strain": "VLB2",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002347.1",
@@ -2903,7 +2903,7 @@
    "organism": "Verticillium dahliae",
    "strain": "DK045",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002348.1",
@@ -2911,7 +2911,7 @@
    "organism": "Verticillium zaregamsianum",
    "strain": "PD739",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002353.1",
@@ -2919,7 +2919,7 @@
    "organism": "Verticillium tricorpus",
    "strain": "PD593",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002357.1",
@@ -2927,7 +2927,7 @@
    "organism": "Verticillium isaacii",
    "strain": "PD660",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002358.1",
@@ -2935,7 +2935,7 @@
    "organism": "Verticillium dahliae",
    "strain": "GF1207",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002359.1",
@@ -2943,7 +2943,7 @@
    "organism": "Verticillium dahliae",
    "strain": "VD991",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   },
   {
    "id": "ab5f1d891200/SSB002361.1",
@@ -2951,7 +2951,7 @@
    "organism": "Verticillium isaacii",
    "strain": "VSO1",
    "folder": "ab5f1d891200",
-   "folder_path": "/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results"
+   "folder_path": "/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results"
   }
  ],
  "genomeKey": "Redulis_v2.2.1_nuclear_v6_final",

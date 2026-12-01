@@ -208,7 +208,7 @@ describe("the server's answers about opened folders are read as recorded (T759)"
 
   it('words a folder briefly: the end of its path, its count and what it will not load', () => {
     assert.strictEqual(folderLabel('/data/batch'), '/data/batch');
-    assert.strictEqual(folderLabel('/Users/alexandre/funsuite-batch/starbase-curated-mac-partial'), '…/funsuite-batch/starbase-curated-mac-partial');
+    assert.strictEqual(folderLabel('/Users/localuser/funsuite-batch/starbase-curated-mac-partial'), '…/funsuite-batch/starbase-curated-mac-partial');
     assert.strictEqual(folderLabel('/a'), '/a');
     assert.strictEqual(folderLabel('/'), '/');
     assert.strictEqual(folderCountWords({ sampleCount: 138, loadableCount: 138 }), '138 samples');

@@ -284,7 +284,7 @@ describe('The two pickers\' panels, drawn open (T796, mock-ups a2 and a5)', () =
     assert.deepStrictEqual([field.attrs.type, field.attrs['aria-label'], field.attrs.placeholder], ['search', 'Filter the samples', 'Filter 369 samples by id, organism or strain']);
     assert.strictEqual(fullText(find(panel, (n) => n.attrs?.role === 'status')), '369 of 369 samples');
     const lists = everyNode(panel).filter((n) => n.tag === 'ul');
-    assert.deepStrictEqual(lists.map((l) => l.attrs['aria-label']), ['Results folder of this server', '/Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results']);
+    assert.deepStrictEqual(lists.map((l) => l.attrs['aria-label']), ['Results folder of this server', '/Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results']);
     const items = everyNode(panel).filter((n) => n.attrs?.['data-picker-item'] !== undefined);
     assert.strictEqual(items.length, 369);
     assert.ok(items.every((a) => a.tag === 'a' && a.attrs.tabindex === '-1' && a.attrs.href.startsWith('#/s/') && a.attrs.href.endsWith('/all/dashboard')), 'every sample is a link to its dashboard, never a tab stop of its own');

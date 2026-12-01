@@ -3,14 +3,14 @@
   "method": "smips",
   "citation": "Wolf T, Shelest V, Nath N, Shelest E. CASSIS and SMIPS: promoter-based prediction of secondary metabolite gene clusters in eukaryotic genomes. Bioinformatics. 2016;32(8):1138-1143. doi:10.1093/bioinformatics/btv713",
   "tool_version": {
-    "smips_script": "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl",
+    "smips_script": "/Users/localuser/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl",
     "smips_commit": "cfbd7fce69faaf47ae291b3c2fe4d2e37b15f478",
     "perl": "v5.22.2",
     "interproscan_executable": null,
     "interproscan": null
   },
   "sample": "NC_007199.1",
-  "input": "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/data/genomes/NC_007199.1",
+  "input": "/Users/localuser/Documents/work/dev/FunSuite-BGC-NP/data/genomes/NC_007199.1",
   "proteins_file": "proteins.fasta",
   "annotation_file": "annotation.tsv",
   "interproscan_tsv": "proteins.fasta.tsv",
@@ -53,7 +53,7 @@
       "step": "smips",
       "command": [
         "/private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/73ffa381-91d4-4146-b8e1-6a84af76bbef/scratchpad/smips-perl/bin/perl",
-        "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl",
+        "/Users/localuser/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl",
         "/private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/73ffa381-91d4-4146-b8e1-6a84af76bbef/scratchpad/fixture-work/results/NC_007199.1/smips/proteins.fasta.tsv"
       ],
       "returncode": 0,

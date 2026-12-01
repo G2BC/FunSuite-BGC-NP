@@ -23,7 +23,7 @@ Before the full batch, update the host's checkout to the tag, so every run recor
 
 ```bash
 git -C ~/funsuite-ebc pull
-rsync -a --exclude '/web/node_modules' ~/funsuite-ebc/ alexanderlenz@ebc-compute-16.ebc.uu.se:/mnt/sda/vogan_lab/alexander/FunSuite-BGC-NP/
+rsync -a --exclude '/web/node_modules' ~/funsuite-ebc/ <user>@<linux-host>:/mnt/sda/vogan_lab/alexander/FunSuite-BGC-NP/
 ```
 
 Then on the host, `scripts/starbase_batch/README.md`, "On a Linux workstation".

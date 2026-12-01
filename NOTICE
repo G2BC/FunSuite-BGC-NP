@@ -125,8 +125,8 @@ General Public License, as section 13 of the AGPL-3.0 provides.
   each copy."
 
 - MITE (Minimum Information about a Tailoring Enzyme), release 1.32, Zenodo 10.5281/zenodo.23469341,
-  dedicated to the public domain under CC0 1.0 (no attribution required; cited as Zdouc et al.,
-  Nucleic Acids Research 2025, DOI 10.1093/nar/gkaf969). `funsuite setup --tools refhits` (T270)
+  dedicated to the public domain under CC0 1.0 (no attribution required; cited as Rutz et al.,
+  Nucleic Acids Research 2026, 54(D1): D635-D642, DOI 10.1093/nar/gkaf969). `funsuite setup --tools refhits` (T270)
   downloads it; tests/fixtures/annotation/reference_homology/ copies four of its entries.
 
 - FunBGCs (the Matsuda group's manually curated fungal BGCs; Tang and Matsuda, Nature
@@ -258,7 +258,7 @@ General Public License, as section 13 of the AGPL-3.0 provides.
   redistribute it. Gene Prediction's Pfam domain scan reads it and records the release in its report.
 
 - Starbase (T554, tests/fixtures/gene_prediction/starships/), licensed CC BY 4.0: Forsythe AE,
-  Gluck-Thaler E, Vogan AA, "starbase: A Database and Toolkit for Exploration of Extremely Large
+  Gluck-Thaler E, Vogan AA, "starbase: A Database and Toolkit for Exploring Giant Cargo-Carrying
   Mobile Elements in Fungi", bioRxiv 2025, DOI 10.64898/2025.12.04.686951 (CC BY); the database
   v0.1.0-pre is Zenodo 10.5281/zenodo.17533381 (CC BY 4.0, read 2026-10-30) and its code,
   github.com/FungAGE/starbase, is MIT. Three Starship GenBank files (SSB000002.1, SSB000003.1 and
@@ -411,7 +411,7 @@ licences. FunSuite's licence does not change any of these terms.
 - LOCALIZER, the predictor of chloroplast and mitochondrial transit peptides and nuclear localization
   signals for plant proteins and for fungal effectors inside the plant cell
   (T831; https://github.com/JanaSperschneider/LOCALIZER, commit f9ed4cb6061f148ccd8d1142628cfbad168926a8;
-  Sperschneider, Catanzariti, DeBoer, Petre, Gardiner, Singh, Taylor, Dodds, Jones, Manners, Kazan and Taylor,
+  Sperschneider, Catanzariti, DeBoer, Petre, Gardiner, Singh, Dodds and Taylor,
   Scientific Reports 7:44598, 2017, DOI 10.1038/srep44598) and the WEKA 3.6.12 and NLStradamus programs it starts,
   run by `funsuite setup --tools localizer`, `funsuite localizer` and BGC Annotate's `host_localization`
   annotator as separate processes: LOCALIZER is licensed by CSIRO "on the terms of the GNU General Public License

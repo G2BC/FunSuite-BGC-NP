@@ -11,10 +11,10 @@
 | CPUs this process may use | 48 (the affinity of this process) |
 | Memory | 503 GiB total, 487 GiB available |
 | Load average | 36.38 31.74 24.54 (1, 5 and 15 minutes, at the start) |
-| Batch folder | /mnt/sda/vogan_lab/alexander/funsuite-batch on /dev/sda (ext4), 39.4 TB free of 55.8 TB |
-| Temporary files | TMPDIR=/mnt/sda/vogan_lab/alexander/tmp: /mnt/sda/vogan_lab/alexander/tmp on /dev/sda (ext4), 39.4 TB free of 55.8 TB |
+| Batch folder | /data/funsuite/funsuite-batch on /dev/sda (ext4), 39.4 TB free of 55.8 TB |
+| Temporary files | TMPDIR=/data/funsuite/tmp: /data/funsuite/tmp on /dev/sda (ext4), 39.4 TB free of 55.8 TB |
 | Open files limit (ulimit -n) | 1048576 soft, 1048576 hard |
-| InterProScan runs in | native (install record /mnt/sda/vogan_lab/alexander/FunSuite-BGC-NP/third_party/interproscan-6.0.3.0/funsuite_install.json: execution 'native') |
+| InterProScan runs in | native (install record /data/funsuite/FunSuite-BGC-NP/third_party/interproscan-6.0.3.0/funsuite_install.json: execution 'native') |
 | Conda | conda 26.9.4 |
 | FunSuite-BGC-NP | 0.1.0, commit 8a49cc30cb6cfec50f0b89479f8369cf301525f1, uncommitted changes: False |
 | Input | starbase-0.4.0-pre-genbank, MANIFEST.tsv sha256 d00d6d4ac6f6cbecc571281b1b3fab0c9471fa6b326f7f2b157237086fd493c8 |

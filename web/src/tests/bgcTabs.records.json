@@ -1,6 +1,6 @@
 {
  "_source": {
-  "ssb001884": "SSB001884.1, a Starship (Gene Prediction input) whose BGC matches MIBiG BGC0002173 (fumihopasides), curated structure of record: the chemical_classification.json and bioactivity_properties.json records of /Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results/SSB001884.1 (the EBC v0.2 batch, 2026-11-06), cut down to the fields the two tabs read (the bulky metadata of the ClassyFire, NP-Classifier and ADMET-AI runs is left out; every value kept is unchanged)",
+  "ssb001884": "SSB001884.1, a Starship (Gene Prediction input) whose BGC matches MIBiG BGC0002173 (fumihopasides), curated structure of record: the chemical_classification.json and bioactivity_properties.json records of /Users/localuser/funsuite-batch/starbase-curated-ebc-v0.2/results/SSB001884.1 (the EBC v0.2 batch, 2026-11-06), cut down to the fields the two tabs read (the bulky metadata of the ClassyFire, NP-Classifier and ADMET-AI runs is left out; every value kept is unchanged)",
   "af293": "Aspergillus fumigatus Af293 (GCF_000002655.1, a whole genome): the records of BGC_015_NC_007196.1 and BGC_045_NC_007199.1 (a predicted structure each; NP-Classifier answered, ClassyFire did not) in chemical_classification.json and bioactivity_properties.json of the Af293 results tree, cut down the same way"
  },
  "ssb001884": {

@@ -3,11 +3,11 @@
   "method": "smips",
   "citation": "Wolf T, Shelest V, Nath N, Shelest E. CASSIS and SMIPS: promoter-based prediction of secondary metabolite gene clusters in eukaryotic genomes. Bioinformatics. 2016;32(8):1138-1143. doi:10.1093/bioinformatics/btv713",
   "tool_version": {
-    "smips_script": "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl",
+    "smips_script": "/Users/localuser/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl",
     "smips_commit": "cfbd7fce69faaf47ae291b3c2fe4d2e37b15f478",
     "smips_commit_error": null,
     "perl": "v5.22.0",
-    "interproscan_install": "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/interproscan-6.0.3.0",
+    "interproscan_install": "/Users/localuser/Documents/work/dev/FunSuite-BGC-NP/third_party/interproscan-6.0.3.0",
     "interproscan": "6.0.3.0",
     "interproscan_commit": "f3dd58b038afaccf6bbe7969f2c22ac10be592b4",
     "interproscan_commit_error": null,
@@ -43,7 +43,7 @@
     "interproscan_citation": "Blum M, Hobbs E, Florentino L, Bateman A. InterProScan 6: a modern large-scale protein function annotation pipeline. Bioinform Adv. 2026;6(1):vbag141. doi:10.1093/bioadv/vbag141"
   },
   "sample": "NC_007199.1",
-  "input": "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/data/genomes/NC_007199.1",
+  "input": "/Users/localuser/Documents/work/dev/FunSuite-BGC-NP/data/genomes/NC_007199.1",
   "proteins_file": "proteins.fasta",
   "annotation_file": "annotation.tsv",
   "interproscan_tsv": "proteins.fasta.tsv",
@@ -78,11 +78,11 @@
       "step": "interproscan",
       "mode": "run",
       "command": [
-        "/Users/alexandre/miniforge3/envs/funsuite-smips/bin/nextflow",
+        "/Users/localuser/miniforge3/envs/funsuite-smips/bin/nextflow",
         "-log",
         "/private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/9f8b3219-4593-4be6-a6bb-7ba62a79c294/scratchpad/T255/smips/results/NC_007199.1/smips/interproscan_nextflow.log",
         "run",
-        "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/interproscan-6.0.3.0/pipeline/main.nf",
+        "/Users/localuser/Documents/work/dev/FunSuite-BGC-NP/third_party/interproscan-6.0.3.0/pipeline/main.nf",
         "-profile",
         "docker",
         "-work-dir",
@@ -90,7 +90,7 @@
         "--input",
         "/private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/9f8b3219-4593-4be6-a6bb-7ba62a79c294/scratchpad/T255/smips/results/NC_007199.1/smips/proteins.fasta",
         "--datadir",
-        "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/interproscan-6.0.3.0/data",
+        "/Users/localuser/Documents/work/dev/FunSuite-BGC-NP/third_party/interproscan-6.0.3.0/data",
         "--interpro",
         "110.0",
         "--skip-interpro-version-check",
@@ -116,8 +116,8 @@
     {
       "step": "smips",
       "command": [
-        "/Users/alexandre/miniforge3/envs/funsuite-smips/bin/perl",
-        "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl",
+        "/Users/localuser/miniforge3/envs/funsuite-smips/bin/perl",
+        "/Users/localuser/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl",
         "/private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/9f8b3219-4593-4be6-a6bb-7ba62a79c294/scratchpad/T255/smips/results/NC_007199.1/smips/proteins.fasta.tsv"
       ],
       "returncode": 0,

@@ -1,25 +1,25 @@
-$ /private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/73ffa381-91d4-4146-b8e1-6a84af76bbef/scratchpad/smips-perl/bin/perl /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl /private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/73ffa381-91d4-4146-b8e1-6a84af76bbef/scratchpad/fixture-work/results/NC_007199.1/smips/proteins.fasta.tsv
-keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 516.
-keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 524.
-keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 526.
-keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 545.
-keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 733.
-keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 754.
-keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 831.
-keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 832.
-keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 833.
-keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 834.
-keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 835.
-keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 837.
-keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 838.
-keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 839.
-keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 840.
-keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 841.
-keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 842.
-keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 844.
-keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 846.
-keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 871.
-keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 871.
+$ /private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/73ffa381-91d4-4146-b8e1-6a84af76bbef/scratchpad/smips-perl/bin/perl /Users/localuser/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl /private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/73ffa381-91d4-4146-b8e1-6a84af76bbef/scratchpad/fixture-work/results/NC_007199.1/smips/proteins.fasta.tsv
+keys on reference is experimental at /Users/localuser/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 516.
+keys on reference is experimental at /Users/localuser/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 524.
+keys on reference is experimental at /Users/localuser/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 526.
+keys on reference is experimental at /Users/localuser/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 545.
+keys on reference is experimental at /Users/localuser/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 733.
+keys on reference is experimental at /Users/localuser/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 754.
+keys on reference is experimental at /Users/localuser/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 831.
+keys on reference is experimental at /Users/localuser/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 832.
+keys on reference is experimental at /Users/localuser/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 833.
+keys on reference is experimental at /Users/localuser/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 834.
+keys on reference is experimental at /Users/localuser/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 835.
+keys on reference is experimental at /Users/localuser/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 837.
+keys on reference is experimental at /Users/localuser/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 838.
+keys on reference is experimental at /Users/localuser/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 839.
+keys on reference is experimental at /Users/localuser/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 840.
+keys on reference is experimental at /Users/localuser/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 841.
+keys on reference is experimental at /Users/localuser/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 842.
+keys on reference is experimental at /Users/localuser/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 844.
+keys on reference is experimental at /Users/localuser/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 846.
+keys on reference is experimental at /Users/localuser/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 871.
+keys on reference is experimental at /Users/localuser/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 871.
 [WARNING] Overlapping domains in protein "AFUA_6G03480": <30 [A] 450> and <440 [PP] 510>
 NRPS, PKS, and DMATS genes:
 NRPS 2

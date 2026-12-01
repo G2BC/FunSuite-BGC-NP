@@ -62,7 +62,7 @@ Real outputs of miniprot 0.18-r281 (2026-10-30) for `tests/test_miniprot_parse.p
 
 ## `real/ssb000429_1_tool_genes.json` (T766)
 
-The 80 kept genes and the 12 run records of the report of the Starbase Starship SSB000429.1 (`funsuite gene-prediction`, strategy `combined`, EBC workstation, 2026-11-07;
+The 80 kept genes and the 12 run records of the report of the Starbase Starship SSB000429.1 (`funsuite gene-prediction`, strategy `combined`, Linux workstation, 2026-11-07;
 `b_step0_gene_prediction/gene_prediction.json`), cut down by `make_tool_genes_fixture.py` to what the counts of the genes per tool read: for each run its tool, label, role,
 state, `genes_called`, method, version and reasons; for each gene its locus tag, span, strand, `sources`, `support`, `curation`, `host_source`, `projected_from` and `family`;
 the status of the host-model record (`placement_failed`: the sequence did not place on the host assembly, so the host run failed); and the plain tallies (`Counter` over the
@@ -72,7 +72,7 @@ dataset carries for the same report (the script's third argument, which needs th
 
 ## `real/host_curation_genes.json` (T783)
 
-Nine real genes of the kept 368-Starship EBC batch (the Gene Prediction reports of the v0.2.0 run, read-only), cut to the fields the gene flag `weak_gene_model` reads: sample, locus
+Nine real genes of the kept 368-Starship workstation batch (the Gene Prediction reports of the v0.2.0 run, read-only), cut to the fields the gene flag `weak_gene_model` reads: sample, locus
 tag, `curation`, `host_source`, stored `flags` and `support`. One or two genes of each host curation the batch holds: `host_confirmed` (1 predictor and no intact alignment, and 1 and
 1), `host_recovered` and `host_corrected` (1 and 0, and 0 and 0) and `host_model_conflict` (the only shape the batch has: an intact alignment, because the prediction stays only when the
 protein evidence favours it), and two `family_domain_choice` genes with no `host_source` and no alignment count. `tests/test_weak_gene_model.py` runs the rule over them; the cases the
@@ -80,7 +80,7 @@ batch does not hold (a conflict gene with no alignment, a family choice with a `
 
 ## `web/src/tests/genePrediction.support.json` (T790)
 
-The Gene Prediction summaries of two real Starships of the kept 368-Starship EBC batch, SSB002279.1 (46 kept genes) and SSB000683.1 (58), as the server's merge puts them in the dataset
+The Gene Prediction summaries of two real Starships of the kept 368-Starship workstation batch, SSB002279.1 (46 kept genes) and SSB000683.1 (58), as the server's merge puts them in the dataset
 (`gene_prediction_summary`, the code under test), cut down by `make_gene_support_fixture.py` to what the support figure and the tools table read: the strategy, policy version, limit,
 input record and length, gene count, level, flags, `gene_flags`, the tools (tool, label, role, state, version, `genes_called`, `genes_kept`, `genes_supported`, `evidence_models`),
 `gene_support` whole (one entry for each kept gene) and `weak_flag_source`. Both reports are of policy 1.18.0, written before the flag `weak_gene_model`, so `weak_flag_source` is

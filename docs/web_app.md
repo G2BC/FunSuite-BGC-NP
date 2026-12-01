@@ -1,5 +1,11 @@
 # Web app and REST API
 
+This page is the reference of the web app and its REST API. For a first run, from an upload to the dashboard, read [`quick_start.md`](quick_start.md).
+
+![The Starship dashboard of SSB002279.1: the element map with its genes coloured by role, above the Gene Prediction section](images/starship_dashboard.png)
+
+*The Starship dashboard (the top of the page; the whole page is [`images/starship_dashboard_full.png`](images/starship_dashboard_full.png)). The sections of both dashboards are described under* The dashboards *below.*
+
 
 `FunSuite-BGC-NP` includes a high-performance, multi-threaded client-server architecture (`funsuite server` / `funsuite serve` / `funsuite view`) pairing a Python standard-library REST API backend (`src/funsuite_bgc_np/server/`) with an interactive React 18 + Vite + TailwindCSS discovery studio.
 

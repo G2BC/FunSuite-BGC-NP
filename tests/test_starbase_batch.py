@@ -548,7 +548,7 @@ def _linux(**changes):
         return namedtuple("Usage", "total used free")(total, total - free, free)
 
     system = module.linux_system(
-        changes.get("batch_dir", "/mnt/sda/vogan_lab/alexander/funsuite-batch/starbase-curated"),
+        changes.get("batch_dir", "/mnt/sda/funsuite/funsuite-batch/starbase-curated"),
         read=lambda path: changes.get("files", LINUX_FILES).get(path, ""), run=run, usage=usage, environ=changes.get("environ", {}),
         open_files=lambda: (1024, 1048576), usable_cpus=lambda: 48,
         interproscan=lambda: ("native", "install record funsuite_install.json: container_engine 'native'"))
@@ -567,7 +567,7 @@ def test_the_linux_record_reads_the_host_from_its_files_and_commands_and_calls_n
         "cpus_usable": "48 (the affinity of this process)",
         "memory": "503 GiB total, 492 GiB available",
         "load_average": "12.31 11.90 11.40 (1, 5 and 15 minutes, at the start)",
-        "batch_dir": "/mnt/sda/vogan_lab/alexander/funsuite-batch/starbase-curated on /dev/sda1 (ext4), 36.6 TB free of 50.7 TB",
+        "batch_dir": "/mnt/sda/funsuite/funsuite-batch/starbase-curated on /dev/sda1 (ext4), 36.6 TB free of 50.7 TB",
         "tmpdir": "TMPDIR unset, /tmp: /tmp on /dev/sdb2 (ext4), 0.7 GB free of 117.0 GB",
         "open_files": "1024 soft, 1048576 hard",
         "interproscan": "native (install record funsuite_install.json: container_engine 'native')",
