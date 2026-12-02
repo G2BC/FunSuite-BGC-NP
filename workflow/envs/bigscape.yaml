@@ -24,9 +24,8 @@
 # the partition one seed selects is a property of this scikit-learn and this numpy, not of BiG-SCAPE
 # alone; pyhmmer sets the domain hits (BiG-SCAPE warns about versions older than 0.8.2, an env_start
 # offset that changes the DSS).
-# `-e ../..` installs the funsuite package (editable) from the repository root. conda runs
-# the pip section from this file's directory (workflow/envs/) and Snakemake copies the file
-# into <workdir>/.snakemake/conda/ before creating the env, so both resolve to the root.
+# The funsuite package (editable, from the repository root) and every PyPI package are installed by bigscape.post-deploy.sh, pinned and
+# hash-checked, not by a `pip:` section: Snakemake builds an environment from a pin (an explicit conda package list, which carries no PyPI package) alone.
 name: funsuite-bigscape
 channels:
   - conda-forge
@@ -44,5 +43,3 @@ dependencies:
   - pyhmmer=0.12.3
   - pandas>=2.0
   - pip
-  - pip:
-      - "-e ../.."

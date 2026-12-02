@@ -38,16 +38,19 @@ private HDF5 root: ``helixer_linux.post-deploy.sh``), and :func:`perl_xs_build_e
 Snakemake's own copy of those two rule environments cannot be given the same variables (it starts the script itself), so on Linux the rules take a twin spec with a twin script that sets
 them (T662, :func:`rule_env_file`, ``cassis_linux.yaml`` and ``icsbgc_linux.yaml``); the macOS specs and every Mac's Snakemake environment hash are untouched.
 
-Locked environments (T450): beside a spec, ``<spec stem>.<platform>.pin.txt`` is the explicit package list (``conda list --explicit --md5``) of an
+Locked environments: beside a spec, ``<spec stem>.<platform>.pin.txt`` is the explicit package list (``conda list --explicit --md5``) of an
 environment that passed ``funsuite setup --check-only``. Snakemake reads that file itself (``snakemake/deployment/conda.py``: the platform is conda's, so
 ``osx-64`` for the Rosetta environments, whose rule copies are built under ``CONDA_SUBDIR=osx-64``; the pin's bytes enter ``Env._get_hash``, and a failed
 install from it falls back to the yaml with a warning), and so does :func:`ensure_tool_env`: a named environment is created with ``conda create --file`` from
-the pin of its platform when one exists (a pin it cannot install stops setup, never a yaml fallback: the user, 2026-11-07, decision 84), the post-deploy script unchanged, and the pin is part of :func:`spec_fingerprint`. An explicit list carries conda
-packages only, so **a spec with a ``pip:`` section is never pinned** (Snakemake would build its environment from the pin and install none of the PyPI packages
-nor the editable ``-e ../..``): ``tests/test_env_pins.py`` fails a pin beside one. ``scripts/linux_host/export_env_pins.sh`` writes the pins from the named
-environments of a host, reading them only.
+the pin of its platform when one exists (a pin it cannot install stops setup, never a yaml fallback), the post-deploy script follows, and the pin is part of
+:func:`spec_fingerprint`. An explicit list carries conda packages only, and Snakemake builds an environment from the pin alone, so **no spec has a ``pip:``
+section**: ``<spec stem>.post-deploy.sh`` installs the PyPI packages (each ``name==version`` with the sha256 of its files, installed with pip's
+``--no-deps --require-hashes``) and the funsuite package, editable, from the repository root two directories above the script, which is ``workflow/envs/`` when
+:func:`run_post_deploy` runs it and ``<workdir>/.snakemake/conda/`` when Snakemake runs its copy. ``scripts/pip_pins.py`` writes and checks those lists, and
+``tests/test_env_pins.py`` fails a pin beside a spec with a ``pip:`` section and a spec that is neither pinned nor listed with the reason it is not.
+``scripts/linux_host/export_env_pins.sh`` writes the pins from the environments of a host, reading them only.
 
-Python packages still come only from those specs: nothing here pip-installs a package itself.
+Python packages still come only from those specs and their post-deploy scripts: nothing here pip-installs a package itself.
 """
 
 from __future__ import annotations
@@ -143,7 +146,7 @@ RAICHU_ENV_VAR = "FUNSUITE_RAICHU_ENV"
 #: conda platform of the ``rosetta`` environments on Apple silicon (x86-64, run by Rosetta 2).
 ROSETTA_PLATFORM = "osx-64"
 
-#: ``<spec stem>.<platform>.pin.txt`` is the explicit package list Snakemake and ``funsuite setup`` create an environment from (T450).
+#: ``<spec stem>.<platform>.pin.txt`` is the explicit package list Snakemake and ``funsuite setup`` create an environment from.
 PIN_SUFFIX = "pin.txt"
 
 
@@ -154,7 +157,7 @@ class CondaEnvSpec:
     key: str
     file: str
     name: str
-    #: ``True`` when the spec installs the funsuite package (``-e ../..``), so the tools that
+    #: ``True`` when the spec's post-deploy script installs the funsuite package (editable, from the repository root), so the tools that
     #: run in it are verified inside it with ``check_tool_health``.
     carries_funsuite: bool = True
     #: Environments reached from elsewhere (the dedicated tool environments and the helpers):

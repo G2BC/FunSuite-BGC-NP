@@ -12,10 +12,8 @@
 # @loader_path/../rdkit/.dylibs/libRDKitAbbreviations"). biopython is pinned to the funsuite
 # base requirement (>=1.78,<1.82, shared with antiSMASH) as a conda package because 1.81 has
 # no wheel for python 3.12; python is kept below 3.13 for the same reason.
-# `-e ../..[structure]` installs the funsuite package (editable) from the repository root with
-# pikachu-chem (molecular weight). conda runs the pip section from this file's directory
-# (workflow/envs/) and Snakemake copies the file into <workdir>/.snakemake/conda/ before
-# creating the env, so both resolve to the root.
+# The funsuite package (editable, from the repository root) and every PyPI package are installed by admet_ai.post-deploy.sh, pinned and
+# hash-checked, not by a `pip:` section: Snakemake builds an environment from a pin (an explicit conda package list, which carries no PyPI package) alone.
 name: funsuite-admet-ai
 channels:
   - conda-forge
@@ -30,6 +28,3 @@ dependencies:
   - scikit-learn>=1.4
   - tqdm>=4.66
   - pip
-  - pip:
-      - "admet-ai==2.0.1"
-      - "-e ../..[structure]"

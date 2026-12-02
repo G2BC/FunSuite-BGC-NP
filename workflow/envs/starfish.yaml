@@ -9,9 +9,8 @@
 # and perl are deliberately absent too: the adapter puts this env's bin/ first on PATH, so
 # a copy here would shadow the package's pinned hmmer=3.3.2 / bedtools=2.30.0 and the perl
 # that carries starfish's modules.
-# `-e ../..` installs the funsuite package (editable) from the repository root. conda runs
-# the pip section from this file's directory (workflow/envs/) and Snakemake copies the file
-# into <workdir>/.snakemake/conda/ before creating the env, so both resolve to the root.
+# The funsuite package (editable, from the repository root) and every PyPI package are installed by starfish.post-deploy.sh, pinned and
+# hash-checked, not by a `pip:` section: Snakemake builds an environment from a pin (an explicit conda package list, which carries no PyPI package) alone.
 name: funsuite-starfish
 channels:
   - conda-forge
@@ -21,5 +20,3 @@ dependencies:
   - python>=3.10
   - biopython>=1.78,<1.82
   - pip
-  - pip:
-      - "-e ../.."

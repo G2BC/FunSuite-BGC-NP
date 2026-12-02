@@ -27,6 +27,8 @@
 #   82, not 81; T488, T450). The pin is unchanged.
 # Platforms: solved for osx-arm64 (built and run), linux-64 and osx-64 (solved only), 2026-10-19; every
 # package has a native osx-arm64 build, so no Rosetta.
+# fair-esm 2.0.0, the only PyPI package, is installed by deeploc2.post-deploy.sh, pinned and hash-checked, not by a `pip:` section: an explicit package list
+# (deeploc2.<platform>.pin.txt) carries conda packages only.
 name: funsuite-deeploc2
 channels:
   - conda-forge
@@ -44,5 +46,3 @@ dependencies:
   - matplotlib-base=3.9.4
   - setuptools=75.8.2
   - pip
-  - pip:
-      - fair-esm==2.0.0

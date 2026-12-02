@@ -160,7 +160,7 @@ copies the program. What they carry from third parties:
 ### 3.2 In-process imports, per interpreter
 
 FunSuite's code runs in the root env and in every tool env that installs the funsuite package
-(`-e ../..`). Only the imports below are in-process; everything else is a subprocess.
+(an editable install of the repository, made by the post-deploy script of its spec). Only the imports below are in-process; everything else is a subprocess.
 
 | Interpreter | FunSuite code there | Third-party code imported | Licence (source) |
 | --- | --- | --- | --- |

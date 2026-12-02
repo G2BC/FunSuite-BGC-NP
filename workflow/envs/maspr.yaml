@@ -24,6 +24,8 @@
 # linux-aarch64 has no binary and cannot run MASPR.
 # Verified on 2026-09-23: this env solves and builds on osx-arm64 and upstream's module it runs
 # called 19 of the 28 distinct A domains of GCA_014839625.1 end to end. Not exercised on linux-64.
+# Upstream's pins (torch, pandas, numpy, scikit-learn, rdkit, fair-esm, fastapi, uvicorn, requests) and everything they need are installed by
+# maspr.post-deploy.sh, pinned and hash-checked, not by a `pip:` section: an explicit package list (maspr.<platform>.pin.txt) carries conda packages only.
 name: funsuite-maspr
 channels:
   - conda-forge
@@ -31,13 +33,3 @@ channels:
 dependencies:
   - python=3.10
   - pip
-  - pip:
-      - torch==2.2.0
-      - pandas==1.4.2
-      - numpy==1.24.3
-      - scikit-learn==1.0.2
-      - rdkit==2022.03.3
-      - fair-esm==2.0.0
-      - fastapi==0.115.0
-      - uvicorn==0.31.0
-      - requests==2.32.3

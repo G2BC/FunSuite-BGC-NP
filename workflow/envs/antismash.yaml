@@ -17,10 +17,8 @@
 # `download-antismash-databases --database-dir <root>` and every run passes `--databases <root>`,
 # with <root> = third_party/antismash/databases (or FUNSUITE_ANTISMASH_DIR), so this env and
 # Snakemake's copy of it share one download.
-# `-e ../..` installs the funsuite package (editable) from the repository root, for the rule
-# (`funsuite antismash` runs inside it). conda runs the pip section from this file's directory
-# (workflow/envs/) and Snakemake copies the file into <workdir>/.snakemake/conda/ before
-# creating the env, so both resolve to the root.
+# The funsuite package (editable, from the repository root) and every PyPI package are installed by antismash.post-deploy.sh, pinned and
+# hash-checked, not by a `pip:` section: Snakemake builds an environment from a pin (an explicit conda package list, which carries no PyPI package) alone.
 name: funsuite-antismash
 channels:
   - conda-forge
@@ -30,5 +28,3 @@ dependencies:
   - python=3.11
   - antismash=8.0.4
   - pip
-  - pip:
-      - "-e ../.."

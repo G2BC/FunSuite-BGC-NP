@@ -10,9 +10,8 @@
 # refuses a manifest of another version), so two installs must not resolve two releases. 2.2.8 was bioconda's newest linux-64 build on
 # 2026-11-03 and is what the Mac had installed. eggNOG-mapper's DIAMOND 2.1.24 stays a recorded exception (docs/bgc_annotate.md, section 18 item 2).
 # Only the base funsuite package is needed (no extras).
-# `-e ../..` installs the funsuite package (editable) from the repository root. conda runs
-# the pip section from this file's directory (workflow/envs/) and Snakemake copies the file
-# into <workdir>/.snakemake/conda/ before creating the env, so both resolve to the root.
+# The funsuite package (editable, from the repository root) and every PyPI package are installed by mibig_blast.post-deploy.sh, pinned and
+# hash-checked, not by a `pip:` section: Snakemake builds an environment from a pin (an explicit conda package list, which carries no PyPI package) alone.
 name: funsuite-mibig-blast
 channels:
   - conda-forge
@@ -23,5 +22,3 @@ dependencies:
   - diamond==2.2.8
   - biopython>=1.78,<1.82
   - pip
-  - pip:
-      - "-e ../.."

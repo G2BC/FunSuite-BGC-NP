@@ -19,9 +19,8 @@
 # setuptools < 81 keeps `pkg_resources` importable: pygustus imports it (`from pkg_resources import
 # resource_filename`) when f-bgm.py starts, and setuptools 82 and later ship none. Unpinned, the
 # linux-64 build of 2026-11-02 took a newer setuptools and every f-BGM run exited 1 (T666).
-# `-e ../..` installs the funsuite package (editable) from the repository root. conda runs
-# the pip section from this file's directory (workflow/envs/) and Snakemake copies the file
-# into <workdir>/.snakemake/conda/ before creating the env, so both resolve to the root.
+# The funsuite package (editable, from the repository root) and every PyPI package are installed by fbgm.post-deploy.sh, pinned and
+# hash-checked, not by a `pip:` section: Snakemake builds an environment from a pin (an explicit conda package list, which carries no PyPI package) alone.
 name: funsuite-fbgm
 channels:
   - pytorch
@@ -39,5 +38,3 @@ dependencies:
   - tqdm>=4.66
   - setuptools<81
   - pip
-  - pip:
-      - "-e ../..[ml,web]"

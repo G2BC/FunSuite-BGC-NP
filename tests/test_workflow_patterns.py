@@ -493,7 +493,21 @@ def _load_bgc_mining_input_functions(config: dict):
 
 
 ENVS_DIR = REPO_ROOT / "workflow" / "envs"
-PIP_EDITABLE_RE = re.compile(r"^-e \.\./\.\.(?:\[([a-z,]+)\])?$")
+
+
+def _load_pip_pins():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("pip_pins", REPO_ROOT / "scripts" / "pip_pins.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["pip_pins"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+pip_pins = _load_pip_pins()
+#: The editable install of the funsuite package in a post-deploy script: from the repository root the script finds two directories above its own.
+PIP_EDITABLE_RE = re.compile(r'^python -m pip install --no-deps -e "\$repo(?:\[([a-z,]+)\])?"$')
 
 #: Extras each env installs on top of the base package (T04). A rule that only shells out
 #: to a binary needs no extra; the ML and chemoinformatics stacks are extras so that the
@@ -662,13 +676,15 @@ def _requirement_name(spec: str) -> str:
 class TestEnvFilesInstallFunsuite(unittest.TestCase):
     """Every per-tool env installs funsuite with the extra its rule needs (T04)."""
 
-    def _pip_section(self, env_path: Path) -> list:
+    def _script_code(self, env_path: Path) -> list[str]:
+        """The code lines (no comments, no blank lines) of the post-deploy script that installs the PyPI packages of the spec ``env_path``."""
         env = yaml.safe_load(env_path.read_text(encoding="utf-8"))
         deps = env.get("dependencies", [])
-        self.assertIn("pip", deps, f"{env_path.name}: conda dependencies must include 'pip'")
-        sections = [d["pip"] for d in deps if isinstance(d, dict) and "pip" in d]
-        self.assertEqual(len(sections), 1, f"{env_path.name}: expected exactly one pip: section")
-        return sections[0]
+        self.assertIn("pip", deps, f"{env_path.name}: conda dependencies must include 'pip' (the post-deploy script runs `python -m pip`)")
+        self.assertEqual([d for d in deps if isinstance(d, dict)], [], f"{env_path.name}: no `pip:` section, the PyPI packages are the post-deploy script's")
+        script = env_path.with_name(env_path.stem + ".post-deploy.sh")
+        self.assertTrue(script.is_file(), f"missing {script.name}")
+        return [line for line in script.read_text(encoding="utf-8").splitlines() if line.strip() and not line.lstrip().startswith("#")]
 
     def test_every_env_installs_funsuite_editable_from_repo_root(self):
         env_files = sorted(ENVS_DIR.glob("*.yaml"))
@@ -680,10 +696,13 @@ class TestEnvFilesInstallFunsuite(unittest.TestCase):
         for env_path in env_files:
             if env_path.name in HELPER_ENVS:
                 continue
-            editable = [str(line) for line in self._pip_section(env_path) if str(line).startswith("-e ")]
-            self.assertEqual(len(editable), 1, f"{env_path.name}: expected one '-e ../..' line, got {editable}")
+            editable = [line for line in self._script_code(env_path) if "pip install" in line and " -e " in line]
+            self.assertEqual(len(editable), 1, f"{env_path.name}: expected one editable install of the funsuite package, got {editable}")
+            if env_path.name == "classyfire.yaml":  # the one spec nothing builds, so it has no pinned PyPI list: pip resolves what the package needs
+                self.assertEqual(editable, ['python -m pip install -e "$repo"'])
+                continue
             match = PIP_EDITABLE_RE.match(editable[0])
-            self.assertIsNotNone(match, f"{env_path.name}: {editable[0]!r} must be '-e ../..' or '-e ../..[extra,...]'")
+            self.assertIsNotNone(match, f"{env_path.name}: {editable[0]!r} must install -e \"$repo\" or -e \"$repo[extra,...]\" with --no-deps")
             extras = set(match.group(1).split(",")) if match.group(1) else set()
             self.assertEqual(extras, EXPECTED_ENV_EXTRAS[env_path.name], f"{env_path.name}: unexpected extras")
 
@@ -716,34 +735,32 @@ class TestEnvFilesInstallFunsuite(unittest.TestCase):
         self.assertEqual(optional["all"], ["funsuite-bgc-np[ml,structure,web]"])
 
     def _post_deploy_text(self, env_name: str, package: str, version: str) -> str:
-        """The env's post-deploy script, which alone installs ``package``: pinned and
-        hash-checked, never from the pip section and never at run time (T05)."""
-        pip_names = {_requirement_name(str(line)) for line in self._pip_section(ENVS_DIR / env_name)}
-        self.assertNotIn(package, pip_names, f"{env_name}: {package} must not be in the pip section")
+        """The env's post-deploy script, which alone installs ``package``: pinned and hash-checked, never from a pip section and never at run time."""
+        code = self._script_code(ENVS_DIR / env_name)
         script = ENVS_DIR / env_name.replace(".yaml", ".post-deploy.sh")
-        self.assertTrue(script.is_file(), f"missing {script.name}")
         text = script.read_text(encoding="utf-8")
-        self.assertIn("--require-hashes", text)
-        self.assertIn(f"{package}=={version}", text, f"{script.name} does not pin {package}")
-        self.assertIn("--hash=sha256:", text)
+        self.assertIn("python -m pip install --no-deps --require-hashes -r /dev/stdin <<'REQ'", code)
+        pinned = {entry.key: entry for entry in pip_pins.script_requirements(text)}
+        self.assertIn(package, pinned, f"{script.name} does not pin {package}")
+        self.assertEqual(pinned[package].version, version)
+        self.assertTrue(pinned[package].hashes, f"{script.name}: {package} has no sha256")
         return text
 
     def test_raichu_is_installed_pinned_without_deps(self):
-        """raichu 1.0.2 pins biopython==1.76, which cannot resolve with antiSMASH's 1.81."""
-        self.assertIn("--no-deps", self._post_deploy_text("raichu.yaml", "raichu", "1.0.2"))
+        """raichu 1.0.2 pins biopython==1.76, which cannot resolve with antiSMASH's 1.81: it is installed without dependency resolution, and `pip check` is not run."""
+        text = self._post_deploy_text("raichu.yaml", "raichu", "1.0.2")
+        self.assertNotIn("pip check", "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#")))
 
-    def test_funbgcex_is_installed_pinned_with_its_requirements_resolved(self):
-        """T47: funbgcex 1.0.1 is installed with dependency resolution on, and the env file
-        carries exactly the bounds upstream declares (PyPI requires_dist of 1.0.1), so pip
-        installs nothing else and `pip check` passes."""
+    def test_funbgcex_is_installed_pinned_with_everything_it_needs(self):
+        """funbgcex 1.0.1 and TensorFlow 2.21.0 are in the hash-checked list with their requirements, the env file carries exactly the bounds upstream declares
+        (PyPI requires_dist of 1.0.1), and `pip check` fails on any requirement left unsatisfied."""
         text = self._post_deploy_text("funbgcex.yaml", "funbgcex", "1.0.1")
-        self.assertNotIn("--no-deps", text)
         self.assertIn("pip check", text)
+        self.assertIn("tensorflow", {entry.key for entry in pip_pins.script_requirements(text)})
         env = yaml.safe_load((ENVS_DIR / "funbgcex.yaml").read_text(encoding="utf-8"))
         conda_specs = [d for d in env["dependencies"] if isinstance(d, str)]
         for upstream_bound in ("biopython>=1.85,<2", "pandas>=2.2.3,<3", "natsort>=8.4,<9"):
             self.assertIn(upstream_bound, conda_specs)
-        self.assertIn("tensorflow", {_requirement_name(str(line)) for line in self._pip_section(ENVS_DIR / "funbgcex.yaml")})
         pyproject = _load_pyproject()
         if pyproject:
             base = {_requirement_name(s): s for s in pyproject["project"]["dependencies"]}
