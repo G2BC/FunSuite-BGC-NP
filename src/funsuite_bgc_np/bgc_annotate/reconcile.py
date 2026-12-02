@@ -355,6 +355,9 @@ class ProteinClass:
     subclass_fallback_prefixes: tuple[str, ...] = ()
     #: The generic name of a gene of this class (policy P18, rung N4, card T476), or ``None`` when the class names no protein by itself.
     product_name: str | None = None
+    #: ``True``: the class's ``product_name`` is read after every other rung of the ladder (the signature rungs and the structural neighbour's), so it names only a gene that nothing else names
+    #: and never replaces a name another rung gives; ``False``: rung N4's place, above the KO and InterPro rungs.
+    product_name_last: bool = False
     #: The EC groups whose IUBMB definition is this class (card T534: ``2.1.1.`` methyltransferases): a characterized reference whose EC
     #: numbers all lie in them names this class for a gene that has none. Not ``ec_prefixes``, the allow-list of the consistency check.
     ec_defines: tuple[str, ...] = ()
@@ -944,6 +947,9 @@ def parse_resources(
         _require("product_name" in raw, f"{where}: product_name is required (a generic name, or null: policy P18)")
         product_name = raw["product_name"]
         _require(product_name is None or (isinstance(product_name, str) and bool(product_name.strip())), f"{where}: product_name is a name or null")
+        product_name_last = raw.get("product_name_last", False)
+        _require(isinstance(product_name_last, bool), f"{where}: product_name_last is true or false")
+        _require(not product_name_last or product_name is not None, f"{where}: product_name_last needs a product_name")
         classes.append(
             ProteinClass(
                 id=class_id,
@@ -964,6 +970,7 @@ def parse_resources(
                 subclass_prefixes=tuple(str(prefix) for prefix in subclass_prefixes),
                 subclass_fallback_prefixes=tuple(str(prefix) for prefix in subclass_fallback_prefixes),
                 product_name=product_name,
+                product_name_last=product_name_last,
                 ec_defines=tuple(str(prefix) for prefix in raw.get("ec_defines") or ()),
                 label_step_0=str(raw["label_step_0"]) if raw.get("label_step_0") else None,
                 fallback=fallback_matcher,

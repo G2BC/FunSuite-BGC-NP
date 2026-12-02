@@ -18,9 +18,10 @@ import re
 
 import pytest
 import yaml
-from test_annotation_reconcile import ALL_DONE, RESOURCES, done, pfam, tc, tf_call
+from test_annotation_reconcile import ALL_DONE, RESOURCES, done, pfam, resources_with, tc, tf_call
 from test_ec_consensus import NOM, egg_ec, hitec_ec
 from test_new_roles import SHIPPED, assigned, dom, role_class
+from test_product_name_rungs import ipr, named
 from test_role_enzyme_rules import one
 
 from funsuite_bgc_np.bgc_annotate import reconcile as rc
@@ -45,18 +46,30 @@ ROLE_CLASSES = {
     "phosphoribosyltransferase": ("other_enzymatic", ["IPR000836"], "phosphoribosyltransferase domain-containing protein"),
     "endosulfine": ("other_cellular", ["IPR006760"], "endosulfine family protein"),
 }
-#: The classes that name a family and give no role; ``None``: the class names no protein (the naming rungs below N4 name the gene, as before).
+#: The classes that name a family and give no role. Their name is read after every other rung (`product_name_last`).
 NAMING_CLASSES = {
     "ankyrin_repeat_protein": (["IPR002110", "IPR036770", "IPR050663", "IPR050776", "IPR052050", "IPR050889"], "ankyrin repeat-containing protein"),
     "f_box_protein": (["IPR001810", "IPR036047", "IPR038946"], "F-box domain-containing protein"),
-    "btb_poz_protein": (["IPR011333", "IPR000210"], "BTB/POZ domain-containing protein"),
+    "btb_poz_protein": (["IPR000210"], "BTB/POZ domain-containing protein"),
     "leucine_rich_repeat_protein": (["IPR032675"], "leucine-rich repeat-containing protein"),
-    "tpr_repeat_protein": (["IPR011990", "IPR019734"], None),
-    "wd40_repeat_protein": (["IPR015943", "IPR036322", "IPR001680", "IPR019775"], "WD40 repeat-containing protein"),
-    "kelch_repeat_protein": (["IPR011043", "IPR015915"], "kelch-type beta-propeller domain-containing protein"),
-    "ring_finger_protein": (["IPR001841", "IPR013083", "IPR017907", "IPR047134"], None),
+    "tpr_repeat_protein": (["IPR019734"], "tetratricopeptide repeat-containing protein"),
+    "wd40_repeat_protein": (["IPR001680", "IPR019775"], "WD40 repeat-containing protein"),
+    "kelch_repeat_protein": (["IPR006652", "IPR011498"], "kelch-type beta-propeller domain-containing protein"),
+    "ring_finger_protein": (["IPR001841", "IPR017907", "IPR047134"], "RING-type zinc finger domain-containing protein"),
     "kinase_like_fold_protein": (["IPR011009"], "protein kinase-like domain-containing protein"),
     "pth11_like_rhodopsin_protein": (["IPR049326", "IPR052337"], "rhodopsin domain-containing protein"),
+}
+#: The two classes that give a role and whose name is read last too: the family's InterPro names are more specific than the generic one.
+NAME_LAST_ROLE_CLASSES = ("aph_like_phosphotransferase", "cyclin")
+#: Homologous superfamilies that match proteins of other kinds, so no class names them: the fold is shared (SKP1 and the HAC6 family, the PHD fingers, the 7-bladed lactonases and cycloisomerases, Est1).
+BROAD_SUPERFAMILIES = {
+    "IPR011333": "SKP1/BTB/POZ",
+    "IPR013083": "RING/FYVE/PHD",
+    "IPR015943": "WD40/YVTN",
+    "IPR036322": "WD40 repeat",
+    "IPR011043": "galactose oxidase/kelch",
+    "IPR015915": "Kelch-type beta-propeller",
+    "IPR011990": "TPR-like helical",
 }
 #: Families the check against the literature or the data left out, and why (the tests below hold the table of reasons to what the files say).
 LEFT_OUT = {
@@ -100,7 +113,8 @@ class TestTheClasses:
             assert (klass.role, klass.product_name) == (role, name), klass_id
         for klass_id, (_entries, name) in NAMING_CLASSES.items():
             klass = SHIPPED.klass(klass_id)
-            assert (klass.role, klass.product_name) == (None, name), klass_id
+            assert (klass.role, klass.product_name, klass.product_name_last) == (None, name, True), klass_id
+        assert {k.id for k in SHIPPED.classes if k.product_name_last} == {*NAMING_CLASSES, *NAME_LAST_ROLE_CLASSES}
         # `enzyme: true` and no `ec_prefixes`: a class of a family says nothing of a gene's reaction, so an accepted EC and the integrity label stay what they were
         assert all(SHIPPED.klass(k).enzyme and not SHIPPED.klass(k).ec_prefixes for k in (*ROLE_CLASSES, *NAMING_CLASSES))
         # no role is added: the nine classes give two roles that exist, the naming classes none
@@ -139,6 +153,58 @@ class TestTheClasses:
         # the BAH homologous superfamily alone is no BAH domain: no class
         assert role_class([pfam("PF99999", interpro="IPR043151")]) == ("unknown_conserved", None)
         assert "BAH domain" in SHIPPED.klass("chromatin_reader").label
+
+
+class TestAClassNameNeverReplacesAnotherName:
+    """The name of a class that says ``product_name_last`` is read after every other rung of the naming ladder: it names a gene nothing else names and never replaces an informative name."""
+
+    def test_a_gene_nothing_else_names_takes_the_class_name_at_rung_n4(self):
+        # a superfamily nobody has signed (the table's row is proposed) names no gene: the class's name does
+        sf = ipr("IPR036770", "Ankyrin repeat-containing domain superfamily", "Homologous_superfamily", 10, 290)
+        assert named([sf], length=300) == ("ankyrin repeat-containing protein", "N4_family_name")
+        gene = one([pfam("PF99999", interpro="IPR036770")])
+        assert (gene.protein_class, gene.role) == ("ankyrin_repeat_protein", "unknown_conserved")
+
+    def test_a_name_another_rung_gives_stays(self):
+        ankyrin, f_box = ipr("IPR002110", "Ankyrin repeat", "Repeat", 10, 200), ipr("IPR001810", "F-box domain", "Domain", 220, 290, pfam_id="PF00646")
+        assert named([ankyrin, f_box], length=300) == ("ankyrin repeat and F-box domain-containing protein", "N6_interpro_name")
+        assert one([pfam("PF99999", interpro="IPR002110"), pfam("PF99998", interpro="IPR001810")]).protein_class == "ankyrin_repeat_protein"
+        # the F-box only protein 47 family keeps its own name under the F-box class
+        assert named([ipr("IPR038946", "F-box only protein 47", "Family", 10, 290)], length=300) == ("F-box only protein 47 family protein", "N6_interpro_name")
+        # a PIRSF family of the phosphotransferase fold keeps the more specific name under the phosphotransferase class
+        hygromycin = ipr("IPR016259", "Hygromycin-B kinase", "Family", 10, 290)
+        assert named([hygromycin], length=300) == ("hygromycin-B kinase family protein", "N6_interpro_name")
+        assert one([pfam("PF99999", interpro="IPR016259")]).protein_class == "aph_like_phosphotransferase"
+        # a cyclin subtype keeps the subtype
+        assert named([ipr("IPR900020", "Cyclin A/B-like", "Family", 10, 290), ipr("IPR006671", "Cyclin, N-terminal", "Domain", 20, 120, pfam_id="PF00134")], length=300) == ("cyclin A/B-like family protein", "N6_interpro_name")
+
+    def test_a_class_name_at_rung_n4_replaces_a_name_that_is_the_same_or_cleaner(self):
+        otu = ipr("IPR051346", "OTU deubiquitinase A20, Cezanne and Trabid", "Family", 10, 290)
+        assert named([otu], length=300) == ("OTU deubiquitinase", "N4_family_name")
+        assert named([ipr("IPR006760", "Endosulphine", "Family", 10, 130)], length=140) == ("endosulfine family protein", "N4_family_name")
+
+    @pytest.mark.parametrize("accession", list(BROAD_SUPERFAMILIES))
+    def test_a_broad_superfamily_on_its_own_gives_no_class(self, accession):
+        assert role_class([pfam("PF99999", interpro=accession)]) == ("unknown_conserved", None)
+
+    def test_a_beta_propeller_enzyme_is_no_wd40_repeat_protein_and_a_repeat_entry_is(self):
+        propeller = ipr("IPR015943", "WD40/YVTN repeat-like-containing domain superfamily", "Homologous_superfamily", 10, 290)
+        assert one([pfam("PF99999", interpro="IPR015943"), pfam("PF99998", interpro="IPR036322")]).protein_class is None
+        assert named([propeller], length=300) != ("WD40 repeat-containing protein", "N4_family_name")
+        assert one([pfam("PF99999", interpro="IPR001680")]).protein_class == "wd40_repeat_protein"
+        assert one([pfam("PF99999", interpro="IPR006652")]).protein_class == "kelch_repeat_protein"
+
+    def test_the_key_needs_a_name_and_a_boolean(self):
+        text = (RESOURCES / rc.CLASS_MAP_FILE).read_text(encoding="utf-8")
+        bad_type = text.replace("    product_name_last: true\n", '    product_name_last: "true"\n', 1)
+        with pytest.raises(rc.ReconciliationResourceError, match="product_name_last is true or false"):
+            resources_with(class_map=bad_type)
+        nameless = text.replace(
+            "    product_name: null  # a candidate, not a call: the name is left to rung N6\n", "    product_name: null\n    product_name_last: true\n", 1
+        )
+        assert nameless != text
+        with pytest.raises(rc.ReconciliationResourceError, match="product_name_last needs a product_name"):
+            resources_with(class_map=nameless)
 
 
 class TestPrecedence:

@@ -30,7 +30,8 @@ The rungs (``source`` is ``funsuite:<rung id>``):
   alone does not name a protein) at the identity its taxon relation allows, its name cleaned. A name
   specific to one pathway transfers only from the gene's own record.
 * ``N4_family_name``: the family that gave the gene's class names it (a TCDB family, a transcription factor's DNA-binding domain, a
-  CAZy family, a MEROPS family), else the class's ``product_name``.
+  CAZy family, a MEROPS family), else the class's ``product_name``. A class that says ``product_name_last`` (the classes of repeats, folds and families the class map
+  names without a role, and the ones whose name would be less specific than the InterPro name) is read after the last rung instead, so it names only a gene nothing else names.
 * ``N5_ko_definition``: the definition of a KEGG ortholog that KofamScan assigns and eggNOG-mapper gives too.
 * ``N6_interpro_name``: an InterPro Family entry that covers the protein, else the Domain and Repeat entries of the longest coverage (T778: a Domain entry keeps
   InterPro's curated name, an inverted name is put in order, a Repeat entry gives "<repeat> repeat-containing protein", one Domain and one Repeat entry give "<a> and
@@ -1289,7 +1290,7 @@ def _family_name(ctx: _Context) -> PredictedProduct | None:
         if found is not None:
             name, rows = found
             return ctx.product(N4, name, [*match.rows, *rows], cited=rows)
-        if klass.product_name:
+        if klass.product_name and not klass.product_name_last:
             return ctx.product(N4, klass.product_name, match.rows)
         return None
     if klass is None or not matches:
@@ -1298,6 +1299,16 @@ def _family_name(ctx: _Context) -> PredictedProduct | None:
         if inhibitor is not None:
             return ctx.product(N4, inhibitor[0], inhibitor[1])
     return None
+
+
+def _class_name_last(ctx: _Context) -> PredictedProduct | None:
+    """N4, read last: the ``product_name`` of a class that says ``product_name_last`` names a gene only when no other rung does (the signature rungs and the structural neighbour's included), so a
+    class of a family that gives a role or a class never replaces an informative name another rung gives. The source is rung N4's all the same (``funsuite:N4_family_name``)."""
+    klass = ctx.call.klass
+    if klass is None or not klass.product_name_last or not klass.product_name:
+        return None
+    match = ctx.reached().get(klass.id)
+    return ctx.product(N4, klass.product_name, match.rows) if match is not None else None
 
 
 def _ko_definition_name(ctx: _Context) -> PredictedProduct | None:
@@ -1792,6 +1803,7 @@ _RUNG_FUNCTIONS = (
     (N6B, _superfamily_name),
     (N6C, _signature_identifier_name),
     (N6D, _structure_label_name),
+    (N4, _class_name_last),  # a class that says product_name_last: after every other rung, before N7
 )
 
 

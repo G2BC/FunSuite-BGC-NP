@@ -433,7 +433,7 @@ export const CLASS_LABELS: Readonly<Record<string, string>> = {
   wd40_repeat_protein: 'WD40-repeat protein',
   kelch_repeat_protein: 'kelch-repeat protein',
   ring_finger_protein: 'RING-type zinc-finger protein',
-  kinase_like_fold_protein: 'protein-kinase-like fold protein (no kinase domain or family)',
+  kinase_like_fold_protein: 'protein-kinase-like fold protein (not called a kinase)',
   pth11_like_rhodopsin_protein: 'PTH11-like fungal rhodopsin-domain protein',
 };
 
