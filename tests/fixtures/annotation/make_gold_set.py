@@ -1,4 +1,4 @@
-"""Build the BGC Annotate gold set and the tiny protein set (card T264; ``docs/bgc_annotate.md`` §4.3, §5 and §10).
+"""Build the BGC Annotate gold set and the tiny protein set (``docs/bgc_annotate.md`` §4.3, §5 and §10).
 
 Every value written comes from two pinned sources, never from memory:
 
@@ -12,8 +12,9 @@ Every value written comes from two pinned sources, never from memory:
 
 Rules (spec §4.3): a gene's expected role is the role ``annotation_vocab.yaml`` maps its MIBiG function category to;
 ``Other`` maps to ``other_enzymatic`` only when its ``details`` name an enzymatic activity (a word in ``-ase``), else the
-gene is left out; a gene whose categories map to two roles is left out as a conflict. Every label is
-``curation_status=auto`` until the user reviews it (T264 stops for that review; T282 publishes no metric on ``auto``).
+gene is left out; a gene whose categories map to two roles is left out as a conflict. A negative control has no
+expected role, and any biosynthetic role given to it is a false positive (``biosynthetic_roles``). Every label is
+``curation_status=auto`` until a reviewer confirms or rejects it; the benchmark publishes no metric on an ``auto`` label.
 
 Run from the repository root, with the package importable (nothing here is a pipeline step; it downloads):
 
@@ -409,7 +410,9 @@ SELECTION_COLUMNS: tuple[str, ...] = (
     "chosen",
     "reason",
 )
-REVIEW_COLUMNS: tuple[str, ...] = ("kind", "mibig_accession", "gene", "protein_accession", "seq_key", "detail")
+REVIEW_COLUMNS: tuple[str, ...] = (
+    "kind", "mibig_accession", "gene", "protein_accession", "seq_key", "detail", "disposition",
+)
 
 CONTROLS = ("positive", "negative", "class_exemplar")
 #: The evidence bucket of a MIBiG function recorded with an empty evidence list (the schema asks for one at least).
@@ -417,6 +420,11 @@ NO_EVIDENCE = "(none recorded)"
 CURATION_AUTO = "auto"
 TIER_CARD = "card"
 TIER_EXTENSION = "extension"
+#: The disposition of a review note and of a label whose MIBiG function records no evidence: the label stays as MIBiG
+#: records it (it is neither changed nor dropped), and it stays ``auto`` until a reviewer confirms or rejects it.
+DISPOSITION_LABEL_KEPT = "label_kept"
+#: The ``role_rule`` of a negative control: it has no expected role, and any biosynthetic role given to it is a false positive.
+NEGATIVE_CONTROL_RULE = "control:no-biosynthetic-role"
 
 #: The ``Other`` rule of spec §4.3: its details must name an enzymatic activity (a word ending in -ase).
 ENZYME_WORD = re.compile(r"\b[a-z]{3,}ases?\b", re.IGNORECASE)
@@ -454,6 +462,14 @@ def names_enzymatic_activity(details: str) -> bool:
 def category_role_map() -> dict[str, str]:
     """MIBiG gene-function category -> role, from ``annotation_vocab.yaml`` (spec §4.3; the one place it is written)."""
     return {category: role for role, categories in vocabulary().roles.items() for category in categories}
+
+
+def biosynthetic_roles() -> frozenset[str]:
+    """The roles a negative control must not be given (a false positive): every role that maps a MIBiG gene-function
+    category other than ``Other`` (read from ``annotation_vocab.yaml``, so a role added later is never one of them)."""
+    return frozenset(
+        role for role, categories in vocabulary().roles.items() if any(category != "Other" for category in categories)
+    )
 
 
 def role_for_functions(functions: Sequence[tuple[str, str]]) -> tuple[str | None, str, str]:
@@ -906,11 +922,13 @@ def label_genes(
             })
             if not evidence:
                 review_rows.append({**identity, "kind": "no_evidence_recorded",
-                                    "detail": "MIBiG records the function with an empty evidence list"})
+                                    "detail": "MIBiG records the function with an empty evidence list",
+                                    "disposition": DISPOSITION_LABEL_KEPT})
             hint = review_hint(product, role)
             if hint:
                 review_rows.append({**identity, "kind": "review_note",
-                                    "detail": f"funsuite-heuristic:gold-review-note: {hint} (product: {product})"})
+                                    "detail": f"funsuite-heuristic:gold-review-note: {hint} (product: {product})",
+                                    "disposition": DISPOSITION_LABEL_KEPT})
     return gold_rows, review_rows
 
 
@@ -928,7 +946,7 @@ def uniprot_rows(download_dir: Path) -> list[dict]:
                 "curation_status": CURATION_AUTO,
                 "control": control,
                 "selection": f"uniprot_{control}:{pick.name}",
-                "role_rule": "",
+                "role_rule": NEGATIVE_CONTROL_RULE if control == "negative" else "",
                 "uniprot_accession": entry.accession,
                 "uniprot_entry_version": entry.entry_version,
                 "organism": entry.organism,

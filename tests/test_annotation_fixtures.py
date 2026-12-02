@@ -1,4 +1,4 @@
-"""The BGC Annotate gold set and tiny protein set (card T264; ``tests/fixtures/annotation/``).
+"""The BGC Annotate gold set and tiny protein set (``tests/fixtures/annotation/``).
 
 The fixtures were written by ``tests/fixtures/annotation/make_gold_set.py`` from pinned MIBiG 4.0 and UniProtKB files
 (its README records them). These tests read only the committed files and the builder's pure rules: no network.
@@ -23,7 +23,7 @@ FIXTURE_DIR = Path(__file__).parent / "fixtures" / "annotation"
 GOLD_DIR = FIXTURE_DIR / "gold"
 README = FIXTURE_DIR / "README.md"
 
-#: The classes the card asks the tiny set to cover, in its words (T264, step 2).
+#: The classes the tiny set covers, one protein each.
 CARD_TINY_CLASSES = {
     "p450",
     "zn2cys6_tf",
@@ -52,7 +52,7 @@ AMINO_ACIDS = re.compile(r"^[ACDEFGHIKLMNPQRSTVWYBXZUO]+$")
 
 def _builder():
     path = FIXTURE_DIR / "make_gold_set.py"
-    spec = importlib.util.spec_from_file_location("t264_make_gold_set", path)
+    spec = importlib.util.spec_from_file_location("annotation_make_gold_set", path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module  # dataclasses resolve their module through sys.modules
@@ -113,7 +113,7 @@ def test_gold_table_columns_and_values() -> None:
     seen = set()
     for row in rows:
         assert SEQUENCE_KEY_PATTERN.match(row["seq_key"]), row
-        assert row["curation_status"] == "auto"  # the user's review sets anything else (T264 stops for it)
+        assert row["curation_status"] == "auto"  # only a reviewer sets anything else
         assert row["control"] in builder.CONTROLS
         if row["control"] == "positive":
             assert re.fullmatch(r"BGC\d{7}", row["mibig_accession"]), row
@@ -129,7 +129,8 @@ def test_gold_table_columns_and_values() -> None:
             assert row["role_rule"] == rule
             identity = (row["mibig_accession"], row["mibig_gene_id"])
         else:
-            assert row["expected_role"] == "" and row["role_rule"] == "", row
+            assert row["expected_role"] == "", row
+            assert row["role_rule"] == (builder.NEGATIVE_CONTROL_RULE if row["control"] == "negative" else ""), row
             assert not row["mibig_accession"]
             assert row["uniprot_accession"] == row["protein_accession"]
             assert int(row["uniprot_entry_version"]) > 0
@@ -157,8 +158,8 @@ def test_uniprot_pins_in_the_builder_match_the_table() -> None:
     [
         ([("Scaffold biosynthesis", "")], "scaffold_biosynthesis"),
         ([("Tailoring", ""), ("Tailoring", "hydroxylation")], "tailoring"),
-        ([("Maturation", "")], "activation_processing"),  # FunSuite's mapping, reviewed with the labels
-        ([("Precursor", "")], "scaffold_biosynthesis"),  # FunSuite's mapping, reviewed with the labels
+        ([("Maturation", "")], "activation_processing"),  # FunSuite's mapping (approved)
+        ([("Precursor", "")], "scaffold_biosynthesis"),  # FunSuite's mapping (approved)
         ([("Other", "O-methyltransferase acting on the scaffold")], "other_enzymatic"),
         ([("Other", "release of the product")], None),
         ([("Other", "")], None),
@@ -249,6 +250,49 @@ def test_review_hint_is_an_aid_only() -> None:
     assert builder.review_hint("terpene cyclase", "scaffold_biosynthesis") == ""
 
 
+def test_negative_controls_have_no_role_and_a_biosynthetic_role_given_to_one_is_a_false_positive() -> None:
+    _, rows = _tsv("gold_expected.tsv")
+    negatives = [row for row in rows if row["control"] == "negative"]
+    assert len(negatives) == 8
+    for row in negatives:
+        assert row["expected_role"] == "" and row["role_rule"] == builder.NEGATIVE_CONTROL_RULE, row
+    # The roles that count are the ones that map a MIBiG category other than Other: read from the vocabulary.
+    assert builder.biosynthetic_roles() == {
+        "scaffold_biosynthesis",
+        "tailoring",
+        "precursor_biosynthesis",
+        "activation_processing",
+        "transport",
+        "regulation",
+        "resistance_immunity",
+    }
+    assert builder.biosynthetic_roles() <= set(vocabulary().roles)
+    assert "housekeeping_likely" not in builder.biosynthetic_roles()  # not expected for a control, not a false positive either
+    assert "other_enzymatic" not in builder.biosynthetic_roles()
+    assert all(row["role_rule"] == "" for row in rows if row["control"] == "class_exemplar")
+
+
+def test_the_extension_tier_is_kept_beside_the_card_compounds() -> None:
+    _, rows = _tsv("gold_expected.tsv")
+    tiers = Counter(row["selection"].split(":")[0] for row in rows if row["mibig_accession"])
+    assert tiers == {"extension": 146, "card": 5}
+    summary = json.loads((GOLD_DIR / "summary.json").read_text(encoding="utf-8"))
+    assert summary["positives_by_tier"]["extension"] == 146 and summary["positive_entries"] == 32
+
+
+def test_review_notes_and_labels_without_evidence_are_accepted_as_they_stand() -> None:
+    _, review = _tsv("review.tsv")
+    _, rows = _tsv("gold_expected.tsv")
+    accepted = [row for row in review if row["kind"] in ("review_note", "no_evidence_recorded")]
+    assert Counter(row["kind"] for row in accepted) == {"review_note": 10, "no_evidence_recorded": 25}
+    assert all(row["disposition"] == builder.DISPOSITION_LABEL_KEPT for row in accepted)
+    assert all(row["disposition"] == "" for row in review if row not in accepted)
+    # Accepted as they are: the labelled genes are all still in the table, and still `auto`.
+    gold = {(row["mibig_accession"], row["gene"]): row for row in rows}
+    for row in accepted:
+        assert gold[(row["mibig_accession"], row["gene"])]["curation_status"] == "auto"
+
+
 def test_uniprot_flatfile_reader() -> None:
     text = "\n".join(
         [
@@ -287,4 +331,4 @@ def test_readme_records_every_pin_and_the_licences() -> None:
     assert builder.MIBIG_DOI in text and "CC BY 4.0" in text
     # UniProt's licence asks for its statement with each copy.
     assert "provided that this copyright statement is reproduced with each copy" in " ".join(text.split())
-    assert "curation_status" in text and "awaiting the user's review" in text
+    assert "curation_status" in text and "awaiting the maintainers' review" in text

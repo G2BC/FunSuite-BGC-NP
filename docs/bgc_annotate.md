@@ -508,7 +508,7 @@ release tags; read on 2026-10-19).
 
 Gold labels map MIBiG categories to roles by this table; MIBiG `Other` maps to `other_enzymatic` only when its
 `details` name an enzymatic activity, otherwise the gene is left out of the gold labels; `Maturation` →
-`activation_processing` and `Precursor` → `scaffold_biosynthesis` are FunSuite's mapping and are reviewed with the gold labels.
+`activation_processing` and `Precursor` → `scaffold_biosynthesis` are FunSuite's mapping, approved (no gene of the MIBiG gold labels uses either).
 
 
 ### 4.4 Integrity check
@@ -1683,11 +1683,13 @@ nothing in the pipeline reads them or downloads anything for them.
    role is the one §4.3 maps the category to (read from `annotation_vocab.yaml`, never copied). The 13 compounds
    give 5 labels: of their entries only viriditoxin's (BGC0001866) records gene functions; gliotoxin's only entry is
    retired in MIBiG 4.0, and fumigermin and xanthocillin have none. The other 31 active fungal entries that record gene
-   functions give 146 labels, an extension for the maintainers to review. Every label is `curation_status=auto` until that review, and
-   the benchmark publishes no metric on an `auto` label.
+   functions give 146 labels, the extension tier, which is kept. The ten review notes and the 25 labels whose MIBiG function
+   records no evidence are accepted as MIBiG records them (`gold/review.tsv`, `disposition=label_kept`). Every label is
+   `curation_status=auto` until a reviewer confirms or rejects it, and the benchmark publishes no metric on an `auto` label.
 3. **Controls.** Eight negative controls from Swiss-Prot (CYP51, CYP61, β-tubulin, actin, the primary HMG-CoA reductase
    and IMP dehydrogenase, both fatty acid synthase subunits) carry no expected role: a biosynthetic role given to one is a
-   false positive. Eight class exemplars stand for tiny-set classes no labelled gene names; they carry no role either.
+   false positive (the biosynthetic roles are the seven that map a MIBiG category other than `Other`; `housekeeping_likely`
+   is not expected). Eight class exemplars stand for tiny-set classes no labelled gene names; they carry no role either.
 4. **Leakage list** (`gold/leakage.tsv`): every protein of the gold table by sequence key and accession. §5 rule 5
    removes them, and their ≥ 95 % identity neighbours, from every reference database searched in benchmark mode (`reference_homology`,
    `tcdb`).
@@ -1696,7 +1698,8 @@ nothing in the pipeline reads them or downloads anything for them.
    O-methyltransferase, FAD monooxygenase, multicopper oxidase, PLP enzyme, CYP51, actin), named by sequence key (§1.5)
    exactly as the runner writes an annotator's input; each is a row of the gold table (`tiny_class`).
 6. **Not covered.** No fungal gene of MIBiG 4.0 records `Resistance/immunity`, `Other`, `Maturation` or `Precursor`, so
-   `resistance_immunity` and `other_enzymatic` have no gold label and the two FunSuite mappings of §4.3 touch no gene.
+   `resistance_immunity` and `other_enzymatic` have no MIBiG gold label, the seven FunSuite roles that map no MIBiG
+   category have none either, and the two FunSuite mappings of §4.3 touch no gene.
 
 ## 11. The antiSMASH harvest (`antismash_harvest`)
 

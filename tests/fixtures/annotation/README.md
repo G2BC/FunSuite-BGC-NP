@@ -1,16 +1,16 @@
-# BGC Annotate gold set and tiny protein set (T264)
+# BGC Annotate gold set and tiny protein set
 
-The fungal genes with a known function that the BGC Annotate benchmark scores against (T282), the proteins their
-reference databases leave out in benchmark mode (T270, T274), and a small protein set covering the classes the annotator
-cards need (T267–T278). Specification: `docs/bgc_annotate.md` §4.3 (roles) and §5 rule 5 (leakage-free benchmark), and
-§10 (benchmark data).
+The fungal genes with a known function that the BGC Annotate benchmark scores against, the proteins its reference
+databases leave out in benchmark mode, and a small protein set covering the classes the annotators need. Specification:
+`docs/bgc_annotate.md` §4.3 (roles) and §5 rule 5 (leakage-free benchmark), and §10 (benchmark data).
 
-**Status: every label is `curation_status=auto`, awaiting the user's review.** T282 publishes no metric on an `auto`
-label. The review changes `curation_status` (to `confirmed`, or `rejected` with the reason) in `gold/gold_expected.tsv`;
-what to look at is listed under *Review* below.
+**Status: every label is `curation_status=auto`, awaiting the maintainers' review.** The benchmark publishes no metric on
+an `auto` label. The review changes `curation_status` (to `confirmed`, or `rejected` with the reason) in
+`gold/gold_expected.tsv`; what is still open for it is listed under *Review*, and the rules already applied to the tables
+under *Rules applied to the tables*.
 
-Everything here was written by `make_gold_set.py` from the pinned sources below, on 2026-10-20, and nothing was typed by
-hand: re-running it gives the same bytes.
+Everything here was written by `make_gold_set.py` from the pinned sources below (last run 2026-12-02) and nothing was
+typed by hand: re-running it gives the same bytes.
 
 | file | what it holds |
 | --- | --- |
@@ -18,7 +18,7 @@ hand: re-running it gives the same bytes.
 | `gold/gold_expected.tsv` | 167 proteins: 151 MIBiG-labelled genes (`control=positive`), 8 negative controls, 8 class exemplars |
 | `gold/leakage.tsv` | every protein of the gold table (sequence key and accessions): the reference databases built in benchmark mode leave them and their ≥ 95 % identity neighbours out |
 | `gold/selection.tsv` | every MIBiG entry considered: each candidate of the card's 13 compounds with why it was or was not chosen, and the 31 entries of the extension |
-| `gold/review.tsv` | genes left out, conflicts, genes whose MIBiG function has no evidence recorded, and review notes |
+| `gold/review.tsv` | genes left out, conflicts, genes whose MIBiG function has no evidence recorded, and review notes, each with its `disposition` |
 | `gold/summary.json` | the counts below (the test recomputes them from the tables) |
 | `tiny.faa` | 21 proteins, one per class, each named by its sequence key (spec §1.5) exactly as the BGC Annotate runner writes an annotator's input (`proteins_fasta`) |
 
@@ -93,21 +93,24 @@ compounds when Swiss-Prot has one reviewed). They carry **no expected role**: MI
 (`CARD_COMPOUNDS` in the builder; "a trichothecene" and "aflatoxin or sterigmatocystin" match every member name listed
 there). Among the active fungal ones, the card's rule takes the one with the most gene annotations; ties go to the most
 labelled genes, then a complete entry, then the most proteins in the FASTA, then the lowest accession. Retired and pending
-entries are not used. *Extension tier* (not in the card, for the user's review): every other active fungal entry
+entries are not used. *Extension tier* (not in the card, kept): every other active fungal entry
 whose genes carry a MIBiG function.
 
 **Labels.** A gene is labelled when MIBiG records a function for it. Its expected role is the role
 `annotation_vocab.yaml` maps the category to (spec §4.3: the builder reads the vocabulary, it does not copy the table).
 `Other` gives `other_enzymatic` only when its `details` name an enzymatic activity (a word in *-ase*), else the gene is
 left out; a gene whose categories map to two roles is left out as a conflict; a gene with no FASTA record or no usable
-translation (spec §1.5) is left out. A negative control and a class exemplar have no expected role; the rule proposed
-for T282 counts any biosynthetic role (`scaffold_biosynthesis`, `tailoring`, `precursor_biosynthesis`, `activation_processing`, `transport`,
-`regulation`, `resistance_immunity`) given to a negative control as a false positive (the review decides whether
-`housekeeping_likely` is expected instead).
+translation (spec §1.5) is left out. A negative control and a class exemplar have no expected role. Any biosynthetic
+role given to a negative control is a false positive: the biosynthetic roles are the ones that map a MIBiG category
+other than `Other` (`biosynthetic_roles()` of the builder, read from `annotation_vocab.yaml`): `scaffold_biosynthesis`,
+`tailoring`, `precursor_biosynthesis`, `activation_processing`, `transport`, `regulation` and `resistance_immunity`.
+`housekeeping_likely` is not expected for a negative control. Each negative control carries the rule in its `role_rule`
+(`control:no-biosynthetic-role`); a class exemplar carries none, as it is not scored.
 
 **Review notes** (`funsuite-heuristic:gold-review-note`, in `gold/review.tsv`) change no label: a product name that
 names a PKS or NRPS, a transporter or a regulator under another MIBiG category, and a `Transport` or `Regulation` gene
-whose product name names neither.
+whose product name names neither. A review note, and a label whose MIBiG function records no evidence, are accepted as
+MIBiG records them: the label is neither changed nor dropped (`disposition=label_kept`), and it stays `auto`.
 
 ## Counts
 
@@ -146,24 +149,38 @@ Card compounds:
 
 Left out: 0 labelled genes (every function-carrying gene matched one FASTA record and has a sequence key); 0 conflicts.
 
+## Rules applied to the tables
+
+Applied on 2026-12-02; every label stays `curation_status=auto`:
+
+1. **The extension tier is kept.** The 146 labels of the 31 extension entries stay in the gold table (`selection=extension`)
+   beside the 5 labels of the card's compounds.
+2. **A negative control has no expected role**, and any biosynthetic role given to one is a false positive
+   (`housekeeping_likely` is not expected). The eight controls are the ones chosen; each carries
+   `role_rule=control:no-biosynthetic-role` (8 rows).
+3. **The two FunSuite mappings of §4.3 are approved**: `Maturation` → `activation_processing` and `Precursor` →
+   `scaffold_biosynthesis` (read from `annotation_vocab.yaml`; no gene of the MIBiG part uses either).
+4. **The 10 review notes and the 25 labels whose MIBiG function records no evidence are accepted as they are**: no label
+   changes for them, and each of their 35 rows of `gold/review.tsv` carries `disposition=label_kept`.
+
 ## Review
 
-What the user reviews before T282 may use the labels (each row of `gold/gold_expected.tsv` stays `auto` until then):
+What a reviewer still decides before the benchmark may use the labels (each row of `gold/gold_expected.tsv` stays `auto`
+until then):
 
-1. **The extension tier** (146 of the 151 labels): the card's compounds give 5 labels, because MIBiG 4.0 records gene
-   functions for 32 fungal entries only. Keep it, or restrict the gold set to the card tier.
-2. **The 10 review notes** of `gold/review.tsv`: three PKS and two PKS–NRPS genes that MIBiG files under
-   `Precursor biosynthesis` (vdtA, encA, elcA and the harzianopyridone and atpenin PKS–NRPS), the fumiquinazoline NRPS fmqC
-   under `Tailoring`, the pneumocandin acyl-AMP ligase and tricholignan tlnJ under `Transport`, and the leporin and
-   asparasone regulators named "(conserved) hypothetical protein". The labels follow MIBiG; the review may correct them.
-3. **The 25 labels with no evidence recorded** (malbrancheamide, pneumocandin, byssochlamic acid, aphidicolin, ...).
-4. **The negative controls' expected role** (none, scored as "no biosynthetic role"; or `housekeeping_likely`) and
-   the choice of each control (the table above).
-5. **The two FunSuite mappings of §4.3** (`Maturation`, `Precursor`): approved by decision 38 for review here; no gene
-   of this set uses them.
-6. **Missing roles**: no gold label for `resistance_immunity` or `other_enzymatic`, and none from the card's compounds
-   besides viriditoxin. Adding labels from another source (for example Swiss-Prot's function annotations of these
-   clusters, curated by the user) is a new card.
+1. **Each label**: confirm it, or reject it with the reason. The 10 review notes of `gold/review.tsv` (three PKS and two
+   PKS–NRPS genes that MIBiG files under `Precursor biosynthesis`: vdtA, encA, elcA and the harzianopyridone and atpenin
+   PKS–NRPS; the fumiquinazoline NRPS fmqC under `Tailoring`; the pneumocandin acyl-AMP ligase and tricholignan tlnJ
+   under `Transport`; the leporin and asparasone regulators named "(conserved) hypothetical protein") and the 25 labels
+   with no evidence recorded (malbrancheamide, pneumocandin, byssochlamic acid, aphidicolin, ...) are accepted as they
+   stand, and stay worth a second look.
+2. **Whether a role that maps no MIBiG category counts as a false positive for a negative control** (for example
+   `other_enzymatic` for CYP51, `other_cellular` for a tubulin, `dna_chromatin` for an actin). The rule above counts only
+   the seven biosynthetic roles; the vocabulary now has twenty.
+3. **Missing roles**: no gold label for `resistance_immunity` or `other_enzymatic` (no fungal gene of MIBiG carries
+   `Resistance/immunity` or `Other` with an enzymatic detail), nor for the seven FunSuite roles that map no MIBiG category
+   (`signaling`, `nonself_recognition`, `meiotic_drive`, `virulence`, `stress_resistance`, `dna_chromatin`,
+   `other_cellular`); and none from the card's compounds besides viriditoxin.
 
 MIBiG 5.0rc1, for information: 141 of the 151 labels are unchanged; patulin (BGC0000120, 5 genes) and burnettramic acid
 (BGC0001857, 5 genes) carry no gene function there.
@@ -173,7 +190,7 @@ MIBiG 5.0rc1, for information: 141 of the 151 labels are unchanged; patulin (BGC
 `gold/leakage.tsv` lists every protein of the gold table (positives, negative controls and class exemplars) by sequence
 key, protein accession, UniProt accession and MIBiG entry. In benchmark mode a reference database leaves out every
 protein with one of these sequence keys or accessions and every protein at ≥ 95 % identity to one of them (a DIAMOND
-self-search of the reference set, spec §5 rule 5; T270 and T274 build it).
+self-search of the reference set, spec §5 rule 5; the reference-database builders do it).
 
 ## The tiny protein set
 
@@ -219,7 +236,7 @@ The first command downloads about 125 MB (the three MIBiG files and 16 UniSave e
 what is already there when its checksum matches, and refuses a file whose checksum differs. A run with the pins
 unchanged rewrites the same bytes. This is test-fixture tooling: the pipeline never runs it and downloads nothing.
 
-## `characterized_gene/rows.json` (T782)
+## `characterized_gene/rows.json`
 
 Real, cut-down evidence rows of five genes' clusters from the kept 368-Starship batch (`starbase-curated-ebc-v0.2`: SSB002279.1's `afumA` to `afumD` genes, a `BAS1` effector of SSB0005223.1, an HrmA cluster protein of
 SSB000034.1, a `pgaB` gene of SSB000654.1 whose every Swiss-Prot Fungi hit is of another family, and the Starship MYB of SSB000395.1): the `reference_homology` `ref_hit` rows with an identity of at least 0.9 (Swiss-Prot Fungi 2026_03,
