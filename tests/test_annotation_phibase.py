@@ -58,7 +58,14 @@ from test_annotation_reconcile import ALL_DONE, done, ev, run
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SRC = REPO_ROOT / "src" / "funsuite_bgc_np"
 SAMPLE = "SYN_001"
-LIMIT = TimeLimit.fixed("test", 600, "test")
+
+
+def fresh_limit() -> TimeLimit:
+    """A ten-minute limit that starts now. A limit made when the module is imported starts at collection, so it
+    ends ten minutes into the test session whatever the test does."""
+    return TimeLimit.fixed("test", 600, "test")
+
+
 RELEASE_TAG = "PHIbase_release_v4.19"
 
 #: The genome: strain X1 of Fictomyces alpha (taxid 20, genus Fictomyces, taxid 17) in ``taxon_testkit``'s synthetic taxonomy.
@@ -759,7 +766,7 @@ class TestTheStandaloneCommand:
     def test_it_writes_one_line_per_claim_and_the_partitions_it_searched(self, tmp_path, installed):
         out = tmp_path / "out"
         proteins = [(KEYS[tag], PROTEINS[tag]) for tag in ("SYN_001", "SYN_002", "SYN_007")]
-        record = run_phibase(proteins, out, 2, LIMIT, host_context="plant", identities={KEYS["SYN_001"]: (("SYN_001",), ("BGC_A",))}, sample_taxon=GENOME, search=installed())
+        record = run_phibase(proteins, out, 2, fresh_limit(), host_context="plant", identities={KEYS["SYN_001"]: (("SYN_001",), ("BGC_A",))}, sample_taxon=GENOME, search=installed())
         assert record["partitions_searched"] == ["plant"] and record["partitions_not_searched"]["animal"].startswith("host context is plant;")
         assert record["queries"] == 3 and record["queries_with_hit"] == 2 and record["rows"] == 6 and record["level_hints"] == {"E4": 6}
         assert record["genome_taxon"]["taxid"] == 20 and record["databases"][0]["release_tag"] == RELEASE_TAG
@@ -772,7 +779,7 @@ class TestTheStandaloneCommand:
         assert json.loads((out / "phibase.json").read_text(encoding="utf-8")) == record
 
     def test_a_search_with_no_genome_taxon_gives_no_genus_verdict(self, tmp_path, installed):
-        record = run_phibase([(KEYS["SYN_001"], PROTEINS["SYN_001"])], tmp_path / "o", 1, LIMIT, host_context="unknown", search=installed())
+        record = run_phibase([(KEYS["SYN_001"], PROTEINS["SYN_001"])], tmp_path / "o", 1, fresh_limit(), host_context="unknown", search=installed())
         assert record["genome_taxon"] is None and "E2" not in record["level_hints"]
 
     def test_the_command_is_wired_like_the_other_standalone_searches(self):
@@ -799,7 +806,7 @@ def test_the_installed_partitions_find_a_planted_protein_with_the_real_diamond(t
     root = pdb.phibase_root()
     first = next(iter(SeqIO.parse(str(root / "phibase_plant.faa"), "fasta")))
     out = tmp_path / "out"
-    record = run_phibase([(first.id, str(first.seq))], out, 2, LIMIT, host_context="plant")
+    record = run_phibase([(first.id, str(first.seq))], out, 2, fresh_limit(), host_context="plant")
     assert record["partitions_searched"] == ["plant"] and record["queries_with_hit"] == 1 and "E1" not in record["level_hints"]
     with open(out / "phibase.tsv", encoding="utf-8", newline="") as handle:
         rows = list(csv.DictReader(handle, delimiter="\t"))

@@ -51,7 +51,13 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 SRC = REPO_ROOT / "src" / "funsuite_bgc_np"
 FIXTURE = REPO_ROOT / "tests" / "fixtures" / "annotation" / "effectorp" / "effectors_table.tsv"
 SAMPLE = "SYN_001"
-LIMIT = TimeLimit.fixed("test", 600, "test")
+
+
+def fresh_limit() -> TimeLimit:
+    """A ten-minute limit that starts now. A limit made when the module is imported starts at collection, so it
+    ends ten minutes into the test session whatever the test does."""
+    return TimeLimit.fixed("test", 600, "test")
+
 
 #: Eight synthetic proteins of 60 to 67 residues in two BGCs; the stand-in's label is chosen by ``len(sequence) % 5``.
 GENES = [f"SYN_{i:03d}" for i in range(1, 9)]
@@ -250,7 +256,7 @@ class TestTheRun:
     def test_it_runs_the_program_as_its_own_process_with_the_java_environment_and_reads_its_table(self, tmp_path, installed):
         work = tmp_path / "work"
         proteins = [(KEYS[tag], PROTEINS[tag]) for tag in GENES[:3]]
-        result = ef.run_effectorp(proteins, work, LIMIT)
+        result = ef.run_effectorp(proteins, work, fresh_limit())
         assert [c.identifier for c in result.calls] == [k for k, _ in proteins]
         assert result.command[1] == str(installed / ef.SCRIPT) and result.command[2:] == ("-i", str(work / "input.faa"), "-o", str(work / "effectorp.tsv"))
         seen = json.loads((work / "stand_in_seen.json").read_text(encoding="utf-8"))
@@ -265,21 +271,21 @@ class TestTheRun:
     def test_a_host_java_option_never_reaches_the_program(self, tmp_path, installed, monkeypatch):
         monkeypatch.setenv("JAVA_TOOL_OPTIONS", "-Xmx1g")
         monkeypatch.setenv("PYTHONPATH", "/somewhere")
-        ef.run_effectorp([(KEYS["SYN_001"], PROTEINS["SYN_001"])], tmp_path / "w", LIMIT)
+        ef.run_effectorp([(KEYS["SYN_001"], PROTEINS["SYN_001"])], tmp_path / "w", fresh_limit())
         seen = json.loads((tmp_path / "w" / "stand_in_seen.json").read_text(encoding="utf-8"))
         assert seen["java_tool_options"] is None and seen["pythonpath"] is None
 
     def test_fungal_mode_is_upstreams_dash_f_and_is_off_by_default(self, tmp_path, installed):
         assert TOOL_DEFAULTS["effectorp"] == {"fungal_mode": False} and "effectorp" in FIXED_SECTIONS
-        ef.run_effectorp([(KEYS["SYN_001"], PROTEINS["SYN_001"])], tmp_path / "a", LIMIT)
-        ef.run_effectorp([(KEYS["SYN_001"], PROTEINS["SYN_001"])], tmp_path / "b", LIMIT, fungal_mode=True)
+        ef.run_effectorp([(KEYS["SYN_001"], PROTEINS["SYN_001"])], tmp_path / "a", fresh_limit())
+        ef.run_effectorp([(KEYS["SYN_001"], PROTEINS["SYN_001"])], tmp_path / "b", fresh_limit(), fungal_mode=True)
         assert "-f" not in json.loads((tmp_path / "a" / "stand_in_seen.json").read_text())["argv"]
         assert "-f" in json.loads((tmp_path / "b" / "stand_in_seen.json").read_text())["argv"]
 
     def test_a_failure_of_the_program_is_an_error_with_what_it_printed(self, tmp_path, installed):
         (installed / ef.SCRIPT).write_text("import sys\nprint('Error calling WEKA: boom')\nsys.exit(1)\n", encoding="utf-8")
         with pytest.raises(ef.EffectorpError, match="exited with 1.*Error calling WEKA: boom"):
-            ef.run_effectorp([(KEYS["SYN_001"], PROTEINS["SYN_001"])], tmp_path / "w", LIMIT)
+            ef.run_effectorp([(KEYS["SYN_001"], PROTEINS["SYN_001"])], tmp_path / "w", fresh_limit())
         assert not (tmp_path / "w" / "tmp").exists()
 
     def test_a_table_that_does_not_name_the_proteins_in_order_is_refused(self, tmp_path, installed):
@@ -289,19 +295,19 @@ class TestTheRun:
             encoding="utf-8",
         )
         with pytest.raises(ef.EffectorpError, match="not, in order"):
-            ef.run_effectorp([(KEYS["SYN_001"], PROTEINS["SYN_001"])], tmp_path / "w", LIMIT)
+            ef.run_effectorp([(KEYS["SYN_001"], PROTEINS["SYN_001"])], tmp_path / "w", fresh_limit())
 
     def test_an_identifier_with_a_space_or_an_empty_protein_is_refused_before_anything_runs(self, tmp_path, installed):
         with pytest.raises(ef.EffectorpError, match="one word"):
-            ef.run_effectorp([("two words", "MKT")], tmp_path / "w", LIMIT)
+            ef.run_effectorp([("two words", "MKT")], tmp_path / "w", fresh_limit())
         with pytest.raises(ef.EffectorpError, match="no sequence"):
-            ef.run_effectorp([("p1", "")], tmp_path / "w", LIMIT)
+            ef.run_effectorp([("p1", "")], tmp_path / "w", fresh_limit())
         assert EffectorCounter.processes == 2 and not (tmp_path / "w" / "stand_in_seen.json").exists()
 
     def test_an_unconfigured_environment_is_a_loud_error_naming_the_setup_command(self, tmp_path, installed, monkeypatch):
         monkeypatch.delenv("FUNSUITE_EFFECTORP_ENV")
         with pytest.raises(ef.EffectorpError, match="funsuite setup --tools effectorp"):
-            ef.run_effectorp([(KEYS["SYN_001"], PROTEINS["SYN_001"])], tmp_path / "w", LIMIT)
+            ef.run_effectorp([(KEYS["SYN_001"], PROTEINS["SYN_001"])], tmp_path / "w", fresh_limit())
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -588,7 +594,7 @@ class TestTheStandaloneCommand:
     def test_it_writes_one_line_per_protein_and_applies_no_host_gate(self, tmp_path, installed):
         out = tmp_path / "out"
         proteins = [(KEYS[tag], PROTEINS[tag]) for tag in GENES[:4]]
-        record = run_effectorp_command(proteins, out, LIMIT, identities={KEYS["SYN_001"]: (("SYN_001",), ("BGC_A",))})
+        record = run_effectorp_command(proteins, out, fresh_limit(), identities={KEYS["SYN_001"]: (("SYN_001",), ("BGC_A",))})
         assert record["queries"] == 4 and record["level_hint"] == "E4" and record["mode"] == "default" and record["tool_version"] == "3.0"
         assert record["host_gate"].startswith("not applied by the standalone command") and record["training_overlap_unmeasured"] is True
         with open(out / "effectorp.tsv", encoding="utf-8", newline="") as handle:

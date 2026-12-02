@@ -36,7 +36,13 @@ from funsuite_bgc_np.setup_tools import KNOWN_TOOLS, SETUP_STEP_BY_TOOL, bootstr
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SPEC = REPO_ROOT / "workflow" / "envs" / "baktfold.yaml"
-LIMIT = TimeLimit.fixed("test", 600, "test")
+
+
+def fresh_limit() -> TimeLimit:
+    """A ten-minute limit that starts now. A limit made when the module is imported starts at collection, so it
+    ends ten minutes into the test session whatever the test does."""
+    return TimeLimit.fixed("test", 600, "test")
+
 
 #: Baktfold 0.4.0's own names (baktfold/databases/db.py, ``BAKTFOLD_DB_NAMES``, and the ``.version`` files the tarball also holds), copied as literals so that a pin
 #: edited by hand is caught without installing Baktfold; the integration test at the end compares them with the installed package.
@@ -624,7 +630,7 @@ PROTEINS = [("q1", "MKVLA" * 4), ("q2", "GGSAT" * 6), ("q3", "WWYYF" * 3)]
 class TestTheRun:
     def test_it_runs_the_two_commands_on_the_cpu_with_the_options_written_out(self, tmp_path, standin):
         _env, log = standin
-        run = bk.run_baktfold(PROTEINS, tmp_path / "work", LIMIT, threads=2, root=tmp_path / "root")
+        run = bk.run_baktfold(PROTEINS, tmp_path / "work", fresh_limit(), threads=2, root=tmp_path / "root")
         calls = [json.loads(line) for line in log.read_text().splitlines()]
         assert [c["command"] for c in calls] == ["proteins-predict", "proteins-compare"]
         predict, compare = (c["args"] for c in calls)
@@ -637,7 +643,7 @@ class TestTheRun:
 
     def test_it_makes_no_request_and_leaks_nothing_of_the_callers_environment(self, tmp_path, standin):
         _env, log = standin
-        bk.run_baktfold(PROTEINS, tmp_path / "work", LIMIT, threads=3, root=tmp_path / "root")
+        bk.run_baktfold(PROTEINS, tmp_path / "work", fresh_limit(), threads=3, root=tmp_path / "root")
         for line in log.read_text().splitlines():
             call = json.loads(line)
             env = call["env"]
@@ -649,11 +655,11 @@ class TestTheRun:
 
     def test_a_relative_work_directory_works(self, tmp_path, standin, monkeypatch):
         monkeypatch.chdir(tmp_path)
-        run = bk.run_baktfold(PROTEINS, Path("rel") / "work", LIMIT, threads=1, root=tmp_path / "root")
+        run = bk.run_baktfold(PROTEINS, Path("rel") / "work", fresh_limit(), threads=1, root=tmp_path / "root")
         assert run.predict_dir.is_absolute() and (tmp_path / "rel" / "work" / "input.faa").is_file()
 
     def test_the_hit_tables_are_read_sorted_and_a_database_with_no_hit_is_empty(self, tmp_path, standin):
-        run = bk.run_baktfold(PROTEINS, tmp_path / "work", LIMIT, threads=1, root=tmp_path / "root")
+        run = bk.run_baktfold(PROTEINS, tmp_path / "work", fresh_limit(), threads=1, root=tmp_path / "root")
         rows = run.hits["swissprot"]
         assert [r[0] for r in rows] == ["q1", "q1", "q2", "q2", "q3", "q3"]  # the input's order, not the file's
         assert [r[2] for r in rows[:2]] == ["450", "200"]  # best bit score first
@@ -672,7 +678,7 @@ class TestTheRun:
     def test_a_failure_is_one_error_with_the_end_of_the_log(self, tmp_path, standin, monkeypatch, variable, value, message):
         monkeypatch.setenv(variable, value)
         with pytest.raises(bk.BaktfoldError, match=message) as error:
-            bk.run_baktfold(PROTEINS, tmp_path / "work", LIMIT, threads=1, root=tmp_path / "root")
+            bk.run_baktfold(PROTEINS, tmp_path / "work", fresh_limit(), threads=1, root=tmp_path / "root")
         if variable == "STANDIN_FAIL":
             assert "boom: the model is not where it was expected" in str(error.value)
 
@@ -683,13 +689,13 @@ class TestTheRun:
 
     def test_it_refuses_without_the_environment_the_assets_or_a_protein(self, tmp_path, standin, monkeypatch):
         with pytest.raises(bk.BaktfoldError, match="no protein"):
-            bk.run_baktfold([], tmp_path / "work", LIMIT, root=tmp_path / "root")
+            bk.run_baktfold([], tmp_path / "work", fresh_limit(), root=tmp_path / "root")
         monkeypatch.setattr(bk, "missing_baktfold_assets", lambda root=None, deep=False: ["Baktfold is not installed: ..."])
         with pytest.raises(bk.BaktfoldError, match="Baktfold is not ready"):
-            bk.run_baktfold(PROTEINS, tmp_path / "work", LIMIT, root=tmp_path / "root")
+            bk.run_baktfold(PROTEINS, tmp_path / "work", fresh_limit(), root=tmp_path / "root")
         monkeypatch.delenv("FUNSUITE_BAKTFOLD_ENV")
         with pytest.raises(bk.BaktfoldError, match="FUNSUITE_BAKTFOLD_ENV"):
-            bk.run_baktfold(PROTEINS, tmp_path / "work", LIMIT, root=tmp_path / "root")
+            bk.run_baktfold(PROTEINS, tmp_path / "work", fresh_limit(), root=tmp_path / "root")
 
     def test_identifiers_must_be_ones_foldseek_keeps(self, tmp_path):
         for bad in ("sp|P1|X", "has space", "", "ünï"):
@@ -718,7 +724,7 @@ class TestTheRun:
 class TestTheCommand:
     def test_it_writes_the_tables_the_record_and_baktfolds_own_files(self, tmp_path, standin):
         identities = {"q1": (("tag1", "tag1b"), ("BGC_001",)), "q2": (("tag2",), ())}
-        record = bk.run_baktfold_command(PROTEINS, tmp_path / "out", LIMIT, threads=2, identities=identities, root=tmp_path / "root")
+        record = bk.run_baktfold_command(PROTEINS, tmp_path / "out", fresh_limit(), threads=2, identities=identities, root=tmp_path / "root")
         out = tmp_path / "out"
         assert sorted(p.name for p in out.iterdir()) == sorted(
             ["baktfold.json", "baktfold.tsv", "raw", *(f"baktfold_hits_{d}.tsv" for d in bk.BAKTFOLD_DATABASES)]
@@ -734,7 +740,7 @@ class TestTheCommand:
         assert json.loads((out / "baktfold.json").read_text()) == record
 
     def test_the_record_states_versions_database_device_options_and_that_no_label_is_transferred(self, tmp_path, standin):
-        record = bk.run_baktfold_command(PROTEINS, tmp_path / "out", LIMIT, threads=2, root=tmp_path / "root")
+        record = bk.run_baktfold_command(PROTEINS, tmp_path / "out", fresh_limit(), threads=2, root=tmp_path / "root")
         assert record["tool_version"] == "0.4.0" and record["method"] == "upstream:baktfold@0.4.0"
         assert record["versions"] == {"baktfold": "0.4.0", "pholdlib": "0.1.2", "torch": "2.14.1", "transformers": "5.22.2", "foldseek": "10.941cd33"}
         assert record["database"]["release"] == "0.2.0" and record["database"]["zenodo_record"] == "23966802" and record["database"]["licence"] == "CC BY 4.0"
@@ -748,9 +754,9 @@ class TestTheCommand:
 
     def test_a_second_run_replaces_the_first_and_writes_the_same_tables(self, tmp_path, standin):
         out = tmp_path / "out"
-        bk.run_baktfold_command(PROTEINS, out, LIMIT, threads=1, root=tmp_path / "root")
+        bk.run_baktfold_command(PROTEINS, out, fresh_limit(), threads=1, root=tmp_path / "root")
         first = {p.name: p.read_bytes() for p in out.glob("baktfold_hits_*.tsv")} | {"tsv": (out / "baktfold.tsv").read_bytes()}
-        bk.run_baktfold_command(PROTEINS, out, LIMIT, threads=1, root=tmp_path / "root")
+        bk.run_baktfold_command(PROTEINS, out, fresh_limit(), threads=1, root=tmp_path / "root")
         assert first == {p.name: p.read_bytes() for p in out.glob("baktfold_hits_*.tsv")} | {"tsv": (out / "baktfold.tsv").read_bytes()}
 
 

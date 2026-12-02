@@ -64,7 +64,12 @@ BGCS: dict[str, list[str]] = {
     "BGC_A": ["AFUA_6G00330", "AFUA_6G00400", "AFUA_6G03520", "AFUA_6G08560"],
     "BGC_B": ["AFUA_6G09630", "AFUA_6G09760", "AFUA_6G12080", "AFUA_6G13950", "AFUA_6G14030"],
 }
-LIMIT = TimeLimit.fixed("test", 600, "test")
+
+
+def fresh_limit() -> TimeLimit:
+    """A ten-minute limit that starts now. A limit made when the module is imported starts at collection, so it
+    ends ten minutes into the test session whatever the test does."""
+    return TimeLimit.fixed("test", 600, "test")
 
 
 def _proteins() -> dict[str, str]:
@@ -813,7 +818,7 @@ def test_funsuite_refhits_writes_its_table_and_record(tmp_path):
     query.write_text("".join(f">{sequence_key(seq)} {tag}\n{seq}\n" for tag, seq in _proteins().items()), encoding="utf-8")
     proteins, skipped = read_query_fasta(query)
     assert len(proteins) == 9 and skipped == []
-    record = run_refhits(proteins, tmp_path / "out", 2, LIMIT, search=FixtureSearch())
+    record = run_refhits(proteins, tmp_path / "out", 2, fresh_limit(), search=FixtureSearch())
     assert record["hits"] == _fixture_rows() and record["queries"] == 9 and record["queries_with_hit"] == 8
     assert record["method"] == "upstream:diamond@2.2.8" and [db["name"] for db in record["databases"]] == ["mibig", "mite", "swissprot_fungi", "funbgcs"]
     rows = list(csv.DictReader((tmp_path / "out" / refhits.STANDALONE_TABLE).open(), delimiter="\t"))
@@ -912,7 +917,7 @@ def test_the_real_build_and_search_on_the_fixture_sources(tmp_path, monkeypatch)
     manifest = refdb.build_databases(root, threads=2, sources=refdb.SOURCES)
     assert refdb.check_refhits_health()["ready"]
     proteins = [(sequence_key(seq), seq) for seq in _proteins().values()]
-    record = run_refhits(proteins, tmp_path / "out", 2, LIMIT, search=refdb.ReferenceSearch(root))
+    record = run_refhits(proteins, tmp_path / "out", 2, fresh_limit(), search=refdb.ReferenceSearch(root))
     rows = list(csv.DictReader((tmp_path / "out" / refhits.STANDALONE_TABLE).open(), delimiter="\t"))
     found = {(r["query"], r["reference_id"]): r for r in rows}
     assert found[(_key("AFUA_6G09630"), "Q4WMK0")]["identity"] == "1.0"
@@ -936,7 +941,7 @@ def test_the_installed_databases_answer_like_the_fixture(tmp_path):
         pytest.skip("the characterized-reference databases are not installed: " + "; ".join(health["errors"]))
     query = tmp_path / "query.faa"
     query.write_text("".join(f">{sequence_key(seq)}\n{seq}\n" for seq in _proteins().values()), encoding="utf-8")
-    hits, _ = refdb.ReferenceSearch().search(query, tmp_path, 2, LIMIT)
+    hits, _ = refdb.ReferenceSearch().search(query, tmp_path, 2, fresh_limit())
     key = lambda h: (h["qseqid"], h["sseqid"])  # noqa: E731
     for source in refdb.SOURCES:
         expected = refdb.parse_hits((FIXTURE / f"diamond_{source.key}.tsv").read_text(encoding="utf-8"))
