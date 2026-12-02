@@ -1,5 +1,5 @@
 """scripts/starbase_batch/batch_driver.py: the batch over the curated Starbase Starships goes on past every failure, resumes, refuses a stray
---only word and stops on request, one Starship at a time or several at once (--workers, T659), on macOS or Linux.
+--only word and stops on request, one Starship at a time or several at once (--workers), on macOS or Linux, from the curated list or the whole export (--whole-export).
 
 The driver runs against stand-ins of the FunSuite job API on 127.0.0.1, one for each worker (no pipeline, no container engine, no tool runs);
 POLL_SECONDS and WAIT_SECONDS are cut so a Starship ends in a few hundredths of a second, and every run asks for --cpus 8 whatever the host has.
@@ -137,6 +137,7 @@ def run(tmp_path, monkeypatch):
         "jobs": {}, "started": [], "behaviour": dict(BEHAVIOUR), "lock": threading.Lock(), "active": set(), "max_active": 0, "cancelled": [],
         "barrier_samples": set(), "barrier": threading.Barrier(2, timeout=60), "broken_barrier": [], "hang_limit_s": 120, "server_starts": 0, "server_stops": 0, "engine": "native", "engine_probes": [],
         "free_gb": {},  # a path -> the GB the stand-in disk says are free there
+        "export": export, "ids": ids, "listed": None,  # the files the run reads, and the list the environment record was given
     }
     handlers = (signal.getsignal(signal.SIGINT), signal.getsignal(signal.SIGTERM))
 
@@ -188,11 +189,14 @@ def run(tmp_path, monkeypatch):
         monkeypatch.setattr(module, "raise_open_files_limit", lambda *a, **k: None)
         monkeypatch.setattr(module.shutil, "which", lambda name: f"/usr/bin/{name}" if name in state.get("on_path", ("docker", "podman")) else None)
         monkeypatch.setattr(module.shutil, "disk_usage", disk_usage)
-        monkeypatch.setattr(module, "environment_record", lambda export=None, batch_dir=None: {"recorded": "now", "system": {}, "funsuite": {},
-                                                                                              "environments": {}, "upstream_clones": {},
-                                                                                              "databases_and_models": {}})
+        def environment_record(export=None, batch_dir=None, listed=None):
+            state["listed"] = listed
+            return {"recorded": "now", "system": {}, "funsuite": {}, "environments": {}, "upstream_clones": {}, "databases_and_models": {}}
+
+        monkeypatch.setattr(module, "environment_record", environment_record)
         extra = [] if "--cpus" in args else ["--cpus", "8"]  # 8 asked, the stand-in server offers 4: the job gets 4 on any machine (CI has 2 cores)
-        monkeypatch.setattr(sys, "argv", ["batch_driver.py", "--batch-dir", str(batch_dir), "--export", str(export), "--ids", str(ids), *extra, *args])
+        list_args = [] if "--whole-export" in args else ["--ids", str(ids)]  # the two ways to name the Starships exclude each other
+        monkeypatch.setattr(sys, "argv", ["batch_driver.py", "--batch-dir", str(batch_dir), "--export", str(export), *list_args, *extra, *args])
         try:
             return module.main()
         finally:
@@ -254,6 +258,80 @@ def test_an_only_accession_not_in_the_list_is_refused_before_anything_is_made(ru
     assert not batch_dir.exists() and state["started"] == []
 
 
+# ---------------------------------------------------------------- the list: curated_ids.txt, a file named by --ids, or every accession of the export
+
+
+def test_whole_export_runs_every_accession_of_the_manifest_whatever_an_ids_file_holds(run):
+    go, state, batch_dir = run
+    state["ids"].write_text("S1\n")  # --whole-export never reads a list
+    assert go("--whole-export") == 0
+    assert _statuses(batch_dir) == {"S1": "completed", "S2": "failed", "S3": "failed", "S4": "failed", "S5": "completed"}
+    assert state["started"] == ["S1", "S2", "S5"]  # as the five-record list: S3 refused at start, S4 has no genome file
+    assert state["listed"] == {"list": "MANIFEST.tsv (every accession, --whole-export)", "records": 5}
+
+
+def test_the_log_and_the_environment_record_say_which_list_was_run_and_how_many_records_it_holds(run):
+    go, state, batch_dir = run
+    go("--whole-export", "--only", "S1")
+    log = (batch_dir / "logs" / "driver.log").read_text()
+    assert "5 Starships listed from MANIFEST.tsv (every accession, --whole-export); 1 to run now (0.0 Mb)" in log
+    assert state["listed"] == {"list": "MANIFEST.tsv (every accession, --whole-export)", "records": 5}
+    go("--only", "S5")
+    assert "5 Starships listed from ids.txt; 1 to run now" in (batch_dir / "logs" / "driver.log").read_text()
+    assert state["listed"] == {"list": "ids.txt", "records": 5}
+
+
+def test_the_environment_record_carries_the_list_beside_the_manifest_hash(tmp_path, monkeypatch):
+    import funsuite_bgc_np.provenance as provenance
+    import funsuite_bgc_np.tool_assets as tool_assets
+
+    module = _load()
+    monkeypatch.setattr(provenance, "current_provenance", lambda: SimpleNamespace(record=lambda: {}))  # no git call, nothing read from this host
+    monkeypatch.setattr(tool_assets, "third_party_dir", lambda: tmp_path / "third_party")
+    monkeypatch.setattr(module, "system_record", lambda batch_dir=None: {})
+    monkeypatch.setattr(module, "env_prefixes", lambda: {})
+    export = tmp_path / "export"
+    export.mkdir()
+    (export / "MANIFEST.tsv").write_text("accession\tpath\tsequence_length\n")
+    listed = {"list": "MANIFEST.tsv (every accession, --whole-export)", "records": 4673}
+    record = module.environment_record(export, tmp_path, listed)
+    assert record["input"]["records"] == 4673 and record["input"]["list"] == listed["list"] and len(record["input"]["manifest_sha256"]) == 64
+    assert "| Starships run | MANIFEST.tsv (every accession, --whole-export): 4,673 records |" in module.environment_markdown(record)
+    assert "list" not in module.environment_record(export, tmp_path)["input"]  # --environment runs nothing: no list
+
+
+def test_whole_export_cannot_be_given_with_ids(run, monkeypatch, capsys):
+    _go, state, batch_dir = run
+    monkeypatch.setattr(sys, "argv", ["batch_driver.py", "--batch-dir", str(batch_dir), "--export", str(state["export"]), "--whole-export",
+                                      "--ids", str(state["ids"])])
+    with pytest.raises(SystemExit) as stopped:
+        _load().main()
+    assert stopped.value.code == 2
+    assert "argument --ids: not allowed with argument --whole-export" in capsys.readouterr().err
+    assert not batch_dir.exists() and state["started"] == []
+
+
+def test_an_only_accession_not_in_the_manifest_is_refused_naming_it(run):
+    go, state, batch_dir = run
+    with pytest.raises(SystemExit, match="Not started: not in MANIFEST.tsv: S9"):
+        go("--whole-export", "--only", "S1", "S9")
+    assert not batch_dir.exists() and state["started"] == []
+
+
+def test_the_whole_export_has_its_own_default_folder_apart_from_the_curated_batchs(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    export = tmp_path / "export"
+    export.mkdir()
+    (export / "MANIFEST.tsv").write_text("accession\tpath\tsequence_length\nS1\tg/1.gbk\t100\n")
+    ids = tmp_path / "ids.txt"
+    ids.write_text("S1\n")
+    for extra, folder in ((["--whole-export"], "starbase-whole-export"), (["--ids", str(ids)], "starbase-curated")):
+        monkeypatch.setattr(sys, "argv", ["batch_driver.py", "--export", str(export), "--collect-only", *extra])
+        assert _load().main() == 0
+        assert (tmp_path / "home" / "funsuite-batch" / folder / "results").is_dir()
+    assert sorted(path.name for path in (tmp_path / "home" / "funsuite-batch").iterdir()) == ["starbase-curated", "starbase-whole-export"]
+
+
 def test_a_stop_file_ends_the_batch_after_the_running_starship(run):
     go, state, batch_dir = run
     state["stop_during"] = "S1"
@@ -266,9 +344,9 @@ def test_a_stop_file_ends_the_batch_after_the_running_starship(run):
 @pytest.mark.parametrize(
     "record, engine, said",
     [
-        ({"execution": "native", "container_engine": None}, "native", "execution 'native'"),  # T656's record
+        ({"execution": "native", "container_engine": None}, "native", "execution 'native'"),  # the native route's record
         ({"execution": "container", "container_engine": "docker"}, "docker", "container_engine 'docker'"),
-        ({"container_engine": "docker"}, "docker", "container_engine 'docker'"),  # a record written before T656
+        ({"container_engine": "docker"}, "docker", "container_engine 'docker'"),  # a record written before the native route
         (None, None, "no install record"),
     ],
 )
@@ -483,6 +561,47 @@ def test_a_batch_folder_with_under_40_gb_free_still_stops_the_batch(run):
     state["free_gb"] = {str(batch_dir): 30}
     with pytest.raises(SystemExit, match="only 30 GB free on the results disk"):
         go("--only", "S1")
+
+
+def test_the_free_space_the_results_need_is_the_greater_of_40_gb_and_what_the_starships_to_run_take_with_the_margin():
+    module = _load()
+    assert module.MIN_BATCH_FREE_GB == 40 and module.RESULTS_GB_PER_MB == 0.33 and module.RESULTS_MARGIN == 1.25
+    assert module.results_space_gb(0) == 40 and module.results_space_gb(0.005) == 40  # a few small Starships: the floor
+    assert module.results_space_gb(52.7) == 40  # the 368 curated Starships: 52.7 Mb x 0.33 x 1.25 = 21.7 GB, so the floor
+    assert module.results_space_gb(96.9) == 40 and module.results_space_gb(100) == 42  # the floor ends where the estimate passes it, near 97 Mb (rounded up)
+    assert module.results_space_gb(329.703) == 137  # the whole export, 4,673 records: 136.0 GB, rounded up
+
+
+def test_the_free_space_asked_for_grows_with_the_starships_left_and_the_refusal_says_how_much_is_needed_and_how_much_is_free(run):
+    go, state, batch_dir = run
+    manifest = state["export"] / "MANIFEST.tsv"
+    rows = manifest.read_text().splitlines()
+    manifest.write_text("\n".join(rows[:1] + ["S1\tgenomes/S1/S1.gbk\t10\tx\t300000000\tx", "S2\tgenomes/S2/S2.gbk\t10\tx\t100000\tx"]) + "\n")  # 300.1 Mb
+    state["free_gb"] = {str(batch_dir): 100}
+    with pytest.raises(SystemExit) as stopped:
+        go("--whole-export")
+    message = str(stopped.value)
+    assert "only 100 GB free on the results disk" in message and "the 2 Starship(s) still to run (300.1 Mb) need 124 GB free" in message
+    assert "about 99 GB (0.33 GB per Mb), with a 25% margin, and 40 GB is the least" in message and "--batch-dir" in message
+    assert state["server_starts"] == 0 and not (batch_dir / "status.tsv").exists()
+    state["free_gb"] = {str(batch_dir): 125}
+    go("--whole-export", "--only", "S2")  # one 0.1 Mb Starship left to run: 40 GB, and 125 is plenty
+    assert state["started"] == ["S2"]
+
+
+def test_a_resumed_batch_asks_for_the_space_of_the_starships_still_to_run_only(run):
+    go, state, batch_dir = run
+    manifest = state["export"] / "MANIFEST.tsv"
+    rows = manifest.read_text().splitlines()
+    manifest.write_text("\n".join(rows[:1] + ["S1\tgenomes/S1/S1.gbk\t10\tx\t300000000\tx", "S2\tgenomes/S2/S2.gbk\t10\tx\t1000\tx"]) + "\n")
+    state["free_gb"] = {str(batch_dir): 50}
+    with pytest.raises(SystemExit, match=r"only 50 GB free .* need 124 GB free"):
+        go("--whole-export")
+    state["free_gb"] = {}
+    go("--whole-export", "--only", "S1")  # the 300 Mb Starship completes
+    state["free_gb"] = {str(batch_dir): 50}
+    go("--whole-export")  # what is left is one 1 kb Starship: 40 GB is enough
+    assert state["started"] == ["S1", "S2"]
 
 
 def test_the_open_files_limit_is_raised_on_linux_only_and_never_above_the_hard_limit():
