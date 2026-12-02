@@ -92,6 +92,10 @@ class Site:
     match_state: int
     residues: tuple[str, ...]
     residues_source: str
+    #: A marker site selects the members of the model the rule is written for and judges none: a domain that does not hold an allowed residue at every
+    #: marker site is outside the rule and is read ``not_assessed``, never ``degraded`` (the structural zinc cysteines that set the zinc-dependent
+    #: alcohol dehydrogenases apart from the zinc-free enoyl reductases of the same Pfam model). A marker site is never essential.
+    marker: bool = False
 
 
 @dataclass(frozen=True)
@@ -246,11 +250,15 @@ def parse_rules(data: Mapping[str, Any], sha256: str = "") -> RuleSet:
                     match_state=int(_need(site, "match_state", f"{rule_id}/{accession}/{site.get('id')}")),
                     residues=tuple(str(r) for r in _need(site, "residues", f"{rule_id}/{accession}/{site.get('id')}")),
                     residues_source=str(site.get("residues_source") or ""),
+                    marker=bool(site.get("marker")),
                 )
                 for site in _need(model, "sites", f"{rule_id}/{accession}")
             )
             if not any(site.essential for site in sites):
                 raise CatalyticRulesError(f"{RULES_FILE}: {rule_id}/{accession} has no essential site")
+            for site in sites:
+                if site.marker and site.essential:
+                    raise CatalyticRulesError(f"{RULES_FILE}: {rule_id}/{accession}/{site.id} is a marker site and an essential site: a marker selects the members of the model the rule reads, it never judges one")
             length = int(_need(model, "length", f"{rule_id}/{accession}"))
             extent = tuple(int(x) for x in _need(model, "extent", f"{rule_id}/{accession}"))
             if len(extent) != 2 or not 1 <= extent[0] <= extent[1] <= length:

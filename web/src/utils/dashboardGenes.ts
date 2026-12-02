@@ -223,7 +223,7 @@ export const REVIEW_FLAG_WORDS: Readonly<Record<string, string>> = {
   possible_fused_gene_model: 'Possibly a fused gene model',
   tm_topology_not_assessed: 'Membrane topology not assessed',
   transport_role_withheld: 'Transport role withheld',
-  e1_without_integrity_check: 'E1 without an integrity check',
+  e1_without_integrity_check: 'E1 enzyme without an integrity check',
   e1_truncated_integrity: 'E1 with a truncated catalytic domain',
   e1_degraded_as_reference: 'E1 with a degraded domain, as in its reference',
   structure_te_like: 'Structural neighbours suggest a transposon',

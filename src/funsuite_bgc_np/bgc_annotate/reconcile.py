@@ -788,6 +788,11 @@ def parse_resources(
     )
     for key in ("e1_unchecked_flag", "e1_truncated_flag"):
         _require(p16.get(key) in vocab.flags, f"P16 {key} is no flag of the vocabulary")
+    signs = p16.get("enzyme_signs")
+    _require(
+        isinstance(signs, Mapping) and bool(signs.get("roles")) and set(signs["roles"]) <= set(vocab.roles),
+        "P16 enzyme_signs lists the roles of the vocabulary that show a protein to be an enzyme",
+    )
     as_reference = p16.get("e1_degraded_as_reference")
     _require(
         isinstance(as_reference, Mapping) and bool(as_reference.get("qualifier")) and as_reference.get("flag") in vocab.flags,
@@ -1987,6 +1992,12 @@ def _e1_integrity_gate(
     )
 
 
+def _is_enzyme(klass: ProteinClass | None, ec: Sequence[str], reaction_class: str | None, role: str, res: Resources) -> bool:
+    """Whether the call shows the protein to be an enzyme (P16's ``enzyme_signs``): its protein class is an enzyme family, it has an accepted EC number or a
+    reaction class, or its role is one of the enzymatic roles the policy lists. A protein with none of these has no catalytic residue for the integrity check to read."""
+    return bool((klass is not None and klass.enzyme) or ec or reaction_class or role in res.policy("P16")["enzyme_signs"]["roles"])
+
+
 def _stated_ecs(row: Row) -> tuple[list[str], list[str]]:
     """The EC numbers a reference states and the changes the pinned ENZYME release made to them (T495 part 2): each EC of ``qualifiers.ec`` as the runner's
     check (T489) normalised it, a transferred EC by its single target, an EC the release dropped (deleted, an ambiguous transfer, unknown) stating none;
@@ -3058,18 +3069,9 @@ def call_protein(
             if cut_note:
                 notes.append(cut_note)
         evidence.add(e1_reference.evidence_id)
-        # T438 (decision 56): an E1 no residue rule read says so, and one whose truncated domain still reaches its essential sites warns.
+        # An E1 enzyme no residue rule read says so (below, once the EC number and the role are known), and one whose truncated domain still reaches its
+        # essential sites warns.
         p16 = res.policy("P16")
-        if e1_gate.checked is False:
-            flags[p16["e1_unchecked_flag"]] = _flag(
-                p16["e1_unchecked_flag"],
-                e1_rows,
-                (
-                    "no residue check of the integrity check read the gene ("
-                    + ("no residue rule covers its domains" if INTEGRITY_ANNOTATOR in tools_done else "catalytic_integrity did not run")
-                    + "), so E1 rests on the characterized reference alone (P16)"
-                ),
-            )
         if e1_gate.degraded_rows:
             # T820: E1 beside a degraded domain: every E1 reference is a characterized protein the domain's rule lists without the residue
             as_reference = p16["e1_degraded_as_reference"]
@@ -3136,6 +3138,22 @@ def call_protein(
         if enzyme_call.moves:
             role, role_source = str(enzyme_call.role), enzyme_call.words()
             evidence.update(row.evidence_id for row in enzyme_call.evidence_rows())
+    # P16: an E1 gene no residue check read says so, unless it is no enzyme. A gene with no enzyme class, no accepted EC number, no reaction class and no enzymatic role has
+    # no residue to check: it carries no flag and its integrity_checked stays null. That is read from the final class, EC number and role, so it comes after P17 and P20.
+    integrity_checked = e1_gate.checked
+    if integrity_checked is False and integrity_ran and not by_pfam and not _is_enzyme(klass, ec_decision.ec, reaction_class, role, res):
+        integrity_checked = None
+    if level == "E1" and e1_rows and integrity_checked is False:
+        unchecked = res.policy("P16")["e1_unchecked_flag"]
+        flags[unchecked] = _flag(
+            unchecked,
+            e1_rows,
+            (
+                "no residue check of the integrity check read the gene ("
+                + ("no residue rule covers its domains" if integrity_ran else "catalytic_integrity did not run")
+                + "), so E1 rests on the characterized reference alone (P16)"
+            ),
+        )
     loc = _localization(rows, res, values)
     secretion = _secretion(rows, res, values, tool_runs_done)
     if loc.partial:
@@ -3215,7 +3233,7 @@ def call_protein(
         rows=rows,
         e1_rows=e1_rows,
         function_withheld=function_withheld if level == "E1" else None,
-        integrity_checked=e1_gate.checked if level == "E1" and e1_rows else None,
+        integrity_checked=integrity_checked if level == "E1" and e1_rows else None,
         reference_class=reference_class,
         class_gap_references=class_gap_references,
         enzyme=enzyme_call,

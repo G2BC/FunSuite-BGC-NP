@@ -17,7 +17,7 @@ the same BGC Annotate run by ``interproscan_ingest``, decision 41) to the pinned
   standing in for InterProScan's and SMIPS's processes only: its rows, its labels, its summary, the cache and the
   failures; and the wiring.
 
-The models are the rules' 39 Pfam 38.2 models (``pfam_rules.hmm.gz``, Pfam is CC0) and the references their pinned
+The models are the rules' 44 Pfam 38.2 models (``pfam_rules.hmm.gz``, Pfam is CC0) and the references their pinned
 UniProtKB sequences (``references.faa``); nothing here needs ``funsuite setup`` or the network.
 """
 
@@ -72,6 +72,7 @@ from funsuite_bgc_np.bgc_annotate.catalytic import (
     domains_of,
     mutated,
 )
+from funsuite_bgc_np.bgc_annotate.annotator import ProteinInput
 from funsuite_bgc_np.bgc_annotate.interproscan_ingest import InterProScanIngest
 from funsuite_bgc_np.consolidation.models import BgcAnnotateReport
 from funsuite_bgc_np.defaults import FIXED_SECTIONS, TOOL_DEFAULTS
@@ -146,6 +147,14 @@ def _references() -> dict[str, str]:
 
 REFERENCES = _references()
 RULE_SET = cr.load_rules()
+
+
+def _negative_controls() -> dict[str, str]:
+    """The stretches of ``negative_controls.faa`` (its maker's docstring says where each comes from), by the first word of the header."""
+    return {r.id: str(r.seq) for r in SeqIO.parse(str(FIXTURE / "negative_controls.faa"), "fasta")}
+
+
+NEGATIVES = _negative_controls()
 
 
 def _cases() -> list[tuple[str, str]]:
@@ -313,9 +322,14 @@ class TestTheRules:
             "carrier_protein_ppant_serine",
             "condensation_domain_hhxxxdg",
             "adenylate_forming_a5_glutamate",
+            # four more families surveyed on the reviewed UniProtKB entries of their models (rules version 7)
+            "gh18_catalytic_glutamate",
+            "gh3_catalytic_nucleophile",
+            "zinc_alcohol_dehydrogenase_catalytic_zinc",
+            "protein_kinase_catalytic_triad",
         ]
-        assert RULE_SET.pfam_release == "38.2" and RULE_SET.interproscan == "6.0.3.0" and RULE_SET.version == "6"
-        assert len(RULE_SET.by_model) == 39
+        assert RULE_SET.pfam_release == "38.2" and RULE_SET.interproscan == "6.0.3.0" and RULE_SET.version == "7"
+        assert len(RULE_SET.by_model) == 44
         data = yaml.safe_load(RULES.read_text(encoding="utf-8"))
         resolved = data["pubmed_ids_resolved"]
         for rule in RULE_SET.rules:
@@ -325,7 +339,7 @@ class TestTheRules:
                 assert ref.sources, ref.uniprot
                 for source in ref.sources:
                     # read for T277 (2026-10-20), T334, T365 and T388 (2026-10-21), T486 (2026-10-28) or T820 (2026-11-20)
-                    assert source["db"] in {"M-CSA", "UniProtKB", "PubMed", "motif"} and source["read"] in {"2026-10-20", "2026-10-21", "2026-10-28", "2026-11-20"}
+                    assert source["db"] in {"M-CSA", "UniProtKB", "PubMed", "motif"} and source["read"] in {"2026-10-20", "2026-10-21", "2026-10-28", "2026-11-20", "2026-12-02"}
                     if source["db"] == "M-CSA":
                         assert re.fullmatch(r"M\d{4}", source["id"]) and source["url"].endswith(f"/entry/{int(source['id'][1:])}/")
                     if source["db"] == "PubMed":
@@ -587,8 +601,11 @@ class TestTheRules:
         to keep the E1 of a gene whose characterized reference is one of them; a competent row carries none."""
         listed = {accession: model.members_without for accession, (_, model) in RULE_SET.by_model.items() if model.members_without}
         # T820's nine rules and, since T822, the eighteen older ones: every model but those whose reviewed members all carry the residues
-        assert {accession for accession, (_, model) in RULE_SET.by_model.items() if not model.members_without} == {"PF00067", "PF00172", "PF00096", "PF00082", "PF00202", "PF01212", "PF00282", "PF00450"}
-        assert sum(len(members) for members in listed.values()) == 439
+        assert {accession for accession, (_, model) in RULE_SET.by_model.items() if not model.members_without} == {"PF00067", "PF00172", "PF00096", "PF00082", "PF00202", "PF01212", "PF00282", "PF00450", "PF00933"}
+        # the four rules of rules version 7 (measured on 2026-12-02, with their own lists): glycoside hydrolase family 18, the zinc alcohol dehydrogenases and the two kinase models
+        measured = {"PF00704": 53, "PF08240": 6, "PF00069": 224, "PF07714": 218}
+        assert {accession: len(listed[accession]) for accession in measured} == measured
+        assert sum(len(members) for accession, members in listed.items() if accession not in measured) == 439
         for members in listed.values():
             assert list(members) == sorted(members) and all(re.fullmatch(r"[A-Z0-9]{6,10}", accession) for accession in members)
         # the proteins the kept runs meet: NRPS5 of Fusarium graminearum, the isocyanide synthases and NRPS1 of Aspergillus fumigatus; and, on the
@@ -601,7 +618,9 @@ class TestTheRules:
         for accession, members in listed.items():
             rule, _ = RULE_SET.by_model[accession]
             text = " ".join(rule.exceptions)
-            if accession in t820:  # T820's rules name each protein in words
+            if accession in measured:  # the rules of 2026-12-02 state the counts they measured, the members being the model's members_without
+                assert f"reviewed UniProtKB entries of {accession}" in text and "searched 2026-12-02" in text, rule.id
+            elif accession in t820:  # T820's rules name each protein in words
                 assert all(member in text for member in members), (rule.id, [member for member in members if member not in text])
             else:  # T822's sentence of the counts
                 assert f"reviewed UniProtKB entries of {accession}" in text and "T822" in text, rule.id
@@ -625,7 +644,7 @@ class TestTheRules:
         """T821 (option A): the full-size ABC transporters (one degenerate nucleotide-binding site; Ernst et al. 2008) and the C2H2 finger arrays
         read the best copy of their domain on a protein; every other rule its most severe copy. A reference of a domain that a protein carries
         in an array is aligned on one copy (``region``): aligned whole, HMMER picks one finger and, with a ligand mutated, another."""
-        assert {rule.id for rule in RULE_SET.rules if rule.copies == cr.BEST_COPY} == {"abc_nbd_atpase", "c2h2_zinc_finger"}
+        assert {rule.id for rule in RULE_SET.rules if rule.copies == cr.BEST_COPY} == {"abc_nbd_atpase", "c2h2_zinc_finger", "protein_kinase_catalytic_triad"}
         assert all(rule.copies in cr.COPY_READINGS for rule in RULE_SET.rules)
         abc = _rule("abc_nbd_atpase")
         assert any(citation.get("id") == "18356296" and "only one of the two NBD composite sites" in citation["says"] for citation in abc.citations)
@@ -709,6 +728,9 @@ class TestTheRules:
                 assert broken.lost in expected, (site.id, broken.lost)
                 call = next(c for c in broken.calls if c.site.id == site.id)
                 assert call.state in (SUBSTITUTED, DELETED)
+            elif site.marker:
+                # a marker residue selects the members the rule is written for: without it the domain is outside the rule, never degraded
+                assert broken.status == NOT_ASSESSED and broken.outside == [site.id], (site.id, broken.reason)
             else:
                 assert broken.status == COMPETENT, (site.id, broken.reason)
 
@@ -808,15 +830,123 @@ class TestTheRules:
 
 
 # --------------------------------------------------------------------------------------------------------------------
+# The rules of four more families: glycoside hydrolase families 18 and 3, the zinc alcohol dehydrogenases and the protein kinases
+
+
+class TestTheRulesOfFourFamilies:
+    """Each rule reads its references competent (the generic tests above) and, here, the proteins it must read otherwise: the family's non-catalytic members degraded
+    and listed as members_without, a gene that lacks the stretch with the nucleophile truncated, a zinc-free reductase outside the rule (never degraded), and a
+    pseudokinase degraded where an active kinase is competent."""
+
+    @staticmethod
+    def _model(rule_id: str, accession: str) -> cr.ModelRule:
+        return next(model for model in _rule(rule_id).models if model.accession == accession)
+
+    def test_the_chitinase_like_lectin_without_the_catalytic_glutamate_is_degraded_and_listed(self):
+        model = self._model("gh18_catalytic_glutamate", "PF00704")
+        assert [(site.id, site.residues, site.essential) for site in model.sites] == [("proton_donor_glu", ("E",), True)]
+        # chitinase-3-like protein 1 (YKL-40) has a leucine where the glutamate lies: no active chitinase, and one of the model's members_without
+        result = _assess(model, NEGATIVES["P36222"])
+        assert result.status == DEGRADED and result.lost == ["proton_donor_glu"], result.reason
+        assert next(call for call in result.calls if call.site.id == "proton_donor_glu").residue == "L"
+        assert "P36222" in model.members_without and len(model.members_without) == 53
+        # the active chitinases of the references are not listed
+        assert not {ref.uniprot for ref in _rule("gh18_catalytic_glutamate").references} & set(model.members_without)
+
+    def test_a_gh3_protein_that_lacks_the_stretch_with_the_nucleophile_never_reads_competent(self):
+        model = self._model("gh3_catalytic_nucleophile", "PF00933")
+        assert [(site.id, site.residues, site.match_state) for site in model.sites] == [("nucleophile_asp", ("D",), 251)] and model.members_without == ()
+        reference = REFERENCES["Q5BCC6"]
+        assert _assess(model, reference).status == COMPETENT  # the characterized reference, Asp330 on the nucleophile's state
+        # the gene of a Starship that lacks 102 residues of the reference (287 to 388), the nucleophile among them: truncated or degraded, never competent
+        gene = _assess(model, NEGATIVES["SSB0005263.1_g00160"])
+        assert gene.status in (TRUNCATED_MODEL, DEGRADED), gene.reason
+        assert gene.not_covered == ["nucleophile_asp"] or gene.lost == ["nucleophile_asp"]
+        # the reference with the same stretch cut out reads the same way
+        cut = reference[:286] + reference[388:]
+        assert len(cut) == len(reference) - 102 and _assess(model, cut).status in (TRUNCATED_MODEL, DEGRADED)
+        # a protein that has the stretch and an alanine for the nucleophile is degraded
+        assert _assess(model, mutated(reference, 330, "A")).status == DEGRADED
+
+    def test_a_zinc_free_reductase_is_outside_the_zinc_dehydrogenase_rule_and_never_degraded(self):
+        model = self._model("zinc_alcohol_dehydrogenase_catalytic_zinc", "PF08240")
+        assert [site.id for site in model.sites if site.marker] == ["structural_zinc_cys_1", "structural_zinc_cys_2", "structural_zinc_cys_3"]
+        assert [site.id for site in model.sites if site.essential] == ["catalytic_zinc_cys", "catalytic_zinc_his"]
+        # mokE (Monascus pilosus) and milB (Cordyceps militaris) have none of the three structural cysteines
+        for accession in ("Q3S2U1", "G3JUI7"):
+            result = _assess(model, NEGATIVES[accession])
+            assert result.status == NOT_ASSESSED and result.outside and "outside the rule" in result.reason, (accession, result.reason)
+        # a zinc alcohol dehydrogenase of the references reads competent (the generic tests); one that lost the catalytic cysteine or histidine reads degraded
+        horse = REFERENCES["P00327"]
+        assert _assess(model, horse).status == COMPETENT
+        assert _assess(model, mutated(horse, 47, "A")).status == DEGRADED and _assess(model, mutated(horse, 68, "A")).status == DEGRADED
+        # a plant reductase derived from the zinc enzymes (DPAS) keeps the structural zinc and lost the histidine: degraded, and listed
+        derived = _assess(model, NEGATIVES["A0A1B1FHP3"])
+        assert derived.status == DEGRADED and derived.lost == ["catalytic_zinc_his"], derived.reason
+        assert "A0A1B1FHP3" in model.members_without and not {"Q3S2U1", "G3JUI7"} & set(model.members_without)
+
+    def test_an_outside_the_rule_domain_makes_no_row_and_leaves_the_label_of_the_other_domains(self, tmp_path: Path):
+        """The annotator writes no integrity_status row for a domain outside a rule (it is no finding about the protein), so it neither labels the gene nor lowers a
+        competent domain beside it; a degraded domain of the same model is a row."""
+        annotator = CatalyticIntegrity()
+        reading = catalytic._RunReading(by_key={}, keys_found=set(), pfam_releases=set(), version="6.0.3.0", interpro_version="", json_sha256="", json_bytes=0, results=0)
+        proteins = []
+        for accession in ("Q3S2U1", "A0A1B1FHP3"):
+            sequence = NEGATIVES[accession]
+            key = sequence_key(sequence)
+            location = Location(start=1, end=len(sequence), hmm_start=1, hmm_end=104, envelope_start=1, envelope_end=len(sequence), score=60.0, evalue=1e-10)
+            reading.by_key[key] = catalytic._ProteinReading(length=len(sequence), locations={"PF08240": [location]})
+            proteins.append(ProteinInput(key, sequence, (accession,)))
+        annotator._reading, annotator._models, annotator._rule_set = reading, {"PF08240": MODELS["PF08240"]}, RULE_SET
+        rows = annotator.annotate(proteins, tmp_path, None)  # type: ignore[arg-type]
+        assert rows[proteins[0].seq_key] == []  # mokE: outside the rule, no row of any kind
+        statuses = [row["feature_id"] for row in rows[proteins[1].seq_key] if row["feature_type"] == "integrity_status"]
+        assert statuses == ["PF08240:degraded"]
+        degraded = next(row for row in rows[proteins[1].seq_key] if row["feature_type"] == "integrity_status")
+        assert "A0A1B1FHP3" in degraded["qualifiers"]["members_without"] and degraded["qualifiers"]["lost_essential_sites"] == ["catalytic_zinc_his"]
+        assert annotator._outside == 1
+
+    def test_the_kinase_rule_reads_a_pseudokinase_degraded_and_an_active_kinase_competent(self):
+        rule = _rule("protein_kinase_catalytic_triad")
+        assert rule.copies == cr.BEST_COPY and [model.accession for model in rule.models] == ["PF00069", "PF07714"]
+        pkinase, tyrosine = (self._model("protein_kinase_catalytic_triad", accession) for accession in ("PF00069", "PF07714"))
+        assert [site.id for site in pkinase.sites if site.essential] == ["catalytic_lys", "hrd_asp", "dfg_asp"]
+        # the catalytic-loop aspartate is recorded and does not decide in PF07714 (an Asn stands there in 8 % of its reviewed domains)
+        assert [site.id for site in tyrosine.sites if site.essential] == ["catalytic_lys", "dfg_asp"]
+        # active kinases: PKA's catalytic subunit (cattle, P00517, PF00069) and the insulin receptor (P06213, PF07714)
+        assert _assess(pkinase, REFERENCES["P00517"]).status == COMPETENT
+        assert _assess(tyrosine, REFERENCES["P06213"]).status == COMPETENT
+        # pseudokinases: STRAD alpha (Q7RTN6, PF00069) has no DFG aspartate, PTK7 (Q13308, PF07714) has an alanine for it
+        strad = _assess(pkinase, NEGATIVES["Q7RTN6"])
+        assert strad.status == DEGRADED and "dfg_asp" in strad.lost, strad.reason
+        ptk7 = _assess(tyrosine, NEGATIVES["Q13308"])
+        assert ptk7.status == DEGRADED and ptk7.lost == ["dfg_asp"], ptk7.reason
+        assert {"Q7RTN6", "Q9H4A3"} <= set(pkinase.members_without) and "Q13308" in tyrosine.members_without
+        # WNK1 is an active kinase that carries its lysine elsewhere: degraded, and listed (a WNK reference would keep its E1)
+        wnk = _assess(pkinase, NEGATIVES["Q9H4A3"])
+        assert wnk.status == DEGRADED and wnk.lost == ["catalytic_lys"], wnk.reason
+        # HER3 (ERBB3) is a pseudokinase that keeps the lysine and the DFG aspartate: the rule does not see it (its catalytic-loop Asn is recorded, not decisive)
+        assert _assess(tyrosine, NEGATIVES["P21860"]).status == COMPETENT
+
+    def test_a_marker_site_is_never_essential(self):
+        data = yaml.safe_load(RULES.read_text(encoding="utf-8"))
+        rule = next(r for r in data["rules"] if r["id"] == "zinc_alcohol_dehydrogenase_catalytic_zinc")
+        marker = next(site for site in rule["models"][0]["sites"] if site.get("marker"))
+        marker["essential"] = True
+        with pytest.raises(cr.CatalyticRulesError, match="marker site and an essential site"):
+            cr.parse_rules(data)
+
+
+# --------------------------------------------------------------------------------------------------------------------
 # The asset
 
 
 class TestTheModels:
     def test_setup_copies_the_pinned_models_from_the_interproscan_install(self, installed):
         health = cr.check_catalytic_integrity_health()
-        assert health["ready"] and health["rules"] == {"active": 28, "draft": 0} and health["pfam_release"] == "38.2"
+        assert health["ready"] and health["rules"] == {"active": 32, "draft": 0} and health["pfam_release"] == "38.2"
         manifest = json.loads((installed / cr.MANIFEST_FILE).read_text(encoding="utf-8"))
-        assert manifest["pfam_release"] == "38.2" and len(manifest["models"]) == 39 and manifest["licence"] == "CC0 1.0"
+        assert manifest["pfam_release"] == "38.2" and len(manifest["models"]) == 44 and manifest["licence"] == "CC0 1.0"
         assert sorted(cr.load_models(installed)) == sorted(RULE_SET.by_model)
         before = (installed / cr.MODELS_FILE).stat().st_mtime_ns
         cr.bootstrap_catalytic_integrity()  # complete: kept
@@ -1156,6 +1286,7 @@ class TestTheRows:
         _, report = annotated
         summary = _summary(report)
         assert summary["domains"]["by_status"] == {DEGRADED: 1, TRUNCATED_MODEL: 5, NOT_ASSESSED: 0, COMPETENT: 13}
+        assert summary["domains"]["outside_the_rule"] == 0  # no domain of the fixture's proteins lacks a marker residue of its rule
         assert summary["genes"]["by_most_severe_label"] == {DEGRADED: 1, TRUNCATED_MODEL: 5, NOT_ASSESSED: 0, COMPETENT: 12}
         assert summary["genes"]["in_scope"] == 19 and summary["genes"]["without_a_rule_domain"] == 1
         assert summary["flagged"][DEGRADED] == [
@@ -1167,7 +1298,7 @@ class TestTheRows:
                 "reason": "essential residue(s) lost: gxgxxg_gly2 (G expected, S at 9)",
             }
         ]
-        assert summary["rules"]["sha256"] == cr.rules_sha256() and len(summary["rules"]["active"]) == 28
+        assert summary["rules"]["sha256"] == cr.rules_sha256() and len(summary["rules"]["active"]) == 32
         assert summary["min_model_coverage"] == 0.70 and summary["interproscan"]["pfam_releases"] == ["38.2"]
         (run,) = [r for r in report.tool_runs if r.annotator == ANNOTATOR]
         assert run.status == "done" and run.tool == "funsuite"

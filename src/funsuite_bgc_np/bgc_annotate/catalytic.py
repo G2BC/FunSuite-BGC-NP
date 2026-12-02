@@ -25,7 +25,10 @@ the family).
 * **The labels** (spec §4.4, :func:`assess`): ``truncated_model`` when the aligned match states span less than
   ``TOOL_DEFAULTS["bgc_annotate"]["integrity_min_model_coverage"]`` (0.70) of the model, or do not reach an essential
   site; else ``degraded`` when an essential site holds another residue or a deletion; else ``competent``;
-  ``not_assessed`` when the stretch does not align to the model at all. ``degraded`` is not "nonfunctional"
+  ``not_assessed`` when the stretch does not align to the model at all, or when a **marker site** of the rule (a residue that
+  selects the members of a Pfam model the rule is written for, for instance the structural zinc cysteines that set the
+  zinc-dependent alcohol dehydrogenases apart from the zinc-free enoyl reductases of the same model) holds none of its residues:
+  the domain is outside the rule, whatever else it holds. ``degraded`` is not "nonfunctional"
   (non-catalytic partners exist, P9). ``not_applicable`` (a gene with no enzyme family) is reconciliation's to say: a
   protein with no domain of a rule gets no row (a row exists only when something was computed, §3.3).
 
@@ -91,8 +94,8 @@ ANNOTATOR = "catalytic_integrity"
 TOOL = "funsuite"
 #: The version of this module's reading, alignment and labels: it is in the cache key, so a change assesses every
 #: protein again (2: the ``motif_canonical`` qualifier of the heme-thiolate Cys row, T488; 3: the ``integrity_kind``
-#: qualifier of every row, T820; 4: the ``copies`` qualifier, T821; 5: the positive-only rows of InterProScan's PIRSR, T824).
-CATALYTIC_VERSION = "5"
+#: qualifier of every row, T820; 4: the ``copies`` qualifier, T821; 5: the positive-only rows of InterProScan's PIRSR, T824; 6: the marker sites of a rule).
+CATALYTIC_VERSION = "6"
 
 CATALYTIC_SITE = "catalytic_site"
 INTEGRITY_STATUS = "integrity_status"
@@ -133,6 +136,7 @@ PIRSR_RULE = (
     "reported group shows its residues are there; a lost residue is not reported, so this source never gives degraded"
 )
 STATUS_RULE = (
+    "not_assessed when a marker site of the rule (a residue that selects the members of the model the rule is written for) holds none of its residues: the domain is outside the rule; "
     "truncated_model when the aligned match states cover less than the coverage threshold of the model's extent (the "
     "match states the rule's references align to) or do not reach an essential site; else degraded when an essential site holds another residue or a deletion; else competent; "
     "not_assessed when the protein's stretch does not align to the model"
@@ -297,6 +301,7 @@ class SiteCall:
             "site": self.site.id,
             "label": self.site.label,
             "essential": self.site.essential,
+            "marker": self.site.marker,
             "match_state": self.site.match_state,
             "expected": list(self.site.residues),
             "observed": self.residue,
@@ -322,6 +327,11 @@ class Assessment:
     @property
     def not_covered(self) -> list[str]:
         return [call.site.id for call in self.calls if call.site.essential and call.state == NOT_COVERED]
+
+    @property
+    def outside(self) -> list[str]:
+        """The marker sites the domain does not hold (a domain with any is outside the rule)."""
+        return [call.site.id for call in self.calls if call.site.marker and call.state != PRESENT]
 
 
 def _outside_state(alignment: Alignment, state: int) -> str:
@@ -363,6 +373,14 @@ def assess(model: cr.ModelRule, alignment: Alignment, min_coverage: float | None
         return Assessment(NOT_ASSESSED, "the protein's stretch does not align to the model", 0.0, ())
     calls = call_sites(model, alignment)
     coverage = round(alignment.extent_coverage(model.extent), 4)
+    outside = [call for call in calls if call.site.marker and call.state != PRESENT]
+    if outside:
+        reason = (
+            "the domain is outside the rule: it does not hold the marker residue(s) of the members the rule is written for ("
+            + "; ".join(f"{call.site.id}: {'/'.join(call.site.residues)} expected, " + (f"{call.residue} found" if call.residue else "none found") for call in outside)
+            + ")"
+        )
+        return Assessment(NOT_ASSESSED, reason, coverage, calls)
     lost = [call for call in calls if call.site.essential and call.state in (SUBSTITUTED, DELETED)]
     uncovered = [call for call in calls if call.site.essential and call.state == NOT_COVERED]
     if coverage < threshold:
@@ -768,6 +786,7 @@ class CatalyticIntegrity(Annotator):
         self._manifest: Mapping[str, Any] = {}
         self._seconds = 0.0
         self._domains = 0
+        self._outside = 0
 
     def describe(self, context: AnnotatorContext) -> AnnotatorDescription:
         rule_set = cr.load_rules()
@@ -792,7 +811,7 @@ class CatalyticIntegrity(Annotator):
         models = cr.load_models(accessions=list(active))
         with self._lock:
             self._reading, self._run_dir, self._models, self._rule_set, self._manifest = reading, run_dir, models, rule_set, manifest
-            self._seconds, self._domains = 0.0, 0
+            self._seconds, self._domains, self._outside = 0.0, 0, 0
         record_file = _record_path(run_dir)
         inputs = (
             *([_tree_path(record_file, context.sample_dir)] if record_file else []),
@@ -841,6 +860,7 @@ class CatalyticIntegrity(Annotator):
         rows: dict[str, list[dict[str, Any]]] = {}
         stockholm: list[str] = []
         domains = 0
+        outside = 0
         for protein in proteins:
             rows[protein.seq_key] = []
             protein_reading = reading.by_key.get(protein.seq_key)
@@ -857,6 +877,11 @@ class CatalyticIntegrity(Annotator):
                     stockholm.append(
                         alignment.stockholm.replace("# STOCKHOLM 1.0\n", f"# STOCKHOLM 1.0\n#=GF ID {model.version}\n#=GF DE {rule.id}\n", 1)
                     )
+                    if assessment.outside:
+                        # the domain is outside the rule (it holds none of the marker residues of the members the rule is written for): it is no finding about the protein, so it
+                        # makes no row and never lowers the label another domain of the gene gave; the alignment is kept and the summary counts it
+                        outside += 1
+                        continue
                     rows[protein.seq_key].extend(
                         domain_rows(
                             rule,
@@ -876,16 +901,17 @@ class CatalyticIntegrity(Annotator):
         with self._lock:
             self._seconds += time.monotonic() - started
             self._domains += domains
+            self._outside += outside
         return rows
 
     def finish(
         self, description: AnnotatorDescription, rows: Mapping[str, Sequence[Mapping[str, Any]]], context: AnnotatorContext
     ) -> AnnotatorDescription:
         with self._lock:
-            reading, rule_set, seconds, domains = self._reading, self._rule_set, self._seconds, self._domains
+            reading, rule_set, seconds, domains, outside = self._reading, self._rule_set, self._seconds, self._domains, self._outside
         assert reading is not None and rule_set is not None, "finish() before describe()"
         tool_runs = tuple(replace(entry, wall_time_s=round((entry.wall_time_s or 0.0) + seconds, 3)) for entry in description.tool_runs)
-        summary = self._summary(reading, rule_set, rows, context, seconds, domains)
+        summary = self._summary(reading, rule_set, rows, context, seconds, domains, outside)
         context.log(
             f"{ANNOTATOR}: {summary['domains']['assessed']} domain(s) on {summary['domains']['genes']} gene(s): "
             + ", ".join(f"{status} {count}" for status, count in summary["domains"]["by_status"].items())
@@ -900,6 +926,7 @@ class CatalyticIntegrity(Annotator):
         context: AnnotatorContext,
         seconds: float,
         domains_now: int,
+        outside_now: int = 0,
     ) -> dict[str, Any]:
         """``metadata.annotator_summaries.catalytic_integrity``: the run read, the rules and models, the domains by label
         and by rule, the genes behind each label, and the rows per feature type."""
@@ -998,6 +1025,7 @@ class CatalyticIntegrity(Annotator):
                 "by_integrity_kind": {kind: dict(sorted(counts.items())) for kind, counts in by_kind.items()},
                 "by_rule": {rule: dict(sorted(counts.items())) for rule, counts in sorted(by_rule.items())},
                 "aligned_now": domains_now,
+                "outside_the_rule": outside_now,
                 "wall_time_s": round(seconds, 3),
             },
             "genes": {

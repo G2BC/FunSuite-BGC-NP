@@ -1139,7 +1139,7 @@ ingested at all).
   AMR-profile hit informs no level); the rows are as the harvest wrote them, only what they count for changes, and the loader of the policies refuses a file whose caps
   no longer hold them there. On Af293 it moves no gene (both Resfams genes are E3 by other evidence); a gene whose only evidence was a Resfams hit goes from E4 to E5. antiSMASH's TFBS hits are not ingested (every PWM of its finder is a
   bacterial regulator's; §11), so no row of them reaches reconciliation.
-- **P16 Levels exactly as §5**; `E1` additionally needs **no destroyed catalytic site** (transfer reliability and catalytic integrity are two axes). *A degraded domain* does not block a characterized reference that lacks the same residue itself: a degraded `integrity_status` row lists the reviewed UniProtKB entries its rule's curation measured without an essential residue (`members_without`), and when every degraded domain of the gene lists the reference, the reference stays an E1 candidate, the gene's integrity stays `degraded` and the gene carries the flag `e1_degraded_as_reference` (the function was shown on a protein without the residue; on the *Fusarium avenaceum* run it keeps the E1 of one synthetase whose reference, NRPS5 of *F. graminearum*, has the same alanine in one adenylation domain). A Starship component whose state is `disrupted` blocks E1 as a lost residue does; a component's state is no residue check and never makes `integrity_checked` true. `degraded` blocks it; `truncated_model` blocks it only when the `integrity_status` row lists an essential site the alignment does not reach or that is lost (`uncovered_essential_sites`, `lost_essential_sites`) and otherwise warns (the flag `e1_truncated_integrity`); `not_assessed`, `not_applicable` and an integrity not recorded (`catalytic_integrity` did not run) do not block it, and an E1 gene no residue check read carries the flag `e1_without_integrity_check` and `GeneAnnotation.integrity_checked` `false`. `E2` still needs `competent`.
+- **P16 Levels exactly as §5**; `E1` additionally needs **no destroyed catalytic site** (transfer reliability and catalytic integrity are two axes). *A degraded domain* does not block a characterized reference that lacks the same residue itself: a degraded `integrity_status` row lists the reviewed UniProtKB entries its rule's curation measured without an essential residue (`members_without`), and when every degraded domain of the gene lists the reference, the reference stays an E1 candidate, the gene's integrity stays `degraded` and the gene carries the flag `e1_degraded_as_reference` (the function was shown on a protein without the residue; on the *Fusarium avenaceum* run it keeps the E1 of one synthetase whose reference, NRPS5 of *F. graminearum*, has the same alanine in one adenylation domain). A Starship component whose state is `disrupted` blocks E1 as a lost residue does; a component's state is no residue check and never makes `integrity_checked` true. `degraded` blocks it; `truncated_model` blocks it only when the `integrity_status` row lists an essential site the alignment does not reach or that is lost (`uncovered_essential_sites`, `lost_essential_sites`) and otherwise warns (the flag `e1_truncated_integrity`); `not_assessed`, `not_applicable` and an integrity not recorded (`catalytic_integrity` did not run) do not block it, and an E1 **enzyme** no residue check read carries the flag `e1_without_integrity_check` and `GeneAnnotation.integrity_checked` `false`. A gene is taken for an enzyme when its protein class is an enzyme family, it has an accepted EC number or a reaction class, or its role is one of `P16.enzyme_signs.roles` (`scaffold_biosynthesis`, `tailoring`, `precursor_biosynthesis`, `activation_processing`, `other_enzymatic`); an E1 gene with none of these (a characterized protein with no class that is no enzyme, for instance a structural or regulatory protein) has no catalytic residue to check: it carries no flag and `integrity_checked` stays `null` (policies 1.63.0; a report written before flagged it and still loads as written). When `catalytic_integrity` did not run, every E1 gene without a verdict carries the flag. `E2` still needs `competent`.
   A MEROPS family (`peptidase_family`) from a best hit that
   covers less than `TOOL_DEFAULTS["bgc_annotate"]["reconcile_merops_min_unit_coverage"]` (0.5) of its MEROPS unit
   (`t_coverage`) counts at most E4, so it gives no role and is never an E2 source; the row keeps the E3 hint the annotator
@@ -1516,7 +1516,7 @@ search deeper (`--reference-search-depth {N,all}`, `bgc_annotate.reference_searc
 | `tcdb` | transporter classes with DIAMOND against the TCDB proteins as pinned in the snapshot of 2026-11-04 (TCDB has no numbered release; the three generated tables were re-pinned then, the FASTA being the same bytes as in 2026-10-21) on the BGC proteins: from each protein's best hit, its TC family (identity >= 0.20, query coverage >= 0.40, target coverage >= 0.40: calibrated; or, at identity >= 0.30, whatever its coverages: the waiver), subfamily (identity >= 0.40, both coverages >= 0.70) and system's substrates (identity >= 0.60, both coverages >= 0.80), the class, subclass and family names from TCDB's own tables (§21; setup tool `tcdb`) |
 | `localization` | signal peptide and topology from the InterProScan run (SignalP 6 fast, DeepTMHMM2, Phobius), plus PTS1/PTS2 rules, plus DeepLoc 2.1 (Fast) when the user's licensed copy is installed |
 | `transcription_factors` | TF calls from the project's domain list |
-| `catalytic_integrity` | the integrity check (catalytic for an enzyme, domain for the others) on HMM alignments: 28 cited residue rules on 39 Pfam models on `hmmalign` alignments of the Pfam domains of `interproscan_ingest`'s run, one integrity label per domain (§16; setup tool `catalytic_integrity`: the rules' Pfam models from the InterProScan install) |
+| `catalytic_integrity` | the integrity check (catalytic for an enzyme, domain for the others) on HMM alignments: 32 cited residue rules on 44 Pfam models on `hmmalign` alignments of the Pfam domains of `interproscan_ingest`'s run, one integrity label per domain (§16; setup tool `catalytic_integrity`: the rules' Pfam models from the InterProScan install) |
 | `ec_predictor_hitec` | EC numbers predicted by HIT-EC 2.0.0 (Dumontet et al. 2026), the ML voter of the EC consensus, on the BGC proteins: a complete EC for each level-4 class above the threshold (0.4), else a partial EC from the deepest level above it; `ec_prediction` rows, E4, never informing a level (§26; setup tool `hitec`; `--no-hitec`, `bgc_annotate.hitec.enabled: false` turn it off) |
 | `contp` | ConTP 1.0.0 (Feng et al., *Commun. Biol.* 2026, doi:10.1038/s42003-026-11044-8), a second transporter vote on the BGC proteins: the nearest TC prototype of ConTP's TC head (ESM-2 650M, a small MLP, 1,064 prototypes) and its substrate head; a `transporter_contp` row for a protein within the distance cut-off (0.55) and for a protein it could not assess, E4, never informing a level; one of the votes of P7's transport rule next to a TCDB call and a Pfam transporter family (§30; setup tool `contp`; **default**, `--no-contp`, `bgc_annotate.contp.enabled: false`; the licence is ConTP's research and non-commercial licence, flagged for the AGPL review) |
 | `phibase` | DIAMOND against the host-track partitions (plant-host, animal-host) of PHI-base 4.19 (setup tool `phibase`; `host_context` chooses the partition, `both` and `unknown` search both) on the scope's proteins: one `phi_hit` row per claim of each hit, transferring a virulence phenotype of a mutant, never a function; informs no role, class, EC or level (§32.9) |
@@ -3513,11 +3513,11 @@ role or a level (§3.3): reconciliation reads the labels (P9, P16; E2 needs inte
    copy of a PNAS article (PMID 31061132), and two of those full texts (PMC6609556, PMC5921575) are quoted, and three
    abstracts (PMIDs 7727362, 2639680, 9685740) for carboxypeptidase Y; a source whose full text is not open access, or
    could not be read here, leaves its item in `left_out`). M-CSA is cited as Ribeiro et al. 2018 (Nucleic Acids Res.
-   46:D618, PMID 29106569), the citation its About page asks for. The twenty-eight rules (twelve, three, two,
-   one, nine and one in later additions), on 39 Pfam 38.2 models with 97 references (including carboxypeptidase Y). Two
+   46:D618, PMID 29106569), the citation its About page asks for. The thirty-two rules (twelve, three, two,
+   one, nine, one and four in later additions), on 44 Pfam 38.2 models with 115 references (including carboxypeptidase Y). Two
    rules, `zn2cys6_zinc_cluster` and `c2h2_zinc_finger`, are domain-integrity rules (`integrity_kind` `domain`); the others are
-   catalytic. Two rules read the best copy of their domain on a protein (`copies: best`: `abc_nbd_atpase` and
-   `c2h2_zinc_finger`); every other rule its most severe copy:
+   catalytic. Three rules read the best copy of their domain on a protein (`copies: best`: `abc_nbd_atpase`, `c2h2_zinc_finger` and
+   `protein_kinase_catalytic_triad`); every other rule its most severe copy:
 
    | Rule | Models (essential sites; supporting) | References and sources |
    |---|---|---|
@@ -3549,6 +3549,10 @@ role or a level (§3.3): reconciliation reads the labels (P9, P16; E2 needs inte
    | `carrier_protein_ppant_serine` | PF00550 (the Ser that carries the phosphopantetheine arm) | acyl carrier protein of *E. coli* (P0A6A8: modified residue and S37A/T "Loss of phosphopantetheinylation", ECO:0000269 PMIDs 4882207, 7673201), EntF (P11454; ECO:0000269), Lys2 of yeast (P07702; ECO:0000269 PMID 10320345) and IvoA of *A. nidulans* (C8V7P4: S785A "Inactivates the T domain", ECO:0000269 PMID 31573806). The active-site finder checks the ACP of a PKS; this rule also reads the carrier domains of an NRPS |
    | `condensation_domain_hhxxxdg` | PF00668 (the Asp of HHxxxDG; the second His) | the acyltransferases PapA2 and PapA1 of *Mycobacterium tuberculosis*, proteins of the condensation-domain family (P9WIK7: H166A and D170A; P9WIK9: H171A and D175A; "Loss of sulfolipid-1 production", ECO:0000269 PMID 17259623); IvoA's two motif histidines are cited (H963A, H1428A, PMID 31573806) |
    | `adenylate_forming_a5_glutamate` | PF00501 (the Glu of YGxTE, core motif A5, Asp allowed; the Thr or Ser of motif A3) | long-chain-fatty-acid-CoA ligase of *Thermus thermophilus* (Q5SKN9: Mg2+ binding sites, ECO:0000269 PMID 15145952; M-CSA M0198), FadD of *E. coli* (P69451: E361A "Loss of activity", ECO:0000269 PMID 12034706) and 4-chlorobenzoate-CoA ligase (A5JTM6: E306Q, ECO:0000269 PMID 9398293) |
+   | `gh18_catalytic_glutamate` | PF00704 (the Glu of DxxDxDxE, the proton donor) | chitinases A1 of *Niallia circulans* (P20533: Glu204, M-CSA M0817, E204 "Loss of activity" ECO:0000269 PMID 8103047) and A of *Serratia marcescens* (P07254: M-CSA M0478), ChiB1 of *Aspergillus fumigatus* (Q873X9: E177A, ECO:0000269 PMID 15664516, 16183021), chitinase 1 of *Coccidioides posadasii* (P0CB51: E171Q "Loss of function", ECO:0000269 PMID 10752616), class V chitinase of *Arabidopsis thaliana* (O81862: E140Q, ECO:0000269 PMID 22936594) |
+   | `gh3_catalytic_nucleophile` | PF00933 (the nucleophile Asp) | NagZ of *Salmonella typhimurium* (Q8ZQ06: D248N, ECO:0000269 PMID 23177201) and *Bacillus subtilis* (P40406: D318N, ECO:0000269 PMID 23177201), the xylosidase of *Xylanibacter ruminicola* (D5EY15: D269, ECO:0000269 PMID 19304844), beta-glucosidase C of *Aspergillus nidulans* (Q5BCC6: Asp330, an Active site feature by similarity, ECO:0000250) |
+   | `zinc_alcohol_dehydrogenase_catalytic_zinc` | PF08240 (the catalytic zinc's Cys and His; marker: the three Cys of the structural zinc) | alcohol dehydrogenase E of the horse (P00327: Cys47, His68 catalytic zinc, Cys98, Cys101, Cys104 structural zinc, ECO:0000269 PMID 15299346 and 178875; M-CSA M0256), human class III alcohol dehydrogenase (P11766: ECO:0000269 PMID 3365377; M-CSA M0464), S-(hydroxymethyl)glutathione dehydrogenase of *S. cerevisiae* (P32771, ECO:0000250) |
+   | `protein_kinase_catalytic_triad` | PF00069 (the Lys of VAIK, the HRD Asp, the DFG Asp), PF07714 (the Lys and the DFG Asp; the HRD Asp recorded) | cAMP-dependent protein kinase of cattle (P00517; M-CSA M0757, Asp167 ECO:0000269 PMID 6286662), Hog1 (P32485: K52, D144, ECO:0000269) and Snf1 (P06782: K84, ECO:0000269) of *S. cerevisiae*, the insulin receptor (P06213; M-CSA M0246; K1057, D1159, ECO:0000269), EGFR (P00533: K745, ECO:0000269 PMID 19560417) and Src (P12931: K298, ECO:0000269 PMID 14661060) |
 
    **Left out** (listed in the file's `left_out` with why; three of the first five were later sourced: proteinase K, the GD motif
    and, on PF00561, a cysteine nucleophile; then the Walker B aspartate, by FhuC and MacB, whose three ABC residues all
@@ -3564,7 +3568,7 @@ role or a level (§3.3): reconciliation reads the labels (P9, P16; E2 needs inte
    rule), a design change that needs a request (item 4). **Five more were left out, each measured on the
    reviewed UniProtKB entries of its model on 2026-11-20:** the catalytic-zinc ligands of PF08240 ADH_N (horse alcohol
    dehydrogenase Cys47 and His68, M-CSA M0256: 555 of 891 domains carry them, the 336 others are the zinc-free quinone
-   oxidoreductases and enoyl reductases), the generic methyltransferase models PF08241, PF08242 and PF13489 (no M-CSA entry
+   oxidoreductases and enoyl reductases; since rules version 7 a rule reads the members that carry the three cysteines of the structural zinc, item 11), the generic methyltransferase models PF08241, PF08242 and PF13489 (no M-CSA entry
    is modelled by any), and three domain-integrity candidates: the C2H2 zinc finger PF00096 (sourced, YY1 P25490, and all
    10,439 domains that cover the four ligand states carry them, but a protein carries several fingers, 306 of 10,745 domains
    align short, and a gene's label is that of its most severe domain: whether the label of a domain that occurs in arrays
@@ -3630,7 +3634,8 @@ role or a level (§3.3): reconciliation reads the labels (P9, P16; E2 needs inte
    when the aligned match states cover less than `TOOL_DEFAULTS["bgc_annotate"]["integrity_min_model_coverage"]` (0.70,
    the provisional number, to be calibrated) of the **model's extent**, or when an essential site is `not_covered`; else
    `degraded` when an essential site is `substituted` or `deleted`; else `competent`; `not_assessed` when the stretch
-   aligns to no match state. The extent is the span of match states the rule's references align to (recorded per model
+   aligns to no match state or a **marker site** (a residue that selects the members of the model the rule is written for)
+   holds none of its residues (the domain is outside the rule and makes no row, item 11). The extent is the span of match states the rule's references align to (recorded per model
    by the build, `extent`): for 27 of the 28 models it is the whole model or all but a few states, but Pfam's FMO-like
    model (532 states) is covered over its states 3-220 by every reference and by the yeast FMO (P38866, measured), so a
    coverage of the whole model would make every BVMO and FMO `truncated_model`. `degraded` is not "nonfunctional"
@@ -3769,6 +3774,47 @@ role or a level (§3.3): reconciliation reads the labels (P9, P16; E2 needs inte
     kept batch of 368 Starships (25,294 genes): the C2H2 rule gives 88 regulators a domain verdict (70 `competent`, 18 `degraded`:
     no finger holds its four ligands), one more ABC transporter reads `competent`, 3 genes rise from E3 to E1 (2 with
     `e1_degraded_as_reference`), none falls, no role or class changes.
+
+11. **Four more rules, and the marker site (rules version 7, catalytic version 6).** Four families that the kept batch
+    reads as E1 with no residue check: **glycoside hydrolase family 18** (PF00704: the glutamate of DxxDxDxE, the
+    proton donor), **family 3** (PF00933: the nucleophile aspartate), the **zinc-dependent alcohol dehydrogenases**
+    (PF08240: the cysteine and the histidine of the catalytic zinc) and the **protein kinases** (PF00069 and PF07714: the
+    lysine of VAIK, the aspartate of HRD, the aspartate of DFG). Each was surveyed as the rules of item 10 were (the
+    reviewed UniProtKB entries of the model searched at its gathering cutoff, 2026-12-02, UniProtKB release 2026_04; the
+    UniProtKB features and the M-CSA entries mapped to the model's match states; the entries without the residue are the
+    model's `members_without`). **GH18**: 115 of 169 reviewed domains carry the glutamate (111 entries annotate it as the
+    proton donor); the 54 that do not belong to 53 chitinase-like proteins that bind chitin without cleaving it (YKL-40
+    and its relatives, oviductins, the insect imaginal disc growth factors, CHID1, xylanase inhibitors, concanavalin B),
+    which read `degraded` (no active chitinase). **GH3**: all 249 reviewed domains carry the aspartate (243 annotate it
+    as the nucleophile). **Zinc alcohol dehydrogenases**: PF08240 also holds zinc-free medium-chain reductases (mokE,
+    milB, the quinone oxidoreductases: 380 of the 892 reviewed domains), so the cysteine and the histidine are not
+    residues of the whole model; the rule is written for the 512 domains that carry the **three cysteines of the
+    structural zinc** (505 of them carry the catalytic cysteine and histidine). Those three cysteines are **marker
+    sites** (`marker: true`, never essential): a domain that does not hold them is outside the rule, writes **no row**
+    (it is no finding about the protein, and a row would lower the label another domain of the gene gave: a P450 fused
+    to a zinc-free reductase domain would lose E2), and is counted in the summary (`domains.outside_the_rule`); the 50
+    domains that carry the catalytic cysteine and histidine without the marker, and the third catalytic ligand (Cys174,
+    on no match state of PF08240 or PF00107), stay unchecked. **Protein kinases**: the three residues are carried by
+    2,923 of 3,246 reviewed PF00069 domains; the entries without them are pseudokinases (STRAD alpha, the tribbles
+    proteins, CASK) and the WNK kinases, whose lysine is in subdomain I (Xu et al. 2000), and read `degraded`. In PF07714 the
+    catalytic-loop aspartate is carried by 1,005 of 1,187 domains (84.7 %; an Asn in 95): it is recorded and does not decide
+    there. A kinase with two kinase domains (the JAK family has a pseudokinase and a kinase domain) works with one intact
+    domain: the rule reads its best copy. **The rule and InterProScan's PIRSR** (a positive-only source, §4.4): a
+    gene's PIRSR row counts only when no other integrity row reads the gene, so wherever the kinase rule makes a row it
+    wins, whatever PIRSR says: 151 of the 285 Starship genes that have both read `competent` in both, and the other 134
+    (97 `truncated_model`, 37 `degraded`) read as the rule says. *Measured* (the 368 kept Starships, 25,294 genes, and the
+    *Fusarium avenaceum* genome, integrity rows made again with the new rules from the kept InterProScan runs; no tool
+    ran): GH18 60 genes (55 `competent`, 5 `truncated_model`), GH3 8 genes (2 `competent`, 5 `truncated_model`, 1
+    `degraded`), zinc dehydrogenases 25 genes `competent` (16 outside the rule), PF00069 348 genes (151 `competent`, 163
+    `truncated_model`, 34 `degraded`), PF07714 29 genes (25 `truncated_model`, 4 `degraded`); 31 E1 enzymes with no
+    verdict gain one, the 12 E1 kinases and 12 E1 GH18 genes that PIRSR read take the rule's verdict, and 5 genes fall from E1 to
+    E3 (below). The *F. avenaceum* genome: 2 GH18, 3 GH3, 3 zinc dehydrogenase and 7 kinase genes read, 2 E1 genes lose the flag, no level moves.
+    **Where a verdict is wrong.** The check reads a site only where `hmmalign` aligns the model's match state to the protein.
+    A gene with an internal deletion longer than the model bridges can stop aligning early (four GH3 genes of the batch carry
+    the aspartate, in the conserved `SDWG` context, 31 residues after a deletion the alignment does not cross, and read
+    `truncated_model`), and a kinase domain whose N-terminal lobe is divergent can start aligning after the lysine's state, which then reads
+    `deleted` (13 of the 34 kinase genes read `degraded` on the lysine carry a K at that position by a local alignment to
+    cAMP-dependent protein kinase).
 
 ## 17. The characterized-reference annotator (`reference_homology`)
 
@@ -6339,7 +6385,7 @@ is a `failed` tool run with the reason and a warning, and the report then has no
       is `not_assessed` (no rule covers the gene's domains), `not_applicable` (a class that is no enzyme family) or not recorded
       (`catalytic_integrity` did not run) does not block; an E1 gene **no residue check read** carries `e1_without_integrity_check` and
       `GeneAnnotation.integrity_checked` is `false` (`true` when at least one domain was assessed; `null` for a gene that is not E1, one whose class
-      is no enzyme family, and a report written before this change). The flags change no role, class or other level; E2 still needs `competent`. The
+      is no enzyme family, one that is no enzyme at all (policies 1.63.0), and a report written before this change). The flags change no role, class or other level; E2 still needs `competent`. The
       blocked references are named in the summary as before (`not E1: integrity degraded (PF00891: an essential residue is lost) (P16)`).
     - **The depth** (P1, `reconcile._reaction_class`, `ec_consensus.reference_ec_depth` / `cut_ec`). The reaction class of an E1 reference that
       shows an activity is its transferable EC numbers, **each cut to the number of fields the table gives** for the hit's taxon

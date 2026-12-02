@@ -4022,6 +4022,8 @@ class TestP16E1Gate:
             (("{status: truncated_model, qualifiers: [uncovered_essential_sites, lost_essential_sites]}", "{status: truncated_model, qualifiers: []}"), "e1_truncated_blocks_when"),
             (("    e1_unchecked_flag: e1_without_integrity_check\n", "    e1_unchecked_flag: no_such_flag\n"), "e1_unchecked_flag"),
             (("    e1_truncated_flag: e1_truncated_integrity\n", "    e1_truncated_flag: no_such_flag\n"), "e1_truncated_flag"),
+            (("      roles: [scaffold_biosynthesis, tailoring, precursor_biosynthesis, activation_processing, other_enzymatic]\n", "      roles: []\n"), "enzyme_signs"),
+            (("      roles: [scaffold_biosynthesis, tailoring, precursor_biosynthesis, activation_processing, other_enzymatic]\n", "      roles: [no_such_role]\n"), "enzyme_signs"),
         ],
     )
     def test_a_malformed_p16_gate_is_refused(self, edit, says):
@@ -5184,16 +5186,46 @@ class TestTheIntegrityCheckHasTwoKinds:
         assert gene_of(run([pfam("PF00067")])).integrity_source is None  # not_assessed: no verdict, no source
 
     def test_the_relabelling_changes_no_level_flag_or_role(self):
-        """What P16 read from the label not_applicable it now reads from the class: a transporter at E1 carries no P16 flag, an enzyme and a
-        gene with no class at E1 carry e1_without_integrity_check, exactly as before the labels moved."""
+        """What P16 read from the label not_applicable it now reads from the class: a transporter at E1 carries no P16 flag, an enzyme at E1 carries
+        e1_without_integrity_check, and so does a gene with no class that shows an enzyme sign (the next test says which gene has nothing to check)."""
         flags = lambda gene: [flag.flag for flag in gene.flags if flag.flag.startswith("e1_")]  # noqa: E731
         transporter = gene_of(run([pfam("PF07690"), ref(ec=[])]))
         assert transporter.level == "E1" and transporter.integrity_checked is None and flags(transporter) == []
         enzyme = gene_of(run([pfam("PF00891"), ref(ec=["2.1.1.-"])]))
         assert enzyme.level == "E1" and enzyme.integrity_checked is False and flags(enzyme) == ["e1_without_integrity_check"]
-        unclassed = gene_of(run([pfam("PF99999"), ref(ec=[])]))
-        assert (unclassed.level, unclassed.integrity, unclassed.integrity_checked) == ("E1", "not_applicable", False)
+        unclassed = gene_of(run([pfam("PF99999"), ref(database="MIBiG", accession="BGC1:T", category=["Tailoring"])]))
+        assert (unclassed.level, unclassed.role, unclassed.integrity, unclassed.integrity_checked) == ("E1", "tailoring", "not_applicable", False)
         assert flags(unclassed) == ["e1_without_integrity_check"]
+
+    def test_an_e1_gene_that_is_no_enzyme_has_nothing_to_check_and_carries_no_flag(self):
+        """P16's enzyme_signs: an E1 gene no residue check read is flagged only when it is an enzyme (an enzyme class, an accepted EC number, a reaction class or an
+        enzymatic role). A characterized protein with no class that shows none of them has no catalytic residue to check: no flag, integrity_checked null, and
+        its role, level, class, EC number and summary are those it had."""
+        flags = lambda gene: [flag.flag for flag in gene.flags if flag.flag.startswith("e1_")]  # noqa: E731
+        plain = gene_of(run([pfam("PF99999"), ref(ec=[])]))
+        assert (plain.level, plain.protein_class, plain.integrity, plain.integrity_checked, plain.ec, plain.reaction_class) == ("E1", None, "not_applicable", None, [], None)
+        assert plain.role == "other_cellular" and flags(plain) == [] and "e1_without_integrity_check" not in plain.summary
+        # an enzyme sign puts the flag back: a reaction class from the reference (the gene then takes the class of the EC group and is an enzyme by it) ...
+        enzymatic = gene_of(run([pfam("PF99999"), ref(ec=["2.1.1.-"])]))
+        assert (enzymatic.reaction_class, enzymatic.integrity_checked) == ("EC 2.1.1.-", False) and flags(enzymatic) == ["e1_without_integrity_check"]
+        # ... a role of an enzyme with no class and no EC (a MIBiG tailoring reference: the gene's integrity stays not_applicable) ...
+        tailoring = gene_of(run([pfam("PF99999"), ref(database="MIBiG", accession="BGC1:T", category=["Tailoring"])]))
+        assert (tailoring.protein_class, tailoring.ec, tailoring.role, tailoring.integrity_checked) == (None, [], "tailoring", False) and flags(tailoring) == ["e1_without_integrity_check"]
+        # ... and a gene that a residue check read stays checked, as before
+        checked = gene_of(run([pfam("PF99999"), ref(ec=[]), self.pirsr()]))
+        assert (checked.integrity, checked.integrity_checked) == ("competent", True)
+        # without the integrity annotator no gene was checked, so the flag says that whatever the gene is
+        runs = [done(name) for name in ("reference_homology", "interproscan_ingest", "context_ingest")]
+        not_run = gene_of(run([pfam("PF99999"), ref(ec=[])], tool_runs=runs))
+        assert not_run.integrity is None and not_run.integrity_checked is False and "catalytic_integrity did not run" in not_run.flags[0].reason
+
+    def test_a_report_written_before_the_enzyme_signs_still_loads_as_it_was_written(self):
+        """A gene that older code flagged although it had nothing to check (integrity_checked false, the flag, not_applicable) validates unchanged: the model has no
+        rule about what the flag is for, only that it goes with integrity_checked false."""
+        old = gene_of(run([pfam("PF99999"), ref(ec=["2.1.1.-"])])).model_dump()
+        old["role"], old["reaction_class"] = "other_cellular", None
+        loaded = models.GeneAnnotation.model_validate(old)
+        assert loaded.integrity_checked is False and loaded.flag_names == {"e1_without_integrity_check"}
 
 
 class TestTheSummaries:
