@@ -1678,7 +1678,8 @@ nothing in the pipeline reads them or downloads anything for them.
 
 1. **Sources.** MIBiG 4.0, the newest release (2024-11-15; Zenodo 10.5281/zenodo.14835872, MIBiG 4.0.1, CC BY 4.0):
    the JSON entries, the lineage of each GenBank record and the protein FASTA, each pinned by sha256. UniProtKB/Swiss-Prot
-   (CC BY 4.0): entries pinned by accession and entry version and read from UniSave, each with the query that chose it.
+   (CC BY 4.0): entries pinned by accession and entry version and read from UniSave, each with the query that chose it (the
+   controls and exemplars) or the sentence it rests on (the labels of item 2).
 2. **Gold labels** (`gold/gold_expected.tsv`). A gene is labelled when MIBiG records a function for it, and its expected
    role is the one §4.3 maps the category to (read from `annotation_vocab.yaml`, never copied). The 13 compounds
    give 5 labels: of their entries only viriditoxin's (BGC0001866) records gene functions; gliotoxin's only entry is
@@ -1686,20 +1687,29 @@ nothing in the pipeline reads them or downloads anything for them.
    functions give 146 labels, the extension tier, which is kept. The ten review notes and the 25 labels whose MIBiG function
    records no evidence are accepted as MIBiG records them (`gold/review.tsv`, `disposition=label_kept`). Every label is
    `curation_status=auto` until a reviewer confirms or rejects it, and the benchmark publishes no metric on an `auto` label.
+   **Swiss-Prot labels.** MIBiG labels no gene of nine roles, so 80 reviewed fungal Swiss-Prot proteins carry their
+   role (`label_source=uniprot`; `uniprot_labels.tsv` pins each by accession and entry version): `resistance_immunity` 12,
+   `signaling` 10, `virulence` 10, `dna_chromatin` 10, `other_cellular` 10, `other_enzymatic` 10, `stress_resistance` 8,
+   `nonself_recognition` 6 and `meiotic_drive` 4. A protein is labelled when a statement of its FUNCTION comment tagged
+   ECO:0000269 (experimental evidence in a publication) says what the role says; the row quotes the sentence the role rests
+   on and records the statement's evidence codes and experimental references. Pezizomycotina proteins fill every role but
+   `stress_resistance` (four yeast proteins and four *Fusarium* enzymes). Nothing was checked against the papers.
 3. **Controls.** Eight negative controls from Swiss-Prot (CYP51, CYP61, β-tubulin, actin, the primary HMG-CoA reductase
    and IMP dehydrogenase, both fatty acid synthase subunits) carry no expected role: a biosynthetic role given to one is a
    false positive (the biosynthetic roles are the seven that map a MIBiG category other than `Other`; `housekeeping_likely`
    is not expected). Eight class exemplars stand for tiny-set classes no labelled gene names; they carry no role either.
-4. **Leakage list** (`gold/leakage.tsv`): every protein of the gold table by sequence key and accession. §5 rule 5
+4. **Leakage list** (`gold/leakage.tsv`, 247 proteins): every protein of the gold table by sequence key and accession. §5 rule 5
    removes them, and their ≥ 95 % identity neighbours, from every reference database searched in benchmark mode (`reference_homology`,
-   `tcdb`).
+   `tcdb`). The Swiss-Prot labels are references of the Swiss-Prot Fungi database, so they are on the list too; the benchmark
+   databases record the list's sha256, and a host built from an older list rebuilds them with `funsuite setup`.
 5. **Tiny protein set** (`tiny.faa`): 21 proteins, one per class the annotators need (P450, Zn2Cys6 and C2H2 TFs,
    MFS, ABC-G, GST, S8 and S9 peptidases, DUF3328, Pyr4-family cyclase, NR-PKS, HR-PKS, NRPS, α/β-hydrolase, SDR,
    O-methyltransferase, FAD monooxygenase, multicopper oxidase, PLP enzyme, CYP51, actin), named by sequence key (§1.5)
    exactly as the runner writes an annotator's input; each is a row of the gold table (`tiny_class`).
-6. **Not covered.** No fungal gene of MIBiG 4.0 records `Resistance/immunity`, `Other`, `Maturation` or `Precursor`, so
-   `resistance_immunity` and `other_enzymatic` have no MIBiG gold label, the seven FunSuite roles that map no MIBiG
-   category have none either, and the two FunSuite mappings of §4.3 touch no gene.
+6. **What MIBiG does not label.** No fungal gene of MIBiG 4.0 records `Resistance/immunity`, `Other`, `Maturation` or
+   `Precursor`, so `resistance_immunity` and `other_enzymatic` have no MIBiG gold label, the seven FunSuite roles that map no
+   MIBiG category have none either (item 2 gives all nine a Swiss-Prot label), and the two FunSuite mappings of §4.3 touch
+   no gene.
 
 ## 11. The antiSMASH harvest (`antismash_harvest`)
 
@@ -5211,11 +5221,13 @@ a transporter's consistency with its topology is reconciliation's (P7).
    leakage list names (`resources/refhits/leakage.tsv`, read through `refhits_db`: the same sequence key, or one of
    its accessions among the protein's) and the proteins DIAMOND aligns to one of them at >= 95 % identity (a search of
    TCDB with the search's options and every target, `--max-target-seqs 0`), each named in `benchmark_excluded.tsv`, as
-   `reference_homology`'s databases do (§17). Measured on the pinned snapshot: none of the 167 leakage proteins is a TCDB
-   protein, by sequence key or accession, so the benchmark copy holds all 24,279 (the manifest names the 167 as
-   `leakage_not_found`); searched against TCDB with the same options, the 166 distinct leakage sequences (read from the
+   `reference_homology`'s databases do (§17). Measured on the pinned snapshot: none of the 167 proteins of the first gold table is a TCDB
+   protein, by sequence key or accession; searched against TCDB with the same options, their 166 distinct sequences (read from the
    reference databases) give 1,588 hits from 57 of them and none at 95 % identity or more (the closest, 69.1 %, a tubulin
-   of `8.A.173.1.2`), so no neighbour would be left out either.
+   of `8.A.173.1.2`). Of the 80 Swiss-Prot label proteins added to the list since, one is a TCDB protein, HET-s of
+   *Podospora anserina* (`1.C.104.1.1`, Q03689), which the benchmark copy leaves out (24,278 of the 24,279 proteins stay;
+   the manifest names the other 246 as `leakage_not_found`); searched against TCDB with DIAMOND 2.2.8 (default sensitivity,
+   identity 80 % or more, 2026-12-02), the 80 give two hits, HET-s itself and HET-S (B2ACC7, not a TCDB protein) on it at 95.2 %, so no other neighbour is left out either.
 7. **Licence.** tcdb.org states one licence, in the footer of every page (the home, download, FAQ, About and help pages,
    read 2026-10-21): "The text of this website is available for modification and reuse under the terms of the Creative
    Commons Attribution-Sharealike 3.0 Unported License and the GNU Free Documentation License". The downloads carry no

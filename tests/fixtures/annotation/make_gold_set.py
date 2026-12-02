@@ -1,6 +1,6 @@
 """Build the BGC Annotate gold set and the tiny protein set (``docs/bgc_annotate.md`` §4.3, §5 and §10).
 
-Every value written comes from two pinned sources, never from memory:
+Every value written comes from pinned sources, never from memory:
 
 * **MIBiG 4.0** (the newest release, 2024-11-15; Zenodo record 14835872, version 4.0.1, CC BY 4.0): the JSON entries give
   the compounds, the status and the per-gene ``functions``; the GenBank archive gives each entry's lineage (fungal or
@@ -9,6 +9,11 @@ Every value written comes from two pinned sources, never from memory:
 * **UniProtKB/Swiss-Prot** (CC BY 4.0): the negative controls and the class exemplars of the tiny protein set, each
   pinned by accession and entry version and fetched from UniSave at that version; the sequence is checked against the
   pinned sequence key. The query that chose each entry is recorded beside it (``--requery`` re-runs them).
+* **Swiss-Prot labels** (``uniprot_labels.tsv``): reviewed fungal proteins whose experimentally shown function is one of
+  nine roles that MIBiG's gene functions give no label for. Each is pinned by accession and entry version, with the
+  sentence of its FUNCTION comment the role rests on; the builder checks that the sentence is in that version of the
+  entry, under the evidence code ECO:0000269 (experimental evidence in a publication), and records the code and its
+  references.
 
 Rules (spec §4.3): a gene's expected role is the role ``annotation_vocab.yaml`` maps its MIBiG function category to;
 ``Other`` maps to ``other_enzymatic`` only when its ``details`` name an enzymatic activity (a word in ``-ase``), else the
@@ -20,7 +25,9 @@ Run from the repository root, with the package importable (nothing here is a pip
 
     PYTHONPATH=src python tests/fixtures/annotation/make_gold_set.py --download-dir <a scratch directory>
 
-It writes ``tiny.faa`` and ``gold/`` next to this file (``--out`` elsewhere). The outputs are sorted and carry no date,
+It reads ``uniprot_labels.tsv`` next to this file and writes ``tiny.faa`` and ``gold/`` there (``--out`` elsewhere);
+``gold/leakage.tsv`` is also kept, byte for byte, as ``src/funsuite_bgc_np/resources/refhits/leakage.tsv`` (copy it
+after a run). The outputs are sorted and carry no date,
 so a second run gives the same bytes. ``tests/test_annotation_fixtures.py`` checks them without the network.
 """
 
@@ -43,7 +50,7 @@ from funsuite_bgc_np.annotation_contract import NoUsableTranslation, normalize_t
 from funsuite_bgc_np.bgc_annotate.annotator import ProteinInput, proteins_fasta
 
 HERE = Path(__file__).resolve().parent
-USER_AGENT = "FunSuite-BGC-NP gold-set builder (T264)"
+USER_AGENT = "gold-set-builder/1.0"
 TIMEOUT_S = 300
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -386,6 +393,10 @@ GOLD_COLUMNS: tuple[str, ...] = (
     "length",
     "product",
     "tiny_class",
+    "label_source",
+    "evidence_code",
+    "evidence_references",
+    "evidence_sentence",
 )
 LEAKAGE_COLUMNS: tuple[str, ...] = (
     "seq_key",
@@ -425,6 +436,80 @@ TIER_EXTENSION = "extension"
 DISPOSITION_LABEL_KEPT = "label_kept"
 #: The ``role_rule`` of a negative control: it has no expected role, and any biosynthetic role given to it is a false positive.
 NEGATIVE_CONTROL_RULE = "control:no-biosynthetic-role"
+#: Where a label comes from (``label_source``): MIBiG's gene functions, or a Swiss-Prot function statement.
+SOURCE_MIBIG = "mibig"
+SOURCE_UNIPROT = "uniprot"
+#: ECO:0000269, "experimental evidence used in manual assertion" (a result published in a paper): the evidence a
+#: Swiss-Prot statement must carry to give a label.
+EXPERIMENTAL_ECO = "ECO:0000269"
+
+LABELS_FILE = HERE / "uniprot_labels.tsv"
+LABEL_COLUMNS: tuple[str, ...] = ("role", "uniprot_accession", "entry_version", "seq_key", "basis", "evidence_sentence")
+#: The roles the Swiss-Prot labels cover: the ones MIBiG's gene functions give no label for (no fungal gene of MIBiG 4.0
+#: records ``Resistance/immunity`` or an enzymatic ``Other``; the seven FunSuite roles of spec section 4.3 map no category).
+LABEL_ROLES: tuple[str, ...] = (
+    "signaling",
+    "nonself_recognition",
+    "meiotic_drive",
+    "virulence",
+    "stress_resistance",
+    "dna_chromatin",
+    "other_cellular",
+    "other_enzymatic",
+    "resistance_immunity",
+)
+_FUNGI = "(reviewed:true) AND (taxonomy_id:4751)"
+_PEZIZOMYCOTINA = "(reviewed:true) AND (taxonomy_id:147538)"
+#: The queries the candidates of each role came from (UniProt release 2026_04, 2026-11-04); each protein was then picked by reading
+#: its entry, so they list candidates and do not regenerate the pins (``--requery`` prints what they return today).
+LABEL_QUERIES: dict[str, tuple[str, ...]] = {
+    "signaling": (f"{_PEZIZOMYCOTINA} AND (keyword:KW-0418)",),
+    "nonself_recognition": (
+        f'{_FUNGI} AND (cc_function:incompatibility OR cc_function:"programmed cell death" OR cc_function:"non-self" '
+        f'OR cc_function:"heterokaryon")',
+        f'{_PEZIZOMYCOTINA} AND (cc_function:"heterokaryon incompatib" OR cc_function:"vegetative incompatib" '
+        f'OR cc_function:"allorecognition" OR cc_function:"non-self")',
+    ),
+    "meiotic_drive": (
+        f'{_FUNGI} AND (cc_function:"meiotic driver" OR cc_function:"meiotic drive" OR cc_function:"spore killer" '
+        f'OR cc_function:"spore-killer" OR cc_function:"poison" OR cc_function:"selfish genetic")',
+        f"{_PEZIZOMYCOTINA} AND (gene:spok1 OR gene:spok2 OR gene:spok3 OR gene:spok4 OR gene:Sk-1 OR gene:sk-2)",
+    ),
+    "virulence": (f"{_PEZIZOMYCOTINA} AND (keyword:KW-0843)",),
+    "stress_resistance": (
+        f'{_FUNGI} AND (cc_function:arsenate OR cc_function:arsenite OR cc_function:arsenic OR cc_function:formaldehyde '
+        f'OR cc_function:"S-formylglutathione" OR cc_function:"S-(hydroxymethyl)glutathione" OR ec:1.1.1.284 '
+        f"OR ec:3.1.2.12 OR ec:1.20.4.1 OR ec:2.1.1.137)",
+        f'{_PEZIZOMYCOTINA} AND (cc_function:detoxification OR cc_function:detoxify OR cc_function:detoxifies '
+        f'OR cc_function:"heavy metal" OR cc_function:cadmium OR cc_function:formaldehyde OR cc_function:arsenic '
+        f"OR cc_function:mercury)",
+    ),
+    "dna_chromatin": (
+        f'{_PEZIZOMYCOTINA} AND (cc_function:histone OR cc_function:chromatin OR cc_function:"DNA repair" '
+        f'OR cc_function:"DNA replication" OR cc_function:"double-strand break" OR cc_function:"heterochromatin" '
+        f'OR cc_function:"DNA methylation" OR cc_function:"DNA damage")',
+    ),
+    "other_cellular": (
+        f"{_PEZIZOMYCOTINA} AND (keyword:KW-0206 OR keyword:KW-0717 OR keyword:KW-0689 OR keyword:KW-0134 "
+        f"OR keyword:KW-0749 OR keyword:KW-0505)",
+        f'{_PEZIZOMYCOTINA} AND (protein_name:peroxin OR protein_name:septin OR protein_name:woronin '
+        f'OR protein_name:cyclin OR protein_name:profilin OR protein_name:cofilin OR protein_name:"septum" '
+        f'OR protein_name:formin OR protein_name:"spore wall" OR protein_name:"Spitzenkörper")',
+    ),
+    "other_enzymatic": (
+        f"{_PEZIZOMYCOTINA} AND (ec:3.2.1.3 OR ec:3.2.1.1 OR ec:3.2.1.91 OR ec:3.1.3.8 OR ec:3.2.1.8 OR ec:3.2.1.15 "
+        f"OR ec:1.1.3.4 OR ec:4.2.2.10 OR ec:3.1.1.3 OR ec:3.2.1.14 OR ec:3.4.23.18 OR ec:3.2.1.21 OR ec:3.1.1.73 "
+        f"OR ec:3.2.1.22 OR ec:3.1.1.20)",
+    ),
+    "resistance_immunity": (
+        f'{_PEZIZOMYCOTINA} AND (cc_function:"self-resistance" OR cc_function:"self-protection" '
+        f'OR cc_function:"self-defense" OR cc_function:"resistance to the" OR cc_function:"confers resistance" '
+        f'OR cc_function:"provides resistance" OR cc_function:"self resistance")',
+        f"{_FUNGI} AND (cc_function:resistant OR cc_function:resistance OR cc_function:insensitive "
+        f"OR cc_function:immunity) AND (cc_function:cluster)",
+        f"{_FUNGI} AND (gene:mpaF OR gene:mlcD OR gene:astD OR gene:gliT OR gene:tri101 OR gene:sirT)",
+    ),
+}
 
 #: The ``Other`` rule of spec §4.3: its details must name an enzymatic activity (a word ending in -ase).
 ENZYME_WORD = re.compile(r"\b[a-z]{3,}ases?\b", re.IGNORECASE)
@@ -693,6 +778,8 @@ class UniProtEntry:
     keywords: set[str] = field(default_factory=set)
     zinc_fingers: set[str] = field(default_factory=set)
     sequence: str = ""
+    file_version: int = 0  # the "entry version" the flat file's DT line states
+    function_blocks: list[tuple[str, tuple[str, ...]]] = field(default_factory=list)  # (text, evidence tags)
 
 
 def parse_uniprot_flatfile(text: str) -> UniProtEntry:
@@ -703,6 +790,7 @@ def parse_uniprot_flatfile(text: str) -> UniProtEntry:
     entry = UniProtEntry(accession, 0, "Reviewed;" in ident, "", "", "", "")
     organism, lineage, keywords, sequence, in_sequence, last_feature = [], [], [], [], False, ""
     gene_names: dict[str, str] = {}
+    comments: list[list[str]] = []  # [topic, text] of each CC comment
     for line in lines:
         code, body = line[:5], line[5:]
         if in_sequence:
@@ -712,6 +800,14 @@ def parse_uniprot_flatfile(text: str) -> UniProtEntry:
             continue
         if code == "DE   " and not entry.name and "RecName: Full=" in body:
             entry.name = body.split("Full=", 1)[1].split(";")[0].split(" {")[0].strip()
+        elif code == "DT   " and "entry version" in body:
+            entry.file_version = int(body.split("entry version", 1)[1].strip(" ."))
+        elif code == "CC   ":
+            if body.startswith("-!- "):
+                topic, _, text = body[4:].partition(":")
+                comments.append([topic.strip(), text.strip()])
+            elif comments and body.startswith("    "):  # a continuation line: "CC" and seven spaces
+                comments[-1][1] += " " + body.strip()
         elif code == "DE   " and "EC=" in body:
             entry.ec.add(body.split("EC=", 1)[1].split(";")[0].split(" {")[0].strip())
         elif code == "GN   ":
@@ -739,7 +835,53 @@ def parse_uniprot_flatfile(text: str) -> UniProtEntry:
     entry.lineage = " ".join(lineage)
     entry.keywords = {word.strip(" .").split(" {")[0] for word in " ".join(keywords).split(";") if word.strip(" .")}
     entry.sequence = "".join(sequence)
+    for topic, text in comments:
+        if topic == "FUNCTION":
+            entry.function_blocks.extend(parse_evidence_blocks(text))
     return entry
+
+
+_EVIDENCE_GROUP = re.compile(r"\s*(.*?)\s*\{(ECO:[^}]*)\}\.?")
+
+
+def parse_evidence_blocks(text: str) -> list[tuple[str, tuple[str, ...]]]:
+    """The statements of a flat-file comment with the evidence tags that close each one: ``text {ECO:0000269|PubMed:1}.``
+    gives ``("text", ("ECO:0000269|PubMed:1",))``. Text with no closing tag carries no evidence and is dropped."""
+    return [
+        (_clean(match.group(1)), tuple(tag.strip() for tag in match.group(2).split(",")))
+        for match in _EVIDENCE_GROUP.finditer(text)
+    ]
+
+
+def _squash(text: str) -> str:
+    """The text without any white space: a flat file wraps lines at spaces and, in long words, after a hyphen."""
+    return re.sub(r"\s+", "", text)
+
+
+_REFERENCE = re.compile(r"PubMed:\d+|Ref\.\d+")
+
+
+def sentence_evidence(entry: UniProtEntry, sentence: str) -> tuple[list[str], list[str]] | None:
+    """``(evidence codes, experimental references)`` of the FUNCTION statement that holds ``sentence``, or None when no
+    statement of the entry holds it.
+
+    A statement is one or more sentences closed by one group of evidence tags, so the codes are the statement's. When
+    ECO:0000269 is the only code, every sentence of the statement rests on it and the references are all of its
+    ECO:0000269 references. When the statement also carries another code (ECO:0000250 "by similarity", ECO:0000305 "curator
+    inference", ECO:0000255 "sequence analysis"), the sentence rests on the experiment only through the reference it
+    cites itself: the references are the ones the sentence cites that are tagged ECO:0000269 (none when it cites none).
+    """
+    wanted = _squash(sentence)
+    for text, tags in entry.function_blocks:
+        if wanted and wanted in _squash(text):
+            pairs = [tag.partition("|")[::2] for tag in tags]
+            codes = sorted({code for code, _ in pairs})
+            experimental = list(dict.fromkeys(ref for code, ref in pairs if code == EXPERIMENTAL_ECO and ref))
+            if codes == [EXPERIMENTAL_ECO]:
+                return codes, experimental
+            cited = set(_REFERENCE.findall(sentence))
+            return codes, [ref for ref in experimental if ref in cited]
+    return None
 
 
 def check_evidence(entry: UniProtEntry, evidence: Iterable[str]) -> list[str]:
@@ -758,15 +900,27 @@ def check_evidence(entry: UniProtEntry, evidence: Iterable[str]) -> list[str]:
     return missing
 
 
-def fetch_uniprot(pick: UniProtPick, download_dir: Path) -> UniProtEntry:
-    cache = download_dir / "uniprot" / f"{pick.accession}.v{pick.entry_version}.txt"
+def load_unisave(accession: str, version: int, download_dir: Path) -> UniProtEntry:
+    """The entry at its pinned version, from UniSave (downloaded once into ``download_dir``); refused when the file is
+    another entry or another version than the pin."""
+    cache = download_dir / "uniprot" / f"{accession}.v{version}.txt"
     if not cache.exists():
         cache.parent.mkdir(parents=True, exist_ok=True)
-        url = UNISAVE_URL.format(accession=pick.accession, version=pick.entry_version)
+        url = UNISAVE_URL.format(accession=accession, version=version)
         print(f"downloading {url}", file=sys.stderr)
         cache.write_bytes(_get(url))
-    entry = parse_uniprot_flatfile(cache.read_text(encoding="utf-8"))
-    entry.entry_version = pick.entry_version
+    text = cache.read_text(encoding="utf-8")
+    if not text.startswith("ID   "):
+        raise SystemExit(f"UniProt {accession} v{version}: UniSave sent no flat-file entry ({cache}); delete it to download again")
+    entry = parse_uniprot_flatfile(text)
+    if entry.file_version != version:
+        raise SystemExit(f"UniProt {accession}: {cache} is entry version {entry.file_version}, pinned {version}")
+    entry.entry_version = version
+    return entry
+
+
+def fetch_uniprot(pick: UniProtPick, download_dir: Path) -> UniProtEntry:
+    entry = load_unisave(pick.accession, pick.entry_version, download_dir)
     problems = []
     if entry.accession != pick.accession:
         problems.append(f"primary accession {entry.accession}")
@@ -783,6 +937,82 @@ def fetch_uniprot(pick: UniProtPick, download_dir: Path) -> UniProtEntry:
     if problems:
         raise SystemExit(f"UniProt {pick.accession} v{pick.entry_version} ({pick.name}): " + "; ".join(problems))
     return entry
+
+
+@dataclass(frozen=True)
+class UniProtLabel:
+    """One Swiss-Prot protein whose experimentally shown function gives it a role: pinned by accession and entry
+    version, with the sentence of its FUNCTION comment the role rests on and a short ``basis`` naming why that role."""
+
+    role: str
+    accession: str
+    entry_version: int
+    seq_key: str
+    basis: str
+    sentence: str
+
+
+def read_uniprot_labels(path: Path = LABELS_FILE) -> list[UniProtLabel]:
+    """The pins of ``uniprot_labels.tsv``, checked for shape (the entries are checked against UniSave by the build)."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    if tuple(lines[0].split("\t")) != LABEL_COLUMNS:
+        raise SystemExit(f"{path} does not have the columns {', '.join(LABEL_COLUMNS)}")
+    labels = []
+    for number, line in enumerate(lines[1:], start=2):
+        fields = line.split("\t")
+        if len(fields) != len(LABEL_COLUMNS):
+            raise SystemExit(f"{path}:{number}: {len(fields)} fields, expected {len(LABEL_COLUMNS)}")
+        role, accession, version, seq_key, basis, sentence = fields
+        if role not in LABEL_ROLES:
+            raise SystemExit(f"{path}:{number}: {role!r} is not one of the roles {', '.join(LABEL_ROLES)}")
+        if not re.fullmatch(r"[0-9a-f]{64}", seq_key) or not version.isdigit() or not basis.startswith("uniprot:"):
+            raise SystemExit(f"{path}:{number}: a malformed sequence key, entry version or basis")
+        labels.append(UniProtLabel(role, accession, int(version), seq_key, basis, sentence))
+    if len({label.accession for label in labels}) != len(labels) or len({label.seq_key for label in labels}) != len(labels):
+        raise SystemExit(f"{path}: a protein is pinned twice")
+    return labels
+
+
+def fetch_label(label: UniProtLabel, download_dir: Path) -> tuple[UniProtEntry, list[str], list[str]]:
+    """The entry of a label at its pinned version, checked: reviewed, fungal, the pinned sequence, and the pinned
+    sentence in a FUNCTION statement tagged ECO:0000269. Returns the entry, the statement's evidence codes and its
+    experimental references."""
+    entry = load_unisave(label.accession, label.entry_version, download_dir)
+    problems = []
+    if entry.accession != label.accession:
+        problems.append(f"primary accession {entry.accession}")
+    if not entry.reviewed:
+        problems.append("not a reviewed (Swiss-Prot) entry")
+    if not is_fungal(entry.lineage):
+        problems.append(f"lineage {entry.lineage!r} is not fungal")
+    key = sequence_key(entry.sequence)
+    if key != label.seq_key:
+        problems.append(f"sequence key {key}, pinned {label.seq_key}")
+    evidence = sentence_evidence(entry, label.sentence)
+    if evidence is None:
+        problems.append("the pinned sentence is in no FUNCTION statement")
+    elif EXPERIMENTAL_ECO not in evidence[0]:
+        problems.append(f"the sentence's evidence is {', '.join(evidence[0])}, without {EXPERIMENTAL_ECO}")
+    elif not evidence[1]:
+        problems.append(f"the sentence rests on {EXPERIMENTAL_ECO} through no reference of its own (it cites none tagged so)")
+    if "by similarity" in label.sentence.lower():
+        problems.append("the sentence says it rests on similarity")
+    if problems:
+        raise SystemExit(f"UniProt {label.accession} v{label.entry_version} ({label.role}): " + "; ".join(problems))
+    assert evidence is not None
+    return entry, evidence[0], evidence[1]
+
+
+def requery_labels(labels: Sequence[UniProtLabel]) -> None:
+    """Re-run the candidate queries of each role today and print how many of the role's pinned proteins each returns."""
+    for role, queries in LABEL_QUERIES.items():
+        pinned = {label.accession for label in labels if label.role == role}
+        for query in queries:
+            url = UNIPROT_SEARCH_URL + "?" + urllib.parse.urlencode(
+                {"query": query, "fields": "accession", "format": "tsv", "size": "500"}
+            )
+            found = {row.split("\t")[0] for row in _get(url).decode("utf-8").splitlines()[1:] if row.strip()}
+            print(f"{role}: {len(found)} entries; {len(pinned & found)} of the {len(pinned)} pinned proteins: {query}")
 
 
 def requery(picks: Sequence[UniProtPick]) -> None:
@@ -911,6 +1141,7 @@ def label_genes(
                 "selection": f"{TIER_CARD}:{card_label}" if tier == TIER_CARD else TIER_EXTENSION,
                 "mibig_entry_version": summary["version"],
                 "mibig_gene_id": gene_id,
+                "label_source": SOURCE_MIBIG,
                 "mibig_functions": ";".join(categories),
                 "mibig_function_details": ";".join(sorted({d for _, d in pairs if d})),
                 "mibig_evidence": ";".join(evidence),
@@ -956,6 +1187,47 @@ def uniprot_rows(download_dir: Path) -> list[dict]:
                 "_pick": pick.name,
             })
     return rows
+
+
+def uniprot_label_rows(download_dir: Path) -> list[dict]:
+    """The positive rows of the Swiss-Prot labels, each fetched at its pinned entry version and checked."""
+    rows = []
+    for label in sorted(read_uniprot_labels(), key=lambda item: (item.role, item.accession)):
+        entry, codes, references = fetch_label(label, download_dir)
+        rows.append({
+            "gene": entry.gene or label.accession,
+            "protein_accession": label.accession,
+            "seq_key": label.seq_key,
+            "expected_role": label.role,
+            "curation_status": CURATION_AUTO,
+            "control": "positive",
+            "selection": f"uniprot_label:{label.role}",
+            "role_rule": label.basis,
+            "uniprot_accession": label.accession,
+            "uniprot_entry_version": label.entry_version,
+            "organism": entry.organism,
+            "length": len(entry.sequence),
+            "product": entry.name,
+            "label_source": SOURCE_UNIPROT,
+            "evidence_code": ";".join(codes),
+            "evidence_references": ";".join(references),
+            "evidence_sentence": label.sentence,
+            "_sequence": entry.sequence,
+        })
+    return rows
+
+
+def check_label_collisions(labels: Sequence[dict], others: Sequence[dict]) -> None:
+    """A Swiss-Prot label must be a protein no other row of the gold table already is (same sequence or accession)."""
+    seen: dict[str, str] = {}
+    for row in others:
+        seen[row["seq_key"]] = f"{row['control']} {row['gene']}"
+        if row.get("uniprot_accession"):
+            seen[row["uniprot_accession"]] = f"{row['control']} {row['gene']}"
+    for row in labels:
+        for key in (row["seq_key"], row["uniprot_accession"]):
+            if key in seen:
+                raise SystemExit(f"UniProt label {row['uniprot_accession']} ({row['expected_role']}) is already a row: {seen[key]}")
 
 
 def conflicts(positives: Sequence[dict], others: Sequence[dict]) -> list[dict]:
@@ -1027,9 +1299,11 @@ def build(download_dir: Path, out_dir: Path) -> dict:
     positives, review = label_genes(chosen, entries, summaries, proteins)
     positives.sort(key=lambda row: (row["mibig_accession"], row["mibig_gene_id"]))
     others = uniprot_rows(download_dir)
+    labels = uniprot_label_rows(download_dir)
+    check_label_collisions(labels, [*positives, *others])
     review += conflicts(positives, others)
     tiny = tiny_set(positives, others)
-    rows = [*positives, *others]
+    rows = [*positives, *labels, *others]
 
     gold_dir = out_dir / "gold"
     write_tsv(gold_dir / "gold_expected.tsv", GOLD_COLUMNS, rows)
@@ -1064,8 +1338,9 @@ def _selection_row(tier: str, card_label: str, summary: dict, picked: bool, reas
 def summarize(rows: Sequence[dict], card_choice: dict, review_rows: Sequence[dict], tiny_count: int) -> dict:
     """The counts of the gold table (``tests/test_annotation_fixtures.py`` recomputes them from the TSV)."""
     positives = [row for row in rows if row["control"] == "positive"]
-    evidence = Counter(method for row in positives for method in row["mibig_evidence"].split(";") if method)
-    evidence[NO_EVIDENCE] = sum(1 for row in positives if not row["mibig_evidence"])
+    from_mibig = [row for row in positives if row["label_source"] == SOURCE_MIBIG]
+    evidence = Counter(method for row in from_mibig for method in row["mibig_evidence"].split(";") if method)
+    evidence[NO_EVIDENCE] = sum(1 for row in from_mibig if not row["mibig_evidence"])
     return {
         "mibig": {
             "release": MIBIG_RELEASE,
@@ -1081,9 +1356,10 @@ def summarize(rows: Sequence[dict], card_choice: dict, review_rows: Sequence[dic
         "rows": len(rows),
         "by_control": dict(sorted(Counter(row["control"] for row in rows).items())),
         "positives_by_role": dict(sorted(Counter(row["expected_role"] for row in positives).items())),
+        "positives_by_source": dict(sorted(Counter(row["label_source"] for row in positives).items())),
         "positives_by_evidence": dict(sorted(evidence.items())),
         "positives_by_tier": dict(sorted(Counter(row["selection"].split(":")[0] for row in positives).items())),
-        "positive_entries": len({row["mibig_accession"] for row in positives}),
+        "positive_entries": len({row["mibig_accession"] for row in from_mibig}),
         "review": dict(sorted(Counter(row["kind"] for row in review_rows).items())),
         "tiny_proteins": tiny_count,
     }
@@ -1099,6 +1375,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.requery:
         requery([*NEGATIVE_CONTROLS, *CLASS_EXEMPLARS])
+        requery_labels(read_uniprot_labels())
         return 0
     args.download_dir.mkdir(parents=True, exist_ok=True)
     summary = build(args.download_dir, args.out)
