@@ -61,7 +61,13 @@ from test_annotation_export import (
 from test_annotation_refhits import FixtureSearch, _fixture_rows, _proteins
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-LIMIT = TimeLimit.fixed("test", 600, "test")
+
+
+def fresh_limit() -> TimeLimit:
+    """A ten-minute limit that starts now. A limit made when the module is imported starts at collection, so it
+    ends ten minutes into the test session whatever the test does."""
+    return TimeLimit.fixed("test", 600, "test")
+
 
 # the tree of ``taxon_testkit``: a genome that is strain X1 (20) of Fictomyces alpha (19), genus Fictomyces (17), family 16, order 15
 STRAIN_X1, STRAIN_X2, SPECIES_ALPHA, SPECIES_BETA, SPECIES_EPSILON, SPECIES_DELTA, SPECIES_GAMMA = 20, 26, 19, 21, 54, 52, 43
@@ -361,9 +367,9 @@ class TestTheStandaloneCommandWritesTheRelation:
         taxon_testkit.install_for_unit_tests(monkeypatch, tmp_path / "taxonomy", TAXA)
         proteins = _fasta(tmp_path)
         if taxid is None:
-            return run_refhits(proteins, tmp_path / "out", 2, LIMIT, search=FixtureSearch())
+            return run_refhits(proteins, tmp_path / "out", 2, fresh_limit(), search=FixtureSearch())
         with tx.Taxonomy.open_installed() as taxonomy:
-            return run_refhits(proteins, tmp_path / "out", 2, LIMIT, search=FixtureSearch(), relations=taxrel.RelationContext.build(taxonomy, {"tax_id": taxid}))
+            return run_refhits(proteins, tmp_path / "out", 2, fresh_limit(), search=FixtureSearch(), relations=taxrel.RelationContext.build(taxonomy, {"tax_id": taxid}))
 
     def test_with_a_genome_taxon_every_hit_has_its_relation_and_the_record_counts_them(self, tmp_path, monkeypatch):
         record = self._run(tmp_path, monkeypatch, AF293)
@@ -406,7 +412,7 @@ class TestTheStandaloneCommandWritesTheRelation:
         with tx.Taxonomy.open_installed() as taxonomy:
             relations = taxrel.RelationContext.build(taxonomy, {"tax_id": AF293})
             flt = rh.HoldoutFilter(rh.HoldoutRequest("species"), relations, taxonomy)
-            record = run_refhits(proteins, tmp_path / "out", 2, LIMIT, search=FixtureSearch(), holdout=flt)
+            record = run_refhits(proteins, tmp_path / "out", 2, fresh_limit(), search=FixtureSearch(), holdout=flt)
         rows = list(csv.DictReader((tmp_path / "out" / refhits.STANDALONE_TABLE).open(encoding="utf-8"), delimiter="\t"))
         assert record["taxon_relation"]["assessed"] is True and {r["taxon_relation"] for r in rows}.isdisjoint({"R0", "R1", "R2"})  # the species is held out
 

@@ -60,7 +60,13 @@ from test_virulence_axis import CLASSIFIER_RUNS, axis_run, block, phi, with_cons
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SRC = REPO_ROOT / "src" / "funsuite_bgc_np"
 SAMPLE = "SYN_001"
-LIMIT = TimeLimit.fixed("test", 600, "test")
+
+
+def fresh_limit() -> TimeLimit:
+    """A ten-minute limit that starts now. A limit made when the module is imported starts at collection, so it
+    ends ten minutes into the test session whatever the test does."""
+    return TimeLimit.fixed("test", 600, "test")
+
 
 #: Eight synthetic proteins of 60 to 67 residues in two BGCs; the stand-in's call is chosen by ``len(sequence) % 3`` and a length divisible by 7 is skipped.
 GENES = [f"SYN_{i:03d}" for i in range(1, 9)]
@@ -449,7 +455,7 @@ class TestTheDriverPointsTapeAtTheLocalFilesAndMakesNoRequest:
 class TestTheLauncher:
     def test_it_runs_the_driver_isolated_with_the_pinned_paths_and_reads_its_answer(self, tmp_path, installed):
         proteins = [(KEYS[tag], PROTEINS[tag]) for tag in GENES[:3]]
-        driver = fv.FunvfpredDriver(threads=3, time_limit=LIMIT)
+        driver = fv.FunvfpredDriver(threads=3, time_limit=fresh_limit())
         calls = driver.predict(proteins)
         assert [c.identifier for c in calls] == [k for k, _ in proteins]
         assert [(c.label, c.probability_virulent) for c in calls] == [("Virulent", 0.8), ("Non-Virulent", 0.3), ("Virulent", 0.55)]
@@ -466,40 +472,40 @@ class TestTheLauncher:
         assert driver.runs == 1 and driver.report["torch"] == "2.7.0" and driver.report["proteins_scored"] == 3
 
     def test_the_authors_forest_is_asked_for_by_name_and_an_unknown_one_is_refused(self, tmp_path, installed):
-        fv.FunvfpredDriver(threads=1, time_limit=LIMIT, model="authors").predict([(KEYS["SYN_001"], PROTEINS["SYN_001"])])
+        fv.FunvfpredDriver(threads=1, time_limit=fresh_limit(), model="authors").predict([(KEYS["SYN_001"], PROTEINS["SYN_001"])])
         assert _seen(tmp_path)["request"]["model"] == str(installed / fv.MODEL_FILE)
         with pytest.raises(fv.FunvfpredError, match="unknown FunVFPred forest 'mine'"):
-            fv.FunvfpredDriver(threads=1, time_limit=LIMIT, model="mine")
+            fv.FunvfpredDriver(threads=1, time_limit=fresh_limit(), model="mine")
 
     def test_a_host_pythonpath_never_reaches_the_driver(self, tmp_path, installed, monkeypatch):
         monkeypatch.setenv("PYTHONPATH", "/somewhere")
-        fv.FunvfpredDriver(threads=1, time_limit=LIMIT).predict([(KEYS["SYN_001"], PROTEINS["SYN_001"])])
+        fv.FunvfpredDriver(threads=1, time_limit=fresh_limit()).predict([(KEYS["SYN_001"], PROTEINS["SYN_001"])])
         assert _seen(tmp_path)["pythonpath"] is None
 
     def test_a_skipped_protein_comes_back_with_its_reason_and_no_prediction(self, installed):
-        (skipped,) = fv.FunvfpredDriver(time_limit=LIMIT).predict([(KEYS["SYN_004"], PROTEINS["SYN_004"])])
+        (skipped,) = fv.FunvfpredDriver(time_limit=fresh_limit()).predict([(KEYS["SYN_004"], PROTEINS["SYN_004"])])
         assert skipped.skipped == SKIP_REASON and skipped.label is None and skipped.virulent is None and skipped.probability_virulent is None
 
     def test_a_refusal_or_crash_of_the_driver_is_an_error_with_what_it_printed(self, tmp_path, installed):
         fv.FUNVFPRED_DRIVER_SCRIPT.write_text("import sys\nprint('boom: the forest has 20 features')\nsys.exit(1)\n", encoding="utf-8")
         with pytest.raises(fv.FunvfpredDriverError, match="(?s)exited with 1.*boom: the forest has 20 features"):
-            fv.FunvfpredDriver(time_limit=LIMIT).predict([(KEYS["SYN_001"], PROTEINS["SYN_001"])])
+            fv.FunvfpredDriver(time_limit=fresh_limit()).predict([(KEYS["SYN_001"], PROTEINS["SYN_001"])])
 
     def test_an_answer_that_is_not_the_protocol_is_refused(self, installed):
         fv.FUNVFPRED_DRIVER_SCRIPT.write_text("import json, sys\njson.dump({'version': 7, 'proteins': []}, open(sys.argv[2], 'w'))\n", encoding="utf-8")
         with pytest.raises(fv.FunvfpredDriverError, match="format version 7"):
-            fv.FunvfpredDriver(time_limit=LIMIT).predict([(KEYS["SYN_001"], PROTEINS["SYN_001"])])
+            fv.FunvfpredDriver(time_limit=fresh_limit()).predict([(KEYS["SYN_001"], PROTEINS["SYN_001"])])
         fv.FUNVFPRED_DRIVER_SCRIPT.write_text("import json, sys\njson.dump({'version': 1, 'proteins': [{'id': 'other'}]}, open(sys.argv[2], 'w'))\n", encoding="utf-8")
         with pytest.raises(fv.FunvfpredDriverError, match="unexpected payload"):
-            fv.FunvfpredDriver(time_limit=LIMIT).predict([(KEYS["SYN_001"], PROTEINS["SYN_001"])])
+            fv.FunvfpredDriver(time_limit=fresh_limit()).predict([(KEYS["SYN_001"], PROTEINS["SYN_001"])])
 
     def test_an_unconfigured_environment_or_missing_files_are_loud_errors_naming_the_setup_command(self, installed, monkeypatch):
         monkeypatch.delenv("FUNSUITE_FUNVFPRED_ENV")
         with pytest.raises(fv.FunvfpredDriverError, match="funsuite setup --tools funvfpred"):
-            fv.FunvfpredDriver(time_limit=LIMIT).predict([(KEYS["SYN_001"], PROTEINS["SYN_001"])])
+            fv.FunvfpredDriver(time_limit=fresh_limit()).predict([(KEYS["SYN_001"], PROTEINS["SYN_001"])])
 
     def test_no_sequence_runs_no_process(self, installed):
-        assert fv.FunvfpredDriver(time_limit=LIMIT).predict([]) == [] and DriverCounter.processes == 1  # the counter counts the call, the stand-in never started
+        assert fv.FunvfpredDriver(time_limit=fresh_limit()).predict([]) == [] and DriverCounter.processes == 1  # the counter counts the call, the stand-in never started
 
     @pytest.mark.parametrize(
         ("entry", "message"),
@@ -1294,7 +1300,7 @@ class TestTheStandaloneCommand:
     def test_it_writes_one_line_per_protein_and_applies_no_host_gate(self, tmp_path, installed):
         out = tmp_path / "out"
         proteins = [(KEYS[tag], PROTEINS[tag]) for tag in GENES[:4]]
-        record = run_funvfpred_command(proteins, out, 2, LIMIT, identities={KEYS["SYN_001"]: (("SYN_001",), ("BGC_A",))})
+        record = run_funvfpred_command(proteins, out, 2, fresh_limit(), identities={KEYS["SYN_001"]: (("SYN_001",), ("BGC_A",))})
         assert record["queries"] == 4 and record["level_hint"] == "E5" and record["tool_version"] == "1909ded" and record["locally_calibrated"] is False
         assert record["by_prediction"] == {"non_virulent": 1, "not_assessed": 1, "virulent": 2} and record["queries_called_virulent"] == 2
         assert record["host_gate"].startswith("not applied by the standalone command") and record["training_overlap_unmeasured"] is True
@@ -1311,7 +1317,7 @@ class TestTheStandaloneCommand:
     def test_it_writes_the_score_table_t688s_measurement_3_reads_with_scores(self, tmp_path, installed):
         out = tmp_path / "out"
         proteins = [(KEYS[tag], PROTEINS[tag]) for tag in GENES[:4]]
-        run_funvfpred_command(proteins, out, 2, LIMIT)
+        run_funvfpred_command(proteins, out, 2, fresh_limit())
         lines = (out / "funvfpred_scores.tsv").read_text(encoding="utf-8").splitlines()
         assert lines[0] == "accession\tscore" and len(lines) == 1 + 3, "the skipped protein has no score and no line"
         spec = importlib.util.spec_from_file_location("virulence_calibration_scores", REPO_ROOT / "tests" / "benchmark" / "virulence_calibration.py")
@@ -1323,13 +1329,13 @@ class TestTheStandaloneCommand:
 
     def test_the_authors_forest_answers_on_request_under_its_own_method_and_licence(self, tmp_path, installed):
         out = tmp_path / "out"
-        record = run_funvfpred_command([(KEYS["SYN_001"], PROTEINS["SYN_001"])], out, 1, LIMIT, model="authors")
+        record = run_funvfpred_command([(KEYS["SYN_001"], PROTEINS["SYN_001"])], out, 1, fresh_limit(), model="authors")
         assert record["model"]["kind"] == "authors" and record["method"] == "upstream:funvfpred@1909ded" and record["model"]["licence"] == "no licence stated"
         assert _seen(tmp_path)["request"]["model"] == str(installed / fv.MODEL_FILE)
         kept = json.loads((out / "raw" / annotator.ANSWER_FILE).read_text(encoding="utf-8"))
         assert kept["model"]["kind"] == "authors" and kept["model"]["sha256"] == fv.pinned_files()[fv.MODEL_FILE][1]
         with pytest.raises(fv.FunvfpredError, match="unknown FunVFPred forest 'mine'"):
-            run_funvfpred_command([(KEYS["SYN_001"], PROTEINS["SYN_001"])], out, 1, LIMIT, model="mine")
+            run_funvfpred_command([(KEYS["SYN_001"], PROTEINS["SYN_001"])], out, 1, fresh_limit(), model="mine")
 
     def test_the_training_overlap_is_declared_for_each_protein_and_written_as_t688s_overlap_table(self, tmp_path, installed, monkeypatch):
         asked: dict[str, Any] = {}
@@ -1345,7 +1351,7 @@ class TestTheStandaloneCommand:
         monkeypatch.setattr(fv, "training_overlap", overlap)
         out = tmp_path / "out"
         proteins = [(KEYS[tag], PROTEINS[tag]) for tag in GENES[:3]]
-        record = run_funvfpred_command(proteins, out, 3, LIMIT, overlap_scope="training")
+        record = run_funvfpred_command(proteins, out, 3, fresh_limit(), overlap_scope="training")
         assert asked["queries"] == dict(proteins) and asked["scope"] == "training" and asked["threads"] == 3
         lines = (out / "funvfpred_training_overlap.tsv").read_text(encoding="utf-8").splitlines()
         assert [line.split("\t")[:2] for line in lines] == [[KEYS["SYN_001"], "identical_or_near"], [KEYS["SYN_002"], "none"], [KEYS["SYN_003"], "none"]]
@@ -1373,9 +1379,9 @@ class TestTheStandaloneCommand:
 
     def test_a_rerun_replaces_the_raw_answer(self, tmp_path, installed):
         out = tmp_path / "out"
-        run_funvfpred_command([(KEYS["SYN_001"], PROTEINS["SYN_001"])], out, 1, LIMIT)
+        run_funvfpred_command([(KEYS["SYN_001"], PROTEINS["SYN_001"])], out, 1, fresh_limit())
         (out / "raw" / "stale.txt").write_text("old", encoding="utf-8")
-        run_funvfpred_command([(KEYS["SYN_002"], PROTEINS["SYN_002"])], out, 1, LIMIT)
+        run_funvfpred_command([(KEYS["SYN_002"], PROTEINS["SYN_002"])], out, 1, fresh_limit())
         assert not (out / "raw" / "stale.txt").exists()
 
 
@@ -1390,7 +1396,7 @@ def test_the_real_driver_scores_proteins_with_upstreams_functions_and_forest(tmp
     if not root or not env or fv.missing_funvfpred_assets(deep=True) or not fv.check_funvfpred_health()["ready"]:
         pytest.skip("FunVFPred is not installed: run `funsuite setup --tools funvfpred` and set FUNSUITE_FUNVFPRED_DIR and FUNSUITE_FUNVFPRED_ENV")
     sequences = [("short_a", "MKTAYIAKQRQISFVKSHFSRQ" * 3), ("with_stop", "MKTAYIAKQR*"), ("empty", "")]
-    calls = fv.FunvfpredDriver(threads=1, time_limit=LIMIT).predict(sequences)
+    calls = fv.FunvfpredDriver(threads=1, time_limit=fresh_limit()).predict(sequences)
     assert [c.identifier for c in calls] == ["short_a", "with_stop", "empty"]
     assert calls[0].label in ("Virulent", "Non-Virulent") and abs(calls[0].probability_virulent + calls[0].probability_non_virulent - 1) < 1e-6
     assert "'*'" in (calls[1].skipped or "") and "no residue" in (calls[2].skipped or "")

@@ -56,7 +56,14 @@ from funsuite_bgc_np.reporting import TimeLimit
 REPO_ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = REPO_ROOT / "tests" / "fixtures" / "annotation" / "kofamscan"
 SAMPLE = "NC_007199.1"
-LIMIT = TimeLimit.fixed("test", 600, "test")
+
+
+def fresh_limit() -> TimeLimit:
+    """A ten-minute limit that starts now. A limit made when the module is imported starts at collection, so it
+    ends ten minutes into the test session whatever the test does."""
+    return TimeLimit.fixed("test", 600, "test")
+
+
 #: The four proteins of the fixture and what the tiny database says of each (README.md there).
 GH75, GH3, CBM50, NO_HIT = "AFUA_6G00500", "AFUA_6G03570", "AFUA_6G09790", "AFUA_6G00380"
 BGCS: dict[str, list[str]] = {"BGC_001_NC_007199.1": [NO_HIT, GH75], "BGC_003_NC_007199.1": [GH3], "BGC_007_NC_007199.1": [CBM50]}
@@ -688,7 +695,7 @@ class TestTheAnnotator:
         monkeypatch.setenv("FUNSUITE_KOFAMSCAN_DIR", str(tmp_path / "none"))
         monkeypatch.delenv(kf.KOFAMSCAN_ENV_VAR, raising=False)
         context = AnnotatorContext(
-            sample_id="S", sample_dir=tmp_path, consolidated_report=tmp_path / "c.json", cpus=1, limit=LIMIT, log=lambda line: None
+            sample_id="S", sample_dir=tmp_path, consolidated_report=tmp_path / "c.json", cpus=1, limit=fresh_limit(), log=lambda line: None
         )
         with pytest.raises(kf.KofamscanError, match="environment is not configured"):
             Kofamscan().describe(context)
@@ -771,7 +778,7 @@ class TestStandalone:
     def test_a_sample_run_writes_the_table_the_record_and_the_kept_detail_table(self, tmp_path, fixture_run):
         proteins = [(_key(tag), seq) for tag, seq in _proteins().items()]
         identities = {_key(GH75): ((GH75,), ("BGC_001_NC_007199.1",))}
-        record = run_kofamscan(proteins, tmp_path / "out", 2, LIMIT, identities)
+        record = run_kofamscan(proteins, tmp_path / "out", 2, fresh_limit(), identities)
         assert record["queries"] == 4 and record["queries_with_hit"] == 3 and record["queries_with_assigned_ko"] == 1
         assert record["values_by_feature_type"] == {"kegg_ko": 1, "kegg_ko_candidate": 3}
         assert record["method"] == "upstream:kofamscan@1.3.0" and record["database_release"] == "2026-09-01"
@@ -831,7 +838,7 @@ class TestTheRealTool:
         monkeypatch.setattr(kf, "asset_problems", lambda root=None: [])
         proteins = [(r.id, str(r.seq)) for r in SeqIO.parse(str(FIXTURE / "proteins.faa"), "fasta")]
         started = time.monotonic()
-        run = kf.run_exec_annotation(proteins, tmp_path / "chunk", 2, LIMIT, root)
+        run = kf.run_exec_annotation(proteins, tmp_path / "chunk", 2, fresh_limit(), root)
         assert time.monotonic() - started < 120
         assert (tmp_path / "chunk" / kf.DETAIL_FILE).read_text(encoding="utf-8") == (FIXTURE / "expected_detail.tsv").read_text(encoding="utf-8")
         assert not (tmp_path / "chunk" / kf.TMP_DIR).exists() and not (tmp_path / "chunk" / kf.QUERY_FILE).exists()
@@ -841,10 +848,10 @@ class TestTheRealTool:
             CBM50: [("K99903", False)],
         }
         bin_dir = kf.kofamscan_env_bin()
-        assert kf.kofamscan_version(bin_dir, LIMIT) == kf.KOFAMSCAN_VERSION
-        assert kf.hmmer_version(bin_dir, LIMIT) == kf.HMMER_VERSION
-        assert kf.ruby_version(bin_dir, LIMIT) == kf.RUBY_VERSION
-        assert kf.parallel_version(bin_dir, LIMIT) == kf.PARALLEL_VERSION
+        assert kf.kofamscan_version(bin_dir, fresh_limit()) == kf.KOFAMSCAN_VERSION
+        assert kf.hmmer_version(bin_dir, fresh_limit()) == kf.HMMER_VERSION
+        assert kf.ruby_version(bin_dir, fresh_limit()) == kf.RUBY_VERSION
+        assert kf.parallel_version(bin_dir, fresh_limit()) == kf.PARALLEL_VERSION
 
     def test_the_real_tool_fails_loudly_on_a_duplicate_protein_name(self, tmp_path, monkeypatch):
         if not os.environ.get(kf.KOFAMSCAN_ENV_VAR) or kf.env_problem():
@@ -854,4 +861,4 @@ class TestTheRealTool:
         shutil.copy(FIXTURE / "ko_list", root / kf.KO_LIST)
         monkeypatch.setattr(kf, "asset_problems", lambda root=None: [])
         with pytest.raises(kf.KofamscanError, match="Non-unique query name"):
-            kf.run_exec_annotation([("a", "MKV"), ("a", "MKL")], tmp_path / "chunk", 1, LIMIT, root)
+            kf.run_exec_annotation([("a", "MKV"), ("a", "MKL")], tmp_path / "chunk", 1, fresh_limit(), root)

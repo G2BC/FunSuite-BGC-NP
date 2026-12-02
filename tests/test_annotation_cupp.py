@@ -58,7 +58,14 @@ PROTEINS = REPO_ROOT / "tests" / "fixtures" / "annotation" / "dbcan" / "proteins
 BGCS_FILE = REPO_ROOT / "tests" / "fixtures" / "annotation" / "dbcan" / "bgcs.json"
 TABLE = FIXTURE / cp.TABLE_FILE
 SAMPLE = "NC_007199.1"
-LIMIT = TimeLimit.fixed("test", 600, "test")
+
+
+def fresh_limit() -> TimeLimit:
+    """A ten-minute limit that starts now. A limit made when the module is imported starts at collection, so it
+    ends ten minutes into the test session whatever the test does."""
+    return TimeLimit.fixed("test", 600, "test")
+
+
 COMMON_SMK = REPO_ROOT / "workflow" / "rules" / "common.smk"
 
 GH75, GT31, GH3, GH16, AA9, GH18, AA7_FMQ, AA7, NO_HIT = (
@@ -519,14 +526,14 @@ class TestTheRows:
 
     def test_a_line_about_a_protein_not_asked_for_fails_the_run(self, tmp_path, installed):
         with pytest.raises(cp.CuppError, match="which this run did not ask about"):
-            cp.run_cupp([(_key(GH3), _proteins()[GH3])], tmp_path / "chunk", 1, LIMIT)
+            cp.run_cupp([(_key(GH3), _proteins()[GH3])], tmp_path / "chunk", 1, fresh_limit())
 
     def test_a_table_of_another_release_fails_the_run(self, tmp_path, installed, monkeypatch):
         keyed = Path(os.environ["FAKE_CUPP_TABLE"])
         keyed.write_text(keyed.read_text().replace("# Library file version: 2023.1", "# Library file version: 2022.1"))
         proteins = [(_key(tag), seq) for tag, seq in _proteins().items()]
         with pytest.raises(cp.CuppError, match="not the pinned 4.0.0 / 2023.1"):
-            cp.run_cupp(proteins, tmp_path / "chunk", 1, LIMIT)
+            cp.run_cupp(proteins, tmp_path / "chunk", 1, fresh_limit())
 
 
 def test_the_families_are_compared_with_dbcans_gene_by_gene():
@@ -661,7 +668,7 @@ def _parse_common(config: dict) -> dict:
 
 def test_funsuite_cupp_writes_its_table_and_record(tmp_path, installed):
     proteins = [(_key(tag), seq) for tag, seq in _proteins().items()]
-    record = run_cupp_groups(proteins, tmp_path / "out", 2, LIMIT)
+    record = run_cupp_groups(proteins, tmp_path / "out", 2, fresh_limit())
     assert (record["queries"], record["queries_with_annotation"], record["queries_with_row"], record["rows"], record["not_significant"]) == (13, 8, 7, 7, 3)
     assert record["method"] == "upstream:cupp@4.0.0" and record["library_version"] == "2023.1"
     rows = list(csv.DictReader((tmp_path / "out" / annotator.STANDALONE_TABLE).open(), delimiter="\t"))

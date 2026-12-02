@@ -446,7 +446,10 @@ def diamond(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
     return str(script)
 
 
-LIMIT = TimeLimit.fixed("test", 600, "test")
+def fresh_limit() -> TimeLimit:
+    """A ten-minute limit that starts now. A limit made when the module is imported starts at collection, so it
+    ends ten minutes into the test session whatever the test does."""
+    return TimeLimit.fixed("test", 600, "test")
 
 
 class TestTheTrainingSetReader:
@@ -534,7 +537,7 @@ class TestTheOverlapOfQueries:
         }
 
     def test_each_query_gets_a_stratum_from_its_best_hit_and_an_identical_one_needs_no_search(self, training_root, diamond, tmp_path):
-        result = fv.training_overlap(self.queries(training_root), work=tmp_path / "work", threads=2, root=training_root, diamond=diamond, limit=LIMIT)
+        result = fv.training_overlap(self.queries(training_root), work=tmp_path / "work", threads=2, root=training_root, diamond=diamond, limit=fresh_limit())
         assert list(result) == list(self.queries(training_root)), "an entry for every query, in order"
         strata = {name: overlap.stratum for name, overlap in result.items()}
         assert strata == {
@@ -557,26 +560,26 @@ class TestTheOverlapOfQueries:
 
     def test_scope_training_searches_only_the_rows_the_forests_were_fitted_on(self, training_root, diamond, tmp_path):
         known = {p.identifier: p.sequence for p in fv.read_training_set(training_root)}
-        result = fv.training_overlap({"held_out_twin": known["positive_P3"], "trained_twin": known["positive_P1"]}, work=tmp_path / "w", root=training_root, scope="training", diamond=diamond, limit=LIMIT)
+        result = fv.training_overlap({"held_out_twin": known["positive_P3"], "trained_twin": known["positive_P1"]}, work=tmp_path / "w", root=training_root, scope="training", diamond=diamond, limit=fresh_limit())
         assert result["held_out_twin"].stratum == "none" and result["trained_twin"].stratum == "identical_or_near"
         assert (tmp_path / "w" / "training.faa").read_text().count(">") == 4
-        everything = fv.training_overlap({"held_out_twin": known["positive_P3"]}, work=tmp_path / "w2", root=training_root, diamond=diamond, limit=LIMIT)
+        everything = fv.training_overlap({"held_out_twin": known["positive_P3"]}, work=tmp_path / "w2", root=training_root, diamond=diamond, limit=fresh_limit())
         assert everything["held_out_twin"].stratum == "identical_or_near" and everything["held_out_twin"].training_split == "test"
 
     def test_only_identical_queries_run_no_search(self, training_root, diamond, tmp_path):
         known = {p.identifier: p.sequence for p in fv.read_training_set(training_root)}
-        fv.training_overlap({"a": known["positive_P1"]}, work=tmp_path / "w", root=training_root, diamond=diamond, limit=LIMIT)
+        fv.training_overlap({"a": known["positive_P1"]}, work=tmp_path / "w", root=training_root, diamond=diamond, limit=fresh_limit())
         assert not (tmp_path / "diamond_seen.txt").exists(), "DIAMOND is not started for proteins that are identical to a training protein"
 
     def test_a_diamond_failure_and_a_bad_accession_are_loud(self, training_root, diamond, tmp_path, monkeypatch):
         monkeypatch.setenv("STAND_IN_DIAMOND_FAIL", "1")
         with pytest.raises(fv.FunvfpredError, match="DIAMOND failed .blastp, exit 3.: diamond: out of memory"):
-            fv.training_overlap({"q_near": "A" * 60}, work=tmp_path / "w", root=training_root, diamond=diamond, limit=LIMIT)
+            fv.training_overlap({"q_near": "A" * 60}, work=tmp_path / "w", root=training_root, diamond=diamond, limit=fresh_limit())
         with pytest.raises(fv.FunvfpredError, match="holds a space"):
-            fv.training_overlap({"two words": "A" * 60}, work=tmp_path / "w2", root=training_root, diamond=diamond, limit=LIMIT)
+            fv.training_overlap({"two words": "A" * 60}, work=tmp_path / "w2", root=training_root, diamond=diamond, limit=fresh_limit())
 
     def test_the_overlap_table_is_what_t688s_m3_reads_with_overlap_and_has_no_header_line(self, training_root, diamond, tmp_path):
-        result = fv.training_overlap(self.queries(training_root), work=tmp_path / "w", root=training_root, diamond=diamond, limit=LIMIT)
+        result = fv.training_overlap(self.queries(training_root), work=tmp_path / "w", root=training_root, diamond=diamond, limit=fresh_limit())
         table = fv.write_overlap_table(result, tmp_path / "overlap.tsv")
         lines = table.read_text().splitlines()
         assert len(lines) == len(result) and not lines[0].startswith("accession"), "a header line would be read by m3 as the accession 'accession'"

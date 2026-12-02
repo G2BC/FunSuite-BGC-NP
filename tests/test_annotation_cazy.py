@@ -56,7 +56,14 @@ from funsuite_bgc_np.reporting import TimeLimit
 REPO_ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = REPO_ROOT / "tests" / "fixtures" / "annotation" / "dbcan"
 SAMPLE = "NC_007199.1"
-LIMIT = TimeLimit.fixed("test", 600, "test")
+
+
+def fresh_limit() -> TimeLimit:
+    """A ten-minute limit that starts now. A limit made when the module is imported starts at collection, so it
+    ends ten minutes into the test session whatever the test does."""
+    return TimeLimit.fixed("test", 600, "test")
+
+
 #: The consolidated BGCs of the test tree (README.md says what each protein shows).
 BGCS: dict[str, list[str]] = json.loads((FIXTURE / "bgcs.json").read_text(encoding="utf-8")) if (FIXTURE / "bgcs.json").is_file() else {}
 #: Where each table names its protein (run_dbcan's own layout).
@@ -643,7 +650,7 @@ class TestTheRows:
 
 
 def _context(root: Path) -> AnnotatorContext:
-    return AnnotatorContext(sample_id=SAMPLE, sample_dir=root, consolidated_report=root / "report.json", cpus=1, limit=LIMIT, log=lambda line: None)
+    return AnnotatorContext(sample_id=SAMPLE, sample_dir=root, consolidated_report=root / "report.json", cpus=1, limit=fresh_limit(), log=lambda line: None)
 
 
 def _evidence(sample: Path) -> Path:
@@ -743,7 +750,7 @@ def test_funsuite_cazy_writes_its_table_and_record(tmp_path, fixture_run):
     from funsuite_bgc_np.bgc_annotate.refhits import read_query_fasta
 
     proteins, skipped = read_query_fasta(query)
-    record = run_cazy(proteins, tmp_path / "out", 2, LIMIT)
+    record = run_cazy(proteins, tmp_path / "out", 2, fresh_limit())
     assert (record["queries"], record["queries_with_hit"], record["queries_with_family"], record["queries_with_candidate"]) == (13, 12, 8, 2)
     assert record["method"] == "upstream:run_dbcan@5.2.9" and record["database_release"] == "db_v5-2-9_5-5-2026"
     assert record["values_by_feature_type"] == {"cazy_family": 8, "cazy_family_candidate": 2, "cazy_subfamily": 9}

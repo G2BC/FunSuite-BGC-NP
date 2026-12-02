@@ -57,7 +57,13 @@ from funsuite_bgc_np.setup_tools import KNOWN_TOOLS, SETUP_STEP_BY_TOOL, require
 REPO_ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = REPO_ROOT / "tests" / "fixtures" / "annotation" / "hitec"
 SAMPLE = "NC_TEST.1"
-LIMIT = TimeLimit.fixed("test", 600, "test")
+
+
+def fresh_limit() -> TimeLimit:
+    """A ten-minute limit that starts now. A limit made when the module is imported starts at collection, so it
+    ends ten minutes into the test session whatever the test does."""
+    return TimeLimit.fixed("test", 600, "test")
+
 
 # --------------------------------------------------------------------------------------------------------------------
 # A synthetic label table with the checkpoint's heads, and a stand-in model
@@ -711,7 +717,7 @@ class TestTheAnnotator:
 def test_funsuite_hitec_writes_its_table_and_record(tmp_path):
     proteins = [(sequence_key(seq), seq) for seq in PROTEINS.values()]
     identities = {sequence_key(seq): ((tag,), ("BGC_X",)) for tag, seq in PROTEINS.items()}
-    record = run_hitec(proteins, tmp_path / "out", 2, LIMIT, identities=identities, driver=StubDriver())
+    record = run_hitec(proteins, tmp_path / "out", 2, fresh_limit(), identities=identities, driver=StubDriver())
     assert record["queries"] == 4 and record["queries_with_complete_ec"] == 2 and record["queries_with_partial_ec_only"] == 1
     assert record["windowed_queries"] == 1 and record["windows"] == 7 and record["method"] == "upstream:hit-ec@2.0.0"
     assert record["checkpoint_sha256"] == ht.HITEC_CHECKPOINT[1] and record["commit"] == ht.HITEC_COMMIT
