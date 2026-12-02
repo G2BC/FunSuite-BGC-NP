@@ -308,7 +308,7 @@ def run_plan(plan: list[Step], sample: str, root: Path) -> int:
     for step in plan:
         if copy_folder is not None and published is not None:
             step = replace(step, argv=tuple(str(copy_folder) if argument == published else argument for argument in step.argv))
-        started = datetime.datetime.now(datetime.UTC)
+        started = datetime.datetime.now(datetime.timezone.utc)
         begin = time.monotonic()
         say(f"== {sample} {step.name}: {step.command()}")
         status, exit_status, command = "ok", 0, step.command()

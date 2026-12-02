@@ -1,5 +1,6 @@
-"""Python 3.10 is the declared minimum (``requires-python = ">=3.10"``), so nothing in ``src/`` or
-``workflow/`` may use a call that exists only from 3.11 (T449a, audit C16).
+"""Python 3.10 is the declared minimum (``requires-python = ">=3.10"``), so nothing in ``src/``,
+``workflow/``, ``scripts/`` or ``tests/benchmark/`` (the maintainer tools a host runs) may use a call
+that exists only from 3.11.
 
 Two of them were in the code: ``Traversable.joinpath(a, b, ...)`` takes several arguments only from
 3.11 (3.10's protocol takes one: chain ``.joinpath(a).joinpath(b)``), and ``from datetime import UTC``
@@ -17,7 +18,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-SCANNED = ("src", "workflow")
+SCANNED = ("src", "workflow", "scripts", "tests/benchmark")  # the package, the workflow, and the maintainer tools a host runs
 
 
 def python_sources() -> list[Path]:
@@ -58,7 +59,7 @@ def test_there_are_sources_to_scan() -> None:
     assert len(python_sources()) > 50
 
 
-def test_no_python_311_only_call_in_src_and_workflow() -> None:
+def test_no_python_311_only_call_in_the_package_the_workflow_and_the_maintainer_tools() -> None:
     findings = [
         f"{path.relative_to(ROOT)}:{line}: {what}"
         for path in python_sources()
