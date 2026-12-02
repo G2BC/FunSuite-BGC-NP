@@ -162,7 +162,9 @@ class TestTheClassesAndTheirPrecedence:
         }
         assert {k.id: k.role for k in SHIPPED.classes if k.id in expected} == expected
         assert all(k.product_name is None for k in SHIPPED.classes if k.id in expected)  # named by the rungs below N4, as before
-        assert {k.id for k in SHIPPED.classes if k.role in NEW_ROLES} == set(expected) - {"arsenite_efflux_transporter", "heavy_metal_atpase", "chromate_transporter"}
+        # the classes of protein families that give other_cellular (a later class map) come on top of these thirteen
+        family_classes = {"bcs1_mitochondrial_chaperone", "dynamin_like_gtpase", "cyclin", "hsp70_chaperone", "dnaj_co_chaperone", "endosulfine"}
+        assert {k.id for k in SHIPPED.classes if k.role in NEW_ROLES} - family_classes == set(expected) - {"arsenite_efflux_transporter", "heavy_metal_atpase", "chromate_transporter"}
 
     def test_the_order_of_the_class_map(self):
         at = self.ORDER.index

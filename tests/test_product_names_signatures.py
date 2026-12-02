@@ -608,9 +608,10 @@ class TestTheLadderAndTheGuarantee:
             "interproscan_ingest", "domain", "PR00228", "G4", q_start=44, q_end=58,
             qualifiers={"member": "PRINTS", "interpro": "IPR001301", "interpro_type": "Family", "interpro_description": "Geminivirus AL1 replication-associated protein, CLV type"},
         )
+        # (a superfamily no class of the class map names: the protein-kinase-like fold has a class, whose name is rung N4's)
         superfamily = ev(
-            "interproscan_ingest", "domain", "SSF56112", "G3", q_start=20, q_end=250,
-            qualifiers={"member": "SUPERFAMILY", "interpro": "IPR011009", "interpro_type": "Homologous_superfamily", "interpro_description": "Protein kinase-like domain superfamily"},
+            "interproscan_ingest", "domain", "SSF53681", "G3", q_start=20, q_end=250,
+            qualifiers={"member": "SUPERFAMILY", "interpro": "IPR001920", "interpro_type": "Homologous_superfamily", "interpro_description": "Asp/Glu racemase"},
         )
         result = run(
             [ipr("IPR000719", "Protein kinase domain", "Domain", 10, 200, gene="G1", pfam_id="PF00069"), under, superfamily, fingerprint],
@@ -626,7 +627,7 @@ class TestTheLadderAndTheGuarantee:
         summary = result.summary["product_names"]["signatures"]
         assert summary["genes_unnamed_with_a_signature"] == 1 and summary["unnamed_by_refusal"] == {"family_named_after_toxin_cluster_organism": 1}
         assert summary["genes_awaiting_signature"] == 1
-        assert summary["awaiting"] == [{"table": pn.SUPERFAMILY_FILE, "key": "IPR011009", "label": "Protein kinase-like domain superfamily", "state": "proposed_name", "genes": 1}]
+        assert summary["awaiting"] == [{"table": pn.SUPERFAMILY_FILE, "key": "IPR001920", "label": "Asp/Glu racemase", "state": "proposed_name", "genes": 1}]
         assert summary["identifier_names"] == [] and summary["genes_unnamed_by_a_signed_none"] == 0
         assert summary["tables"][pn.SUPERFAMILY_FILE]["rows"] == 139 and summary["tables"][pn.SUPERFAMILY_FILE]["curation_status"] == "proposed"
         assert result.summary["product_names"]["predicted_product_by_rung"] == {"N6_interpro_name": 2}
@@ -749,7 +750,8 @@ def scenarios() -> dict[str, Any]:
     """Through reconciliation, which calls the module the mutants patch."""
     return {
         "combination": named([xrow("IPR000719", "Protein kinase domain", "Domain", 10, 200), xrow("IPR002110", "Ankyrin repeat", "Repeat", 210, 260)], length=300),
-        "overlap": named([xrow("IPR900010", "Ankyrin repeat domain", "Domain", 10, 200), xrow("IPR002110", "Ankyrin repeat", "Repeat", 210, 260)], length=300),
+        # (the repeat's accession is a made-up one: IPR002110 is in the class map's ankyrin class, whose name (rung N4) would hide the signature rung)
+        "overlap": named([xrow("IPR900010", "Ankyrin repeat domain", "Domain", 10, 200), xrow("IPR900011", "Ankyrin repeat", "Repeat", 210, 260)], length=300),
         "tied_family": named([xrow("IPR900001", "Aflatoxin biosynthesis regulator", "Family", 10, 290, feature_id="PF90001")], length=300),
         "family_floor": named([xrow("IPR900001", "Shikimate dehydrogenase", "Family", 10, 100)], length=300),
         # T780: a Family entry under the floor never outranks a Domain entry that names the gene, even where it covers more of the protein

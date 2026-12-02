@@ -422,7 +422,10 @@ class TestTheResources:
         # the scaffold classes come first, the TCDB-only classes last (§6.1 rule 3: precedence)
         ids = [k.id for k in res.classes]
         assert ids.index("polyketide_synthase") < ids.index("short_chain_dehydrogenase")
-        assert ids[-3:] == ["tcdb_transport_system", "tcdb_putative_transport_system", "tcdb_accessory_factor"]  # T485 split class 9 off
+        # the classes that name a protein family and give no role come after them: no class above, and no role one gives, ever yields to one of them
+        family_names = [k.id for k in res.classes if k.role is None and k.id != "tcdb_accessory_factor"]
+        assert len(family_names) == 10 and ids[-len(family_names) :] == family_names
+        assert ids[-len(family_names) - 3 : -len(family_names)] == ["tcdb_transport_system", "tcdb_putative_transport_system", "tcdb_accessory_factor"]
         # the TE families are the TF annotator's table, read, never copied; since T776 the class also reads the signed additions (TestTransposableElementSignatures)
         te = rc._te_table((RESOURCES / "tf" / "te_domains.tsv").read_text())
         added = rc._te_signatures((RESOURCES / "tf" / "te_signatures_added.tsv").read_text(), te)["te_specific"][0]
@@ -4407,6 +4410,9 @@ class TestTransposableElementSignatures:
     PFAM = ("PF03184", "PF13358", "PF05699", "PF14214", "PF25597", "PF22936", "PF30863", "PF30901", "PF16297")
     INTERPRO = ("IPR038717", "IPR047655", "IPR001584")
     DOMESTICATED = ("IPR050863",)
+    #: Two families added later, kind te_specific and curation_status proposed, each with the reference that was checked through doi.org in its reason (the BED zinc-finger family IPR052035 was
+    #: checked and left out: the list of transcription factors holds the BED domain, so five genes it calls regulators would flip).
+    LATER = ("IPR045249", "IPR053134")
     #: T788: the four signatures the user moved from ``excluded`` to ``te_fallback`` on 2026-11-12 (CCHC zinc knuckle, RNase H domain).
     MOVED = ("PF00098", "IPR001878", "PF00075", "IPR002156")
     MOVED_PFAM, MOVED_INTERPRO = ("PF00098", "PF00075"), ("IPR001878", "IPR002156")
@@ -4435,12 +4441,15 @@ class TestTransposableElementSignatures:
     def test_the_table_holds_the_decisions_of_q1_and_q2_and_t788_and_nothing_else(self):
         rows = self.table()
         by_kind = {kind: sorted(r["accession"] for r in rows if r["kind"] == kind) for kind in rc.TE_SIGNATURE_KINDS}
-        assert by_kind["te_specific"] == sorted((*self.PFAM, *self.INTERPRO))
+        assert by_kind["te_specific"] == sorted((*self.PFAM, *self.INTERPRO, *self.LATER))
         assert by_kind["te_fallback"] == sorted(self.MOVED)
         assert by_kind["domesticated"] == sorted(self.DOMESTICATED)
         assert by_kind["excluded"] == sorted(self.EXCLUDED)
-        assert {r["curation_status"] for r in rows} == {"confirmed"}
-        assert all("2026-11-11" in r["reason"] and "T776" in r["reason"] for r in rows)  # the history of a moved row stays in its reason
+        assert {r["curation_status"] for r in rows if r["accession"] not in self.LATER} == {"confirmed"}
+        assert all("2026-11-11" in r["reason"] and "T776" in r["reason"] for r in rows if r["accession"] not in self.LATER)  # the history of a moved row stays in its reason
+        later = [r for r in rows if r["accession"] in self.LATER]
+        assert {r["curation_status"] for r in later} == {"proposed"} and [r["db"] for r in later] == ["InterPro"] * 2
+        assert all("doi:10." in r["reason"] and "checked through doi.org" in r["reason"] for r in later)
         moved = [r for r in rows if r["accession"] in self.MOVED]
         assert len(moved) == 4 and all("2026-11-12" in r["reason"] and "T788" in r["reason"] and r["kind"] == "te_fallback" and "Rank below functional" in r["reason"] for r in moved)
         assert not any("T788" in r["reason"] for r in rows if r["accession"] not in self.MOVED)
@@ -4465,7 +4474,8 @@ class TestTransposableElementSignatures:
         res = rc.load_resources()
         te, domesticated = res.klass("transposable_element"), res.klass("domesticated_transposase")
         assert set(self.PFAM) <= te.any.pfam and not set(self.MOVED_PFAM) & te.any.pfam  # T788: the four are not among the class's top-ranked identifiers ...
-        assert set(self.INTERPRO) == te.any.interpro and not set(self.DOMESTICATED) & te.any.interpro
+        assert set(self.INTERPRO) | set(self.LATER) == te.any.interpro and not set(self.DOMESTICATED) & te.any.interpro
+        assert "IPR052035" not in te.any.interpro  # the BED zinc-finger family stays out: the transcription-factor list holds the BED domain
         assert te.fallback is not None and te.fallback.pfam == set(self.MOVED_PFAM) and te.fallback.interpro == set(self.MOVED_INTERPRO)  # ... but its fallback ones
         assert [k.id for k in res.classes if k.fallback is not None] == ["transposable_element"]
         assert set(self.DOMESTICATED) == domesticated.any.interpro and not domesticated.any.pfam

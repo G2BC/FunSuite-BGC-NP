@@ -110,8 +110,11 @@ class TestTheList:
 
     def test_the_rows_already_signed_for_the_te_classes_are_read_and_the_ambiguous_ones_stay_out(self):
         signed = [line.split("\t") for line in (RESOURCES / "tf" / "te_signatures_added.tsv").read_text(encoding="utf-8").splitlines()[1:]]
-        specific = {(cells[0], cells[1]) for cells in signed if cells[6] in ("te_specific", "te_fallback")}  # a fallback signature (T788) is a transposon signature all the same
+        specific = {(cells[0], cells[1]) for cells in signed if cells[6] in ("te_specific", "te_fallback") and cells[10] == "confirmed"}  # a fallback signature (T788) is a transposon signature all the same
         assert specific and all((f"pf:{acc}" if db == "Pfam" else f"ipf:{acc}") in RULES.units for acc, db in specific)
+        # a row that is only proposed (a family added after a check of the literature, waiting for the principal investigator) is not signed yet: the list does not read it
+        proposed = {cells[0] for cells in signed if cells[10] == "proposed"}
+        assert proposed == {"IPR045249", "IPR053134"} and not {f"ipf:{acc}" for acc in proposed} & set(RULES.units)
         ambiguous = {cells[0] for cells in signed if cells[6] == "excluded"}
         assert ambiguous == {"IPR000953", "IPR023780", "PF00385", "PF00533", "PF27041", "PF27039", "PF05970", "PF02171"}  # eight since T788 moved the CCHC knuckle and the RNase H domain
         assert ambiguous and not any(unit.split(":")[1] in ambiguous for unit in RULES.units)

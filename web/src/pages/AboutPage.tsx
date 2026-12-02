@@ -173,7 +173,7 @@ const ROLE_TAKES: Readonly<Record<AnnotationRole, string>> = {
   virulence: 'A gene whose virulence association is supported by a curated virulence family or a near-identical PHI-base reference.',
   stress_resistance: "An enzyme that detoxifies a toxic compound (arsenic, formaldehyde); not self-resistance to the cluster's own product. A pump that exports one is a transporter.",
   dna_chromatin: 'A chromatin or DNA-maintenance protein: histone modification and reading, DNA repair and replication.',
-  other_cellular: 'A non-enzyme with a characterized reference or an assigned KEGG ortholog that fits no role above.',
+  other_cellular: 'A protein of known cellular function that fits no role above: a non-enzyme with a characterized reference or an assigned KEGG ortholog, or a protein of a family such as a chaperone, a dynamin-like GTPase, a cyclin or an endosulfine.',
   starship_machinery: 'A gene of one of the six starfish families on a Starship sequence.',
   te_derived: 'A transposable-element-derived gene.',
   housekeeping_likely: 'A primary-metabolism gene at the edge of a BGC.',
