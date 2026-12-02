@@ -228,7 +228,7 @@ def _with_matches(extra: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
 
 @pytest.fixture(scope="module")
 def annotated(tmp_path_factory) -> tuple[Path, BgcAnnotateReport]:
-    """The fixture's run, DeepLoc 2.1 not installed (as on a fresh checkout: conftest hides the host's copy)."""
+    """The fixture's run, DeepLoc 2.1 not installed (as on a fresh checkout: conftest hides the host's copy from this module fixture too)."""
     sample = _tree(tmp_path_factory.mktemp("localization"))
     return sample, _run(sample)
 
