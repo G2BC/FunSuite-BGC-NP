@@ -1,0 +1,20 @@
+cluster,compound,inchikey,key_source,mibig_accession,note
+fungisporin,cyclo-(D-Phe-L-Phe-D-Ile-L-Val),,,BGC0000357,no structure in MIBiG; PubChem exact-name lookup recorded by the installed table: not_found
+fungisporin,cyclo-(D-Phe-L-Phe-D-Val-L-Ile),,,BGC0000357,no structure in MIBiG; PubChem exact-name lookup recorded by the installed table: not_found
+fungisporin,cyclo-(D-Phe-L-Phe-D-Val-L-Val),,,BGC0000357,no structure in MIBiG; PubChem exact-name lookup recorded by the installed table: not_found
+fungisporin,cyclo-(D-Phe-L-Trp-D-Val-L-Val),,,BGC0000357,no structure in MIBiG; PubChem exact-name lookup recorded by the installed table: not_found
+fungisporin,cyclo-(D-Tyr-L-Phe-D-Ile-L-Val),,,BGC0000357,no structure in MIBiG; PubChem exact-name lookup recorded by the installed table: not_found
+fungisporin,cyclo-(D-Tyr-L-Phe-D-Val-L-Ile),,,BGC0000357,no structure in MIBiG; PubChem exact-name lookup recorded by the installed table: not_found
+fungisporin,cyclo-(D-Tyr-L-Phe-D-Val-L-Val),,,BGC0000357,no structure in MIBiG; PubChem exact-name lookup recorded by the installed table: not_found
+fungisporin,cyclo-(D-Tyr-L-Trp-D-Ile-L-Val),,,BGC0000357,no structure in MIBiG; PubChem exact-name lookup recorded by the installed table: not_found
+fungisporin,cyclo-(D-Tyr-L-Trp-D-Val-L-Ile),,,BGC0000357,no structure in MIBiG; PubChem exact-name lookup recorded by the installed table: not_found
+fungisporin,cyclo-(D-Tyr-L-Trp-D-Val-L-Val),,,BGC0000357,no structure in MIBiG; PubChem exact-name lookup recorded by the installed table: not_found
+roquefortine_meleagrin,dehydrohistidyltryptophanyldiketopiperazine,ITXQTTPWGBFRNK-GIDUJCDVSA-N,MIBiG,BGC0000420,
+roquefortine_meleagrin,glandicoline A,IQKCBJLWCVXJOG-CXUHLZMHSA-N,MIBiG,BGC0000420,
+roquefortine_meleagrin,glandicoline B,YEVSOYBNHBOQJZ-CXUHLZMHSA-N,MIBiG,BGC0000420,
+roquefortine_meleagrin,histidyltryptophanyldiketopiperazine,YNHVZXATNGMVNC-UHFFFAOYSA-N,MIBiG,BGC0000420,
+roquefortine_meleagrin,meleagrine,JTJJJLSLKZFEPJ-WSHSOXHMSA-N,MIBiG,BGC0000420,
+roquefortine_meleagrin,roquefortine C,SPWSUFUPTSJWNG-JJUKSXGLSA-N,MIBiG,BGC0000420,
+roquefortine_meleagrin,roquefortine D,IQVNREJWRXOHEO-UHFFFAOYSA-N,MIBiG,BGC0000420,
+sorbicillin,sorbicillin,RKKPUBAAIGFXOG-YTXTXJHMSA-N,MIBiG,BGC0001404,
+conidiogenone,conidiogenone,VXPSMCORCRBNAO-TYVLEIALSA-N,MIBiG,BGC0002320,

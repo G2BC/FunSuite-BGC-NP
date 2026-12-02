@@ -1,0 +1,157 @@
+locus_tag	contig	strand	cds_start	cds_end	gene_symbol	old_locus_tag	product
+ATEG_00135	NT_165972.1	-	399827	401540			MFS transporter
+ATEG_00136	NT_165972.1	-	402303	402958			VOC family protein
+ATEG_00137	NT_165972.1	+	403467	404489			aldehyde reductase II
+ATEG_00138	NT_165972.1	+	406533	408253			MFS transporter
+ATEG_00139	NT_165972.1	-	408831	411383			Zn(II)2Cys6 transcription factor
+ATEG_00140	NT_165972.1	-	412001	413380			Kelch repeat-containing protein
+ATEG_00141	NT_165972.1	+	413999	416058			uncharacterized protein
+ATEG_00142	NT_165972.1	+	416977	419033			uncharacterized protein
+ATEG_00143	NT_165972.1	+	420220	421386			FAD-dependent oxidoreductase
+ATEG_00144	NT_165972.1	-	422324	425277			uncharacterized protein
+ATEG_00145	NT_165972.1	+	426061	432585			type I polyketide synthase
+ATEG_00316	NT_165972.1	-	901119	902332	ksrA		3-dehydrosphinganine reductase
+ATEG_00317	NT_165972.1	+	902628	904618			something about silencing 10 family protein
+ATEG_00318	NT_165972.1	+	905023	906498			uncharacterized protein
+ATEG_00319	NT_165972.1	-	907326	910637			MutS family protein MSH5
+ATEG_00320	NT_165972.1	-	911158	913578	hsp78		chaperone ATPase HSP78
+ATEG_00321	NT_165972.1	+	914036	915078			translation elongation factor 1 subunit beta
+ATEG_00322	NT_165972.1	+	915466	916188			membrane magnesium transporter family protein
+ATEG_00323	NT_165972.1	+	917231	917761			putative GPI anchored protein
+ATEG_00324	NT_165972.1	-	918123	919320			putative ubiquitin conjugating enzyme E2
+ATEG_00325	NT_165972.1	-	919949	931962	nrps14		PKS-NRPS hybrid synthetase psoA
+ATEG_00326	NT_165972.1	-	933368	934642			Zn(II)2Cys6 transcription factor domain-containing protein
+ATEG_00327	NT_165972.1	-	936762	938081	psoB		hydrolase psoB
+ATEG_00328	NT_165972.1	-	938542	939854			Zn(II)2Cys6 transcription factor domain-containing protein
+ATEG_00329	NT_165972.1	-	940702	941242			EthD domain-containing protein
+ATEG_00330	NT_165972.1	-	941766	942314			uncharacterized protein
+ATEG_00331	NT_165972.1	+	942877	944781			uncharacterized protein
+ATEG_00700	NT_165972.1	-	1968773	1971661			non-ribosomal peptide synthetase
+ATEG_00701	NT_165972.1	+	1972582	1973616			uncharacterized protein
+ATEG_00702	NT_165972.1	-	1973830	1975238			uncharacterized protein
+ATEG_00703	NT_165972.1	+	1976382	1977735			uncharacterized protein
+ATEG_02004	NT_165926.1	-	327913	330691			non-ribosomal peptide synthetase
+ATEG_02815	NT_165927.1	-	104608	107521			uncharacterized protein
+ATEG_02816	NT_165927.1	+	107905	108736			class I SAM-dependent methyltransferase
+ATEG_02817	NT_165927.1	-	109630	110498			uncharacterized protein
+ATEG_02818	NT_165927.1	-	112088	113579			uncharacterized protein
+ATEG_02819	NT_165927.1	-	114179	115624			pyridoxal phosphate-dependent decarboxylase family protein
+ATEG_02820	NT_165927.1	+	116634	118007			cytochrome P450
+ATEG_02821	NT_165927.1	+	118857	119654			SDR family NAD(P)-dependent oxidoreductase
+ATEG_02822	NT_165927.1	-	120173	121219			uncharacterized protein
+ATEG_02823	NT_165927.1	-	121853	123178			uncharacterized protein
+ATEG_02824	NT_165927.1	-	123796	124908			alkene reductase
+ATEG_02825	NT_165927.1	+	125541	127502			cytochrome P450
+ATEG_02826	NT_165927.1	-	128010	128581			uncharacterized protein
+ATEG_02827	NT_165927.1	-	129550	130431			uncharacterized protein
+ATEG_02828	NT_165927.1	-	131536	132878			cytochrome P450
+ATEG_02829	NT_165927.1	-	133767	135113			uncharacterized protein
+ATEG_02830	NT_165927.1	-	135821	138207			FAD-dependent oxidoreductase
+ATEG_02831	NT_165927.1	+	138981	142865			uncharacterized protein
+ATEG_02832	NT_165927.1	-	143284	143752			uncharacterized protein
+ATEG_02833	NT_165927.1	+	144581	145729			uncharacterized protein
+ATEG_03466	NT_165927.1	-	1891389	1892367			wax synthase family protein
+ATEG_03467	NT_165927.1	-	1892901	1894775			uncharacterized protein
+ATEG_03468	NT_165927.1	-	1895696	1896490			uncharacterized protein
+ATEG_03469	NT_165927.1	+	1897253	1897881			SRPBCC family protein
+ATEG_03470	NT_165927.1	-	1899920	1904643			uncharacterized protein
+ATEG_03471	NT_165927.1	-	1905334	1906905	gliF		cytochrome P450 monooxygenase gliF
+ATEG_03472	NT_165927.1	-	1907094	1911016			uncharacterized protein
+ATEG_03473	NT_165927.1	+	1912165	1913601	gliJ		dipeptidase gliJ
+ATEG_03474	NT_165927.1	+	1914422	1916926	gliC		cytochrome P450 monooxygenase gliC
+ATEG_03475	NT_165927.1	+	1917431	1919011			uncharacterized protein
+ATEG_03561	NT_165927.1	-	2146060	2147237			uncharacterized protein
+ATEG_03562	NT_165927.1	+	2147955	2152338			uncharacterized protein
+ATEG_03563	NT_165927.1	-	2152853	2155631			non-ribosomal peptide synthetase
+ATEG_03564	NT_165927.1	+	2157058	2157979			tyrosinase family protein
+ATEG_03565	NT_165927.1	-	2158503	2162129			uncharacterized protein
+ATEG_03566	NT_165927.1	+	2162933	2164193			uncharacterized protein
+ATEG_03567	NT_165927.1	-	2170790	2172319			cytochrome P450
+ATEG_03568	NT_165927.1	+	2173233	2175843			bifunctional terpene synthase/polyprenyl synthetase family protein
+ATEG_03629	NT_165928.1	-	173207	181078			non-reducing polyketide synthase spyA
+ATEG_03630	NT_165928.1	-	181721	185032			uncharacterized protein
+ATEG_03631	NT_165928.1	-	185583	187121			cytochrome P450
+ATEG_03632	NT_165928.1	-	187269	188056			uncharacterized protein
+ATEG_03633	NT_165928.1	+	188351	189261			uncharacterized protein
+ATEG_03634	NT_165928.1	-	189995	190954			NAD-dependent epimerase/dehydratase family protein
+ATEG_03635	NT_165928.1	+	191454	193831			uncharacterized protein
+ATEG_04415	NT_165929.1	+	472405	474278			dihydroxy-acid dehydratase
+ATEG_04416	NT_165929.1	-	475556	476785			uncharacterized protein
+ATEG_04417	NT_165929.1	+	477886	479645			cytochrome P450
+ATEG_04418	NT_165929.1	+	480302	482017			cytochrome P450
+ATEG_06272	NT_165932.1	-	89034	90438			uncharacterized protein
+ATEG_06273	NT_165932.1	+	91206	93266			MFS transporter
+ATEG_06274	NT_165932.1	+	94235	96511			GMC family oxidoreductase
+ATEG_06275	NT_165932.1	-	97508	102981			type I polyketide synthase
+ATEG_06276	NT_165932.1	+	104169	105510			uncharacterized protein
+ATEG_06277	NT_165932.1	+	106614	108134			cytochrome P450
+ATEG_06278	NT_165932.1	-	108639	110671			uncharacterized protein
+ATEG_06279	NT_165932.1	-	112793	114648			terpene synthase family protein
+ATEG_06280	NT_165932.1	+	115638	116126			uncharacterized protein
+ATEG_07656	NT_165934.1	-	647421	648230			uncharacterized protein
+ATEG_07657	NT_165934.1	-	649386	650106	lea1		U2 snRNP complex subunit LEA1
+ATEG_07658	NT_165934.1	-	650753	652994			putative nucleoside diphosphatase (Ynd1)
+ATEG_07659	NT_165934.1	+	654985	663067			type I polyketide synthase
+ATEG_07660	NT_165934.1	-	663907	665477			FAD-binding oxidoreductase
+ATEG_07661	NT_165934.1	-	666343	674556			uncharacterized protein
+ATEG_07662	NT_165934.1	-	675164	676598			FAD-dependent oxidoreductase
+ATEG_07663	NT_165934.1	+	677123	677890			uncharacterized protein
+ATEG_07664	NT_165934.1	+	678424	680422			MDR family MFS transporter
+ATEG_07665	NT_165934.1	-	680944	682089			zinc-binding alcohol dehydrogenase family protein
+ATEG_07666	NT_165934.1	+	683455	685278			fungal specific transcription factor domain-containing protein
+ATEG_07667	NT_165934.1	+	686124	688238			uncharacterized protein
+ATEG_07668	NT_165934.1	-	688524	688924			CVNH domain-containing protein
+ATEG_07669	NT_165934.1	-	691335	692190			uncharacterized protein
+ATEG_07670	NT_165934.1	-	693452	695491			uncharacterized protein
+ATEG_07671	NT_165934.1	+	696361	697593			uncharacterized protein
+ATEG_08449	NT_165935.1	-	1290054	1291689	tpcA		O-methyltransferase tpcA
+ATEG_08450	NT_165935.1	-	1292261	1293292	tpcB		metallo-beta-lactamase type thioesterase tpcB
+ATEG_08451	NT_165935.1	+	1293805	1299359	tpcC		non-reducing polyketide synthase tpcC
+ATEG_08452	NT_165935.1	+	1299971	1301234	tpcD		trypacidin cluster transcriptional coactivator tpcD
+ATEG_08453	NT_165935.1	+	1301969	1302658	tpcE		Zn(II)2Cys6 domain-containing transcription factor tpcE
+ATEG_08454	NT_165935.1	-	1303326	1304006	tpcF		glutathione S-transferase tpcF
+ATEG_08455	NT_165935.1	-	1304535	1304981	tpcG		oxidoreductase tpcG
+ATEG_08456	NT_165935.1	-	1305802	1306764	tpcM		methyltransferase tpcM
+ATEG_08457	NT_165935.1	+	1307322	1308540	tpcK		decarboxylase tpcK
+ATEG_08458	NT_165935.1	+	1308931	1311091	tpcJ		oxidoreductase tpcJ
+ATEG_08459	NT_165935.1	+	1311515	1312855	tpcI		questin oxygenase tpcI
+ATEG_08460	NT_165935.1	+	1313477	1314979			NAD(P)/FAD-dependent oxidoreductase
+ATEG_08899	NT_165936.1	-	1124143	1126983			uncharacterized protein
+ATEG_09616	NT_165938.1	+	371434	373124			F0F1 ATP synthase subunit beta
+ATEG_09617	NT_165938.1	-	373636	381160	pyr2		non-reducing polyketide synthase pyr2
+ATEG_09618	NT_165938.1	+	381690	382379			class I SAM-dependent methyltransferase
+ATEG_09619	NT_165938.1	+	382587	383700			uncharacterized protein
+ATEG_09620	NT_165938.1	+	385230	386839			FAD-dependent oxidoreductase
+ATEG_09958	NT_165939.1	-	27708	32854			putative esterase
+ATEG_09959	NT_165939.1	+	33617	34603			PQ-loop repeat-containing protein
+ATEG_09960	NT_165939.1	-	36186	37918			cytochrome P450
+ATEG_09961	NT_165939.1	+	38401	47965			uncharacterized protein
+ATEG_09962	NT_165939.1	-	48199	48969			uncharacterized protein
+ATEG_09963	NT_165939.1	+	49367	50619			zinc-binding alcohol dehydrogenase family protein
+ATEG_09964	NT_165939.1	-	50999	52392			serine hydrolase domain-containing protein
+ATEG_09965	NT_165939.1	-	52947	56256			3-hydroxy-3-methylglutaryl-coenzyme A reductase
+ATEG_09966	NT_165939.1	+	57546	59057			Zn(II)2Cys6 transcription factor domain-containing protein
+ATEG_09967	NT_165939.1	+	60624	62784			MDR family MFS transporter
+ATEG_09968	NT_165939.1	+	63664	71705			uncharacterized protein
+ATEG_09969	NT_165939.1	-	73159	75637			Zn(II)2Cys6 transcription factor
+ATEG_09970	NT_165939.1	-	77394	78692			uncharacterized protein
+ATEG_09971	NT_165939.1	+	79382	80910			MmgE/PrpD family protein
+ATEG_09972	NT_165939.1	-	82183	83574			putative MFS transporter
+ATEG_09973	NT_165939.1	-	85872	87559			cytochrome P450
+ATEG_09974	NT_165939.1	+	88864	91946			uncharacterized protein
+ATEG_10077	NT_165939.1	+	364196	364963			uncharacterized protein
+ATEG_10078	NT_165939.1	-	365484	366598			4-hydroxybenzoate octaprenyltransferase
+ATEG_10079	NT_165939.1	+	368281	370227			flavin-containing monooxygenase
+ATEG_10080	NT_165939.1	-	370598	378652			uncharacterized protein
+ATEG_10081	NT_165939.1	+	379862	380882			class I SAM-dependent methyltransferase
+ATEG_10082	NT_165939.1	-	381685	382113			uncharacterized protein
+ATEG_10083	NT_165939.1	+	382821	384521			cytochrome P450
+ATEG_10084	NT_165939.1	-	386221	387081			phytanoyl-CoA dioxygenase family protein
+ATEG_10085	NT_165939.1	+	388439	390349			FAD-dependent oxidoreductase
+ATEG_10086	NT_165939.1	-	390670	391519			SDR family oxidoreductase
+ATEG_10302	NT_165940.1	+	233763	235526			cytochrome P450 51
+ATEG_10303	NT_165940.1	+	237511	238534			uncharacterized protein
+ATEG_10304	NT_165940.1	+	239559	241085			uncharacterized protein
+ATEG_10305	NT_165940.1	-	241950	249017			uncharacterized protein
+ATEG_10306	NT_165940.1	+	250372	251780			uncharacterized protein
+ATEG_10307	NT_165940.1	+	253664	254982			cytochrome P450

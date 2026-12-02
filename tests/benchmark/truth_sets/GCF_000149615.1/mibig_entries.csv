@@ -1,0 +1,25 @@
+mibig_accession,status,organism,taxid,organism_match,compounds,n_proteins,n_exact,n_ambiguous,n_unmapped,disposition
+BGC0000045,active,Aspergillus terreus,33178,species_level_strain_not_stated,dehydrocurvularin,8,0,0,8,not included
+BGC0000088,active,Aspergillus terreus,33178,species_level_strain_not_stated,lovastatin,17,17,0,0,lovastatin
+BGC0000089,retired,Aspergillus terreus,33178,species_level_strain_not_stated,lovastatin,0,0,0,0,not included
+BGC0000160,active,Aspergillus terreus NIH2624,341663,strain,terreic acid,9,9,0,0,terreic_acid
+BGC0000161,active,Aspergillus terreus NIH2624,341663,strain,isoterrein,11,11,0,0,terrein
+BGC0000292,active,Aspergillus terreus NIH2624,341663,strain,acetylaranotin,10,10,0,0,acetylaranotin
+BGC0000682,active,Aspergillus terreus NIH2624,341663,strain,terretonin,10,10,0,0,terretonin
+BGC0001122,active,Aspergillus terreus NIH2624,341663,strain,dihydroisoflavipucine; isoflavipucine,16,16,0,0,isoflavipucine
+BGC0001276,active,Aspergillus terreus,33178,species_level_strain_not_stated,6-methylsalicyclic acid,1,0,0,1,not included
+BGC0001400,active,Aspergillus terreus NIH2624,341663,strain,citreoviridin,5,5,0,0,citreoviridin
+BGC0001475,active,Aspergillus terreus NIH2624,341663,strain,aspterric acid,4,4,0,0,aspterric_acid
+BGC0001517,active,Aspergillus terreus NIH2624,341663,strain,asperphenamate,4,4,0,0,not included
+BGC0002193,active,Aspergillus terreus NIH2624,341663,strain,phenguignardic acid,1,1,0,0,phenguignardic_acid
+BGC0002198,active,Aspergillus terreus var. terreus,2081996,other_strain_same_species,nanangelenin B; terreazepine,40,2,0,38,not included
+BGC0002267,active,Aspergillus terreus NIH2624,341663,strain,azasperpyranone A; azasperpyranone B; azasperpyranone C; azasperpyranone D; azasperpyranone E; azasperpyranone F; azasperpyranone G; azasperpyranone H,16,16,0,0,azasperpyranone
+BGC0002271,active,Aspergillus terreus NIH2624,341663,strain,asterriquinone CT5,4,4,0,0,asterriquinone_CT5
+BGC0002272,active,Aspergillus terreus NIH2624,341663,strain,asterrelenin; epi-aszonalenin A,6,6,0,0,asterrelenin
+BGC0002273,active,Aspergillus terreus NIH2624,341663,strain,butyrolactone III; butyrolactone I,19,19,0,0,butyrolactone
+BGC0002274,active,Aspergillus terreus NIH2624,341663,strain,aspulvinone H; aspulvinone B1,1,1,0,0,aspulvinone
+BGC0002348,active,Aspergillus terreus NIH2624,341663,strain,aspulvinone E,6,6,0,0,aspulvinone_E_melanin
+BGC0002592,active,Aspergillus terreus NIH2624,341663,strain,geodin,12,12,0,0,geodin
+BGC0002734,active,Aspergillus terreus NIH2624,341663,strain,"2,4-dihydroxy-5,6-dimethyl benzaldehyde",7,7,0,0,dihydroxy_dimethylbenzaldehyde
+BGC0002736,active,Aspergillus terreus NIH2624,341663,strain,preaspterpenacid I,2,2,0,0,preaspterpenacid_I
+BGC0003271,active,Aspergillus terreus,33178,species_level_strain_not_stated,HB-35018,8,0,0,8,not included

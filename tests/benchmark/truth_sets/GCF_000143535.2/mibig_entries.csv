@@ -1,0 +1,5 @@
+mibig_accession,status,organism,taxid,organism_match,compounds,n_proteins,n_exact,n_ambiguous,n_unmapped,disposition
+BGC0000631,active,Botrytis cinerea B05.10,332648,strain,"Botrydial; 8,9-epibotrydial; 1-epibotrydial; Dihydrobotrydial; 10-Oxo-dihydrobotrydial; 10-dehydroxy dihydrobotrydialone; 10-epi-dihydrobotrydial; Botryendial; Botryenalol; Botrydienal; Norbotrydialon",7,7,0,0,botrydial
+BGC0001158,retired,Botrytis cinerea,40559,species_level_strain_not_stated,bikaverin,0,0,0,0,not included
+BGC0001243,retired,Botrytis cinerea,40559,species_level_strain_not_stated,botryenalol; dihydrobotrydial; botryendial; β-O-Methyl-dihydrobotrydialone; botcinic acid; botcinin A,0,0,0,0,not included
+BGC0001893,retired,Botrytis cinerea B05.10,332648,strain,abscisic acid,0,0,0,0,not included

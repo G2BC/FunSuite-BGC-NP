@@ -1,0 +1,19 @@
+cluster,compound,inchikey,key_source,mibig_accession,note
+chrysogine,chrysogine,BMBSGGZMJQTQSO-LURJTMIESA-N,MIBiG,BGC0001545,
+fusaoctaxin,fusaoctaxin A,IYNDWBXTRNUZEP-SZODUKSCSA-N,MIBiG,BGC0002172,
+fusaoctaxin,fusapentaxin,,,BGC0002172,no structure in MIBiG; PubChem exact-name lookup recorded by the installed table: not_found
+fusaoctaxin,fusatrixin,,,BGC0002172,no structure in MIBiG; PubChem exact-name lookup recorded by the installed table: not_found
+culmorin,(+)-juniperol(longiborneol),MNNFKQAYXGEKFA-MJBFILCRSA-N,MIBiG,BGC0002176,
+culmorin,15-acetyldeoxynivalenol,IDGRYIRJIFKTAN-HTJQZXIKSA-N,MIBiG,BGC0002176,
+culmorin,culmorin,VWMGBHVRRNKOAE-UHFFFAOYSA-N,MIBiG,BGC0002176,
+fusaristatin_A,fusaristatin A,MNMRSBPSTNMOQK-MAUBWLBLSA-N,MIBiG,BGC0002186,
+gibepyrone_PKS8,gibepyrone D,MQNNRPUVAMHCCO-FNORWQNLSA-N,MIBiG,BGC0002191,
+gibepyrone_PKS8,prolipyrone B,QSBSCWLRCSPNST-GQCTYLIASA-N,MIBiG,BGC0002191,
+orsellinic_acid_PKS14,orcinol,OIPPWFOQEKKFEE-UHFFFAOYSA-N,MIBiG,BGC0002594,
+orsellinic_acid_PKS14,orsellinic acid,AMKYESDOVDKZKV-UHFFFAOYSA-N,MIBiG,BGC0002594,
+aurofusarin,aurofusarin,VSWWTKVILIZDGX-UHFFFAOYSA-N,MIBiG,BGC0002709,
+gramillin,gramillin A,CZXJCEODNNZLBX-BYBKDHMRSA-N,MIBiG,BGC0003373,
+gramillin,gramillin B,ABYJOODEAJNHBQ-HRQFAISJSA-N,MIBiG,BGC0003373,
+fusarielin_H,fusarielin H,IFASIJVLMUACLJ-OOAOULESSA-N,MIBiG,BGC0001600,
+trichothecene_15ADON,15-acetyldeoxynivalenol,IDGRYIRJIFKTAN-HTJQZXIKSA-N,MIBiG,BGC0001277,
+trichothecene_15ADON,3-decalonectrin,XJVUZQIPINLTLE-KWRZAIAESA-N,MIBiG,BGC0001277,

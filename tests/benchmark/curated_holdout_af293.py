@@ -11,7 +11,10 @@ recorded missing-gene explanation and shares a MIBiG compound class with a truth
 Writes <out dir>/holdout.json (every number, with the run id and input hashes) and <out dir>/curated_vs_predicted.tsv (T602's benchmark columns, built from the tree's Chemical Structure
 report because no join report exists for that older tree: the same RDKit comparisons as ``curated_join.benchmark_rows``).
 
-usage: python tests/benchmark/curated_holdout_af293.py <expected code root (the src dir)> <tree (sample dir)> tests/fixtures/af293/af293_ground_truth.csv <out dir>
+usage: python tests/benchmark/curated_holdout_af293.py <expected code root (the src dir)> <tree (sample dir)> tests/fixtures/af293/af293_ground_truth.csv <out dir> [<genome taxid> [<genome label>]]
+The two optional arguments (default 330879 and af293) read another genome's truth file, for example a draft of ``tests/benchmark/truth_sets/<assembly>/clusters.csv`` once the principal
+investigator has signed it (``curation_status`` is ``auto`` until then; the file's ``cluster``, ``contig``, ``start``, ``end``, ``locus_tags``, ``backbone_genes`` and ``mibig_accession``
+columns are the ones read here); the tree must be that genome's.
 environment: FUNSUITE_REFHITS_DIR FUNSUITE_TAXDUMP_DIR FUNSUITE_CURATED_BGC_DIR FUNSUITE_MIBIG_BLAST_ENV (the installed assets, as for curated_match_af293_labels.py)
 """
 import csv, hashlib, json, re, sys, datetime
@@ -29,13 +32,14 @@ from funsuite_bgc_np.bgc_annotate.curated_match_facts import compound_of, entrie
 from funsuite_bgc_np.taxonomy import Taxonomy
 
 out.mkdir(parents=True, exist_ok=True)
-GENOME_TAXID = 330879  # Aspergillus fumigatus Af293 (strain level), as curated_match_af293_labels.py
+GENOME_TAXID = int(sys.argv[5]) if len(sys.argv) > 5 else 330879  # default: Aspergillus fumigatus Af293 (strain level), as curated_match_af293_labels.py
+GENOME_LABEL = sys.argv[6] if len(sys.argv) > 6 else "af293"
 raw = sample / "bgc_annotate/raw/reference_homology"
 tables = sorted([*raw.glob("*/diamond_mibig.tsv"), *raw.glob("*/diamond_funbgcs.tsv")])
 digest = hashlib.sha256()
 for t in tables:
     digest.update(t.read_bytes())
-run_id = f"T607-af293-{sample.name}-{datetime.date.today().isoformat()}-diamond{digest.hexdigest()[:10]}"
+run_id = f"curated-holdout-{GENOME_LABEL}-{sample.name}-{datetime.date.today().isoformat()}-diamond{digest.hexdigest()[:10]}"
 
 scope = load_scope(sample / step_reports.BGC_MINING_REPORT)
 key_of = {tag: key for key, p in scope.proteins.items() for tag in p.locus_tags}
@@ -154,7 +158,7 @@ with open(out / "curated_vs_predicted.tsv", "w", newline="") as fh:
     w.writerows(vs_rows)
 
 def plain(v): return {"k": v.k, "n": v.n, "rate": v.rate, "low": v.low, "high": v.high, "text": v.text()} if isinstance(v, ho.Interval) else v
-result = {"run_id": run_id, "scope": "Af293 only; retrieval-heavy; not the PI's held-out set", "tree": str(sample), "diamond_tables": len(tables), "diamond_sha256": digest.hexdigest(),
+result = {"run_id": run_id, "scope": ("Af293 only; retrieval-heavy; not the PI's held-out set" if GENOME_LABEL == "af293" else f"{GENOME_LABEL}; retrieval-heavy unless the genome is held out of the references"), "tree": str(sample), "diamond_tables": len(tables), "diamond_sha256": digest.hexdigest(),
           "curated_provenance": catalog.provenance, "match_rule_version": rule.rule_version, "genome_taxid": GENOME_TAXID,
           "holdouts": {m: ho.holdout_record(m, run_id=run_id) for m in ho.HOLDOUT_MODES},
           "scores": {m: {k: plain(v) for k, v in s.items()} for m, s in scores.items()}, "d_c2": check, "per_cluster": per_cluster, "curated_vs_predicted": dict(vs_summary)}

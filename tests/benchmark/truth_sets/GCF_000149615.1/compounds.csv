@@ -1,0 +1,31 @@
+cluster,compound,inchikey,key_source,mibig_accession,note
+terreic_acid,terreic acid,ATFNSNUJZOYXFC-RQJHMYQMSA-N,MIBiG,BGC0000160,
+terrein,isoterrein,MHOOPNKRBMHHEC-RIAPOHOLSA-N,MIBiG,BGC0000161,
+terrein,terrein,MHOOPNKRBMHHEC-HZIBQTDNSA-N,PubChem (exact name),,the compound of the primary paper (title: terrein biosynthesis); MIBiG records the stereoisomer isoterrein
+acetylaranotin,acetylaranotin,OHTZNUUGYPDWEB-UHFFFAOYSA-N,MIBiG,BGC0000292,
+terretonin,terretonin,CYHGEJACRPDZDP-IKNWHQMFSA-N,MIBiG,BGC0000682,
+isoflavipucine,dihydroisoflavipucine,OWGDONWQBHBJKL-QPUJVOFHSA-N,MIBiG,BGC0001122,
+isoflavipucine,isoflavipucine,VALUPXXLHSBISM-UHFFFAOYSA-N,MIBiG,BGC0001122,
+citreoviridin,citreoviridin,JLSVDPQAIKFBTO-OMCRQDLASA-N,MIBiG,BGC0001400,
+aspterric_acid,aspterric acid,IOYVXXQKVQKQIG-UHFFFAOYSA-N,MIBiG,BGC0001475,
+phenguignardic_acid,phenguignardic acid,OLOMGTHWMBYIQH-UHFFFAOYSA-N,MIBiG,BGC0002193,
+azasperpyranone,azasperpyranone A,HJVFAAVFANHJOO-OFYHSBFMSA-N,PubChem (exact name),BGC0002267,
+azasperpyranone,azasperpyranone B,,,BGC0002267,no structure in MIBiG; PubChem exact-name lookup recorded by the installed table: not_found
+azasperpyranone,azasperpyranone C,,,BGC0002267,no structure in MIBiG; PubChem exact-name lookup recorded by the installed table: not_found
+azasperpyranone,azasperpyranone D,,,BGC0002267,no structure in MIBiG; PubChem exact-name lookup recorded by the installed table: not_found
+azasperpyranone,azasperpyranone E,,,BGC0002267,no structure in MIBiG; PubChem exact-name lookup recorded by the installed table: not_found
+azasperpyranone,azasperpyranone F,,,BGC0002267,no structure in MIBiG; PubChem exact-name lookup recorded by the installed table: not_found
+azasperpyranone,azasperpyranone G,,,BGC0002267,no structure in MIBiG; PubChem exact-name lookup recorded by the installed table: not_found
+azasperpyranone,azasperpyranone H,,,BGC0002267,no structure in MIBiG; PubChem exact-name lookup recorded by the installed table: not_found
+asterriquinone_CT5,asterriquinone CT5,UVEJUMDZGOFSGL-UHFFFAOYSA-N,MIBiG,BGC0002271,
+asterrelenin,asterrelenin,VQSXFZXCXRKORH-CAOCKLPOSA-N,MIBiG,BGC0002272,
+asterrelenin,epi-aszonalenin A,TXNJQKDZOVFCAQ-ZWSUVBHBSA-N,MIBiG,BGC0002272,
+butyrolactone,butyrolactone I,FCSKUNOKIVAIKK-RUZDIDTESA-N,MIBiG,BGC0002273,
+butyrolactone,butyrolactone III,FWHAYHIGJSFGKO-VCUSLETLSA-N,PubChem (exact name),BGC0002273,
+aspulvinone,aspulvinone B1,QXXCYCUAQNPKBB-UHFFFAOYSA-N,PubChem (exact name),BGC0002274,
+aspulvinone,aspulvinone H,LFDYHAWYVIBCDT-OYKKKHCWSA-N,MIBiG,BGC0002274,
+aspulvinone_E_melanin,aspulvinone E,BNNVVTQUWNGKPH-ZROIWOOFSA-N,MIBiG,BGC0002348,
+geodin,geodin,LUBKKVGXMXTXOZ-UHFFFAOYSA-N,MIBiG,BGC0002592,
+dihydroxy_dimethylbenzaldehyde,"2,4-dihydroxy-5,6-dimethyl benzaldehyde",,,BGC0002734,no structure in MIBiG; PubChem exact-name lookup recorded by the installed table: not_found
+preaspterpenacid_I,preaspterpenacid I,,,BGC0002736,no structure in MIBiG; PubChem exact-name lookup recorded by the installed table: not_found
+lovastatin,lovastatin,PCZOHLXUXFIOCF-YPQFMRJXSA-N,MIBiG,BGC0000088,
