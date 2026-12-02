@@ -1368,9 +1368,9 @@ class TestAnchorToolsLauncher:
         base = {"sample_name": "S1", "input_folder": str(upload_dir / "S1")}
         refusals = [
             # SMIPS and InterProScan run in every job's BGC Annotate on the BGC proteins (decision 41, T316)
-            ({"tools": "antismash,smips"}, "no longer run in BGC Mining (decision 41)"),
-            ({"tools": "interproscan,antismash"}, "no longer run in BGC Mining (decision 41)"),
-            ({"tools": ["smips"]}, "no longer run in BGC Mining (decision 41)"),
+            ({"tools": "antismash,smips"}, "no longer run in BGC Mining: every job's BGC Annotate runs InterProScan"),
+            ({"tools": "interproscan,antismash"}, "no longer run in BGC Mining: every job's BGC Annotate runs InterProScan"),
+            ({"tools": ["smips"]}, "no longer run in BGC Mining: every job's BGC Annotate runs InterProScan"),
             ({"tools": "cassis"}, "at least one anchor"),
             ({"tools": "cassis", "cassis_anchor_source": "smips"}, "SMIPS lists no anchor in BGC Mining"),
             ({"tools": "cassis", "cassis_anchor_source": "ids", "cassis_anchors": ""}, "at least one anchor"),

@@ -318,10 +318,10 @@ NOT_OFFERED: dict[str, str] = {
         "SignalP 6's prokaryotic model; FunSuite annotates fungal genomes, which SignalP-Euk covers "
         "(upstream: run only the model that matches the dataset)"
     ),
-    "DeepTMHMM": "DeepTMHMM 1.0, obtained by email from BioLib; DeepTMHMM2 replaces it (decision 40)",
+    "DeepTMHMM": "DeepTMHMM 1.0, obtained by email from BioLib; DeepTMHMM2 replaces it",
     "TMbed": (
         "TMbed 1.0.2 predicts the same kinds of segments as DeepTMHMM2 (helices and beta strands with their orientation, "
-        "signal peptides) and, measured on Af293 chromosome 6 (decision 41), adds nothing material to "
+        "signal peptides) and, measured on Af293 chromosome 6, adds nothing material to "
         "DeepTMHMM2's predictions (2 of 1,245 proteins with a transmembrane segment DeepTMHMM2 does not call, neither "
         "supported by DeepLoc 2.1) for 1.4 to 1.5 times its run time, so DeepTMHMM2 is kept and TMbed is not run"
     ),
@@ -498,11 +498,18 @@ def _groovy_string(value: str) -> str:
     return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
 
 
+def licensed_config_settings(text: str) -> str:
+    """``text`` without its ``//`` comment lines: what a ``licensed.conf`` configures. The header comment names the
+    program that wrote the file and its wording may differ between versions of FunSuite, so an installation is
+    compared on its settings and an earlier header does not ask for ``funsuite setup`` again."""
+    return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("//"))
+
+
 def licensed_config_text(settings: Mapping[str, Mapping[str, str]]) -> str:
     """The ``licensed.conf`` of ``settings`` (:func:`licensed_member_settings`), in the layout of
     ``docs/licensed_applications.md``: ``params { appsConfig { <key> { dir = ...; mode = ... } } }``."""
     lines = [
-        "// Written by 'funsuite setup' (FunSuite-BGC-NP, card T255): the licensed InterProScan members",
+        "// Written by 'funsuite setup' (FunSuite-BGC-NP): the licensed InterProScan members",
         "// installed from the user's own copies. Passed to InterProScan with -c; never edit by hand.",
         "params {",
         "  appsConfig {",
@@ -965,7 +972,8 @@ def interproscan_deep_problems() -> list[str]:
 
 def licensed_config_problems(install_dir: str | Path, licensed: Mapping[str, Mapping[str, str]] | None = None) -> list[str]:
     """Why the licensed members configured in ``install_dir`` differ from the copies installed (``[]``:
-    the same). ``licensed.conf`` must hold exactly :func:`licensed_config_text` of the installed copies,
+    the same). ``licensed.conf`` must configure exactly what :func:`licensed_config_text` of the installed copies does
+    (its settings, :func:`licensed_config_settings`; comment lines are not compared),
     and none when no copy is installed: otherwise a run would skip a copy the user installed, or name one
     that is gone."""
     present = licensed_member_settings() if licensed is None else dict(licensed)
@@ -996,7 +1004,8 @@ def licensed_config_problems(install_dir: str | Path, licensed: Mapping[str, Map
             written = config.read_text(encoding="utf-8")
         except OSError:
             written = None
-        if written != expected and not problems:
+        same = written is not None and licensed_config_settings(written) == licensed_config_settings(expected)
+        if not same and not problems:
             problems.append(f"{config} is missing or was changed by hand. {rerun}")
     elif config.exists():
         problems.append(f"{config} exists although no licensed member is installed. {rerun}")
@@ -1050,7 +1059,7 @@ def interproscan_install_problems(
     if not isinstance(treegrafter, dict) or treegrafter.get("sha256") != TREEGRAFTER_FIX_SHA256:
         problems.append(
             f"{INTERPROSCAN_INSTALL_RECORD} does not record upstream's fixed TreeGrafter script (commit "
-            f"{TREEGRAFTER_FIX_COMMIT[:7]}, card T343)"
+            f"{TREEGRAFTER_FIX_COMMIT[:7]})"
         )
     problems += licensed_config_problems(install, present)
     return [
@@ -1775,7 +1784,7 @@ def bootstrap_interproscan(reporter: PipelineReporter | None = None, engine_choi
         reporter,
         f"InterProScan {INTERPROSCAN_VERSION} installed in {target}: {len(applications)} members "
         f"({', '.join(applications)}), data {size / 1e9:.1f} GB on disk, {where}, "
-        f"TreeGrafter script of upstream's fix (commit {TREEGRAFTER_FIX_COMMIT[:7]}, card T343)",
+        f"TreeGrafter script of upstream's fix (commit {TREEGRAFTER_FIX_COMMIT[:7]})",
     )
     return target
 
@@ -2056,7 +2065,7 @@ def engine_memory_problem(
         f"{DEEPTMHMM2_MEASURED_MEMORY} (bgc_annotate.deeptmhmm2_min_engine_memory_mb). On a smaller engine "
         "its container is killed (exit 137) and the run fails after hours. Raise the engine's memory "
         f"({raise_memory}) until it reports at least {need} MiB and run again; BGC Annotate runs DeepTMHMM2 unless it is asked to leave it out "
-        "(`funsuite bgc-annotate --no-deeptmhmm2`, T655), and `funsuite interproscan --skip-deep-learning` leaves it out explicitly."
+        "(`funsuite bgc-annotate --no-deeptmhmm2`), and `funsuite interproscan --skip-deep-learning` leaves it out explicitly."
     )
 
 
@@ -2084,7 +2093,7 @@ def native_memory_problem(applications: Sequence[str], memory: tuple[int, str] |
         f"DeepTMHMM2 needs: its task asks Nextflow for {LARGEST_TASK_MEMORY_MB} MiB (label mem_high) and {DEEPTMHMM2_MEASURED_MEMORY} "
         "(bgc_annotate.deeptmhmm2_min_engine_memory_mb). On a host with less memory the kernel kills the task (exit 137) and the run fails after hours. "
         f"Run on a host, or in a cgroup (systemd MemoryMax, a container's --memory), with at least {need} MiB per DeepTMHMM2 task; BGC Annotate runs "
-        "DeepTMHMM2 unless it is asked to leave it out (`funsuite bgc-annotate --no-deeptmhmm2`, T655), and `funsuite interproscan --skip-deep-learning` "
+        "DeepTMHMM2 unless it is asked to leave it out (`funsuite bgc-annotate --no-deeptmhmm2`), and `funsuite interproscan --skip-deep-learning` "
         "leaves it out explicitly."
     )
 
@@ -2214,7 +2223,7 @@ def run_config_text(
     runtime, which only the DeepTMHMM2 processes put first on theirs. ``deeptmhmm2_memory`` (MiB, :func:`deeptmhmm2_task_memory_mb`, card T762)
     is the memory of the DeepTMHMM2 processes, above their label's for every attempt."""
     lines = [
-        "// Written by FunSuite-BGC-NP for one InterProScan run (cards T256, T316); passed with -c.",
+        "// Written by FunSuite-BGC-NP for one InterProScan run; passed with -c.",
         "trace {",
         "    enabled = true",
         f"    file = {_groovy_string(str(trace_file))}",
@@ -2554,15 +2563,14 @@ def treegrafter_script_problem(install_dir: str | Path) -> str | None:
         found = "is missing or unreadable"
     elif digest == TREEGRAFTER_DEFECT_SHA256:
         found = (
-            f"is still the release's own (sha256 {digest}), with which TreeGrafter assigns no PANTHER subfamily "
-            "(card T326)"
+            f"is still the release's own (sha256 {digest}), with which TreeGrafter assigns no PANTHER subfamily"
         )
     else:
         found = f"has sha256 {digest}: it is neither upstream's fix nor the release's script, so it was changed by hand"
     return (
         f"PANTHER's TreeGrafter script {script} {found}. FunSuite runs PANTHER only with upstream's fix of it (commit "
         f"{TREEGRAFTER_FIX_COMMIT[:7]} of ebi-pf-team/interproscan6, pull request #360, sha256 {TREEGRAFTER_FIX_SHA256}), "
-        "which 'funsuite setup --tools interproscan' installs in its place (card T343); nothing is downloaded at run "
+        "which 'funsuite setup --tools interproscan' installs in its place; nothing is downloaded at run "
         "time. Run 'funsuite setup --tools interproscan'."
     )
 
@@ -2610,7 +2618,7 @@ def _install_treegrafter_fix(
     script = install_dir / INTERPROSCAN_PIPELINE_DIR / TREEGRAFTER_SCRIPT
     entry: dict[str, Any] = {
         "script": f"{INTERPROSCAN_PIPELINE_DIR}/{TREEGRAFTER_SCRIPT}",
-        "source": "upstream's fix, in no release (card T343, board decision 42)",
+        "source": "upstream's fix, in no release",
         "commit": TREEGRAFTER_FIX_COMMIT,
         "url": TREEGRAFTER_FIX_URL,
         "pull_request": TREEGRAFTER_FIX_PULL_REQUEST,
@@ -2634,8 +2642,8 @@ def _install_treegrafter_fix(
         )
     _announce(
         reporter,
-        f"Replacing the release's {TREEGRAFTER_SCRIPT}, which assigns no PANTHER subfamily (card T326), with upstream's "
-        f"fix (commit {TREEGRAFTER_FIX_COMMIT[:7]}, pull request #360; card T343) from {TREEGRAFTER_FIX_URL}",
+        f"Replacing the release's {TREEGRAFTER_SCRIPT}, which assigns no PANTHER subfamily, with upstream's "
+        f"fix (commit {TREEGRAFTER_FIX_COMMIT[:7]}, pull request #360) from {TREEGRAFTER_FIX_URL}",
     )
     part = script.with_name(f".{script.name}.part")
     _download_treegrafter_fix(part)

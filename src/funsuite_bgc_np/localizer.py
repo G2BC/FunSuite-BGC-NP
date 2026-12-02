@@ -143,12 +143,22 @@ PEPSTATS_RELATIVE = "Scripts/EMBOSS-6.5.7/emboss/pepstats"
 #: wrapper that locates its data with ``which pepstats``, so resolving it on ``PATH`` is what it expects.
 PEPSTATS_LAUNCHER = (
     "#!/bin/sh\n"
-    "# Written by 'funsuite setup --tools localizer' (FunSuite-BGC-NP, T831). NOT an upstream file.\n"
+    "# Written by 'funsuite setup --tools localizer' (FunSuite-BGC-NP). NOT an upstream file.\n"
     "# LOCALIZER.py derives the directory it looks pepstats up in from its own Scripts/ directory, so this\n"
     "# is that path; the real program is EMBOSS's pepstats in the funsuite-localizer environment, whose bin/\n"
     "# every FunSuite LOCALIZER process puts first on PATH. Upstream's own files are never edited.\n"
     'exec pepstats "$@"\n'
 )
+
+
+
+def launcher_commands(text: str) -> str:
+    """The lines of a launcher that do something: its first line and its commands, without the comment lines. The comment
+    names the program that wrote the file and its wording may differ between versions of FunSuite, so an installed launcher is
+    compared on its commands and an earlier comment does not ask for ``funsuite setup`` again."""
+    lines = text.splitlines()
+    return "\n".join(line for number, line in enumerate(lines) if number == 0 or not line.lstrip().startswith("#"))
+
 
 #: The residues upstream's ``functions.filterX`` replaces at random, so a protein that carries one is not reproducible.
 AMBIGUOUS_RESIDUES = frozenset("BZX")
@@ -311,7 +321,8 @@ def localizer_asset_problems(root: Path | None = None, *, deep: bool = False) ->
 
     ``files``: the manifest ``funsuite setup`` wrote (and the files table it was made from, which must be the one this package
     carries), and each of :func:`pinned_files` at its size (``deep``: and its sha256, which reads 8 MB).
-    ``pepstats_launcher``: the one file FunSuite writes itself (:data:`PEPSTATS_RELATIVE`), byte for byte. Nothing is downloaded.
+    ``pepstats_launcher``: the one file FunSuite writes itself (:data:`PEPSTATS_RELATIVE`), compared on its commands
+    (:func:`launcher_commands`). Nothing is downloaded.
     """
     root = root or localizer_root()
     problems: dict[str, list[str]] = {key: [] for key in LOCALIZER_ASSET_KEYS}
@@ -323,7 +334,7 @@ def localizer_asset_problems(root: Path | None = None, *, deep: bool = False) ->
         written = launcher.read_text(encoding="utf-8")
     except OSError:
         written = None
-    if written != PEPSTATS_LAUNCHER:
+    if written is None or launcher_commands(written) != launcher_commands(PEPSTATS_LAUNCHER):
         problems["pepstats_launcher"].append(
             f"The pepstats launcher {launcher} is missing or is not the one this FunSuite writes; LOCALIZER looks pepstats up at that "
             f"exact path. {hint}"

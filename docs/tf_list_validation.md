@@ -1,8 +1,8 @@
-# The PI's transcription-factor list: validation (T276, T331)
+# The project's transcription-factor list: validation
 
-Written by `src/funsuite_bgc_np/resources/tf/build_tf_resources.py` (card T276; board decision 39 asks for every
-validation issue to be written here; card T331 records the user's answers to the six questions it left). It checks
-the PI's list (`TFs_user_list_20260928.xlsx`, 189 accessions with the proposed roles of the annotation pack's
+Written by `src/funsuite_bgc_np/resources/tf/build_tf_resources.py` (every
+validation issue is written here; the answers to the six questions it left are recorded below). It checks
+the project's list (`TFs_user_list_20260928.xlsx`, 189 accessions with the proposed roles of the annotation pack's
 `tf_domains.tsv`) against the InterPro and Pfam releases the InterProScan run of BGC Annotate reads
 (InterPro 110.0, Pfam 38.2: InterProScan 6.0.3.0's
 `entries.json` and `pfam_a.dat`). **Nothing was dropped**: every accession is in
@@ -10,30 +10,30 @@ the PI's list (`TFs_user_list_20260928.xlsx`, 189 accessions with the proposed r
 holds under the valid accession that stands for each (`replaces` names the workbook's; see *Obsolete accessions of the
 workbook*). The transcription-factor annotator and `docs/bgc_annotate.md` §15 say how the list is used.
 
-38 entries and signatures of InterPro, CDD and PANTHER that are not in the workbook were added to the list after it (card T779,
-see *The signatures added after the workbook*), so the list holds 227 accessions; every other
+38 entries and signatures of InterPro, CDD and PANTHER that are not in the workbook were added to the list after it
+(see *The signatures added after the workbook*), so the list holds 227 accessions; every other
 table and count below is of the workbook's own 189.
 
-## The six questions of card T331 and what was decided
+## The six questions and what was decided
 
-The user (2026-10-21) accepted the card's recommendations instead of waiting for the PI (board decision 42: the
-sheet's answer A, "Accept the six recommendations") and answered the sixth (board decision 43). Where the
-decisions and the card write no recommendation, the resource stays as built; that is said here, never guessed.
-Card T401 asked afterwards what those answers left open (the status of rows 4 and 5, the table of row 6); the user
-answered it on 2026-10-22 (board decision 48), and the table says so where it applies.
+The recommendations were accepted instead of waiting for the maintainers.
+The sixth question was answered.
+Where no recommendation is written, the resource stays as built; that is said here, never guessed.
+A later review asked what those answers left open (the status of rows 4 and 5, the table of row 6); the maintainers
+answered it, and the table says so where it applies.
 
 | # | question | decided | effect on the resources |
 |---|---|---|---|
-| 1 | IPR012294 (deleted, only member SSF55945 integrated nowhere) | keep matching it through SSF55945, `conditional` | none then; since card T816 the row is named by IPR012295, the TBP domain superfamily entry, by the user's decision of 2026-11-20, and still matches SSF55945 (`replaces` IPR012294; see *Obsolete accessions of the workbook*) |
-| 2 | IPR012340 (in the workbook's Shelest sheet, not in Shelest 2017's Table 1) | the PI's own addition: keep it, source `PI` | its `source` is `PI` (it was `Shelest2017`) |
-| 3 | the 14 homologous superfamilies, seven of them not `conditional` | keep the roles decision 39 confirmed | none |
-| 4 | `te_domains.tsv` | stays as its recorded query built it (board decision 42); that answer stands for the PI's confirmation (board decision 48, card T401) | the 147 rows' `curation_status` is `confirmed` (it was `proposed`) |
-| 5 | LovE has no known-regulator entry | add Q9Y7D3 (*Aspergillus terreus*) with a citation; the rest of the question (every characterized ortholog or one organism per seed; the optional `funregulation` lists) has no recommendation written and stays as built | one entry added to `known_regulators.tsv` (60 kept, 33 left out); every other row is unchanged and stays `auto`: the PI never reviewed the rule's choices (board decision 48) |
-| 6 | genome-wide family counts once InterProScan runs on BGC proteins only | the BGC-gene counts are enough (board decision 43) | none to the resources: no genome-wide domain source is added. The annotator's `interproscan_run` counts table, byte for byte the `bgc_genes` one since decision 41, is dropped (board decision 48, card T401) |
+| 1 | IPR012294 (deleted, only member SSF55945 integrated nowhere) | keep matching it through SSF55945, `conditional` | none then; the row is named by IPR012295, the TBP domain superfamily entry, and still matches SSF55945 (`replaces` IPR012294; see *Obsolete accessions of the workbook*) |
+| 2 | IPR012340 (in the workbook's Shelest sheet, not in Shelest 2017's Table 1) | the maintainers' own addition: keep it, source `PI` | its `source` is `PI` (it was `Shelest2017`) |
+| 3 | the 14 homologous superfamilies, seven of them not `conditional` | keep the confirmed roles | none |
+| 4 | `te_domains.tsv` | stays as its recorded query built it; that answer stands for the maintainers' confirmation | the 147 rows' `curation_status` is `confirmed` (it was `proposed`) |
+| 5 | LovE has no known-regulator entry | add Q9Y7D3 (*Aspergillus terreus*) with a citation; the rest of the question (every characterized ortholog or one organism per seed; the optional `funregulation` lists) has no recommendation written and stays as built | one entry added to `known_regulators.tsv` (60 kept, 33 left out); every other row is unchanged and stays `auto`: the maintainers never reviewed the rule's choices |
+| 6 | genome-wide family counts once InterProScan runs on BGC proteins only | the BGC-gene counts are enough | none to the resources: no genome-wide domain source is added. The annotator's `interproscan_run` counts table, byte for byte the `bgc_genes` one, is dropped |
 
 ## Roles
 
-The roles are the PI's proposed ones, **confirmed as proposed** (board decision 39, the user's answer of 2026-10-19): `tf_role` equals
+The roles are the maintainers' proposed ones, **confirmed as proposed**: `tf_role` equals
 `tf_role_proposed` on every row and `curation_status` is `confirmed`.
 
 | | `dbd` | `coregulator` | `conditional` | all |
@@ -43,7 +43,7 @@ The roles are the PI's proposed ones, **confirmed as proposed** (board decision 
 | MycoCosm | 36 | 41 | 32 | 109 |
 | all | 86 | 55 | 48 | 189 |
 
-The source of IPR012340 is `PI`: the PI's own addition to the Shelest sheet (board decision 42, question 2; see *The list and its sources*). It is still one of the workbook's 80 Shelest-sheet rows.
+The source of IPR012340 is `PI`: the maintainers' own addition to the Shelest sheet (question 2; see *The list and its sources*). It is still one of the workbook's 80 Shelest-sheet rows.
 
 Every `conditional` entry (it never makes a protein a transcription factor on its own):
 
@@ -98,18 +98,18 @@ Every `conditional` entry (it never makes a protein a transcription factor on it
 | PF14608 | MycoCosm | RNA-binding, Nab2-type zinc finger | rna_binding |
 | PF14634 | MycoCosm | zinc-RING finger domain | - |
 
-## The signatures added after the workbook (card T779)
+## The signatures added after the workbook
 
 The list holds 38 entries and signatures that are not in the workbook: `source` `PI`, role `dbd`,
 `curation_status` `confirmed`, appended after the workbook's rows (the workbook is not changed and `check_workbook` still
-compares the PI's two sheets). A protein that carries one gets the TF call and the role `regulation` through P12, as one that
-carries a Pfam or InterPro entry of the workbook does. Four decisions of the user of 2026-11-11, and one of 2026-11-20:
+compares the workbook's two sheets). A protein that carries one gets the TF call and the role `regulation` through P12, as one that
+carries a Pfam or InterPro entry of the workbook does. Five decisions apply:
 
-1. **The signatures InterPro has not integrated** (card T778, question 4; 4 signatures of CDD and PANTHER):
+1. **The signatures InterPro has not integrated** (4 signatures of CDD and PANTHER):
    the bZIP domains cd14688 and cd14686, the fungal TF middle homology region cd12148 and the Zn(II)2Cys6 transcription factor
    family PTHR47785. The two flagged `tf_specific_non_dbd` find no DNA-binding domain (the middle homology region is TF-specific, and
    the PANTHER family is a whole-protein assignment), so a call that rests on them alone is a TF call at E3, as one on PF04082 or
-   PF11951 alone is (board decision 58, U7), and keeps P12's review flag `tf_without_dbd_check_gene_model`.
+   PF11951 alone is, and keeps P12's review flag `tf_without_dbd_check_gene_model`.
 2. **Group A of the mined candidates** (`mine_tf_candidates.py`, "follow all recommendations"; 12 rows): whole-protein transcription-factor families,
    four InterPro entries (IPR051059 verF-like, IPR040167 CP2-like, IPR039355 GATA, IPR050987 ABC-transporter-regulating
    transcription factor-like), their PANTHER member families (PTHR40626, PTHR11037, PTHR10071, PTHR46910) and four PANTHER families
@@ -119,7 +119,7 @@ carries a Pfam or InterPro entry of the workbook does. Four decisions of the use
 3. **Group B** (2 rows): the DNA-binding homologous superfamilies IPR036864 (Zn(2)-C6 fungal-type DNA-binding domain
    superfamily) and IPR046347 (basic-leucine zipper domain superfamily), `dbd` with the flag `superfamily_suspected` that the list's
    superfamily `dbd` entries carry (IPR008917, IPR008967, IPR010919, IPR016032), and the issues `homologous_superfamily` and
-   `superfamily_role_kept_dbd` the workbook's superfamilies carry; with decision 61 (`tf_superfamily_only_counts_as_dbd` is true) a
+   `superfamily_role_kept_dbd` the workbook's superfamilies carry; with `tf_superfamily_only_counts_as_dbd` true, a
    DNA-binding superfamily counts by itself. Their member signatures SSF57701, G3DSA:4.10.240.10 and SSF57959 are integrated in them
    in InterPro 110.0, so a match carries the entry and they have no row of their own.
 4. **The AflR region** (1 row): the InterPro entry IPR013700, "Aflatoxin regulatory protein", with the Pfam family PF08493 it integrates
@@ -129,7 +129,7 @@ carries a Pfam or InterPro entry of the workbook does. Four decisions of the use
    TF-specific region beyond the DNA-binding domain, not DNA-binding itself. It is **not** read as a fungal-specific domain by the
    Zn(2)Cys(6) subtype: InterPro describes the middle homology region (IPR007219) as present "in the large family of fungal zinc cluster
    transcription factors", and this one as a domain of AflR "and related fungal sequences".
-5. **The review of card T817** ("add them to the list", 2026-11-20; 19 rows): the domains
+5. **The later review** (19 rows): the domains
    behind the reviewed fungal transcription factors of UniProtKB/Swiss-Prot 2026_04 the list did not find (it found 225 of the 243 with
    experimental evidence of DNA-binding transcription factor activity) and behind genes of the kept runs. Three DNA-binding domain
    entries, `dbd` with no flag: the HMG box IPR009071 (the list held its two Pfam models alone, which are integrated in it, so they and
@@ -145,8 +145,8 @@ The other proposals are recorded in `src/funsuite_bgc_np/resources/tf/tf_candida
 conserved sites and the protein-interaction, RNA-binding and keyword-only domains; `deferred`: every row that moves no gene of the
 368-Starship batch, which waits for the whole-Starbase annotation).
 
-The F-box signature (CDD cd09917, "F-box domain superfamily") is **not** added: the user named it with the others and then
-removed it. The F-box is the substrate-recognition motif of SCF E3 ubiquitin ligases and binds no DNA; it is in neither
+The F-box signature (CDD cd09917, "F-box domain superfamily") is **not** added: it was named with the others and then
+removed. The F-box is the substrate-recognition motif of SCF E3 ubiquitin ligases and binds no DNA; it is in neither
 Shelest 2017's list nor MycoCosm's, and a protein with it alone gets no TF call.
 
 Each was checked against the install the InterProScan run reads (InterPro 110.0, CDD 3.21, PANTHER 19.0): InterPro's catalogue must
@@ -156,10 +156,10 @@ hold it. The match is on the signature's accession: InterProScan 6 writes a PANT
 
 | accession | database (release) | the release's name | type | list role | flags | added by | checked against |
 |---|---|---|---|---|---|---|---|
-| cd14688 | CDD (3.21) | Basic leucine zipper (bZIP) domain of Yeast Activator Protein (YAP) and similar proteins: a DNA-binding and dimerization domain | Domain | dbd | - | T778 question 4 | InterPro 110.0 `entries.json` (database CDD, integrated in no entry); CDD 3.21 `cddid.tbl` (short name bZIP_YAP, 63 positions) |
-| cd14686 | CDD (3.21) | Basic leucine zipper (bZIP) domain of bZIP transcription factors: a DNA-binding and dimerization domain | Domain | dbd | - | T778 question 4 | InterPro 110.0 `entries.json` (database CDD, integrated in no entry); CDD 3.21 `cddid.tbl` (short name bZIP, 52 positions) |
-| cd12148 | CDD (3.21) | fungal transcription factor regulatory middle homology region | Domain | dbd | tf_specific_non_dbd | T778 question 4 | InterPro 110.0 `entries.json` (database CDD, integrated in no entry); CDD 3.21 `cddid.tbl` (short name fungal_TF_MHR, 410 positions) |
-| PTHR47785 | PANTHER (19.0) | ZN(II)2CYS6 TRANSCRIPTION FACTOR (EUROFUNG)-RELATED-RELATED | Family | dbd | tf_specific_non_dbd | T778 question 4 | InterPro 110.0 `entries.json` (database PANTHER, integrated in no entry, 7 subfamily models); PANTHER 19.0 `PAINT_Annotations/PTHR47785.json` and `Tree_MSF/PTHR47785.tree` |
+| cd14688 | CDD (3.21) | Basic leucine zipper (bZIP) domain of Yeast Activator Protein (YAP) and similar proteins: a DNA-binding and dimerization domain | Domain | dbd | - | not integrated by InterPro | InterPro 110.0 `entries.json` (database CDD, integrated in no entry); CDD 3.21 `cddid.tbl` (short name bZIP_YAP, 63 positions) |
+| cd14686 | CDD (3.21) | Basic leucine zipper (bZIP) domain of bZIP transcription factors: a DNA-binding and dimerization domain | Domain | dbd | - | not integrated by InterPro | InterPro 110.0 `entries.json` (database CDD, integrated in no entry); CDD 3.21 `cddid.tbl` (short name bZIP, 52 positions) |
+| cd12148 | CDD (3.21) | fungal transcription factor regulatory middle homology region | Domain | dbd | tf_specific_non_dbd | not integrated by InterPro | InterPro 110.0 `entries.json` (database CDD, integrated in no entry); CDD 3.21 `cddid.tbl` (short name fungal_TF_MHR, 410 positions) |
+| PTHR47785 | PANTHER (19.0) | ZN(II)2CYS6 TRANSCRIPTION FACTOR (EUROFUNG)-RELATED-RELATED | Family | dbd | tf_specific_non_dbd | not integrated by InterPro | InterPro 110.0 `entries.json` (database PANTHER, integrated in no entry, 7 subfamily models); PANTHER 19.0 `PAINT_Annotations/PTHR47785.json` and `Tree_MSF/PTHR47785.tree` |
 | IPR051059 | InterPro (110.0) | Transcription factor verF-like | Family | dbd | tf_specific_non_dbd | mined, group A | InterPro 110.0 `entries.json` (database InterPro, Family; member signatures: PTHR40626) |
 | PTHR40626 | PANTHER (19.0) | MIP31509P | Family | dbd | tf_specific_non_dbd | mined, group A | InterPro 110.0 `entries.json` (database PANTHER, integrated in IPR051059, 20 subfamily models); PANTHER 19.0 `PAINT_Annotations/PTHR40626.json` and `Tree_MSF/PTHR40626.tree` |
 | IPR040167 | InterPro (110.0) | Transcription factor CP2-like | Family | dbd | tf_specific_non_dbd | mined, group A | InterPro 110.0 `entries.json` (database InterPro, Family; member signatures: PTHR11037) |
@@ -197,12 +197,12 @@ hold it. The match is on the signature's accession: InterProScan 6 writes a PANT
 
 ## Obsolete accessions of the workbook, resolved to InterPro 110.0 (6)
 
-The PI's workbook names 6 InterPro accessions that InterPro 110.0 no longer holds. Each was looked
-up in InterPro's own history (never from memory). **The list names none of them** (card T816, the user, 2026-11-20:
-"resolve obsolete regulator families and update PI list ... IPR007087 is obsolete, IPR013087 is valid with the
-subfamilies"): the row keeps the workbook's place, name (`name_user`), role and flags, its `accession` is the valid
+The workbook names 6 InterPro accessions that InterPro 110.0 no longer holds. Each was looked
+up in InterPro's own history (never from memory). **The list names none of them** (the obsolete regulator families are resolved: IPR007087 is obsolete and
+IPR013087 is valid with the
+subfamilies): the row keeps the workbook's place, name (`name_user`), role and flags, its `accession` is the valid
 accession of InterPro 110.0 and `replaces` is the workbook's. A family is therefore named by a valid accession in
-every evidence row, summary, export and page (until card T816 the family carried the obsolete accession and the web
+every evidence row, summary, export and page (earlier the family carried the obsolete accession and the web
 said "deleted from InterPro").
 
 **The rule.** The valid accession is the InterPro 110.0 entry that integrates the most of the obsolete entry's
@@ -220,10 +220,10 @@ and through the subfamilies of those entries (the next section). The role is the
 | IPR008895 | YL1 nuclear | deleted 2024-08-20 | PF05764, PTHR13275 | IPR046757 (Vps72/YL1, N-terminal; InterPro, Domain) | PTHR13275 (YL-1 PROTEIN TRANSCRIPTION FACTOR-LIKE 1) | - | InterPro API, HTTP 410 (deletion_date 2024-08-20, history.signatures) |
 | IPR012294 | Transcription factor TFIID, C-terminal/DNA glycosylase, N-terminal | deleted in InterPro 35.0 | SSF55945 | IPR012295 (TBP domain superfamily; InterPro, Homologous_superfamily) | SSF55945 (TATA-box binding protein-like) | - | InterPro API, HTTP 204 (no record); InterPro 34.0 interpro.xml: IPR012294 with its only member SSF55945; InterPro 35.0 interpro.xml lists it under deleted_entries (del_ref) and no entry integrates SSF55945 |
 
-**Named by a decision: IPR012294.** No InterPro 110.0 entry integrates its one former signature, SUPERFAMILY SSF55945 (TATA-box binding protein-like); IPR012295, "TBP domain superfamily" (CATH-Gene3D G3DSA:3.30.310.10), is the entry of the same fold that a reader of InterPro names, and the user's answer of 2026-11-20 is "Yes" to matching it; SSF55945 is still matched (board decision 42, question 1, kept it alone).
+**Named by choice: IPR012294.** No InterPro 110.0 entry integrates its one former signature, SUPERFAMILY SSF55945 (TATA-box binding protein-like); IPR012295, "TBP domain superfamily" (CATH-Gene3D G3DSA:3.30.310.10), is the entry of the same fold that a reader of InterPro names, and it is matched; SSF55945 is still matched (question 1, kept it alone).
 The row is `conditional`, as the workbook's was.
 
-**Checked by a test (cards T488 and T816, comparison row B26).** `tests/test_annotation_tf.py` reads the InterPro 110.0 state of
+**Checked by a test.** `tests/test_annotation_tf.py` reads the InterPro 110.0 state of
 the six obsolete accessions, of every accession their rows match through and of every entry below an entry of the list (the fixture
 `tests/fixtures/annotation/transcription_factors/interpro_110_resolution.tsv`, from the `entries.json` of the InterPro 110.0
 data InterProScan installs and the release's `ParentChildTreeFile.txt`; an `integration` twin re-derives the catalogue's part from an
@@ -240,10 +240,10 @@ signatures (PS00041, PR00032).
 InterPro arranges its entries in a hierarchy: an entry below another is a more specific kind of it (the Tri6-like C2H2
 zinc finger below the C2H2 zinc finger, the INO2 bHLH domain below the bHLH domain). InterProScan names a match by the
 entry that integrates its signature and **never by that entry's parent**, so a protein whose only match is a signature of a
-subfamily was not found by the list. Since card T816 every InterPro entry of the list, of the workbook or added after it,
+subfamily was not found by the list. Every InterPro entry of the list, of the workbook or added after it,
 matches through the entries below it in InterPro 110.0's own hierarchy (`subfamilies`, a part of `match_accessions`; read
 from the release's `ParentChildTreeFile.txt`, pinned by size and sha256 in the build script, because the InterProScan install holds
-no hierarchy). A subfamily takes its row's role on a protein, as a member signature of the entry itself does. The user's answers of 2026-11-20 (card T816): "yes" to the subfamilies of every entry, "only transcription factors".
+no hierarchy). A subfamily takes its row's role on a protein, as a member signature of the entry itself does. The subfamilies of every entry are matched, limited to transcription factors.
 
 **Only transcription factors.** The subfamilies of a `dbd` row were read one by one in InterPro's own description of the entry
 (the InterPro API, 2026-11-20). One is **left out** when that description names something that is no transcription factor: RNA
@@ -251,7 +251,7 @@ binding or splicing, an enzyme, a ubiquitin ligase, a coactivator or a cofactor'
 viruses and archaea alone (the row then carries the issue `subfamilies_left_out`; an entry below one that is left out is left
 out with it). One whose description states no function is **kept**: nothing says it is not a transcription factor, and it is
 a finger or homeodomain of its family's kind, as the family's own signatures are; those are marked *function not stated* so that
-the PI can take one out. The subfamilies of a `coregulator` or `conditional` row were not judged: such a row never makes a
+the maintainers can take one out. The subfamilies of a `coregulator` or `conditional` row were not judged: such a row never makes a
 transcription-factor call, so they take its role as they are.
 
 | entry of the list | the list's role | subfamilies matched | left out |
@@ -402,7 +402,7 @@ transcription-factor call, so they take its role as they are.
 | IPR055339 | WD repeat and HMG-box DNA-binding protein 1, HMG-box | Domain | IPR009071 | PF24815, cd21993 | IPR009071 | **left out**: DNA replication: the HMG box of WDHD1 (AND-1), "a replication initiation factor" |
 | IPR058607 | Protein capicua homolog-like, high mobility group box | Domain | IPR009071 | cd21990 | IPR009071 | matched |
 
-**Checked by a test (cards T488 and T816, comparison row B26).** `tests/test_annotation_tf.py` reads the InterPro 110.0 state of
+**Checked by a test.** `tests/test_annotation_tf.py` reads the InterPro 110.0 state of
 the six obsolete accessions and of every accession their rows match through (the fixture
 `tests/fixtures/annotation/transcription_factors/interpro_110_resolution.tsv`, from the `entries.json` of the InterPro 110.0
 data InterProScan installs and the release's `ParentChildTreeFile.txt`; an `integration` twin re-derives the catalogue's part from an
@@ -416,8 +416,8 @@ the entries that now integrate the entry's other former signatures (PS00041, PR0
 
 ## Homologous superfamilies (15)
 
-The card makes a homologous-superfamily entry `conditional` by default; decision 39 confirmed the proposed roles,
-so each keeps its role, and board decision 42 (question 3) keeps all fourteen InterPro entries as they are, the seven whose role is
+A homologous-superfamily entry is made `conditional` by default; the proposed roles were confirmed,
+so each keeps its role, and all fourteen InterPro entries are kept as they are (question 3), the seven whose role is
 not `conditional` included (marked below). The table also holds IPR012295, the superfamily that stands for the obsolete IPR012294 (question 1 above), `conditional`.
 
 | accession | current name | confirmed role | flags |
@@ -535,18 +535,18 @@ Shelest 2017 (Front. Genet. 8:53, doi:10.3389/fgene.2017.00053, PMID 28523015, C
 DNA-binding domains typically found in fungal species": 79 accessions; the list's Shelest
 sheet holds 80, in the table's order.
 
-- In the list and not in Table 1: IPR012340 (IPR012340: the paper's full text does not name it; its Table S9, "List of DNA-binding domains used for the definition of TFs", could not be fetched here, so the paper's own list is not checked. Decided (board decision 42, question 2): the PI's own addition, kept, source `PI`)
+- In the list and not in Table 1: IPR012340 (IPR012340: the paper's full text does not name it; its Table S9, "List of DNA-binding domains used for the definition of TFs", could not be fetched here, so the paper's own list is not checked. Question 2: the maintainers' own addition, kept, source `PI`)
 - In Table 1 and not in the list: none
-- Names the PI expanded or shortened (13): IPR000571 "Zinc finger CCCH-type" -> "Zinc finger, CCCH-type"; IPR001083 "Copper fist DNA-binding*" -> "Copper fist DNA-binding"; IPR001138 "Zn2 Cys6 Zn_cluster*" -> "Zn_cluster"; IPR001289 "CCAAT-binding TF, subunit B" -> "CCAAT-binding transcription factor, subunit B"; IPR001471 "Pathogenesis-related TF and ERF, DBD" -> "Pathogenesis-related transcriptional factor and ERF, DNA-binding"; IPR003163 "APSES-type DNA-binding domain*" -> "APSES-type DNA-binding domain"; IPR003316 "E2F/dimerisation partner (TDP)" -> "Transcription factor E2F/dimerisation partner (TDP)"; IPR003958 "TF CBF/NF-Y/archaeal histone" -> "Transcription factor CBF/NF-Y/archaeal histone"; IPR004827 "Basic-leucine zipper (bZIP) TF" -> "Basic-leucine zipper (bZIP) transcription factor"; IPR006856 "Mating-type protein MAT alpha 1*" -> "Mating-type protein MAT alpha 1"; IPR008917 "Eukaryotic transcription factor, Skn-1-like" -> "Eukaryotic transcription factor, Skn-1-like, DNA-binding"; IPR012294 "Transcription factor TFIID, C-terminal" -> "Transcription factor TFIID, C-terminal/DNA glycosylase, N-terminal"; IPR016032 "Signal transduction response regulator, C-term. effector" -> "Signal transduction response regulator, C-terminal effector"
-- MycoCosm sheet: 109 Pfam families of MycoCosm's "Transcription Factors" view (JGI). The page the PI read was
+- Names expanded or shortened in the workbook (13): IPR000571 "Zinc finger CCCH-type" -> "Zinc finger, CCCH-type"; IPR001083 "Copper fist DNA-binding*" -> "Copper fist DNA-binding"; IPR001138 "Zn2 Cys6 Zn_cluster*" -> "Zn_cluster"; IPR001289 "CCAAT-binding TF, subunit B" -> "CCAAT-binding transcription factor, subunit B"; IPR001471 "Pathogenesis-related TF and ERF, DBD" -> "Pathogenesis-related transcriptional factor and ERF, DNA-binding"; IPR003163 "APSES-type DNA-binding domain*" -> "APSES-type DNA-binding domain"; IPR003316 "E2F/dimerisation partner (TDP)" -> "Transcription factor E2F/dimerisation partner (TDP)"; IPR003958 "TF CBF/NF-Y/archaeal histone" -> "Transcription factor CBF/NF-Y/archaeal histone"; IPR004827 "Basic-leucine zipper (bZIP) TF" -> "Basic-leucine zipper (bZIP) transcription factor"; IPR006856 "Mating-type protein MAT alpha 1*" -> "Mating-type protein MAT alpha 1"; IPR008917 "Eukaryotic transcription factor, Skn-1-like" -> "Eukaryotic transcription factor, Skn-1-like, DNA-binding"; IPR012294 "Transcription factor TFIID, C-terminal" -> "Transcription factor TFIID, C-terminal/DNA glycosylase, N-terminal"; IPR016032 "Signal transduction response regulator, C-term. effector" -> "Signal transduction response regulator, C-terminal effector"
+- MycoCosm sheet: 109 Pfam families of MycoCosm's "Transcription Factors" view (JGI). The page read was
   not reached here (MycoCosm needs a login); every name is Pfam's own description, and Pfam is CC0.
 
 ## Transposable-element families (`te_domains.tsv`)
 
 A `te_confusable` DBD does not make a protein a transcription factor when the protein also matches one of these
 families. They are chosen by a recorded query, not by hand: Pfam 38.2 families (pfam_a.dat) whose description (DE) or identifier (ID) matches /transpos\|integrase\|reverse transcriptase/i, less those whose description matches /telomerase/i (telomerase reverse transcriptase: a host enzyme, not a transposable element); /regulator of ty1 transposition/i (a host protein that regulates Ty1 transposition (RTT105, RTT107), not a transposable element); /conjugative\|conjugal/i (an accessory protein of bacterial conjugative transposons (conjugation machinery, no transposase or integrase)); /retro-transposon transporting motif/i (a nucleoporin motif named after the retrotransposon it binds, not a transposable-element domain).
-147 families are kept. By board decision 42 (question 4) the list stays as the recorded query built it, and
-board decision 48 (card T401) takes that answer for the PI's confirmation: `curation_status` is `confirmed` on every
+147 families are kept. By question 4 the list stays as the recorded query built it, and
+that answer is taken for the maintainers' confirmation: `curation_status` is `confirmed` on every
 row. Left out by the query's exclusions (15):
 
 | accession | description | why |
@@ -569,7 +569,7 @@ row. Left out by the query's exclusions (15):
 
 ## Known regulators (`known_regulators.tsv`)
 
-From the pack's seed names (card B02, lines 19-24), by a recorded rule: reviewed UniProtKB/Swiss-Prot entries of Fungi (taxon 4751) whose gene names hold the seed's name exactly, kept when their FUNCTION comment carries experimental evidence (ECO:0000269) and says what a regulator does (/regulat\|transcription\|coactivator\|activator\|repressor/i); the citation is the PubMed ids of that experimental evidence. Each kept entry is
+From the seed names, by a recorded rule: reviewed UniProtKB/Swiss-Prot entries of Fungi (taxon 4751) whose gene names hold the seed's name exactly, kept when their FUNCTION comment carries experimental evidence (ECO:0000269) and says what a regulator does (/regulat\|transcription\|coactivator\|activator\|repressor/i); the citation is the PubMed ids of that experimental evidence. Each kept entry is
 pinned by accession, entry version, sequence version and sequence key (UniSave at that entry version);
 `funsuite setup --tools tf_known_regulators` downloads exactly those sequences and builds the DIAMOND database.
 
@@ -591,7 +591,7 @@ pinned by accession, entry version, sequence version and sequence key (UniSave a
 
 **Not sourced by the rule:** LovE. No reviewed entry carries experimental evidence in its FUNCTION comment: UniProt describes the protein as a regulator from other evidence.
 
-**Added by the board (board decision 42, question 5; `curation_status` `confirmed`, the other rows are `auto`):**
+**Added (question 5; `curation_status` `confirmed`, the other rows are `auto`):**
 
 - LovE: Q9Y7D3 (LOVE_ASPTE, Aspergillus terreus; entry version 78, sequence version 1, 503 residues), citation PMID:10334994 and PMID:19781329. The papers, checked on 2026-10-22 against the entry's own references in UniProtKB and the abstracts in PubMed:
   - PMID:10334994: Kennedy J, et al. Modulation of polyketide synthase activity by accessory proteins during lovastatin biosynthesis. Science 284:1368-1372 (1999), the lovastatin cluster paper the entry's sequence comes from (UniProt: nucleotide sequence, identification, pathway, probable function)
@@ -599,8 +599,8 @@ pinned by accession, entry version, sequence version and sequence key (UniSave a
 
 The rest of question 5 (every characterized ortholog or one organism per seed; the optional `funregulation` lists
 the pack mentions) has no recommendation written and stays as built: every characterized ortholog the rule keeps is
-listed, and no other list is read. The rule's rows stay `auto` (board decision 48, card T401): the user kept
-them as built, but the PI never reviewed the rule's choices (every characterized ortholog it keeps) entry by entry,
+listed, and no other list is read. The rule's rows stay `auto`: they are kept
+as built, but the maintainers never reviewed the rule's choices (every characterized ortholog it keeps) entry by entry,
 so nothing says they are confirmed. Only the row a decision added is.
 
 Left out, with the reason:
@@ -648,4 +648,4 @@ CC0 (Pfam 38.0 release notes). InterPro's names and types are copied under Inter
 the accompanying database may be copied and redistributed freely, without advance permission, provided that
 this Copyright statement is reproduced with each copy", InterPro 110.0 release notes; the statement is in the
 resources' README). UniProtKB is CC BY 4.0; only accessions, versions, names and sequence keys are committed,
-never a sequence. The PI's workbook is project data.
+never a sequence. The workbook is project data.

@@ -142,7 +142,7 @@ def _user_agent() -> str:
         pkg_version = version("funsuite-bgc-np")
     except Exception:  # noqa: BLE001  (metadata missing in a source checkout)
         pkg_version = "unknown"
-    return f"funsuite-bgc-np/{pkg_version} (+https://github.com/alexandrelenz/FunSuite-BGC-NP)"
+    return f"funsuite-bgc-np/{pkg_version} (+https://github.com/G2BC/FunSuite-BGC-NP)"
 
 
 # ------------------------------------------------------------------------------ errors

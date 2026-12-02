@@ -1192,7 +1192,7 @@ class TestChemicalClassificationCliIntegration:
             main([*argv, "--log-dir", str(tmp_path / "logs")])
         assert raised.value.code == 2
         err = capsys.readouterr().err
-        assert f"{flags} was removed in T191" in err
+        assert f"{flags} was removed:" in err
         assert "funsuite setup --tools npclassifier" in err and "--timeout-min" in err
         assert not (sample_dir / "chemical_classification").exists()
 
@@ -2513,7 +2513,7 @@ class TestMibigClassNeedsAHitThatMayNameTheBgc:
         assert cls is None
         assert reason.startswith("the MIBiG top hit BGC0002162.3 (sesterfisherol) may not name this BGC (weak_small_reference: ")
         assert "(reference_below_min_genes)" in reason and "(query_coverage_below_min)" in reason
-        assert reason.endswith("it is kept as evidence and gives no class (board decision 56)")
+        assert reason.endswith("it is kept as evidence and gives no class")
         assert "terpene" not in reason  # the class of a hit that names nothing is not even quoted
 
     @pytest.mark.parametrize("label", [True, "borderline"])
@@ -2739,7 +2739,7 @@ class TestMibigClassFromRealProducers:
         reason = record.metadata["mibig_chemical_class_reason"]
         assert reason == (
             "the entry FBGC00058 (upstream:funbgcex@1.0.1) in mibig_top_hit is a FunBGCs-database entry "
-            "(FunBGCeX's Similar BGC, stored there by a report written before T134), not a MIBiG hit; "
+            "(FunBGCeX's Similar BGC, stored there by a report written by an earlier version), not a MIBiG hit; "
             "no class is inferred from it"
         )
         assert "the MIBiG hit" not in reason
@@ -3082,7 +3082,7 @@ class TestStructureScopeInChemicalClassification:
 GENE_SCOPE_CORE = {"requested": "core", "used": "core", "genes": 4, "core_rule_version": "1:k2g2b1", "core_status": "defined", "reason": None}
 GENE_SCOPE_NO_CORE = {
     "requested": "core", "used": "envelope", "genes": 9, "core_rule_version": None, "core_status": None,
-    "reason": "this BGC records no core extent (its report was written before T443 part b), so the envelope was read, as before",
+    "reason": "this BGC records no core extent (its report was written by an earlier version), so the envelope was read, as before",
 }  # fmt: skip
 
 

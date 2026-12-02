@@ -21,7 +21,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(here, '..', '..');
 const json = (name) => JSON.parse(fs.readFileSync(path.join(here, name), 'utf-8'));
 const SEQUENCE = json('sequenceGenes.records.json');
-const WIDTHS = JSON.parse(fs.readFileSync(path.resolve(webRoot, '..', 'docs', 'redesign', 'mockups', 'data', 'view_widths.json'), 'utf-8'));
+const WIDTHS = json(path.join('fixtures', 'snapshots', 'view_widths.json'));
 
 const GENOME_KEY = scenarios.full.sample_id;
 const STARSHIP_KEY = 'ab5f1d891200/SSB000756.1';

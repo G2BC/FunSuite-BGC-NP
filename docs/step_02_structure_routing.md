@@ -1,1 +1,1 @@
-Moved: this guide is now [`docs/chemical_structure_routing.md`](chemical_structure_routing.md) (T254, decision 30: the step docs are named by function).
+Moved: this guide is now [`docs/chemical_structure_routing.md`](chemical_structure_routing.md) (the step guides are named by function).

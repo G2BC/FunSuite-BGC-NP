@@ -1,6 +1,6 @@
 // T802: sections 4 to 7 of the Starship dashboard as DATA (`utils/bgcAnnotationDashboard.ts`, `chemicalStructuresDashboard.ts`, `chemicalClassificationDashboard.ts`, `bioactivitiesDashboard.ts`), over the REAL
 // served datasets of SSB002279.1 (46 genes, one Terpene cluster with an S1 curated match) and SSB000683.1 (no detected cluster), cut down by `tests/fixtures/web/starship_dashboard/make_cluster_records.py`.
-// The numbers are those of the approved page f2 (and f3); where the mock-up's own snapshot of the same records holds the tally (`docs/redesign/mockups/data/viz_starship_example.json`) the view is compared with it,
+// The numbers are those of the approved page f2 (and f3); where a snapshot of the same records kept with the tests holds the tally (`fixtures/snapshots/viz_starship_example.json`) the view is compared with it,
 // so a count is checked against a second counting made in Python. The virulence axis and the self-resistance track are recorded by no Starship result that exists today: those panels are tested on the
 // example with blocks DERIVED in the test (the shapes are the genome's). Older results (no CAZy families, no family names) must draw what they have.
 import { describe, it } from 'node:test';
@@ -19,7 +19,7 @@ import { shortClusterId, starshipDashboardView } from '../utils/starshipDashboar
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FILE = JSON.parse(fs.readFileSync(path.join(here, 'starshipDashboardClusters.records.json'), 'utf-8'));
-const MOCK = JSON.parse(fs.readFileSync(path.join(here, '..', '..', '..', 'docs', 'redesign', 'mockups', 'data', 'viz_starship_example.json'), 'utf-8'));
+const MOCK = JSON.parse(fs.readFileSync(path.join(here, 'fixtures', 'snapshots', 'viz_starship_example.json'), 'utf-8'));
 const EXAMPLE = FILE.records.example;
 const TYPICAL = FILE.records.typical;
 const clone = (value) => JSON.parse(JSON.stringify(value));

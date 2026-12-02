@@ -562,7 +562,7 @@ def mibig_set_problem(*, deep: bool = False) -> str | None:
     if manifest is None:
         return (
             f"The MIBiG {MIBIG_VERSION} reference set of BiG-SCAPE is not installed ({where} has no {MIBIG_MANIFEST_FILE}). "
-            f"Every BiG-SCAPE run compares the genome with it (T451). {SETUP_HINT_MIBIG}"
+            f"Every BiG-SCAPE run compares the genome with it. {SETUP_HINT_MIBIG}"
         )
     source = manifest.get("source") or {}
     if manifest.get("mibig_version") != MIBIG_VERSION or source.get("sha256") != MIBIG_ARCHIVE_SHA256:

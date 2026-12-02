@@ -784,7 +784,7 @@ class TestRunRecordReuse:
         with caplog.at_level("WARNING", logger="funsuite_bgc_np.corefinder"):
             self._annotate(region, again)
         assert len(again.commands) == 1
-        assert "it records no run (written before T105)" in caplog.text
+        assert "it records no run (written by an earlier version)" in caplog.text
         assert "run" in json.loads(summary_path.read_text())
 
     def test_another_classifier_is_not_reused(self, region: Path, tmp_path: Path) -> None:

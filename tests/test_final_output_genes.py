@@ -117,7 +117,7 @@ def test_an_older_step0_report_exports_the_bgc_genes_and_says_so(tmp_path):
     export_final_output(root)
     out = root / "h_final_output"
     assert [r["locus_tag"] for r in _rows(out / "S.genes.tsv")] == ["S_g1"]
-    assert "This report records no genes outside the BGCs (a Gene Prediction report written before T614)" in (out / "README.txt").read_text(encoding="utf-8")
+    assert "This report records no genes outside the BGCs (a Gene Prediction report written by an earlier version)" in (out / "README.txt").read_text(encoding="utf-8")
 
 
 def test_a_sequence_with_no_bgc_lists_every_gene_outside_every_bgc(tmp_path):

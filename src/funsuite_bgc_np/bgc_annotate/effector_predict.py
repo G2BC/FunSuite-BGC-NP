@@ -71,7 +71,7 @@ EFFECTOR_PREDICTION = "effector_prediction"
 ROWS_VERSION = "1"
 LEVEL_HINT = "E4"
 LEVEL_RULE = (
-    "E4: an effector classifier's call is an ML prediction (spec §5, P3), capped at E4 at its first release (decision 79); reconciliation may raise it "
+    "E4: an effector classifier's call is an ML prediction (spec §5, P3), capped at E4 at its first release; reconciliation may raise it "
     "only to the level its measured calibration gives; it never informs a level and never sets a role"
 )
 #: The host track EffectorP's positive class belongs to (T677 D2): it occurs in plant-pathogen input only.

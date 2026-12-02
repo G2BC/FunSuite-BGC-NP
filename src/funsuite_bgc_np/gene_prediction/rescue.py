@@ -416,7 +416,7 @@ def choose(
         what = "the host-curated model" if rival.key in blocker_keys else "the consensus model" if rival.key in consensus_keys else "the model chosen before it"
         mine_stage = STAGE_CONSENSUS if mine.key in consensus_keys else stage
         if rival.key in blocker_keys and same is None:
-            reason = f"{mine_stage}: it shares coding bases on the same strand with {what} {where}, which the host-model curation decided (T565): it is not adopted ({_describe(assessment)})."
+            reason = f"{mine_stage}: it shares coding bases on the same strand with {what} {where}, which the host-model curation decided: it is not adopted ({_describe(assessment)})."
         else:
             reason = (
                 f"{mine_stage}: it has the same CDS structure as {what} {where}: another predictor's copy of the same gene."

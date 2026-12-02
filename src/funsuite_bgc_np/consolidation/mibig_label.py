@@ -79,7 +79,7 @@ ENVELOPE_BASIS = "envelope"
 CORE_BASIS = "core"
 COVERAGE_BASES = {
     ENVELOPE_BASIS: "the genes of the consolidated BGC, the union of the BGC Mining tools' spans (its envelope)",
-    CORE_BASIS: "the genes of the BGC's core extent (T443 part b: the genes the detectors agree on)",
+    CORE_BASIS: "the genes of the BGC's core extent (the genes the detectors agree on)",
 }
 
 #: The keys this module writes into a hit record (the data dictionary §5 lists them).

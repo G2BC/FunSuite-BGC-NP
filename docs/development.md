@@ -1,6 +1,6 @@
 # Development guide
 
-How the repository is organized, how to test a change and how releases are made. The rules every change follows are in `AGENTS.md` (tool-neutral, the single source of truth) and the repository notes for Claude Code in `CLAUDE.md`.
+How the repository is organized, how to test a change and how releases are made. The rules every change follows are in `AGENTS.md` (tool-neutral, the single source of truth).
 
 ## Repository layout
 
@@ -13,7 +13,7 @@ FunSuite-BGC-NP/
 ├── LICENSE                     # GNU AGPL-3.0 text (the package is AGPL-3.0-or-later)
 ├── NOTICE                      # Third-party attribution, inherited terms, components with no licence
 ├── AGENTS.md                   # Project rules for AI coding assistants (single source of truth)
-├── CLAUDE.md                   # Claude Code entrypoint (imports AGENTS.md, layout, verification commands)
+
 ├── .claude/                    # Claude Code project configuration
 │   ├── settings.json           # Pre-approved verification commands (tests, lint, dry-run)
 │   ├── rules/                  # Path-scoped checklists: frontend.md, backend.md, delivery.md
@@ -114,7 +114,7 @@ FunSuite-BGC-NP/
 │   ├── phibase.md, tf_list_validation.md     # The PHI-base build, the transcription-factor list
 │   ├── third_party_licenses.md      # Licences of the components
 │   ├── benchmarks/                  # Calibration records
-│   ├── remediation/                 # The task board: the audit, the decisions, one file per piece of work
+
 │   ├── data_dictionary.md                     # Formal entity and attribute dictionary
 │   └── data_management_plan.md                # Research Data Management Plan (DMP) standards
 ├── src/
@@ -254,7 +254,7 @@ Each Python job's environment is built from that commit's `environment.yml` (the
 Development with AI coding assistants is configured in the repository:
 
 - `AGENTS.md` holds all project rules (installation vs. initialization, documentation, frontend accessibility, testing, mock data, Snakemake standards, commits). It is tool-neutral and is the single source of truth.
-- `CLAUDE.md` is the Claude Code entrypoint. It imports `AGENTS.md` and adds the repository layout and verification commands. `AGENTS.md` overrides any skill that conflicts with it.
+- `AGENTS.md` overrides any skill that conflicts with it.
 - `.claude/rules/` holds path-scoped checklists loaded only when matching files are touched: `frontend.md` (`web/**`), `backend.md` (Python package, workflow, config, tests) and `delivery.md` (always).
 - `.claude/skills/` holds the project skills `frontend-mock-data-policy` and `snakemake-workflow-best-practices`.
 - `.claude/settings.json` pre-approves the verification commands; personal overrides go in the git-ignored `.claude/settings.local.json`.

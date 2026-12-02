@@ -160,8 +160,8 @@ LEVELS: dict[str, str] = {
     "starship_cargo_bgc": "E5",
 }
 #: Spec §6.2 P5, written on the starfish rows.
-CAPTAIN_POLICY = "P5: the genes of starfish's six families get starship_machinery (decisions 36 and 72); no element, cargo or position inside one"
-PROXIMITY_POLICY = "P5: the BGC's captain proximity is context, never a role (decision 36)"
+CAPTAIN_POLICY = "P5: the genes of starfish's six families get starship_machinery; no element, cargo or position inside one"
+PROXIMITY_POLICY = "P5: the BGC's captain proximity is context, never a role"
 #: The database a captain's family comes from: the profiles the starfish package ships (``YRsuperfams.p1-512.hmm``).
 STARFISH_FAMILY_DB = "YRsuperfams.p1-512.hmm"
 #: The database of FunBGCeX's "Similar BGC": the FunBGCs database its package ships.

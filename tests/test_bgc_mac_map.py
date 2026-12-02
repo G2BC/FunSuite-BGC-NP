@@ -373,7 +373,7 @@ def test_the_pin_is_the_commit_the_fixtures_and_the_licence_record_name() -> Non
     assert f"clone commit `{short}`" in (FIXTURES / "README.md").read_text(encoding="utf-8")
     assert f"EvoCatalysis/BGC_annotation, commit {short}" in (REPO_ROOT / "NOTICE").read_text(encoding="utf-8")
     licences = (REPO_ROOT / "docs" / "third_party_licenses.md").read_text(encoding="utf-8")
-    assert f"| EvoCatalysis/BGC_annotation | `{short}` |" in licences
+    assert f"EvoCatalysis/BGC_annotation `{short}`: **no licence**" in licences
 
 
 def test_preflight_refuses_a_clone_at_another_commit_and_moves_nothing(

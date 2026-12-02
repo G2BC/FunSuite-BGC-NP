@@ -175,7 +175,7 @@ class MasprStructureStrategy(StructurePredictionStrategy):
         cfg = config or {}
         if cfg.get("maspr_startup_timeout") is not None:
             raise ValueError(
-                "chemical_structure.maspr_startup_timeout was removed in T190: MASPR no longer runs a server, so "
+                "chemical_structure.maspr_startup_timeout was removed: MASPR no longer runs a server, so "
                 "there is no start-up to wait for; upstream's predictor is called by a batch driver "
                 "process in the funsuite-maspr environment. Drop the key: the driver run is bounded "
                 "by timeouts.chemical_structure (--timeout-min)."

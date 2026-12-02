@@ -1444,7 +1444,7 @@ def discover_bgcs(
                 if s_name not in standalone_cassis_dirs:
                     raise RuntimeError(
                         f"standalone CASSIS is part of this run but has not run on sample {s_name} before "
-                        f"{tool.name}: STEP_TOOL_ORDER must run 'cassis' first (CASSIS once per anchor gene, decision 42)"
+                        f"{tool.name}: STEP_TOOL_ORDER must run 'cassis' first (CASSIS once per anchor gene)"
                     )
                 tool_kwargs["standalone_cassis_dir"] = standalone_cassis_dirs[s_name]
             result_dir = tool.run(

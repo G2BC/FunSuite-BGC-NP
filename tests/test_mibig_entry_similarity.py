@@ -387,7 +387,7 @@ class TestTheFloorOnMatchedGenes:
         assert (floor["rows_left_out"], floor["rows_before_floor"], summary["rows"]) == (4, 6, 2)
         assert floor["rows_left_out_by_bgc"] == {"BGC_001": 2, "BGC_002": 2} and floor["bgcs_with_rows_left_out"] == 2
         assert (summary["entries_with_a_pair"], summary["entries_with_a_row"], floor["entries_left_out"]) == (3, 1, 2)
-        assert "board decision 61" in floor["note"]
+        assert "mibig_entry_min_matched_genes" in floor["note"]
 
 
 class _Protein:
@@ -565,7 +565,7 @@ class TestTheRunner:
         summary = report.metadata["annotator_summaries"]["reference_homology"]["mibig_entry_similarity"]
         assert summary["derived"] is True and summary["release"] == RELEASE and summary["rows"] == len(rows)
         assert summary["search_limits"]["query_cover_percent"] == 50.0 and summary["rule"]["mibig_entry_query_coverage_basis"] == "core"
-        assert "ribosomal class" in summary["entry_class"]["rule"] and "decision 56" in summary["non_independent"]["rule"] and "T510" not in summary["entry_class"]["rule"] and "T437" not in summary["non_independent"]["rule"]
+        assert "ribosomal class" in summary["entry_class"]["rule"] and "taxon relation of the entry's organism" in summary["non_independent"]["rule"] and "T510" not in summary["entry_class"]["rule"] and "T437" not in summary["non_independent"]["rule"]
         assert summary["entry_class"]["rows"] == {"with_class": 0, "without_class": len(rows), "ripp_core_rule_exempt": 0}  # the test tree's curated table records no class (T510)
         assert summary["non_independent"]["rows_by_independence"] == {"non_independent": 0, "independent": 0, "not_assessed": len(rows)}  # the test tree's genome records no taxon
         # a second run reads every protein from the cache and makes the same BGC rows again (never cached, never stale)

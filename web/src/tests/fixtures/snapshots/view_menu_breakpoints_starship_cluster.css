@@ -1,0 +1,5 @@
+@media (width < 1082px) { .v-5 { display: none; } }
+@media (width < 946px) { .v-4 { display: none; } }
+@media (width < 750px) { .v-3 { display: none; } }
+@media (width < 554px) { .v-1 { display: none; } }
+@media (width < 420px) { .v-0 { display: none; } }

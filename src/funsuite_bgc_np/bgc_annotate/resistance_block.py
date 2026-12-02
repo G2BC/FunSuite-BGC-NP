@@ -108,7 +108,7 @@ def parse_rule(
     roles = set(roles)
     _require(bool(policy.get("rule")) and policy.get("role") in roles, "it states its rule and the role it guards (a role of the vocabulary)")
     entry = policy.get("candidate_block")
-    _require(isinstance(entry, Mapping), "candidate_block is a mapping (T694)")
+    _require(isinstance(entry, Mapping), "candidate_block is a mapping")
     _require(bool(entry.get("rule_version")), "candidate_block has a rule_version")
     _require(str(entry.get("method", "")).startswith("funsuite-heuristic:"), "candidate_block's method is a funsuite-heuristic label")
     _require(entry.get("annotator") in set(annotators), "candidate_block's annotator is an annotator of the vocabulary")
@@ -138,23 +138,23 @@ def parse_rule(
         _require(feature_type != reference_feature_type, f"{feature_type} is the feature type of P1's reference votes")
     status_qualifier = str(entry.get("panel_status_qualifier") or "")
     statuses = tuple(str(s) for s in entry.get("panel_statuses") or ())
-    _require(bool(status_qualifier) and set(statuses) == {"matched", "no_match", "not_read"}, "panel_status_qualifier and the three panel statuses (matched, no_match, not_read) of T693")
+    _require(bool(status_qualifier) and set(statuses) == {"matched", "no_match", "not_read"}, "panel_status_qualifier and the three panel statuses (matched, no_match, not_read) of the documented-target panel")
     given = policy.get("candidate_role")
     _require(
         isinstance(given, Mapping) and set(given) == {"role", "feature_type", "panel_status", "except_roles"},
-        "candidate_role is {role, feature_type, panel_status, except_roles} (T826): the ONE case in which a row of the resistance track gives the role",
+        "candidate_role is {role, feature_type, panel_status, except_roles}: the ONE case in which a row of the resistance track gives the role",
     )
     _require(given["role"] == policy.get("role"), f"candidate_role gives {policy.get('role')}, the role P6 guards")
-    _require(given["feature_type"] == candidate, f"candidate_role names {candidate} alone: a co-location or a bacterial AMR hit never gives the role (T826)")
+    _require(given["feature_type"] == candidate, f"candidate_role names {candidate} alone: a co-location or a bacterial AMR hit never gives the role")
     _require(given["panel_status"] == "matched" and "matched" in statuses, "candidate_role needs the documented-target panel to have matched (a candidate the panel did not match or did not read never gives the role)")
     never = frozenset(str(r) for r in given.get("except_roles") or ())
     _require(NEVER_OVERRIDDEN <= never and never <= set(roles), f"candidate_role.except_roles holds {sorted(NEVER_OVERRIDDEN)} (a Starship or transposon gene and a scaffold enzyme keep their role) and only roles of the vocabulary")
     gate = policy.get("release_gate")
-    _require(isinstance(gate, Mapping), "release_gate is a mapping (T696)")
-    _require(isinstance(gate.get("recorded"), Mapping) and set(gate["recorded"]) <= set(calibration.MEASUREMENTS), "release_gate.recorded records measurements T696 defines")
+    _require(isinstance(gate, Mapping), "release_gate is a mapping")
+    _require(isinstance(gate.get("recorded"), Mapping) and set(gate["recorded"]) <= set(calibration.MEASUREMENTS), "release_gate.recorded records measurements the release gate defines")
     _require(
         [str(m) for m in gate.get("surface_requires") or ()] == list(calibration.SURFACE_REQUIRES),
-        f"release_gate.surface_requires is {list(calibration.SURFACE_REQUIRES)}: the card's gate (measurements 1, 2 and 3) is not a thing a policies edit weakens",
+        f"release_gate.surface_requires is {list(calibration.SURFACE_REQUIRES)}: the gate (measurements 1, 2 and 3) is not a thing a policies edit weakens",
     )
     _require(isinstance(gate.get("error_rate"), Mapping) and str(gate["error_rate"].get("measurement")) == calibration.ERROR_RATE_MEASUREMENT, "release_gate.error_rate names measurement 1 and holds its approval (null until given)")
     prefix = str(entry.get("not_assessable_prefix") or "")
@@ -344,7 +344,7 @@ def gene_block(rule: ResistanceRule, facts: GeneFacts, *, locus_tag: str, in_bgc
         contexts = _own_contexts(row, locus_tag)
         nearest = _distance(contexts)
         marker, total, outside = str(row.feature_id), _count(row, "genome_copy_count"), _count(row, "out_of_bgc_copy_count")
-        assert total is not None and outside is not None, "a self_resistance row records its copy counts (T692)"
+        assert total is not None and outside is not None, "a self_resistance row records its copy counts"
         fields.update(
             candidate=is_candidate,
             busco_model=marker,
@@ -384,7 +384,7 @@ def _candidate(rule: ResistanceRule, row: Any, locus_tag: str, bgc_id: str) -> R
     status = panel_status(rule, row)
     outside = sorted(str(copy.get("locus_tag")) for copy in row.qualifiers.get(COPIES) or () if isinstance(copy, Mapping) and copy.get("role") == "outside_bgcs" and copy.get("locus_tag"))
     total, in_bgc, out = _count(row, "genome_copy_count"), _count(row, "in_bgc_copy_count"), _count(row, "out_of_bgc_copy_count")
-    assert total is not None and in_bgc is not None and out is not None, "a self_resistance row records its copy counts (T692)"
+    assert total is not None and in_bgc is not None and out is not None, "a self_resistance row records its copy counts"
     return ResistanceCandidate(
         locus_tag=locus_tag,
         evidence_id=row.evidence_id,
@@ -521,5 +521,5 @@ def run_summary(
             "role_guarded": rule.role,
             "note": f"no row of these types can give {rule.role}: it needs a confirmed E1 reference whose own role is resistance (P6); they populate the blocks and never a role",
         },
-        "note": "the resistance-candidate blocks copy the rows of the resistance track and change no role, protein class, reaction class, EC number or level (policy P6, decision 79)",
+        "note": "the resistance-candidate blocks copy the rows of the resistance track and change no role, protein class, reaction class, EC number or level (policy P6)",
     }

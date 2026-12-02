@@ -511,7 +511,7 @@ class GeneScopeView:
 
 #: Why a step asked for the core read the envelope: the BGC records no core (a report written before part (b)).
 SCOPE_NO_CORE_RECORDED = (
-    "this BGC records no core extent (its report was written before T443 part b), so the envelope was read, as before"
+    "this BGC records no core extent (its report was written by an earlier version), so the envelope was read, as before"
 )
 
 

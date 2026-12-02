@@ -4,13 +4,13 @@
 
 samples: ".tests/integration/config/samples.tsv"
 # Read from the project root, where the dry run starts. A real run writes results/, logs/ and tmp/
-# there too (no config key moves them; `dirs:` was removed in T378): see config/README.md for
+# there too (no config key moves them; `dirs:` was removed): see config/README.md for
 # `snakemake --directory`.
 
-# Container for starfish (T06, T103). Mirrors config/config.yaml so the integration dry run
+# Container for starfish. Mirrors config/config.yaml so the integration dry run
 # can be repeated with `--config use_container=true` on a Linux host; the image is built
 # during installation, never by a run, and an active tool's missing `.sif` stops even the dry
-# run (T81). Only starfish has one: CASSIS and icsbgc run from their conda envs.
+# run. Only starfish has one: CASSIS and icsbgc run from their conda envs.
 use_container: false
 
 containers:
@@ -18,15 +18,15 @@ containers:
 
 tools:
   bgc_mining:
-    # InterProScan and SMIPS run in the bgc_annotate job on the BGC proteins since decision 41 (T316):
+    # InterProScan and SMIPS run in the bgc_annotate job on the BGC proteins:
     # no BGC Mining job (a real run needs the InterProScan install and a container engine).
     - "antismash"
     - "fbgm"
     - "funbgcex"
     - "icsbgc"
-    # "cassis" (needs anchor gene IDs) is wrapped (T32) but not part of the integration dry run.
-    # "starfish" (T30) needs the egluckthaler::starfish toolkit env, reached through
-    # FUNSUITE_STARFISH_ENV (T79); it is not part of the integration dry run.
+    # "cassis" (needs anchor gene IDs) is wrapped but not part of the integration dry run.
+    # "starfish" needs the egluckthaler::starfish toolkit env, reached through
+    # FUNSUITE_STARFISH_ENV; it is not part of the integration dry run.
     - "corefinder"
     - "mibig_blast"
     - "bigscape"
@@ -79,7 +79,7 @@ funbgcex:
 
 icsbgc:
   # The synthetic genome carries no PF05141 anchor, and a dry run needs no MEME: the
-  # anchor scan runs alone here (boundary_method = not_computed, T36).
+  # anchor scan runs alone here (boundary_method = not_computed).
   skip_cassis: true
   mem_mb: 2000
   time_min: 10
@@ -98,7 +98,7 @@ corefinder:
 
 mibig_blast:
   evalue: 1.0e-5
-  database_dir: ""  # empty: the antiSMASH databases `funsuite setup` downloaded (T73)
+  database_dir: ""  # empty: the antiSMASH databases `funsuite setup` downloaded
   mem_mb: 2000
   time_min: 10
 
@@ -117,7 +117,7 @@ consolidation:
   skip_mibig_blast: false
   skip_corefinder: false
 
-# BGC Annotate (T265) runs with no annotator until one is built (`tools.bgc_annotate: []`): its job writes a
+# BGC Annotate runs with no annotator until one is built (`tools.bgc_annotate: []`): its job writes a
 # report that says no annotator ran.
 bgc_annotate:
   strategy: "ensemble"
@@ -128,7 +128,7 @@ chemical_structure:
   engine: "ensemble"
   mem_mb: 2000
   time_min: 10
-  # PARAS is on by default (T453); the synthetic integration data needs none of its models and its gate stays the tools it lists
+  # PARAS is on by default; the synthetic integration data needs none of its models and its gate stays the tools it lists
   paras:
     enabled: false
 
@@ -136,11 +136,11 @@ chemical_classification:
   method: "bgc_mac"
   mem_mb: 2000
   time_min: 10
-  # BGC-MAC is opt-in (decision 55, T455): disabled here, so the rule passes no --bgc-mac and the
+  # BGC-MAC is opt-in: disabled here, so the rule passes no --bgc-mac and the
   # pre-flight does not check it (no funsuite-bgc-mac-map assets are needed by this step).
   bgc_mac:
     enabled: false
-  # CHAMOIS (T51) is opt-in (T101): disabled here, so the rule passes no --chamois and the
+  # CHAMOIS is opt-in: disabled here, so the rule passes no --chamois and the
   # pre-flight does not check it (no funsuite-chamois environment is needed).
   chamois:
     enabled: false
@@ -151,18 +151,18 @@ bioactivity_properties:
   time_min: 10
 
 
-# NP-Classifier (T38, T191) runs locally from the funsuite-npclassifier environment and the clone and
+# NP-Classifier runs locally from the funsuite-npclassifier environment and the clone and
 # models that `funsuite setup --tools npclassifier` installs (about 0.8 GB of models): the integration
 # workflow installs none of that, so no run is made and the npclassifier_* fields stay null.
 npclassifier:
   enabled: false
 
-# ClassyFire (T39) is a remote REST service as well: disabled here for the same reason, so the
+# ClassyFire is a remote REST service as well: disabled here for the same reason, so the
 # classyfire_* fields stay null.
 classyfire:
   enabled: false
 
-# Deep-PK (T91) is a remote REST service too, and opt-in (T95): disabled here, so the rule passes
+# Deep-PK is a remote REST service too, and opt-in: disabled here, so the rule passes
 # no --deeppk, no SMILES leaves the machine and every deeppk block stays null.
 deeppk:
   enabled: false

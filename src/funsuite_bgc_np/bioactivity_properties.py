@@ -240,7 +240,7 @@ DEEPPK_NOT_REQUESTED_REASON = (
 
 #: Why the properties of the predicted scaffold of a curated BGC are not the BGC's own (T604): they are in ``predicted_benchmark`` alone.
 SUPERSEDED_LOCAL_WITHHELD = (
-    "curated structure of record ({basis}): the properties of the predicted scaffold are computed locally for the benchmark only (predicted_benchmark), never as the properties of the BGC (board decision 68)"
+    "curated structure of record ({basis}): the properties of the predicted scaffold are computed locally for the benchmark only (predicted_benchmark), never as the properties of the BGC"
 )
 
 
@@ -849,7 +849,7 @@ class BioactivityPropertiesPredictor:
             reaches_compound_tools(r["smiles"], r["structure_completeness"]) and r["bgc_id"] in superseded for r in records
         ):
             log.info(
-                "%d BGC(s) have a curated structure of record: their predicted scaffold is not sent to Deep-PK (board decision 68 D-C1)",
+                "%d BGC(s) have a curated structure of record: their predicted scaffold is not sent to Deep-PK",
                 len(superseded),
             )
         deeppk_results: dict[str, DeepPKResult] = {}

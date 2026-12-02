@@ -102,56 +102,57 @@ class TestTheVocabularyIsTheSpec:
         assert set(get_args(models.AnnotationToolRunStatus)) == {"done", "failed", "not_requested"}
 
     def test_feature_types_owners_and_evidence_classes_are_spec_section_4_1(self):
-        expected: dict[str, tuple[set[str], set[tuple[str, str]]]] = {}
+        expected: dict[str, tuple[set[str], set[tuple[str | None, str]]]] = {}
         for name_cell, owner_cell, class_cell, source_cell in _table_rows(_spec_section("### 4.1 Feature types")):
             names = re.findall(r"`(\w+)`", name_cell)
-            cards = re.findall(r"T\d+", owner_cell)
-            per_card = dict(re.findall(r"(\w+) \((T\d+)\)", class_cell))
-            if per_card:
-                pairs = {(card, cls) for cls, card in per_card.items()}
-            else:
-                pairs = {(card, class_cell) for card in cards}
-            assert {card for card, _ in pairs} == set(cards), name_cell
+            # the owners, in the order the cell lists them: an annotator in backticks, or "planned" / "none" for an emitter
+            # that no annotator has been named for yet
+            owners = [match.group(1) or None for match in re.finditer(r"`(\w+)`|(planned|none)", owner_cell)]
+            assert owners, name_cell
             if "**BGC**" in name_cell:
                 scope = {"bgc"}
             elif "gene or **BGC** scope" in source_cell:
                 scope = {"gene", "bgc"}
             else:
                 scope = {"gene"}
-            for name in names:
-                expected[name] = (scope, pairs)
             if "(clade)" in class_cell:  # the P450 row: the clade is a model match, the two flags are rules
-                by_part = dict(re.findall(r"(\w+) \((clade|flags)\)", class_cell))
-                by_part = {part: cls for cls, part in by_part.items()}
+                by_part = {part: cls for cls, part in re.findall(r"(\w+) \((clade|flags)\)", class_cell)}
                 for name in names:
                     cls = by_part["clade" if name.endswith("clade") else "flags"]
-                    expected[name] = (scope, {(card, cls) for card in cards})
+                    expected[name] = (scope, {(owner, cls) for owner in owners})
+                continue
+            classes = re.findall(r"\w+", re.sub(r"\([^)]*\)", "", class_cell))
+            if len(classes) == len(owners):  # one class for each owner, in the order of the owners
+                pairs = set(zip(owners, classes, strict=True))
+            else:
+                assert len(classes) == 1, class_cell
+                pairs = {(owner, classes[0]) for owner in owners}
+            for name in names:
+                expected[name] = (scope, pairs)
         vocab = vocabulary()
         assert set(vocab.feature_types) == set(expected)
         for name, (scope, pairs) in expected.items():
             entry = vocab.feature_types[name]
             assert set(entry.scopes) == scope, name
-            assert {(e.card, e.evidence_class) for e in entry.emitters} == pairs, name
+            assert {(e.annotator, e.evidence_class) for e in entry.emitters} == pairs, name
 
-    def test_each_owner_card_emits_through_the_annotator_spec_section_8_names(self):
+    def test_each_annotator_emits_through_the_annotator_spec_section_8_names(self):
         default_part, opt_in_part = _spec_section("## 8. Tool list").split("**Opt-in**")
-        default = {re.search(r"`(\w+)`", row[0]).group(1): row[1] for row in _table_rows(default_part)}
-        # an opt-in card that is built names its annotator in the opt-in table (T339: `cupp`); the others are descriptions
-        opt_in = {
-            re.search(r"`(\w+)`", row[0]).group(1): row[1] for row in _table_rows(opt_in_part) if re.search(r"`(\w+)`", row[0])
-        }
-        named = {**default, **opt_in}
+        default = [re.search(r"`(\w+)`", row[0]).group(1) for row in _table_rows(default_part)]
+        # an opt-in annotator that is built names itself in the opt-in table (`cupp`, `structure_search`); the others are descriptions
+        opt_in = [match.group(1) for row in _table_rows(opt_in_part) if (match := re.match(r"`(\w+)`", row[0]))]
+        named = {*default, *opt_in}
         vocab = vocabulary()
-        assert {name: entry["card"] for name, entry in vocab.annotators.items()} == named
+        assert set(vocab.annotators) == named
         assert {name for name, entry in vocab.annotators.items() if entry["default"]} == set(default)
         assert {name for name, entry in vocab.annotators.items() if not entry["default"]} == set(opt_in) == {"cupp", "structure_search"}
         assert vocab.reconciliation_annotators == {"annotation_reconcile"}
         for entry in vocab.feature_types.values():
             for emitter in entry.emitters:
-                if emitter.card in named.values():
+                if emitter.annotator is not None:
                     assert vocab.annotators[emitter.annotator]["card"] == emitter.card
-                else:  # an opt-in card (T283-T291) that has not named its annotator yet
-                    assert emitter.annotator is None and int(emitter.card[1:]) >= 283
+                else:  # an opt-in annotator that has not been named yet
+                    assert int(emitter.card[1:]) >= 283
 
     def test_evidence_classes_are_spec_section_4_2(self):
         rows = _table_rows(_spec_section("### 4.2 Evidence classes"))
@@ -174,7 +175,7 @@ class TestTheVocabularyIsTheSpec:
         assert re.fullmatch(r"[0-9a-f]{64}", schema["sha256"])
 
     def test_integrity_and_flags_are_spec_sections_4_4_and_4_5(self):
-        integrity = re.findall(r"`(\w+)` \(", _spec_section("### 4.4 Integrity check (T277, T820)").split("\n\n")[1])
+        integrity = re.findall(r"`(\w+)` \(", _spec_section("### 4.4 Integrity check").split("\n\n")[1])
         assert list(vocabulary().integrity) == integrity
         flags_text = _spec_section("### 4.5 Flags and conflicts")
         flag_sentence = flags_text.split("Flags set by reconciliation")[1].split("A\nconflict")[0].split("A conflict")[0]
@@ -977,9 +978,9 @@ class TestARetiredFeatureType:
         # a later card moves it on
         assert tuple(int(part) for part in vocab.version.split(".")) >= (1, 13, 0)
         spec_row = next(row for row in _table_rows(_spec_section("### 4.1 Feature types")) if "`antismash_tfbs`" in row[0])
-        assert "retired" in spec_row[3].lower() and "T370" in spec_row[3]
+        assert "retired" in spec_row[3].lower() and "vocabulary 1.3.0" in spec_row[3]
         dictionary_row = next(line for line in DICTIONARY.splitlines() if line.startswith("| `antismash_tfbs` |"))
-        assert "retired" in dictionary_row.lower() and "T370" in dictionary_row
+        assert "retired" in dictionary_row.lower() and "vocabulary 1.3.0" in dictionary_row
 
     def test_a_new_row_of_it_is_refused(self):
         fields = tfbs_row_written_before_t370()

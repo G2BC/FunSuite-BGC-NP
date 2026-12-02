@@ -195,7 +195,7 @@ def parse_rule(entry: Mapping[str, Any], *, feature_types: Iterable[str], annota
     _require(_rank(levels["candidate_floor"]) >= _rank(levels["supported_max_level"]), "candidate_floor is not stronger than supported_max_level")
     raises = secretion_gate.get("raises") or {}
     secretion_classes = tuple(str(c) for c in raises.get("classes") or ())
-    _require(secretion_gate.get("never_decides_existence") is True, "virulence.secretion_gate never decides whether a row exists (T681 item 3)")
+    _require(secretion_gate.get("never_decides_existence") is True, "virulence.secretion_gate never decides whether a row exists")
     _require(bool(secretion_classes) and raises.get("feature_type") == "virulence_family", "virulence.secretion_gate.raises names the classes it raises a virulence_family row for")
     # the gate's data and the one place T680 wrote the level rule (family_level) say the same thing: a change to one without the other fails here
     _require(
@@ -237,9 +237,9 @@ def parse_rule(entry: Mapping[str, Any], *, feature_types: Iterable[str], annota
     move = entry.get("role_move")
     _require(
         isinstance(move, Mapping) and set(move) == {"role", "association", "from_roles"},
-        "role_move is {role, association, from_roles} (T826): the one way the axis gives a role",
+        "role_move is {role, association, from_roles}: the one way the axis gives a role",
     )
-    _require(move["role"] == "virulence" and move["association"] == "supported", "role_move gives the role virulence and only from the association supported (T826: a candidate, a tested negative, a classifier row and a position never give it)")
+    _require(move["role"] == "virulence" and move["association"] == "supported", "role_move gives the role virulence and only from the association supported (a candidate, a tested negative, a classifier row and a position never give it)")
     from_roles = frozenset(str(r) for r in move.get("from_roles") or ())
     _require(bool(from_roles) and not from_roles & NEVER_REPLACED_BY_VIRULENCE, f"role_move.from_roles holds no role the user keeps ({sorted(from_roles & NEVER_REPLACED_BY_VIRULENCE)}): a cluster role, transport, regulation, starship_machinery, te_derived, meiotic_drive, nonself_recognition, stress_resistance and resistance_immunity are never replaced")
     gate = entry.get("release_gate") or {}
@@ -254,7 +254,7 @@ def parse_rule(entry: Mapping[str, Any], *, feature_types: Iterable[str], annota
     _require(set(measurements) <= set(names), "release_gate.measurements records measurements named in release_gate.names")
     _require(
         all(m.get("date") and m.get("source") for m in measurements.values()),
-        "a recorded measurement carries its date and its source (T688: a constant that traces to no measurement is not a constant)",
+        "a recorded measurement carries its date and its source (a constant that traces to no measurement is not a constant)",
     )
     return VirulenceRule(
         rule_version=str(entry["rule_version"]),
@@ -760,7 +760,7 @@ def run_summary(
         "classifier_calibration": {
             "constants": {ft: {track: (None if c is None else {"level": c.level, "min_score": c.min_score, "measured": c.measured, "source": c.source}) for track, c in by_track.items()} for ft, by_track in rule.calibration.items()},
             "rows_raised": sum(d.calibrated_rows for d in decisions.values()),
-            "note": "a classifier starts at its cap and rises only to a measured constant (decision 79); a null constant is none measured, so the cap holds",
+            "note": "a classifier starts at its cap and rises only to a measured constant; a null constant is none measured, so the cap holds",
         },
         "secretion_gate": {
             "reads": "virulence.secretion_gate",
@@ -778,5 +778,5 @@ def run_summary(
             "genes_with_cargo_and_a_claim": sum(1 for d in decisions.values() if d.starship_sentence),
             "bgcs_with_cargo_row": sum(1 for b in bgcs if b.starship_cargo is not None),
         },
-        "note": "the axis changes no role, protein class, reaction class, EC number or level (policy P19, decision 79 D1)",
+        "note": "the axis changes no role, protein class, reaction class, EC number or level (policy P19)",
     }

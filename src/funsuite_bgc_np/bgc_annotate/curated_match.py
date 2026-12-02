@@ -215,7 +215,7 @@ class MatchRule:
 
         claim = c["s2_claim"]
         if claim not in ("curated_analogue", "analog_of"):
-            raise ValueError(f"TOOL_DEFAULTS['curated_match']['s2_claim'] is {claim!r}: curated_analogue (board decision 68 D-C2) or analog_of (the reversion it names)")
+            raise ValueError(f"TOOL_DEFAULTS['curated_match']['s2_claim'] is {claim!r}: curated_analogue or analog_of (the reversion it names)")
         identity = c["backbone_identity"]
         if identity not in ("min", "mean"):
             raise ValueError(f"TOOL_DEFAULTS['curated_match']['backbone_identity'] is {identity!r}: min or mean")
@@ -296,8 +296,8 @@ class MatchRule:
                 "split_keeps": ["reference_genes_below_minimum", "backbone_not_matched"],
             },
             "s4_listed_max": self.s4_listed_max,
-            "locus_evidence_and_quality": "recorded and shown, never change the label (board decision 68 D-C7)",
-            "retired_entries": "never decide a label (board decision 68 D-C3)",
+            "locus_evidence_and_quality": "recorded and shown, never change the label",
+            "retired_entries": "never decide a label",
         }
 
 
@@ -1229,7 +1229,7 @@ def _entry_status(source: str, accession: str, catalog: ReferenceCatalog) -> tup
             return "not_in_table", False, "the curated MIBiG table does not hold this entry, so its status is not known"
         if entry.status != STATUS_ACTIVE:
             reason = f"the entry is {entry.status} in MIBiG 5.0rc1" + (f" ({'; '.join(entry.retirement_reasons)})" if entry.retirement_reasons else "")
-            return entry.status, False, reason + ": a retired or pending entry is a compound dictionary and corroboration, never the basis of a label (board decision 68 D-C3)"
+            return entry.status, False, reason + ": a retired or pending entry is a compound dictionary and corroboration, never the basis of a label"
         return "active", True, None
     if accession not in catalog.funbgcs:
         return "not_in_table", False, "the curated FunBGCs table does not hold this entry"

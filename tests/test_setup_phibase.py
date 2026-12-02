@@ -1050,7 +1050,7 @@ class TestSetupWiring:
 
 class TestDocumentation:
     def test_the_variable_the_licence_and_the_card_are_documented(self) -> None:
-        for document in ("docs/setup_assets.md", "CLAUDE.md"):
+        for document in ("docs/setup_assets.md",):
             text = (REPO_ROOT / document).read_text(encoding="utf-8")
             assert "`FUNSUITE_PHIBASE_DIR`" in text and "third_party/phibase" in text, document
         notice = (REPO_ROOT / "NOTICE").read_text(encoding="utf-8")
@@ -1058,7 +1058,7 @@ class TestDocumentation:
         for text in (notice, licences):
             assert "PHI-base" in text and "CC BY 4.0" in text and "gkae1084" in text
         spec = (REPO_ROOT / "docs" / "phibase.md").read_text(encoding="utf-8")
-        for needle in ("PHIbase_release_v4.19", pb.RELEASE_COMMIT, pb.RELEASE_CSV.sha256, pb.RELEASE_FASTA.sha256, "host_dual", "phibase_plant", "T679", "T700"):
+        for needle in ("PHIbase_release_v4.19", pb.RELEASE_COMMIT, pb.RELEASE_CSV.sha256, pb.RELEASE_FASTA.sha256, "host_dual", "phibase_plant"):
             assert needle in spec, needle
         for key, value in pb.PINNED_COUNTS.items():
             assert f"`{key}`" in spec and f"{value:,}" in spec or value < 1000, key
@@ -1071,9 +1071,6 @@ class TestDocumentation:
         assert pb.BUILDER_VERSION == "2" and pb.SOURCE_NCBI_PROTEIN == "ncbi_protein" and pb.SOURCE_NCBI_PROTEIN in pb.SEQUENCE_SOURCES
         assets = (REPO_ROOT / "docs" / "setup_assets.md").read_text(encoding="utf-8")
         assert "NCBI Protein" in assets and "cache/ncbi_protein/" in assets
-        # the user's decision of 2026-11-20 and the answer of 2026-11-06 are recorded in the card
-        card = next((REPO_ROOT / "docs" / "remediation" / "tasks").glob("T700-*.md")).read_text(encoding="utf-8")
-        assert '"do it T700 in parallel"' in card and "item 4" in card.lower()
 
     def test_the_fixture_is_licensed_and_its_origin_is_stated(self) -> None:
         readme = (FIXTURE / "README.md").read_text(encoding="utf-8")

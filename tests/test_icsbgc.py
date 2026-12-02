@@ -2487,9 +2487,9 @@ def test_run_icsbgc_takes_antismash_cassis_borders_for_an_antismash_core_gene(tm
     assert ics["boundary_note"].startswith(
         "borders from antiSMASH's own CASSIS (upstream:antismash-cassis@8.0.4): of its 2 prediction(s) for this "
         f"antiSMASH core gene, the one with the most genes (3 genes; {rank}; kept in antiSMASH's region), kept by "
-        "FunSuite's rule funsuite-heuristic:most-genes (decision 42), not by antiSMASH's ranking"
+        "FunSuite's rule funsuite-heuristic:most-genes, not by antiSMASH's ranking"
     )
-    assert "deviate from it" in ics["boundary_note"] and "decision 35" in ics["boundary_note"]
+    assert "deviate from it" in ics["boundary_note"] and "CASSIS runs once per anchor gene" in ics["boundary_note"]
     assert (ics["boundary_selection"], ics["boundary_rank"]) == (
         "funsuite-heuristic:most-genes",
         "2" if best_is_dropped else "1",
@@ -2892,7 +2892,7 @@ def test_an_anchor_the_standalone_run_found_nothing_for_is_not_run_again(tmp_pat
     assert row["boundary_note"].startswith(
         "cassis.pl wrote no prediction table for gene3 in the standalone CASSIS run cassis/"
     )
-    assert "not run a second time (CASSIS once per anchor gene, decision 42)" in row["boundary_note"]
+    assert "not run a second time (CASSIS once per anchor gene)" in row["boundary_note"]
     assert load_icsbgc_manifest(res)["skipped_anchors"][0]["standalone_predictions_csv"] is None
 
 

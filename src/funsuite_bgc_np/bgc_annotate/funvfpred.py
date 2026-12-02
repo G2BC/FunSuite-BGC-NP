@@ -85,7 +85,7 @@ STARTING_CAP = "E5"
 LEVEL_HINT = STARTING_CAP
 LEVEL_ORDER = ("E1", "E2", "E3", "E4", "E5")
 LEVEL_RULE = (
-    "E5: a virulence classifier trained on Candida (Saccharomycotina) and evaluated on one Pezizomycotina species is evidence of a candidate only (spec §5, P3, decision 79); "
+    "E5: a virulence classifier trained on Candida (Saccharomycotina) and evaluated on one Pezizomycotina species is evidence of a candidate only (spec §5, P3); "
     "reconciliation may raise it only to the level its measured calibration gives, once there is one; it never informs a level and never sets a role"
 )
 #: The host track FunVFPred's positive class belongs to (T677 D2): a virulence factor of an animal (human) pathogen.
@@ -558,7 +558,7 @@ def run_funvfpred_command(
             "rule": dict(TOOL_DEFAULTS["funvfpred"]["training_overlap"]),
             "columns": ["accession", "stratum", "identity_percent", "coverage_of_shorter", "training_protein", "training_label", "training_split"],
             "header_line": False,
-            "note": "T688's m3 --overlap reads every line of two or more cells as (accession, stratum); the table therefore has no header line",
+            "note": "The calibration's --overlap reads every line of two or more cells as (accession, stratum); the table therefore has no header line",
         }
     record = {
         "tool": TOOL,

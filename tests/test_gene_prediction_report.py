@@ -500,9 +500,9 @@ class TestTheSupportOfTheKeptGenes:
         with pytest.raises(ValidationError):
             GeneModelSupport.model_validate({"locus_tag": "x", "start": 1, "end": 2, "extra": 1})
 
-    def test_the_support_of_two_real_starships_equals_the_approved_mockups_gene_by_gene(self) -> None:
-        """``web/src/tests/genePrediction.support.json`` holds the summaries of SSB002279.1 and SSB000683.1 (``make_gene_support_fixture.py``); the mock-ups' snapshots are the
-        server's older answers read with the same functions, so every gene must agree, and the figures are the numbers the mock-ups print."""
+    def test_the_support_of_two_real_starships_equals_the_kept_snapshots_gene_by_gene(self) -> None:
+        """``web/src/tests/genePrediction.support.json`` holds the summaries of SSB002279.1 and SSB000683.1 (``make_gene_support_fixture.py``); the snapshots kept with the tests
+        (``tests/fixtures/snapshots/support_starship_*.json``) are the server's older answers read with the same functions, so every gene must agree, and the figures are the numbers the snapshots hold."""
         fixture = json.loads((REPO / "web" / "src" / "tests" / "genePrediction.support.json").read_text(encoding="utf-8"))
         expected = {"SSB002279.1": ("example", 46, 8, 36, 2, 68, 79), "SSB000683.1": ("typical", 58, 12, 42, 4, 61, 41)}
         assert set(fixture) == set(expected)
@@ -513,15 +513,15 @@ class TestTheSupportOfTheKeptGenes:
             assert (len(support), verdicts.count(True), verdicts.count(False), verdicts.count(None)) == (total, weak, not_weak, not_assessed), tag
             assert {t.tool: t.evidence_models for t in summary.predictors if t.evidence_models is not None} == {"metaeuk": metaeuk, "miniprot": miniprot}, tag
             assert summary.weak_flag_source == "derived"
-            mockup = json.loads((REPO / "docs" / "redesign" / "mockups" / "data" / f"support_starship_{name}.json").read_text(encoding="utf-8"))
-            assert len(mockup["genes"]) == total
-            for entry, oracle in zip(support, mockup["genes"], strict=True):
+            snapshot = json.loads((REPO / "tests" / "fixtures" / "snapshots" / f"support_starship_{name}.json").read_text(encoding="utf-8"))
+            assert len(snapshot["genes"]) == total
+            for entry, oracle in zip(support, snapshot["genes"], strict=True):
                 assert (entry.locus_tag, entry.start, entry.end, entry.sources) == (oracle["locus_tag"], oracle["start"], oracle["end"], oracle["sources"])
                 assert (entry.predictors_agreeing, entry.protein_alignments_intact, entry.curation, entry.projected) == (
                     oracle["predictors_agreeing"], oracle["protein_alignments_intact"], oracle["curation"], oracle["projected"],
                 )
                 assert (entry.flags, entry.weak) == (oracle["flags"], oracle["weak"]), entry.locus_tag
-            assert mockup["evidence_tools"]["metaeuk"]["predictions"] == metaeuk and mockup["evidence_tools"]["miniprot"]["candidates"] == miniprot
+            assert snapshot["evidence_tools"]["metaeuk"]["predictions"] == metaeuk and snapshot["evidence_tools"]["miniprot"]["candidates"] == miniprot
 
 
 class TestTheEvidenceToolsModels:

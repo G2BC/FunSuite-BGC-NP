@@ -862,7 +862,7 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
             "count_fragmented_matches": {
                 "value": False,
                 "measurements": ["2", "3"],
-                "finding": "counting fragmented matches adds the citreoviridin F1-ATPase beta (recall 2 of 5 to 3 of 5) and 9 background candidates (66 to 75): one case, kept as T692 set it; the PI may switch it",
+                "finding": "counting fragmented matches adds the citreoviridin F1-ATPase beta (recall 2 of 5 to 3 of 5) and 9 background candidates (66 to 75): one case, kept as first set; the maintainers may switch it",
             },
             "top_fraction_filter": {
                 "applied": False,
@@ -870,7 +870,7 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
                 "finding": "BUSCO's 85 % filter would leave 10 of 66 candidates and both measurable documented positives lost: a diverged second allele is what the test looks for, so it is not applied",
             },
             "lineage_set": {
-                "value": "the class set of the genome's lineage (T691)",
+                "value": "the class set of the genome's lineage",
                 "measurements": ["6"],
                 "finding": "ascomycota_odb12.2 gives the same number of candidates on A. nidulans (19 against 20) but only 5 genes in common: the set is a material choice; measured on one genome, the class set stands",
             },

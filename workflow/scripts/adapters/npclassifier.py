@@ -30,7 +30,7 @@ RETIRED_NPCLASSIFIER_KEYS: tuple[str, ...] = (
 )
 
 RETIRED_NPCLASSIFIER_MESSAGE = (
-    "the npclassifier config key(s) {keys} were removed in T191: NP-Classifier no longer runs through "
+    "the npclassifier config key(s) {keys} were removed: NP-Classifier no longer runs through "
     "the GNPS2 REST service, so there is no endpoint, request timeout, retry count, request rate or "
     "answer cache to set. Upstream's classifier runs locally in the funsuite-npclassifier environment "
     "that 'funsuite setup --tools npclassifier' installs; the run is bounded by timeouts.npclassifier "

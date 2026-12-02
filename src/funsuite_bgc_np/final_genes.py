@@ -100,7 +100,7 @@ def readme_lines(data: dict[str, Any]) -> list[str]:
         from_step0 = (data.get("metadata") or {}).get("input_from_step") == "gene_prediction"
         lines.append(
             "This report records no genes outside the BGCs"
-            + (" (a Gene Prediction report written before T614)" if from_step0 else " (the input is a genome: BGC Annotate annotates the genes of the BGCs)")
+            + (" (a Gene Prediction report written by an earlier version)" if from_step0 else " (the input is a genome: BGC Annotate annotates the genes of the BGCs)")
             + ": genes.tsv, the GenBank and the GFF3 carry the annotation of the genes of the BGCs only."
         )
     return lines

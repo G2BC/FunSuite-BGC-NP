@@ -221,9 +221,8 @@ class TestTheReportFieldsAreNamedByFunction:
         ("web/src/tests/dataIngestion.test.mjs", "['classification/step3_classification.json'"),
         ("web/src/tests/dataIngestion.test.mjs", "['bioactivity/step4_bioactivity.json'"),
         ("docs/data_dictionary.md", "predates the five-step layout"),
-        ("docs/data_dictionary.md", "`Step1_Domain` before"),
+        ("docs/data_dictionary.md", "has `Step1_Domain`, which names a step by its old number"),
         ("docs/results.md", "predates the five-step layout"),
-        ("CLAUDE.md", "predates the five-step layout"),
     )
 
     def _files(self):
@@ -232,7 +231,7 @@ class TestTheReportFieldsAreNamedByFunction:
                 if path.is_file() and path.suffix in {".py", ".smk", ".yaml", ".md", ".ts", ".tsx", ".mjs"} and "node_modules" not in path.parts:
                     yield path
         yield REPO_ROOT / "workflow" / "Snakefile"
-        yield from (REPO_ROOT / name for name in ("README.md", "CLAUDE.md", "AGENTS.md"))
+        yield from (REPO_ROOT / name for name in ("README.md", "AGENTS.md"))
         yield from (path for path in (REPO_ROOT / "docs").glob("*.md") if path.name != "pipeline_five_steps.md")
 
     def test_no_old_persisted_name_is_written_read_or_documented(self):

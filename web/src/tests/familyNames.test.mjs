@@ -10,8 +10,8 @@ import * as names from '../utils/familyNames.ts';
 // T791: `utils/familyNames.ts` is the ONE reader of `metadata.reconciliation.family_names`, the names of the families a gene or BGC summary cites. This file checks it four ways:
 //   1. against the producer: the kinds and the six CAZy classes are the ones of `models.py` and `cazy_families.py`;
 //   2. against a REAL record: `familyNames.records.json` is `metadata.reconciliation.family_names` of the kept *Fusarium avenaceum* run (GCA_012959155.1, 1,685 genes in 81 BGCs), made by
-//      `tests/fixtures/annotation/family_names/make_family_names_fixture.py` from the kept evidence tables with the package's own `runner._reconcile`; its names equal the approved mock-ups' snapshot
-//      (`docs/redesign/mockups/data/families_genome_fusarium.json`, read from the served evidence rows) and the counts of the card;
+//      `tests/fixtures/annotation/family_names/make_family_names_fixture.py` from the kept evidence tables with the package's own `runner._reconcile`; its names equal a snapshot kept with the tests
+//      (`fixtures/snapshots/families_genome_fusarium.json`, read from the served evidence rows) and the counts of the card;
 //   3. against hand-written cases: no record, an unnamed family, a subfamily and its family, a family list that InterPro has since deleted from;
 //   4. against mutants: every rule is changed in a copy of the module, and the battery must notice.
 
@@ -22,7 +22,8 @@ const record = JSON.parse(fs.readFileSync(path.join(here, 'familyNames.records.j
 const models = read('src', 'funsuite_bgc_np', 'consolidation', 'models.py');
 const types = read('web', 'src', 'types', 'bgc.ts');
 const cazyFamilies = read('src', 'funsuite_bgc_np', 'bgc_annotate', 'cazy_families.py');
-const mockup = JSON.parse(read('docs', 'redesign', 'mockups', 'data', 'families_genome_fusarium.json'));
+const snapshot = (name) => fs.readFileSync(path.join(here, 'fixtures', 'snapshots', name), 'utf-8');
+const mockup = JSON.parse(snapshot('families_genome_fusarium.json'));
 
 const metadataOf = (families) => ({ reconciliation: { family_names: { method: 'funsuite-heuristic:family-names', rule_version: '1', families } } });
 const entry = (id, kind, extra = {}) => ({ id, kind, name: null, source: null, release: null, parent: null, status: null, catalytic_type: null, clan: null, ...extra });
@@ -116,7 +117,7 @@ describe('The names of the families a summary cites, from one reader (T791)', ()
     const classes = Object.fromEntries([...block.matchAll(/"([A-Z]+)": "([^"]+)"/g)].map((m) => [m[1], m[2]]));
     assert.deepStrictEqual(Object.keys(classes), ['GH', 'GT', 'PL', 'CE', 'AA', 'CBM']);
     assert.deepStrictEqual(record.family_names.families.filter((e) => e.kind === 'cazy_class').map((e) => [e.id, e.name]), Object.entries(classes));
-    assert.match(read('docs', 'redesign', 'tools', 'build_sections.py'), /CAZY = \{"GH": "Glycoside hydrolases", "GT": "Glycosyltransferases", "PL": "Polysaccharide lyases", "CE": "Carbohydrate esterases", "AA": "Auxiliary activities", "CBM": "Carbohydrate-binding modules"\}/);
+    assert.deepStrictEqual(Object.entries(JSON.parse(snapshot('cazy_class_names.json'))), Object.entries(classes)); // the six class names as a snapshot kept with the tests holds them
   });
 
   it('holds the real record of the kept Fusarium run: every entry is a kind of the contract, once', () => {

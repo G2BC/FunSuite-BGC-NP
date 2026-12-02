@@ -364,9 +364,9 @@ function battery(mod) {
     assert.deepStrictEqual(order([entry('late', 2, 1, false, { start: 900 }), entry('early', 2, 1, false, { start: 100 }), entry('middle', 2, 1, false, { start: 500 })]), ['early', 'middle', 'late']);
   });
 
-  check('the order and the grid of the two real Starships are the approved mock-ups\' (docs/redesign/tools/build_sections.py support_figure over the server\'s snapshots)', () => {
+  check('the order and the grid of the two real Starships are those of the snapshots kept with the tests (the server\'s older answers read with the same functions)', () => {
     for (const [tag, name] of [['SSB002279.1', 'example'], ['SSB000683.1', 'typical']]) {
-      const snapshot = JSON.parse(read('docs', 'redesign', 'mockups', 'data', `support_starship_${name}.json`));
+      const snapshot = JSON.parse(fs.readFileSync(path.join(here, 'fixtures', 'snapshots', `support_starship_${name}.json`), 'utf-8'));
       const view = mod.geneSupportView(supportOf(tag));
       const key = (g) => [g.weak ? 0 : 1, g.predictors_agreeing ?? 99, g.protein_alignments_intact ?? -1, g.start];
       const sorted = [...snapshot.genes].sort((a, b) => {

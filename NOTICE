@@ -66,19 +66,19 @@ General Public License, as section 13 of the AGPL-3.0 provides.
   `funsuite setup` downloads; FunSuite does not redistribute it. The BGC Annotate gold set,
   tests/fixtures/annotation/, copies MIBiG 4.0 accessions, compound and gene names, products and
   gene-function categories of 32 entries, and 11 of its protein translations in tiny.faa
-  (selected, mapped to FunSuite roles and keyed by sequence). `funsuite setup --tools refhits` (T270,
-  T491) downloads the MIBiG 5.0rc1 JSON archive (a pre-release; its licence statement is to be
+  (selected, mapped to FunSuite roles and keyed by sequence). `funsuite setup --tools refhits`
+  downloads the MIBiG 5.0rc1 JSON archive (a pre-release; its licence statement is to be
   confirmed when 5.0 final is published, CC BY 4.0 being MIBiG's licence for 4.0) and the MIBiG 4.0
   JSON and protein FASTA files of that Zenodo record, fetches from NCBI's E-utilities the nuccore
   records of the entries 4.0 does not cover (NCBI places no restriction on its data; the submitters
   of the original data may claim rights) and builds a DIAMOND database of the active fungal entries'
   proteins in third_party/refhits; FunSuite does not redistribute it. The database is not shipped, but the trivial compound names of the
-  entries and of FunBGCs' entries (828 first words, e.g. gliotoxin; the FunBGCs names are from ydmatsd/funbgcex-data, MIT) are: src/funsuite_bgc_np/resources/naming/mibig_compound_stems.yaml (T476, T512, T735) lists them (names only, CC BY 4.0 for the MIBiG ones; since T735 it also lists KEGG COMPOUND names, see the KEGG entry below, and NPAtlas' fungal compound names, see the NPAtlas entry below). src/funsuite_bgc_np/resources/chemical_structure/fungal_a_domain_substrates.tsv (T469) lists the substrate names MIBiG 5.0rc1 records for the adenylation domains of its active entries, with how many entries and domains name each and, for fungal entries, their accessions (names, counts and accessions only, CC BY 4.0). src/funsuite_bgc_np/resources/chemical_structure/antismash_substrate_names.tsv (T733) copies the 282 SubstrateName(long, short, norine) entries of antiSMASH 8.0.4's antismash/modules/nrps_pks/name_mappings.py (AGPL-3.0-or-later, the antiSMASH development team; names only), read with ast and never imported. The content manifest
+  entries and of FunBGCs' entries (828 first words, e.g. gliotoxin; the FunBGCs names are from ydmatsd/funbgcex-data, MIT) are: src/funsuite_bgc_np/resources/naming/mibig_compound_stems.yaml lists them (names only, CC BY 4.0 for the MIBiG ones; it also lists KEGG COMPOUND names, see the KEGG entry below, and NPAtlas' fungal compound names, see the NPAtlas entry below). src/funsuite_bgc_np/resources/chemical_structure/fungal_a_domain_substrates.tsv lists the substrate names MIBiG 5.0rc1 records for the adenylation domains of its active entries, with how many entries and domains name each and, for fungal entries, their accessions (names, counts and accessions only, CC BY 4.0). src/funsuite_bgc_np/resources/chemical_structure/antismash_substrate_names.tsv copies the 282 SubstrateName(long, short, norine) entries of antiSMASH 8.0.4's antismash/modules/nrps_pks/name_mappings.py (AGPL-3.0-or-later, the antiSMASH development team; names only), read with ast and never imported. The content manifest
   src/funsuite_bgc_np/resources/refhits/mibig_5.0rc1_fungi.tsv lists, per entry, its accession,
   version, loci and the sha256 of its protein sequences (no sequence). tests/fixtures/refhits/ copies
   six entries of the MIBiG 5.0rc1 archive and three NCBI records (AY838877.1, PV026309.1 and
   CM000174.1:3010494..3035305) verbatim;
-  `funsuite setup --tools kcb_mibig5` (T536) builds the KnownClusterBlast data of MIBiG 5.0rc1 with
+  `funsuite setup --tools kcb_mibig5` builds the KnownClusterBlast data of MIBiG 5.0rc1 with
   antiSMASH's own database builder, knownclusterblast/generate_knownclusterblast.py of
   https://github.com/antismash/generate-databases (commit e1331dd, AGPL-3.0-or-later,
   Copyright the antiSMASH team), and python-mibig (https://github.com/mibig-secmet/python-mibig,
@@ -100,20 +100,20 @@ General Public License, as section 13 of the AGPL-3.0 provides.
   accessions, entry versions, names and organisms, and 10 of their sequences in tiny.faa.
   src/funsuite_bgc_np/resources/tf/known_regulators.tsv copies the accessions, entry and sequence
   versions, gene and protein names, organisms and PubMed citations of 93 Swiss-Prot entries (the
-  known regulators of the transcription-factor annotator, T276), and sequence keys (sha256) of
+  known regulators of the transcription-factor annotator), and sequence keys (sha256) of
   the 59 it keeps; `funsuite setup --tools tf_known_regulators` downloads their sequences, which
-  FunSuite does not redistribute. `funsuite setup --tools refhits` (T270) downloads the fungal
+  FunSuite does not redistribute. `funsuite setup --tools refhits` downloads the fungal
   division of UniProtKB/Swiss-Prot release 2026_03 and builds a DIAMOND database of it in
   third_party/refhits, not redistributed; tests/fixtures/annotation/reference_homology/ copies
   three Swiss-Prot entries whole and the metadata (names, functions, EC numbers, evidence) of the
-  Swiss-Prot entries DIAMOND matched to nine Af293 proteins. src/funsuite_bgc_np/resources/refhits/reference_name_to_class.tsv (T534) copies the accessions, entry
+  Swiss-Prot entries DIAMOND matched to nine Af293 proteins. src/funsuite_bgc_np/resources/refhits/reference_name_to_class.tsv copies the accessions, entry
   names, recommended names and EC numbers of eight Swiss-Prot entries with the family each entry's SIMILARITY line and InterPro cross-references name.
-  src/funsuite_bgc_np/resources/catalytic_rules.yaml (T277, T334, T365, T388, T486, T820) copies
+  src/funsuite_bgc_np/resources/catalytic_rules.yaml copies
   the accessions, entry and sequence versions, entry names, organisms, sequence keys, cited
   residues and feature evidence of 97 UniProtKB entries (the references of the integrity check's
   residue rules) and the accessions of 439 more (the reviewed entries the rules list as lacking
-  a residue, T820, T822), and tests/fixtures/annotation/catalytic_integrity/references.faa the 97 sequences.
-  src/funsuite_bgc_np/resources/p450/housekeeping.yaml (T278) copies the accessions, entry and
+  a residue), and tests/fixtures/annotation/catalytic_integrity/references.faa the 97 sequences.
+  src/funsuite_bgc_np/resources/p450/housekeeping.yaml copies the accessions, entry and
   sequence versions, entry names, gene names, organisms and lengths of 27 Swiss-Prot entries (the
   CYP51 and CYP61 references of the P450 annotator), and tests/fixtures/annotation/p450/controls.faa
   the sequences of three of them (cyp51B, cyp51A and erg5 of A. fumigatus Af293).
@@ -126,7 +126,7 @@ General Public License, as section 13 of the AGPL-3.0 provides.
 
 - MITE (Minimum Information about a Tailoring Enzyme), release 1.32, Zenodo 10.5281/zenodo.23469341,
   dedicated to the public domain under CC0 1.0 (no attribution required; cited as Rutz et al.,
-  Nucleic Acids Research 2026, 54(D1): D635-D642, DOI 10.1093/nar/gkaf969). `funsuite setup --tools refhits` (T270)
+  Nucleic Acids Research 2026, 54(D1): D635-D642, DOI 10.1093/nar/gkaf969). `funsuite setup --tools refhits`
   downloads it; tests/fixtures/annotation/reference_homology/ copies four of its entries.
 
 - FunBGCs (the Matsuda group's manually curated fungal BGCs; Tang and Matsuda, Nature
@@ -140,7 +140,7 @@ General Public License, as section 13 of the AGPL-3.0 provides.
   The above copyright notice and this permission notice shall be included in all copies or
   substantial portions of the Software." (the full text, warranty disclaimer included, is
   tests/fixtures/annotation/reference_homology/sources/LICENSE). `funsuite setup --tools refhits`
-  (T270) downloads it; the fixture copies five of its rows.
+  downloads it; the fixture copies five of its rows.
 
 - FunBGCs data repository ydmatsd/funbgcex-data (commit 8f01b43), MIT licensed: "Copyright (c) 2023
   Yudai Matsuda. Permission is hereby granted, free of charge, to any person obtaining a copy of
@@ -149,13 +149,13 @@ General Public License, as section 13 of the AGPL-3.0 provides.
   publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to
   whom the Software is furnished to do so, subject to the following conditions: The above
   copyright notice and this permission notice shall be included in all copies or substantial
-  portions of the Software." `funsuite setup --tools curated_bgc` (T596) downloads 800 GenBank
+  portions of the Software." `funsuite setup --tools curated_bgc` downloads 800 GenBank
   files of manually curated fungal BGCs (fungal_BGCs/FBGC/FBGC00001.gb to FBGC00800.gb), the
   spreadsheet fungal_BGCs/fungal_BGCs.xlsx and the LICENSE, each size- and sha256-pinned, keeps
   them in its cache and builds from them, with the FunBGCs protein table above and MIBiG 5.0rc1
   (CC BY 4.0, a pre-release; cited as above), the tables funbgcs_clusters.jsonl,
   mibig_entries.jsonl and crosswalk.tsv in third_party/curated_bgc/. Nothing of it is shipped in the
-  package. Since T597 the same step also asks PubChem (https://pubchem.ncbi.nlm.nih.gov/rest/pug,
+  package. The same step also asks PubChem (https://pubchem.ncbi.nlm.nih.gov/rest/pug,
   PUG-REST; Kim et al. 2025, PubChem 2025 update, Nucleic Acids Res., doi:10.1093/nar/gkae1059) at
   setup, at no more than five requests a second, for the structure behind about 1,700 compound
   names and CIDs (the properties InChIKey, SMILES and MolecularFormula), keeps every raw answer with
@@ -164,7 +164,7 @@ General Public License, as section 13 of the AGPL-3.0 provides.
   distribution of the data contained in its databases (NCBI Website and Data Usage Policies); the
   submitters of a record may claim rights in it. The answers are never shipped in the package.
 
-- The PI's transcription-factor domain list (src/funsuite_bgc_np/resources/tf/, T276): 80 InterPro
+- The project's transcription-factor domain list (src/funsuite_bgc_np/resources/tf/): 80 InterPro
   entries of Shelest E., "Transcription Factors in Fungi: TFome Dynamics, Three Major Families,
   and Dual-Specificity TFs", Frontiers in Genetics 2017, 8: 53, DOI 10.3389/fgene.2017.00053
   (licensed CC BY; 79 of them are its Table 1), and 109 Pfam families of JGI MycoCosm's
@@ -208,7 +208,7 @@ General Public License, as section 13 of the AGPL-3.0 provides.
   License" (ftp.expasy.org/databases/enzyme/enzyme.get, read 2026-10-28 and 2026-11-04). `funsuite
   setup --tools enzyme` downloads enzyme.dat and enzclass.txt (the release of 04-Nov-2026, size- and
   sha256-checked) into third_party/enzyme; the package does not ship them (the maintainers also
-  prepare these two files, unmodified, with this attribution and licence, for a Zenodo record: T495). BGC Annotate checks
+  prepare these two files, unmodified, with this attribution and licence, for a Zenodo record). BGC Annotate checks
   the EC numbers of its annotators against them and records the release in each row
   (enzyme_release). tests/enzyme_testkit.py is a synthetic release in ENZYME's format that borrows
   a few of its names. Cite the paper wherever the checked EC numbers are published.
@@ -226,7 +226,7 @@ General Public License, as section 13 of the AGPL-3.0 provides.
   annotators against it and records the release in each row (go_release). Cite the release date
   wherever the checked GO terms are published.
 
-- The BUSCO odb12.2 lineage datasets (T691, the resistance submodule's duplicated-core-gene criterion;
+- The BUSCO odb12.2 lineage datasets (the resistance submodule's duplicated-core-gene criterion;
   https://busco.ezlab.org/, data server https://busco-data.ezlab.org/v6/data/; Tegenfeldt F, Kuznetsov D,
   Manni M, Berkeley M, Zdobnov EM, Kriventseva EV. OrthoDB and BUSCO update: annotation of orthologs with
   wider sampling of genomes. Nucleic Acids Research 53(D1):D516-D522 (2025), DOI 10.1093/nar/gkae987;
@@ -257,7 +257,7 @@ General Public License, as section 13 of the AGPL-3.0 provides.
   downloads the official file (size- and sha256-checked) into third_party/pfam; FunSuite does not
   redistribute it. Gene Prediction's Pfam domain scan reads it and records the release in its report.
 
-- Starbase (T554, tests/fixtures/gene_prediction/starships/), licensed CC BY 4.0: Forsythe AE,
+- Starbase (tests/fixtures/gene_prediction/starships/), licensed CC BY 4.0: Forsythe AE,
   Gluck-Thaler E, Vogan AA, "starbase: A Database and Toolkit for Exploring Giant Cargo-Carrying
   Mobile Elements in Fungi", bioRxiv 2025, DOI 10.64898/2025.12.04.686951 (CC BY); the database
   v0.1.0-pre is Zenodo 10.5281/zenodo.17533381 (CC BY 4.0, read 2026-10-30) and its code,
@@ -294,28 +294,28 @@ licences. FunSuite's licence does not change any of these terms.
   programs to third parties and modifying them. FunSuite contains nothing of them and downloads
   nothing of them: `funsuite setup` asks which licensed tools the user wants to use and
   `--licensed-package <tool>=<dir>` installs the copy each user downloaded from DTU under their own
-  licence into third_party/ (git-ignored); a tool the user did not choose is "not chosen at setup"
-  (card T668). DeepTMHMM2, run by InterProScan 6.0.3.0 from its
+  licence into third_party/ (git-ignored); a tool the user did not choose is "not chosen at setup".
+  DeepTMHMM2, run by InterProScan 6.0.3.0 from its
   own image as a member of the default set (on a native Linux install, from the same commit's
-  files that `funsuite setup` downloads into its own conda environment, card T657), is "free for
+  files that `funsuite setup` downloads into its own conda environment), is "free for
   academic use" per its README (no LICENSE file). Phobius 1.01 (Stockholm University, Stockholm Bioinformatics Centre: offered to "academic
   users only", "for private study, education or nonprofit research"; its archive holds no licence
   file) is an InterProScan member FunSuite runs only from a user's own copy, installed the same way
-  (`funsuite setup --tools phobius,interproscan --licensed-package phobius=<dir>`, card T306): it
+  (`funsuite setup --tools phobius,interproscan --licensed-package phobius=<dir>`): it
   contains nothing of it. See docs/third_party_licenses.md, sections 3.4.1 and 3.8.
 - TargetP 2.0 (DTU Health Tech; Almagro Armenteros et al., Life Sci. Alliance 2019, doi:10.26508/lsa.201900429) is a DTU program under the same academic
   licence as SignalP 6 (personal and internal research use at one site; not to be given to third parties or modified): BGC Annotate's `localization`
-  runs the user's own copy of the Linux build, installed by `funsuite setup --licensed targetp --licensed-package targetp=<dir>` (card T681), as its own process, natively
-  on Linux and, on macOS, mounted read-only into a container of the public image ubuntu:22.04 (card T706: never copied into an image); FunSuite
+  runs the user's own copy of the Linux build, installed by `funsuite setup --licensed targetp --licensed-package targetp=<dir>`, as its own process, natively
+  on Linux and, on macOS, mounted read-only into a container of the public image ubuntu:22.04 (never copied into an image); FunSuite
   contains nothing of it. See docs/third_party_licenses.md, section 3.8.
-- The other InterProScan 6.0.3.0 members (T255): InterPro, Pfam, PRINTS and SFLD data are CC0 1.0
+- The other InterProScan 6.0.3.0 members: InterPro, Pfam, PRINTS and SFLD data are CC0 1.0
   and CATH's CC BY 4.0; the member tools in its images are GPL-2.0 (pftools, idrpred), GPL-3.0
-  (cath-tools, TreeGrafter) or BSD (HMMER) (TMbed, Apache-2.0, is not installed or run since card
-  T329); the terms of the AntiFam, CDD, HAMAP, NCBIfam, PANTHER, PIRSF and PIRSR data and of five
+  (cath-tools, TreeGrafter) or BSD (HMMER) (TMbed, Apache-2.0, is not installed or run);
+  the terms of the AntiFam, CDD, HAMAP, NCBIfam, PANTHER, PIRSF and PIRSR data and of five
   images were not found and are flagged, with the licensed members, for the AGPL-3.0 public-release
-  review (board decision 13).
+  review.
   docs/third_party_licenses.md, section 3.4.1, lists each one.
-- InterProScan 6.0.3.0 without containers (card T656; Linux x86_64, the default there): the same member
+- InterProScan 6.0.3.0 without containers (Linux x86_64, the default there): the same member
   tools at the same versions are installed in the conda environments funsuite-interproscan-native and
   funsuite-interproscan-signalp by `funsuite setup --tools interproscan`, from conda packages and from
   files downloaded for the user at setup, each checked against a pinned size and sha256 (none is
@@ -327,39 +327,39 @@ licences. FunSuite's licence does not change any of these terms.
   docs/third_party_licenses.md, section 3.4.2.
 - InterProScan 6.0.3.0's bin/treegrafter.py (the script of PANTHER's TreeGrafter step) is replaced
   at setup by upstream's fix of it, the file of commit 3c7942bd927886987d52f1dec06bf46a03521366 of
-  ebi-pf-team/interproscan6 (pull request #360, in no release; card T343, board decision 42),
+  ebi-pf-team/interproscan6 (pull request #360, in no release),
   which `funsuite setup --tools interproscan` downloads into the git-ignored install, pinned by
   sha256 660ae901220d8430deec3830175960af2743276f88344bc2ccf5ab6a06fb2e1a. Apache-2.0 like the
   whole pipeline (the repository's LICENSE; the file carries no header of its own); the
   repository ships no copy of it. See docs/third_party_licenses.md, section 3.4.1.
-- eggNOG 7 data (T271), which `funsuite setup --tools eggnog` downloads into third_party/eggnog with
+- eggNOG 7 data, which `funsuite setup --tools eggnog` downloads into third_party/eggnog with
   eggNOG-mapper's own download_eggnog_data.py (release emapper-3.0, data.cgmlab.org): no licence is
   stated for them (eggnogdb.org, the data server and the eggNOG 7 paper, Hernandez-Plaza et al.,
   Nucleic Acids Research 2026, 54(D1): D402-D408, DOI 10.1093/nar/gkaf1249, checked 2026-10-20);
   the eggNOG 5 data were CC BY-NC 4.0, and eggNOG 7 integrates KEGG, UniProt, COG and BiGG
   cross-references, KEGG's terms restricting the redistribution of KEGG data. FunSuite never
-  redistributes them; they are flagged for the AGPL-3.0 public-release review (board decision 13).
-  Since T594 setup also derives from them, on the user's machine and with no download, the Fungi-only
+  redistributes them; they are flagged for the AGPL-3.0 public-release review.
+  Setup also derives from them, on the user's machine and with no download, the Fungi-only
   DIAMOND database eggnog_proteins.fungi.dmnd (the proteins eggNOG 7 places under Fungi): a subset of
   the same data, under the same open question, never shipped or redistributed either.
   tests/fixtures/annotation/eggnog_mapper/ holds eggNOG-mapper's output rows for a few A. fumigatus
   proteins (orthologous group names, KEGG, COG, GO, EC and pathway identifiers the data transfer)
   and the Gene Ontology terms they name (go-basic.obo, CC BY 4.0, geneontology.org).
-- KOfam profile HMMs and KO list (T492), which `funsuite setup --tools kofamscan` downloads into
+- KOfam profile HMMs and KO list, which `funsuite setup --tools kofamscan` downloads into
   third_party/kofamscan from the dated release archives/2026-09-01 of https://www.genome.jp/ftp/db/kofam/
   (profiles.tar.gz and ko_list.gz): KEGG data, copyrighted by Kanehisa Laboratories. The KOfam README
   says that academic and non-academic use of KEGG data is subject to the applicable KEGG licensing terms
   and that commercial users are required to obtain appropriate authorization from KEGG
   (https://www.kegg.jp/kegg/legal.html, checked 2026-10-28); `funsuite setup` prints that notice before it
   downloads. FunSuite never redistributes them; they are flagged for the AGPL-3.0 public-release review
-  (board decision 13, still open). The user decided on 2026-10-29 (board decision 61, card T500) that the
+  (still open). The
   download stays a default of `funsuite setup`, with that notice. KofamScan 1.3.0 itself (https://github.com/takaram/kofam_scan, Copyright (c)
   2019 Takuya Aramaki) is MIT-licensed and runs as a subprocess from its own conda environment. Please
   cite Aramaki T, et al. KofamKOALA: KEGG Ortholog assignment based on profile HMM and adaptive score
   threshold. Bioinformatics 2020, 36(7): 2251-2252, DOI 10.1093/bioinformatics/btz859.
   tests/fixtures/annotation/kofamscan/ holds KofamScan's output for four A. fumigatus proteins against
   a synthetic database with invented KO names, no KEGG data.
-- dbCAN databases (T272), which `funsuite setup --tools dbcan` downloads into third_party/dbcan with
+- dbCAN databases, which `funsuite setup --tools dbcan` downloads into third_party/dbcan with
   run_dbcan's own `run_dbcan database --aws_s3 --no-cgc` (release db_v5-2-9_5-5-2026 of run_dbcan 5.2.9:
   CAZy.dmnd, dbCAN.hmm (HMMdb V14), dbCAN-sub.hmm, fam-substrate-mapping.tsv): no licence is stated for
   them (the dbCAN site says "Copyright 2012-now (c) YIN LAB, UNL. All rights reserved."; the dbCAN3
@@ -368,9 +368,9 @@ licences. FunSuite's licence does not change any of these terms.
   (www.cazy.org; Drula et al., Nucleic Acids Research 2022, 50(D1): D571-D577, DOI
   10.1093/nar/gkab1045), (c) 1998-2026 AFMB, CNRS, Aix-Marseille Universite, INRAE, which states no
   licence either. FunSuite never redistributes them; they are flagged for the AGPL-3.0 public-release
-  review (board decision 13). tests/fixtures/annotation/dbcan/ holds run_dbcan's output rows for a few
+  review. tests/fixtures/annotation/dbcan/ holds run_dbcan's output rows for a few
   A. fumigatus proteins (CAZy family and dbCAN-sub names, positions and E-values), not the databases.
-- CUPP, Conserved Unique Peptide Patterns (T339), Technical University of Denmark: the CUPP 2023
+- CUPP, Conserved Unique Peptide Patterns, Technical University of Denmark: the CUPP 2023
   release (Zenodo record 23248714, DOI 10.5281/zenodo.23248714, Kristian Barrett, 2026-10-08), whose
   `cupp` binaries and 2023.1 library `funsuite setup --tools cupp` downloads into third_party/cupp. The
   record is licensed CC BY 4.0; the archive also holds MIT (Copyright (c) 2021 Technical University of
@@ -381,7 +381,7 @@ licences. FunSuite's licence does not change any of these terms.
   patterns (CUPP) online platform. Nucleic Acids Research 48(W1): W110-W115 (2020), DOI
   10.1093/nar/gkaa375. tests/fixtures/annotation/cupp/ holds CUPP's output table for a few
   A. fumigatus proteins (CUPP groups, families, EC and subfamily strings, positions), not the library.
-- ConTP 1.0.0, a transporter function predictor (T540, the user's decision of 2026-10-29;
+- ConTP 1.0.0, a transporter function predictor (
   https://github.com/Wonka1999/ConTP, tag v1.0.0 = 943033b4b312380402db0a0edf983d48483aa613; Feng C,
   He W, ..., Gao X. ConTP reshapes transporter functional space to resolve substrate specificity beyond
   evolutionary proximity. Communications Biology 2026, DOI 10.1038/s42003-026-11044-8), run by `funsuite
@@ -395,10 +395,10 @@ licences. FunSuite's licence does not change any of these terms.
   repository. `funsuite setup` prints that notice before it downloads; FunSuite never redistributes the
   files. ConTP is a default annotator (the KOfam precedent): `--no-contp`, `bgc_annotate.contp.enabled:
   false` or a web job's JSON boolean `contp: false` leave it out. Flagged for the AGPL-3.0 public-release
-  review (board decision 13, still open). ESM-2 650M (MIT, facebookresearch/esm) is the language model
+  review (still open). ESM-2 650M (MIT, facebookresearch/esm) is the language model
   its embedding comes from.
 - EffectorP 3.0, the apoplastic and cytoplasmic effector classifier for fungi and oomycetes
-  (T682; https://github.com/JanaSperschneider/EffectorP-3.0, commit 157a99d54c9ee02101c6b7a4ed5fb55d69193f18;
+  (https://github.com/JanaSperschneider/EffectorP-3.0, commit 157a99d54c9ee02101c6b7a4ed5fb55d69193f18;
   Sperschneider and Dodds, Molecular Plant-Microbe Interactions 35:146-156, 2022, DOI 10.1094/MPMI-08-21-0201-R) and
   WEKA 3.8.4, which it starts, run by `funsuite setup --tools effectorp` and BGC Annotate's
   `effector_predict` annotator as separate processes: EffectorP is licensed by CSIRO "on the terms of the GNU General
@@ -410,7 +410,7 @@ licences. FunSuite's licence does not change any of these terms.
 
 - LOCALIZER, the predictor of chloroplast and mitochondrial transit peptides and nuclear localization
   signals for plant proteins and for fungal effectors inside the plant cell
-  (T831; https://github.com/JanaSperschneider/LOCALIZER, commit f9ed4cb6061f148ccd8d1142628cfbad168926a8;
+  (https://github.com/JanaSperschneider/LOCALIZER, commit f9ed4cb6061f148ccd8d1142628cfbad168926a8;
   Sperschneider, Catanzariti, DeBoer, Petre, Gardiner, Singh, Dodds and Taylor,
   Scientific Reports 7:44598, 2017, DOI 10.1038/srep44598) and the WEKA 3.6.12 and NLStradamus programs it starts,
   run by `funsuite setup --tools localizer`, `funsuite localizer` and BGC Annotate's `host_localization`
@@ -424,10 +424,10 @@ licences. FunSuite's licence does not change any of these terms.
   cell; it is not the fungal cell's localization, and its output is a prediction capped at E4 and never a role.
 
 - FunVFPred, the random-forest virulence-factor classifier for fungal proteins
-  (T683; https://github.com/ekjotkaurm/FunVFPred, commit 1909ded170096a599b9edcbcb90853fbbb0f5e5a, MIT, Copyright (c) 2024 ekjotkaurm;
+  (https://github.com/ekjotkaurm/FunVFPred, commit 1909ded170096a599b9edcbcb90853fbbb0f5e5a, MIT, Copyright (c) 2024 ekjotkaurm;
   Kaur and Acharya, iScience 29(9):117217, 2026, DOI 10.1016/j.isci.2026.117217), run by `funsuite setup --tools funvfpred`
   and BGC Annotate's `funvfpred` annotator through FunSuite's own driver in the helper environment `funsuite-funvfpred`.
-  Since T715 (board decision 81) a run answers with a random forest that FunSuite RETRAINS at setup (scikit-learn, BSD-3-Clause) from
+  A run answers with a random forest that FunSuite RETRAINS at setup (scikit-learn, BSD-3-Clause) from
   the MIT-licensed feature matrix, the authors' split and the training script of that repository (FILES/merged_AAC_DDE_UNIREP.csv.gz,
   FILES/{train,test,validation}_AAC.csv.gz and Classifier/RF_AAC_DDE_UNIREP.py, DATA/input.fasta and DATA/labels.csv, 15.5 MB, pinned by
   size and sha256 and downloaded at setup): FunSuite's own artefact, labelled funsuite-heuristic:funvfpred-retrain, MIT like the files
@@ -440,7 +440,7 @@ licences. FunSuite's licence does not change any of these terms.
   BSD-3-Clause, Rao et al., NeurIPS 2019) serves from s3.amazonaws.com/songlabdata, with no licence file of their own
   (the original UniRep repository, churchlab/UniRep, declares none; Alley et al., Nature Methods 16:1315-1322, 2019). All are
   downloaded at setup into third_party/funvfpred, pinned by size and sha256, after a printed notice, and never redistributed with
-  FunSuite. Flagged for the AGPL-3.0 public-release review (board decision 13, still open). FunVFPred was trained on Candida
+  FunSuite. Flagged for the AGPL-3.0 public-release review (still open). FunVFPred was trained on Candida
   virulence factors and evaluated outside that genus on one species; its output is a prediction at E5 until it is measured on
   the Pezizomycotina, and never a role.
 
@@ -457,18 +457,18 @@ licences. FunSuite's licence does not change any of these terms.
   (CC BY 4.0) and the UniProt names of Swiss-Prot (CC BY 4.0); the record does not state the origin of the other tables of baktfold.db.
   `funsuite setup --tools baktfold` streams the database tarball (8.7 GB, never stored) and downloads the ProstT5 weights into
   third_party/baktfold, each file pinned by size and sha256, and never redistributes them with FunSuite. Flagged for the AGPL-3.0
-  public-release review (board decision 13, still open).
-- InterPro 110.0 and Pfam 38.2 label tables for Baktfold's hits (card T786): `funsuite setup --tools baktfold_labels` streams InterPro's protein2ipr.dat.gz of
+  public-release review (still open).
+- InterPro 110.0 and Pfam 38.2 label tables for Baktfold's hits: `funsuite setup --tools baktfold_labels` streams InterPro's protein2ipr.dat.gz of
   release 110.0 (https://ftp.ebi.ac.uk/pub/databases/interpro/releases/110.0/, 13.3 GB, md5 pinned, never stored) and keeps, for the UniProt accessions the
   Baktfold database names, the Pfam, InterPro, CATH-Gene3D and SUPERFAMILY identifiers InterPro integrated for them, with InterPro's entry.list and Pfam 38.2's
   Pfam-A.clans.tsv.gz. InterPro and Pfam data are dedicated to the public domain under CC0 1.0 (InterPro documentation, "License": "All of the InterPro, Pfam, PRINTS and SFLD
   downloadable data provided on the InterPro website is freely available"; "The included scanning tools and signature collections may be under different license terms").
   The table holds identifiers only (no sequence, model or match position); the SUPERFAMILY and CATH-Gene3D identifiers in it are flagged for the AGPL-3.0
-  public-release review (board decision 13, still open). Cite: Paysan-Lafosse et al., Nucleic Acids Research 51:D418, 2023 (InterPro); Mistry et al., Nucleic Acids
+  public-release review (still open). Cite: Paysan-Lafosse et al., Nucleic Acids Research 51:D418, 2023 (InterPro); Mistry et al., Nucleic Acids
   Research 49:D412, 2021 (Pfam).
 
 - HIT-EC 2.0.0, the hierarchical interpretable transformer for Enzyme Commission number prediction
-  (T471; https://github.com/datax-lab/HIT-EC, tag v2.0.0 = c4779b6cbd88b90c92f1c4aeaafeee5c16d95645;
+  (https://github.com/datax-lab/HIT-EC, tag v2.0.0 = c4779b6cbd88b90c92f1c4aeaafeee5c16d95645;
   Dumontet et al., Nature Communications 17:1146, 2026, DOI 10.1038/s41467-026-68727-3), run by
   `funsuite setup --tools hitec` and BGC Annotate's `ec_predictor_hitec` annotator: "MIT License,
   Copyright (c) 2025 DataX Lab@University of Nevada, Las Vegas (UNLV)" (the LICENSE of the tag, kept in
@@ -478,7 +478,7 @@ licences. FunSuite's licence does not change any of these terms.
   run reads are downloaded at setup into third_party/hitec and never redistributed. tests/fixtures/
   annotation/hitec/ holds five Swiss-Prot entries (UniProtKB, CC BY 4.0) for the test that runs the
   real checkpoint.
-- geneML 1.3.2, a fungal gene predictor (T548, Gene Prediction, board decision 65;
+- geneML 1.3.2, a fungal gene predictor (Gene Prediction;
   https://github.com/hexagonbio/geneML, tag v1.3.2 = 3026e27caa26b55139e765bada1a729a5ff83391; Vader
   et al. geneML: gene annotation across diverse fungal species using deep learning. bioRxiv 2026, DOI
   10.64898/2026.05.18.725946), installed by `funsuite setup --tools geneml` in its own conda
@@ -486,7 +486,7 @@ licences. FunSuite's licence does not change any of these terms.
   GitHub API's licence; PyPI's licence expression). FunSuite imports none of it, so the GPL-3.0 does not
   reach the package. Its trained model (geneml/models/geneML_default.keras) is a file of the wheel, which
   `geneml.post-deploy.sh` installs hash-checked; nothing of it is shipped with FunSuite.
-- Tiberius v2.0.9, a deep-learning gene finder (T548, Gene Prediction; https://github.com/Gaius-Augustus/Tiberius,
+- Tiberius v2.0.9, a deep-learning gene finder (Gene Prediction; https://github.com/Gaius-Augustus/Tiberius,
   tag v2.0.9 = 2562badaba40f1fbaf76cb3046d09e6cab24aef5; Gabriel
   et al. Tiberius: end-to-end deep learning with an HMM for gene prediction. Bioinformatics 2024, DOI
   10.1093/bioinformatics/btae685), installed by `funsuite setup --tools tiberius` and run only as its own
@@ -496,11 +496,11 @@ licences. FunSuite's licence does not change any of these terms.
   bioinf.uni-greifswald.de; weights.h5 sha256 b8be8c45...) carries no licence file, and neither its
   model_cfg/fungi.yaml, nor model_cfg/README.md, nor the repository README names one. The weights are
   downloaded at setup into third_party/tiberius, never redistributed by FunSuite, and the repository
-  licence is not assumed to cover them. A question to the authors is DRAFTED as section 7.5 of
-  docs/third_party_licenses.md and NOT SENT (the maintainer sends it). Flagged for the AGPL-3.0
-  public-release review (board decision 13, still open). Every run names the local weights, so Tiberius
+  licence is not assumed to cover them. The authors state no licence for them; asking the authors is the open step (section 7 of docs/third_party_licenses.md).
+  Flagged for the AGPL-3.0
+  public-release review (still open). Every run names the local weights, so Tiberius
   never downloads at run time.
-- Vipsania 1.1.0, an unsupervised deep-learning gene finder (T555, Gene Prediction; https://github.com/gaius-augustus/vipsania,
+- Vipsania 1.1.0, an unsupervised deep-learning gene finder (Gene Prediction; https://github.com/gaius-augustus/vipsania,
   tag v1.1.0 = 62a49aa1e2aa139ed09f2bfecd890720682bd0cd; Krieg and Stanke. Vipsania: an unsupervised deep
   learning ab initio gene finder. bioRxiv 2026, DOI 10.64898/2026.08.26.747235), installed by
   `funsuite setup --tools vipsania` and run only as its own process: the code is MIT ("Copyright (c) 2026
@@ -510,11 +510,11 @@ licences. FunSuite's licence does not change any of these terms.
   latest_checkpoint.weights.h5 sha256 c317ee1b..., and config.json, served by bioinf.uni-greifswald.de) carries
   no licence file, and neither the README, the docs, nor the model server's directory names one. The files are
   downloaded at setup into third_party/vipsania, never redistributed by FunSuite, and the repository licence
-  is not assumed to cover them. A question to the authors is DRAFTED as section 7.6 of
-  docs/third_party_licenses.md and NOT SENT (the maintainer sends it). Flagged for the AGPL-3.0 public-release
-  review (board decision 13, still open). Every run names the local model (--model_dir), so Vipsania never
+  is not assumed to cover them. The authors state no licence for them; asking the authors is the open step (section 7 of docs/third_party_licenses.md).
+  Flagged for the AGPL-3.0 public-release
+  review (still open). Every run names the local model (--model_dir), so Vipsania never
   downloads at run time.
-- Helixer v0.3.7 and HelixerPost v0.3.0, a deep-learning gene finder (T556, Gene Prediction; https://github.com/weberlab-hhu/Helixer, tag v0.3.7 =
+- Helixer v0.3.7 and HelixerPost v0.3.0, a deep-learning gene finder (Gene Prediction; https://github.com/weberlab-hhu/Helixer, tag v0.3.7 =
   d17bb496b8842542590644b2437798711c0125d5, and https://github.com/usadellab/HelixerPost, tag v0.3.0 =
   77e77102d0ab8affa7046ffc3947e5a065d59fe0; Holst et al. Helixer: ab initio prediction of primary eukaryotic gene models combining deep
   learning and a hidden Markov model. Nature Methods 2025, DOI 10.1038/s41592-025-02939-1), installed by `funsuite setup --tools helixer` and run
@@ -526,7 +526,7 @@ licences. FunSuite's licence does not change any of these terms.
   Trained models", version v0.3, 2024-03-19) is CC-BY-4.0: attribution to the Helixer authors (Holst, Bolger, Kindel, Gunther, Mass, Triesch, Kiel,
   Saadat, Ebenhoeh, Usadel, Schwacke, Weber, Bolger, Denton). It is downloaded at setup into third_party/helixer, never redistributed by FunSuite.
   Every run names the local model (--model-filepath), so Helixer never downloads at run time.
-- ANNEVO v2.3.2, a deep-learning gene finder (T557, Gene Prediction; https://github.com/xjtu-omics/ANNEVO, tag v2.3.2 =
+- ANNEVO v2.3.2, a deep-learning gene finder (Gene Prediction; https://github.com/xjtu-omics/ANNEVO, tag v2.3.2 =
   37bdd9aa62ddf24fa55941fb827061f7ed49ce53; Zhang, Xu, Wang et al. Highly accurate ab initio gene annotation with ANNEVO. Nature Methods 23:740-748,
   2026, DOI 10.1038/s41592-026-03036-7), whose 13 files (11 code files, the LICENSE and saved_model/ANNEVO_Fungi.pt) `funsuite setup --tools annevo`
   fetches one by one from that commit into third_party/annevo, each checked against a pinned size and sha256. ANNEVO is under the ANNEVO
@@ -537,8 +537,8 @@ licences. FunSuite's licence does not change any of these terms.
   (Pengyu Zhang, pengyuzhang@stu.xjtu.edu.cn, or Kai Ye, kaiye@xjtu.edu.cn). It is not an open-source licence and is not compatible with a
   commercial use of this suite. FunSuite never redistributes ANNEVO and imports none of it (it runs as its own process); it is installed by default
   after a notice that `funsuite setup` and `funsuite bootstrap-annevo` print, quoting the grant, the limit and the definition of a commercial use,
-  before any download (the KOfam precedent, board decisions 61 and 65), and `funsuite setup --skip annevo` opts out: Gene Prediction then runs without it
-  and `funsuite annevo` refuses to run. Flagged for the AGPL-3.0 public-release review (board decision 13, still open): a build or image that
+  before any download (the KOfam precedent), and `funsuite setup --skip annevo` opts out: Gene Prediction then runs without it
+  and `funsuite annevo` refuses to run. Flagged for the AGPL-3.0 public-release review (still open): a build or image that
   bundled ANNEVO would carry the licence's terms, and the LICENSE must be kept with any redistribution.
 - The runtime of the five predictors above (conda-forge and bioconda builds, read from the environments'
   conda-meta on 2026-10-29): TensorFlow 2.21.0 and 2.19.1 and Keras 3.15.1 (CPU only) Apache-2.0; numba
@@ -548,7 +548,7 @@ licences. FunSuite's licence does not change any of these terms.
   and HDF5 1.12.1 (the HDF Group's licence). The ANNEVO helper environment holds pytorch 2.1.0 (CPU), numpy 1.26.4, pandas 2.3.3 and h5py 3.14.0
   (BSD-3-Clause), numba 0.65.1 (BSD-2-Clause), torchmetrics 0.8.2 (Apache-2.0), tqdm 4.67.1 (MPL-2.0 or MIT), bx-python 0.15.1 and pydeprecate 0.3.2 (MIT),
   biopython 1.88 and bcbio-gff 0.7.1 (the Biopython licence). They run inside the five helper environments and are not part of this package.
-- OrthoDB v13.0, the database of orthologs (T562, Gene Prediction, board decision 65;
+- OrthoDB v13.0, the database of orthologs (Gene Prediction;
   https://data.orthodb.org/v13/download/odb_data_dump/; Tegenfeldt F, Kuznetsov D, Manni M, Berkeley M,
   Zdobnov EM, Kriventseva EV. OrthoDB and BUSCO update: annotation of orthologs with wider sampling of
   genomes. Nucleic Acids Research 53(D1):D516-D522 (2025), online 2024, DOI 10.1093/nar/gkae987):
@@ -558,52 +558,52 @@ licences. FunSuite's licence does not change any of these terms.
   which is Gene Prediction's protein evidence. FunSuite ships no OrthoDB sequence; the package carries only the
   identifiers of those organisms and their NCBI lineage (public). Attribution as above whenever the
   partition or a result drawn from it is redistributed.
-- Gene Prediction's light set (T562): UniProtKB/Swiss-Prot Fungi release 2026_03 (CC-BY-4.0) and the MIBiG 5.0rc1
+- Gene Prediction's light set: UniProtKB/Swiss-Prot Fungi release 2026_03 (CC-BY-4.0) and the MIBiG 5.0rc1
   proteins of Ascomycota (MIBiG's licence as recorded for the refhits build above), exported at setup from
   the refhits databases; nothing is shipped.
-- MetaEuk 7-bba0d80 (T562; https://github.com/soedinglab/metaeuk, commit
+- MetaEuk 7-bba0d80 (https://github.com/soedinglab/metaeuk, commit
   bba0d801c0959d70de6735f0d6b8fff6dd4cab0a; Levy Karin E, Mirdita M, Soding J. MetaEuk - sensitive,
   high-throughput gene discovery, and annotation for large-scale eukaryotic metagenomics. Microbiome 8:48
   (2020), DOI 10.1186/s40168-020-00808-x), installed by `funsuite setup --tools metaeuk` from bioconda
-  (7.bba0d80, build 2) in its own conda environment and run only as its own process by Gene Prediction (T563,
-  `funsuite metaeuk`): GPL-3.0
+  (7.bba0d80, build 2) in its own conda environment and run only as its own process by Gene Prediction
+  (`funsuite metaeuk`): GPL-3.0
   (LICENCE.md of the release and the bioconda recipe). FunSuite imports none of it, so the GPL-3.0 does
   not reach the package.
-- minimap2 2.31 (T564; https://github.com/lh3/minimap2; Li H. Minimap2: pairwise alignment for nucleotide
+- minimap2 2.31 (https://github.com/lh3/minimap2; Li H. Minimap2: pairwise alignment for nucleotide
   sequences. Bioinformatics 34:3094-3100 (2018), DOI 10.1093/bioinformatics/bty191) and GenomeTools 1.6.6
-  (T564; http://genometools.org; Gremme G, Steinbiss S, Kurtz S. GenomeTools: a comprehensive software
+  (http://genometools.org; Gremme G, Steinbiss S, Kurtz S. GenomeTools: a comprehensive software
   library for efficient processing of structured genome annotations. IEEE/ACM TCBB 10:645-656 (2013), DOI
   10.1109/TCBB.2013.68), installed by `funsuite setup --tools minimap2` from bioconda in one conda
   environment and run only as their own processes by Gene Prediction's host-genome models (the placement of the input
   on the host assembly; `gt gff3validator`): minimap2 is MIT (LICENSE.txt of the package), GenomeTools is
   released under the ISC licence (LICENSE of the conda package, read 2026-10-30). FunSuite imports neither.
-- miniprot 0.18 (r281; T558; https://github.com/lh3/miniprot, tag v0.18, commit
+- miniprot 0.18 (r281; https://github.com/lh3/miniprot, tag v0.18, commit
   671db243f964a68bd724af11cd9964d840f29c43; Li H. Protein-to-genome alignment with miniprot.
   Bioinformatics 39(1):btad014 (2023), DOI 10.1093/bioinformatics/btad014), installed by
   `funsuite setup --tools miniprot` from bioconda (0.18, build hba9b596_0 on osx-arm64) in its own conda
-  environment and run only as its own process by Gene Prediction's protein alignment (T558, `funsuite miniprot`):
+  environment and run only as its own process by Gene Prediction's protein alignment (`funsuite miniprot`):
   MIT (LICENSE.txt of the release and the bioconda recipe, read 2026-10-30). FunSuite imports none of it.
-- TSEBRA 1.1.2.5 (T559; https://github.com/Gaius-Augustus/TSEBRA, tag v1.1.2.5, commit
+- TSEBRA 1.1.2.5 (https://github.com/Gaius-Augustus/TSEBRA, tag v1.1.2.5, commit
   c87ba3a82df40953d2a9bc19f770b676ad389949; Gabriel L, Hoff KJ, Brůna T, Borodovsky M, Stanke M. TSEBRA:
   transcript selector for BRAKER. BMC Bioinformatics 22:566 (2021), DOI 10.1186/s12859-021-04482-0) and
-  EVidenceModeler 2.1.0 (T559; https://github.com/EVidenceModeler/EVidenceModeler, tag
+  EVidenceModeler 2.1.0 (https://github.com/EVidenceModeler/EVidenceModeler, tag
   EVidenceModeler-v2.1.0, commit 8eb4fec90f1c01c8e8f97ebb0e745bd9832634fa; Haas BJ et al. Genome Biology 9:R7
   (2008), DOI 10.1186/gb-2008-9-1-r7), installed by `funsuite setup --tools tsebra` and `--tools evm` from
   bioconda (tsebra 1.1.2.5 build pyhca03a8a_0, noarch; evidencemodeler 2.1.0 build h28ef24b_5 on osx-arm64)
   in their own conda environments and run only as their own processes by Gene Prediction's strategies `combined` and
   `combined_evm`. TSEBRA is under the Artistic License 2.0 (bin/LICENSE.txt of the release, the README's
-  "Licence" section and the bioconda metadata; GitHub's licence detector reports none, which is why the
-  cards say it has no licence file: it does declare one, read 2026-10-30); EVidenceModeler is BSD-3-Clause
+  "Licence" section and the bioconda metadata; GitHub's licence detector reports none;
+  it declares a licence file, read 2026-10-30); EVidenceModeler is BSD-3-Clause
   (LICENSE.txt of the release). tomasbruna/miniprothint (commit 07cc5abe7fb83d4cbf98a3342e8423beefa81c99,
   Artistic License in its LICENSE file, GitHub reports none) was read and NOT used or redistributed.
-- The host genome's annotation (T564, Gene Prediction, the user's decision of 2026-10-29): the assembly reports,
+- The host genome's annotation (Gene Prediction): the assembly reports,
   genome packages and nuccore records Gene Prediction fetches from NCBI at run time (Datasets v2 API and
   E-utilities; cached under ~/.cache/funsuite/ncbi/, never shipped) are NCBI data. NCBI places no
   restriction on their use, but the submitters of the sequences and annotations may claim copyright, and NCBI
   asks to cite the source (https://www.ncbi.nlm.nih.gov/home/about/policies/). The report records each
   fetch (URL, accession.version, date, bytes, sha256) and the annotation's name, provider, pipeline and
   release date as NCBI states them.
-- MEROPS, the peptidase database (T273; https://www.ebi.ac.uk/merops/, hosted by EMBL-EBI; Rawlings et
+- MEROPS, the peptidase database (https://www.ebi.ac.uk/merops/, hosted by EMBL-EBI; Rawlings et
   al., Nucleic Acids Research 2018, 46(D1): D624-D632, DOI 10.1093/nar/gkx1134), whose release 12.5
   files meropsscan.lib and family.sql `funsuite setup --tools merops` downloads and builds into
   third_party/merops: "The MEROPS database is is [sic] provided under the terms of the GNU Library
@@ -611,20 +611,20 @@ licences. FunSuite's licence does not change any of these terms.
   (the MEROPS site's Availability page, read 2026-10-21; no version is stated, the page links
   https://www.gnu.org/copyleft/lgpl.html). tests/fixtures/annotation/merops/ holds 37 peptidase and
   inhibitor units of meropsscan.lib and 13 statements of family.sql under that licence; flagged for
-  the AGPL-3.0 public-release review (board decision 13).
-- TCDB, the Transporter Classification Database (T274; https://www.tcdb.org/, the Saier Lab, UCSD;
+  the AGPL-3.0 public-release review.
+- TCDB, the Transporter Classification Database (https://www.tcdb.org/, the Saier Lab, UCSD;
   Saier et al., Nucleic Acids Research 2021, 49(D1): D461-D467, DOI 10.1093/nar/gkaa1004), whose
   FASTA of every protein and family, substrate and TC-System tables, as served on 2026-11-04,
   `funsuite setup --tools tcdb` downloads and builds into third_party/tcdb (the maintainers also
-  prepare these four files, unmodified, with this attribution and licence, for a Zenodo record: T665). The one licence tcdb.org
+  prepare these four files, unmodified, with this attribution and licence, for a Zenodo record). The one licence tcdb.org
   states is in the footer of every page: "The text of this website is available for modification
   and reuse under the terms of the Creative Commons Attribution-Sharealike 3.0 Unported License and
   the GNU Free Documentation License" (read 2026-10-21 and 2026-11-04; the downloads carry no header of their own).
   tests/fixtures/annotation/tcdb/ holds 91 records of the FASTA and 149 lines of the three tables,
   unchanged, reused under CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/) with this
-  attribution; flagged for the AGPL-3.0 public-release review (board decision 13).
+  attribution; flagged for the AGPL-3.0 public-release review.
 
-- PHI-base, the pathogen-host interaction database (T678; https://www.phi-base.org/; Urban, M., Cuzick, A.,
+- PHI-base, the pathogen-host interaction database (https://www.phi-base.org/; Urban, M., Cuzick, A.,
   Seager, J., et al., Nucleic Acids Research 2025, 53(D1): D826-D838, DOI 10.1093/nar/gkae1084; earlier
   descriptions DOI 10.1093/nar/gkz904 and DOI 10.1093/nar/gkab1037), whose release 4.19 data
   `funsuite setup --tools phibase` downloads and builds into third_party/phibase: the release file
@@ -643,7 +643,7 @@ licences. FunSuite's licence does not change any of these terms.
 - The Natural Products Atlas (NPAtlas; https://www.npatlas.org/), data download release v2024_03 (Zenodo record
   10.5281/zenodo.8144459, "The Natural Products Atlas - data download", J. A. van Santen, R. G. Linington and NP Atlas
   Contributors; file np_atlas_2024_03.tsv, 33,253,716 bytes, sha256 c3075b3c4f1ea9e6774540a37798809dbcdc55e6487ad787e0bc4b7311de4b3e).
-  src/funsuite_bgc_np/resources/naming/mibig_compound_stems.yaml (card T735 part B, the user's decision of 2026-11-12) lists,
+  src/funsuite_bgc_np/resources/naming/mibig_compound_stems.yaml lists,
   among its 6,703 stems, the first words of the names of NPAtlas' fungal compounds (22,308 names of 22,942 fungal compounds, 5,658
   stems, 5,127 of them in no other source; counted under `npatlas:v2024_03:compound_names` in `source.by_source`, with the file's size,
   sha256 and md5 under `source.npatlas`), as its build_compound_stems.py wrote them from the pinned download (a maintainer's script
@@ -660,16 +660,16 @@ licences. FunSuite's licence does not change any of these terms.
 
 - KEGG (Kanehisa Laboratories; https://www.kegg.jp/). Four package files copy KEGG identifiers or names, as
   KEGG's REST API answered the queries each file lists on 2026-10-21, 2026-10-28 and 2026-11-11; nothing else of KEGG is copied.
-  src/funsuite_bgc_np/resources/p450/housekeeping.yaml (T278) records six KEGG Orthology identifiers
+  src/funsuite_bgc_np/resources/p450/housekeeping.yaml records six KEGG Orthology identifiers
   with their one-line definitions (K05917, K09831 and four others its name searches returned).
-  src/funsuite_bgc_np/resources/primary_metabolism_kos.yaml (card T346, board decision 42) records the
+  src/funsuite_bgc_np/resources/primary_metabolism_kos.yaml records the
   2,900 KEGG Orthology identifiers of 49 KEGG pathway maps (KEGG Release 120.0), with the maps' ids
   and titles, as its build_primary_metabolism_kos.py wrote them; BGC Annotate's rule P4 reads it.
-  src/funsuite_bgc_np/resources/kegg/ko_specificity.tsv (card T493, board decision 58) records, for the
+  src/funsuite_bgc_np/resources/kegg/ko_specificity.tsv records, for the
   1,770 KEGG Orthology identifiers of KEGG Release 120.0 that are specific to a secondary-metabolite map,
   module or BRITE hierarchy or whose definition names a compound, the identifier, KEGG's definition and
   the four flags, as its build_ko_specificity.py wrote them; BGC Annotate's reconciliation reads it.
-  src/funsuite_bgc_np/resources/naming/mibig_compound_stems.yaml (card T735, the user's decision of 2026-11-12) lists, among
+  src/funsuite_bgc_np/resources/naming/mibig_compound_stems.yaml lists, among
   its 6,703 stems, the first words of the first names of 2,328 KEGG COMPOUND entries of KEGG Release 120.0 that sit only on
   KEGG's secondary-metabolite maps (the file counts them under `kegg:list/compound` in `source.by_source`, and records the answers' sha256, size
   and lines and the day, 2026-11-11, under `source.kegg`), as its build_compound_stems.py wrote them; BGC Annotate's product names read it
@@ -679,10 +679,10 @@ licences. FunSuite's licence does not change any of these terms.
   academic service providers are asked for an academic service provider licence, and "Non-academic
   use of KEGG requires a commercial license"; the page says nothing about copying or redistributing
   KEGG data or identifiers; and "KEGG API at rest.kegg.jp is made available only for academic use by
-  academic users" (https://www.kegg.jp/kegg/rest/). The user chose to commit the KO list all the same
-  (board decision 42, accepting the terms' silence), the specificity table and the compound-name list on the same terms
+  academic users" (https://www.kegg.jp/kegg/rest/). The KO list is committed all the same
+  (accepting the terms' silence), the specificity table and the compound-name list on the same terms
   (KEGG's terms read again on 2026-11-11, unchanged); FunSuite queries KEGG neither at setup nor at run time. All four files are
-  flagged for the AGPL-3.0 public-release review (board decision 13).
+  flagged for the AGPL-3.0 public-release review.
 
 The programs `funsuite setup` installs in their own environments keep their own licences; several
 are copyleft (antiSMASH, BiG-SCAPE, starfish, PARAS/PARASECT and eggNOG-mapper AGPL; DIAMOND, run_dbcan, CASSIS, SMIPS,
@@ -705,44 +705,44 @@ authors' public repository, at the pinned commit, for the user.
 - MASPR runtime and its Stachelhaus-NN table (abhinadduri/MASPR, commit bf975f7). Chemical Structure with the
   `maspr` engine imports MASPR's substrate_smiles.py in-process (loaded from the clone with
   importlib); the table (adomain_context_training_data.tsv) is downloaded at a sha256-pinned
-  commit; the model runs in a batch driver process in its own environment (T190: it imports
+  commit; the model runs in a batch driver process in its own environment (it imports
   MASPR's maspr_server.py unchanged and calls its predict function; no server is started).
 - BGC-MAC / BGC-MAP code (EvoCatalysis/BGC_annotation, commit d611981). The batch driver
   imports its data_preparation, experiment and model modules in-process, in the bgc-mac-map
-  environment, and calls its generate_embedding (the ESM-2 representations) as it is. Since T132
-  (decision 24) no FunSuite file reproduces an upstream function: the embedding loop that
+  environment, and calls its generate_embedding (the ESM-2 representations) as it is;
+  no FunSuite file reproduces an upstream function: the embedding loop that
   src/funsuite_bgc_np/bgc_mac_map.py used to mirror was removed.
 - BGC-Finder (HUST-NingKang-Lab/BGC-Finder, commit 873bd12), the code CoreFinder runs: the
   CoreFinder driver imports its main.py in-process, in the corefinder environment.
 - Fungal_ICSBGCs (gnick18/Fungal_ICSBGCs, commit dd5d13e): its list pfam_biosynthetic.txt is
   downloaded by `funsuite setup` (sha256-checked) and read as data by the ICS-BGC tool.
-- The Tiberius `fungi` weight file (fungi.tar.gz of bioinf.uni-greifswald.de, T548): the tag's code is MIT,
+- The Tiberius `fungi` weight file (fungi.tar.gz of bioinf.uni-greifswald.de): the tag's code is MIT,
   but no licence is stated for the weights (see section 3); it is downloaded by `funsuite setup` (size and
-  sha256 pinned) and loaded by Tiberius in its own process. A question to the authors is drafted (section
-  7.5 of docs/third_party_licenses.md), not sent.
-- The Vipsania `fh1kg88z` model files (latest_checkpoint.weights.h5 and config.json of bioinf.uni-greifswald.de,
-  T555): the code is MIT, but no licence is stated for the model (see section 3); the files are downloaded by
+  sha256 pinned) and loaded by Tiberius in its own process. The authors state no licence for them; asking the authors is the open step (section
+  7 of docs/third_party_licenses.md).
+- The Vipsania `fh1kg88z` model files (latest_checkpoint.weights.h5 and config.json of bioinf.uni-greifswald.de):
+  the code is MIT, but no licence is stated for the model (see section 3); the files are downloaded by
   `funsuite setup` (size and sha256 pinned) and loaded by Vipsania in its own process. A question to the
-  authors is drafted (section 7.6 of docs/third_party_licenses.md), not sent.
-- tomasbruna/orthodb-clades (selectClade.py, commit 3163c23f98417e20cddc5da42ce6e92ba0d18dc3, T562): the
+  authors is the open step (section 7 of docs/third_party_licenses.md).
+- tomasbruna/orthodb-clades (selectClade.py, commit 3163c23f98417e20cddc5da42ce6e92ba0d18dc3): the
   repository states no licence (no LICENSE file at the commit, GitHub API `license: null`, checked
   2026-10-29). FunSuite copies and ships none of it: the partition's selection RULE (keep a record when the
   second whitespace-separated field of its header is in the organism list; copy the lines verbatim) is
   implemented in gene_prediction/evidence_sets.py and tested against the script's logic.
 
-Choosing AGPL-3.0-or-later for FunSuite gives none of them a licence. Open follow-up (remediation
-card T132, decision 24): a licence request to the maintainers of each of the four repositories
-was DRAFTED on 2026-10-01, as section 7 of docs/third_party_licenses.md (texts the maintainer can
-paste into an issue on each repository, with the contact route). NONE HAS BEEN SENT: nothing was
+Choosing AGPL-3.0-or-later for FunSuite gives none of them a licence. Open follow-up:
+a licence request to the maintainers of each of the four repositories
+is the open step (section 7 of docs/third_party_licenses.md).
+NONE HAS BEEN SENT: nothing was
 sent, posted or e-mailed on anyone's behalf. The maintainer sends them and records here, for each
 repository, the date it was sent and the answer with its date (the table in section 7 of that
 file holds the same record). Until an answer grants a licence or a written permission, the
 in-process imports listed above stay as they are.
 
-  EvoCatalysis/BGC_annotation   drafted 2026-10-01   sent: not yet   answer: none
-  abhinadduri/MASPR             drafted 2026-10-01   sent: not yet   answer: none
-  HUST-NingKang-Lab/BGC-Finder  drafted 2026-10-01   sent: not yet   answer: none
-  gnick18/Fungal_ICSBGCs        drafted 2026-10-01   sent: not yet   answer: none
+  EvoCatalysis/BGC_annotation   sent: not yet   answer: none
+  abhinadduri/MASPR             sent: not yet   answer: none
+  HUST-NingKang-Lab/BGC-Finder  sent: not yet   answer: none
+  gnick18/Fungal_ICSBGCs        sent: not yet   answer: none
 
 
 5. Everything else

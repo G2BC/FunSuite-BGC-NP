@@ -834,6 +834,16 @@ class TestThePreFlight:
         problems = lz.localizer_asset_problems(root)["pepstats_launcher"]
         assert problems and "looks pepstats up at that exact path" in problems[0]
 
+    def test_a_launcher_with_an_earlier_comment_and_the_same_commands_is_accepted(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+        root = tmp_path / "assets"
+        monkeypatch.setenv("FUNSUITE_LOCALIZER_DIR", str(root))
+        path = lz.write_pepstats_launcher(root)
+        earlier = lz.PEPSTATS_LAUNCHER.replace("(FunSuite-BGC-NP)", "(FunSuite-BGC-NP, an earlier version)")
+        assert earlier != lz.PEPSTATS_LAUNCHER
+        path.write_text(earlier, encoding="utf-8")
+        assert lz.localizer_asset_problems(root)["pepstats_launcher"] == []
+        assert lz.launcher_commands(earlier) == '#!/bin/sh\nexec pepstats "$@"'
+
     def test_the_launcher_is_written_executable(self, tmp_path: Path):
         path = lz.write_pepstats_launcher(tmp_path / "assets")
         assert os.access(path, os.X_OK)

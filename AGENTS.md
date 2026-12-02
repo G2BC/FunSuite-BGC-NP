@@ -105,11 +105,19 @@ Whenever workflows, rules, tools, environments, or pipeline scripts are added, u
 
 ## Fast & Cheap Tests Rule
 
-**Tests and verification runs use the smallest amount of data that exercises the behaviour, so they stay fast and cheap.** (The user's rule of 2026-10-31.)
+**Tests and verification runs use the smallest amount of data that exercises the behaviour, so they stay fast and cheap.**
 - **Unit tests**: synthetic records or tiny real excerpts: short contigs (a few hundred bp to a few kb), a handful of proteins (aim for 10 or fewer), small recorded tool outputs and tiny databases built for the test. Never a whole genome, a whole chromosome, a full reference database or a model download.
 - **Speed**: a unit test should finish in well under a second; anything slower or needing installed tools, assets or the network is marked `@pytest.mark.integration`.
 - **Live checks of real tools**: the smallest real input that shows the behaviour (one short contig, one small Starship, a few proteins), at most 4 CPUs, re-reading kept or cached outputs instead of re-running a tool wherever the code allows it. Never a whole genome, a full pipeline run or a full database search unless the task requires it and the user agrees.
 - **Fixtures**: cut real fixtures down to the records a test needs and say in the test or the fixture's README where they come from.
+
+## Public Repository Rule
+
+**This repository is public: no internal material in any tracked file.**
+- Never write a task-card id, a decision number, a review or audit code, a branch or pull-request name, or a statement of who decided or asked for something and when, into documentation, configuration comments, messages a program prints, release notes or commit messages. State the rule or the behaviour itself; give a date only for a measurement or a data snapshot.
+- Never write a login, a host name, a private file-system path, an e-mail address of a person or a quote of a private conversation. Use placeholders (`<user>@<host>`, `/data/funsuite`).
+- Task tracking (cards, decisions, plans, design drafts) and the detailed assistant notes are kept outside the repository and are never added back: `docs/remediation/`, `docs/redesign/` and `CLAUDE.md` are ignored on purpose.
+- Documentation describes what the software does now. What changed between versions belongs in `CHANGELOG.md`, in the words of a release note.
 
 ## Commit Guidelines
 

@@ -23,11 +23,7 @@ SRC = Path(__file__).resolve().parents[1] / "src" / "funsuite_bgc_np"
 CARD = re.compile(r"\bT\d{2,4}[a-z]?\b")
 CARD_ID = re.compile(r"^T\d{3}$")
 #: The literals that hold a card number and are neither an exception, an assertion, a loader check nor a bare card id: (file, start of the literal) -> why it stays.
-ALLOWED = {
-    ("funvfpred.py", "T688's m3 --overlap"): "the note of the training-overlap table `funsuite funvfpred --training-overlap` writes for the calibration script: a maintainer's file, not a report",
-    ("resistance_calibration.py", ", which T696 does not define"): "a problem the calibration loader reports about a policies file",
-    ("virulence_calibration.py", " that T688 does not define"): "a problem the calibration loader reports about a policies file",
-}
+ALLOWED: dict[tuple[str, str], str] = {}
 DEVELOPER_CALLS = {"_require"}
 
 

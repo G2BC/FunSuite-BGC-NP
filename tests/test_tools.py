@@ -1727,7 +1727,7 @@ def test_an_earlier_default_clone_directory_is_named_by_the_preflight(
     error = clone_error()
     assert f"clone incomplete at {root} " in error
     assert "Run 'funsuite setup --tools bgc_mac_map' during installation." in error
-    assert f" {old} is no longer read (since T292 the clone's one default directory is {root})" in error
+    assert f" {old} is no longer read (the clone's one default directory is {root})" in error
     assert f"installs the clone there, or 'mv {old} {root}' keeps its files." in error
     assert old.is_dir() and not root.exists()
 
@@ -2017,7 +2017,7 @@ def test_the_asset_root_tables_list_every_variable_the_code_reads() -> None:
                 tools.add(node.args[0].value)
     assert {"antismash", "bgc_mac_map", "cassis_clone", "smips_clone", "starfish_clone", "starfish"} <= tools
     variables = sorted(asset_dir_variable(tool) for tool in tools)
-    for document in ("docs/setup_assets.md", "CLAUDE.md"):
+    for document in ("docs/setup_assets.md",):
         text = (root / document).read_text(encoding="utf-8")
         assert [v for v in variables if f"`{v}`" not in text] == [], f"{document} lacks a row for these variables"
         for line in text.splitlines():

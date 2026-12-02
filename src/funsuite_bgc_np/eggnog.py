@@ -109,7 +109,7 @@ DIAMOND_VERSION = "2.1.24"
 #: database was not repeated with one (for ``run_dbcan``, DIAMOND 2.2.8 wrote the same bytes as the pinned 2.2.6 on the 177
 #: BGC proteins of NC_007199.1, ``docs/bgc_annotate.md`` §19), so the exception rests on upstream's pin and nothing more.
 DIAMOND_PIN_EXCEPTION: dict[str, str] = {
-    "exception_to": "the newest release of every tool (board decisions 33 and 37)",
+    "exception_to": "the newest release of every tool",
     "diamond_version": DIAMOND_VERSION,
     "newest_diamond_when_recorded": "2.2.8 (2026-09-20)",
     "reason": (
@@ -378,7 +378,7 @@ def asset_problems(root: Path | None = None) -> list[str]:
         return []
     if errors == fungi_problems(manifest, root):
         # The data are the pinned ones and only the Fungi-only database is missing or is not: the one step that builds it, no download.
-        return ["The Fungi-only DIAMOND database eggNOG-mapper searches (T594) is not installed: " + "; ".join(errors) + f". {FUNGI_SETUP_HINT}{asset_root_hint(TOOL)}"]
+        return ["The Fungi-only DIAMOND database eggNOG-mapper searches is not installed: " + "; ".join(errors) + f". {FUNGI_SETUP_HINT}{asset_root_hint(TOOL)}"]
     return ["; ".join(errors) + f". {SETUP_HINT}{asset_root_hint(TOOL)}"]
 
 
@@ -443,7 +443,7 @@ def check_eggnog_health() -> dict[str, Any]:
         status["ready"] = False
         status["errors"].append(
             f"eggnog-mapper {found_version or '(not installed)'} in {python}, but {EMAPPER_DISTRIBUTION_VERSION} "
-            f"({EMAPPER_TAG}) is pinned (decision 33). Recreate the environment from {EGGNOG_ENV_FILE} and run "
+            f"({EMAPPER_TAG}) is pinned. Recreate the environment from {EGGNOG_ENV_FILE} and run "
             "eggnog.post-deploy.sh; nothing is installed at run time."
         )
     if status["binaries"].get("diamond"):

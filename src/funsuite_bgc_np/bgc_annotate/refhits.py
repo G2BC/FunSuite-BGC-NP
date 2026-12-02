@@ -651,7 +651,7 @@ class ReferenceHomology(Annotator):
         context.log(
             f"{ANNOTATOR}: E1 candidates {tr['e1_candidate_genes']}; with a donor of another species {tr['e1_candidate_genes_with_independent_donor']}, "
             f"only same-strain or same-species donors {tr['e1_candidate_genes_only_non_independent_donors']}, relation not assessed "
-            f"{tr['e1_candidate_genes_relation_not_assessed']} (decision 56: both are shown)"
+            f"{tr['e1_candidate_genes_relation_not_assessed']} (both are shown)"
         )
         entry = self._entry_summary
         if entry and entry.get("derived"):

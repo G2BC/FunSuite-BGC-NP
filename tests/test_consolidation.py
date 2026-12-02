@@ -4263,7 +4263,7 @@ class TestConsolidationKeepsOutOfTheBigscapeAndCorefinderOutputs:
         with caplog.at_level("WARNING", logger="funsuite_bgc_np.consolidation.etl"):
             report = self._consolidate(env.sample, skip_bigscape=True)
 
-        assert "it records no run (written before T105)" in caplog.text
+        assert "it records no run (written by an earlier version)" in caplog.text
         assert report.metadata["corefinder"]["reused"] is False and len(env.corefinder) == 2
         assert _snapshot(env.sample / "corefinder") == before
 
@@ -4602,7 +4602,7 @@ class TestCorefinderRuleOutputIsNotACandidate:
         with caplog.at_level("WARNING", logger="funsuite_bgc_np.consolidation.etl"):
             report = self._consolidate(env.sample, skip_bigscape=True)
 
-        assert "it records no run (written before T105)" in caplog.text
+        assert "it records no run (written by an earlier version)" in caplog.text
         assert "CoreFinder" not in report.tools_detected
 
     def test_a_rule_output_whose_regions_are_gone_is_stale(self, env, caplog):
@@ -5452,7 +5452,7 @@ class TestCASSISParser:
         assert parser.run_notes() == [
             f"anchor G3: cassis.pl reported 2 clusters; the one with the most genes, {kept} ({max(genes)} genes, rank "
             f"{rank} in cassis.pl's order), is its CASSIS prediction; the other(s) stay boundary evidence only: {other} "
-            f"({min(genes)} genes, rank {order.index(other) + 1}) (funsuite-heuristic:most-genes, decision 42)"
+            f"({min(genes)} genes, rank {order.index(other) + 1}) (funsuite-heuristic:most-genes)"
         ]
 
         [merged] = ConsensusMerger().merge([bgc])

@@ -223,11 +223,10 @@ describe('What an address of the results means for the sample it names (T795)', 
     assert.deepStrictEqual(findings(views), []);
   });
 
-  it('is the table of the proposal: every old address of §6.6 has a row, and each opens a place of the sample for both kinds', () => {
-    const proposal = fs.readFileSync(path.resolve(src, '..', '..', 'docs', 'redesign', 'proposal.md'), 'utf-8');
-    const table = proposal.slice(proposal.indexOf('| Old address | Opens for a genome | Opens for a Starship |'), proposal.indexOf('### 6.7'));
-    assert.ok(table.includes('`#/gcf-network`'), 'the table of §6.6 is found');
-    // every old route the proposal names that is not a page without a sample is read by parseLegacyRoute
+  it('is the table of old addresses kept with the tests: every old address has a row, and each opens a place of the sample for both kinds', () => {
+    const table = fs.readFileSync(path.join(here, 'fixtures', 'snapshots', 'old_addresses_table.md'), 'utf-8');
+    assert.ok(table.includes('`#/gcf-network`'), 'the table of old addresses is found');
+    // every old route the table names that is not a page without a sample is read by parseLegacyRoute
     const names = [...table.matchAll(/`(#\/[a-z-]+(?:\/<id>)?(?:\?tab=<tab>)?)`/g)].map((m) => m[1]);
     const readable = names.filter((name) => !['#/', '#/home', '#/upload', '#/progress', '#/pipeline', '#/help'].includes(name) && !name.startsWith('#/rules') && !name.startsWith('#/s/'));
     assert.ok(readable.length >= 10, `the table names ${readable.length} old routes`);

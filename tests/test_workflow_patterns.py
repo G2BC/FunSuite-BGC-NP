@@ -128,7 +128,7 @@ class TestWorkflowPatterns(unittest.TestCase):
                     strat.classify(
                         Path("s.json"), Path("out/c.json"), Path("out/c.tsv"), config={"npclassifier": {key: "x"}}
                     )
-                self.assertIn("removed in T191", str(ctx.exception))
+                self.assertIn("were removed: NP-Classifier no longer runs through the GNPS2 REST service", str(ctx.exception))
                 self.assertIn(key, str(ctx.exception))
                 self.assertIn("funsuite setup --tools npclassifier", str(ctx.exception))
         self.assertEqual(len(calls), 3)  # the refused configs started no command
@@ -210,7 +210,7 @@ class TestWorkflowPatterns(unittest.TestCase):
             with mock.patch.object(adapter, "_execute_command") as execute:
                 with self.assertRaises(ValueError) as ctx:
                     adapter.run(Path("in.json"), Path("out"), config={key: "x"})
-            self.assertIn("removed in T191", str(ctx.exception))
+            self.assertIn("were removed: NP-Classifier no longer runs through the GNPS2 REST service", str(ctx.exception))
             execute.assert_not_called()
 
     def test_strategy_factory_classification(self):
@@ -3288,7 +3288,7 @@ class TestMasprWrapperWiring(unittest.TestCase):
             with self.assertRaises(ValueError) as ctx:
                 adapter.run(Path("in.json"), Path("out"), config={"startup_timeout": 1800})
         execute.assert_not_called()
-        self.assertIn("startup_timeout was removed in T190", str(ctx.exception))
+        self.assertIn("startup_timeout was removed: MASPR no longer runs a server", str(ctx.exception))
         self.assertIn("timeouts.maspr", str(ctx.exception))
 
     def test_maspr_structure_strategy_forwards_every_chemical_structure_config_key(self):
@@ -3336,7 +3336,7 @@ class TestMasprWrapperWiring(unittest.TestCase):
                     config={"maspr_startup_timeout": 900},
                 )
         run.assert_not_called()
-        self.assertIn("chemical_structure.maspr_startup_timeout was removed in T190", str(strategy_error.exception))
+        self.assertIn("chemical_structure.maspr_startup_timeout was removed: MASPR no longer runs a server", str(strategy_error.exception))
         self.assertIn("timeouts.chemical_structure", str(strategy_error.exception))
 
     def test_config_yaml_chemical_structure_keys_match_the_strategy(self):
@@ -3669,7 +3669,7 @@ class TestCassisWrapperWiring(unittest.TestCase):
                 {"tools": {"bgc_mining": ["antismash", "cassis"]}, "cassis": {"anchors_from_smips": True, "anchors": ["X1"]}}
             )
         self.assertIn("cassis.anchors_from_smips", str(ctx.exception))
-        self.assertIn("decision 41", str(ctx.exception))
+        self.assertIn("SMIPS no longer runs in BGC Mining (it runs in bgc_annotate", str(ctx.exception))
 
     @unittest.skipIf(yaml is None, "PyYAML not installed")
     def test_meme_helper_env_pins_the_one_meme_4_11_2_without_the_package(self):
@@ -5051,7 +5051,7 @@ class TestInterProScanRunsInBgcAnnotate(unittest.TestCase):
         for tools in (["antismash", "interproscan"], ["antismash", "smips"], ["interproscan", "smips"]):
             with self.subTest(tools=tools), self.assertRaises(_FakeWorkflowError) as ctx:
                 _load_bgc_mining_input_functions({"tools": {"bgc_mining": tools}})
-            self.assertIn("no longer run in BGC Mining (decision 41)", str(ctx.exception))
+            self.assertIn("no longer run in BGC Mining: the bgc_annotate rule runs InterProScan", str(ctx.exception))
             self.assertIn("interproscan_ingest", str(ctx.exception))
         # the sections the genome-wide rules read are gone with them
         for section in ("interproscan", "smips"):

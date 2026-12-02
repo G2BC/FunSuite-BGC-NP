@@ -354,7 +354,7 @@ def gate_state(gate: Mapping[str, Any]) -> dict[str, Any]:
         "missing_measurements": missing,
         "awaiting": awaiting,
         "error_rate_approved": approval is not None,
-        "no_role_effect": "a resistance call never contributes to role reconciliation, open or closed (policy P6, decision 79)",
+        "no_role_effect": "a resistance call never contributes to role reconciliation, open or closed (policy P6)",
     }
 
 
@@ -386,7 +386,7 @@ def gate_problems(
                 problems.append(f"measurement {measurement}: the policies say {key} {entry.get(key)!r}, the record's is {record[key]!r}")
     for measurement in gate.get("surface_requires") or ():
         if str(measurement) not in MEASUREMENTS:
-            problems.append(f"surface_requires names measurement {measurement}, which T696 does not define")
+            problems.append(f"surface_requires names measurement {measurement}, which the release gate does not define")
     approval = (gate.get("error_rate") or {}).get("approved")
     if approval is not None:
         if ERROR_RATE_MEASUREMENT not in listed:

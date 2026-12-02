@@ -102,10 +102,10 @@ class TestTheVocabularyDeclaresBothTracks:
         assert not unbuilt & set(default_annotator_names())  # a run lists the built ones only
         built = set(NEW_ANNOTATORS) - unbuilt
         assert built <= set(ANNOTATORS) and built <= set(default_annotator_names())  # T692: and a built one is registered, a default
-        for name, card in NEW_ANNOTATORS.items():
+        for name in NEW_ANNOTATORS:
             if name not in unbuilt:
                 continue
-            with pytest.raises(ValueError, match=rf"{name} is an annotator of the BGC Annotate specification that is not built yet \(card {card}\)"):
+            with pytest.raises(ValueError, match=rf"{name} is an annotator of the BGC Annotate specification that is not built yet\."):
                 resolve_annotators([name])
 
     def test_a_row_is_valid_only_from_its_annotator_with_its_evidence_class_and_scope(self):
@@ -135,14 +135,14 @@ class TestTheVocabularyDeclaresBothTracks:
         check_not_retired("self_resistance_candidate")  # the types that replace it are in use
 
     def test_the_spec_and_the_dictionary_name_every_new_annotator_and_type(self):
-        for name, card in NEW_ANNOTATORS.items():
-            assert f"| `{name}` | {card} |" in DICTIONARY and f"| `{name}` | {card} |" in SPEC, name
+        for name in NEW_ANNOTATORS:
+            assert f"| `{name}` | yes" in DICTIONARY and any(line.startswith(f"| `{name}` | ") for line in SPEC.splitlines()), name
         for name in NEW_TYPES:
             assert f"| `{name}` |" in DICTIONARY and f"| `{name}` |" in SPEC, name
-        assert "| `resistance_candidate` | gene | T288" in DICTIONARY and "Retired** by T689" in DICTIONARY
+        assert "| `resistance_candidate` | gene | not named yet" in DICTIONARY and "**Retired** in vocabulary 1.24.0" in DICTIONARY
         # nothing is described as built before its card is done, and nothing as unbuilt after
         for name in NEW_ANNOTATORS:
-            row = next(line for line in DICTIONARY.splitlines() if line.startswith(f"| `{name}` | {NEW_ANNOTATORS[name]} |"))
+            row = next(line for line in DICTIONARY.splitlines() if line.startswith(f"| `{name}` | yes"))
             assert ("not built yet" in row) == (name in vocabulary().unbuilt_annotators), name
 
 
@@ -435,4 +435,4 @@ class TestSnakemake:
         config = yaml.safe_load((REPO_ROOT / "config" / "config.yaml").read_text(encoding="utf-8"))
         assert config["bgc_annotate"]["host_context"] == "unknown"
         readme = (REPO_ROOT / "config" / "README.md").read_text(encoding="utf-8")
-        assert "- `host_context` (T677 D2" in readme
+        assert "- `host_context`: where the host of this organism lives" in readme

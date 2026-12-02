@@ -693,7 +693,7 @@ def apply_gate(
     """
     params = params or GateParameters.from_defaults()
     if params.transcripts_per_gene != 1:
-        raise ValueError(f"the gate keeps one transcript per gene (T544 D1); transcripts_per_gene={params.transcripts_per_gene} (isoforms) is not built")
+        raise ValueError(f"the gate keeps one transcript per gene; transcripts_per_gene={params.transcripts_per_gene} (isoforms) is not built")
     seq = Seq(sequence)
     verdicts = [check_candidate(candidate, sequence, params, seq=seq) for candidate in candidates]
     rejected: list[RejectedModel] = []

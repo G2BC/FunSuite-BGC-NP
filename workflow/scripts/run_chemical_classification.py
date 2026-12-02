@@ -98,7 +98,7 @@ def main_cli() -> None:
     parser.add_argument(
         "--bgc-mac",
         action="store_true",
-        help="Also run BGC-MAC, a secondary-opinion biosynthetic class (opt-in, off by default since decision 55; "
+        help="Also run BGC-MAC, a secondary-opinion biosynthetic class (opt-in, off by default; "
         "funsuite chemical-classification --bgc-mac states its measured correctness).",
     )
     args = parser.parse_args()

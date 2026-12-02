@@ -1004,7 +1004,7 @@ class TestSearchRecord:
         assert reusable_mibig_rankings(summary, search) == (None, "its search differs in evalue")
 
         summary.write_text(json.dumps({"method": KCB_METHOD, "data_version": "4.0", "bgcs": rankings}))
-        assert reusable_mibig_rankings(summary, search) == (None, "it records no search (written before T98)")
+        assert reusable_mibig_rankings(summary, search) == (None, "it records no search (written by an earlier version)")
 
         summary.write_text("{not json")
         reused, why = reusable_mibig_rankings(summary, search)
@@ -1024,7 +1024,7 @@ class TestSearchRecord:
         reused, why = reusable_mibig_rankings(summary, search)
         assert reused is None
         assert why == (
-            "its search differs in record_format (written before T164: its gene pairs hold no reference gene positions)"
+            "its search differs in record_format (written by an earlier version: its gene pairs hold no reference gene positions)"
         )
         summary.write_text(json.dumps({"search": {**search, "record_format": KCB_RECORD_FORMAT - 1}, "bgcs": rankings}))
         assert reusable_mibig_rankings(summary, search) == (None, "its search differs in record_format")
@@ -1164,7 +1164,7 @@ class TestConsolidationKeepsOutOfTheMibigBlastOutput:
         ):
             self._consolidate(sample, db)
         search.assert_called_once()
-        assert "it records no search (written before T98)" in caplog.text
+        assert "it records no search (written by an earlier version)" in caplog.text
         assert self._summary(sample)["reused_from"] is None
 
     def test_cli_mibig_dir_reaches_the_search_inside_consolidation(self, sample: Path, db: Path, tmp_path: Path, monkeypatch):

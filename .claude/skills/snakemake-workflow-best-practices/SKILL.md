@@ -21,7 +21,7 @@ FunSuite-BGC-NP/
 │   ├── rules/                         # Modular rule files (*.smk)
 │   │   ├── common.smk                 # Shared helpers, sample sheet parsing, wildcards
 │   │   ├── bgc_mining.smk     # Identification, annotation & consolidation rules
-│   │   ├── bgc_annotate.smk   # BGC Annotate rule (T265)
+│   │   ├── bgc_annotate.smk   # BGC Annotate rule
 │   │   ├── chemical_structure.smk # Structure prediction rules
 │   │   ├── chemical_classification.smk # Chemical classification rules
 │   │   └── bioactivity_properties.smk # Bioactivity and property prediction rules
@@ -103,7 +103,7 @@ class ToolAdapter(ABC):
 ### B. Strategy Pattern (`workflow/scripts/strategies/`)
 Pipelines for Steps 1 through 5 must allow swappable algorithms selected directly via `config/config.yaml`:
 - **BGC Mining (consolidation)**: `ConsensusMiningStrategy` (`consolidation.strategy`; the `bgc_consolidation` rule runs the configured one through `StrategyFactory`, and an unknown name stops the workflow when it is parsed).
-- **BGC Annotate**: `EnsembleAnnotationStrategy` (`bgc_annotate.strategy`, T265; it runs `funsuite bgc-annotate` with the annotators of `tools.bgc_annotate`).
+- **BGC Annotate**: `EnsembleAnnotationStrategy` (`bgc_annotate.strategy`; it runs `funsuite bgc-annotate` with the annotators of `tools.bgc_annotate`).
 - **Chemical Structure**: `EnsembleStructureStrategy`, `RaichuStructureStrategy`, `MasprStructureStrategy` (`chemical_structure.engine`).
 - **Chemical Classification**: `BgcMacClassificationStrategy` (`chemical_classification.method`).
 - **Bioactivity & Properties**: `EnsembleBioactivityStrategy` (`bioactivity_properties.model`).
@@ -133,7 +133,7 @@ Decouples rule definitions from specific tool or strategy implementations:
    elif __name__ == "__main__":
        main_cli()
    ```
-3. **Explicit Sample Ingestion (T145)**:
+3. **Explicit Sample Ingestion**:
    `workflow/rules/common.smk` parses `config/samples.tsv` (the user's own copy of the tracked `config/samples.example.tsv`) using pandas when the file exists. A sheet that exists but is unreadable, empty, lacks `sample_id` or `path`, or holds a row that cannot run (no id, a repeated id, no path, a path that does not exist) stops the workflow with a `WorkflowError` when it is parsed, never falling back to discovery. Only when there is no file at all does it discover `glob_wildcards("data/genomes/{sample}/{genome_file}")`. Either way it logs the samples it will run, so a dry run shows them.
 4. **Strict Preflight Verification (No Runtime Downloads)**:
    Per mandatory project rules, `workflow/Snakefile` must verify all required binaries, weights, and databases upfront on start (`preflight_check_tools()`) and immediately fail if anything is missing.

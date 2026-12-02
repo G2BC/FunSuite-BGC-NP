@@ -297,7 +297,7 @@ def write_data_directory(
         if len(entry.loci) != 1:
             raise KcbBuildError(
                 f"{entry.accession}: {len(entry.loci)} loci; the NCBI route builds one GenBank record per entry and 5.0rc1 has "
-                "no such entry today (card T536: extend the route, or wait for a 5.0 GenBank archive)"
+                "no such entry today (extend the route, or wait for a 5.0 GenBank archive)"
             )
         if fetch is None:
             raise KcbBuildError(f"{entry.accession}: its locus is not MIBiG 4.0's, so its record comes from NCBI nuccore, and no fetcher was given")

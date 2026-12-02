@@ -1279,7 +1279,7 @@ def delimit_anchors_with_cassis(
                 notes[anchor] = (
                     f"cassis.pl wrote no prediction table for {anchor} in {where} (no motif or promoter set; see "
                     f"{standalone_cassis.directory.name}/{(standalone_cassis.runs.get(anchor) or {}).get('log')}); it "
-                    "is not run a second time (CASSIS once per anchor gene, decision 42)"
+                    "is not run a second time (CASSIS once per anchor gene)"
                 )
                 continue
             if standalone_annotation is None:
@@ -1290,7 +1290,7 @@ def delimit_anchors_with_cassis(
             if boundary is None:
                 notes[anchor] = (
                     f"cassis.pl reported no cluster prediction for {anchor} in {where} ({table.name} has no rows); "
-                    "it is not run a second time (CASSIS once per anchor gene, decision 42)"
+                    "it is not run a second time (CASSIS once per anchor gene)"
                 )
             else:
                 boundaries[anchor] = boundary
@@ -1302,7 +1302,7 @@ def delimit_anchors_with_cassis(
             notes[anchor] = (
                 f"antiSMASH's own CASSIS ({entry.get('antismash_method')}) analysed anchor {anchor}, an antiSMASH "
                 "core gene, and predicted no subregion for it; cassis.pl is not run on it a second time "
-                "(CASSIS once per anchor gene, decision 35), so the anchor-only locus is kept"
+                "(CASSIS once per anchor gene), so the anchor-only locus is kept"
             )
     runs = {run.get("anchor"): run for run in manifest.get("runs") or []}
     for anchor in known:
@@ -1375,7 +1375,7 @@ def antismash_cassis_border(predictions: Sequence[AntismashCassisPrediction], me
             problem=(
                 f"antiSMASH's CASSIS ({method}) records no gene count (its 'genes' qualifier) for prediction(s) "
                 f"{', '.join(missing)} of the {len(predictions)} it made for this anchor, so the one with the most genes "
-                f"({MOST_GENES_SELECTION}) cannot be told; cassis.pl is not run on it a second time (decision 35), so "
+                f"({MOST_GENES_SELECTION}) cannot be told; cassis.pl is not run on it a second time, so "
                 "the anchor-only locus is kept"
             ),
         )
@@ -1394,8 +1394,8 @@ def antismash_border_note(border: AntismashCassisBorder) -> str:
     return (
         f"borders from antiSMASH's own CASSIS ({border.method}): of its {border.predictions_total} prediction(s) for this "
         f"antiSMASH core gene, the one with the most genes ({genes_text(border.gene_count)}; {rank}; {kept}), kept by "
-        f"FunSuite's rule {MOST_GENES_SELECTION} (decision 42), not by antiSMASH's ranking; CASSIS runs once per anchor "
-        "gene and antiSMASH --cassis already delimited it, so cassis.pl is not run on it (decision 35); Fungal_ICSBGCs "
+        f"FunSuite's rule {MOST_GENES_SELECTION}, not by antiSMASH's ranking; CASSIS runs once per anchor "
+        "gene and antiSMASH --cassis already delimited it, so cassis.pl is not run on it; Fungal_ICSBGCs "
         "delimits every anchor with cassis.pl and takes the first row of its table, so these borders deviate from it"
     )
 
@@ -1420,7 +1420,7 @@ def _apply_antismash_boundary(locus: PredictedCluster, genome_data: GenomeData, 
     if prediction.record_id != locus.contig_id:
         locus.boundary_note = (
             f"antiSMASH's CASSIS borders of anchor {anchor_tag} lie on record {prediction.record_id}, not on "
-            f"{locus.contig_id}; cassis.pl is not run on it a second time (decision 35), so the anchor-only locus "
+            f"{locus.contig_id}; cassis.pl is not run on it a second time, so the anchor-only locus "
             "is kept"
         )
         return
@@ -1434,7 +1434,7 @@ def _apply_antismash_boundary(locus: PredictedCluster, genome_data: GenomeData, 
         locus.boundary_note = (
             f"antiSMASH's CASSIS prediction {prediction.start}-{prediction.end} of anchor {anchor_tag} does not hold "
             f"its CDS ({locus.anchor.cds.start + 1}-{locus.anchor.cds.end}) in the input; cassis.pl is not run on it a "
-            "second time (decision 35), so the anchor-only locus is kept"
+            "second time, so the anchor-only locus is kept"
         )
         return
     left = prediction.metadata.get("motif_left")

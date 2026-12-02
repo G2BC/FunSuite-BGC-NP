@@ -110,3 +110,9 @@ node_modules/
 
 # The build stamp of an installed copy that has no .git (T645): written at install by `python -m funsuite_bgc_np.build_stamp <path>`, never committed
 src/funsuite_bgc_np/build_stamp.json
+
+# Internal working material lives outside this repository (local links only)
+/CLAUDE.md
+/CLAUDE.local.md
+/docs/remediation
+/docs/redesign

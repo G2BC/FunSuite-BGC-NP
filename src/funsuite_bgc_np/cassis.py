@@ -1664,8 +1664,8 @@ def resolve_anchors(
         raise ValueError(
             "CASSIS needs at least one anchor gene (--anchor / --anchors-file / "
             "--anchors-from-smips): cassis.pl predicts the cluster around one anchor gene per "
-            "run and has no genome-wide mode. Anchor genes come from SMIPS (T35) or the icsbgc "
-            "PF05141 scan (T36)."
+            "run and has no genome-wide mode. Anchor genes come from SMIPS or the icsbgc "
+            "PF05141 scan."
         )
     return _validate_anchor_ids(unique, "Anchor gene ID(s)")
 
@@ -1795,7 +1795,7 @@ def _standalone_cassis_problem(directory: Path, what: str) -> str:
     return (
         f"standalone CASSIS output {directory} {what}: icsbgc was told that standalone CASSIS ran on this sample "
         "before it, to read the anchors it delimited instead of running cassis.pl on them a second time (CASSIS once "
-        "per anchor gene, decision 42); run 'funsuite cassis' on this sample first, or do not name its output"
+        "per anchor gene); run 'funsuite cassis' on this sample first, or do not name its output"
     )
 
 
@@ -2162,7 +2162,7 @@ def run_cassis(
         if not smips_anchors.is_file():
             raise RuntimeError(
                 f"CASSIS takes its anchors from SMIPS, but {smips_anchors} does not exist: run "
-                "'funsuite smips' on this sample first (SMIPS is no BGC Mining tool since decision 41)."
+                "'funsuite smips' on this sample first (SMIPS is not a BGC Mining tool)."
             )
     anchor_ids = resolve_anchors(anchors, anchors_file, smips_anchors)
     seeded = antismash_anchors if antismash_anchors is not None else antismash_cassis_anchors(antismash_dir)
@@ -2818,7 +2818,7 @@ def run_smips(
         manifest_file.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
         if returncode != 0 or not tsv_file.is_file():
             retried = (
-                f"\nThe run was {underflow_retry_words(outcome.retries)} (card T726) and this attempt failed"
+                f"\nThe run was {underflow_retry_words(outcome.retries)} and this attempt failed"
                 + (" the same way" if outcome.signature else " otherwise")
                 + f"; the first attempt is in 'retries' of {manifest_file.name}."
                 if outcome.retries
@@ -3149,7 +3149,7 @@ class CASSISTool(BaseTool):
     description = (
         "Promoter-motif & island-gap BGC border prediction with the upstream cassis.pl "
         "(MEME/FIMO) around the anchor genes given; borders come only from cassis.pl, read by the "
-        "consolidation parser (T33)"
+        "consolidation parser"
     )
 
     def check_dependencies(self) -> bool:

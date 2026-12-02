@@ -350,8 +350,8 @@ def bootstrap_vipsania(reporter: Any = None, target_dir: Path | None = None) -> 
     root.mkdir(parents=True, exist_ok=True)
     say(f"Bootstrapping Vipsania {VIPSANIA_VERSION} (tag {VIPSANIA_TAG}, commit {VIPSANIA_COMMIT[:10]}), model {VIPSANIA_MODEL} ({VIPSANIA_CLADE})...", reporter)
     say(
-        "NOTICE: Vipsania's code is MIT; its weights' licence is not stated by the authors (docs/third_party_licenses.md, section 7.6; "
-        "flagged for decision 13's review). The weights are downloaded for you, never redistributed by FunSuite.",
+        "NOTICE: Vipsania's code is MIT; its weights' licence is not stated by the authors (docs/third_party_licenses.md, section 7.6). "
+        "The weights are downloaded for you, never redistributed by FunSuite.",
         reporter,
     )
     by_key = vipsania_asset_problems_by_key(root, deep=True)

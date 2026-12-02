@@ -66,7 +66,7 @@ PAPER_TABLE_2: dict[str, Any] = {
     "part": "validation",
     "accuracy": 0.7741,
     "mcc": 0.5509,
-    "source": "Table 2 of Kaur & Acharya, iScience 29(9):117217, 2026 (AAC + DDE + UniRep random forest), as read in card T683",
+    "source": "Table 2 of Kaur & Acharya, iScience 29(9):117217, 2026 (AAC + DDE + UniRep random forest)",
 }
 
 

@@ -435,7 +435,7 @@ def bootstrap_tiberius(reporter: Any = None, target_dir: Path | None = None) -> 
     say(f"Bootstrapping Tiberius {TIBERIUS_VERSION} (tag {TIBERIUS_TAG}, commit {TIBERIUS_COMMIT[:10]}), model {TIBERIUS_MODEL}...", reporter)
     say(
         "NOTICE: Tiberius' code is MIT; its weight file's licence is not stated by the authors (docs/third_party_licenses.md, "
-        "section 7.5; flagged for decision 13's review). The weights are downloaded for you, never redistributed by FunSuite.",
+        "section 7.5). The weights are downloaded for you, never redistributed by FunSuite.",
         reporter,
     )
     by_key = tiberius_asset_problems_by_key(root, deep=True)

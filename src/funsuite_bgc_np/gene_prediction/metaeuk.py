@@ -333,7 +333,7 @@ def check_min_intron(value: int | None) -> int | None:
         raise MetaeukError(
             f"--min-intron {value!r} is refused: the smallest value allowed is {floor}, MetaEuk's own default "
             f"(TOOL_DEFAULTS['gene_prediction']['metaeuk_min_intron_floor']). A smaller one turns a frameshift or an in-frame stop into a fake intron "
-            "and hides the lesion; lesions are miniprot's to call, never MetaEuk's (T561 N5)."
+            "and hides the lesion; lesions are miniprot's to call, never MetaEuk's."
         )
     return value
 

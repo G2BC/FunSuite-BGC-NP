@@ -755,7 +755,7 @@ def reusable_corefinder_run(
         return None, f"its summary cannot be read ({exc})"
     recorded = summary.get("run") if isinstance(summary, dict) else None
     if not isinstance(recorded, dict):
-        return None, "it records no run (written before T105)"
+        return None, "it records no run (written by an earlier version)"
     differing = [
         _inputs_difference(recorded.get(name), record["inputs"]) if name == "inputs" else name
         for name in COREFINDER_REUSE_FIELDS
@@ -788,7 +788,7 @@ def corefinder_annotation_problem(output_dir: Path, sample_name: str, sample_dir
         return f"its summary cannot be read ({exc})"
     recorded = summary.get("run") if isinstance(summary, dict) else None
     if not isinstance(recorded, dict):
-        return "it records no run (written before T105)"
+        return "it records no run (written by an earlier version)"
     try:
         current = find_corefinder_inputs(sample_dir, antismash_dir=ResultsLayout(sample_dir).tool_dir("bgc_mining", "antismash"))
     except (FileNotFoundError, ValueError) as exc:

@@ -54,7 +54,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 #: The trees whose sentences are scanned for a step number, with the folders and files that are not.
 NUMBER_ROOTS = ("src/funsuite_bgc_np", "workflow", "tests")
 #: The trees (and files) scanned for a retired command.
-COMMAND_ROOTS = (*NUMBER_ROOTS, "config", "README.md", "CLAUDE.md", "AGENTS.md")
+COMMAND_ROOTS = (*NUMBER_ROOTS, "config", "README.md", "AGENTS.md")
 TEXT_SUFFIXES = {".py", ".smk", ".yaml", ".yml", ".md", ".txt"}
 TEXT_NAMES = {"Snakefile"}
 SKIPPED_PREFIXES = (
@@ -64,7 +64,7 @@ SKIPPED_PREFIXES = (
 )
 
 #: The trees scanned for "Step 0" in prose (T752): the three above and everything else a person reads.
-ZERO_ROOTS = (*NUMBER_ROOTS, "config", "README.md", "CLAUDE.md", "AGENTS.md", "NOTICE", "docs", "scripts", ".github", ".tests", "web/src")
+ZERO_ROOTS = (*NUMBER_ROOTS, "config", "README.md", "AGENTS.md", "NOTICE", "docs", "scripts", ".github", ".tests", "web/src")
 ZERO_SUFFIXES = TEXT_SUFFIXES | {".ts", ".tsx", ".mjs", ".json", ".sh", ".def", ".css"}
 ZERO_SKIPPED_PREFIXES = (
     "workflow/envs/",  # T450: a comment-only edit renames the env Snakemake builds
@@ -75,7 +75,7 @@ ZERO_SKIPPED_PREFIXES = (
 )
 
 #: The prose trees scanned for an old step number (T755): what a reader opens besides the code.
-DOC_NUMBER_ROOTS = ("docs", "README.md", "CLAUDE.md", "AGENTS.md", "NOTICE", "config", "scripts", ".github", ".tests")
+DOC_NUMBER_ROOTS = ("docs", "README.md", "AGENTS.md", "NOTICE", "config", "scripts", ".github", ".tests")
 DOC_NUMBER_SUFFIXES = TEXT_SUFFIXES | {".sh", ".json", ".tsv", ".def"}
 DOC_SKIPPED_PREFIXES = (
     "docs/remediation/",  # the task board: history
@@ -123,7 +123,6 @@ QUOTED_LABEL = re.compile(r"""(?<=")Step 0(?=")|(?<=')Step 0(?='(?!s\b))|(?<=`)S
 #: Fragments that are the user's own words (quoted verbatim, any capitalisation) or another program's / card's numbering, which "Step 0" may stay in.
 ZERO_VERBATIM: tuple[tuple[str, str], ...] = (
     (r"when execute step 0, always skip big-scape", "the user's instruction of 2026-10-31 (T616), quoted verbatim"),
-    (r"if execute step 0, all predicted proteins must be annotated in step 2", "the user's request of 2026-10-31 (T614), quoted verbatim (its last words, about CoreFinder, are not quoted: T823)"),
     (r"step 1 run starfish for this task and step 0 should do the same", "the user's decision of 2026-10-29 (T568), quoted verbatim"),
     (r"use the latest version always, step 0 and 1", "the user's decision on the starfish toolkit (T569), quoted verbatim"),
     (r"always, step 0 and 1", "the same quotation, wrapped across two lines"),
@@ -167,10 +166,6 @@ DOC_KEPT_LINES: dict[str, list[tuple[str, str]]] = {
 #: ``{path: [(fragment, reason)]}``: a fragment cut from the line before the scan reads it (T755), for the sentence that must say the old
 #: number: the rule quoted, history, a verbatim quote of a comment that cannot be edited.
 DOC_KEPT_FRAGMENTS: dict[str, list[tuple[str, str]]] = {
-    "CLAUDE.md": [
-        ('("Step 2" is BGC Annotate, never the structure step)', "the rule's own example, quoted"),
-        ("fails a capital `Step 1` to `Step 5`", "describes this scan"),
-    ],
     "docs/bioactivity_properties.md": [
         ('("Step 4 (`funsuite bioactivity`) runs here', "a verbatim quote of the header comment of workflow/envs/admet_ai.yaml, which changes only with that env's next real spec change (T450)"),
     ],
@@ -436,7 +431,7 @@ def test_the_step_zero_scan_sees_gene_prediction_named_by_its_number(line: str) 
         'assert step_badge(GENE_PREDICTION) == "Step 0"',
         "the badge `Step 0` of the tab",
         'the user\'s instruction: "when execute step 0, always skip big-scape"',
-        'the user\'s request: "if execute step 0, all predicted proteins must be annotated in step 2"',
+        'the user\'s decision: "step 1 run starfish for this task and step 0 should do the same"',
         "the BGC Mining ones (Step 1 is not this scan's)",
         "opt-in Gene Prediction runs first",
         "from_step_0 and BIGSCAPE_STEP_0_REASON are identifiers",
@@ -533,8 +528,6 @@ def test_a_planted_old_number_in_a_doc_is_found_and_labels_kept_text_and_history
     script = tmp_path / "scripts" / "toy.sh"
     script.parent.mkdir()
     script.write_text("echo 'Deep-PK needs Step 5'\n", encoding="utf-8")
-    claude = tmp_path / "CLAUDE.md"
-    claude.write_text('names a step by its function ("Step 2" is BGC Annotate, never the structure step), then Step 4 says it.\nStep 3 alone.\n', encoding="utf-8")
     routing = tmp_path / "docs" / "chemical_structure_routing.md"
     routing.write_text(
         '| E1 | Line 7: structure prediction "is Step 3 in current orchestration" | history |\n'
@@ -549,7 +542,6 @@ def test_a_planted_old_number_in_a_doc_is_found_and_labels_kept_text_and_history
     spec.write_text("# Step 2 \u2014 BGC Annotate: specification\nStep 2 reads Step 1's output.\n", encoding="utf-8")
     files = _doc_files()
     assert sorted(path.relative_to(tmp_path).as_posix() for path in files) == [
-        "CLAUDE.md",
         "README.md",
         "docs/bgc_annotate.md",
         "docs/chemical_structure_routing.md",
@@ -557,8 +549,6 @@ def test_a_planted_old_number_in_a_doc_is_found_and_labels_kept_text_and_history
         "scripts/toy.sh",
     ]
     assert sorted(doc_number_findings(files)) == [
-        "CLAUDE.md:1: names a step by its function (\"Step 2\" is BGC Annotate, never the structure step), then Step 4 says it.",
-        "CLAUDE.md:2: Step 3 alone.",
         "README.md:2: the Step 5 table",
         "docs/bgc_annotate.md:2: Step 2 reads Step 1's output.",
         "docs/chemical_structure_routing.md:2: four steps (structure prediction was Step 2), and Step 3 is wrong here.",

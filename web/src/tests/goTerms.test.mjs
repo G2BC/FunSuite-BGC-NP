@@ -12,7 +12,7 @@ import * as go from '../utils/goTerms.ts';
 //   1. against the producer: the words (aspects, kinds, reference sets) are the ones of `models.py`;
 //   2. against REAL records: `goTerms.records.json` holds `metadata.reconciliation.go_terms` of the kept *Fusarium avenaceum* run (GCA_012959155.1, 1,685 genes in 81 BGCs) and of two kept Starships
 //      (SSB002279.1 and SSB000683.1), made by `tests/fixtures/annotation/go_terms/make_go_terms_fixture.py` from the kept evidence tables with the package's own `runner._reconcile`. They equal, term for
-//      term, the approved mock-ups' snapshots (`docs/redesign/mockups/data/go_*.json`, made by `snapshot_go_data.py` from the same tables);
+//      term, the snapshots kept with the tests (`fixtures/snapshots/go_*.json`, made from the same tables);
 //   3. against hand-written cases: no block, a block that was not assessed, a run that found no term, a malformed entry;
 //   4. against mutants: every rule is changed in a copy of the module, and the battery must notice.
 
@@ -20,7 +20,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '..', '..', '..');
 const read = (...parts) => fs.readFileSync(path.join(repoRoot, ...parts), 'utf-8');
 const records = JSON.parse(fs.readFileSync(path.join(here, 'goTerms.records.json'), 'utf-8')).records;
-const oracle = (tag) => JSON.parse(read('docs', 'redesign', 'mockups', 'data', `go_${tag}.json`));
+const oracle = (tag) => JSON.parse(fs.readFileSync(path.join(here, 'fixtures', 'snapshots', `go_${tag}.json`), 'utf-8'));
 const models = read('src', 'funsuite_bgc_np', 'consolidation', 'models.py');
 const types = read('web', 'src', 'types', 'bgc.ts');
 

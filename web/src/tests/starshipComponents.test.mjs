@@ -66,7 +66,7 @@ function battery(mod) {
   });
 
   check('each meaning says what the data dictionary\'s rule says (§14.AJ, D3)', () => {
-    const rule = dictionary.slice(dictionary.indexOf('### AJ. `StarshipComponent` (T628)'), dictionary.indexOf('### AK.'));
+    const rule = dictionary.slice(dictionary.indexOf('### AJ. `StarshipComponent`'), dictionary.indexOf('### AK.'));
     assert.ok(rule.length > 500, 'the dictionary has section AJ');
     for (const phrase of [
       '`remnant` (family domain hits and no kept gene',

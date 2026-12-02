@@ -466,7 +466,7 @@ class TestTheReferenceFamily:
         by_ec = votes_of(gene)
         assert by_ec["EC:1.14.14.-"].families == ["ORTH", "REF"] and by_ec["EC:1.14.14.1"].status == "single_family"
         ref_source = next(s for s in by_ec["EC:1.14.14.-"].sources if s.family == "REF")
-        assert ref_source.ec == "EC:1.14.14.-" and "3 EC field(s) by decision 56's R4 row (taxon relation not assessed)" in (ref_source.note or "")
+        assert ref_source.ec == "EC:1.14.14.-" and "3 EC field(s) by the EC depth table's R4 row (taxon relation not assessed)" in (ref_source.note or "")
         assert "1.14.14.1 cut to 1.14.14.-" in (ref_source.note or "")
 
     def test_a_self_hit_at_identity_one_still_gives_three_fields_until_the_taxon_relation_is_built(self):
@@ -539,7 +539,7 @@ class TestTheReferenceFamily:
         gene = gene_of(result)
         assert gene.ec == [] and triple(gene) == [("EC:1.14.14.1", "single_family", "ORTH")]
         assert "states EC 1.14.14.1, which the characterised-reference family does not propose: " + why in gene.summary
-        assert "policy P17, decision 61" in gene.summary
+        assert "(policy P17)." in gene.summary
         # a reference with no experimental evidence at all (similarity only) is not remarked on: nothing was expected of it
         quiet = gene_of(run([pfam("PF00067"), egg_ec("1.14.14.1"), ref_ec(["1.14.14.1"], 0.7, activity=False, experimental=False)]))
         assert quiet.ec == [] and "does not propose" not in quiet.summary
@@ -1013,7 +1013,7 @@ class TestTheCalibrationHook:
         decisions = cal.decide_cases(self._cases(), rc.load_resources().ec_rule, TOOL_DEFAULTS["bgc_annotate"])
         report = cal.calibrate(decisions, self._truth(), min_n=2)
         cell = report["cells"]["consensus"][">=0.70"]["4"]
-        assert cell["status"] == "not_assessed" and cell["n"] == 1 and "fewer than the 2" in cell["reason"] and "T723" in cell["reason"]
+        assert cell["status"] == "not_assessed" and cell["n"] == 1 and "fewer than the 2" in cell["reason"] and "a cell needs" in cell["reason"]
         assert cell["text"] == "not assessed at this depth" and cell["min_n"] == 2
         assert "precision" not in cell
         with pytest.raises(ValueError, match="minimum n"):

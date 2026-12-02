@@ -123,7 +123,7 @@ npm --prefix web test
 python scripts/local_ci.py                   # every CI job on this machine, as .github/workflows/ci.yml defines them
 ```
 
-The tiers, the checks CI runs and the local CI runner are described in [`docs/development.md`](docs/development.md). Rules for contributors and for AI coding assistants: [`AGENTS.md`](AGENTS.md) and [`CLAUDE.md`](CLAUDE.md).
+The tiers, the checks CI runs and the local CI runner are described in [`docs/development.md`](docs/development.md). Rules for contributors and for AI coding assistants: [`AGENTS.md`](AGENTS.md).
 
 ## Licence
 

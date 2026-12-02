@@ -355,8 +355,8 @@ def classification_status(report: ChemicalClassificationReport) -> StepStatus:
     cf = Tally("classyfire", "ClassyFire")
     mac = Tally("bgc_mac", "BGC-MAC")
     chamois = Tally("chamois", "CHAMOIS")
-    npc_c = Tally("npclassifier_curated", "NP-Classifier (curated compounds)", note="Counts curated compounds, not BGCs (T603).")
-    cf_c = Tally("classyfire_curated", "ClassyFire (curated compounds)", note="Counts curated compounds, not BGCs (T603).")
+    npc_c = Tally("npclassifier_curated", "NP-Classifier (curated compounds)", note="Counts curated compounds, not BGCs.")
+    cf_c = Tally("classyfire_curated", "ClassyFire (curated compounds)", note="Counts curated compounds, not BGCs.")
     cf_responses: list[Mapping[str, Any] | None] = []
     cf_stereo_free = 0
     chamois_not_requested = 0
@@ -463,7 +463,7 @@ def bioactivity_status(report: BioactivityPropertiesReport) -> StepStatus:
     if deeppk_not_requested and not (deeppk.answered or deeppk.missing):
         deeppk.add_not_asked(_text((report.metadata.get("deeppk") or {}).get("reason")))
     # the curated compounds of a curated BGC (T604) are asked of the same tools on their own: their tallies count compounds, not BGCs
-    note = "Counts curated compounds, not BGCs (T604)."
+    note = "Counts curated compounds, not BGCs."
     mw_c = Tally("pikachu_curated", "PIKAChU (curated compounds)", note=note)
     admet_c = Tally("admet_ai_curated", "ADMET-AI (curated compounds)", note=note)
     deeppk_c = Tally("deeppk_curated", "Deep-PK (curated compounds)", note=note)

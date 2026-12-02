@@ -1,7 +1,7 @@
 {
- "run_id": "T607-af293-tree-new-2026-10-31-diamondbfb8adba8d",
- "scope": "Af293 only; retrieval-heavy; not the PI's held-out set",
- "tree": "/private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/7df4fe53-ed65-4925-8ad3-36a9b7451302/scratchpad/T538/af293/tree-new",
+ "run_id": "af293-tree-new-2026-10-31-diamondbfb8adba8d",
+ "scope": "Af293 only; retrieval-heavy; not the maintainers' held-out set",
+ "tree": "af293/tree-new",
  "diamond_tables": 6,
  "diamond_sha256": "bfb8adba8df4f6c645794f16cf527fed488b7ba643c50a106785bf65a7181002",
  "curated_provenance": {
@@ -24,7 +24,7 @@
    "mode": "none",
    "excluded_taxon_relations": [],
    "entries_kept_taxon_not_assessed": 0,
-   "run_id": "T607-af293-tree-new-2026-10-31-diamondbfb8adba8d",
+   "run_id": "af293-tree-new-2026-10-31-diamondbfb8adba8d",
    "method": "funsuite-heuristic:curated-holdout",
    "holdout_version": "1"
   },
@@ -35,7 +35,7 @@
     "R1"
    ],
    "entries_kept_taxon_not_assessed": 0,
-   "run_id": "T607-af293-tree-new-2026-10-31-diamondbfb8adba8d",
+   "run_id": "af293-tree-new-2026-10-31-diamondbfb8adba8d",
    "method": "funsuite-heuristic:curated-holdout",
    "holdout_version": "1"
   },
@@ -47,7 +47,7 @@
     "R2"
    ],
    "entries_kept_taxon_not_assessed": 0,
-   "run_id": "T607-af293-tree-new-2026-10-31-diamondbfb8adba8d",
+   "run_id": "af293-tree-new-2026-10-31-diamondbfb8adba8d",
    "method": "funsuite-heuristic:curated-holdout",
    "holdout_version": "1"
   },
@@ -60,7 +60,7 @@
     "R3"
    ],
    "entries_kept_taxon_not_assessed": 0,
-   "run_id": "T607-af293-tree-new-2026-10-31-diamondbfb8adba8d",
+   "run_id": "af293-tree-new-2026-10-31-diamondbfb8adba8d",
    "method": "funsuite-heuristic:curated-holdout",
    "holdout_version": "1"
   }

@@ -116,7 +116,7 @@ class TestTheSelection:
         assert stats.left_out == {
             "entry of a taxon outside Fungi (active)": 1,  # BGC0000016, Streptomyces nodosus
             "fungal entry pending in MIBiG 5.0rc1": 1,  # BGC0003024
-            "fungal entry retired in MIBiG 5.0rc1 (T439 will index it as weak_similarity only)": 1,  # BGC0001613
+            "fungal entry retired in MIBiG 5.0rc1 (not indexed)": 1,  # BGC0001613
         }
 
     def test_an_entry_with_mibig_4_0s_loci_takes_its_proteins_from_the_4_0_fasta(self, selection):

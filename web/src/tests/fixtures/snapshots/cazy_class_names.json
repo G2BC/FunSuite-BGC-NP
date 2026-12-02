@@ -1,0 +1,8 @@
+{
+ "GH": "Glycoside hydrolases",
+ "GT": "Glycosyltransferases",
+ "PL": "Polysaccharide lyases",
+ "CE": "Carbohydrate esterases",
+ "AA": "Auxiliary activities",
+ "CBM": "Carbohydrate-binding modules"
+}

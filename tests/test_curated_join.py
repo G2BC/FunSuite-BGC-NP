@@ -106,7 +106,7 @@ class TestTheBasisOfEachBgc:
         assert [s.label for s in structures] == ["S2"] and structures[0].claim == "curated_analogue"
         reverted = _as(_s1(), "S2", "analog_of")
         back, no_structures, _ = cj.decide_structure_of_record(_prediction(), _summary(reverted))
-        assert back.basis == "predicted" and no_structures == [] and "D-C2's reversion" in back.reason
+        assert back.basis == "predicted" and no_structures == [] and "with the claim analog_of: no curated structure replaces the prediction" in back.reason
 
     def test_an_s3_match_stores_no_structure(self) -> None:
         s3 = _as(_s1(), "S3", "analog_of")

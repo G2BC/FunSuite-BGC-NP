@@ -244,7 +244,7 @@ def _check_removed_container_keys():
         raise WorkflowError(
             "Removed config key(s): "
             + ", ".join(f"containers.{key}" for key in stale)
-            + ". The container route for CASSIS and icsbgc was retired (T103): they run from "
+            + ". The container route for CASSIS and icsbgc was retired: they run from "
             "their conda envs, which 'funsuite setup' builds, with use_container on or off ("
             + "; ".join(f"{key}_mining: {REMOVED_CONTAINER_KEYS[key]}" for key in stale)
             + "). Delete the entry; use_container now applies to starfish only "
@@ -660,7 +660,7 @@ CONFIG_SECTION_KEYS = {
 #: as an alias (the retired-setting pattern of T130 / T131).
 RETIRED_CHEMICAL_STRUCTURE_KEYS = {
     "maspr_startup_timeout": (
-        "MASPR no longer runs a server (T190), so there is no start-up to wait for: upstream's "
+        "MASPR no longer runs a server, so there is no start-up to wait for: upstream's "
         "predictor is called by a batch driver process in the funsuite-maspr environment. The "
         "driver run is bounded by `timeouts.chemical_structure` (`funsuite chemical-structure --timeout-min`), and "
         "`timeouts.maspr` for the standalone `funsuite maspr`"
@@ -709,7 +709,7 @@ def _check_npclassifier_retired_keys():
         raise WorkflowError(
             "Removed key(s) in the 'npclassifier' config section: "
             + ", ".join(f"npclassifier.{key}" for key in retired)
-            + ". NP-Classifier no longer runs through the GNPS2 REST service (T191), so there is no "
+            + ". NP-Classifier no longer runs through the GNPS2 REST service, so there is no "
             "endpoint, request timeout, retry count, request rate or answer cache to set: upstream's "
             "classifier runs locally in the funsuite-npclassifier environment that "
             "'funsuite setup --tools npclassifier' installs, bounded by `timeouts.chemical_classification` "
@@ -727,7 +727,7 @@ RETIRED_TOP_LEVEL_KEYS = {
     # T378 (decision 43): nothing ever read `dirs:` (genomes, results, logs, tmp), so a
     # `dirs.results: /scratch/run1` was accepted and the run still wrote results/ where it ran.
     "dirs": (
-        "nothing ever read it (T378). The workflow writes results/, logs/ and tmp/ in the "
+        "nothing ever read it. The workflow writes results/, logs/ and tmp/ in the "
         "directory Snakemake runs in and finds the genomes through `samples` (data/genomes/ of "
         "that directory when there is no sheet). To run elsewhere, start Snakemake with "
         "--directory <dir> (-d): results/, logs/, tmp/ and .snakemake/ are made in <dir>, and the "
@@ -838,7 +838,7 @@ def _check_bgc_mining_tools_moved():
     moved = sorted({"interproscan", "smips"} & set(_active_bgc_mining_tools()))
     if moved:
         raise WorkflowError(
-            f"tools.bgc_mining lists {', '.join(moved)}, which no longer run in BGC Mining (decision 41): "
+            f"tools.bgc_mining lists {', '.join(moved)}, which no longer run in BGC Mining: "
             "the bgc_annotate rule runs InterProScan and SMIPS on the proteins of the consolidated BGCs "
             "(interproscan_ingest in tools.bgc_annotate). Remove them from tools.bgc_mining (config/README.md)."
         )
@@ -857,7 +857,7 @@ def _check_cassis_anchor_source():
     cfg = config.get("cassis") or {}
     if cfg.get("anchors_from_smips"):
         raise WorkflowError(
-            "cassis.anchors_from_smips: SMIPS no longer runs in BGC Mining (decision 41: it runs in "
+            "cassis.anchors_from_smips: SMIPS no longer runs in BGC Mining (it runs in "
             "bgc_annotate on the BGC proteins), so no SMIPS anchor exists before cassis_mining. Set "
             "cassis.anchors_from_smips: false and give cassis.anchors or cassis.anchors_file."
         )
@@ -1268,10 +1268,7 @@ def _check_bgc_annotate():
         )
     unknown = [str(name) for name in annotators if name not in BGC_ANNOTATE_ANNOTATORS]
     if unknown:
-        known = (
-            ", ".join(BGC_ANNOTATE_ANNOTATORS)
-            or "none is built yet (cards T267-T278 build them)"
-        )
+        known = ", ".join(BGC_ANNOTATE_ANNOTATORS) or "none is built yet"
         raise WorkflowError(
             f"Unknown BGC Annotate annotator(s) in tools.bgc_annotate: {', '.join(unknown)}. "
             f"Built annotators: {known} (config/README.md)."
@@ -1325,7 +1322,7 @@ def _check_bgc_annotate():
             if maker not in annotators:
                 raise WorkflowError(
                     f"The BGC Annotate annotator {name} reads the {run} run that {maker} makes in the same "
-                    f"job (decision 41): add {maker} to tools.bgc_annotate or drop {name} (config/README.md)."
+                    f"job: add {maker} to tools.bgc_annotate or drop {name} (config/README.md)."
                 )
         missing = [
             tool

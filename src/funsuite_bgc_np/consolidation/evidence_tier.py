@@ -215,7 +215,7 @@ def tier_for_types(
     """
     p = parameters or TierParameters.from_defaults()
     if not support:
-        raise ValueError("a BGC has at least one detector type (T823: a BGC exists only because a BGC Mining detector called it)")
+        raise ValueError("a BGC has at least one detector type (a BGC exists only because a BGC Mining detector called it)")
     if all(kind in p.anchor_only_types for kind in support):
         return "anchor_only"
     if len(tier_types) >= p.multi_evidence_min_types:

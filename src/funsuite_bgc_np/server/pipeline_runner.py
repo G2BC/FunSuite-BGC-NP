@@ -2890,7 +2890,7 @@ def _run_gene_prediction(
         job_manager.update_tool_status(job_id, GENE_PREDICTION_CARD, "failed", f"The input is refused: {messages[0]}")
         raise RuntimeError(
             f"{title} refused the input ({len(messages)} reason(s)): " + " | ".join(messages) + f" (max_sequence_bp={guard.max_sequence_bp:,}). "
-            "The web sets no threshold (decision 21): its limit is the default; `funsuite gene-prediction --max-sequence-bp` on the command line sets another."
+            "The web sets no threshold: its limit is the default; `funsuite gene-prediction --max-sequence-bp` on the command line sets another."
         )
     python = gene_prediction_python()
     output_dir = write_path(sample_out_dir, GENE_PREDICTION_DIR)
@@ -3070,7 +3070,7 @@ def _run_chemical_steps(
             job_manager.append_log(
                 job_id,
                 f"Waiting for {step_title(BGC_ANNOTATE)}: {step_title(CHEMICAL_CLASSIFICATION)} and {step_title(BIOACTIVITY_PROPERTIES)} run on the structure of record, "
-                f"which the join of {step_title(CHEMICAL_STRUCTURE)} and {step_title(BGC_ANNOTATE)} sets (the user's decision of 2026-10-31).",
+                f"which the join of {step_title(CHEMICAL_STRUCTURE)} and {step_title(BGC_ANNOTATE)} sets.",
             )
         annotate_thread.join()
         # BGC Annotate's failure is the job's (the worker raises its reason); a cancel ends the branch here

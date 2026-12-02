@@ -42,7 +42,7 @@ from test_annotation_reconcile import BGC, ALL_DONE, done, key, run  # noqa: E40
 from test_annotation_runner import _parse_common, _table_rows, _WorkflowError, _write_tree  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-PACK = REPO_ROOT / "docs" / "remediation" / "claude_science_pack_2026-11-04" / "evidence"
+PACK = REPO_ROOT / "tests" / "fixtures" / "snapshots"  # snapshots kept with the tests
 TABLE_YAML = REPO_ROOT / "src" / "funsuite_bgc_np" / "resources" / "virulence" / "virulence_families.yaml"
 SPEC = (REPO_ROOT / "docs" / "bgc_annotate.md").read_text(encoding="utf-8")
 DICTIONARY = (REPO_ROOT / "docs" / "data_dictionary.md").read_text(encoding="utf-8")
@@ -652,10 +652,9 @@ class TestTheWiring:
     def test_the_docs_describe_it_as_built_with_its_rule_and_its_table(self):
         assert "### 32.7 The `virulence_families` annotator" in SPEC and "resources/virulence/virulence_families.yaml" in SPEC
         assert "level_if_classically_secreted" in SPEC and "check_virulence_families.py" in SPEC and "family_level" in SPEC
-        row = next(line for line in SPEC.splitlines() if line.startswith("| `virulence_families` | T680 | curated"))
+        row = next(line for line in SPEC.splitlines() if line.startswith("| `virulence_families` | curated"))
         assert "not built yet" not in row
-        assert "| T680 | the `virulence_families` annotator and its curated family table | **built** |" in SPEC
-        dictionary_row = next(line for line in DICTIONARY.splitlines() if line.startswith("| `virulence_families` | T680 |"))
+        dictionary_row = next(line for line in DICTIONARY.splitlines() if line.startswith("| `virulence_families` | yes"))
         assert "not built yet" not in dictionary_row
 
 

@@ -113,7 +113,7 @@ def count_wildcard_atoms(smiles: str, toolkit: str = TOOLKIT_RDKIT) -> int | Non
             from rdkit import Chem, rdBase
         except ImportError as exc:  # pragma: no cover - guarded by the pre-flight
             raise RuntimeError(
-                "The wildcard check of predicted SMILES (T113) needs RDKit; it comes with "
+                "The wildcard check of predicted SMILES needs RDKit; it comes with "
                 "environment.yml (conda-forge rdkit), workflow/envs/bgc_mac_map.yaml and "
                 "workflow/envs/admet_ai.yaml. Nothing is pip-installed at run time."
             ) from exc

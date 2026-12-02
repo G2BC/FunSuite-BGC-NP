@@ -1,8 +1,8 @@
 # ==============================================================================
 # FunSuite-BGC-NP Pipeline Configuration
 # ==============================================================================
-# Steps are named by their function (T250): the top-level sections below, and the keys inside each
-# of them (T367), are the only ones the workflow knows. Any other key, at the top level or in any
+# Steps are named by their function: the top-level sections below, and the keys inside each
+# of them, are the only ones the workflow knows. Any other key, at the top level or in any
 # section (a typo such as `chemical_structure.engin`, or a name the workflow no longer reads), stops
 # it when it is parsed, a dry run included, naming the key's path and the keys its section takes;
 # every rule's section also takes `threads`, `mem_mb` and `time_min` (config/README.md).
@@ -17,10 +17,10 @@ samples: "config/samples.tsv"
 # Where a run writes: results/, logs/ and tmp/ of the directory Snakemake runs in (the project
 # root). No key of this file moves them: `snakemake --directory <dir>` runs the workflow there,
 # and the relative paths above are then read from <dir> (config/README.md). The `dirs:` section,
-# which nothing ever read, was removed (T378): a config that still has it stops when it is parsed.
+# which nothing ever read, was removed: a config that still has it stops when it is parsed.
 
 # ------------------------------------------------------------------------------
-# Container for starfish (Apptainer / Singularity, T06, T103)
+# Container for starfish (Apptainer / Singularity)
 # ------------------------------------------------------------------------------
 # Optional. The image below (starfish from `egluckthaler::starfish`, linux-64) runs the
 # `starfish_mining` rule on a Linux/HPC host with Apptainer. Without it the rule runs on the
@@ -35,7 +35,7 @@ samples: "config/samples.tsv"
 # never during a run (AGENTS.md mandatory rule): while `starfish` is in `tools.bgc_mining`, a
 # `docker://` URI (Snakemake would pull it) or a `.sif` that does not exist stops the
 # workflow when it is parsed, and the onstart gate verifies the toolkit's programs inside the
-# image (T81). An empty entry means "this rule needs no container" and keeps it on its conda
+# image. An empty entry means "this rule needs no container" and keeps it on its conda
 # env; a *missing* entry while `starfish` is active aborts the run instead of silently
 # falling back to the host.
 #
@@ -43,10 +43,10 @@ samples: "config/samples.tsv"
 #
 # Only starfish has an image. `cassis` and `icsbgc` always run from their conda envs
 # (`funsuite-cassis`, `funsuite-icsbgc`, `funsuite-meme`), and the InterProScan and SMIPS runs of
-# the bgc_annotate rule (decision 41) take Nextflow and SMIPS's perl from `funsuite-smips`:
+# the bgc_annotate rule take Nextflow and SMIPS's perl from `funsuite-smips`:
 # InterProScan 6 starts its member tools in their own containers (images pulled by `funsuite
 # setup`). A
-# `containers.cassis` or `containers.icsbgc` entry (the route was retired in T103) stops the
+# `containers.cassis` or `containers.icsbgc` entry (the route was retired) stops the
 # workflow when it is parsed: delete it.
 use_container: false
 
@@ -54,108 +54,108 @@ containers:
   # Built from workflow/containers/starfish.def; no image is published upstream.
   starfish: "containers/starfish.sif"
 
-# Active tools of each step, keyed by the step's name (T250). `bgc_mining` lists the BGC Mining
+# Active tools of each step, keyed by the step's name. `bgc_mining` lists the BGC Mining
 # tools. `chemical_structure`, `chemical_classification` and `bioactivity_properties` each run
 # their step when they list the step's own name (an empty list skips the step); another tool name
-# listed there is only verified by the pre-flight. BGC Annotate runs on every sample (T265):
+# listed there is only verified by the pre-flight. BGC Annotate runs on every sample:
 # `bgc_annotate` lists its annotators, and an empty list runs none and writes a report that says
-# no annotator ran. Built: `antismash_harvest` (T267: every annotation of the BGC Mining antiSMASH
-# run, no tool runs; it needs "antismash" in `bgc_mining`) and `interproscan_ingest` (T268, T316:
+# no annotator ran. Built: `antismash_harvest` (every annotation of the BGC Mining antiSMASH
+# run, no tool runs; it needs "antismash" in `bgc_mining`) and `interproscan_ingest` (
 # InterProScan 6.0.3.0 with every member `funsuite setup --tools interproscan` installed, the
 # deep-learning ones included, GO terms and pathways, then SMIPS on that run, over the proteins of
-# the consolidated BGCs only (decision 41: no genome-wide InterProScan run any more), cached per
+# the consolidated BGCs only (no genome-wide InterProScan run), cached per
 # protein so a re-run searches only new proteins; it needs a container engine that answers, which
-# the onstart gate verifies, and writes bgc_annotate/interproscan/) and `context_ingest` (T269: the
+# the onstart gate verifies, and writes bgc_annotate/interproscan/) and `context_ingest` (the
 # CoreFinder labels, BiG-SCAPE families, MIBiG and FunBGCs hits, miners' core genes and starfish
 # captains the consolidated report records, no tool runs; it needs no BGC Mining tool and ingests the
-# sources the run had) and `reference_homology` (T270: DIAMOND against the characterized references
-# MIBiG 5.0rc1 (a pre-release; its fungal entries, T491), MITE 1.32, Swiss-Prot Fungi 2026_03 and FunBGCs on the proteins of the consolidated BGCs,
+# sources the run had) and `reference_homology` (DIAMOND against the characterized references
+# MIBiG 5.0rc1 (a pre-release; its fungal entries), MITE 1.32, Swiss-Prot Fungi 2026_03 and FunBGCs on the proteins of the consolidated BGCs,
 # the E1 path; it needs no BGC Mining tool and the databases `funsuite setup --tools refhits` builds),
-# `eggnog_mapper` (T271, decision 33: eggNOG-mapper v3.0.0-beta6 with the eggNOG 7 data on the same
+# `eggnog_mapper` (eggNOG-mapper v3.0.0-beta6 with the eggNOG 7 data on the same
 # proteins: orthologous groups, KEGG orthologs and pathways, COG categories, GO terms and EC numbers by
 # orthology; it needs no BGC Mining tool, the env and the data `funsuite setup --tools eggnog` installs),
-# `kofamscan` (T492, decision 58: KofamScan 1.3.0 with the KOfam profile HMMs of release 2026-09-01 on the same proteins: the
+# `kofamscan` (KofamScan 1.3.0 with the KOfam profile HMMs of release 2026-09-01 on the same proteins: the
 # KEGG orthologs each profile's own score threshold assigns, and the hits below it kept as the support the KO corroboration of
-# T493 reads; it needs no BGC Mining tool, the env and the KOfam files `funsuite setup --tools kofamscan` installs; the KOfam
+# reconciliation reads; it needs no BGC Mining tool, the env and the KOfam files `funsuite setup --tools kofamscan` installs; the KOfam
 # files are KEGG data: commercial users need KEGG's authorization),
-# `dbcan` (T272: run_dbcan 5.2.9 with the dbCAN databases of its pinned release on the same proteins: CAZy
+# `dbcan` (run_dbcan 5.2.9 with the dbCAN databases of its pinned release on the same proteins: CAZy
 # families named by at least two of its three methods, the families one profile method names (candidates,
-# dbCAN's vote in the CAZy consensus of reconciliation, T399), dbCAN-sub subfamilies with their substrates; it
+# dbCAN's vote in the CAZy consensus of reconciliation), dbCAN-sub subfamilies with their substrates; it
 # needs no BGC Mining tool, the env and the databases `funsuite setup --tools dbcan` installs),
-# `merops` (T273: DIAMOND against the MEROPS 12.5 peptidase and inhibitor units on the same proteins:
+# `merops` (DIAMOND against the MEROPS 12.5 peptidase and inhibitor units on the same proteins:
 # one peptidase family per protein from its best hit, with its clan, catalytic type and second-best
 # target; it needs no BGC Mining tool and the database `funsuite setup --tools merops` builds),
-# `tcdb` (T274: DIAMOND against the TCDB proteins on the same proteins: the TC family, subfamily and
+# `tcdb` (DIAMOND against the TCDB proteins on the same proteins: the TC family, subfamily and
 # substrates of each protein's best hit, each at its own identity and coverage thresholds; it needs no
 # BGC Mining tool and the database `funsuite setup --tools tcdb` builds)
-# and `localization` (T275: the signal-peptide and topology members of
+# and `localization` (the signal-peptide and topology members of
 # interproscan_ingest's run, SignalP 6 when installed, DeepTMHMM2, Phobius when installed; the
 # PTS1/PTS2 rules; and DeepLoc 2.1 on the BGC genes when the user chose it at `funsuite setup`
-# (T668) and installed their licensed copy, else "not chosen at setup"; it needs `interproscan_ingest` in this list) and
-# `transcription_factors` (T276: the PI's TF domain list on the same run, the Zn(2)Cys(6) subtype
+# and installed their licensed copy, else "not chosen at setup"; it needs `interproscan_ingest` in this list) and
+# `transcription_factors` (the project's TF domain list on the same run, the Zn(2)Cys(6) subtype
 # rules, and DIAMOND against the known regulators `funsuite setup --tools tf_known_regulators`
-# installs; it needs `interproscan_ingest` in this list) and `catalytic_integrity` (T277, T820: the integrity check, the cited
+# installs; it needs `interproscan_ingest` in this list) and `catalytic_integrity` (the integrity check, the cited
 # residue rules of resources/catalytic_rules.yaml on HMMER alignments of the Pfam domains of the same run, catalytic
 # integrity for an enzyme and domain integrity for a domain that is no enzyme's, one label per domain; it needs `interproscan_ingest` in this list and the Pfam
 # models `funsuite setup --tools catalytic_integrity` copies from the InterProScan install) and `p450`
-# (T278: the PANTHER family of each P450 of the same run, and its subfamily when InterProScan's
+# (the PANTHER family of each P450 of the same run, and its subfamily when InterProScan's
 # TreeGrafter assigns one; project groups of the sample's P450s by MMseqs2 at 40 % and 55 % identity,
 # with ids kept stable in bgc_annotate/cache/p450/project_groups.json; the CYP51/CYP61 housekeeping
 # classes and the secondary-metabolite clusters from the rows of reference_homology and eggnog_mapper
 # when they run; P450-reductase fusions; it needs `interproscan_ingest` in this list and the env
-# `funsuite setup --tools mmseqs2` creates) and `ec_predictor_hitec` (T471, decision 58: HIT-EC 2.0.0, the ML
+# `funsuite setup --tools mmseqs2` creates) and `ec_predictor_hitec` (HIT-EC 2.0.0, the ML
 # voter of the EC consensus, on the same proteins: a complete EC for each level-4 class above 0.4, else a
 # partial EC from the deepest level above it; it never sets a level or a role; it needs no BGC Mining tool,
 # the env and the files `funsuite setup --tools hitec` installs; `bgc_annotate.hitec.enabled: false` below turns
-# it off), `contp` (T540, the user's answers of 2026-10-29: ConTP 1.0.0, under a NON-COMMERCIAL licence (NOTICE), on the same proteins: the
+# it off), `contp` (ConTP 1.0.0, under a NON-COMMERCIAL licence (NOTICE), on the same proteins: the
 # nearest TC prototype and the substrates of each, a vote of the role transport when the protein lies within 0.55 of a prototype (a FunSuite
 # rule, provisional); it never sets a level; it needs no BGC Mining tool, the env, the files and ESM-2 650M `funsuite setup --tools contp`
-# installs; `bgc_annotate.contp.enabled: false` below turns it off), `phibase` (T679, board decision 79: DIAMOND against the plant-host and animal-host partitions of PHI-base 4.19 on the
+# installs; `bgc_annotate.contp.enabled: false` below turns it off), `phibase` (DIAMOND against the plant-host and animal-host partitions of PHI-base 4.19 on the
 # same proteins, chosen by `bgc_annotate.host_context` below: a `phi_hit` row transfers a virulence phenotype of a mutant, never a function, and informs no role or level; it needs no BGC
-# Mining tool and the database `funsuite setup --tools phibase` builds), `curated_match` (T600, board decision 68: what a BGC's match to a curated reference may claim, S1 `same_cluster`
+# Mining tool and the database `funsuite setup --tools phibase` builds), `curated_match` (what a BGC's match to a curated reference may claim, S1 `same_cluster`
 # to S4 `weak`, one consolidated record per locus of MIBiG 5.0rc1 and FunBGCs, from the BGC rows of `reference_homology` and `context_ingest` and the tables
-# `funsuite setup --tools curated_bgc` installs; it runs no tool and has no switch: name the annotators here to leave it out), `virulence_families` (T680, board decision 79: the curated effector- and virulence-associated
+# `funsuite setup --tools curated_bgc` installs; it runs no tool and has no switch: name the annotators here to leave it out), `virulence_families` (the curated effector- and virulence-associated
 # Pfam / InterPro / MEROPS families a protein carries, read from the domain and peptidase_family rows of `interproscan_ingest` and `merops` of the same job, so it needs `interproscan_ingest` in this list; it runs no
-# tool and downloads nothing, has no switch, and writes the plant-track families only under `bgc_annotate.host_context` plant or both), `effector_predict` (T682, board decision 79: EffectorP 3.0 with WEKA 3.8.4 on the same proteins, run only under
+# tool and downloads nothing, has no switch, and writes the plant-track families only under `bgc_annotate.host_context` plant or both), `effector_predict` (EffectorP 3.0 with WEKA 3.8.4 on the same proteins, run only under
 # `bgc_annotate.host_context` plant or both, because its positive class occurs in plant-pathogen input only; under any other host context it records itself not requested, with the reason, and
-# writes no row; a row is a classifier's call, E4 at most, and never a role; it needs no BGC Mining tool and the files and the Java environment `funsuite setup --tools effectorp` installs; it has no switch: name the annotators here to leave it out), `host_localization` (T831: LOCALIZER 1.0.5 with WEKA 3.6.12, where a protein would go INSIDE A PLANT CELL: a chloroplast or mitochondrial transit peptide or a nuclear localization signal;
+# writes no row; a row is a classifier's call, E4 at most, and never a role; it needs no BGC Mining tool and the files and the Java environment `funsuite setup --tools effectorp` installs; it has no switch: name the annotators here to leave it out), `host_localization` (LOCALIZER 1.0.5 with WEKA 3.6.12, where a protein would go INSIDE A PLANT CELL: a chloroplast or mitochondrial transit peptide or a nuclear localization signal;
 # it is NOT the fungal cell's localization, which is `localization`'s. It runs only on the proteins `localization` found a signal peptide for, cut at the cleavage site, and only under `bgc_annotate.host_context` plant or both (a plant cell is
 # the only place its classes exist); under any other host context it records itself not requested, with the reason, and writes no row; a row is a classifier's call, E4 at most, and never a role; LOCALIZER is serial and takes about a second
 # for each protein; it needs no BGC Mining tool and the files and the environment `funsuite setup --tools localizer` installs (the pre-flight asks for them only under a host context that runs it); it has no switch: name the annotators here
-# to leave it out), `funvfpred` (T683, board decision 79: FunVFPred, a random forest on the composition and the UniRep embedding of each protein, trained on Candida
+# to leave it out), `funvfpred` (FunVFPred, a random forest on the composition and the UniRep embedding of each protein, trained on Candida
 # virulence factors, on the same proteins, run only under `bgc_annotate.host_context` animal (humans included) or both; under any other host context it records itself not requested, with the reason, and writes no row;
-# a row is a classifier's call, E5 until it is measured on the Pezizomycotina (T688), and never a role; it needs no BGC Mining tool and the files and the environment `funsuite setup --tools funvfpred` installs
+# a row is a classifier's call, E5 until it is measured on the Pezizomycotina, and never a role; it needs no BGC Mining tool and the files and the environment `funsuite setup --tools funvfpred` installs
 # (the pre-flight asks for them only under a host context that runs it, so a run that declares none, such as the curated-Starship batch, needs none of FunVFPred, EffectorP and LOCALIZER installed); it has no switch:
-# name the annotators here to leave it out), `self_resistance` (T692, board decision 79, the resistance submodule's R2: the
+# name the annotators here to leave it out), `self_resistance` (the resistance submodule's R2: the
 # two-allele duplicated-core-gene test; HMMER 3.4 through pyhmmer searches the WHOLE proteome of the consolidated GenBank with the profiles and the score cutoffs of the BUSCO odb12.2 dataset of the sample's
 # lineage, and a gene of a BGC with a further copy of the same conserved single-copy marker outside every BGC is a `self_resistance_candidate` (E3), one with none a `bgc_colocation` (E4); it flags
-# the cluster and never sets a role; a Gene Prediction single sequence is `not_assessable` and needs neither the datasets nor the taxonomy installed (T701); a genome needs no BGC Mining tool, the eight datasets
+# the cluster and never sets a role; a Gene Prediction single sequence is `not_assessable` and needs neither the datasets nor the taxonomy installed; a genome needs no BGC Mining tool, the eight datasets
 # `funsuite setup --tools busco_lineages` installs (the kingdom Fungi, Ascomycota, Basidiomycota, four Pezizomycotina classes and Agaricales; the most specific one on the sample's lineage is used) and the NCBI taxonomy;
-# it has no switch: name the annotators here to leave it out) and card T279 adds reconciliation. The opt-in `cupp` (T339:
+# it has no switch: name the annotators here to leave it out). The opt-in `cupp` (
 # CUPP 4.0.0 with its 2023.1 library on the same proteins, the CUPP group, CAZy family, subfamily and EC
 # numbers of each annotation it marks significant) is not listed: `bgc_annotate.cupp.enabled` below adds it
-# (or name it here); it needs the files `funsuite setup --tools cupp` installs and about 11 GB of memory. The opt-in `structure_search` (T287 split (b): Baktfold's ProstT5 3Di strings searched
+# (or name it here); it needs the files `funsuite setup --tools cupp` installs and about 11 GB of memory. The opt-in `structure_search` (Baktfold's ProstT5 3Di strings searched
 # with Foldseek in four structure databases, a class and a name at E4, never a role) is not listed either: `bgc_annotate.structure_search.enabled` below adds it (or name it here).
 tools:
   bgc_mining:
-    # InterProScan and SMIPS are no BGC Mining tools (decision 41, T316): `interproscan_ingest` of
+    # InterProScan and SMIPS are no BGC Mining tools: `interproscan_ingest` of
     # `bgc_annotate` runs them on the proteins of the consolidated BGCs, and SMIPS adds no BGC to the
     # consolidation. Listing "interproscan" or "smips" here stops the workflow when it is parsed.
     - "antismash"
     - "fbgm"
     - "funbgcex"
     - "icsbgc"
-    # "cassis" (the upstream cassis.pl, wrapped in T32; consolidation reads the clusters it
-    # reports since T33) is not listed by default because it needs anchor gene IDs
-    # (`cassis.anchors` below): standalone CASSIS stays opt-in (decision 35: about 40 min per
+    # "cassis" (the upstream cassis.pl; consolidation reads the clusters it
+    # reports) is not listed by default because it needs anchor gene IDs
+    # (`cassis.anchors` below): standalone CASSIS stays opt-in (about 40 min per
     # anchor upstream).
-    # "starfish" (the upstream Gene Finder chain, wrapped in T30; `starfish` below) is not
+    # "starfish" (the upstream Gene Finder chain; `starfish` below) is not
     # listed by default: it needs the toolkit helper env (workflow/envs/starfish_toolkit.yaml,
     # starfish_toolkit_macos.yaml on macOS) and FUNSUITE_STARFISH_ENV, which `funsuite setup`
-    # creates and stores (T79).
+    # creates and stores.
     # Scope is one genome: candidate captains, their family and sketch neighbourhoods; no
     # element boundaries (they need other genomes). Consolidation adds nothing from its
-    # output until T77.
+    # output.
     - "corefinder"
     - "mibig_blast"
     - "bigscape"
@@ -191,7 +191,7 @@ tools:
     - "bioactivity_properties"
 
 # ------------------------------------------------------------------------------
-# Time limits (T88), in minutes
+# Time limits, in minutes
 # ------------------------------------------------------------------------------
 # The longest one run of a tool or step may take on one sample. The rule's script passes the
 # value to the `funsuite` command as `--timeout-min`, which bounds every external program the
@@ -214,7 +214,7 @@ timeouts:
   icsbgc: 2880 # every cassis.pl anchor of the sample together
   cassis: 2880 # every cassis.pl anchor of the sample together
   # `interproscan` and `smips` bound the standalone `funsuite interproscan` / `funsuite smips` commands (no
-  # rule runs them since decision 41): in the workflow BGC Annotate's InterProScan run counts in `bgc_annotate`.
+  # rule runs them): in the workflow BGC Annotate's InterProScan run counts in `bgc_annotate`.
   interproscan: 10080 # a genome-wide standalone run, deep-learning members included: 53-80 h on a whole genome here
   smips: 1440
   starfish: 1440
@@ -222,7 +222,7 @@ timeouts:
   mibig_blast: 1440
   bigscape: 1440
   consolidation: 2880
-  bgc_annotate: 1440 # every annotator run of `funsuite bgc-annotate` together (T265), InterProScan on the BGC proteins included (T316)
+  bgc_annotate: 1440 # every annotator run of `funsuite bgc-annotate` together, InterProScan on the BGC proteins included
   chemical_structure: 1440
   chemical_classification: 1440
   bioactivity_properties: 1440
@@ -231,33 +231,33 @@ timeouts:
   chamois: 1440 # standalone `funsuite chamois` (run_mining_tool.py chamois)
   maspr: 1440 # standalone `funsuite maspr` (MASPR driver); `funsuite chemical-structure --engine maspr` runs under chemical_structure
   npclassifier: 1440 # standalone `funsuite npclassifier` (NP-Classifier driver); inside `funsuite chemical-classification` it runs under chemical_classification
-  paras: 1440 # standalone `funsuite paras` (PARAS / PARASECT driver); inside `funsuite chemical-structure` it runs under chemical_structure (T243, T453)
-  refhits: 1440 # standalone `funsuite refhits` (DIAMOND against the characterized references, T270); inside `funsuite bgc-annotate` (the reference_homology annotator) it runs under bgc_annotate
-  eggnog: 1440 # standalone `funsuite eggnog` (eggNOG-mapper v3 with eggNOG 7, T271); inside `funsuite bgc-annotate` (the eggnog_mapper annotator) it runs under bgc_annotate
-  kofamscan: 1440 # standalone `funsuite kofamscan` (KofamScan 1.3.0 with the KOfam profiles, T492); inside `funsuite bgc-annotate` (the kofamscan annotator) it runs under bgc_annotate
-  cazy: 1440 # standalone `funsuite cazy` (run_dbcan 5.2.9, T272); inside `funsuite bgc-annotate` (the dbcan annotator) it runs under bgc_annotate
-  hitec: 1440 # standalone `funsuite hitec` (HIT-EC 2.0.0, T471); inside `funsuite bgc-annotate` (the ec_predictor_hitec annotator) it runs under bgc_annotate
-  contp: 1440 # standalone `funsuite contp` (ConTP 1.0.0, T540); inside `funsuite bgc-annotate` (the contp annotator) it runs under bgc_annotate
-  cupp: 1440 # standalone `funsuite cupp` (CUPP 4.0.0 with its 2023.1 library, T339); inside `funsuite bgc-annotate` (the opt-in cupp annotator) it runs under bgc_annotate
-  merops: 1440 # standalone `funsuite merops` (DIAMOND against the MEROPS units, T273); inside `funsuite bgc-annotate` (the merops annotator) it runs under bgc_annotate
-  tcdb: 1440 # standalone `funsuite tcdb` (DIAMOND against the TCDB proteins, T274); inside `funsuite bgc-annotate` (the tcdb annotator) it runs under bgc_annotate
-  phibase: 1440 # standalone `funsuite phibase` (DIAMOND against the PHI-base host-track partitions, T679); inside `funsuite bgc-annotate` (the phibase annotator) it runs under bgc_annotate
-  effectorp: 1440 # standalone `funsuite effectorp` (EffectorP 3.0 with WEKA 3.8.4, T682); inside `funsuite bgc-annotate` (the effector_predict annotator) it runs under bgc_annotate
-  localizer: 1440 # standalone `funsuite localizer` (LOCALIZER 1.0.5 with WEKA 3.6.12, T831); inside `funsuite bgc-annotate` (the host_localization annotator) it runs under bgc_annotate
-  funvfpred: 1440 # standalone `funsuite funvfpred` (FunVFPred, T683); inside `funsuite bgc-annotate` (the funvfpred annotator) it runs under bgc_annotate
-  baktfold: 1440 # standalone `funsuite baktfold` (Baktfold 0.4.0: ProstT5 on the CPU and Foldseek against the four structure databases, T287); BGC Annotate's opt-in structure_search annotator runs it on the proteins of the BGCs
-  deeploc2: 1440 # standalone `funsuite deeploc2` (DeepLoc 2.1 driver, licensed, T293); inside `funsuite bgc-annotate` (the localization annotator, T275) it runs under bgc_annotate
-  gene_prediction: 1440 # each predictor run of `funsuite gene-prediction` (Gene Prediction, opt-in; T549, the rule `gene_prediction`, T552)
-  geneml: 1440 # standalone `funsuite geneml` (geneML 1.3.2, T549)
-  tiberius: 1440 # standalone `funsuite tiberius` (Tiberius v2.0.9, T550)
-  helixer: 1440 # standalone `funsuite helixer` (Helixer v0.3.7 with HelixerPost v0.3.0, T556; about 30 s on a 60 kb fragment)
-  annevo: 1440 # standalone `funsuite annevo` (ANNEVO v2.3.2, non-commercial licence, T557; about 20 s on a 60 kb fragment)
-  vipsania: 1440 # standalone `funsuite vipsania` (Vipsania 1.1.0, T555; about 1.5 min on a 60 kb fragment at 4 CPUs, the slowest predictor of Gene Prediction)
-  metaeuk: 1440 # standalone `funsuite metaeuk` (MetaEuk 7.bba0d80 over the evidence database, T563)
-  miniprot: 1440 # standalone `funsuite miniprot` (miniprot 0.18 on one sequence against the light set and the OrthoDB proteins MetaEuk selected, T558)
+  paras: 1440 # standalone `funsuite paras` (PARAS / PARASECT driver); inside `funsuite chemical-structure` it runs under chemical_structure
+  refhits: 1440 # standalone `funsuite refhits` (DIAMOND against the characterized references); inside `funsuite bgc-annotate` (the reference_homology annotator) it runs under bgc_annotate
+  eggnog: 1440 # standalone `funsuite eggnog` (eggNOG-mapper v3 with eggNOG 7); inside `funsuite bgc-annotate` (the eggnog_mapper annotator) it runs under bgc_annotate
+  kofamscan: 1440 # standalone `funsuite kofamscan` (KofamScan 1.3.0 with the KOfam profiles); inside `funsuite bgc-annotate` (the kofamscan annotator) it runs under bgc_annotate
+  cazy: 1440 # standalone `funsuite cazy` (run_dbcan 5.2.9); inside `funsuite bgc-annotate` (the dbcan annotator) it runs under bgc_annotate
+  hitec: 1440 # standalone `funsuite hitec` (HIT-EC 2.0.0); inside `funsuite bgc-annotate` (the ec_predictor_hitec annotator) it runs under bgc_annotate
+  contp: 1440 # standalone `funsuite contp` (ConTP 1.0.0); inside `funsuite bgc-annotate` (the contp annotator) it runs under bgc_annotate
+  cupp: 1440 # standalone `funsuite cupp` (CUPP 4.0.0 with its 2023.1 library); inside `funsuite bgc-annotate` (the opt-in cupp annotator) it runs under bgc_annotate
+  merops: 1440 # standalone `funsuite merops` (DIAMOND against the MEROPS units); inside `funsuite bgc-annotate` (the merops annotator) it runs under bgc_annotate
+  tcdb: 1440 # standalone `funsuite tcdb` (DIAMOND against the TCDB proteins); inside `funsuite bgc-annotate` (the tcdb annotator) it runs under bgc_annotate
+  phibase: 1440 # standalone `funsuite phibase` (DIAMOND against the PHI-base host-track partitions); inside `funsuite bgc-annotate` (the phibase annotator) it runs under bgc_annotate
+  effectorp: 1440 # standalone `funsuite effectorp` (EffectorP 3.0 with WEKA 3.8.4); inside `funsuite bgc-annotate` (the effector_predict annotator) it runs under bgc_annotate
+  localizer: 1440 # standalone `funsuite localizer` (LOCALIZER 1.0.5 with WEKA 3.6.12); inside `funsuite bgc-annotate` (the host_localization annotator) it runs under bgc_annotate
+  funvfpred: 1440 # standalone `funsuite funvfpred` (FunVFPred); inside `funsuite bgc-annotate` (the funvfpred annotator) it runs under bgc_annotate
+  baktfold: 1440 # standalone `funsuite baktfold` (Baktfold 0.4.0: ProstT5 on the CPU and Foldseek against the four structure databases); BGC Annotate's opt-in structure_search annotator runs it on the proteins of the BGCs
+  deeploc2: 1440 # standalone `funsuite deeploc2` (DeepLoc 2.1 driver, licensed); inside `funsuite bgc-annotate` (the localization annotator) it runs under bgc_annotate
+  gene_prediction: 1440 # each predictor run of `funsuite gene-prediction` (Gene Prediction, opt-in, the rule `gene_prediction`)
+  geneml: 1440 # standalone `funsuite geneml` (geneML 1.3.2)
+  tiberius: 1440 # standalone `funsuite tiberius` (Tiberius v2.0.9)
+  helixer: 1440 # standalone `funsuite helixer` (Helixer v0.3.7 with HelixerPost v0.3.0; about 30 s on a 60 kb fragment)
+  annevo: 1440 # standalone `funsuite annevo` (ANNEVO v2.3.2, non-commercial licence; about 20 s on a 60 kb fragment)
+  vipsania: 1440 # standalone `funsuite vipsania` (Vipsania 1.1.0; about 1.5 min on a 60 kb fragment at 4 CPUs, the slowest predictor of Gene Prediction)
+  metaeuk: 1440 # standalone `funsuite metaeuk` (MetaEuk 7.bba0d80 over the evidence database)
+  miniprot: 1440 # standalone `funsuite miniprot` (miniprot 0.18 on one sequence against the light set and the OrthoDB proteins MetaEuk selected)
 
 # ------------------------------------------------------------------------------
-# Threads (T100, board decision 17): every available core by default
+# Threads: every available core by default
 # ------------------------------------------------------------------------------
 # No section below sets `threads`: a rule's `threads` is `workflow.cores`, the cores Snakemake was
 # given (`snakemake --cores N`, `--cores all`, `-j N`), which the rule hands to the tool's own
@@ -270,7 +270,7 @@ timeouts:
 # host's memory: it does not change with the thread count.
 #
 # ------------------------------------------------------------------------------
-# Gene Prediction (T552, board decision 65): opt-in, one small genomic sequence per sample
+# Gene Prediction: opt-in, one small genomic sequence per sample
 # ------------------------------------------------------------------------------
 # Off by default: a run that does not ask for Gene Prediction plans exactly the jobs it always did. With `enabled: true`
 # the rule `gene_prediction` runs `funsuite gene-prediction` on every sample before BGC Mining, and every BGC
@@ -282,7 +282,7 @@ timeouts:
 # models) is accepted only while Gene Prediction is enabled. The tools of the strategy are verified before any job
 # (`funsuite setup`); nothing is downloaded by a run.
 #
-# strategy: `combined` is the decided default of Gene Prediction (T559): the five ab initio predictors one after the other
+# strategy: `combined` is the decided default of Gene Prediction: the five ab initio predictors one after the other
 #   (geneML, Tiberius, Vipsania, Helixer, ANNEVO), MetaEuk and miniprot over the protein evidence, TSEBRA 1.1.2.5
 #   choosing among the predictors' intact models by the hints of miniprot's intact alignments, and a relaxed rescue in
 #   the loci TSEBRA left empty (a model from one predictor that no other overlaps is kept, flagged single_source;
@@ -292,7 +292,7 @@ timeouts:
 # max_sequence_bp: the longest sequence the guard accepts, 1.5 x the largest Starship (SSB002339.1, 795,053 bp)
 #   rounded up; no hard ceiling above the value used, which the report records. It states the default of
 #   src/funsuite_bgc_np/defaults.py (TOOL_DEFAULTS["gene_prediction"]), and a test keeps both equal.
-# starfish (T569; ALWAYS on with Gene Prediction since T628, board decision 72): with `enabled: true` Gene Prediction also runs starfish's gene
+# starfish (ALWAYS on with Gene Prediction): with `enabled: true` Gene Prediction also runs starfish's gene
 #   finder for its six gene families (YR captains, DUF3723, FRE, MYB, NLR, PLP), names the candidate captains and their
 #   family on Gene Prediction's own genes and records one Starship component for every family locus (intact, disrupted, truncated
 #   or remnant: `funsuite gene-prediction`, evidence/starship_components.tsv). There is no key for it: it is implied by
@@ -303,7 +303,7 @@ timeouts:
 #   `metadata.starfish_from_step` and says `skipped in BGC Mining` for starfish. The same toolkit (the latest
 #   MetaEuk, HMMER and bedtools, workflow/envs/starfish_toolkit*.yaml) serves both steps; the gate verifies it and
 #   every pinned file of its db/ before any job.
-# mem_mb: at least 16000 (the predictors run one after the other; Vipsania peaked at 13.9 GB, T543).
+# mem_mb: at least 16000 (the predictors run one after the other; Vipsania peaked at 13.9 GB).
 gene_prediction:
   enabled: false
   strategy: "combined"
@@ -317,13 +317,13 @@ gene_prediction:
 # The tool thresholds below (antismash.annotation_profile, fbgm, funbgcex, icsbgc.evalue,
 # mibig_blast.evalue, bigscape.cutoff/classify, consolidation.min_overlap_*) state the defaults
 # of src/funsuite_bgc_np/defaults.py (TOOL_DEFAULTS), the one table the `funsuite` flags read;
-# a test keeps both equal. A key left out is not passed, so the same default applies (T62).
-# annotation_profile (T258, decisions 35 and 43): `full` runs 10 of antiSMASH 8.0.4's 13 analysis
+# a test keeps both equal. A key left out is not passed, so the same default applies.
+# annotation_profile: `full` runs 10 of antiSMASH 8.0.4's 13 analysis
 # toggles (--cb-general --cb-knownclusters --cc-mibig --asf --clusterhmmer --fullhmmer --tigrfam
 # --pfam2go --smcog-trees --cassis), CASSIS with the MEME Suite 4.11.2 of FUNSUITE_MEME_DIR; the
-# bacterial-only --cb-subclusters, --rre and --tfbs are left out (T379). `comprehensive` (8 toggles),
+# bacterial-only --cb-subclusters, --rre and --tfbs are left out. `comprehensive` (8 toggles),
 # `standard` (comprehensive without --cb-general) and `minimal` (detection only) stay selectable;
-# no profile passes a bacterial-only toggle (T387: the older two dropped --cb-subclusters).
+# no profile passes a bacterial-only toggle (the older two dropped --cb-subclusters).
 # Every profile runs --hmmdetection-strictness relaxed. A completed antiSMASH output is reused
 # whatever options it ran with.
 antismash:
@@ -342,7 +342,7 @@ fbgm:
   time_min: 120
 
 # funbgcex: the one rule that never takes every core. One GenBank file is staged and upstream
-# always runs with `-w 1` (the genomes analysed at once, one here; T74: with more workers FunBGCeX
+# always runs with `-w 1` (the genomes analysed at once, one here: with more workers FunBGCeX
 # 1.0.1 drops a genome whose analysis crashes and reports "no BGC found"), and its TensorFlow model
 # is pinned to one intra-op thread upstream, so the rule reserves one core (an optional `threads`
 # override still wins). There is no workers key. The numeric thresholds are upstream's own defaults
@@ -361,12 +361,12 @@ funbgcex:
 
 # icsbgc: the PF05141 anchor scan (pyhmmer, E-value threshold `evalue`) followed, for every
 # anchor, by the upstream cassis.pl with the Fungal_ICSBGCs cut-offs (`--meme 1.0e+005 --fimo
-# 0.00006 --frequency 14 --gap-length 2 --prediction`, not configurable; T36), run in
+# 0.00006 --frequency 14 --gap-length 2 --prediction`, not configurable), run in
 # results/<sample>/icsbgc/boundaries/. The borders are the first row of each
 # <anchor>_all_predictions.csv, as upstream's CassisToClusters.py takes them
 # (boundary_method = upstream:cassis@<commit>); an anchor cassis.pl could not delimit stays a
 # single-gene locus with boundary_method = not_computed and the reason in boundary_note.
-# CASSIS runs once per anchor gene (T260, decision 35): with "antismash" in tools.bgc_mining the
+# CASSIS runs once per anchor gene: with "antismash" in tools.bgc_mining the
 # rule waits for antismash_mining and reads its JSON report, and an anchor that is an antiSMASH core
 # gene (antiSMASH's `isocyanide` / `isocyanide-nrp` rules anchor ICS-TauD fusions and ICS-NRPS genes)
 # is not given to cassis.pl: antiSMASH's own CASSIS (profile `full`) already delimited it, so the
@@ -374,7 +374,7 @@ funbgcex:
 # a recorded deviation from Fungal_ICSBGCs) and boundaries/<sample>_cassis_runs.json lists the
 # anchor under `skipped_anchors` with reason `delimited_by_antismash_cassis`. With a profile
 # without CASSIS, or without antiSMASH, cassis.pl delimits every anchor as before.
-# With "cassis" in tools.bgc_mining too (T321, decision 42) the rule waits for cassis_mining, and an
+# With "cassis" in tools.bgc_mining too the rule waits for cassis_mining, and an
 # ICS anchor standalone CASSIS already gave to cassis.pl with the same cut-offs (cassis: defaults)
 # is not run again: its locus is read from that run's table (same first-row rule), and the skip is
 # recorded with reason `delimited_by_standalone_cassis`.
@@ -391,20 +391,20 @@ icsbgc:
 
 # CASSIS: the upstream cassis.pl (Wolf et al. 2016, doi:10.1093/bioinformatics/btv713) run
 # once per anchor gene; cluster borders come only from its output, which the consolidation
-# parser reads (CLUSTER/<first>_to_<last>/ and the PROMOTERS table, T33) into
-# `cassis_boundaries`, a `CASSIS` evidence record and one entry of `cassis_boundary_evidence` (T259).
-# Standalone CASSIS stays opt-in (decision 35): "cassis" is not in the default tools.bgc_mining.
+# parser reads (CLUSTER/<first>_to_<last>/ and the PROMOTERS table) into
+# `cassis_boundaries`, a `CASSIS` evidence record and one entry of `cassis_boundary_evidence`.
+# Standalone CASSIS stays opt-in: "cassis" is not in the default tools.bgc_mining.
 # cassis.pl has no genome-wide mode: when "cassis" is listed its anchors are `anchors` and/or
 # `anchors_file` (one ID per line; locus tags of the genome annotation). `anchors_from_smips` stays
-# false (decision 41, T316: SMIPS runs in BGC Annotate on the BGC proteins, so no SMIPS anchor
+# false (SMIPS runs in BGC Annotate on the BGC proteins, so no SMIPS anchor
 # exists before cassis_mining; `true` stops the workflow when it is parsed). An active cassis
-# without anchors stops the workflow when it is parsed. CASSIS runs once per anchor gene (T260):
+# without anchors stops the workflow when it is parsed. CASSIS runs once per anchor gene:
 # with "antismash" in tools.bgc_mining the rule waits for antismash_mining, and every anchor that
 # is an antiSMASH core gene (already delimited by antiSMASH's own CASSIS, profile `full`) is skipped, recorded in <sample>_cassis_runs.json
 # (`skipped_anchors`, reason `delimited_by_antismash_cassis`); explicit anchors are filtered the
-# same way. icsbgc runs cassis.pl on its own PF05141 anchors itself (T36) and does not use this
+# same way. icsbgc runs cassis.pl on its own PF05141 anchors itself and does not use this
 # block, except that an ICS anchor listed here too, with the default cut-offs below, is read from
-# this rule's run instead of being run again (T321: icsbgc_mining then waits for cassis_mining).
+# this rule's run instead of being run again (icsbgc_mining then waits for cassis_mining).
 # The cut-offs are the upstream defaults
 # and are passed verbatim: --gap-length 0-5, --frequency as an integer percentage 1-99
 # (the former fraction `max_frequency` is still accepted and converted), --meme E-value,
@@ -433,18 +433,18 @@ cassis:
 # tutorial value); a neighbourhood is not an element. The rule's threads feed `annotate -T` and
 # `hmmsearch --cpu`. starfish 1.1.0 with the latest MetaEuk, HMMER and bedtools (the package
 # recipe of egluckthaler::starfish 1.1.0 replayed by workflow/envs/starfish_toolkit.yaml, and
-# by workflow/envs/starfish_toolkit_macos.yaml on macOS; T569) lives in the helper env (conda
+# by workflow/envs/starfish_toolkit_macos.yaml on macOS) lives in the helper env (conda
 # env funsuite-starfish-toolkit), never in the rule env. With `gene_prediction.starfish: true` this
 # rule is not planned: Gene Prediction ran starfish and BGC Mining reads its run. The rule reaches it through FUNSUITE_STARFISH_ENV (the env's prefix or bin/),
 # which survives the adapter's PATH rebuild; the image of workflow/containers/starfish.def
-# sets it itself. There is no config key for it: export the variable before `snakemake` (T79).
+# sets it itself. There is no config key for it: export the variable before `snakemake`.
 starfish:
   sketch_merge_bp: 10000
   mem_mb: 8000
   time_min: 120
 
 # corefinder: ESM-2 650M + RoBERTa on the CPU; one 11 kb region peaked at 9.5 GB at 1 and at 10 threads
-# (T100), hence 12000 (it was 8000).
+#, hence 12000 (it was 8000).
 corefinder:
   corefinder_script: ""
   model_dir: ""
@@ -453,7 +453,7 @@ corefinder:
 
 # `funsuite mibig-blast` (rule mibig_blast): DIAMOND against antiSMASH's KnownClusterBlast
 # database, ranked with antiSMASH 8.0.4's KnownClusterBlast scoring. The rule writes only
-# <sample>_mibig_blast.tsv/.json into results/<sample>/mibig_blast (T73). `database_dir` is
+# <sample>_mibig_blast.tsv/.json into results/<sample>/mibig_blast. `database_dir` is
 # `--mibig-dir`: a knownclusterblast/<version> directory or an antiSMASH database root; empty
 # keeps the antiSMASH databases `funsuite setup` downloaded (third_party/antismash/databases or
 # FUNSUITE_ANTISMASH_DIR). When set it is exported as FUNSUITE_MIBIG_DIR for the onstart gate,
@@ -461,7 +461,7 @@ corefinder:
 # `database_dir` also set the MIBiG search that `bgc_consolidation` makes itself
 # (`--mibig-evalue`, `--mibig-dir`); that search writes its summary under
 # results/<sample>/consolidated and reuses this rule's summary when it records the same search
-# (T98).
+#.
 mibig_blast:
   evalue: 1.0e-5
   database_dir: ""
@@ -478,18 +478,18 @@ bigscape:
   time_min: 120
 
 # consolidation: `strategy` selects the BGC Mining strategy the bgc_consolidation rule runs through
-# StrategyFactory (T96, workflow/scripts/strategies/mining_strategies.py): "consensus" is the
+# StrategyFactory (workflow/scripts/strategies/mining_strategies.py): "consensus" is the
 # only one registered (it runs `funsuite consolidate`); any other name, or a null, stops the
 # workflow when it is parsed. The rule's threads are the cores of the BiG-SCAPE run, the DIAMOND
 # threads of the MIBiG search and the thread pools of CoreFinder that bgc_consolidation makes
-# itself (`funsuite consolidate --cpus`). `captain_max_distance_bp` (T192) is the farthest a
+# itself (`funsuite consolidate --cpus`). `captain_max_distance_bp` is the farthest a
 # starfish candidate captain may lie from a BGC, in bp between the two intervals (0 = overlapping
 # or touching; the boundary is inclusive), to be reported as that BGC's `mobilome.nearest_captain`
 # with its orientation against the BGC's first gene: a whole number, 0 or more, never a string
 # (YAML reads `1e3` as one). A value larger than the contig reports the nearest captain at any
 # distance. The report records it as `metadata.captain_max_distance_bp`. CoreFinder is switched as for a genome, with or without
-# Gene Prediction (T823): it reads the cluster GenBank of a BGC a detector called, never a whole sequence, and is never forced on.
-# With Gene Prediction BiG-SCAPE is never run (T616): `gene_prediction.enabled: true` plans no `bigscape_clustering`
+# Gene Prediction: it reads the cluster GenBank of a BGC a detector called, never a whole sequence, and is never forced on.
+# With Gene Prediction BiG-SCAPE is never run: `gene_prediction.enabled: true` plans no `bigscape_clustering`
 # job and verifies no BiG-SCAPE environment, whatever `tools.bgc_mining` lists and `skip_bigscape` says,
 # and the report records `metadata.bigscape` as skipped, with the rule as the reason.
 consolidation:
@@ -502,7 +502,7 @@ consolidation:
   skip_corefinder: false
 
 # ------------------------------------------------------------------------------
-# Step 2 — BGC Annotate (T265; docs/bgc_annotate.md)
+# Step 2 — BGC Annotate (docs/bgc_annotate.md)
 # ------------------------------------------------------------------------------
 # `strategy` selects the BGC Annotate strategy the bgc_annotate rule runs through StrategyFactory
 # (workflow/scripts/strategies/annotation_strategies.py): "ensemble" (it runs `funsuite bgc-annotate`
@@ -513,13 +513,13 @@ consolidation:
 # rerun with nothing changed runs no tool.
 bgc_annotate:
   strategy: "ensemble"
-  # The opt-in cupp annotator (T339, decision 42; decision 38's opt-in pattern, decision 15): CUPP 4.0.0 with
+  # The opt-in cupp annotator: CUPP 4.0.0 with
   # its 2023.1 library (Zenodo record 23248714, CC BY 4.0) on the BGC proteins, offline. Off by default;
   # true adds it to `tools.bgc_annotate` (`funsuite bgc-annotate --cupp`) and the onstart gate then verifies
   # the files `funsuite setup --tools cupp` installs. Its run loads a 1.8 GB library (about 40 s, 11 GB).
   cupp:
     enabled: false
-  # The opt-in structure_search annotator (T287 split (b), gate G4, the user's decision of 2026-11-12; decision 38's opt-in pattern): Baktfold 0.4.0 predicts the 3Di structure string of
+  # The opt-in structure_search annotator (gate G4): Baktfold 0.4.0 predicts the 3Di structure string of
   # each protein of 100 residues or more with ProstT5 ON THE CPU (about 7 ms a residue on 8 threads) and searches it with Foldseek in Swiss-Prot, AFDBClusters, PDB and CATH, offline (a database
   # load of about 50 s per chunk, about 8 GB of memory). A protein whose best informative hit has a family or superfamily label gets a structure_hit row (evidence E4: a class and a name,
   # never a role, a reaction class or an EC number). Off by default; true adds it to `tools.bgc_annotate` (`funsuite bgc-annotate --structure-search`) and the onstart gate then verifies what
@@ -529,27 +529,27 @@ bgc_annotate:
   structure_search:
     enabled: false
     scope: "all"
-  # The default-on ec_predictor_hitec annotator (T471, decision 58): HIT-EC 2.0.0 on the BGC proteins, on a CPU, offline
+  # The default-on ec_predictor_hitec annotator: HIT-EC 2.0.0 on the BGC proteins, on a CPU, offline
   # (about 0.2 to 0.8 s per 1,023-residue window per 3 threads). `false` removes it from the default
   # `tools.bgc_annotate` (`funsuite bgc-annotate --no-hitec`); naming it in `tools.bgc_annotate` with `false` stops
   # the workflow when it is parsed. With it on, the onstart gate verifies the files `funsuite setup --tools hitec` installs.
   hitec:
     enabled: true
-  # The default-on contp annotator (T540, the user's answers of 2026-10-29): ConTP 1.0.0 under a NON-COMMERCIAL licence (commercial use is not
+  # The default-on contp annotator: ConTP 1.0.0 under a NON-COMMERCIAL licence (commercial use is not
   # permitted without the copyright holder's authorisation: NOTICE, `funsuite setup --tools contp` prints the notice) on the BGC proteins,
   # embedded by ESM-2 650M on the GPU when there is one (Apple's MPS, CUDA), else the CPU, offline. `false` removes it from the default
   # `tools.bgc_annotate` (`funsuite bgc-annotate --no-contp`) and reconciliation's rule for the role transport then has no ConTP vote; naming it in
   # `tools.bgc_annotate` with `false` stops the workflow when it is parsed. With it on, the onstart gate verifies what `funsuite setup --tools contp` installs.
   contp:
     enabled: true
-  # eggNOG-mapper's search (T594, the user's decision of 2026-10-30): always of the Fungi-only DIAMOND database that `funsuite setup --tools
+  # eggNOG-mapper's search: always of the Fungi-only DIAMOND database that `funsuite setup --tools
   # eggnog` derives from the installed eggNOG 7 database (no path searches the whole one), by default at DIAMOND's default sensitivity.
   # `sensitive: true` asks for the sensitive sensitivity with --iterate (`funsuite bgc-annotate --eggnog-sensitive`), slower and finding the
   # weakest seed orthologs, still on that database; it needs `eggnog_mapper` in `tools.bgc_annotate` (a default annotator). Function transferred
   # from non-fungal orthologs is not found in either mode. Both are in the cache key.
   eggnog_mapper:
     sensitive: false
-  # DeepTMHMM2 in the InterProScan run of `interproscan_ingest` (T655, the user's decision of 2026-11-01): on by default. `false` leaves that one member out
+  # DeepTMHMM2 in the InterProScan run of `interproscan_ingest`: on by default. `false` leaves that one member out
   # (`funsuite bgc-annotate --no-deeptmhmm2`) and runs every other installed member: measured on Apple silicon (six Starships, 2026-11-01) it is the run's
   # critical path (an amd64-only image under emulation, one CPU a protein, about 20 s a protein, while every other member finished within about 9 minutes).
   # Without it no DeepTMHMM2 topology is made: a gene's transmembrane count is not assessed (null) unless Phobius ran, a TCDB family of a membrane class
@@ -557,38 +557,38 @@ bgc_annotate:
   # data and image are not required. Both runs are in the cache key; it needs `interproscan_ingest` in `tools.bgc_annotate` (a default annotator).
   deeptmhmm2:
     enabled: true
-  # The host of this organism (T677 D2, board decision 79): one of `plant`, `animal` (humans included), `both` or `unknown` (the default: nothing
+  # The host of this organism: one of `plant`, `animal` (humans included), `both` or `unknown` (the default: nothing
   # declared; the host is never inferred from the organism or the genome). An annotator whose positive class needs a declared host (the virulence track's
   # EffectorP and LOCALIZER for plants and FunVFPred for animals) runs only under a host it fits and, under `unknown`, records itself `not_requested`,
   # "host context undeclared"; the host-agnostic annotators ignore it. It is passed as `funsuite bgc-annotate --host-context` and recorded in the
   # report's `metadata.host_context`. One value for the whole run: set it for the genomes of this config's samples.
   host_context: "unknown"
-  # Hold-out of the characterized-reference databases (T441 part (a), board decision 56 Q8; `funsuite bgc-annotate --holdout` and `--exclude-reference-taxon`): for
+  # Hold-out of the characterized-reference databases (`funsuite bgc-annotate --holdout` and `--exclude-reference-taxon`): for
   # benchmarks, never for production. `holdout`: `none` (the default), `species` (leave out of the four databases of reference_homology, MIBiG, MITE, Swiss-Prot Fungi
-  # and FunBGCs, the hits to references of the genome's own record, strain and species, T437's relations R0 to R2) or `genus` (also R3), and, for either, every hit at 95 %
+  # and FunBGCs, the hits to references of the genome's own record, strain and species, relations R0 to R2) or `genus` (also R3), and, for either, every hit at 95 %
   # identity or more (the neighbour rule of the benchmark databases). The genome's NCBI taxon must be recorded. `exclude_reference_taxon`: a list of NCBI taxids whose references are
   # left out (the hit's reference lineage contains the taxid). Applied when the kept DIAMOND tables are read, so a change searches nothing; the report records it
-  # (`metadata.reference_holdout`). Both also leave out KnownClusterBlast's `mibig_hit` rows of the excluded relation or taxon (T731; BGC Mining's own `mibig_top_hit`, which Chemical
+  # (`metadata.reference_holdout`). Both also leave out KnownClusterBlast's `mibig_hit` rows of the excluded relation or taxon (BGC Mining's own `mibig_top_hit`, which Chemical
   # Structure's analog hit reads, is not held out). Both need `reference_homology` in `tools.bgc_annotate`. A web job runs production.
   holdout: "none"
   exclude_reference_taxon: []
-  mem_mb: 12000 # DeepLoc 2.1's driver (localization, when your licensed copy is installed) peaks at 6-11 GB (T275)
-  time_min: 1440 # InterProScan with every member on the BGC proteins takes hours on a CPU (T316)
+  mem_mb: 12000 # DeepLoc 2.1's driver (localization, when your licensed copy is installed) peaks at 6-11 GB
+  time_min: 1440 # InterProScan with every member on the BGC proteins takes hours on a CPU
 
 # ------------------------------------------------------------------------------
 # Step 3 — Chemical Structure
 # ------------------------------------------------------------------------------
 chemical_structure:
-  engine: "ensemble" # Options: ensemble, raichu, maspr (upstream MASPR for every A domain, run by a local batch driver, no RAIChU; T37, T190)
+  engine: "ensemble" # Options: ensemble, raichu, maspr (upstream MASPR for every A domain, run by a local batch driver, no RAIChU)
   # `maspr` engine only: prefix or bin/ of the funsuite-maspr helper env (workflow/envs/maspr.yaml;
   # same as FUNSUITE_MASPR_ENV, used when empty), ranked labels per A-domain (upstream default 5)
   # and the residues added to an antiSMASH AMP-binding feature when a domain is retried on its
   # own window of the protein. There is no server and no start-up timeout: `maspr_startup_timeout`
-  # was removed in T190 and a workflow that sets it stops at parse time.
+  # was removed and a workflow that sets it stops at parse time.
   maspr_env: ""
   maspr_k: 5
   maspr_flank: 250
-  # PARAS / PARASECT (T243; ON BY DEFAULT since T453, board decision 56): an A-domain predictor under any
+  # PARAS / PARASECT (ON BY DEFAULT): an A-domain predictor under any
   # engine, run locally by a batch driver in the funsuite-paras helper env (FUNSUITE_PARAS_ENV) on the
   # models `funsuite setup --tools paras` installs (FUNSUITE_PARAS_DIR); no network. `enabled: false`
   # turns it off (`funsuite chemical-structure --no-paras`). Its call is the first of the order PARAS,
@@ -599,16 +599,16 @@ chemical_structure:
   paras:
     enabled: true
     model: "paras"
-  # The genes of each BGC the structure step reads (T443 part b, board decision 56): `core` (the default, also when the key is
+  # The genes of each BGC the structure step reads (`core` (the default, also when the key is
   # left out) is the core extent BGC Mining records for each BGC, the genes its detectors agree on; `envelope` is the whole BGC,
-  # the union of every prediction, as before T443. A BGC whose consolidated report records no core is read whole whatever this
+  # the union of every prediction, as in earlier versions. A BGC whose consolidated report records no core is read whole whatever this
   # says, and its record says so (`metadata.gene_scope`). BGC Annotate always annotates the envelope. The numbers of the core
   # rule are constants of the code (defaults.py `core_extent`), not keys of this file.
   gene_scope: "core" # Options: core, envelope
   # BGC-MAP (ESM-2 650M + the 9-model MAP ensemble on the CPU). Its memory is set by the longest
-  # protein of an ESM-2 batch, not by the threads (T100) or the sample: the driver bounds every batch
-  # of upstream's generate_embedding to 8000 MB above the model (FUNSUITE_BGC_MAC_MAP_ESM_MB, T112,
-  # T132), and its process peaked at 16.3 GB
+  # protein of an ESM-2 batch, not by the threads or the sample: the driver bounds every batch
+  # of upstream's generate_embedding to 8000 MB above the model (FUNSUITE_BGC_MAC_MAP_ESM_MB),
+  # and its process peaked at 16.3 GB
   # for three regions of GCA_014839625.1 (one with a 3839-aa protein: ~54 GB without the bound): 17000.
   mem_mb: 17000
   time_min: 60
@@ -617,8 +617,8 @@ chemical_structure:
 # Step 4 — Chemical Classification
 # ------------------------------------------------------------------------------
 chemical_classification:
-  method: "bgc_mac" # Options: bgc_mac (any other name aborts the run). The name is the strategy's, kept from before decision 55; it no longer means that BGC-MAC runs (see `bgc_mac:` below).
-  # BGC-MAC (decision 55, T455) is OPT-IN and a secondary opinion: `enabled: false` is the default, no BGC-MAC run happens,
+  method: "bgc_mac" # Options: bgc_mac (any other name aborts the run). The name is the strategy's, kept from earlier versions; it no longer means that BGC-MAC runs (see `bgc_mac:` below).
+  # BGC-MAC is OPT-IN and a secondary opinion: `enabled: false` is the default, no BGC-MAC run happens,
   # every bgc_mac_* field stays null and the report says `bgc_mac: not_requested`. `enabled: true` passes
   # `funsuite chemical-classification --bgc-mac` and adds `bgc_mac_map` to the pre-flight (a missing asset fails it). Its
   # answer never sets or overrides a class, and the web never runs it or shows it. Measured correctness (the
@@ -630,20 +630,20 @@ chemical_classification:
   bgc_mac:
     enabled: false
   # When BGC-MAC is enabled it embeds every protein of a region with ESM-2 650M on the CPU. The peak is set by the
-  # longest protein of an ESM-2 batch, not by the thread count (T100) or the sample size: upstream
-  # pads a batch of 32 to its longest protein, so a 3839-aa protein among 15 needs ~49 GB and T85 saw
+  # longest protein of an ESM-2 batch, not by the thread count or the sample size: upstream
+  # pads a batch of 32 to its longest protein, so a 3839-aa protein among 15 needs ~49 GB and a measurement saw
   # 38 GB for a 30-BGC sample. The driver keeps every batch within 8000 MB above the model
-  # (FUNSUITE_BGC_MAC_MAP_ESM_MB, T112, T132: one upstream generate_embedding call where its batches
+  # (FUNSUITE_BGC_MAC_MAP_ESM_MB: one upstream generate_embedding call where its batches
   # fit, the proteins sorted by length and split into several calls where not),
   # and its process peaked at 15.3 GB for 8 regions of GCA_014839625.1 incl. that one: 16000 (sized for a run with BGC-MAC
   # enabled; the step without it needs far less, which has not been measured).
   mem_mb: 16000
   time_min: 30
-  # CHAMOIS (T51, Larralde & Zeller 2025, doi:10.1101/2025.03.13.642868): the upstream
+  # CHAMOIS (Larralde & Zeller 2025, doi:10.1101/2025.03.13.642868): the upstream
   # `chamois predict --cds` command predicts ChemOnt classes from the genes of every region
   # GenBank (no predicted structure needed), in workflow/envs/chamois.yaml, reached through
   # FUNSUITE_CHAMOIS_ENV; its model and HMMs ship inside the package, so nothing is downloaded and
-  # nothing leaves the machine. OPT-IN (decision 15, T101): `enabled: false` is the default and no
+  # nothing leaves the machine. OPT-IN: `enabled: false` is the default and no
   # CHAMOIS run happens. `enabled: true` passes `funsuite chemical-classification --chamois` and adds `chamois` to
   # the pre-flight (a missing one fails it). With `enabled: false` no flag is passed, the
   # pre-flight does not check it, every `chamois` block stays null and the report says "not
@@ -651,7 +651,7 @@ chemical_classification:
   chamois:
     enabled: false
 
-# NP-Classifier (Chemical Classification, T38, T191; Kim et al. 2021, doi:10.1021/acs.jnatprod.1c00399): upstream's
+# NP-Classifier (Chemical Classification; Kim et al. 2021, doi:10.1021/acs.jnatprod.1c00399): upstream's
 # classifier (mwang87/NP-Classifier at the pinned commit and its three Zenodo models) runs LOCALLY.
 # `funsuite chemical-classification` starts one driver process of the funsuite-npclassifier environment
 # (FUNSUITE_NPCLASSIFIER_ENV, stored by `funsuite setup --tools npclassifier`), which loads the
@@ -661,12 +661,12 @@ chemical_classification:
 # is `enabled`: `false` passes --skip-npclassifier and nothing is run. A SMILES upstream raises on
 # leaves the fields null with the reason in the report's metadata.npclassifier_warnings. The
 # `endpoint`, `timeout_s`, `max_retries`, `requests_per_second` and `cache_dir` keys of the
-# GNPS2 REST call were removed in T191 and stop the workflow when it is parsed. The run is
+# GNPS2 REST call were removed and stop the workflow when it is parsed. The run is
 # bounded by `timeouts.chemical_classification` (`timeouts.npclassifier` for the standalone `funsuite npclassifier`).
 npclassifier:
   enabled: true
 
-# ClassyFire REST service (Chemical Classification, T39; Djoumbou Feunang et al. 2016, doi:10.1186/s13321-016-0174-y).
+# ClassyFire REST service (Chemical Classification; Djoumbou Feunang et al. 2016, doi:10.1186/s13321-016-0174-y).
 # `funsuite chemical-classification` computes the standard InChIKey of each unique Chemical Structure SMILES with RDKit,
 # asks GET {mirror}/entities/{InChIKey}.json (Fiehn lab HTTPS cache of ClassyFire), then
 # GET {endpoint}/entities/{InChIKey}.json (Wishart origin, HTTP only), and, when neither holds
@@ -701,7 +701,7 @@ bioactivity_properties:
   model: "ensemble" # Options: ensemble (any other name aborts the run)
   mem_mb: 8000
   time_min: 60
-  # ADMET-AI (T40, Swanson et al. 2024): the upstream `admet_predict` command profiles every
+  # ADMET-AI (Swanson et al. 2024): the upstream `admet_predict` command profiles every
   # unique Chemical Structure SMILES (RDKit logP, TPSA, HBD/HBA, QED, Lipinski, stereo centres, PAINS/BRENK/
   # NIH alerts and the TDC ADMET endpoints). It runs in workflow/envs/admet_ai.yaml, where the
   # weights ship inside the admet-ai wheel; a missing `admet_predict` fails the pre-flight.
@@ -711,8 +711,8 @@ bioactivity_properties:
     enabled: true
 
 
-# Deep-PK REST service (Bioactivity & Properties, T91; Myung, de Sá & Ascher 2024, doi:10.1093/nar/gkae254).
-# OPT-IN (decision 15, T95): `enabled: false` is the default and NOTHING is sent. Set
+# Deep-PK REST service (Bioactivity & Properties; Myung, de Sá & Ascher 2024, doi:10.1093/nar/gkae254).
+# OPT-IN: `enabled: false` is the default and NOTHING is sent. Set
 # `enabled: true` only if the predicted structures may leave this machine: the rule then passes
 # `funsuite bioactivity-properties --deeppk`, which submits the unique Chemical Structure SMILES as one job to the
 # University of Queensland server (POST {endpoint}, then GET {endpoint} with the job id every
@@ -725,7 +725,7 @@ bioactivity_properties:
 # cached under `cache_dir` by canonical SMILES; a molecule the service refuses or cannot process
 # keeps `deeppk: null` with the reason in metadata.deeppk_error, and so does every molecule left
 # without an answer when the service is unreachable, an HTTP error persists, a job outlives
-# `job_timeout_s` or an answer is malformed (T433): the failure is recorded (also once, in
+# `job_timeout_s` or an answer is malformed: the failure is recorded (also once, in
 # metadata.deeppk.error) and Bioactivity & Properties still writes its report with the PIKAChU and
 # ADMET-AI values, so the rule succeeds. No rate limit is published:
 # requests are sequential and polls `poll_interval_s` apart (jobs took 1-2 minutes on

@@ -147,7 +147,7 @@ def test_the_default_set_is_every_free_member_of_the_release_but_tmbed() -> None
     # TMbed is not run (decision 41, card T329: a near subset of DeepTMHMM2's output at 1.4-1.5 times its run time):
     # no member, no image pinned or pulled, and the record of a run or an install says why
     assert interproscan.member("TMbed") is None and canonical_interproscan_application("tmbed") is None
-    assert "TMbed" not in DEFAULT_APPLICATIONS and "TMbed" in NOT_OFFERED and "decision 41" in NOT_OFFERED["TMbed"] and "T329" not in NOT_OFFERED["TMbed"]
+    assert "TMbed" not in DEFAULT_APPLICATIONS and "TMbed" in NOT_OFFERED and "decision" not in NOT_OFFERED["TMbed"] and "T329" not in NOT_OFFERED["TMbed"]
     assert not any("tmbed" in image for image in INTERPROSCAN_IMAGE_DIGESTS)
     # the licensed members are wired, never in the default set
     assert [m.name for m in LICENSED_MEMBERS] == ["SignalP-Euk", "Phobius"]
@@ -269,7 +269,7 @@ def test_interproscan_data_problems_mirror_find_databases(tmp_path: Path) -> Non
     # TMbed is no member FunSuite runs (card T329): asked for by name, it is refused, saying so
     [refused] = interproscan_data_problems(install, ["Pfam", "tmbed"])
     assert refused.startswith("TMbed: an application of InterProScan 6.0.3.0 that FunSuite does not run: TMbed 1.0.2")
-    assert "decision 41" in refused and "T329" not in refused and refused.endswith("Remove it from --applications / smips.applications.")
+    assert "decision" not in refused and "T329" not in refused and refused.endswith("Remove it from --applications / smips.applications.")
 
     # a missing database directory is named with its member, CATH's at its subdirectory
     (install / "data" / "pfam" / "38.2").rmdir()
@@ -416,6 +416,12 @@ def test_licensed_config_follows_the_copies_installed(tmp_path: Path) -> None:
     (install / "funsuite_install.json").write_text(json.dumps(record), encoding="utf-8")
     (install / LICENSED_CONFIG).write_text(text, encoding="utf-8")
     assert licensed_config_problems(install, SIGNALP) == []
+    # written by an earlier version: another header comment, the same settings, so no setup is asked for again
+    earlier = text.replace("(FunSuite-BGC-NP)", "(FunSuite-BGC-NP, an earlier version)")
+    assert earlier != text and earlier.startswith("// Written by 'funsuite setup'")
+    (install / LICENSED_CONFIG).write_text(earlier, encoding="utf-8")
+    assert licensed_config_problems(install, SIGNALP) == []
+    (install / LICENSED_CONFIG).write_text(text, encoding="utf-8")
     # edited by hand, or gone
     (install / LICENSED_CONFIG).write_text(text.replace("fast", "slow"), encoding="utf-8")
     [problem] = licensed_config_problems(install, SIGNALP)
@@ -809,7 +815,7 @@ def test_bootstrap_interproscan_installs_pipeline_data_and_images(
         entry = record["treegrafter_script"]
         assert entry == {
             "script": "pipeline/bin/treegrafter.py",
-            "source": "upstream's fix, in no release (card T343, board decision 42)",
+            "source": "upstream's fix, in no release",
             "commit": "3c7942bd927886987d52f1dec06bf46a03521366",
             "url": "https://raw.githubusercontent.com/ebi-pf-team/interproscan6/3c7942bd927886987d52f1dec06bf46a03521366/"
             "bin/treegrafter.py",
@@ -2051,7 +2057,7 @@ def test_the_pre_flight_of_panther_refuses_any_treegrafter_script_but_upstreams_
 
     cases = {
         STAND_IN_RELEASE_TREEGRAFTER: f"is still the release's own (sha256 {STAND_IN_RELEASE_SHA256}), with which "
-        "TreeGrafter assigns no PANTHER subfamily (card T326)",
+        "TreeGrafter assigns no PANTHER subfamily",
         b"# edited by hand\n": f"has sha256 {hashlib.sha256(b'# edited by hand' + bytes([10])).hexdigest()}: it is "
         "neither upstream's fix nor the release's script, so it was changed by hand",
         None: "is missing or unreadable",
@@ -2062,7 +2068,7 @@ def test_the_pre_flight_of_panther_refuses_any_treegrafter_script_but_upstreams_
         assert problem == (
             f"PANTHER's TreeGrafter script {script} {found}. FunSuite runs PANTHER only with upstream's fix of it (commit "
             f"3c7942b of ebi-pf-team/interproscan6, pull request #360, sha256 {STAND_IN_FIXED_SHA256}), which 'funsuite "
-            "setup --tools interproscan' installs in its place (card T343); nothing is downloaded at run time. Run "
+            "setup --tools interproscan' installs in its place; nothing is downloaded at run time. Run "
             "'funsuite setup --tools interproscan'."
         )
         # a run with PANTHER (the full set, or PANTHER named) is refused, naming the setup step

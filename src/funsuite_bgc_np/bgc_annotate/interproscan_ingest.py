@@ -151,12 +151,12 @@ SMIPS_DIR = "smips"
 SMIPS_PROTEINS = RUN_PROTEOME
 #: How a chunk names the proteins it sends (the run's ``proteome.identifiers``).
 RUN_IDENTIFIERS = (
-    "the locus tags of the genes of the consolidated BGCs (BGC Annotate's scope, decision 41): one record per locus tag "
+    "the locus tags of the genes of the consolidated BGCs (BGC Annotate's scope): one record per locus tag "
     "of each sequence key, its normalized translation (spec §1.5); InterProScan computes each distinct sequence once"
 )
 #: What the run covers (its record's ``scope``).
 RUN_SCOPE = {
-    "proteins": "the proteins of the consolidated BGCs (BGC Annotate's scope, decision 41)",
+    "proteins": "the proteins of the consolidated BGCs (BGC Annotate's scope)",
     "annotator": ANNOTATOR,
 }
 #: The version of this module's reading of a chunk's runs: raise it with any change to the rows made from the same
@@ -1088,7 +1088,7 @@ def readable_run(run_dir: Path | None, reader: str) -> tuple[Path, dict[str, Any
     if run_dir is None:
         raise InterProScanRunMissing(
             f"{reader} reads the InterProScan run of the BGC proteins that {ANNOTATOR} makes earlier in the same BGC "
-            f"Annotate run (decision 41), and {ANNOTATOR} did not make it in this run: its tool run says why. Fix that "
+            f"Annotate run, and {ANNOTATOR} did not make it in this run: its tool run says why. Fix that "
             "and run funsuite bgc-annotate again (the proteins InterProScan already searched are cached)."
         )
     record = load_interproscan_run(run_dir)
@@ -1860,7 +1860,7 @@ class InterProScanIngest(Annotator):
             "interpro_version": coverage.interpro_version,
             "run": {
                 "dir": _tree_path(run_dir, context.sample_dir),
-                "scope": "the proteins of the consolidated BGCs (decision 41)",
+                "scope": "the proteins of the consolidated BGCs",
                 "proteins": (record.get("proteome") or {}).get("proteins"),
                 "sequence_keys": (record.get("proteome") or {}).get("sequence_keys"),
                 "chunks": len(record.get("chunks") or []),

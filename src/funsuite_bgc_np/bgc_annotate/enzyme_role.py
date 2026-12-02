@@ -249,7 +249,7 @@ def parse_rule(
     # T826: the four steps of the fallbacks, as data
     fallbacks = p20.get("fallbacks")
     if not isinstance(fallbacks, Mapping) or list(fallbacks.get("order") or ()) != list(STEP_IDS):
-        raise EnzymeRoleError(f"P20 fallbacks.order is {list(STEP_IDS)}: a transcription-factor name, a protein-kinase GO term, the enzyme signs, a cellular function (T826)")
+        raise EnzymeRoleError(f"P20 fallbacks.order is {list(STEP_IDS)}: a transcription-factor name, a protein-kinase GO term, the enzyme signs, a cellular function")
     tf = fallbacks.get("transcription_factor_name")
     kinase = fallbacks.get("protein_kinase_go")
     cellular = fallbacks.get("cellular_function")
@@ -279,7 +279,7 @@ def parse_rule(
         raise EnzymeRoleError("P20 fallbacks.ko_rank is {qualifier, max, curation_status}: the qualifier that holds the rank of a KofamScan hit, the highest rank at which an assigned KO gives a role (steps 4a and 4d), proposed or decided")
 
     if not isinstance(p1_membership, Mapping):
-        raise EnzymeRoleError("P1 cluster_membership is a table (T825)")
+        raise EnzymeRoleError("P1 cluster_membership is a table")
     for key in ("database", "claims_qualifier", "claim", "text_qualifier"):
         if not isinstance(p1_membership.get(key), str) or not p1_membership[key]:
             raise EnzymeRoleError(f"P1 cluster_membership {key} is a non-empty string")

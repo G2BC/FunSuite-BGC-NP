@@ -1156,12 +1156,12 @@ def reusable_mibig_rankings(
         return None, f"it cannot be read ({exc})"
     recorded = summary.get("search") if isinstance(summary, dict) else None
     if not isinstance(recorded, dict):
-        return None, "it records no search (written before T98)"
+        return None, "it records no search (written by an earlier version)"
     differing = [name for name in MIBIG_REUSE_FIELDS if recorded.get(name) != search.get(name)]
     if differing:
         reason = "its search differs in " + ", ".join(differing)
         if "record_format" in differing and recorded.get("record_format") is None:
-            reason += " (written before T164: its gene pairs hold no reference gene positions)"
+            reason += " (written by an earlier version: its gene pairs hold no reference gene positions)"
         scope = recorded.get("only")
         if "queries_sha256" in differing and isinstance(scope, list) and scope:
             reason += f" (it searched the predictions of --only {','.join(str(name) for name in scope)})"
@@ -1297,7 +1297,7 @@ def describe_mibig_search(diagnostics: Mapping[str, Any]) -> str:
     if status == "nothing_queried":
         return head + "; nothing was queried, so DIAMOND was not run"
     if status == "not_recorded":
-        return head + "; the DIAMOND counts were not recorded (reused summary written before T109)"
+        return head + "; the DIAMOND counts were not recorded (reused summary written by an earlier version)"
     return (
         head
         + f"; DIAMOND returned {diamond['raw_rows']} row(s), {diamond['rows_kept']} left after the "

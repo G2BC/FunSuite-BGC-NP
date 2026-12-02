@@ -274,7 +274,7 @@ class TestThePins:
         notice = (REPO_ROOT / "NOTICE").read_text(encoding="utf-8")
         assert "ConTP" in notice and "Non-Commercial" in notice
         licences = (REPO_ROOT / "docs" / "third_party_licenses.md").read_text(encoding="utf-8")
-        assert "ConTP" in licences and "decision 13" in licences
+        assert "ConTP" in licences and "Non-Commercial" in licences and "Flagged for the public-release licence review" in licences
 
     def test_the_cutoff_and_the_options_live_in_the_defaults_table(self):
         assert TOOL_DEFAULTS["bgc_annotate"]["contp_max_distance"] == 0.55
