@@ -1,0 +1,89 @@
+LOCUS       NW_003020110              60 bp    DNA     linear   CON 04-MAR-2013
+DEFINITION  Penicillium chrysogenum Wisconsin 54-1255 complete genome, contig
+            Pc00c21.
+ACCESSION   NW_003020110
+VERSION     NW_003020110.1
+SOURCE      Penicillium rubens Wisconsin 54-1255
+  ORGANISM  Penicillium rubens Wisconsin 54-1255
+FEATURES             Location/Qualifiers
+     source          1..5624362
+                     /organism="Penicillium rubens Wisconsin 54-1255"
+                     /mol_type="genomic DNA"
+                     /strain="Wisconsin 54-1255"
+                     /db_xref="taxon:500485"
+                     /chromosome="1"
+     CDS             join(76302..76467,76603..76651,76719..77061)
+                     /locus_tag="Pc21g00370"
+                     /codon_start=1
+                     /product="hypothetical protein"
+                     /protein_id="XP_002567112.1"
+                     /db_xref="GeneID:8306420"
+                     /translation="MILKAKGISEMCDSINIRPTPFCEPSFLLKYMSPILRKTVQTIY
+                     SWELASFASAYVPTTTVTPETVPHVQNHTESFARDIITTHPTVGPGVGDEMASTQGMK
+                     TTQTPSWNNAAMPLALIIPTFTLPTGGAVEAITTAHIPAPTRIGPTIPAEGSGNVVWS
+                     STTRWLTLCYLLLLVVKIIDESRSI"
+     gene            <77536..>78591
+                     /locus_tag="Pc21g00380"
+                     /db_xref="GeneID:8306421"
+     mRNA            join(<77536..78054,78189..78207,78259..78440,
+                     78484..>78591)
+                     /locus_tag="Pc21g00380"
+                     /transcript_id="XM_002567067.1"
+                     /db_xref="GeneID:8306421"
+     CDS             join(77536..78054,78189..78207,78259..78440,78484..78591)
+                     /locus_tag="Pc21g00380"
+                     /codon_start=1
+                     /product="hypothetical protein"
+                     /protein_id="XP_002567113.1"
+                     /db_xref="GeneID:8306421"
+                     /translation="MNRAKTKHTRPSTVWLDESAFCNEQLSPNSTASPHIQPPTIQKI
+                     ATAVITPGSMEPHPGRPNARIPQLNQNPWDTFEPAAGSSQDRSLIFARNKSERGKLVH
+                     IQQLEKQFSPATGFLELMEQVAHPSFLKLLECYHHDASCTLIWEPTEVSVSHILASSC
+                     SITTDELVGIVKPSGDVKIMGVENSCEIKESEMNPATTKLCALADVVTKLMLKNRTYE
+                     WETEIQNLPCQLESISVEEILQNEMFTRDSCEGELKLLVSVANKTAYHGIKSYYARC"
+     gene            complement(<79203..>79959)
+                     /locus_tag="Pc21g00390"
+                     /db_xref="GeneID:8306422"
+     mRNA            complement(<79203..>79959)
+                     /locus_tag="Pc21g00390"
+                     /transcript_id="XM_002567068.1"
+                     /db_xref="GeneID:8306422"
+     CDS             complement(79203..79959)
+                     /locus_tag="Pc21g00390"
+                     /inference="similar to AA sequence:PIR:T51044"
+                     /exception="reasons given in citation"
+                     /note="Pc21g00390"
+                     /codon_start=1
+                     /product="hypothetical protein"
+                     /protein_id="XP_002567114.1"
+                     /db_xref="GeneID:8306422"
+                     /translation="AYLNSLASRTFFNTNILXFLTSSLDILIKLFAAITSKEXYAPSK
+                     LKLXDISFKPNRXKEAIIYAEKDKXLVAIYKELSRYNKNRTXRVISRSKVRDKGYKPL
+                     TLRXVFKIKYNGTYKARLVARGFXXVKDLDFYKVYAIVTKLILFKIFATIAIAKRXLL
+                     HYIDIITTFLYVKLKEPIKIELPKGIXDNYPTNXFIRLLXKTIYRLKXSPYKWYXLLY
+                     NILISIGFYRIXVDYSIFIKDSLYIIVYVNNLLVLSLSGDIIKHFKTTISRYFNISNK
+                     GILERYLAINIHYRESGTKSICAGAAGFGAPLDRVWRWPPGAPFGFSLSRSGLARHX"
+     gene            complement(<81867..>82970)
+                     /locus_tag="Pc21g00400"
+                     /db_xref="GeneID:8306423"
+     mRNA            complement(<81867..>82970)
+                     /locus_tag="Pc21g00400"
+                     /transcript_id="XM_002567069.1"
+                     /db_xref="GeneID:8306423"
+     CDS             complement(81867..82970)
+                     /locus_tag="Pc21g00400"
+                     /note="Pc21g00400"
+                     /codon_start=1
+                     /product="hypothetical protein"
+                     /protein_id="XP_002567115.1"
+                     /db_xref="GeneID:8306423"
+                     /translation="MDTLMTSLAPNVGAILMENISIIQIVSMFSIGAYNALETGIVTF
+                     DSFKRYRGLYFWSMQFASWGILVHAIPAMARFISQASNLPTSIPFMIGWYAMVTGQAV
+                     VLYSRLHLVFSDLRKVRWVLWMIITNACILHIPMTVFFFGLNRGDARFARPAAIFDRI
+                     QSTVFCIQDFVICGIYIYKAVHHFKSAITIRGRDGRNAIIHLFCINILVVILNVLLLL
+                     AEYKLHYIQVSFKTVVYSVKLKLEFSVLNRLRLLTSTNPCICQRGPEDSRRSNDKNIF
+                     GMASSRPVIAPDVSSQSGVTQTDMPRSLRPSIYGSDEALRETSSENMMLPGDAFSSAT
+                     LSESHSNNLSGGSSETLPALELSLSQFSPKFDA"
+ORIGIN
+        1 gattacagat tacagattac agattacaga ttacagatta cagattacag attacagatt
+//

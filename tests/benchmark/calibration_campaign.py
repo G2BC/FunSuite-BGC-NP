@@ -2,20 +2,28 @@
 """Run the calibration campaign's commands for ONE genome, in order, and keep a record of every step. A maintainer script, never run by a pipeline.
 
 The campaign runs one profile on a handful of annotated genomes (``docs/benchmarks/calibration_campaign.md`` says which tools the profile runs and why, how long it takes and what to
-copy back). This script only strings the pipeline's own commands together: it adds no logic to the pipeline, never reads a result, and decides nothing but the order, the folders and
-the stop.
+copy back). This script only strings the pipeline's own commands together: it adds no logic to the pipeline, never reads a result, and decides nothing but the order, the folders, the stop
+and which GenBank file antiSMASH is given (the genome's, or a copy of it that antiSMASH accepts: step ``00-derive-input``).
 
     python tests/benchmark/calibration_campaign.py <genome folder> <output root> <threads> [--tax-id N] [--dry-run] ...
 
 ``<genome folder>`` is a folder holding one GenBank file (or one FASTA with its GFF3), as ``funsuite bgc-mining`` takes it; its name is the sample's name. The steps are:
 
     00-preflight             funsuite setup --check-only --tools <the profile's tools>          (downloads nothing; stops before any hour is spent)
+    00-derive-input          tests/benchmark/derive_antismash_input.py, in process               (only a GenBank antiSMASH would refuse: see below)
     01-bgc-mining            funsuite bgc-mining      antiSMASH, FunBGCeX and f-BGM, the consolidation and its MIBiG (KnownClusterBlast) search
     02-bgc-annotate          funsuite bgc-annotate    the profile's annotators
     03-chemical-structure    funsuite chemical-structure, started from the RAIChU environment ($FUNSUITE_RAICHU_ENV/bin/funsuite: RAIChU is imported in process there)
     04-curated-join          funsuite curated-join
     05..07 (species)         a copy of the production tree, bgc-annotate --holdout species on the copy, curated-join on the copy
     08..10 (genus)           the same with --holdout genus
+
+**An input antiSMASH refuses is given to it as a copy, never as it is and never changed silently.** antiSMASH 8.0.4 stops at the first CDS feature of a GenBank record that shares its location
+with another or whose /translation is longer than its location allows, and NCBI's RefSeq files of two genomes of the campaign (*Botrytis cinerea* B05.10, *Penicillium rubens* Wisconsin
+54-1255) have both. Step ``00-derive-input`` reads the genome folder's one GenBank file and, only when it has such a feature, writes the copy ``derive_antismash_input.py`` makes
+(``<output root>/input/<sample>/``: the GenBank file without those CDS features, ``<file>.dropped.tsv`` naming every one and ``<file>.derivation.json`` with the sha256 of the input and of the copy), and
+``01-bgc-mining`` reads that folder; the step's line in the record names the copy and its drop record. A file that needs nothing is read as published (the step is ``skipped``), and a copy that
+exists for the same input is kept. The trees of the run are made from the copy, so the published file is never what the pipeline's report names as its input.
 
 The three trees are kept side by side, each under the same sample name, in ``<output root>/production``, ``<output root>/holdout-species`` and ``<output root>/holdout-genus``. A hold-out
 copy is made after production has ended and its ``bgc-annotate`` answers from the copy's cache for every annotator but ``reference_homology``: that one searches the BGC proteins again at
@@ -32,25 +40,30 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import json
 import os
 import shlex
 import shutil
 import subprocess
 import sys
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 PRODUCTION = "production"
 HOLDOUT_SPECIES = "holdout-species"
 HOLDOUT_GENUS = "holdout-genus"
 RECORD_DIR = "campaign"
+#: Where the copy of a GenBank file antiSMASH refuses is made, under the output root: ``input/<sample>/``.
+INPUT_DIR = "input"
 RECORD_COLUMNS = ("sample", "step", "status", "exit_status", "minutes", "started_utc", "command")
 
 #: BGC Mining's detectors: the ones the core-extent rule votes over (antiSMASH, FunBGCeX, f-BGM). CASSIS, icsBGC, starfish and CoreFinder are not run.
 MINING_TOOLS = ("antismash", "fbgm", "funbgcex")
 #: The annotators of BGC Annotate in the profile (``funsuite bgc-annotate --annotators``): ``interproscan_ingest`` because ``catalytic_integrity`` reads its run; ``context_ingest`` and
-#: ``reference_homology`` because ``curated_match`` reads their rows; ``kofamscan`` and ``ec_predictor_hitec`` because the EC consensus needs families beside the reference one.
+#: ``reference_homology`` because ``curated_match`` reads their rows; ``kofamscan`` and ``ec_predictor_hitec`` because the EC consensus needs families beside the reference one;
+#: ``self_resistance`` because its curated target panel is read from the InterProScan rows of the same run, which makes the documented producer and target pairs (fellutamide's ``inpE`` in
+#: *A. nidulans*, lovastatin's HMG-CoA reductase in *A. terreus*) the real-data test of the role ``resistance_immunity``.
 ANNOTATORS = (
     "antismash_harvest",
     "interproscan_ingest",
@@ -60,6 +73,7 @@ ANNOTATORS = (
     "curated_match",
     "kofamscan",
     "ec_predictor_hitec",
+    "self_resistance",
 )
 #: What the first step audits (``funsuite setup --check-only --tools``): the tools of the commands below. The licensed tools are not listed: their choice is the host's, and every command
 #: verifies what it needs before it starts anything.
@@ -78,6 +92,7 @@ PREFLIGHT_TOOLS = (
     "go",
     "kofamscan",
     "catalytic_integrity",
+    "busco_lineages",
     "hitec",
     "stachelhaus_nn",
     "paras",
@@ -87,7 +102,8 @@ PREFLIGHT_TOOLS = (
 
 @dataclass(frozen=True)
 class Step:
-    """One step: ``run`` (a command line) or ``copy`` (``src`` to ``dst``, kept when ``dst`` exists)."""
+    """One step: ``run`` (a command line), ``copy`` (``src`` to ``dst``, kept when ``dst`` exists) or ``derive`` (the genome folder ``src`` to the folder ``dst``, only when antiSMASH would
+    refuse its GenBank file: :func:`derive_input`)."""
 
     name: str
     argv: tuple[str, ...] = ()
@@ -98,6 +114,8 @@ class Step:
     def command(self) -> str:
         if self.kind == "copy":
             return f"copy {self.src} {self.dst}"
+        if self.kind == "derive":
+            return f"derive-input {self.src} -> {self.dst} (only when antiSMASH would refuse its GenBank file; 01-bgc-mining then reads the copy's folder)"
         return shlex.join(self.argv)
 
 
@@ -135,6 +153,57 @@ def tree_of(root: Path, mode: str, sample: str) -> Path:
     return root / mode / sample
 
 
+@dataclass
+class InputOutcome:
+    """What ``00-derive-input`` did: its record status (``ok`` made a copy, ``skipped`` read as published or kept a copy), the sentence the record holds and the folder
+    ``01-bgc-mining`` reads in place of the genome folder (``None``: the genome folder, as published)."""
+
+    status: str
+    detail: str
+    folder: Path | None = None
+
+
+def load_derive_tool():
+    """``derive_antismash_input.py`` beside this file, imported when a step needs it (it reads GenBank with Biopython: the other steps need none)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    try:
+        import derive_antismash_input
+    finally:
+        sys.path.pop(0)
+    return derive_antismash_input
+
+
+def single_genbank(folder: Path) -> Path | None:
+    """The one GenBank file of a genome folder (the extensions ``funsuite bgc-mining`` reads), or ``None`` when it holds none or several."""
+    found = sorted(path for path in folder.iterdir() if path.is_file() and path.suffix in (".gbff", ".gbk", ".genbank"))
+    return found[0] if len(found) == 1 else None
+
+
+def derive_input(folder: Path, copy_folder: Path) -> InputOutcome:
+    """Give antiSMASH the copy of the folder's GenBank file that ``derive_antismash_input.py`` makes, when the file has a CDS feature antiSMASH refuses, else the file as published.
+    A copy made for the same input (the sha256 of the file and of the copy are the record's) is kept. The record names the copy, its drop record and the sha256 of both files."""
+    source = single_genbank(folder)
+    if source is None:
+        return InputOutcome("skipped", f"read as published: {folder} holds no single GenBank file to look at")
+    tool = load_derive_tool()
+    target = copy_folder / source.name
+    derivation = copy_folder / f"{source.name}.derivation.json"
+    sentence = lambda record: (  # noqa: E731
+        f"{tool.summary_line(record)}; the copy {target}, its drop record {copy_folder / record['dropped_record']['file']} (sha256 {record['dropped_record']['sha256'][:12]}) and {derivation}"
+    )
+    if target.is_file() and derivation.is_file():
+        try:
+            earlier = json.loads(derivation.read_text(encoding="utf-8"))
+            if earlier["input"]["sha256"] == tool.sha256_of(source) and earlier["output"]["sha256"] == tool.sha256_of(target):
+                return InputOutcome("skipped", f"kept the copy made earlier of {source.name}: {sentence(earlier)}", copy_folder)
+        except (KeyError, ValueError):
+            pass  # a record that cannot be read is made again
+    record = tool.derive(source, target)
+    if record is None:
+        return InputOutcome("skipped", f"read as published: {source.name} has no CDS feature antiSMASH refuses (sha256 {tool.sha256_of(source)[:12]})")
+    return InputOutcome("ok", f"derived {source.name}: {sentence(record)}", copy_folder)
+
+
 def build_plan(genome: Path, root: Path, threads: int, options: Options) -> list[Step]:
     """The steps for one genome, in order. Pure: it reads and writes nothing."""
     sample = genome.name
@@ -157,6 +226,7 @@ def build_plan(genome: Path, root: Path, threads: int, options: Options) -> list
     ]
     steps = [
         Step("00-preflight", (*funsuite, "setup", "--check-only", "--tools", ",".join(PREFLIGHT_TOOLS), "--log-dir", str(root / RECORD_DIR / sample / "preflight-logs"))),
+        Step("00-derive-input", kind="derive", src=genome, dst=root / INPUT_DIR / sample),
         Step("01-bgc-mining", tuple(mining)),
         Step("02-bgc-annotate", (*funsuite, "bgc-annotate", str(production), *cpus, *annotate_flags)),
         Step("03-chemical-structure", (*options.structure_funsuite, "chemical-structure", str(production), *cpus, "--skip-bgc-map")),
@@ -229,24 +299,36 @@ def run_command(argv: tuple[str, ...], log: Path) -> int:
 
 
 def run_plan(plan: list[Step], sample: str, root: Path) -> int:
-    """Run the steps in order; return 0, or 1 at the first step that fails (its command is printed)."""
+    """Run the steps in order; return 0, or 1 at the first step that fails (its command is printed). A ``derive`` step that made (or kept) a copy of the GenBank file puts the copy's
+    folder in the place of the genome folder in the commands after it, and the record names what each command was given."""
     record = record_path(root, sample)
     started_all = time.monotonic()
+    published: str | None = None  # the genome folder, as the commands name it, and ``copy_folder``: the folder of the copy that replaces it
+    copy_folder: Path | None = None
     for step in plan:
+        if copy_folder is not None and published is not None:
+            step = replace(step, argv=tuple(str(copy_folder) if argument == published else argument for argument in step.argv))
         started = datetime.datetime.now(datetime.UTC)
         begin = time.monotonic()
         say(f"== {sample} {step.name}: {step.command()}")
-        status, exit_status = "ok", 0
+        status, exit_status, command = "ok", 0, step.command()
         try:
             if step.kind == "copy":
                 assert step.src is not None and step.dst is not None
                 status = copy_tree(step.src, step.dst)
+            elif step.kind == "derive":
+                assert step.src is not None and step.dst is not None
+                outcome = derive_input(step.src, step.dst)
+                status, command = outcome.status, f"derive-input {step.src}: {outcome.detail}"
+                if outcome.folder is not None:
+                    published, copy_folder = str(step.src), outcome.folder
+                say(f"  {outcome.detail}")
             else:
                 exit_status = run_command(step.argv, root / RECORD_DIR / sample / f"{step.name}.log")
                 status = "ok" if exit_status == 0 else "failed"
         except KeyboardInterrupt:
             status, exit_status = "interrupted", 130
-        except (OSError, shutil.Error) as exc:
+        except (OSError, shutil.Error, ValueError, RuntimeError) as exc:
             status, exit_status = "failed", 1
             say(f"  {exc}")
         minutes = (time.monotonic() - begin) / 60
@@ -259,13 +341,13 @@ def run_plan(plan: list[Step], sample: str, root: Path) -> int:
                 "exit_status": str(exit_status),
                 "minutes": f"{minutes:.2f}",
                 "started_utc": started.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                "command": step.command(),
+                "command": command,
             },
         )
         say(f"   {status}, exit {exit_status}, {minutes:.2f} min")
         if status in ("failed", "interrupted"):
             log = root / RECORD_DIR / sample / f"{step.name}.log"
-            say(f"FAILED {sample} {step.name} (exit {exit_status}): {step.command()}")
+            say(f"FAILED {sample} {step.name} (exit {exit_status}): {command}")
             if step.kind == "run":
                 say(f"  its output: {log}")
             say(f"  the record: {record}; run the same command again to continue (finished work is kept)")

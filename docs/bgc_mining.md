@@ -204,6 +204,16 @@ bacterial and fungal ones; with `--taxon fungi` the fungal cutoff and neighbourh
   An input whose every record is circular is refused before antiSMASH starts, naming the profiles
   without CASSIS. A FASTA + GFF3 input has no topology and a profile without `--cassis` gives
   antiSMASH the whole input, as before.
+- **A GenBank annotation antiSMASH refuses is reported in plain words, never changed.** antiSMASH 8.0.4 stops at the first CDS feature that shares its location with another
+  ("Multiple CDS features have the same location": NCBI RefSeq writes each alternative transcript as a CDS feature of its own, as in *Botrytis cinerea* B05.10, GCF_000143535.2) or whose
+  `/translation` is longer than its location allows ("translation longer than location allows": a RefSeq CDS with the exception "reasons given in citation", as 84 of *Penicillium rubens*
+  Wisconsin 54-1255, GCF_000226395.1). It stops within seconds, and its own line used to be only in the tool's log: the step said `CalledProcessError ... returned non-zero exit status 1`.
+  When the last lines antiSMASH wrote are one of those two, the step now fails with `AntismashInputError` (`mining.antismash_input_problem`) naming the file, the location or the gene and
+  the sizes, that antiSMASH stops at the first it meets so the file may hold more, that **FunSuite does not change an input**, and what to give it instead: a copy without those CDS
+  features, which `tests/benchmark/derive_antismash_input.py <input.gbff> <copy.gbff>` of the repository writes (the first CDS feature of each location is kept, so no protein is lost when
+  the features share their translation; a CDS with a translation that does not fit is left out, and its gene with it), beside a record of every feature it leaves out and the sha256 of
+  both files (`docs/benchmarks/calibration_campaign.md` section 4 says which genomes of the calibration campaign need it, and what each loses). The message is also in the tool's log. Any other
+  antiSMASH failure stays what it was.
 - **Web jobs** record the profile and what it passes in `metadata.parameters.bgc_mining.antismash`:
   `annotation_profile`, `analysis_toggles`, `hmmdetection_strictness` (data dictionary §1.C).
 

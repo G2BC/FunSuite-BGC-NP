@@ -729,6 +729,56 @@ def test_run_antismash_with_a_reporter_runs_it_in_its_own_process_group(
     assert reporter.run_command.call_args.kwargs["new_session"] is False
 
 
+#: The last lines antiSMASH 8.0.4 wrote when it refused two RefSeq files (a *Botrytis cinerea* B05.10 record and a *Penicillium rubens* Wisconsin 54-1255 record), as the run's log kept them.
+ANTISMASH_REPEATED_LOCATION_OUTPUT = (
+    "ERROR    02/12 14:24:51   Multiple CDS features have the same location: join{[198917:204108](+), [204158:205270](+)}\n"
+    "ERROR: Multiple CDS features have the same location: join{[198917:204108](+), [204158:205270](+)}\n"
+)
+ANTISMASH_LONG_TRANSLATION_OUTPUT = (
+    "ERROR    02/12 14:30:20   translation longer than location allows: 999 > 757: Pc21g00390\n"
+    "ERROR: translation longer than location allows: 999 > 757: Pc21g00390\n"
+)
+
+
+def test_a_refused_annotation_is_said_in_plain_words_with_what_to_do() -> None:
+    from funsuite_bgc_np.mining import ANTISMASH_INPUT_SCRIPT, antismash_input_problem
+
+    repeated = antismash_input_problem(ANTISMASH_REPEATED_LOCATION_OUTPUT, "/data/GCF_000143535.2/GCF_000143535.2.gbff")
+    assert repeated is not None
+    assert "antiSMASH refused GCF_000143535.2.gbff" in repeated and "/data/" not in repeated  # the file's name, not its path
+    assert "join{[198917:204108](+), [204158:205270](+)}" in repeated and "the same location" in repeated and "alternative transcript" in repeated
+    assert "stops at the first it meets" in repeated and "may hold more" in repeated
+    assert "FunSuite does not change an input" in repeated and ANTISMASH_INPUT_SCRIPT in repeated and "first CDS feature of each location" in repeated
+    long = antismash_input_problem(ANTISMASH_LONG_TRANSLATION_OUTPUT, "GCF_000226395.1.gbff")
+    assert long is not None
+    assert "Pc21g00390" in long and "needs 999 bases" in long and "location holds 757" in long and "reasons given in citation" in long
+    assert "FunSuite does not change an input" in long and ANTISMASH_INPUT_SCRIPT in long and "loses those genes" in long
+    # a translation fault that names no gene still reads
+    assert "the CDS feature has a /translation that needs 30 bases" in antismash_input_problem("translation longer than location allows: 30 > 12\n", "x.gbk")
+    # nothing else is explained away: other failures, and no output at all, are the caller's own
+    assert antismash_input_problem("ERROR: cannot read the databases\n", "x.gbk") is None and antismash_input_problem("", "x.gbk") is None
+
+
+def test_run_antismash_raises_the_plain_reason_when_antismash_refuses_the_annotation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from funsuite_bgc_np.mining import AntismashInputError
+
+    _fake_meme_suite(tmp_path, monkeypatch)
+    touch_files(tmp_path, "genome.gbff")
+    for output, words in ((ANTISMASH_REPEATED_LOCATION_OUTPUT, "the same location"), (ANTISMASH_LONG_TRANSLATION_OUTPUT, "translation")):
+        reporter = MagicMock()
+        reporter.run_command.side_effect = subprocess.CalledProcessError(1, ["antismash"], output=output)
+        with patch("funsuite_bgc_np.mining.find_antismash_binaries", return_value=_FOUND):
+            with pytest.raises(AntismashInputError, match="FunSuite does not change an input") as raised:
+                run_antismash(tmp_path, output_dir=tmp_path / "results", reporter=reporter, log_file=tmp_path / "a.log")
+        assert words in str(raised.value) and isinstance(raised.value.__cause__, subprocess.CalledProcessError)
+        reporter.record.assert_called_once_with(tmp_path / "a.log", str(raised.value))  # the tool's own log says it too
+    # a failure that is none of the two stays what it was: antiSMASH's exit status, with the command
+    reporter = MagicMock()
+    reporter.run_command.side_effect = subprocess.CalledProcessError(1, ["antismash"], output="ERROR: something else\n")
+    with patch("funsuite_bgc_np.mining.find_antismash_binaries", return_value=_FOUND), pytest.raises(subprocess.CalledProcessError):
+        run_antismash(tmp_path, output_dir=tmp_path / "results", reporter=reporter, log_file=tmp_path / "a.log")
+
+
 @pytest.mark.parametrize("profile", ["comprehensive", "standard", "minimal"])
 def test_a_profile_without_cassis_needs_no_meme(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, profile: str) -> None:
     monkeypatch.setenv("PATH", str(tmp_path / "nothing-here"))

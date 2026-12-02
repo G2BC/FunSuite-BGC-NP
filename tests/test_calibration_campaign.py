@@ -16,6 +16,8 @@ from pathlib import Path
 
 import pytest
 
+from test_derive_antismash_input import BOTRYTIS, text_without
+
 SCRIPT = Path(__file__).resolve().parents[1] / "tests" / "benchmark" / "calibration_campaign.py"
 GUIDE = Path(__file__).resolve().parents[1] / "docs" / "benchmarks" / "calibration_campaign.md"
 SAMPLE = "GCF_000000000.1"
@@ -24,6 +26,10 @@ GENOMES = (("GCF_000011425.1", "227321"), ("GCF_000149615.1", "341663"), ("GCF_0
 #: The *P. rubens* assembly (Wisconsin 54-1255) is an argument of the guide's commands: an accession and its taxon.
 PRUB_ASSEMBLY, PRUB_TAXON = "GCF_000226395.1", "500485"
 LICENSED_TOOLS = {"signalp6", "phobius", "deeploc2", "targetp"}
+
+#: A GenBank file antiSMASH accepts (a real excerpt of a RefSeq file without its repeated CDS feature), and one it refuses (the excerpt as NCBI publishes it).
+CLEAN_GENBANK = text_without(BOTRYTIS.read_text(), protein="XP_024545930.1")
+REFUSED_GENBANK = BOTRYTIS.read_text()
 
 #: A program that stands in for ``funsuite``: it appends its arguments to $CAMPAIGN_CALLS, fails when its sub-command is $CAMPAIGN_FAIL_ON, and makes the folder a real
 #: ``bgc-mining`` would (the sample's tree), so that the runner has a production tree to copy.
@@ -60,7 +66,7 @@ class Harness:
         self.campaign = campaign
         self.genome = tmp_path / "genomes" / SAMPLE
         self.genome.mkdir(parents=True)
-        (self.genome / f"{SAMPLE}.gbff").write_text("LOCUS       x\n//\n")
+        (self.genome / f"{SAMPLE}.gbff").write_text(CLEAN_GENBANK)
         self.stand_in = tmp_path / "stand_in.py"
         self.stand_in.write_text(STAND_IN)
         self.calls_file = tmp_path / "calls.jsonl"
@@ -91,6 +97,7 @@ def test_the_plan_is_the_profile_in_order(campaign, tmp_path):
     plan = campaign.build_plan(genome, root, 6, campaign.Options(tax_id="227321", structure_funsuite=("/raichu/bin/funsuite",)))
     assert [step.name for step in plan] == [
         "00-preflight",
+        "00-derive-input",
         "01-bgc-mining",
         "02-bgc-annotate",
         "03-chemical-structure",
@@ -103,8 +110,10 @@ def test_the_plan_is_the_profile_in_order(campaign, tmp_path):
         "10-curated-join-genus",
     ]
     by_name = {step.name: step for step in plan}
+    derive = by_name["00-derive-input"]
+    assert (derive.kind, derive.src, derive.dst) == ("derive", genome, root / "input" / SAMPLE)
     mining = by_name["01-bgc-mining"].argv
-    assert mining[:3] == ("funsuite", "bgc-mining", str(genome))
+    assert mining[:3] == ("funsuite", "bgc-mining", str(genome))  # the genome as published: the derive step puts its copy's folder here when it makes one
     assert mining[mining.index("--tools") + 1] == "antismash,fbgm,funbgcex"
     assert mining[mining.index("--output-dir") + 1] == str(root / "production")
     assert mining[mining.index("--cpus") + 1] == "6" and "--skip-bigscape" in mining and mining[mining.index("--tax-id") + 1] == "227321"
@@ -163,7 +172,7 @@ def test_the_search_depth_of_the_holdout_steps_is_chosen_and_checked_before_anyt
 def test_no_holdout_stops_the_plan_at_production(campaign, tmp_path):
     plan = campaign.build_plan(tmp_path / SAMPLE, tmp_path / "root", 4, campaign.Options(holdouts=False, antismash_profile="comprehensive"))
     assert [step.name for step in plan][-1] == "04-curated-join"
-    mining = plan[1].argv
+    mining = next(step for step in plan if step.name == "01-bgc-mining").argv
     assert mining[mining.index("--antismash-annotation-profile") + 1] == "comprehensive"
 
 
@@ -172,13 +181,59 @@ def test_a_run_goes_through_the_steps_in_order_and_records_each(setup):
     assert setup.calls()[1][setup.calls()[1].index("--tax-id") + 1] == "330879"
     assert [call[0] for call in setup.calls()] == ["setup", "bgc-mining", "bgc-annotate", "chemical-structure", "curated-join", "bgc-annotate", "curated-join", "bgc-annotate", "curated-join"]
     rows = setup.record()
-    assert [row["step"] for row in rows][:3] == ["00-preflight", "01-bgc-mining", "02-bgc-annotate"] and len(rows) == 11
-    assert {row["status"] for row in rows} == {"ok"} and {row["exit_status"] for row in rows} == {"0"}
+    assert [row["step"] for row in rows][:4] == ["00-preflight", "00-derive-input", "01-bgc-mining", "02-bgc-annotate"] and len(rows) == 12
+    assert {row["status"] for row in rows} == {"ok", "skipped"} and {row["exit_status"] for row in rows} == {"0"}
+    assert [row["step"] for row in rows if row["status"] == "skipped"] == ["00-derive-input"]  # a file antiSMASH accepts is read as published
+    assert rows[1]["command"].startswith("derive-input ") and "read as published" in rows[1]["command"] and not (setup.root / "input").exists()
+    assert setup.calls()[1][1] == str(setup.genome)  # bgc-mining is given the genome folder itself
     assert all(float(row["minutes"]) >= 0 and row["started_utc"].endswith("Z") and row["sample"] == SAMPLE for row in rows)
-    assert rows[1]["command"].startswith(sys.executable) and "bgc-mining" in rows[1]["command"]
+    assert rows[2]["command"].startswith(sys.executable) and "bgc-mining" in rows[2]["command"]
     for mode in ("production", "holdout-species", "holdout-genus"):  # the three trees side by side, under the same sample name
         assert (setup.root / mode / SAMPLE / "mined.txt").read_text() == "mined"
     assert (setup.root / "campaign" / SAMPLE / "01-bgc-mining.log").read_text().endswith("stand-in bgc-mining\n")
+
+
+def test_a_genbank_antismash_refuses_is_given_to_it_as_a_copy_and_the_record_names_the_copy_and_its_drop_record(setup, campaign):
+    (setup.genome / f"{SAMPLE}.gbff").write_text(REFUSED_GENBANK)
+    assert setup.run() == 0
+    copy = setup.root / "input" / SAMPLE
+    rows = {row["step"]: row for row in setup.record()}
+    assert rows["00-derive-input"]["status"] == "ok"
+    named = rows["00-derive-input"]["command"]
+    assert "1 CDS feature(s) left out of 3" in named and str(copy / f"{SAMPLE}.gbff") in named and f"{SAMPLE}.gbff.dropped.tsv" in named and f"{SAMPLE}.gbff.derivation.json" in named
+    assert (copy / f"{SAMPLE}.gbff").read_text() == CLEAN_GENBANK and (copy / f"{SAMPLE}.gbff.dropped.tsv").is_file()
+    assert (setup.genome / f"{SAMPLE}.gbff").read_text() == REFUSED_GENBANK  # the published file is never touched
+    mining = setup.calls()[1]
+    assert mining[0] == "bgc-mining" and mining[1] == str(copy) and str(setup.genome) not in mining and str(copy) in rows["01-bgc-mining"]["command"]
+    assert (setup.root / "production" / SAMPLE / "mined.txt").exists()  # the tree is named after the sample, as the copy's folder is
+    # a second run keeps the copy: nothing is made again, and bgc-mining still reads it
+    before = (copy / f"{SAMPLE}.gbff").stat().st_mtime_ns
+    assert setup.run() == 0
+    again = [row for row in setup.record() if row["step"] == "00-derive-input"][-1]
+    assert again["status"] == "skipped" and "kept the copy made earlier" in again["command"] and (copy / f"{SAMPLE}.gbff").stat().st_mtime_ns == before
+    assert setup.calls()[-8][:2] == ["bgc-mining", str(copy)]
+    # an input that changed is derived again
+    (setup.genome / f"{SAMPLE}.gbff").write_text(REFUSED_GENBANK.replace("hypothetical protein", "another product", 1))
+    assert setup.run() == 0
+    assert [row for row in setup.record() if row["step"] == "00-derive-input"][-1]["status"] == "ok"
+    assert "another product" in (copy / f"{SAMPLE}.gbff").read_text()
+
+
+def test_a_folder_with_no_single_genbank_file_is_read_as_published(setup):
+    (setup.genome / f"{SAMPLE}.gbff").unlink()
+    (setup.genome / "genome.fna").write_text(">x\nACGT\n")
+    assert setup.run() == 0
+    row = next(row for row in setup.record() if row["step"] == "00-derive-input")
+    assert row["status"] == "skipped" and "no single GenBank file" in row["command"] and setup.calls()[1][1] == str(setup.genome)
+
+
+def test_a_genbank_file_that_cannot_be_read_stops_the_run_before_any_hour_is_spent(setup, capsys):
+    (setup.genome / f"{SAMPLE}.gbff").write_text("LOCUS       TESTREC                   60 bp    DNA     linear   CON 01-JAN-2026\nFEATURES             Location/Qualifiers\n     CDS             1..\n//\n")
+    assert setup.run() == 1
+    assert [call[0] for call in setup.calls()] == ["setup"]  # the pre-flight ran, nothing after the failed step
+    rows = setup.record()
+    assert [(row["step"], row["status"]) for row in rows][-1] == ("00-derive-input", "failed")
+    assert "FAILED" in capsys.readouterr().out
 
 
 def test_it_stops_at_the_first_failure_and_names_the_command(setup, monkeypatch, capsys):
@@ -209,7 +264,7 @@ def test_a_rerun_runs_the_commands_again_and_keeps_the_holdout_trees(setup):
     assert kept.read_text() == "made after the copy"  # a tree that exists is never copied over
     assert len(setup.calls()) == 2 * 9  # every command is run again: the pipeline's caches decide what it redoes
     rows = setup.record()
-    assert len(rows) == 22 and [row["status"] for row in rows[11:] if "copy" in row["step"]] == ["skipped", "skipped"]
+    assert len(rows) == 24 and [row["status"] for row in rows[12:] if "copy" in row["step"]] == ["skipped", "skipped"]
 
 
 def test_an_interrupted_copy_is_never_taken_for_a_finished_one(setup):
@@ -259,7 +314,7 @@ def test_every_option_of_every_command_is_one_the_pipeline_parses(campaign, tmp_
         if step.kind == "run":
             args = parser.parse_args(list(step.argv[1:]))  # exits (and fails the test) on an unknown option or value
             assert args.command == step.argv[1]
-    annotate = parser.parse_args(list(plan[2].argv[1:]))
+    annotate = parser.parse_args(list(next(step for step in plan if step.name == "02-bgc-annotate").argv[1:]))
     assert annotate.annotators == ",".join(campaign.ANNOTATORS) and annotate.no_deeptmhmm2 is True and annotate.reference_search_depth == 25
     holdout = parser.parse_args(list(next(step for step in plan if step.name == "06-bgc-annotate-species").argv[1:]))
     assert holdout.holdout == "species" and holdout.reference_search_depth == 0  # `all` is DIAMOND's --max-target-seqs 0
@@ -270,12 +325,16 @@ def test_the_annotators_and_preflight_cover_what_the_commands_need(campaign):
     from funsuite_bgc_np.bgc_annotate import runner  # noqa: F401 (registers the annotators)
     from funsuite_bgc_np.bgc_annotate.annotator import resolve_annotators
 
-    resolve_annotators(list(campaign.ANNOTATORS))  # a missing dependency (an annotator that reads another's run) is a ValueError
+    resolved = resolve_annotators(list(campaign.ANNOTATORS))  # a missing dependency (an annotator that reads another's run) is a ValueError
+    # self_resistance reads the InterProScan rows of its curated target panel (without them the panel is "not read" and no gene takes the role resistance_immunity): they are in the profile
+    reads = next(a for a in resolved if a.name == "self_resistance").reads_rows
+    assert "self_resistance" in campaign.ANNOTATORS and reads and set(reads) <= set(campaign.ANNOTATORS)
     needed = set(setup_tools.required_tools_for_step("bgc_annotate", annotators=list(campaign.ANNOTATORS)))
     needed |= set(setup_tools.required_tools_for_step("chemical_structure", paras=True, skip_bgc_map=True))
     needed |= set(setup_tools.required_tools_for_consolidation(skip_bigscape=True))
     needed |= set(campaign.MINING_TOOLS)
     assert needed - LICENSED_TOOLS <= set(campaign.PREFLIGHT_TOOLS)
+    assert {"busco_lineages", "taxdump"} <= needed  # what self_resistance needs, and the pre-flight audits it
 
 
 def test_the_guide_quotes_what_the_runner_runs(campaign):

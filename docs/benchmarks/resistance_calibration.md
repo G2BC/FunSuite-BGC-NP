@@ -25,7 +25,10 @@ reused); the script is `tests/benchmark/resistance_calibration.py`; the test is 
   CDS features of alternative transcripts, 706 repeated features) and that of *P. rubens* ("translation longer than location allows": 84 CDS whose stated translation is longer than their location, annotated
   with the exception "reasons given in citation"). Their run took a copy of the file with the repeated CDS features (and, for *P. rubens*, those 84 CDS) left out: the proteome of *B. cinerea* is unchanged
   (the same location gives the same protein, the kept feature keeps its locus tag) and *P. rubens* loses 84 of 12,791 genes (0.7 %). The unmodified files are the ones the panel pins and the script
-  reads for the assembly's own labels. Both runs read the derived copy; their results are in the records.
+  reads for the assembly's own labels. Both runs read the derived copy; their results are in the records. `tests/benchmark/derive_antismash_input.py` makes that copy (the first CDS feature of
+  each location is kept; a CDS whose translation does not fit its location is left out) and writes a record of every feature it leaves out with the sha256 of both files: the records of
+  the two assemblies are committed beside their truth sets (`tests/benchmark/truth_sets/<assembly>/antismash_input_dropped.tsv.gz`), and its copies have the same CDS features as the
+  ones these runs read. `calibration_campaign.md` section 4 says what each copy loses.
 * **Compute.** One genome at a time at 3 CPUs, on a laptop shared with other jobs (so slower than the first run: annotation 3.2 to 5.5 min here against 2.4 to 2.8 min on 2026-11-05):
 
 | Genome | Class | Mb | BGCs (antiSMASH regions) | Candidate genes | Mining, min | Annotation, min |
