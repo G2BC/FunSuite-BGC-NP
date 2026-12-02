@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# FunSuite-BGC-NP over the curated Starbase Starships, DeepTMHMM2 left out (README.md beside this file). One Starship at a time with every CPU, or
-# --workers N Starships at a time with --cpus threads each. Works in bash 3.2 (macOS /bin/bash) and bash 5 (Linux).
+# FunSuite-BGC-NP over the curated Starbase Starships, or with --whole-export over every record of the export, DeepTMHMM2 left out (README.md beside
+# this file). One Starship at a time with every CPU, or --workers N Starships at a time with --cpus threads each. Works in bash 3.2 (macOS /bin/bash)
+# and bash 5 (Linux).
 # A failed Starship is recorded in failed.tsv and the batch goes on; run this script again to resume (completed and failed Starships are skipped,
 # --retry-failed runs the failed ones again). Options are batch_driver.py's: run_batch.sh --help
 #
@@ -8,8 +9,9 @@
 #   export STARBASE_EXPORT=/path/to/starbase-0.4.0-pre-genbank
 #   scripts/starbase_batch/run_batch.sh --only SSB000003.1
 #   nohup scripts/starbase_batch/run_batch.sh > ~/funsuite-batch/batch.out 2>&1 &
-# On the Linux workstation (README.md, "On a Linux workstation"): --workers 4 --cpus 8 --batch-dir /data/funsuite/funsuite-batch/starbase-curated
-# Results go to ~/funsuite-batch/starbase-curated unless --batch-dir names another folder.
+# On the Linux workstation (README.md, "On a Linux workstation"): --workers 12 --cpus 4 --batch-dir /data/funsuite/funsuite-batch/starbase-curated
+# The whole export (README.md, "The whole export"): add --whole-export and name another --batch-dir, with 137 GB or more free on its disk.
+# Results go to ~/funsuite-batch/starbase-curated (~/funsuite-batch/starbase-whole-export with --whole-export) unless --batch-dir names another folder.
 # To stop after the Starships that run: touch <batch dir>/STOP. At once: kill $(cat <batch dir>/batch.pid). To resume: run again.
 set -u
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

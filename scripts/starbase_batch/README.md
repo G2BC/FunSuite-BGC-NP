@@ -1,6 +1,6 @@
 # Starbase curated Starship batch
 
-This folder runs FunSuite-BGC-NP over the 368 curated Starships of Starbase 0.4.0-pre. v0.1.0 ran them one at a time on one Mac; v0.2.0 runs all 368 again on a Linux workstation, the Linux workstation, twelve at a time on all its 48 threads (`--workers`, "On a Linux workstation" below). Each Starship's genes are predicted (Gene Prediction) and annotated, and each Starship is searched for biosynthetic gene clusters (BGCs) through the five analysis steps. The run produces the per-Starship results and the batch-wide tables behind the Mycology Nordics 2026 poster.
+This folder runs FunSuite-BGC-NP over the 368 curated Starships of Starbase 0.4.0-pre, or over the whole export, all 4,673 records (`--whole-export`, "The whole export" below). v0.1.0 ran the 368 one at a time on one Mac; v0.2.0 ran them again on a Linux workstation, twelve at a time on all its 48 threads (`--workers`, "On a Linux workstation" below). Each Starship's genes are predicted (Gene Prediction) and annotated, and each Starship is searched for biosynthetic gene clusters (BGCs) through the five analysis steps. The run produces the per-Starship results and the batch-wide tables behind the Mycology Nordics 2026 poster.
 
 A Starship that fails is recorded with its reason, and the batch moves on to the next one. Failures are revisited by hand at the end.
 
@@ -8,7 +8,7 @@ A Starship that fails is recorded with its reason, and the batch moves on to the
 | --- | --- |
 | `run_batch.sh` | A bash script (macOS `/bin/bash` 3.2 and Linux bash 5) that activates the `funsuite-bgc-np` conda environment and starts the driver. This is the command you run. |
 | `batch_driver.py` | The batch itself: one job per Starship through private FunSuite web servers (one per worker), failure handling, resume, summaries and the record of the environment. |
-| `curated_ids.txt` | The 368 Starbase accessions the batch runs. |
+| `curated_ids.txt` | The 368 Starbase accessions the batch runs by default. `--ids FILE` names another list (one accession a line); `--whole-export` takes every accession of the export instead. |
 | `ENVIRONMENT-macos-arm64.md` | The Mac, tool environments and databases this release was prepared on, written by `run_batch.sh --environment`. |
 | `ENVIRONMENT-linux-x86_64.md` | The same record for the Linux workstation, written on that host (see "On a Linux workstation"; present once it has been). |
 
@@ -99,7 +99,7 @@ Some environments have no osx-arm64 build and run as osx-64 under Rosetta 2: ant
 1. FunSuite-BGC-NP installed with `funsuite setup` (repository `README.md`, "Installation & Automated Setup"). `funsuite setup --check-only` must end with every tool ready.
 2. Where InterProScan runs in a container (its install record, `third_party/interproscan-6.0.3.0/funsuite_install.json`, names `docker` or `podman`: the Mac), that engine running (OrbStack or Docker Desktop). With DeepTMHMM2 left out, the engine needs no 8 GB memory floor. Where InterProScan runs natively (the Linux workstation), no container engine is needed or checked.
 3. The Starbase GenBank export on disk, named in `STARBASE_EXPORT`.
-4. About 25 GB free for the results. The script refuses to start with less than 40 GB free.
+4. Free disk for the results: about 17 GB for the 368 curated Starships, about 110 GB for the whole export (see "The whole export"). The script refuses to start with less free space than the Starships still to run are expected to need, and never with less than 40 GB free.
 5. Network access for the NCBI host-genome lookup (cached), ClassyFire and Deep-PK.
 
 ## How to run it
@@ -125,7 +125,7 @@ nohup scripts/starbase_batch/run_batch.sh > ~/funsuite-batch/batch.out 2>&1 &
 tail -f ~/funsuite-batch/starbase-curated/logs/driver.log
 ```
 
-Results go to `~/funsuite-batch/starbase-curated`; `--batch-dir DIR` names another folder. Other options are listed by `scripts/starbase_batch/run_batch.sh --help`.
+Results go to `~/funsuite-batch/starbase-curated` (`~/funsuite-batch/starbase-whole-export` with `--whole-export`); `--batch-dir DIR` names another folder. Other options are listed by `scripts/starbase_batch/run_batch.sh --help`.
 
 ### Stopping and resuming
 
@@ -199,6 +199,55 @@ Once `funsuite setup` has finished, write the Linux environment record (the fold
 scripts/starbase_batch/run_batch.sh --environment --batch-dir /data/funsuite/funsuite-batch/starbase-curated > scripts/starbase_batch/ENVIRONMENT-linux-x86_64.md
 ```
 
+## The whole export
+
+`--whole-export` runs every accession of the export's `MANIFEST.tsv` instead of a list. It cannot be given with `--ids`. Everything else is the same as for the curated batch: the options of each job, the failure handling, the stop and resume files and the outputs. The log's line `N Starships listed from ...` and the `Starships run` row of `logs/environment-*.md` (the `input` entry of the `.json`) say which list was run and how many records it holds.
+
+The export of Starbase 0.4.0-pre is a superset of the curated batch: the same `MANIFEST.tsv` (sha256 `d00d6d4ac6f6cbecc571281b1b3fab0c9471fa6b326f7f2b157237086fd493c8`) holds the 368 curated accessions among all its records. Results go to `~/funsuite-batch/starbase-whole-export` unless `--batch-dir` names another folder, so that they never share a folder with the curated batch's (a re-run resumes whatever its folder holds).
+
+| Measure | Value |
+| --- | --- |
+| Records | 4,673 (4,670 distinct sequences) |
+| Total length | 329.7 Mb |
+| Shortest, longest | 7,466 bp, 795,053 bp |
+| 100 kb or longer | 715 |
+
+What it takes on the Linux workstation. These figures were measured on the 368 curated Starships of v0.2.0 (twelve at a time, four threads each, `summary.tsv` and the results folders of that batch) and are scaled to the 329.7 Mb of the export; a later version can differ.
+
+| | The 368 curated Starships (52.7 Mb) | The whole export (329.7 Mb), scaled |
+| --- | --- | --- |
+| Results on disk | 17.1 GB, 0.325 GB per Mb (17.4 GB counted in disk blocks) | about 107 GB at that rate; 119 GB by a straight-line fit of size on length, which adds 5 MB for every Starship (in disk blocks: 109 GB and 123 GB) |
+| Time of one Starship (4 threads, twelve at a time) | 46.5 min plus 36.8 min for every 100 kb | the longest, 795 kb, about 5.7 h, inside the 12 h of `--max-hours` |
+| Time of all of them | 609 h of Starship time, about 2 days at twelve at a time | about 5,640 h of Starship time: about 20 days at twelve at a time |
+
+The disk guard follows from this. Before the first Starship it asks for the greater of 40 GB and the results the Starships still to run are expected to take: 0.33 GB per Mb with a 25% margin (`RESULTS_GB_PER_MB` and `RESULTS_MARGIN` in `batch_driver.py`), rounded up: 137 GB free for the whole export, and less on a resume, when completed Starships no longer count. The refusal says how much is needed and how much is free, and the temporary folder still needs its own 5 GB. The machine is shared, so other users' jobs can make the time longer; the log's time-left estimate is re-fitted after every Starship.
+
+The NCBI host-genome lookup of every Starship comes from one address, and 4,673 Starships make roughly 13 times the requests the 368 did: set `FUNSUITE_NCBI_API_KEY` (and `FUNSUITE_NCBI_EMAIL`) before the run, as for the curated batch ("On a Linux workstation").
+
+Run from the repository root on the workstation, after `funsuite setup --check-only` ends with every tool ready (`docs/linux_host.md`). Check one Starship first, as for the curated batch:
+
+```bash
+source scripts/linux_host/funsuite-host.sh /data/funsuite
+export STARBASE_EXPORT=/data/funsuite/starbase-0.4.0-pre-genbank
+export FUNSUITE_NCBI_API_KEY=<your NCBI API key>
+export FUNSUITE_NCBI_EMAIL=<your e-mail address>
+scripts/starbase_batch/run_batch.sh --whole-export --only SSB000003.1 --cpus 8 --batch-dir /data/funsuite/funsuite-batch/check
+```
+
+Then start all 4,673 in the background and follow the log (`--longest-first` starts the longest Starships, each of several hours, so the first results come late; the check above is what shows a problem early):
+
+```bash
+mkdir -p /data/funsuite/funsuite-batch
+nohup scripts/starbase_batch/run_batch.sh --whole-export --workers 12 --cpus 4 --longest-first --batch-dir /data/funsuite/funsuite-batch/starbase-whole-export > /data/funsuite/funsuite-batch/whole-export.out 2>&1 &
+tail -f /data/funsuite/funsuite-batch/starbase-whole-export/logs/driver.log
+```
+
+Stop and resume as for the curated batch, with the whole-export folder:
+
+- `touch /data/funsuite/funsuite-batch/starbase-whole-export/STOP`: every worker finishes the Starship it runs and takes no new one.
+- `kill $(cat /data/funsuite/funsuite-batch/starbase-whole-export/batch.pid)`, or Ctrl-C in the terminal: every running job is cancelled at once and runs again from the start on the next run.
+- Run the `nohup` command again, with the same `--whole-export` and `--batch-dir`, to resume. Completed and failed Starships are skipped; `--retry-failed` runs the failed ones again, and `--collect-only` rebuilds `summary.tsv`, `failed.tsv` and `collected/` without running anything.
+
 ## How the batch handles problems
 
 The driver starts its own FunSuite server on 127.0.0.1:8710 (one server for each worker, on the next ports, with `--workers`) and submits one Starship at a time to each, the shortest first, so a problem shows early. It checks each job every 30 s. No failure stops the batch:
@@ -216,15 +265,15 @@ Before the first Starship, the script refuses to start if:
 
 - InterProScan's install record names docker or podman and that command is missing;
 - a port is taken (8710 for one worker, 8710 to 8721 for twelve);
-- less than 40 GB of disk is free on the results disk, or less than 5 GB in `TMPDIR` (`/tmp` when it is unset), where the tools put their temporary files;
+- the results disk has less free space than the Starships still to run are expected to need (never under 40 GB; the whole export asks for 137 GB, see "The whole export"), or less than 5 GB is free in `TMPDIR` (`/tmp` when it is unset), where the tools put their temporary files;
 - the server's environment lacks the variables `funsuite setup` stored;
-- an `--only` accession is not in `curated_ids.txt`.
+- an `--only` accession is not in the list (`curated_ids.txt`, the file named by `--ids`, or `MANIFEST.tsv` with `--whole-export`).
 
 The Mac is kept awake while the batch runs. On Linux the soft limit of open files is raised from the stock 1,024 to 8,192, at most the hard limit, for the servers and their tools, and the log says so.
 
 ## Outputs
 
-Under the batch folder (default `~/funsuite-batch/starbase-curated`):
+Under the batch folder (default `~/funsuite-batch/starbase-curated`, `~/funsuite-batch/starbase-whole-export` with `--whole-export`):
 
 | Path | What it holds |
 | --- | --- |

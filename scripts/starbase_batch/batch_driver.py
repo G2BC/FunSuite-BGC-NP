@@ -1,9 +1,10 @@
 """Run FunSuite-BGC-NP over a list of Starships through local FunSuite web servers' job API: the route the six-Starship pilot of 2026-11-01 ran,
 with the pilot's options (Gene Prediction combined with NCBI host models; antiSMASH, f-BGM, FunBGCeX, icsBGC, starfish, CoreFinder; every opt-in but
-eggNOG-mapper's sensitive search: PARAS, HIT-EC, ConTP, CUPP, CHAMOIS, Deep-PK) and DeepTMHMM2 left out of BGC Annotate (T655).
+eggNOG-mapper's sensitive search: PARAS, HIT-EC, ConTP, CUPP, CHAMOIS, Deep-PK) and DeepTMHMM2 left out of BGC Annotate.
 
-One Starship runs at a time by default; --workers N starts N servers on consecutive ports and runs one Starship on each at the same time, from one
-queue, the shortest first (T659: the EBC workstation runs 4 at a time with 8 threads each). A Starship that fails is recorded and the batch goes on
+The Starships are the accessions of --ids (default: curated_ids.txt, the 368 curated Starships) or, with --whole-export, every accession of the
+export's MANIFEST.tsv. One Starship runs at a time by default; --workers N starts N servers on consecutive ports and runs one Starship on each at the
+same time, from one queue, the shortest first (the Linux workstation runs 12 at a time with 4 threads each). A Starship that fails is recorded and the batch goes on
 with the next one. A server that stops is started again, and the container engine is waited for where InterProScan runs in one (its install record
 names docker or podman; on Linux it runs natively and nothing is waited for); neither is counted against a Starship it did not touch. A re-run
 skips the Starships already completed and those that failed (--retry-failed runs those again); one that was running when the batch was stopped runs
@@ -25,6 +26,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import math
 import os
 import platform
 import shutil
@@ -45,14 +47,22 @@ INTERRUPT_JOIN_SECONDS = 180  # after a Ctrl-C: how long the workers get to canc
 SERVER_START_SECONDS = 300
 CANCEL_WAIT_SECONDS = 20 * 60
 LOST_SERVER_POLLS = 10  # five minutes of polls that get no answer: the job is lost with the server
-MIN_BATCH_FREE_GB = 40  # the 368 Starships need about 25 GB of results
+MIN_BATCH_FREE_GB = 40  # free space the results disk keeps, however few Starships are left to run
+# What the results of a Starship take. The 368 curated Starships (52.7 Mb) left 17.1 GB of results with v0.2.0 (0.325 GB per Mb; counted in disk blocks,
+# 17.4 GB or 0.33 GB per Mb, the figure used here). A straight-line fit of the size on the length also holds 5 MB per Starship that no length explains,
+# which the margin covers for a list of shorter Starships than those (the whole export, 329.7 Mb in 4,673 records, needs 119 GB by that fit, 123 GB in disk blocks).
+RESULTS_GB_PER_MB = 0.33
+RESULTS_MARGIN = 1.25  # of free space over what the Starships left to run are expected to take
 MIN_TMP_FREE_GB = 5  # where the tools put their temporary files: TMPDIR, else /tmp
 OPEN_FILES_WANTED = 8192  # the soft `ulimit -n` the servers and their tools get on Linux, where it is 1024 by default (never above the hard limit)
 DAEMON_ENGINES = ("docker", "podman")  # the InterProScan container engines that need a daemon to answer; any other value needs none
 INSTALL_RECORD = "funsuite_install.json"
 HOST_PROFILE = "scripts/linux_host/funsuite-host.sh"
 DEFAULT_BATCH_DIR = Path.home() / "funsuite-batch" / "starbase-curated"
+DEFAULT_WHOLE_EXPORT_DIR = Path.home() / "funsuite-batch" / "starbase-whole-export"  # apart from the curated batch's: a re-run resumes what a folder holds
 HERE = Path(__file__).resolve().parent
+CURATED_IDS = HERE / "curated_ids.txt"
+MANIFEST = "MANIFEST.tsv"
 COLLECTED_TABLES = ("genome_summary", "starship_summary", "bgc_summary", "compounds", "genes", "starship_components")
 
 # The pilot's options (scratchpad pilot_drive.py of 2026-11-01). Standalone CASSIS takes no part: it needs anchor locus tags before the run, and
@@ -151,7 +161,7 @@ def interproscan_execution() -> tuple[str | None, str]:
         return None, f"not read ({error.__class__.__name__})"
     if record is None:
         return None, f"no install record ({INSTALL_RECORD}) in {install}"
-    if record.get("execution") == "native":  # T656: the member tools installed natively, no container engine (container_engine is None)
+    if record.get("execution") == "native":  # the member tools installed natively, no container engine (container_engine is None)
         return "native", f"install record {install}/{INSTALL_RECORD}: execution 'native'"
     engine = record.get("container_engine")
     return (str(engine) if engine else None), f"install record {install}/{INSTALL_RECORD}: container_engine {engine!r}"
@@ -310,8 +320,9 @@ def system_record(batch_dir: Path | str | None = None, platform_name: str | None
     return {"system": platform.platform()}
 
 
-def environment_record(export: Path | None = None, batch_dir: Path | None = None) -> dict:
-    """The machine, the FunSuite code, the tool environments, the upstream clones and the databases and models, as this host has them now."""
+def environment_record(export: Path | None = None, batch_dir: Path | None = None, listed: dict | None = None) -> dict:
+    """The machine, the FunSuite code, the tool environments, the upstream clones and the databases and models, as this host has them now; with
+    ``listed`` (list_record's), the list the Starships came from."""
     from funsuite_bgc_np.provenance import current_provenance
     from funsuite_bgc_np.tool_assets import third_party_dir
 
@@ -339,10 +350,10 @@ def environment_record(export: Path | None = None, batch_dir: Path | None = None
         fields = {k: (str(data[k])[:12] if k == "commit" else data[k]) for k in MANIFEST_FIELDS if isinstance(data.get(k), (str, int, float))}
         if fields:
             record["databases_and_models"][str(manifest.parent.relative_to(root))] = fields
-    if export is not None and (export / "MANIFEST.tsv").is_file():
+    if export is not None and (export / MANIFEST).is_file():
         import hashlib
 
-        record["input"] = {"export": export.name, "manifest_sha256": hashlib.sha256((export / "MANIFEST.tsv").read_bytes()).hexdigest()}
+        record["input"] = {"export": export.name, "manifest_sha256": hashlib.sha256((export / MANIFEST).read_bytes()).hexdigest(), **(listed or {})}
     return record
 
 
@@ -357,6 +368,8 @@ def environment_markdown(record: dict) -> str:
     lines += [f"| FunSuite-BGC-NP | {code.get('funsuite_version')}, commit {code.get('funsuite_commit')}, uncommitted changes: {code.get('funsuite_dirty')} |"]
     if "input" in record:
         lines += [f"| Input | {record['input']['export']}, MANIFEST.tsv sha256 {record['input']['manifest_sha256']} |"]
+        if "list" in record["input"]:
+            lines += [f"| Starships run | {record['input']['list']}: {record['input']['records']:,} records |"]
     lines += ["", "## Tool environments", "", "| Environment | Packages |", "| --- | --- |"]
     lines += [f"| {name} | {', '.join(f'{k} {v}' for k, v in packages.items()) or 'none of the listed packages'} |" for name, packages in record["environments"].items()]
     lines += ["", "## Upstream clones", "", "| Clone | Commit or version |", "| --- | --- |"]
@@ -826,20 +839,34 @@ class Worker:
 
 def read_plan(args: argparse.Namespace) -> list[tuple[str, Path | None, int]]:
     """(sample, genome or None, sequence length) for every listed id, the shortest first: a problem shows early, the longest run last.
+    The ids are those of ``args.ids``, or with ``--whole-export`` every accession of the export's MANIFEST.tsv.
     With ``--longest-first`` the longest come first: with several workers the long Starships then do not run together at the end
     while the other workers wait (the time to finish is shorter)."""
-    ids = [line.strip() for line in args.ids.read_text(encoding="utf-8").splitlines() if line.strip() and not line.startswith("#")]
-    unknown = [i for i in args.only or [] if i not in ids]
-    if unknown:  # a stray word (an unquoted comment in zsh) must never become a failed Starship
-        sys.exit(f"Not started: not in {args.ids.name}: {' '.join(unknown)}")
+    whole = getattr(args, "whole_export", False)
     manifest: dict[str, tuple[Path, int]] = {}
-    with (args.export / "MANIFEST.tsv").open(encoding="utf-8", newline="") as handle:
+    with (args.export / MANIFEST).open(encoding="utf-8", newline="") as handle:
         for row in csv.DictReader(handle, delimiter="\t"):
             manifest[row["accession"]] = (args.export / row["path"], int(row["sequence_length"] or 0))
+    ids = list(manifest) if whole else [line.strip() for line in args.ids.read_text(encoding="utf-8").splitlines() if line.strip() and not line.startswith("#")]
+    unknown = [i for i in args.only or [] if i not in ids]
+    if unknown:  # a stray word (an unquoted comment in zsh) must never become a failed Starship
+        sys.exit(f"Not started: not in {MANIFEST if whole else args.ids.name}: {' '.join(unknown)}")
     plan = [(i, manifest[i][0] if i in manifest else None, manifest.get(i, (None, 0))[1]) for i in dict.fromkeys(ids)]
     if getattr(args, "longest_first", False):
         return sorted(plan, key=lambda item: (-item[2], item[0]))
     return sorted(plan, key=lambda item: (item[2], item[0]))
+
+
+def list_record(args: argparse.Namespace, plan: list[tuple[str, Path | None, int]]) -> dict[str, str | int]:
+    """Which list the Starships came from and how many records it holds: what the log and the environment record say of the batch's input."""
+    name = f"{MANIFEST} (every accession, --whole-export)" if getattr(args, "whole_export", False) else args.ids.name
+    return {"list": name, "records": len(plan)}
+
+
+def results_space_gb(megabases: float) -> int:
+    """The free GB (rounded up) the results disk must have to run ``megabases`` Mb of Starships: what their results are expected to take, with the
+    margin, never under MIN_BATCH_FREE_GB."""
+    return max(MIN_BATCH_FREE_GB, math.ceil(megabases * RESULTS_GB_PER_MB * RESULTS_MARGIN))
 
 
 def pending(batch: Batch, plan: list[tuple[str, Path | None, int]], args: argparse.Namespace) -> tuple[list[tuple[str, Path | None, int]], list[str]]:
@@ -865,8 +892,8 @@ def tmp_dir() -> Path:
     return Path(os.environ.get("TMPDIR") or "/tmp")
 
 
-def preflight(batch: Batch, workers: list[Worker], args: argparse.Namespace) -> None:
-    """What would make every Starship fail is checked once, before the first one, while you are at the terminal."""
+def preflight(batch: Batch, workers: list[Worker], args: argparse.Namespace, todo: list[tuple[str, Path | None, int]]) -> None:
+    """What would make every Starship fail is checked once, before the first one, while you are at the terminal. ``todo`` is what is left to run."""
     problems = []
     engine, how = interproscan_execution()
     batch.engine = engine if engine in DAEMON_ENGINES else None
@@ -876,8 +903,12 @@ def preflight(batch: Batch, workers: list[Worker], args: argparse.Namespace) -> 
         if worker.health() is not None:
             problems.append(f"something already answers on port {worker.port}: stop it or choose another --port")
     free_gb = shutil.disk_usage(batch.dir).free / 1e9
-    if free_gb < MIN_BATCH_FREE_GB:
-        problems.append(f"only {free_gb:.0f} GB free on the results disk; the 368 Starships need about 25 GB, keep {MIN_BATCH_FREE_GB} GB free")
+    megabases = sum(length for _sample, _genome, length in todo) / 1e6
+    needed_gb = results_space_gb(megabases)
+    if free_gb < needed_gb:
+        problems.append(f"only {free_gb:.0f} GB free on the results disk; the {len(todo)} Starship(s) still to run ({megabases:.1f} Mb) need {needed_gb} GB free: "
+                        f"their results take about {megabases * RESULTS_GB_PER_MB:.0f} GB ({RESULTS_GB_PER_MB} GB per Mb), with a {round((RESULTS_MARGIN - 1) * 100)}% margin, "
+                        f"and {MIN_BATCH_FREE_GB} GB is the least that is kept free; free some space or name a larger disk with --batch-dir")
     tmp = tmp_dir()
     try:
         tmp_free_gb = shutil.disk_usage(tmp).free / 1e9
@@ -916,9 +947,12 @@ def preflight(batch: Batch, workers: list[Worker], args: argparse.Namespace) -> 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--batch-dir", type=Path, default=DEFAULT_BATCH_DIR, help=f"where results and logs go (default: {DEFAULT_BATCH_DIR})")
-    parser.add_argument("--export", type=Path, help="the Starbase GenBank export folder (holds MANIFEST.tsv and genomes/)")
-    parser.add_argument("--ids", type=Path, default=HERE / "curated_ids.txt", help="one accession a line (default: curated_ids.txt beside this script)")
+    parser.add_argument("--batch-dir", type=Path,
+                        help=f"where results and logs go (default: {DEFAULT_BATCH_DIR}, or {DEFAULT_WHOLE_EXPORT_DIR} with --whole-export, so that the two never share a folder)")
+    parser.add_argument("--export", type=Path, help=f"the Starbase GenBank export folder (holds {MANIFEST} and genomes/)")
+    lists = parser.add_mutually_exclusive_group()
+    lists.add_argument("--ids", type=Path, help="one accession a line (default: curated_ids.txt beside this script, the 368 curated Starships)")
+    lists.add_argument("--whole-export", action="store_true", help=f"run every accession of the export's {MANIFEST} instead of a list (cannot be given with --ids)")
     parser.add_argument("--port", type=int, default=8710, help="the first server's port; worker N uses this port + N - 1")
     parser.add_argument("--workers", type=int, default=1, help="Starships run at the same time, each on a server of its own (default: 1, one at a time)")
     parser.add_argument("--longest-first", action="store_true",
@@ -931,6 +965,10 @@ def main() -> int:
     parser.add_argument("--collect-only", action="store_true", help="write summary.tsv, failed.tsv and collected/ from what is there, run nothing")
     parser.add_argument("--environment", action="store_true", help="print the environment record (Markdown) and run nothing")
     args = parser.parse_args()
+    if args.ids is None and not args.whole_export:
+        args.ids = CURATED_IDS
+    if args.batch_dir is None:
+        args.batch_dir = DEFAULT_WHOLE_EXPORT_DIR if args.whole_export else DEFAULT_BATCH_DIR
     if args.workers < 1:
         parser.error("--workers must be at least 1")
     if args.port < 1 or args.port + args.workers - 1 > 65535:
@@ -967,8 +1005,9 @@ def main() -> int:
         signal.signal(signal.SIGINT, signal.default_int_handler)       # C level, in case a library loaded in this process replaced it there
     signal.signal(signal.SIGTERM, stop_now)
     try:  # a servers' own session does not get the terminal's Ctrl-C: whatever ends the start-up, the servers that are up are stopped
-        preflight(batch, workers, args)
-        record = environment_record(args.export, batch.dir)
+        preflight(batch, workers, args, todo)
+        listed = list_record(args, plan)
+        record = environment_record(args.export, batch.dir, listed)
         env_stamp = stamp()
         (batch.logs / f"environment-{env_stamp}.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
         (batch.logs / f"environment-{env_stamp}.md").write_text(environment_markdown(record), encoding="utf-8")
@@ -983,7 +1022,7 @@ def main() -> int:
             batch.record(sample, "completed", detail="found complete in results/ (no earlier record)")
         batch.plan, batch.todo = plan, todo
         total_bp = sum(length for _s, _g, length in todo)
-        batch.log(f"{len(plan)} Starships listed; {len(todo)} to run now ({total_bp / 1e6:.1f} Mb), the {'longest' if args.longest_first else 'shortest'} first"
+        batch.log(f"{listed['records']:,} Starships listed from {listed['list']}; {len(todo)} to run now ({total_bp / 1e6:.1f} Mb), the {'longest' if args.longest_first else 'shortest'} first"
                   + (f", {batch.workers_n} at a time" if batch.workers_n > 1 else ""))
     except BaseException as error:
         for worker in workers:
