@@ -25,7 +25,10 @@ the family).
 * **The labels** (spec §4.4, :func:`assess`): ``truncated_model`` when the aligned match states span less than
   ``TOOL_DEFAULTS["bgc_annotate"]["integrity_min_model_coverage"]`` (0.70) of the model, or do not reach an essential
   site; else ``degraded`` when an essential site holds another residue or a deletion; else ``competent``;
-  ``not_assessed`` when the stretch does not align to the model at all. ``degraded`` is not "nonfunctional"
+  ``not_assessed`` when the stretch does not align to the model at all, or when a **marker site** of the rule (a residue that
+  selects the members of a Pfam model the rule is written for, for instance the structural zinc cysteines that set the
+  zinc-dependent alcohol dehydrogenases apart from the zinc-free enoyl reductases of the same model) holds none of its residues:
+  the domain is outside the rule, whatever else it holds. ``degraded`` is not "nonfunctional"
   (non-catalytic partners exist, P9). ``not_applicable`` (a gene with no enzyme family) is reconciliation's to say: a
   protein with no domain of a rule gets no row (a row exists only when something was computed, §3.3).
 
@@ -91,8 +94,8 @@ ANNOTATOR = "catalytic_integrity"
 TOOL = "funsuite"
 #: The version of this module's reading, alignment and labels: it is in the cache key, so a change assesses every
 #: protein again (2: the ``motif_canonical`` qualifier of the heme-thiolate Cys row, T488; 3: the ``integrity_kind``
-#: qualifier of every row, T820; 4: the ``copies`` qualifier, T821; 5: the positive-only rows of InterProScan's PIRSR, T824).
-CATALYTIC_VERSION = "5"
+#: qualifier of every row, T820; 4: the ``copies`` qualifier, T821; 5: the positive-only rows of InterProScan's PIRSR, T824; 6: the marker sites of a rule; 7: the flanks of an alignment are read, and a site no alignment reaches is unread, never lost).
+CATALYTIC_VERSION = "7"
 
 CATALYTIC_SITE = "catalytic_site"
 INTEGRITY_STATUS = "integrity_status"
@@ -113,6 +116,11 @@ PRESENT = "present"
 SUBSTITUTED = "substituted"
 DELETED = "deleted"
 NOT_COVERED = "not_covered"
+#: The protein has sequence that could hold the site's match state, but no alignment placed a residue on it: nothing is known about the site (never a loss).
+UNREAD = "unread"
+#: HMMER's posterior-probability symbol for a residue placed on its state with a probability of at least 0.95 (its own ``*``): a residue that a flank alignment places on a
+#: state counts only with it.
+CONFIDENT = "*"
 
 #: A location of a model continues the domain before it when it starts at most this many match states before the
 #: previous location's end (HMMER splits a divergent domain into pieces that follow each other along the model); one
@@ -133,6 +141,9 @@ PIRSR_RULE = (
     "reported group shows its residues are there; a lost residue is not reported, so this source never gives degraded"
 )
 STATUS_RULE = (
+    "an essential site no alignment places a residue on while the protein has sequence there (the alignment stopped; the residues before and after what it aligned are aligned once more, each alone, "
+    "and a residue placed with a posterior probability of at least 0.95 counts) is not read: not_assessed, never degraded; "
+    "not_assessed when a marker site of the rule (a residue that selects the members of the model the rule is written for) holds none of its residues: the domain is outside the rule; "
     "truncated_model when the aligned match states cover less than the coverage threshold of the model's extent (the "
     "match states the rule's references align to) or do not reach an essential site; else degraded when an essential site holds another residue or a deletion; else competent; "
     "not_assessed when the protein's stretch does not align to the model"
@@ -217,6 +228,23 @@ class Alignment:
     last: int | None
     stockholm: str = ""
     region: tuple[int, int] = (0, 0)
+    #: The match states the first alignment of the whole stretch spans (``first`` and ``last`` span every state read, the flanks' too); ``None``: ``first`` and ``last``.
+    main: tuple[int, int] | None = None
+    #: The spans of match states that hold a residue read with confidence, one per alignment that read any (the whole stretch's, then each flank's).
+    spans: tuple[tuple[int, int], ...] = ()
+    #: The states a second, local alignment of a flank of the stretch (the residues before or after the first alignment's) placed a residue on, and its alignments.
+    flank_states: frozenset[int] = frozenset()
+    flank_stockholm: tuple[str, ...] = ()
+
+    @property
+    def main_span(self) -> tuple[int, int] | None:
+        return self.main if self.main is not None else (None if self.first is None or self.last is None else (self.first, self.last))
+
+    @property
+    def blocks(self) -> tuple[tuple[int, int], ...]:
+        if self.spans:
+            return self.spans
+        return () if self.first is None or self.last is None else ((self.first, self.last),)
 
     @property
     def coverage(self) -> float:
@@ -227,10 +255,8 @@ class Alignment:
 
     def extent_coverage(self, extent: tuple[int, int]) -> float:
         """The part of ``extent`` (a span of match states) the aligned span covers (0 when nothing aligned)."""
-        if self.first is None or self.last is None:
-            return 0.0
-        shared = min(self.last, extent[1]) - max(self.first, extent[0]) + 1
-        return max(0, shared) / (extent[1] - extent[0] + 1)
+        shared = sum(max(0, min(hi, extent[1]) - max(lo, extent[0]) + 1) for lo, hi in self.blocks)
+        return shared / (extent[1] - extent[0] + 1)
 
     @property
     def residues(self) -> tuple[int, int] | None:
@@ -239,9 +265,54 @@ class Alignment:
         return (min(held), max(held)) if held else None
 
 
-def align_to_model(hmm: Any, sequence: str, start: int = 1, name: str = "query") -> Alignment:
-    """Align ``sequence`` (a stretch of a protein whose first residue is residue ``start``) to ``hmm`` with HMMER's
-    ``hmmalign`` (pyhmmer; every consensus column kept, nothing trimmed) and read the residue on each match state."""
+def align_to_model(hmm: Any, sequence: str, start: int = 1, name: str = "query", flanks: bool = True) -> Alignment:
+    """Align ``sequence`` (a stretch of a protein whose first residue is residue ``start``) to ``hmm`` with HMMER's ``hmmalign`` (pyhmmer; every consensus column kept,
+    nothing trimmed) and read the residue on each match state. A local alignment stops where the protein stops matching the model (a deletion it does not bridge, a
+    divergent start), so with ``flanks`` the residues before and after what it aligned are aligned to the model once more, each alone (:func:`read_flanks`)."""
+    first = _align_once(hmm, sequence, start, name)
+    return read_flanks(hmm, sequence, start, name, first) if flanks else first
+
+
+def read_flanks(hmm: Any, sequence: str, start: int, name: str, aligned: Alignment) -> Alignment:
+    """The alignment of a stretch with its flanks read: the residues before the first aligned residue and after the last are each aligned to ``hmm`` alone (a second,
+    local ``hmmalign``), and a residue that alignment places on a state the first one did not reach, with HMMER's posterior probability of at least 0.95 (``*``), is
+    added to the states read. Nothing else of a flank alignment is kept: a state it leaves empty or places with less confidence stays unread."""
+    if aligned.first is None or aligned.last is None:
+        return aligned
+    head_end, tail_start = aligned.states[aligned.first][0], aligned.states[aligned.last][0] + 1
+    flanks = []
+    if aligned.first > 1 and head_end > start:
+        flanks.append(("head", sequence[: head_end - start], start, lambda state: state < aligned.first))
+    if aligned.last < aligned.length and tail_start <= start + len(sequence) - 1:
+        flanks.append(("tail", sequence[tail_start - start :], tail_start, lambda state: state > aligned.last))
+    states = dict(aligned.states)
+    spans = [(aligned.first, aligned.last)]
+    read: set[int] = set()
+    stockholm: list[str] = []
+    for side, piece, offset, wanted in flanks:
+        other = _align_once(hmm, piece, offset, f"{name}/{side}")
+        accepted = {state: value for state, value in other.states.items() if value and wanted(state) and value[2] == CONFIDENT}
+        if accepted:
+            states.update(accepted)
+            read.update(accepted)
+            spans.append((min(accepted), max(accepted)))
+            stockholm.append(other.stockholm)
+    if not read:
+        return aligned
+    held = [state for state, value in states.items() if value]
+    return replace(
+        aligned,
+        states=states,
+        first=min(held),
+        last=max(held),
+        main=(aligned.first, aligned.last),
+        spans=tuple(sorted(spans)),
+        flank_states=frozenset(read),
+        flank_stockholm=tuple(stockholm),
+    )
+
+
+def _align_once(hmm: Any, sequence: str, start: int = 1, name: str = "query") -> Alignment:
     import pyhmmer
     from pyhmmer.easel import Alphabet, DigitalSequenceBlock, TextSequence
 
@@ -291,18 +362,22 @@ class SiteCall:
     residue: str | None
     position: int | None
     posterior: str | None
+    #: The residue was placed on the state by the second alignment of a flank, not by the alignment of the whole stretch.
+    flank: bool = False
 
     def as_json(self) -> dict[str, Any]:
         return {
             "site": self.site.id,
             "label": self.site.label,
             "essential": self.site.essential,
+            "marker": self.site.marker,
             "match_state": self.site.match_state,
             "expected": list(self.site.residues),
             "observed": self.residue,
             "position": self.position,
             "state": self.state,
             "posterior_probability": self.posterior or None,
+            "read_by_flank_alignment": self.flank,
         }
 
 
@@ -323,36 +398,48 @@ class Assessment:
     def not_covered(self) -> list[str]:
         return [call.site.id for call in self.calls if call.site.essential and call.state == NOT_COVERED]
 
+    @property
+    def unread(self) -> list[str]:
+        return [call.site.id for call in self.calls if call.site.essential and call.state == UNREAD]
+
+    @property
+    def outside(self) -> list[str]:
+        """The marker sites the domain does not hold (a domain with any is outside the rule)."""
+        return [call.site.id for call in self.calls if call.site.marker and call.state != PRESENT]
+
 
 def _outside_state(alignment: Alignment, state: int) -> str:
-    """A site whose match state lies outside the aligned span is :data:`DELETED` when the protein's stretch still has
-    the residues to reach it on that side (HMMER chose not to align them: the site is not there), else
-    :data:`NOT_COVERED` (the stretch ends first: a truncation)."""
+    """A site whose match state no alignment of the stretch placed a residue on and that lies outside the span of the first alignment: :data:`NOT_COVERED` when
+    the stretch ends before it (no residue is left to hold it: a truncation), :data:`UNREAD` when the stretch still has the residues to reach it (the alignment
+    stopped there, which is no sign that the site is lost) or when it lies between two alignments."""
     if alignment.first is None or alignment.last is None:
         return NOT_COVERED
     if state > alignment.last:
         last = alignment.states[alignment.last]
         room = alignment.region[1] - last[0] if last else 0
-        return DELETED if room >= state - alignment.last else NOT_COVERED
-    first = alignment.states[alignment.first]
-    room = first[0] - alignment.region[0] if first else 0
-    return DELETED if room >= alignment.first - state else NOT_COVERED
+        return UNREAD if room >= state - alignment.last else NOT_COVERED
+    if state < alignment.first:
+        first = alignment.states[alignment.first]
+        room = first[0] - alignment.region[0] if first else 0
+        return UNREAD if room >= alignment.first - state else NOT_COVERED
+    return UNREAD
 
 
 def call_sites(model: cr.ModelRule, alignment: Alignment) -> tuple[SiteCall, ...]:
-    """Read each site of ``model`` on ``alignment``: the residue on its match state (``present`` or ``substituted``), a
-    deletion (``deleted``: also a state outside the aligned span the stretch had the residues to reach), or
-    ``not_covered`` (outside the span, where the stretch ends first)."""
+    """Read each site of ``model`` on ``alignment``: the residue on its match state (``present`` or ``substituted``), a deletion of the first alignment
+    (``deleted``: the state lies inside its span and holds no residue), ``not_covered`` (no residue is left on that side of the stretch to hold the state) or
+    ``unread`` (no alignment placed a residue on it although the stretch has sequence there: nothing is known of the site)."""
     calls = []
+    main = alignment.main_span
     for site in model.sites:
         held = alignment.states.get(site.match_state)
-        if alignment.first is None or alignment.last is None or not alignment.first <= site.match_state <= alignment.last:
-            calls.append(SiteCall(site, _outside_state(alignment, site.match_state), None, None, None))
-        elif held is None:
+        if held is not None:
+            position, residue, posterior = held
+            calls.append(SiteCall(site, PRESENT if residue in site.residues else SUBSTITUTED, residue, position, posterior, site.match_state in alignment.flank_states))
+        elif main is not None and main[0] <= site.match_state <= main[1]:
             calls.append(SiteCall(site, DELETED, None, None, None))
         else:
-            position, residue, posterior = held
-            calls.append(SiteCall(site, PRESENT if residue in site.residues else SUBSTITUTED, residue, position, posterior))
+            calls.append(SiteCall(site, _outside_state(alignment, site.match_state), None, None, None))
     return tuple(calls)
 
 
@@ -363,8 +450,17 @@ def assess(model: cr.ModelRule, alignment: Alignment, min_coverage: float | None
         return Assessment(NOT_ASSESSED, "the protein's stretch does not align to the model", 0.0, ())
     calls = call_sites(model, alignment)
     coverage = round(alignment.extent_coverage(model.extent), 4)
+    outside = [call for call in calls if call.site.marker and call.state != PRESENT]
+    if outside:
+        reason = (
+            "the domain is outside the rule: it does not hold the marker residue(s) of the members the rule is written for ("
+            + "; ".join(f"{call.site.id}: {'/'.join(call.site.residues)} expected, " + (f"{call.residue} found" if call.residue else "none found") for call in outside)
+            + ")"
+        )
+        return Assessment(NOT_ASSESSED, reason, coverage, calls)
     lost = [call for call in calls if call.site.essential and call.state in (SUBSTITUTED, DELETED)]
     uncovered = [call for call in calls if call.site.essential and call.state == NOT_COVERED]
+    unread = [call for call in calls if call.site.essential and call.state == UNREAD]
     if coverage < threshold:
         reason = (
             f"the alignment spans {coverage:.0%} of the model's extent (match states {alignment.first}-{alignment.last}; "
@@ -384,6 +480,13 @@ def assess(model: cr.ModelRule, alignment: Alignment, min_coverage: float | None
             f"{call.site.id} (match state {call.site.match_state})" for call in uncovered
         )
         return Assessment(TRUNCATED_MODEL, reason, coverage, calls)
+    if unread:
+        reason = (
+            "no alignment places a residue on the essential site(s) "
+            + ", ".join(f"{call.site.id} (match state {call.site.match_state})" for call in unread)
+            + " although the protein has sequence there: the site is not read, and no loss is shown"
+        )
+        return Assessment(NOT_ASSESSED, reason, coverage, calls)
     return Assessment(COMPETENT, "every essential residue of the rule is present", coverage, calls)
 
 
@@ -688,6 +791,9 @@ def domain_rows(
                 "sites": [call.as_json() for call in assessment.calls],
                 "lost_essential_sites": assessment.lost,
                 "uncovered_essential_sites": assessment.not_covered,
+                "unread_essential_sites": assessment.unread,
+                "aligned_blocks": [list(block) for block in alignment.blocks] if alignment is not None else None,
+                "flank_alignments": len(alignment.flank_stockholm) if alignment is not None else None,
                 "degraded_means": "an essential residue of the family is not there; not a call that the protein is nonfunctional (spec §4.4, P9)",
                 "integrity_kind_means": INTEGRITY_KIND_MEANS[rule.integrity_kind],
                 # T820: the characterized proteins the rule's curation found without the residue; reconciliation keeps the E1 of a gene whose reference is one (P16)
@@ -768,6 +874,7 @@ class CatalyticIntegrity(Annotator):
         self._manifest: Mapping[str, Any] = {}
         self._seconds = 0.0
         self._domains = 0
+        self._outside = 0
 
     def describe(self, context: AnnotatorContext) -> AnnotatorDescription:
         rule_set = cr.load_rules()
@@ -792,7 +899,7 @@ class CatalyticIntegrity(Annotator):
         models = cr.load_models(accessions=list(active))
         with self._lock:
             self._reading, self._run_dir, self._models, self._rule_set, self._manifest = reading, run_dir, models, rule_set, manifest
-            self._seconds, self._domains = 0.0, 0
+            self._seconds, self._domains, self._outside = 0.0, 0, 0
         record_file = _record_path(run_dir)
         inputs = (
             *([_tree_path(record_file, context.sample_dir)] if record_file else []),
@@ -841,6 +948,7 @@ class CatalyticIntegrity(Annotator):
         rows: dict[str, list[dict[str, Any]]] = {}
         stockholm: list[str] = []
         domains = 0
+        outside = 0
         for protein in proteins:
             rows[protein.seq_key] = []
             protein_reading = reading.by_key.get(protein.seq_key)
@@ -854,9 +962,13 @@ class CatalyticIntegrity(Annotator):
                     name = f"{protein.seq_key}/{begin}-{finish}"
                     alignment = align_to_model(models[accession], protein.translation[begin - 1 : finish], begin, name)
                     assessment = assess(model, alignment, threshold)
-                    stockholm.append(
-                        alignment.stockholm.replace("# STOCKHOLM 1.0\n", f"# STOCKHOLM 1.0\n#=GF ID {model.version}\n#=GF DE {rule.id}\n", 1)
-                    )
+                    for block in (alignment.stockholm, *alignment.flank_stockholm):
+                        stockholm.append(block.replace("# STOCKHOLM 1.0\n", f"# STOCKHOLM 1.0\n#=GF ID {model.version}\n#=GF DE {rule.id}\n", 1))
+                    if assessment.outside:
+                        # the domain is outside the rule (it holds none of the marker residues of the members the rule is written for): it is no finding about the protein, so it
+                        # makes no row and never lowers the label another domain of the gene gave; the alignment is kept and the summary counts it
+                        outside += 1
+                        continue
                     rows[protein.seq_key].extend(
                         domain_rows(
                             rule,
@@ -876,16 +988,17 @@ class CatalyticIntegrity(Annotator):
         with self._lock:
             self._seconds += time.monotonic() - started
             self._domains += domains
+            self._outside += outside
         return rows
 
     def finish(
         self, description: AnnotatorDescription, rows: Mapping[str, Sequence[Mapping[str, Any]]], context: AnnotatorContext
     ) -> AnnotatorDescription:
         with self._lock:
-            reading, rule_set, seconds, domains = self._reading, self._rule_set, self._seconds, self._domains
+            reading, rule_set, seconds, domains, outside = self._reading, self._rule_set, self._seconds, self._domains, self._outside
         assert reading is not None and rule_set is not None, "finish() before describe()"
         tool_runs = tuple(replace(entry, wall_time_s=round((entry.wall_time_s or 0.0) + seconds, 3)) for entry in description.tool_runs)
-        summary = self._summary(reading, rule_set, rows, context, seconds, domains)
+        summary = self._summary(reading, rule_set, rows, context, seconds, domains, outside)
         context.log(
             f"{ANNOTATOR}: {summary['domains']['assessed']} domain(s) on {summary['domains']['genes']} gene(s): "
             + ", ".join(f"{status} {count}" for status, count in summary["domains"]["by_status"].items())
@@ -900,6 +1013,7 @@ class CatalyticIntegrity(Annotator):
         context: AnnotatorContext,
         seconds: float,
         domains_now: int,
+        outside_now: int = 0,
     ) -> dict[str, Any]:
         """``metadata.annotator_summaries.catalytic_integrity``: the run read, the rules and models, the domains by label
         and by rule, the genes behind each label, and the rows per feature type."""
@@ -998,6 +1112,7 @@ class CatalyticIntegrity(Annotator):
                 "by_integrity_kind": {kind: dict(sorted(counts.items())) for kind, counts in by_kind.items()},
                 "by_rule": {rule: dict(sorted(counts.items())) for rule, counts in sorted(by_rule.items())},
                 "aligned_now": domains_now,
+                "outside_the_rule": outside_now,
                 "wall_time_s": round(seconds, 3),
             },
             "genes": {

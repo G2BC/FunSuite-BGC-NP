@@ -12,9 +12,8 @@
 # `conda env create -f workflow/envs/raichu.yaml`, run it once yourself. Its other
 # requirements (pikachu-chem and timeout-decorator via the `structure` extra, matplotlib)
 # come from this file. Nothing is pip-installed at run time.
-# `-e ../..` installs the funsuite package (editable) from the repository root. conda runs
-# the pip section from this file's directory (workflow/envs/) and Snakemake copies the file
-# into <workdir>/.snakemake/conda/ before creating the env, so both resolve to the root.
+# The funsuite package (editable, from the repository root) and every PyPI package are installed by raichu.post-deploy.sh, pinned and
+# hash-checked, not by a `pip:` section: Snakemake builds an environment from a pin (an explicit conda package list, which carries no PyPI package) alone.
 name: funsuite-raichu
 channels:
   - conda-forge
@@ -28,5 +27,3 @@ dependencies:
   - matplotlib-base>=3.7
   - tqdm>=4.66
   - pip
-  - pip:
-      - "-e ../..[structure]"

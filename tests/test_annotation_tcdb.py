@@ -461,7 +461,8 @@ class TestSetup:
         assert [d["name"] for d in manifest["downloaded"]] == ["tcdb.fasta", "families.tsv", "substrates.tsv", "browse.html"]
         # no leakage protein is in the fixture: the benchmark copy holds every protein (as on the pinned snapshot)
         assert manifest["benchmark"]["entries"] == 89 and manifest["benchmark"]["excluded_leakage"] == 0
-        assert len(manifest["benchmark"]["leakage_not_found"]) == 167 and manifest["benchmark"]["leakage_sequences_searched"] == 0
+        assert len(manifest["benchmark"]["leakage_not_found"]) == len(tdb.load_leakage()) == 247
+        assert manifest["benchmark"]["leakage_sequences_searched"] == 0
         assert json.loads((root / "manifest.json").read_text()) == manifest
         faa = (root / "tcdb.faa").read_text().splitlines()
         assert faa[0] == ">1.A.1.9.2.3|Q39253" and len(faa) == 178

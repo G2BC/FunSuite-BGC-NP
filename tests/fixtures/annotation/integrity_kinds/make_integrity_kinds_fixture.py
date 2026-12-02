@@ -58,6 +58,8 @@ def integrity_rows(tree: Path, run_dir: Path) -> int:
                 begin, finish = domain.region
                 alignment = catalytic.align_to_model(models[accession], protein.translation[begin - 1 : finish], begin, f"{key}/{begin}-{finish}")
                 assessment = catalytic.assess(model, alignment, threshold)
+                if assessment.outside:  # a domain outside the rule makes no row (as CatalyticIntegrity.annotate does)
+                    continue
                 aligned = alignment if assessment.status != catalytic.NOT_ASSESSED else None
                 rows.extend(catalytic.domain_rows(rule, model, domain, aligned, assessment, found.sites, rule_set.pfam_release, threshold, protein.translation))
         rows.extend(catalytic.pirsr_rows(found.pirsr, reading.version))  # T824: InterProScan's PIRSR, positive only (as CatalyticIntegrity.annotate writes them)

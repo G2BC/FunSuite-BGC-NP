@@ -145,7 +145,6 @@ ZERO_ALLOWED: dict[str, list[tuple[str | None, str]]] = {
     "src/funsuite_bgc_np/resources/annotation_policies.yaml": [(None, "its sha256 is part of reconciliation_version: a prose edit moves every annotation's version (change it with the next real policies version)")],
     "src/funsuite_bgc_np/resources/annotation_class_map.yaml": [(None, "its sha256 is part of reconciliation_version (change it with the next real class-map version)")],
     "src/funsuite_bgc_np/resources/naming/starship_component_names.yaml": [(None, "its sha256 is part of reconciliation_version (and it quotes the user)")],
-    "src/funsuite_bgc_np/resources/resistance/calibration_panel.yaml": [(None, "its sha256 (panel_sha256) is recorded in the calibration records")],
     "src/funsuite_bgc_np/resources/gene_prediction/build_pfam_lists.py": [
         ("Step 0's Pfam domain scan class `mobile_element_like`", "the HEADER it writes is the committed list's first line, whose sha256 the Gene Prediction report records"),
         ("a new Step 0 policy version", "the same HEADER"),

@@ -147,9 +147,11 @@ class FixtureSearch(refdb.ReferenceSearch):
     directory as the real search does and counts its calls."""
 
     calls: list[int] = []
+    #: The depth (``--max-target-seqs``) each search was asked at: a stand-in cannot search deeper than its tables, but it shows that the annotator asked.
+    depths: list[int] = []
 
-    def __init__(self, root: Path | None = None, benchmark: bool = False) -> None:
-        super().__init__(root=FIXTURE / "refs", benchmark=benchmark)
+    def __init__(self, root: Path | None = None, benchmark: bool = False, depth: int = refdb.DEFAULT_SEARCH_DEPTH) -> None:
+        super().__init__(root=FIXTURE / "refs", benchmark=benchmark, depth=depth)
         self._manifest = _fixture_manifest()
 
     def version(self, limit: TimeLimit) -> str:
@@ -168,12 +170,14 @@ class FixtureSearch(refdb.ReferenceSearch):
             hits[source.key] = refdb.parse_hits("".join(lines))
             commands.append(refdb.display_command(f"{source.key}.dmnd", threads))
         type(self).calls.append(len(keys))
+        type(self).depths.append(self.depth)
         return hits, commands
 
 
 @pytest.fixture
 def fixture_search(monkeypatch: pytest.MonkeyPatch):
     FixtureSearch.calls = []
+    FixtureSearch.depths = []
     monkeypatch.setattr(ReferenceHomology, "search_class", FixtureSearch)
     return FixtureSearch
 
@@ -245,6 +249,24 @@ class TestTheSources:
         command = refdb.blastp_command("diamond", Path("db.dmnd"), Path("q.faa"), Path("o.tsv"), Path("t"), 3)
         assert command[:2] == ["diamond", "blastp"] and command[command.index("--threads") + 1] == "3"
         assert command[command.index("--outfmt") + 1 : command.index("--outfmt") + 2 + len(refdb.DIAMOND_COLUMNS)] == ["6", *refdb.DIAMOND_COLUMNS]
+
+    def test_the_search_depth_changes_only_max_target_seqs_and_production_s_options_are_the_constant(self):
+        assert refdb.search_options() == refdb.search_options(25) == refdb.SEARCH_OPTIONS and refdb.DEFAULT_SEARCH_DEPTH == 25
+        deeper = refdb.search_options(100)
+        assert [o for o in deeper] == [o if o != "25" else "100" for o in refdb.SEARCH_OPTIONS] and refdb.SEARCH_OPTIONS[refdb.SEARCH_OPTIONS.index("--max-target-seqs") + 1] == "25"
+        assert refdb.search_options("all") == refdb.search_options(0) == refdb.NEIGHBOUR_OPTIONS and refdb.search_options("120") == refdb.search_options(120)
+        assert refdb.check_search_depth(" ALL ") == 0  # the word, whatever its case and spaces
+        for bad in (24, 1, -1, True, False, "x", "1.5", "", 25.0, None):
+            with pytest.raises(ValueError, match="search depth"):
+                refdb.check_search_depth(bad)
+        # the search carries its depth to DIAMOND and to the command a record shows
+        search = refdb.ReferenceSearch(Path("/nowhere"), depth=200)
+        assert search.depth == 200 and search.options == refdb.search_options(200)
+        shown = refdb.display_command("mibig.dmnd", 3, search.options)
+        assert shown[shown.index("--max-target-seqs") + 1] == "200" and refdb.display_command("mibig.dmnd", 3) == refdb.display_command("mibig.dmnd", 3, refdb.SEARCH_OPTIONS)
+        assert refdb.ReferenceSearch(Path("/nowhere")).options == refdb.SEARCH_OPTIONS
+        with pytest.raises(ValueError, match="search depth"):
+            refdb.ReferenceSearch(Path("/nowhere"), depth=10)
 
     def test_mite_keeps_the_active_entries_and_reads_their_evidence_codes(self):
         references, stats = refdb.parse_mite(SOURCES / "mite_data-1.32.zip")
@@ -346,7 +368,7 @@ def test_a_moved_division_file_is_read_from_the_release_archive(tmp_path: Path, 
 def test_the_leakage_list_is_the_gold_sets():
     assert refdb.leakage_path().read_bytes() == (REPO_ROOT / "tests" / "fixtures" / "annotation" / "gold" / "leakage.tsv").read_bytes()
     entries = refdb.load_leakage()
-    assert len(entries) == 167 and {e.control for e in entries} == {"positive", "negative", "class_exemplar"}
+    assert len(entries) == 247 and {e.control for e in entries} == {"positive", "negative", "class_exemplar"}
 
 
 def test_a_reference_is_leakage_by_its_sequence_or_one_of_its_accessions():

@@ -1,4 +1,4 @@
-"""The BGC Annotate gold set and tiny protein set (card T264; ``tests/fixtures/annotation/``).
+"""The BGC Annotate gold set and tiny protein set (``tests/fixtures/annotation/``).
 
 The fixtures were written by ``tests/fixtures/annotation/make_gold_set.py`` from pinned MIBiG 4.0 and UniProtKB files
 (its README records them). These tests read only the committed files and the builder's pure rules: no network.
@@ -23,7 +23,7 @@ FIXTURE_DIR = Path(__file__).parent / "fixtures" / "annotation"
 GOLD_DIR = FIXTURE_DIR / "gold"
 README = FIXTURE_DIR / "README.md"
 
-#: The classes the card asks the tiny set to cover, in its words (T264, step 2).
+#: The classes the tiny set covers, one protein each.
 CARD_TINY_CLASSES = {
     "p450",
     "zn2cys6_tf",
@@ -48,11 +48,16 @@ CARD_TINY_CLASSES = {
     "actin",
 }
 AMINO_ACIDS = re.compile(r"^[ACDEFGHIKLMNPQRSTVWYBXZUO]+$")
+#: The columns that only a MIBiG label fills.
+MIBIG_COLUMNS = ("mibig_accession", "compound", "mibig_entry_version", "mibig_gene_id", "mibig_functions",
+                 "mibig_function_details", "mibig_evidence")
+#: The columns that only a Swiss-Prot label fills.
+EVIDENCE_COLUMNS = ("evidence_code", "evidence_references", "evidence_sentence")
 
 
 def _builder():
     path = FIXTURE_DIR / "make_gold_set.py"
-    spec = importlib.util.spec_from_file_location("t264_make_gold_set", path)
+    spec = importlib.util.spec_from_file_location("annotation_make_gold_set", path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module  # dataclasses resolve their module through sys.modules
@@ -113,9 +118,18 @@ def test_gold_table_columns_and_values() -> None:
     seen = set()
     for row in rows:
         assert SEQUENCE_KEY_PATTERN.match(row["seq_key"]), row
-        assert row["curation_status"] == "auto"  # the user's review sets anything else (T264 stops for it)
+        assert row["curation_status"] == "auto"  # only a reviewer sets anything else
         assert row["control"] in builder.CONTROLS
-        if row["control"] == "positive":
+        if row["control"] == "positive" and row["label_source"] == "uniprot":
+            assert row["expected_role"] in builder.LABEL_ROLES and row["expected_role"] in roles
+            assert row["selection"] == f"uniprot_label:{row['expected_role']}"
+            assert not any(row[column] for column in MIBIG_COLUMNS), row
+            assert row["uniprot_accession"] == row["protein_accession"] and int(row["uniprot_entry_version"]) > 0
+            assert row["role_rule"].startswith("uniprot:") and row["organism"] and row["product"]
+            assert all(row[column] for column in EVIDENCE_COLUMNS), row
+            identity = (row["uniprot_accession"],)
+        elif row["control"] == "positive":
+            assert row["label_source"] == "mibig" and not any(row[column] for column in EVIDENCE_COLUMNS), row
             assert re.fullmatch(r"BGC\d{7}", row["mibig_accession"]), row
             assert row["expected_role"] in roles
             assert row["protein_accession"] and row["mibig_gene_id"] and row["mibig_functions"]
@@ -129,7 +143,9 @@ def test_gold_table_columns_and_values() -> None:
             assert row["role_rule"] == rule
             identity = (row["mibig_accession"], row["mibig_gene_id"])
         else:
-            assert row["expected_role"] == "" and row["role_rule"] == "", row
+            assert row["expected_role"] == "", row
+            assert row["role_rule"] == (builder.NEGATIVE_CONTROL_RULE if row["control"] == "negative" else ""), row
+            assert row["label_source"] == "" and not any(row[column] for column in EVIDENCE_COLUMNS), row
             assert not row["mibig_accession"]
             assert row["uniprot_accession"] == row["protein_accession"]
             assert int(row["uniprot_entry_version"]) > 0
@@ -141,7 +157,9 @@ def test_gold_table_columns_and_values() -> None:
 
 def test_uniprot_pins_in_the_builder_match_the_table() -> None:
     _, rows = _tsv("gold_expected.tsv")
-    by_accession = {row["uniprot_accession"]: row for row in rows if row["uniprot_accession"]}
+    by_accession = {
+        row["uniprot_accession"]: row for row in rows if row["uniprot_accession"] and row["control"] != "positive"
+    }
     picks = [*builder.NEGATIVE_CONTROLS, *builder.CLASS_EXEMPLARS]
     assert set(by_accession) == {pick.accession for pick in picks}
     for pick in picks:
@@ -157,8 +175,8 @@ def test_uniprot_pins_in_the_builder_match_the_table() -> None:
     [
         ([("Scaffold biosynthesis", "")], "scaffold_biosynthesis"),
         ([("Tailoring", ""), ("Tailoring", "hydroxylation")], "tailoring"),
-        ([("Maturation", "")], "activation_processing"),  # FunSuite's mapping, reviewed with the labels
-        ([("Precursor", "")], "scaffold_biosynthesis"),  # FunSuite's mapping, reviewed with the labels
+        ([("Maturation", "")], "activation_processing"),  # FunSuite's mapping (approved)
+        ([("Precursor", "")], "scaffold_biosynthesis"),  # FunSuite's mapping (approved)
         ([("Other", "O-methyltransferase acting on the scaffold")], "other_enzymatic"),
         ([("Other", "release of the product")], None),
         ([("Other", "")], None),
@@ -225,7 +243,7 @@ def test_selection_records_every_card_compound_and_the_extension() -> None:
     extension = [r for r in selection if r["tier"] == "extension"]
     assert all(r["chosen"] == "yes" and int(r["labelled_genes"]) > 0 for r in extension)
     entries = {r["mibig_accession"] for r in selection if r["chosen"] == "yes"}
-    assert {r["mibig_accession"] for r in rows if r["control"] == "positive"} <= entries
+    assert {r["mibig_accession"] for r in rows if r["label_source"] == "mibig"} <= entries
 
 
 def test_review_rows_point_at_gold_rows_or_left_out_genes() -> None:
@@ -247,6 +265,181 @@ def test_review_hint_is_an_aid_only() -> None:
     assert builder.review_hint("MFS transporter", "transport") == ""
     assert "does not say so" in builder.review_hint("acyl-AMP ligase", "transport")
     assert builder.review_hint("terpene cyclase", "scaffold_biosynthesis") == ""
+
+
+def test_negative_controls_have_no_role_and_a_biosynthetic_role_given_to_one_is_a_false_positive() -> None:
+    _, rows = _tsv("gold_expected.tsv")
+    negatives = [row for row in rows if row["control"] == "negative"]
+    assert len(negatives) == 8
+    for row in negatives:
+        assert row["expected_role"] == "" and row["role_rule"] == builder.NEGATIVE_CONTROL_RULE, row
+    # The roles that count are the ones that map a MIBiG category other than Other: read from the vocabulary.
+    assert builder.biosynthetic_roles() == {
+        "scaffold_biosynthesis",
+        "tailoring",
+        "precursor_biosynthesis",
+        "activation_processing",
+        "transport",
+        "regulation",
+        "resistance_immunity",
+    }
+    assert builder.biosynthetic_roles() <= set(vocabulary().roles)
+    assert "housekeeping_likely" not in builder.biosynthetic_roles()  # not expected for a control, not a false positive either
+    assert "other_enzymatic" not in builder.biosynthetic_roles()
+    assert all(row["role_rule"] == "" for row in rows if row["control"] == "class_exemplar")
+
+
+def test_the_extension_tier_is_kept_beside_the_card_compounds() -> None:
+    _, rows = _tsv("gold_expected.tsv")
+    tiers = Counter(row["selection"].split(":")[0] for row in rows if row["label_source"] == "mibig")
+    assert tiers == {"extension": 146, "card": 5}
+    summary = json.loads((GOLD_DIR / "summary.json").read_text(encoding="utf-8"))
+    assert summary["positives_by_tier"]["extension"] == 146 and summary["positive_entries"] == 32
+
+
+def test_review_notes_and_labels_without_evidence_are_accepted_as_they_stand() -> None:
+    _, review = _tsv("review.tsv")
+    _, rows = _tsv("gold_expected.tsv")
+    accepted = [row for row in review if row["kind"] in ("review_note", "no_evidence_recorded")]
+    assert Counter(row["kind"] for row in accepted) == {"review_note": 10, "no_evidence_recorded": 25}
+    assert all(row["disposition"] == builder.DISPOSITION_LABEL_KEPT for row in accepted)
+    assert all(row["disposition"] == "" for row in review if row not in accepted)
+    # Accepted as they are: the labelled genes are all still in the table, and still `auto`.
+    gold = {(row["mibig_accession"], row["gene"]): row for row in rows}
+    for row in accepted:
+        assert gold[(row["mibig_accession"], row["gene"])]["curation_status"] == "auto"
+
+
+def _labels() -> list[dict[str, str]]:
+    _, rows = _tsv("gold_expected.tsv")
+    return [row for row in rows if row["label_source"] == "uniprot"]
+
+
+def test_swiss_prot_labels_follow_their_pins_and_cover_the_roles_mibig_does_not() -> None:
+    labels = _labels()
+    pins = builder.read_uniprot_labels()
+    assert [(row["expected_role"], row["uniprot_accession"], int(row["uniprot_entry_version"]), row["seq_key"],
+             row["role_rule"], row["evidence_sentence"]) for row in labels] == [
+        (pin.role, pin.accession, pin.entry_version, pin.seq_key, pin.basis, pin.sentence)
+        for pin in sorted(pins, key=lambda pin: (pin.role, pin.accession))
+    ]
+    by_role = Counter(row["expected_role"] for row in labels)
+    assert by_role == {
+        "signaling": 10,
+        "nonself_recognition": 6,
+        "meiotic_drive": 4,
+        "virulence": 10,
+        "stress_resistance": 8,
+        "dna_chromatin": 10,
+        "other_cellular": 10,
+        "other_enzymatic": 10,
+        "resistance_immunity": 12,
+    }
+    assert set(by_role) == set(builder.LABEL_ROLES)
+    _, rows = _tsv("gold_expected.tsv")
+    mibig_roles = {row["expected_role"] for row in rows if row["label_source"] == "mibig"}
+    assert not mibig_roles & set(builder.LABEL_ROLES)  # the two sources label different roles
+    assert set(builder.LABEL_QUERIES) == set(builder.LABEL_ROLES)
+    assert len({row["uniprot_accession"] for row in labels}) == len({row["seq_key"] for row in labels}) == len(labels)
+    # A label is never a control, an exemplar or a MIBiG gene: no other row has its sequence.
+    keys = Counter(row["seq_key"] for row in rows)
+    assert all(keys[row["seq_key"]] == 1 for row in labels)
+
+
+def test_swiss_prot_labels_rest_on_an_experimental_statement_that_cites_its_own_reference() -> None:
+    reference = re.compile(r"(?:PubMed:\d+|Ref\.\d+)")
+    for row in _labels():
+        codes = row["evidence_code"].split(";")
+        references = row["evidence_references"].split(";")
+        assert builder.EXPERIMENTAL_ECO in codes, row
+        assert all(reference.fullmatch(ref) for ref in references), row
+        assert "by similarity" not in row["evidence_sentence"].lower() and "\t" not in row["evidence_sentence"]
+        if codes != [builder.EXPERIMENTAL_ECO]:
+            # The statement also carries another code: the sentence must cite the experiment itself.
+            assert set(references) <= set(reference.findall(row["evidence_sentence"])), row
+
+
+def test_swiss_prot_labels_are_in_the_leakage_list_so_benchmark_mode_can_leave_them_out() -> None:
+    _, leakage = _tsv("leakage.tsv")
+    by_key = {row["seq_key"]: row for row in leakage}
+    for row in _labels():
+        entry = by_key[row["seq_key"]]
+        assert (entry["protein_accession"], entry["uniprot_accession"], entry["control"], entry["source"]) == (
+            row["uniprot_accession"], row["uniprot_accession"], "positive", "uniprot")
+        assert entry["mibig_accession"] == ""
+    assert len(leakage) == 247
+
+
+def test_the_package_leakage_list_is_the_gold_tables() -> None:
+    package = Path(__file__).parents[1] / "src" / "funsuite_bgc_np" / "resources" / "refhits" / "leakage.tsv"
+    assert package.read_bytes() == (GOLD_DIR / "leakage.tsv").read_bytes()
+
+
+FLATFILE = "\n".join(
+    [
+        "ID   TEST_ASPFU              Reviewed;          12 AA.",
+        "AC   Q00000;",
+        "DT   02-SEP-2026, entry version 58.",
+        "OC   Eukaryota; Fungi; Dikarya; Ascomycota; Pezizomycotina.",
+        "CC   -!- FUNCTION: Catalyzes the first step (PubMed:111). Does not play a role in the",
+        "CC       biosynthesis of X, but is involved in self-resistance to X (PubMed:222). Also binds",
+        "CC       a ligand (By similarity). {ECO:0000250|UniProtKB:P1, ECO:0000269|PubMed:111,",
+        "CC       ECO:0000269|PubMed:222}. A second statement stands alone (PubMed:333).",
+        "CC       {ECO:0000269|PubMed:333}.",
+        "CC   -!- CATALYTIC ACTIVITY:",
+        "CC       Reaction=A = B; Evidence={ECO:0000255};",
+        "SQ   SEQUENCE   12 AA;  1 MW;  0 CRC64;",
+        "     MIYMAS GTHY",
+        "     ES",
+        "//",
+    ]
+)
+
+
+def test_function_statements_and_their_evidence_are_read_from_a_flat_file() -> None:
+    entry = builder.parse_uniprot_flatfile(FLATFILE)
+    assert entry.file_version == 58 and entry.sequence == "MIYMASGTHYES"
+    assert [text for text, _ in entry.function_blocks] == [
+        "Catalyzes the first step (PubMed:111). Does not play a role in the biosynthesis of X, but is involved in "
+        "self-resistance to X (PubMed:222). Also binds a ligand (By similarity).",
+        "A second statement stands alone (PubMed:333).",
+    ]
+    # A statement with another code: only the references the sentence cites count.
+    sentence = "Does not play a role in the biosynthesis of X, but is involved in self-resistance to X (PubMed:222)."
+    assert builder.sentence_evidence(entry, sentence) == (["ECO:0000250", "ECO:0000269"], ["PubMed:222"])
+    # A hyphen wrapped over two lines still matches (white space is ignored).
+    assert builder.sentence_evidence(entry, "involved in self- resistance to X (PubMed:222)")[1] == ["PubMed:222"]
+    # A statement tagged ECO:0000269 only: all its references.
+    assert builder.sentence_evidence(entry, "A second statement stands alone (PubMed:333).") == (
+        ["ECO:0000269"], ["PubMed:333"])
+    # A sentence that is not in the entry, and one that cites nothing of its own next to another code.
+    assert builder.sentence_evidence(entry, "Another sentence.") is None
+    assert builder.sentence_evidence(entry, "Also binds a ligand (By similarity).") == (
+        ["ECO:0000250", "ECO:0000269"], [])
+
+
+def test_a_malformed_label_pin_is_refused(tmp_path) -> None:
+    good = ["signaling", "Q00000", "58", "a" * 64, "uniprot:protein-kinase", "A kinase (PubMed:1)."]
+    header = "\t".join(builder.LABEL_COLUMNS)
+
+    def read(*rows: list[str], head: str = header):
+        path = tmp_path / "pins.tsv"
+        path.write_text("\n".join([head, *("\t".join(row) for row in rows)]) + "\n", encoding="utf-8")
+        return builder.read_uniprot_labels(path)
+
+    assert [label.role for label in read(good)] == ["signaling"]
+    for bad, why in (
+        ([*good[:1][:0], "not_a_role", *good[1:]], "roles"),
+        ([*good[:3], "short", *good[4:]], "malformed"),
+        ([*good[:4], "no-prefix", good[5]], "malformed"),
+        (good[:5], "fields"),
+    ):
+        with pytest.raises(SystemExit, match=why):
+            read(bad)
+    with pytest.raises(SystemExit, match="pinned twice"):
+        read(good, [*good[:1], "Q00000", *good[2:]])
+    with pytest.raises(SystemExit, match="columns"):
+        read(good, head="role\tuniprot_accession")
 
 
 def test_uniprot_flatfile_reader() -> None:
@@ -284,7 +477,9 @@ def test_readme_records_every_pin_and_the_licences() -> None:
         assert pinned.sha256 in text and pinned.md5 in text and pinned.name in text
     for pick in [*builder.NEGATIVE_CONTROLS, *builder.CLASS_EXEMPLARS]:
         assert f"{pick.accession} v{pick.entry_version}" in text, pick.accession
+    for label in builder.read_uniprot_labels():
+        assert f"{label.accession} v{label.entry_version}" in text, label.accession
     assert builder.MIBIG_DOI in text and "CC BY 4.0" in text
     # UniProt's licence asks for its statement with each copy.
     assert "provided that this copyright statement is reproduced with each copy" in " ".join(text.split())
-    assert "curation_status" in text and "awaiting the user's review" in text
+    assert "curation_status" in text and "awaiting the maintainers' review" in text

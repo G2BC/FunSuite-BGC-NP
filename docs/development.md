@@ -36,7 +36,7 @@ FunSuite-BGC-NP/
 │   │   ├── curated_join.smk    # the join of Chemical Structure and BGC Annotate: the structure of record, after both (`funsuite curated-join`); Chemical Classification waits for it
 │   │   └── merged_dataset.smk  # the merged dataset: BGC Mining's report with every step's results merged in, last rule of a sample (`funsuite merge-reports`)
 │   │   └── final_output.smk    # the final output: h_final_output/ built from the merged dataset (`funsuite export`)
-│   ├── envs/                   # Isolated tool Conda environment definitions (one per rule)
+│   ├── envs/                   # Isolated tool Conda environment definitions (one per rule), each with its `<stem>.<platform>.pin.txt` (the explicit conda package list) and, where it has PyPI packages, `<stem>.post-deploy.sh` (pinned, hash-checked; no spec has a `pip:` section)
 │   │   ├── antismash.yaml      # Isolated antiSMASH environment
 │   │   ├── fbgm.yaml           # Isolated f-BGM environment
 │   │   ├── funbgcex.yaml       # Isolated FunBGCeX environment
@@ -176,6 +176,7 @@ FunSuite-BGC-NP/
 │       └── step_reports.py            # Which report Chemical Classification and Bioactivity & Properties read and the usage error for a missing or unreadable one
 ├── scripts/
 │   ├── local_ci.py             # runs .github/workflows/ci.yml on this machine
+│   ├── pip_pins.py             # writes (`block`) and checks (`check`, `check --all`) the pinned PyPI packages of the post-deploy scripts of workflow/envs/
 │   ├── linux_host/             # profile and checks for a Linux host with no root (docs/linux_host.md)
 │   └── starbase_batch/         # The batch over the 368 curated Starbase Starships: run_batch.sh (bash), batch_driver.py (--workers), README.md, ENVIRONMENT-macos-arm64.md, ENVIRONMENT-linux-x86_64.md (written on the Linux host)
 ├── tests/

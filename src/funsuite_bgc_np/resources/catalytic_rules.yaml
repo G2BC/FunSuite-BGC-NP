@@ -4,7 +4,7 @@
 # version and sequence key) to the pinned Pfam model with hmmalign and took the state the cited residue lands on;
 # every reference reads competent and, with any essential residue mutated, degraded. A rule's integrity_kind says
 # which check it is: catalytic (an enzyme's residues) or domain (a non-enzyme domain's). Pfam data: CC0 1.0.
-version: '6'
+version: '7'
 pfam_release: '38.2'
 interproscan: 6.0.3.0
 aligner: hmmalign (pyhmmer 0.12.3)
@@ -17,6 +17,10 @@ databases_cited:
     pinned entry versions)'
   Pfam: Pfam 38.2, the release of InterProScan 6.0.3.0's data (InterPro 110.0); CC0 1.0
 pubmed_ids_resolved:
+  '178875':
+    title: Three-dimensional structure of horse liver alcohol dehydrogenase at 2-4 A resolution
+    journal: J Mol Biol
+    year: '1976'
   '1097438':
     title: Primary structure of porcine pepsin. III. Amino acid sequence of a cyanogen bromide fragment, CB2A, and
       the complete structure of porcine pepsin
@@ -71,6 +75,11 @@ pubmed_ids_resolved:
       Analysis of the enzyme-substrate and enzyme-product complexes
     journal: J Mol Biol
     year: '1989'
+  '2557546':
+    title: Mutational analysis of the Saccharomyces cerevisiae SNF1 protein kinase and evidence for functional interaction
+      with the SNF4 protein
+    journal: Mol Cell Biol
+    year: '1989'
   '2639680':
     title: Inactivation of carboxypeptidase Y by mutational removal of the putative essential histidyl residue
     journal: Carlsberg Res Commun
@@ -85,10 +94,20 @@ pubmed_ids_resolved:
       hydroxylase. An x-ray crystallographic investigation
     journal: Biochemistry
     year: '1989'
+  '3101064':
+    title: Replacement of lysine residue 1030 in the putative ATP-binding region of the insulin receptor abolishes
+      insulin- and antibody-stimulated glucose uptake and receptor kinase activity
+    journal: Proc Natl Acad Sci U S A
+    year: '1987'
   '3298240':
     title: Structural studies on aspartate aminotransferase from Escherichia coli. Covalent structure
     journal: J Biol Chem
     year: '1987'
+  '3365377':
+    title: 'Class III human liver alcohol dehydrogenase: a novel structural type equidistantly related to the class
+      I and class II enzymes'
+    journal: Biochemistry
+    year: '1988'
   '3754226':
     title: The primary structure of ornithine aminotransferase. Identification of active-site sequence and site
       of post-translational proteolysis
@@ -110,11 +129,26 @@ pubmed_ids_resolved:
     title: Amino acid sequence around the active site aspartic acid in penicillopepsin
     journal: Can J Biochem
     year: '1970'
+  '6286662':
+    title: Modification of the catalytic subunit of bovine heart cAMP-dependent protein kinase with affinity labels
+      related to peptide substrates
+    journal: J Biol Chem
+    year: '1982'
   '6329717':
     title: Distantly related sequences in the alpha- and beta-subunits of ATP synthase, myosin, kinases and other
       ATP-requiring enzymes and a common nucleotide binding fold
     journal: EMBO J
     year: '1982'
+  '7523111':
+    title: The HOG pathway controls osmotic regulation of transcription via the stress response element (STRE) of
+      the Saccharomyces cerevisiae CTT1 gene
+    journal: EMBO J
+    year: '1994'
+  '7537849':
+    title: Phosphotyrosine-dependent interaction of SHC and insulin receptor substrate 1 with the NPEY motif of
+      the insulin receptor via a novel non-SH2 domain
+    journal: Mol Cell Biol
+    year: '1995'
   '7669785':
     title: 'Mechanism of human aldehyde reductase: characterization of the active site pocket'
     journal: Biochemistry
@@ -136,6 +170,11 @@ pubmed_ids_resolved:
     title: The mobile flavin of 4-OH benzoate hydroxylase
     journal: Science
     year: '1994'
+  '8103047':
+    title: Identification of glutamic acid 204 and aspartic acid 200 in chitinase A1 of Bacillus circulans WL-12
+      as essential residues for chitinase activity
+    journal: J Biol Chem
+    year: '1993'
   '8245005':
     title: Probing the active site of human aldose reductase. Site-directed mutagenesis of Asp-43, Tyr-48, Lys-77,
       and His-110
@@ -177,6 +216,16 @@ pubmed_ids_resolved:
     title: Cocrystal structure of YY1 bound to the adeno-associated virus P5 initiator
     journal: Proc Natl Acad Sci U S A
     year: '1996'
+  '8943326':
+    title: 'The osmoregulatory pathway represses mating pathway activity in Saccharomyces cerevisiae: isolation
+      of a FUS3 mutant that is insensitive to the repression mechanism'
+    journal: Mol Cell Biol
+    year: '1996'
+  '9312016':
+    title: Crystal structure of the activated insulin receptor tyrosine kinase in complex with peptide substrate
+      and ATP analog
+    journal: EMBO J
+    year: '1997'
   '9385648':
     title: Identification of a novel conserved sequence motif in flavoprotein hydroxylases with a putative dual
       function in FAD/NAD(P)H binding
@@ -256,9 +305,22 @@ pubmed_ids_resolved:
     title: 'Mechanism of 8-amino-7-oxononanoate synthase: spectroscopic, kinetic, and crystallographic studies'
     journal: Biochemistry
     year: '2000'
+  '10752616':
+    title: The X-ray structure of a chitinase from the pathogenic fungus Coccidioides immitis
+    journal: Protein Sci
+    year: '2000'
   '10777523':
     title: Site-directed mutagenesis of 2,4-dichlorophenoxyacetic acid/alpha-ketoglutarate dioxygenase. Identification
       of residues involved in metallocenter formation and substrate binding
+    journal: J Biol Chem
+    year: '2000'
+  '10803466':
+    title: Evidence for an interaction between the insulin receptor and Grb7. A role for two of its binding domains,
+      PIR and SH2
+    journal: Oncogene
+    year: '2000'
+  '10828064':
+    title: WNK1, a novel mammalian serine/threonine protein kinase lacking the catalytic lysine in subdomain II
     journal: J Biol Chem
     year: '2000'
   '11148029':
@@ -284,6 +346,16 @@ pubmed_ids_resolved:
   '11483494':
     title: 'Structure of human cystathionine beta-synthase: a unique pyridoxal 5''-phosphate-dependent heme protein'
     journal: EMBO J
+    year: '2001'
+  '11486005':
+    title: Regulation of Snf1 kinase. Activation requires phosphorylation of threonine 210 by an upstream kinase
+      as well as a distinct step mediated by the Snf4 subunit
+    journal: J Biol Chem
+    year: '2001'
+  '11598120':
+    title: Multiple activation loop conformations and their regulatory properties in the insulin receptor's kinase
+      domain
+    journal: J Biol Chem
     year: '2001'
   '11695889':
     title: Structural and spectroscopic analysis of the F393H mutant of flavocytochrome P450 BM3
@@ -344,6 +416,10 @@ pubmed_ids_resolved:
     title: The dual-specific active site of 7,8-diaminopelargonic acid synthase and the effect of the R391A mutation
     journal: Biochemistry
     year: '2002'
+  '12471243':
+    title: The protein kinase complement of the human genome
+    journal: Science
+    year: '2002'
   '12517343':
     title: Binary structure of the two-domain (3R)-hydroxyacyl-CoA dehydrogenase from rat peroxisomal multifunctional
       enzyme type 2 at 2.38 A resolution
@@ -371,6 +447,15 @@ pubmed_ids_resolved:
     title: Oxygen activation and electron transfer in flavocytochrome P450 BM3
     journal: J Am Chem Soc
     year: '2003'
+  '14661060':
+    title: Cbl-c suppresses v-Src-induced transformation through ubiquitin-dependent protein degradation
+    journal: Oncogene
+    year: '2004'
+  '14717693':
+    title: Mutational and computational analysis of the role of conserved residues in the active site of a family
+      18 chitinase
+    journal: Eur J Biochem
+    year: '2004'
   '14756557':
     title: Conserved and nonconserved residues in the substrate binding site of 7,8-diaminopelargonic acid synthase
       from Escherichia coli are essential for catalysis
@@ -390,6 +475,10 @@ pubmed_ids_resolved:
       tyrosine 48
     journal: Acta Crystallogr D Biol Crystallogr
     year: '2004'
+  '15299346':
+    title: Refined crystal structure of liver alcohol dehydrogenase-NADH complex at 1.8 A resolution
+    journal: Acta Crystallogr D Biol Crystallogr
+    year: '1994'
   '15328411':
     title: Crystal structure of a Baeyer-Villiger monooxygenase
     journal: Proc Natl Acad Sci U S A
@@ -403,6 +492,11 @@ pubmed_ids_resolved:
     title: 'Drosophila alcohol dehydrogenase: acetate-enzyme interactions and novel insights into the effects of
       electrostatics on catalysis'
     journal: J Mol Biol
+    year: '2005'
+  '15664516':
+    title: Specificity and affinity of natural product cyclopentapeptide inhibitors against A. fumigatus, human,
+      and bacterial chitinases
+    journal: Chem Biol
     year: '2005'
   '15835903':
     title: Molecular recognition of the substrate diphosphate group governs product diversity in trichodiene synthase
@@ -422,6 +516,10 @@ pubmed_ids_resolved:
     title: Role of arginine-304 in the diphosphate-triggered active site closure mechanism of trichodiene synthase
     journal: Biochemistry
     year: '2005'
+  '16183021':
+    title: 'Methylxanthine drugs are chitinase inhibitors: investigation of inhibition and binding modes'
+    journal: Chem Biol
+    year: '2005'
   '16331971':
     title: Lys300 plays a major role in the catalytic mechanism of maize polyamine oxidase
     journal: Biochemistry
@@ -439,6 +537,11 @@ pubmed_ids_resolved:
   '16684881':
     title: The molecular mechanism of nitrogen-containing bisphosphonates as antiosteoporosis drugs
     journal: Proc Natl Acad Sci U S A
+    year: '2006'
+  '16896207':
+    title: 'Analysis of mitogen-activated protein kinase signaling specificity in response to hyperosmotic stress:
+      use of an analog-sensitive HOG1 allele'
+    journal: Eukaryot Cell
     year: '2006'
   '17102130':
     title: Reduction of carboxylic acids by Nocardia aldehyde oxidoreductase requires a phosphopantetheinylated
@@ -464,6 +567,15 @@ pubmed_ids_resolved:
       for the cyclization of farnesyl diphosphate
     journal: Biochemistry
     year: '2007'
+  '17349580':
+    title: 'Structures of lung cancer-derived EGFR mutants and inhibitor complexes: mechanism of activation and
+      insights into differential inhibitor sensitivity'
+    journal: Cancer Cell
+    year: '2007'
+  '17363249':
+    title: A systems-biology analysis of feedback inhibition in the Sho1 osmotic-stress-response pathway
+    journal: Curr Biol
+    year: '2007'
   '17535895':
     title: Bisphosphonates target multiple sites in both cis- and trans-prenyltransferases
     journal: Proc Natl Acad Sci U S A
@@ -476,6 +588,10 @@ pubmed_ids_resolved:
   '18036331':
     title: Characterization of active site variants of xanthine hydroxylase from Aspergillus nidulans
     journal: Arch Biochem Biophys
+    year: '2008'
+  '18278056':
+    title: Structural and biochemical characterization of the KRLB region in insulin receptor substrate-2
+    journal: Nat Struct Mol Biol
     year: '2008'
   '18356296':
     title: A mutation of the H-loop selectively affects rhodamine transport by the yeast multidrug ABC transporter
@@ -515,10 +631,23 @@ pubmed_ids_resolved:
       of cyanohydrin formation and explains the absence of dehydrogenation activity
     journal: Biochemistry
     year: '2009'
+  '19304844':
+    title: Biochemical analysis of a beta-D-xylosidase and a bifunctional xylanase-ferulic acid esterase from a
+      xylanolytic gene cluster in Prevotella ruminicola 23
+    journal: J Bacteriol
+    year: '2009'
   '19386620':
     title: Structural basis for m7G-cap hypermethylation of small nuclear, small nucleolar and telomerase RNA by
       the dimethyltransferase TGS1
     journal: Nucleic Acids Res
+    year: '2009'
+  '19560417':
+    title: The juxtamembrane region of the EGF receptor functions as an activation domain
+    journal: Mol Cell
+    year: '2009'
+  '19563760':
+    title: Mechanism for activation of the EGF receptor catalytic domain by the juxtamembrane segment
+    journal: Cell
     year: '2009'
   '19640845':
     title: Crystal structure of a homolog of mammalian serine racemase from Schizosaccharomyces pombe
@@ -543,6 +672,16 @@ pubmed_ids_resolved:
       anticancer agents in a marine-derived Aspergillus sp
     journal: J Am Chem Soc
     year: '2010'
+  '20826810':
+    title: Structural and kinetic analysis of Bacillus subtilis N-acetylglucosaminidase reveals a unique Asp-His
+      dyad mechanism
+    journal: J Biol Chem
+    year: '2010'
+  '21390509':
+    title: 'A class V chitinase from Arabidopsis thaliana: gene responses, enzymatic properties, and crystallographic
+      analysis'
+    journal: Planta
+    year: '2011'
   '21697090':
     title: 'Snapshots of enzymatic Baeyer-Villiger catalysis: oxygen activation and intermediate stabilization'
     journal: J Biol Chem
@@ -554,6 +693,20 @@ pubmed_ids_resolved:
   '22384266':
     title: Candida albicans possesses Sap7 as a pepstatin A-insensitive secreted aspartic protease
     journal: PLoS One
+    year: '2012'
+  '22820988':
+    title: Crystal structures of the JAK2 pseudokinase domain and the pathogenic mutant V617F
+    journal: Nat Struct Mol Biol
+    year: '2012'
+  '22936594':
+    title: Introduction of a tryptophan side chain into subsite +1 enhances transglycosylation activity of a GH-18
+      chitinase from Arabidopsis thaliana, AtChiC
+    journal: Glycobiology
+    year: '2013'
+  '23177201':
+    title: Active site plasticity within the glycoside hydrolase NagZ underlies a dynamic mechanism of substrate
+      distortion
+    journal: Chem Biol
     year: '2012'
   '23443084':
     title: 'Form follows function: structural and catalytic variation in the class a flavoprotein monooxygenases'
@@ -638,6 +791,10 @@ pubmed_ids_resolved:
     title: Characterization and Structural Analysis of Emodin-O-Methyltransferase from Aspergillus terreus
     journal: J Agric Food Chem
     year: '2022'
+  '38270553':
+    title: Proline-directed yeast and human MAP kinases phosphorylate the Dot1p/DOT1L histone H3K79 methyltransferase
+    journal: FEBS J
+    year: '2024'
   '39150221':
     title: Structural basis for substrate flexibility of the O-methyltransferase MpaG' involved in mycophenolic
       acid biosynthesis
@@ -6174,6 +6331,1415 @@ rules:
     Val), a domain of the synthetases NRPS5 of Fusarium graminearum (I1SAJ7: Ala) and Fso1 of Omphalotus olearius
     (Q52US9: Gly), FadD15 of Mycobacterium tuberculosis (O53521: Gly) and Lys2 of Candida albicans (Q12572: Gln).
     A synthetase with several adenylation domains reads degraded when one of them lacks the glutamate.'
+- id: gh18_catalytic_glutamate
+  family: glycoside hydrolase family 18 (chitinases)
+  kind: catalytic
+  integrity_kind: catalytic
+  copies: most_severe
+  status: active
+  rationale: 'The glutamate of the DxxDxDxE motif, the catalytic acid (proton donor) of the retaining family 18
+    glycoside hydrolases (Synstad et al. 2004, cited): replacing it left no activity in the chitinases of Niallia
+    circulans, Coccidioides posadasii, Aspergillus fumigatus and Arabidopsis thaliana. The family also holds proteins
+    that lost it and work as lectins and growth factors (the chitinase-like proteins, listed as the model''s members_without):
+    a domain without the glutamate reads degraded, which says it is no active chitinase and nothing more.'
+  models:
+  - accession: PF00704
+    version: PF00704.35
+    name: Glyco_hydro_18
+    length: 317
+    cksum: 3012071204
+    sha256: f5894641d3eae02336eb4b35b05bc15d79c926fa37b5c88cea7cc2b3a2b98edf
+    extent:
+    - 1
+    - 317
+    members_without:
+    - A0A1S4F0I0
+    - A0A385MIS5
+    - A0JPQ9
+    - O35744
+    - P30922
+    - P36222
+    - P36718
+    - P49347
+    - P96156
+    - Q12889
+    - Q15782
+    - Q18143
+    - Q23997
+    - Q28042
+    - Q28542
+    - Q28990
+    - Q29411
+    - Q2PQM6
+    - Q2PQM7
+    - Q2PQN0
+    - Q2VST0
+    - Q4JK71
+    - Q53NL5
+    - Q54G42
+    - Q5EAB4
+    - Q5RBP6
+    - Q5RFF6
+    - Q60557
+    - Q61362
+    - Q62010
+    - Q66IL0
+    - Q68EX9
+    - Q6TMG6
+    - Q7GCM7
+    - Q7SYK0
+    - Q7YS85
+    - Q86R84
+    - Q8MLZ7
+    - Q8MM24
+    - Q8MX31
+    - Q8MX32
+    - Q8MX40
+    - Q8MX41
+    - Q8SPQ0
+    - Q8T0R7
+    - Q91Z98
+    - Q922Q9
+    - Q9BWS9
+    - Q9GV28
+    - Q9V3D4
+    - Q9W303
+    - Q9W5U2
+    - Q9WTV1
+    sites:
+    - id: proton_donor_glu
+      label: catalytic glutamate of the DxxDxDxE motif of family 18 glycoside hydrolases (proton donor)
+      essential: true
+      match_state: 114
+      residues:
+      - E
+      residues_source: the cited residue of every reference (P20533 E204, P07254 E315, Q873X9 E177, P0CB51 E171,
+        O81862 E140)
+  references:
+  - uniprot: P20533
+    entry_name: CHIA1_NIACI
+    organism: Niallia circulans (Bacillus circulans)
+    entry_version: 146
+    sequence_version: 1
+    length: 699
+    seq_key: e3378761cbe3ab6bd86e3648295582478226988d4bace0119bb9a66a92fe7abe
+    model: PF00704
+    residues:
+      proton_donor_glu: E204
+    aligned_match_states:
+    - 1
+    - 317
+    model_coverage: 1.0
+    sources:
+    - db: M-CSA
+      id: M0817
+      url: https://www.ebi.ac.uk/thornton-srv/m-csa/entry/817/
+      says: 'Glu204: activator, increase nucleophilicity, promote heterolysis, proton acceptor, proton donor (chitinase
+        A1 of Niallia circulans, family 18)'
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Active site
+      position: 204
+      says: Proton donor
+      evidence: ECO:0000255
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Mutagenesis
+      position: 204
+      says: Loss of activity.
+      evidence: ECO:0000269 PubMed:8103047
+      read: '2026-12-02'
+  - uniprot: P07254
+    entry_name: CHIA_SERMA
+    organism: Serratia marcescens
+    entry_version: 160
+    sequence_version: 3
+    length: 563
+    seq_key: c64e025be5a016a2ba1d2e187c3896b2d4fe94bb092901e055d728e1b069ad00
+    model: PF00704
+    residues:
+      proton_donor_glu: E315
+    aligned_match_states:
+    - 4
+    - 317
+    model_coverage: 0.9905
+    sources:
+    - db: M-CSA
+      id: M0478
+      url: https://www.ebi.ac.uk/thornton-srv/m-csa/entry/478/
+      says: 'Glu315: proton shuttle (general acid/base) (chitinase A of Serratia marcescens, family 18)'
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Active site
+      position: 315
+      says: Proton donor
+      evidence: ECO:0000255
+      read: '2026-12-02'
+  - uniprot: Q873X9
+    entry_name: CHIB1_ASPFM
+    organism: Aspergillus fumigatus (Neosartorya fumigata)
+    entry_version: 129
+    sequence_version: 1
+    length: 433
+    seq_key: 2ddac25ff41123d5d69ca36ce877ff75213954c95a04ae4194a9d1971ed1e0c1
+    model: PF00704
+    residues:
+      proton_donor_glu: E177
+    aligned_match_states:
+    - 1
+    - 317
+    model_coverage: 1.0
+    sources:
+    - db: UniProtKB
+      feature: Active site
+      position: 177
+      says: Proton donor
+      evidence: ECO:0000255
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Mutagenesis
+      position: 177
+      says: Impairs catalytic activity and decreases argifin/argadin-binding but not substrate-binding.
+      evidence: ECO:0000269 PubMed:15664516, 16183021
+      read: '2026-12-02'
+  - uniprot: P0CB51
+    entry_name: CHI1_COCPS
+    organism: Coccidioides posadasii (strain RMSCC 757 / Silveira) (Valley fever fungus)
+    entry_version: 69
+    sequence_version: 1
+    length: 427
+    seq_key: bc91d067420485d100efc04bcf840bcb2071225606f7a9335c70837d94066196
+    model: PF00704
+    residues:
+      proton_donor_glu: E171
+    aligned_match_states:
+    - 1
+    - 317
+    model_coverage: 1.0
+    sources:
+    - db: UniProtKB
+      feature: Active site
+      position: 171
+      says: Proton donor
+      evidence: ECO:0000255
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Mutagenesis
+      position: 171
+      says: Loss of function.
+      evidence: ECO:0000269 PubMed:10752616
+      read: '2026-12-02'
+  - uniprot: O81862
+    entry_name: CHIC_ARATH
+    organism: Arabidopsis thaliana (Mouse-ear cress)
+    entry_version: 183
+    sequence_version: 1
+    length: 379
+    seq_key: 4d5bf92a4cf8d8b82c587dae767fac2ca90e36e1993ec67060e1ad55a563cd24
+    model: PF00704
+    residues:
+      proton_donor_glu: E140
+    aligned_match_states:
+    - 7
+    - 317
+    model_coverage: 0.9811
+    sources:
+    - db: UniProtKB
+      feature: Active site
+      position: 140
+      says: Proton donor
+      evidence: ECO:0000255, ECO:0000305 PubMed:21390509
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Mutagenesis
+      position: 140
+      says: Loss of activity and increased association constant for (GlcNAc)5.
+      evidence: ECO:0000269 PubMed:22936594
+      read: '2026-12-02'
+  citations:
+  - db: PubMed
+    id: '14717693'
+    says: 'Family 18 chitinases are retaining glycoside hydrolases whose catalytic acid is a glutamate that is part
+      of the conserved DXDXE sequence motif (abstract: ''a catalytic acid (Glu) which is part of a conserved DXDXE
+      sequence motif''; Glu144 of chitinase B of Serratia marcescens).'
+    read: '2026-12-02'
+    title: Mutational and computational analysis of the role of conserved residues in the active site of a family
+      18 chitinase
+    journal: Eur J Biochem
+    year: '2004'
+  exceptions:
+  - 'Measured on the 163 reviewed UniProtKB entries of PF00704 (169 domains; searched 2026-12-02): 115 domains carry
+    the glutamate, 54 do not (53 entries, the model''s members_without; two of them hold an intact domain beside
+    the one without it). The glutamate is replaced by Gln in 19 domains, Leu in 16, Ser in 7, Asn in 5, Ile or Asp
+    in 2 each and Thr, Lys or Arg in 1 each. They are the chitinase-like proteins that bind chitin and carbohydrates
+    without hydrolysing them: the chitinase-3-like proteins (YKL-40 and its relatives, 12), the oviduct-specific
+    glycoproteins (7), the imaginal disc growth factors of insects (14), the chitinase domain-containing proteins
+    CHID1 (9), the xylanase inhibitors of rice (2), concanavalin B, the mite allergens Der f 18 and Der p 18, the
+    chitinase-like effector of Moniliophthora perniciosa and others. Five carry an EC number in UniProtKB (O35744,
+    P96156, Q18143, Q2VST0, Q9W5U2) and have no glutamate there.'
+  - 111 of the 163 entries carry an Active site feature 'Proton donor' on the match state of the glutamate (UniProtKB,
+    ECO:0000255 or ECO:0000305).
+  - 'The endo-beta-N-acetylglucosaminidase F1 of Elizabethkingia meningoseptica (UniProtKB P36911, M-CSA M0926:
+    Glu182, proton shuttle) is no reference: its glutamate lies on the same match state, but its alignment to PF00704
+    spans 48 % of the model''s extent (measured), so a member that divergent reads truncated_model.'
+- id: gh3_catalytic_nucleophile
+  family: glycoside hydrolase family 3 (beta-glucosidases, beta-N-acetylhexosaminidases, xylosidases)
+  kind: catalytic
+  integrity_kind: catalytic
+  copies: most_severe
+  status: active
+  rationale: 'The aspartate that is the catalytic nucleophile of the retaining family 3 glycoside hydrolases (it
+    forms the glycosyl-enzyme intermediate): its replacement abolished the activity in the beta-N-acetylglucosaminidases
+    NagZ of Salmonella typhimurium and Bacillus subtilis and in the xylosidase of Xylanibacter ruminicola. Every
+    one of the reviewed members of the model carries an aspartate there.'
+  models:
+  - accession: PF00933
+    version: PF00933.28
+    name: Glyco_hydro_3
+    length: 316
+    cksum: 3788397277
+    sha256: 668ab6068cb1db2e97c2a1cd727af75e92fc2dbd15769f85f2b1c33bd0a0e9e0
+    extent:
+    - 1
+    - 316
+    members_without: []
+    sites:
+    - id: nucleophile_asp
+      label: catalytic nucleophile aspartate of family 3 glycoside hydrolases
+      essential: true
+      match_state: 251
+      residues:
+      - D
+      residues_source: the cited residue of every reference (Q8ZQ06 D248, P40406 D318, D5EY15 D269, Q5BCC6 D330)
+  references:
+  - uniprot: Q8ZQ06
+    entry_name: NAGZ_SALTY
+    organism: Salmonella typhimurium (strain LT2 / SGSC1412 / ATCC 700720)
+    entry_version: 133
+    sequence_version: 1
+    length: 341
+    seq_key: a391ccc54446e25ca6e6d9a9da723f5511540c601e13768028e382be7c669767
+    model: PF00933
+    residues:
+      nucleophile_asp: D248
+    aligned_match_states:
+    - 15
+    - 306
+    model_coverage: 0.9241
+    sources:
+    - db: UniProtKB
+      feature: Active site
+      position: 248
+      says: Nucleophile
+      evidence: ECO:0000255, ECO:0000269 PubMed:23177201
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Mutagenesis
+      position: 248
+      says: Abolishes enzyme activity.
+      evidence: ECO:0000269 PubMed:23177201
+      read: '2026-12-02'
+  - uniprot: P40406
+    entry_name: NAGZ_BACSU
+    organism: Bacillus subtilis (strain 168)
+    entry_version: 157
+    sequence_version: 1
+    length: 642
+    seq_key: 2ad2b8963626a6d71b902a66308e5cbb204afc0e9d9cc2e292367b39e5adbf7b
+    model: PF00933
+    residues:
+      nucleophile_asp: D318
+    aligned_match_states:
+    - 2
+    - 316
+    model_coverage: 0.9968
+    sources:
+    - db: UniProtKB
+      feature: Active site
+      position: 318
+      says: Nucleophile
+      evidence: ECO:0000305 PubMed:20826810, 23177201
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Mutagenesis
+      position: 318
+      says: Abolishes enzyme activity.
+      evidence: ECO:0000269 PubMed:23177201
+      read: '2026-12-02'
+  - uniprot: D5EY15
+    entry_name: XYL3A_XYLR2
+    organism: Xylanibacter ruminicola (strain ATCC 19189 / DSM 19721 / CIP 105475 / JCM 8958 / 23) (Prevotella ruminicola)
+    entry_version: 77
+    sequence_version: 1
+    length: 861
+    seq_key: 9878436f9144385cb04e90706e3b31ce2fc325320bbed81bd88b2d961568e76e
+    model: PF00933
+    residues:
+      nucleophile_asp: D269
+    aligned_match_states:
+    - 65
+    - 314
+    model_coverage: 0.7911
+    sources:
+    - db: UniProtKB
+      feature: Active site
+      position: 269
+      says: Nucleophile
+      evidence: ECO:0000250
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Mutagenesis
+      position: 269
+      says: Abolishes xylosidase activity.
+      evidence: ECO:0000269 PubMed:19304844
+      read: '2026-12-02'
+  - uniprot: Q5BCC6
+    entry_name: BGLC_ASPN4
+    organism: Aspergillus nidulans (strain FGSC A4 / ATCC 38163 / CBS 112.46 / NRRL 194 / M139) (Emericella nidulans)
+    entry_version: 100
+    sequence_version: 1
+    length: 618
+    seq_key: 43a8fd2d23fa9b44539d2c7f7b5d529dbbe2d320e86a072dbf94c3097bd238b1
+    model: PF00933
+    residues:
+      nucleophile_asp: D330
+    aligned_match_states:
+    - 1
+    - 314
+    model_coverage: 0.9937
+    sources:
+    - db: UniProtKB
+      feature: Active site
+      position: 330
+      says: (no description in the entry)
+      evidence: ECO:0000250
+      read: '2026-12-02'
+  citations: []
+  exceptions:
+  - 'Measured on the 249 reviewed UniProtKB entries of PF00933 (249 domains; searched 2026-12-02): all 249 carry
+    the aspartate (no member without it); 243 of them have an Active site feature on its match state (121 ''Nucleophile''),
+    the experimental support being the bacterial entries above. Q5BCC6, the beta-glucosidase C of Aspergillus nidulans,
+    is a reference only by its Active site feature inferred by similarity (ECO:0000250); it is the characterized
+    reference of fungal genes of the batches measured. Its alignment spans match states 1-314 of the 316, so a gene
+    that lacks the stretch that holds the aspartate reads truncated_model or degraded, never competent.'
+- id: zinc_alcohol_dehydrogenase_catalytic_zinc
+  family: zinc-dependent medium-chain alcohol dehydrogenase
+  kind: metal_ligand
+  integrity_kind: catalytic
+  copies: most_severe
+  status: active
+  rationale: 'The cysteine and the histidine that hold the catalytic zinc of the zinc-dependent medium-chain alcohol
+    dehydrogenases (horse liver alcohol dehydrogenase Cys47 and His68). The rule is written for the members of PF08240
+    that carry the three cysteines of the structural zinc (Cys98, Cys101 and Cys104 of the horse enzyme, marker
+    sites): the model also holds zinc-free medium-chain reductases (the enoyl reductases of fungal clusters, the
+    quinone oxidoreductases) that have neither zinc site, and a domain without the marker cysteines is outside the
+    rule and reads not_assessed, never degraded.'
+  models:
+  - accession: PF08240
+    version: PF08240.18
+    name: ADH_N
+    length: 104
+    cksum: 2752416569
+    sha256: 972293aa778284d56130e4f26209998be4d8fa20e65d6f63bd448622c001fa8b
+    extent:
+    - 2
+    - 102
+    members_without:
+    - A0A0U3S9Q3
+    - A0A0U4BHM2
+    - A0A1B1FHP3
+    - A0A5B8X8Z0
+    - A0A5B8XAH0
+    - D1YUK8
+    sites:
+    - id: catalytic_zinc_cys
+      label: cysteine ligand of the catalytic zinc
+      essential: true
+      match_state: 15
+      residues:
+      - C
+      residues_source: the cited residue of every reference (P00327 C47, P11766 C45, P32771 C49)
+    - id: catalytic_zinc_his
+      label: histidine ligand of the catalytic zinc
+      essential: true
+      match_state: 38
+      residues:
+      - H
+      residues_source: the cited residue of every reference (P00327 H68, P11766 H67, P32771 H71)
+    - id: structural_zinc_cys_1
+      label: first cysteine of the structural zinc (marker of the zinc-dependent members)
+      essential: false
+      marker: true
+      match_state: 66
+      residues:
+      - C
+      residues_source: the cited residue of every reference (P00327 C98, P11766 C97, P32771 C101)
+    - id: structural_zinc_cys_2
+      label: second cysteine of the structural zinc (marker of the zinc-dependent members)
+      essential: false
+      marker: true
+      match_state: 69
+      residues:
+      - C
+      residues_source: the cited residue of every reference (P00327 C101, P11766 C100, P32771 C104)
+    - id: structural_zinc_cys_3
+      label: third cysteine of the structural zinc (marker of the zinc-dependent members)
+      essential: false
+      marker: true
+      match_state: 72
+      residues:
+      - C
+      residues_source: the cited residue of every reference (P00327 C104, P11766 C103, P32771 C107)
+  references:
+  - uniprot: P00327
+    entry_name: ADH1E_HORSE
+    organism: Equus caballus (Horse)
+    entry_version: 184
+    sequence_version: 2
+    length: 375
+    seq_key: 5f674a2c7c6b8f349defbed78840ff7738dc2f8eda4228e0ff8bb98d615f9b66
+    model: PF08240
+    residues:
+      catalytic_zinc_cys: C47
+      catalytic_zinc_his: H68
+      structural_zinc_cys_1: C98
+      structural_zinc_cys_2: C101
+      structural_zinc_cys_3: C104
+    aligned_match_states:
+    - 2
+    - 102
+    model_coverage: 0.9712
+    sources:
+    - db: M-CSA
+      id: M0256
+      url: https://www.ebi.ac.uk/thornton-srv/m-csa/entry/256/
+      says: 'Cys47 and His68: metal ligand (alcohol dehydrogenase class I of the horse)'
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Binding site
+      position: 47
+      says: Zn(2+) 1; catalytic
+      evidence: ECO:0000269 PubMed:15299346, 178875
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Binding site
+      position: 68
+      says: Zn(2+) 1; catalytic
+      evidence: ECO:0000269 PubMed:15299346, 178875
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Binding site
+      position: 98
+      says: Zn(2+) 2 (the structural zinc)
+      evidence: ECO:0000269 PubMed:15299346, 178875
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Binding site
+      position: 101
+      says: Zn(2+) 2 (the structural zinc)
+      evidence: ECO:0000269 PubMed:15299346, 178875
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Binding site
+      position: 104
+      says: Zn(2+) 2 (the structural zinc)
+      evidence: ECO:0000269 PubMed:15299346, 178875
+      read: '2026-12-02'
+  - uniprot: P11766
+    entry_name: ADHX_HUMAN
+    organism: Homo sapiens (Human)
+    entry_version: 244
+    sequence_version: 4
+    length: 374
+    seq_key: ed8a1691faf6bd8eac040ff9346640c46fa2a683425b30a4f9292b4abfd96835
+    model: PF08240
+    residues:
+      catalytic_zinc_cys: C45
+      catalytic_zinc_his: H67
+      structural_zinc_cys_1: C97
+      structural_zinc_cys_2: C100
+      structural_zinc_cys_3: C103
+    aligned_match_states:
+    - 2
+    - 102
+    model_coverage: 0.9712
+    sources:
+    - db: M-CSA
+      id: M0464
+      url: https://www.ebi.ac.uk/thornton-srv/m-csa/entry/464/
+      says: 'Cys45 and His67: metal ligand; Cys97, Cys100 and Cys103: metal ligand (alcohol dehydrogenase class
+        III of human, S-(hydroxymethyl)glutathione dehydrogenase)'
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Binding site
+      position: 45
+      says: Zn(2+) 1; catalytic
+      evidence: ECO:0000269 PubMed:3365377
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Binding site
+      position: 67
+      says: Zn(2+) 1; catalytic
+      evidence: ECO:0000269 PubMed:3365377
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Binding site
+      position: 97
+      says: Zn(2+) 2 (the structural zinc)
+      evidence: ECO:0000269 PubMed:3365377
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Binding site
+      position: 100
+      says: Zn(2+) 2 (the structural zinc)
+      evidence: ECO:0000269 PubMed:3365377
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Binding site
+      position: 103
+      says: Zn(2+) 2 (the structural zinc)
+      evidence: ECO:0000269 PubMed:3365377
+      read: '2026-12-02'
+  - uniprot: P32771
+    entry_name: FADH_YEAST
+    organism: Saccharomyces cerevisiae (strain ATCC 204508 / S288c) (Baker's yeast)
+    entry_version: 202
+    sequence_version: 1
+    length: 386
+    seq_key: 55aa355c02fff914f58ebbe6112909343e49785bc073d593e5b52ad1ef2f4ef9
+    model: PF08240
+    residues:
+      catalytic_zinc_cys: C49
+      catalytic_zinc_his: H71
+      structural_zinc_cys_1: C101
+      structural_zinc_cys_2: C104
+      structural_zinc_cys_3: C107
+    aligned_match_states:
+    - 2
+    - 102
+    model_coverage: 0.9712
+    sources:
+    - db: UniProtKB
+      feature: Binding site
+      position: 49
+      says: 'Zn(2+) 1; catalytic (inferred by similarity: the S-(hydroxymethyl)glutathione dehydrogenase of Saccharomyces
+        cerevisiae)'
+      evidence: ECO:0000250
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Binding site
+      position: 71
+      says: Zn(2+) 1; catalytic
+      evidence: ECO:0000250
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Binding site
+      position: 101
+      says: Zn(2+) 2 (the structural zinc)
+      evidence: ECO:0000250
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Binding site
+      position: 104
+      says: Zn(2+) 2 (the structural zinc)
+      evidence: ECO:0000250
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Binding site
+      position: 107
+      says: Zn(2+) 2 (the structural zinc)
+      evidence: ECO:0000250
+      read: '2026-12-02'
+  citations: []
+  exceptions:
+  - 'Measured on the 891 reviewed UniProtKB entries of PF08240 (892 domains; searched 2026-12-02): 512 domains hold
+    the three structural cysteines, and 505 of them carry the catalytic cysteine and histidine (competent). Six
+    read degraded (the model''s members_without): the dihydroprecondylocarpine acetate synthases of Tabernaemontana
+    iboga and Catharanthus roseus (A0A5B8XAH0, A0A5B8X8Z0, A0A1B1FHP3: Leu or Met for the histidine) and the dihydrovomilenine
+    reductases of Rauvolfia (A0A0U4BHM2, A0A0U3S9Q3: Phe) are plant reductases derived from zinc alcohol dehydrogenases
+    that lost the catalytic zinc, and the glucose dehydrogenase of Methanocella paludicola (D1YUK8: Asp for the
+    cysteine); one more has the marker and does not reach the catalytic states. The other 380 domains are outside
+    the rule and read not_assessed: 330 hold neither the marker nor the catalytic residues (the zinc-free medium-chain
+    reductases, among them mokE of Monascus pilosus Q3S2U1 and milB of Cordyceps militaris G3JUI7, whose domains
+    hold Asn and Leu or Thr where the zinc ligands lie) and 50 hold the catalytic cysteine and histidine without
+    the three structural cysteines: zinc-dependent members this rule does not check.'
+  - 'The third catalytic ligand of the horse enzyme, Cys174 (M-CSA M0256), lies between PF08240 and PF00107 on no
+    match state of either model: it is not checked. The glutamate next to the histidine (state 39) is a Glu in 716
+    and an Asp in 167 of the 892 domains and is not a site of the rule.'
+- id: protein_kinase_catalytic_triad
+  family: eukaryotic protein kinase
+  kind: catalytic
+  integrity_kind: catalytic
+  copies: best
+  status: active
+  rationale: 'The lysine of subdomain II (VAIK, binds the alpha and beta phosphates of ATP), the aspartate of the
+    catalytic loop (HRD, the catalytic base) and the aspartate of the DFG motif (binds the magnesium) of the eukaryotic
+    protein kinases. A domain without them is a pseudokinase or a kinase that does without one (degraded, which
+    is no call that the protein is inactive: the WNK kinases carry their lysine elsewhere, Xu et al. 2000, cited).
+    A kinase with two kinase domains works with one intact domain (the JAK kinases carry a pseudokinase domain beside
+    the active one), so the gene reads its best copy. In PF07714 the catalytic-loop aspartate is recorded and does
+    not decide (an asparagine stands there in 95 of the 1,187 reviewed domains).'
+  models:
+  - accession: PF00069
+    version: PF00069.32
+    name: Pkinase
+    length: 262
+    cksum: 1976792852
+    sha256: 37695d3cd57cd55d352e1d4229cf53eb5dc982fe8bffba23f106039e41a4065d
+    extent:
+    - 1
+    - 262
+    members_without:
+    - A0A0H3MBJ2
+    - A0A509AH51
+    - A0A509AIU5
+    - A2ASS6
+    - A2YMV6
+    - A6QLH6
+    - A8DYP0
+    - A8WWX1
+    - A8XQC7
+    - B1Q257
+    - C0LGR9
+    - C0LGS3
+    - C0LGU0
+    - C7P6C9
+    - D3ZMK9
+    - F4I313
+    - F4IVI0
+    - G5ECN5
+    - G5EED4
+    - G9LZD7
+    - M9PGC5
+    - O01761
+    - O14002
+    - O14936
+    - O22808
+    - O43187
+    - O43683
+    - O64798
+    - O70589
+    - O74539
+    - O80795
+    - O82318
+    - O86560
+    - P06243
+    - P0CD65
+    - P0DPS7
+    - P15442
+    - P33800
+    - P36005
+    - P39962
+    - P41676
+    - P53009
+    - P54936
+    - P73515
+    - P83098
+    - P83741
+    - P87050
+    - Q01577
+    - Q07250
+    - Q09503
+    - Q0D541
+    - Q0D598
+    - Q0D847
+    - Q0P5I2
+    - Q0VCE3
+    - Q0WR59
+    - Q0WSK8
+    - Q10447
+    - Q11090
+    - Q17QV9
+    - Q24210
+    - Q28283
+    - Q28FH2
+    - Q2QXC6
+    - Q2QYL8
+    - Q2RA93
+    - Q2RBE3
+    - Q2V338
+    - Q32PI1
+    - Q32PP3
+    - Q38HL5
+    - Q3UH66
+    - Q3UHL1
+    - Q3UUJ4
+    - Q3V129
+    - Q4QQS0
+    - Q4R6X5
+    - Q4R793
+    - Q54C77
+    - Q54Q69
+    - Q54US6
+    - Q54V35
+    - Q54V83
+    - Q554L2
+    - Q555U5
+    - Q558U1
+    - Q55BM1
+    - Q55BQ3
+    - Q55CW1
+    - Q55G97
+    - Q55GS2
+    - Q561M0
+    - Q571I4
+    - Q5AHA0
+    - Q5E9J9
+    - Q5F361
+    - Q5GLH2
+    - Q5M9F8
+    - Q5R4M2
+    - Q5R667
+    - Q5R669
+    - Q5R810
+    - Q5RA67
+    - Q5RBJ6
+    - Q5ZK47
+    - Q62915
+    - Q63092
+    - Q65X23
+    - Q69Z38
+    - Q6CBZ0
+    - Q6EU49
+    - Q6GLS4
+    - Q6ICW6
+    - Q6P3W7
+    - Q6R2K1
+    - Q6R2V0
+    - Q6UDG0
+    - Q7KRY6
+    - Q7RTN6
+    - Q7SY49
+    - Q7T0B0
+    - Q7T0B1
+    - Q7TNL3
+    - Q7TNL4
+    - Q7TNZ6
+    - Q7TPK6
+    - Q7ZUS1
+    - Q80UE6
+    - Q80X41
+    - Q80XP9
+    - Q80YS9
+    - Q822R1
+    - Q84JQ4
+    - Q84MA9
+    - Q84V18
+    - Q86A12
+    - Q86ME2
+    - Q86Y07
+    - Q8BLK9
+    - Q8BM85
+    - Q8BN21
+    - Q8BX57
+    - Q8CFA1
+    - Q8CFE4
+    - Q8GY82
+    - Q8I4N4
+    - Q8IV63
+    - Q8K3G5
+    - Q8K4K2
+    - Q8K4K3
+    - Q8K4K4
+    - Q8K4T3
+    - Q8LFN2
+    - Q8LGB6
+    - Q8LST2
+    - Q8N2I9
+    - Q8NCB2
+    - Q8NE28
+    - Q8R2S1
+    - Q8RWZ1
+    - Q8RXE5
+    - Q8S8Y8
+    - Q8S8Y9
+    - Q8S9D1
+    - Q8T126
+    - Q8TEA7
+    - Q8WZ42
+    - Q91V36
+    - Q92519
+    - Q93Y06
+    - Q944Q0
+    - Q94C77
+    - Q96C45
+    - Q96J92
+    - Q96KG9
+    - Q96QS6
+    - Q96RU7
+    - Q96RU8
+    - Q96S38
+    - Q99986
+    - Q99J45
+    - Q99MW1
+    - Q9BXU1
+    - Q9BYP7
+    - Q9C0K7
+    - Q9C9H8
+    - Q9CAV6
+    - Q9EQC5
+    - Q9FY48
+    - Q9H4A3
+    - Q9H792
+    - Q9HGN1
+    - Q9J523
+    - Q9JIH7
+    - Q9LFL6
+    - Q9LHI7
+    - Q9LRT1
+    - Q9LS26
+    - Q9LV04
+    - Q9LVL5
+    - Q9LYU7
+    - Q9NLA1
+    - Q9NSY0
+    - Q9P7X5
+    - Q9PKP3
+    - Q9SCU5
+    - Q9SF12
+    - Q9SH71
+    - Q9SL76
+    - Q9SND6
+    - Q9STK6
+    - Q9SVY6
+    - Q9SZ67
+    - Q9UQY9
+    - Q9USS2
+    - Q9UST1
+    - Q9V3Z1
+    - Q9WTQ6
+    - Q9Y3S1
+    - Q9Y616
+    - Q9Y6S9
+    - Q9YGM4
+    - Q9ZU46
+    - X5M5N0
+    sites:
+    - id: catalytic_lys
+      label: catalytic lysine of subdomain II (VAIK motif)
+      essential: true
+      match_state: 30
+      residues:
+      - K
+      residues_source: the cited residue of every reference (P00517 K73, P32485 K52, P06782 K84)
+    - id: hrd_asp
+      label: catalytic aspartate of the HRD motif (catalytic loop)
+      essential: true
+      match_state: 123
+      residues:
+      - D
+      residues_source: the cited residue of every reference (P00517 D167, P32485 D144, P06782 D177)
+    - id: dfg_asp
+      label: aspartate of the DFG motif (magnesium ligand)
+      essential: true
+      match_state: 141
+      residues:
+      - D
+      residues_source: the cited residue of every reference (P00517 D185, P32485 D162, P06782 D195)
+  - accession: PF07714
+    version: PF07714.24
+    name: PK_Tyr_Ser-Thr
+    length: 258
+    cksum: 2819338694
+    sha256: bfb3cc5e1aaff3743adda9298c1a3f754b29a1afc5355398dc0d9c22bfe37051
+    extent:
+    - 1
+    - 257
+    members_without:
+    - A0A078BQP2
+    - A0A0U1RPR8
+    - A0A509AIU5
+    - A8WPG9
+    - B3MH43
+    - B3NS99
+    - B4GBH0
+    - B4HNW4
+    - B4KPU0
+    - B4MR28
+    - B4P5Q9
+    - B4QC63
+    - B9FDE0
+    - C0LGE4
+    - C0LGH8
+    - C0LGI5
+    - C0LGJ9
+    - C0LGK4
+    - C0LGP9
+    - C0LGQ4
+    - C0LGQ9
+    - C0LGS2
+    - C0LGU7
+    - C0LGV1
+    - E7EAU8
+    - F1M5M3
+    - F1MJR8
+    - F4HU55
+    - F4I3M3
+    - F4I7Y4
+    - F4IS56
+    - F4J3H7
+    - G5EBL2
+    - G5ED65
+    - G5EDA5
+    - G5EEE9
+    - G5EFQ0
+    - H2L002
+    - N1NVB7
+    - O02740
+    - O04567
+    - O08644
+    - O13733
+    - O15197
+    - O16262
+    - O16544
+    - O16715
+    - O19179
+    - O22938
+    - O42565
+    - O48788
+    - O55222
+    - O57259
+    - O62026
+    - O62179
+    - O64825
+    - O70146
+    - P0C0K6
+    - P0C0K7
+    - P11528
+    - P16065
+    - P16066
+    - P16067
+    - P18293
+    - P18910
+    - P20594
+    - P21098
+    - P21860
+    - P23897
+    - P24362
+    - P25092
+    - P33543
+    - P46197
+    - P51839
+    - P51840
+    - P51841
+    - P51842
+    - P52785
+    - P55202
+    - P55203
+    - P55204
+    - P55205
+    - P57044
+    - P70106
+    - P83097
+    - P91550
+    - P93756
+    - Q02846
+    - Q06BH3
+    - Q07553
+    - Q09435
+    - Q0DR28
+    - Q0GXS4
+    - Q10028
+    - Q13308
+    - Q13418
+    - Q15569
+    - Q18163
+    - Q18331
+    - Q19187
+    - Q19768
+    - Q23310
+    - Q23681
+    - Q23682
+    - Q290N5
+    - Q297L2
+    - Q2YDN8
+    - Q32L23
+    - Q336V9
+    - Q3E8J4
+    - Q3E991
+    - Q3SWY2
+    - Q3TUA9
+    - Q3UVC0
+    - Q3UWA6
+    - Q40902
+    - Q4R8X0
+    - Q4V8A9
+    - Q54G28
+    - Q54TC3
+    - Q54VU5
+    - Q54XI9
+    - Q54XS3
+    - Q54XY6
+    - Q55DV2
+    - Q5F349
+    - Q5HZP7
+    - Q5JZY3
+    - Q5R5V4
+    - Q5RB22
+    - Q5RBH9
+    - Q5SDA5
+    - Q5U3W1
+    - Q61097
+    - Q61G93
+    - Q63572
+    - Q6AWJ9
+    - Q6J9G0
+    - Q6J9G1
+    - Q6R2J8
+    - Q6R2K2
+    - Q6R2K3
+    - Q6TL19
+    - Q6VAB6
+    - Q6VVW5
+    - Q6XHA6
+    - Q7JQ32
+    - Q7M6U3
+    - Q7XJT7
+    - Q86GV3
+    - Q8BKG3
+    - Q8BYG9
+    - Q8I7I5
+    - Q8IIT5
+    - Q8IVT5
+    - Q8IWB6
+    - Q8IZE3
+    - Q8K4B2
+    - Q8L617
+    - Q8MVR1
+    - Q8NB16
+    - Q8RWX4
+    - Q8S8N4
+    - Q8W4L3
+    - Q91048
+    - Q944A7
+    - Q94A51
+    - Q95JJ0
+    - Q99J82
+    - Q9ASS4
+    - Q9C823
+    - Q9C8M9
+    - Q9C9N5
+    - Q9C9Y8
+    - Q9D2Y4
+    - Q9DF58
+    - Q9FG24
+    - Q9FGD7
+    - Q9FHD7
+    - Q9FIL1
+    - Q9FK10
+    - Q9FK63
+    - Q9FL51
+    - Q9FL63
+    - Q9FMD7
+    - Q9GYQ4
+    - Q9H5K3
+    - Q9LFL7
+    - Q9LJM4
+    - Q9LJY0
+    - Q9LP77
+    - Q9LPT1
+    - Q9LSI9
+    - Q9LUL4
+    - Q9LVI6
+    - Q9LVM0
+    - Q9LVN2
+    - Q9LY03
+    - Q9LYN6
+    - Q9LZV7
+    - Q9M1L7
+    - Q9M324
+    - Q9M8T0
+    - Q9M9S4
+    - Q9SCT4
+    - Q9SGI7
+    - Q9SIZ4
+    - Q9SJQ1
+    - Q9SUQ3
+    - Q9SVZ0
+    - Q9TZC4
+    - Q9UHY1
+    - Q9XTY1
+    - Q9XU42
+    - Q9Y0Y6
+    - Q9ZW09
+    - Q9ZW11
+    - X5M8U1
+    sites:
+    - id: catalytic_lys
+      label: catalytic lysine of subdomain II (VAIK motif)
+      essential: true
+      match_state: 34
+      residues:
+      - K
+      residues_source: the cited residue of every reference (P06213 K1057, P00533 K745, P12931 K298)
+    - id: hrd_asp
+      label: aspartate of the HRD motif (catalytic loop; recorded, not decisive in this model)
+      essential: false
+      match_state: 127
+      residues:
+      - D
+      residues_source: the cited residue of every reference (P06213 D1159, P00533 D837, P12931 D389)
+    - id: dfg_asp
+      label: aspartate of the DFG motif (magnesium ligand)
+      essential: true
+      match_state: 145
+      residues:
+      - D
+      residues_source: the cited residue of every reference (P06213 D1177, P00533 D855, P12931 D407)
+  references:
+  - uniprot: P00517
+    entry_name: KAPCA_BOVIN
+    organism: Bos taurus (Bovine)
+    entry_version: 231
+    sequence_version: 3
+    length: 351
+    seq_key: 8bdfff4876e2a382fc5d1913c32ad773b21be909bf5615901bfe142201d05ee7
+    model: PF00069
+    residues:
+      catalytic_lys: K73
+      hrd_asp: D167
+      dfg_asp: D185
+    aligned_match_states:
+    - 1
+    - 262
+    model_coverage: 1.0
+    sources:
+    - db: M-CSA
+      id: M0757
+      url: https://www.ebi.ac.uk/thornton-srv/m-csa/entry/757/
+      says: 'Asp167: activator, proton acceptor, proton donor; Asp185: metal ligand (cAMP-dependent protein kinase,
+        catalytic subunit alpha of cattle)'
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Active site
+      position: 167
+      says: Proton acceptor
+      evidence: ECO:0000255, ECO:0000269 PubMed:6286662
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Binding site
+      position: 73
+      says: ATP
+      evidence: none given in the entry
+      read: '2026-12-02'
+  - uniprot: P32485
+    entry_name: HOG1_YEAST
+    organism: Saccharomyces cerevisiae (strain ATCC 204508 / S288c) (Baker's yeast)
+    entry_version: 235
+    sequence_version: 2
+    length: 435
+    seq_key: 0683ba736e741b348f47fccd656b925a981f17e567355795f9dae032dea11037
+    model: PF00069
+    residues:
+      catalytic_lys: K52
+      hrd_asp: D144
+      dfg_asp: D162
+    aligned_match_states:
+    - 1
+    - 261
+    model_coverage: 0.9962
+    sources:
+    - db: UniProtKB
+      feature: Mutagenesis
+      position: 52
+      says: Impairs catalytic activity, nuclear translocation, expression of CTT1 and increases sensitivity to osmotic
+        shock.
+      evidence: ECO:0000269 PubMed:16896207, 17363249, 38270553, 7523111, 8943326
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Mutagenesis
+      position: 144
+      says: Impairs catalytic activity and nuclear translocation.
+      evidence: ECO:0000269 PubMed:16896207, 38270553
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Active site
+      position: 144
+      says: Proton acceptor
+      evidence: ECO:0000255
+      read: '2026-12-02'
+  - uniprot: P06782
+    entry_name: SNF1_YEAST
+    organism: Saccharomyces cerevisiae (strain ATCC 204508 / S288c) (Baker's yeast)
+    entry_version: 249
+    sequence_version: 1
+    length: 633
+    seq_key: fb14cf5b2f98bb6cd67ea15e91f6336ef9dc6909a316739d24e629570297c6b4
+    model: PF00069
+    residues:
+      catalytic_lys: K84
+      hrd_asp: D177
+      dfg_asp: D195
+    aligned_match_states:
+    - 1
+    - 262
+    model_coverage: 1.0
+    sources:
+    - db: UniProtKB
+      feature: Mutagenesis
+      position: 84
+      says: Inactivates the kinase activity without affecting protein levels.
+      evidence: ECO:0000269 PubMed:11486005, 2557546
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Active site
+      position: 177
+      says: Proton acceptor
+      evidence: ECO:0000255
+      read: '2026-12-02'
+  - uniprot: P06213
+    entry_name: INSR_HUMAN
+    organism: Homo sapiens (Human)
+    entry_version: 297
+    sequence_version: 4
+    length: 1382
+    seq_key: 90397a156f87a91b9bb1e01e97437e9f353b3b37025d48c3c0efdf77fe4ccaf8
+    model: PF07714
+    residues:
+      catalytic_lys: K1057
+      hrd_asp: D1159
+      dfg_asp: D1177
+    aligned_match_states:
+    - 1
+    - 257
+    model_coverage: 0.9961
+    sources:
+    - db: M-CSA
+      id: M0246
+      url: https://www.ebi.ac.uk/thornton-srv/m-csa/entry/246/
+      says: 'Asp1159: increase nucleophilicity, proton acceptor, proton donor, steric role; Asp1177: metal ligand
+        (receptor protein-tyrosine kinase, insulin receptor)'
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Mutagenesis
+      position: 1057
+      says: Abolishes the kinase activity.
+      evidence: ECO:0000269 PubMed:10803466, 3101064, 7537849
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Active site
+      position: 1159
+      says: Proton donor/acceptor
+      evidence: ECO:0000269 PubMed:9312016
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Mutagenesis
+      position: 1159
+      says: Loss of kinase activity.
+      evidence: ECO:0000269 PubMed:11598120
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Binding site
+      position: 1177
+      says: ATP
+      evidence: ECO:0000255, ECO:0000269 PubMed:18278056
+      read: '2026-12-02'
+  - uniprot: P00533
+    entry_name: EGFR_HUMAN
+    organism: Homo sapiens (Human)
+    entry_version: 302
+    sequence_version: 2
+    length: 1210
+    seq_key: dbb4583267ad40a7dfd854ee3c44ce4be38e137d0570e3eb76cf1854a74e7246
+    model: PF07714
+    residues:
+      catalytic_lys: K745
+      hrd_asp: D837
+      dfg_asp: D855
+    aligned_match_states:
+    - 3
+    - 256
+    model_coverage: 0.9845
+    sources:
+    - db: UniProtKB
+      feature: Mutagenesis
+      position: 745
+      says: Abolishes kinase activity.
+      evidence: ECO:0000269 PubMed:19560417
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Active site
+      position: 837
+      says: Proton acceptor
+      evidence: ECO:0000255
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Binding site
+      position: 855
+      says: ATP
+      evidence: ECO:0000269 PubMed:17349580, 19563760
+      read: '2026-12-02'
+  - uniprot: P12931
+    entry_name: SRC_HUMAN
+    organism: Homo sapiens (Human)
+    entry_version: 279
+    sequence_version: 3
+    length: 536
+    seq_key: bfb0c691493b552212f52a3e68ec9d6c2e67dc37339f19b6e71c22fd202292f8
+    model: PF07714
+    residues:
+      catalytic_lys: K298
+      hrd_asp: D389
+      dfg_asp: D407
+    aligned_match_states:
+    - 2
+    - 257
+    model_coverage: 0.9922
+    sources:
+    - db: UniProtKB
+      feature: Mutagenesis
+      position: 298
+      says: Kinase inactive. Abolishes ubiquitination promoted by CBLC.
+      evidence: ECO:0000269 PubMed:14661060
+      read: '2026-12-02'
+    - db: UniProtKB
+      feature: Active site
+      position: 389
+      says: Proton acceptor
+      evidence: ECO:0000255
+      read: '2026-12-02'
+  citations:
+  - db: PubMed
+    id: '10828064'
+    says: 'The WNK kinases carry no lysine in subdomain II (their ATP-binding lysine is in subdomain I) and are
+      active serine/threonine kinases: ''WNK1, and its homologs in other organisms lack the invariant catalytic
+      lysine in subdomain II'' (abstract). The reason the model''s members_without list them.'
+    read: '2026-12-02'
+    title: WNK1, a novel mammalian serine/threonine protein kinase lacking the catalytic lysine in subdomain II
+    journal: J Biol Chem
+    year: '2000'
+  - db: PubMed
+    id: '22820988'
+    says: 'JAK2 carries a pseudokinase domain (JH2) beside its tyrosine kinase domain (JH1): ''JAK2 possesses a
+      pseudokinase domain (JH2) and a tyrosine kinase domain (JH1)'' (abstract). The reason the rule reads a protein''s
+      best copy.'
+    read: '2026-12-02'
+    title: Crystal structures of the JAK2 pseudokinase domain and the pathogenic mutant V617F
+    journal: Nat Struct Mol Biol
+    year: '2012'
+  - db: PubMed
+    id: '12471243'
+    says: 'The protein kinase complement of the human genome (title): the pseudokinases among the human kinases
+      (not quoted from it).'
+    read: '2026-12-02'
+    title: The protein kinase complement of the human genome
+    journal: Science
+    year: '2002'
+  exceptions:
+  - 'Measured on the 3,191 reviewed UniProtKB entries of PF00069 (3,246 domains; searched 2026-12-02): 2,923 domains
+    carry the lysine and both aspartates, 231 read degraded and 92 do not reach one of the three match states (truncated_model);
+    224 entries have no intact domain (the model''s members_without: the 34 WNK kinases lack the lysine; the pseudokinases
+    STRAD alpha (Q7RTN6 and its 10 orthologues), the 13 tribbles proteins, the 7 serine/threonine-protein kinases
+    40 and the 4 CASK, and kinases of other kinds with a non-canonical motif). The lysine is replaced in 89 domains,
+    the catalytic-loop aspartate in 79 (Asn in 63) and the DFG aspartate in 67 (Gly in 32).'
+  - 'Measured on the 1,168 reviewed UniProtKB entries of PF07714 (1,193 domains; searched 2026-12-02): 947 domains
+    carry the lysine and the DFG aspartate, 238 read degraded and 8 are truncated; 218 entries have no intact domain
+    (the model''s members_without: the 13 PTK7 proteins and the 6 Eph receptors that lost a residue, the 8 ILK proteins,
+    the 55 receptor guanylate cyclases whose kinase homology domain is a pseudokinase and the 51 plant receptor-like
+    kinases the entries name inactive). The catalytic-loop aspartate is an Asp in 1,005 of 1,187 domains (84.7 %)
+    and an Asn in 95: it is not nearly universal there, so the site is recorded and does not decide. HER3 (ERBB3,
+    P21860) reads competent through this model although it is a pseudokinase: it has the lysine and the DFG aspartate
+    and an Asn in the catalytic loop.'
 left_out:
 - what: a cysteine nucleophile in PF07859 and PF12697 (alpha/beta-hydrolase models)
   why: 'no reference of the two models has one: of the reviewed UniProtKB entries of PF07859 (141) and PF12697 (101),
@@ -6196,13 +7762,17 @@ left_out:
     Lys328, K->M ''Abolishes enzymatic activity'', UniProtKB O64411, ECO:0000269 PubMed:16331971), but phytoene
     desaturase CrtI (P21685, M-CSA M0969), an active enzyme of the same model, has a valine there, as AFUA_6G08440
     has (measured): not a residue of the whole model'
-- what: 'PF08240 ADH_N (medium-chain dehydrogenase/reductase): the ligands of the catalytic zinc'
-  why: 'sourced (horse liver alcohol dehydrogenase Cys47 and His68, ''metal ligand'', M-CSA M0256, match states
-    15 and 38), but not residues of the whole model: of the 891 domains of the reviewed UniProtKB entries of PF08240
-    that cover the two states, 555 carry Cys and His and 336 do not (measured, searched 2026-11-20). The 336 are
-    the zinc-free members: the quinone oxidoreductases, the mitochondrial trans-2-enoyl-CoA reductases and the enoyl
-    reductases of fungal clusters (M-CSA M0620, the enoyl-[acyl-carrier-protein] reductase Etr1 of Candida tropicalis,
-    cites no metal ligand). One model takes one rule, so a subfamily residue cannot be checked on it'
+- what: 'PF08240 ADH_N (medium-chain dehydrogenase/reductase): the members that are not zinc alcohol dehydrogenases,
+    and the third ligand of the catalytic zinc'
+  why: 'the rule zinc_alcohol_dehydrogenase_catalytic_zinc reads the 512 of the 892 domains of the reviewed UniProtKB
+    entries of PF08240 that hold the three cysteines of the structural zinc (its marker); the other 380 read not_assessed
+    (measured, searched 2026-12-02): 330 hold neither the marker nor the catalytic residues (the zinc-free members:
+    the quinone oxidoreductases, the mitochondrial trans-2-enoyl-CoA reductases and the enoyl reductases of fungal
+    clusters; M-CSA M0620, the enoyl-[acyl-carrier-protein] reductase Etr1 of Candida tropicalis, cites no metal
+    ligand) and 50 hold the catalytic cysteine and histidine without the marker. One model takes one rule, so no
+    residue of the zinc-free members can be checked on it. The third ligand of the catalytic zinc, Cys174 of the
+    horse enzyme (M-CSA M0256), lies on no match state of PF08240 or of PF00107 (ADH_zinc_N, the coenzyme-binding
+    half)'
 - what: PF08241 Methyltransf_11, PF08242 Methyltransf_12 and PF13489 Methyltransf_23
   why: 'no M-CSA entry is modelled by any of the three (234, 249 and 321 reviewed UniProtKB entries, searched 2026-11-20):
     they are generic models of the S-adenosyl-L-methionine-binding fold of methyltransferases of unrelated substrates,

@@ -223,27 +223,34 @@ BGC Annotate's `funvfpred` annotator (the animal / human-track virulence classif
 
 `ulimit -n` must read the hard limit (the profile prints it). Start the server and the batch from a shell that sourced the profile and activated `funsuite-bgc-np` (`scripts/starbase_batch/README.md`).
 
-### 4.11 Locked environments: export the Linux pins (once, on the host, after `funsuite setup --check-only` is green)
+### 4.11 Locked environments: check the PyPI lists and export the Linux pins (once, on the host, after `funsuite setup --check-only` is green)
 
-A spec in `workflow/envs/` can have a pin beside it, `<spec stem>.<platform>.pin.txt`: the explicit package list (`conda list --explicit --md5`) of an environment that passed the check. Snakemake builds from it when it finds one, and `funsuite setup` creates a named environment from it (`conda create --file`, the post-deploy script unchanged). The Mac's pins are in the repository (`osx-arm64`, and `osx-64` for the Rosetta environments `meme` and `starfish_toolkit_macos`). **The Linux ones can only come from the environments of this host**, which is why they are not in the release yet: nobody else can say what linux-64 resolved. Only specs without a `pip:` section are pinned (an explicit list cannot carry PyPI packages or `-e ../..`, and Snakemake would build from the pin alone): 26 specs here: the Mac's 23, with `helixer_linux`, `hitec` and `starfish_toolkit` in place of their macOS stems, plus the three native-InterProScan ones (`interproscan_native`, `interproscan_signalp`, `interproscan_deeptmhmm2`), which the Mac does not have.
+Every environment of `workflow/envs/` is built from two pins. **The conda packages**: `<spec stem>.<platform>.pin.txt` beside the spec, the explicit package list (`conda list --explicit --md5`) of an environment that passed the check; Snakemake builds from it when it finds one, and `funsuite setup` creates a named environment from it (`conda create --file`). The Mac's pins are in the repository (`osx-arm64`, and `osx-64` for the Rosetta environments `antismash`, `smips`, `meme` and `starfish_toolkit_macos`). **The Linux ones can only come from the environments of this host**, which is why they are not in the release yet: nobody else can say what linux-64 resolved. **The PyPI packages**: `<spec stem>.post-deploy.sh` installs them, each `name==version` with the sha256 of every file PyPI lists for it, `--no-deps --require-hashes`, then the funsuite package editable. Those lists were made from the Mac's environments and already hold the Linux x86-64 wheel (or the sdist) of every package; each list was resolved for Linux x86-64 with `uv pip compile --python-platform x86_64-manylinux_2_28` and needs nothing more there than it holds, except `maspr`'s, which lists with a Linux marker the 13 CUDA wheels and triton that torch 2.2.0's Linux wheel pulls in (about 5.5 GB of wheels). So there is nothing to make for the PyPI packages on this host, only to check that they came out as listed.
 
-On the host, from the checkout, in a shell that sourced the profile (nothing is activated, installed, created or removed: the script runs `conda list -n <environment> --explicit --md5` for each spec and writes the answers into a directory of its own):
+On the host, from the checkout, in a shell that sourced the profile and with the environment `funsuite-bgc-np` activated. Nothing below activates, installs, creates or removes an environment: the exporter runs `conda list -n <environment> --explicit --md5` for each spec (and `conda list -p <directory>` for the one rule environment no named environment shares, starfish's), and `check` reads each environment's installed packages.
 
 ```bash
 cd $W/FunSuite-BGC-NP
+funsuite setup                                              # builds every environment from the specs; the post-deploy scripts install the hash-checked PyPI packages
+funsuite setup --check-only                                 # must be green: a pin is made from an environment that passed it
+python scripts/pip_pins.py check --all                      # one line per environment (the named one and Snakemake's copy); exit 1 and a list of packages on any difference
 scripts/linux_host/export_env_pins.sh --out $W/env-pins      # --list shows what it will decide without running conda
-less $W/env-pins/manifest.tsv                                 # one row per spec: exported, or skipped and why (pip section, twin, no environment)
+less $W/env-pins/manifest.tsv                                 # one row per spec: exported, or skipped and why (pip section, twin, no environment built from it)
+ls $W/env-pins/*.linux-64.pin.txt | wc -l                    # 43 to 47, depending on what this host built (not DeepLoc 2.1's, the native InterProScan ones or classyfire.yaml unless it built them)
 ```
 
-Bring the pins back to the Mac, add them to the repository and run the checks:
+A line of `check --all` that is not "the packages pip installed are the script's" means this host's pip installed something the list of the script does not hold (or another version): keep the output, do not export, and send it back. The Linux twins `cassis_linux.yaml` and `icsbgc_linux.yaml`, which the rules build there, are exported from the named environments `funsuite-cassis` and `funsuite-icsbgc` (the same packages) under their own names.
+
+Bring the pins back to the Mac, add them to the repository and run the checks (on the Mac, in the repository root):
 
 ```bash
-rsync -a "$REMOTE:$W/env-pins/" env-pins-linux/                  # on the Mac, in the repository root
+rsync -a "$REMOTE:$W/env-pins/" env-pins-linux/
 cp env-pins-linux/*.linux-64.pin.txt workflow/envs/ && git add -f workflow/envs/*.linux-64.pin.txt
-python -m pytest -m "not integration" -q tests/test_env_pins.py
+python -m pytest -m "not integration" -q tests/test_env_pins.py tests/test_pip_pins.py
+git commit -m "feat(envs): linux-64 pins of the environments built on the Linux host" -m "- one <spec stem>.linux-64.pin.txt per spec the host built, exported with scripts/linux_host/export_env_pins.sh"
 ```
 
-`tests/test_env_pins.py` fails a pin that is not the explicit list of its spec (a package of another platform, a bad md5, a package twice, a version the spec does not allow, a pin beside a spec with a `pip:` section). Commit the files and run `funsuite setup` on the host once more: an environment that already holds exactly the pinned packages is kept, and only Snakemake's environments (none of them pinned today) would be built again.
+`tests/test_env_pins.py` fails a pin that is not the explicit list of its spec (a package of another platform, a bad md5, a package twice, a version the spec does not allow, a pin beside a spec with a `pip:` section), and a rule environment left without a pin once the repository has Linux pins at all. Pull the commit on the host and run `funsuite setup` once more: an environment that already holds exactly the pinned packages and was built from the same spec and script is kept, and only Snakemake's rule environments are built again (their names now include the pin).
 
 ## 5. What the profile sets, and why `HOME` is redirected
 

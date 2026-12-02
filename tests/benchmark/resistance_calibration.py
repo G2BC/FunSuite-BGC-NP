@@ -414,7 +414,8 @@ def cmd_panel(args: argparse.Namespace) -> int:
         "resource": "resistance_calibration_panel",
         "version": "1.0.0",
         "curation_status": "proposed",
-        "proposed_on": today(),
+        # the day the panel was proposed: kept when the file exists (regenerating it to mark which genomes were run does not propose it again)
+        "proposed_on": (yaml.safe_load(PANEL_PATH.read_text(encoding="utf-8")) or {}).get("proposed_on", today()) if PANEL_PATH.is_file() else today(),
         "note": (
             "PROPOSED by the T696 card agent (the user asked the card to choose the genomes, 2026-11-05). The PI owes the held-out list that T441 and T619 share and may replace this panel; a record that rests on it "
             "names its sha256. Rules of the choice: never Af293 (the project's regression fixture); at least one genome of each Pezizomycotina class whose BUSCO set the lean install carries; the documented producers of "

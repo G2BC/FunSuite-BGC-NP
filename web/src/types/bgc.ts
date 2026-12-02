@@ -520,7 +520,7 @@ export interface GeneAnnotation {
   integrity_kind?: IntegrityKind | null;
   /** T824 (policies 1.54.0): where the verdict comes from; `pirsr` is InterProScan's PIRSR, positive only (it gives competent and never a loss, and only to a gene no other source reads); `null` or absent: no verdict, or a report written before T824. */
   integrity_source?: IntegrityVerdictSource | null;
-  /** Whether a residue check of the integrity check read the gene of an E1 call (T438, policies 1.26.0): set only on an E1 gene; `false` carries the flag `e1_without_integrity_check`; `null` for a gene that is not E1, whose class is no enzyme family or a report written before T438. */
+  /** Whether a residue check of the integrity check read the gene of an E1 call (T438, policies 1.26.0): set only on an E1 gene; `false` carries the flag `e1_without_integrity_check`; `null` for a gene that is not E1, whose class is no enzyme family, that is no enzyme (no enzyme class, accepted EC number, reaction class or enzymatic role: it has no catalytic residue to check and carries no flag; a report written before policies 1.63.0 flagged it) or a report written before T438. */
   integrity_checked?: boolean | null;
   localization: string | null;
   /**

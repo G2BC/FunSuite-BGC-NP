@@ -20,6 +20,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from env_spec_testkit import pinned_pypi_packages, script_of
 from funsuite_bgc_np import cli, deeploc2, deeploc2_driver, licensed_tools
 from funsuite_bgc_np.consolidation.models import validate_method_label
 from funsuite_bgc_np.reporting import TimeLimit, ToolTimeoutError
@@ -137,12 +138,13 @@ def test_the_environment_spec_pins_the_stack_the_code_checks() -> None:
     assert spec.licensed and not spec.carries_funsuite and not spec.rosetta
     data = yaml.safe_load((REPO_ROOT / spec.file).read_text())
     conda = {str(d).split("=")[0]: str(d).split("=", 1)[1] for d in data["dependencies"] if isinstance(d, str) and "=" in str(d)}
-    pip = [line for d in data["dependencies"] if isinstance(d, dict) for line in d["pip"]]
+    assert not [d for d in data["dependencies"] if isinstance(d, dict)], "no pip: section: fair-esm is in the post-deploy script"
     assert conda["pytorch"] == deeploc2.DEEPLOC2_PINS["torch"]
     assert conda["pytorch-lightning"] == deeploc2.DEEPLOC2_PINS["pytorch-lightning"]
-    assert pip == [f"fair-esm=={deeploc2.DEEPLOC2_PINS['fair-esm']}"]
+    assert pinned_pypi_packages(spec.file) == {"fair-esm": deeploc2.DEEPLOC2_PINS["fair-esm"]}
     assert int(conda["setuptools"].split(".")[0]) < 81  # upstream reads its files with pkg_resources
-    assert not any("DeepLoc" in line or "-e " in line for line in pip)  # the licensed package is never installed
+    script = script_of(spec.file).read_text(encoding="utf-8")
+    assert "DeepLoc" not in script.split("set -eu", 1)[1] and " -e " not in script  # the licensed package is never installed, and nor is the funsuite package
 
 
 def test_the_labels_and_the_refusal_say_what_runs() -> None:

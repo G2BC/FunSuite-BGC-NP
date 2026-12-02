@@ -6,7 +6,7 @@ Package data of the annotator `transcription_factors` (`src/funsuite_bgc_np/bgc_
 | File | What it holds |
 | --- | --- |
 | `TFs_user_list_20260928.xlsx` | the PI's list, kept verbatim for provenance (sheet `(Shelest, 2017)`: 80 InterPro entries, 79 of Shelest 2017's Table 1 and IPR012340, the PI's own addition; sheet `MycoCosm`: 109 Pfam families; the per-species columns `Species1`-`Species20`, all zero, are a count template). Never read at run time; the tests read it to check `tf_domains.tsv` against it, and the counts tables follow its layout |
-| `tf_domains.tsv` | the list, one row per accession in the workbook's order, with the roles and the validation, then the 19 InterPro entries, CDD and PANTHER signatures the user added (T779, below) and the 19 a review suggested (T817, below): 227 rows. It names valid accessions only: the six rows of the workbook whose accession InterPro no longer holds are written under the valid one, and every InterPro entry matches through its transcription-factor subfamilies (T816, below) |
+| `tf_domains.tsv` | the list, one row per accession in the workbook's order, with the roles and the validation, then the 19 InterPro entries, CDD and PANTHER signatures added after the workbook (below), the 19 a later review suggested (below) and two regulator families added after a check of the literature (IPR053157, IPR052635; `tf_specific_non_dbd`, the rationale citing the references): 229 rows. It names valid accessions only: the six rows of the workbook whose accession InterPro no longer holds are written under the valid one, and every InterPro entry matches through its transcription-factor subfamilies (T816, below) |
 | `te_domains.tsv` | the transposable-element Pfam families a `te_confusable` DBD is discounted beside |
 | `te_signatures_added.tsv` | the transposable-element signatures the user signed after `te_domains.tsv` (T776, 2026-11-11), read by reconciliation's TE classes only; **written by hand** from the installed InterProScan data, not by `build_tf_resources.py` (see below) |
 | `known_regulators.tsv` | the UniProtKB entries of the known regulators, the ones kept (`selection` `included`) and the ones the rule left out, with the reason |
@@ -102,8 +102,9 @@ discount, and this one only reconciliation's TE classes read, so the TF annotato
 accession: `accession`, `db` (`Pfam` or `InterPro`), `name`, `description`, `entry_type`, `integrated_in` (the InterPro entry a Pfam
 family is in), all read from the installed InterProScan 6.0.3.0 (`data/interpro/110.0/entries.json`, InterPro 110.0 and Pfam 38.2; an
 `integration` test compares them with it), `kind`, `kind_basis`, the releases, `curation_status` (`confirmed`) and `reason` (the decision).
-`kind` is `te_specific` (12 rows: PF03184, PF13358, PF05699, PF14214, PF25597, PF22936, PF30863, PF30901, PF16297, IPR038717, IPR047655 and
-IPR001584, the last so that a gene that reaches the integrase catalytic core through a member other than Pfam `rve`, PF00665, is covered),
+`kind` is `te_specific` (14 rows: PF03184, PF13358, PF05699, PF14214, PF25597, PF22936, PF30863, PF30901, PF16297, IPR038717, IPR047655 and
+IPR001584, the last so that a gene that reaches the integrase catalytic core through a member other than Pfam `rve`, PF00665, is covered; and two families added after a check of the literature,
+`curation_status` `proposed`, the reason citing the reference: IPR045249, the Harbinger transposase-derived nucleases, and IPR053134, the RNA-directed DNA polymerase homologs. The BED zinc-finger family IPR052035 was checked and left out: the list of transcription factors holds the BED domain, so the genes it calls regulators would flip),
 `te_fallback` (4 rows, the user's decisions of 2026-11-12: the CCHC zinc knuckle PF00098 / IPR001878 and the RNase H domain PF00075 / IPR002156, whose reason keeps the
 exclusion of 2026-11-11 as history; they give the TE class only to a gene that has no other class and no confirmed E1 reference: the class map's `match.fallback`),
 `domesticated` (1 row: IPR050863, "Centromere and Transposable Element-Derived Protein", the CENP-B family; `kind_basis` quotes

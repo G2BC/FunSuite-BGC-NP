@@ -188,6 +188,67 @@ class TestTheFilter:
         self._filter(taxonomy, rh.HoldoutRequest("species")).apply({"db": full + short}, {"db": refs}, tally=tally)
         assert rh.max_targets() == 25 and tally.queries_with_removed_hit == {"full", "short"} and tally.queries_possibly_depleted == {"full"}
 
+    @staticmethod
+    def _table(query: str, own: int, others: int) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
+        """A DIAMOND table of one query, best first: ``own`` hits to Af293's references at the top, then ``others`` hits to references of another order, bit scores falling by one."""
+        refs: dict[str, dict[str, Any]] = {}
+        hits = []
+        for number in range(own + others):
+            name = f"own{number}" if number < own else f"far{number}"
+            refs[name] = {"taxon_id": AF293 if number < own else AETHIOPICUM}
+            hits.append({"qseqid": query, "sseqid": name, "pident": 60.0, "qcovhsp": 90.0, "scovhsp": 90.0, "bitscore": 500.0 - number, "evalue": 1e-20})
+        return hits, refs
+
+    def test_a_deeper_table_gives_back_the_references_a_hold_out_removed_and_keeps_the_rows_limit(self, taxonomy):
+        """Af293's own references fill the top of the table. Production's table of 25 holds 4 of them and 21 others: the hold-out keeps 21 rows, which a search of the databases
+        without Af293 would not give (it gives 25). A deeper table holds the 4 next references: the hold-out keeps the 25 best that stay, and a table of every target more than that, cut to 25."""
+        hits, refs = self._table("q", own=4, others=50)
+        shallow = rh.HoldoutTally()
+        kept = self._filter(taxonomy, rh.HoldoutRequest("species")).apply({"db": hits[:25]}, {"db": refs}, tally=shallow)
+        assert len(kept["db"]) == 21 and shallow.queries_possibly_depleted == {"q"} and shallow.record()["exact"] is False
+        assert shallow.depleted == [{"database": "db", "query": "q", "hits_in_table": 25, "hits_removed": 4, "hits_left": 21}]
+        for depth, rows in ((29, 25), (50, 25), (rh.ALL_TARGETS, 25)):
+            tally = rh.HoldoutTally()
+            kept = self._filter(taxonomy, rh.HoldoutRequest("species", (), depth)).apply({"db": hits[: depth or len(hits)]}, {"db": refs}, tally=tally)
+            assert [h["sseqid"] for h in kept["db"]] == [h["sseqid"] for h in hits[4 : 4 + rows]], depth  # the 25 best that stay: exactly what the databases without Af293 would rank first
+            assert tally.queries_possibly_depleted == set() and tally.record()["exact"] is True, depth
+        full = rh.HoldoutTally()
+        self._filter(taxonomy, rh.HoldoutRequest("species", (), 50)).apply({"db": hits[:50]}, {"db": refs}, tally=full)
+        assert full.hits_read == 50 and full.hits_removed == 4 and full.hits_beyond_rows_limit == 21 and full.record()["hits_beyond_rows_limit"] == 21
+
+    def test_a_deeper_table_that_is_full_and_still_leaves_too_few_hits_names_what_is_left(self, taxonomy):
+        """Depth 29 holds 29 hits: 4 removed leaves 25, enough; 5 own references leave 24, so a reference may be missing, and the record names the query, the table and what is left."""
+        hits, refs = self._table("exact", own=4, others=30)
+        more, more_refs = self._table("short", own=5, others=30)
+        tally = rh.HoldoutTally()
+        self._filter(taxonomy, rh.HoldoutRequest("species", (), 29)).apply({"db": hits[:29] + more[:29]}, {"db": {**refs, **more_refs}}, tally=tally)
+        record = tally.record()
+        assert tally.queries_possibly_depleted == {"short"} and record["exact"] is False and record["queries_possibly_depleted"] == 1
+        assert record["possibly_depleted"] == [{"database": "db", "query": "short", "hits_in_table": 29, "hits_removed": 5, "hits_left": 24}]
+        assert record["possibly_depleted_pairs"] == 1 and record["possibly_depleted_listed"] == 1
+        no_removal = rh.HoldoutTally()  # a full table that lost nothing is not depleted, whatever its depth
+        self._filter(taxonomy, rh.HoldoutRequest("species", (), 29)).apply({"db": self._table("none", own=0, others=40)[0][:29]}, {"db": self._table("none", own=0, others=40)[1]}, tally=no_removal)
+        assert no_removal.queries_possibly_depleted == set() and no_removal.hits_beyond_rows_limit == 4
+
+    def test_at_all_targets_no_table_is_full_so_the_hold_out_is_exact_by_construction(self, taxonomy):
+        hits, refs = self._table("q", own=40, others=10)  # more own references than the rows' limit: the 10 others are all that stay
+        tally = rh.HoldoutTally()
+        kept = self._filter(taxonomy, rh.HoldoutRequest("species", (), rh.ALL_TARGETS)).apply({"db": hits}, {"db": refs}, tally=tally)
+        assert len(kept["db"]) == 10 and tally.queries_possibly_depleted == set() and tally.record()["exact"] is True
+        bounded = rh.HoldoutTally()  # the same table cut at 25 targets cannot say: it is full and left with none
+        self._filter(taxonomy, rh.HoldoutRequest("species")).apply({"db": hits[:25]}, {"db": refs}, tally=bounded)
+        assert bounded.queries_possibly_depleted == {"q"} and bounded.record()["possibly_depleted"][0]["hits_left"] == 0
+
+    def test_the_rows_are_cut_by_score_then_evalue_then_reference_id_whatever_the_order_of_the_table(self, taxonomy):
+        refs = {f"r{i:02d}": {"taxon_id": AETHIOPICUM} for i in range(30)}
+        hits = [{"qseqid": "q", "sseqid": name, "pident": 60.0, "qcovhsp": 90.0, "scovhsp": 90.0, "bitscore": 100.0, "evalue": 1e-9} for name in refs]
+        hits[29]["bitscore"] = 200.0  # best, last in the table
+        hits[28]["evalue"] = 1e-30  # same score as the rest, a better E-value
+        kept = self._filter(taxonomy, rh.HoldoutRequest("species", (), rh.ALL_TARGETS)).apply({"db": hits}, {"db": refs})
+        names = [h["sseqid"] for h in kept["db"]]
+        # the best two (a better score, then a better E-value), then the others by reference id: r00 to r22; the table's own order is kept
+        assert names == [f"r{i:02d}" for i in range(23)] + ["r28", "r29"]
+
     def test_a_mode_that_needs_the_genomes_taxon_is_refused_without_it_and_a_taxid_the_taxonomy_lacks_too(self, taxonomy):
         with pytest.raises(rh.HoldoutError, match="needs the genome's NCBI taxon.*did not resolve"):
             self._filter(taxonomy, rh.HoldoutRequest("species"), sample={})
@@ -208,7 +269,7 @@ class TestTheAnnotator:
         assert removed and len(removed) < _fixture_rows()
         assert _shown(genome) == {(i["db"], i["hit"]["qseqid"], i["hit"]["sseqid"]) for i in _hits()} - removed
         assert AF293 not in {r["qualifiers"]["ref_taxid"] for r in _table(genome)}  # no Af293 reference is a row any more
-        assert report.metadata["reference_holdout"] == {"mode": "species", "exclude_reference_taxon": []}
+        assert report.metadata["reference_holdout"] == {"mode": "species", "exclude_reference_taxon": [], "search_depth": 25}
         record = report.metadata["annotator_summaries"][ANNOTATOR]["holdout"]
         assert record["mode"] == "species" and record["excluded_taxon_relations"] == ["R0", "R1", "R2"] and record["neighbour_min_identity"] == 0.95
         assert record["genome_taxon"]["taxid"] == AF293 and record["databases"] == ["mibig", "mite", "swissprot_fungi", "funbgcs"]
@@ -233,7 +294,7 @@ class TestTheAnnotator:
         record = report.metadata["annotator_summaries"][ANNOTATOR]["holdout"]
         assert [(t["taxid"], t["name"]) for t in record["excluded_taxa"]] == [(AETHIOPICUM, "Penicillium aethiopicum"), (USTUS, "Aspergillus ustus")]  # sorted
         assert record["tally"]["hits_removed_by_reason"] == {"taxon_relation": 0, "excluded_taxon": len(_expected_removed("none", frozenset({AETHIOPICUM, USTUS}))), "neighbour": 0}
-        assert report.metadata["reference_holdout"] == {"mode": "none", "exclude_reference_taxon": [AETHIOPICUM, USTUS]}
+        assert report.metadata["reference_holdout"] == {"mode": "none", "exclude_reference_taxon": [AETHIOPICUM, USTUS], "search_depth": 25}
 
     def test_a_change_of_the_mode_re_reads_the_kept_tables_and_runs_no_search_and_back_gives_the_same_bytes(self, genome):
         _run(genome)
@@ -311,6 +372,103 @@ class TestTheAnnotator:
         assert rh.HoldoutRequest("species").excluded_relations == HOLDOUT_EXCLUDED_RELATIONS["exclude_species"]
 
 
+class TestTheSearchDepth:
+    """The depth of the search a hold-out reads (``--reference-search-depth``). The stand-in search answers with the fixture's tables, which hold at most 25 targets, so it shows that the annotator
+    asked for the depth and what the record says; the ranking of a deeper table is the filter's (``TestTheFilter``)."""
+
+    #: production's options and keys as they were before the depth existed
+    PRODUCTION_OPTIONS = ["--ultra-sensitive", "--evalue", "1e-5", "--max-target-seqs", "25", "--max-hsps", "1", "--query-cover", "50", "--subject-cover", "50"]
+    PRODUCTION_PARAMETERS = ["benchmark", "builder_version", "databases", "diamond_options", "refhits_mibig_release", "refhits_mibig_release_note", "refhits_mibig_release_status", "taxon_scope"]
+    PRODUCTION_READING = ["evidence_rules", "rows_version", "taxon_relation", "thresholds", "vocabulary_version"]
+    HOLDOUT_READING = ["exclude_reference_taxon", "excluded_taxon_relations", "method", "mode", "neighbour_min_identity", "rule_version"]
+
+    def test_the_default_depth_leaves_production_s_options_keys_and_record_as_they_were(self, genome, tmp_path):
+        report = _run(genome)
+        manifest = _manifest(genome)
+        assert manifest["parameters"]["diamond_options"] == self.PRODUCTION_OPTIONS == list(refdb.SEARCH_OPTIONS)
+        assert sorted(manifest["parameters"]) == self.PRODUCTION_PARAMETERS and sorted(manifest["reading_parameters"]) == self.PRODUCTION_READING
+        assert report.metadata["reference_holdout"] == {"mode": "none", "exclude_reference_taxon": []} == rh.production_record()
+        assert report.metadata["annotator_summaries"][ANNOTATOR]["diamond"]["options"] == self.PRODUCTION_OPTIONS and FixtureSearch.depths == [25]
+        # asking for 25 is production, not a variant of it: the same cache key, reading key and bytes, and still no hold-out
+        table = (genome / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).read_bytes()
+        other = _tree(tmp_path / "second", GENOME)
+        again = _run(other, rh.HoldoutRequest(search_depth=25))
+        assert _manifest(other)["cache_key"] == manifest["cache_key"] and _manifest(other)["reading_key"] == manifest["reading_key"]
+        assert (other / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).read_bytes() == table and again.metadata["reference_holdout"] == report.metadata["reference_holdout"]
+        assert rh.HoldoutRequest(search_depth="25") == rh.HoldoutRequest() and rh.HoldoutRequest().reading_record() is None and not rh.HoldoutRequest().deeper
+        # a hold-out's reading record is what it was, whatever the depth: the depth decides what DIAMOND searches, not how the kept tables are read
+        assert sorted(rh.HoldoutRequest("species").reading_record()) == self.HOLDOUT_READING
+        assert rh.HoldoutRequest("species", (), 100).reading_record() == rh.HoldoutRequest("species").reading_record()
+
+    def test_a_deeper_search_is_its_own_cache_key_and_a_copy_of_the_tree_keeps_production_s_tables(self, genome, tmp_path):
+        import shutil
+
+        _run(genome)
+        production = _manifest(genome)
+        production_bytes = (genome / "bgc_annotate" / "cache" / ANNOTATOR / "manifest.json").read_bytes()
+        copy = tmp_path / "copy" / genome.name
+        shutil.copytree(genome, copy)
+        report = _run(copy, rh.HoldoutRequest("species", (), 100))
+        deeper = _manifest(copy)
+        assert FixtureSearch.depths == [25, 100] and FixtureSearch.calls == [9, 9]  # searched again: the cache holds one key at a time
+        assert deeper["cache_key"] != production["cache_key"] and deeper["parameters"]["diamond_options"][deeper["parameters"]["diamond_options"].index("--max-target-seqs") + 1] == "100"
+        assert deeper["reading_key"] != production["reading_key"]  # the hold-out is read, as it always was
+        assert report.metadata["annotator_summaries"][ANNOTATOR]["diamond"]["proteins_searched_now"] == 9
+        assert (genome / "bgc_annotate" / "cache" / ANNOTATOR / "manifest.json").read_bytes() == production_bytes  # production's tree was not touched
+        _run(copy, rh.HoldoutRequest("genus", (), 100))  # the same depth and another mode: re-read, not searched
+        assert FixtureSearch.depths == [25, 100]
+        _run(copy)  # back to production's depth in the same tree: the deeper tables are replaced
+        assert FixtureSearch.depths == [25, 100, 25]
+
+    def test_the_report_names_the_depth_and_says_whether_the_hold_out_is_exact(self, genome, tmp_path):
+        shallow = _run(genome, rh.HoldoutRequest("species"))
+        assert shallow.metadata["reference_holdout"]["search_depth"] == 25
+        record = shallow.metadata["annotator_summaries"][ANNOTATOR]["holdout"]
+        tally = record["tally"]
+        assert record["search_depth"] == 25 and record["rows_limit"] == 25 and "at most 25 targets" in record["search_depth_means"]
+        assert tally["exact"] is False and tally["queries_possibly_depleted"] >= 1 and tally["possibly_depleted_pairs"] == len(tally["possibly_depleted"]) <= rh.DEPLETED_LISTED
+        for item in tally["possibly_depleted"]:  # each names the table, the query and what is left, and why that is too few
+            assert set(item) == {"database", "query", "hits_in_table", "hits_removed", "hits_left"} and item["hits_in_table"] >= 25 and item["hits_left"] == item["hits_in_table"] - item["hits_removed"] < 25
+        assert any("--reference-search-depth" in line and "25 best hits that stay" in line for line in record["limits"])
+        deep = _run(_tree(tmp_path / "deep", GENOME), rh.HoldoutRequest("species", (), rh.ALL_TARGETS))
+        assert deep.metadata["reference_holdout"] == {"mode": "species", "exclude_reference_taxon": [], "search_depth": 0}
+        deeper = deep.metadata["annotator_summaries"][ANNOTATOR]
+        assert deeper["holdout"]["search_depth"] == 0 and "every target" in deeper["holdout"]["search_depth_means"] and deeper["diamond"]["options"][3:5] == ["--max-target-seqs", "0"]
+        assert deeper["holdout"]["tally"]["exact"] is True and deeper["holdout"]["tally"]["queries_possibly_depleted"] == 0 and deeper["holdout"]["tally"]["possibly_depleted"] == []
+        assert FixtureSearch.depths[-1] == 0
+
+    def test_a_deeper_search_belongs_to_a_hold_out_and_a_bad_depth_is_refused(self):
+        for bad in (24, True, "x", 1.5, -3):
+            with pytest.raises(rh.HoldoutError, match="--reference-search-depth"):
+                rh.HoldoutRequest("species", (), bad)
+        for deeper in (100, "all", 0, "100"):
+            with pytest.raises(rh.HoldoutError, match="belongs to a hold-out"):
+                rh.HoldoutRequest("none", (), deeper)
+        assert rh.HoldoutRequest("none", (5062,), "all").search_depth == 0 and rh.HoldoutRequest("genus", (), "250").search_depth == 250
+        assert rh.HoldoutRequest("species", (), 250).asked() == {"mode": "species", "exclude_reference_taxon": [], "search_depth": 250} and rh.HoldoutRequest().asked() == rh.production_record()
+
+    def test_the_standalone_command_searches_at_the_depth_of_its_hold_out_and_records_it(self, tmp_path, monkeypatch):
+        from funsuite_bgc_np.annotation_contract import sequence_key
+        from funsuite_bgc_np.bgc_annotate.refhits import read_query_fasta, run_refhits
+        from funsuite_bgc_np.reporting import TimeLimit
+        from test_annotation_refhits import _proteins
+
+        taxon_testkit.install_for_unit_tests(monkeypatch, tmp_path / "taxonomy", TAXA)
+        FixtureSearch.depths = []
+        monkeypatch.setattr(refdb, "ReferenceSearch", FixtureSearch)
+        query = tmp_path / "q.faa"
+        query.write_text("".join(f">{sequence_key(seq)} {tag}\n{seq}\n" for tag, seq in _proteins().items()), encoding="utf-8")
+        proteins, _ = read_query_fasta(query)
+        with tx.Taxonomy.open_installed() as taxonomy:
+            relations = taxrel.RelationContext.build(taxonomy, {"tax_id": AF293})
+            deep = rh.HoldoutFilter(rh.HoldoutRequest("species", (), 120), relations, taxonomy)
+            record = run_refhits(proteins, tmp_path / "deep", 2, TimeLimit.fixed("test", 600, "test"), holdout=deep)
+            plain = run_refhits(proteins, tmp_path / "plain", 2, TimeLimit.fixed("test", 600, "test"))
+        assert FixtureSearch.depths == [120, 25]
+        assert record["options"][record["options"].index("--max-target-seqs") + 1] == "120" and record["holdout"]["search_depth"] == 120
+        assert plain["options"] == list(refdb.SEARCH_OPTIONS) and "holdout" not in plain
+
+
 class TestTheStandaloneCommand:
     def test_funsuite_refhits_leaves_out_the_hits_and_the_record_says_what(self, tmp_path, monkeypatch):
         from funsuite_bgc_np.annotation_contract import sequence_key
@@ -363,6 +521,23 @@ class TestEveryPath:
         asked = self._main(monkeypatch, tmp_path / "b", "--holdout", "species", "--exclude-reference-taxon", "5062", taxon=GENOME)
         assert asked["kwargs"]["reference_holdout"] == rh.HoldoutRequest("species", (5062,))
 
+    def test_the_search_depth_reaches_the_runner_inside_the_hold_out_and_production_asks_for_nothing(self, monkeypatch, tmp_path):
+        from funsuite_bgc_np.cli import build_parser
+
+        plain = build_parser().parse_args(["bgc-annotate", "x"])
+        assert plain.reference_search_depth == 25
+        for text, value in (("100", 100), ("all", 0), ("0", 0), ("25", 25)):
+            assert build_parser().parse_args(["bgc-annotate", "x", "--reference-search-depth", text]).reference_search_depth == value
+        asked = self._main(monkeypatch, tmp_path / "a", "--holdout", "genus", "--reference-search-depth", "all", taxon=GENOME)
+        assert asked["kwargs"]["reference_holdout"] == rh.HoldoutRequest("genus", (), 0) and asked["kwargs"]["reference_holdout"].search_depth == 0
+        taxon_only = self._main(monkeypatch, tmp_path / "b", "--exclude-reference-taxon", "5062", "--reference-search-depth", "300")
+        assert taxon_only["kwargs"]["reference_holdout"] == rh.HoldoutRequest("none", (5062,), 300)
+        assert self._main(monkeypatch, tmp_path / "c", "--reference-search-depth", "25")["kwargs"]["reference_holdout"] == rh.HoldoutRequest()
+        for argv in (("--reference-search-depth", "100"), ("--reference-search-depth", "all"), ("--holdout", "species", "--reference-search-depth", "24"), ("--holdout", "species", "--reference-search-depth", "many")):
+            with pytest.raises(SystemExit) as error:
+                self._main(monkeypatch, tmp_path / "d", *argv, taxon=GENOME)
+            assert error.value.code == 2, argv
+
     @pytest.mark.parametrize(
         "argv, taxon",
         [
@@ -392,7 +567,8 @@ class TestEveryPath:
         subparsers = next(a for a in parser._actions if a.__class__.__name__ == "_SubParsersAction")
         for command in ("bgc-annotate", "refhits"):
             text = " ".join(subparsers.choices[command].format_help().split())
-            assert "--holdout {none,species,genus}" in text and "--exclude-reference-taxon TAXID" in text, command
+            assert "--holdout {none,species,genus}" in text and "--exclude-reference-taxon TAXID" in text and "--reference-search-depth N|all" in text, command
+            assert "best 25 hits that stay" in text and "exact" in text and "refused otherwise" in text, command
             assert "95 % identity" in text and "TCDB, MEROPS" in text and "a web job runs production" in text and "searches nothing" in text, command
 
     def test_snakemake_reads_the_keys_checks_them_at_parse_time_and_passes_them(self, tmp_path, monkeypatch):
@@ -408,6 +584,20 @@ class TestEveryPath:
         assert from_command_line["_exclude_reference_taxon"]() == [5062, 5052]
         from_command_line["_check_bgc_annotate"]()
         assert list(configured["BGC_ANNOTATE_HOLDOUT_MODES"]) == list(rh.HOLDOUT_MODES)
+        assert configured["BGC_ANNOTATE_DEFAULT_SEARCH_DEPTH"] == rh.DEFAULT_SEARCH_DEPTH == refdb.DEFAULT_SEARCH_DEPTH
+        assert namespace["_reference_search_depth"]() == 25 and "reference_search_depth" in namespace["BGC_ANNOTATE_CONFIG_KEYS"]
+        for given, depth in ((250, 250), ("all", 0), ("ALL", 0), ("300", 300), (0, 0), (25, 25)):
+            deeper = _parse_common({"bgc_annotate": {"holdout": "genus", "reference_search_depth": given}})
+            assert deeper["_reference_search_depth"]() == depth
+            deeper["_check_bgc_annotate"]()
+        _parse_common({"bgc_annotate": {"reference_search_depth": 25}})["_check_bgc_annotate"]()  # production's own number, no hold-out
+        for bad in (24, True, "x", 1.5, -1, [100]):
+            with pytest.raises(_WorkflowError, match="reference_search_depth' must be a whole number of at least 25 or 'all'"):
+                _parse_common({"bgc_annotate": {"holdout": "species", "reference_search_depth": bad}})["_check_bgc_annotate"]()
+        for deeper_only in (100, "all"):
+            with pytest.raises(_WorkflowError, match="belongs to a hold-out"):
+                _parse_common({"bgc_annotate": {"reference_search_depth": deeper_only}})["_check_bgc_annotate"]()
+        _parse_common({"bgc_annotate": {"exclude_reference_taxon": [5062], "reference_search_depth": 100}})["_check_bgc_annotate"]()  # a taxon alone is a hold-out
         for bad, match in (
             ({"holdout": "family"}, "Unknown hold-out mode 'family'"),
             ({"holdout": True}, "Unknown hold-out mode True"),
@@ -432,16 +622,24 @@ class TestEveryPath:
         EnsembleAnnotationStrategy().annotate(tmp_path / "c.json", out, ["reference_homology"], config={"timeout_min": 5, "holdout": "genus", "exclude_reference_taxon": [5062, 5052]})
         assert "--holdout" not in seen[0] and "--exclude-reference-taxon" not in seen[0]
         assert seen[1][-6:] == ["--holdout", "genus", "--exclude-reference-taxon", "5062", "--exclude-reference-taxon", "5052"] and seen[1][:-6] == seen[0]
+        assert "--reference-search-depth" not in seen[0] + seen[1]  # production's 25, named or not, adds no flag
+        EnsembleAnnotationStrategy().annotate(tmp_path / "c.json", out, ["reference_homology"], config={"timeout_min": 5, "holdout": "species", "reference_search_depth": 25})
+        EnsembleAnnotationStrategy().annotate(tmp_path / "c.json", out, ["reference_homology"], config={"timeout_min": 5, "holdout": "species", "reference_search_depth": 0})
+        EnsembleAnnotationStrategy().annotate(tmp_path / "c.json", out, ["reference_homology"], config={"timeout_min": 5, "holdout": "species", "reference_search_depth": 300})
+        assert "--reference-search-depth" not in seen[2] and seen[3][-2:] == ["--reference-search-depth", "all"] and seen[4][-2:] == ["--reference-search-depth", "300"]
         rule = (REPO_ROOT / "workflow" / "rules" / "bgc_annotate.smk").read_text(encoding="utf-8")
         assert "holdout=lambda wildcards: _holdout()," in rule and "exclude_reference_taxon=lambda wildcards: _exclude_reference_taxon()," in rule
+        assert "reference_search_depth=lambda wildcards: _reference_search_depth()," in rule
         script = (REPO_ROOT / "workflow" / "scripts" / "run_bgc_annotate.py").read_text(encoding="utf-8")
         assert 'holdout=str(_param(params, "holdout", "none"))' in script and '"--exclude-reference-taxon"' in script
+        assert 'reference_search_depth=int(_param(params, "reference_search_depth", 25))' in script and '"--reference-search-depth"' in script
 
     def test_the_shipped_config_names_production(self):
         import yaml as _yaml
 
         config = _yaml.safe_load((REPO_ROOT / "config" / "config.yaml").read_text(encoding="utf-8"))
         assert config["bgc_annotate"]["holdout"] == "none" and config["bgc_annotate"]["exclude_reference_taxon"] == []
+        assert config["bgc_annotate"]["reference_search_depth"] == refdb.DEFAULT_SEARCH_DEPTH == 25  # production's search depth
 
     def test_a_web_job_runs_production_and_records_it(self, tmp_path):
         from funsuite_bgc_np.server import pipeline_runner
@@ -450,10 +648,10 @@ class TestEveryPath:
             mining_tools=["antismash"], cpus=2, skip_corefinder=True, skip_bigscape=True, skip_mibig_blast=True,
             starfish_sketch_merge_bp=100, icsbgc_skip_cassis=False, deeppk=False, chamois=False,
         )
-        assert pipeline_runner.job_parameters(**kwargs)["bgc_annotate"]["reference_holdout"] == {"mode": "none", "exclude_reference_taxon": []}
+        assert pipeline_runner.job_parameters(**kwargs)["bgc_annotate"]["reference_holdout"] == {"mode": "none", "exclude_reference_taxon": []}  # production has no search depth to record: it is 25
         command = pipeline_runner.bgc_annotate_command(Path("python"), tmp_path / "c.json", tmp_path, tmp_path / "logs", 3, ["reference_homology"])
-        assert "--holdout" not in command and "--exclude-reference-taxon" not in command  # decision 21: a web job takes no threshold and no hold-out
+        assert "--holdout" not in command and "--exclude-reference-taxon" not in command and "--reference-search-depth" not in command  # a web job takes no threshold, no hold-out and no deeper search
         app = (REPO_ROOT / "src" / "funsuite_bgc_np" / "server" / "app.py").read_text(encoding="utf-8")
-        assert "holdout" not in app
+        assert "holdout" not in app and "search_depth" not in app
         launcher = (REPO_ROOT / "web" / "src" / "pages" / "HomePage.tsx").read_text(encoding="utf-8").lower()
         assert "holdout" not in launcher and "hold-out" not in launcher and "exclude_reference_taxon" not in launcher  # no launcher control

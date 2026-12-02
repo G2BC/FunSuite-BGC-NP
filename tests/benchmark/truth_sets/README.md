@@ -30,6 +30,7 @@ record of that: `GCF_028828025.1/clusters.csv` is empty and its `not_included.cs
 | `mibig_entries.csv` | every MIBiG entry whose organism is the strain, the species or (for *P. rubens*) the species complex, how its organism relates to the assembly, how many of its proteins are identical to a protein of the annotation, and its disposition |
 | `locus_tag_coordinates.tsv` | contig, strand, CDS extent (1-based inclusive, as the GFF3 gives them), gene symbol, `old_locus_tag` and product of every locus tag a row uses |
 | `locus_tags.txt.gz` | every locus tag of the assembly's RefSeq annotation (the list the unit test checks the rows against) |
+| `antismash_input_dropped.tsv.gz` | only in `GCF_000143535.2` and `GCF_000226395.1`, the two RefSeq files antiSMASH 8.0.4 refuses as published: every CDS feature `tests/benchmark/derive_antismash_input.py` leaves out of the copy the calibration campaign gives antiSMASH instead (record, locus tag, protein id, location, reason, kept feature), made from the unmodified files. `tests/test_derive_antismash_input.py` checks that no gene of the draft set is lost from the copy |
 | `loader.py` (this folder) | reads the files; `tests/test_truth_sets.py` checks them |
 
 `clusters.csv` has the columns `tests/benchmark/curated_holdout_af293.py` reads (`cluster`, `contig`, `start`, `end`, `locus_tags`, `backbone_genes`,

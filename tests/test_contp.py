@@ -33,6 +33,7 @@ from Bio.Seq import Seq
 from Bio.SeqFeature import FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
+from env_spec_testkit import pinned_pypi_packages
 from funsuite_bgc_np import contp as cp
 from funsuite_bgc_np import contp_driver as drv
 from funsuite_bgc_np import step_reports
@@ -292,20 +293,17 @@ class TestThePins:
         spec = yaml.safe_load((REPO_ROOT / cp.CONTP_ENV_FILE).read_text(encoding="utf-8"))
         assert spec["name"] == cp.CONTP_ENV_NAME == "funsuite-contp" and spec["channels"] == ["conda-forge"]
         pins = {}
-        pip: list[str] = []
+        assert not [d for d in spec["dependencies"] if isinstance(d, dict)], "no pip: section: fair-esm is in the post-deploy script"
         for dependency in spec["dependencies"]:
-            if isinstance(dependency, dict):
-                pip = dependency["pip"]
-                continue
             name, _, rest = dependency.partition("=")
             pins[name] = rest.split("=")[0]
         assert pins["pytorch"] == cp.CONTP_PINNED_VERSIONS["torch"] and pins["numpy"] == cp.CONTP_PINNED_VERSIONS["numpy"]
-        assert pins["python"].startswith("3.12") and pip == [f"fair-esm=={cp.CONTP_PINNED_VERSIONS['fair-esm']}"]
+        assert pins["python"].startswith("3.12") and pinned_pypi_packages(cp.CONTP_ENV_FILE) == {"fair-esm": cp.CONTP_PINNED_VERSIONS["fair-esm"]}
         assert set(cp.CONTP_PINNED_VERSIONS) == set(cp.CONTP_PACKAGES)
         # torch below 2.6: fair-esm 2.0.0's own torch.load of the ESM-2 checkpoint
         assert tuple(int(part) for part in cp.CONTP_PINNED_VERSIONS["torch"].split(".")) < (2, 6)
         # no rule environment: a Snakemake rule would rename its environment (and force every host to run setup again)
-        assert not (REPO_ROOT / "workflow/envs/contp.post-deploy.sh").exists()
+        assert (REPO_ROOT / "workflow/envs/contp.post-deploy.sh").is_file()  # fair-esm, pinned and hash-checked: not a rule's script
         for smk in (REPO_ROOT / "workflow").rglob("*.smk"):
             assert "envs/contp" not in smk.read_text(encoding="utf-8"), smk.name
         assert "envs/contp" not in (REPO_ROOT / "workflow/Snakefile").read_text(encoding="utf-8")

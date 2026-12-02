@@ -422,7 +422,10 @@ class TestTheResources:
         # the scaffold classes come first, the TCDB-only classes last (§6.1 rule 3: precedence)
         ids = [k.id for k in res.classes]
         assert ids.index("polyketide_synthase") < ids.index("short_chain_dehydrogenase")
-        assert ids[-3:] == ["tcdb_transport_system", "tcdb_putative_transport_system", "tcdb_accessory_factor"]  # T485 split class 9 off
+        # the classes that name a protein family and give no role come after them: no class above, and no role one gives, ever yields to one of them
+        family_names = [k.id for k in res.classes if k.role is None and k.id != "tcdb_accessory_factor"]
+        assert len(family_names) == 10 and ids[-len(family_names) :] == family_names
+        assert ids[-len(family_names) - 3 : -len(family_names)] == ["tcdb_transport_system", "tcdb_putative_transport_system", "tcdb_accessory_factor"]
         # the TE families are the TF annotator's table, read, never copied; since T776 the class also reads the signed additions (TestTransposableElementSignatures)
         te = rc._te_table((RESOURCES / "tf" / "te_domains.tsv").read_text())
         added = rc._te_signatures((RESOURCES / "tf" / "te_signatures_added.tsv").read_text(), te)["te_specific"][0]
@@ -4019,6 +4022,8 @@ class TestP16E1Gate:
             (("{status: truncated_model, qualifiers: [uncovered_essential_sites, lost_essential_sites]}", "{status: truncated_model, qualifiers: []}"), "e1_truncated_blocks_when"),
             (("    e1_unchecked_flag: e1_without_integrity_check\n", "    e1_unchecked_flag: no_such_flag\n"), "e1_unchecked_flag"),
             (("    e1_truncated_flag: e1_truncated_integrity\n", "    e1_truncated_flag: no_such_flag\n"), "e1_truncated_flag"),
+            (("      roles: [scaffold_biosynthesis, tailoring, precursor_biosynthesis, activation_processing, other_enzymatic]\n", "      roles: []\n"), "enzyme_signs"),
+            (("      roles: [scaffold_biosynthesis, tailoring, precursor_biosynthesis, activation_processing, other_enzymatic]\n", "      roles: [no_such_role]\n"), "enzyme_signs"),
         ],
     )
     def test_a_malformed_p16_gate_is_refused(self, edit, says):
@@ -4407,6 +4412,9 @@ class TestTransposableElementSignatures:
     PFAM = ("PF03184", "PF13358", "PF05699", "PF14214", "PF25597", "PF22936", "PF30863", "PF30901", "PF16297")
     INTERPRO = ("IPR038717", "IPR047655", "IPR001584")
     DOMESTICATED = ("IPR050863",)
+    #: Two families added later, kind te_specific and curation_status proposed, each with the reference that was checked through doi.org in its reason (the BED zinc-finger family IPR052035 was
+    #: checked and left out: the list of transcription factors holds the BED domain, so five genes it calls regulators would flip).
+    LATER = ("IPR045249", "IPR053134")
     #: T788: the four signatures the user moved from ``excluded`` to ``te_fallback`` on 2026-11-12 (CCHC zinc knuckle, RNase H domain).
     MOVED = ("PF00098", "IPR001878", "PF00075", "IPR002156")
     MOVED_PFAM, MOVED_INTERPRO = ("PF00098", "PF00075"), ("IPR001878", "IPR002156")
@@ -4435,12 +4443,15 @@ class TestTransposableElementSignatures:
     def test_the_table_holds_the_decisions_of_q1_and_q2_and_t788_and_nothing_else(self):
         rows = self.table()
         by_kind = {kind: sorted(r["accession"] for r in rows if r["kind"] == kind) for kind in rc.TE_SIGNATURE_KINDS}
-        assert by_kind["te_specific"] == sorted((*self.PFAM, *self.INTERPRO))
+        assert by_kind["te_specific"] == sorted((*self.PFAM, *self.INTERPRO, *self.LATER))
         assert by_kind["te_fallback"] == sorted(self.MOVED)
         assert by_kind["domesticated"] == sorted(self.DOMESTICATED)
         assert by_kind["excluded"] == sorted(self.EXCLUDED)
-        assert {r["curation_status"] for r in rows} == {"confirmed"}
-        assert all("2026-11-11" in r["reason"] and "T776" in r["reason"] for r in rows)  # the history of a moved row stays in its reason
+        assert {r["curation_status"] for r in rows if r["accession"] not in self.LATER} == {"confirmed"}
+        assert all("2026-11-11" in r["reason"] and "T776" in r["reason"] for r in rows if r["accession"] not in self.LATER)  # the history of a moved row stays in its reason
+        later = [r for r in rows if r["accession"] in self.LATER]
+        assert {r["curation_status"] for r in later} == {"proposed"} and [r["db"] for r in later] == ["InterPro"] * 2
+        assert all("doi:10." in r["reason"] and "checked through doi.org" in r["reason"] for r in later)
         moved = [r for r in rows if r["accession"] in self.MOVED]
         assert len(moved) == 4 and all("2026-11-12" in r["reason"] and "T788" in r["reason"] and r["kind"] == "te_fallback" and "Rank below functional" in r["reason"] for r in moved)
         assert not any("T788" in r["reason"] for r in rows if r["accession"] not in self.MOVED)
@@ -4465,7 +4476,8 @@ class TestTransposableElementSignatures:
         res = rc.load_resources()
         te, domesticated = res.klass("transposable_element"), res.klass("domesticated_transposase")
         assert set(self.PFAM) <= te.any.pfam and not set(self.MOVED_PFAM) & te.any.pfam  # T788: the four are not among the class's top-ranked identifiers ...
-        assert set(self.INTERPRO) == te.any.interpro and not set(self.DOMESTICATED) & te.any.interpro
+        assert set(self.INTERPRO) | set(self.LATER) == te.any.interpro and not set(self.DOMESTICATED) & te.any.interpro
+        assert "IPR052035" not in te.any.interpro  # the BED zinc-finger family stays out: the transcription-factor list holds the BED domain
         assert te.fallback is not None and te.fallback.pfam == set(self.MOVED_PFAM) and te.fallback.interpro == set(self.MOVED_INTERPRO)  # ... but its fallback ones
         assert [k.id for k in res.classes if k.fallback is not None] == ["transposable_element"]
         assert set(self.DOMESTICATED) == domesticated.any.interpro and not domesticated.any.pfam
@@ -5173,17 +5185,67 @@ class TestTheIntegrityCheckHasTwoKinds:
         assert gene_of(run([TestTheIntegrityCheckHasTwoKinds.component("intact")])).integrity_source == "starship_component"
         assert gene_of(run([pfam("PF00067")])).integrity_source is None  # not_assessed: no verdict, no source
 
+    def test_a_rule_that_reads_no_residue_does_not_erase_pirsr_and_a_rule_that_shows_a_loss_stands_over_it(self):
+        """InterProScan's PIRSR reports no loss, so it stands unless a row reads residues: a competent or degraded row, or a truncated one that lists an essential site. A domain
+        no alignment read (not_assessed), or a truncation that shows no loss, leaves its verdict; a loss the rule shows stands, and the gene says the two disagree."""
+        # a truncation that shows no loss
+        truncated = gene_of(run([pfam("PF00067"), integrity("PF00067", "truncated_model"), self.pirsr()]))
+        assert (truncated.integrity, truncated.integrity_source) == ("competent", "pirsr") and "does not replace InterProScan's PIRSR" in truncated.summary
+        # a domain that no alignment read
+        unread = gene_of(run([pfam("PF00067"), integrity("PF00067", "not_assessed", unread_essential_sites=["heme_cys"]), self.pirsr()]))
+        assert (unread.integrity, unread.integrity_source) == ("competent", "pirsr")
+        # a truncation that lists the essential site the protein does not reach: the rule's, as before
+        reaching = gene_of(run([pfam("PF00067"), integrity("PF00067", "truncated_model", uncovered_essential_sites=["heme_cys"]), self.pirsr()]))
+        assert (reaching.integrity, reaching.integrity_source) == ("truncated_model", "residue_rule")
+        # a loss the rule shows stands, and the disagreement is said
+        lost = gene_of(run([pfam("PF00067"), integrity("PF00067", "degraded", lost_essential_sites=["heme_cys"]), self.pirsr()]))
+        assert (lost.integrity, lost.integrity_source) == ("degraded", "residue_rule")
+        assert "finds heme_cys lost in PF00067: the rule's reading stands, because PIRSR reports no loss" in lost.summary
+        # an E1 gene beside a rule that read nothing of its residues keeps the checked flag of PIRSR
+        e1 = gene_of(run([pfam("PF00891"), ref(ec=["2.1.1.-"]), integrity("PF00891", "not_assessed", unread_essential_sites=["ser"]), self.pirsr()]))
+        assert e1.level == "E1" and e1.integrity_checked is True and "e1_without_integrity_check" not in e1.flag_names
+
     def test_the_relabelling_changes_no_level_flag_or_role(self):
-        """What P16 read from the label not_applicable it now reads from the class: a transporter at E1 carries no P16 flag, an enzyme and a
-        gene with no class at E1 carry e1_without_integrity_check, exactly as before the labels moved."""
+        """What P16 read from the label not_applicable it now reads from the class: a transporter at E1 carries no P16 flag, an enzyme at E1 carries
+        e1_without_integrity_check, and so does a gene with no class that shows an enzyme sign (the next test says which gene has nothing to check)."""
         flags = lambda gene: [flag.flag for flag in gene.flags if flag.flag.startswith("e1_")]  # noqa: E731
         transporter = gene_of(run([pfam("PF07690"), ref(ec=[])]))
         assert transporter.level == "E1" and transporter.integrity_checked is None and flags(transporter) == []
         enzyme = gene_of(run([pfam("PF00891"), ref(ec=["2.1.1.-"])]))
         assert enzyme.level == "E1" and enzyme.integrity_checked is False and flags(enzyme) == ["e1_without_integrity_check"]
-        unclassed = gene_of(run([pfam("PF99999"), ref(ec=[])]))
-        assert (unclassed.level, unclassed.integrity, unclassed.integrity_checked) == ("E1", "not_applicable", False)
+        unclassed = gene_of(run([pfam("PF99999"), ref(database="MIBiG", accession="BGC1:T", category=["Tailoring"])]))
+        assert (unclassed.level, unclassed.role, unclassed.integrity, unclassed.integrity_checked) == ("E1", "tailoring", "not_applicable", False)
         assert flags(unclassed) == ["e1_without_integrity_check"]
+
+    def test_an_e1_gene_that_is_no_enzyme_has_nothing_to_check_and_carries_no_flag(self):
+        """P16's enzyme_signs: an E1 gene no residue check read is flagged only when it is an enzyme (an enzyme class, an accepted EC number, a reaction class or an
+        enzymatic role). A characterized protein with no class that shows none of them has no catalytic residue to check: no flag, integrity_checked null, and
+        its role, level, class, EC number and summary are those it had."""
+        flags = lambda gene: [flag.flag for flag in gene.flags if flag.flag.startswith("e1_")]  # noqa: E731
+        plain = gene_of(run([pfam("PF99999"), ref(ec=[])]))
+        assert (plain.level, plain.protein_class, plain.integrity, plain.integrity_checked, plain.ec, plain.reaction_class) == ("E1", None, "not_applicable", None, [], None)
+        assert plain.role == "other_cellular" and flags(plain) == [] and "e1_without_integrity_check" not in plain.summary
+        # an enzyme sign puts the flag back: a reaction class from the reference (the gene then takes the class of the EC group and is an enzyme by it) ...
+        enzymatic = gene_of(run([pfam("PF99999"), ref(ec=["2.1.1.-"])]))
+        assert (enzymatic.reaction_class, enzymatic.integrity_checked) == ("EC 2.1.1.-", False) and flags(enzymatic) == ["e1_without_integrity_check"]
+        # ... a role of an enzyme with no class and no EC (a MIBiG tailoring reference: the gene's integrity stays not_applicable) ...
+        tailoring = gene_of(run([pfam("PF99999"), ref(database="MIBiG", accession="BGC1:T", category=["Tailoring"])]))
+        assert (tailoring.protein_class, tailoring.ec, tailoring.role, tailoring.integrity_checked) == (None, [], "tailoring", False) and flags(tailoring) == ["e1_without_integrity_check"]
+        # ... and a gene that a residue check read stays checked, as before
+        checked = gene_of(run([pfam("PF99999"), ref(ec=[]), self.pirsr()]))
+        assert (checked.integrity, checked.integrity_checked) == ("competent", True)
+        # without the integrity annotator no gene was checked, so the flag says that whatever the gene is
+        runs = [done(name) for name in ("reference_homology", "interproscan_ingest", "context_ingest")]
+        not_run = gene_of(run([pfam("PF99999"), ref(ec=[])], tool_runs=runs))
+        assert not_run.integrity is None and not_run.integrity_checked is False and "catalytic_integrity did not run" in not_run.flags[0].reason
+
+    def test_a_report_written_before_the_enzyme_signs_still_loads_as_it_was_written(self):
+        """A gene that older code flagged although it had nothing to check (integrity_checked false, the flag, not_applicable) validates unchanged: the model has no
+        rule about what the flag is for, only that it goes with integrity_checked false."""
+        old = gene_of(run([pfam("PF99999"), ref(ec=["2.1.1.-"])])).model_dump()
+        old["role"], old["reaction_class"] = "other_cellular", None
+        loaded = models.GeneAnnotation.model_validate(old)
+        assert loaded.integrity_checked is False and loaded.flag_names == {"e1_without_integrity_check"}
 
 
 class TestTheSummaries:

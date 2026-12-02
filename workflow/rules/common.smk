@@ -515,7 +515,8 @@ CONSOLIDATION_CONFIG_KEYS = (
 #: InterProScan run of the interproscan_ingest annotator (`bgc_annotate.deeptmhmm2.enabled: false`, T655), and the sample's host context
 #: (`bgc_annotate.host_context`, T677 D2: a string, `funsuite bgc-annotate --host-context`), and the hold-out of the reference databases
 #: (`bgc_annotate.holdout`, a string, and `bgc_annotate.exclude_reference_taxon`, a list of NCBI taxids; T441 part (a): `funsuite bgc-annotate --holdout` and
-#: `--exclude-reference-taxon`).
+#: `--exclude-reference-taxon`), and the depth of the search a hold-out reads (`bgc_annotate.reference_search_depth`: a whole number of at least 25 or `all`; `funsuite
+#: bgc-annotate --reference-search-depth`).
 BGC_ANNOTATE_CONFIG_KEYS = (
     "strategy",
     "cupp",
@@ -527,6 +528,7 @@ BGC_ANNOTATE_CONFIG_KEYS = (
     "host_context",
     "holdout",
     "exclude_reference_taxon",
+    "reference_search_depth",
     "threads",
     "mem_mb",
     "time_min",
@@ -555,6 +557,9 @@ BGC_ANNOTATE_HOST_CONTEXTS = ("unknown", "plant", "animal", "both")
 #: The values of `bgc_annotate.holdout` (T441 part (a)), the default first: the hold-out mode of the characterized-reference databases. Kept equal to
 #: `funsuite_bgc_np.bgc_annotate.reference_holdout.HOLDOUT_MODES` by tests/test_reference_holdout.py.
 BGC_ANNOTATE_HOLDOUT_MODES = ("none", "species", "genus")
+#: The depth of production's reference search (DIAMOND's `--max-target-seqs`) and the default of `bgc_annotate.reference_search_depth`. Kept equal to
+#: `funsuite_bgc_np.refhits_db.DEFAULT_SEARCH_DEPTH` by tests/test_reference_holdout.py.
+BGC_ANNOTATE_DEFAULT_SEARCH_DEPTH = 25
 #: Keys of the `chemical_structure.paras:` section: the on/off switch (on by default since T453) and the model.
 CHEMICAL_STRUCTURE_PARAS_KEYS = ("enabled", "model")
 #: Keys of every config section that is a mapping, by its path (a nested section such as
@@ -1159,6 +1164,24 @@ def _exclude_reference_taxon():
     ]
 
 
+def _reference_search_depth():
+    """The depth of the reference search a hold-out reads, `bgc_annotate.reference_search_depth`: 25 (production's) when the key is absent; `all` is read as 0 (DIAMOND's
+    `--max-target-seqs 0`) and a digit string as the number (`snakemake --config` hands strings over). A value that is not a whole number of at least 25 (or `all`), or that
+    asks for more than 25 without a hold-out, stopped the parse (`_check_bgc_annotate`).
+    """
+    section = config.get("bgc_annotate") or {}
+    value = section.get("reference_search_depth") if isinstance(section, dict) else None
+    if value is None:
+        return BGC_ANNOTATE_DEFAULT_SEARCH_DEPTH
+    if isinstance(value, str):
+        word = value.strip().lower()
+        if word == "all":
+            return 0
+        if word.isascii() and word.isdigit():
+            return int(word)
+    return value
+
+
 def _eggnog_sensitive():
     """Whether `bgc_annotate.eggnog_mapper.sensitive` asks for eggNOG-mapper's sensitive search (T594).
 
@@ -1367,6 +1390,22 @@ def _check_bgc_annotate():
         raise WorkflowError(
             "'bgc_annotate.holdout' / 'bgc_annotate.exclude_reference_taxon' hold references out of the reference_homology annotator, which 'tools.bgc_annotate' does not list: "
             "list it or drop the setting (config/README.md)."
+        )
+    depth = _reference_search_depth()
+    if (
+        not isinstance(depth, int)
+        or isinstance(depth, bool)
+        or (depth != 0 and depth < BGC_ANNOTATE_DEFAULT_SEARCH_DEPTH)
+    ):
+        raise WorkflowError(
+            f"'bgc_annotate.reference_search_depth' must be a whole number of at least {BGC_ANNOTATE_DEFAULT_SEARCH_DEPTH} or 'all'; got {depth!r} (config/README.md)."
+        )
+    if depth != BGC_ANNOTATE_DEFAULT_SEARCH_DEPTH and (
+        holdout == BGC_ANNOTATE_HOLDOUT_MODES[0] and not excluded
+    ):
+        raise WorkflowError(
+            f"'bgc_annotate.reference_search_depth' {'all' if depth == 0 else depth} belongs to a hold-out: the rows of a search are its {BGC_ANNOTATE_DEFAULT_SEARCH_DEPTH} best hits, "
+            "so a deeper search changes nothing unless references are left out of them ('bgc_annotate.holdout' or 'bgc_annotate.exclude_reference_taxon', config/README.md)."
         )
     strategy = section.get("strategy", "ensemble")
     if (

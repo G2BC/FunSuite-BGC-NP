@@ -1,8 +1,9 @@
-"""Locked environments (T450): the pins beside the specs of ``workflow/envs/``, how ``funsuite setup`` uses them and the script that exports them.
+"""Locked environments: the pins beside the specs of ``workflow/envs/``, how ``funsuite setup`` uses them and the script that exports them.
 
 A pin is ``<spec stem>.<platform>.pin.txt``, the ``conda list --explicit --md5`` of an environment that passed ``funsuite setup --check-only`` (Snakemake 9.27 looks
-for exactly that name beside the spec, ``snakemake/deployment/conda.py``). An explicit list carries conda packages only, so a spec with a ``pip:`` section is never
-pinned: Snakemake would build its environment from the pin and install none of the PyPI packages nor ``-e ../..``. Nothing here needs conda, a network or an
+for exactly that name beside the spec, ``snakemake/deployment/conda.py``). An explicit list carries conda packages only and Snakemake builds an environment from the pin
+alone, so no spec has a ``pip:`` section: the PyPI packages and the funsuite package are installed, pinned and hash-checked, by ``<spec stem>.post-deploy.sh``
+(``tests/test_pip_pins.py``). Every spec is pinned on some platform or is listed here with the reason it is not. Nothing here needs conda, a network or an
 installed environment: the setup paths run on specs written in ``tmp_path`` with the subprocess boundary patched, and the exporter runs against a stand-in ``conda``.
 """
 
@@ -12,6 +13,7 @@ import hashlib
 import importlib.util
 import json
 import re
+import shutil
 import subprocess
 from pathlib import Path
 from unittest.mock import patch
@@ -125,6 +127,33 @@ def pin_problems(pin: Path, spec: Path) -> list[str]:
 
 REAL_PINS = sorted(ENVS.glob("*.pin.txt"))
 
+#: A spec of ``workflow/envs/`` a Snakemake rule builds its environment from: ``conda: "../envs/<spec>.yaml"`` or ``conda: rule_env_file("../envs/<spec>.yaml")``.
+RULE_CONDA = re.compile(r'^\s+conda:\s*\n\s+(?:rule_env_file\()?"[^"]*envs/([a-z0-9_]+)\.yaml"', re.MULTILINE)
+#: Specs a host may build an environment from by hand but that no rule and no setup step builds.
+NEVER_BUILT = {"classyfire.yaml"}
+LINUX_HOST = "built on Linux hosts only: its pin is exported on the Linux host (docs/linux_host.md section 4.11)"
+#: The specs with no pin on any platform, and why. A spec that is not listed has a pin. A spec only a Linux host builds may get its pin (exported on that host) and stay
+#: listed; any other listed spec that gets a pin must leave the list.
+NOT_PINNED = {
+    "classyfire": "no rule and no setup step builds it, so no environment of it exists on any host to read a pin from",
+    "cassis_linux": f"the Linux twin of cassis, {LINUX_HOST}",
+    "icsbgc_linux": f"the Linux twin of icsbgc, {LINUX_HOST}",
+    "helixer_linux": f"the Linux spec of helixer, {LINUX_HOST}",
+    "hitec": f"the Linux spec of hitec_macos, {LINUX_HOST}",
+    "starfish_toolkit": f"the Linux spec of starfish_toolkit_macos, {LINUX_HOST}",
+    "interproscan_native": f"a native InterProScan install, {LINUX_HOST}",
+    "interproscan_signalp": f"a native InterProScan install, {LINUX_HOST}",
+    "interproscan_deeptmhmm2": f"a native InterProScan install, {LINUX_HOST}",
+}
+
+
+def rule_specs(system: str) -> set[str]:
+    """The spec files the rules of ``workflow/rules/`` build their environments from on ``system`` (the Linux twins on Linux)."""
+    used: set[str] = set()
+    for smk in (REPO_ROOT / "workflow" / "rules").glob("*.smk"):
+        used.update(f"{stem}.yaml" for stem in RULE_CONDA.findall(smk.read_text(encoding="utf-8")))
+    return {setup_envs.rule_env_file(name, system) for name in used}
+
 
 # --------------------------------------------------------------------------------------------------------------------
 # The pins in the repository
@@ -140,28 +169,40 @@ class TestThePinsOfTheRepository:
         stem = PIN_NAME.match(pin.name).group("stem")
         assert pin_problems(pin, ENVS / f"{stem}.yaml") == []
 
-    def test_no_spec_with_a_pip_section_is_pinned(self) -> None:
-        pinned = {PIN_NAME.match(p.name).group("stem") for p in REAL_PINS}
-        assert [stem for stem in sorted(pinned) if has_pip_section(ENVS / f"{stem}.yaml")] == []
+    def test_no_spec_has_a_pip_section(self) -> None:
+        """The pip step is the post-deploy script's: an explicit package list cannot carry it, and Snakemake builds from the pin alone."""
+        assert [spec.name for spec in sorted(ENVS.glob("*.yaml")) if has_pip_section(spec)] == []
 
-    def test_every_snakemake_rule_environment_has_a_pip_section_so_none_is_pinned_yet(self) -> None:
-        """The rule environments of ``workflow/rules/*.smk`` all install ``-e ../..`` (or PyPI packages) through ``pip:``: a pin beside one would build Snakemake's
-        environment without the funsuite package. Pinning them needs the pip step moved into post-deploy scripts first (a card of its own). If this fails
-        because a rule environment became conda-only, pin it with scripts/linux_host/export_env_pins.sh and delete this test."""
-        used = set()
-        for smk in (REPO_ROOT / "workflow" / "rules").glob("*.smk"):
-            used.update(re.findall(r'^\s+conda:\s*\n\s+(?:rule_env_file\()?"[^"]*envs/([a-z0-9_]+)\.yaml"', smk.read_text(encoding="utf-8"), re.MULTILINE))
-        assert used
-        assert [stem for stem in sorted(used) if not has_pip_section(ENVS / f"{stem}.yaml")] == []
+    def test_every_spec_is_pinned_or_listed_with_the_reason_it_is_not(self) -> None:
+        stems = {spec.stem for spec in ENVS.glob("*.yaml")}
+        pinned = {PIN_NAME.match(pin.name).group("stem") for pin in REAL_PINS}
+        assert pinned <= stems
+        linux_only = {stem for stem, reason in NOT_PINNED.items() if LINUX_HOST in reason}
+        assert stems - pinned <= set(NOT_PINNED), f"unpinned and not listed: {sorted(stems - pinned - set(NOT_PINNED))}"
+        assert set(NOT_PINNED) <= stems and (set(NOT_PINNED) & pinned) <= linux_only, f"listed and pinned (remove them from NOT_PINNED): {sorted((set(NOT_PINNED) & pinned) - linux_only)}"
+        assert all(len(reason) > 20 for reason in NOT_PINNED.values())
+
+    @pytest.mark.parametrize(("system", "platforms"), [("darwin", {"osx-arm64", "osx-64"}), ("linux", {"linux-64"})])
+    def test_every_rule_environment_is_pinned_on_a_platform_that_has_pins(self, system: str, platforms: set[str]) -> None:
+        """Snakemake builds each rule environment from the pin of its platform; one with no pin there is solved from its yaml, unlocked. So where the repository
+        has pins for a platform (macOS: the Mac's; Linux: none until the Linux host exports them, docs/linux_host.md section 4.11) every rule environment has one,
+        and a Linux export that leaves one out fails here."""
+        pinned = {(PIN_NAME.match(pin.name).group("stem"), PIN_NAME.match(pin.name).group("platform")) for pin in REAL_PINS}
+        if not any(platform in platforms for _, platform in pinned):
+            assert system == "linux", "the Mac's pins are in the repository"
+            return
+        missing = [spec for spec in sorted(rule_specs(system)) if not any((Path(spec).stem, platform) in pinned for platform in platforms)]
+        assert missing == [], f"built by a rule on {system} and not pinned there: {missing}"
 
     def test_the_stems_of_the_pins_are_the_specs_a_host_builds_named_environments_from(self) -> None:
-        """A pin is read for ``for_host(spec).file`` (the macOS twin on macOS): ``hitec_macos.osx-arm64.pin.txt`` and never ``hitec.osx-arm64.pin.txt``."""
+        """A pin is read for ``for_host(spec).file`` (the macOS twin on macOS): ``hitec_macos.osx-arm64.pin.txt`` and never ``hitec.osx-arm64.pin.txt``; and for the spec
+        a rule builds (a rule environment no named environment shares, ``starfish``, and the Linux twins of ``cassis`` and ``icsbgc``)."""
         for system, platforms in (("darwin", {"osx-arm64", "osx-64"}), ("linux", {"linux-64", "linux-aarch64"})):
-            used = {Path(for_host(spec, system).file).stem for spec in TOOL_ENV_SPECS}
+            used = {Path(for_host(spec, system).file).stem for spec in TOOL_ENV_SPECS} | {Path(spec).stem for spec in rule_specs(system)}
             for pin in REAL_PINS:
                 named = PIN_NAME.match(pin.name)
                 if named.group("platform") in platforms:
-                    assert named.group("stem") in used, f"{pin.name} is not a spec a {system} host builds a named environment from"
+                    assert named.group("stem") in used, f"{pin.name} is not a spec a {system} host builds an environment from"
 
     @pytest.mark.parametrize(
         ("mutation", "expected"),
@@ -182,11 +223,12 @@ class TestThePinsOfTheRepository:
         assert any(expected in problem for problem in pin_problems(pin, spec))
 
     def test_a_pin_beside_a_spec_with_a_pip_section_is_found(self, tmp_path: Path) -> None:
-        spec = tmp_path / "mibig_blast.yaml"
-        spec.write_text((ENVS / "mibig_blast.yaml").read_text(encoding="utf-8"), encoding="utf-8")
-        pin = tmp_path / "mibig_blast.osx-arm64.pin.txt"
+        spec = tmp_path / "mmseqs2.yaml"
+        spec.write_text((ENVS / "mmseqs2.yaml").read_text(encoding="utf-8") + "  - pip:\n      - six==1.17.0\n", encoding="utf-8")
+        pin = tmp_path / "mmseqs2.osx-arm64.pin.txt"
         pin.write_text((ENVS / "mmseqs2.osx-arm64.pin.txt").read_text(encoding="utf-8"), encoding="utf-8")
         assert any("pip: section" in problem for problem in pin_problems(pin, spec))
+        assert has_pip_section(spec) and not has_pip_section(ENVS / "mmseqs2.yaml")
 
     def test_a_pin_that_does_not_satisfy_its_spec_is_found(self, tmp_path: Path) -> None:
         spec = tmp_path / "mmseqs2.yaml"
@@ -463,13 +505,15 @@ class TestAnEnvironmentThatAlreadyIsThePin:
 # scripts/linux_host/export_env_pins.sh
 
 STAND_IN_CONDA = """#!/usr/bin/env bash
-# a stand-in conda: answers `--version` and `list -n NAME --explicit --md5` from $STANDIN_ENVS/NAME.txt, logs every call, refuses anything else
+# a stand-in conda: answers `--version`, `list -n NAME --explicit --md5` from $STANDIN_ENVS/NAME.txt and `list -p PREFIX --explicit --md5` from
+# $STANDIN_ENVS/prefix-<last directory of PREFIX>.txt, logs every call, refuses anything else
 echo "$*" >> "$STANDIN_LOG"
 case "$1" in
     --version) echo "conda 99.0.0" ;;
     list)
-        [ "$2" = "-n" ] && [ "$4" = "--explicit" ] && [ "$5" = "--md5" ] || { echo "unexpected: $*" >&2; exit 99; }
+        { [ "$2" = "-n" ] || [ "$2" = "-p" ]; } && [ "$4" = "--explicit" ] && [ "$5" = "--md5" ] || { echo "unexpected: $*" >&2; exit 99; }
         file="$STANDIN_ENVS/$3.txt"
+        [ "$2" = "-p" ] && file="$STANDIN_ENVS/prefix-$(basename "$3").txt"
         [ -f "$file" ] || { echo "EnvironmentLocationNotFound: $3" >&2; exit 1; }
         cat "$file" ;;
     *) echo "unexpected: $*" >&2; exit 99 ;;
@@ -498,7 +542,7 @@ def exporter(tmp_path: Path):
 
         def run(self, *args: str, specs: Path = ENVS, env: dict | None = None) -> subprocess.CompletedProcess:
             return subprocess.run(
-                ["bash", str(SCRIPT), "--specs", str(specs), "--out", str(self.out), *args],
+                ["bash", str(SCRIPT), "--specs", str(specs), "--out", str(self.out), "--snakemake-conda", str(tmp_path / "no-snakemake"), *args],
                 capture_output=True,
                 text=True,
                 check=False,
@@ -590,14 +634,15 @@ class TestTheExporter:
 
     @pytest.mark.parametrize("system", ["linux", "darwin"])
     def test_on_the_real_specs_it_decides_as_setup_does(self, tmp_path: Path, exporter, system: str) -> None:
-        """The candidates of the script (specs without a pip section that this system does not supersede) are exactly the pip-free specs a host of that
-        system builds a named environment from (``setup_envs.for_host`` over ``TOOL_ENV_SPECS``), so a rename of a twin or a new spec cannot leave the two apart."""
+        """The candidates of the script (specs without a pip section that this system does not supersede) are exactly the specs a host of that system builds an
+        environment from: the named environments (``setup_envs.for_host`` over ``TOOL_ENV_SPECS``), the environments the rules build (the Linux twins of cassis
+        and icsbgc on Linux) and ``classyfire.yaml``, which nothing builds; so a rename of a twin or a new spec cannot leave the two apart."""
         listing = exporter.run("--list", "--system", system, env={"CONDA_EXE": "/nonexistent/conda"})
         assert listing.returncode == 0, listing.stderr
         decided = {line.split("\t")[0]: line.split("\t")[2] for line in listing.stdout.splitlines()}
         assert set(decided) == {p.name for p in ENVS.glob("*.yaml")}
         candidates = {name for name, status in decided.items() if status == "candidate"}
-        built = {Path(for_host(spec, system).file).name for spec in TOOL_ENV_SPECS}
+        built = {Path(for_host(spec, system).file).name for spec in TOOL_ENV_SPECS} | rule_specs(system) | NEVER_BUILT
         assert candidates == {name for name in built if not has_pip_section(ENVS / name)}
         # a spec a twin supersedes is never one the host builds from; every other spec with a pip section is reported as such
         superseded = {name for name, status in decided.items() if status == "superseded"}
@@ -613,8 +658,57 @@ class TestTheExporter:
         result = exporter.run("--system", system)
         assert result.returncode == 0, result.stderr
         exported = {row["spec"] for row in exporter.manifest() if row["status"] == "exported"}
-        expected = {Path(for_host(spec, system).file).name for spec in TOOL_ENV_SPECS if not has_pip_section(ENVS / Path(for_host(spec, system).file).name)}
-        assert exported == expected
+        expected = {Path(for_host(spec, system).file).name for spec in TOOL_ENV_SPECS} | rule_specs(system) | NEVER_BUILT
+        assert exported == {name for name in expected if not has_pip_section(ENVS / name)}
         for row in exporter.manifest():
             if row["status"] == "exported":
                 assert PIN_NAME.match(row["pin_file"]) and row["pin_file"] == f"{Path(row['spec']).stem}.{subdir}.pin.txt"
+
+    def test_the_linux_twins_are_pinned_on_linux_from_the_named_environment_and_skipped_on_macos(self, tmp_path: Path, exporter) -> None:
+        """Snakemake builds the rule environment of cassis and icsbgc from ``cassis_linux.yaml`` on Linux and looks for ``cassis_linux.linux-64.pin.txt``: it is
+        the same environment as the named ``funsuite-cassis`` (the twin differs only in its script), so the pin is that environment's list under the twin's name."""
+        specs = write_specs(tmp_path / "specs", {"cassis.yaml": PIP_FREE.format(n="cassis"), "cassis_linux.yaml": PIP_FREE.format(n="cassis")})
+        (exporter.environments / "funsuite-cassis.txt").write_text(explicit("linux-64", "tzdata-1-0.conda"), encoding="utf-8")
+        assert exporter.run("--system", "linux", specs=specs).returncode == 0
+        rows = {row["spec"]: row for row in exporter.manifest()}
+        assert rows["cassis.yaml"]["status"] == rows["cassis_linux.yaml"]["status"] == "exported"
+        assert (exporter.out / "cassis_linux.linux-64.pin.txt").read_text(encoding="utf-8") == (exporter.out / "cassis.linux-64.pin.txt").read_text(encoding="utf-8")
+        assert exporter.run("--system", "darwin", specs=specs).returncode == 0
+        rows = {row["spec"]: row for row in exporter.manifest()}
+        assert rows["cassis_linux.yaml"]["status"] == "skipped" and "Linux twin" in rows["cassis_linux.yaml"]["reason"]
+
+    def test_a_spec_with_no_named_environment_is_read_from_snakemakes_copy_of_it(self, tmp_path: Path, exporter) -> None:
+        """A rule environment only Snakemake builds (starfish.yaml) has no named environment: the pin is the list of the directory Snakemake built it in, found by
+        the copy of the spec it keeps beside it (``<hash>_.yaml``, when it solved the spec) or of the pin (``<hash>_.pin.txt``, when it built from one), and by its
+        copy of the post-deploy script. A copy of another version of the spec, of the pin or of the script is not that environment."""
+        spec_text, script_text = PIP_FREE.format(n="solo"), "#!/bin/sh\nset -eu\ntrue\n"
+        specs = write_specs(tmp_path / "specs", {"solo.yaml": spec_text, "solo.post-deploy.sh": script_text, "lost.yaml": PIP_FREE.format(n="lost")})
+        smk = tmp_path / "smk"
+        copies = {  # directory: (the copy of the spec, the copy of the pin, the copy of the script)
+            "aaa_": (spec_text, None, script_text),
+            "bbb_": (spec_text + "# another version\n", None, script_text),
+            "ccc_": (spec_text, None, script_text + "# another script\n"),
+            "ddd_": (None, explicit("osx-arm64"), script_text),
+            "eee_": (None, explicit("osx-64"), script_text),
+        }
+        for name, (yaml_copy, pin_copy, script_copy) in copies.items():
+            (smk / name / "conda-meta").mkdir(parents=True)
+            (smk / f"{name}.post-deploy.sh").write_text(script_copy, encoding="utf-8")
+            if yaml_copy is not None:
+                (smk / f"{name}.yaml").write_text(yaml_copy, encoding="utf-8")
+            if pin_copy is not None:
+                (smk / f"{name}.pin.txt").write_text(pin_copy, encoding="utf-8")
+            (exporter.environments / f"prefix-{name}.txt").write_text(explicit("osx-arm64" if name != "bbb_" else "osx-64"), encoding="utf-8")
+        result = exporter.run("--system", "darwin", "--snakemake-conda", str(smk), specs=specs)
+        assert result.returncode == 0, result.stderr
+        rows = {row["spec"]: row for row in exporter.manifest()}
+        assert rows["solo.yaml"]["status"] == "exported" and rows["solo.yaml"]["environment"] == "aaa_" and rows["solo.yaml"]["platform"] == "osx-arm64"
+        assert (exporter.out / "solo.osx-arm64.pin.txt").read_text(encoding="utf-8") == (exporter.environments / "prefix-aaa_.txt").read_text(encoding="utf-8")
+        assert rows["lost.yaml"]["status"] == "skipped" and "none Snakemake built from this spec" in rows["lost.yaml"]["reason"]
+        # an environment Snakemake built from a pin keeps no copy of the spec: it is found by the pin the spec has beside it
+        (specs / "solo.osx-arm64.pin.txt").write_text(explicit("osx-arm64"), encoding="utf-8")
+        shutil.rmtree(smk / "aaa_")
+        (smk / "aaa_.yaml").unlink()
+        result = exporter.run("--system", "darwin", "--snakemake-conda", str(smk), specs=specs)
+        assert result.returncode == 0, result.stderr
+        assert {row["spec"]: row for row in exporter.manifest()}["solo.yaml"]["environment"] == "ddd_"

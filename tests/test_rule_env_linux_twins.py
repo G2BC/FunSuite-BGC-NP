@@ -180,6 +180,7 @@ def _run_twin(tmp_path: Path, name: str, *, conda_prefix: str | None, cpath: str
     bin_dir.mkdir()
     (bin_dir / "cpanm").write_text(_FAKE_CPANM, encoding="utf-8")
     (bin_dir / "perl").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    (bin_dir / "python").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")  # the pip steps of the script: its own tests are in test_pip_pins.py
     for stand_in in bin_dir.iterdir():
         stand_in.chmod(0o755)
     record = tmp_path / "record.txt"

@@ -84,7 +84,9 @@
 # 1.29.0 (T831): the annotator `host_localization` (LOCALIZER, host-gated to host_context plant or both) and its feature type `host_localization_prediction`, where a secreted protein would go
 # once it is inside the HOST PLANT cell (a chloroplast or mitochondrial transit peptide, or an NLS). It is NOT the `localization` annotator's question, which is the fungal cell's: fungi have
 # no chloroplast, and a row of this type says so. An ml_prediction, so P3 holds it at E4; it is in `never_informs_level`, informs no level, sets no role and no policy reads it.
-version: "1.29.0"
+# 1.30.0: the meaning of the role other_cellular is widened: besides a non-enzyme with a characterized reference or an assigned KEGG ortholog (P20 step 4d), a protein of a family the class map names gives it
+# (a chaperone, a dynamin-like GTPase, a cyclin, an endosulfine). No term is added or removed.
+version: "1.30.0"
 
 # §5. Only reconciliation (T279) assigns a gene's level; an annotator writes `level_hint`.
 levels:
@@ -731,7 +733,7 @@ roles:
     meaning: a chromatin or DNA-maintenance protein (histone modification and reading, DNA repair and replication)
   other_cellular:
     mibig: []
-    meaning: a non-enzyme with a characterized reference or an assigned KEGG ortholog that fits no role above
+    meaning: "a protein of known cellular function that fits no role above: a non-enzyme with a characterized reference or an assigned KEGG ortholog, or a protein of a family the class map names (a chaperone, a dynamin-like GTPase, a cyclin, an endosulfine)"
   starship_machinery:
     mibig: []
     meaning: the genes of starfish's six gene families on a Starship sequence (the YR captain family, DUF3723, FRE, MYB, NLR and PLP; decisions 36 and 72, P5)

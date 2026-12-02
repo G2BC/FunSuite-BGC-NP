@@ -17,6 +17,7 @@ from __future__ import annotations
 import difflib
 import importlib
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -1006,6 +1007,46 @@ def run_antismash(
     return sample_output
 
 
+#: What antiSMASH 8.0.4 says when it refuses the annotation of a GenBank record: two CDS features at one location (``common/secmet/record.py``) and a /translation longer than its
+#: location allows (``common/secmet/features/cds_feature.py``). Both are met in NCBI RefSeq files (the former when each alternative transcript is a CDS feature of its own, the latter for
+#: a CDS with the exception "reasons given in citation"); antiSMASH stops at the first it finds.
+ANTISMASH_REPEATED_LOCATION = re.compile(r"Multiple CDS features have the same location: (?P<location>.+)")
+ANTISMASH_LONG_TRANSLATION = re.compile(r"translation longer than location allows: (?P<needed>\d+) > (?P<held>\d+)(?:: (?P<gene>\S+))?")
+#: The script of the repository that makes the copy antiSMASH accepts, named in the message (it is not installed with the package).
+ANTISMASH_INPUT_SCRIPT = "tests/benchmark/derive_antismash_input.py"
+
+
+class AntismashInputError(RuntimeError):
+    """antiSMASH refused the GenBank file for a fault of its annotation, and the message says which and what to do (:func:`antismash_input_problem`)."""
+
+
+def antismash_input_problem(output: str, genbank: Path | str) -> str | None:
+    """The plain-words reason antiSMASH refused ``genbank``, from the last lines it wrote (``CalledProcessError.output``), or ``None`` when they are none of the two annotation faults that
+    antiSMASH names: the caller then keeps the failure as it was. It says which record fault antiSMASH met first, that there may be more, that FunSuite never changes an input, and what to
+    give it instead."""
+    name = Path(genbank).name
+    advice = (
+        f"FunSuite does not change an input. Give it a copy without those CDS features ({ANTISMASH_INPUT_SCRIPT} of the FunSuite repository makes the copy and writes a record of "
+        "every feature it leaves out), or correct the annotation, then run the step on the folder that holds the copy."
+    )
+    found = ANTISMASH_REPEATED_LOCATION.search(output)
+    if found:
+        return (
+            f"antiSMASH refused {name}: two or more CDS features of one record sit at exactly the same location ({found.group('location').strip()}). It stops at the first it meets, "
+            "so the file may hold more. NCBI RefSeq annotations that list each alternative transcript as a CDS feature of its own are like this. "
+            f"{advice} The copy keeps the first CDS feature of each location, which loses no protein when the features share their translation."
+        )
+    found = ANTISMASH_LONG_TRANSLATION.search(output)
+    if found:
+        gene = found.group("gene")
+        return (
+            f"antiSMASH refused {name}: the CDS feature{f' of {gene}' if gene else ''} has a /translation that needs {found.group('needed')} bases but its location holds "
+            f"{found.group('held')}. It stops at the first it meets, so the file may hold more. NCBI RefSeq writes such a CDS (with the exception \"reasons given in citation\") "
+            f"for a protein that is not the translation of its coordinates. {advice} The copy loses those genes; the record names them."
+        )
+    return None
+
+
 def _run_antismash_command(
     command: list[str],
     env: dict[str, str],
@@ -1032,7 +1073,15 @@ def _run_antismash_command(
         )
         for record in left_out:
             reporter.progress(f"Left out of antiSMASH's input: {record.name} ({record.reason})", log_file=log_file)
-        reporter.run_command(command, log_file=log_file, env=env, limit=limit, new_session=False)
+        try:
+            reporter.run_command(command, log_file=log_file, env=env, limit=limit, new_session=False)
+        except subprocess.CalledProcessError as exc:
+            # antiSMASH's own message is in its tool log; the failure says it in plain words when it is a fault of the annotation (the other failures stay as they were)
+            problem = antismash_input_problem(str(exc.output or ""), genome_file)
+            if problem is None:
+                raise
+            reporter.record(log_file, problem)
+            raise AntismashInputError(problem) from exc
 
         region_files = sorted(sample_output.glob("*.region*.gbk"))
         reporter.progress(

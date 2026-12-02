@@ -44,6 +44,7 @@ def run_bgc_annotate_job(
     host_context: str = "unknown",
     holdout: str = "none",
     exclude_reference_taxon: Sequence[int] = (),
+    reference_search_depth: int = 25,
     structure_search_scope: str = "all",
 ) -> Path:
     """Run the configured BGC Annotate strategy on one sample and return the report path. ``host_context`` (T677 D2,
@@ -51,7 +52,9 @@ def run_bgc_annotate_job(
     ``bgc_annotate.eggnog_mapper.sensitive``) asks for eggNOG-mapper's sensitive search (``funsuite bgc-annotate --eggnog-sensitive``);
     ``deeptmhmm2`` false (T655, ``bgc_annotate.deeptmhmm2.enabled: false``) leaves DeepTMHMM2 out of the InterProScan run
     (``funsuite bgc-annotate --no-deeptmhmm2``). ``holdout`` and ``exclude_reference_taxon`` (T441 part (a), ``bgc_annotate.holdout`` and
-    ``bgc_annotate.exclude_reference_taxon``) hold references out of ``reference_homology`` (``funsuite bgc-annotate --holdout`` and ``--exclude-reference-taxon``).
+    ``bgc_annotate.exclude_reference_taxon``) hold references out of ``reference_homology`` (``funsuite bgc-annotate --holdout`` and ``--exclude-reference-taxon``);
+    ``reference_search_depth`` (``bgc_annotate.reference_search_depth``: 25, production's, a larger number, or 0 for ``all``) is how many targets the search they read keeps per query and database
+    (``funsuite bgc-annotate --reference-search-depth``; only with a hold-out).
     ``structure_search_scope`` (T287 split (b), ``bgc_annotate.structure_search.scope``: ``all`` or ``dark``) is the scope of the opt-in structure search
     (``funsuite bgc-annotate --structure-search-scope``); the annotator itself is in ``annotators`` when ``bgc_annotate.structure_search.enabled`` is true."""
     chosen = StrategyFactory.get_annotate_strategy(strategy)
@@ -69,6 +72,7 @@ def run_bgc_annotate_job(
             "host_context": str(host_context),
             "holdout": str(holdout),
             "exclude_reference_taxon": [int(taxid) for taxid in exclude_reference_taxon],
+            "reference_search_depth": int(reference_search_depth),
             "structure_search_scope": str(structure_search_scope),
         },
         log_file=log_file,
@@ -91,6 +95,7 @@ def main_snakemake(smk: object) -> None:
         host_context=str(_param(params, "host_context", "unknown")),
         holdout=str(_param(params, "holdout", "none")),
         exclude_reference_taxon=[int(taxid) for taxid in (_param(params, "exclude_reference_taxon", []) or [])],
+        reference_search_depth=int(_param(params, "reference_search_depth", 25)),
         structure_search_scope=str(_param(params, "structure_search_scope", "all")),
     )
 
@@ -141,6 +146,13 @@ def main_cli() -> None:
         help="An NCBI taxid whose references are left out, repeatable (bgc_annotate.exclude_reference_taxon; funsuite bgc-annotate --exclude-reference-taxon)",
     )
     parser.add_argument(
+        "--reference-search-depth",
+        dest="reference_search_depth",
+        default="25",
+        metavar="N|all",
+        help="Targets DIAMOND keeps per query and database for a hold-out (bgc_annotate.reference_search_depth; funsuite bgc-annotate --reference-search-depth): 25, a larger number or all",
+    )
+    parser.add_argument(
         "--structure-search-scope",
         default="all",
         choices=("all", "dark"),
@@ -168,6 +180,7 @@ def main_cli() -> None:
         host_context=args.host_context,
         holdout=args.holdout,
         exclude_reference_taxon=args.exclude_reference_taxon,
+        reference_search_depth=0 if str(args.reference_search_depth).strip().lower() == "all" else int(args.reference_search_depth),
         structure_search_scope=args.structure_search_scope,
     )
 

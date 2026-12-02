@@ -10,9 +10,8 @@
 # 2.7 / 5.22), so
 # MEME lives in its own helper env, workflow/envs/meme.yaml (funsuite-meme); point
 # FUNSUITE_MEME_DIR (or `cassis.meme_bin_dir`) at that env's bin/ directory.
-# `-e ../..` installs the funsuite package (editable) from the repository root. conda runs
-# the pip section from this file's directory (workflow/envs/) and Snakemake copies the file
-# into <workdir>/.snakemake/conda/ before creating the env, so both resolve to the root.
+# The funsuite package (editable, from the repository root) and every PyPI package are installed by cassis.post-deploy.sh, pinned and
+# hash-checked, not by a `pip:` section: Snakemake builds an environment from a pin (an explicit conda package list, which carries no PyPI package) alone.
 name: funsuite-cassis
 channels:
   - conda-forge
@@ -33,5 +32,3 @@ dependencies:
   - c-compiler
   - make
   - pip
-  - pip:
-      - "-e ../.."

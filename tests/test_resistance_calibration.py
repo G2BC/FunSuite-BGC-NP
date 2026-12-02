@@ -119,7 +119,8 @@ class TestTheRecords:
     def test_every_measurement_has_a_valid_record_that_names_its_script_and_panel(self, records):
         assert all(records[m] is not None for m in cal.MEASUREMENTS), "a measurement of T696 has no record: run it and record it in policies.P6.release_gate.recorded"
         for measurement, record in records.items():
-            assert record["script"] == "tests/benchmark/resistance_calibration.py" and record["measured_on"] == "2026-11-05"
+            assert record["script"] == "tests/benchmark/resistance_calibration.py"
+            assert record["measured_on"] == TOOL_DEFAULTS["self_resistance"]["calibration"]["measured_on"], "the six records are one measurement: make them together"
             assert record["panel_sha256"] == cal.panel_sha256(), f"measurement {measurement} rests on another panel than the committed one"
             assert record["method"] == cal.METHOD
 
@@ -145,9 +146,12 @@ class TestTheRecords:
         assert any(g["accession"] == "GCA_000150145.1" and "m5" in g["roles"] for g in panel["genomes"])
 
     def test_the_genomes_the_records_rest_on_are_the_ones_the_panel_says_were_run(self, records):
-        run = {g["accession"] for g in yaml.safe_load(cal.panel_bytes())["genomes"] if g["run_in_t696"]}
+        panel = yaml.safe_load(cal.panel_bytes())["genomes"]
+        run = {g["accession"] for g in panel if g["run_in_t696"]}
         assert {g["accession"] for g in records[cal.M3]["by_genome"]} == run
-        assert run == {"GCF_000011425.1", "GCF_000149615.1", "GCA_000150145.1"}
+        assert {g["accession"] for g in records[cal.M6]["by_genome"]} == {g["accession"] for g in panel if "m6" in g["roles"] and g["run_in_t696"]}
+        assert run == {g["accession"] for g in panel}, "the whole panel was run: a genome left out is said so in the panel file and the report"
+        assert {g["class"] for g in records[cal.M3]["by_genome"]} == {"Eurotiomycetes", "Sordariomycetes", "Dothideomycetes", "Leotiomycetes"}
 
     def test_measurement_1_is_reproduced_from_its_own_counts(self, records):
         record = records[cal.M1]
@@ -168,10 +172,15 @@ class TestTheRecords:
         by_name = {c["case"]: c["stage"] for c in record["cases"]}
         assert by_name["PROTEASOME_BETA/fellutamide B"] == cal.CANDIDATE and by_name["HMGCR/lovastatin"] == cal.CANDIDATE
         assert by_name["DHAD/aspterric acid"] == cal.NOT_A_MARKER  # the criterion cannot reach a gene that is no conserved single-copy marker
-        assert record["summary"]["measured"] == 5 and record["summary"]["by_stage"][cal.NOT_MEASURABLE] == 9
+        without_genome = {c["case"] for c in record["cases"] if c["genome"] is None}
+        assert without_genome == {c["case"] for c in record["cases"] if c["stage"] == cal.NOT_MEASURABLE}
+        assert record["summary"]["by_stage"][cal.NOT_MEASURABLE] == len(without_genome) == 5 and record["summary"]["measured"] == 6
         for case in record["cases"]:
             if case["stage"] == cal.NOT_MEASURABLE:
                 assert case["reason"], "a case that was not measured says why"
+        # mycophenolic acid: the pipeline's own reading flags the producer's IMP dehydrogenase, but the curated cluster maps at under 60 % in another strain, so the strict recall does not count it
+        impdh = next(c for c in record["cases"] if c["family"] == "IMPDH")
+        assert impdh["stage"] == cal.LOCUS_NOT_FOUND and all("self_resistance_candidate" in p["annotator_rows"] for p in impdh["pipeline"])
 
     def test_the_cases_are_t693s_fourteen(self, script):
         panel = yaml.safe_load((RESOURCES / "resistance" / "self_resistance_targets.yaml").read_text())
@@ -187,8 +196,12 @@ class TestTheRecords:
         assert variants["current"] == record["pooled"]["candidate_genes"]
         # the numbers TOOL_DEFAULTS quotes in its findings are the record's
         quoted = TOOL_DEFAULTS["self_resistance"]["calibration"]
-        assert (variants["current"], variants["min_outside_copies_2"], variants["count_fragmented_matches"], variants["top_fraction_0.85"]) == (66, 30, 75, 10)
-        assert "66 to 30" in quoted["min_outside_copies"]["finding"] and "66 to 75" in quoted["count_fragmented_matches"]["finding"] and "10 of 66" in quoted["top_fraction_filter"]["finding"]
+        current = variants["current"]
+        assert f"{current} to {variants['min_outside_copies_2']} candidates" in quoted["min_outside_copies"]["finding"]
+        assert f"({current} to {variants['count_fragmented_matches']})" in quoted["count_fragmented_matches"]["finding"]
+        assert f"{variants['top_fraction_0.85']} of {current} candidates" in quoted["top_fraction_filter"]["finding"]
+        review = round(100 * record["dominance"]["review_families_share"])
+        assert f"{review} % of the {current} candidates" in quoted["family_suppression"]["finding"]
         assert record["dominance"]["suppression_needed"] is False and quoted["family_suppression"]["built"] is False
 
     def test_measurement_4_says_where_the_candidates_lie(self, records):
@@ -213,7 +226,7 @@ class TestTheRecords:
     def test_every_constant_that_names_a_measurement_names_a_recorded_one(self):
         quoted = TOOL_DEFAULTS["self_resistance"]["calibration"]
         recorded = set(cal.recorded_measurements())
-        assert quoted["measured_on"] == "2026-11-05"
+        assert quoted["measured_on"] == {r["measured_on"] for r in (cal.load_record(m) for m in cal.MEASUREMENTS)}.pop()
         for name, entry in quoted.items():
             if isinstance(entry, dict):
                 assert set(entry["measurements"]) <= recorded, name
@@ -253,7 +266,7 @@ class TestTheReleaseGate:
 
     def test_a_current_approval_opens_it_and_a_stale_one_is_refused(self, gate, records):
         approved = copy.deepcopy(gate)
-        del approved["error_rate"]["declined"]  # a new answer replaces the decline: both are never set
+        approved["error_rate"].pop("declined", None)  # a new answer replaces the decline: both are never set
         approved["error_rate"]["approved"] = {
             "by": "the PI", "date": "2026-11-06", "record_sha256": cal.record_sha256(cal.M1), "statement_sha256": cal.error_statement_sha256(records[cal.M1]),
         }
@@ -269,19 +282,26 @@ class TestTheReleaseGate:
         del anonymous["error_rate"]["approved"]["by"]
         assert any("has no by" in p for p in cal.gate_problems(anonymous, error_rate_record=records[cal.M1]))
 
-    def test_the_users_decline_of_2026_11_05_is_recorded_and_leaves_the_gate_closed(self, gate, records):
-        declined = gate["error_rate"]["declined"]
-        assert (declined["by"], declined["date"]) == ("the user", "2026-11-05") and declined["reason"]
-        assert gate["error_rate"]["approved"] is None and declined["record_sha256"] == cal.record_sha256(cal.M1)
+    def test_the_shipped_gate_is_closed_and_holds_no_answer_to_an_older_record(self, gate, records):
+        """A new record of measurement 1 needs a new answer: whatever the file holds names the CURRENT record (a decline of an older one is removed, not left to go stale)."""
+        assert gate["error_rate"]["approved"] is None
+        declined = gate["error_rate"].get("declined")
+        assert declined is None or declined["record_sha256"] == cal.record_sha256(cal.M1)
         assert cal.gate_state(gate)["state"] == "closed" and cal.gate_state(gate)["error_rate_approved"] is False
         assert cal.gate_problems(gate, error_rate_record=records[cal.M1]) == []
-        stale = copy.deepcopy(gate)
+
+    def test_a_decline_names_its_record_and_goes_stale_with_a_new_measurement(self, gate, records):
+        declined = copy.deepcopy(gate)
+        declined["error_rate"]["declined"] = {"by": "x", "date": "2026-12-01", "record_sha256": cal.record_sha256(cal.M1), "reason": "a stated reason"}
+        assert cal.gate_problems(declined, error_rate_record=records[cal.M1]) == []
+        assert cal.gate_state(declined)["state"] == "closed" and cal.gate_state(declined)["error_rate_approved"] is False
+        stale = copy.deepcopy(declined)
         stale["error_rate"]["declined"]["record_sha256"] = "0" * 64
         assert any("declined names a record" in p for p in cal.gate_problems(stale, error_rate_record=records[cal.M1]))
-        anonymous = copy.deepcopy(gate)
+        anonymous = copy.deepcopy(declined)
         del anonymous["error_rate"]["declined"]["reason"]
         assert any("declined has no reason" in p for p in cal.gate_problems(anonymous, error_rate_record=records[cal.M1]))
-        both = copy.deepcopy(gate)
+        both = copy.deepcopy(declined)
         both["error_rate"]["approved"] = {"by": "x", "date": "d", "record_sha256": cal.record_sha256(cal.M1), "statement_sha256": cal.error_statement_sha256(records[cal.M1])}
         assert any("both approved and declined" in p for p in cal.gate_problems(both, error_rate_record=records[cal.M1]))
 

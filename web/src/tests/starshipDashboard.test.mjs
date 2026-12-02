@@ -80,7 +80,7 @@ describe('the dataset is the Starship the approved pages draw (T801)', () => {
   });
 
   it('the review flags and the localization of the page', () => {
-    assert.deepStrictEqual(genes.flagTally(EX.geneAnnotation.genes).map(([f, n]) => [genes.reviewFlagWords(f), n]), [['Weak support for cluster membership', 17], ['E1 without an integrity check', 4], ['Membrane topology unchecked', 2], ['Housekeeping candidate', 1]]);
+    assert.deepStrictEqual(genes.flagTally(EX.geneAnnotation.genes).map(([f, n]) => [genes.reviewFlagWords(f), n]), [['Weak support for cluster membership', 17], ['E1 enzyme without an integrity check', 4], ['Membrane topology unchecked', 2], ['Housekeeping candidate', 1]]);
     assert.deepStrictEqual(names(genes.localizationTally(EX.geneAnnotation.genes)), [['Cytoplasm', 19], ['Nucleus', 17], ['Lysosome/Vacuole', 3], ['Mitochondrion', 3], ['Cell membrane', 2], ['Endoplasmic reticulum', 1], ['Extracellular', 1]]);
     assert.deepStrictEqual(names(genes.localizationTally(TY.geneAnnotation.genes)), [['Cytoplasm', 24], ['Nucleus', 22], ['Extracellular', 8], ['Cell membrane', 3], ['Mitochondrion', 1]]);
   });

@@ -19,6 +19,8 @@
 #   linux-64 build is CPU or CUDA by the host's virtual packages.
 # - numpy 2.1.3: loads upstream's select_cluster.npy (allow_pickle=False).
 # Platforms: osx-arm64 (built and run; MPS and CPU compared on the same proteins), linux-64 and osx-64 (the same pins as funsuite-deeploc2, solved there).
+# fair-esm 2.0.0, the only PyPI package, is installed by contp.post-deploy.sh, pinned and hash-checked, not by a `pip:` section: an explicit package list
+# (contp.<platform>.pin.txt, which Snakemake and `funsuite setup` build an environment from) carries conda packages only.
 name: funsuite-contp
 channels:
   - conda-forge
@@ -27,5 +29,3 @@ dependencies:
   - pytorch=2.5.1
   - numpy=2.1.3
   - pip
-  - pip:
-      - fair-esm==2.0.0

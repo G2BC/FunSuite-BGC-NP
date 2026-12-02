@@ -62,5 +62,8 @@ rule bgc_annotate:
         # `--exclude-reference-taxon` for each taxid. They hold references out of reference_homology (and curated_match) when the kept DIAMOND tables are read; production names neither.
         holdout=lambda wildcards: _holdout(),
         exclude_reference_taxon=lambda wildcards: _exclude_reference_taxon(),
+        # `bgc_annotate.reference_search_depth`: passed as `funsuite bgc-annotate --reference-search-depth` (named only when it is not 25, production's: the targets DIAMOND keeps per query and
+        # database, 0 for `all`). Only a hold-out reads a deeper search: it keeps the 25 best hits that stay once the references are left out, so it is exact.
+        reference_search_depth=lambda wildcards: _reference_search_depth(),
     script:
         "../scripts/run_bgc_annotate.py"

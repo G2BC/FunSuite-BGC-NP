@@ -221,6 +221,8 @@ describe('The records of the integrity check are the contract of the new vocabul
     const view = record.geneAnnotation({ locus_tag: gene.locus_tag, annotation: gene }, { annotation: { bgc_id: 'B', locus_tags: [gene.locus_tag], tools_run: gene.tools_run } }).gene;
     assert.deepStrictEqual(view.flags.map((f) => [f.flag, f.setBy, f.reason]), gene.flags.map((f) => [f.flag, 'P16', f.reason]));
     assert.strictEqual(dashboardGenes.reviewFlagWords('e1_degraded_as_reference'), 'E1 with a degraded domain, as in its reference');
+    // the flag is for an enzyme: an E1 gene that is no enzyme has nothing to check and carries none (policies 1.63.0), and a report written before it still reads as it was written
+    assert.strictEqual(dashboardGenes.reviewFlagWords('e1_without_integrity_check'), 'E1 enzyme without an integrity check');
   });
 
   it('the source of a verdict is read from the record, PIRSR is said to be positive only, and no source is invented (T824)', () => {

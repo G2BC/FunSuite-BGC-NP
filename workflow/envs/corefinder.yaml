@@ -12,9 +12,8 @@
 # the only Biopython calls in the annotate path (SeqIO.parse of GenBank, CDS qualifiers) are
 # identical in both releases. setuptools<81 keeps `pkg_resources` importable (upstream
 # model_utils.py imports it). The `corefinder` extra mirrors these pins for pip.
-# `-e ../..` installs the funsuite package (editable) from the repository root. conda runs
-# the pip section from this file's directory (workflow/envs/) and Snakemake copies the file
-# into <workdir>/.snakemake/conda/ before creating the env, so both resolve to the root.
+# The funsuite package (editable, from the repository root) and every PyPI package are installed by corefinder.post-deploy.sh, pinned and
+# hash-checked, not by a `pip:` section: Snakemake builds an environment from a pin (an explicit conda package list, which carries no PyPI package) alone.
 name: funsuite-corefinder
 channels:
   - conda-forge
@@ -33,5 +32,3 @@ dependencies:
   - setuptools<81
   - tqdm>=4.66
   - pip
-  - pip:
-      - "-e ../..[corefinder]"

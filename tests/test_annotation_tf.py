@@ -259,7 +259,7 @@ class TestTheList:
         assert {e.replaces: e.accession for e in all_entries if e.replaces} == RESOLVED
         assert all(e.workbook_accession == e.accession for e in all_entries if not e.replaces)
         assert [w.sheet for w in workbook] == [tf.SHEETS[e.source] for e in entries] == [tf.sheet_of(e) for e in entries]
-        assert len(entries) == 189 and len(all_entries) == 227 and sum(e.source == "Shelest2017" for e in entries) == 79
+        assert len(entries) == 189 and len(all_entries) == 229 and sum(e.source == "Shelest2017" for e in entries) == 79
         # decision 42 (T331, question 2): IPR012340 is the PI's own addition to the Shelest sheet, not Shelest 2017's
         assert [e.accession for e in entries if e.source == "PI"] == ["IPR012340"] and tf.SHEETS["PI"] == "(Shelest, 2017)"
         assert [e.accession for e in all_entries[189:]] == list(ADDED)
@@ -272,7 +272,7 @@ class TestTheList:
         assert all(row["tf_role"] == row["tf_role_proposed"] and row["curation_status"] == "confirmed" for row in rows)
         roles = lambda subset: {role: sum(row["tf_role"] == role for row in subset) for role in tf.ROLES}  # noqa: E731
         assert roles(rows[:189]) == {"dbd": 86, "coregulator": 55, "conditional": 48}
-        assert roles(rows) == {"dbd": 124, "coregulator": 55, "conditional": 48}
+        assert roles(rows) == {"dbd": 126, "coregulator": 55, "conditional": 48}
 
     def test_every_accession_was_validated_and_nothing_was_dropped(self):
         with open(RESOURCES / tf.TF_DOMAINS_FILE, encoding="utf-8", newline="") as handle:
@@ -563,13 +563,14 @@ class TestTheList:
         assert families["IPR001356"] == ["IPR001356", "PF00046", "PF05920"]
         assert families["IPR018501"] == ["IPR018501", "PF02791"] and families["IPR046757"] == ["IPR046757", "PF05764"]
         assert all(families[a] == [a] for a in ("IPR018060", "IPR012318", "IPR012295"))
-        assert sum(len(f) for f in families.values()) == 227
+        assert sum(len(f) for f in families.values()) == 229
         # T817: the HMG box entry joins the family of the two Pfam rows it integrates (one family, keyed PF00505 until then); the other 18 are families of their own
         assert families["IPR009071"] == ["IPR009071", "PF00505", "PF09011"] and "PF00505" not in families
         assert all(families[a] == [a] for a in REVIEW if a != "IPR009071")
         # 148 families of the workbook (149 until PF05920 joined the homeodomain family), the four signatures of T778 (one each), group A
         # (four InterPro entries with their PANTHER families, four PANTHER families alone), the two superfamilies and the AflR region
-        assert len(families) == 148 - 1 + 4 + 8 + 2 + 1 + 19 == 181 and all(families[a] == [a] for a in (*SIGNATURES_OF_T778, "IPR036864", "IPR046347"))
+        assert len(families) == 148 - 1 + 4 + 8 + 2 + 1 + 19 + 2 == 183 and all(families[a] == [a] for a in (*SIGNATURES_OF_T778, "IPR036864", "IPR046347"))
+        assert all(families[a] == [a] for a in FAMILY_REVIEW)  # the two regulator families of the literature check are families of their own
         assert families["IPR051059"] == ["IPR051059", "PTHR40626"] and families["IPR039355"] == ["IPR039355", "PTHR10071"]
         assert all(families[a] == [a] for a in ("PTHR37012", "PTHR40618", "PTHR37540", "PTHR23235"))
 
@@ -904,7 +905,7 @@ class TestWhatATfCallRestsOn:
         assert tf.TF_SPECIFIC_NON_DBD in entries["PF04082"].flags and tf.TF_SPECIFIC_NON_DBD in entries["PF11951"].flags
         # the two fungal-specific TF domains of Pfam and, since T779, the CDD middle homology region and the PANTHER family
         assert [e.accession for e in entries.values() if tf.TF_SPECIFIC_NON_DBD in e.flags] == [
-            "PF04082", "PF11951", *SIGNATURES_OF_T778[2:], *GROUP_A, *AFLR, *REVIEW_FAMILIES
+            "PF04082", "PF11951", *SIGNATURES_OF_T778[2:], *GROUP_A, *AFLR, *REVIEW_FAMILIES, *FAMILY_REVIEW
         ]
 
     @pytest.mark.parametrize("fungal_specific", ["PF04082", "PF11951"])
@@ -1043,11 +1044,13 @@ GROUP_B = ("IPR036864", "IPR046347")
 AFLR = ("IPR013700",)  # the AflR region (the Pfam family PF08493 is integrated in it and has no row), the user's decision of the same day
 #: Card T817 (the user, 2026-11-20, "add them to the list"): the domains the review suggested. DNA-binding domain entries (no flag), family entries and
 #: regulatory regions (tf_specific_non_dbd), DNA-binding homologous superfamilies (superfamily_suspected). The MADS-box superfamily IPR036879 is not among them.
+#: Two whole-protein regulator families added after a check of the literature (references in each row's rationale): the Upc2/Ecm22 sterol regulatory family and the secondary-metabolite biosynthesis regulator family.
+FAMILY_REVIEW = ("IPR053157", "IPR052635")
 REVIEW_DOMAINS = ("IPR009071", "IPR037525", "IPR057962")
 REVIEW_FAMILIES = ("IPR021740", "IPR018608", "IPR014842", "IPR007147", "IPR052973", "IPR060413", "IPR053175", "IPR053261", "PTHR45093")
 REVIEW_SUPERFAMILIES = ("IPR036887", "IPR013088", "IPR036910", "IPR036638", "IPR036236", "IPR037141", "IPR038491")
 REVIEW = (*REVIEW_DOMAINS, *REVIEW_FAMILIES, *REVIEW_SUPERFAMILIES)
-ADDED = (*SIGNATURES_OF_T778, *GROUP_A, *GROUP_B, *AFLR, *REVIEW)
+ADDED = (*SIGNATURES_OF_T778, *GROUP_A, *GROUP_B, *AFLR, *REVIEW_DOMAINS, *REVIEW_FAMILIES, *FAMILY_REVIEW, *REVIEW_SUPERFAMILIES)
 #: The eight proteins of ``signatures/interproscan.json`` (real results of the curated-Starship batch; README.md says what each shows).
 BZIP_YAP, BZIP, BZIP_BESIDE_PFAM, MHR, PANTHER, PANTHER_AND_MHR, ZN2CYS6_AND_MHR, F_BOX = (
     "SSB000034.1_g00060",
@@ -1176,7 +1179,7 @@ class TestTheCddAndPantherSignatures:
         summary = _summary(report)
         assert summary["candidates"] == {"tf": 7}
         assert summary["tf_basis"] == {"dbd": sorted([BZIP_YAP, BZIP, BZIP_BESIDE_PFAM, ZN2CYS6_AND_MHR]), "tf_specific_non_dbd": sorted(flagged)}
-        assert summary["tf_list"]["entries"] == 227 and summary["tf_list"]["roles"]["dbd"] == 124
+        assert summary["tf_list"]["entries"] == 229 and summary["tf_list"]["roles"]["dbd"] == 126
 
     def test_the_counts_table_lists_the_signatures_on_a_sheet_of_their_own(self, tmp_path, fixture_search):
         sample, _ = _signature_run(tmp_path)
@@ -1630,6 +1633,10 @@ class TestTheSignatureCheck:
         review = [a for a in module.SIGNATURE_ADDITIONS if a.decision == module.REVIEW_DECISION]
         assert [a.accession for a in review] == list(REVIEW) and "IPR036879" not in {a.accession for a in module.SIGNATURE_ADDITIONS}
         assert all(flags[a] == () for a in REVIEW_DOMAINS) and all(flags[a] == ("tf_specific_non_dbd",) for a in REVIEW_FAMILIES)
+        # two whole-protein regulator families added after a check of the literature: the treatment of group A, the references in the rationale
+        family_review = [a for a in module.SIGNATURE_ADDITIONS if a.decision == module.FAMILY_REVIEW_DECISION]
+        assert [(a.accession, a.db, a.role, a.flags, a.origin) for a in family_review] == [(a, "InterPro", "dbd", ("tf_specific_non_dbd",), "family review") for a in FAMILY_REVIEW]
+        assert all("doi:10." in a.rationale for a in family_review)
         assert all(flags[a] == ("superfamily_suspected",) for a in REVIEW_SUPERFAMILIES)
         assert {a.db for a in review} == {"InterPro", "PANTHER"} and [a.accession for a in review if a.db == "PANTHER"] == ["PTHR45093"]
         assert module.MEMBER_RELEASES == {"CDD": "3.21", "PANTHER": "19.0"}

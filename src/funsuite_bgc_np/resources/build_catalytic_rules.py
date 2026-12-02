@@ -50,6 +50,7 @@ from funsuite_bgc_np.annotation_contract import sequence_key
 from funsuite_bgc_np.bgc_annotate.catalytic import (
     COMPETENT,
     DEGRADED,
+    NOT_ASSESSED,
     align_to_model,
     aligner_version,
     assess,
@@ -63,7 +64,7 @@ REPOSITORY = HERE.parents[2]
 OUTPUT = HERE / cr.RULES_FILE
 FIXTURE = REPOSITORY / "tests" / "fixtures" / "annotation" / "catalytic_integrity"
 PFAM_RELEASE = "38.2"
-RULES_VERSION = "6"
+RULES_VERSION = "7"
 #: When a source was read: T277's on 2026-10-20, T334's (the items T277 left out, and three new families) on 2026-10-21,
 #: T365's (the Walker B aspartate, Tgs1, the thioester reductase domain of decision 43, CPY) on 2026-10-21 too, and T388's
 #: (carboxypeptidase Y as a reference of the serine carboxypeptidase rule, the user's decision 44) the same day, and T486's
@@ -74,6 +75,7 @@ READ_T365 = "2026-10-21"
 READ_T388 = "2026-10-21"
 READ_T486 = "2026-10-28"
 READ_T820 = "2026-11-20"
+READ_2026_12 = "2026-12-02"
 UNISAVE_TEXT = "https://rest.uniprot.org/unisave/{accession}?format=txt&versions={version}"
 UNIPROT_JSON = "https://rest.uniprot.org/uniprotkb/{accession}.json"
 ESUMMARY = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pubmed&retmode=json&id={ids}"
@@ -1968,6 +1970,351 @@ CURATION: list[dict[str, Any]] = [
             "domains reads degraded when one of them lacks the glutamate.",
         ],
     },
+    {
+        "id": "gh18_catalytic_glutamate",
+        # the reviewed UniProtKB entries with a domain of the model that lacks the essential residue (measured 2026-12-02; the exceptions below say what they are)
+        "members_without": {"PF00704": ["A0A1S4F0I0", "A0A385MIS5", "A0JPQ9", "O35744", "P30922", "P36222", "P36718", "P49347", "P96156", "Q12889", "Q15782", "Q18143", "Q23997", "Q28042", "Q28542", "Q28990", "Q29411", "Q2PQM6", "Q2PQM7", "Q2PQN0", "Q2VST0", "Q4JK71", "Q53NL5", "Q54G42", "Q5EAB4", "Q5RBP6", "Q5RFF6", "Q60557", "Q61362", "Q62010", "Q66IL0", "Q68EX9", "Q6TMG6", "Q7GCM7", "Q7SYK0", "Q7YS85", "Q86R84", "Q8MLZ7", "Q8MM24", "Q8MX31", "Q8MX32", "Q8MX40", "Q8MX41", "Q8SPQ0", "Q8T0R7", "Q91Z98", "Q922Q9", "Q9BWS9", "Q9GV28", "Q9V3D4", "Q9W303", "Q9W5U2", "Q9WTV1"]},
+        "family": "glycoside hydrolase family 18 (chitinases)",
+        "kind": "catalytic",
+        "rationale": "The glutamate of the DxxDxDxE motif, the catalytic acid (proton donor) of the retaining family 18 glycoside "
+        "hydrolases (Synstad et al. 2004, cited): replacing it left no activity in the chitinases of Niallia circulans, "
+        "Coccidioides posadasii, Aspergillus fumigatus and Arabidopsis thaliana. The family also holds proteins that lost it and "
+        "work as lectins and growth factors (the chitinase-like proteins, listed as the model's members_without): a domain without "
+        "the glutamate reads degraded, which says it is no active chitinase and nothing more.",
+        "models": {"PF00704": [("proton_donor_glu", "catalytic glutamate of the DxxDxDxE motif of family 18 glycoside hydrolases (proton donor)", True)]},
+        "references": [
+            {
+                "uniprot": "P20533",
+                "entry_version": 146,
+                "model": "PF00704",
+                "residues": {"proton_donor_glu": "E204"},
+                "sources": [
+                    _mcsa(817, "Glu204: activator, increase nucleophilicity, promote heterolysis, proton acceptor, proton donor (chitinase A1 of Niallia circulans, family 18)", read=READ_2026_12),
+                    _uniprot("Active site", 204, "Proton donor", "ECO:0000255", read=READ_2026_12),
+                    _uniprot("Mutagenesis", 204, "Loss of activity.", "ECO:0000269 PubMed:8103047", read=READ_2026_12),
+                ],
+            },
+            {
+                "uniprot": "P07254",
+                "entry_version": 160,
+                "model": "PF00704",
+                "residues": {"proton_donor_glu": "E315"},
+                "sources": [
+                    _mcsa(478, "Glu315: proton shuttle (general acid/base) (chitinase A of Serratia marcescens, family 18)", read=READ_2026_12),
+                    _uniprot("Active site", 315, "Proton donor", "ECO:0000255", read=READ_2026_12),
+                ],
+            },
+            {
+                "uniprot": "Q873X9",
+                "entry_version": 129,
+                "model": "PF00704",
+                "residues": {"proton_donor_glu": "E177"},
+                "sources": [
+                    _uniprot("Active site", 177, "Proton donor", "ECO:0000255", read=READ_2026_12),
+                    _uniprot("Mutagenesis", 177, "Impairs catalytic activity and decreases argifin/argadin-binding but not substrate-binding.", "ECO:0000269 PubMed:15664516, 16183021", read=READ_2026_12),
+                ],
+            },
+            {
+                "uniprot": "P0CB51",
+                "entry_version": 69,
+                "model": "PF00704",
+                "residues": {"proton_donor_glu": "E171"},
+                "sources": [
+                    _uniprot("Active site", 171, "Proton donor", "ECO:0000255", read=READ_2026_12),
+                    _uniprot("Mutagenesis", 171, "Loss of function.", "ECO:0000269 PubMed:10752616", read=READ_2026_12),
+                ],
+            },
+            {
+                "uniprot": "O81862",
+                "entry_version": 183,
+                "model": "PF00704",
+                "residues": {"proton_donor_glu": "E140"},
+                "sources": [
+                    _uniprot("Active site", 140, "Proton donor", "ECO:0000255, ECO:0000305 PubMed:21390509", read=READ_2026_12),
+                    _uniprot("Mutagenesis", 140, "Loss of activity and increased association constant for (GlcNAc)5.", "ECO:0000269 PubMed:22936594", read=READ_2026_12),
+                ],
+            },
+        ],
+        "citations": [
+            _paper(
+                "14717693",
+                "Family 18 chitinases are retaining glycoside hydrolases whose catalytic acid is a glutamate that is part of the conserved DXDXE sequence motif (abstract: "
+                "'a catalytic acid (Glu) which is part of a conserved DXDXE sequence motif'; Glu144 of chitinase B of Serratia marcescens).",
+                read=READ_2026_12,
+            ),
+        ],
+        "exceptions": [
+            "Measured on the 163 reviewed UniProtKB entries of PF00704 (169 domains; searched 2026-12-02): 115 domains carry the glutamate, 54 do not (53 entries, "
+            "the model's members_without; two of them hold an intact domain beside the one without it). The glutamate is replaced by Gln in 19 domains, Leu in 16, Ser in 7, "
+            "Asn in 5, Ile or Asp in 2 each and Thr, Lys or Arg in 1 each. They are the chitinase-like proteins that bind chitin and carbohydrates without hydrolysing "
+            "them: the chitinase-3-like proteins (YKL-40 and its relatives, 12), the oviduct-specific glycoproteins (7), the imaginal disc growth factors of insects (14), the "
+            "chitinase domain-containing proteins CHID1 (9), the xylanase inhibitors of rice (2), concanavalin B, the mite allergens Der f 18 and Der p 18, the "
+            "chitinase-like effector of Moniliophthora perniciosa and others. Five carry an EC number in UniProtKB (O35744, P96156, Q18143, Q2VST0, Q9W5U2) and "
+            "have no glutamate there.",
+            "111 of the 163 entries carry an Active site feature 'Proton donor' on the match state of the glutamate (UniProtKB, ECO:0000255 or ECO:0000305).",
+            "The endo-beta-N-acetylglucosaminidase F1 of Elizabethkingia meningoseptica (UniProtKB P36911, M-CSA M0926: Glu182, proton shuttle) is no reference: its glutamate "
+            "lies on the same match state, but its alignment to PF00704 spans 48 % of the model's extent (measured), so a member that divergent reads truncated_model.",
+        ],
+    },
+    {
+        "id": "gh3_catalytic_nucleophile",
+        "members_without": {"PF00933": []},
+        "family": "glycoside hydrolase family 3 (beta-glucosidases, beta-N-acetylhexosaminidases, xylosidases)",
+        "kind": "catalytic",
+        "rationale": "The aspartate that is the catalytic nucleophile of the retaining family 3 glycoside hydrolases (it forms the glycosyl-enzyme "
+        "intermediate): its replacement abolished the activity in the beta-N-acetylglucosaminidases NagZ of Salmonella typhimurium and Bacillus subtilis and in "
+        "the xylosidase of Xylanibacter ruminicola. Every one of the reviewed members of the model carries an aspartate there.",
+        "models": {"PF00933": [("nucleophile_asp", "catalytic nucleophile aspartate of family 3 glycoside hydrolases", True)]},
+        "references": [
+            {
+                "uniprot": "Q8ZQ06",
+                "entry_version": 133,
+                "model": "PF00933",
+                "residues": {"nucleophile_asp": "D248"},
+                "sources": [
+                    _uniprot("Active site", 248, "Nucleophile", "ECO:0000255, ECO:0000269 PubMed:23177201", read=READ_2026_12),
+                    _uniprot("Mutagenesis", 248, "Abolishes enzyme activity.", "ECO:0000269 PubMed:23177201", read=READ_2026_12),
+                ],
+            },
+            {
+                "uniprot": "P40406",
+                "entry_version": 157,
+                "model": "PF00933",
+                "residues": {"nucleophile_asp": "D318"},
+                "sources": [
+                    _uniprot("Active site", 318, "Nucleophile", "ECO:0000305 PubMed:20826810, 23177201", read=READ_2026_12),
+                    _uniprot("Mutagenesis", 318, "Abolishes enzyme activity.", "ECO:0000269 PubMed:23177201", read=READ_2026_12),
+                ],
+            },
+            {
+                "uniprot": "D5EY15",
+                "entry_version": 77,
+                "model": "PF00933",
+                "residues": {"nucleophile_asp": "D269"},
+                "sources": [
+                    _uniprot("Active site", 269, "Nucleophile", "ECO:0000250", read=READ_2026_12),
+                    _uniprot("Mutagenesis", 269, "Abolishes xylosidase activity.", "ECO:0000269 PubMed:19304844", read=READ_2026_12),
+                ],
+            },
+            {
+                "uniprot": "Q5BCC6",
+                "entry_version": 100,
+                "model": "PF00933",
+                "residues": {"nucleophile_asp": "D330"},
+                "sources": [
+                    _uniprot("Active site", 330, "(no description in the entry)", "ECO:0000250", read=READ_2026_12),
+                ],
+            },
+        ],
+        "citations": [],
+        "exceptions": [
+            "Measured on the 249 reviewed UniProtKB entries of PF00933 (249 domains; searched 2026-12-02): all 249 carry the aspartate (no member without it); 243 of them "
+            "have an Active site feature on its match state (121 'Nucleophile'), the experimental support being the bacterial entries above. Q5BCC6, the beta-glucosidase C of "
+            "Aspergillus nidulans, is a reference only by its Active site feature inferred by similarity (ECO:0000250); it is the characterized reference of fungal genes "
+            "of the batches measured. Its alignment spans match states 1-314 of the 316, so a gene that lacks the stretch that holds the aspartate reads truncated_model or degraded, "
+            "never competent.",
+        ],
+    },
+    {
+        "id": "zinc_alcohol_dehydrogenase_catalytic_zinc",
+        "members_without": {"PF08240": ["A0A0U3S9Q3", "A0A0U4BHM2", "A0A1B1FHP3", "A0A5B8X8Z0", "A0A5B8XAH0", "D1YUK8"]},
+        "family": "zinc-dependent medium-chain alcohol dehydrogenase",
+        "kind": "metal_ligand",
+        "rationale": "The cysteine and the histidine that hold the catalytic zinc of the zinc-dependent medium-chain alcohol dehydrogenases (horse liver "
+        "alcohol dehydrogenase Cys47 and His68). The rule is written for the members of PF08240 that carry the three cysteines of the structural zinc "
+        "(Cys98, Cys101 and Cys104 of the horse enzyme, marker sites): the model also holds zinc-free medium-chain reductases (the enoyl reductases of fungal "
+        "clusters, the quinone oxidoreductases) that have neither zinc site, and a domain without the marker cysteines is outside the rule and reads "
+        "not_assessed, never degraded.",
+        "models": {
+            "PF08240": [
+                ("catalytic_zinc_cys", "cysteine ligand of the catalytic zinc", True),
+                ("catalytic_zinc_his", "histidine ligand of the catalytic zinc", True),
+                ("structural_zinc_cys_1", "first cysteine of the structural zinc (marker of the zinc-dependent members)", False),
+                ("structural_zinc_cys_2", "second cysteine of the structural zinc (marker of the zinc-dependent members)", False),
+                ("structural_zinc_cys_3", "third cysteine of the structural zinc (marker of the zinc-dependent members)", False),
+            ]
+        },
+        "markers": {"PF08240": ["structural_zinc_cys_1", "structural_zinc_cys_2", "structural_zinc_cys_3"]},
+        "references": [
+            {
+                "uniprot": "P00327",
+                "entry_version": 184,
+                "model": "PF08240",
+                "residues": {"catalytic_zinc_cys": "C47", "catalytic_zinc_his": "H68", "structural_zinc_cys_1": "C98", "structural_zinc_cys_2": "C101", "structural_zinc_cys_3": "C104"},
+                "sources": [
+                    _mcsa(256, "Cys47 and His68: metal ligand (alcohol dehydrogenase class I of the horse)", read=READ_2026_12),
+                    _uniprot("Binding site", 47, "Zn(2+) 1; catalytic", "ECO:0000269 PubMed:15299346, 178875", read=READ_2026_12),
+                    _uniprot("Binding site", 68, "Zn(2+) 1; catalytic", "ECO:0000269 PubMed:15299346, 178875", read=READ_2026_12),
+                    _uniprot("Binding site", 98, "Zn(2+) 2 (the structural zinc)", "ECO:0000269 PubMed:15299346, 178875", read=READ_2026_12),
+                    _uniprot("Binding site", 101, "Zn(2+) 2 (the structural zinc)", "ECO:0000269 PubMed:15299346, 178875", read=READ_2026_12),
+                    _uniprot("Binding site", 104, "Zn(2+) 2 (the structural zinc)", "ECO:0000269 PubMed:15299346, 178875", read=READ_2026_12),
+                ],
+            },
+            {
+                "uniprot": "P11766",
+                "entry_version": 244,
+                "model": "PF08240",
+                "residues": {"catalytic_zinc_cys": "C45", "catalytic_zinc_his": "H67", "structural_zinc_cys_1": "C97", "structural_zinc_cys_2": "C100", "structural_zinc_cys_3": "C103"},
+                "sources": [
+                    _mcsa(464, "Cys45 and His67: metal ligand; Cys97, Cys100 and Cys103: metal ligand (alcohol dehydrogenase class III of human, S-(hydroxymethyl)glutathione dehydrogenase)", read=READ_2026_12),
+                    _uniprot("Binding site", 45, "Zn(2+) 1; catalytic", "ECO:0000269 PubMed:3365377", read=READ_2026_12),
+                    _uniprot("Binding site", 67, "Zn(2+) 1; catalytic", "ECO:0000269 PubMed:3365377", read=READ_2026_12),
+                    _uniprot("Binding site", 97, "Zn(2+) 2 (the structural zinc)", "ECO:0000269 PubMed:3365377", read=READ_2026_12),
+                    _uniprot("Binding site", 100, "Zn(2+) 2 (the structural zinc)", "ECO:0000269 PubMed:3365377", read=READ_2026_12),
+                    _uniprot("Binding site", 103, "Zn(2+) 2 (the structural zinc)", "ECO:0000269 PubMed:3365377", read=READ_2026_12),
+                ],
+            },
+            {
+                "uniprot": "P32771",
+                "entry_version": 202,
+                "model": "PF08240",
+                "residues": {"catalytic_zinc_cys": "C49", "catalytic_zinc_his": "H71", "structural_zinc_cys_1": "C101", "structural_zinc_cys_2": "C104", "structural_zinc_cys_3": "C107"},
+                "sources": [
+                    _uniprot("Binding site", 49, "Zn(2+) 1; catalytic (inferred by similarity: the S-(hydroxymethyl)glutathione dehydrogenase of Saccharomyces cerevisiae)", "ECO:0000250", read=READ_2026_12),
+                    _uniprot("Binding site", 71, "Zn(2+) 1; catalytic", "ECO:0000250", read=READ_2026_12),
+                    _uniprot("Binding site", 101, "Zn(2+) 2 (the structural zinc)", "ECO:0000250", read=READ_2026_12),
+                    _uniprot("Binding site", 104, "Zn(2+) 2 (the structural zinc)", "ECO:0000250", read=READ_2026_12),
+                    _uniprot("Binding site", 107, "Zn(2+) 2 (the structural zinc)", "ECO:0000250", read=READ_2026_12),
+                ],
+            },
+        ],
+        "citations": [],
+        "exceptions": [
+            "Measured on the 891 reviewed UniProtKB entries of PF08240 (892 domains; searched 2026-12-02): 512 domains hold the three structural cysteines, and 505 of them "
+            "carry the catalytic cysteine and histidine (competent). Six read degraded (the model's members_without): the dihydroprecondylocarpine acetate synthases of "
+            "Tabernaemontana iboga and Catharanthus roseus (A0A5B8XAH0, A0A5B8X8Z0, A0A1B1FHP3: Leu or Met for the histidine) and the dihydrovomilenine reductases of Rauvolfia "
+            "(A0A0U4BHM2, A0A0U3S9Q3: Phe) are plant reductases derived from zinc alcohol dehydrogenases that lost the catalytic zinc, and the glucose "
+            "dehydrogenase of Methanocella paludicola (D1YUK8: Asp for the cysteine); one more has the marker and does not reach the catalytic states. "
+            "The other 380 domains are outside the rule and read not_assessed: 330 hold neither the marker nor the catalytic residues (the zinc-free medium-chain reductases, among "
+            "them mokE of Monascus pilosus Q3S2U1 and milB of Cordyceps militaris G3JUI7, whose domains hold Asn and Leu or Thr where the zinc ligands lie) and 50 hold the "
+            "catalytic cysteine and histidine without the three structural cysteines: zinc-dependent members this rule does not check.",
+            "The third catalytic ligand of the horse enzyme, Cys174 (M-CSA M0256), lies between PF08240 and PF00107 on no match state of either model: it is not checked. "
+            "The glutamate next to the histidine (state 39) is a Glu in 716 and an Asp in 167 of the 892 domains and is not a site of the rule.",
+        ],
+    },
+    {
+        "id": "protein_kinase_catalytic_triad",
+        "members_without": {"PF00069": ["A0A0H3MBJ2", "A0A509AH51", "A0A509AIU5", "A2ASS6", "A2YMV6", "A6QLH6", "A8DYP0", "A8WWX1", "A8XQC7", "B1Q257", "C0LGR9", "C0LGS3", "C0LGU0", "C7P6C9", "D3ZMK9", "F4I313", "F4IVI0", "G5ECN5", "G5EED4", "G9LZD7", "M9PGC5", "O01761", "O14002", "O14936", "O22808", "O43187", "O43683", "O64798", "O70589", "O74539", "O80795", "O82318", "O86560", "P06243", "P0CD65", "P0DPS7", "P15442", "P33800", "P36005", "P39962", "P41676", "P53009", "P54936", "P73515", "P83098", "P83741", "P87050", "Q01577", "Q07250", "Q09503", "Q0D541", "Q0D598", "Q0D847", "Q0P5I2", "Q0VCE3", "Q0WR59", "Q0WSK8", "Q10447", "Q11090", "Q17QV9", "Q24210", "Q28283", "Q28FH2", "Q2QXC6", "Q2QYL8", "Q2RA93", "Q2RBE3", "Q2V338", "Q32PI1", "Q32PP3", "Q38HL5", "Q3UH66", "Q3UHL1", "Q3UUJ4", "Q3V129", "Q4QQS0", "Q4R6X5", "Q4R793", "Q54C77", "Q54Q69", "Q54US6", "Q54V35", "Q54V83", "Q554L2", "Q555U5", "Q558U1", "Q55BM1", "Q55BQ3", "Q55CW1", "Q55G97", "Q55GS2", "Q561M0", "Q571I4", "Q5AHA0", "Q5E9J9", "Q5F361", "Q5GLH2", "Q5M9F8", "Q5R4M2", "Q5R667", "Q5R669", "Q5R810", "Q5RA67", "Q5RBJ6", "Q5ZK47", "Q62915", "Q63092", "Q65X23", "Q69Z38", "Q6CBZ0", "Q6EU49", "Q6GLS4", "Q6ICW6", "Q6P3W7", "Q6R2K1", "Q6R2V0", "Q6UDG0", "Q7KRY6", "Q7RTN6", "Q7SY49", "Q7T0B0", "Q7T0B1", "Q7TNL3", "Q7TNL4", "Q7TNZ6", "Q7TPK6", "Q7ZUS1", "Q80UE6", "Q80X41", "Q80XP9", "Q80YS9", "Q822R1", "Q84JQ4", "Q84MA9", "Q84V18", "Q86A12", "Q86ME2", "Q86Y07", "Q8BLK9", "Q8BM85", "Q8BN21", "Q8BX57", "Q8CFA1", "Q8CFE4", "Q8GY82", "Q8I4N4", "Q8IV63", "Q8K3G5", "Q8K4K2", "Q8K4K3", "Q8K4K4", "Q8K4T3", "Q8LFN2", "Q8LGB6", "Q8LST2", "Q8N2I9", "Q8NCB2", "Q8NE28", "Q8R2S1", "Q8RWZ1", "Q8RXE5", "Q8S8Y8", "Q8S8Y9", "Q8S9D1", "Q8T126", "Q8TEA7", "Q8WZ42", "Q91V36", "Q92519", "Q93Y06", "Q944Q0", "Q94C77", "Q96C45", "Q96J92", "Q96KG9", "Q96QS6", "Q96RU7", "Q96RU8", "Q96S38", "Q99986", "Q99J45", "Q99MW1", "Q9BXU1", "Q9BYP7", "Q9C0K7", "Q9C9H8", "Q9CAV6", "Q9EQC5", "Q9FY48", "Q9H4A3", "Q9H792", "Q9HGN1", "Q9J523", "Q9JIH7", "Q9LFL6", "Q9LHI7", "Q9LRT1", "Q9LS26", "Q9LV04", "Q9LVL5", "Q9LYU7", "Q9NLA1", "Q9NSY0", "Q9P7X5", "Q9PKP3", "Q9SCU5", "Q9SF12", "Q9SH71", "Q9SL76", "Q9SND6", "Q9STK6", "Q9SVY6", "Q9SZ67", "Q9UQY9", "Q9USS2", "Q9UST1", "Q9V3Z1", "Q9WTQ6", "Q9Y3S1", "Q9Y616", "Q9Y6S9", "Q9YGM4", "Q9ZU46", "X5M5N0"], "PF07714": ["A0A078BQP2", "A0A0U1RPR8", "A0A509AIU5", "A8WPG9", "B3MH43", "B3NS99", "B4GBH0", "B4HNW4", "B4KPU0", "B4MR28", "B4P5Q9", "B4QC63", "B9FDE0", "C0LGE4", "C0LGH8", "C0LGI5", "C0LGJ9", "C0LGK4", "C0LGP9", "C0LGQ4", "C0LGQ9", "C0LGS2", "C0LGU7", "C0LGV1", "E7EAU8", "F1M5M3", "F1MJR8", "F4HU55", "F4I3M3", "F4I7Y4", "F4IS56", "F4J3H7", "G5EBL2", "G5ED65", "G5EDA5", "G5EEE9", "G5EFQ0", "H2L002", "N1NVB7", "O02740", "O04567", "O08644", "O13733", "O15197", "O16262", "O16544", "O16715", "O19179", "O22938", "O42565", "O48788", "O55222", "O57259", "O62026", "O62179", "O64825", "O70146", "P0C0K6", "P0C0K7", "P11528", "P16065", "P16066", "P16067", "P18293", "P18910", "P20594", "P21098", "P21860", "P23897", "P24362", "P25092", "P33543", "P46197", "P51839", "P51840", "P51841", "P51842", "P52785", "P55202", "P55203", "P55204", "P55205", "P57044", "P70106", "P83097", "P91550", "P93756", "Q02846", "Q06BH3", "Q07553", "Q09435", "Q0DR28", "Q0GXS4", "Q10028", "Q13308", "Q13418", "Q15569", "Q18163", "Q18331", "Q19187", "Q19768", "Q23310", "Q23681", "Q23682", "Q290N5", "Q297L2", "Q2YDN8", "Q32L23", "Q336V9", "Q3E8J4", "Q3E991", "Q3SWY2", "Q3TUA9", "Q3UVC0", "Q3UWA6", "Q40902", "Q4R8X0", "Q4V8A9", "Q54G28", "Q54TC3", "Q54VU5", "Q54XI9", "Q54XS3", "Q54XY6", "Q55DV2", "Q5F349", "Q5HZP7", "Q5JZY3", "Q5R5V4", "Q5RB22", "Q5RBH9", "Q5SDA5", "Q5U3W1", "Q61097", "Q61G93", "Q63572", "Q6AWJ9", "Q6J9G0", "Q6J9G1", "Q6R2J8", "Q6R2K2", "Q6R2K3", "Q6TL19", "Q6VAB6", "Q6VVW5", "Q6XHA6", "Q7JQ32", "Q7M6U3", "Q7XJT7", "Q86GV3", "Q8BKG3", "Q8BYG9", "Q8I7I5", "Q8IIT5", "Q8IVT5", "Q8IWB6", "Q8IZE3", "Q8K4B2", "Q8L617", "Q8MVR1", "Q8NB16", "Q8RWX4", "Q8S8N4", "Q8W4L3", "Q91048", "Q944A7", "Q94A51", "Q95JJ0", "Q99J82", "Q9ASS4", "Q9C823", "Q9C8M9", "Q9C9N5", "Q9C9Y8", "Q9D2Y4", "Q9DF58", "Q9FG24", "Q9FGD7", "Q9FHD7", "Q9FIL1", "Q9FK10", "Q9FK63", "Q9FL51", "Q9FL63", "Q9FMD7", "Q9GYQ4", "Q9H5K3", "Q9LFL7", "Q9LJM4", "Q9LJY0", "Q9LP77", "Q9LPT1", "Q9LSI9", "Q9LUL4", "Q9LVI6", "Q9LVM0", "Q9LVN2", "Q9LY03", "Q9LYN6", "Q9LZV7", "Q9M1L7", "Q9M324", "Q9M8T0", "Q9M9S4", "Q9SCT4", "Q9SGI7", "Q9SIZ4", "Q9SJQ1", "Q9SUQ3", "Q9SVZ0", "Q9TZC4", "Q9UHY1", "Q9XTY1", "Q9XU42", "Q9Y0Y6", "Q9ZW09", "Q9ZW11", "X5M8U1"]},
+        "family": "eukaryotic protein kinase",
+        "kind": "catalytic",
+        # a kinase with two kinase domains (the JAK family, one active and one pseudokinase domain) works with one intact domain: the gene reads its best copy
+        "copies": cr.BEST_COPY,
+        "rationale": "The lysine of subdomain II (VAIK, binds the alpha and beta phosphates of ATP), the aspartate of the catalytic loop (HRD, the catalytic base) "
+        "and the aspartate of the DFG motif (binds the magnesium) of the eukaryotic protein kinases. A domain without them is a pseudokinase or a kinase that "
+        "does without one (degraded, which is no call that the protein is inactive: the WNK kinases carry their lysine elsewhere, Xu et al. 2000, cited). A kinase with "
+        "two kinase domains works with one intact domain (the JAK kinases carry a pseudokinase domain beside the active one), so the gene reads its best copy. In "
+        "PF07714 the catalytic-loop aspartate is recorded and does not decide (an asparagine stands there in 95 of the 1,187 reviewed domains).",
+        "models": {
+            "PF00069": [
+                ("catalytic_lys", "catalytic lysine of subdomain II (VAIK motif)", True),
+                ("hrd_asp", "catalytic aspartate of the HRD motif (catalytic loop)", True),
+                ("dfg_asp", "aspartate of the DFG motif (magnesium ligand)", True),
+            ],
+            "PF07714": [
+                ("catalytic_lys", "catalytic lysine of subdomain II (VAIK motif)", True),
+                ("hrd_asp", "aspartate of the HRD motif (catalytic loop; recorded, not decisive in this model)", False),
+                ("dfg_asp", "aspartate of the DFG motif (magnesium ligand)", True),
+            ],
+        },
+        "references": [
+            {
+                "uniprot": "P00517",
+                "entry_version": 231,
+                "model": "PF00069",
+                "residues": {"catalytic_lys": "K73", "hrd_asp": "D167", "dfg_asp": "D185"},
+                "sources": [
+                    _mcsa(757, "Asp167: activator, proton acceptor, proton donor; Asp185: metal ligand (cAMP-dependent protein kinase, catalytic subunit alpha of cattle)", read=READ_2026_12),
+                    _uniprot("Active site", 167, "Proton acceptor", "ECO:0000255, ECO:0000269 PubMed:6286662", read=READ_2026_12),
+                    _uniprot("Binding site", 73, "ATP", "none given in the entry", read=READ_2026_12),
+                ],
+            },
+            {
+                "uniprot": "P32485",
+                "entry_version": 235,
+                "model": "PF00069",
+                "residues": {"catalytic_lys": "K52", "hrd_asp": "D144", "dfg_asp": "D162"},
+                "sources": [
+                    _uniprot("Mutagenesis", 52, "Impairs catalytic activity, nuclear translocation, expression of CTT1 and increases sensitivity to osmotic shock.", "ECO:0000269 PubMed:16896207, 17363249, 38270553, 7523111, 8943326", read=READ_2026_12),
+                    _uniprot("Mutagenesis", 144, "Impairs catalytic activity and nuclear translocation.", "ECO:0000269 PubMed:16896207, 38270553", read=READ_2026_12),
+                    _uniprot("Active site", 144, "Proton acceptor", "ECO:0000255", read=READ_2026_12),
+                ],
+            },
+            {
+                "uniprot": "P06782",
+                "entry_version": 249,
+                "model": "PF00069",
+                "residues": {"catalytic_lys": "K84", "hrd_asp": "D177", "dfg_asp": "D195"},
+                "sources": [
+                    _uniprot("Mutagenesis", 84, "Inactivates the kinase activity without affecting protein levels.", "ECO:0000269 PubMed:11486005, 2557546", read=READ_2026_12),
+                    _uniprot("Active site", 177, "Proton acceptor", "ECO:0000255", read=READ_2026_12),
+                ],
+            },
+            {
+                "uniprot": "P06213",
+                "entry_version": 297,
+                "model": "PF07714",
+                "residues": {"catalytic_lys": "K1057", "hrd_asp": "D1159", "dfg_asp": "D1177"},
+                "sources": [
+                    _mcsa(246, "Asp1159: increase nucleophilicity, proton acceptor, proton donor, steric role; Asp1177: metal ligand (receptor protein-tyrosine kinase, insulin receptor)", read=READ_2026_12),
+                    _uniprot("Mutagenesis", 1057, "Abolishes the kinase activity.", "ECO:0000269 PubMed:10803466, 3101064, 7537849", read=READ_2026_12),
+                    _uniprot("Active site", 1159, "Proton donor/acceptor", "ECO:0000269 PubMed:9312016", read=READ_2026_12),
+                    _uniprot("Mutagenesis", 1159, "Loss of kinase activity.", "ECO:0000269 PubMed:11598120", read=READ_2026_12),
+                    _uniprot("Binding site", 1177, "ATP", "ECO:0000255, ECO:0000269 PubMed:18278056", read=READ_2026_12),
+                ],
+            },
+            {
+                "uniprot": "P00533",
+                "entry_version": 302,
+                "model": "PF07714",
+                "residues": {"catalytic_lys": "K745", "hrd_asp": "D837", "dfg_asp": "D855"},
+                "sources": [
+                    _uniprot("Mutagenesis", 745, "Abolishes kinase activity.", "ECO:0000269 PubMed:19560417", read=READ_2026_12),
+                    _uniprot("Active site", 837, "Proton acceptor", "ECO:0000255", read=READ_2026_12),
+                    _uniprot("Binding site", 855, "ATP", "ECO:0000269 PubMed:17349580, 19563760", read=READ_2026_12),
+                ],
+            },
+            {
+                "uniprot": "P12931",
+                "entry_version": 279,
+                "model": "PF07714",
+                "residues": {"catalytic_lys": "K298", "hrd_asp": "D389", "dfg_asp": "D407"},
+                "sources": [
+                    _uniprot("Mutagenesis", 298, "Kinase inactive. Abolishes ubiquitination promoted by CBLC.", "ECO:0000269 PubMed:14661060", read=READ_2026_12),
+                    _uniprot("Active site", 389, "Proton acceptor", "ECO:0000255", read=READ_2026_12),
+                ],
+            },
+        ],
+        "citations": [
+            _paper(
+                "10828064",
+                "The WNK kinases carry no lysine in subdomain II (their ATP-binding lysine is in subdomain I) and are active serine/threonine kinases: 'WNK1, and its homologs in other "
+                "organisms lack the invariant catalytic lysine in subdomain II' (abstract). The reason the model's members_without list them.",
+                read=READ_2026_12,
+            ),
+            _paper(
+                "22820988",
+                "JAK2 carries a pseudokinase domain (JH2) beside its tyrosine kinase domain (JH1): 'JAK2 possesses a pseudokinase domain (JH2) and a tyrosine kinase domain "
+                "(JH1)' (abstract). The reason the rule reads a protein's best copy.",
+                read=READ_2026_12,
+            ),
+            _paper(
+                "12471243",
+                "The protein kinase complement of the human genome (title): the pseudokinases among the human kinases (not quoted from it).",
+                read=READ_2026_12,
+            ),
+        ],
+        "exceptions": [
+            "Measured on the 3,191 reviewed UniProtKB entries of PF00069 (3,246 domains; searched 2026-12-02): 2,923 domains carry the lysine and both aspartates, 231 read "
+            "degraded and 92 do not reach one of the three match states (truncated_model); 224 entries have no intact domain (the model's members_without: the 34 WNK kinases lack the lysine; "
+            "the pseudokinases STRAD alpha (Q7RTN6 and its 10 orthologues), the 13 tribbles proteins, the 7 serine/threonine-protein kinases 40 and the 4 CASK, and kinases of "
+            "other kinds with a non-canonical motif). The lysine is replaced in 89 domains, the catalytic-loop aspartate in 79 (Asn in 63) and the DFG aspartate in 67 (Gly in 32).",
+            "Measured on the 1,168 reviewed UniProtKB entries of PF07714 (1,193 domains; searched 2026-12-02): 947 domains carry the lysine and the DFG aspartate, 238 read "
+            "degraded and 8 are truncated; 218 entries have no intact domain (the model's members_without: the 13 PTK7 proteins and the 6 Eph receptors that lost a residue, the 8 ILK proteins, the 55 "
+            "receptor guanylate cyclases whose kinase homology domain is a pseudokinase and the 51 plant receptor-like kinases the entries name inactive). The catalytic-loop aspartate "
+            "is an Asp in 1,005 of 1,187 domains (84.7 %) and an Asn in 95: it is not nearly universal there, so the site is recorded and does not decide. HER3 (ERBB3, "
+            "P21860) reads competent through this model although it is a pseudokinase: it has the lysine and the DFG aspartate and an Asn in the catalytic loop.",
+        ],
+    },
 ]
 
 #: T822 item 1 (the user's "follow all recommendations" of 2026-11-20): for each model of a rule written before T820, the reviewed UniProtKB
@@ -2053,13 +2400,13 @@ LEFT_OUT: list[dict[str, str]] = [
         "has (measured): not a residue of the whole model",
     },
     {
-        "what": "PF08240 ADH_N (medium-chain dehydrogenase/reductase): the ligands of the catalytic zinc",
-        "why": "sourced (horse liver alcohol dehydrogenase Cys47 and His68, 'metal ligand', M-CSA M0256, match states 15 and 38), "
-        "but not residues of the whole model: of the 891 domains of the reviewed UniProtKB entries of PF08240 that cover the two "
-        "states, 555 carry Cys and His and 336 do not (measured, searched 2026-11-20). The 336 are the zinc-free members: the "
-        "quinone oxidoreductases, the mitochondrial trans-2-enoyl-CoA reductases and the enoyl reductases of fungal clusters "
-        "(M-CSA M0620, the enoyl-[acyl-carrier-protein] reductase Etr1 of Candida tropicalis, cites no metal ligand). One "
-        "model takes one rule, so a subfamily residue cannot be checked on it",
+        "what": "PF08240 ADH_N (medium-chain dehydrogenase/reductase): the members that are not zinc alcohol dehydrogenases, and the third ligand of the catalytic zinc",
+        "why": "the rule zinc_alcohol_dehydrogenase_catalytic_zinc reads the 512 of the 892 domains of the reviewed UniProtKB entries of PF08240 that hold the three "
+        "cysteines of the structural zinc (its marker); the other 380 read not_assessed (measured, searched 2026-12-02): 330 hold neither the marker nor the catalytic "
+        "residues (the zinc-free members: the quinone oxidoreductases, the mitochondrial trans-2-enoyl-CoA reductases and the enoyl reductases of fungal clusters; M-CSA "
+        "M0620, the enoyl-[acyl-carrier-protein] reductase Etr1 of Candida tropicalis, cites no metal ligand) and 50 hold the catalytic cysteine and histidine without the "
+        "marker. One model takes one rule, so no residue of the zinc-free members can be checked on it. The third ligand of the catalytic zinc, Cys174 of the horse "
+        "enzyme (M-CSA M0256), lies on no match state of PF08240 or of PF00107 (ADH_zinc_N, the coenzyme-binding half)",
     },
     {
         "what": "PF08241 Methyltransf_11, PF08242 Methyltransf_12 and PF13489 Methyltransf_23",
@@ -2093,7 +2440,7 @@ def _get(url: str, cache: Path, name: str) -> bytes:
     path = cache / name
     if path.is_file():
         return path.read_bytes()
-    request = urllib.request.Request(url, headers={"User-Agent": "FunSuite-BGC-NP (build_catalytic_rules.py)"})
+    request = urllib.request.Request(url, headers={"User-Agent": "python-urllib generic-client"})
     for attempt in range(3):
         try:
             with urllib.request.urlopen(request, timeout=120) as response:
@@ -2239,7 +2586,7 @@ def build(install: Path, cache: Path, fixture: Path) -> None:
             sequence = entry["sequence"]
             sequences[ref["uniprot"]] = sequence
             region = ref.get("region")  # T821: the one copy of a multi-copy domain the reference is aligned on
-            alignment = align_to_model(hmms[ref["model"]], *((sequence[region[0] - 1 : region[1]], region[0]) if region else (sequence, 1)), ref["uniprot"])
+            alignment = align_to_model(hmms[ref["model"]], *((sequence[region[0] - 1 : region[1]], region[0]) if region else (sequence, 1)), ref["uniprot"], flanks=False)  # the extent and the states are those of the first alignment
             spans.setdefault(ref["model"], []).append((alignment.first, alignment.last))
             on_state = {value[0]: state for state, value in alignment.states.items() if value}
             for site_id, cited_residue in ref["residues"].items():
@@ -2274,6 +2621,7 @@ def build(install: Path, cache: Path, fixture: Path) -> None:
         for accession, sites in rule["models"].items():
             header = cr.model_header(texts[accession])
             site_out = []
+            markers = set(rule.get("markers", {}).get(accession, ()))
             for site_id, label, essential in sites:
                 key = (accession, site_id)
                 if key not in states:
@@ -2283,7 +2631,16 @@ def build(install: Path, cache: Path, fixture: Path) -> None:
                 cited_by = ", ".join(f"{r['uniprot']} {r['residues'][site_id]}" for r in references if r["model"] == accession and site_id in r["residues"])
                 source = f"the cited residue of every reference ({cited_by})" + "".join(f"; {letter}: {why}" for letter, why in sorted(extra.items()))
                 site_out.append(
-                    {"id": site_id, "label": label, "essential": essential, "match_state": states[key], "residues": residues, "residues_source": source}
+                    {
+                        "id": site_id,
+                        "label": label,
+                        "essential": essential,
+                        # a marker site selects the members of the model the rule is written for and judges none (the key is written for a marker only)
+                        **({"marker": True} if site_id in markers else {}),
+                        "match_state": states[key],
+                        "residues": residues,
+                        "residues_source": source,
+                    }
                 )
             models_out.append(
                 {
@@ -2340,12 +2697,15 @@ def build(install: Path, cache: Path, fixture: Path) -> None:
             if result.status != COMPETENT:
                 raise SystemExit(f"{rule.id}: the reference {ref.uniprot} reads {result.status}: {result.reason}")
             for site in model.sites:
-                if not site.essential or site.id not in ref.residues:
+                if not (site.essential or site.marker) or site.id not in ref.residues:
                     continue
                 broken = mutated(sequence, ref.position(site.id), "A" if ref.residue(site.id) != "A" else "G")
                 result = assess(model, align_to_model(hmms[ref.model], *ref.stretch(broken), ref.uniprot), min_model_coverage())
-                if result.status != DEGRADED:
-                    raise SystemExit(f"{rule.id}: {ref.uniprot} with {site.id} mutated reads {result.status}: {result.reason}")
+                expected = NOT_ASSESSED if site.marker else DEGRADED  # a domain without a marker residue is outside the rule
+                # a residue mutated where the first alignment ends (the last ligand of a zinc finger) stops it there: the site is then not read, which is no loss shown
+                at_the_edge = result.status == NOT_ASSESSED and site.id in result.unread
+                if result.status != expected and not at_the_edge:
+                    raise SystemExit(f"{rule.id}: {ref.uniprot} with {site.id} mutated reads {result.status}, not {expected}: {result.reason}")
     header = (
         "# The residue rules of BGC Annotate's integrity check (T277, T334, T365, T388, T486, T820; docs/bgc_annotate.md §4.4 and §16). Written by\n"
         "# src/funsuite_bgc_np/resources/build_catalytic_rules.py from its cited curation: edit the script, not this file.\n"

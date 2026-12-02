@@ -15,6 +15,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 import yaml
 
+from env_spec_testkit import script_of
 from funsuite_bgc_np import setup_envs, tool_envs
 from funsuite_bgc_np.bgc_annotate import default_annotator_names
 from funsuite_bgc_np.defaults import HEALTH_CHECK_TIMEOUT_S
@@ -199,8 +200,10 @@ def test_tool_envs_match_their_specs() -> None:
     for spec in TOOL_ENVS.values():
         data = yaml.safe_load(spec.path.read_text(encoding="utf-8"))
         assert data["name"] == spec.name, spec.file
-        pip = [d["pip"] for d in data["dependencies"] if isinstance(d, dict) and "pip" in d]
-        editable = any(str(line).startswith("-e ../..") for section in pip for line in section)
+        assert not [d for d in data["dependencies"] if isinstance(d, dict)], f"{spec.file}: no pip: section, the PyPI packages are the post-deploy script's"
+        script = script_of(spec.file)
+        code = script.read_text(encoding="utf-8") if script.is_file() else ""
+        editable = any(" -e " in line and "pip install" in line for line in code.splitlines() if not line.lstrip().startswith("#"))
         assert editable is spec.carries_funsuite, spec.file
     # Envs reached through a variable come first: the helpers, then the dedicated envs of the
     # tools the root environment does not carry (these also carry funsuite, for their rules).
@@ -294,7 +297,7 @@ def test_tool_envs_match_their_specs() -> None:
     assert TOOL_ENVS["deeploc2"].variable == "FUNSUITE_DEEPLOC2_ENV"
     assert TOOL_ENVS["deeploc2"].name == "funsuite-deeploc2" and TOOL_ENVS["deeploc2"].licensed
     assert TOOL_ENVS["deeploc2"].carries_funsuite is False and TOOL_ENVS["deeploc2"].rosetta is False
-    assert TOOL_ENVS["deeploc2"].post_deploy is None
+    assert TOOL_ENVS["deeploc2"].post_deploy == REPO_ROOT / "workflow/envs/deeploc2.post-deploy.sh"  # fair-esm, pinned and hash-checked
     assert TOOL_ENVS["antismash"].variable == "FUNSUITE_ANTISMASH_ENV"
     assert TOOL_ENVS["antismash"].variable_value(Path("/p")) == "/p"
     assert TOOL_ENVS["antismash"].file == "workflow/envs/antismash.yaml"
@@ -1554,7 +1557,10 @@ def test_an_env_built_for_another_platform_is_rebuilt(tmp_path: Path) -> None:
     removed, commands = _ensure_existing(spec, prefix, "osx-64")
     assert removed and commands[0][:3] == ["mamba", "env", "create"]
     _meta(prefix, "python", "osx-64")  # rebuilt: reused from now on
-    assert _ensure_existing(spec, prefix, "osx-64") == (False, [])
+    removed, commands = _ensure_existing(spec, prefix, "osx-64")
+    assert not removed and not any(c[:3] == ["mamba", "env", "create"] for c in commands)
+    # the post-deploy script (the PyPI packages and the editable install) runs again on a reused environment, as it always did for the ones that had one
+    assert [c[-2:] for c in commands] == [["/bin/sh", str(spec.post_deploy)]]
 
 
 def test_an_env_created_from_another_version_of_its_spec_is_rebuilt(tmp_path: Path) -> None:

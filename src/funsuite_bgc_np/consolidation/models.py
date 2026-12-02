@@ -1266,8 +1266,9 @@ class GeneAnnotation(BaseModel):
     #: T438 (policies 1.26.0, board decision 56): whether a residue check of the integrity check read the gene of an E1 call. Set only on a gene at the
     #: level E1: ``True`` when at least one of its domains was assessed (competent, truncated_model or, were it allowed, degraded: a degraded
     #: domain blocks E1), ``False`` when no residue rule covers it or ``catalytic_integrity`` did not run (``integrity`` ``not_assessed`` or ``null``:
-    #: the flag ``e1_without_integrity_check`` says it), ``null`` for a gene that is not E1, whose class is no enzyme family (``not_applicable``) or
-    #: a report written before T438 (not recorded, never inferred).
+    #: the flag ``e1_without_integrity_check`` says it), ``null`` for a gene that is not E1, whose class is no enzyme family, that is no enzyme at all (policies
+    #: 1.63.0: no enzyme class, accepted EC number, reaction class or enzymatic role, so no catalytic residue to check; a report written before was flagged
+    #: and still reads as it was written) or a report written before T438 (not recorded, never inferred).
     integrity_checked: bool | None = None
     localization: str | None = None
     #: The transmembrane segments of the first TM source that assessed the protein (P7): ``None`` is NOT ASSESSED, never zero helices:

@@ -355,6 +355,12 @@ class ProteinClass:
     subclass_fallback_prefixes: tuple[str, ...] = ()
     #: The generic name of a gene of this class (policy P18, rung N4, card T476), or ``None`` when the class names no protein by itself.
     product_name: str | None = None
+    #: ``True``: the class's ``product_name`` is read after every other rung of the ladder (the signature rungs and the structural neighbour's), so it names only a gene that nothing else names
+    #: and never replaces a name another rung gives; ``False``: rung N4's place, above the KO and InterPro rungs.
+    product_name_last: bool = False
+    #: The class has no catalytic residue for the integrity check to read (its ``enzyme`` stays true for the EC veto): a gene with no integrity row is ``not_applicable``, and the class
+    #: alone does not make it an enzyme for the flag ``e1_without_integrity_check``.
+    no_catalytic_residue: bool = False
     #: The EC groups whose IUBMB definition is this class (card T534: ``2.1.1.`` methyltransferases): a characterized reference whose EC
     #: numbers all lie in them names this class for a gene that has none. Not ``ec_prefixes``, the allow-list of the consistency check.
     ec_defines: tuple[str, ...] = ()
@@ -748,7 +754,14 @@ def parse_resources(
         "integrity copies names the qualifier of a best-copy row, its value and the order of every integrity label from the best",
     )
     positive_rule = integrity_rule.get("positive_only")
-    _require(isinstance(positive_rule, Mapping) and bool(positive_rule.get("qualifier")) and bool(positive_rule.get("value")), "integrity positive_only names a qualifier and its value")
+    _require(
+        isinstance(positive_rule, Mapping)
+        and bool(positive_rule.get("qualifier"))
+        and bool(positive_rule.get("value"))
+        and set(positive_rule.get("displaced_by") or ()) <= set(severity)
+        and bool(positive_rule.get("displaced_by")),
+        "integrity positive_only names a qualifier, its value and the labels of a row that reads residues and so stands over it",
+    )
     _require(
         list((integrity_rule.get("sources") or {}).get("precedence") or ()) == list(INTEGRITY_SOURCES) and positive_rule.get("value") in INTEGRITY_SOURCES,
         "integrity sources precedence lists every source of GeneAnnotation.integrity_source, in the model's order",
@@ -785,6 +798,11 @@ def parse_resources(
     )
     for key in ("e1_unchecked_flag", "e1_truncated_flag"):
         _require(p16.get(key) in vocab.flags, f"P16 {key} is no flag of the vocabulary")
+    signs = p16.get("enzyme_signs")
+    _require(
+        isinstance(signs, Mapping) and bool(signs.get("roles")) and set(signs["roles"]) <= set(vocab.roles),
+        "P16 enzyme_signs lists the roles of the vocabulary that show a protein to be an enzyme",
+    )
     as_reference = p16.get("e1_degraded_as_reference")
     _require(
         isinstance(as_reference, Mapping) and bool(as_reference.get("qualifier")) and as_reference.get("flag") in vocab.flags,
@@ -944,6 +962,11 @@ def parse_resources(
         _require("product_name" in raw, f"{where}: product_name is required (a generic name, or null: policy P18)")
         product_name = raw["product_name"]
         _require(product_name is None or (isinstance(product_name, str) and bool(product_name.strip())), f"{where}: product_name is a name or null")
+        product_name_last = raw.get("product_name_last", False)
+        _require(isinstance(product_name_last, bool), f"{where}: product_name_last is true or false")
+        _require(not product_name_last or product_name is not None, f"{where}: product_name_last needs a product_name")
+        no_catalytic_residue = raw.get("no_catalytic_residue", False)
+        _require(isinstance(no_catalytic_residue, bool), f"{where}: no_catalytic_residue is true or false")
         classes.append(
             ProteinClass(
                 id=class_id,
@@ -964,6 +987,8 @@ def parse_resources(
                 subclass_prefixes=tuple(str(prefix) for prefix in subclass_prefixes),
                 subclass_fallback_prefixes=tuple(str(prefix) for prefix in subclass_fallback_prefixes),
                 product_name=product_name,
+                product_name_last=product_name_last,
+                no_catalytic_residue=no_catalytic_residue,
                 ec_defines=tuple(str(prefix) for prefix in raw.get("ec_defines") or ()),
                 label_step_0=str(raw["label_step_0"]) if raw.get("label_step_0") else None,
                 fallback=fallback_matcher,
@@ -1819,12 +1844,22 @@ def _integrity(rows: Sequence[Row], res: Resources) -> tuple[str | None, dict[st
                 by_pfam[pfam] = status
         elif pfam not in by_pfam or severity.index(status) < severity.index(by_pfam[pfam]):
             by_pfam[pfam] = status
-    # T824: a positive-only row (InterProScan's PIRSR) counts only for a gene no other integrity row reads
+    # A positive-only row (InterProScan's PIRSR) cannot report a loss, so a row that reads residues stands over it: a competent or degraded row, or a truncated one that
+    # lists an essential site the protein lacks or does not reach. A row that reads none (a domain no alignment read, a truncation that shows no loss) is no verdict about
+    # the residues and does not erase PIRSR's: the gene takes PIRSR's, and those rows stay evidence of their domains.
     positive = res.policies["integrity"]["positive_only"]
     positive_rows = [row for row in used if row.qualifiers.get(positive["qualifier"]) == positive["value"]]
-    if positive_rows and len(positive_rows) < len(used):
-        used = [row for row in used if row not in positive_rows]
-        for row in positive_rows:
+    others = [row for row in used if row not in positive_rows]
+    if positive_rows and others:
+        truncated = res.policy("P16")["e1_truncated_blocks_when"]
+
+        def reads_residues(row: Row) -> bool:
+            status = row.feature_id.split(":", 1)[1]
+            return status in positive["displaced_by"] or (status == truncated["status"] and any(row.qualifiers.get(key) for key in truncated["qualifiers"]))
+
+        dropped = positive_rows if any(reads_residues(row) for row in others) else others
+        used = [row for row in used if row not in dropped]
+        for row in dropped:
             by_pfam.pop(row.feature_id.split(":", 1)[0], None)
     # T821: the other copies of a best-copy model are evidence, not the verdict: they neither label the gene nor block E1
     other_copies = [row for row in used if row.feature_id.split(":", 1)[0] in best_copy and row.feature_id.split(":", 1)[1] != by_pfam[row.feature_id.split(":", 1)[0]]]
@@ -1833,6 +1868,30 @@ def _integrity(rows: Sequence[Row], res: Resources) -> tuple[str | None, dict[st
     if not by_pfam:
         return None, {}, [], left_out
     return min(by_pfam.values(), key=severity.index), by_pfam, used, left_out
+
+
+def _pirsr_and_rules(rows: Sequence[Row], integrity_rows: Sequence[Row], call: "IntegrityCall", res: Resources) -> list[str]:
+    """What a gene says where InterProScan's PIRSR (positive only: it reports no loss) and a residue rule both read it. A rule's loss stands over PIRSR's competent
+    group, and the disagreement is said; a rule row that reads no residue (an unread site, a truncation that shows none) leaves PIRSR's verdict, and that is said too."""
+    policy = res.policies["integrity"]
+    positive = policy["positive_only"]
+    pirsr = [row for row in rows if row.feature_type == policy["feature_type"] and row.qualifiers.get(positive["qualifier"]) == positive["value"]]
+    if not pirsr:
+        return []
+    named = _and(sorted({row.feature_id.split(":", 1)[0] for row in pirsr}))
+    if call.source != positive["value"]:
+        lost = [row for row in integrity_rows if row.qualifiers.get("lost_essential_sites")]
+        if call.source != "residue_rule" or not lost:
+            return []
+        sites = _and(sorted({site for row in lost for site in row.qualifiers["lost_essential_sites"]}))
+        domains = _and(sorted({row.feature_id.split(":", 1)[0] for row in lost}))
+        return [f"InterProScan's PIRSR rule {named} finds its active-site or metal group in place while the residue rule finds {sites} lost in {domains}: the rule's reading stands, because PIRSR reports no loss."]
+    kept = {id(row) for row in integrity_rows}
+    unread = [row for row in rows if row.feature_type == policy["feature_type"] and row.annotator == INTEGRITY_ANNOTATOR and row.qualifiers.get(positive["qualifier"]) != positive["value"] and id(row) not in kept]
+    if not unread:
+        return []
+    said = _and(sorted({f"{row.feature_id.split(':', 1)[0]} {row.feature_id.split(':', 1)[1]}" for row in unread}))
+    return [f"The residue rule reads {said} without showing a loss, which does not replace InterProScan's PIRSR {named}."]
 
 
 def _component_integrity(rows: Sequence[Row], res: Resources) -> tuple[str | None, list[Row]]:
@@ -1876,7 +1935,8 @@ def _integrity_call(integrity_rows: Sequence[Row], component_label: str | None, 
     (``integrity_rows``: ``catalytic_integrity``'s and the counted domains of antiSMASH's active-site finder) and of the gene's Starship component; the
     kind is that of the check that gave it (a row names its kind in a qualifier, a row that names none is of the default kind, a component's state is
     of the component rule's kind), the first of ``kinds.precedence`` when checks of both kinds give the label. With no verdict the class decides
-    (``no_verdict``): a check of the class's kind applies and no rule covers the gene's domains, or the gene has no class and no check applies.
+    (``no_verdict``): a check of the class's kind applies and no rule covers the gene's domains, or the gene has no class (or a class with ``no_catalytic_residue``) and no
+    check applies.
     ``ran``: whether the residue-rule annotator searched the gene; when it did not and nothing else gave a verdict, the label is ``None``."""
     rule = res.policies["integrity"]
     severity = list(rule["severity"])
@@ -1900,7 +1960,7 @@ def _integrity_call(integrity_rows: Sequence[Row], component_label: str | None, 
         return IntegrityCall(label, next(kind for kind in kinds["precedence"] if verdicts.get(kind) == label), source)
     if not ran:
         return IntegrityCall(None, None)
-    entry = rule["no_verdict"]["no_class" if klass is None else "enzyme_class" if klass.enzyme else "other_class"]
+    entry = rule["no_verdict"]["no_class" if klass is None or klass.no_catalytic_residue else "enzyme_class" if klass.enzyme else "other_class"]
     return IntegrityCall(str(entry["integrity"]), None if entry["kind"] is None else str(entry["kind"]))
 
 
@@ -1978,6 +2038,12 @@ def _e1_integrity_gate(
     return E1IntegrityGate(
         "; ".join([*([degraded_reason] if degraded_reason else []), *reasons]) or None, checked, warned, degraded=degraded_reason, degraded_rows=degraded_rows, other=tuple(reasons)
     )
+
+
+def _is_enzyme(klass: ProteinClass | None, ec: Sequence[str], reaction_class: str | None, role: str, res: Resources) -> bool:
+    """Whether the call shows the protein to be an enzyme (P16's ``enzyme_signs``): its protein class is an enzyme family, it has an accepted EC number or a
+    reaction class, or its role is one of the enzymatic roles the policy lists. A protein with none of these has no catalytic residue for the integrity check to read."""
+    return bool((klass is not None and klass.enzyme and not klass.no_catalytic_residue) or ec or reaction_class or role in res.policy("P16")["enzyme_signs"]["roles"])
 
 
 def _stated_ecs(row: Row) -> tuple[list[str], list[str]]:
@@ -2764,6 +2830,7 @@ def call_protein(
     if integrity_call.source == res.policies["integrity"]["positive_only"]["value"]:
         named = _and(sorted({row.feature_id.split(":", 1)[0] for row in integrity_rows}))
         notes.append(f"Catalytic integrity from InterProScan's PIRSR rule {named}: its active-site or metal group holds its residues; this source reports no loss.")
+    notes.extend(_pirsr_and_rules(rows, integrity_rows, integrity_call, res))
 
     # Role votes (§6.1 rule 3, P1, P5, P6, P10, P12).
     role_max = res.policies["role_giving_max_level"]
@@ -3051,18 +3118,9 @@ def call_protein(
             if cut_note:
                 notes.append(cut_note)
         evidence.add(e1_reference.evidence_id)
-        # T438 (decision 56): an E1 no residue rule read says so, and one whose truncated domain still reaches its essential sites warns.
+        # An E1 enzyme no residue rule read says so (below, once the EC number and the role are known), and one whose truncated domain still reaches its
+        # essential sites warns.
         p16 = res.policy("P16")
-        if e1_gate.checked is False:
-            flags[p16["e1_unchecked_flag"]] = _flag(
-                p16["e1_unchecked_flag"],
-                e1_rows,
-                (
-                    "no residue check of the integrity check read the gene ("
-                    + ("no residue rule covers its domains" if INTEGRITY_ANNOTATOR in tools_done else "catalytic_integrity did not run")
-                    + "), so E1 rests on the characterized reference alone (P16)"
-                ),
-            )
         if e1_gate.degraded_rows:
             # T820: E1 beside a degraded domain: every E1 reference is a characterized protein the domain's rule lists without the residue
             as_reference = p16["e1_degraded_as_reference"]
@@ -3081,7 +3139,15 @@ def call_protein(
                 [*e1_rows, *e1_gate.warned],
                 "a domain is truncated ("
                 + _and(sorted({f"{row.feature_id.split(':', 1)[0]}, alignment {row.qualifiers.get('coverage') or 0:.0%} of the model's extent" for row in e1_gate.warned}))
-                + ") but the alignment reaches every essential site, so E1 stays (P16)",
+                + ") but "
+                + (
+                    "no essential site is shown lost ("
+                    + _and(sorted({str(site) for row in e1_gate.warned for site in (row.qualifiers.get("unread_essential_sites") or ())}))
+                    + " not read)"
+                    if any(row.qualifiers.get("unread_essential_sites") for row in e1_gate.warned)
+                    else "the alignment reaches every essential site"
+                )
+                + ", so E1 stays (P16)",
             )
     # P17 (card T474): the EC consensus, on the classes and integrity decided above.
     assert res.ec_rule is not None
@@ -3129,6 +3195,22 @@ def call_protein(
         if enzyme_call.moves:
             role, role_source = str(enzyme_call.role), enzyme_call.words()
             evidence.update(row.evidence_id for row in enzyme_call.evidence_rows())
+    # P16: an E1 gene no residue check read says so, unless it is no enzyme. A gene with no enzyme class, no accepted EC number, no reaction class and no enzymatic role has
+    # no residue to check: it carries no flag and its integrity_checked stays null. That is read from the final class, EC number and role, so it comes after P17 and P20.
+    integrity_checked = e1_gate.checked
+    if integrity_checked is False and integrity_ran and not by_pfam and not _is_enzyme(klass, ec_decision.ec, reaction_class, role, res):
+        integrity_checked = None
+    if level == "E1" and e1_rows and integrity_checked is False:
+        unchecked = res.policy("P16")["e1_unchecked_flag"]
+        flags[unchecked] = _flag(
+            unchecked,
+            e1_rows,
+            (
+                "no residue check of the integrity check read the gene ("
+                + ("no residue rule covers its domains" if integrity_ran else "catalytic_integrity did not run")
+                + "), so E1 rests on the characterized reference alone (P16)"
+            ),
+        )
     loc = _localization(rows, res, values)
     secretion = _secretion(rows, res, values, tool_runs_done)
     if loc.partial:
@@ -3208,7 +3290,7 @@ def call_protein(
         rows=rows,
         e1_rows=e1_rows,
         function_withheld=function_withheld if level == "E1" else None,
-        integrity_checked=e1_gate.checked if level == "E1" and e1_rows else None,
+        integrity_checked=integrity_checked if level == "E1" and e1_rows else None,
         reference_class=reference_class,
         class_gap_references=class_gap_references,
         enzyme=enzyme_call,

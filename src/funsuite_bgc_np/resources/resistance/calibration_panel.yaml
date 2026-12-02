@@ -5,7 +5,7 @@ curation_status: proposed
 proposed_on: '2026-11-05'
 note: 'PROPOSED by the T696 card agent (the user asked the card to choose the genomes, 2026-11-05). The PI owes the held-out list that T441 and T619 share and may replace this panel; a record that rests
   on it names its sha256. Rules of the choice: never Af293 (the project''s regression fixture); at least one genome of each Pezizomycotina class whose BUSCO set the lean install carries; the documented
-  producers of T693''s panel where an annotated assembly exists; reference-quality assemblies with the assembly''s own gene models (no Step 0 run); medium genomes.'
+  producers of T693''s panel where an annotated assembly exists; reference-quality assemblies with the assembly''s own gene models (no Gene Prediction run); medium genomes.'
 not_annotated_producers:
 - species: Pezicula radicicola
   case: FKS1 (prfks1a)
@@ -94,7 +94,7 @@ genomes:
   - m3
   - m6
   why: Eurotiomycetes (Penicillium); the strain of 5 curated MIBiG entries; a second genus of the class beside Aspergillus
-  run_in_t696: false
+  run_in_t696: true
   busco_dataset: eurotiomycetes_odb12.2
   busco_status: lineage_match
   busco_markers: 3424
@@ -120,7 +120,7 @@ genomes:
   - m3
   - m6
   why: Sordariomycetes reference strain (the only Sordariomycetes class set of the lean install); the strain of 8 curated MIBiG entries
-  run_in_t696: false
+  run_in_t696: true
   busco_dataset: sordariomycetes_odb12.2
   busco_status: lineage_match
   busco_markers: 3876
@@ -145,7 +145,7 @@ genomes:
   - m3
   - m6
   why: Dothideomycetes reference strain at chromosome level (24 contigs); no curated MIBiG entry of its own, so it is a pure background genome
-  run_in_t696: false
+  run_in_t696: true
   busco_dataset: dothideomycetes_odb12.2
   busco_status: lineage_match
   busco_markers: 4064
@@ -171,7 +171,7 @@ genomes:
   - m3
   - m6
   why: Leotiomycetes reference strain at chromosome level (18 contigs); the strain of the botrydial entry of MIBiG
-  run_in_t696: false
+  run_in_t696: true
   busco_dataset: leotiomycetes_odb12.2
   busco_status: lineage_match
   busco_markers: 3933
@@ -226,7 +226,7 @@ genomes:
   - m3
   - m6
   why: Penicillium brevicompactum, the mycophenolic acid producer (T693 case IMPDH, mpaF; MIBiG BGC0000104); the only annotated assembly with a RefSeq copy
-  run_in_t696: false
+  run_in_t696: true
   busco_dataset: eurotiomycetes_odb12.2
   busco_status: lineage_match
   busco_markers: 3424
@@ -252,7 +252,7 @@ genomes:
   - m3
   - m6
   why: Penicillium paradoxum, the ligustrone A producer (T693 case RPL10, ligH); RefSeq-annotated, 6 contigs
-  run_in_t696: false
+  run_in_t696: true
   busco_dataset: eurotiomycetes_odb12.2
   busco_status: lineage_match
   busco_markers: 3424
@@ -278,7 +278,7 @@ genomes:
   - m3
   - m6
   why: Aspergillus nomiae NRRL 13137, the source of the restricticin-cluster CYP51 of UniProt (T693 case CYP51); the only annotated assembly of a restricticin producer
-  run_in_t696: false
+  run_in_t696: true
   busco_dataset: eurotiomycetes_odb12.2
   busco_status: lineage_match
   busco_markers: 3424
@@ -304,7 +304,7 @@ genomes:
   - m3
   - m6
   why: Cladosporium cladosporioides, the cladosporin producer species (T693 case LYSRS); the only annotated assembly of the species, and a second Dothideomycetes genome
-  run_in_t696: false
+  run_in_t696: true
   busco_dataset: dothideomycetes_odb12.2
   busco_status: lineage_match
   busco_markers: 4064

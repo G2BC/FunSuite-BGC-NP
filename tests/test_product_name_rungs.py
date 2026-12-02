@@ -1131,7 +1131,9 @@ class TestN6TheInterproName:
     def test_a_homologous_superfamily_names_a_gene_only_through_a_signed_row(self):
         # T778: the PI's table names a superfamily; a row nobody has signed (every row of the package's table) gives no name, and an entry the table does not list none
         assert named([ipr("IPR900001", "Armadillo-like helical", "Homologous_superfamily", 10, 290)], length=300) == (None, None)
-        assert named([ipr("IPR011009", "Protein kinase-like domain superfamily", "Homologous_superfamily", 10, 290)], length=300) == (None, None)
+        assert named([ipr("IPR001920", "Asp/Glu racemase", "Homologous_superfamily", 10, 290)], length=300) == (None, None)
+        # a superfamily the class map names is named by its class (rung N4), signed row or not
+        assert named([ipr("IPR011009", "Protein kinase-like domain superfamily", "Homologous_superfamily", 10, 290)], length=300) == ("protein kinase-like domain-containing protein", "N4_family_name")
 
     def test_without_the_protein_length_a_family_names_the_part_it_matches_and_never_the_whole(self):
         # T780: no length, no coverage: "family protein" (the whole protein) cannot be shown, "domain-containing protein" (the part) needs no length

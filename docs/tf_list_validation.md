@@ -10,8 +10,8 @@ the project's list (`TFs_user_list_20260928.xlsx`, 189 accessions with the propo
 holds under the valid accession that stands for each (`replaces` names the workbook's; see *Obsolete accessions of the
 workbook*). The transcription-factor annotator and `docs/bgc_annotate.md` §15 say how the list is used.
 
-38 entries and signatures of InterPro, CDD and PANTHER that are not in the workbook were added to the list after it
-(see *The signatures added after the workbook*), so the list holds 227 accessions; every other
+40 entries and signatures of InterPro, CDD and PANTHER that are not in the workbook were added to the list after it
+(see *The signatures added after the workbook*), so the list holds 229 accessions; every other
 table and count below is of the workbook's own 189.
 
 ## The six questions and what was decided
@@ -100,10 +100,10 @@ Every `conditional` entry (it never makes a protein a transcription factor on it
 
 ## The signatures added after the workbook
 
-The list holds 38 entries and signatures that are not in the workbook: `source` `PI`, role `dbd`,
+The list holds 40 entries and signatures that are not in the workbook: `source` `PI`, role `dbd`,
 `curation_status` `confirmed`, appended after the workbook's rows (the workbook is not changed and `check_workbook` still
 compares the workbook's two sheets). A protein that carries one gets the TF call and the role `regulation` through P12, as one that
-carries a Pfam or InterPro entry of the workbook does. Five decisions apply:
+carries a Pfam or InterPro entry of the workbook does. Six decisions apply:
 
 1. **The signatures InterPro has not integrated** (4 signatures of CDD and PANTHER):
    the bZIP domains cd14688 and cd14686, the fungal TF middle homology region cd12148 and the Zn(II)2Cys6 transcription factor
@@ -140,6 +140,16 @@ carries a Pfam or InterPro entry of the workbook does. Five decisions apply:
    APSES IPR036887, NHR/GATA-type IPR013088, HMG box IPR036910, helix-loop-helix IPR036638, C2H2 IPR036236, NDT80 IPR037141 and velvet
    IPR038491. The MADS-box superfamily IPR036879 the review held back is **not** added: it alone would make 113 genes of the kept
    Starships regulators, whose only match is that fold model. Each is a row `accepted` (group `T817`) of `tf_candidate_decisions.tsv`.
+6. **Two regulator families checked against the literature** (2026-12-02; 2 rows): the Upc2/Ecm22 sterol regulatory family IPR053157 (PANTHER
+   PTHR47784; Vik and Rine, Molecular and Cellular Biology 2001, doi:10.1128/MCB.21.19.6395-6405.2001) and the secondary-metabolite
+   biosynthesis regulator family IPR052635 (PANTHER PTHR39607; the zearalenone regulator ZEB2, Kim et al., Molecular Microbiology 2005,
+   doi:10.1111/j.1365-2958.2005.04884.x, and the leucinostatin regulator LcsF, Wang et al., PLOS Pathogens 2016,
+   doi:10.1371/journal.ppat.1005685), each reference checked through doi.org (title, journal, year, first author, and the abstract read for
+   what it says of the family). Each is `dbd` with the flag `tf_specific_non_dbd`, the treatment of group A: a whole-protein family assignment
+   that finds no DNA-binding domain. The kept Starships' genes that carry them (nine and six) are short, 96 to 401 residues against several
+   hundred for the characterised members, and carry no DNA-binding domain: a call on them rests on the family alone and keeps P12's
+   review flag `tf_without_dbd_check_gene_model`. They are not rows of `tf_candidate_decisions.tsv` (that table records the mined
+   proposals; the mining leaves out what the list already matches).
 
 The other proposals are recorded in `src/funsuite_bgc_np/resources/tf/tf_candidate_decisions.tsv` (`rejected`: the PROSITE
 conserved sites and the protein-interaction, RNA-binding and keyword-only domains; `deferred`: every row that moves no gene of the
@@ -187,6 +197,8 @@ hold it. The match is on the signature's accession: InterProScan 6 writes a PANT
 | IPR053175 | InterPro (110.0) | Transcription factor DbaG | Family | dbd | tf_specific_non_dbd | review, domain or family | InterPro 110.0 `entries.json` (database InterPro, Family; member signatures: PTHR38791) |
 | IPR053261 | InterPro (110.0) | Regulatory protein for polyketide-peptide biosynthesis | Family | dbd | tf_specific_non_dbd | review, domain or family | InterPro 110.0 `entries.json` (database InterPro, Family; member signatures: PTHR41813) |
 | PTHR45093 | PANTHER (19.0) | TRANSCRIPTION ACTIVATOR MSS11 | Family | dbd | tf_specific_non_dbd | review, domain or family | InterPro 110.0 `entries.json` (database PANTHER, integrated in no entry, 4 subfamily models); PANTHER 19.0 `PAINT_Annotations/PTHR45093.json` and `Tree_MSF/PTHR45093.tree` |
+| IPR053157 | InterPro (110.0) | Sterol regulatory element-binding protein Upc2/Ecm22 | Family | dbd | tf_specific_non_dbd | family review | InterPro 110.0 `entries.json` (database InterPro, Family; member signatures: PTHR47784) |
+| IPR052635 | InterPro (110.0) | Secondary Metabolite Biosynthesis Regulator | Family | dbd | tf_specific_non_dbd | family review | InterPro 110.0 `entries.json` (database InterPro, Family; member signatures: PTHR39607) |
 | IPR036887 | InterPro (110.0) | HTH APSES-type DNA-binding domain superfamily | Homologous_superfamily | dbd | superfamily_suspected | review, superfamily | InterPro 110.0 `entries.json` (database InterPro, Homologous_superfamily; member signatures: G3DSA:3.10.260.10, SSF54616) |
 | IPR013088 | InterPro (110.0) | Zinc finger, NHR/GATA-type | Homologous_superfamily | dbd | superfamily_suspected | review, superfamily | InterPro 110.0 `entries.json` (database InterPro, Homologous_superfamily; member signatures: G3DSA:3.30.50.10) |
 | IPR036910 | InterPro (110.0) | High mobility group box domain superfamily | Homologous_superfamily | dbd | superfamily_suspected | review, superfamily | InterPro 110.0 `entries.json` (database InterPro, Homologous_superfamily; member signatures: G3DSA:1.10.30.10, SSF47095) |
