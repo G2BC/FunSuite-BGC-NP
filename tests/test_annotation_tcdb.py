@@ -64,7 +64,14 @@ FAMILIES = FIXTURE / "families.sample.tsv"
 SUBSTRATES = FIXTURE / "substrates.sample.tsv"
 PAGE = FIXTURE / "browse.sample.html"
 SAMPLE = "NC_007199.1"
-LIMIT = TimeLimit.fixed("test", 600, "test")
+
+
+def fresh_limit() -> TimeLimit:
+    """A ten-minute limit that starts now. A limit made when the module is imported starts at collection, so it
+    ends ten minutes into the test session whatever the test does."""
+    return TimeLimit.fixed("test", 600, "test")
+
+
 #: The consolidated BGCs of the fixture's chromosome 6 proteins, and one test BGC holding the four proteins of the rest of
 #: the genome (README.md says what each protein shows).
 BGCS: dict[str, list[str]] = {
@@ -926,7 +933,7 @@ class TestTheAnnotator:
 def test_funsuite_tcdb_writes_its_table_and_record(tmp_path):
     proteins = [(sequence_key(seq), seq) for seq in _proteins().values()]
     identities = {sequence_key(seq): ((tag,), ("BGC_X",)) for tag, seq in _proteins().items()}
-    record = run_tcdb(proteins, tmp_path / "out", 2, LIMIT, identities=identities, search=FixtureSearch())
+    record = run_tcdb(proteins, tmp_path / "out", 2, fresh_limit(), identities=identities, search=FixtureSearch())
     assert (record["queries"], record["queries_with_hit"], record["queries_with_family"], record["hits"]) == (12, 11, 11, 93)
     assert (record["queries_with_subfamily"], record["queries_with_substrate"]) == (8, 4)
     assert record["method"] == "upstream:diamond@2.2.8" and record["snapshot_date"] == "2026-11-04" and record["database"] == "TCDB"
@@ -1038,7 +1045,7 @@ def test_the_real_build_and_search_on_the_fixture_records(tmp_path, monkeypatch)
     tdb.build_database(root, fetch=fetch, threads=2)
     assert tdb.check_tcdb_health()["ready"]
     proteins = [(sequence_key(seq), seq) for seq in _proteins().values()]
-    run_tcdb(proteins, tmp_path / "out", 2, LIMIT, search=tdb.TcdbSearch(root))
+    run_tcdb(proteins, tmp_path / "out", 2, fresh_limit(), search=tdb.TcdbSearch(root))
     found = {r["query"]: r["tc_id"] for r in csv.DictReader((tmp_path / "out" / annotator.STANDALONE_TABLE).open(), delimiter="\t")}
     best: dict[str, str] = {}
     for hit in sorted(parse_hits((FIXTURE / "diamond_tcdb.tsv").read_text(encoding="utf-8")), key=lambda h: (-h["bitscore"], h["evalue"], h["sseqid"])):
@@ -1055,6 +1062,6 @@ def test_the_installed_database_answers_like_the_fixture(tmp_path):
         pytest.skip("the TCDB database is not installed: " + "; ".join(health["errors"]))
     query = tmp_path / "query.faa"
     query.write_text("".join(f">{sequence_key(seq)}\n{seq}\n" for seq in _proteins().values()), encoding="utf-8")
-    hits, _ = tdb.TcdbSearch().search(query, tmp_path, 2, LIMIT)
+    hits, _ = tdb.TcdbSearch().search(query, tmp_path, 2, fresh_limit())
     key = lambda h: (h["qseqid"], h["sseqid"])  # noqa: E731
     assert sorted(hits, key=key) == sorted(parse_hits((FIXTURE / "diamond_tcdb.tsv").read_text(encoding="utf-8")), key=key)

@@ -51,7 +51,14 @@ FIXTURE = REPO_ROOT / "tests" / "fixtures" / "annotation" / "merops"
 LIBRARY = FIXTURE / "meropsscan.sample.lib"
 FAMILY_SQL = FIXTURE / "family.sample.sql"
 SAMPLE = "NC_007199.1"
-LIMIT = TimeLimit.fixed("test", 600, "test")
+
+
+def fresh_limit() -> TimeLimit:
+    """A ten-minute limit that starts now. A limit made when the module is imported starts at collection, so it
+    ends ten minutes into the test session whatever the test does."""
+    return TimeLimit.fixed("test", 600, "test")
+
+
 #: The consolidated BGCs of the fixture's chromosome 6 proteins, and one test BGC holding two proteins of the rest of the
 #: genome (README.md says what each protein shows).
 BGCS: dict[str, list[str]] = {
@@ -786,7 +793,7 @@ class TestTheAnnotator:
 def test_funsuite_merops_writes_its_table_and_record(tmp_path):
     proteins = [(sequence_key(seq), seq) for seq in _proteins().values()]
     identities = {sequence_key(seq): ((tag,), ("BGC_X",)) for tag, seq in _proteins().items()}
-    record = run_merops(proteins, tmp_path / "out", 2, LIMIT, identities=identities, search=FixtureSearch())
+    record = run_merops(proteins, tmp_path / "out", 2, fresh_limit(), identities=identities, search=FixtureSearch())
     assert record["queries"] == 12 and record["queries_with_family"] == 10 and record["hits"] == 37
     assert record["method"] == "upstream:diamond@2.2.8" and record["release"] == "12.5" and record["database"] == "MEROPS"
     assert record["library"]["name"] == "meropsscan.lib" and record["families"]["S08"] == 1
@@ -892,7 +899,7 @@ def test_the_real_build_and_search_on_the_fixture_library(tmp_path, monkeypatch)
     mdb.build_database(root, fetch=fetch, threads=2)
     assert mdb.check_merops_health()["ready"]
     proteins = [(sequence_key(seq), seq) for seq in _proteins().values()]
-    run_merops(proteins, tmp_path / "out", 2, LIMIT, search=mdb.MeropsSearch(root))
+    run_merops(proteins, tmp_path / "out", 2, fresh_limit(), search=mdb.MeropsSearch(root))
     found = {r["query"]: r["mernum"] for r in csv.DictReader((tmp_path / "out" / annotator.STANDALONE_TABLE).open(), delimiter="\t")}
     expected: dict[str, str] = {}
     for hit in sorted(parse_hits((FIXTURE / "diamond_merops.tsv").read_text(encoding="utf-8")), key=lambda h: (-h["bitscore"], h["evalue"], h["sseqid"])):
@@ -909,6 +916,6 @@ def test_the_installed_database_answers_like_the_fixture(tmp_path):
         pytest.skip("the MEROPS database is not installed: " + "; ".join(health["errors"]))
     query = tmp_path / "query.faa"
     query.write_text("".join(f">{sequence_key(seq)}\n{seq}\n" for seq in _proteins().values()), encoding="utf-8")
-    hits, _ = mdb.MeropsSearch().search(query, tmp_path, 2, LIMIT)
+    hits, _ = mdb.MeropsSearch().search(query, tmp_path, 2, fresh_limit())
     key = lambda h: (h["qseqid"], h["sseqid"])  # noqa: E731
     assert sorted(hits, key=key) == sorted(parse_hits((FIXTURE / "diamond_merops.tsv").read_text(encoding="utf-8")), key=key)

@@ -43,7 +43,12 @@ from funsuite_bgc_np.reporting import TimeLimit
 
 SAMPLE = "SSB_TEST.1"
 SETTINGS = sl.Settings.from_defaults(TOOL_DEFAULTS["structure_search"])
-LIMIT = TimeLimit.fixed("test", 600, "test")
+
+
+def fresh_limit() -> TimeLimit:
+    """A ten-minute limit that starts now. A limit made when the module is imported starts at collection, so it
+    ends ten minutes into the test session whatever the test does."""
+    return TimeLimit.fixed("test", 600, "test")
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -536,7 +541,7 @@ def _context(sample: Path, **options: Any) -> AnnotatorContext:
         sample_dir=scope.sample_dir,
         consolidated_report=scope.consolidated_report,
         cpus=2,
-        limit=LIMIT,
+        limit=fresh_limit(),
         log=lambda line: None,
         proteins=scope.proteins,
         bgcs=scope.bgcs,

@@ -55,7 +55,13 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 SRC = REPO_ROOT / "src" / "funsuite_bgc_np"
 FIXTURE = REPO_ROOT / "tests" / "fixtures" / "annotation" / "localizer" / "effector_testing_results.txt"
 SAMPLE = "SYN_001"
-LIMIT = TimeLimit.fixed("test", 600, "test")
+
+
+def fresh_limit() -> TimeLimit:
+    """A ten-minute limit that starts now. A limit made when the module is imported starts at collection, so it
+    ends ten minutes into the test session whatever the test does."""
+    return TimeLimit.fixed("test", 600, "test")
+
 
 #: Six synthetic proteins of 60 to 65 residues in two BGCs; the stand-in's calls are chosen by ``len(sequence) % 4``.
 GENES = [f"SYN_{i:03d}" for i in range(1, 7)]
@@ -222,7 +228,7 @@ def _context(sample: Path, host: str = "plant", *, rows: dict[str, Any] | None =
         sample_dir=sample,
         consolidated_report=sample / step_reports.BGC_MINING_REPORT,
         cpus=1,
-        limit=limit or LIMIT,
+        limit=limit or fresh_limit(),
         log=lambda _message: None,
         proteins=proteins,
         rows=_signal_rows() if rows is None else rows,
@@ -393,7 +399,7 @@ class TestTheScope:
 
 class TestTheRun:
     def test_the_arguments_are_upstreams_effector_mode_on_a_mature_sequence(self, tmp_path: Path, installed: Path):
-        run = lz.run_localizer([("G1", PROTEINS[GENES[0]])], tmp_path / "work", LIMIT)
+        run = lz.run_localizer([("G1", PROTEINS[GENES[0]])], tmp_path / "work", fresh_limit())
         seen = json.loads((tmp_path / "work" / "stand_in_seen.json").read_text(encoding="utf-8"))
         assert seen["argv"][0] == "-e" and seen["argv"][1] == "-M", "the mature sequence is given, never upstream's fixed -S 20"
         assert "-S" not in seen["argv"]
@@ -401,13 +407,13 @@ class TestTheRun:
 
     def test_only_the_table_the_input_and_the_log_are_kept(self, tmp_path: Path, installed: Path):
         work = tmp_path / "work"
-        lz.run_localizer([("G1", PROTEINS[GENES[0]])], work, LIMIT)
+        lz.run_localizer([("G1", PROTEINS[GENES[0]])], work, fresh_limit())
         kept = {p.name for p in work.iterdir()}
         assert kept == {"input.faa", lz.TABLE_FILE, "localizer.log", "stand_in_seen.json"}
         assert not (work / "out").exists() and not (work / "tmp").exists(), "upstream's output folder and scratch directory are removed"
 
     def test_the_environment_is_the_helper_environments(self, tmp_path: Path, installed: Path):
-        lz.run_localizer([("G1", PROTEINS[GENES[0]])], tmp_path / "work", LIMIT)
+        lz.run_localizer([("G1", PROTEINS[GENES[0]])], tmp_path / "work", fresh_limit())
         seen = json.loads((tmp_path / "work" / "stand_in_seen.json").read_text(encoding="utf-8"))
         assert seen["java_home"].endswith("lib/jvm")
         assert seen["path"][0].endswith("bin") and seen["path"][1].endswith("lib/jvm/bin"), "pepstats, perl and java are started by name"
@@ -419,16 +425,16 @@ class TestTheRun:
     def test_a_table_that_does_not_name_the_proteins_given_is_refused(self, tmp_path: Path, installed: Path, monkeypatch: pytest.MonkeyPatch):
         monkeypatch.setattr(lz, "parse_table", lambda _text: [lz.LocalizerResult("OTHER", ())])
         with pytest.raises(lz.LocalizerError, match="not, in order"):
-            lz.run_localizer([("G1", PROTEINS[GENES[0]])], tmp_path / "work", LIMIT)
+            lz.run_localizer([("G1", PROTEINS[GENES[0]])], tmp_path / "work", fresh_limit())
 
     def test_an_exit_zero_with_no_results_file_is_refused_because_upstreams_usage_exits_zero(self, tmp_path: Path, installed: Path):
         (installed / lz.SCRIPT).write_text("import sys\nprint('usage: ...')\nsys.exit()\n", encoding="utf-8")
         with pytest.raises(lz.LocalizerError, match="wrote no Results.txt"):
-            lz.run_localizer([("G1", PROTEINS[GENES[0]])], tmp_path / "work", LIMIT)
+            lz.run_localizer([("G1", PROTEINS[GENES[0]])], tmp_path / "work", fresh_limit())
 
     def test_no_protein_is_refused(self, tmp_path: Path, installed: Path):
         with pytest.raises(lz.LocalizerError, match="no protein"):
-            lz.run_localizer([], tmp_path / "work", LIMIT)
+            lz.run_localizer([], tmp_path / "work", fresh_limit())
 
 
 # --------------------------------------------------------------------------------------------------------------------

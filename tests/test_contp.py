@@ -56,7 +56,13 @@ from funsuite_bgc_np.setup_tools import KNOWN_TOOLS, SETUP_STEP_BY_TOOL, require
 REPO_ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = REPO_ROOT / "tests" / "fixtures" / "annotation" / "contp"
 SAMPLE = "NC_TEST.1"
-LIMIT = TimeLimit.fixed("test", 600, "test")
+
+
+def fresh_limit() -> TimeLimit:
+    """A ten-minute limit that starts now. A limit made when the module is imported starts at collection, so it
+    ends ten minutes into the test session whatever the test does."""
+    return TimeLimit.fixed("test", 600, "test")
+
 
 # --------------------------------------------------------------------------------------------------------------------
 # A stand-in model: the distance of a protein to its nearest TC prototype depends on its composition
@@ -732,7 +738,7 @@ class TestTheAnnotator:
 def test_funsuite_contp_writes_its_table_and_record(tmp_path):
     proteins = [(sequence_key(seq), seq) for seq in PROTEINS.values()]
     identities = {sequence_key(seq): ((tag,), ("BGC_X",)) for tag, seq in PROTEINS.items()}
-    record = run_contp(proteins, tmp_path / "out", 2, LIMIT, identities=identities, driver=StubDriver(), device="cpu")
+    record = run_contp(proteins, tmp_path / "out", 2, fresh_limit(), identities=identities, driver=StubDriver(), device="cpu")
     assert record["queries"] == 5 and record["queries_scored"] == 3 and record["queries_not_assessed"] == 2 and record["queries_within_cutoff"] == 2
     assert record["method"] == "upstream:contp@1.0.0" and record["max_distance"] == 0.55 and record["commit"] == cp.CONTP_COMMIT
     assert record["driver"]["device"] == "cpu" and "Non-Commercial" in record["licence"]

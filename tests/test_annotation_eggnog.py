@@ -58,7 +58,14 @@ from funsuite_bgc_np.reporting import TimeLimit
 REPO_ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = REPO_ROOT / "tests" / "fixtures" / "annotation" / "eggnog_mapper"
 SAMPLE = "NC_007199.1"
-LIMIT = TimeLimit.fixed("test", 600, "test")
+
+
+def fresh_limit() -> TimeLimit:
+    """A ten-minute limit that starts now. A limit made when the module is imported starts at collection, so it
+    ends ten minutes into the test session whatever the test does."""
+    return TimeLimit.fixed("test", 600, "test")
+
+
 #: The consolidated BGCs of the test tree (README.md says what each protein shows).
 BGCS: dict[str, list[str]] = json.loads((FIXTURE / "bgcs.json").read_text(encoding="utf-8")) if (FIXTURE / "bgcs.json").is_file() else {}
 
@@ -1135,8 +1142,8 @@ class TestTheOptInSensitiveSearchIsWiredInEveryPath:
         from funsuite_bgc_np.bgc_annotate.refhits import read_query_fasta
 
         proteins, _skipped = read_query_fasta(query)
-        default = run_eggnog(proteins, tmp_path / "default", 2, LIMIT)
-        sensitive = run_eggnog(proteins, tmp_path / "sensitive", 2, LIMIT, sensitive=True)
+        default = run_eggnog(proteins, tmp_path / "default", 2, fresh_limit())
+        sensitive = run_eggnog(proteins, tmp_path / "sensitive", 2, fresh_limit(), sensitive=True)
         assert fixture_run.settings == [eg.options(), eg.options(sensitive=True)]
         assert (default["search"]["mode"], sensitive["search"]["mode"]) == ("default", "sensitive")
         assert sensitive["options"]["dmnd_sensmode"] == "sensitive" and default["options"]["dmnd_sensmode"] == "default"
@@ -1207,7 +1214,7 @@ def _evidence(sample: Path) -> Path:
 
 
 def _context(root: Path) -> AnnotatorContext:
-    return AnnotatorContext(sample_id=SAMPLE, sample_dir=root, consolidated_report=root / "report.json", cpus=1, limit=LIMIT, log=lambda line: None)
+    return AnnotatorContext(sample_id=SAMPLE, sample_dir=root, consolidated_report=root / "report.json", cpus=1, limit=fresh_limit(), log=lambda line: None)
 
 
 class TestTheReadingKey:
@@ -1293,7 +1300,7 @@ def test_funsuite_eggnog_writes_its_table_and_record(tmp_path, fixture_run):
     from funsuite_bgc_np.bgc_annotate.refhits import read_query_fasta
 
     proteins, skipped = read_query_fasta(query)
-    record = run_eggnog(proteins, tmp_path / "out", 2, LIMIT)
+    record = run_eggnog(proteins, tmp_path / "out", 2, fresh_limit())
     assert (record["queries"], record["queries_with_seed_ortholog"], record["queries_annotated"]) == (13, 12, 11)
     assert record["queries_dropped"] == {"no_donor_orthologs": 1} and record["method"] == "upstream:eggnog-mapper@3.0.0-beta6"
     assert record["database_release"] == "7.0.0" and record["diamond_version"] == eg.DIAMOND_VERSION
