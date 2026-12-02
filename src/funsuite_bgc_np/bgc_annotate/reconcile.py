@@ -358,6 +358,9 @@ class ProteinClass:
     #: ``True``: the class's ``product_name`` is read after every other rung of the ladder (the signature rungs and the structural neighbour's), so it names only a gene that nothing else names
     #: and never replaces a name another rung gives; ``False``: rung N4's place, above the KO and InterPro rungs.
     product_name_last: bool = False
+    #: The class has no catalytic residue for the integrity check to read (its ``enzyme`` stays true for the EC veto): a gene with no integrity row is ``not_applicable``, and the class
+    #: alone does not make it an enzyme for the flag ``e1_without_integrity_check``.
+    no_catalytic_residue: bool = False
     #: The EC groups whose IUBMB definition is this class (card T534: ``2.1.1.`` methyltransferases): a characterized reference whose EC
     #: numbers all lie in them names this class for a gene that has none. Not ``ec_prefixes``, the allow-list of the consistency check.
     ec_defines: tuple[str, ...] = ()
@@ -962,6 +965,8 @@ def parse_resources(
         product_name_last = raw.get("product_name_last", False)
         _require(isinstance(product_name_last, bool), f"{where}: product_name_last is true or false")
         _require(not product_name_last or product_name is not None, f"{where}: product_name_last needs a product_name")
+        no_catalytic_residue = raw.get("no_catalytic_residue", False)
+        _require(isinstance(no_catalytic_residue, bool), f"{where}: no_catalytic_residue is true or false")
         classes.append(
             ProteinClass(
                 id=class_id,
@@ -983,6 +988,7 @@ def parse_resources(
                 subclass_fallback_prefixes=tuple(str(prefix) for prefix in subclass_fallback_prefixes),
                 product_name=product_name,
                 product_name_last=product_name_last,
+                no_catalytic_residue=no_catalytic_residue,
                 ec_defines=tuple(str(prefix) for prefix in raw.get("ec_defines") or ()),
                 label_step_0=str(raw["label_step_0"]) if raw.get("label_step_0") else None,
                 fallback=fallback_matcher,
@@ -1929,7 +1935,8 @@ def _integrity_call(integrity_rows: Sequence[Row], component_label: str | None, 
     (``integrity_rows``: ``catalytic_integrity``'s and the counted domains of antiSMASH's active-site finder) and of the gene's Starship component; the
     kind is that of the check that gave it (a row names its kind in a qualifier, a row that names none is of the default kind, a component's state is
     of the component rule's kind), the first of ``kinds.precedence`` when checks of both kinds give the label. With no verdict the class decides
-    (``no_verdict``): a check of the class's kind applies and no rule covers the gene's domains, or the gene has no class and no check applies.
+    (``no_verdict``): a check of the class's kind applies and no rule covers the gene's domains, or the gene has no class (or a class with ``no_catalytic_residue``) and no
+    check applies.
     ``ran``: whether the residue-rule annotator searched the gene; when it did not and nothing else gave a verdict, the label is ``None``."""
     rule = res.policies["integrity"]
     severity = list(rule["severity"])
@@ -1953,7 +1960,7 @@ def _integrity_call(integrity_rows: Sequence[Row], component_label: str | None, 
         return IntegrityCall(label, next(kind for kind in kinds["precedence"] if verdicts.get(kind) == label), source)
     if not ran:
         return IntegrityCall(None, None)
-    entry = rule["no_verdict"]["no_class" if klass is None else "enzyme_class" if klass.enzyme else "other_class"]
+    entry = rule["no_verdict"]["no_class" if klass is None or klass.no_catalytic_residue else "enzyme_class" if klass.enzyme else "other_class"]
     return IntegrityCall(str(entry["integrity"]), None if entry["kind"] is None else str(entry["kind"]))
 
 
@@ -2036,7 +2043,7 @@ def _e1_integrity_gate(
 def _is_enzyme(klass: ProteinClass | None, ec: Sequence[str], reaction_class: str | None, role: str, res: Resources) -> bool:
     """Whether the call shows the protein to be an enzyme (P16's ``enzyme_signs``): its protein class is an enzyme family, it has an accepted EC number or a
     reaction class, or its role is one of the enzymatic roles the policy lists. A protein with none of these has no catalytic residue for the integrity check to read."""
-    return bool((klass is not None and klass.enzyme) or ec or reaction_class or role in res.policy("P16")["enzyme_signs"]["roles"])
+    return bool((klass is not None and klass.enzyme and not klass.no_catalytic_residue) or ec or reaction_class or role in res.policy("P16")["enzyme_signs"]["roles"])
 
 
 def _stated_ecs(row: Row) -> tuple[list[str], list[str]]:

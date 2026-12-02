@@ -115,10 +115,43 @@ class TestTheClasses:
             klass = SHIPPED.klass(klass_id)
             assert (klass.role, klass.product_name, klass.product_name_last) == (None, name, True), klass_id
         assert {k.id for k in SHIPPED.classes if k.product_name_last} == {*NAMING_CLASSES, *NAME_LAST_ROLE_CLASSES}
-        # `enzyme: true` and no `ec_prefixes`: a class of a family says nothing of a gene's reaction, so an accepted EC and the integrity label stay what they were
+        # `enzyme: true` and no `ec_prefixes`: a class of a family says nothing of a gene's reaction, so an accepted EC stays what it was (the integrity label of the classes that
+        # have no catalytic residue is the next test's)
         assert all(SHIPPED.klass(k).enzyme and not SHIPPED.klass(k).ec_prefixes for k in (*ROLE_CLASSES, *NAMING_CLASSES))
         # no role is added: the nine classes give two roles that exist, the naming classes none
         assert {SHIPPED.klass(k).role for k in ROLE_CLASSES} == {"other_cellular", "other_enzymatic"} and len(rc.vocabulary().roles) == 20
+
+    NO_CATALYTIC_RESIDUE = (
+        "het_domain", "helo_domain", "chromatin_reader", "cyclin", "dnaj_co_chaperone", "endosulfine", "ankyrin_repeat_protein", "f_box_protein", "btb_poz_protein",
+        "leucine_rich_repeat_protein", "tpr_repeat_protein", "wd40_repeat_protein", "kelch_repeat_protein", "kinase_like_fold_protein", "pth11_like_rhodopsin_protein",
+    )
+    #: Classes that say `enzyme: true` and are or contain an enzyme: left without the key (what their catalytic part is: the NACHT or NB-ARC NTPase, a SPOK kinase-like and
+    #: nuclease pair, the RING E3 ligase, the ATPase of an Hsp70, the ATPase of BCS1, the GTPase of a dynamin, a transposase, a domesticated transposase, the tyrosine recombinase
+    #: of a Starship captain, a TCDB accessory factor of a transporter).
+    LEFT_FOR_REVIEW = (
+        "nlr_like", "spore_killer", "ring_finger_protein", "hsp70_chaperone", "bcs1_mitochondrial_chaperone", "dynamin_like_gtpase", "transposable_element",
+        "domesticated_transposase", "starship_captain", "tcdb_accessory_factor",
+    )
+
+    def test_the_classes_with_no_catalytic_residue_keep_their_enzyme_key_and_read_not_applicable(self):
+        """`no_catalytic_residue` is read in two places: the label of a gene with no integrity row (not_applicable, no kind, where `enzyme: true` gave not_assessed of the kind
+        catalytic) and the enzyme test of the flag e1_without_integrity_check (the class alone does not make the gene an enzyme; an accepted EC, a reaction class or an
+        enzymatic role still does). `enzyme` is unchanged on every class, and the key is on exactly the classes that have no catalytic part."""
+        assert {k.id for k in SHIPPED.classes if k.no_catalytic_residue} == set(self.NO_CATALYTIC_RESIDUE)
+        assert all(SHIPPED.klass(k).enzyme for k in self.NO_CATALYTIC_RESIDUE)  # `enzyme` keeps its meaning for the EC veto and is not changed
+        assert not any(SHIPPED.klass(k).no_catalytic_residue for k in self.LEFT_FOR_REVIEW)
+        res = rc.load_resources()
+        for klass_id in self.NO_CATALYTIC_RESIDUE:
+            call = rc._integrity_call([], None, SHIPPED.klass(klass_id), True, res)
+            assert (call.label, call.kind) == ("not_applicable", None), klass_id
+            assert not rc._is_enzyme(SHIPPED.klass(klass_id), [], None, "other_cellular", res), klass_id
+            assert rc._is_enzyme(SHIPPED.klass(klass_id), ["3.1.1.1"], None, "other_cellular", res)  # an accepted EC number still shows an enzyme
+            assert rc._is_enzyme(SHIPPED.klass(klass_id), [], "EC 3.1.1.-", "other_cellular", res)  # and so does a reaction class
+            assert rc._is_enzyme(SHIPPED.klass(klass_id), [], None, "tailoring", res)  # and an enzymatic role
+        for klass_id in self.LEFT_FOR_REVIEW:  # an enzyme or a class that holds one: `not_assessed` of the kind catalytic without a row, and an enzyme for the flag
+            call = rc._integrity_call([], None, SHIPPED.klass(klass_id), True, res)
+            assert (call.label, call.kind) == ("not_assessed", "catalytic") or not SHIPPED.klass(klass_id).enzyme, klass_id
+            assert rc._is_enzyme(SHIPPED.klass(klass_id), [], None, "other_cellular", res) == SHIPPED.klass(klass_id).enzyme, klass_id
 
     def test_a_class_name_is_a_fixed_point_of_the_cleaning_rules(self):
         from funsuite_bgc_np.bgc_annotate import product_names as pn
@@ -327,10 +360,10 @@ class TestTheTexts:
         names_start = CLASS_MAP_TEXT.index("# ---------------------------------------------------------------- protein families that name a class")
         added = CLASS_MAP_TEXT[roles_start:tcdb_start] + CLASS_MAP_TEXT[names_start:]
         assert not re.search(r"\bT\d{3}\b|\bdecision \d+|the user|\bPI\b", added)
-        version = CLASS_MAP_TEXT[CLASS_MAP_TEXT.index('version: "1.18.0"') : CLASS_MAP_TEXT.index("1.17.0 (T826,")]
+        version = CLASS_MAP_TEXT[CLASS_MAP_TEXT.index('version: "1.19.0"') : CLASS_MAP_TEXT.index("1.17.0 (T826,")]
         assert not re.search(r"\bT\d{3}\b|the user", version)
 
     def test_the_meaning_of_other_cellular_names_the_family_route(self):
         meaning = yaml.safe_load((RESOURCES.parent / "annotation_vocab.yaml").read_text(encoding="utf-8"))["roles"]["other_cellular"]["meaning"]
         assert "a protein of a family the class map names" in meaning
-        assert rc.vocabulary().version == "1.30.0" and SHIPPED.versions["class_map"] == "1.18.0"
+        assert rc.vocabulary().version == "1.30.0" and SHIPPED.versions["class_map"] == "1.19.0"
