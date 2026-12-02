@@ -59,7 +59,7 @@ python tests/benchmark/virulence_calibration.py m1b --phibase-root <FUNSUITE_PHI
 python tests/benchmark/virulence_calibration.py m3 --phibase-root <FUNSUITE_PHIBASE_DIR> --list-gold gold.faa
 funsuite funvfpred --fasta gold.faa --output funvfpred/ --cpus 3 --training-overlap all   # 522 s for the 206 proteins at 3 CPUs; writes funvfpred_scores.tsv (accession, score), funvfpred_training_overlap.tsv (accession, stratum, best hit; no header) and funvfpred.json
 python tests/benchmark/virulence_calibration.py m3 --phibase-root <FUNSUITE_PHIBASE_DIR> --scores funvfpred/funvfpred_scores.tsv --overlap funvfpred/funvfpred_training_overlap.tsv --run funvfpred/funvfpred.json --write-record
-# measurements 4 and 5: on the tree of a benchmark genome whose annotation covers every gene (a Gene Prediction input, or BGC Annotate over a proteome), --host-context plant or both
+# measurements 4 and 5: on the tree of a benchmark genome whose annotation covers every gene (only a Gene Prediction input has that today: a genome input is annotated in its BGCs' genes only), --host-context plant or both
 python tests/benchmark/virulence_calibration.py m4 --tree results/<sample> --write-record
 python tests/benchmark/virulence_calibration.py m5 --tree results/<sample> --genome-length-bp <bp> --write-record
 ```
@@ -347,7 +347,7 @@ the default host is the design of the `unknown_host` call (`judgement_calls.unkn
   licensed copy, on the host. The literature value is 8 to 16 % (Jones et al. 2021, doi:10.1038/s41598-021-99363-0). Measurement 4 must exist before the secretion gate may lower any level
   (`secretion_lowering_requires`).
 * **5, the false-positive load.** `m5 --tree --genome-length-bp` counts the genes whose virulence block holds `supported` or `candidate` per megabase, by association and level. It needs a run over every gene of the genome
-  (Gene Prediction, or BGC Annotate over a proteome): on a genome input BGC Annotate annotates the BGCs' genes only.
+  (a Gene Prediction input has one today): on a genome input BGC Annotate annotates the BGCs' genes only, so the genome runs of the calibration campaign (`calibration_campaign.md`) cannot give measurements 4 and 5 until BGC Mining can put every gene of a genome in the scope.
 
 The functions (`secretome_penalty`, `candidates_per_megabase`, `evaluate_scores`) and the two commands are tested on small synthetic tables; the commands were run on a planted tree for their column formats only, and no result of
 measurements 3 to 5 is recorded.
