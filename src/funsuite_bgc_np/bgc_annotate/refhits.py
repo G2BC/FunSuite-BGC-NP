@@ -436,17 +436,20 @@ class ReferenceHomology(Annotator):
         self._relations: taxrel.RelationContext | None = None
         self._taxonomy: Taxonomy | None = None
         self._holdout: holdout_mod.HoldoutFilter | None = None
+        self._depth = refdb.DEFAULT_SEARCH_DEPTH
 
     def describe(self, context: AnnotatorContext) -> AnnotatorDescription:
-        search = self.search_class(benchmark=self.benchmark)
+        # a hold-out the caller asked for (never one in production), and the depth of the search it reads (production's 25 unless the hold-out asks for more)
+        request = (context.options or {}).get(holdout_mod.REFERENCE_HOLDOUT_OPTION) or holdout_mod.HoldoutRequest()
+        depth = request.search_depth
+        search = self.search_class(benchmark=self.benchmark, depth=depth)
         version = search.version(context.limit)
         databases = search.databases()
         manifest = search.manifest
         # T437: the genome's taxon and the pinned taxonomy, once per run (a missing index is the pre-flight's failure; nothing downloads here)
         taxonomy = Taxonomy.open_installed()
         relations = taxrel.RelationContext.build(taxonomy, context.sample_taxon)
-        # T441 (a): a hold-out the caller asked for (never one in production), refused when it cannot be run as asked (a taxid the taxonomy does not know, a genome with no taxon)
-        request = (context.options or {}).get(holdout_mod.REFERENCE_HOLDOUT_OPTION) or holdout_mod.HoldoutRequest()
+        # a hold-out is refused when it cannot be run as asked (a taxid the taxonomy does not know, a genome with no taxon)
         try:
             holdout = holdout_mod.HoldoutFilter(request, relations, taxonomy) if request.active else None
         except holdout_mod.HoldoutError:
@@ -456,7 +459,7 @@ class ReferenceHomology(Annotator):
             if self._taxonomy is not None:
                 self._taxonomy.close()
             self._taxonomy, self._relations, self._holdout = taxonomy, relations, holdout
-            self._search, self._version = search, version
+            self._search, self._version, self._depth = search, version, depth
             self._seconds, self._searched, self._hits = 0.0, 0, 0
         genome = relations.sample
         context.log(
@@ -478,6 +481,11 @@ class ReferenceHomology(Annotator):
         )
         if holdout is not None:
             context.log(f"{ANNOTATOR}: HOLD-OUT {request.mode}: {request.words(holdout.record()['excluded_taxa'])} are left out of the rows when the kept DIAMOND tables are read")
+            if request.deeper:
+                context.log(
+                    f"{ANNOTATOR}: the search keeps {holdout_mod.depth_words(depth)} per query and database (--reference-search-depth); the rows are the "
+                    f"{holdout_mod.max_targets()} best hits that stay once the hold-out is applied"
+                )
         context.log(
             f"{ANNOTATOR}: DIAMOND {version} against "
             + ", ".join(f"{db.title} {db.release} ({db.entries} proteins)" for db in databases)
@@ -488,7 +496,7 @@ class ReferenceHomology(Annotator):
             version_source="live",
             databases=records,
             parameters={
-                "diamond_options": list(refdb.SEARCH_OPTIONS),
+                "diamond_options": list(refdb.search_options(depth)),
                 "databases": {
                     db.key: {"release": db.release, "fasta_sha256": db.fasta_sha256, "refs_sha256": db.refs_sha256, "entries": db.entries}
                     for db in databases
@@ -508,6 +516,7 @@ class ReferenceHomology(Annotator):
                     Path("<chunk>/diamond_<db>.tsv"),
                     Path("<tmpdir>"),
                     context.cpus,
+                    refdb.search_options(depth),
                 )
             ),
         )
@@ -627,7 +636,12 @@ class ReferenceHomology(Annotator):
             context.log(
                 f"{ANNOTATOR}: hold-out {self._holdout.request.mode}: {tally.hits_removed} of {tally.hits_read} hit(s) left out "
                 f"({', '.join(f'{count} {reason}' for reason, count in tally.removed.items())}); {tally.kept_taxon_not_assessed} kept for want of a taxon; "
-                f"{len(tally.queries_possibly_depleted)} protein(s) may have lost a reference that would now rank (the kept tables hold {holdout_mod.max_targets()} targets a query)"
+                + (
+                    f"exact: no table was full once the hold-out was applied (the search keeps {holdout_mod.depth_words(self._depth)} per query and database)"
+                    if not tally.queries_possibly_depleted
+                    else f"{len(tally.queries_possibly_depleted)} protein(s) may have lost a reference that would now rank "
+                    f"(the kept tables hold {holdout_mod.depth_words(self._depth)} per query and database; --reference-search-depth searches deeper)"
+                )
             )
         if self._entry_summary is not None:
             summary["mibig_entry_similarity"] = self._entry_summary
@@ -635,7 +649,7 @@ class ReferenceHomology(Annotator):
             summary["funbgcs_entry_similarity"] = self._funbgcs_summary
         summary["diamond"] = {
             "version": self._version,
-            "options": list(refdb.SEARCH_OPTIONS),
+            "options": list(refdb.search_options(self._depth)),
             "proteins_searched_now": searched,
             "proteins_from_cache": len(context.proteins) - searched,
             "hits_now": hits,
@@ -908,7 +922,7 @@ def run_refhits(
     if raw.exists():
         shutil.rmtree(raw)
     raw.mkdir()
-    search = search or refdb.ReferenceSearch(benchmark=benchmark)
+    search = search or refdb.ReferenceSearch(benchmark=benchmark, depth=holdout.request.search_depth if holdout is not None else refdb.DEFAULT_SEARCH_DEPTH)
     version = search.version(limit)
     started = time.monotonic()
     tally = holdout_mod.HoldoutTally() if holdout is not None else None
@@ -917,7 +931,7 @@ def run_refhits(
     rows, hits, commands = search_rows(search, list(proteins), raw, threads, limit, version, relations, holdout, tally)
     seconds = round(time.monotonic() - started, 3)
     if tally is not None:
-        hits -= tally.hits_removed  # `hits` is the hits that stay (the table's lines); DIAMOND's own count is `holdout.tally.hits_read`
+        hits -= tally.hits_removed + tally.hits_beyond_rows_limit  # `hits` is the hits that stay (the table's lines); DIAMOND's own count is `holdout.tally.hits_read`
     lines = ["\t".join(STANDALONE_COLUMNS)]
     levels: dict[str, int] = {}
     for query, _sequence in proteins:
@@ -956,7 +970,7 @@ def run_refhits(
         "tool_version": version,
         "method": upstream_method("diamond", version),
         "benchmark": benchmark,
-        "options": list(refdb.SEARCH_OPTIONS),
+        "options": list(search.options),
         "commands": commands,
         "databases": [
             {"name": db.key, "title": db.title, "release": db.release, "entries": db.entries, "fasta_sha256": db.fasta_sha256}

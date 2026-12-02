@@ -15,9 +15,15 @@ rule is written:
   of the ``<db>_benchmark`` databases (spec §5 rule 5, ``resources/refhits/leakage.tsv``), which drop the gold set's proteins and the references at 95 % or more of them, applied here to
   the genome's own proteins: the query is the held-out protein, and a reference that copies it is its neighbour. ``pident`` is DIAMOND's, over the alignment, as in the benchmark's neighbour search.
 
-**What stays true of a re-read, and is recorded** (``limits`` of :meth:`HoldoutFilter.record`): DIAMOND keeps at most 25 targets per query and database, so after the left-out hits are
-removed a reference that would now rank among the 25 may be missing from the kept table: a query whose table was full and lost a hit is counted (``queries_possibly_depleted``); an exact
-hold-out searches again. The ranks of the rows are the ranks among the hits that stay.
+**The depth of the search, and what makes a hold-out exact** (``--reference-search-depth``, ``bgc_annotate.reference_search_depth``). Production keeps the 25 best targets per query and database
+(:data:`~funsuite_bgc_np.refhits_db.DEFAULT_SEARCH_DEPTH`). A search of a database *without* the genome's own species gives the 25 best targets of what is left, so a hold-out that only removes
+hits from a table of 25 sees fewer references than that search would: a reference that ranks 26th with the species in is the 25th once the species is out and is not in the table. A hold-out
+therefore asks for a deeper search (a number of at least 25 or ``all``: DIAMOND's ``--max-target-seqs 0``), applies the removals to the deep table and keeps the 25 best hits that stay of each
+query and database as its rows (:meth:`HoldoutFilter.apply`): the rows are what a search of the databases without the held-out references returns, and the rows of a deeper table never
+outnumber production's. A deeper search is asked for only with a hold-out (a request refuses it otherwise: nothing would change but the size of the kept tables) and is part of the annotator's cache key,
+so it is searched in a tree of its own. A table is **full** when it holds as many targets as the depth; a query whose table was full and is left with fewer than 25 hits may have lost a reference
+that would now rank: it is counted (``queries_possibly_depleted``) and named (``possibly_depleted``), and the hold-out is exact (``exact``) when none is. At ``all`` no table can be full, so the
+hold-out is exact by construction; at the default depth it is the re-read that production's tables allow, with the depleted queries counted. The ranks of the rows are the ranks among the hits that stay.
 
 **KnownClusterBlast's hits (T731 item 4, board decision 83, the user's decision of 2026-11-07: "also removes KnownClusterBlast's MIBiG hits of the excluded relation or taxon before the analogue is
 chosen").** ``context_ingest``'s ``mibig_hit`` rows carry the taxon relation of the MIBiG entry they name since T535 (:mod:`~funsuite_bgc_np.bgc_annotate.kcb_entry_taxon`). Under a mode or an excluded taxon the rows of an
@@ -56,6 +62,11 @@ HOLDOUT_MODES: tuple[str, ...] = (NONE, SPECIES, GENUS)
 CURATED_MODE: Mapping[str, str] = {NONE: ho.NO_HOLDOUT, SPECIES: "exclude_species", GENUS: "exclude_genus"}
 #: The identity (a fraction) from which a hit is a neighbour of the genome's own protein: the benchmark databases' ``BENCHMARK_NEIGHBOUR_MIN_PIDENT`` (percent), not a second number.
 NEIGHBOUR_MIN_IDENTITY = refdb.BENCHMARK_NEIGHBOUR_MIN_PIDENT / 100.0
+#: The depth of production's search (DIAMOND's ``--max-target-seqs``): the targets kept per query and database, and the most rows a hold-out keeps for one. ``0`` is DIAMOND's "all targets".
+DEFAULT_SEARCH_DEPTH = refdb.DEFAULT_SEARCH_DEPTH
+ALL_TARGETS = refdb.ALL_TARGETS
+#: How many of the possibly depleted (database, query) pairs a record names (the count is always whole).
+DEPLETED_LISTED = 50
 
 REASON_RELATION = "taxon_relation"
 REASON_TAXON = "excluded_taxon"
@@ -77,8 +88,9 @@ KCB_LIMIT = (
     "per-hit identity: the neighbour rule does not apply to it. Chemical Structure's analog hit is read from BGC Mining's mibig_top_hit and is not held out."
 )
 DEPLETION_NOTE = (
-    "the kept DIAMOND tables hold at most %d targets per query and database; a left-out hit may have kept back a reference that would now rank, which a re-read cannot add "
-    "(queries_possibly_depleted counts the queries whose table was full and lost a hit); search again for an exact hold-out"
+    "the kept DIAMOND tables hold %s per query and database and the rows are the %d best hits that stay once the hold-out is applied; a query whose table was full and is left with fewer than %d hits "
+    "may have lost a reference that would now rank, which a re-read cannot add (queries_possibly_depleted counts them, possibly_depleted names them); a deeper search "
+    "(--reference-search-depth, up to all) makes the hold-out exact"
 )
 
 
@@ -87,9 +99,14 @@ class HoldoutError(ValueError):
 
 
 def max_targets() -> int:
-    """DIAMOND's ``--max-target-seqs`` of ``reference_homology``'s search (the size of a full table)."""
+    """DIAMOND's ``--max-target-seqs`` of production's ``reference_homology`` search: the most hits a query keeps per database, in a production table and in the rows of a hold-out."""
     options = refdb.SEARCH_OPTIONS
     return int(options[options.index("--max-target-seqs") + 1])
+
+
+def depth_words(depth: int) -> str:
+    """A search depth as a sentence says it: ``25 targets`` or ``every target``."""
+    return "every target that passes the e-value and coverage floors" if depth == ALL_TARGETS else f"at most {depth} targets"
 
 
 @dataclass(frozen=True)
@@ -98,6 +115,8 @@ class HoldoutRequest:
 
     mode: str = NONE
     exclude_taxa: tuple[int, ...] = ()
+    #: The targets DIAMOND keeps per query and database (``--reference-search-depth``): production's 25, a larger number or ``0`` (``all``). Only a hold-out may search deeper.
+    search_depth: int = DEFAULT_SEARCH_DEPTH
 
     def __post_init__(self) -> None:
         if self.mode not in HOLDOUT_MODES:
@@ -112,10 +131,25 @@ class HoldoutRequest:
                 raise HoldoutError(f"--exclude-reference-taxon {value!r}: a taxid is a positive number")
             taxa.append(taxid)
         object.__setattr__(self, "exclude_taxa", tuple(sorted(set(taxa))))
+        try:
+            depth = refdb.check_search_depth(self.search_depth)
+        except ValueError as exc:
+            raise HoldoutError(f"--reference-search-depth {self.search_depth!r}: {exc}") from exc
+        object.__setattr__(self, "search_depth", depth)
+        if depth != DEFAULT_SEARCH_DEPTH and not self.active:
+            raise HoldoutError(
+                f"--reference-search-depth {'all' if depth == ALL_TARGETS else depth} belongs to a hold-out: the rows of a search are its {DEFAULT_SEARCH_DEPTH} best hits, so a deeper search "
+                "changes nothing unless references are left out of them (--holdout or --exclude-reference-taxon)"
+            )
 
     @property
     def active(self) -> bool:
         return self.mode != NONE or bool(self.exclude_taxa)
+
+    @property
+    def deeper(self) -> bool:
+        """Whether the search is deeper than production's."""
+        return self.search_depth != DEFAULT_SEARCH_DEPTH
 
     @property
     def needs_genome_taxon(self) -> bool:
@@ -149,15 +183,18 @@ class HoldoutRequest:
         return " and ".join(parts) if parts else "nothing"
 
     def asked(self) -> dict[str, Any]:
-        """What the report's ``metadata.reference_holdout`` and a job's parameters record: the words of the options."""
-        return {"mode": self.mode, "exclude_reference_taxon": list(self.exclude_taxa)}
+        """What the report's ``metadata.reference_holdout`` and a job's parameters record: the words of the options, and for a hold-out the depth of the search it reads (``0`` is every target).
+        Production, which has no hold-out and so no depth to choose, records the mode and the taxa alone, as it always did."""
+        return {"mode": self.mode, "exclude_reference_taxon": list(self.exclude_taxa), **({"search_depth": self.search_depth} if self.active else {})}
 
     def reading_record(self) -> dict[str, Any] | None:
         """The hold-out as the annotator's reading key holds it (:func:`~funsuite_bgc_np.bgc_annotate.refhits.reading_parameters`); ``None`` for production, which leaves the key as it was."""
         if not self.active:
             return None
+        # the depth is not here: it decides what DIAMOND searches (the annotator's cache key), never how the kept tables are read
         return {
-            **self.asked(),
+            "mode": self.mode,
+            "exclude_reference_taxon": list(self.exclude_taxa),
             "excluded_taxon_relations": sorted(self.excluded_relations),
             "neighbour_min_identity": NEIGHBOUR_MIN_IDENTITY if self.neighbours_removed else None,
             "rule_version": HOLDOUT_RULE_VERSION,
@@ -180,6 +217,10 @@ class HoldoutTally:
     kept_taxon_not_assessed: int = 0
     queries_with_removed_hit: set[str] = field(default_factory=set)
     queries_possibly_depleted: set[str] = field(default_factory=set)
+    #: One entry per (database, query) whose table was full and is left with fewer than the rows' limit: ``database``, ``query``, ``hits_in_table``, ``hits_removed``, ``hits_left``.
+    depleted: list[dict[str, Any]] = field(default_factory=list)
+    #: The hits that stay but are beyond the best ``max_targets()`` of their query and database (a deeper table only): kept in the tables, never made rows.
+    hits_beyond_rows_limit: int = 0
     chunks_without_tables: int = 0
 
     @property
@@ -196,14 +237,20 @@ class HoldoutTally:
             self.queries_with_removed_hit.add(query)
 
     def record(self) -> dict[str, Any]:
+        ordered = sorted(self.depleted, key=lambda item: (item["hits_left"], item["database"], item["query"]))
         return {
             "hits_read": self.hits_read,
             "hits_removed": self.hits_removed,
             "hits_removed_by_reason": {reason: self.removed.get(reason, 0) for reason in REASONS},
             "hits_removed_by_database": {key: self.removed_by_database[key] for key in sorted(self.removed_by_database)},
             "hits_kept_taxon_not_assessed": self.kept_taxon_not_assessed,
+            "hits_beyond_rows_limit": self.hits_beyond_rows_limit,
             "queries_with_a_removed_hit": len(self.queries_with_removed_hit),
             "queries_possibly_depleted": len(self.queries_possibly_depleted),
+            "possibly_depleted": ordered[:DEPLETED_LISTED],
+            "possibly_depleted_listed": min(len(ordered), DEPLETED_LISTED),
+            "possibly_depleted_pairs": len(ordered),
+            "exact": not self.queries_possibly_depleted,
             "chunks_without_tables": self.chunks_without_tables,
         }
 
@@ -277,7 +324,8 @@ class HoldoutFilter:
         removed. A hit whose reference is not in ``references_by_db`` stays, so that the caller's own check of it still raises."""
         queries = None if wanted is None else frozenset(wanted)
         kept: dict[str, list[Mapping[str, Any]]] = {}
-        capacity = max_targets()
+        depth = self.request.search_depth
+        limit = max_targets()
         for key, hits in hits_by_db.items():
             references = references_by_db.get(key) or {}
             per_query: dict[str, list[int]] = {}  # query -> [rows in the table, removed]
@@ -296,10 +344,31 @@ class HoldoutFilter:
                     stay.append(hit)
                     continue
                 counts[1] += 1
-            if tally is not None:
-                tally.queries_possibly_depleted.update(query for query, (rows, removed) in per_query.items() if rows >= capacity and removed)
-            kept[key] = stay
+            # a table is full when it holds as many targets as the search kept (never at ALL_TARGETS); a full table that lost hits and is left with fewer than the rows' limit may lack a reference that would now rank
+            for query, (rows, removed) in per_query.items():
+                if tally is not None and removed and depth != ALL_TARGETS and rows >= depth and rows - removed < limit:
+                    tally.queries_possibly_depleted.add(query)
+                    tally.depleted.append({"database": key, "query": query, "hits_in_table": rows, "hits_removed": removed, "hits_left": rows - removed})
+            kept[key] = self._best(stay, limit, tally)
         return kept
+
+    @staticmethod
+    def _best(hits: list[Mapping[str, Any]], limit: int, tally: HoldoutTally | None) -> list[Mapping[str, Any]]:
+        """The hits that stay with at most the ``limit`` best of each query (bit score, then E-value, then reference id: the order of the rows' ranks), in the order they came. A table of
+        production's depth never holds more than the limit, so it is returned whole; a deeper one loses the hits below the limit, which are counted."""
+        by_query: dict[str, list[int]] = {}
+        for index, hit in enumerate(hits):
+            by_query.setdefault(str(hit["qseqid"]), []).append(index)
+        dropped: set[int] = set()
+        for indices in by_query.values():
+            if len(indices) > limit:
+                ranked = sorted(indices, key=lambda i: (-float(hits[i]["bitscore"]), float(hits[i].get("evalue", 0.0)), str(hits[i]["sseqid"])))
+                dropped.update(ranked[limit:])
+        if not dropped:
+            return hits
+        if tally is not None:
+            tally.hits_beyond_rows_limit += len(dropped)
+        return [hit for index, hit in enumerate(hits) if index not in dropped]
 
     def record(self, tally: HoldoutTally | None = None) -> dict[str, Any]:
         """The hold-out as the annotator's summary records it: what was asked, how it was read, what it removed and what it did not touch."""
@@ -311,9 +380,12 @@ class HoldoutFilter:
             "neighbour_min_identity": NEIGHBOUR_MIN_IDENTITY if self.request.neighbours_removed else None,
             "genome_taxon": {"taxid": genome.taxid, "name": genome.name, "rank": genome.rank, "source": genome.source},
             "databases": list(HELD_OUT_DATABASES),
-            "when": "when the kept DIAMOND tables are read into rows (the reading key): no search is run for a change of the mode",
+            "search_depth": self.request.search_depth,
+            "search_depth_means": depth_words(self.request.search_depth),
+            "rows_limit": max_targets(),
+            "when": "when the kept DIAMOND tables are read into rows (the reading key): no search is run for a change of the mode (a change of the depth is a search)",
             "not_held_out": list(NOT_HELD_OUT),
-            "limits": [DEPLETION_NOTE % max_targets()],
+            "limits": [DEPLETION_NOTE % (depth_words(self.request.search_depth), max_targets(), max_targets())],
             **({"tally": tally.record()} if tally is not None else {}),
             "rule_version": HOLDOUT_RULE_VERSION,
             "method": HOLDOUT_METHOD,
@@ -322,8 +394,14 @@ class HoldoutFilter:
     def kcb_record(self, tally: HoldoutTally | None = None, bgcs_left_without_a_row: int | None = None) -> dict[str, Any]:
         """The hold-out of the KnownClusterBlast rows as ``annotator_summaries.context_ingest.mibig_hit_holdout`` records it (T731 item 4): the record of :meth:`record` (the same request, relations, taxa,
         genome taxon, ``tally`` and ``not_held_out``) with the database ``knownclusterblast``, no neighbour rule (a hit has no identity) and the limits of a row list. In the tally a *query* is a BGC."""
+        record = self.record(tally)
+        # a KnownClusterBlast row is no DIAMOND hit: it has no search depth, no table that could be full and no rows' limit
+        for key in ("search_depth", "search_depth_means", "rows_limit"):
+            record.pop(key, None)
+        for key in ("hits_beyond_rows_limit", "possibly_depleted", "possibly_depleted_listed", "possibly_depleted_pairs", "exact"):
+            record.get("tally", {}).pop(key, None)
         return {
-            **self.record(tally),
+            **record,
             "applied": True,
             **({"bgcs_left_without_a_row": bgcs_left_without_a_row} if bgcs_left_without_a_row is not None else {}),
             "databases": [KCB_DATABASE],

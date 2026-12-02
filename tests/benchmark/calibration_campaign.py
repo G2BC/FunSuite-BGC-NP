@@ -18,7 +18,9 @@ the stop.
     08..10 (genus)           the same with --holdout genus
 
 The three trees are kept side by side, each under the same sample name, in ``<output root>/production``, ``<output root>/holdout-species`` and ``<output root>/holdout-genus``. A hold-out
-is a re-read of the production tree's kept tables, so its copy is made after production has ended and its ``bgc-annotate`` searches nothing (the annotators' cache keys are the same).
+copy is made after production has ended and its ``bgc-annotate`` answers from the copy's cache for every annotator but ``reference_homology``: that one searches the BGC proteins again at
+``--reference-search-depth all`` (every target DIAMOND finds, so that no table is full once the genome's own references are left out and the hold-out is exact; ``--reference-search-depth 25``
+re-reads production's tables instead and counts the queries that may be depleted). The search replaces the copy's kept reference tables, never production's.
 
 **Re-running is safe.** Every command is run again and answers from the pipeline's own caches where they allow (BGC Mining reuses a completed tool output, BGC Annotate its cache); a
 hold-out tree that exists is kept as it is and never copied over. To make a hold-out tree again (after changing the production tree), delete it first. The record is
@@ -107,10 +109,22 @@ class Options:
     antismash_profile: str | None = None
     no_deeptmhmm2: bool = False
     holdouts: bool = True
+    #: ``funsuite bgc-annotate --reference-search-depth`` of the hold-out steps: ``all`` (exact by construction), a number of at least 25, or ``25`` (production's: a re-read, no flag).
+    reference_search_depth: str = "all"
     funsuite: tuple[str, ...] = ("funsuite",)
     #: The command that starts funsuite inside the RAIChU environment, where ``funsuite chemical-structure`` has to run (it imports RAIChU in process).
     structure_funsuite: tuple[str, ...] = ("funsuite",)
     annotators: tuple[str, ...] = ANNOTATORS
+
+
+def search_depth(text: str) -> str:
+    """``--reference-search-depth``: ``all`` or a whole number of at least 25 (the pipeline refuses anything else, hours into a run if the runner did not say so first)."""
+    word = text.strip().lower()
+    if word == "all":
+        return word
+    if word.isascii() and word.isdigit() and int(word) >= 25:
+        return str(int(word))
+    raise argparse.ArgumentTypeError(f"{text!r} is not a search depth: a whole number of at least 25, or all")
 
 
 def say(message: str) -> None:
@@ -150,11 +164,12 @@ def build_plan(genome: Path, root: Path, threads: int, options: Options) -> list
     ]
     if not options.holdouts:
         return steps
+    depth = ["--reference-search-depth", options.reference_search_depth] if options.reference_search_depth != "25" else []
     for number, (mode, word) in zip((5, 8), ((HOLDOUT_SPECIES, "species"), (HOLDOUT_GENUS, "genus")), strict=True):
         tree = tree_of(root, mode, sample)
         steps += [
             Step(f"{number:02d}-copy-{word}", kind="copy", src=production, dst=tree),
-            Step(f"{number + 1:02d}-bgc-annotate-{word}", (*funsuite, "bgc-annotate", str(tree), *cpus, *annotate_flags, "--holdout", word)),
+            Step(f"{number + 1:02d}-bgc-annotate-{word}", (*funsuite, "bgc-annotate", str(tree), *cpus, *annotate_flags, "--holdout", word, *depth)),
             Step(f"{number + 2:02d}-curated-join-{word}", (*funsuite, "curated-join", str(tree), "--skip-reassembly")),
         ]
     return steps
@@ -268,6 +283,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--antismash-profile", choices=("full", "comprehensive", "standard", "minimal"), help="antiSMASH's annotation profile (default: the pipeline's own, full)")
     parser.add_argument("--no-deeptmhmm2", action="store_true", help="leave DeepTMHMM2 out of InterProScan (a protein's transmembrane topology is then not assessed unless Phobius ran)")
     parser.add_argument("--no-holdout", action="store_true", help="run the production steps only")
+    parser.add_argument(
+        "--reference-search-depth",
+        type=search_depth,
+        default="all",
+        metavar="N|all",
+        help="targets DIAMOND keeps per query and database in the hold-out steps (default: all, which makes the hold-out exact); 25 re-reads production's tables and counts the queries that may be depleted",
+    )
     parser.add_argument("--funsuite", default="funsuite", help="the command that starts funsuite (default: funsuite)")
     parser.add_argument("--structure-funsuite", help="the command that starts funsuite in the RAIChU environment, where chemical-structure runs (default: $FUNSUITE_RAICHU_ENV/bin/funsuite)")
     parser.add_argument("--dry-run", action="store_true", help="print the steps and run nothing")
@@ -293,6 +315,7 @@ def main(argv: list[str] | None = None) -> int:
         antismash_profile=args.antismash_profile,
         no_deeptmhmm2=args.no_deeptmhmm2,
         holdouts=not args.no_holdout,
+        reference_search_depth=args.reference_search_depth,
         funsuite=tuple(shlex.split(args.funsuite)),
         structure_funsuite=tuple(shlex.split(structure)),
     )

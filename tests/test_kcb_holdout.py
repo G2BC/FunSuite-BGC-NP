@@ -146,7 +146,9 @@ class TestTheRuleIsTheSameOne:
         text = " ".join(record["not_held_out"])
         assert "analog hit" in text and "mibig_top_hit" in text and "NOT held out" in text
         assert "lower bound" in " ".join(record["limits"])
-        assert set(record) >= set(flt.record(tally)) - {"databases", "when", "limits", "neighbour_min_identity"}
+        assert set(record) >= set(flt.record(tally)) - {"databases", "when", "limits", "neighbour_min_identity", "search_depth", "search_depth_means", "rows_limit"}
+        # a KnownClusterBlast row is no DIAMOND hit: no depth, no table that could be full
+        assert not {"search_depth", "rows_limit"} & set(record) and "exact" not in record["tally"] and "possibly_depleted" not in record["tally"]
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -291,7 +293,7 @@ class TestInTheRunner:
         assert any("analog hit" in line for line in record["not_held_out"])
         # the stamp of the rows that stay is unchanged, and the report names the request
         assert report.metadata["annotator_summaries"]["context_ingest"]["mibig_hit_taxon_relation"]["rows"] == 3
-        assert report.metadata["reference_holdout"] == {"mode": "species", "exclude_reference_taxon": []}
+        assert report.metadata["reference_holdout"] == {"mode": "species", "exclude_reference_taxon": [], "search_depth": 25}
 
     def test_curated_match_does_not_read_the_rows_a_hold_out_removed(self, sample: Path, registry, world, monkeypatch) -> None:
         seen: list[set[str]] = []

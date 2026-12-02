@@ -67,7 +67,7 @@ from .bgc_annotate.funvfpred import run_funvfpred_command
 from .bgc_annotate.host_localization import run_localizer_command
 from .bgc_annotate.tcdb import run_tcdb
 from .bgc_annotate.refhits import ReferenceHomology, read_query_fasta, run_refhits
-from .bgc_annotate.reference_holdout import HOLDOUT_MODES, NEIGHBOUR_MIN_IDENTITY, HoldoutError, HoldoutFilter, HoldoutRequest
+from .bgc_annotate.reference_holdout import DEFAULT_SEARCH_DEPTH, HOLDOUT_MODES, NEIGHBOUR_MIN_IDENTITY, HoldoutError, HoldoutFilter, HoldoutRequest, depth_words
 from .bigscape import run_bigscape, stage_sample_inputs
 from .cassis import (
     CASSIS_DEFAULT_FIMO_PVALUE,
@@ -206,7 +206,7 @@ from .localizer import (
 )
 from .phibase_db import PHIBASE_DIR
 from .phibase_db import RELEASE as PHIBASE_RELEASE
-from .refhits_db import REFHITS_DIR
+from .refhits_db import REFHITS_DIR, check_search_depth
 from .refhits_db import SOURCES as REFHITS_SOURCES
 from .paras import (
     PARAS_DEFAULT_MODEL,
@@ -577,8 +577,17 @@ def _positive_taxid(text: str) -> int:
     return int(text)
 
 
+def _search_depth(text: str) -> int:
+    """``--reference-search-depth``: DIAMOND's ``--max-target-seqs`` of the reference search, a whole number of at least production's 25 or ``all`` (0 is what ``all`` is)."""
+    try:
+        return check_search_depth(text)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+
+
 def _add_holdout_options(parser: argparse.ArgumentParser) -> None:
     """``--holdout`` and ``--exclude-reference-taxon`` of ``bgc-annotate`` and ``refhits`` (T441 part (a), board decision 56 Q8; T535 item 1): the hold-out of the reference databases."""
+    # ``--reference-search-depth`` below is the depth of the search the hold-out reads.
     parser.add_argument(
         "--holdout",
         choices=HOLDOUT_MODES,
@@ -602,12 +611,25 @@ def _add_holdout_options(parser: argparse.ArgumentParser) -> None:
         help="Leave out the hits whose reference's lineage contains this NCBI taxid (repeatable; with or without --holdout). The taxid must be in the pinned NCBI taxonomy. "
         "Same reading, same record, same limits as --holdout.",
     )
+    parser.add_argument(
+        "--reference-search-depth",
+        dest="reference_search_depth",
+        type=_search_depth,
+        default=check_search_depth(DEFAULT_SEARCH_DEPTH),
+        metavar="N|all",
+        help="How many targets DIAMOND keeps per query and database when a hold-out reads them (bgc_annotate.reference_search_depth in config/config.yaml; DIAMOND's --max-target-seqs): "
+        f"{DEFAULT_SEARCH_DEPTH} (the default: production's) or more, or 'all' (every target that passes the e-value and coverage floors). Production keeps {DEFAULT_SEARCH_DEPTH} targets, so "
+        "once a hold-out has left out the genome's own references a reference that ranked next is not in the table; a deeper search keeps it, the hold-out then keeps the best "
+        f"{DEFAULT_SEARCH_DEPTH} hits that stay of each query and database as its rows (what a search of the databases without those references returns), and the report says "
+        "whether any query's table could still have been full (exact, queries_possibly_depleted). It is part of the annotator's cache key: a deeper search is searched in the tree it is asked in, "
+        "and that tree's production tables are replaced (copy the tree first). Only with --holdout or --exclude-reference-taxon: refused otherwise. The kept tables are larger.",
+    )
 
 
 def _holdout_request(parser: argparse.ArgumentParser, args: argparse.Namespace) -> HoldoutRequest:
     """The hold-out the command line asked for (a usage error when it is not one)."""
     try:
-        return HoldoutRequest(args.holdout, tuple(args.exclude_reference_taxon or ()))
+        return HoldoutRequest(args.holdout, tuple(args.exclude_reference_taxon or ()), args.reference_search_depth)
     except HoldoutError as exc:
         parser.error(str(exc))
         raise  # unreachable: parser.error exits
@@ -5595,7 +5617,12 @@ def _main(argv: list[str] | None = None) -> int:
         if reference_holdout.active:
             reporter.progress(
                 f"Reference hold-out ({reference_holdout.mode}): reference_homology (and curated_match, which follows it) leave out {reference_holdout.words()} "
-                "when the kept DIAMOND tables are read, and the KnownClusterBlast rows of the same entries are left out of context_ingest's rows; no search is repeated.",
+                "when the kept DIAMOND tables are read, and the KnownClusterBlast rows of the same entries are left out of context_ingest's rows; "
+                + (
+                    f"the search keeps {depth_words(reference_holdout.search_depth)} per query and database (--reference-search-depth), so it is searched again unless this tree's kept tables are as deep."
+                    if reference_holdout.deeper
+                    else "no search is repeated."
+                ),
                 log_file=log,
             )
         if not annotators:

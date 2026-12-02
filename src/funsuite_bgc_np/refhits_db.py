@@ -118,15 +118,21 @@ TAXON_SCOPE_RECORD: Mapping[str, str] = {
 # DIAMOND: the search options of the card (verified in DIAMOND 2.2.8's `diamond help`, its wiki "3. Command line
 # options", read 2026-10-20) and the tabular columns read.
 
-#: ``--ultra-sensitive``: DIAMOND's most sensitive mode; ``--evalue 1e-5``; at most 25 targets per query and database;
-#: one HSP per target (DIAMOND's default, written out); the alignment covers at least half of the query and half of
-#: the target (``--query-cover`` / ``--subject-cover`` are percentages).
+#: The targets DIAMOND keeps per query and database in production (``--max-target-seqs``): the most a ``ref_hit`` table of a run
+#: holds for one protein and database. A hold-out may search deeper (:func:`search_options`) and still keeps this many rows.
+DEFAULT_SEARCH_DEPTH = 25
+#: ``--max-target-seqs 0`` is DIAMOND's "report all targets for which alignments were found" (its wiki): a search that no table
+#: of can be full. The value of the option ``--reference-search-depth all``.
+ALL_TARGETS = 0
+#: ``--ultra-sensitive``: DIAMOND's most sensitive mode; ``--evalue 1e-5``; at most 25 targets per query and database
+#: (:data:`DEFAULT_SEARCH_DEPTH`); one HSP per target (DIAMOND's default, written out); the alignment covers at least half of the
+#: query and half of the target (``--query-cover`` / ``--subject-cover`` are percentages).
 SEARCH_OPTIONS: tuple[str, ...] = (
     "--ultra-sensitive",
     "--evalue",
     "1e-5",
     "--max-target-seqs",
-    "25",
+    str(DEFAULT_SEARCH_DEPTH),
     "--max-hsps",
     "1",
     "--query-cover",
@@ -134,12 +140,41 @@ SEARCH_OPTIONS: tuple[str, ...] = (
     "--subject-cover",
     "50",
 )
+
+
+def check_search_depth(value: Any) -> int:
+    """The depth of a search as DIAMOND's ``--max-target-seqs`` (an integer of at least :data:`DEFAULT_SEARCH_DEPTH`, or
+    :data:`ALL_TARGETS` for the word ``all`` and for ``0``): a digit string is read as the number, anything else (a boolean, a fraction,
+    a depth below production's) is a ``ValueError`` that says what is asked."""
+    if isinstance(value, bool):
+        raise ValueError(f"a search depth is a whole number of at least {DEFAULT_SEARCH_DEPTH}, or 'all', not {value!r}")
+    if isinstance(value, str):
+        word = value.strip().lower()
+        if word == "all":
+            return ALL_TARGETS
+        if not (word.isascii() and word.isdigit()):
+            raise ValueError(f"a search depth is a whole number of at least {DEFAULT_SEARCH_DEPTH}, or 'all', not {value!r}")
+        value = int(word)
+    if not isinstance(value, int):
+        raise ValueError(f"a search depth is a whole number of at least {DEFAULT_SEARCH_DEPTH}, or 'all', not {value!r}")
+    if value != ALL_TARGETS and value < DEFAULT_SEARCH_DEPTH:
+        raise ValueError(f"a search depth below production's {DEFAULT_SEARCH_DEPTH} would lose rows production has: {value} (or 'all')")
+    return value
+
+
+def search_options(depth: int = DEFAULT_SEARCH_DEPTH) -> tuple[str, ...]:
+    """:data:`SEARCH_OPTIONS` with ``--max-target-seqs`` at ``depth`` (:func:`check_search_depth`). The default is the constant, whole:
+    the options of production, and so its cache key, are what they were."""
+    depth = check_search_depth(depth)
+    return tuple(
+        str(depth) if index > 0 and SEARCH_OPTIONS[index - 1] == "--max-target-seqs" else option
+        for index, option in enumerate(SEARCH_OPTIONS)
+    )
+
+
 #: The neighbour search of benchmark mode: the same options, every target (``--max-target-seqs 0``: "report all
 #: targets for which alignments were found", DIAMOND's wiki).
-NEIGHBOUR_OPTIONS: tuple[str, ...] = tuple(
-    "0" if index > 0 and SEARCH_OPTIONS[index - 1] == "--max-target-seqs" else option
-    for index, option in enumerate(SEARCH_OPTIONS)
-)
+NEIGHBOUR_OPTIONS: tuple[str, ...] = search_options(ALL_TARGETS)
 DIAMOND_COLUMNS: tuple[str, ...] = (
     "qseqid",
     "sseqid",
@@ -1326,11 +1361,14 @@ class InstalledDatabase:
 
 class ReferenceSearch:
     """DIAMOND blastp of a chunk's proteins against each installed reference database (``benchmark``: the
-    ``<db>_benchmark`` databases, without the gold set's leakage proteins and their neighbours)."""
+    ``<db>_benchmark`` databases, without the gold set's leakage proteins and their neighbours). ``depth`` is the targets DIAMOND keeps
+    per query and database (``--max-target-seqs``, :func:`search_options`): production's :data:`DEFAULT_SEARCH_DEPTH`, or deeper for a hold-out."""
 
-    def __init__(self, root: Path | None = None, benchmark: bool = False) -> None:
+    def __init__(self, root: Path | None = None, benchmark: bool = False, depth: int = DEFAULT_SEARCH_DEPTH) -> None:
         self.root = root or refhits_root()
         self.benchmark = benchmark
+        self.depth = check_search_depth(depth)
+        self.options = search_options(self.depth)
         self._manifest: dict[str, Any] | None = None
 
     @property
@@ -1373,8 +1411,8 @@ class ReferenceSearch:
         shown: list[list[str]] = []
         for database in self.databases():
             out = workdir / f"diamond_{database.key}.tsv"
-            hits[database.key] = _run_blastp(database.dmnd, query, out, threads, limit, SEARCH_OPTIONS)
-            shown.append(display_command(database.dmnd.name, threads))
+            hits[database.key] = _run_blastp(database.dmnd, query, out, threads, limit, self.options)
+            shown.append(display_command(database.dmnd.name, threads, self.options))
         return hits, shown
 
     def references(self, key: str, ids: Iterable[str]) -> dict[str, dict[str, Any]]:
@@ -1382,7 +1420,7 @@ class ReferenceSearch:
         return read_references(self.root / files["refs"], ids)
 
 
-def display_command(database_name: str, threads: int) -> list[str]:
+def display_command(database_name: str, threads: int, options: Sequence[str] = SEARCH_OPTIONS) -> list[str]:
     """A search's command line as a record shows it: the installed database under ``<refhits>``, the chunk's files
     under placeholders."""
     return blastp_command(
@@ -1392,6 +1430,7 @@ def display_command(database_name: str, threads: int) -> list[str]:
         Path(f"<chunk>/diamond_{Path(database_name).stem}.tsv"),
         Path("<tmpdir>"),
         threads,
+        options,
     )
 
 

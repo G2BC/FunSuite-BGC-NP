@@ -572,6 +572,12 @@ bgc_annotate:
   # Structure's analog hit reads, is not held out). Both need `reference_homology` in `tools.bgc_annotate`. A web job runs production.
   holdout: "none"
   exclude_reference_taxon: []
+  # The depth of the reference search a hold-out reads (`funsuite bgc-annotate --reference-search-depth`; DIAMOND's `--max-target-seqs` per query and database): 25 (production's: the default) or a
+  # larger number, or `all` (every target that passes the e-value and coverage floors). Production keeps the 25 best targets, so once the genome's own references are left out the reference that
+  # ranked next is not in the table; a deeper search keeps it, and the hold-out keeps the 25 best hits that stay of each query and database as its rows, which is what a search of the databases without
+  # those references returns. With `all` no table can be full: the hold-out is exact (`metadata.annotator_summaries.reference_homology.holdout.tally.exact`). It is part of the annotator's cache
+  # key (a deeper search is searched again, in the tree it is asked in) and only valid with `holdout` or `exclude_reference_taxon`. Leave it at 25 for production.
+  reference_search_depth: 25
   mem_mb: 12000 # DeepLoc 2.1's driver (localization, when your licensed copy is installed) peaks at 6-11 GB
   time_min: 1440 # InterProScan with every member on the BGC proteins takes hours on a CPU
 

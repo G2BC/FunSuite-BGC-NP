@@ -119,23 +119,45 @@ def test_the_plan_is_the_profile_in_order(campaign, tmp_path):
     for name, tree, word in (("06-bgc-annotate-species", species, "species"), ("09-bgc-annotate-genus", genus, "genus")):
         argv = by_name[name].argv
         assert argv[2] == str(tree) and argv[argv.index("--holdout") + 1] == word
+        assert argv[argv.index("--reference-search-depth") + 1] == "all"  # the hold-out searches every target, so that no table is full once the genome's own references are left out
+    assert "--reference-search-depth" not in by_name["02-bgc-annotate"].argv  # production keeps its 25
     for name in ("07-curated-join-species", "10-curated-join-genus"):
         assert by_name[name].argv[1] == "curated-join"
 
 
 def test_the_holdout_reads_the_same_annotators_as_production(campaign, tmp_path):
-    """A re-read answers from the cache only when the annotator list (and the DeepTMHMM2 switch) are production's: the hold-out commands differ by ``--holdout`` alone."""
+    """The other annotators answer from the copy's cache only when the annotator list (and the DeepTMHMM2 switch) are production's: the hold-out commands differ by ``--holdout`` and the search depth alone."""
     plan = campaign.build_plan(tmp_path / SAMPLE, tmp_path / "root", 4, campaign.Options(no_deeptmhmm2=True))
     by_name = {step.name: list(step.argv) for step in plan}
 
     def without_tree_and_holdout(argv: list[str]) -> list[str]:
         out = argv[:2] + argv[3:]
-        return out[: out.index("--holdout")] + out[out.index("--holdout") + 2 :] if "--holdout" in out else out
+        for option in ("--holdout", "--reference-search-depth"):
+            out = out[: out.index(option)] + out[out.index(option) + 2 :] if option in out else out
+        return out
 
     production = without_tree_and_holdout(by_name["02-bgc-annotate"])
     assert "--no-deeptmhmm2" in production
     assert without_tree_and_holdout(by_name["06-bgc-annotate-species"]) == production
     assert without_tree_and_holdout(by_name["09-bgc-annotate-genus"]) == production
+
+
+def test_the_search_depth_of_the_holdout_steps_is_chosen_and_checked_before_anything_runs(campaign, setup, tmp_path, capsys):
+    """``all`` by default; a number is passed as it is; 25 is production's own depth, so the hold-out is a re-read and names no flag; a bad value stops the run at once."""
+    def depth_of(options) -> list[list[str]]:
+        plan = campaign.build_plan(tmp_path / SAMPLE, tmp_path / "root", 4, options)
+        return [list(step.argv[step.argv.index("--reference-search-depth") :][:2]) if "--reference-search-depth" in step.argv else [] for step in plan if step.name.startswith(("06", "09"))]
+
+    assert depth_of(campaign.Options()) == [["--reference-search-depth", "all"]] * 2
+    assert depth_of(campaign.Options(reference_search_depth="300")) == [["--reference-search-depth", "300"]] * 2
+    assert depth_of(campaign.Options(reference_search_depth="25")) == [[], []]
+    assert setup.run("--dry-run", "--reference-search-depth", "25") == 0 and "--reference-search-depth" not in capsys.readouterr().out
+    assert setup.run("--dry-run") == 0 and capsys.readouterr().out.count("--reference-search-depth all") == 2
+    for bad in ("24", "many", "1.5", "0"):
+        with pytest.raises(SystemExit):
+            setup.run("--dry-run", "--reference-search-depth", bad)
+        assert "not a search depth" in capsys.readouterr().err, bad
+    assert setup.calls() == []
 
 
 def test_no_holdout_stops_the_plan_at_production(campaign, tmp_path):
@@ -238,7 +260,9 @@ def test_every_option_of_every_command_is_one_the_pipeline_parses(campaign, tmp_
             args = parser.parse_args(list(step.argv[1:]))  # exits (and fails the test) on an unknown option or value
             assert args.command == step.argv[1]
     annotate = parser.parse_args(list(plan[2].argv[1:]))
-    assert annotate.annotators == ",".join(campaign.ANNOTATORS) and annotate.no_deeptmhmm2 is True
+    assert annotate.annotators == ",".join(campaign.ANNOTATORS) and annotate.no_deeptmhmm2 is True and annotate.reference_search_depth == 25
+    holdout = parser.parse_args(list(next(step for step in plan if step.name == "06-bgc-annotate-species").argv[1:]))
+    assert holdout.holdout == "species" and holdout.reference_search_depth == 0  # `all` is DIAMOND's --max-target-seqs 0
 
 
 def test_the_annotators_and_preflight_cover_what_the_commands_need(campaign):
@@ -262,7 +286,7 @@ def test_the_guide_quotes_what_the_runner_runs(campaign):
     assert "$G/$PRUB $O 12 --tax-id $PRUB_TAXON" in text and "os.environ[\"PRUB\"]" in text
     assert f"PRUB={PRUB_ASSEMBLY}; PRUB_TAXON={PRUB_TAXON}" in text and f"export PRUB={PRUB_ASSEMBLY}" in text
     assert "GCF_028828025.1" not in text  # a different strain (IBT 27055): not one of the six
-    for option in ("--skip-bigscape", "--skip-bgc-map", "--skip-reassembly", "--holdout species", "--holdout genus", "--no-deeptmhmm2", "--antismash-profile"):
+    for option in ("--skip-bigscape", "--skip-bgc-map", "--skip-reassembly", "--holdout species", "--holdout genus", "--no-deeptmhmm2", "--antismash-profile", "--reference-search-depth all"):
         assert option in text
 
 

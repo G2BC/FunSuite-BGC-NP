@@ -779,7 +779,7 @@ class TestAnUnknownSectionKeyStopsTheParse(unittest.TestCase):
             ({"antismash": "full"}, "'antismash' must be a mapping of annotation_profile, extra_args, threads, mem_mb, time_min; got 'full'"),
             ({"tools": ["antismash"]}, "'tools' must be a mapping of bgc_mining, bgc_annotate"),
             ({"chemical_structure": {"paras": True}}, "'chemical_structure.paras' must be a mapping of enabled, model; got True"),
-            ({"bgc_annotate": "ensemble"}, "'bgc_annotate' must be a mapping of strategy, cupp, structure_search, hitec, contp, eggnog_mapper, deeptmhmm2, host_context, holdout, exclude_reference_taxon, threads, mem_mb, time_min; got 'ensemble'"),
+            ({"bgc_annotate": "ensemble"}, "'bgc_annotate' must be a mapping of strategy, cupp, structure_search, hitec, contp, eggnog_mapper, deeptmhmm2, host_context, holdout, exclude_reference_taxon, reference_search_depth, threads, mem_mb, time_min; got 'ensemble'"),
             ({"bgc_annotate": {"cupp": True}}, "'bgc_annotate.cupp' must be a mapping of enabled; got True"),
             ({"bgc_annotate": {"structure_search": True}}, "'bgc_annotate.structure_search' must be a mapping of enabled, scope; got True"),
             ({"bgc_annotate": {"hitec": False}}, "'bgc_annotate.hitec' must be a mapping of enabled; got False"),

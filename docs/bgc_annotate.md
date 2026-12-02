@@ -1487,7 +1487,8 @@ report). Each annotator is wired on the three paths (CLI, Snakemake adapter +
 the Snakemake key `bgc_annotate.host_context`, a web job's JSON string `host_context` and the launcher's list (§32.2).
 
 **The hold-out of the reference databases** is an option of the step too, for benchmarks and never a web option: `funsuite bgc-annotate --holdout {none,species,genus}` and
-`--exclude-reference-taxon <taxid>`, the Snakemake keys `bgc_annotate.holdout` and `bgc_annotate.exclude_reference_taxon`; `reference_homology` and `curated_match` read it (§17 item 17).
+`--exclude-reference-taxon <taxid>`, the Snakemake keys `bgc_annotate.holdout` and `bgc_annotate.exclude_reference_taxon`; `reference_homology` and `curated_match` read it (§17 item 17). A hold-out can
+search deeper (`--reference-search-depth {N,all}`, `bgc_annotate.reference_search_depth`) so that leaving the genome's own references out is exact.
 
 **Default**: run by every BGC Annotate run, verified at pre-flight.
 
@@ -4358,8 +4359,9 @@ reconciliation (class consistency, P1's P450 identity) and integrity confirm or 
     The hold-out mode leaves out of `reference_homology`'s four databases (MIBiG 5.0rc1, MITE, Swiss-Prot Fungi, FunBGCs) the hits the genome could have contributed, so the
     pipeline can be run beside its production numbers on the same tree. **It is for benchmarks, never production:** `funsuite bgc-annotate --holdout {none,species,genus}` and
     `--exclude-reference-taxon <taxid>` (repeatable), the standalone `funsuite refhits` with the same two options (and `--tax-id` for the genome of a `--fasta`), and the Snakemake keys
-    `bgc_annotate.holdout` and `bgc_annotate.exclude_reference_taxon` (a list of taxids; checked when the workflow is parsed, both need `reference_homology` in `tools.bgc_annotate`). **A web job
-    runs production** (no threshold, no hold-out): `funsuite bgc-annotate` is given neither option, the launcher has no control for either and the job's
+    `bgc_annotate.holdout` and `bgc_annotate.exclude_reference_taxon` (a list of taxids; checked when the workflow is parsed, both need `reference_homology` in `tools.bgc_annotate`), and the depth
+    of the search the hold-out reads, `--reference-search-depth` and `bgc_annotate.reference_search_depth` (below). **A web job
+    runs production** (no threshold, no hold-out, production's search depth): `funsuite bgc-annotate` is given none of these options, the launcher has no control for them and the job's
     `metadata.parameters.bgc_annotate.reference_holdout` records `{"mode": "none", "exclude_reference_taxon": []}`.
     - **The rules, none of them new.** *Taxon*: the relation of the hit's reference to the genome (`taxon_relation.py`, the pinned taxdump), with the table of excluded relations
       (`curated_holdout.excluded_relations`, one rule for the curated match and for this): `species` leaves out R0 to R2 (the genome's own record, the same strain, the same species), `genus`
@@ -4381,16 +4383,32 @@ reconciliation (class consistency, P1's P450 identity) and integrity confirm or 
     - **When it is applied: when the kept DIAMOND tables are read, so no search is repeated.** The hold-out is in `reading_parameters` (`holdout`, **only when one is asked for**: a production
       run's reading key is what it was, a tree annotated before is served as it is) and `ReferenceHomology.reread` makes the rows again from `raw/reference_homology/<chunk>/diamond_<db>.tsv`,
       which are never filtered (a standalone `refhits` run keeps its `raw/` whole too). A change of the mode costs a read of the tables, DIAMOND runs on nothing, and going back to `none` gives
-      the production bytes. The ranks of the rows are the ranks among the hits that stay. **The limit, recorded:** DIAMOND keeps at most 25 targets per query and database, so after the left-out hits are
-      removed a reference that would now rank among the 25 may be missing from the table; `holdout.tally.queries_possibly_depleted` counts the queries whose table was full and lost a hit, and an
-      exact hold-out searches again (part (b) decides).
+      the production bytes. The ranks of the rows are the ranks among the hits that stay.
+    - **The depth of the search, and what makes a hold-out exact** (`--reference-search-depth N|all`, `bgc_annotate.reference_search_depth`; DIAMOND's `--max-target-seqs`). Production keeps the 25 best targets per
+      query and database. A search of a database *without* the genome's own species gives the 25 best targets of what is left, so a hold-out that only removes hits from a table of 25 sees fewer
+      references than that: a reference that ranks 26th with the species in is the 25th once it is out, and it is not in the table. Searching again at 25 returns the same 25 targets. A hold-out
+      therefore asks for a **deeper search** (a number of at least 25, or `all`: `--max-target-seqs 0`, every target that passes the e-value and coverage floors), applies the removals to the deep
+      table and **keeps the 25 best hits that stay of each query and database as its rows** (bit score, then E-value, then reference id: the order of the ranks), so a hold-out has the rows of a search of
+      the databases without the held-out references and never more rows than production (the hits below the 25th are in the kept tables and are counted, `hits_beyond_rows_limit`). A table is **full**
+      when it holds as many targets as the depth; a query whose table was full and is left with fewer than 25 hits may have lost a reference that would now rank: `holdout.tally.queries_possibly_depleted`
+      counts those queries, `possibly_depleted` names them (database, query, hits in the table, removed, left; the first 50, with the whole count in `possibly_depleted_pairs`) and `exact` is true when
+      there is none. At `all` no table can be full, so the hold-out is exact by construction; at the default depth the hold-out is the re-read production's tables allow, with the depleted queries counted.
+      The depth is part of the annotator's **cache key** (the options are in it), so a deeper search is its own kept tables: asking for it in a tree searches again and replaces that tree's kept reference tables
+      (the cache holds one key at a time), and the runner of the calibration campaign asks for it on copies of the production tree only. It is not in the reading key (it decides what DIAMOND searches, not how the
+      tables are read), so changing the mode at the same depth re-reads and searches nothing. It is refused without a hold-out (`--holdout` or `--exclude-reference-taxon`), where nothing would change but the size of
+      the kept tables, and below 25. The default (25) leaves production's cache key, reading key, options and bytes as they were, and its `metadata.reference_holdout` without a depth. On a 42 kb cut
+      with 16 proteins (3 CPUs) the search takes the same 13 to 14 s at 25, 100, 250 and `all` (DIAMOND's time does not depend on the depth; 8 s of it is the fixed cost of loading the databases) and the kept tables
+      are 2.5 times larger at `all` (1,844 hits against 748); the species hold-out's 7 possibly depleted queries of 16 become none, and the rows of a hold-out of one taxon are the same reference sets as a DIAMOND
+      search of the databases built without that taxon's references in 42 of the 44 (database, query) tables, the other two differing by one hit near the 25th place (365 against 364 bits, 56.6 against 51.6: DIAMOND's own selection in the smaller
+      database), against 26 of 44 at the default depth.
     - **What follows from the rows.** The MIBiG and FunBGCs entry-similarity rows (items 13 and 16) are derived on every run from the `ref_hit` rows that stay, so an entry left out has no row; `p450`'s
       cache key already holds a digest of the reference rows it reads; reconciliation reads the rows as they are. `curated_match` (§31) takes the mode as the curated hold-out's own exclusion
       (`decide_bgc(excluded_relations=...)`, the mode's relations, applied to the entries themselves) so that no entry of the genome's species or genus decides a label or corroborates one.
-    - **What a run records.** `metadata.reference_holdout` of `bgc_annotate.json` (`mode`, `exclude_reference_taxon`; written for every run, `none` for production), and, when a hold-out was asked for,
+    - **What a run records.** `metadata.reference_holdout` of `bgc_annotate.json` (`mode`, `exclude_reference_taxon`, and for a hold-out `search_depth`: the targets DIAMOND kept, `0` for `all`; written for every run, `none`
+      and no depth for production), and, when a hold-out was asked for,
       `metadata.annotator_summaries.reference_homology.holdout` (data dictionary §8.J1): the request, the relations left out, the taxa left out with their names, the neighbour identity, the genome's
-      taxon, the databases, `when`, `not_held_out`, `limits`, and the `tally` (hits read, hits removed by reason and by database, hits kept for want of a taxon, queries with a removed hit, queries possibly
-      depleted, chunks whose tables are gone), counted from the kept tables with the filter that read the rows, so a chunk served from the cache is counted as one read now. The same record is in
+      taxon, the databases, `search_depth`, `rows_limit`, `when`, `not_held_out`, `limits`, and the `tally` (hits read, hits removed by reason and by database, hits kept for want of a taxon, hits beyond the rows'
+      limit, queries with a removed hit, queries possibly depleted and which, whether the hold-out is `exact`, chunks whose tables are gone), counted from the kept tables with the filter that read the rows, so a chunk served from the cache is counted as one read now. The same record is in
       `refhits.json` of the standalone command. `curated_match`'s summary records the mode it applied.
     - **Tests**: `tests/test_kcb_holdout.py` (the shared verdict, the mode and the taxon asked, the own-record R0, the tables, the analogue and `curated_match`'s read in the runner, with eight mutants), `tests/test_reference_holdout.py` (the filter on hand-made hits; the annotator on the fixture's real DIAMOND tables of nine Af293 proteins against a synthetic taxonomy, expectations counted
       in the test by a rule that shares no code with the module; no re-search on a change of the mode; the CLI, Snakemake, strategy and web-job wiring). Not measured here: part (b) runs it on the held-out genomes.

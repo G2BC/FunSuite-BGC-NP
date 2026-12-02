@@ -25,6 +25,8 @@ class EnsembleAnnotationStrategy(BgcAnnotateStrategy):
     adds ``--host-context``: the host the annotators whose positive class needs one read. ``config["holdout"]`` (T441 part (a), ``bgc_annotate.holdout``: ``species`` or ``genus``;
     ``none`` or absent names no flag) adds ``--holdout`` and each taxid of ``config["exclude_reference_taxon"]`` (``bgc_annotate.exclude_reference_taxon``) one
     ``--exclude-reference-taxon``: references of the genome's own species or genus, or of a taxon, are left out of ``reference_homology``.
+    ``config["reference_search_depth"]`` (``bgc_annotate.reference_search_depth``: a number above 25, or 0 for ``all``; 25 or absent names no flag) adds ``--reference-search-depth``: the
+    targets DIAMOND keeps per query and database for a hold-out to read.
     ``config["structure_search_scope"]`` (T287 split (b), ``bgc_annotate.structure_search.scope``: ``dark``; ``all`` or absent names no flag) adds
     ``--structure-search-scope`` when the opt-in ``structure_search`` annotator is in ``annotators``.
     """
@@ -45,6 +47,8 @@ class EnsembleAnnotationStrategy(BgcAnnotateStrategy):
         holdout = str((config or {}).get("holdout") or "none")
         excluded_taxa = [str(int(taxid)) for taxid in ((config or {}).get("exclude_reference_taxon") or [])]
         search_scope = str((config or {}).get("structure_search_scope") or "all")
+        depth = (config or {}).get("reference_search_depth")
+        depth = 25 if depth is None else int(depth)
         cmd = [
             "funsuite",
             "bgc-annotate",
@@ -58,6 +62,7 @@ class EnsembleAnnotationStrategy(BgcAnnotateStrategy):
             *(["--holdout", holdout] if holdout != "none" else []),
             *(["--structure-search-scope", search_scope] if search_scope != "all" and "structure_search" in annotators else []),
             *(arg for taxid in excluded_taxa for arg in ("--exclude-reference-taxon", taxid)),
+            *(["--reference-search-depth", "all" if depth == 0 else str(depth)] if depth != 25 else []),
         ]
         run_step_command(
             cmd,
