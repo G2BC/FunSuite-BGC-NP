@@ -751,7 +751,14 @@ def parse_resources(
         "integrity copies names the qualifier of a best-copy row, its value and the order of every integrity label from the best",
     )
     positive_rule = integrity_rule.get("positive_only")
-    _require(isinstance(positive_rule, Mapping) and bool(positive_rule.get("qualifier")) and bool(positive_rule.get("value")), "integrity positive_only names a qualifier and its value")
+    _require(
+        isinstance(positive_rule, Mapping)
+        and bool(positive_rule.get("qualifier"))
+        and bool(positive_rule.get("value"))
+        and set(positive_rule.get("displaced_by") or ()) <= set(severity)
+        and bool(positive_rule.get("displaced_by")),
+        "integrity positive_only names a qualifier, its value and the labels of a row that reads residues and so stands over it",
+    )
     _require(
         list((integrity_rule.get("sources") or {}).get("precedence") or ()) == list(INTEGRITY_SOURCES) and positive_rule.get("value") in INTEGRITY_SOURCES,
         "integrity sources precedence lists every source of GeneAnnotation.integrity_source, in the model's order",
@@ -1831,12 +1838,22 @@ def _integrity(rows: Sequence[Row], res: Resources) -> tuple[str | None, dict[st
                 by_pfam[pfam] = status
         elif pfam not in by_pfam or severity.index(status) < severity.index(by_pfam[pfam]):
             by_pfam[pfam] = status
-    # T824: a positive-only row (InterProScan's PIRSR) counts only for a gene no other integrity row reads
+    # A positive-only row (InterProScan's PIRSR) cannot report a loss, so a row that reads residues stands over it: a competent or degraded row, or a truncated one that
+    # lists an essential site the protein lacks or does not reach. A row that reads none (a domain no alignment read, a truncation that shows no loss) is no verdict about
+    # the residues and does not erase PIRSR's: the gene takes PIRSR's, and those rows stay evidence of their domains.
     positive = res.policies["integrity"]["positive_only"]
     positive_rows = [row for row in used if row.qualifiers.get(positive["qualifier"]) == positive["value"]]
-    if positive_rows and len(positive_rows) < len(used):
-        used = [row for row in used if row not in positive_rows]
-        for row in positive_rows:
+    others = [row for row in used if row not in positive_rows]
+    if positive_rows and others:
+        truncated = res.policy("P16")["e1_truncated_blocks_when"]
+
+        def reads_residues(row: Row) -> bool:
+            status = row.feature_id.split(":", 1)[1]
+            return status in positive["displaced_by"] or (status == truncated["status"] and any(row.qualifiers.get(key) for key in truncated["qualifiers"]))
+
+        dropped = positive_rows if any(reads_residues(row) for row in others) else others
+        used = [row for row in used if row not in dropped]
+        for row in dropped:
             by_pfam.pop(row.feature_id.split(":", 1)[0], None)
     # T821: the other copies of a best-copy model are evidence, not the verdict: they neither label the gene nor block E1
     other_copies = [row for row in used if row.feature_id.split(":", 1)[0] in best_copy and row.feature_id.split(":", 1)[1] != by_pfam[row.feature_id.split(":", 1)[0]]]
@@ -1845,6 +1862,30 @@ def _integrity(rows: Sequence[Row], res: Resources) -> tuple[str | None, dict[st
     if not by_pfam:
         return None, {}, [], left_out
     return min(by_pfam.values(), key=severity.index), by_pfam, used, left_out
+
+
+def _pirsr_and_rules(rows: Sequence[Row], integrity_rows: Sequence[Row], call: "IntegrityCall", res: Resources) -> list[str]:
+    """What a gene says where InterProScan's PIRSR (positive only: it reports no loss) and a residue rule both read it. A rule's loss stands over PIRSR's competent
+    group, and the disagreement is said; a rule row that reads no residue (an unread site, a truncation that shows none) leaves PIRSR's verdict, and that is said too."""
+    policy = res.policies["integrity"]
+    positive = policy["positive_only"]
+    pirsr = [row for row in rows if row.feature_type == policy["feature_type"] and row.qualifiers.get(positive["qualifier"]) == positive["value"]]
+    if not pirsr:
+        return []
+    named = _and(sorted({row.feature_id.split(":", 1)[0] for row in pirsr}))
+    if call.source != positive["value"]:
+        lost = [row for row in integrity_rows if row.qualifiers.get("lost_essential_sites")]
+        if call.source != "residue_rule" or not lost:
+            return []
+        sites = _and(sorted({site for row in lost for site in row.qualifiers["lost_essential_sites"]}))
+        domains = _and(sorted({row.feature_id.split(":", 1)[0] for row in lost}))
+        return [f"InterProScan's PIRSR rule {named} finds its active-site or metal group in place while the residue rule finds {sites} lost in {domains}: the rule's reading stands, because PIRSR reports no loss."]
+    kept = {id(row) for row in integrity_rows}
+    unread = [row for row in rows if row.feature_type == policy["feature_type"] and row.annotator == INTEGRITY_ANNOTATOR and row.qualifiers.get(positive["qualifier"]) != positive["value"] and id(row) not in kept]
+    if not unread:
+        return []
+    said = _and(sorted({f"{row.feature_id.split(':', 1)[0]} {row.feature_id.split(':', 1)[1]}" for row in unread}))
+    return [f"The residue rule reads {said} without showing a loss, which does not replace InterProScan's PIRSR {named}."]
 
 
 def _component_integrity(rows: Sequence[Row], res: Resources) -> tuple[str | None, list[Row]]:
@@ -2782,6 +2823,7 @@ def call_protein(
     if integrity_call.source == res.policies["integrity"]["positive_only"]["value"]:
         named = _and(sorted({row.feature_id.split(":", 1)[0] for row in integrity_rows}))
         notes.append(f"Catalytic integrity from InterProScan's PIRSR rule {named}: its active-site or metal group holds its residues; this source reports no loss.")
+    notes.extend(_pirsr_and_rules(rows, integrity_rows, integrity_call, res))
 
     # Role votes (§6.1 rule 3, P1, P5, P6, P10, P12).
     role_max = res.policies["role_giving_max_level"]
@@ -3090,7 +3132,15 @@ def call_protein(
                 [*e1_rows, *e1_gate.warned],
                 "a domain is truncated ("
                 + _and(sorted({f"{row.feature_id.split(':', 1)[0]}, alignment {row.qualifiers.get('coverage') or 0:.0%} of the model's extent" for row in e1_gate.warned}))
-                + ") but the alignment reaches every essential site, so E1 stays (P16)",
+                + ") but "
+                + (
+                    "no essential site is shown lost ("
+                    + _and(sorted({str(site) for row in e1_gate.warned for site in (row.qualifiers.get("unread_essential_sites") or ())}))
+                    + " not read)"
+                    if any(row.qualifiers.get("unread_essential_sites") for row in e1_gate.warned)
+                    else "the alignment reaches every essential site"
+                )
+                + ", so E1 stays (P16)",
             )
     # P17 (card T474): the EC consensus, on the classes and integrity decided above.
     assert res.ec_rule is not None

@@ -5185,6 +5185,26 @@ class TestTheIntegrityCheckHasTwoKinds:
         assert gene_of(run([TestTheIntegrityCheckHasTwoKinds.component("intact")])).integrity_source == "starship_component"
         assert gene_of(run([pfam("PF00067")])).integrity_source is None  # not_assessed: no verdict, no source
 
+    def test_a_rule_that_reads_no_residue_does_not_erase_pirsr_and_a_rule_that_shows_a_loss_stands_over_it(self):
+        """InterProScan's PIRSR reports no loss, so it stands unless a row reads residues: a competent or degraded row, or a truncated one that lists an essential site. A domain
+        no alignment read (not_assessed), or a truncation that shows no loss, leaves its verdict; a loss the rule shows stands, and the gene says the two disagree."""
+        # a truncation that shows no loss
+        truncated = gene_of(run([pfam("PF00067"), integrity("PF00067", "truncated_model"), self.pirsr()]))
+        assert (truncated.integrity, truncated.integrity_source) == ("competent", "pirsr") and "does not replace InterProScan's PIRSR" in truncated.summary
+        # a domain that no alignment read
+        unread = gene_of(run([pfam("PF00067"), integrity("PF00067", "not_assessed", unread_essential_sites=["heme_cys"]), self.pirsr()]))
+        assert (unread.integrity, unread.integrity_source) == ("competent", "pirsr")
+        # a truncation that lists the essential site the protein does not reach: the rule's, as before
+        reaching = gene_of(run([pfam("PF00067"), integrity("PF00067", "truncated_model", uncovered_essential_sites=["heme_cys"]), self.pirsr()]))
+        assert (reaching.integrity, reaching.integrity_source) == ("truncated_model", "residue_rule")
+        # a loss the rule shows stands, and the disagreement is said
+        lost = gene_of(run([pfam("PF00067"), integrity("PF00067", "degraded", lost_essential_sites=["heme_cys"]), self.pirsr()]))
+        assert (lost.integrity, lost.integrity_source) == ("degraded", "residue_rule")
+        assert "finds heme_cys lost in PF00067: the rule's reading stands, because PIRSR reports no loss" in lost.summary
+        # an E1 gene beside a rule that read nothing of its residues keeps the checked flag of PIRSR
+        e1 = gene_of(run([pfam("PF00891"), ref(ec=["2.1.1.-"]), integrity("PF00891", "not_assessed", unread_essential_sites=["ser"]), self.pirsr()]))
+        assert e1.level == "E1" and e1.integrity_checked is True and "e1_without_integrity_check" not in e1.flag_names
+
     def test_the_relabelling_changes_no_level_flag_or_role(self):
         """What P16 read from the label not_applicable it now reads from the class: a transporter at E1 carries no P16 flag, an enzyme at E1 carries
         e1_without_integrity_check, and so does a gene with no class that shows an enzyme sign (the next test says which gene has nothing to check)."""

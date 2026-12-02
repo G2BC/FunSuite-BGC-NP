@@ -3635,7 +3635,7 @@ role or a level (§3.3): reconciliation reads the labels (P9, P16; E2 needs inte
    the provisional number, to be calibrated) of the **model's extent**, or when an essential site is `not_covered`; else
    `degraded` when an essential site is `substituted` or `deleted`; else `competent`; `not_assessed` when the stretch
    aligns to no match state or a **marker site** (a residue that selects the members of the model the rule is written for)
-   holds none of its residues (the domain is outside the rule and makes no row, item 11). The extent is the span of match states the rule's references align to (recorded per model
+   holds none of its residues (the domain is outside the rule and makes no row, item 11). A site no alignment places a residue on, while the stretch has sequence on that side, is `unread`: the domain is `not_assessed` and never `degraded` (item 11). The extent is the span of match states the rule's references align to (recorded per model
    by the build, `extent`): for 27 of the 28 models it is the whole model or all but a few states, but Pfam's FMO-like
    model (532 states) is covered over its states 3-220 by every reference and by the yeast FMO (P38866, measured), so a
    coverage of the whole model would make every BVMO and FMO `truncated_model`. `degraded` is not "nonfunctional"
@@ -3799,22 +3799,28 @@ role or a level (§3.3): reconciliation reads the labels (P9, P16; E2 needs inte
     proteins, CASK) and the WNK kinases, whose lysine is in subdomain I (Xu et al. 2000), and read `degraded`. In PF07714 the
     catalytic-loop aspartate is carried by 1,005 of 1,187 domains (84.7 %; an Asn in 95): it is recorded and does not decide
     there. A kinase with two kinase domains (the JAK family has a pseudokinase and a kinase domain) works with one intact
-    domain: the rule reads its best copy. **The rule and InterProScan's PIRSR** (a positive-only source, §4.4): a
-    gene's PIRSR row counts only when no other integrity row reads the gene, so wherever the kinase rule makes a row it
-    wins, whatever PIRSR says: 151 of the 285 Starship genes that have both read `competent` in both, and the other 134
-    (97 `truncated_model`, 37 `degraded`) read as the rule says. *Measured* (the 368 kept Starships, 25,294 genes, and the
-    *Fusarium avenaceum* genome, integrity rows made again with the new rules from the kept InterProScan runs; no tool
-    ran): GH18 60 genes (55 `competent`, 5 `truncated_model`), GH3 8 genes (2 `competent`, 5 `truncated_model`, 1
-    `degraded`), zinc dehydrogenases 25 genes `competent` (16 outside the rule), PF00069 348 genes (151 `competent`, 163
-    `truncated_model`, 34 `degraded`), PF07714 29 genes (25 `truncated_model`, 4 `degraded`); 31 E1 enzymes with no
-    verdict gain one, the 12 E1 kinases and 12 E1 GH18 genes that PIRSR read take the rule's verdict, and 5 genes fall from E1 to
-    E3 (below). The *F. avenaceum* genome: 2 GH18, 3 GH3, 3 zinc dehydrogenase and 7 kinase genes read, 2 E1 genes lose the flag, no level moves.
-    **Where a verdict is wrong.** The check reads a site only where `hmmalign` aligns the model's match state to the protein.
-    A gene with an internal deletion longer than the model bridges can stop aligning early (four GH3 genes of the batch carry
-    the aspartate, in the conserved `SDWG` context, 31 residues after a deletion the alignment does not cross, and read
-    `truncated_model`), and a kinase domain whose N-terminal lobe is divergent can start aligning after the lysine's state, which then reads
-    `deleted` (13 of the 34 kinase genes read `degraded` on the lysine carry a K at that position by a local alignment to
-    cAMP-dependent protein kinase).
+    domain: the rule reads its best copy. **The flanks of the alignment, and a site no alignment reads.** The annotator aligns the whole protein (or, for a protein with several copies of the domain, the stretch of
+    one copy) to the model with `hmmalign`, a local alignment: it stops where the protein stops matching the model, at a deletion it does not bridge or where a divergent
+    start begins (InterProScan's own Pfam location ends at the same state, so its location does not extend it). A site whose state lies past that end was read as lost when the
+    protein had residues to reach it; four GH3 genes that carry the nucleophile after a 31-residue deletion read `truncated_model`, and a kinase whose domain starts after
+    the lysine's state read the lysine `deleted`. Now the residues before and after what the first alignment aligned are aligned to the model once more, each alone (a second, local
+    `hmmalign`, `catalytic.read_flanks`), and a residue placed on a state the first did not reach counts when HMMER's posterior probability for it is at least 0.95 (its own
+    `*`). A site no alignment reads, while the protein has sequence on that side, is **unread**: the domain is `not_assessed` (the row lists `unread_essential_sites`), never `degraded` and never
+    `truncated_model`; `degraded` needs the state to hold another residue (or a deletion inside an alignment's own span), and a site is `not_covered` (truncated) only where the
+    protein ends before it. A truncated domain by coverage (the aligned states, both alignments, cover under 70 % of the extent) stays `truncated_model`, and it blocks E1 only if
+    the row lists an essential site the protein lacks or does not reach. The cost: a residue substituted at the very end of a short domain (the last ligand of a zinc finger, the
+    first cysteine of a Zn2Cys6 cluster) stops the first alignment before it and now reads unread, where it read `degraded`.
+    **The rule and InterProScan's PIRSR** (a positive-only source, §4.4): PIRSR reports no loss, so a gene's PIRSR row stands unless another row reads residues: a `competent` or
+    `degraded` row displaces it (`integrity.positive_only.displaced_by`), and so does a `truncated_model` row that lists an essential site (the protein lacks it or does not reach
+    it). A rule row that reads none (`not_assessed`, a truncation that shows no loss) is no verdict about the residues: it does not erase PIRSR's and stays evidence of its domain, and
+    the gene's summary says so. A rule's loss stands over PIRSR's competent group, and the summary records the disagreement. *Measured* (the 368 kept Starships, 25,294 genes, and the
+    *Fusarium avenaceum* genome, integrity rows made again with the new rules from the kept InterProScan runs; no tool ran): GH18 60 genes (55 `competent`, 5 `truncated_model`), GH3 8
+    genes (6 `competent`, 1 `truncated_model`, 1 `degraded`), zinc dehydrogenases 25 genes `competent` (16 outside the rule), PF00069 348 genes (151 `competent`, 163 `truncated_model`,
+    29 `not_assessed`, 5 `degraded`), PF07714 29 genes (25 `truncated_model`, 3 `not_assessed`, 1 `degraded`); of the 285 genes that have PIRSR and a kinase-rule row, 151 read
+    `competent` in both, 73 keep PIRSR's verdict beside a truncation or an unread site, 56 read `truncated_model` with an essential site the protein does not reach, and 5 read `degraded`.
+    31 E1 enzymes with no verdict gain one; no gene of the batch changes level (the four GH3 genes with the aspartate after the deletion keep E1 and read `competent`;
+    SSB0005263.1_g00160, which lacks 102 residues of beta-glucosidase C, reads `truncated_model` with the nucleophile unread and keeps E1 with `e1_truncated_integrity`). In the
+    *F. avenaceum* genome 2 GH18, 3 GH3, 3 zinc dehydrogenase and 7 kinase genes read, and 2 SDR genes whose domain the first alignment ended early rise from E3 to E1.
 
 ## 17. The characterized-reference annotator (`reference_homology`)
 

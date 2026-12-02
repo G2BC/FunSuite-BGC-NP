@@ -2586,7 +2586,7 @@ def build(install: Path, cache: Path, fixture: Path) -> None:
             sequence = entry["sequence"]
             sequences[ref["uniprot"]] = sequence
             region = ref.get("region")  # T821: the one copy of a multi-copy domain the reference is aligned on
-            alignment = align_to_model(hmms[ref["model"]], *((sequence[region[0] - 1 : region[1]], region[0]) if region else (sequence, 1)), ref["uniprot"])
+            alignment = align_to_model(hmms[ref["model"]], *((sequence[region[0] - 1 : region[1]], region[0]) if region else (sequence, 1)), ref["uniprot"], flanks=False)  # the extent and the states are those of the first alignment
             spans.setdefault(ref["model"], []).append((alignment.first, alignment.last))
             on_state = {value[0]: state for state, value in alignment.states.items() if value}
             for site_id, cited_residue in ref["residues"].items():
@@ -2702,7 +2702,9 @@ def build(install: Path, cache: Path, fixture: Path) -> None:
                 broken = mutated(sequence, ref.position(site.id), "A" if ref.residue(site.id) != "A" else "G")
                 result = assess(model, align_to_model(hmms[ref.model], *ref.stretch(broken), ref.uniprot), min_model_coverage())
                 expected = NOT_ASSESSED if site.marker else DEGRADED  # a domain without a marker residue is outside the rule
-                if result.status != expected:
+                # a residue mutated where the first alignment ends (the last ligand of a zinc finger) stops it there: the site is then not read, which is no loss shown
+                at_the_edge = result.status == NOT_ASSESSED and site.id in result.unread
+                if result.status != expected and not at_the_edge:
                     raise SystemExit(f"{rule.id}: {ref.uniprot} with {site.id} mutated reads {result.status}, not {expected}: {result.reason}")
     header = (
         "# The residue rules of BGC Annotate's integrity check (T277, T334, T365, T388, T486, T820; docs/bgc_annotate.md §4.4 and §16). Written by\n"

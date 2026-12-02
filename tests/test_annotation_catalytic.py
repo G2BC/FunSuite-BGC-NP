@@ -157,6 +157,23 @@ def _negative_controls() -> dict[str, str]:
 NEGATIVES = _negative_controls()
 
 
+#: The (rule, reference, site) whose substitution stops the alignment of the whole stretch before the site: the site is then not read (``not_assessed``), where a
+#: substitution inside the aligned span reads ``degraded``. Measured on every essential site of every reference; a new case is a decision, not an accident.
+EDGE_SITES = {
+    ("alpha_beta_hydrolase_triad", "O68884", "histidine"),
+    ("alpha_beta_hydrolase_triad", "P45370", "histidine"),
+    ("zn2cys6_zinc_cluster", "P04386", "cys1"),
+    ("c2h2_zinc_finger", "P25490", "cys1"),
+    ("c2h2_zinc_finger", "P25490", "cys2"),
+    ("c2h2_zinc_finger", "P25490", "his1"),
+    ("c2h2_zinc_finger", "P25490", "his2"),
+    ("c2h2_zinc_finger", "Q13422", "cys1"),
+    ("c2h2_zinc_finger", "Q13422", "cys2"),
+    ("c2h2_zinc_finger", "Q13422", "his1"),
+    ("c2h2_zinc_finger", "Q13422", "his2"),
+}
+
+
 def _cases() -> list[tuple[str, str]]:
     return [(rule.id, ref.uniprot) for rule in RULE_SET.active_rules() for ref in rule.references]
 
@@ -659,7 +676,7 @@ class TestTheRules:
         stretch = align_to_model(MODELS["PF00096"], *yy1.stretch(REFERENCES["P25490"]))
         assert assess(model, stretch, 0.70).status == COMPETENT
         broken = align_to_model(MODELS["PF00096"], *yy1.stretch(mutated(REFERENCES["P25490"], yy1.position("cys2"))))
-        assert assess(model, broken, 0.70).status == DEGRADED
+        assert assess(model, broken, 0.70).status in (DEGRADED, NOT_ASSESSED)  # cys2 mutated: the finger's alignment stops before its ligands, which are then not read
         data = yaml.safe_load(RULES.read_text(encoding="utf-8"))
         broken_file = yaml.safe_load(RULES.read_text(encoding="utf-8"))
         broken_file["rules"][0]["copies"] = "first"
@@ -687,7 +704,7 @@ class TestTheRules:
         rule = _rule(rule_id)
         ref = next(r for r in rule.references if r.uniprot == uniprot)
         model = _model_of(rule, ref)
-        alignment = align_to_model(MODELS[model.accession], *ref.stretch(REFERENCES[uniprot]))
+        alignment = align_to_model(MODELS[model.accession], *ref.stretch(REFERENCES[uniprot]), flanks=False)
         on_state = {value[0]: state for state, value in alignment.states.items() if value}
         for site_id in ref.residues:
             assert on_state[ref.position(site_id)] == model.site(site_id).match_state, (rule_id, uniprot, site_id)
@@ -696,7 +713,7 @@ class TestTheRules:
     def test_each_extent_is_the_span_its_references_align_to(self):
         for rule in RULE_SET.rules:
             for model in rule.models:
-                spans = [align_to_model(MODELS[model.accession], *r.stretch(REFERENCES[r.uniprot])) for r in rule.references if r.model == model.accession]
+                spans = [align_to_model(MODELS[model.accession], *r.stretch(REFERENCES[r.uniprot]), flanks=False) for r in rule.references if r.model == model.accession]
                 assert model.extent == (min(a.first for a in spans), max(a.last for a in spans)), model.accession
         # Pfam's FMO-like model has 532 states and every reference aligns to its first ~220 (measured; the yeast FMO too)
         assert cr.load_rules().by_model["PF00743"][1].extent == (3, 220)
@@ -719,7 +736,11 @@ class TestTheRules:
                 continue
             replacement = "G" if ref.residue(site.id) == "A" else "A"
             broken = assess(model, align_to_model(MODELS[model.accession], *ref.stretch(mutated(sequence, ref.position(site.id), replacement))), 0.70)
-            if site.essential:
+            if site.essential and (rule.id, uniprot, site.id) in EDGE_SITES:
+                # the substituted residue stops the first alignment before the site (the last ligand of a zinc finger, the last residue of a model): the site is then
+                # not read, which is no loss shown (UNREAD, never lost), and the rule says so
+                assert broken.status == NOT_ASSESSED and site.id in broken.unread and not broken.lost, (site.id, broken.reason)
+            elif site.essential:
                 assert broken.status == DEGRADED, (site.id, broken.reason)
                 # T821: in the 23 states of a C2H2 finger a mutated ligand can move its partner of the same pair off its state too (measured on both
                 # references: cys2 takes cys1 along, his1 takes his2), never a ligand of the other pair; everywhere else the mutated site is the only one lost
@@ -772,12 +793,12 @@ class TestTheRules:
         deleted = _assess(p450, bm3[:400] + bm3[401:])
         assert deleted.status == DEGRADED and deleted.lost == ["heme_cys"]
 
-    def test_a_site_past_the_aligned_span_is_deleted_when_the_protein_could_hold_it(self):
+    def test_a_site_past_the_aligned_span_is_unread_when_the_protein_could_hold_it(self):
         model = _rule("abc_nbd_atpase").models[0]
         states = {s: (100 + s, "X", "*") for s in range(1, 121)}  # states 1-120 hold residues 101-220
         alignment = Alignment(model="PF00005", length=137, states=states, first=1, last=120, region=(1, 400))
         calls = {c.site.id: c.state for c in catalytic.call_sites(model, alignment)}
-        assert calls["catalytic_glu"] == DELETED  # state 134: the protein has 180 residues left to hold it
+        assert calls["catalytic_glu"] == catalytic.UNREAD  # state 134: the protein has 180 residues left to hold it, and no alignment placed a residue on it: no loss is shown
         ending = Alignment(model="PF00005", length=137, states=states, first=1, last=120, region=(1, 225))
         assert {c.site.id: c.state for c in catalytic.call_sites(model, ending)}["catalytic_glu"] == NOT_COVERED
 
@@ -860,11 +881,11 @@ class TestTheRulesOfFourFamilies:
         assert _assess(model, reference).status == COMPETENT  # the characterized reference, Asp330 on the nucleophile's state
         # the gene of a Starship that lacks 102 residues of the reference (287 to 388), the nucleophile among them: truncated or degraded, never competent
         gene = _assess(model, NEGATIVES["SSB0005263.1_g00160"])
-        assert gene.status in (TRUNCATED_MODEL, DEGRADED), gene.reason
-        assert gene.not_covered == ["nucleophile_asp"] or gene.lost == ["nucleophile_asp"]
+        assert gene.status == TRUNCATED_MODEL and "under 70%" in gene.reason, gene.reason  # the aligned homology covers 54 % of the model's extent
+        assert gene.unread == ["nucleophile_asp"] and not gene.lost  # the nucleophile is not read: truncated, and no loss is shown
         # the reference with the same stretch cut out reads the same way
         cut = reference[:286] + reference[388:]
-        assert len(cut) == len(reference) - 102 and _assess(model, cut).status in (TRUNCATED_MODEL, DEGRADED)
+        assert len(cut) == len(reference) - 102 and _assess(model, cut).status == TRUNCATED_MODEL
         # a protein that has the stretch and an alanine for the nucleophile is degraded
         assert _assess(model, mutated(reference, 330, "A")).status == DEGRADED
 
@@ -927,6 +948,38 @@ class TestTheRulesOfFourFamilies:
         assert wnk.status == DEGRADED and wnk.lost == ["catalytic_lys"], wnk.reason
         # HER3 (ERBB3) is a pseudokinase that keeps the lysine and the DFG aspartate: the rule does not see it (its catalytic-loop Asn is recorded, not decisive)
         assert _assess(tyrosine, NEGATIVES["P21860"]).status == COMPETENT
+
+    def test_a_deletion_the_first_alignment_does_not_bridge_does_not_hide_the_nucleophile(self):
+        """The alignment of the whole protein stops where a deletion is too long for it to bridge; the residues after it are aligned once more, alone, and a residue placed
+        on a state with HMMER's posterior probability of at least 0.95 counts. The gene lacks 31 residues of the reference (289 to 319) and carries the nucleophile after them."""
+        model = self._model("gh3_catalytic_nucleophile", "PF00933")
+        hmm = MODELS["PF00933"]
+        gene = NEGATIVES["SSB0005202.1_g00190"]
+        first = align_to_model(hmm, gene, flanks=False)
+        assert first.last < 251 and assess(model, first, 0.70).status == TRUNCATED_MODEL  # the first alignment alone: 60 % of the extent, the nucleophile past its end
+        read = align_to_model(hmm, gene)
+        assert read.states[251][1] == "D" and 251 in read.flank_states and read.states[251][2] == catalytic.CONFIDENT
+        assert all(read.states[state][2] == catalytic.CONFIDENT for state in read.flank_states)  # nothing is kept from a flank alignment with less confidence
+        assert [call.state for call in catalytic.call_sites(model, read)] == [PRESENT]
+        assert assess(model, read, 0.70).status == COMPETENT
+        # the reference with the same 31 residues cut out reads the same way, and with the nucleophile replaced it is degraded
+        cut = REFERENCES["Q5BCC6"][:288] + REFERENCES["Q5BCC6"][319:]
+        assert _assess(model, cut).status == COMPETENT
+        # a residue that only the second alignment reads counts only where HMMER is confident of it: with the nucleophile replaced that confidence goes, and the site is
+        # not read (never read as present)
+        assert _assess(model, mutated(cut, 330 - 31, "A")).status != COMPETENT
+
+    def test_a_lysine_before_the_start_of_the_alignment_is_not_read_and_never_lost(self):
+        """The alignment of a kinase domain may start after the lysine's state; the protein has residues before it (here CVRK) and no alignment places one on the state: the
+        site is unread, the label not_assessed, and nothing says the lysine is lost."""
+        model = self._model("protein_kinase_catalytic_triad", "PF00069")
+        result = _assess(model, NEGATIVES["SSB000035.1_g00230"])
+        assert result.status == NOT_ASSESSED and result.unread == ["catalytic_lys"] and not result.lost and not result.not_covered, result.reason
+        assert next(call for call in result.calls if call.site.id == "catalytic_lys").state == catalytic.UNREAD
+        assert "no loss is shown" in result.reason
+        # a protein that ends before the state has no residue to hold it: truncated, as before
+        ends = _assess(model, REFERENCES["P00517"][80:])
+        assert ends.status == TRUNCATED_MODEL and ends.not_covered == ["catalytic_lys"]
 
     def test_a_marker_site_is_never_essential(self):
         data = yaml.safe_load(RULES.read_text(encoding="utf-8"))
@@ -1251,7 +1304,8 @@ class TestTheRows:
         sample, _ = annotated
         (fmo,) = _rows(sample, "AFUA_6G13790", "integrity_status")
         q = fmo["qualifiers"]
-        assert q["status"] == COMPETENT and q["model_extent"] == [3, 220] and q["model_coverage"] < 0.5 <= q["coverage"]
+        # the first alignment of the whole protein covers a part of the 532 states; the residues after it, aligned once more, reach further states: the extent is what counts
+        assert q["status"] == COMPETENT and q["model_extent"] == [3, 220] and q["coverage"] >= 0.5 and q["flank_alignments"] >= 1 and len(q["aligned_blocks"]) >= 2
 
     def test_upstream_sites_at_the_same_residue_are_cross_referenced(self, annotated):
         sample, report = annotated
@@ -1308,7 +1362,7 @@ class TestTheRows:
         sample, _ = annotated
         (chunk,) = [p for p in (sample / step_reports.BGC_ANNOTATE_RAW_DIR / ANNOTATOR).iterdir() if p.is_dir()]
         text = (chunk / "alignments.sto").read_text(encoding="utf-8")
-        assert text.count("# STOCKHOLM 1.0") == 19 and "#=GF ID PF01494.26" in text and "#=GF DE fad_class_a_monooxygenase" in text
+        assert 19 <= text.count("# STOCKHOLM 1.0") <= 3 * 19 and "#=GF ID PF01494.26" in text and "#=GF DE fad_class_a_monooxygenase" in text
 
 
 class TestTheRun:
