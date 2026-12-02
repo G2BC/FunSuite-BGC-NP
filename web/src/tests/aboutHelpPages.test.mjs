@@ -227,6 +227,61 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.doesNotMatch(text, /\bnot yet\b|coming soon|will be (added|built|integrated)|under construction|\bplanned\b/i, 'the page promises nothing it does not do');
   });
 
+  it("names the seven sections of a dashboard from the catalogue, each with its number, its title and what it shows, and the three ways to run the analysis", async () => {
+    const { DASHBOARD_SECTIONS, sectionTone } = await load('utils/dashboardSections.ts');
+    const html = await render('pages/AboutPage.tsx', 'AboutPage');
+    const root = parseHtml(html);
+    const cards = [];
+    const find = (node, visit) => {
+      visit(node);
+      for (const child of node.children ?? []) find(child, visit);
+    };
+    find(root, (n) => {
+      if (/^about-section-/.test(n.attrs?.['data-testid'] ?? '')) cards.push(n);
+    });
+    assert.deepStrictEqual(
+      cards.map((c) => c.attrs['data-testid']),
+      DASHBOARD_SECTIONS.map((s) => `about-section-${s.id}`),
+      'a card for every section of a dashboard, in the order of the analysis',
+    );
+    const takes = new Set();
+    for (const [index, card] of cards.entries()) {
+      const section = DASHBOARD_SECTIONS[index];
+      const badges = [];
+      const headings = [];
+      const paragraphs = [];
+      find(card, (n) => {
+        if (/\bdv-badge\b/.test(n.attrs?.class ?? '')) badges.push(fullText(n).trim());
+        if (n.tag === 'h3') headings.push(fullText(n).trim());
+        if (n.tag === 'p') paragraphs.push(fullText(n).replace(/\s+/g, ' ').trim());
+      });
+      assert.deepStrictEqual(badges, [String(section.number)], `${section.id}: its number is in the badge every dashboard uses`);
+      assert.deepStrictEqual(headings, [section.title], `${section.id}: the catalogue's title, spelled nowhere else`);
+      assert.strictEqual(paragraphs.length, 1, `${section.id}: one sentence of what it shows`);
+      assert.ok(paragraphs[0].length >= 80, `${section.id}: the sentence says what the section holds`);
+      assert.ok(!takes.has(paragraphs[0]), `${section.id}: its own sentence, not a neighbour's`);
+      takes.add(paragraphs[0]);
+      // the card carries the section's own two colours, as a dashboard section does: no hue is spelled on the page
+      const tone = sectionTone(section.id);
+      const style = card.attrs.style ?? '';
+      assert.ok(style.includes(`--dv-sec:${tone.fill}`) || style.includes(`--dv-sec: ${tone.fill}`), `${section.id}: the badge's fill is the section's`);
+      assert.ok(style.includes(`--dv-bar:${tone.bar}`) || style.includes(`--dv-bar: ${tone.bar}`), `${section.id}: the bar tone is the section's`);
+    }
+    const text = fullText(root).replace(/\s+/g, ' ');
+    // the seven are named as sections of a page, with the one step that answers two of them
+    assert.match(text, /seven numbered sections/);
+    assert.match(text, /A section with nothing to show is not drawn/);
+    // the three ways to run the same analysis
+    for (const piece of ['command line', 'Snakemake workflow', 'bioactivities, pharmacokinetics and ADMET']) {
+      assert.ok(text.includes(piece), `the page says the analysis runs from the ${piece}`);
+    }
+    // Starship mode: what it takes and what it changes
+    for (const piece of ['1,192,580 bp', 'Starbase', 'never a Starship call', 'intact, disrupted, truncated or remnant', 'BiG-SCAPE is never run', 'No cluster is a complete result']) {
+      assert.ok(text.includes(piece), `the Starship section states ${piece}`);
+    }
+    assert.doesNotMatch(text, /whole genome is accepted|a Starship is a cluster/);
+  });
+
   it('describes the launcher, the results folder, the Progress page, the result pages, the tabs of a cluster, the exports and the keyboard', async () => {
     const run = fullText(parseHtml(await help('run'))).replace(/\s+/g, ' ');
     for (const piece of ['.gbk', '.gbff', 'FASTA with its GFF3', 'Gene Prediction', 'antiSMASH is mandatory', 'CASSIS needs the anchor gene IDs', 'DeepTMHMM2', 'HIT-EC', 'ConTP', 'PARAS', 'CHAMOIS', 'Deep-PK', 'never inferred', 'No thresholds', 'funsuite setup', 'pre-flight']) {

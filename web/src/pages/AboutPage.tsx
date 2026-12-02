@@ -16,7 +16,10 @@ import {
   Scale,
   Gauge,
   Bug,
+  LayoutDashboard,
+  Ship,
 } from 'lucide-react';
+import { DASHBOARD_SECTIONS, type SectionId, sectionTone } from '../utils/dashboardSections';
 import { revealFocused } from '../utils/focusScroll';
 import { RULE_LINK_CLASS } from '../components/common/RuleLink';
 import { pageLinkProps } from '../utils/openBgc';
@@ -203,6 +206,68 @@ const NEVER_CLAIMS: ReadonlyArray<{ title: string; text: string }> = [
   {
     title: 'A label is not a function',
     text: "A phenotype, a pathway membership or a localisation does not transfer a reaction, an EC number or a name. A protein name in the input is an identity label, never evidence.",
+  },
+];
+
+/**
+ * What each of the seven numbered sections of a dashboard shows, in one line. The number and the title of a section are the catalogue's
+ * (`utils/dashboardSections.ts`), never spelled here, so this page and every dashboard name them the same way.
+ */
+const SECTION_TAKES: Readonly<Record<SectionId, string>> = {
+  'gene-prediction': 'Only after a Gene Prediction run: what each predictor and evidence source proposed, how every kept gene model is supported, and the Starship components starfish named, each with its state.',
+  'gene-annotation': 'Every gene of the sample, in a cluster or not: its role, its evidence level, its protein class and catalytic integrity, its localization and membrane topology, its GO terms, and the virulence and resistance observations that sit beside them.',
+  'bgc-prediction': 'What each detector called and what the consensus kept: the clusters by class and size, how far the detectors agreed, the gene map of each one, and, for a genome, their gene cluster families and closest characterized clusters.',
+  'bgc-annotation': 'Each cluster as a whole: its curated-match decision from same cluster to weak, the domain architecture of its cores, its precursor, tailoring, regulator and transporter genes, its self-resistance candidates and its review flags.',
+  'chemical-structures': 'The structure route of each cluster, the A-domain substrates and building blocks its core enzymes give, and the core scaffold drawn where a collinear assembly line could be modelled.',
+  'chemical-classification': 'The classes of the structure of record of each cluster and of each curated compound, from NP-Classifier and ClassyFire, beside the class of every cluster that needs no structure.',
+  'bioactivities': 'Each structure profiled: its average molecular mass, its physicochemical properties and drug-likeness, its toxicity calls, its percentiles among approved drugs and, only when a run asked for it, the Deep-PK endpoints.',
+};
+
+/** One numbered section of a dashboard: its own colour, its number in the badge every dashboard uses, its title and what it shows. */
+const SectionCard: React.FC<{ id: SectionId; number: number; title: string }> = ({ id, number, title }) => {
+  const tone = sectionTone(id);
+  return (
+    <div
+      style={{ '--dv-sec': tone.fill, '--dv-bar': tone.bar } as React.CSSProperties}
+      className="dv-chip flex h-full flex-col gap-2 rounded-2xl p-5"
+      data-testid={`about-section-${id}`}
+    >
+      <div className="flex items-center gap-2.5">
+        <span className="dv-badge inline-flex h-[22px] w-[22px] flex-none items-center justify-center rounded-full text-caption font-bold" aria-hidden="true">
+          {number}
+        </span>
+        <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">{title}</h3>
+      </div>
+      <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">{SECTION_TAKES[id]}</p>
+    </div>
+  );
+};
+
+/** What Starship mode does differently, whichever way a run was started; each is a rule of the specification. */
+const STARSHIP_FACTS: ReadonlyArray<{ title: string; text: string }> = [
+  {
+    title: 'One element, genes first',
+    text: 'Starship mode takes one sequence that carries no gene models, at most 1,192,580 bp, typically a Starship exported from Starbase; a whole genome is refused. Gene Prediction runs first and the five analysis steps read the genes it kept. Tick the Gene Prediction box in the launcher; on the command line hand its genes to BGC Mining, and in the workflow enable the step.',
+  },
+  {
+    title: 'The element is drawn to scale',
+    text: "The dashboard's element map draws the whole element: every gene as an arrow coloured by its role, each detected cluster bracketed, and the captain and the other machinery genes flagged. The head names the element with the family, navis and haplotype of its Starbase record.",
+  },
+  {
+    title: 'starfish runs in Gene Prediction',
+    text: 'Its six gene families are searched once there (the captain family, DUF3723, FRE, MYB, NLR and PLP) and BGC Mining then reads that run instead of making its own. Every family locus becomes a Starship component with a state: intact, disrupted, truncated or remnant.',
+  },
+  {
+    title: 'Every kept gene is annotated',
+    text: 'BGC Annotate annotates all of the genes of the element, inside a cluster or not, so an element with no cluster still has a role, an evidence level, an integrity check and a localization for each of its genes.',
+  },
+  {
+    title: 'No cluster is a complete result',
+    text: 'No BGC is made of the whole element: a sequence no detector called a cluster on reports none, every gene is outside a cluster, and the dashboard draws the sections it has records for and says why the others hold nothing.',
+  },
+  {
+    title: 'Gene cluster families are not computed',
+    text: 'BiG-SCAPE is never run on a Gene Prediction input: the run records it as skipped with that rule as the reason, and no cluster of such a run carries a family. A genome run is unchanged.',
   },
 ];
 
@@ -1168,7 +1233,7 @@ export const AboutPage: React.FC<{ navigate?: (route: string) => void }> = () =>
           About FunSuite-BGC-NP
         </h1>
         <p className="text-sm text-slate-600 dark:text-slate-400 max-w-3xl leading-relaxed">
-          A pipeline for fungal biosynthetic gene cluster (BGC) discovery and for the prediction of what a cluster makes. It wraps published tools, runs them unchanged as separate processes and records for every value which tool, version and database produced it; a value FunSuite computes itself is labelled <code className="font-mono">funsuite-heuristic:&lt;name&gt;</code>. It is a hypothesis generator. Every rule is stated on the <a {...pageLinkProps(RULES_ROUTE)} className={RULE_LINK_CLASS}>Features and Rules</a> page (<code className="font-mono [overflow-wrap:anywhere]">docs/features_and_rules.md</code>).
+          A pipeline for fungal biosynthetic gene cluster (BGC) discovery and for the prediction of what a cluster makes, on a genome or on one Starship. It predicts the genes of a sequence that has none, finds its clusters, gives every gene a role and a graded evidence level, assembles the product where an assembly line can be modelled, classifies it and profiles its bioactivities, pharmacokinetics and ADMET. The same analysis runs from the command line, from a Snakemake workflow over many samples, and from this app, which shows each tool as it runs and opens a finished sample on a dashboard of seven numbered sections. It wraps published tools, runs them unchanged as separate processes and records for every value which tool, version and database produced it; a value FunSuite computes itself is labelled <code className="font-mono">funsuite-heuristic:&lt;name&gt;</code>. It is a hypothesis generator. Every rule is stated on the <a {...pageLinkProps(RULES_ROUTE)} className={RULE_LINK_CLASS}>Features and Rules</a> page (<code className="font-mono [overflow-wrap:anywhere]">docs/features_and_rules.md</code>).
         </p>
       </div>
 
@@ -1276,6 +1341,41 @@ export const AboutPage: React.FC<{ navigate?: (route: string) => void }> = () =>
         <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed max-w-4xl">
           When the steps end, the merged report is written (BGC Mining&apos;s report with every step&apos;s results in it; the web app serves it) and the final output folder: the report as JSON, the annotated GenBank and GFF3, and TSV summaries of the BGCs, the compounds, the genes, the genome and the Starship, with a README and a manifest of every file&apos;s size and sha256. Each run records the FunSuite version and commit that made it.
         </p>
+      </section>
+
+      {/* THE SEVEN SECTIONS OF A DASHBOARD, from the catalogue (utils/dashboardSections.ts) */}
+      <section aria-labelledby="about-sections-heading" className="space-y-4">
+        <h2 id="about-sections-heading" className="text-xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+          <LayoutDashboard className="w-5 h-5 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
+          <span>The Seven Sections of a Dashboard</span>
+        </h2>
+        <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed max-w-4xl">
+          A sample opens on one page of seven numbered sections, in the order of the analysis, each with its own colour. They are the steps above, with {stepTitle(BGC_ANNOTATE)} answering two questions that get a section each: what every gene is, and what each cluster is. A section with nothing to show is not drawn: a genome uploaded with its gene models has no {DASHBOARD_SECTIONS[0].title} section, and an element no detector called a cluster on has the first three only. Beside the dashboard, a genome has its cluster table, its compounds and its gene cluster family network, an element its gene table, and the cluster picker opens one cluster&apos;s own page with a view per step.
+        </p>
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4" data-testid="about-sections-grid">
+          {DASHBOARD_SECTIONS.map((section) => (
+            <SectionCard key={section.id} id={section.id} number={section.number} title={section.title} />
+          ))}
+        </div>
+      </section>
+
+      {/* STARSHIP MODE */}
+      <section aria-labelledby="about-starship-heading" className="space-y-4">
+        <h2 id="about-starship-heading" className="text-xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+          <Ship className="w-5 h-5 text-teal-600 dark:text-teal-400" aria-hidden="true" />
+          <span>Starship Mode</span>
+        </h2>
+        <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed max-w-4xl">
+          A Starship is a giant cargo-carrying transposon of a fungal genome, and a record of one carries no gene models. Starship mode is the opt-in {stepTitle(GENE_PREDICTION)} step in front of the five analysis steps, and what follows is the same analysis a genome gets, on one element. A candidate captain stays a distance and an orientation: it is never a Starship call.
+        </p>
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4" data-testid="about-starship-grid">
+          {STARSHIP_FACTS.map((fact) => (
+            <div key={fact.title} className="bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-2 shadow-sm">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">{fact.title}</h3>
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{fact.text}</p>
+            </div>
+          ))}
+        </div>
       </section>
 
       {/* EVIDENCE LEVELS, ROLES, TIERS AND ROUTES */}

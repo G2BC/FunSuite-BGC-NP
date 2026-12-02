@@ -1,6 +1,8 @@
 # FunSuite-BGC-NP
 
-End-to-end fungal genome mining and chemical bioactivity prediction: find the biosynthetic gene clusters (BGCs) of a fungal genome or Starship, annotate their genes with graded evidence, predict what can be predicted of the natural product, and look at all of it in a local web app.
+End-to-end fungal genome and Starship mining: predict the genes of a sequence that carries none, find its biosynthetic gene clusters (BGCs), annotate every gene with a role and a graded evidence level, assemble the natural product where an assembly line can be modelled, classify it, and profile its bioactivities, pharmacokinetics and ADMET. One analysis, three ways to run it: a **command line** with one command per step and one per tool (`funsuite bgc-mining`, `funsuite antismash`), a **Snakemake workflow** for many samples with a conda environment per rule, and a **local web app** that takes an upload, shows each tool as it runs, and opens the finished sample on a dashboard of seven numbered sections — 1 Gene Prediction, 2 Gene Annotation, 3 BGC Prediction, 4 BGC Annotation, 5 Chemical Structures, 6 Chemical Classification, 7 Bioactivities, Pharmacokinetics and ADMET.
+
+**Starship mode** is the route for one element with no gene models — a giant cargo-carrying fungal transposon, typically a record of [Starbase](https://github.com/FungAGE/starbase). It takes a single GenBank or FASTA sequence of at most 1,192,580 bp, predicts its genes with five *ab initio* predictors whose models protein evidence then chooses between (and, when asked, the host assembly's own gene models curate), keeps only intact models, names the captain and the five other starfish gene families with a state (intact, disrupted, truncated, remnant), and then runs the five analysis steps on the element: BGC Annotate annotates **every** gene it kept, inside a cluster or not, and the chemistry steps run for each cluster a detector called. An element with no cluster is a complete result, not a failure. Tick *Predict the genes of the sequence first with Gene Prediction* in the web launcher, pass `--from-gene-prediction` on the command line, or set `gene_prediction.enabled: true` in Snakemake; the commands are under [Run](#run).
 
 FunSuite-BGC-NP wraps the published tools of each stage (it never reimplements them), merges their answers, and says for every value which tool or rule produced it. It is a hypothesis generator: a similarity to a curated cluster is not an identification and the absence of a match is not a claim of novelty, a structure is predicted only where an assembly line can be modelled, a virulence or resistance observation sits beside a gene's role and never becomes one, and a candidate Starship captain is a distance and an orientation, never a Starship call.
 
@@ -22,6 +24,8 @@ Five analysis steps, run in this order, plus an opt-in step before them for sequ
 | Step 5 · Bioactivity & Properties | Profiles each structure. | PIKAChU, ADMET-AI; opt-in Deep-PK |
 
 BGC Annotate and Chemical Structure start after BGC Mining and run side by side; Chemical Classification waits for both. Every step, tool and decision rule is described in [`docs/features_and_rules.md`](docs/features_and_rules.md); the integration status and reference of every tool are in [`docs/tools.md`](docs/tools.md).
+
+A dashboard shows these steps as **seven numbered sections**, because BGC Annotate answers two questions and each gets its own section: what every gene is (2 Gene Annotation: roles, evidence levels E1 to E5, protein classes, catalytic integrity, localization, GO terms, the virulence and resistance observations beside them) and what each cluster is (4 BGC Annotation: the curated-match decision, the cluster's composition and its core). The other five sections are their steps: 1 Gene Prediction, 3 BGC Prediction, 5 Chemical Structures, 6 Chemical Classification and 7 Bioactivities, Pharmacokinetics and ADMET. A section with nothing to show is not drawn: a genome uploaded with its gene models has no section 1, and a Starship no detector called a cluster on has sections 1 to 3 only.
 
 ## Requirements
 
@@ -58,7 +62,9 @@ npm --prefix web ci && npm --prefix web run build     # once, and after an updat
 funsuite view --host 127.0.0.1 --port 8080 --no-browser   # then open http://127.0.0.1:8080
 ```
 
-Open a results folder you copied from another machine by pasting its path in *Open a results folder* on the home page (the field works only while the server listens on this machine, the default). A sample opens on its **dashboard**, a page of charts in numbered sections, one for a genome and one for a Starship; a genome also has its `Clusters`, `Compounds` and `GCF Network` views and a Starship its `Genes` view, and every place has an address, `#/s/<sample>/<cluster or all>/<view>`. Details, the views and the REST API: [`docs/web_app.md`](docs/web_app.md); the rules every page follows are in [`docs/features_and_rules.md`](docs/features_and_rules.md) (the app shows them at `#/rules`).
+The home page is the launcher: drop a GenBank or FASTA file, choose the tools, tick *Predict the genes of the sequence first with Gene Prediction* for a Starship, declare the host context (plant, animal, both or not declared — it decides which virulence tools run), and start the run. The Progress page then shows every step and every tool as it runs, each ending `complete`, `degraded` or `failed` with the reason. Open a results folder you copied from another machine by pasting its path in *Open a results folder* (the field works only while the server listens on this machine, the default).
+
+A finished sample opens on its **dashboard**, one page of charts in the seven numbered sections above (one layout for a genome, one for a Starship, each drawing only the sections it has records for): what each gene predictor and evidence source proposed, the role and evidence level of every gene, what each BGC detector called, each cluster's curated match, the predicted structures, their classes, and their mass, physicochemical properties, drug-likeness, ADMET endpoints and percentiles among approved drugs. Beside it, a genome has the `Clusters`, `Compounds` and `GCF Network` views and a Starship the `Genes` and `Gene Prediction` views; the cluster picker opens one cluster's own page, one view per step. Every place has an address, `#/s/<sample>/<cluster or all>/<view>`, so a view can be bookmarked or sent to a colleague with the same results. Details, the views and the REST API: [`docs/web_app.md`](docs/web_app.md); the rules every page rests on are in [`docs/features_and_rules.md`](docs/features_and_rules.md) (the app shows them at `#/rules`, and a page links each rule by its id).
 
 **Command line**, one sample, each step reading the previous step's results:
 
@@ -75,15 +81,6 @@ funsuite export results/NC_007194.1              # the final output folder
 
 Every tool also has its own command (`funsuite antismash`, `funsuite fbgm`, `funsuite eggnog` ...), and every command takes `--help`. All commands: [`docs/cli.md`](docs/cli.md).
 
-**Starship mode** (one sequence with no gene models, typically a Starship of [Starbase](https://github.com/FungAGE/starbase)): in the web app tick *Predict the genes of the sequence first with Gene Prediction* before you start the run; on the command line run Gene Prediction first and hand its genes to BGC Mining, then the steps above:
-
-```bash
-funsuite gene-prediction data/genomes/SSB002279.1 --output-dir results/SSB002279.1/gene_prediction --cpus 4
-funsuite bgc-mining data/genomes/SSB002279.1 --from-gene-prediction --output-dir results
-```
-
-The run opens on the Starship dashboard shown above. A walk through both modes, with what each part of the dashboard shows: [`docs/quick_start.md`](docs/quick_start.md).
-
 **Snakemake** (many samples, per-rule conda environments):
 
 ```bash
@@ -93,6 +90,48 @@ snakemake --snakefile workflow/Snakefile --configfile config/config.yaml --cores
 ```
 
 Configuration: [`config/README.md`](config/README.md); the workflow: [`docs/snakemake.md`](docs/snakemake.md).
+
+### Starship mode
+
+One sequence with no gene models — typically a Starship exported from [Starbase](https://github.com/FungAGE/starbase): one GenBank or FASTA record of at most 1,192,580 bp (a whole genome is refused). Gene Prediction runs first and the five analysis steps then read the genes it kept.
+
+*Command line* — run Gene Prediction, hand its genes to BGC Mining with `--from-gene-prediction`, and continue with the steps as for a genome:
+
+```bash
+funsuite gene-prediction data/genomes/SSB002279.1 --output-dir results/SSB002279.1/gene_prediction --cpus 4
+funsuite bgc-mining data/genomes/SSB002279.1 --from-gene-prediction --output-dir results
+funsuite bgc-annotate results/SSB002279.1 --cpus 4
+funsuite chemical-structure results/SSB002279.1
+funsuite curated-join results/SSB002279.1
+funsuite chemical-classification results/SSB002279.1
+funsuite bioactivity-properties results/SSB002279.1
+funsuite merge-reports results/SSB002279.1
+funsuite export results/SSB002279.1
+```
+
+`data/genomes/SSB002279.1` is the folder holding the one sequence file. `--strategy combined` (the default) runs the five *ab initio* predictors and lets protein evidence guide the choice between their models; `--use-host-models` also retrieves the host assembly's own gene models from NCBI to curate them and records the host models that fail the intact-model gate, so an annotation error can go back to Starbase. Many Starships in a row: [`scripts/starbase_batch/README.md`](scripts/starbase_batch/README.md).
+
+*Web app* — drop the file and tick *Predict the genes of the sequence first with Gene Prediction (opt-in)* before pressing **Start Pipeline**. Without it, BGC Mining reads the gene models the file already carries, and a Starship record has none.
+
+*Snakemake* — give the element a row in `config/samples.tsv` (`format: fasta` for a sequence with no gene models, `genbank` for one that has a record but no genes) and enable the step:
+
+```bash
+snakemake -n --snakefile workflow/Snakefile --configfile config/config.yaml \
+  --config 'gene_prediction={"enabled": true}'                 # plans gene_prediction before every mining rule
+snakemake --snakefile workflow/Snakefile --configfile config/config.yaml --cores 8 --use-conda \
+  --config 'gene_prediction={"enabled": true}'
+```
+
+(`gene_prediction.enabled: true` in your own copy of `config/config.yaml` does the same. A `fasta` row is accepted only while the step is enabled.)
+
+What Starship mode changes, on every route:
+
+- **starfish runs in Gene Prediction**, once per its six gene families (the YR captain family, DUF3723, FRE, MYB, NLR, PLP); BGC Mining then skips it and reads that run. Each family locus becomes a Starship component with a state (`intact`, `disrupted`, `truncated`, `remnant`), BGC Annotate gives its gene the role `starship_machinery` and a name, and the final output lists them in `<sample>.starship_components.tsv`.
+- **BGC Annotate annotates every kept gene**, in a cluster or not, so an element with no BGC still has roles, evidence levels, integrity, localization and the virulence and resistance observations for all of its genes.
+- **BiG-SCAPE is never run** (no gene cluster family, no `gcf_id`), recorded as skipped with that rule as the reason, so a host without BiG-SCAPE's MIBiG set can analyse a Starship.
+- **No cluster is a complete result**: no BGC is invented for the whole element, `bgcs` is empty, every gene is in `genes_outside_bgcs`, and the dashboard draws sections 1 to 3 and says why the rest hold nothing.
+
+The run opens on the Starship dashboard shown above: the head names the element with the family, navis and haplotype of its Starbase record, the element map draws the whole element to scale with every gene coloured by role, the captain and the other machinery genes flagged with their state and each detected cluster bracketed. A walk through both modes, with what each part of the dashboard shows: [`docs/quick_start.md`](docs/quick_start.md); the step itself: [`docs/gene_prediction.md`](docs/gene_prediction.md).
 
 ## What you get
 
