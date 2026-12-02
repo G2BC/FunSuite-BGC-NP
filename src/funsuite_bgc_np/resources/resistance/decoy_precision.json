@@ -2,7 +2,7 @@
  "format": "1",
  "method": "funsuite-heuristic:resistance-calibration",
  "measurement": "1",
- "measured_on": "2026-11-05",
+ "measured_on": "2026-12-02",
  "script": "tests/benchmark/resistance_calibration.py",
  "criterion": {
   "decoy_set": "the active Ascomycota entries of MIBiG 5.0rc1 held by refhits (their proteins and curated gene-function categories)",
@@ -12,20 +12,20 @@
   "headline": "B (the whole criterion); A is the marker-match half, which needs no genome"
  },
  "source": "MIBiG 5.0rc1 entries of refhits (mibig.faa, mibig.refs.tsv); the panel genomes with role m1b",
- "panel_sha256": "b3edcdb819fdc1f606bc16c1ec38dc374f938dc4867d4ee0ce7f3456ddd12b59",
+ "panel_sha256": "ba8976dff7eb84ca8074fbe544ad2c3ec79b92867c6741111635f5736c4a8b8b",
  "tools": {"pyhmmer": "0.12.3", "hmmer": "3.4", "diamond": "diamond version 2.2.8"},
  "headline": {
-  "flagged": 10,
+  "flagged": 16,
   "errors": 0,
   "curated_other": 0,
   "curated_resistance": 0,
-  "uncurated": 10,
+  "uncurated": 16,
   "curated": 0,
   "error_rate_floor": {
    "k": 0,
-   "n": 10,
+   "n": 16,
    "rate": 0.0,
-   "wilson95": [0.0, 0.2775]
+   "wilson95": [0.0, 0.1936]
   },
   "error_rate_among_curated": {
    "k": 0,
@@ -34,18 +34,18 @@
    "wilson95": [0.0, 1.0]
   },
   "uncurated_share": {
-   "k": 10,
-   "n": 10,
+   "k": 16,
+   "n": 16,
    "rate": 1.0,
-   "wilson95": [0.7225, 1.0]
+   "wilson95": [0.8064, 1.0]
   },
   "source": "B: the whole criterion (marker match and a second allele outside every BGC) on curated clusters mapped into panel genomes"
  },
  "headline_by_rule_variant": {
-  "current": {"flagged": 10, "errors": 0},
-  "min_outside_copies_2": {"flagged": 1, "errors": 0},
-  "count_fragmented_matches": {"flagged": 13, "errors": 0},
-  "top_fraction_0.85": {"flagged": 2, "errors": 0}
+  "current": {"flagged": 16, "errors": 0},
+  "min_outside_copies_2": {"flagged": 3, "errors": 0},
+  "count_fragmented_matches": {"flagged": 19, "errors": 0},
+  "top_fraction_0.85": {"flagged": 3, "errors": 0}
  },
  "a_marker_match_half": {
   "entries": 426,
@@ -53,11 +53,11 @@
   "proteins_with_a_curated_function": 152,
   "proteins_curated_as_biosynthetic": 128,
   "datasets": {
-   "ascomycota_odb12.2": {"entries": 6, "proteins": 40, "marker_matches": 1, "seconds": 1.6},
-   "dothideomycetes_odb12.2": {"entries": 45, "proteins": 381, "marker_matches": 21, "seconds": 11.4},
-   "eurotiomycetes_odb12.2": {"entries": 222, "proteins": 2110, "marker_matches": 100, "seconds": 26.7},
-   "leotiomycetes_odb12.2": {"entries": 7, "proteins": 74, "marker_matches": 7, "seconds": 4.6},
-   "sordariomycetes_odb12.2": {"entries": 146, "proteins": 1329, "marker_matches": 79, "seconds": 34.5}
+   "ascomycota_odb12.2": {"entries": 6, "proteins": 40, "marker_matches": 1, "seconds": 4.3},
+   "dothideomycetes_odb12.2": {"entries": 45, "proteins": 381, "marker_matches": 21, "seconds": 20.0},
+   "eurotiomycetes_odb12.2": {"entries": 222, "proteins": 2110, "marker_matches": 100, "seconds": 43.8},
+   "leotiomycetes_odb12.2": {"entries": 7, "proteins": 74, "marker_matches": 7, "seconds": 7.3},
+   "sordariomycetes_odb12.2": {"entries": 146, "proteins": 1329, "marker_matches": 79, "seconds": 59.8}
   },
   "fragmented_matches_left_out": 17,
   "flagged": 191,
@@ -88,8 +88,8 @@
   "note": "every marker match inside a BGC is a candidate IF the assembly holds a second allele; this is the largest set the criterion could flag from these entries"
  },
  "b_whole_criterion": {
-  "entries_of_panel_species": 59,
-  "entries_found_in_the_assembly": 56,
+  "entries_of_panel_species": 77,
+  "entries_found_in_the_assembly": 73,
   "entries": [
    {"genome": "GCF_000011425.1", "mibig_accession": "BGC0000013", "compounds": ["alternariol"], "organism": "Aspergillus nidulans FGSC A4", "proteins": 2, "mapped": 2, "fraction": 1.0, "locus_found": true},
    {"genome": "GCF_000011425.1", "mibig_accession": "BGC0000022", "compounds": ["asperfuranone"], "organism": "Aspergillus nidulans FGSC A4", "proteins": 11, "mapped": 10, "fraction": 0.909, "locus_found": true},
@@ -138,6 +138,24 @@
    {"genome": "GCF_000149615.1", "mibig_accession": "BGC0002734", "compounds": ["2,4-dihydroxy-5,6-dimethyl benzaldehyde"], "organism": "Aspergillus terreus NIH2624", "proteins": 7, "mapped": 7, "fraction": 1.0, "locus_found": true},
    {"genome": "GCF_000149615.1", "mibig_accession": "BGC0002736", "compounds": ["preaspterpenacid I"], "organism": "Aspergillus terreus NIH2624", "proteins": 2, "mapped": 2, "fraction": 1.0, "locus_found": true},
    {"genome": "GCF_000149615.1", "mibig_accession": "BGC0003271", "compounds": ["HB-35018"], "organism": "Aspergillus terreus", "proteins": 8, "mapped": 0, "fraction": 0.0, "locus_found": false},
+   {"genome": "GCF_000226395.1", "mibig_accession": "BGC0000357", "compounds": ["cyclo-(D-Phe-L-Phe-D-Val-L-Val)", "cyclo-(D-Tyr-L-Phe-D-Val-L-Val)", "cyclo-(D-Tyr-L-Trp-D-Val-L-Val)"], "organism": "Penicillium rubens Wisconsin 54-1255", "proteins": 1, "mapped": 1, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000226395.1", "mibig_accession": "BGC0000420", "compounds": ["histidyltryptophanyldiketopiperazine", "dehydrohistidyltryptophanyldiketopiperazine", "roquefortine D"], "organism": "Penicillium rubens Wisconsin 54-1255", "proteins": 7, "mapped": 7, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000226395.1", "mibig_accession": "BGC0001404", "compounds": ["sorbicillin"], "organism": "Penicillium rubens Wisconsin 54-1255", "proteins": 7, "mapped": 7, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000226395.1", "mibig_accession": "BGC0001882", "compounds": ["chrysoxanthone A", "chrysoxanthone B", "chrysoxanthone C"], "organism": "Penicillium rubens Wisconsin 54-1255", "proteins": 23, "mapped": 22, "fraction": 0.957, "locus_found": true},
+   {"genome": "GCF_000226395.1", "mibig_accession": "BGC0002320", "compounds": ["conidiogenone"], "organism": "Penicillium rubens Wisconsin 54-1255", "proteins": 2, "mapped": 2, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000240135.3", "mibig_accession": "BGC0000930", "compounds": ["nivalenol", "4-acetylnivalenol"], "organism": "Fusarium graminearum", "proteins": 9, "mapped": 3, "fraction": 0.333, "locus_found": false},
+   {"genome": "GCF_000240135.3", "mibig_accession": "BGC0001057", "compounds": ["zearalenone"], "organism": "Fusarium graminearum", "proteins": 11, "mapped": 7, "fraction": 0.636, "locus_found": true},
+   {"genome": "GCF_000240135.3", "mibig_accession": "BGC0001277", "compounds": ["15-acetyldeoxynivalenol", "3-decalonectrin"], "organism": "Fusarium graminearum", "proteins": 22, "mapped": 18, "fraction": 0.818, "locus_found": true},
+   {"genome": "GCF_000240135.3", "mibig_accession": "BGC0001545", "compounds": ["chrysogine"], "organism": "Fusarium graminearum PH-1", "proteins": 6, "mapped": 6, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000240135.3", "mibig_accession": "BGC0001600", "compounds": ["fusarielin H"], "organism": "Fusarium graminearum", "proteins": 8, "mapped": 6, "fraction": 0.75, "locus_found": true},
+   {"genome": "GCF_000240135.3", "mibig_accession": "BGC0002172", "compounds": ["fusatrixin", "fusapentaxin", "fusaoctaxin A"], "organism": "Fusarium graminearum PH-1", "proteins": 8, "mapped": 8, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000240135.3", "mibig_accession": "BGC0002176", "compounds": ["culmorin", "(+)-juniperol(longiborneol)", "15-acetyldeoxynivalenol"], "organism": "Fusarium graminearum PH-1", "proteins": 1, "mapped": 1, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000240135.3", "mibig_accession": "BGC0002186", "compounds": ["fusaristatin A"], "organism": "Fusarium graminearum PH-1", "proteins": 5, "mapped": 5, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000240135.3", "mibig_accession": "BGC0002191", "compounds": ["prolipyrone B", "gibepyrone D"], "organism": "Fusarium graminearum PH-1", "proteins": 1, "mapped": 1, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000240135.3", "mibig_accession": "BGC0002594", "compounds": ["orcinol", "orsellinic acid"], "organism": "Fusarium graminearum PH-1", "proteins": 9, "mapped": 9, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000240135.3", "mibig_accession": "BGC0002709", "compounds": ["aurofusarin"], "organism": "Fusarium graminearum PH-1", "proteins": 11, "mapped": 11, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000240135.3", "mibig_accession": "BGC0003373", "compounds": ["gramillin A ", "gramillin B "], "organism": "Fusarium graminearum PH-1", "proteins": 17, "mapped": 17, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000143535.2", "mibig_accession": "BGC0000631", "compounds": ["Botrydial", "8,9-epibotrydial", "1-epibotrydial"], "organism": "Botrytis cinerea B05.10", "proteins": 7, "mapped": 7, "fraction": 1.0, "locus_found": true},
    {"genome": "GCA_000150145.1", "mibig_accession": "BGC0000129", "compounds": ["pyripyropene A"], "organism": "Aspergillus fumigatus Af293", "proteins": 9, "mapped": 9, "fraction": 1.0, "locus_found": true},
    {"genome": "GCA_000150145.1", "mibig_accession": "BGC0000355", "compounds": ["fumiquinazoline A", "fumiquinazoline C", "fumiquinazoline D"], "organism": "Aspergillus fumigatus Af293", "proteins": 5, "mapped": 5, "fraction": 1.0, "locus_found": true},
    {"genome": "GCA_000150145.1", "mibig_accession": "BGC0000372", "compounds": ["hexadehydroastechrome", "terezine-D", "astechrome"], "organism": "Aspergillus fumigatus Af293", "proteins": 8, "mapped": 8, "fraction": 1.0, "locus_found": true},
@@ -151,17 +169,17 @@
    {"genome": "GCA_000150145.1", "mibig_accession": "BGC0003307", "compounds": ["Gliotoxin"], "organism": "Aspergillus fumigatus Af293", "proteins": 12, "mapped": 10, "fraction": 0.833, "locus_found": true},
    {"genome": "GCA_000150145.1", "mibig_accession": "BGC0003354", "compounds": ["fumionoceroid C"], "organism": "Aspergillus fumigatus A1163", "proteins": 5, "mapped": 5, "fraction": 1.0, "locus_found": true}
   ],
-  "flagged": 10,
+  "flagged": 16,
   "errors": 0,
   "curated_other": 0,
   "curated_resistance": 0,
-  "uncurated": 10,
+  "uncurated": 16,
   "curated": 0,
   "error_rate_floor": {
    "k": 0,
-   "n": 10,
+   "n": 16,
    "rate": 0.0,
-   "wilson95": [0.0, 0.2775]
+   "wilson95": [0.0, 0.1936]
   },
   "error_rate_among_curated": {
    "k": 0,
@@ -170,10 +188,10 @@
    "wilson95": [0.0, 1.0]
   },
   "uncurated_share": {
-   "k": 10,
-   "n": 10,
+   "k": 16,
+   "n": 16,
    "rate": 1.0,
-   "wilson95": [0.7225, 1.0]
+   "wilson95": [0.8064, 1.0]
   },
   "flagged_genes": [
    {"genome": "GCF_000011425.1", "locus_tag": "ANIA_03493", "mibig_accessions": ["BGC0001399"], "categories": [], "marker": "296182at147545", "marker_description": "Proteasome component", "product_label": "proteasome core particle subunit beta-6-like protein", "genome_copy_count": 2, "outside_copy_count": 1},
@@ -184,10 +202,16 @@
    {"genome": "GCF_000149615.1", "locus_tag": "ATEG_03562", "mibig_accessions": ["BGC0002348"], "categories": [], "marker": "316270at147545", "marker_description": "putative exo-beta-1,3-glucanase", "product_label": "uncharacterized protein", "genome_copy_count": 4, "outside_copy_count": 3},
    {"genome": "GCF_000149615.1", "locus_tag": "ATEG_07332", "mibig_accessions": ["BGC0002198"], "categories": [], "marker": "313564at147545", "marker_description": "Phosphofructokinase", "product_label": "ATP-dependent 6-phosphofructokinase", "genome_copy_count": 2, "outside_copy_count": 1},
    {"genome": "GCF_000149615.1", "locus_tag": "ATEG_09965", "mibig_accessions": ["BGC0000088"], "categories": [], "marker": "100954at147545", "marker_description": "reductase", "product_label": "3-hydroxy-3-methylglutaryl-coenzyme A reductase", "genome_copy_count": 2, "outside_copy_count": 1},
+   {"genome": "GCF_000226395.1", "locus_tag": "Pc16g10690", "mibig_accessions": ["BGC0001882"], "categories": [], "marker": "313844at147545", "marker_description": "hydrolase", "product_label": "hypothetical protein", "genome_copy_count": 2, "outside_copy_count": 1},
+   {"genome": "GCF_000240135.3", "locus_tag": "FGSG_00036", "mibig_accessions": ["BGC0003373"], "categories": [], "marker": "273272at147550", "marker_description": "fatty acid synthase alpha subunit", "product_label": "hypothetical protein", "genome_copy_count": 2, "outside_copy_count": 1},
+   {"genome": "GCF_000240135.3", "locus_tag": "FGSG_02323", "mibig_accessions": ["BGC0002709"], "categories": [], "marker": "364234at147550", "marker_description": "Transcription factor", "product_label": "hypothetical protein", "genome_copy_count": 3, "outside_copy_count": 2},
+   {"genome": "GCF_000240135.3", "locus_tag": "FGSG_02400", "mibig_accessions": ["BGC0001057"], "categories": [], "marker": "448028at147550", "marker_description": "atpase", "product_label": "hypothetical protein", "genome_copy_count": 4, "outside_copy_count": 3},
+   {"genome": "GCF_000240135.3", "locus_tag": "FGSG_03966", "mibig_accessions": ["BGC0002594"], "categories": [], "marker": "488943at147550", "marker_description": "plasma membrane channel protein", "product_label": "hypothetical protein", "genome_copy_count": 2, "outside_copy_count": 1},
+   {"genome": "GCF_000240135.3", "locus_tag": "FGSG_11656", "mibig_accessions": ["BGC0003373"], "categories": [], "marker": "46889at147550", "marker_description": "fatty acid synthase subunit beta", "product_label": "hypothetical protein", "genome_copy_count": 2, "outside_copy_count": 1},
    {"genome": "GCA_000150145.1", "locus_tag": "AFUB_075750", "mibig_accessions": ["BGC0003307"], "categories": [], "marker": "320901at147545", "marker_description": "Large ribosomal subunit protein uL2", "product_label": "gliotoxin biosynthesis protein GliK", "genome_copy_count": 2, "outside_copy_count": 1},
    {"genome": "GCA_000150145.1", "locus_tag": "AFUB_086070", "mibig_accessions": ["BGC0001067"], "categories": [], "marker": "273613at147545", "marker_description": "acyl-CoA synthetase", "product_label": "acetate-CoA ligase, putative", "genome_copy_count": 2, "outside_copy_count": 1}
   ]
  },
  "mibig_function_categories_of_ascomycota": {"Tailoring": 78, "Scaffold biosynthesis": 38, "Regulation": 12, "Precursor biosynthesis": 12, "Transport": 10, "Activation / processing": 2},
- "statement": "Of 10 genes the two-allele criterion flagged in curated fungal BGCs, 0 (0.0 %; 95 % interval 0.0-27.8 %) are curated by MIBiG as scaffold biosynthesis, tailoring or precursor biosynthesis genes, which is an error by construction, and 10 have no curated function, so MIBiG cannot say whether they are errors and the rate is a floor. None of the flagged genes carries a curated function. Of the 191 genes of 426 Ascomycota MIBiG entries that match a conserved single-copy marker, 5 carry a curated function and 5 of those are biosynthesis genes."
+ "statement": "Of 16 genes the two-allele criterion flagged in curated fungal BGCs, 0 (0.0 %; 95 % interval 0.0-19.4 %) are curated by MIBiG as scaffold biosynthesis, tailoring or precursor biosynthesis genes, which is an error by construction, and 16 have no curated function, so MIBiG cannot say whether they are errors and the rate is a floor. None of the flagged genes carries a curated function. Of the 191 genes of 426 Ascomycota MIBiG entries that match a conserved single-copy marker, 5 carry a curated function and 5 of those are biosynthesis genes."
 }

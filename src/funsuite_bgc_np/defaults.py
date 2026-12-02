@@ -851,35 +851,35 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "min_outside_copies": 1,
         "count_fragmented_matches": False,
         # T696 (board decision 79, 2026-11-05): the measurement behind each constant of the rule and each thing the rule does NOT do, in `resources/resistance/*.json`
-        # (`bgc_annotate/resistance_calibration.py`, `docs/benchmarks/resistance_calibration.md`). MEASURED ON THREE EUROTIOMYCETES GENOMES (A. nidulans FGSC A4, A. terreus NIH2624, A. fumigatus
-        # A1163) with antiSMASH alone as the detector; the panel is proposed and the rest waits. Nothing reads this mapping at run time; a test keeps it equal to the records.
+        # (`bgc_annotate/resistance_calibration.py`, `docs/benchmarks/resistance_calibration.md`). MEASURED ON THE ELEVEN GENOMES OF THE PROPOSED PANEL (Eurotiomycetes, Sordariomycetes, Dothideomycetes and
+        # Leotiomycetes; never Af293) with antiSMASH alone as the detector. Nothing reads this mapping at run time; a test keeps it equal to the records.
         "calibration": {
             "min_outside_copies": {
                 "value": 1,
                 "measurements": ["2", "3"],
-                "finding": "2 further copies cuts the background from 66 to 30 candidates and loses both measurable documented positives (fellutamide inpE, lovastatin HMGCR): kept at 1",
+                "finding": "2 further copies cuts the background from 220 to 94 candidates and loses both documented positives that are candidates (fellutamide inpE, lovastatin HMGCR): kept at 1",
             },
             "count_fragmented_matches": {
                 "value": False,
                 "measurements": ["2", "3"],
-                "finding": "counting fragmented matches adds the citreoviridin F1-ATPase beta (recall 2 of 5 to 3 of 5) and 9 background candidates (66 to 75): one case, kept as first set; the maintainers may switch it",
+                "finding": "counting fragmented matches adds the citreoviridin F1-ATPase beta (recall 2 of 6 to 3 of 6) and 23 background candidates (220 to 243): one case, kept as first set; the maintainers may switch it",
             },
             "top_fraction_filter": {
                 "applied": False,
                 "measurements": ["2", "3"],
-                "finding": "BUSCO's 85 % filter would leave 10 of 66 candidates and both measurable documented positives lost: a diverged second allele is what the test looks for, so it is not applied",
+                "finding": "BUSCO's 85 % filter would leave 31 of 220 candidates and both documented positives that are candidates lost: a diverged second allele is what the test looks for, so it is not applied",
             },
             "lineage_set": {
                 "value": "the class set of the genome's lineage",
                 "measurements": ["6"],
-                "finding": "ascomycota_odb12.2 gives the same number of candidates on A. nidulans (19 against 20) but only 5 genes in common: the set is a material choice; measured on one genome, the class set stands",
+                "finding": "ascomycota_odb12.2 gives 174 candidates against 220 on the eleven genomes, 42 genes in common (mean Jaccard 0.12), and loses lovastatin's HMG-CoA reductase: the set is a material choice and the class set stands",
             },
             "family_suppression": {
                 "built": False,
                 "measurements": ["3"],
-                "finding": "CYP51, SDH, HMG-CoA reductase and the transporter families are 24 % of the 66 candidates, not a majority: no family-level suppression is built",
+                "finding": "CYP51, SDH, HMG-CoA reductase and the transporter families are 20 % of the 220 candidates, not a majority: no family-level suppression is built",
             },
-            "measured_on": "2026-11-05",
+            "measured_on": "2026-12-02",
         },
     },
     # The join of Chemical Structure and BGC Annotate (T602, board decision 68 D-C1/D-C2, `curated_join.py`, `docs/pipeline_five_steps.md` §5.2): the structure of record of each BGC and the

@@ -374,7 +374,7 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.match(funarts, /Not integrated: its known-resistance criterion is the bacterial Resfams set, which antiSMASH already runs, and as a runtime it pins antiSMASH 6\.1\.1 in a 6\.6 GB linux\/amd64-only image whose reference bundle has no published checksum\./);
     // the panel's review status and the provisional constants are on the page, and the standing sentence
     assert.match(t, /the panel of target families is proposed, for the PI to review/);
-    assert.match(t, /the constants were measured on three Eurotiomycetes genomes with antiSMASH as the only detector and kept, the cluster-level candidates are shown only while the release gate is open/);
+    assert.match(t, /the constants were measured on eleven genomes of four fungal classes with antiSMASH as the only detector and kept, the cluster-level candidates are shown only while the release gate is open/);
     assert.ok(t.includes(CLARIFICATION), 'the About page carries the standing sentence');
     assert.match(t, /Resistance: Self-Resistance Is Not Antifungal Susceptibility/);
     assert.match(t, /FunSuite does not annotate how a strain responds to antifungal drugs: it calls no CYP51A, FKS1 or other marker of a strain\./);
@@ -397,6 +397,6 @@ export const BgcDataProvider = ({ children }) => children;`;
     const readmeFunarts = lineOf('FunARTS (**not integrated**)');
     assert.ok(readmeFunarts.includes('not integrated') && readmeFunarts.includes('the bacterial Resfams set, which antiSMASH already runs') && readmeFunarts.includes('10.1093/nar/gkad386'));
     assert.ok(lineOf('BUSCO odb12.2 lineage datasets').includes('no tool runs'));
-    assert.ok(lineOf('Self-resistance candidates (annotator `self_resistance`').includes('measured on three Eurotiomycetes genomes'));
+    assert.ok(lineOf('Self-resistance candidates (annotator `self_resistance`').includes('measured on eleven genomes of four fungal classes'));
   });
 });
