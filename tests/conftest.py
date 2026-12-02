@@ -268,11 +268,22 @@ def synthetic_starfish_dir(tmp_path_factory) -> Path:
     the upstream clone), and the unit tests mock every starfish command, so only their presence
     matters. Their sha256 is not the pinned one.
     """
-    root = tmp_path_factory.mktemp("starfish_assets")
-    (root / "db").mkdir()
-    for name in REQUIRED_STARFISH_ASSETS:
-        (root / "db" / name).write_text(f"placeholder for starfish db/{name}, not the upstream file\n", encoding="utf-8")
-    return root
+    return _starfish_placeholder_root(tmp_path_factory)
+
+
+_STARFISH_PLACEHOLDER_ROOTS: dict[int, Path] = {}
+
+
+def _starfish_placeholder_root(tmp_path_factory) -> Path:
+    """The one placeholder starfish root of this session (see ``synthetic_starfish_dir``)."""
+    key = id(tmp_path_factory)
+    if key not in _STARFISH_PLACEHOLDER_ROOTS:
+        root = tmp_path_factory.mktemp("starfish_assets")
+        (root / "db").mkdir()
+        for name in REQUIRED_STARFISH_ASSETS:
+            (root / "db" / name).write_text(f"placeholder for starfish db/{name}, not the upstream file\n", encoding="utf-8")
+        _STARFISH_PLACEHOLDER_ROOTS[key] = root
+    return _STARFISH_PLACEHOLDER_ROOTS[key]
 
 
 #: Every variable of the package starts with this prefix (tool environments ``FUNSUITE_<TOOL>_ENV``,
@@ -356,10 +367,15 @@ def _no_host_tool_envs(
     """
     if request.node.get_closest_marker("integration") is not None:
         return
+    clear_host_variables(monkeypatch)
+    _hide_host_tool_state(monkeypatch, tmp_path_factory, synthetic_starfish_dir)
+
+
+def _hide_host_tool_state(monkeypatch: pytest.MonkeyPatch, tmp_path_factory, starfish_dir: Path) -> None:
+    """What ``_no_host_tool_envs`` does once the host variables are cleared."""
     from funsuite_bgc_np.mining import ANTISMASH_DB_DIR_VAR
     from funsuite_bgc_np.tool_assets import asset_dir_variable
 
-    clear_host_variables(monkeypatch)
     # What `funsuite setup` stored in the running conda environment (conda-meta/state) is host
     # state too: messages and the startup warning read it, so it is redirected to a missing file.
     monkeypatch.setattr(
@@ -367,7 +383,7 @@ def _no_host_tool_envs(
         lambda prefix=None: tmp_path_factory.getbasetemp() / "no-conda-state",
     )
     monkeypatch.setenv(ANTISMASH_DB_DIR_VAR, str(tmp_path_factory.getbasetemp() / "no-antismash-databases"))
-    monkeypatch.setenv(asset_dir_variable("starfish"), str(synthetic_starfish_dir))
+    monkeypatch.setenv(asset_dir_variable("starfish"), str(starfish_dir))
     # The licensed packages (T293) are copies the user installed into this checkout's third_party/: a unit
     # test sees them as on a fresh checkout, not installed. A test that names a directory (FUNSUITE_<TOOL>_DIR)
     # or moves the asset bases (tool_assets.third_party_dir) gets its own location, unchanged.
@@ -413,6 +429,10 @@ def _hermetic_home(
     """
     if request.node.get_closest_marker("integration") is not None:
         return
+    _empty_home(monkeypatch, tmp_path_factory)
+
+
+def _empty_home(monkeypatch: pytest.MonkeyPatch, tmp_path_factory) -> None:
     home = tmp_path_factory.mktemp("home")
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
@@ -426,6 +446,10 @@ def _mibig_references_installed(request: pytest.FixtureRequest, monkeypatch: pyt
     """
     if request.node.get_closest_marker("integration") is not None or request.node.get_closest_marker("real_mibig_check"):
         return
+    _mibig_references_answer_installed(monkeypatch)
+
+
+def _mibig_references_answer_installed(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("funsuite_bgc_np.bigscape.mibig_references_problem", lambda *args, **kwargs: None)
 
 
@@ -439,6 +463,10 @@ def _no_host_container_engine_facts(request: pytest.FixtureRequest, monkeypatch:
     keep the host's."""
     if request.node.get_closest_marker("integration") is not None:
         return
+    _no_container_engine_facts(monkeypatch)
+
+
+def _no_container_engine_facts(monkeypatch: pytest.MonkeyPatch) -> None:
     for probe in ("engine_memory_bytes", "engine_architecture", "engine_cpus", "host_memory"):  # host_memory: the native route's counterpart (T657)
         monkeypatch.setattr(f"funsuite_bgc_np.interproscan.{probe}", lambda *args, **kwargs: None)
     monkeypatch.setattr("funsuite_bgc_np.interproscan.image_platform", lambda *args, **kwargs: None)
@@ -451,6 +479,10 @@ def _targetp_starts_by_its_path(request: pytest.FixtureRequest, monkeypatch: pyt
     ``targetp.host_route`` and a stand-in engine themselves. Integration tests keep the host's."""
     if request.node.get_closest_marker("integration") is not None:
         return
+    _targetp_by_its_path(monkeypatch)
+
+
+def _targetp_by_its_path(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("funsuite_bgc_np.targetp.host_route", lambda: "native")
 
 
@@ -463,6 +495,10 @@ def _no_host_git_provenance(request: pytest.FixtureRequest, monkeypatch: pytest.
     they make. Integration tests keep the host's."""
     if request.node.get_closest_marker("integration") is not None:
         return
+    _no_git_provenance(monkeypatch)
+
+
+def _no_git_provenance(monkeypatch: pytest.MonkeyPatch) -> None:
     from funsuite_bgc_np import __version__, provenance
 
     unavailable = provenance.Provenance(
@@ -479,6 +515,51 @@ def _no_inherited_preflight() -> None:
     toolchain.reset()
     yield
     toolchain.reset()
+
+
+#: The test whose setup is running: a fixture of a broader scope is set up for the first test that asks for it.
+_ITEM_BEING_SET_UP: list[pytest.Item] = []
+_TESTS_DIR = Path(__file__).resolve().parent
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_setup(item: pytest.Item) -> None:
+    _ITEM_BEING_SET_UP[:] = [item]
+
+
+def isolate_from_host(monkeypatch: pytest.MonkeyPatch, tmp_path_factory, *, real_mibig_check: bool = False) -> None:
+    """Everything the autouse fixtures above do for one unit test, in one call."""
+    for name in host_variables_to_clear():
+        monkeypatch.delenv(name, raising=False)
+    _hide_host_tool_state(monkeypatch, tmp_path_factory, _starfish_placeholder_root(tmp_path_factory))
+    _empty_home(monkeypatch, tmp_path_factory)
+    if not real_mibig_check:
+        _mibig_references_answer_installed(monkeypatch)
+    _no_container_engine_facts(monkeypatch)
+    _targetp_by_its_path(monkeypatch)
+    _no_git_provenance(monkeypatch)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_fixture_setup(fixturedef: pytest.FixtureDef, request: pytest.FixtureRequest):
+    """A fixture of the tests with a scope broader than one test is set up before the autouse fixtures of the test that first asks
+    for it, so it would see the host: the licensed tool copies in ``third_party/``, the variables ``funsuite setup`` stored, the
+    developer's home. For a unit test it is set up under the same isolation (:func:`isolate_from_host`), which is lifted again once
+    the fixture's value is made; for an integration test it sees the host, as that test does."""
+    item = _ITEM_BEING_SET_UP[0] if _ITEM_BEING_SET_UP else None
+    code = getattr(fixturedef.func, "__code__", None)
+    defined_here = code is not None and _TESTS_DIR in Path(code.co_filename).resolve().parents
+    if (
+        fixturedef.scope == "function"
+        or not defined_here
+        or item is None
+        or item.get_closest_marker("integration") is not None
+    ):
+        return (yield)
+    tmp_path_factory = request.getfixturevalue("tmp_path_factory")
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        isolate_from_host(monkeypatch, tmp_path_factory, real_mibig_check=item.get_closest_marker("real_mibig_check") is not None)
+        return (yield)
 
 
 @pytest.hookimpl(wrapper=True)

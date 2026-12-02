@@ -258,7 +258,7 @@ def _raw_files(chunk: Path) -> dict[str, bytes]:
 def ingested(tmp_path_factory, synthetic_go_dir) -> tuple[Path, BgcAnnotateReport, FakeInterProScan]:
     sample = _tree(tmp_path_factory.mktemp("ingest"))
     fake = FakeInterProScan()
-    with pytest.MonkeyPatch.context() as patch:  # a module fixture runs before the autouse one: the GO terms are checked against the small release (T483)
+    with pytest.MonkeyPatch.context() as patch:  # the GO terms are checked against the small release (conftest isolates this fixture and names no GO release)
         patch.setenv("FUNSUITE_GO_DIR", str(synthetic_go_dir))
         return sample, _run(sample, fake), fake
 
