@@ -180,5 +180,6 @@ reuses (the real tree has no top-level `corefinder/` or `bigscape/`).
 
 - The set is the audit's 21 clusters. It has not been signed off by the PI cluster by cluster (the plan marks that for every
   genome's set), and nothing here makes the 8 `mibig_locus` boundaries experimental.
-- Other genomes (the five hold-out genomes of T441) have no ground truth yet.
+- The five held-out genomes have draft, unsigned truth sets in `tests/benchmark/truth_sets/` (the same evidence classes and the same columns the benchmark script reads);
+  Af293 is the project's regression fixture and is not a held-out genome.
 - The MIBiG and FunBGCs entries are pinned only as far as `mibig_check` records (MIBiG 4.0 entry versions); FunBGCs is not used.

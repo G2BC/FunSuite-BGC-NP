@@ -1,0 +1,8 @@
+mibig_accession,status,organism,taxid,organism_match,compounds,n_proteins,n_exact,n_ambiguous,n_unmapped,disposition
+BGC0000357,active,Penicillium rubens Wisconsin 54-1255,500485,strain,cyclo-(D-Phe-L-Phe-D-Val-L-Val); cyclo-(D-Tyr-L-Phe-D-Val-L-Val); cyclo-(D-Tyr-L-Trp-D-Val-L-Val); cyclo-(D-Phe-L-Trp-D-Val-L-Val); cyclo-(D-Phe-L-Phe-D-Val-L-Ile); cyclo-(D-Phe-L-Phe-D-Ile-L-Val); cy,1,1,0,0,fungisporin
+BGC0000404,active,Penicillium chrysogenum,5076,other,penicillin,16,6,0,10,not included
+BGC0000405,active,Penicillium chrysogenum,5076,other,δ-(L-α-aminoadipyl)-L-cysteine-D-valine; isopenicillin N; benzylpenicillin; phenoxymethylpenicillin,16,3,0,13,not included
+BGC0000420,active,Penicillium rubens Wisconsin 54-1255,500485,strain,histidyltryptophanyldiketopiperazine; dehydrohistidyltryptophanyldiketopiperazine; roquefortine D; roquefortine C; glandicoline A; glandicoline B; meleagrine,7,7,0,0,roquefortine_meleagrin
+BGC0001404,active,Penicillium rubens Wisconsin 54-1255,500485,strain,sorbicillin,7,7,0,0,sorbicillin
+BGC0001882,active,Penicillium rubens Wisconsin 54-1255,500485,strain,chrysoxanthone A; chrysoxanthone B; chrysoxanthone C,23,20,0,3,not included
+BGC0002320,active,Penicillium rubens Wisconsin 54-1255,500485,strain,conidiogenone,2,2,0,0,conidiogenone

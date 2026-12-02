@@ -1,0 +1,4 @@
+candidate,kind,mibig_accession,mibig_status,mibig_organism,organism_match,n_proteins,n_exact,reason,detail
+bikaverin,mibig_entry,BGC0001158,retired,Botrytis cinerea,species_level_strain_not_stated,0,0,"MIBiG status retired; the entry has no protein table in the installed tables, so no locus tag can be mapped",
+botryenalol; dihydrobotrydial; botryendial; β-O-Methyl-dihydrobotrydialone; botcinic acid; botcinin A,mibig_entry,BGC0001243,retired,Botrytis cinerea,species_level_strain_not_stated,0,0,"MIBiG status retired; the entry has no protein table in the installed tables, so no locus tag can be mapped",
+abscisic acid,mibig_entry,BGC0001893,retired,Botrytis cinerea B05.10,strain,0,0,"MIBiG status retired; the entry has no protein table in the installed tables, so no locus tag can be mapped",

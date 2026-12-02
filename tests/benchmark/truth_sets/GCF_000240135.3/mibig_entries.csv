@@ -1,0 +1,20 @@
+mibig_accession,status,organism,taxid,organism_match,compounds,n_proteins,n_exact,n_ambiguous,n_unmapped,disposition
+BGC0000930,active,Fusarium graminearum,5518,species_level_strain_not_stated,nivalenol; 4-acetylnivalenol,9,0,0,9,not included
+BGC0000931,retired,Fusarium graminearum,5518,species_level_strain_not_stated,trichothecene,0,0,0,0,not included
+BGC0001057,active,Fusarium graminearum,5518,species_level_strain_not_stated,zearalenone,11,4,0,7,not included
+BGC0001277,active,Fusarium graminearum,5518,species_level_strain_not_stated,15-acetyldeoxynivalenol; 3-decalonectrin,22,14,0,8,trichothecene_15ADON
+BGC0001545,active,Fusarium graminearum PH-1,229533,strain,chrysogine,6,6,0,0,chrysogine
+BGC0001600,active,Fusarium graminearum,5518,species_level_strain_not_stated,fusarielin H,8,5,0,3,fusarielin_H
+BGC0002172,active,Fusarium graminearum PH-1,229533,strain,fusatrixin; fusapentaxin; fusaoctaxin A,8,8,0,0,fusaoctaxin
+BGC0002176,active,Fusarium graminearum PH-1,229533,strain,culmorin; (+)-juniperol(longiborneol); 15-acetyldeoxynivalenol,1,1,0,0,culmorin
+BGC0002178,retired,Fusarium graminearum PH-1,229533,strain,gramillin A; gramillin B,0,0,0,0,not included
+BGC0002186,active,Fusarium graminearum PH-1,229533,strain,fusaristatin A,5,5,0,0,fusaristatin_A
+BGC0002191,active,Fusarium graminearum PH-1,229533,strain,prolipyrone B; gibepyrone D,1,1,0,0,gibepyrone_PKS8
+BGC0002428,retired,Fusarium graminearum PH-1,229533,strain,FDDP-D; FDDP-E; BR-051; Higginsianin B; FDDP-B,0,0,0,0,not included
+BGC0002594,active,Fusarium graminearum PH-1,229533,strain,orcinol; orsellinic acid,9,9,0,0,orsellinic_acid_PKS14
+BGC0002709,active,Fusarium graminearum PH-1,229533,strain,aurofusarin,11,11,0,0,aurofusarin
+BGC0002938,retired,Fusarium graminearum F15,5518,species_level_strain_not_stated,,0,0,0,0,not included
+BGC0002971,retired,Fusarium  graminearum  PH-1,229533,strain,Fugralin A; Fugralin B,0,0,0,0,not included
+BGC0003072,pending,Fusarium graminearum PH-1,229533,strain,Fusahexin,0,0,0,0,not included
+BGC0003142,retired,Fusarium graminearum PH-1,229533,strain,FDDP D; FDDP E,0,0,0,0,not included
+BGC0003373,active,Fusarium graminearum PH-1,229533,strain,gramillin A; gramillin B,17,17,0,0,gramillin
