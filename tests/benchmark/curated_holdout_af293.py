@@ -39,7 +39,7 @@ tables = sorted([*raw.glob("*/diamond_mibig.tsv"), *raw.glob("*/diamond_funbgcs.
 digest = hashlib.sha256()
 for t in tables:
     digest.update(t.read_bytes())
-run_id = f"T607-{GENOME_LABEL}-{sample.name}-{datetime.date.today().isoformat()}-diamond{digest.hexdigest()[:10]}"
+run_id = f"curated-holdout-{GENOME_LABEL}-{sample.name}-{datetime.date.today().isoformat()}-diamond{digest.hexdigest()[:10]}"
 
 scope = load_scope(sample / step_reports.BGC_MINING_REPORT)
 key_of = {tag: key for key, p in scope.proteins.items() for tag in p.locus_tags}
