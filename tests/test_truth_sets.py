@@ -157,9 +157,9 @@ def test_every_mibig_entry_is_accounted_for(assembly: str) -> None:
         assert accessions == listed, (assembly, name)
 
 
-def test_the_pinned_penicillium_assembly_is_not_the_strain_of_its_mibig_entries() -> None:
-    pinned = loader.read_table("GCF_028828025.1", "not_included.csv")
-    assert pinned and all("Wisconsin 54-1255" in r["reason"] or r["organism_match"] == "other" for r in pinned)
+def test_the_ibt_27055_penicillium_assembly_is_not_the_strain_of_the_mibig_entries() -> None:
+    left_out = loader.read_table("GCF_028828025.1", "not_included.csv")
+    assert left_out and all("Wisconsin 54-1255" in r["reason"] or r["organism_match"] == "other" for r in left_out)
     assert loader.read_table("GCF_028828025.1", "clusters.csv") == []
 
 

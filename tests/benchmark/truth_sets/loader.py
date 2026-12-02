@@ -17,8 +17,8 @@ from pathlib import Path
 
 FOLDER = Path(__file__).resolve().parent
 
-#: The assemblies with a folder, and what each is. ``GCF_028828025.1`` is the assembly the calibration plan pins for *P. rubens*; it is strain IBT 27055, not
-#: Wisconsin 54-1255, so no MIBiG entry is of its strain. ``GCF_000226395.1`` is the assembly of Wisconsin 54-1255 and carries that strain's draft.
+#: The assemblies with a folder, and what each is. For *P. rubens* the calibration uses ``GCF_000226395.1``, the assembly of Wisconsin 54-1255, the strain
+#: of every MIBiG entry of the species. ``GCF_028828025.1`` is strain IBT 27055 and is not used; its empty set is kept as the record of why.
 ASSEMBLIES: dict[str, str] = {
     "GCF_000011425.1": "Aspergillus nidulans FGSC A4",
     "GCF_000149615.1": "Aspergillus terreus NIH2624",

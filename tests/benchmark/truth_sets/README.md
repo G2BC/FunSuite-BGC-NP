@@ -11,14 +11,14 @@ investigator has reviewed it row by row and the status of the reviewed rows is c
 | `GCF_000149615.1` | *Aspergillus terreus* NIH2624 | 18 | 1 | 17 | 18 | 0 | 6 |
 | `GCF_000240135.3` | *Fusarium graminearum* PH-1 | 10 | 0 | 10 | 10 | 0 | 9 |
 | `GCF_000143535.2` | *Botrytis cinerea* B05.10 | 3 | 0 | 3 | 1 | 2 | 3 |
-| `GCF_028828025.1` | *Penicillium rubens* IBT 27055 (the assembly pinned for *P. rubens*) | 0 | 0 | 0 | 0 | 0 | 7 |
-| `GCF_000226395.1` | *Penicillium rubens* Wisconsin 54-1255 (alternative assembly) | 4 | 0 | 4 | 4 | 0 | 3 |
+| `GCF_000226395.1` | *Penicillium rubens* Wisconsin 54-1255 (the assembly the calibration uses) | 4 | 0 | 4 | 4 | 0 | 3 |
+| `GCF_028828025.1` | *Penicillium rubens* IBT 27055 (not used by the calibration; kept as the record of why) | 0 | 0 | 0 | 0 | 0 | 7 |
 
-**The *P. rubens* assembly.** `GCF_028828025.1` is strain IBT 27055 (NCBI taxid 1108849, locus tags `N7525_...`), not Wisconsin 54-1255 (taxid
-500485). All five MIBiG entries of *P. rubens* are of Wisconsin 54-1255, whose RefSeq assembly is `GCF_000226395.1` (locus tags `Pc..g.....`). On
-the pinned assembly 16 of the 40 proteins of those entries are identical to a protein of the annotation (0 of 1, 2 of 7, 2 of 7, 12 of 23, 0 of 2), so no
-row can be drafted there without guessing; `GCF_028828025.1/clusters.csv` is empty, its `not_included.csv` says why, and the draft for the strain MIBiG describes
-is in `GCF_000226395.1/`. Which assembly the *P. rubens* benchmark uses is a decision for the principal investigator.
+**The *P. rubens* assembly.** The calibration uses `GCF_000226395.1`, the RefSeq assembly of Wisconsin 54-1255 (NCBI taxid 500485, locus tags
+`Pc..g.....`): all five MIBiG entries of *P. rubens* are of that strain, and its draft is in `GCF_000226395.1/`. `GCF_028828025.1` is strain
+IBT 27055 (taxid 1108849, locus tags `N7525_...`), not Wisconsin 54-1255, and is not used: 16 of the 40 proteins of those entries are identical to a
+protein of its annotation (0 of 1, 2 of 7, 2 of 7, 12 of 23, 0 of 2), so no row can be drafted there without guessing. Its folder is kept as the
+record of that: `GCF_028828025.1/clusters.csv` is empty and its `not_included.csv` says why.
 
 ## Files of a folder
 
