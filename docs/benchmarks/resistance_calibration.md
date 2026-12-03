@@ -109,8 +109,12 @@ keeps it equal to the records and refuses a policies file that weakens it.
   precursor biosynthesis genes, which is an error by construction, and 16 have no curated function, so MIBiG cannot say whether they are errors and the rate is a floor. None of the flagged genes carries a
   curated function. Of the 191 genes of 426 Ascomycota MIBiG entries that match a conserved single-copy marker, 5 carry a curated function and 5 of those are biosynthesis genes." It is a floor with an
   interval to 19 %, and measurements 3 and 4 say the flagged genes are mostly flank genes. Approval is `error_rate.approved: {by, date, record_sha256, statement_sha256}`; a re-measurement closes the gate
-  again, and `gate_problems` refuses a decline or an approval that names another record. **The error rate of the 2026-11-05 record was not approved; that answer named that record, so it is not carried to this one
-  and the file holds no answer for the new record.** `error_rate.approved` is `null` and the gate is closed.
+  again, and `gate_problems` refuses a decline or an approval that names another record. **The error rate of this record is not approved either** (policies 1.64.0; the answer of the earlier record named that record, so it was not carried to this one):
+  `error_rate.approved` is `null`, the gate is closed and `error_rate.declined` records the answer with the sha256 of the record it answers. **The reason is that the measurement bounds the error
+  rate in neither direction.** All 16 flagged genes are uncurated, so none can be shown to be an error and none can be shown to be right: over the flagged genes the rate is a floor of 0 of 16
+  (interval to 19.4 %), and over the genes that carry a curated function it is 0 of 0, undefined. The limit is the reference, not the number of genomes — MIBiG curates a function for 152 of 3,934
+  Ascomycota proteins, about 4 %, and 212 of the 220 candidates lie outside the core extent, where curation is sparsest — so more panel genomes would not open this gate. A printed "0 %" would be
+  read as a measured accuracy. What would open it is a reference that can bound the rate.
 * **Where a candidate lies.** Measurement 4's 212 of 220 flank candidates include the documented positives (fellutamide `inpE` 26.4 kb, lovastatin's HMG-CoA reductase 44.5 kb and the mycophenolic
   acid IMP dehydrogenase 21.6 kb from the nearer boundary of the region), so the two-allele test is NOT restricted to the core extent (no rule change, `rule_version` unchanged) and the position is written
   instead: `in_core_extent` on the cluster's candidate and on the gene's `self_resistance` block, worded in the web as "Inside / Outside the core extent"; a gene outside the core is the same candidate at E3.
