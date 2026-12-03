@@ -35,13 +35,16 @@ tested negatives), built here (``--list-gold`` writes them as FASTA for ``funsui
 the run record are ``funsuite funvfpred --training-overlap all``'s own files. Reported: MCC, PR-AUC, ROC-AUC and the precision at fixed recall, never accuracy, for all proteins and by overlap
 stratum; the rule of m2 (``choose_classifier``, cap E5) is applied to the proteins that are not identical or near to a training protein. **m4, the secretome recall penalty** and **m5, the false-positive load**
 read the BGC Annotate tree of each benchmark genome annotated over every gene (``funsuite consolidate --every-gene``; ``docs/benchmarks/calibration_campaign.md`` section 2 makes them), through ``ResultsLayout``
-and from the three files a user copies back, several trees in one command: each genome, then the pool by host context. The commands are in the docstring of each ``cmd_`` function.
+and from the three files a user copies back, several trees in one command: each genome, then the pool by host context. **m4 also reads an effector population** (``m4-carrier`` builds it from the installed PHI-base: the fungal proteins with a positive claim of the
+effector phenotype, one coding sequence a protein in a GenBank carrier that the pipeline annotates like a genome; ``m4 --population`` reads the tree back), a protein set that is a stratum of measurement 4 beside the genomes' and never the per-genome penalty.
+The commands are in the docstring of each ``cmd_`` function.
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
+import functools
 import hashlib
 import json
 import os
@@ -52,7 +55,7 @@ import time
 import urllib.parse
 import urllib.request
 from collections import Counter, defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -1323,8 +1326,9 @@ class TreeReading:
         return int(record["length_bp"]) if isinstance(record, dict) and record.get("length_bp") else None
 
 
-def read_tree(tree: Path) -> TreeReading:
+def read_tree(tree: Path, *, phibase: bool = True) -> TreeReading:
     """Read the gene table, PHI-base's evidence table and the report of ``tree`` through ``ResultsLayout`` (layout 1 or 2; a folder holding only these three files at their places is a tree).
+    ``phibase=False`` is for the tree of the effector population, which runs no PHI-base search (every protein is known to be PHI-base's): the gene table and the report alone are read.
 
     Refused, naming the file and what to run: a file that is missing, and a tree whose scope is the genes of the BGCs alone (``metadata.scope`` says no gene outside the BGCs was annotated:
     on such a tree a count per megabase would divide a few secondary-metabolism genes by the genome's length)."""
@@ -1333,16 +1337,20 @@ def read_tree(tree: Path) -> TreeReading:
     from funsuite_bgc_np.step_reports import BGC_ANNOTATE_EXPORTS_DIR, BGC_ANNOTATE_REPORT, bgc_annotate_evidence_table
 
     layout = ResultsLayout(tree)
-    paths = {
-        "genes_table": layout.locate(BGC_ANNOTATE_EXPORTS_DIR / TREE_FILES[0]),
-        "phibase_table": layout.locate(bgc_annotate_evidence_table("phibase")),
-        "report": layout.locate(BGC_ANNOTATE_REPORT),
+    wanted = {
+        "genes_table": BGC_ANNOTATE_EXPORTS_DIR / TREE_FILES[0],
+        "phibase_table": bgc_annotate_evidence_table("phibase"),
+        "report": BGC_ANNOTATE_REPORT,
     }
+    if not phibase:
+        del wanted["phibase_table"]
+    paths = {label: layout.locate(path) for label, path in wanted.items()}
+    names = [name for name in TREE_FILES if phibase or name != "phibase.tsv"]
     for label, path in paths.items():
         if not path.is_file():
             raise CalibrationError(
-                f"{tree}: no {path.name} at {path.relative_to(tree) if path.is_relative_to(tree) else path} ({label.replace('_', ' ')}): copy the three files of the tree back from the host "
-                f"({', '.join(TREE_FILES)}), each at its place in the tree"
+                f"{tree}: no {path.name} at {path.relative_to(tree) if path.is_relative_to(tree) else path} ({label.replace('_', ' ')}): copy the {('two', 'three')[len(names) - 2]} files of the tree back "
+                f"from the host ({', '.join(names)}), each at its place in the tree"
             )
     report = json.loads(paths["report"].read_text(encoding="utf-8"))
     metadata = report.get("metadata") or {}
@@ -1358,7 +1366,7 @@ def read_tree(tree: Path) -> TreeReading:
         host_context=str(metadata.get("host_context") or "not_recorded"),
         scope=scope,
         genes=read_table(paths["genes_table"]),
-        phibase=read_table(paths["phibase_table"]),
+        phibase=read_table(paths["phibase_table"]) if phibase else [],
         localization=runs,
         files={f"{label}_sha256": sha256_of(path) for label, path in paths.items()},
         code={key: metadata.get(key) for key in ("funsuite_commit", "funsuite_dirty")},
@@ -1431,18 +1439,363 @@ def tree_source(reading: TreeReading) -> dict[str, Any]:
     }
 
 
+# --------------------------------------------------------------------------- measurement 4: the effector population
+
+#: The residues the carrier can write as codons: a protein with any other letter (``X``, ``B``, ``Z``, ``J``, ``U``, ``O``, ``*``) has no one coding sequence and is left out and counted.
+STANDARD_RESIDUES = frozenset("ACDEFGHIKLMNPQRSTVWY")
+POPULATION_FILE = "effector_population.json"
+CARRIER_DIR = "genome"
+CARRIER_FILE = "effector_population.gbk"
+TREE_DIR = "tree"
+POPULATION_FORMAT = "1"
+#: What the tools of the secretion class cost a protein, measured on the Mac's emulated images over the 1,248 proteins of one chromosome (``docs/benchmarks/calibration_campaign.md`` section 2): 307 min of
+#: InterProScan tasks (every member), of which DeepTMHMM2 132 min (6.3 s of wall time and 24 CPU-seconds a protein), SignalP 6 about 1 s a protein inside InterProScan, DeepLoc 2.1 about 2 s a protein.
+MEASURED_PER_PROTEIN_SECONDS = {"InterProScan tasks, every member (wall)": 307 * 60 / 1248, "DeepTMHMM2 (wall)": 6.3, "DeepTMHMM2 (CPU)": 24.0, "SignalP 6 (wall)": 1.0, "DeepLoc 2.1 (wall)": 2.0}
+
+
+def scaled_cost(proteins: int) -> dict[str, float]:
+    """The figures of :data:`MEASURED_PER_PROTEIN_SECONDS` multiplied by ``proteins``, in hours: a scaling by protein of a measurement made on a proteome's proteins (about 480 residues on average:
+    5.8 million residues over 12,000 proteins, ``calibration_campaign.md`` section 2) for a carrier of shorter ones (267), so an upper bound on the steps that grow with the residues, and nothing the Linux host measured."""
+    return {name: round(seconds * proteins / 3600, 2) for name, seconds in MEASURED_PER_PROTEIN_SECONDS.items()}
+
+
+@functools.cache
+def codon_of() -> dict[str, str]:
+    """One codon for each amino acid of the standard code (the first in alphabetical order): the carrier writes a protein as the one coding sequence that translates to it."""
+    from Bio.Data import CodonTable
+
+    codons: dict[str, str] = {}
+    for codon, residue in sorted(CodonTable.unambiguous_dna_by_id[1].forward_table.items()):
+        codons.setdefault(residue, codon)
+    return codons
+
+
+def back_translate(protein: str) -> str:
+    """The coding sequence of ``protein``, with its stop codon: ``Seq(back_translate(p)).translate(table=1, to_stop=True)`` is ``p``. A residue the standard code has no codon for is a ``ValueError``."""
+    codons = codon_of()
+    unknown = sorted(set(protein) - set(codons))
+    if unknown:
+        raise ValueError(f"no codon for residue(s) {', '.join(unknown)}")
+    return "".join(codons[residue] for residue in protein) + "TAA"
+
+
+def carrier_record(locus_tag: str, protein: str) -> Any:
+    """One GenBank record of the carrier: a sequence of one gene, its one CDS (``/locus_tag``, ``/translation`` = the protein) and no name, product or note, so that nothing but the protein reaches an annotator."""
+    from Bio.Seq import Seq
+    from Bio.SeqFeature import FeatureLocation, SeqFeature
+    from Bio.SeqRecord import SeqRecord
+
+    dna = back_translate(protein)
+    record = SeqRecord(Seq(dna), id=locus_tag, name=locus_tag, description="", annotations={"molecule_type": "DNA", "topology": "linear"})
+    record.features.append(SeqFeature(FeatureLocation(0, len(dna), strand=1), type="source", qualifiers={"mol_type": ["genomic DNA"]}))
+    record.features.append(
+        SeqFeature(
+            FeatureLocation(0, len(dna), strand=1),
+            type="CDS",
+            qualifiers={"locus_tag": [locus_tag], "codon_start": ["1"], "transl_table": ["1"], "translation": [protein]},
+        )
+    )
+    return record
+
+
+def write_carrier(proteins: Mapping[str, str], folder: Path) -> Path:
+    """The carrier: a GenBank file of one record a protein (``locus tag -> protein``, in order) under ``folder``, which is what ``funsuite consolidate --assembly`` reads."""
+    from Bio import SeqIO
+
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / CARRIER_FILE
+    with path.open("w", encoding="utf-8") as handle:
+        SeqIO.write((carrier_record(tag, protein) for tag, protein in proteins.items()), handle, "genbank")
+    return path
+
+
+def effector_population(refs: Mapping[str, Mapping[str, Any]], sequences: Mapping[str, str], lineage_of: Callable[[Any], str]) -> dict[str, Any]:
+    """The effector-labelled proteins of an installed PHI-base (``refs``: accession -> reference as ``phibase.refs.tsv`` holds it; ``sequences``: accession -> protein) as measurement 4's population.
+
+    A protein is **effector-labelled** when one of its interactions is a positive claim of ``effector (plant avirulence determinant)``; its kind is read from the pathogens of its effector claims
+    (``cal.effector_kind``): fungal (``pezizomycotina`` or ``other_fungi``), another group, or ``mixed``. The population is the fungal proteins: **one item a distinct sequence** (the accessions that share
+    one are one item), and an item with a residue the carrier cannot write (or no sequence) is left out and counted, with the reason. Returns the counts of every kind (``claims``), the fungal items in
+    the order of their first accession (``items``: ``accessions``, ``species``, ``lineage``, ``pezizomycotina``, ``sequence``, ``left_out``) and the proteins no fungal item holds (``excluded``)."""
+    from funsuite_bgc_np.bgc_annotate import virulence_calibration as cal
+    from funsuite_bgc_np.bgc_annotate.phibase import claim_code
+
+    by_kind: Counter[str] = Counter()
+    by_kind_groups: dict[str, Counter[str]] = defaultdict(Counter)
+    shared: dict[str, list[str]] = defaultdict(list)  # sequence -> the fungal accessions that have it
+    unsequenced: list[str] = []
+    excluded: list[dict[str, Any]] = []
+    detail: dict[str, dict[str, Any]] = {}
+    for accession in sorted(refs):
+        found = cal.effector_kind(refs[accession]["interactions"])
+        if found is None:
+            continue
+        kind, groups = found
+        by_kind[kind] += 1
+        by_kind_groups[kind][" + ".join(groups)] += 1
+        claims = [item for item in refs[accession]["interactions"] if claim_code(item.get("phenotype")) == cal.EFFECTOR_CLAIM]
+        detail[accession] = {
+            "kind": kind,
+            "species": sorted({str(item.get("pathogen_species")) for item in claims}),
+            "lineage": sorted({lineage_of(taxid_of(item)) for item in claims}),
+        }
+        if kind not in cal.FUNGAL_KINDS:
+            excluded.append({"accession": accession, "kind": kind, "groups": groups, "species": detail[accession]["species"]})
+        elif sequences.get(accession):
+            shared[sequences[accession]].append(accession)
+        else:
+            unsequenced.append(accession)
+    items = []
+    for sequence, accessions in [*shared.items(), *(("", [accession]) for accession in unsequenced)]:
+        members = [detail[accession] for accession in accessions]
+        unwritable = sorted(set(sequence) - STANDARD_RESIDUES)
+        reason = "no sequence in the installed PHI-base" if not sequence else (f"residue(s) the carrier cannot write as codons: {', '.join(unwritable)}" if unwritable else None)
+        items.append(
+            {
+                "accessions": sorted(accessions),
+                "pezizomycotina": any(m["kind"] == cal.KIND_PEZIZOMYCOTINA for m in members),
+                "species": sorted({name for m in members for name in m["species"]}),
+                "lineage": sorted({lineage for m in members for lineage in m["lineage"]}),
+                "sequence": sequence,
+                "left_out": reason,
+            }
+        )
+    items.sort(key=lambda item: item["accessions"][0])
+    claims_by_kind = {"proteins": sum(by_kind.values()), "by_kind": dict(sorted(by_kind.items())), "by_kind_groups": {kind: dict(sorted(groups.items())) for kind, groups in sorted(by_kind_groups.items())}}
+    return {"claims": claims_by_kind, "items": items, "excluded": excluded}
+
+
+def cluster_items(sequences: Mapping[str, str], work: Path, threads: int) -> dict[str, Any]:
+    """The redundancy of a set of sequences (key -> protein) by DIAMOND, all against all with the PHI-base annotator's own sensitivity and e-value and every target kept: two proteins are joined when
+    their best alignment reaches the identity and the smaller of the two coverages of a point (single linkage, ``cal.cluster_labels``), at the near-identical point (alleles and copies:
+    ``cal.NEAR_CLUSTER_*``) and at the cluster point of the calibration (``cal.CLUSTER_*``, the primary view). Returns the labels of each, in the order of ``sequences``, and the search."""
+    from funsuite_bgc_np import phibase_db as pdb
+    from funsuite_bgc_np.bgc_annotate import virulence_calibration as cal
+    from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+
+    work.mkdir(parents=True, exist_ok=True)
+    binary = pdb.diamond_binary()
+    section = TOOL_DEFAULTS["phibase"]
+    options = [f"--{section['sensitivity']}", "--evalue", format(float(section["evalue"]), "g"), "--max-target-seqs", "0", "--max-hsps", "1"]
+    keys = list(sequences)
+    faa = write_fasta(sequences, work / "population.faa")
+    db = work / "population.dmnd"
+    diamond(binary, ["makedb", "--in", str(faa), "--db", str(db), "--quiet", "--threads", str(threads)])
+    rows = blastp(binary, db, faa, work / "population_hits.tsv", threads, options)
+    position = {key: i for i, key in enumerate(keys)}
+    labels = {}
+    for name, (identity, coverage) in {"near_identical": (cal.NEAR_CLUSTER_IDENTITY, cal.NEAR_CLUSTER_COVERAGE), "family": (cal.CLUSTER_IDENTITY, cal.CLUSTER_COVERAGE / 100)}.items():
+        links = [(position[r["qseqid"]], position[r["sseqid"]]) for r in rows if r["qseqid"] != r["sseqid"] and r["pident"] >= identity and min(r["qcovhsp"], r["scovhsp"]) / 100.0 >= coverage]
+        labels[name] = cal.cluster_labels(len(keys), links)
+    return {"labels": labels, "diamond_version": diamond_version(binary), "options": [*options, "--outfmt 6"], "hits": len(rows)}
+
+
+def cluster_summary(labels: Sequence[int], identity: float, coverage: float) -> dict[str, Any]:
+    """What a clustering of the items says of redundancy: how many clusters, how many hold one item, the largest."""
+    sizes = Counter(int(label) for label in labels)
+    return {"identity_percent": identity, "min_coverage": coverage, "clusters": len(sizes), "singletons": sum(1 for size in sizes.values() if size == 1), "largest": max(sizes.values(), default=0)}
+
+
+#: The annotators a secretion class needs: InterProScan's signal peptide (SignalP 6), DeepTMHMM2 and the domain rows; ``localization`` (DeepLoc 2.1, the GPI-anchor proxy and the class itself); ``merops``
+#: (the peptidase rows the class's role route reads). PHI-base's search is not run: every protein is known to be PHI-base's.
+POPULATION_ANNOTATORS = ("interproscan_ingest", "localization", "merops")
+#: The limit of BGC Annotate's whole step for the carrier (a hang guard and no estimate; ``bgc-annotate`` refuses 1,440 minutes or less for an every-gene scope).
+POPULATION_TIMEOUT_MIN = 10080
+
+
+def host_commands(folder: str, annotators: Sequence[str]) -> list[str]:
+    """The commands that annotate the carrier at ``folder`` (the one the builder wrote), the second of them the long one: ``funsuite consolidate --every-gene`` puts every protein in the scope (no detector has
+    run: every gene is a gene no BGC lists) and ``funsuite bgc-annotate`` runs the annotators a secretion class needs, with a limit that its every-gene scope accepts (it refuses 1,440 minutes or less)."""
+    return [
+        f"funsuite consolidate {folder}/{TREE_DIR} --assembly {folder}/{CARRIER_DIR} --every-gene --skip-bigscape --skip-mibig-blast",
+        f"funsuite bgc-annotate {folder}/{TREE_DIR} --annotators {','.join(annotators)} --host-context both --timeout-min {POPULATION_TIMEOUT_MIN}",
+    ]
+
+
+def label_items(items: Sequence[dict[str, Any]], searched: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The items the carrier carries (those not left out), in place given their locus tag (``EFFPOP_00001`` ...) and their two clusters from ``searched`` (:func:`cluster_items`, over these items in this order)."""
+    carried = [item for item in items if not item["left_out"]]
+    for number, item in enumerate(carried, start=1):
+        item["locus_tag"] = f"EFFPOP_{number:05d}"
+        item["near_cluster"] = int(searched["labels"]["near_identical"][number - 1])
+        item["cluster"] = int(searched["labels"]["family"][number - 1])
+    return carried
+
+
+def build_manifest(population: Mapping[str, Any], searched: Mapping[str, Any], carrier: Path, provenance: Mapping[str, Any]) -> dict[str, Any]:
+    """The manifest of a carrier: ``population`` is :func:`effector_population`'s answer whose carried items :func:`label_items` has labelled, ``searched`` the clustering of
+    them and ``carrier`` the GenBank written for them. What ``m4 --population`` reads back and what the record says of the population."""
+    from funsuite_bgc_np.bgc_annotate import virulence_calibration as cal
+
+    items = population["items"]
+    carried = [item for item in items if not item["left_out"]]
+
+    def scope_counts(chosen: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+        return {
+            "accessions": sum(len(item["accessions"]) for item in chosen),
+            "distinct_sequences": len(chosen),
+            "carried": sum(1 for item in chosen if not item["left_out"]),
+            "left_out": sum(1 for item in chosen if item["left_out"]),
+            "near_identical_clusters": len({item["near_cluster"] for item in chosen if not item["left_out"]}),
+            "family_clusters": len({item["cluster"] for item in chosen if not item["left_out"]}),
+        }
+
+    return {
+        "format": POPULATION_FORMAT,
+        "method": cal.METHOD,
+        "kind": "effector_population",
+        "built_on": now(),
+        "script": SCRIPT,
+        "phibase": dict(provenance),
+        "rule": {
+            "claim": f"a positive claim of PHI-base's {cal.EFFECTOR_PHENOTYPE} phenotype (the annotator's own classification)",
+            "fungi": "every effector claim of the protein is by a fungal pathogen (PHI-base's groups Pezizomycotina and other Fungi); a protein with a claim by a pathogen of another group is left out as mixed, "
+            "because which kingdom its sequence is from cannot be read from the claims",
+            "pezizomycotina": "a fungal protein with an effector claim by a Pezizomycotina pathogen: the clade of the pipeline's inputs and of measurements 1 and 2",
+            "item": "one distinct sequence: the accessions that share a sequence are one item",
+            "clusters": f"DIAMOND all against all ({' '.join(searched['options'])}), proteins joined at >= {cal.CLUSTER_IDENTITY:g} % identity and >= {cal.CLUSTER_COVERAGE:g} % of the shorter protein, "
+            "single linkage: the clusters the rest of the calibration treats as one observation (the primary view)",
+        },
+        "claims": population["claims"],
+        "population": {
+            "fungi": scope_counts(items),
+            "pezizomycotina": scope_counts([item for item in items if item["pezizomycotina"]]),
+            "left_out": [{"accessions": item["accessions"], "reason": item["left_out"]} for item in items if item["left_out"]],
+        },
+        "fungal_by_lineage": dict(sorted(Counter(" + ".join(item["lineage"]) for item in items).items(), key=lambda pair: (-pair[1], pair[0]))),
+        "not_fungal": {"proteins": len(population["excluded"]), "mixed": [entry for entry in population["excluded"] if entry["kind"] == cal.KIND_MIXED]},
+        "redundancy": {
+            "search": {key: searched[key] for key in ("diamond_version", "options", "hits")},
+            "near_identical": cluster_summary(searched["labels"]["near_identical"], cal.NEAR_CLUSTER_IDENTITY, cal.NEAR_CLUSTER_COVERAGE),
+            "family": cluster_summary(searched["labels"]["family"], cal.CLUSTER_IDENTITY, cal.CLUSTER_COVERAGE / 100),
+        },
+        "carrier": {
+            "file": f"{CARRIER_DIR}/{CARRIER_FILE}",
+            "sha256": sha256_of(carrier),
+            "records": len(carried),
+            "residues": sum(len(item["sequence"]) for item in carried),
+            "base_pairs": sum(3 * (len(item["sequence"]) + 1) for item in carried),  # the coding sequences and their stop codons: what the consolidation records as the genome's length
+            "annotators": list(POPULATION_ANNOTATORS),
+            "scaled_cost_hours": scaled_cost(len(carried)),
+        },
+        "proteins": [
+            {key: item[key] for key in ("locus_tag", "accessions", "species", "lineage", "pezizomycotina", "near_cluster", "cluster")} | {"length": len(item["sequence"])} for item in carried
+        ],
+    }
+
+
+def cmd_m4_carrier(args: argparse.Namespace) -> int:
+    """``python tests/benchmark/virulence_calibration.py m4-carrier --phibase-root <FUNSUITE_PHIBASE_DIR> --out <dir> [--threads 3]``: build the carrier of measurement 4's effector population from the installed
+    PHI-base (nothing is downloaded) and say how to annotate it. Writes under ``<dir>``: ``genome/effector_population.gbk`` (one GenBank record and one coding sequence for each distinct fungal effector
+    sequence), ``tree/`` (the empty sample folder the commands below need), and ``effector_population.json`` (the counts by kind and lineage, the proteins left out and why, the redundancy, and for each
+    carried protein its accessions, species, lineage and clusters, which ``m4 --population`` reads back). It runs DIAMOND on a few hundred proteins (seconds) and never an annotation."""
+    from funsuite_bgc_np.taxonomy import Taxonomy
+
+    say(f"funsuite_bgc_np from {Path(sys.modules['funsuite_bgc_np'].__file__).resolve()}")
+    out = args.out.resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    phi = PhiBase(args.phibase_root)
+    taxonomy = Taxonomy.open_installed()
+
+    def lineage_of(taxid: Any) -> str:
+        lineage = taxonomy.lineage(taxid) if taxid not in (None, "") else None
+        if lineage is None or not lineage.found:
+            return "not resolved"
+        return " / ".join(node.name for node in (lineage.at_rank("phylum"), lineage.at_rank("class")) if node is not None) or lineage.taxon.name
+
+    population = effector_population(phi.refs, phi.sequences("all"), lineage_of)
+    carried = [item for item in population["items"] if not item["left_out"]]
+    if not carried:
+        raise SystemExit("no fungal effector protein can be carried: the installed PHI-base holds none with a sequence")
+    searched = cluster_items({item["accessions"][0]: item["sequence"] for item in carried}, out / "work", args.threads)
+    carried = label_items(population["items"], searched)
+    carrier = write_carrier({item["locus_tag"]: item["sequence"] for item in carried}, out / CARRIER_DIR)
+    (out / TREE_DIR).mkdir(exist_ok=True)
+    manifest = build_manifest(population, searched, carrier, phi.provenance())
+    (out / POPULATION_FILE).write_text(dump_record(manifest, expand=2) + "\n", encoding="utf-8")
+    say(json.dumps({key: manifest[key] for key in ("claims", "population", "fungal_by_lineage", "not_fungal", "redundancy", "carrier")}, indent=1))
+    say(f"manifest written: {out / POPULATION_FILE}\ncarrier written: {carrier} ({len(carried)} records)")
+    say("annotate it on a host with SignalP 6, DeepLoc 2.1 and DeepTMHMM2 (the second command is the long one), then read it with m4 --population:")
+    for command in host_commands(str(out), POPULATION_ANNOTATORS):
+        say(f"    {command}")
+    say(f"    python {SCRIPT} m4 --population {out / POPULATION_FILE} --population-tree {out / TREE_DIR}")
+    return 0
+
+
+def population_result(manifest_path: Path, tree: Path, passing_classes: Sequence[str]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Measurement 4 on the effector population: ``(result, source)`` from the manifest ``m4-carrier`` wrote and the BGC Annotate tree of its carrier (the gene table and the report, read through
+    ``ResultsLayout``). Refused when the tree is not the carrier's (a carried protein with no gene, a gene that is no carried protein) or when no gene could be ``classical`` there."""
+    from funsuite_bgc_np.bgc_annotate import virulence_calibration as cal
+
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("kind") != "effector_population" or manifest.get("format") != POPULATION_FORMAT:
+        raise cal.CalibrationError(f"{manifest_path.name} is not an effector population of format {POPULATION_FORMAT}: build it with `virulence_calibration.py m4-carrier`")
+    reading = read_tree(tree, phibase=False)
+    require_secretion_inputs(reading)
+    genes = {row["locus_tag"]: row for row in reading.genes}
+    carried = {protein["locus_tag"]: protein for protein in manifest["proteins"]}
+    absent, foreign = sorted(set(carried) - set(genes)), sorted(set(genes) - set(carried))
+    if absent or foreign:
+        raise cal.CalibrationError(
+            f"{reading.name}: this is not the tree of the carrier in {manifest_path.name}: {len(absent)} of its {len(carried)} proteins have no gene in the tree"
+            f"{' (' + ', '.join(absent[:3]) + (' ...' if len(absent) > 3 else '') + ')' if absent else ''} and {len(foreign)} genes of the tree are no protein of it"
+            f"{' (' + ', '.join(foreign[:3]) + (' ...' if len(foreign) > 3 else '') + ')' if foreign else ''}; annotate the carrier (`m4-carrier` prints the commands) and copy that tree back"
+        )
+    recorded = {key: (reading.scope.get("every_gene") or {}).get(key) for key in ("sequences", "length_bp")}
+    expected = {"sequences": manifest["carrier"]["records"], "length_bp": manifest["carrier"]["base_pairs"]}
+    if recorded != expected:
+        raise cal.CalibrationError(
+            f"{reading.name}: the tree's report records {recorded['sequences']} sequences of {recorded['length_bp']} bp (metadata.scope.every_gene), the carrier in {manifest_path.name} has "
+            f"{expected['sequences']} of {expected['length_bp']} bp: the tree was made from another carrier (an older build, or another PHI-base); annotate this one"
+        )
+    rows = [
+        {"gene": tag, "secretion_class": genes[tag].get("secretion_class") or None, "pezizomycotina": protein["pezizomycotina"], "cluster": protein["cluster"]}
+        for tag, protein in carried.items()
+    ]
+    result = cal.secretome_effector_population(rows, passing_classes=passing_classes)
+    result["what_it_is"] = (
+        "PHI-base's own fungal effector proteins, carried one to a record through the pipeline's secretion gate: a protein set, not the proteins of a genome, so it is NEVER the per-genome penalty (the six campaign "
+        "genomes hold three such proteins). It is what PHI-base curated, which favours studied pathogens and proteins whose deletion gave a phenotype, and it is not a random sample of fungal proteins"
+    )
+    result["population"] = {key: manifest["population"][key] for key in ("fungi", "pezizomycotina")}
+    source = {
+        "manifest_sha256": sha256_of(manifest_path),
+        "carrier_sha256": manifest["carrier"]["sha256"],
+        "built_on": manifest["built_on"],
+        "phibase": manifest["phibase"],
+        "claims": manifest["claims"],
+        "population": manifest["population"],
+        "fungal_by_lineage": manifest["fungal_by_lineage"],
+        "not_fungal": {"proteins": manifest["not_fungal"]["proteins"], "mixed_proteins": len(manifest["not_fungal"]["mixed"])},
+        "rule": manifest["rule"],
+        "redundancy": manifest["redundancy"],
+        "tree": tree_source(reading),
+    }
+    return result, source
+
+
 def cmd_m4(args: argparse.Namespace) -> int:
-    """``python tests/benchmark/virulence_calibration.py m4 --tree <tree> [--tree <tree> ...] [--min-identity 0.95] [--min-coverage 0.9] [--write-record]`` on the BGC Annotate tree of
+    """``python tests/benchmark/virulence_calibration.py m4 --tree <tree> [--tree <tree> ...] [--population <effector_population.json> --population-tree <tree>] [--min-identity 0.95] [--min-coverage 0.9] [--write-record]`` on the BGC Annotate tree of
     each benchmark genome annotated over every gene (``funsuite consolidate --every-gene`` then ``funsuite bgc-annotate``; a Gene Prediction input or a run on a proteome has the same scope): the
     PHI-base reference proteins a genome holds are its genes with a ``phi_hit`` row of a virulence phenotype at the identity and coverage given (the gene is the reference or a copy of it); the
     penalty is the share of them whose secretion class is not one the gate raises for. **By stratum:** all reference proteins, the effector-labelled ones (the stratum the literature value, 8 to
     16 % of confirmed effectors failing signal-peptide prediction, Jones et al. 2021, is about) and the others; a stratum of fewer than 30 assessed proteins prints ``not assessed at this
     depth`` (the minimum-n rule). Each genome, then the pool of the genomes of a host context. A tree is read through ``ResultsLayout`` (either layout, or the three files a user copies back)
-    and refused when no gene could be ``classical`` there (SignalP 6, DeepLoc 2.1 or a transmembrane source did not run)."""
+    and refused when no gene could be ``classical`` there (SignalP 6, DeepLoc 2.1 or a transmembrane source did not run).
+
+    **The effector population** (``--population`` and ``--population-tree``, together): the genomes hold too few effector-labelled proteins (the six campaign genomes three), so PHI-base's own fungal effector
+    proteins are carried through the same gate as a protein set (``m4-carrier`` builds the carrier and prints how to annotate it) and reported as a stratum of their own beside the genome strata: every
+    fungal protein and the Pezizomycotina among them, each counted by distinct sequence and by cluster (the primary), with the Wilson interval and the 30-item rule. It is never the per-genome penalty. Without
+    ``--tree`` only the population is read."""
     from funsuite_bgc_np import __version__ as funsuite_version
     from funsuite_bgc_np.bgc_annotate import virulence_calibration as cal
 
-    readings = [read_tree(tree) for tree in args.tree]
+    population, population_tree = getattr(args, "population", None), getattr(args, "population_tree", None)
+    if (population is None) != (population_tree is None):
+        raise cal.CalibrationError("--population (the manifest m4-carrier wrote) and --population-tree (the BGC Annotate tree of its carrier) go together")
+    trees = args.tree or []
+    if not trees and population is None:
+        raise cal.CalibrationError("give a genome tree (--tree), the effector population (--population with --population-tree), or both")
+    readings = [read_tree(tree) for tree in trees]
     for reading in readings:
         require_secretion_inputs(reading)
     contexts: dict[str, Any] = {}
@@ -1453,33 +1806,60 @@ def cmd_m4(args: argparse.Namespace) -> int:
             "pooled": cal.secretome_by_stratum([row for found in rows.values() for row in found], passing_classes=args.passing_classes),
         }
     result = {"host_contexts": contexts, "passing_classes": list(args.passing_classes), "literature_value": "0.08-0.16 (Jones et al. 2021, doi:10.1038/s41598-021-99363-0), of confirmed effectors: compare the effector_labelled stratum"}
+    effector_population_source = None
+    if population is not None:
+        result["effector_population"], effector_population_source = population_result(population, population_tree, args.passing_classes)
     say(json.dumps(result, indent=1))
     if args.write_record:
+        criterion = {
+            "text": (
+                "share of the PHI-base reference proteins of the genome (phi_hit, positive polarity, identity and coverage at or above the floors) whose secretion class is not one the gate raises "
+                "for, by stratum (all, effector-labelled, others); a gene with no secretion class is not assessed; a stratum with fewer than the minimum assessed proteins is not assessed at this depth"
+            ),
+            "min_identity": args.min_identity,
+            "min_coverage": args.min_coverage,
+            "minimum_assessed": cal.MIN_QUERIES,
+            "strata": {
+                cal.STRATUM_ALL: "every PHI-base reference protein of the genome",
+                cal.STRATUM_EFFECTOR: "reference proteins with a positive claim of PHI-base's effector (plant avirulence determinant) phenotype: what the literature value is about",
+                cal.STRATUM_OTHER: "the other reference proteins (a mutant with reduced virulence or loss of pathogenicity whose protein is no effector)",
+            },
+        }
+        source: dict[str, Any] = {"trees": [tree_source(reading) for reading in readings]}
+        title = "The secretome recall penalty: PHI-base reference proteins in the benchmark genomes that fail FunSuite's secretome gate"
+        if effector_population_source is not None:
+            criterion["effector_population"] = {
+                "text": (
+                    "share of PHI-base's own fungal effector proteins (a positive claim of the effector phenotype, every claim by a fungal pathogen; one item a distinct sequence) that fail the same gate, carried one to a "
+                    "record through the pipeline as a protein set: for every fungal protein and the Pezizomycotina among them, counted by distinct sequence and by cluster (the primary: the clusters of the "
+                    "calibration, which are one observation), with the Wilson interval and the minimum of assessed items; a protein set and never the per-genome penalty"
+                ),
+                "scopes": {
+                    cal.SCOPE_FUNGI: "every fungal protein of the population",
+                    cal.SCOPE_PEZIZOMYCOTINA: "the proteins with an effector claim by a Pezizomycotina pathogen",
+                },
+                "views": {
+                    cal.VIEW_SEQUENCES: "every distinct sequence is one item",
+                    cal.VIEW_CLUSTERS: "every cluster of homologous sequences is one item, failing by the share of its members that fail (the primary)",
+                },
+                "primary": result["effector_population"]["primary"],
+            }
+            source["effector_population"] = effector_population_source
+            title = (
+                "The secretome recall penalty: PHI-base's own fungal effector proteins" + (" and the reference proteins of the benchmark genomes" if readings else "") + " that fail FunSuite's secretome gate"
+            )
         write_record(
             cal.RECORD_FILES[cal.M4],
             {
                 "format": cal.RECORD_FORMAT,
                 "method": cal.METHOD,
                 "measurement": cal.M4,
-                "title": "The secretome recall penalty: PHI-base reference proteins in the benchmark genomes that fail FunSuite's secretome gate",
+                "title": title,
                 "measured_on": now(),
                 "script": SCRIPT,
                 "funsuite_version": funsuite_version,
-                "criterion": {
-                    "text": (
-                        "share of the PHI-base reference proteins of the genome (phi_hit, positive polarity, identity and coverage at or above the floors) whose secretion class is not one the gate raises "
-                        "for, by stratum (all, effector-labelled, others); a gene with no secretion class is not assessed; a stratum with fewer than the minimum assessed proteins is not assessed at this depth"
-                    ),
-                    "min_identity": args.min_identity,
-                    "min_coverage": args.min_coverage,
-                    "minimum_assessed": cal.MIN_QUERIES,
-                    "strata": {
-                        cal.STRATUM_ALL: "every PHI-base reference protein of the genome",
-                        cal.STRATUM_EFFECTOR: "reference proteins with a positive claim of PHI-base's effector (plant avirulence determinant) phenotype: what the literature value is about",
-                        cal.STRATUM_OTHER: "the other reference proteins (a mutant with reduced virulence or loss of pathogenicity whose protein is no effector)",
-                    },
-                },
-                "source": {"trees": [tree_source(reading) for reading in readings]},
+                "criterion": criterion,
+                "source": source,
                 "result": result,
             },
         )
@@ -1573,8 +1953,16 @@ def main(argv: list[str] | None = None) -> int:
     m3.add_argument("--list-gold", type=Path, help="write the gold proteins as FASTA (what T683 is run on)")
     m3.set_defaults(func=cmd_m3)
 
+    m4carrier = sub.add_parser("m4-carrier", help=cmd_m4_carrier.__doc__.splitlines()[0])
+    m4carrier.add_argument("--phibase-root", required=True, type=Path)
+    m4carrier.add_argument("--out", required=True, type=Path, help="the folder the carrier, its sample folder and its manifest are written in")
+    m4carrier.add_argument("--threads", type=int, default=3)
+    m4carrier.set_defaults(func=cmd_m4_carrier)
+
     m4 = sub.add_parser("m4", parents=[common], help=cmd_m4.__doc__.splitlines()[0])
-    m4.add_argument("--tree", required=True, action="append", type=Path, help="a BGC Annotate tree annotated over every gene (repeat for each genome and host context)")
+    m4.add_argument("--tree", action="append", type=Path, help="a BGC Annotate tree annotated over every gene (repeat for each genome and host context)")
+    m4.add_argument("--population", type=Path, help="the effector_population.json that m4-carrier wrote (with --population-tree)")
+    m4.add_argument("--population-tree", type=Path, help="the BGC Annotate tree of the carrier: the gene table and the report (with --population)")
     m4.add_argument("--min-identity", type=float, default=0.95)
     m4.add_argument("--min-coverage", type=float, default=0.90)
     m4.add_argument("--passing-classes", nargs="+", default=["classical"])
