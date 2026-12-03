@@ -25,6 +25,7 @@ root, sample, truth, out = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolv
 import funsuite_bgc_np
 assert Path(funsuite_bgc_np.__file__).resolve().is_relative_to(root), funsuite_bgc_np.__file__
 from funsuite_bgc_np import curated_join, refhits_db as refdb, step_reports, taxon_relation as taxrel
+from funsuite_bgc_np.results_layout import locate
 from funsuite_bgc_np.bgc_annotate import curated_holdout as ho, curated_match as cm, funbgcs_entry_similarity as fes, mibig_entry_similarity as mes
 from funsuite_bgc_np.bgc_annotate import load_scope
 from funsuite_bgc_np.bgc_annotate.annotator import BgcInput
@@ -34,14 +35,14 @@ from funsuite_bgc_np.taxonomy import Taxonomy
 out.mkdir(parents=True, exist_ok=True)
 GENOME_TAXID = int(sys.argv[5]) if len(sys.argv) > 5 else 330879  # default: Aspergillus fumigatus Af293 (strain level), as curated_match_af293_labels.py
 GENOME_LABEL = sys.argv[6] if len(sys.argv) > 6 else "af293"
-raw = sample / "bgc_annotate/raw/reference_homology"
+raw = locate(sample, step_reports.BGC_ANNOTATE_RAW_DIR / "reference_homology")
 tables = sorted([*raw.glob("*/diamond_mibig.tsv"), *raw.glob("*/diamond_funbgcs.tsv")])
 digest = hashlib.sha256()
 for t in tables:
     digest.update(t.read_bytes())
 run_id = f"curated-holdout-{GENOME_LABEL}-{sample.name}-{datetime.date.today().isoformat()}-diamond{digest.hexdigest()[:10]}"
 
-scope = load_scope(sample / step_reports.BGC_MINING_REPORT)
+scope = load_scope(locate(sample, step_reports.BGC_MINING_REPORT))
 key_of = {tag: key for key, p in scope.proteins.items() for tag in p.locus_tags}
 curated = fes.load_curated_funbgcs()
 mibig_refs = refdb.read_references(refdb.refhits_root() / "mibig.refs.tsv")
@@ -118,8 +119,8 @@ scores = {m: ho.score_mode(per_mode[m]) for m in ho.HOLDOUT_MODES}
 check = ho.s2_claim_check(scores["exclude_species"])
 
 # --- curated_vs_predicted.tsv (T602's columns) from the tree's Chemical Structure report ---
-structure = json.load(open(sample / "chemical_structure/chemical_structure.json"))
-consolidated = json.load(open(sample / "consolidated/fungi_bgc_consolidated.json"))
+structure = json.load(open(locate(sample, step_reports.CHEMICAL_STRUCTURE_REPORT)))
+consolidated = json.load(open(locate(sample, step_reports.BGC_MINING_REPORT)))
 predicted = {p["bgc_id"]: p for p in structure["predictions"]}
 bgcs = [(b["consolidated_id"], b["scaffold"], int(b["max_start"]), int(b["max_end"])) for b in consolidated["bgcs"]]
 Chem, DataStructs, fpgen, descriptors, Murcko = curated_join._rdkit()

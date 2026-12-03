@@ -17,6 +17,7 @@ from funsuite_bgc_np import refhits_db as refdb, step_reports, taxon_relation as
 from funsuite_bgc_np.bgc_annotate import curated_match as cm, funbgcs_entry_similarity as fes, mibig_entry_similarity as mes
 from funsuite_bgc_np.bgc_annotate import load_scope
 from funsuite_bgc_np.bgc_annotate.annotator import BgcInput
+from funsuite_bgc_np.results_layout import locate
 from funsuite_bgc_np.taxonomy import Taxonomy
 
 scope = load_scope(sample / step_reports.BGC_MINING_REPORT)
@@ -24,7 +25,7 @@ key_of = {tag: key for key, p in scope.proteins.items() for tag in p.locus_tags}
 curated = fes.load_curated_funbgcs()
 mibig_refs = refdb.read_references(refdb.refhits_root() / "mibig.refs.tsv")
 counts = mes.reference_gene_counts()
-raw = sample / "bgc_annotate/raw/reference_homology"
+raw = locate(sample, step_reports.BGC_ANNOTATE_RAW_DIR / "reference_homology")
 mibig_rows, funbgcs_rows = defaultdict(list), defaultdict(list)
 for table in sorted(raw.glob("*/diamond_mibig.tsv")):
     for line in table.read_text().splitlines():

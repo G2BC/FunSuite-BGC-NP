@@ -12,6 +12,7 @@ from funsuite_bgc_np.base import extract_sample_name
 from funsuite_bgc_np.pipeline_steps import ANALYSIS_STEPS
 from funsuite_bgc_np.results_layout import (
     FOLDERS,
+    LEGACY_FOLDERS,
     MANIFEST_NAME,
     ResultsLayout,
     build_manifest,
@@ -194,3 +195,31 @@ class TestWorkDir:
         with zipfile.ZipFile(tmp_path / "z.zip") as zf:
             assert zf.namelist() == ["S/c_step1_bgc_mining/r.txt"]
         assert find_duplicates(root) == []
+
+
+def test_the_maintainer_scripts_of_the_benchmark_read_a_tree_through_the_layout():
+    """A maintainer script that joins a layout-1 folder name onto a tree (``tree / "bgc_annotate/..."``) finds nothing in a tree the
+    pipeline writes today (layout 2, ``d_step2_bgc_annotate/``): every one reads the tree through ``ResultsLayout`` (``locate``,
+    ``step_folder``) instead. Only a path join is a fault here: a docstring, an ``--help`` text and a list of both spellings (the campaign
+    runner keeps the files it copies back under either) name the old folder on purpose.
+    """
+    import ast
+
+    legacy = tuple(name.rstrip("/") for name in LEGACY_FOLDERS.values())
+    guilty: dict[str, list[tuple[int, str]]] = {}
+    for script in sorted((Path(__file__).resolve().parent / "benchmark").glob("*.py")):
+        joined = [
+            (node.lineno, node.right.value)
+            for node in ast.walk(ast.parse(script.read_text(encoding="utf-8")))
+            if isinstance(node, ast.BinOp)
+            and isinstance(node.op, ast.Div)
+            and isinstance(node.right, ast.Constant)
+            and isinstance(node.right.value, str)
+            and node.right.value.split("/")[0] in legacy
+        ]
+        if joined:
+            guilty[script.name] = joined
+    assert guilty == {}, (
+        f"a layout-1 folder joined onto a tree: {guilty}; read it with funsuite_bgc_np.results_layout.locate(tree, step_reports.<CONSTANT>) "
+        "or ResultsLayout(tree).step_folder(<step>)"
+    )
