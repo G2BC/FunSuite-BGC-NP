@@ -307,6 +307,11 @@ funsuite consolidate results/NC_007194.1 --min-overlap-bp 1 --min-overlap-fracti
 # metadata.captain_max_distance_bp. A value larger than the contig reports the nearest captain at any distance.
 funsuite consolidate results/NC_007199.1 --only starfish,icsbgc --skip-bigscape --skip-mibig-blast --captain-max-distance-bp 60000
 
+# Record every gene of a genome that no BGC lists (genes_outside_bgcs and metadata.every_gene; off by default; also on `funsuite bgc-mining`;
+# consolidation.every_gene in config/config.yaml; refused with --from-gene-prediction), so that BGC Annotate annotates every gene of the genome,
+# 10,000 to 14,000 of them (hours to days: give `funsuite bgc-annotate --timeout-min` more than 1440). It changes no BGC and nothing else of the report.
+funsuite consolidate results/NC_007199.1 --assembly data/genomes/NC_007199.1 --skip-bigscape --every-gene
+
 # BiG-SCAPE cutoff/classify and MIBiG E-value of the searches inside consolidation (the `bigscape:` and
 # `mibig_blast:` values of config/config.yaml; defaults 0.3, category and 1e-5); metadata.bigscape.cutoff
 # records the cutoff that ran

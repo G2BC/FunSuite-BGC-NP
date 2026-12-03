@@ -501,6 +501,7 @@ CONSOLIDATION_CONFIG_KEYS = (
     "min_overlap_bp",
     "min_overlap_fraction",
     "captain_max_distance_bp",
+    "every_gene",
     "skip_bigscape",
     "skip_mibig_blast",
     "skip_corefinder",
@@ -1608,6 +1609,61 @@ def _check_timeouts():
 
 
 _check_timeouts()
+
+#: `TOOL_TIMEOUTS_MIN["bgc_annotate"]`: the limit of BGC Annotate's whole step when the config sets none, which a run over every gene of a genome (10,000 to 14,000
+#: genes) cannot keep (tests/test_workflow_patterns.py keeps it equal to the table).
+BGC_ANNOTATE_DEFAULT_TIMEOUT_MIN = 1440
+
+
+def _every_gene_enabled():
+    """Whether `consolidation.every_gene` asks BGC Mining to record every gene of a genome (`funsuite consolidate --every-gene`), read as an opt-in switch is
+    everywhere (`_opt_in_enabled`). Off when unset."""
+    section = config.get("consolidation") or {}
+    return isinstance(section, dict) and _opt_in_enabled(section.get("every_gene"))
+
+
+EVERY_GENE = _every_gene_enabled()
+
+
+def _check_every_gene():
+    """`consolidation.every_gene` (opt-in, off by default): BGC Annotate then annotates every gene of the genome. Two requests that cannot be kept stop the workflow
+    when it is parsed, instead of a job that fails after hours: Gene Prediction, whose report already records every gene it kept (the switch is for a genome input), and a
+    `timeouts.bgc_annotate` that is unset or not above the production limit (a whole genome is hours to days of InterProScan, DeepTMHMM2 and the other annotators).
+    """
+    value = (config.get("consolidation") or {}).get("every_gene")
+    if value is not None and not (
+        isinstance(value, bool)
+        or (
+            isinstance(value, str)
+            and value.strip().lower()
+            in ("0", "1", "true", "false", "yes", "no", "on", "off")
+        )
+    ):
+        raise WorkflowError(
+            f"'consolidation.every_gene' must be true or false; got {value!r} (config/README.md)."
+        )
+    if not EVERY_GENE:
+        return
+    if GENE_PREDICTION_ENABLED:
+        raise WorkflowError(
+            "'consolidation.every_gene' is true and 'gene_prediction.enabled' is true: an input that came from Gene Prediction already records every gene it kept; "
+            "the switch is for a genome input (config/README.md)."
+        )
+    limit = (config.get("timeouts") or {}).get("bgc_annotate")
+    if limit is None or limit <= BGC_ANNOTATE_DEFAULT_TIMEOUT_MIN:
+        named = (
+            f"'timeouts.bgc_annotate' is {limit} minutes"
+            if limit is not None
+            else f"'timeouts.bgc_annotate' is not set, so the command's own limit of {BGC_ANNOTATE_DEFAULT_TIMEOUT_MIN} minutes applies"
+        )
+        raise WorkflowError(
+            f"'consolidation.every_gene' is true, which makes BGC Annotate annotate every gene of the genome, and {named}, the limit of a run "
+            "over the genes of the BGCs: raise it (a whole-genome InterProScan run took 53 to 80 hours on a laptop; the standalone 'timeouts.interproscan' is 10080) "
+            "or the step is stopped hours into the run (config/README.md)."
+        )
+
+
+_check_every_gene()
 
 
 def get_antismash_cassis_input(wildcards):

@@ -2038,10 +2038,16 @@ class GeneFeature(BaseModel):
         return data
 
 
-class OutsideBgcGene(GeneFeature):
-    """A gene of a Gene Prediction sequence that no consolidated BGC lists (T614, ``ConsolidatedSampleReport.genes_outside_bgcs``).
+#: The key of ``ConsolidatedSampleReport.metadata`` (and of BGC Annotate's ``metadata.scope``) that says a genome was consolidated, and annotated, over every gene
+#: (``funsuite consolidate --every-gene``): ``{"sequences": <records of the input>, "length_bp": <their lengths added>, "genes": <distinct locus tags>}``. Absent otherwise.
+EVERY_GENE_KEY = "every_gene"
 
-    With Gene Prediction BGC Annotate annotates **every protein Gene Prediction kept**, the BGC genes and the rest. A BGC lists its genes (``ConsolidatedBGC.genes``); the genes
+
+class OutsideBgcGene(GeneFeature):
+    """A gene of a Gene Prediction sequence, or of a genome consolidated over every gene, that no consolidated BGC lists (``ConsolidatedSampleReport.genes_outside_bgcs``).
+
+    With Gene Prediction BGC Annotate annotates **every protein Gene Prediction kept**, the BGC genes and the rest, and so it does for a genome consolidated with ``--every-gene``.
+    A BGC lists its genes (``ConsolidatedBGC.genes``); the genes
     no BGC lists are recorded here, once, each with the same identity as a gene of a BGC (locus tag, the input's ``gene_name`` / ``product`` labels,
     1-based inclusive coordinates, strand) and the ``scaffold`` (record) it lies on. ``annotations`` holds CoreFinder's labels (``corefinder_role``,
     ``corefinder_function``), ``function`` / ``is_core`` / ``is_tailoring`` the gene kind they give (``other`` when it labelled none), exactly as for a gene of
@@ -5703,9 +5709,10 @@ class ConsolidatedSampleReport(BaseModel):
     tier_summary: dict[str, int] = Field(default_factory=dict)
     class_summary: dict[str, int] = Field(default_factory=dict)
     bgcs: list[ConsolidatedBGC] = Field(default_factory=list)
-    # The genes of a Gene Prediction sequence that no BGC lists (T614): the rest of "every protein Gene Prediction kept", which BGC Annotate also annotates.
-    # ``null`` is "not recorded": an input that did not come from Gene Prediction (BGC Annotate annotates the genes of the BGCs alone, as always) and a report
-    # written before T614 (never inferred); ``[]`` is a Gene Prediction input whose every gene a BGC lists.
+    # The genes of a Gene Prediction sequence that no BGC lists: the rest of "every protein Gene Prediction kept", which BGC Annotate also annotates. A genome
+    # consolidated with ``--every-gene`` records them too (and ``metadata["every_gene"]``, EVERY_GENE_KEY).
+    # ``null`` is "not recorded": an input that did not come from Gene Prediction and was not consolidated over every gene (BGC Annotate annotates the genes of the BGCs alone, as
+    # always) and a report written before the genes outside the BGCs were recorded (never inferred); ``[]`` is an input whose every gene a BGC lists.
     genes_outside_bgcs: list[OutsideBgcGene] | None = None
     starfish_captains: list[StarfishCaptain] = Field(default_factory=list)
     # The ``tyr``-family genes of a Gene Prediction sequence with their Pfam / starfish evidence (T621); ``[]`` for any other input and in a report written before it.
@@ -5739,8 +5746,8 @@ class ConsolidatedSampleReport(BaseModel):
 
     @model_serializer(mode="wrap")
     def _omit_genes_outside_bgcs_when_not_recorded(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        """``genes_outside_bgcs`` is written only for an input that came from Gene Prediction (T614): for any other input, and for a report written before T614, the key is
-        left out of every dump, so such a report's JSON keeps its bytes (``null`` is "not recorded" on load, as an absent key is)."""
+        """``genes_outside_bgcs`` is written only for an input that came from Gene Prediction or was consolidated over every gene: for any other input, and for a report
+        written before they were recorded, the key is left out of every dump, so such a report's JSON keeps its bytes (``null`` is "not recorded" on load, as an absent key is)."""
         data = handler(self)
         if self.genes_outside_bgcs is None:
             data.pop("genes_outside_bgcs", None)

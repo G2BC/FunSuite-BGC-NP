@@ -3297,8 +3297,16 @@ describe('the BGC Mining run records are typed in models.py, bgc.ts and the data
     // CoreFinder reads the cluster GenBank of a BGC a detector called and never a whole sequence (T823): its record has no per-sequence run and no scope
     assert.ok(!pydanticFields(models, 'CorefinderMetadata').includes('sequences') && !pydanticFields(models, 'CorefinderMetadata').includes('scope'));
     assert.ok(!/CorefinderSequenceRun|CorefinderWindow/.test(models) && !/CorefinderSequenceRun|CorefinderWindow/.test(types));
-    // the key is written only for a Gene Prediction input: any other report keeps its bytes (the model leaves it out of every dump)
+    // the key is written only for a Gene Prediction input or a genome consolidated with --every-gene: any other report keeps its bytes (the model leaves it out of every dump)
     assert.match(models, /def _omit_genes_outside_bgcs_when_not_recorded/);
+    // a genome asked for every gene records the genes no BGC lists and what the genome is, under one key of the metadata that the dictionary, the types and the writer all name
+    assert.match(models, /\nEVERY_GENE_KEY = "every_gene"\n/);
+    assert.ok(dictionary.includes('`every_gene` (`{"sequences": <records of the input>, "length_bp": <their lengths added>, "genes": <distinct locus tags>}`'), 'the dictionary documents metadata.every_gene');
+    assert.ok(dictionary.includes('consolidate --every-gene'), 'the dictionary names the switch');
+    assert.match(types, /`metadata\.every_gene` `\{ sequences, length_bp, genes \}`/, 'bgc.ts says what the key holds');
+    const etl = fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/consolidation/etl.py'), 'utf8');
+    assert.match(etl, /genes_outside_bgcs=self\.merger\.genes_outside_bgcs\(assembly_recs, consolidated\) if \(step_0 or every_gene\) else None/, 'the writer records them for Gene Prediction or when asked');
+    assert.match(etl, /if every_gene:[^\n]*\n\s+report\.metadata\[EVERY_GENE_KEY\]/, 'and writes the record only then');
   });
 
   it('reads the records the real consolidation wrote: the keys of every scenario are the declared fields', async () => {

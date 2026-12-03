@@ -1167,6 +1167,7 @@ class TestConsolidationStrategyWiring(unittest.TestCase):
         "skip_bigscape": True,
         "skip_mibig_blast": True,
         "skip_corefinder": True,
+        "every_gene": True,
         "timeout_min": 90,
         "only": ["antismash", "funbgcex"],
         "asked_tools": ["antismash", "fbgm"],
@@ -1180,7 +1181,7 @@ class TestConsolidationStrategyWiring(unittest.TestCase):
     FULL_FLAGS = {
         "--output-dir", "--cpus", "--assembly", "--gff", "--min-overlap-bp", "--min-overlap-fraction",
         "--captain-max-distance-bp", "--bigscape-cutoff", "--bigscape-classify", "--mibig-evalue", "--mibig-dir", "--skip-bigscape",
-        "--skip-mibig-blast", "--skip-corefinder", "--organism", "--strain", "--taxonomy", "--tax-id",
+        "--skip-mibig-blast", "--skip-corefinder", "--every-gene", "--organism", "--strain", "--taxonomy", "--tax-id",
         "--timeout-min", "--only", "--asked-tools",
     }
 
@@ -1252,6 +1253,7 @@ class TestConsolidationStrategyWiring(unittest.TestCase):
         self.assertEqual((args.bigscape_cutoff, args.bigscape_classify), (0.7, "class"))
         self.assertEqual((args.mibig_evalue, args.mibig_dir), (1e-10, "/db/antismash"))
         self.assertTrue(args.skip_bigscape and args.skip_mibig_blast and args.skip_corefinder)
+        self.assertTrue(args.every_gene)  # the switch that records every gene of a genome
         self.assertFalse(args.run_corefinder)
         for key, value in self.METADATA.items():
             self.assertEqual(getattr(args, key), value)
@@ -1392,6 +1394,7 @@ class TestConsolidationRuleScript(unittest.TestCase):
         "skip_bigscape": False,
         "skip_mibig_blast": False,
         "skip_corefinder": False,
+        "every_gene": False,
         "bigscape_cutoff": None,
         "bigscape_classify": None,
         "mibig_evalue": None,
@@ -1490,6 +1493,7 @@ class TestConsolidationRuleScript(unittest.TestCase):
             "skip_bigscape": True,
             "skip_mibig_blast": True,
             "skip_corefinder": True,
+            "every_gene": True,
             "bigscape_cutoff": 0.7,
             "bigscape_classify": "class",
             "mibig_evalue": 1e-10,
@@ -1691,6 +1695,49 @@ class TestConsolidationConfigKeys(unittest.TestCase):
                     self._check({"consolidation": {"captain_max_distance_bp": bad}})
                 self.assertIn("'consolidation.captain_max_distance_bp' must be a whole number of bp", str(ctx.exception))
                 self.assertIn("config/README.md", str(ctx.exception))
+
+    def test_every_gene_is_a_known_key_off_by_default_and_checked_at_parse_time(self):
+        """`consolidation.every_gene` (opt-in): a switch, refused with Gene Prediction and with the production limit of BGC Annotate, before any job runs."""
+        namespace = self._check({})
+        self.assertIn("every_gene", namespace["CONSOLIDATION_CONFIG_KEYS"])
+        self.assertIs(namespace["EVERY_GENE"], False)
+        for off in (False, None, "false", "0", "no"):
+            self.assertIs(self._check({"consolidation": {"every_gene": off}})["EVERY_GENE"], False, off)
+        for on in (True, "true", "1", "yes", "on"):
+            self.assertIs(self._check({"consolidation": {"every_gene": on}, "timeouts": {"bgc_annotate": 10080}})["EVERY_GENE"], True, on)
+        for bad in (2, 1.5, "maybe", ["yes"]):
+            with self.subTest(value=bad), self.assertRaises(_FakeWorkflowError) as ctx:
+                self._check({"consolidation": {"every_gene": bad}})
+            self.assertIn("'consolidation.every_gene' must be true or false", str(ctx.exception))
+
+    def test_every_gene_with_gene_prediction_is_refused_when_the_workflow_is_parsed(self):
+        with self.assertRaises(_FakeWorkflowError) as ctx:
+            self._check({"consolidation": {"every_gene": True}, "gene_prediction": {"enabled": True}, "timeouts": {"bgc_annotate": 10080}})
+        self.assertIn("already records every gene it kept", str(ctx.exception))
+        self._check({"consolidation": {"every_gene": False}, "gene_prediction": {"enabled": True}})  # off: nothing to refuse
+
+    def test_every_gene_with_the_production_limit_of_bgc_annotate_is_refused_when_the_workflow_is_parsed(self):
+        from funsuite_bgc_np.defaults import TOOL_TIMEOUTS_MIN
+
+        namespace = self._check({})
+        self.assertEqual(namespace["BGC_ANNOTATE_DEFAULT_TIMEOUT_MIN"], TOOL_TIMEOUTS_MIN["bgc_annotate"])  # the copy common.smk keeps is the table's
+        for limit in (TOOL_TIMEOUTS_MIN["bgc_annotate"], 60, None):  # None: the key is not set, so the command's own limit (the production one) would apply
+            with self.subTest(limit=limit), self.assertRaises(_FakeWorkflowError) as ctx:
+                self._check({"consolidation": {"every_gene": True}, "timeouts": {"bgc_annotate": limit} if limit is not None else {}})
+            self.assertIn("raise it", str(ctx.exception))
+            self.assertIn("timeouts.bgc_annotate", str(ctx.exception))
+        with self.assertRaises(_FakeWorkflowError):
+            self._check({"consolidation": {"every_gene": True}})  # no timeouts section at all
+        self._check({"consolidation": {"every_gene": True}, "timeouts": {"bgc_annotate": TOOL_TIMEOUTS_MIN["bgc_annotate"] + 1}})
+        self._check({"consolidation": {"every_gene": False}, "timeouts": {"bgc_annotate": TOOL_TIMEOUTS_MIN["bgc_annotate"]}})  # off: the production limit is the right one
+
+    def test_the_rule_passes_the_switch_and_the_script_forwards_it_only_when_it_is_on(self):
+        block = _parse_rule_blocks(RULES_DIR / "bgc_mining.smk")["bgc_consolidation"]
+        self.assertIn('every_gene=config.get("consolidation", {}).get("every_gene", False),', block)
+        script = (SCRIPTS_DIR / "run_consolidation.py").read_text(encoding="utf-8")
+        self.assertIn('"every_gene": every_gene,', script)
+        mining_strategy = (SCRIPTS_DIR / "strategies" / "mining_strategies.py").read_text(encoding="utf-8")
+        self.assertIn('"every_gene": "--every-gene",', mining_strategy)
 
     def test_the_retired_element_cutoff_fails_loudly(self):
         retired = "starship_cutoff"  # the Starship element distance cutoff, removed in T90

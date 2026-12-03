@@ -90,6 +90,7 @@ from .models import (
     BGC_STARSHIP_GFF3_FIELDS,
     CAPTAIN_EXPORT_FIELDS,
     CORE_EXPORT_FIELDS,
+    EVERY_GENE_KEY,
     TIER_EXPORT_FIELDS,
     BigscapeMetadata,
     ConsolidatedBGC,
@@ -678,6 +679,11 @@ BIGSCAPE_STEP_0_REFUSAL = (
     "BiG-SCAPE cannot be asked for together with Gene Prediction: with Gene Prediction BGC Mining always skips BiG-SCAPE (it is recorded as skipped in "
     "metadata.bigscape). Drop the request for BiG-SCAPE, or run BGC Mining without Gene Prediction."
 )
+#: The refusal of ``--every-gene`` together with Gene Prediction, whose report already records every gene.
+EVERY_GENE_STEP_0_REFUSAL = (
+    "--every-gene cannot be asked for together with Gene Prediction: an input that came from Gene Prediction already records every gene it kept "
+    "(the genes no BGC lists, genes_outside_bgcs). The switch is for a genome input."
+)
 
 
 def mibig_blast_record(diagnostics: Mapping[str, Any], ranked: int) -> dict[str, Any]:
@@ -785,6 +791,7 @@ class ConsolidationEngine:
         asked_tools: Sequence[str] | None = None,
         input_from_step: Mapping[str, Any] | None = None,
         starfish_dir: str | Path | None = None,
+        every_gene: bool = False,
     ) -> ConsolidatedSampleReport:
         """Execute consensus merging ETL across all available tool results for a sample.
 
@@ -840,6 +847,11 @@ class ConsolidationEngine:
         (``tool_runs['starfish']`` says ``ran_in_step`` ``gene_prediction``). A ``starfish/`` directory of an earlier BGC Mining run in the sample is not read
         then. It is a keyword of the calling code and never a user option (``mining.CONSOLIDATION_ARGUMENTS``); ``None`` reads the sample's own, as before.
 
+        ``every_gene`` (``funsuite bgc-mining --every-gene``, ``funsuite consolidate --every-gene``, ``consolidation.every_gene``; off by default) records, for a genome input, the
+        genes no BGC lists as ``genes_outside_bgcs`` (an input that came from Gene Prediction always does), so that BGC Annotate annotates every gene of the genome, and
+        ``metadata["every_gene"]`` with the number of sequences, their length in bp and the genes. It changes no BGC, no gene of a BGC and nothing else the consolidation
+        writes; off, the report is what it always was. With ``input_from_step`` it is refused (:data:`EVERY_GENE_STEP_0_REFUSAL`).
+
         ``mibig_db_dir`` / ``mibig_evalue`` / ``mibig_threads`` are forwarded to
         :func:`~funsuite_bgc_np.mibig_blast.annotate_raw_bgcs_with_mibig` (``funsuite
         consolidate --mibig-dir / --mibig-evalue / --cpus``, the ``mibig_blast.database_dir`` /
@@ -857,6 +869,8 @@ class ConsolidationEngine:
         is reused only when its record matches the run about to be made
         (:meth:`run_and_integrate_bigscape`, :meth:`run_and_integrate_corefinder`).
         """
+        if every_gene and reads_step_zero(input_from_step):
+            raise ValueError(EVERY_GENE_STEP_0_REFUSAL)  # before any work is done or anything is written
         sample_dir = Path(sample_results_dir).expanduser().resolve()
         # A wrong `only` fails before any work is done or anything is written (T146).
         only_names = self._only_names(sample_dir, only)
@@ -1081,8 +1095,9 @@ class ConsolidationEngine:
             tier_summary=tier_counts,
             class_summary=class_counts,
             bgcs=consolidated,
-            # The genes of the Gene Prediction sequence no BGC lists (T614): BGC Annotate annotates them too; ``None`` (not recorded) for any other input
-            genes_outside_bgcs=self.merger.genes_outside_bgcs(assembly_recs, consolidated) if step_0 else None,
+            # The genes of the Gene Prediction sequence no BGC lists: BGC Annotate annotates them too; ``None`` (not recorded) for any other input, a genome
+            # asked for every gene excepted
+            genes_outside_bgcs=self.merger.genes_outside_bgcs(assembly_recs, consolidated) if (step_0 or every_gene) else None,
             starfish_captains=captains,
             # Gene Prediction's captain-family genes with their Pfam / starfish evidence (T621): the BGC Annotate role starship_machinery reads them
             starship_captain_candidates=starship_candidate_records(sample_dir, [c.gene_id for c in captains]) if step_0 else [],
@@ -1128,6 +1143,11 @@ class ConsolidationEngine:
         report.metadata["tier_rule"] = evidence_tier_metadata().model_dump(mode="json")
         if step_0:  # the f-BGM calls of a Gene Prediction input kept as evidence (T641); absent for an input that did not come from Gene Prediction
             report.metadata[FBGM_EVIDENCE_KEY] = fbgm_evidence_metadata(fbgm_set_aside, enabled=fbgm_enabled).model_dump(mode="json")
+        if every_gene:  # a genome annotated over every gene: what the input is, which a per-megabase count divides by; absent when the switch is off
+            report.metadata[EVERY_GENE_KEY] = {
+                **self.merger.input_extent(assembly_recs),
+                "genes": len({gene.locus_tag for bgc in report.bgcs for gene in bgc.genes} | {gene.locus_tag for gene in report.genes_outside_bgcs or []}),
+            }
         # The rule that decided which MIBiG hit may name a BGC, with the numbers it ran with (T479)
         report.metadata["mibig_label_rule"] = mibig_label_rule_metadata()
         # The rule every BGC's split followed and what it decided for each BGC that held two or more anchors (T443 c)
@@ -1140,7 +1160,7 @@ class ConsolidationEngine:
         if reporter and report.genes_outside_bgcs is not None:
             listed = sum(len(bgc.genes) for bgc in report.bgcs)
             reporter.progress(
-                f"Gene Prediction sequence: {len(report.genes_outside_bgcs)} gene(s) outside every BGC besides the {listed} gene(s) the BGC(s) list; "
+                f"{'Gene Prediction sequence' if step_0 else 'Every gene of the genome'}: {len(report.genes_outside_bgcs)} gene(s) outside every BGC besides the {listed} gene(s) the BGC(s) list; "
                 "BGC Annotate annotates all of them",
                 log_file=log_file,
             )
@@ -2188,6 +2208,7 @@ def consolidate_sample(
     asked_tools: Sequence[str] | None = None,
     input_from_step: Mapping[str, Any] | None = None,
     starfish_dir: str | Path | None = None,
+    every_gene: bool = False,
 ) -> ConsolidatedSampleReport:
     """Convenience functional interface for sample consolidation.
 
@@ -2231,6 +2252,7 @@ def consolidate_sample(
         asked_tools=asked_tools,
         input_from_step=input_from_step,
         starfish_dir=starfish_dir,
+        every_gene=every_gene,
     )
 
 

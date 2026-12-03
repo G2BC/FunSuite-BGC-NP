@@ -222,6 +222,8 @@ rule bgc_consolidation:
         skip_bigscape=config.get("consolidation", {}).get("skip_bigscape", False),
         skip_mibig_blast=config.get("consolidation", {}).get("skip_mibig_blast", False),
         skip_corefinder=config.get("consolidation", {}).get("skip_corefinder", False),
+        # `consolidation.every_gene` (off by default): the report records every gene of a genome, so that BGC Annotate annotates them all
+        every_gene=config.get("consolidation", {}).get("every_gene", False),
         bigscape_cutoff=config.get("bigscape", {}).get("cutoff"),
         bigscape_classify=config.get("bigscape", {}).get("classify"),
         mibig_evalue=config.get("mibig_blast", {}).get("evalue"),
