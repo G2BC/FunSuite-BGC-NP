@@ -18,7 +18,8 @@ are run by the maintainer script ``tests/benchmark/virulence_calibration.py`` (n
 * **Measurement 3, FunVFPred on *A. fumigatus*** (:data:`M3`, run 2026-11-07): ``policies.P19.classifier_calibration.virulence_prediction.animal``. Rule: :func:`choose_classifier`
   with cap E5, on the proteins that are not identical or near to a protein FunVFPred was trained on.
 * Measurements 4 and 5 (the secretome recall penalty, the false-positive load) are built as harness functions here and as commands of the script; their records do not exist
-  until they are run (:func:`recorded_measurements`).
+  until they are run (:func:`recorded_measurements`). Measurement 4 also takes PHI-base's own fungal effector proteins, carried through the same gate as a protein set (never the per-genome
+  penalty), as a stratum of its own beside the genomes' (:func:`effector_kind`, :func:`secretome_effector_population`).
 
 **The release gate** (T686's data in ``policies.P19.release_gate``, enforced by :func:`gate_problems` and ``tests/test_virulence_calibration.py``): a
 measurement id may be listed in ``release_gate.measurements`` only when its record exists, is valid, carries the measurement's date and source and is the
@@ -1284,6 +1285,99 @@ def secretome_by_stratum(rows: Iterable[Mapping[str, Any]], *, passing_classes: 
         )
         out[stratum] = {**counts, "rate": rate}
     return out
+
+
+# --------------------------------------------------------------------------- measurement 4's effector population
+
+#: The pathogen groups of the installed PHI-base (``phibase_db.PATHOGEN_GROUP_TAXA``) that are fungi.
+FUNGAL_GROUPS: tuple[str, ...] = (PEZIZOMYCOTINA, "other Fungi")
+#: What a PHI-base protein with a positive effector claim is, by the pathogens of its effector claims: ``pezizomycotina`` (every claim by a fungus, one at least by a Pezizomycotina),
+#: ``other_fungi`` (every claim by a fungus, none by a Pezizomycotina) and ``mixed`` (the claims name pathogens of a fungal group and of another, or of two others: PHI-base then
+#: holds a protein under the name of an effector of another kingdom, and which kingdom the sequence is from cannot be read from the claims). A protein whose claims all name one
+#: other group is that group, as PHI-base writes it in lower case with underscores (``bacteria``, ``oomycota``, ``other_eukaryota``, ``other``, ``not_assessed``).
+KIND_PEZIZOMYCOTINA, KIND_OTHER_FUNGI, KIND_MIXED = "pezizomycotina", "other_fungi", "mixed"
+FUNGAL_KINDS: tuple[str, ...] = (KIND_PEZIZOMYCOTINA, KIND_OTHER_FUNGI)
+#: The scopes of the effector population: every fungal protein, and the Pezizomycotina among them (the clade of the pipeline's inputs and of measurements 1 and 2).
+SCOPE_FUNGI, SCOPE_PEZIZOMYCOTINA = "fungi", "pezizomycotina"
+POPULATION_SCOPES: tuple[str, ...] = (SCOPE_FUNGI, SCOPE_PEZIZOMYCOTINA)
+#: The two ways a scope is counted: every distinct sequence is one item, or every cluster of homologous sequences is (the clusters the rest of the calibration treats as one observation:
+#: :data:`CLUSTER_IDENTITY` and :data:`CLUSTER_COVERAGE`). The clusters are the primary, because the members of one cluster (alleles, orthologues of one effector tested in several
+#: pathogens, a family of one species) are not independent items: counting each as one narrows the interval of a rate that fewer independent items support.
+VIEW_SEQUENCES, VIEW_CLUSTERS = "distinct_sequences", "clusters"
+POPULATION_VIEWS: tuple[str, ...] = (VIEW_SEQUENCES, VIEW_CLUSTERS)
+PRIMARY_VIEW = VIEW_CLUSTERS
+#: The identity (%) and the smaller of the two coverages that join two sequences into one cluster of the near-identical view (the alleles and copies; the same point as
+#: ``NEAR_IDENTICAL_MIN`` and the overlap class of measurement 2), which the record keeps as a count beside the clusters of the primary view.
+NEAR_CLUSTER_IDENTITY = 95.0
+NEAR_CLUSTER_COVERAGE = 0.90
+
+
+def effector_kind(interactions: Iterable[Mapping[str, Any]]) -> tuple[str, list[str]] | None:
+    """The kind of a PHI-base protein (:data:`KIND_PEZIZOMYCOTINA` and the others above) and the pathogen groups of its effector claims, ``None`` for a protein with no positive claim of
+    PHI-base's ``effector (plant avirulence determinant)`` phenotype. The claim is :mod:`.phibase`'s own classification (:data:`EFFECTOR_CLAIM`), not a second one."""
+    from . import phibase as pb
+
+    claims = [item for item in interactions if pb.claim_code(item.get("phenotype")) == EFFECTOR_CLAIM]
+    if not claims:
+        return None
+    groups = sorted({str(item.get("pathogen_group") or "not_assessed") for item in claims})
+    if set(groups) <= set(FUNGAL_GROUPS):
+        return (KIND_PEZIZOMYCOTINA if PEZIZOMYCOTINA in groups else KIND_OTHER_FUNGI), groups
+    if len(groups) == 1:
+        return groups[0].casefold().replace(" ", "_"), groups
+    return KIND_MIXED, groups
+
+
+def _population_rate(assessed: int, failing: float, what: str) -> dict[str, Any]:
+    """The minimum-n cell of a share of ``failing`` of ``assessed`` items (``failing`` may be fractional: a cluster whose members differ counts the share of its members that fail)."""
+    return minimum_n.cell(
+        assessed,
+        MIN_QUERIES,
+        lambda: {"fraction_failing": round(failing / assessed, 4), "wilson95": [round(value, 4) for value in wilson_interval(failing, assessed)]},
+        what=what,
+    )
+
+
+def secretome_effector_population(rows: Iterable[Mapping[str, Any]], *, passing_classes: Sequence[str]) -> dict[str, Any]:
+    """Measurement 4 on PHI-base's own fungal effector proteins (a protein set carried through the pipeline's secretion gate, never a genome): for each scope of :data:`POPULATION_SCOPES`, the share
+    that fails the gate counted in each way of :data:`POPULATION_VIEWS`, each a cell of the minimum-n rule (30 assessed items, one number for every stage).
+
+    ``rows`` are one per distinct sequence: ``gene``, ``secretion_class`` (``None``: not assessed, never failing), ``pezizomycotina`` (true for a protein with a Pezizomycotina claim) and
+    ``cluster`` (any hashable: the cluster of the primary view). A cluster is one item; it fails by the share of its assessed members that fail, so that a cluster all of whose members
+    fail counts one and a cluster of two members that differ counts one half (``mixed_clusters`` says how many differ; the Wilson interval is then of a share-weighted count and exact when none differs); a cluster with no assessed member is not assessed."""
+    rows = list(rows)
+    scopes: dict[str, Any] = {}
+    for scope in POPULATION_SCOPES:
+        chosen = rows if scope == SCOPE_FUNGI else [row for row in rows if row.get("pezizomycotina")]
+        penalty = secretome_penalty(chosen, passing_classes=passing_classes)
+        by_cluster: dict[Any, list[bool]] = {}
+        for row in chosen:
+            verdicts = by_cluster.setdefault(row.get("cluster", row.get("gene")), [])
+            if row.get("secretion_class"):
+                verdicts.append(row["secretion_class"] not in passing_classes)
+        assessed_clusters = [verdicts for verdicts in by_cluster.values() if verdicts]
+        failing_clusters = sum(sum(verdicts) / len(verdicts) for verdicts in assessed_clusters)
+        scopes[scope] = {
+            "proteins": penalty["reference_proteins"],
+            VIEW_SEQUENCES: {
+                **{key: penalty[key] for key in ("assessed", "not_assessed", "fail_the_gate", "by_secretion_class")},
+                "rate": _population_rate(penalty["assessed"], penalty["fail_the_gate"], "distinct fungal effector sequence(s) with a secretion class"),
+            },
+            VIEW_CLUSTERS: {
+                "clusters": len(by_cluster),
+                "assessed": len(assessed_clusters),
+                "not_assessed": len(by_cluster) - len(assessed_clusters),
+                "fail_the_gate": round(failing_clusters, 4),
+                "mixed_clusters": sum(1 for verdicts in assessed_clusters if 0 < sum(verdicts) < len(verdicts)),
+                "rate": _population_rate(len(assessed_clusters), failing_clusters, "cluster(s) of fungal effector sequences with a secretion class"),
+            },
+        }
+    return {
+        "primary": {"scope": SCOPE_FUNGI, "view": PRIMARY_VIEW},
+        "scopes": scopes,
+        "passing_classes": list(passing_classes),
+        "literature_value": "0.08-0.16 (Jones et al. 2021, doi:10.1038/s41598-021-99363-0), of confirmed effectors, by signal-peptide prediction alone",
+    }
 
 
 def pool_candidates(results: Sequence[Mapping[str, Any]]) -> dict[str, Any]:

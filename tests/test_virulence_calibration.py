@@ -568,6 +568,322 @@ class TestTheScript:
         assert m4["criterion"]["minimum_assessed"] == 30 and set(m4["criterion"]["strata"]) == set(cal.STRATA) and "effector" in m4["result"]["literature_value"]
 
 
+# --------------------------------------------------------------------------- measurement 4's effector population
+
+EFFECTOR = "effector (plant avirulence determinant)"
+#: A few short proteins that between them hold every one of the twenty standard residues.
+PROTEINS = {
+    "A": "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQ",
+    "B": "MNPWDCGHYFLVRTSAEIKQ",
+    "C": "MSLLTTQEDGHNPAARWYCFKV",
+    "D": "MQIFVKTLTGKTITLEVEPSDTIENVKAKIQ",
+    "E": "MRRKLLAVSGSALFCWTYPH",
+    "F": "MDDEIKNQSSTVWYAGLPFRH",
+}
+
+
+def phi_ref(*claims: tuple[str, str, str]) -> dict:
+    """A PHI-base reference as ``phibase.refs.tsv`` holds it, with one interaction for each claim ``(pathogen group, species, phenotype)``."""
+    return {"interactions": [{"phenotype": phenotype, "pathogen_group": group, "pathogen_species": species, "pathogen_taxid": 5507} for group, species, phenotype in claims]}
+
+
+def synthetic_phibase() -> tuple[dict, dict]:
+    """Nine references: four fungal effectors (two with one sequence, one with a residue no codon writes, one with no sequence), a bacterial one, a mixed one, an oomycete's, a mutant that is no effector."""
+    refs = {
+        "P1": phi_ref(("Pezizomycotina", "Fusarium oxysporum", EFFECTOR)),
+        "P2": phi_ref(("Pezizomycotina", "Fusarium oxysporum f. sp. lycopersici", EFFECTOR), ("Pezizomycotina", "Fusarium oxysporum", "reduced virulence")),
+        "P3": phi_ref(("other Fungi", "Ustilago maydis", EFFECTOR)),
+        "P4": phi_ref(("Pezizomycotina", "Magnaporthe oryzae", "reduced virulence")),
+        "P5": phi_ref(("Bacteria", "Pseudomonas syringae", EFFECTOR)),
+        "P6": phi_ref(("Bacteria", "Pseudomonas syringae", EFFECTOR), ("Pezizomycotina", "Magnaporthe oryzae", EFFECTOR)),
+        "P7": phi_ref(("other Fungi", "Melampsora lini", EFFECTOR)),
+        "P8": phi_ref(("Pezizomycotina", "Cladosporium fulvum", EFFECTOR)),
+        "P9": phi_ref(("Oomycota", "Phytophthora infestans", EFFECTOR)),
+    }
+    sequences = {"P1": PROTEINS["A"], "P2": PROTEINS["A"], "P3": PROTEINS["B"], "P4": PROTEINS["C"], "P5": PROTEINS["D"], "P6": PROTEINS["E"], "P7": "MKKXAAB", "P9": PROTEINS["F"]}
+    return refs, sequences
+
+
+def fake_search(n: int, near: list[int], family: list[int]) -> dict:
+    """What ``cluster_items`` answers, for ``n`` proteins (DIAMOND is not run in a unit test)."""
+    assert len(near) == len(family) == n
+    return {"labels": {"near_identical": near, "family": family}, "diamond_version": "diamond version 2.2.8", "options": ["--ultra-sensitive"], "hits": 0}
+
+
+class TestTheEffectorPopulation:
+    def test_the_kind_of_a_protein_is_read_from_the_pathogens_of_its_effector_claims(self):
+        kind = lambda *claims: cal.effector_kind(phi_ref(*claims)["interactions"])  # noqa: E731
+        assert kind(("Pezizomycotina", "A", EFFECTOR)) == ("pezizomycotina", ["Pezizomycotina"])
+        assert kind(("other Fungi", "A", EFFECTOR)) == ("other_fungi", ["other Fungi"])
+        assert kind(("other Fungi", "A", EFFECTOR), ("Pezizomycotina", "B", EFFECTOR)) == ("pezizomycotina", ["Pezizomycotina", "other Fungi"])  # a fungus and a Pezizomycotina: Pezizomycotina
+        assert kind(("Bacteria", "A", EFFECTOR)) == ("bacteria", ["Bacteria"]) and kind(("other Eukaryota", "A", EFFECTOR))[0] == "other_eukaryota" and kind(("not_assessed", "A", EFFECTOR))[0] == "not_assessed"
+        assert kind(("Bacteria", "A", EFFECTOR), ("Pezizomycotina", "B", EFFECTOR)) == ("mixed", ["Bacteria", "Pezizomycotina"])  # which kingdom the sequence is from cannot be read
+        assert kind(("Pezizomycotina", "A", "reduced virulence"), ("Pezizomycotina", "A", "unaffected pathogenicity")) is None  # no effector claim, no population
+        assert kind(("Bacteria", "A", "reduced virulence"), ("Pezizomycotina", "B", "  Effector (plant avirulence determinant) ")) == ("pezizomycotina", ["Pezizomycotina"])  # only the effector claims are read; case and spacing as the annotator reads them
+
+    def test_the_population_is_the_fungal_effector_proteins_one_item_a_distinct_sequence_and_everything_left_out_is_counted(self, script):
+        refs, sequences = synthetic_phibase()
+        population = script.effector_population(refs, sequences, lambda taxid: "Ascomycota / Sordariomycetes")
+        assert population["claims"]["proteins"] == 8 and population["claims"]["by_kind"] == {"bacteria": 1, "mixed": 1, "oomycota": 1, "other_fungi": 2, "pezizomycotina": 3}  # P4 has no effector claim
+        items = {item["accessions"][0]: item for item in population["items"]}
+        assert list(items) == ["P1", "P3", "P7", "P8"]  # the accessions that share a sequence (P1, P2) are one item, in the order of the first accession
+        assert items["P1"]["accessions"] == ["P1", "P2"] and items["P1"]["pezizomycotina"] is True and items["P1"]["species"] == ["Fusarium oxysporum", "Fusarium oxysporum f. sp. lycopersici"]
+        assert items["P3"]["pezizomycotina"] is False and items["P3"]["left_out"] is None and items["P1"]["lineage"] == ["Ascomycota / Sordariomycetes"]
+        assert "X" in items["P7"]["left_out"] and items["P8"]["left_out"] == "no sequence in the installed PHI-base"  # never silently dropped: kept as items, with the reason
+        assert {entry["accession"]: entry["kind"] for entry in population["excluded"]} == {"P5": "bacteria", "P6": "mixed", "P9": "oomycota"}
+
+    def test_the_carrier_writes_one_coding_sequence_for_a_protein_that_translates_back_to_it(self, script, tmp_path):
+        from Bio import SeqIO
+        from Bio.Seq import Seq
+
+        every_residue = "".join(sorted(script.STANDARD_RESIDUES))
+        assert len(every_residue) == 20 and str(Seq(script.back_translate(every_residue)).translate(table=1)) == every_residue + "*"
+        proteins = {f"EFFPOP_{i:05d}": sequence for i, sequence in enumerate(PROTEINS.values(), start=1)}
+        path = script.write_carrier(proteins, tmp_path / "genome")
+        records = list(SeqIO.parse(path, "genbank"))
+        assert [record.id for record in records] == list(proteins) and path.name == script.CARRIER_FILE
+        for record in records:
+            (cds,) = [feature for feature in record.features if feature.type == "CDS"]
+            assert str(record.seq.translate(table=1, to_stop=True)) == cds.qualifiers["translation"][0] == proteins[record.id]
+            assert str(record.seq.translate(table=1))[:-1] == proteins[record.id] and len(record.seq) == 3 * len(proteins[record.id]) + 3  # the whole record is the one coding sequence and its stop
+            assert set(cds.qualifiers) == {"locus_tag", "codon_start", "transl_table", "translation"}  # no name, product or note: nothing but the protein reaches an annotator
+        with pytest.raises(ValueError, match="no codon for residue.*X"):
+            script.back_translate("MKX")
+        assert script.back_translate("MKW") == "ATGAAATGGTAA" and script.back_translate("") == "TAA"
+
+    def test_the_pipeline_takes_the_carrier_for_a_genome_and_puts_every_protein_in_the_scope(self, script, tmp_path):
+        """The carrier consolidated with the every-gene switch (no detector has run, so no BGC) and read by BGC Annotate: every protein is a gene of the scope with the translation the carrier was made from."""
+        from test_a_bgc_needs_a_detector import OPTIONS
+
+        from funsuite_bgc_np.bgc_annotate import load_scope, run_bgc_annotate
+        from funsuite_bgc_np.bgc_annotate.context_ingest import ContextIngest
+        from funsuite_bgc_np.consolidation import consolidate_sample
+        from funsuite_bgc_np.step_reports import BGC_ANNOTATE_REPORT, BGC_MINING_REPORT
+
+        proteins = {f"EFFPOP_{i:05d}": sequence for i, sequence in enumerate(PROTEINS.values(), start=1)}
+        script.write_carrier(proteins, tmp_path / "genome")
+        (tmp_path / "tree").mkdir()
+        report = consolidate_sample(sample_dir=tmp_path / "tree", assembly_path=tmp_path / "genome", every_gene=True, **OPTIONS)
+        assert report.bgcs == [] and {gene.locus_tag for gene in report.genes_outside_bgcs or []} == set(proteins)
+        scope = load_scope(tmp_path / "tree" / BGC_MINING_REPORT)
+        assert scope.over_every_gene and set(scope.genes) == set(proteins) and scope.genes_outside_bgcs == len(proteins) and scope.description()["genes_without_usable_translation"] == []
+        assert {scope.proteins[gene.seq_key].translation for gene in scope.genes.values()} == set(proteins.values())
+        annotated = run_bgc_annotate(scope, tmp_path / "tree" / BGC_ANNOTATE_REPORT, [ContextIngest()], cpus=2)
+        assert {gene.locus_tag for gene in annotated.genes} == set(proteins) and annotated.metadata["scope"]["every_gene"]["genes"] == len(proteins)
+
+    def test_the_commands_are_options_funsuite_parses_and_the_limit_is_one_the_every_gene_scope_accepts(self, script):
+        import shlex
+
+        from funsuite_bgc_np.bgc_annotate import resolve_annotators
+        from funsuite_bgc_np.bgc_annotate.runner import EVERY_GENE_TIMEOUT_MIN
+        from funsuite_bgc_np.cli import build_parser
+
+        consolidate, annotate = [build_parser().parse_args(shlex.split(command)[1:]) for command in script.host_commands("/data/x", script.POPULATION_ANNOTATORS)]
+        assert consolidate.command == "consolidate" and consolidate.every_gene and consolidate.sample_dir == "/data/x/tree" and consolidate.assembly == "/data/x/genome"
+        assert annotate.command == "bgc-annotate" and annotate.timeout_min == script.POPULATION_TIMEOUT_MIN > EVERY_GENE_TIMEOUT_MIN - 1
+        assert {a.name for a in resolve_annotators(annotate.annotators.split(","))} == set(script.POPULATION_ANNOTATORS)  # the three a secretion class needs, and not PHI-base's search
+
+    def test_the_cost_is_the_measured_figures_scaled_to_the_proteins(self, script):
+        thousand = script.scaled_cost(1000)
+        assert thousand["DeepTMHMM2 (CPU)"] == pytest.approx(6.67, abs=0.01) and thousand["DeepTMHMM2 (wall)"] == pytest.approx(1.75, abs=0.01)
+        assert script.scaled_cost(0) == {name: 0.0 for name in script.MEASURED_PER_PROTEIN_SECONDS}
+
+    def test_the_manifest_names_what_the_population_is_where_it_came_from_and_how_redundant_it_is(self, script, tmp_path):
+        refs, sequences = synthetic_phibase()
+        population = script.effector_population(refs, sequences, lambda taxid: "Ascomycota / Sordariomycetes")
+        carried = [item for item in population["items"] if not item["left_out"]]  # P1+P2 and P3
+        searched = fake_search(2, [0, 1], [0, 0])  # the two are one family
+        script.label_items(population["items"], searched)
+        carrier = script.write_carrier({item["locus_tag"]: item["sequence"] for item in carried}, tmp_path / "genome")
+        manifest = script.build_manifest(population, searched, carrier, {"release": "4.19"})
+        assert manifest["kind"] == "effector_population" and manifest["phibase"] == {"release": "4.19"} and manifest["carrier"]["sha256"] == script.sha256_of(carrier) and manifest["carrier"]["records"] == 2
+        assert manifest["population"]["fungi"] == {"accessions": 5, "distinct_sequences": 4, "carried": 2, "left_out": 2, "near_identical_clusters": 2, "family_clusters": 1}
+        assert manifest["population"]["pezizomycotina"]["accessions"] == 3 and manifest["population"]["pezizomycotina"]["distinct_sequences"] == 2 and len(manifest["population"]["left_out"]) == 2
+        assert manifest["not_fungal"]["proteins"] == 3 and [entry["accession"] for entry in manifest["not_fungal"]["mixed"]] == ["P6"]
+        assert manifest["redundancy"]["family"]["clusters"] == 1 and manifest["redundancy"]["family"]["largest"] == 2 and manifest["redundancy"]["near_identical"]["singletons"] == 2
+        assert [protein["locus_tag"] for protein in manifest["proteins"]] == ["EFFPOP_00001", "EFFPOP_00002"] and manifest["proteins"][0]["length"] == len(PROTEINS["A"])
+        assert "sequence" not in json.dumps(manifest["proteins"]) and str(tmp_path) not in json.dumps(manifest)  # the carrier holds the sequences; the manifest names no path
+
+    @pytest.mark.integration
+    def test_the_clusters_are_diamonds_and_the_near_copy_joins_at_both_points(self, script, tmp_path):
+        """Five proteins searched by the real DIAMOND: a protein and its copy with two substitutions are one near-identical cluster, a homologue at about 60 % is in the family cluster only, a stranger alone."""
+        import random
+
+        from funsuite_bgc_np import phibase_db as pdb
+
+        try:
+            pdb.diamond_binary()
+        except RuntimeError as exc:
+            pytest.skip(str(exc)[:120])
+        rng = random.Random(7)
+        residues = sorted(script.STANDARD_RESIDUES)
+        base = "".join(rng.choice(residues) for _ in range(160))
+        near = base[:20] + ("A" if base[20] != "A" else "C") + base[21:90] + ("A" if base[90] != "A" else "C") + base[91:]
+        homologue = "".join(c if rng.random() < 0.62 else rng.choice(residues) for c in base)
+        sequences = {"base": base, "near": near, "homologue": homologue, "stranger": "".join(rng.choice(residues) for _ in range(170))}
+        found = script.cluster_items(sequences, tmp_path, 1)
+        near_labels, family_labels = list(found["labels"]["near_identical"]), list(found["labels"]["family"])
+        assert near_labels[0] == near_labels[1] != near_labels[2] and near_labels[3] not in near_labels[:3]
+        assert family_labels[0] == family_labels[1] == family_labels[2] != family_labels[3]
+
+
+class TestMeasurementFourOnTheEffectorPopulation:
+    """The stratum (``cal.secretome_effector_population``) and its reading of a tree (``cmd_m4 --population``)."""
+
+    @staticmethod
+    def rows(spec: list[tuple[str | None, bool, int]]) -> list[dict]:
+        return [{"gene": f"g{i}", "secretion_class": klass, "pezizomycotina": pezizo, "cluster": cluster} for i, (klass, pezizo, cluster) in enumerate(spec)]
+
+    def test_each_scope_is_counted_by_sequence_and_by_cluster_and_the_clusters_are_the_primary(self):
+        # 6 sequences in 4 clusters: cluster 0 (two Pezizomycotina, one fails, one passes), cluster 1 (one fails), cluster 2 (other fungus, passes), cluster 3 (other fungus, not assessed)
+        rows = self.rows([("classical", True, 0), ("not_secreted", True, 0), ("sp_retained", True, 1), ("classical", False, 2), (None, False, 3), ("not_secreted", False, 2)])
+        out = cal.secretome_effector_population(rows, passing_classes=["classical"])
+        assert out["primary"] == {"scope": "fungi", "view": "clusters"} and tuple(out["scopes"]) == cal.POPULATION_SCOPES and cal.PRIMARY_VIEW == cal.VIEW_CLUSTERS
+        fungi, pezizo = out["scopes"]["fungi"], out["scopes"]["pezizomycotina"]
+        assert fungi["proteins"] == 6 and (fungi["distinct_sequences"]["assessed"], fungi["distinct_sequences"]["not_assessed"], fungi["distinct_sequences"]["fail_the_gate"]) == (5, 1, 3)
+        assert fungi["distinct_sequences"]["by_secretion_class"] == {"classical": 2, "not_secreted": 2, "sp_retained": 1}
+        # clusters: 0 fails by one half, 1 fails, 2 fails by one half (classical + not_secreted), 3 is not assessed: 2 of 3 assessed clusters... (0.5 + 1 + 0.5) / 3
+        assert (fungi["clusters"]["clusters"], fungi["clusters"]["assessed"], fungi["clusters"]["not_assessed"], fungi["clusters"]["fail_the_gate"], fungi["clusters"]["mixed_clusters"]) == (4, 3, 1, 2.0, 2)
+        assert pezizo["proteins"] == 3 and (pezizo["clusters"]["clusters"], pezizo["clusters"]["fail_the_gate"], pezizo["clusters"]["mixed_clusters"]) == (2, 1.5, 1)
+        assert "Jones et al. 2021" in out["literature_value"] and out["passing_classes"] == ["classical"]
+
+    def test_the_30_item_rule_holds_each_view_of_each_scope_and_a_cell_under_it_prints_no_number(self):
+        # 30 Pezizomycotina sequences in 29 clusters (two share one) and 10 other fungi in 10: sequences reach 30, clusters do not
+        spec = [("not_secreted" if i % 3 == 0 else "classical", True, min(i, 28)) for i in range(30)] + [("classical", False, 100 + i) for i in range(10)]
+        out = cal.secretome_effector_population(self.rows(spec), passing_classes=["classical"])["scopes"]
+        sequences, clusters = out["pezizomycotina"]["distinct_sequences"]["rate"], out["pezizomycotina"]["clusters"]["rate"]
+        assert sequences["status"] == "assessed" and sequences["n"] == 30 and sequences["fraction_failing"] == pytest.approx(0.3333, abs=1e-4) and len(sequences["wilson95"]) == 2
+        assert clusters["status"] == "not_assessed" and clusters["n"] == 29 and clusters["text"] == "not assessed at this depth" and "fraction_failing" not in clusters and "wilson95" not in clusters
+        assert out["fungi"]["clusters"]["rate"]["status"] == "assessed" and out["fungi"]["clusters"]["rate"]["n"] == 39
+
+    def test_a_cluster_is_one_item_so_redundancy_narrows_nothing(self):
+        """Thirty identical-outcome sequences of one cluster are one item, not thirty: the interval is of the clusters."""
+        spec = [("not_secreted", True, 0)] * 30 + [("classical", True, 1 + i) for i in range(29)]
+        out = cal.secretome_effector_population(self.rows(spec), passing_classes=["classical"])["scopes"]["fungi"]
+        assert out["distinct_sequences"]["rate"]["n"] == 59 and out["clusters"]["rate"]["n"] == 30
+        assert out["distinct_sequences"]["rate"]["fraction_failing"] == pytest.approx(30 / 59, abs=1e-4) and out["clusters"]["rate"]["fraction_failing"] == pytest.approx(1 / 30, abs=1e-4)
+        low, high = out["clusters"]["rate"]["wilson95"]
+        assert (low, high) == tuple(round(v, 4) for v in cal.wilson_interval(1, 30))
+
+    def test_a_row_with_no_cluster_is_its_own(self):
+        out = cal.secretome_effector_population([{"gene": "a", "secretion_class": "classical"}, {"gene": "b", "secretion_class": "not_secreted"}], passing_classes=["classical"])["scopes"]["fungi"]
+        assert out["clusters"]["clusters"] == 2 and out["clusters"]["fail_the_gate"] == 1.0
+
+    # ----------------------------------------------------------------------- the script
+
+    def tree(self, root: Path, classes: dict[str, str | None], every_gene: dict | None = None, **kwargs) -> Path:
+        """A BGC Annotate tree of a carrier: the gene table and the report, and no PHI-base table (the carrier is annotated without PHI-base's search)."""
+        genes = [(tag, klass or "", "none", "") for tag, klass in classes.items()]
+        tree = TestTheScript().tree(root, genes=genes, **kwargs)
+        (tree / "d_step2_bgc_annotate" / "evidence" / "phibase.tsv").unlink()
+        report = tree / "d_step2_bgc_annotate" / "bgc_annotate.json"
+        data = json.loads(report.read_text(encoding="utf-8"))
+        data["metadata"]["scope"]["every_gene"] = {"sequences": 4, "length_bp": 3 * sum(len(p) + 1 for p in list(PROTEINS.values())[:4]), "genes": len(genes)} | (every_gene or {})  # the carrier of manifest() below
+        report.write_text(json.dumps(data), encoding="utf-8")
+        return tree
+
+    def manifest(self, script, folder: Path) -> tuple[Path, dict[str, str | None]]:
+        """The manifest of a carrier of four proteins (three Pezizomycotina in two clusters, one other fungus), with the classes a tree would give them."""
+        refs = {f"Q{i}": phi_ref(("Pezizomycotina" if i <= 3 else "other Fungi", "S", EFFECTOR)) for i in range(1, 5)}
+        population = script.effector_population(refs, dict(zip(refs, list(PROTEINS.values())[:4], strict=True)), lambda taxid: "Ascomycota / Sordariomycetes")
+        searched = fake_search(4, [0, 1, 2, 3], [0, 0, 1, 2])
+        script.label_items(population["items"], searched)
+        carrier = script.write_carrier({item["locus_tag"]: item["sequence"] for item in population["items"]}, folder / "genome")
+        path = folder / script.POPULATION_FILE
+        path.write_text(json.dumps(script.build_manifest(population, searched, carrier, {"release": "4.19", "release_tag": "PHIbase_release_v4.19"})), encoding="utf-8")
+        return path, {"EFFPOP_00001": "classical", "EFFPOP_00002": "not_secreted", "EFFPOP_00003": "classical", "EFFPOP_00004": "sp_retained"}
+
+    def namespace(self, **kwargs):
+        import argparse
+
+        return argparse.Namespace(**{"tree": None, "min_identity": 0.95, "min_coverage": 0.9, "passing_classes": ["classical"], "write_record": False, **kwargs})
+
+    def test_the_trees_of_the_carrier_are_read_by_the_manifest_and_the_genome_strata_are_unchanged(self, script, tmp_path, capsys):
+        manifest, classes = self.manifest(script, tmp_path / "carrier")
+        genome = TestTheScript().tree(tmp_path / "genomes", genome="G1")
+        assert script.cmd_m4(self.namespace(tree=[genome])) == 0
+        without = json.loads(capsys.readouterr().out)
+        assert set(without) == {"host_contexts", "passing_classes", "literature_value"}  # no population asked: not one key more
+        assert script.cmd_m4(self.namespace(tree=[genome], population=manifest, population_tree=self.tree(tmp_path / "carrier-trees", classes, genome="carrier"))) == 0
+        with_population = json.loads(capsys.readouterr().out)
+        assert set(with_population) == set(without) | {"effector_population"}
+        assert {key: with_population[key] for key in without} == without  # the genome strata are what they were, to the letter
+        population = with_population["effector_population"]
+        fungi, pezizo = population["scopes"]["fungi"], population["scopes"]["pezizomycotina"]
+        assert fungi["proteins"] == 4 and fungi["distinct_sequences"]["fail_the_gate"] == 2 and fungi["clusters"]["clusters"] == 3 and pezizo["proteins"] == 3 and pezizo["distinct_sequences"]["fail_the_gate"] == 1
+        assert fungi["distinct_sequences"]["rate"]["status"] == "not_assessed" and population["population"]["fungi"]["carried"] == 4  # four proteins: under the minimum, no rate
+        assert "NEVER the per-genome penalty" in population["what_it_is"] and "not a random sample" in population["what_it_is"]
+
+    def test_the_population_alone_is_a_record_that_says_what_it_is_and_names_no_path(self, script, tmp_path, monkeypatch, capsys):
+        monkeypatch.setattr(script, "REPO_RESOURCES", tmp_path / "resources")
+        manifest, classes = self.manifest(script, tmp_path / "carrier")
+        tree = self.tree(tmp_path / "carrier-trees", classes, genome="carrier")
+        assert script.cmd_m4(self.namespace(population=manifest, population_tree=tree, write_record=True)) == 0
+        assert json.loads(capsys.readouterr().out.split("record written")[0])["host_contexts"] == {}
+        text = (tmp_path / "resources" / cal.RECORD_FILES[cal.M4]).read_text(encoding="utf-8")
+        record = cal.parse_record(text, cal.M4)  # a record the package reads, with the layout every measurement has
+        source = record["source"]
+        assert source["trees"] == [] and source["effector_population"]["manifest_sha256"] == script.sha256_of(manifest) and source["effector_population"]["phibase"]["release"] == "4.19"
+        assert source["effector_population"]["tree"]["genome"] == "carrier" and set(source["effector_population"]["tree"]) >= {"genes_table_sha256", "report_sha256", "localization_tool_runs"}
+        assert "phibase_table_sha256" not in source["effector_population"]["tree"] and str(tmp_path) not in text
+        criterion = record["criterion"]["effector_population"]
+        assert criterion["primary"] == {"scope": "fungi", "view": "clusters"} and set(criterion["scopes"]) == set(cal.POPULATION_SCOPES) and set(criterion["views"]) == set(cal.POPULATION_VIEWS)
+        assert "protein set and never the per-genome penalty" in criterion["text"] and record["title"].startswith("The secretome recall penalty: PHI-base's own fungal effector proteins that fail")
+
+    def test_a_record_of_genomes_and_the_population_keeps_both_titles_and_sources(self, script, tmp_path, monkeypatch, capsys):
+        monkeypatch.setattr(script, "REPO_RESOURCES", tmp_path / "resources")
+        manifest, classes = self.manifest(script, tmp_path / "carrier")
+        args = self.namespace(tree=[TestTheScript().tree(tmp_path / "genomes", genome="G1")], population=manifest, population_tree=self.tree(tmp_path / "carrier-trees", classes, genome="carrier"), write_record=True)
+        assert script.cmd_m4(args) == 0
+        capsys.readouterr()
+        record = cal.parse_record((tmp_path / "resources" / cal.RECORD_FILES[cal.M4]).read_text(encoding="utf-8"), cal.M4)
+        assert [tree["genome"] for tree in record["source"]["trees"]] == ["G1"] and "effector_population" in record["source"] and "and the reference proteins of the benchmark genomes" in record["title"]
+        assert set(record["criterion"]["strata"]) == set(cal.STRATA)  # the genome strata are described as before
+
+    def test_a_tree_that_is_not_the_carriers_is_refused_naming_what_differs(self, script, tmp_path):
+        manifest, classes = self.manifest(script, tmp_path / "carrier")
+        short = dict(list(classes.items())[:3]) | {"stray_gene": "classical"}
+        with pytest.raises(cal.CalibrationError, match=r"not the tree of the carrier.*1 of its 4 proteins have no gene.*EFFPOP_00004.*1 genes of the tree are no protein.*stray_gene"):
+            script.cmd_m4(self.namespace(population=manifest, population_tree=self.tree(tmp_path / "t", short, genome="short")))
+
+    def test_a_tree_made_from_another_carrier_is_refused_by_what_its_report_records(self, script, tmp_path):
+        manifest, classes = self.manifest(script, tmp_path / "carrier")
+        other = self.tree(tmp_path / "t", classes, genome="old", every_gene={"length_bp": 1234})  # the same genes, a carrier of another length
+        with pytest.raises(cal.CalibrationError, match=r"records 4 sequences of 1234 bp.*has 4 of \d+ bp.*another carrier"):
+            script.cmd_m4(self.namespace(population=manifest, population_tree=other))
+        assert json.loads(manifest.read_text(encoding="utf-8"))["carrier"]["base_pairs"] == 3 * sum(len(p) + 1 for p in list(PROTEINS.values())[:4])
+
+    @pytest.mark.parametrize("missing", ["population", "population_tree"])
+    def test_the_population_and_its_tree_go_together_and_one_of_the_two_inputs_is_needed(self, script, tmp_path, missing):
+        manifest, classes = self.manifest(script, tmp_path / "carrier")
+        given = {"population": manifest, "population_tree": self.tree(tmp_path / "t", classes, genome="carrier")}
+        with pytest.raises(cal.CalibrationError, match="go together"):
+            script.cmd_m4(self.namespace(**{key: value for key, value in given.items() if key != missing}))
+        with pytest.raises(cal.CalibrationError, match="give a genome tree"):
+            script.cmd_m4(self.namespace())
+
+    def test_the_tree_of_the_carrier_is_refused_when_no_gene_could_be_classical_and_a_manifest_that_is_none_is_refused(self, script, tmp_path):
+        manifest, classes = self.manifest(script, tmp_path / "carrier")
+        no_deeptmhmm2 = self.tree(tmp_path / "a", classes, genome="a", localization={"SignalP": "done", "DeepLoc": "done", "DeepTMHMM2": "not_requested", "Phobius": "not_requested"})
+        with pytest.raises(cal.CalibrationError, match="DeepTMHMM2 or Phobius"):
+            script.cmd_m4(self.namespace(population=manifest, population_tree=no_deeptmhmm2))
+        with pytest.raises(cal.CalibrationError, match="not one gene of the tree has the secretion class classical"):
+            script.cmd_m4(self.namespace(population=manifest, population_tree=self.tree(tmp_path / "b", {tag: "not_secreted" for tag in classes}, genome="b")))
+        other = tmp_path / "other.json"
+        other.write_text(json.dumps({"format": "1", "kind": "something else"}), encoding="utf-8")
+        with pytest.raises(cal.CalibrationError, match="is not an effector population"):
+            script.cmd_m4(self.namespace(population=other, population_tree=self.tree(tmp_path / "c", classes, genome="c")))
+
+    def test_a_missing_file_of_the_carriers_tree_names_the_two_files_to_copy_back(self, script, tmp_path):
+        tree = self.tree(tmp_path / "t", {"g": "classical"}, genome="carrier")
+        assert script.read_tree(tree, phibase=False).phibase == []  # no PHI-base table, none needed
+        with pytest.raises(cal.CalibrationError, match=r"phibase\.tsv.*copy the three files"):
+            script.read_tree(tree)
+        (tree / "d_step2_bgc_annotate" / "bgc_annotate.json").unlink()
+        with pytest.raises(cal.CalibrationError, match=r"bgc_annotate\.json.*copy the two files of the tree back from the host \(fungi_bgc_annotated_genes\.tsv, bgc_annotate\.json\)"):
+            script.read_tree(tree, phibase=False)
+
+
 # --------------------------------------------------------------------------- the records
 
 
