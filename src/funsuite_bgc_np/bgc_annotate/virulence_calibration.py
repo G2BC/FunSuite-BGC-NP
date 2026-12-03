@@ -1297,7 +1297,9 @@ FUNGAL_GROUPS: tuple[str, ...] = (PEZIZOMYCOTINA, "other Fungi")
 #: other group is that group, as PHI-base writes it in lower case with underscores (``bacteria``, ``oomycota``, ``other_eukaryota``, ``other``, ``not_assessed``).
 KIND_PEZIZOMYCOTINA, KIND_OTHER_FUNGI, KIND_MIXED = "pezizomycotina", "other_fungi", "mixed"
 FUNGAL_KINDS: tuple[str, ...] = (KIND_PEZIZOMYCOTINA, KIND_OTHER_FUNGI)
-#: The scopes of the effector population: every fungal protein, and the Pezizomycotina among them (the clade of the pipeline's inputs and of measurements 1 and 2).
+#: The scopes of the effector population: every fungal protein, and the Pezizomycotina among them (the clade of measurements 1 and 2, whose gold sets are of it). **The primary scope is
+#: every fungal protein** (:data:`SCOPE_FUNGI`, with :data:`PRIMARY_VIEW`): a genome run takes any fungus and is restricted to no clade, so the headline is the whole fungal set, and the
+#: Pezizomycotina scope is the reading beside it, and the one to compare with measurements 1 and 2.
 SCOPE_FUNGI, SCOPE_PEZIZOMYCOTINA = "fungi", "pezizomycotina"
 POPULATION_SCOPES: tuple[str, ...] = (SCOPE_FUNGI, SCOPE_PEZIZOMYCOTINA)
 #: The two ways a scope is counted: every distinct sequence is one item, or every cluster of homologous sequences is (the clusters the rest of the calibration treats as one observation:
