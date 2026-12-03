@@ -17,14 +17,14 @@ Measured: `third_party/` and torch's cache on the development Mac (the same down
 
 | What | Where | Size |
 |---|---|---|
-| `third_party/` (eggNOG 46 GB, InterProScan 34 GB, antiSMASH 9 GB, gene-evidence 9 GB, OrthoDB 8 GB, KOfam 7 GB, run_dbcan 7 GB, CoreFinder 3 GB, f-BGM 3 GB, the rest 8 GB) | `<checkout>/third_party` | 134 GB |
+| `third_party/` (eggNOG 25 GB once setup has deleted the whole protein database, 46 GB while the `eggnog` step runs; InterProScan 34 GB, antiSMASH 9 GB, gene-evidence 9 GB, OrthoDB 8 GB, KOfam 7 GB, run_dbcan 7 GB, CoreFinder 3 GB, f-BGM 3 GB, the rest 8 GB) | `<checkout>/third_party` | 112 GB (134 GB while the `eggnog` step runs) |
 | torch's hub cache (ESM-1b, ESM-2 650M and 150M) | `<work root>/cache/torch` | 10 GB |
 | 35 conda environments (`funsuite-maspr` 5.5 GB: pip's CUDA build of torch 2.2.0; `funsuite-helixer` 4.0 GB; `funsuite-funbgcex` 2.6 GB; antiSMASH 1.6 GB; the rest are under 1.1 GB) | `<work root>/miniforge3/envs` | 37 GB |
 | conda's package cache | `<work root>/conda-pkgs` | 33 GB (`conda clean --all --yes` gives it back once setup is done) |
 | pip's cache (the CUDA wheels of `funsuite-maspr`) | `<work root>/cache/pip` | 4 GB (`pip cache purge`) |
 | NCBI cache, FunSuite's caches | `<work root>/cache/funsuite` | 2 GB |
 
-So **about 220 GB at the peak and 180 GB after the two cleanings**, and the results of the batch come on top. (The BUSCO lineage datasets of the resistance submodule are not in the table: `third_party/busco_lineages` is **6.06 GB to download and 5.5 GB on disk**, in a plain `funsuite setup`. **The Starship batch needs them too**: the two-allele test searches each element's own proteins, so an element whose BGC genes carry no marker copy is assessed, and the pre-flight of a Gene Prediction run verifies the datasets and the taxonomy as a genome's does. A host that skipped them gets the pre-flight's message naming `funsuite setup --tools busco_lineages`.) The environments of a native InterProScan install are counted apart: `funsuite-interproscan-native` 2.5 GB and `funsuite-interproscan-deeptmhmm2` 4.2 GB (measured 2026-11-04; 2.5 GB of it is that environment's own copy of ESM-2 650M, section 4.6), plus about 1 GB of conda packages in the cache.
+So **at most 220 GB at the peak (the `eggnog` step holds 22 GB more until it has derived its Fungi-only database) and about 158 GB after the two cleanings**, and the results of the batch come on top. (The BUSCO lineage datasets of the resistance submodule are not in the table: `third_party/busco_lineages` is **6.06 GB to download and 5.5 GB on disk**, in a plain `funsuite setup`. **The Starship batch needs them too**: the two-allele test searches each element's own proteins, so an element whose BGC genes carry no marker copy is assessed, and the pre-flight of a Gene Prediction run verifies the datasets and the taxonomy as a genome's does. A host that skipped them gets the pre-flight's message naming `funsuite setup --tools busco_lineages`.) The environments of a native InterProScan install are counted apart: `funsuite-interproscan-native` 2.5 GB and `funsuite-interproscan-deeptmhmm2` 4.2 GB (measured 2026-11-04; 2.5 GB of it is that environment's own copy of ESM-2 650M, section 4.6), plus about 1 GB of conda packages in the cache.
 
 ## 3. What is different on Linux
 

@@ -416,8 +416,9 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # BGC Annotate's eggNOG-mapper annotator (T271, decision 33): eggNOG-mapper 3.0.0-beta6 in its helper environment
     # funsuite-eggnog (FUNSUITE_EGGNOG_ENV), and the eggNOG 7 data (about 46 GB) its own download_eggnog_data.py fetches
     # into third_party/eggnog (FUNSUITE_EGGNOG_DIR), each file checked against its pinned size and sha256, then derives from them the
-    # Fungi-only DIAMOND database eggNOG-mapper searches (T594: about 3 minutes, no download; an installation made before T594 gets only
-    # that step). The bgc_annotate rule runs in the root environment and reaches it through the variable.
+    # Fungi-only DIAMOND database eggNOG-mapper searches (T594: about 3 minutes; an installation made before T594 gets only
+    # that step) and deletes the whole protein database it was derived from (23 GB that no run reads: about 27 GB stay installed).
+    # The bgc_annotate rule runs in the root environment and reaches it through the variable.
     SetupStep("eggnog", helpers=("eggnog",)),
     # BGC Annotate's KofamScan annotator (T492, decision 58): KofamScan 1.3.0 with HMMER 3.4, Ruby and GNU parallel in its
     # helper environment funsuite-kofamscan (FUNSUITE_KOFAMSCAN_ENV), and the KOfam profile HMMs and ko_list of the pinned

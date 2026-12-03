@@ -11,6 +11,7 @@ Always review all dependencies and guarantee that everything is set before start
    - All external source code clones, pre-trained model weights, databases (antiSMASH databases, CoreFinder models, f-BGM Figshare models & Pfam files), and dependencies must be downloaded and fully configured during the installation phase.
    - Running `funsuite setup` must download, install, and configure all required source code, models, and databases across all tools (`antismash`, `f-BGM`, `CoreFinder`, etc.) in a single automated step.
    - Installation specifications (`environment.yml`, `workflow/envs/*.yaml`, `pyproject.toml`) must encompass all tools across all steps.
+   - Setup removes the large files that only setup reads. A file that setup downloads or writes only to derive an installed asset (a source database, an archive, an intermediate FASTA) is deleted by setup as soon as the derived asset is installed, verified and recorded in its manifest, which keeps the source's size and checksum. The pre-flight never asks for such a file, and a setup that needs it again fetches only that file.
 
 2. **Initialization & Pipeline Execution Phase (Pre-flight Verification Only - NO Downloads)**:
    - Before executing any pipeline step (via CLI or Snakemake), the suite must verify that all required binaries, Python packages, model weights, and databases for the active tools are present and valid.

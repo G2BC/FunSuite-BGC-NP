@@ -9,8 +9,10 @@ the only one eggNOG-mapper searches (``Fungi DB + default sens``; ``opt-in sensi
 Upstream has no tool for it on eggNOG 7: eggNOG-mapper 3.0.0-beta6's ``create_dbs.py`` is the v2 script (it downloads eggNOG
 5's ``e5.proteomes.faa`` and ``e5.taxid_info.tsv``, whose protein ids are not the integer ids of eggNOG 7's database) and the
 eggNOG 7 data release ships no proteome FASTA or taxid table. So FunSuite derives the subset itself, **at setup, from the
-installed and pinned eggNOG 7 data** (``funsuite setup --tools eggnog``; nothing is downloaded and nothing is built at run
+downloaded and pinned eggNOG 7 data** (``funsuite setup --tools eggnog``; nothing is downloaded and nothing is built at run
 time), and says so (``method`` :data:`METHOD`, ``funsuite-heuristic:eggnog-fungi-subset``): it is not upstream's output.
+Once the subset is installed and recorded, setup deletes the whole ``eggnog_proteins.dmnd`` (23 GB): nothing else reads it
+(``funsuite_bgc_np.eggnog.SETUP_ONLY_FILES``), and the manifest keeps its size and sha256 as the record of the source.
 
 * the Fungi are the proteins that ``eggnog.db``'s ``protein_names`` table gives a taxid whose lineage (``track`` of
   ``eggnog.taxa.db``'s ``species`` table, eggNOG's own copy of the NCBI taxonomy) holds :data:`FUNGI_TAXID` (4751, Fungi);
