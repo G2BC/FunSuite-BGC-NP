@@ -392,7 +392,7 @@ funsuite refhits --fasta proteins.faa --output results/held_out --holdout genus 
 funsuite phibase results/NC_007199.1 --host-context both --cpus 4
 funsuite phibase --fasta proteins.faa --output results/proteins_phibase --host-context plant --organism "Fusarium graminearum" --cpus 2
 
-# eggNOG-mapper alone (needs `funsuite setup --tools eggnog` once, about 46 GB and its Fungi-only database): the BGC proteins of a sample, or any
+# eggNOG-mapper alone (needs `funsuite setup --tools eggnog` once: a 46 GB download, of which 27 GB stay, the Fungi-only database included): the BGC proteins of a sample, or any
 # protein FASTA; writes eggnog.tsv (one line per protein: seed ortholog, orthologous groups, COG category, KEGG orthologs and
 # pathways, EC numbers, GO terms), eggnog.json and eggNOG-mapper's own files (raw/) into results/NC_007199.1/eggnog/ (or --output)
 funsuite eggnog results/NC_007199.1

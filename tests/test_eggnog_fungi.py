@@ -238,6 +238,10 @@ class TestThePins:
         assert fungi.WHOLE_PROTEINS == 59_389_145 and round(fungi.FUNGI_PROTEINS / fungi.WHOLE_PROTEINS, 3) == 0.118
         assert fungi.DATABASE_FILE == eg.SEARCH_DB and fungi.DATABASE_FILE != eg.DIAMOND_DB  # the whole database is never the searched one
         assert set(fungi.SOURCE_FILES) <= set(eg.DATA_FILES)
+        # the whole database is the one file only setup reads (to derive the subset): setup deletes it and no pre-flight asks for it
+        assert eg.SETUP_ONLY_FILES == (eg.DIAMOND_DB,) and set(eg.SETUP_ONLY_FILES) <= set(fungi.SOURCE_FILES)
+        assert sorted(eg.installed_files()) == sorted(set(eg.DATA_FILES) - {eg.DIAMOND_DB})
+        assert round(sum(size for size, _ in eg.installed_files().values()) / 1e9, 1) == 23.3  # kept, of the 46.4 GB downloaded
         assert set(fungi.pins()) == {
             "scope", "taxid", "builder_version", "method", "file", "taxa", "proteins", "letters", "fasta_sha256", "size",
             "whole_database_proteins",

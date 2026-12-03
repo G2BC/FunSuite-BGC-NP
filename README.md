@@ -31,7 +31,7 @@ A dashboard shows these steps as **seven numbered sections**, because BGC Annota
 
 - **Platforms.** macOS on Apple silicon and Linux x86-64 (Ubuntu 22.04), the two hosts the releases are set up and tested on. A few tools have no native macOS build and run under Rosetta 2.
 - **Software.** [conda](https://docs.conda.io) or [mamba](https://mamba.readthedocs.io), git and Node.js (24 is what CI uses; the web app is built from source). Python 3.10 or newer comes with the environment. A container engine (Docker, Podman or Apptainer) is needed for InterProScan 6 on macOS; on Linux x86-64 it can be installed natively, with no containers.
-- **Disk and memory.** Plan for hundreds of GB of free disk: the eggNOG 7 data alone are 46 GB, InterProScan's member-tool images 28 GB, and KOfam, dbCAN, OrthoDB and BUSCO add 5 to 8 GB each. 16 GB of RAM or more is recommended (Gene Prediction's default strategy asks for it). Every size is listed in [`docs/setup_assets.md`](docs/setup_assets.md).
+- **Disk and memory.** Plan for hundreds of GB of free disk: the eggNOG 7 data alone are a 46 GB download (27 GB stay once setup has derived the Fungi-only database and deleted the whole one), InterProScan's member-tool images 28 GB, and KOfam, dbCAN, OrthoDB and BUSCO add 5 to 8 GB each. 16 GB of RAM or more is recommended (Gene Prediction's default strategy asks for it). Every size is listed in [`docs/setup_assets.md`](docs/setup_assets.md).
 
 ## Install
 

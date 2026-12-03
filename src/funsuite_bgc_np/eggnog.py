@@ -16,16 +16,21 @@ Apptainer image) installs the tag's source archive, hash-checked, in ``eggnog.po
   pins are those of the files downloaded on 2026-10-20, the sizes the server's own. A file that does not match is
   deleted and setup fails; a file left short by an interrupted download is deleted before the downloader runs (it
   skips any file that exists). ``funsuite_eggnog_manifest.json`` is written once those files are checked. **Then it derives
-  the Fungi-only DIAMOND database** (:mod:`funsuite_bgc_np.eggnog_fungi`, T594) from the installed ``eggnog_proteins.dmnd``,
-  ``eggnog.db`` and ``eggnog.taxa.db``, in about 3 minutes and without a download, and adds it to the manifest (its
-  ``fungi_database`` block): an installation made before T594 is completed with that one step, its 46 GB are not fetched or
-  checked again. It is part of this tool, not a tool of its own, because it is the only protein database the annotator
-  searches: one name for every caller (the pre-flight, the web job's availability, the Snakemake gate) and no state in which
-  the data are ready and the annotator cannot run.
+  the Fungi-only DIAMOND database** (:mod:`funsuite_bgc_np.eggnog_fungi`, T594) from the downloaded ``eggnog_proteins.dmnd``,
+  ``eggnog.db`` and ``eggnog.taxa.db``, in about 3 minutes, adds it to the manifest (its ``fungi_database`` block) **and
+  deletes the whole ``eggnog_proteins.dmnd``** (:data:`SETUP_ONLY_FILES`, 23 of the 46 GB): setup reads it once and no run
+  reads it, so an installation does not keep it. Its pin stays in the manifest, the record of what the Fungi-only database
+  was derived from. An installation that still holds it loses it at the next setup; one whose Fungi-only database has to be
+  made again downloads that one file again (with the other files kept and not checked again), and one that lost another
+  file fetches that file without the whole database (upstream's ``-D``). The Fungi-only database is part of this tool, not
+  a tool of its own, because it is the only protein database the annotator searches: one name for every caller (the
+  pre-flight, the web job's availability, the Snakemake gate) and no state in which the data are ready and the annotator
+  cannot run.
 * **Pre-flight** (:func:`check_eggnog_health`): the env's interpreter, ``emapper.py`` and ``diamond`` in its ``bin/``,
   eggNOG-mapper :data:`EMAPPER_VERSION` and DIAMOND :data:`DIAMOND_VERSION` there, and an installation whose manifest
-  records these pins with every file at its pinned size, the Fungi-only database among them (a missing one fails naming
-  ``funsuite setup --tools eggnog``). Nothing is downloaded, nothing runs but two version probes.
+  records these pins with every file a run reads at its pinned size (:func:`installed_files`), the Fungi-only database
+  among them (a missing one fails naming ``funsuite setup --tools eggnog``). The whole ``eggnog_proteins.dmnd`` is not
+  asked for. Nothing is downloaded, nothing runs but two version probes.
 * **Run** (:func:`run_emapper`): ``emapper.py -m diamond --itype proteins`` on a protein FASTA with the options of
   ``TOOL_DEFAULTS["eggnog_mapper"]`` (upstream's defaults, written out, but ``--dmnd_sensmode default`` and the Fungi-only
   database named by ``--dmnd_db``, T594; ``sensitive=True``, the opt-in, adds ``TOOL_DEFAULTS["eggnog_mapper_sensitive"]``: DIAMOND's
@@ -149,6 +154,11 @@ DATA_FILES: dict[str, tuple[int, str]] = {
 ANNOTATION_DB = "eggnog.db"
 #: The whole eggNOG 7 protein database: the file the Fungi-only one is derived from (T594). No run searches it.
 DIAMOND_DB = "eggnog_proteins.dmnd"
+#: The downloaded files that only setup reads: the whole protein database (23 of the 46 GB), read once to derive the Fungi-only
+#: one and deleted as soon as that one is installed and recorded in the manifest. No pre-flight asks for them. Their pins stay in
+#: :data:`DATA_FILES` and in the manifest (``files``, and ``source`` of the ``fungi_database`` block), which say what was
+#: downloaded and what the Fungi-only database was derived from.
+SETUP_ONLY_FILES: tuple[str, ...] = (DIAMOND_DB,)
 #: The DIAMOND database every run searches (T594): the Fungi-only one derived at setup (:mod:`funsuite_bgc_np.eggnog_fungi`).
 SEARCH_DB = fungi.DATABASE_FILE
 GO_OBO = "go-basic.obo"
@@ -186,10 +196,11 @@ COG_FILES: dict[str, tuple[str, int, str, str]] = {
 }
 
 SETUP_HINT = f"Run 'funsuite setup --tools {TOOL}' (nothing is downloaded at run time)."
-#: What a missing Fungi-only database asks for (T594): the same command, which here downloads nothing.
+#: What a missing Fungi-only database asks for (T594): the same command, which fetches only the file setup deleted.
 FUNGI_SETUP_HINT = (
-    f"Run 'funsuite setup --tools {TOOL}': it derives the database from the installed data in about 3 minutes, downloads nothing "
-    "and keeps the 46 GB already there (nothing is built at run time)."
+    f"Run 'funsuite setup --tools {TOOL}': it derives the database in about 3 minutes from the whole eggNOG protein database, which it "
+    "downloads again (23 GB) when it is no longer there and deletes afterwards; the other installed data are kept and not checked "
+    "again (nothing is built or downloaded at run time)."
 )
 HELPER_ENV_HINT = (
     f"'funsuite setup --tools {TOOL}' creates {EGGNOG_ENV_FILE} (conda env '{EGGNOG_ENV_NAME}', with "
@@ -336,24 +347,40 @@ def pinned_manifest() -> dict[str, Any]:
     }
 
 
-def manifest_problems(manifest: Mapping[str, Any], root: Path) -> list[str]:
-    """What makes the installation in ``root`` not the one these pins make (empty: it is): the manifest's pins, and
-    every file at its pinned size, then the Fungi-only database (T594: its block of the manifest, the pinned files it was
-    derived from and its file at the size recorded). The sha256 are computed at setup only (46 GB)."""
+def installed_files() -> dict[str, tuple[int, str]]:
+    """The pinned files an installation keeps and every pre-flight asks for: :data:`DATA_FILES` without
+    :data:`SETUP_ONLY_FILES` (``name -> (size, sha256)``)."""
+    return {name: pin for name, pin in DATA_FILES.items() if name not in SETUP_ONLY_FILES}
+
+
+def data_problems(manifest: Mapping[str, Any], root: Path) -> list[str]:
+    """What makes the downloaded data of ``root`` not the ones these pins install (empty: they are): the manifest's pins,
+    and every file an installation keeps (:func:`installed_files`, NCBI's two tables) at its pinned size. The whole protein
+    database is not asked for: setup deletes it once the Fungi-only one is derived (:data:`SETUP_ONLY_FILES`)."""
     errors: list[str] = []
     expected = pinned_manifest()
     for key in ("installer_version", "eggnog_mapper", "eggnog_db_version", "data_release", "data_url", "files", "ncbi_cog"):
         if manifest.get(key) != expected[key]:
             shown = {"files": "the files of DATA_FILES", "ncbi_cog": "the files of COG_FILES"}.get(key, expected[key])
             errors.append(f"{root} was installed for another {key.replace('_', ' ')} than this package pins ({shown})")
-    sizes = {**{name: size for name, (size, _) in DATA_FILES.items()}, **{f"{NCBI_COG_DIR}/{name}": size for name, (_, size, _, _) in COG_FILES.items()}}
+    sizes = {
+        **{name: size for name, (size, _) in installed_files().items()},
+        **{f"{NCBI_COG_DIR}/{name}": size for name, (_, size, _, _) in COG_FILES.items()},
+    }
     for name, size in sizes.items():
         path = root / name
         if not path.is_file():
             errors.append(f"{path} is missing")
         elif path.stat().st_size != size:
             errors.append(f"{path} has {path.stat().st_size} bytes, not the pinned {size}")
-    return errors + fungi_problems(manifest, root)
+    return errors
+
+
+def manifest_problems(manifest: Mapping[str, Any], root: Path) -> list[str]:
+    """What makes the installation in ``root`` not the one these pins make (empty: it is): the downloaded data
+    (:func:`data_problems`), then the Fungi-only database (T594: its block of the manifest, the pinned files it was
+    derived from and its file at the size recorded). The sha256 are computed at setup only (23 GB, and 3.3 GB)."""
+    return data_problems(manifest, root) + fungi_problems(manifest, root)
 
 
 def fungi_problems(manifest: Mapping[str, Any], root: Path) -> list[str]:
@@ -377,7 +404,8 @@ def asset_problems(root: Path | None = None) -> list[str]:
     if not errors:
         return []
     if errors == fungi_problems(manifest, root):
-        # The data are the pinned ones and only the Fungi-only database is missing or is not: the one step that builds it, no download.
+        # The data are the pinned ones and only the Fungi-only database is missing or is not the pinned one: the one step that builds
+        # it, which fetches again the whole database it is derived from when setup deleted it.
         return ["The Fungi-only DIAMOND database eggNOG-mapper searches is not installed: " + "; ".join(errors) + f". {FUNGI_SETUP_HINT}{asset_root_hint(TOOL)}"]
     return ["; ".join(errors) + f". {SETUP_HINT}{asset_root_hint(TOOL)}"]
 
@@ -470,6 +498,11 @@ def _say(message: str, reporter: PipelineReporter | None) -> None:
         print(f"  ➜ {message}")
 
 
+def _at_pinned_size(root: Path, name: str) -> bool:
+    path = root / name
+    return path.is_file() and path.stat().st_size == DATA_FILES[name][0]
+
+
 def _remove_unpinned(root: Path, reporter: PipelineReporter | None) -> None:
     """Delete a data file whose size is not its pin (a download cut short, or another release): upstream's downloader
     skips any file that exists, so it would never fetch it again."""
@@ -480,10 +513,12 @@ def _remove_unpinned(root: Path, reporter: PipelineReporter | None) -> None:
             path.unlink()
 
 
-def verify_files(root: Path, reporter: PipelineReporter | None = None) -> dict[str, dict[str, Any]]:
-    """Check every pinned file's size and sha256; a file that does not match is deleted and the setup fails."""
+def verify_files(root: Path, reporter: PipelineReporter | None = None, names: Iterable[str] | None = None) -> dict[str, dict[str, Any]]:
+    """Check the size and sha256 of the pinned files (every one of :data:`DATA_FILES`, or only ``names``: the ones a setup
+    fetched); a file that does not match is deleted and the setup fails."""
     checked: dict[str, dict[str, Any]] = {}
-    for name, (size, digest) in DATA_FILES.items():
+    for name in DATA_FILES if names is None else names:
+        size, digest = DATA_FILES[name]
         path = root / name
         if not path.is_file():
             raise EggnogError(f"upstream's downloader left no {path}. {SETUP_HINT}")
@@ -545,9 +580,10 @@ def _source_pins() -> dict[str, dict[str, Any]]:
 
 
 def derive_fungi_database(root: Path, manifest: Mapping[str, Any], reporter: PipelineReporter | None = None) -> dict[str, Any]:
-    """Derive the Fungi-only DIAMOND database in ``root`` from the installed, pinned eggNOG 7 data (T594) and return ``manifest``
+    """Derive the Fungi-only DIAMOND database in ``root`` from the downloaded, pinned eggNOG 7 data (T594) and return ``manifest``
     with its ``fungi_database`` block; a database already there that is the pinned one is kept. The DIAMOND is the helper
-    env's, the one eggNOG-mapper searches with. Raises :class:`EggnogError` (nothing is left half-built)."""
+    env's, the one eggNOG-mapper searches with. Raises :class:`EggnogError` (nothing is left half-built, and the whole database
+    it reads is left in place, so a rerun does not download it again)."""
     if not fungi_problems(manifest, root):
         _say(f"{TOOL}: the Fungi-only database {SEARCH_DB} is present in {root}", reporter)
         return dict(manifest)
@@ -569,55 +605,106 @@ def derive_fungi_database(root: Path, manifest: Mapping[str, Any], reporter: Pip
     return {**manifest, fungi.MANIFEST_KEY: block}
 
 
+def remove_setup_only_files(root: Path, reporter: PipelineReporter | None = None) -> list[str]:
+    """Delete the files only setup reads (:data:`SETUP_ONLY_FILES`: the whole protein database) from an installation whose
+    Fungi-only database is installed and recorded, and return the names deleted. Called last by setup, and on an installation
+    an earlier setup left complete with the file still there. A file that cannot be deleted does not fail the setup (the
+    installation is complete without it): the message names it."""
+    removed: list[str] = []
+    for name in SETUP_ONLY_FILES:
+        path = root / name
+        if not path.is_file():
+            continue
+        size = path.stat().st_size
+        try:
+            path.unlink()
+        except OSError as exc:
+            _say(f"{TOOL}: {path} ({size / 1e9:.1f} GB) is no longer needed and could not be deleted ({exc}): delete it by hand", reporter)
+            continue
+        removed.append(name)
+        _say(
+            f"{TOOL}: {path} deleted ({size / 1e9:.1f} GB freed): setup read it to derive {SEARCH_DB}, and no run reads it",
+            reporter,
+        )
+    return removed
+
+
 def bootstrap_eggnog(reporter: PipelineReporter | None = None) -> Path:
     """``funsuite setup --tools eggnog``: download the eggNOG 7 data with upstream's ``download_eggnog_data.py`` (run in
-    the helper env), check every file against its pin, write the manifest and derive the Fungi-only DIAMOND database the
-    search uses (T594, :func:`derive_fungi_database`). An installation that is already complete for these pins is kept; a
-    partial one is completed (the files present at their pinned size are not downloaded again); one made before T594 gets
-    the Fungi-only database and nothing else."""
+    the helper env), check every file against its pin, write the manifest, derive the Fungi-only DIAMOND database the
+    search uses (T594, :func:`derive_fungi_database`) and delete the whole protein database it was derived from
+    (:func:`remove_setup_only_files`). What a setup fetches and checks is only what is not there:
+
+    * an installation complete for these pins is kept, and the whole database an earlier setup left in it is deleted;
+    * a partial download is completed (the files present at their pinned size are not downloaded again);
+    * pinned data whose Fungi-only database is missing or is not the pinned one get that database: from the whole database
+      when it is there, else that one file is downloaded and checked again, and the other files are not;
+    * a lost or changed file beside a Fungi-only database that is the pinned one is fetched without the whole database
+      (upstream's ``-D``), and the Fungi-only database is kept."""
     root = eggnog_root()
     if not asset_problems(root):
         _say(f"{TOOL}: eggNOG {EGGNOG_DB_VERSION} data ({DATA_RELEASE}) and the Fungi-only database present in {root}", reporter)
+        remove_setup_only_files(root, reporter)
         return root
     manifest_file = root / MANIFEST_FILE
-    manifest: dict[str, Any] | None = None
+    recorded: dict[str, Any] | None = None
     if manifest_file.is_file():
         try:
-            recorded = json.loads(manifest_file.read_text(encoding="utf-8"))
+            loaded = json.loads(manifest_file.read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            recorded = None
-        if isinstance(recorded, dict) and not [e for e in manifest_problems(recorded, root) if e not in fungi_problems(recorded, root)]:
-            manifest = recorded  # the data are the pinned ones: only the Fungi-only database is to be made
-    if manifest is None:
+            loaded = None
+        recorded = loaded if isinstance(loaded, dict) else None
+    data_ready = recorded is not None and not data_problems(recorded, root)  # the kept files are the pinned ones
+    fungi_ready = recorded is not None and not fungi_problems(recorded, root)  # the Fungi-only database is, and was derived from them
+    names: list[str] = [] if data_ready else list(installed_files())
+    if not fungi_ready and (not data_ready or any(not _at_pinned_size(root, name) for name in SETUP_ONLY_FILES)):
+        names += list(SETUP_ONLY_FILES)  # the whole database: fetched only for a Fungi-only database that has to be derived
+    whole = [name for name in names if name in SETUP_ONLY_FILES]
+    options = ["-y"] if whole else ["-y", "-D"]  # -D: "Do not install the diamond database"
+    if names:
         python, bin_dir = _env_or_raise()
         root.mkdir(parents=True, exist_ok=True)
-        manifest_file.unlink(missing_ok=True)
+        if not data_ready and not fungi_ready:
+            manifest_file.unlink(missing_ok=True)  # it records nothing to keep: not installed until the files are checked again
         _remove_unpinned(root, reporter)
-        total = sum(size for size, _ in DATA_FILES.values())
-        missing = sum(size for name, (size, _) in DATA_FILES.items() if not (root / name).is_file())
+        total = sum(DATA_FILES[name][0] for name in names)
+        missing = sum(DATA_FILES[name][0] for name in names if not (root / name).is_file())
         _say(
             f"{TOOL}: downloading the eggNOG {EGGNOG_DB_VERSION} data of eggNOG-mapper {release_label()} ({DATA_URL}) into {root} "
-            f"with upstream's download_eggnog_data.py: {missing / 1e9:.1f} of {total / 1e9:.1f} GB to fetch",
+            f"with upstream's download_eggnog_data.py: {missing / 1e9:.1f} of {total / 1e9:.1f} GB to fetch"
+            + (
+                f"; {', '.join(whole)} ({sum(DATA_FILES[name][0] for name in whole) / 1e9:.1f} GB) is deleted once the Fungi-only database is derived from it"
+                if whole
+                else f"; the whole protein database is not fetched ({SEARCH_DB} is installed)"
+            ),
             reporter,
         )
-        command = [str(python), str(bin_dir / "download_eggnog_data.py"), "-y", "--data_dir", str(root)]
+        command = [str(python), str(bin_dir / "download_eggnog_data.py"), *options, "--data_dir", str(root)]
         result = run_installation(command, what="the eggNOG 7 data download", env=run_environment(bin_dir), check=False)
         if result.returncode != 0:
             raise EggnogError(f"upstream's download_eggnog_data.py failed (exit {result.returncode}); rerun 'funsuite setup --tools {TOOL}'")
         _remove_unpinned(root, reporter)
-        files = verify_files(root, reporter)
+        verify_files(root, reporter, names)
+    if data_ready:
+        assert recorded is not None
+        manifest = recorded  # the kept files are the pinned ones: only the Fungi-only database is to be made
+    else:
         cog = fetch_cog_files(root, reporter)
         manifest = {
             **pinned_manifest(),
-            "files": files,
             "ncbi_cog": cog,
             "database_release": database_version(root),
-            "command": [Path(command[1]).name, *command[2:4], "<root>"],
+            "command": ["download_eggnog_data.py", *options, "--data_dir", "<root>"],
         }
-        _write_manifest(root, manifest)  # the 46 GB are verified: a failure of the next step does not ask for them again
-        _say(f"{TOOL}: eggNOG {manifest['database_release']} data installed in {root} ({total / 1e9:.1f} GB)", reporter)
+        if fungi_ready:
+            assert recorded is not None
+            manifest[fungi.MANIFEST_KEY] = recorded[fungi.MANIFEST_KEY]  # derived from the same pinned files: kept
+        _write_manifest(root, manifest)  # the files are verified: a failure of the next step does not ask for them again
+        kept = sum(size for size, _ in installed_files().values())
+        _say(f"{TOOL}: eggNOG {manifest['database_release']} data installed in {root} ({kept / 1e9:.1f} GB kept)", reporter)
     manifest = derive_fungi_database(root, manifest, reporter)
     _write_manifest(root, manifest)
+    remove_setup_only_files(root, reporter)  # last: the Fungi-only database is installed and recorded
     block = manifest[fungi.MANIFEST_KEY]
     _say(
         f"{TOOL}: the Fungi-only database {SEARCH_DB} is ready in {root} ({block['proteins']:,} proteins, {block['size'] / 1e9:.1f} GB)",

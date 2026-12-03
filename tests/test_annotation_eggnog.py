@@ -356,6 +356,20 @@ def _fake_data(root: Path) -> dict[str, tuple[int, str]]:
     return pins
 
 
+def _upstream_downloader(root: Path, staged: Path, calls: list[list[str]]):
+    """Upstream's downloader as a stand-in: it copies from ``staged`` every pinned file that is not in ``root`` (it skips a file
+    that exists), but the DIAMOND database when it is given ``-D``, and lists the commands it was run with."""
+
+    def run(command, *, what, env, check):
+        calls.append(list(command))
+        for name in eg.DATA_FILES:
+            if not (root / name).exists() and not (name == eg.DIAMOND_DB and "-D" in command):
+                shutil.copy(staged / name, root / name)
+        return type("Done", (), {"returncode": 0})()
+
+    return run
+
+
 def _cog_bytes(name: str) -> bytes:
     return f"{name} of NCBI COG 2024\n".encode()
 
@@ -484,8 +498,11 @@ class TestSetup:
         assert fake_fungi == [(root, fake_env / "diamond")]
         assert manifest[fungi.MANIFEST_KEY]["file"] == "eggnog_proteins.fungi.dmnd" and (root / fungi.DATABASE_FILE).is_file()
         assert manifest[fungi.MANIFEST_KEY]["source"] == {name: {"size": pins[name][0], "sha256": pins[name][1]} for name in fungi.SOURCE_FILES}
+        # the whole protein database is deleted once the Fungi-only one is recorded (no run reads it); its pin stays in the manifest
+        assert not (root / eg.DIAMOND_DB).exists() and all((root / name).is_file() for name in eg.installed_files())
+        assert manifest["files"][eg.DIAMOND_DB] == {"size": pins[eg.DIAMOND_DB][0], "sha256": pins[eg.DIAMOND_DB][1]}
         health = eg.check_eggnog_health()
-        assert health["ready"] is True, health["errors"]
+        assert health["ready"] is True, health["errors"]  # the pre-flight does not ask for it
         assert health["versions"] == {"eggNOG-mapper": "3.0.0-beta6 (pre-release)", "DIAMOND": eg.DIAMOND_VERSION}  # T457: upstream's own word, as MIBiG 5.0rc1 is labelled
         # complete: a second setup downloads and derives nothing
         assert eg.bootstrap_eggnog() == root and len(calls) == 1 and len(fake_cog) == 2 and len(fake_fungi) == 1
@@ -534,6 +551,8 @@ class TestSetup:
         manifest = _manifest_with_fungi(root, pins)
         (root / eg.MANIFEST_FILE).write_text(json.dumps(manifest), encoding="utf-8")
         assert eg.asset_problems(root) == []
+        (root / eg.DIAMOND_DB).unlink()  # the whole protein database: setup deletes it and the pre-flight does not ask for it
+        assert eg.asset_problems(root) == []
         (root / eg.MANIFEST_FILE).write_text(json.dumps({**manifest, "data_release": "3.1"}), encoding="utf-8")
         assert "another data release" in eg.asset_problems(root)[0]
         (root / eg.MANIFEST_FILE).write_text(json.dumps(manifest), encoding="utf-8")
@@ -569,7 +588,8 @@ class TestSetup:
         (root / fungi.DATABASE_FILE).unlink()  # the database file is gone
         (problem,) = eg.asset_problems(root)
         assert "Fungi-only DIAMOND database" in problem and "eggnog_proteins.fungi.dmnd is missing" in problem
-        assert "funsuite setup --tools eggnog" in problem and "downloads nothing" in problem and "keeps the 46 GB already there" in problem
+        assert "funsuite setup --tools eggnog" in problem and "downloads again (23 GB) when it is no longer there and deletes afterwards" in problem
+        assert "the other installed data are kept and not checked again" in problem
         (root / fungi.DATABASE_FILE).write_bytes(b"short")  # not the size setup recorded
         assert "has 5 bytes, not the 10 recorded at setup" in eg.asset_problems(root)[0]
         # an installation made before T594: no record at all
@@ -608,6 +628,118 @@ class TestSetup:
         manifest = json.loads((root / eg.MANIFEST_FILE).read_text(encoding="utf-8"))
         assert manifest["files"] == older["files"] and manifest["database_release"] == "7.0.0" and fungi.MANIFEST_KEY in manifest
         assert eg.asset_problems(root) == []
+        assert not (root / eg.DIAMOND_DB).exists()  # derived from the whole database that was there, which is then deleted
+
+    def test_setup_deletes_the_whole_database_an_earlier_setup_left(self, tmp_path, monkeypatch, fake_env, fake_cog, fake_fungi):
+        """An installation that is complete with the whole protein database still in it loses that file at the next setup; nothing
+        is downloaded, checked or derived for it, and the pre-flight passes before and after."""
+        root = tmp_path / "eggnog"
+        monkeypatch.setenv("FUNSUITE_EGGNOG_DIR", str(root))
+        pins = _fake_data(root)
+        _install_cog(root)
+        monkeypatch.setattr(eg, "DATA_FILES", pins)
+        (root / eg.MANIFEST_FILE).write_text(json.dumps(_manifest_with_fungi(root, pins)), encoding="utf-8")
+        calls: list[object] = []
+        monkeypatch.setattr(eg, "run_installation", lambda *a, **k: calls.append(a))
+        monkeypatch.setattr(eg, "verify_files", lambda *a, **k: calls.append("verify"))
+        said: list[str] = []
+        monkeypatch.setattr(eg, "_say", lambda message, reporter: said.append(message))
+        assert (root / eg.DIAMOND_DB).is_file() and eg.asset_problems(root) == []
+        assert eg.bootstrap_eggnog() == root
+        assert not (root / eg.DIAMOND_DB).exists() and calls == [] and fake_cog == [] and fake_fungi == []
+        assert sorted(p.name for p in root.iterdir() if p.is_file()) == sorted([*eg.installed_files(), fungi.DATABASE_FILE, eg.MANIFEST_FILE])
+        assert eg.asset_problems(root) == [] and eg.check_eggnog_health()["ready"] is True
+        (deleted,) = [message for message in said if "deleted" in message]
+        assert "eggnog_proteins.dmnd deleted" in deleted and "no run reads it" in deleted
+        # a setup after that has nothing to delete and says nothing about it
+        said.clear()
+        assert eg.bootstrap_eggnog() == root and eg.remove_setup_only_files(root) == [] and not any("deleted" in message for message in said)
+
+    def test_a_fungi_database_to_make_again_fetches_only_the_whole_database_then_deletes_it(self, tmp_path, monkeypatch, fake_env, fake_cog, fake_fungi):
+        """Setup deleted the whole protein database and the Fungi-only one has to be derived again: setup downloads that one file,
+        checks it against its pin, derives from it and deletes it; the other files are neither fetched nor hashed."""
+        root = tmp_path / "eggnog"
+        monkeypatch.setenv("FUNSUITE_EGGNOG_DIR", str(root))
+        staged = tmp_path / "server"
+        pins = _fake_data(staged)
+        assert _fake_data(root) == pins
+        _install_cog(root)
+        monkeypatch.setattr(eg, "DATA_FILES", pins)
+        manifest = _manifest_with_fungi(root, pins)
+        (root / eg.MANIFEST_FILE).write_text(json.dumps(manifest), encoding="utf-8")
+        (root / eg.DIAMOND_DB).unlink()  # as setup leaves an installation
+        (root / fungi.DATABASE_FILE).unlink()  # the database to make again
+        (problem,) = eg.asset_problems(root)
+        assert "eggnog_proteins.fungi.dmnd is missing" in problem and "downloads again (23 GB)" in problem
+        calls: list[list[str]] = []
+        monkeypatch.setattr(eg, "run_installation", _upstream_downloader(root, staged, calls))
+        hashed: list[str] = []
+        sha256_of = eg.sha256_of
+        monkeypatch.setattr(eg, "sha256_of", lambda path, *a, **k: (hashed.append(path.name), sha256_of(path, *a, **k))[1])
+        stand_in = fungi.build_database
+        there_when_derived: list[bool] = []
+
+        def build(root, *args, **kwargs):
+            there_when_derived.append((root / eg.DIAMOND_DB).is_file())
+            return stand_in(root, *args, **kwargs)
+
+        monkeypatch.setattr(fungi, "build_database", build)
+        assert eg.bootstrap_eggnog() == root
+        assert calls == [[str(fake_env / "python"), str(fake_env / "download_eggnog_data.py"), "-y", "--data_dir", str(root)]]
+        assert hashed == [eg.DIAMOND_DB] and fake_cog == []  # only the file fetched is checked
+        assert there_when_derived == [True] and len(fake_fungi) == 1
+        assert not (root / eg.DIAMOND_DB).exists() and eg.asset_problems(root) == []
+        assert json.loads((root / eg.MANIFEST_FILE).read_text(encoding="utf-8")) == manifest
+
+    def test_a_whole_database_fetched_again_that_is_not_the_pinned_one_is_deleted_and_nothing_is_derived(self, tmp_path, monkeypatch, fake_env, fake_cog, fake_fungi):
+        root = tmp_path / "eggnog"
+        monkeypatch.setenv("FUNSUITE_EGGNOG_DIR", str(root))
+        staged = tmp_path / "server"
+        pins = _fake_data(staged)
+        _fake_data(root)
+        _install_cog(root)
+        monkeypatch.setattr(eg, "DATA_FILES", pins)
+        manifest = _manifest_with_fungi(root, pins)
+        (root / eg.MANIFEST_FILE).write_text(json.dumps({k: v for k, v in manifest.items() if k != fungi.MANIFEST_KEY}), encoding="utf-8")
+        (root / eg.DIAMOND_DB).unlink()
+        (root / fungi.DATABASE_FILE).unlink()
+        (staged / eg.DIAMOND_DB).write_bytes(b"x" * pins[eg.DIAMOND_DB][0])  # the server's file changed since the pin (same size)
+        monkeypatch.setattr(eg, "run_installation", _upstream_downloader(root, staged, []))
+        with pytest.raises(eg.EggnogError, match="eggnog_proteins.dmnd has sha256 .* not the pinned"):
+            eg.bootstrap_eggnog()
+        assert not (root / eg.DIAMOND_DB).exists() and not (root / fungi.DATABASE_FILE).exists() and fake_fungi == []
+        assert all((root / name).is_file() for name in eg.installed_files())  # the files that were right are untouched
+        assert "eggnog_proteins.fungi.dmnd is not built" in eg.asset_problems(root)[0]
+
+    def test_a_lost_file_is_fetched_without_the_whole_database_and_the_fungi_database_is_kept(self, tmp_path, monkeypatch, fake_env, fake_cog, fake_fungi):
+        """A file a run reads is gone from an installation whose Fungi-only database is the pinned one: setup fetches it with
+        upstream's ``-D`` (no DIAMOND database), checks the kept files and keeps the Fungi-only database and its record."""
+        root = tmp_path / "eggnog"
+        monkeypatch.setenv("FUNSUITE_EGGNOG_DIR", str(root))
+        staged = tmp_path / "server"
+        pins = _fake_data(staged)
+        _fake_data(root)
+        _install_cog(root)
+        monkeypatch.setattr(eg, "DATA_FILES", pins)
+        manifest = _manifest_with_fungi(root, pins)
+        (root / eg.MANIFEST_FILE).write_text(json.dumps(manifest), encoding="utf-8")
+        (root / eg.DIAMOND_DB).unlink()  # as setup leaves an installation
+        (root / "go-basic.obo").unlink()  # lost
+        assert "go-basic.obo is missing" in eg.asset_problems(root)[0]
+        calls: list[list[str]] = []
+        monkeypatch.setattr(eg, "run_installation", _upstream_downloader(root, staged, calls))
+        monkeypatch.setattr(eg, "database_version", lambda root: "7.0.0")
+        hashed: list[str] = []
+        sha256_of = eg.sha256_of
+        monkeypatch.setattr(eg, "sha256_of", lambda path, *a, **k: (hashed.append(path.name), sha256_of(path, *a, **k))[1])
+        assert eg.bootstrap_eggnog() == root
+        assert calls == [[str(fake_env / "python"), str(fake_env / "download_eggnog_data.py"), "-y", "-D", "--data_dir", str(root)]]
+        assert fake_fungi == [] and not (root / eg.DIAMOND_DB).exists() and eg.DIAMOND_DB not in hashed
+        assert set(eg.installed_files()) <= set(hashed)  # every kept file is checked again before the manifest is written again
+        after = json.loads((root / eg.MANIFEST_FILE).read_text(encoding="utf-8"))
+        assert after[fungi.MANIFEST_KEY] == manifest[fungi.MANIFEST_KEY] and after["files"] == manifest["files"]
+        assert after["command"] == ["download_eggnog_data.py", "-y", "-D", "--data_dir", "<root>"]
+        assert eg.asset_problems(root) == []
 
     def test_a_derivation_that_fails_leaves_no_database_and_says_how_to_rerun(self, tmp_path, monkeypatch, fake_env, fake_cog):
         root = tmp_path / "eggnog"
@@ -628,6 +760,7 @@ class TestSetup:
             eg.bootstrap_eggnog()
         assert not (root / fungi.DATABASE_FILE).exists()
         assert fungi.MANIFEST_KEY not in json.loads((root / eg.MANIFEST_FILE).read_text(encoding="utf-8"))  # still not ready
+        assert (root / eg.DIAMOND_DB).is_file()  # the whole database is kept until a derivation succeeds: the rerun downloads nothing
 
     def test_the_release_is_read_from_the_annotation_databases_own_version_table(self, tmp_path):
         _sqlite_with_version(tmp_path / "eggnog.db", "7.0.0")

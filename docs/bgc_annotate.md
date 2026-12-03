@@ -4556,7 +4556,7 @@ of Af293 lost none), and an E-value is that of the smaller database, so it is lo
    | `go-basic.obo` | 32,126,692 | `a77e356737da` | the Gene Ontology, `data-version: releases/2026-03-25` |
    | `eggnog.taxa.db` | 3,989,504 | `bbbcfe175f13` | eggNOG's NCBI taxonomy (ete `taxa.sqlite`) |
    | `eggnog.taxa.db.traverse.pkl` | 86,222 | `25f06909caf7` | its traversal cache |
-   | `eggnog_proteins.dmnd` | 23,174,399,623 | `2e3c3f855b94` | the DIAMOND database: 59,310,557 proteins, 21,584,125,582 letters (`diamond dbinfo`) |
+   | `eggnog_proteins.dmnd` | 23,174,399,623 | `2e3c3f855b94` | the whole DIAMOND database: 59,310,557 proteins, 21,584,125,582 letters (`diamond dbinfo`). **Downloaded, read once by setup and deleted**: no run reads it |
    | `ncbi_cog/cog-24.def.tab` | 409,510 | `f4f0007b356e` | NCBI COG 2024 definitions (md5 `1df3d05b...`, NCBI's) |
    | `ncbi_cog/cog-24.fun.tab` | 1,284 | `26416055f827` | NCBI COG 2024 categories (md5 `47e95258...`, NCBI's) |
    | `eggnog_proteins.fungi.dmnd` | 3,340,030,774 | the host's (`d0626d322761` on macOS arm64) | **derived at setup: the only protein database searched**: the 7,004,677 proteins of the Fungi, 3,152,019,864 letters |
@@ -4565,7 +4565,7 @@ of Af293 lost none), and an E-value is that of the smaller database, so it is lo
    `funsuite-heuristic:eggnog-fungi-subset`: a FunSuite derivation of eggNOG's data, never an upstream output). Upstream has no tool for it on
    eggNOG 7: eggNOG-mapper 3.0.0-beta6's `create_dbs.py` is the v2 script (it downloads eggNOG **5**'s `e5.proteomes.faa`, 9 GB, and
    `e5.taxid_info.tsv`, whose protein ids are not the integer ids of eggNOG 7's `eggnog_proteins.dmnd` and `eggnog.db`) and the eggNOG 7 data
-   release ships no proteome FASTA or taxid table. The derivation reads only the installed, pinned files and downloads nothing: (1) the Fungi
+   release ships no proteome FASTA or taxid table. The derivation reads only the downloaded, pinned files: (1) the Fungi
    are the 1,748 taxa of `eggnog.taxa.db`'s `species` table (eggNOG's own copy of the NCBI taxonomy) whose lineage (`track`, split at the commas,
    never matched by prefix) holds taxid 4751 (`TOOL_DEFAULTS["eggnog_mapper"]["database_taxid"]`), and their proteins are the 7,004,677 ids that
    `eggnog.db`'s `protein_names` table gives such a taxid (11.8 % of the database's 59,389,145; a one-byte-per-id flag array, read in 4 s);
@@ -4573,7 +4573,14 @@ of Af293 lost none), and an E-value is that of the smaller database, so it is lo
    titled by its integer id, and the Fungi are kept in the order DIAMOND prints them, hashed (sha256 `393b974f160d...`) and counted as they are written,
    so the titles stay eggNOG 7's ids and `emapper.py --dmnd_db` annotates exactly as before (its annotation phase reads `eggnog.db`, unchanged);
    (3) `diamond makedb` (1 minute) makes `eggnog_proteins.fungi.dmnd`, 3.3 GB against 23.2 GB, the same bytes with 3 and with 10 threads; the 3.3 GB
-   FASTA is deleted (about 7 GB are needed in the data directory's file system while it builds, and 3.3 GB stay). Every number is pinned (`FUNGI_TAXA`, `FUNGI_PROTEINS`, `FUNGI_LETTERS`, `FUNGI_FASTA_SHA256`, `DMND_SIZE`,
+   FASTA is deleted (about 7 GB are needed in the data directory's file system while it builds, and 3.3 GB stay);
+   (4) **setup deletes the whole `eggnog_proteins.dmnd`** as its last step, once the Fungi-only database is installed and recorded in the manifest: setup
+   reads that file once, no run reads it and the pre-flight does not ask for it, so 26.6 GB of eggNOG data stay installed of the 49.8 GB that
+   are there while setup runs (46.4 GB downloaded and 3.3 GB derived). The manifest keeps the file's size and sha256 (`files`, and `source` of the
+   `fungi_database` block), the record of what the Fungi-only database was derived from. A derivation that fails leaves the whole database in place,
+   so the rerun downloads nothing. If the Fungi-only database has to be made again later (its file lost, or another `BUILDER_VERSION`), setup
+   downloads that one file again, checks it against its pin, derives and deletes it; the other files are neither fetched nor checked again. A lost
+   file of the others is fetched with upstream's `-D` (no DIAMOND database) and the Fungi-only database is kept. Every number is pinned (`FUNGI_TAXA`, `FUNGI_PROTEINS`, `FUNGI_LETTERS`, `FUNGI_FASTA_SHA256`, `DMND_SIZE`,
    `BUILDER_VERSION`): a difference (other data, another DIAMOND) installs nothing and fails the setup naming it. The built database is checked by
    what `diamond dbinfo` reads in it (its sequences and letters) and by its size, never by its bytes: the linux-64 build of DIAMOND 2.1.24 wrote another
    file of the same size from the same FASTA (2026-11-02), so `DMND_SHA256` is macOS arm64's, a record. The manifest's `fungi_database`
@@ -4581,15 +4588,17 @@ of Af293 lost none), and an E-value is that of the smaller database, so it is lo
    `--tools eggnog` and not a tool of its own:** it is the only protein database the annotator searches, so it is one more file of the same
    installation: one name for every caller (the annotator's `required_tools`, `funsuite eggnog`, the web job's availability and the Snakemake gate
    all verify `eggnog`) and no state in which the data are ready and the annotator cannot run. An installation made before the Fungi-only database existed is completed with
-   this one step (about 3 minutes, no download, the 46 GB neither fetched nor checked again), and its pre-flight until then fails naming that
-   command. The scratch build (116 s and 63 s at load 20) and a build by the setup tool on this host (149 s with 3 threads at load 10)
+   this one step (about 3 minutes, no download, the files already there neither fetched nor checked again), and its pre-flight until then fails naming that
+   command. An installation that is complete and still holds the whole `eggnog_proteins.dmnd` passes its pre-flight as it is, and the next
+   `funsuite setup` deletes the file (no download, no check). The scratch build (116 s and 63 s at load 20) and a build by the setup tool on this host (149 s with 3 threads at load 10)
    wrote the same FASTA and the same database.
 
    The release the annotation database states (`SELECT * FROM version`, the query of upstream's `get_db_version`, read
    without writing, `immutable`) is `7.0.0`; it is the rows' `db_version`. The pre-flight (`eggnog`, the
    annotator's `required_tools`) checks the env (`python`, `emapper.py`, `download_eggnog_data.py`, `diamond`, the packages,
-   eggnog-mapper `3.0.0b6`, DIAMOND `2.1.24`) and that the manifest records these pins with every file at its pinned size, the Fungi-only database
-   among them (a missing one fails naming `funsuite setup --tools eggnog`); the sha256 are checked by setup only (46 GB, and 3.3 GB).
+   eggnog-mapper `3.0.0b6`, DIAMOND `2.1.24`) and that the manifest records these pins with every file a run reads at its pinned size, the Fungi-only database
+   among them (a missing one fails naming `funsuite setup --tools eggnog`); the whole `eggnog_proteins.dmnd` is not asked for, and the sha256 are
+   checked by setup only (46 GB when everything is downloaded, and 3.3 GB).
 4. **The run** (`eggnog.run_emapper`): `emapper.py -i <query>.faa -m diamond --itype proteins --tax_scope auto
    --target_orthologs all --donor_pool closest --evalue 0.001 --annot_evalue 0.001 --dmnd_sensmode default
    --dmnd_iterate yes --dmnd_algo auto --dmnd_block_size 2 --dmnd_index_chunks 1 --report_dropped --data_dir <root>
@@ -4836,12 +4845,11 @@ of Af293 lost none), and an E-value is that of the smaller database, so it is lo
     differ and no KEGG ortholog, GO term or EC is lost; in the 27 proteins of SSB000029.1 the same 22 seeds, 2 changed, **and one protein whose best seed in
     the whole database is a bacterium (56.2 % identity) takes a fungal seed at 52.1 % and loses its 9 KEGG orthologs and 24 GO terms**, so 1 of 22 proteins loses function
     transferred from a non-fungal ortholog (the bacterial-like enzymes of BGCs are the proteins at stake; Af293 is a best case, the unknown genomes of the
-    held-out set are where it would show); E-values are those of the smaller database (lower, so a hit near the 0.001 cut-off can appear). **The cost is said wherever the rows are**: in the summary
-    decision (2026-10-30, replacing his first answer "Option E --dmnd_sensmode default + Fungi DB", an opt-in preview): "It's not a preview mode. should be the
-    default mode --dmnd_sensmode default"; "Fungi DB + default sens"; "opt-in sensitive mode. DB must be only Fungi".** So the default of every path is the
-    Fungi-only database at DIAMOND's default sensitivity, `--eggnog-sensitive` is the opt-in for `sensitive` with `--iterate` on the same database, no code
-    path searches the whole `eggnog_proteins.dmnd` (it stays installed: the Fungi-only one is derived from it, and `emapper.py`'s annotation phase reads `eggnog.db`
-    and `eggnog.taxa.db`), the rows are the reported rows (they carry the search in their qualifiers, item 5), and the cost is said in the CLI help, the run log, the summary
+    held-out set are where it would show); E-values are those of the smaller database (lower, so a hit near the 0.001 cut-off can appear). **The cost is said wherever the rows are.**
+    The default of every path is the
+    Fungi-only database at DIAMOND's default sensitivity (the default mode, not an opt-in preview), `--eggnog-sensitive` is the opt-in for `sensitive` with `--iterate` on the same database, no code
+    path searches the whole `eggnog_proteins.dmnd` (setup deletes it once the Fungi-only one is derived from it, item 3; `emapper.py`'s annotation phase reads `eggnog.db`
+    and `eggnog.taxa.db`, which stay), the rows are the reported rows (they carry the search in their qualifiers, item 5), and the cost is said in the CLI help, the run log, the summary
     (`search.cost`) and the job's parameters. The live check of the two searches on this host (the new default and the opt-in on the Fungi database, run end to
     end through `funsuite bgc-annotate`) was checked.
 
