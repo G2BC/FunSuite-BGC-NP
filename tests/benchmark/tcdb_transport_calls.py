@@ -767,9 +767,10 @@ def af293_effect(tree: Path, floors: tuple[float, float, float], waiver: float |
     import csv
 
     from funsuite_bgc_np.refhits_db import parse_hits
+    from funsuite_bgc_np.results_layout import ResultsLayout
 
     csv.field_size_limit(1 << 30)
-    root = tree / "bgc_annotate"
+    root = ResultsLayout(tree).step_folder("bgc_annotate")  # either layout: a fresh tree keeps the step in d_step2_bgc_annotate
     seq_loci: dict[str, set[str]] = defaultdict(set)
     for path in sorted((root / "evidence").glob("*.tsv")):
         if path.name.endswith(".bgc.tsv"):
