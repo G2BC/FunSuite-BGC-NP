@@ -1381,7 +1381,7 @@ def discover_bgcs(
     # The consolidation's options, resolved once for every genome: each switch from either of
     # its spellings, so consolidate_sample gets each keyword exactly once (T104; `funsuite
     # mine` passed both run_corefinder and skip_corefinder, and the second one reached it twice).
-    from .consolidation.etl import BIGSCAPE_STEP_0_REFUSAL, CONSOLIDATE_SAMPLE_OPTIONS
+    from .consolidation.etl import BIGSCAPE_STEP_0_REFUSAL, CONSOLIDATE_SAMPLE_OPTIONS, EVERY_GENE_STEP_0_REFUSAL
 
     consolidation_options = dict(kwargs)
     run_mibig = _consolidation_switch(consolidation_options, "mibig_blast", True)
@@ -1393,6 +1393,8 @@ def discover_bgcs(
         if bigscape_requested:
             raise ValueError(f"discover_bgcs(): {BIGSCAPE_STEP_0_REFUSAL}")
         run_bs = False
+        if consolidation_options.get("every_gene"):
+            raise ValueError(f"discover_bgcs(): {EVERY_GENE_STEP_0_REFUSAL}")  # before any mining tool runs, not after hours of them
     # CoreFinder is optional, not run by default unless explicitly requested, with or without Gene Prediction (T823: the T614 rule that forced it on is gone)
     run_cf = _consolidation_switch(consolidation_options, "corefinder", corefinder_requested)
     # `kwargs` holds every BGC Mining tool's options at once; consolidate_sample takes only its own

@@ -18,7 +18,7 @@ the upstream source before it is coded. **References:** `§n.m` is item or subse
 
 ## 1. Scope
 
-1. **The genes annotated are the genes of every consolidated BGC, and no others, for a genome; with Gene Prediction
+1. **The genes annotated are the genes of every consolidated BGC, and no others, for a genome (unless BGC Mining was asked for every gene, below); with Gene Prediction
    they are every protein Gene Prediction kept.** For each `ConsolidatedBGC` of the sample's
    consolidated report, the genes are `ConsolidatedBGC.genes`: every CDS that overlaps the consensus span `[max_start,
    max_end]`, which is the union of the BGC Mining tools' predictions (`ConsensusMerger._consolidate_genes`;
@@ -27,14 +27,21 @@ the upstream source before it is coded. **References:** `§n.m` is item or subse
    the genes
    of the BGCs and the genes **no BGC lists**, which BGC Mining records once in `ConsolidatedSampleReport.genes_outside_bgcs`
    (data dictionary §3.B) and `load_scope` adds to the scope with **no BGC** (`bgc_ids` empty). A genome input keeps today's scope
-   exactly (its report has no such key, and `metadata.scope` no new one). A Gene Prediction report written by an earlier version records none
+   exactly (its report has no such key, and `metadata.scope` no new one). **A genome consolidated with `--every-gene`** (`funsuite consolidate --every-gene`, `funsuite bgc-mining --every-gene`,
+   `consolidation.every_gene` in the Snakemake config; off by default, and never with Gene Prediction, which already records every gene it kept) records the genes no BGC lists in the
+   same key and `metadata.every_gene` (`sequences`, `length_bp`, `genes`), so **the scope is every gene of the genome, 10,000 to 14,000 of them**: `metadata.scope` then also holds
+   `genes_in_bgcs`, `genes_outside_bgcs` and the same `every_gene` record, and no `input_from_step` (a genome is still a genome: no Starship wording, no sequence neighbours for P12). Nothing else
+   of the report differs from the report of the same run without the switch, and nothing of BGC Annotate's own output does when it is off (checked byte for byte, `docs/benchmarks/calibration_campaign.md` section 2).
+   The step's time limit follows the scope: `funsuite bgc-annotate` refuses the limit of a run over the genes of the BGCs (`--timeout-min` 1,440) for such a scope, at once and naming the option,
+   because the step would be stopped hours in (the same refusal when the workflow is parsed for `timeouts.bgc_annotate`), and the log says the scope and the limit before the first annotator.
+   The virulence calibration (measurements 4 and 5, [`benchmarks/virulence_calibration.md`](benchmarks/virulence_calibration.md)) is what needs it. A Gene Prediction report written by an earlier version records none
    ("not recorded", never inferred from the BGCs' genes): only the genes of its BGCs are annotated, `metadata.scope` says so with
    the command that records them (`GENES_OUTSIDE_BGCS_NOT_RECORDED`), and re-running `funsuite bgc-mining --from-gene-prediction`
    on the sample annotates the rest. **Each gene of such a scope carries the flags Gene Prediction recorded on its model**
    (`GeneFeature.gene_prediction_flags`, read by `load_scope` into `GeneInScope.gene_prediction_flags`, never recomputed; `null` = not
    recorded): `metadata.scope.genes_weak_gene_model` counts the genes flagged `weak_gene_model` (a model one predictor proposed that neither an intact protein alignment nor a host-genome model supports, rule GP-18; present only when a gene records its flags). No annotator, role, level, class,
    flag, conflict or name reads it; a later annotator that weighs weak gene models reads the same field.
-2. **No flank genes**. Nothing outside `[max_start, max_end]` is annotated, however close, **for a genome**: a gene
+2. **No flank genes**. Nothing outside `[max_start, max_end]` is annotated, however close, **for a genome** (without `--every-gene`): a gene
    outside every BGC is not annotated. The BGC's borders are BGC Mining's (consolidation, CASSIS); BGC Annotate never moves them. With Gene Prediction
    the genes outside every BGC are annotated because Gene Prediction kept them, not because they flank a BGC: they are the gene models of
    the input and the whole sequence is the unit of analysis.

@@ -34,7 +34,8 @@ signal peptide, the secreted ones. The rule (``choose_classifier``) maps the hel
 tested negatives), built here (``--list-gold`` writes them as FASTA for ``funsuite funvfpred``). The scores, the per-protein training overlap with FunVFPred's 1,232 *Candida* proteins and
 the run record are ``funsuite funvfpred --training-overlap all``'s own files. Reported: MCC, PR-AUC, ROC-AUC and the precision at fixed recall, never accuracy, for all proteins and by overlap
 stratum; the rule of m2 (``choose_classifier``, cap E5) is applied to the proteins that are not identical or near to a training protein. **m4, the secretome recall penalty** and **m5, the false-positive load**
-read a BGC Annotate results tree and need genomes (the user's compute decision): the commands are in the docstring of each ``cmd_`` function.
+read the BGC Annotate tree of each benchmark genome annotated over every gene (``funsuite consolidate --every-gene``; ``docs/benchmarks/calibration_campaign.md`` section 2 makes them), through ``ResultsLayout``
+and from the three files a user copies back, several trees in one command: each genome, then the pool by host context. The commands are in the docstring of each ``cmd_`` function.
 """
 
 from __future__ import annotations
@@ -52,6 +53,7 @@ import urllib.parse
 import urllib.request
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -1292,29 +1294,166 @@ def read_table(path: Path) -> list[dict[str, str]]:
         return list(csv.DictReader(handle, delimiter="\t"))
 
 
-def cmd_m4(args: argparse.Namespace) -> int:
-    """``python tests/benchmark/virulence_calibration.py m4 --tree <sample results dir> [--min-identity 0.95] [--min-coverage 0.9] [--write-record]`` on a BGC Annotate
-    tree of a benchmark genome whose annotation covers every gene (a Gene Prediction input, or a run on a proteome): the PHI-base reference proteins the genome holds are
-    the genes with a ``phi_hit`` row of a virulence phenotype at the identity and coverage given (the gene is the reference or a copy of it); the penalty is the
-    share of them whose secretion class (T481) is not one the gate raises for. Needs genomes: the user's compute decision."""
-    import json as _json
+#: What measurements 4 and 5 read of a BGC Annotate tree (the three files a user copies back from the host, in the folder layout of the tree they came from): the gene table, PHI-base's
+#: evidence table and the report (the scope, the host context and the tool runs). ``ResultsLayout`` finds each in either layout of results.
+TREE_FILES = ("fungi_bgc_annotated_genes.tsv", "phibase.tsv", "bgc_annotate.json")
+#: The tools whose runs make a secretion class reachable: SignalP 6 (the signal peptide), DeepLoc 2.1 (the GPI-anchor proxy that the class ``classical`` needs) and a transmembrane
+#: source, DeepTMHMM2 or Phobius (a protein is ``classical`` only when its topology was assessed: without one it is ``topology_not_assessed``).
+SECRETION_TOOLS = ("SignalP", "DeepLoc")
+TOPOLOGY_TOOLS = ("DeepTMHMM2", "Phobius")
 
+
+@dataclass
+class TreeReading:
+    """One BGC Annotate tree as measurements 4 and 5 read it."""
+
+    name: str
+    host_context: str
+    scope: dict[str, Any]
+    genes: list[dict[str, str]]
+    phibase: list[dict[str, str]]
+    localization: dict[str, str]
+    files: dict[str, str]
+    code: dict[str, Any]
+
+    @property
+    def genome_length_bp(self) -> int | None:
+        """The genome's length in bp as the consolidated report recorded it (``metadata.scope.every_gene.length_bp``), or ``None`` for a tree that records none."""
+        record = self.scope.get("every_gene")
+        return int(record["length_bp"]) if isinstance(record, dict) and record.get("length_bp") else None
+
+
+def read_tree(tree: Path) -> TreeReading:
+    """Read the gene table, PHI-base's evidence table and the report of ``tree`` through ``ResultsLayout`` (layout 1 or 2; a folder holding only these three files at their places is a tree).
+
+    Refused, naming the file and what to run: a file that is missing, and a tree whose scope is the genes of the BGCs alone (``metadata.scope`` says no gene outside the BGCs was annotated:
+    on such a tree a count per megabase would divide a few secondary-metabolism genes by the genome's length)."""
+    from funsuite_bgc_np.bgc_annotate.virulence_calibration import CalibrationError
+    from funsuite_bgc_np.results_layout import ResultsLayout
+    from funsuite_bgc_np.step_reports import BGC_ANNOTATE_EXPORTS_DIR, BGC_ANNOTATE_REPORT, bgc_annotate_evidence_table
+
+    layout = ResultsLayout(tree)
+    paths = {
+        "genes_table": layout.locate(BGC_ANNOTATE_EXPORTS_DIR / TREE_FILES[0]),
+        "phibase_table": layout.locate(bgc_annotate_evidence_table("phibase")),
+        "report": layout.locate(BGC_ANNOTATE_REPORT),
+    }
+    for label, path in paths.items():
+        if not path.is_file():
+            raise CalibrationError(
+                f"{tree}: no {path.name} at {path.relative_to(tree) if path.is_relative_to(tree) else path} ({label.replace('_', ' ')}): copy the three files of the tree back from the host "
+                f"({', '.join(TREE_FILES)}), each at its place in the tree"
+            )
+    report = json.loads(paths["report"].read_text(encoding="utf-8"))
+    metadata = report.get("metadata") or {}
+    scope = dict(metadata.get("scope") or {})
+    if not isinstance(scope.get("genes_outside_bgcs"), int):
+        raise CalibrationError(
+            f"{tree}: BGC Annotate annotated the genes of the BGCs alone (metadata.scope records no genes outside them), so a PHI-base reference protein or a candidate per megabase of "
+            "the genome cannot be counted on it: annotate every gene (funsuite consolidate --every-gene, then funsuite bgc-annotate; the campaign runner's --genome-wide does both)"
+        )
+    runs = {run["tool"]: run["status"] for run in report.get("tool_runs") or [] if run.get("annotator") == "localization"}
+    return TreeReading(
+        name=str(report.get("sample_id") or tree.name),
+        host_context=str(metadata.get("host_context") or "not_recorded"),
+        scope=scope,
+        genes=read_table(paths["genes_table"]),
+        phibase=read_table(paths["phibase_table"]),
+        localization=runs,
+        files={f"{label}_sha256": sha256_of(path) for label, path in paths.items()},
+        code={key: metadata.get(key) for key in ("funsuite_commit", "funsuite_dirty")},
+    )
+
+
+def require_secretion_inputs(reading: TreeReading) -> None:
+    """Measurement 4 counts the PHI-base reference proteins whose secretion class is not ``classical``: a tree where no gene could be ``classical`` would count every secreted protein as
+    failing the gate, so it is refused (naming the tool that did not run) instead of giving a number that means nothing."""
+    from funsuite_bgc_np.bgc_annotate.virulence_calibration import CalibrationError
+
+    missing = [tool for tool in SECRETION_TOOLS if reading.localization.get(tool) != "done"]
+    if not any(reading.localization.get(tool) == "done" for tool in TOPOLOGY_TOOLS):
+        missing.append(" or ".join(TOPOLOGY_TOOLS))
+    if missing:
+        raise CalibrationError(
+            f"{reading.name}: no gene of this tree could have the secretion class classical: {'; '.join(missing)} did not run in its localization annotator "
+            f"(runs: {json.dumps(reading.localization, sort_keys=True)}). Install it (`funsuite setup`; SignalP 6 and DeepLoc 2.1 are the licensed copies of the host; DeepTMHMM2 is part of the "
+            "InterProScan run unless --no-deeptmhmm2 was given, Phobius the licensed alternative) and annotate again"
+        )
+    if not any(row.get("secretion_class") == "classical" for row in reading.genes):
+        raise CalibrationError(f"{reading.name}: not one gene of the tree has the secretion class classical, so the gate was never passable on it: the penalty would be 100 %")
+
+
+def reference_rows(reading: TreeReading, min_identity: float, min_coverage: float) -> list[dict[str, Any]]:
+    """The PHI-base reference proteins a genome holds, one row each: a gene with a ``phi_hit`` row of a virulence phenotype (positive polarity) at ``min_identity`` and ``min_coverage`` (the
+    smaller of the two coverages) or more is the reference or a copy of it. ``effector`` is true when one of those rows is a claim of PHI-base's ``effector (plant avirulence determinant)``."""
+    from funsuite_bgc_np.bgc_annotate import virulence_calibration as cal
+
+    genes = {row["locus_tag"]: row for row in reading.genes}
+    found: dict[str, dict[str, Any]] = {}
+    for row in reading.phibase:
+        if row["feature_type"] != "phi_hit" or not row["identity"] or not row["locus_tag"]:
+            continue
+        qualifiers = json.loads(row["qualifiers"] or "{}")
+        if qualifiers.get("polarity") != "positive":
+            continue
+        if float(row["identity"]) >= min_identity and min(float(row["q_coverage"] or 0), float(row["t_coverage"] or 0)) >= min_coverage:
+            entry = found.setdefault(
+                row["locus_tag"],
+                {
+                    "gene": row["locus_tag"],
+                    "secretion_class": genes.get(row["locus_tag"], {}).get("secretion_class") or None,
+                    "reference_phenotype": qualifiers.get("phenotype"),
+                    "effector": False,
+                },
+            )
+            entry["effector"] = entry["effector"] or qualifiers.get("phenotype_class") == cal.EFFECTOR_CLAIM
+    return list(found.values())
+
+
+def by_host_context(readings: Sequence[TreeReading]) -> dict[str, list[TreeReading]]:
+    """The trees grouped by the host context their report records: the PHI-base partitions searched, the classifiers that ran and so the associations depend on it, so trees of
+    different contexts are never pooled."""
+    groups: dict[str, list[TreeReading]] = {}
+    for reading in readings:
+        groups.setdefault(reading.host_context, []).append(reading)
+    return dict(sorted(groups.items()))
+
+
+def tree_source(reading: TreeReading) -> dict[str, Any]:
+    """What the record says of a tree: its genome, host context, scope and the sha256 of the three files (no path: the record is public)."""
+    return {
+        "genome": reading.name,
+        "host_context": reading.host_context,
+        "scope": reading.scope,
+        "localization_tool_runs": dict(sorted(reading.localization.items())),
+        "code": reading.code,
+        **reading.files,
+    }
+
+
+def cmd_m4(args: argparse.Namespace) -> int:
+    """``python tests/benchmark/virulence_calibration.py m4 --tree <tree> [--tree <tree> ...] [--min-identity 0.95] [--min-coverage 0.9] [--write-record]`` on the BGC Annotate tree of
+    each benchmark genome annotated over every gene (``funsuite consolidate --every-gene`` then ``funsuite bgc-annotate``; a Gene Prediction input or a run on a proteome has the same scope): the
+    PHI-base reference proteins a genome holds are its genes with a ``phi_hit`` row of a virulence phenotype at the identity and coverage given (the gene is the reference or a copy of it); the
+    penalty is the share of them whose secretion class is not one the gate raises for. **By stratum:** all reference proteins, the effector-labelled ones (the stratum the literature value, 8 to
+    16 % of confirmed effectors failing signal-peptide prediction, Jones et al. 2021, is about) and the others; a stratum of fewer than 30 assessed proteins prints ``not assessed at this
+    depth`` (the minimum-n rule). Each genome, then the pool of the genomes of a host context. A tree is read through ``ResultsLayout`` (either layout, or the three files a user copies back)
+    and refused when no gene could be ``classical`` there (SignalP 6, DeepLoc 2.1 or a transmembrane source did not run)."""
     from funsuite_bgc_np import __version__ as funsuite_version
     from funsuite_bgc_np.bgc_annotate import virulence_calibration as cal
 
-    tree: Path = args.tree
-    genes = {row["locus_tag"]: row for row in read_table(tree / "bgc_annotate" / "exports" / "fungi_bgc_annotated_genes.tsv")}
-    reference: dict[str, dict[str, Any]] = {}
-    for row in read_table(tree / "bgc_annotate" / "evidence" / "phibase.tsv"):
-        if row["feature_type"] != "phi_hit" or not row["identity"] or not row["locus_tag"]:
-            continue
-        qualifiers = _json.loads(row["qualifiers"] or "{}")
-        if qualifiers.get("polarity") != "positive":
-            continue
-        if float(row["identity"]) >= args.min_identity and min(float(row["q_coverage"] or 0), float(row["t_coverage"] or 0)) >= args.min_coverage:
-            reference[row["locus_tag"]] = {"gene": row["locus_tag"], "secretion_class": genes.get(row["locus_tag"], {}).get("secretion_class") or None, "reference_phenotype": qualifiers.get("phenotype")}
-    result = cal.secretome_penalty(reference.values(), passing_classes=args.passing_classes)
-    say(_json.dumps(result, indent=1))
+    readings = [read_tree(tree) for tree in args.tree]
+    for reading in readings:
+        require_secretion_inputs(reading)
+    contexts: dict[str, Any] = {}
+    for context, group in by_host_context(readings).items():
+        rows = {reading.name: reference_rows(reading, args.min_identity, args.min_coverage) for reading in group}
+        contexts[context] = {
+            "genomes": {name: cal.secretome_by_stratum(found, passing_classes=args.passing_classes) for name, found in rows.items()},
+            "pooled": cal.secretome_by_stratum([row for found in rows.values() for row in found], passing_classes=args.passing_classes),
+        }
+    result = {"host_contexts": contexts, "passing_classes": list(args.passing_classes), "literature_value": "0.08-0.16 (Jones et al. 2021, doi:10.1038/s41598-021-99363-0), of confirmed effectors: compare the effector_labelled stratum"}
+    say(json.dumps(result, indent=1))
     if args.write_record:
         write_record(
             cal.RECORD_FILES[cal.M4],
@@ -1326,8 +1465,21 @@ def cmd_m4(args: argparse.Namespace) -> int:
                 "measured_on": now(),
                 "script": SCRIPT,
                 "funsuite_version": funsuite_version,
-                "criterion": {"text": "share of the PHI-base reference proteins of the genome (phi_hit, positive polarity, identity and coverage at or above the floors) whose secretion class is not one the gate raises for; a gene with no secretion class is not assessed", "min_identity": args.min_identity, "min_coverage": args.min_coverage},
-                "source": {"tree": str(tree), "genes_table_sha256": sha256_of(tree / "bgc_annotate" / "exports" / "fungi_bgc_annotated_genes.tsv")},
+                "criterion": {
+                    "text": (
+                        "share of the PHI-base reference proteins of the genome (phi_hit, positive polarity, identity and coverage at or above the floors) whose secretion class is not one the gate raises "
+                        "for, by stratum (all, effector-labelled, others); a gene with no secretion class is not assessed; a stratum with fewer than the minimum assessed proteins is not assessed at this depth"
+                    ),
+                    "min_identity": args.min_identity,
+                    "min_coverage": args.min_coverage,
+                    "minimum_assessed": cal.MIN_QUERIES,
+                    "strata": {
+                        cal.STRATUM_ALL: "every PHI-base reference protein of the genome",
+                        cal.STRATUM_EFFECTOR: "reference proteins with a positive claim of PHI-base's effector (plant avirulence determinant) phenotype: what the literature value is about",
+                        cal.STRATUM_OTHER: "the other reference proteins (a mutant with reduced virulence or loss of pathogenicity whose protein is no effector)",
+                    },
+                },
+                "source": {"trees": [tree_source(reading) for reading in readings]},
                 "result": result,
             },
         )
@@ -1335,13 +1487,27 @@ def cmd_m4(args: argparse.Namespace) -> int:
 
 
 def cmd_m5(args: argparse.Namespace) -> int:
-    """``python tests/benchmark/virulence_calibration.py m5 --tree <sample results dir> --genome-length-bp N [--write-record]`` on the same kind of tree as m4: the genes whose
-    virulence block holds a ``supported`` or ``candidate`` association, per megabase of the genome, by association and level. Needs genomes: the user's compute decision."""
+    """``python tests/benchmark/virulence_calibration.py m5 --tree <tree> [--tree <tree> ...] [--genome-length-bp N] [--write-record]`` on the same kind of tree as m4: the genes whose virulence
+    block holds a ``supported`` or ``candidate`` association, per megabase of the genome, by association and level; each genome (the length is the one the consolidated report recorded, in
+    the tree's scope, and ``--genome-length-bp`` overrides it for a single tree), then the pool of the genomes of a host context, which is the length-weighted rate. A gene two BGCs list is one
+    gene. Trees of different host contexts are never pooled: the associations depend on the context."""
     from funsuite_bgc_np import __version__ as funsuite_version
     from funsuite_bgc_np.bgc_annotate import virulence_calibration as cal
 
-    table = tree_genes = read_table(args.tree / "bgc_annotate" / "exports" / "fungi_bgc_annotated_genes.tsv")
-    result = cal.candidates_per_megabase(table, args.genome_length_bp)
+    readings = [read_tree(tree) for tree in args.tree]
+    if args.genome_length_bp is not None and len(readings) != 1:
+        raise cal.CalibrationError("--genome-length-bp overrides the length of one tree: give one --tree, or let each tree's report say its own length")
+    contexts: dict[str, Any] = {}
+    for context, group in by_host_context(readings).items():
+        genomes = {}
+        for reading in group:
+            length = args.genome_length_bp if args.genome_length_bp is not None else reading.genome_length_bp
+            if length is None:
+                raise cal.CalibrationError(f"{reading.name}: the tree's report records no genome length (metadata.scope.every_gene): give --genome-length-bp")
+            distinct = list({row["locus_tag"]: row for row in reading.genes}.values())
+            genomes[reading.name] = {**cal.candidates_per_megabase(distinct, length), "genome_length_bp": length, "gene_table_rows": len(reading.genes)}
+        contexts[context] = {"genomes": genomes, "pooled": cal.pool_candidates(list(genomes.values()))}
+    result = {"host_contexts": contexts}
     say(json.dumps(result, indent=1))
     if args.write_record:
         write_record(
@@ -1354,8 +1520,11 @@ def cmd_m5(args: argparse.Namespace) -> int:
                 "measured_on": now(),
                 "script": SCRIPT,
                 "funsuite_version": funsuite_version,
-                "criterion": {"text": "genes whose virulence block holds a supported or candidate association, per megabase of the genome", "genome_length_bp": args.genome_length_bp},
-                "source": {"tree": str(args.tree), "genes_table_sha256": sha256_of(args.tree / "bgc_annotate" / "exports" / "fungi_bgc_annotated_genes.tsv"), "genes": len(tree_genes)},
+                "criterion": {
+                    "text": "genes whose virulence block holds a supported or candidate association, per megabase of the genome, by host context (a gene two BGCs list counted once)",
+                    "genome_length_source": "the consolidated report's metadata.every_gene.length_bp (the sequences of the input added), or --genome-length-bp",
+                },
+                "source": {"trees": [tree_source(reading) for reading in readings]},
                 "result": result,
             },
         )
@@ -1405,15 +1574,15 @@ def main(argv: list[str] | None = None) -> int:
     m3.set_defaults(func=cmd_m3)
 
     m4 = sub.add_parser("m4", parents=[common], help=cmd_m4.__doc__.splitlines()[0])
-    m4.add_argument("--tree", required=True, type=Path)
+    m4.add_argument("--tree", required=True, action="append", type=Path, help="a BGC Annotate tree annotated over every gene (repeat for each genome and host context)")
     m4.add_argument("--min-identity", type=float, default=0.95)
     m4.add_argument("--min-coverage", type=float, default=0.90)
     m4.add_argument("--passing-classes", nargs="+", default=["classical"])
     m4.set_defaults(func=cmd_m4)
 
     m5 = sub.add_parser("m5", parents=[common], help=cmd_m5.__doc__.splitlines()[0])
-    m5.add_argument("--tree", required=True, type=Path)
-    m5.add_argument("--genome-length-bp", required=True, type=int)
+    m5.add_argument("--tree", required=True, action="append", type=Path, help="a BGC Annotate tree annotated over every gene (repeat for each genome and host context)")
+    m5.add_argument("--genome-length-bp", type=int, default=None, help="override the genome length the tree's report records (one --tree only)")
     m5.set_defaults(func=cmd_m5)
 
     args = parser.parse_args(argv)

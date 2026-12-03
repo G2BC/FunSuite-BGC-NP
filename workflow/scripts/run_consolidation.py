@@ -64,6 +64,7 @@ def run_consolidation_job(
     skip_bigscape: bool = False,
     skip_corefinder: bool = False,
     skip_mibig_blast: bool = False,
+    every_gene: bool = False,
     sample_metadata: dict[str, str] | None = None,
     bigscape_cutoff: float | None = None,
     bigscape_classify: str | None = None,
@@ -85,6 +86,9 @@ def run_consolidation_job(
 
     ``captain_max_distance_bp`` is the `consolidation.captain_max_distance_bp` config value (T192):
     the farthest a starfish candidate captain may lie from a BGC to be its nearest captain.
+
+    ``every_gene`` is the `consolidation.every_gene` config value (``funsuite consolidate --every-gene``): the report records every gene of a genome input, so that
+    BGC Annotate annotates all of them. It is forwarded only when true, so a run without it has the command line it always had.
 
     ``bigscape_cutoff`` / ``bigscape_classify`` set the BiG-SCAPE run and ``mibig_evalue`` /
     ``mibig_db_dir`` the MIBiG DIAMOND search made inside consolidation: the `bigscape:` and
@@ -121,6 +125,7 @@ def run_consolidation_job(
         "skip_bigscape": skip_bigscape,
         "skip_corefinder": skip_corefinder,
         "skip_mibig_blast": skip_mibig_blast,
+        "every_gene": every_gene,
         "bigscape_cutoff": bigscape_cutoff,
         "bigscape_classify": bigscape_classify,
         "mibig_evalue": mibig_evalue,
@@ -192,6 +197,9 @@ def main_snakemake(smk: object) -> None:
     skip_bigscape = bool(_get_param("skip_bigscape", False))
     skip_corefinder = bool(_get_param("skip_corefinder", False))
     skip_mibig_blast = bool(_get_param("skip_mibig_blast", False))
+    # an opt-in switch as common.smk reads it (`_opt_in_enabled`): true, or the string "1", "true", "yes" or "on" that `snakemake --config` may hand over
+    every_gene_value = _get_param("every_gene", False)
+    every_gene = every_gene_value is True or (isinstance(every_gene_value, str) and every_gene_value.strip().lower() in ("1", "true", "yes", "on"))
     sample_metadata = dict(_get_param("sample_metadata", None) or {})
     # `consolidation.strategy`; common.smk refused an unknown name when the workflow was parsed.
     strategy = _get_param("strategy", "consensus")
@@ -207,6 +215,7 @@ def main_snakemake(smk: object) -> None:
         skip_bigscape=skip_bigscape,
         skip_corefinder=skip_corefinder,
         skip_mibig_blast=skip_mibig_blast,
+        every_gene=every_gene,
         sample_metadata=sample_metadata,
         mibig_db_dir=Path(str(mibig_db_dir)).expanduser().resolve() if mibig_db_dir else None,
         threads=rule_threads(smk),
@@ -276,6 +285,11 @@ def main_cli() -> int:
     parser.add_argument("--skip-corefinder", action="store_true", help="Skip CoreFinder")
     parser.add_argument("--skip-mibig-blast", action="store_true", help="Skip MIBiG BLAST")
     parser.add_argument(
+        "--every-gene",
+        action="store_true",
+        help="Record every gene of a genome input that no BGC lists, so that BGC Annotate annotates every gene (funsuite consolidate --every-gene; consolidation.every_gene)",
+    )
+    parser.add_argument(
         "--only",
         default=None,
         help="Comma-separated directories of the sample to read the predictions from "
@@ -304,6 +318,7 @@ def main_cli() -> int:
         skip_bigscape=args.skip_bigscape,
         skip_corefinder=args.skip_corefinder,
         skip_mibig_blast=args.skip_mibig_blast,
+        every_gene=args.every_gene,
         bigscape_cutoff=args.bigscape_cutoff,
         bigscape_classify=args.bigscape_classify,
         mibig_evalue=args.mibig_evalue,

@@ -33,6 +33,7 @@ from .bgc_mac_map import (
 )
 from .bgc_annotate import load_scope, resolve_annotators, run_bgc_annotate, with_opt_in
 from .bgc_annotate.reconcile import RECONCILE_ANNOTATOR, reconciliation_line
+from .bgc_annotate.runner import every_gene_limit_problem
 from .bgc_annotate.annotator import (
     ANNOTATORS,
     default_annotator_names,
@@ -95,7 +96,7 @@ from .classyfire import (
 )
 from .consolidation import consolidate_sample
 from .consolidation.core_extent import DEFAULT_GENE_SCOPE
-from .consolidation.etl import BIGSCAPE_STEP_0_REFUSAL
+from .consolidation.etl import BIGSCAPE_STEP_0_REFUSAL, EVERY_GENE_STEP_0_REFUSAL
 from .consolidation.models import GENE_SCOPES, GenePredictionMember
 from .interproscan import INTERPROSCAN_ENGINE_CHOICES, INTERPROSCAN_TOOL, prepare_interproscan, run_interproscan
 from .corefinder import (
@@ -347,6 +348,21 @@ def _positive_bp(value: str) -> int:
     if bp < 1:
         raise argparse.ArgumentTypeError(f"must be a whole number of bp, 1 or more, got {value}")
     return bp
+
+
+def _add_every_gene_option(parser: argparse.ArgumentParser) -> None:
+    """The switch that puts every gene of a genome in BGC Annotate's scope (`bgc-mining`, `consolidate`; the `consolidation.every_gene` value of config/config.yaml)."""
+    parser.add_argument(
+        "--every-gene",
+        action="store_true",
+        default=False,
+        help=(
+            "Record every gene of a genome input that no BGC lists (genes_outside_bgcs, with the number of sequences, their length and the genes in metadata.every_gene), so that "
+            "BGC Annotate annotates every gene of the genome, not the genes of the BGCs alone. Off by default: the report is then what it always was. It changes no BGC and "
+            "nothing else of the report, and it is refused with --from-gene-prediction, which records every gene it kept. A genome has 10,000 to 14,000 genes: BGC Annotate then "
+            "runs for hours to days (docs/benchmarks/calibration_campaign.md section 2) and refuses its default --timeout-min of 1440 for such a scope."
+        ),
+    )
 
 
 def _add_captain_distance_option(parser: argparse.ArgumentParser) -> None:
@@ -1285,6 +1301,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_sample_metadata_args(mine_parser)
     _add_consolidation_search_args(mine_parser)
     _add_captain_distance_option(mine_parser)
+    _add_every_gene_option(mine_parser)
     _add_cpus_option(
         mine_parser,
         "given to every mining tool, the BiG-SCAPE and DIAMOND runs of the consolidation and CoreFinder",
@@ -2067,6 +2084,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_sample_metadata_args(consolidate_parser)
     _add_consolidation_search_args(consolidate_parser)
     _add_captain_distance_option(consolidate_parser)
+    _add_every_gene_option(consolidate_parser)
     _add_log_dir_option(consolidate_parser, _logs_beside_argument("sample_dir"))
 
     view_parser = subparsers.add_parser(
@@ -2129,7 +2147,7 @@ def build_parser() -> argparse.ArgumentParser:
     annotate_parser = subparsers.add_parser(
         "bgc-annotate",
         help=f"{step_title(BGC_ANNOTATE)}: annotate every gene of the consolidated BGCs (with Gene Prediction, every protein it kept: "
-        "the genes no BGC lists too) with the evidence of each annotator, "
+        "the genes no BGC lists too; so for a genome consolidated with --every-gene, which refuses the default --timeout-min: hours to days) with the evidence of each annotator, "
         "run once per distinct protein (sequence key) and cached. Writes bgc_annotate.json and, per annotator, "
         "evidence/<annotator>.tsv. Built: antismash_harvest (every annotation of the BGC Mining antiSMASH run) and "
         "context_ingest (the CoreFinder, BiG-SCAPE, MIBiG, FunBGCeX, miner core-gene and starfish captain context of "
@@ -4892,6 +4910,8 @@ def _main(argv: list[str] | None = None) -> int:
                 "and 'funsuite smips' run them alone on a genome."
             )
         step_0_ran_starfish = False
+        if args.every_gene and args.from_gene_prediction:
+            parser.error(EVERY_GENE_STEP_0_REFUSAL)
         if args.from_gene_prediction:
             # Gene Prediction's annotated GenBank is read by name, never found (T552): a missing, failed, edited or stale output is refused here, before
             # the reporter, the pre-flight or any tool, and makes nothing.
@@ -5034,6 +5054,7 @@ def _main(argv: list[str] | None = None) -> int:
             mibig_evalue=args.mibig_evalue,
             mibig_db_dir=_mibig_dir_arg(args.mibig_dir),
             captain_max_distance_bp=args.captain_max_distance_bp,
+            every_gene=args.every_gene,
             sample_metadata=_sample_metadata_from_args(args),
             # None: every tool and the consolidation run on their own limit (TOOL_TIMEOUTS_MIN).
             timeout_min=args.timeout_min,
@@ -5343,6 +5364,8 @@ def _main(argv: list[str] | None = None) -> int:
         starfish_dir = None
         if args.sample_input and not args.from_gene_prediction:
             parser.error("--sample-input belongs to --from-gene-prediction: it names the input Gene Prediction's output is compared with")
+        if args.every_gene and args.from_gene_prediction:
+            parser.error(EVERY_GENE_STEP_0_REFUSAL)
         if args.from_gene_prediction:
             # Gene Prediction's annotated GenBank is the assembly, named and checked (T552): refused before the reporter and any work.
             if args.assembly or args.fasta or args.gff:
@@ -5390,6 +5413,7 @@ def _main(argv: list[str] | None = None) -> int:
             min_overlap_bp=args.min_overlap_bp,
             min_overlap_fraction=args.min_overlap_fraction,
             captain_max_distance_bp=args.captain_max_distance_bp,
+            every_gene=args.every_gene,
             run_corefinder=run_cf,
             skip_corefinder=not run_cf,
             skip_bigscape=args.skip_bigscape,
@@ -5567,6 +5591,10 @@ def _main(argv: list[str] | None = None) -> int:
             scope = load_scope(consolidated_json)
         except ReportInputError as exc:
             parser.error(str(exc))
+        # a genome annotated over every gene under the limit of a run over the genes of the BGCs is refused now, not stopped hours in
+        limit_problem = every_gene_limit_problem(scope, args.timeout_min)
+        if limit_problem:
+            parser.error(f"--timeout-min: {limit_problem}")
         if reference_holdout.needs_genome_taxon and not any(scope.sample_taxon.get(key) for key in ("tax_id", "organism")):
             parser.error(
                 f"--holdout {reference_holdout.mode} needs the genome's NCBI taxon to tell which references are its own, and the BGC Mining report records neither a tax_id nor an organism "

@@ -1257,6 +1257,63 @@ def secretome_penalty(rows: Iterable[Mapping[str, Any]], *, passing_classes: Seq
     }
 
 
+#: The claim code PHI-base's ``effector (plant avirulence determinant)`` interactions carry in a ``phi_hit`` row (``phibase.claim_code``, qualifier ``phenotype_class``): a protein with a
+#: positive claim of this code is **effector-labelled**, the stratum of measurement 4 that the literature value (8 to 16 %, Jones et al. 2021) is about.
+EFFECTOR_CLAIM = "effector"
+#: The strata of measurement 4: every PHI-base reference protein of the genome, the effector-labelled ones, and the others (a kinase or a transporter whose deletion reduced virulence is a
+#: reference protein and no effector: it is not expected to be secreted, and counting it as failing the gate is not what the literature value measures).
+STRATUM_ALL, STRATUM_EFFECTOR, STRATUM_OTHER = "all", "effector_labelled", "other"
+STRATA: tuple[str, ...] = (STRATUM_ALL, STRATUM_EFFECTOR, STRATUM_OTHER)
+
+
+def secretome_by_stratum(rows: Iterable[Mapping[str, Any]], *, passing_classes: Sequence[str]) -> dict[str, Any]:
+    """Measurement 4 by stratum (:data:`STRATA`): for each, the counts of :func:`secretome_penalty` and the rate as a cell of the minimum-n rule (30 assessed proteins, one number for every
+    stage: :mod:`~funsuite_bgc_np.minimum_n`), so that a stratum with fewer prints ``not assessed at this depth`` and never a rate or an interval. ``rows`` are those of
+    :func:`secretome_penalty` with ``effector`` (true for an effector-labelled protein). The pooled result of several genomes is this function on every genome's rows together."""
+    rows = list(rows)
+    out: dict[str, Any] = {}
+    for stratum in STRATA:
+        chosen = rows if stratum == STRATUM_ALL else [row for row in rows if bool(row.get("effector")) == (stratum == STRATUM_EFFECTOR)]
+        penalty = secretome_penalty(chosen, passing_classes=passing_classes)
+        counts = {key: penalty[key] for key in ("reference_proteins", "assessed", "not_assessed", "fail_the_gate", "by_secretion_class")}
+        rate = minimum_n.cell(
+            penalty["assessed"],
+            MIN_QUERIES,
+            lambda penalty=penalty: {"fraction_failing": penalty["fraction_failing"], "wilson95": penalty["fraction_failing_wilson95"]},
+            what="PHI-base reference protein(s) with a secretion class",
+        )
+        out[stratum] = {**counts, "rate": rate}
+    return out
+
+
+def pool_candidates(results: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """The pooled load of several genomes, each the result of :func:`candidates_per_megabase`: the genes, the candidates and the megabases added, so that the rate of the pool is the
+    length-weighted one (a count over the genomes' total megabases), never an average of rates."""
+    if not results:
+        raise CalibrationError("no genome to pool")
+    megabases = sum(float(result["genome_megabases"]) for result in results)
+    by_association: dict[str, int] = {}
+    by_level: dict[str, int] = {}
+    for result in results:
+        for key, count in result["by_association"].items():
+            by_association[key] = by_association.get(key, 0) + int(count)
+        for key, count in result["by_association_and_level"].items():
+            by_level[key] = by_level.get(key, 0) + int(count)
+    genes = sum(int(result["genes"]) for result in results)
+    flagged = by_association.get("supported", 0) + by_association.get("candidate", 0)
+    return {
+        "genomes": len(results),
+        "genes": genes,
+        "genome_megabases": round(megabases, 4),
+        "by_association": dict(sorted(by_association.items())),
+        "by_association_and_level": dict(sorted(by_level.items())),
+        "candidates": flagged,
+        "candidates_per_megabase": round(flagged / megabases, 3),
+        "supported_per_megabase": round(by_association.get("supported", 0) / megabases, 3),
+        "genes_per_megabase": round(genes / megabases, 2),
+    }
+
+
 def candidates_per_megabase(genes: Iterable[Mapping[str, Any]], genome_length_bp: int) -> dict[str, Any]:
     """Measurement 5: the genes whose virulence block holds an association (rows: ``virulence_association``, ``virulence_level``, ``tested_negative`` ...) per megabase
     of the genome, by association and level. ``supported`` and ``candidate`` are the load; a ``tested_negative`` and a ``none`` are counted apart."""

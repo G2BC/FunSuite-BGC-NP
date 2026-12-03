@@ -492,11 +492,18 @@ bigscape:
 # With Gene Prediction BiG-SCAPE is never run: `gene_prediction.enabled: true` plans no `bigscape_clustering`
 # job and verifies no BiG-SCAPE environment, whatever `tools.bgc_mining` lists and `skip_bigscape` says,
 # and the report records `metadata.bigscape` as skipped, with the rule as the reason.
+# `every_gene` (opt-in, off by default; `funsuite consolidate --every-gene`) makes the report of a genome input record every gene that no BGC lists
+# (`genes_outside_bgcs`, with `metadata.every_gene`: the sequences, their length in bp and the genes), so that BGC Annotate annotates every gene of the
+# genome, 10,000 to 14,000 genes, instead of the genes of the BGCs alone. It changes no BGC and nothing else of the report. A run over that many
+# genes takes hours to days: raise `timeouts.bgc_annotate` above its default (the workflow stops when it is parsed otherwise) and see
+# docs/benchmarks/calibration_campaign.md section 5 for what each annotator costs. It is refused with `gene_prediction.enabled: true`, whose report records
+# every gene it kept.
 consolidation:
   strategy: "consensus" # Options: consensus (any other name aborts the run)
   min_overlap_bp: 1
   min_overlap_fraction: 0.0
   captain_max_distance_bp: 1000
+  every_gene: false
   skip_bigscape: false
   skip_mibig_blast: false
   skip_corefinder: false

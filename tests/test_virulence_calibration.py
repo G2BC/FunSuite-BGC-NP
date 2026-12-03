@@ -344,6 +344,27 @@ class TestTheHarnessOfMeasurementsFourAndFive:
         assert out["fraction_failing"] == pytest.approx(0.5714, abs=1e-4) and "Jones et al. 2021" in out["literature_value"]
         assert cal.secretome_penalty([], passing_classes=["classical"])["fraction_failing"] is None
 
+    def test_the_measurement_is_reported_by_stratum_and_a_stratum_under_the_minimum_prints_no_rate(self):
+        """The literature value (8 to 16 %) is about confirmed effectors: the effector-labelled proteins are a stratum of their own, and the 30-item rule holds each stratum."""
+        effectors = [{"gene": f"e{i}", "secretion_class": "classical", "effector": True} for i in range(3)]  # the six genomes hold 3: far under 30
+        others = [{"gene": f"o{i}", "secretion_class": "classical" if i < 24 else "not_secreted", "effector": False} for i in range(40)]
+        unassessed = [{"gene": "n1", "secretion_class": None, "effector": False}]
+        out = cal.secretome_by_stratum(effectors + others + unassessed, passing_classes=["classical"])
+        assert tuple(out) == cal.STRATA == ("all", "effector_labelled", "other")
+        assert (out["all"]["reference_proteins"], out["effector_labelled"]["reference_proteins"], out["other"]["reference_proteins"]) == (44, 3, 41)
+        assert out["other"]["assessed"] == 40 and out["other"]["not_assessed"] == 1 and out["other"]["fail_the_gate"] == 16
+        assert out["other"]["rate"]["status"] == "assessed" and out["other"]["rate"]["fraction_failing"] == 0.4 and len(out["other"]["rate"]["wilson95"]) == 2
+        small = out["effector_labelled"]["rate"]
+        assert small["status"] == "not_assessed" and small["text"] == "not assessed at this depth" and small["n"] == 3 and small["min_n"] == cal.MIN_QUERIES == 30
+        assert "fraction_failing" not in small and "wilson95" not in small  # a stratum with too few proteins gives no number, so none can leak into a table
+        assert out["effector_labelled"]["fail_the_gate"] == 0 and out["effector_labelled"]["by_secretion_class"] == {"classical": 3}  # the counts stay
+
+    def test_exactly_the_minimum_is_assessed_and_one_less_is_not(self):
+        rows = lambda n: [{"gene": f"g{i}", "secretion_class": "not_secreted", "effector": True} for i in range(n)]  # noqa: E731
+        assert cal.secretome_by_stratum(rows(30), passing_classes=["classical"])["effector_labelled"]["rate"]["fraction_failing"] == 1.0
+        assert cal.secretome_by_stratum(rows(29), passing_classes=["classical"])["effector_labelled"]["rate"]["status"] == "not_assessed"
+        assert cal.secretome_by_stratum([], passing_classes=["classical"])["all"]["rate"]["n"] == 0
+
     def test_the_candidates_per_megabase(self):
         genes = [{"virulence_association": a, "virulence_level": lv} for a, lv in [("supported", "E3"), ("supported", "E2"), ("candidate", "E4"), ("tested_negative", ""), ("none", ""), (None, None)]]
         out = cal.candidates_per_megabase(genes, 2_000_000)
@@ -351,6 +372,16 @@ class TestTheHarnessOfMeasurementsFourAndFive:
         assert out["by_association"]["not_assessed"] == 1 and out["by_association_and_level"] == {"candidate/E4": 1, "supported/E2": 1, "supported/E3": 1}
         with pytest.raises(cal.CalibrationError):
             cal.candidates_per_megabase(genes, 0)
+
+    def test_the_pool_of_genomes_is_the_length_weighted_rate_and_not_the_mean_of_the_rates(self):
+        small = cal.candidates_per_megabase([{"virulence_association": "candidate", "virulence_level": "E4"}] * 4 + [{"virulence_association": "none"}] * 6, 1_000_000)  # 4 per Mb
+        large = cal.candidates_per_megabase([{"virulence_association": "supported", "virulence_level": "E3"}] * 2 + [{"virulence_association": "none"}] * 98, 4_000_000)  # 0.5 per Mb
+        pooled = cal.pool_candidates([small, large])
+        assert (pooled["genomes"], pooled["genes"], pooled["candidates"], pooled["genome_megabases"]) == (2, 110, 6, 5.0)
+        assert pooled["candidates_per_megabase"] == 1.2 and pooled["supported_per_megabase"] == 0.4 and pooled["candidates_per_megabase"] != (4 + 0.5) / 2
+        assert pooled["by_association"] == {"candidate": 4, "none": 104, "supported": 2} and pooled["by_association_and_level"] == {"candidate/E4": 4, "supported/E3": 2}
+        with pytest.raises(cal.CalibrationError):
+            cal.pool_candidates([])
 
 
 # --------------------------------------------------------------------------- the maintainer script's own parts
@@ -398,44 +429,143 @@ class TestTheScript:
         assert set(cal.RECORD_FILES.values()) >= {p.name for p in script.REPO_RESOURCES.glob("*calibration.json")}
 
 
-    def tree(self, tmp_path):
-        """A BGC Annotate tree as the harness of measurements 4 and 5 reads it (the gene table and the PHI-base evidence table), five genes, three of them PHI-base reference proteins."""
-        exports = tmp_path / "bgc_annotate" / "exports"
-        evidence = tmp_path / "bgc_annotate" / "evidence"
-        exports.mkdir(parents=True)
-        evidence.mkdir(parents=True)
-        genes = [("g1", "classical", "supported", "E3"), ("g2", "not_secreted", "supported", "E2"), ("g3", "", "candidate", "E4"), ("g4", "classical", "tested_negative", ""), ("g5", "sp_retained", "none", "")]
+    LOCALIZATION = {"SignalP": "done", "DeepLoc": "done", "DeepTMHMM2": "done", "Phobius": "not_requested"}
+
+    def tree(self, root: Path, *, genome: str = "G1", host: str = "both", layout: int = 2, localization: dict | None = None, every_gene: bool = True, genes=None, phi=None) -> Path:
+        """A BGC Annotate tree as the harness of measurements 4 and 5 reads it: the gene table, PHI-base's evidence table and the report, five genes, three of them PHI-base reference proteins (two
+        of them with a virulence phenotype of a mutant, one an effector). Layout 2 (a fresh run) or layout 1 (an old tree)."""
+        base = {"1": ("bgc_annotate/exports", "bgc_annotate/evidence", "bgc_annotate"), "2": ("d_step2_bgc_annotate/exports", "d_step2_bgc_annotate/evidence", "d_step2_bgc_annotate")}[str(layout)]
+        tree = root / host / genome
+        for folder in base:
+            (tree / folder).mkdir(parents=True, exist_ok=True)
+        genes = genes or [("g1", "classical", "supported", "E3"), ("g2", "not_secreted", "supported", "E2"), ("g3", "", "candidate", "E4"), ("g4", "classical", "tested_negative", ""), ("g5", "sp_retained", "none", "")]
         header = ["locus_tag", "secretion_class", "virulence_association", "virulence_level"]
-        (exports / "fungi_bgc_annotated_genes.tsv").write_text("\n".join("\t".join(row) for row in [header, *genes]) + "\n", encoding="utf-8")
+        (tree / base[0] / "fungi_bgc_annotated_genes.tsv").write_text("\n".join("\t".join(row) for row in [header, *genes]) + "\n", encoding="utf-8")
         columns = ["locus_tag", "feature_type", "identity", "q_coverage", "t_coverage", "qualifiers"]  # the columns the harness reads, in the order of the evidence table
-        rows = [
-            ("g1", "phi_hit", "0.99", "1.0", "1.0", {"polarity": "positive", "phenotype": "loss of pathogenicity"}),
-            ("g2", "phi_hit", "0.97", "0.95", "0.96", {"polarity": "positive", "phenotype": "reduced virulence"}),
-            ("g3", "phi_hit", "0.60", "0.90", "0.90", {"polarity": "positive", "phenotype": "reduced virulence"}),  # not a copy: under the identity floor
-            ("g4", "phi_hit", "0.99", "1.0", "1.0", {"polarity": "negative", "phenotype": "unaffected pathogenicity"}),  # a tested negative is no virulence reference
+        rows = phi or [
+            ("g1", "phi_hit", "0.99", "1.0", "1.0", {"polarity": "positive", "phenotype": "effector (plant avirulence determinant)", "phenotype_class": "effector"}),
+            ("g2", "phi_hit", "0.97", "0.95", "0.96", {"polarity": "positive", "phenotype": "reduced virulence", "phenotype_class": "reduced_virulence"}),
+            ("g3", "phi_hit", "0.60", "0.90", "0.90", {"polarity": "positive", "phenotype": "reduced virulence", "phenotype_class": "reduced_virulence"}),  # not a copy: under the identity floor
+            ("g4", "phi_hit", "0.99", "1.0", "1.0", {"polarity": "negative", "phenotype": "unaffected pathogenicity", "phenotype_class": "tested_negative"}),  # a tested negative is no virulence reference
             ("g5", "ref_hit", "0.99", "1.0", "1.0", {}),
         ]
         lines = ["\t".join(columns)] + ["\t".join([*map(str, row[:5]), json.dumps(row[5])]) for row in rows]
-        (evidence / "phibase.tsv").write_text("\n".join(lines) + "\n", encoding="utf-8")
-        return tmp_path
+        (tree / base[1] / "phibase.tsv").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        scope = {"bgcs": 1, "genes": len(genes), "genes_in_bgcs": 2, "genes_outside_bgcs": len(genes) - 2, "every_gene": {"sequences": 3, "length_bp": 2_000_000, "genes": len(genes)}} if every_gene else {"bgcs": 1, "genes": 2}
+        runs = [{"annotator": "localization", "tool": tool, "status": status} for tool, status in (localization or self.LOCALIZATION).items()]
+        report = {"sample_id": genome, "tool_runs": runs, "metadata": {"host_context": host, "scope": scope, "funsuite_commit": "abc", "funsuite_dirty": False}}
+        (tree / base[2] / "bgc_annotate.json").write_text(json.dumps(report), encoding="utf-8")
+        return tree
 
-    def test_the_harness_of_measurement_four_reads_a_tree(self, script, tmp_path, capsys):
+    def test_the_harness_of_measurement_four_reads_a_tree_by_stratum(self, script, tmp_path, capsys):
         import argparse
 
-        args = argparse.Namespace(tree=self.tree(tmp_path), min_identity=0.95, min_coverage=0.90, passing_classes=["classical"], write_record=False)
+        args = argparse.Namespace(tree=[self.tree(tmp_path)], min_identity=0.95, min_coverage=0.90, passing_classes=["classical"], write_record=False)
         assert script.cmd_m4(args) == 0
-        result = json.loads(capsys.readouterr().out)
-        # g1 and g2 are the genome's copies of PHI-base proteins with a virulence phenotype; g2 does not pass the gate (not secreted); g3 is no copy; g4 is a tested negative
-        assert (result["reference_proteins"], result["assessed"], result["fail_the_gate"], result["by_secretion_class"]) == (2, 2, 1, {"classical": 1, "not_secreted": 1})
-        assert result["fraction_failing"] == 0.5
+        result = json.loads(capsys.readouterr().out)["host_contexts"]["both"]
+        genome = result["genomes"]["G1"]
+        # g1 (the effector) and g2 are the genome's copies of PHI-base proteins with a virulence phenotype; g2 does not pass the gate (not secreted); g3 is no copy; g4 is a tested negative
+        assert (genome["all"]["reference_proteins"], genome["all"]["assessed"], genome["all"]["fail_the_gate"], genome["all"]["by_secretion_class"]) == (2, 2, 1, {"classical": 1, "not_secreted": 1})
+        assert genome["effector_labelled"]["reference_proteins"] == 1 and genome["other"]["reference_proteins"] == 1 and genome["other"]["fail_the_gate"] == 1
+        assert genome["all"]["rate"]["status"] == "not_assessed" and result["pooled"] == genome  # two proteins: under the minimum, no rate; one genome is its own pool
 
-    def test_the_harness_of_measurement_five_reads_a_tree(self, script, tmp_path, capsys):
+    def test_measurement_four_reads_any_number_of_trees_in_either_layout_and_pools_them_by_host_context(self, script, tmp_path, capsys):
         import argparse
 
-        args = argparse.Namespace(tree=self.tree(tmp_path), genome_length_bp=2_000_000, write_record=False)
+        trees = [self.tree(tmp_path, genome="G1", layout=2), self.tree(tmp_path, genome="G2", layout=1), self.tree(tmp_path, genome="G3", host="plant")]
+        args = argparse.Namespace(tree=trees, min_identity=0.95, min_coverage=0.90, passing_classes=["classical"], write_record=False)
+        assert script.cmd_m4(args) == 0
+        result = json.loads(capsys.readouterr().out)["host_contexts"]
+        assert set(result) == {"both", "plant"} and set(result["both"]["genomes"]) == {"G1", "G2"} and set(result["plant"]["genomes"]) == {"G3"}
+        assert result["both"]["pooled"]["all"]["reference_proteins"] == 4 and result["plant"]["pooled"]["all"]["reference_proteins"] == 2  # never pooled across the host contexts
+
+    def test_the_harness_of_measurement_five_reads_a_tree_and_the_length_comes_from_the_report(self, script, tmp_path, capsys):
+        import argparse
+
+        args = argparse.Namespace(tree=[self.tree(tmp_path)], genome_length_bp=None, write_record=False)
         assert script.cmd_m5(args) == 0
-        result = json.loads(capsys.readouterr().out)
-        assert (result["genes"], result["candidates"], result["candidates_per_megabase"], result["supported_per_megabase"]) == (5, 3, 1.5, 1.0)
+        result = json.loads(capsys.readouterr().out)["host_contexts"]["both"]["genomes"]["G1"]
+        assert (result["genes"], result["candidates"], result["candidates_per_megabase"], result["supported_per_megabase"], result["genome_length_bp"]) == (5, 3, 1.5, 1.0, 2_000_000)
+
+    def test_a_flag_overrides_the_length_for_one_tree_only_and_a_tree_that_records_none_needs_it(self, script, tmp_path, capsys):
+        import argparse
+
+        one = self.tree(tmp_path)
+        assert script.cmd_m5(argparse.Namespace(tree=[one], genome_length_bp=4_000_000, write_record=False)) == 0
+        assert json.loads(capsys.readouterr().out)["host_contexts"]["both"]["genomes"]["G1"]["candidates_per_megabase"] == 0.75
+        with pytest.raises(cal.CalibrationError, match="one --tree"):
+            script.cmd_m5(argparse.Namespace(tree=[one, self.tree(tmp_path, genome="G2")], genome_length_bp=4_000_000, write_record=False))
+        unrecorded = self.tree(tmp_path, genome="G3")
+        report = json.loads((unrecorded / "d_step2_bgc_annotate" / "bgc_annotate.json").read_text())
+        del report["metadata"]["scope"]["every_gene"]  # a Gene Prediction tree: every gene annotated, no length recorded
+        (unrecorded / "d_step2_bgc_annotate" / "bgc_annotate.json").write_text(json.dumps(report))
+        with pytest.raises(cal.CalibrationError, match="records no genome length"):
+            script.cmd_m5(argparse.Namespace(tree=[unrecorded], genome_length_bp=None, write_record=False))
+        assert script.cmd_m5(argparse.Namespace(tree=[unrecorded], genome_length_bp=2_000_000, write_record=False)) == 0
+
+    def test_a_gene_two_bgcs_list_is_one_gene_in_the_load(self, script, tmp_path, capsys):
+        import argparse
+
+        genes = [("g1", "classical", "supported", "E3"), ("g1", "classical", "supported", "E3"), ("g2", "", "none", "")]  # g1 has a row in each of its two BGCs
+        tree = self.tree(tmp_path, genes=genes)
+        assert script.cmd_m5(argparse.Namespace(tree=[tree], genome_length_bp=None, write_record=False)) == 0
+        result = json.loads(capsys.readouterr().out)["host_contexts"]["both"]["genomes"]["G1"]
+        assert (result["genes"], result["gene_table_rows"], result["candidates"]) == (2, 3, 1)
+
+    def test_a_tree_annotated_over_the_genes_of_its_bgcs_alone_is_refused_naming_what_to_run(self, script, tmp_path):
+        import argparse
+
+        tree = self.tree(tmp_path, every_gene=False)
+        for command, args in ((script.cmd_m4, {"min_identity": 0.95, "min_coverage": 0.9, "passing_classes": ["classical"]}), (script.cmd_m5, {"genome_length_bp": 1})):
+            with pytest.raises(cal.CalibrationError, match="--every-gene"):
+                command(argparse.Namespace(tree=[tree], write_record=False, **args))
+
+    def test_a_missing_file_is_named_with_the_files_to_copy_back(self, script, tmp_path):
+        tree = self.tree(tmp_path)
+        (tree / "d_step2_bgc_annotate" / "evidence" / "phibase.tsv").unlink()
+        with pytest.raises(cal.CalibrationError, match=r"phibase\.tsv.*copy the three files"):
+            script.read_tree(tree)
+
+    @pytest.mark.parametrize(
+        ("localization", "named"),
+        [
+            ({"SignalP": "not_requested", "DeepLoc": "done", "DeepTMHMM2": "done"}, "SignalP"),
+            ({"SignalP": "done", "DeepLoc": "failed", "DeepTMHMM2": "done"}, "DeepLoc"),
+            ({"SignalP": "done", "DeepLoc": "done", "DeepTMHMM2": "not_requested", "Phobius": "not_requested"}, "DeepTMHMM2 or Phobius"),
+        ],
+    )
+    def test_measurement_four_refuses_a_tree_where_no_gene_could_be_classical(self, script, tmp_path, localization, named):
+        """On the Linux host's first batch SignalP 6 and DeepLoc 2.1 ran but no transmembrane source did, so every signal peptide was topology_not_assessed and the penalty would have been 100 %."""
+        import argparse
+
+        tree = self.tree(tmp_path, localization=localization)
+        with pytest.raises(cal.CalibrationError, match=named):
+            script.cmd_m4(argparse.Namespace(tree=[tree], min_identity=0.95, min_coverage=0.9, passing_classes=["classical"], write_record=False))
+        script.cmd_m5(argparse.Namespace(tree=[tree], genome_length_bp=None, write_record=False))  # the load does not need the secretion class
+
+    def test_a_tree_with_no_classical_gene_is_refused_even_when_the_tools_say_they_ran(self, script, tmp_path):
+        import argparse
+
+        genes = [("g1", "topology_not_assessed", "supported", "E3"), ("g2", "not_secreted", "none", ""), ("g3", "", "none", "")]
+        tree = self.tree(tmp_path, genes=genes)
+        with pytest.raises(cal.CalibrationError, match="not one gene of the tree has the secretion class classical"):
+            script.cmd_m4(argparse.Namespace(tree=[tree], min_identity=0.95, min_coverage=0.9, passing_classes=["classical"], write_record=False))
+
+    def test_the_record_names_no_path_and_each_trees_files_by_sha256(self, script, tmp_path, monkeypatch, capsys):
+        import argparse
+
+        monkeypatch.setattr(script, "REPO_RESOURCES", tmp_path / "resources")
+        trees = [self.tree(tmp_path, genome="G1"), self.tree(tmp_path, genome="G2")]
+        assert script.cmd_m4(argparse.Namespace(tree=trees, min_identity=0.95, min_coverage=0.9, passing_classes=["classical"], write_record=True)) == 0
+        assert script.cmd_m5(argparse.Namespace(tree=trees, genome_length_bp=None, write_record=True)) == 0
+        capsys.readouterr()
+        for name, measurement in ((cal.RECORD_FILES[cal.M4], cal.M4), (cal.RECORD_FILES[cal.M5], cal.M5)):
+            text = (tmp_path / "resources" / name).read_text(encoding="utf-8")
+            record = cal.parse_record(text, measurement)  # a record the package reads: its layout is the one every measurement has
+            assert str(tmp_path) not in text and [tree["genome"] for tree in record["source"]["trees"]] == ["G1", "G2"]
+            assert all(len(tree["genes_table_sha256"]) == 64 and tree["host_context"] == "both" for tree in record["source"]["trees"])
+        m4 = json.loads((tmp_path / "resources" / cal.RECORD_FILES[cal.M4]).read_text(encoding="utf-8"))
+        assert m4["criterion"]["minimum_assessed"] == 30 and set(m4["criterion"]["strata"]) == set(cal.STRATA) and "effector" in m4["result"]["literature_value"]
 
 
 # --------------------------------------------------------------------------- the records

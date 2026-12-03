@@ -34,6 +34,7 @@ _SWITCH_OPTIONS: dict[str, str] = {
     "skip_bigscape": "--skip-bigscape",
     "skip_mibig_blast": "--skip-mibig-blast",
     "skip_corefinder": "--skip-corefinder",
+    "every_gene": "--every-gene",
 }
 
 #: ``sample_metadata`` key -> ``funsuite consolidate`` option (the sample sheet's optional columns).
@@ -57,7 +58,7 @@ class ConsensusMiningStrategy(MiningStrategy):
     ``["min_overlap_fraction"]``, ``["captain_max_distance_bp"]`` (``--captain-max-distance-bp``),
     ``["bigscape_cutoff"]``, ``["bigscape_classify"]``,
     ``["mibig_evalue"]`` and ``["mibig_db_dir"]`` (``--mibig-dir``), the ``skip_bigscape`` /
-    ``skip_mibig_blast`` / ``skip_corefinder`` switches, ``assembly`` / ``gff`` (``--assembly`` /
+    ``skip_mibig_blast`` / ``skip_corefinder`` switches and ``every_gene`` (``--every-gene``: the report records every gene of a genome), ``assembly`` / ``gff`` (``--assembly`` /
     ``--gff``) and the ``organism`` / ``strain`` / ``taxonomy`` / ``tax_id`` entries of
     ``sample_metadata``. ``config["only"]``, a list of directory names below ``sample_dir``,
     becomes ``--only``: the ``bgc_consolidation`` rule passes the directories it declares (its

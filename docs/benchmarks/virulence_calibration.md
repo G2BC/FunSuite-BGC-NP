@@ -59,9 +59,11 @@ python tests/benchmark/virulence_calibration.py m1b --phibase-root <FUNSUITE_PHI
 python tests/benchmark/virulence_calibration.py m3 --phibase-root <FUNSUITE_PHIBASE_DIR> --list-gold gold.faa
 funsuite funvfpred --fasta gold.faa --output funvfpred/ --cpus 3 --training-overlap all   # 522 s for the 206 proteins at 3 CPUs; writes funvfpred_scores.tsv (accession, score), funvfpred_training_overlap.tsv (accession, stratum, best hit; no header) and funvfpred.json
 python tests/benchmark/virulence_calibration.py m3 --phibase-root <FUNSUITE_PHIBASE_DIR> --scores funvfpred/funvfpred_scores.tsv --overlap funvfpred/funvfpred_training_overlap.tsv --run funvfpred/funvfpred.json --write-record
-# measurements 4 and 5: on the tree of a benchmark genome whose annotation covers every gene (only a Gene Prediction input has that today: a genome input is annotated in its BGCs' genes only), --host-context plant or both
-python tests/benchmark/virulence_calibration.py m4 --tree results/<sample> --write-record
-python tests/benchmark/virulence_calibration.py m5 --tree results/<sample> --genome-length-bp <bp> --write-record
+# measurements 4 and 5: on the BGC Annotate tree of each benchmark genome annotated over every gene (`funsuite consolidate --every-gene`, then `funsuite bgc-annotate`: the campaign runner's `--genome-wide`
+# makes the trees and keeps the three files these read, docs/benchmarks/calibration_campaign.md section 2). A tree is read through ResultsLayout, any number of trees in one command, each genome and the pool by host context;
+# measurement 4 uses the trees of one host context (both), measurement 5 those of each context (both, animal, plant, unknown)
+python tests/benchmark/virulence_calibration.py m4 --tree readings/both/<genome 1> --tree readings/both/<genome 2> ... --write-record
+python tests/benchmark/virulence_calibration.py m5 --tree readings/both/<genome 1> --tree readings/animal/<genome 1> ... --write-record   # the genome's length is the report's; --genome-length-bp overrides it for one tree
 ```
 
 After a measurement is run, list it in `policies.P19.release_gate.measurements` (`{date, source, record_sha256}`, as `cal.recorded_measurements()` prints) and, for a classifier, write its constant under
@@ -342,15 +344,23 @@ the default host is the design of the `unknown_host` call (`judgement_calls.unkn
 
 ## 4b. Measurements 4 and 5 (the harness)
 
-* **4, the secretome recall penalty.** `m4 --tree` reads a BGC Annotate tree of a benchmark genome whose annotation covers every gene: the PHI-base reference proteins the genome holds are its genes with a positive `phi_hit` at
-  identity >= 0.95 and coverage >= 0.90 (the gene is the reference or a copy of it), and the penalty is the share whose secretion class is not `classical`; a gene with no class is not assessed. Needs SignalP 6, a
-  licensed copy, on the host. The literature value is 8 to 16 % (Jones et al. 2021, doi:10.1038/s41598-021-99363-0). Measurement 4 must exist before the secretion gate may lower any level
+* **4, the secretome recall penalty.** `m4 --tree` (repeated for each genome) reads the BGC Annotate tree of each benchmark genome annotated over every gene: the PHI-base reference proteins the genome holds are its genes with a positive `phi_hit` at
+  identity >= 0.95 and coverage >= 0.90 (the gene is the reference or a copy of it), and the penalty is the share whose secretion class is not `classical`; a gene with no class is not assessed. **It is reported by stratum**: all the
+  reference proteins, the **effector-labelled** ones (a positive claim of PHI-base's `effector (plant avirulence determinant)` phenotype) and the others, for each genome and pooled by host context, and a stratum with fewer than 30
+  assessed proteins prints `not assessed at this depth` (the minimum-n rule: one number for every stage), never a rate or an interval. **The literature value, 8 to 16 % (Jones et al. 2021, doi:10.1038/s41598-021-99363-0), is the share of confirmed effectors that
+  signal-peptide prediction misses, so it compares with the effector-labelled stratum alone**; the other reference proteins (kinases, transporters, transcription factors whose deletion reduced virulence) are not expected to be secreted, and their
+  share failing the gate says nothing about that value. Measured on 2026-12-03 (the proteomes of the six campaign genomes searched against PHI-base 4.19 with the annotator's own options): 801 reference proteins, 3 of them
+  effector-labelled (*F. graminearum* 2, *B. cinerea* 1), so the effector stratum is `not assessed at this depth` on these genomes, in each and pooled (`calibration_campaign.md` section 2 has the table). The measurement needs SignalP 6 (a member of the
+  InterProScan run), DeepLoc 2.1 (the GPI-anchor proxy) and a transmembrane source, DeepTMHMM2 or Phobius (a protein is `classical` only when its topology was assessed): a tree where one did not run, or where no gene is `classical`, is refused naming the tool
+  (the Linux host's first batch ran without a transmembrane source: every secreted protein would have counted as failing). Measurement 4 must exist before the secretion gate may lower any level
   (`secretion_lowering_requires`).
-* **5, the false-positive load.** `m5 --tree --genome-length-bp` counts the genes whose virulence block holds `supported` or `candidate` per megabase, by association and level. It needs a run over every gene of the genome
-  (a Gene Prediction input has one today): on a genome input BGC Annotate annotates the BGCs' genes only, so the genome runs of the calibration campaign (`calibration_campaign.md`) cannot give measurements 4 and 5 until BGC Mining can put every gene of a genome in the scope.
+* **5, the false-positive load.** `m5 --tree` (repeated) counts the genes whose virulence block holds `supported` or `candidate` per megabase, by association and level, for each genome (the length is the one the tree's report records, `metadata.scope.every_gene.length_bp`,
+  or `--genome-length-bp` for one tree) and pooled as a length-weighted rate; a gene two BGCs list is one gene. **Trees of different host contexts are never pooled**: a gene's association depends on the host context (`both` pools plant and animal and cannot be read per track), so the
+  campaign annotates each genome under `both`, `animal`, `plant` and `unknown` and the record states the load under each.
 
-The functions (`secretome_penalty`, `candidates_per_megabase`, `evaluate_scores`) and the two commands are tested on small synthetic tables; the commands were run on a planted tree for their column formats only, and no result of
-measurements 3 to 5 is recorded.
+The functions (`secretome_penalty`, `secretome_by_stratum`, `candidates_per_megabase`, `pool_candidates`, `evaluate_scores`) and the two commands are tested on small synthetic tables and trees (either layout, several trees, the refusals).
+`m5` was run on the readings of a real tree (an 84 kb cut of *A. fumigatus* chromosome 6, 27 genes annotated under the four host contexts by the campaign runner's steps, `calibration_campaign.md` section 9), where the load differed by context
+(23 candidates under `both`, 16 `animal`, 14 `plant`, 11 `unknown`); `m4` refused the same tree, which has no InterProScan run and so no SignalP, DeepLoc or transmembrane source. No result of measurements 3 to 5 beyond measurement 3's is recorded.
 
 ## 5. Corrections to the earlier numbers
 
@@ -367,5 +377,5 @@ measurements 3 to 5 is recorded.
 * A same-species hit (the genome's own gene in PHI-base) is the near-identical stratum on the plant track and has no animal floor (7 strong, 40 weak queries); the replication in the animal track is too small to say.
 * The E2 and E3 targets (0.85 and 0.75), the prior term, the realistic rate and the undeclared host are data with a reason each (`policies.P19.release_gate.judgement_calls`; each is a judgement call that the maintainers may overturn): edit the data and re-run `m1` and `m1b`. The 30-query minimum and the 0.03 gain are constants of `virulence_calibration.py`.
 * EffectorP's overlap is by sequence, not by species; EffectorP's own validation set has 6 proteins in PHI-base.
-* Measurements 4 and 5 are not run (they need the genomes of the calibration budget); until 4 exists the secretion gate lowers no level (`secretion_lowering_requires`).
+* Measurements 4 and 5 are not run (their commands, the genome-wide annotation they read and the campaign runner's `--genome-wide` steps are built; the runs are one genome after another on a Linux host with SignalP 6, DeepLoc 2.1 and DeepTMHMM2, `calibration_campaign.md` section 2); until 4 exists the secretion gate lowers no level (`secretion_lowering_requires`). The six genomes hold three effector-labelled PHI-base reference proteins, so measurement 4 states no rate for the stratum the literature value is about.
 * Measurement 3's gold set is one species (206 proteins, mammalian hosts) and its negatives are tested mutants; the paper's own *A. fumigatus* set is not reproduced (§4). A calibration on another Pezizomycotina species or on human-pathogen families would need proteins this asset does not hold.

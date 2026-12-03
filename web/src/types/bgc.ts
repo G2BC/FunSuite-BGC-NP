@@ -1672,8 +1672,8 @@ export interface GeneFeature {
 }
 
 /**
- * A gene of a Gene Prediction sequence that no consolidated BGC lists (T614; data dictionary §2.K, `ConsolidatedSampleReport.genes_outside_bgcs`): with
- * Gene Prediction BGC Annotate annotates every protein Gene Prediction kept, the genes of the BGCs and these. It has the identity of a gene of a BGC (locus tag, the input's labels,
+ * A gene of a Gene Prediction sequence, or of a genome consolidated with `--every-gene` (`metadata.every_gene`), that no consolidated BGC lists (data dictionary §2.K, `ConsolidatedSampleReport.genes_outside_bgcs`): with
+ * Gene Prediction BGC Annotate annotates every protein Gene Prediction kept, the genes of the BGCs and these, and so it does for a genome asked for every gene. It has the identity of a gene of a BGC (locus tag, the input's labels,
  * coordinates, strand) and the `scaffold` it lies on; `annotations` holds no CoreFinder label (CoreFinder reads the cluster GenBank of a BGC a detector called and never a whole sequence, T823), `function` /
  * `is_core` / `is_tailoring` the gene kind they give; `detector_support` and `origins` hold no detector. BGC Annotate's `annotation` (with `bgc_ids` `[]`) is set
  * by the server's merge.
@@ -4354,7 +4354,7 @@ export interface ConsolidatedSampleReport {
   tier_summary: Record<string, number>;
   class_summary: Record<string, number>;
   bgcs: ConsolidatedBGC[];
-  /** The genes of a Gene Prediction sequence that no BGC lists (T614): BGC Annotate annotates them with the genes of the BGCs. Absent or `null` is "not recorded" (an input that did not come from Gene Prediction, or a report written before T614), `[]` a Gene Prediction input whose every gene a BGC lists. */
+  /** The genes of a Gene Prediction sequence that no BGC lists: BGC Annotate annotates them with the genes of the BGCs. Absent or `null` is "not recorded" (an input that did not come from Gene Prediction and was not consolidated with `--every-gene`, whose `metadata.every_gene` `{ sequences, length_bp, genes }` records the genome, or a report written before they were recorded), `[]` a Gene Prediction input whose every gene a BGC lists. */
   genes_outside_bgcs?: OutsideBgcGene[] | null;
   /** Candidate captains of the starfish run; absent in reports written before T77. */
   starfish_captains?: StarfishCaptain[];

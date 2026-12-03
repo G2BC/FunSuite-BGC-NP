@@ -76,6 +76,7 @@ from ..consolidation.genome_io import GenBankHoldsNoRecord, read_gene_translatio
 from .. import __version__ as FUNSUITE_VERSION
 from .. import ec_nomenclature, go_ontology, provenance
 from ..consolidation.models import (
+    EVERY_GENE_KEY,
     AnnotationEvidence,
     AnnotationToolRun,
     AnnotationWarning,
@@ -88,7 +89,7 @@ from ..host_context import DEFAULT_HOST_CONTEXT, HOST_CONTEXT_OPTION, check_host
 from .reference_holdout import REFERENCE_HOLDOUT_OPTION, HoldoutRequest, HoldoutTally, kcb_not_applied
 from ..pipeline_steps import BGC_ANNOTATE
 from ..reporting import CommandStopped, TimeLimit
-from ..defaults import TOOL_DEFAULTS
+from ..defaults import TOOL_DEFAULTS, TOOL_TIMEOUTS_MIN
 from ..step_status import annotate_status
 from ..results_layout import FOLDERS, ResultsLayout, work_dir
 from ..run_record import WEB_SOURCE
@@ -211,6 +212,26 @@ class GeneInScope:
     gene_prediction_flags: tuple[str, ...] | None = None
 
 
+#: The time limit (minutes) of BGC Annotate over every gene of a genome when the command names none: ``TOOL_TIMEOUTS_MIN["interproscan"]``, the hang guard of a whole-genome
+#: InterProScan run (53 to 80 hours measured on a laptop), not an estimate of this run. A run over the genes of the BGCs keeps ``TOOL_TIMEOUTS_MIN["bgc_annotate"]``.
+EVERY_GENE_TIMEOUT_MIN = TOOL_TIMEOUTS_MIN["interproscan"]
+
+
+def every_gene_limit_problem(scope: AnnotationScope, timeout_min: float | None) -> str | None:
+    """The sentence that refuses a limit of a run over every gene of a genome that is no more than a run over the genes of the BGCs gets (``TOOL_TIMEOUTS_MIN["bgc_annotate"]``,
+    24 hours), or ``None``: a genome has 10,000 to 14,000 genes and a whole-genome InterProScan run alone took 53 to 80 hours on a laptop, so such a run would be stopped hours in.
+    A caller that names no limit (``None``) gets :data:`EVERY_GENE_TIMEOUT_MIN`; ``funsuite bgc-annotate`` always names one (its option's default is the production limit)."""
+    production = TOOL_TIMEOUTS_MIN["bgc_annotate"]
+    if not scope.over_every_gene or timeout_min is None or timeout_min > production:
+        return None
+    return (
+        f"BGC Annotate would annotate every gene of this genome ({len(scope.genes)} genes, {len(scope.proteins)} distinct proteins: the consolidated report was made with "
+        f"--every-gene) under a time limit of {timeout_min:g} minutes, the limit of a run over the genes of the BGCs. A whole genome takes hours to days (whole-genome InterProScan alone "
+        f"took 53 to 80 hours on a laptop) and the step would be stopped hours in: give a larger --timeout-min (the standalone whole-genome InterProScan run is limited to "
+        f"{EVERY_GENE_TIMEOUT_MIN} minutes), or timeouts.bgc_annotate in config/config.yaml for a Snakemake run."
+    )
+
+
 @dataclass(frozen=True)
 class AnnotationScope:
     """What a BGC Annotate run annotates (spec §1): the genes of every consolidated BGC, by locus tag, the BGCs, and
@@ -230,14 +251,17 @@ class AnnotationScope:
     #: record): ``reference_homology`` resolves it against the pinned NCBI taxonomy to give every reference hit its taxon relation
     #: (T437). Read, never guessed.
     sample_taxon: Mapping[str, str | None] = field(default_factory=dict)
-    #: With Gene Prediction (T614) the scope also holds every gene no BGC lists (``genes`` then counts them too): how many the consolidated report records. ``None``: not recorded, the
-    #: input did not come from Gene Prediction (the scope is the BGC genes, as always) or the report was written before T614.
+    #: With Gene Prediction, or for a genome consolidated over every gene, the scope also holds every gene no BGC lists (``genes`` then counts them too): how many the consolidated
+    #: report records. ``None``: not recorded, the input did not come from Gene Prediction and was not consolidated over every gene (the scope is the BGC genes, as always) or the report records none (it was written before the genes outside the BGCs were recorded).
     genes_outside_bgcs: int | None = None
     #: ``metadata.input_from_step`` of the consolidated report (``gene_prediction`` for a Gene Prediction input), when it records one.
     input_from_step: str | None = None
     #: The BGC Mining tools a web job ran, as it recorded them (``metadata.parameters.bgc_mining.mining_tools`` of the consolidated report); ``None``: the report records
     #: none (the command line and Snakemake write no job parameters). Read only to word the ``not_requested`` reason of an annotator that reads a tool not among them (T436 item 2).
     bgc_mining_tools: tuple[str, ...] | None = None
+    #: What the consolidated report records of a genome consolidated over every gene (``metadata.every_gene``, ``funsuite consolidate --every-gene``): ``sequences``, ``length_bp``
+    #: and ``genes``; ``None`` for any other input. The scope then also holds every gene no BGC lists (``genes_outside_bgcs``).
+    every_gene: Mapping[str, int] | None = None
 
     def description(self) -> dict[str, Any]:
         """The scope as the report's ``metadata.scope`` records it. A Gene Prediction input adds ``input_from_step``, ``genes_in_bgcs`` and ``genes_outside_bgcs`` (T614; an input
@@ -265,7 +289,17 @@ class AnnotationScope:
             recorded = [gene for gene in self.genes.values() if gene.gene_prediction_flags is not None]
             if recorded:
                 record["genes_weak_gene_model"] = sum(1 for gene in recorded if WEAK_GENE_MODEL_FLAG in (gene.gene_prediction_flags or ()))
+        elif self.every_gene is not None:
+            # a genome consolidated over every gene (consolidate --every-gene): the genes of the BGCs and the genes no BGC lists, and what the genome is (a per-megabase count divides by it)
+            record["genes_in_bgcs"] = sum(1 for gene in self.genes.values() if gene.bgc_ids)
+            record["genes_outside_bgcs"] = self.genes_outside_bgcs
+            record[EVERY_GENE_KEY] = dict(self.every_gene)
         return record
+
+    @property
+    def over_every_gene(self) -> bool:
+        """Whether this scope is a genome consolidated over every gene (a Gene Prediction input is not: it always records every gene it kept)."""
+        return self.every_gene is not None and self.input_from_step is None
 
 
 #: Why a Gene Prediction input's scope holds the BGC genes alone: its BGC Mining report records no genes outside the BGCs (it was written before T614; never inferred).
@@ -303,8 +337,8 @@ def load_scope(consolidated_json: Path) -> AnnotationScope:
     The genes are those of every ``ConsolidatedBGC.genes`` (no flank), each with the BGCs that list it; their
     translations are read from the GenBank the consolidation wrote beside the report (``fungi_bgc_consolidated.gbk``,
     the input's own records), matched by locus tag, scaffold and coordinates. **With Gene Prediction (T614, decided 2026-10-31) the scope is every
-    protein Gene Prediction kept**: the report's ``genes_outside_bgcs`` (the genes no BGC lists) are in it too, each with no BGC (``bgc_ids`` empty); any other
-    input keeps the genes of the BGCs alone. A report that is missing, unreadable or
+    protein Gene Prediction kept**: the report's ``genes_outside_bgcs`` (the genes no BGC lists) are in it too, each with no BGC (``bgc_ids`` empty); so are they for a
+    genome consolidated with ``--every-gene`` (``metadata.every_gene``); any other input keeps the genes of the BGCs alone. A report that is missing, unreadable or
     not a BGC Mining report, and genes without that GenBank, are a :class:`ReportInputError` naming the file.
     """
     path = Path(consolidated_json).expanduser().resolve()
@@ -423,7 +457,17 @@ def load_scope(consolidated_json: Path) -> AnnotationScope:
         genes_outside_bgcs=None if report.genes_outside_bgcs is None else len(report.genes_outside_bgcs),
         input_from_step=str(step_0) if step_0 else None,
         bgc_mining_tools=_recorded_mining_tools(report.metadata),
+        every_gene=_recorded_every_gene(report.metadata) if report.genes_outside_bgcs is not None else None,
     )
+
+
+def _recorded_every_gene(metadata: Mapping[str, Any] | None) -> dict[str, int] | None:
+    """``metadata.every_gene`` of the consolidated report (the sequences, their length and the genes), or ``None`` when it records none or a malformed one: a report is never
+    read as consolidated over every gene by a guess."""
+    record = (metadata or {}).get(EVERY_GENE_KEY)
+    if not isinstance(record, Mapping) or not all(isinstance(record.get(key), int) and not isinstance(record.get(key), bool) for key in ("sequences", "length_bp", "genes")):
+        return None
+    return {key: int(record[key]) for key in ("sequences", "length_bp", "genes")}
 
 
 def _recorded_mining_tools(metadata: Mapping[str, Any] | None) -> tuple[str, ...] | None:
@@ -1355,7 +1399,16 @@ def run_bgc_annotate(
             with lock:
                 log(line)
 
-    limit = TimeLimit.start(BGC_ANNOTATE, timeout_min, tool=f"BGC Annotate of {scope.sample_id}")
+    problem = every_gene_limit_problem(scope, timeout_min)
+    if problem:
+        raise ValueError(problem)  # before the first annotator, not hours into the run
+    # A genome annotated over every gene (10,000 to 14,000 genes) is hours to days of InterProScan and the other annotators: a caller that names no limit gets that of a
+    # whole-genome InterProScan run (a hang guard, never an estimate), and the log says so before the first annotator.
+    limit = TimeLimit.start(
+        BGC_ANNOTATE, EVERY_GENE_TIMEOUT_MIN if scope.over_every_gene and timeout_min is None else timeout_min, tool=f"BGC Annotate of {scope.sample_id}"
+    )
+    if scope.over_every_gene:
+        say(f"BGC Annotate over every gene of the genome: {len(scope.genes)} gene(s), {len(scope.proteins)} distinct protein(s); time limit {limit.minutes:g} min (--timeout-min)")
     context = AnnotatorContext(
         sample_id=scope.sample_id,
         sample_dir=scope.sample_dir,

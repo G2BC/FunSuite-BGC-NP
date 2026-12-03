@@ -426,21 +426,32 @@ class ConsensusMerger:
 
         return consolidated_bgcs
 
+    @staticmethod
+    def _input_records(assembly_record: Any | None) -> dict[str, Any]:
+        """The records of the input by their own ids, each once (the dictionary's unversioned aliases are not records of their own)."""
+        if isinstance(assembly_record, dict):
+            return {rec.id: rec for rec in assembly_record.values() if getattr(rec, "id", "")}
+        if isinstance(assembly_record, list):
+            return {rec.id: rec for rec in assembly_record if getattr(rec, "id", "")}
+        if assembly_record is not None and getattr(assembly_record, "id", ""):
+            return {assembly_record.id: assembly_record}
+        return {}
+
+    def input_extent(self, assembly_record: Any | None) -> dict[str, int]:
+        """What the input is: ``sequences`` (its records) and ``length_bp`` (their lengths added, the genome's size a per-megabase count divides by). A record whose
+        length is not known counts as a sequence and adds nothing (never guessed)."""
+        records = self._input_records(assembly_record)
+        return {"sequences": len(records), "length_bp": sum(self._contig_length(scaffold, assembly_record) or 0 for scaffold in records)}
+
     def genes_outside_bgcs(self, assembly_record: Any | None, bgcs: Sequence[ConsolidatedBGC]) -> list[OutsideBgcGene]:
-        """Every gene of the input that no BGC of ``bgcs`` lists, in record then position order (T614: with Gene Prediction BGC Annotate annotates every protein Gene Prediction kept).
+        """Every gene of the input that no BGC of ``bgcs`` lists, in record then position order (with Gene Prediction, or when the consolidation is asked for every gene of a
+        genome, BGC Annotate annotates the genes no BGC lists as well).
 
         The genes are made by the same code as a BGC's (:meth:`_consolidate_genes` over the whole record, with no prediction to read): the input's identity (locus
         tag, labels, coordinates, strand), the kind ``NO_GENE_KIND`` and no detector support. A gene a BGC lists, in any of its parts, is not outside. Each record of the
-        assembly is read once (the dictionary's unversioned aliases are not records of their own).
+        assembly is read once (:meth:`_input_records`).
         """
-        if isinstance(assembly_record, dict):
-            records = {rec.id: rec for rec in assembly_record.values() if getattr(rec, "id", "")}
-        elif isinstance(assembly_record, list):
-            records = {rec.id: rec for rec in assembly_record if getattr(rec, "id", "")}
-        elif assembly_record is not None and getattr(assembly_record, "id", ""):
-            records = {assembly_record.id: assembly_record}
-        else:
-            records = {}
+        records = self._input_records(assembly_record)
         listed = {gene.locus_tag for bgc in bgcs for gene in bgc.genes}
         outside: list[OutsideBgcGene] = []
         for scaffold in records:

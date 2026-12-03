@@ -46,6 +46,14 @@ if command == "bgc-mining":
     os.makedirs(os.path.join(tree, "d_step2_bgc_annotate"), exist_ok=True)
     with open(os.path.join(tree, "mined.txt"), "w") as handle:
         handle.write("mined")
+if command == "bgc-annotate":
+    # what a real run leaves for the measurements: the gene table, PHI-base's evidence table and the report, which says the host context of the run
+    step = os.path.join(sys.argv[2], "d_step2_bgc_annotate")
+    context = sys.argv[sys.argv.index("--host-context") + 1] if "--host-context" in sys.argv else "unknown"
+    for folder, name, text in (("exports", "fungi_bgc_annotated_genes.tsv", "locus_tag\\n"), ("evidence", "phibase.tsv", "locus_tag\\n"), ("", "bgc_annotate.json", json.dumps({"metadata": {"host_context": context}}))):
+        os.makedirs(os.path.join(step, folder), exist_ok=True)
+        with open(os.path.join(step, folder, name), "w") as handle:
+            handle.write(text)
 print("stand-in " + command)
 """
 
@@ -309,11 +317,16 @@ def test_every_option_of_every_command_is_one_the_pipeline_parses(campaign, tmp_
     from funsuite_bgc_np.cli import build_parser
 
     parser = build_parser()
-    plan = campaign.build_plan(tmp_path / SAMPLE, tmp_path / "root", 3, campaign.Options(tax_id="1", antismash_profile="standard", no_deeptmhmm2=True))
+    plan = campaign.build_plan(tmp_path / SAMPLE, tmp_path / "root", 3, campaign.Options(tax_id="1", antismash_profile="standard", no_deeptmhmm2=True, genome_wide=True, genome_wide_no_deeptmhmm2=True))
     for step in plan:
         if step.kind == "run":
             args = parser.parse_args(list(step.argv[1:]))  # exits (and fails the test) on an unknown option or value
             assert args.command == step.argv[1]
+    consolidate = parser.parse_args(list(next(step for step in plan if step.name == "12-consolidate-genome-wide").argv[1:]))
+    assert consolidate.every_gene is True and consolidate.skip_bigscape is True and consolidate.tax_id == "1" and consolidate.asked_tools == "antismash,fbgm,funbgcex"
+    genome_wide = parser.parse_args(list(next(step for step in plan if step.name == "13-bgc-annotate-genome-wide-both").argv[1:]))
+    assert genome_wide.host_context == "both" and genome_wide.timeout_min == campaign.GENOME_WIDE_TIMEOUT_MIN > 1440 and genome_wide.no_deeptmhmm2 is True
+    assert genome_wide.annotators == ",".join(campaign.GENOME_WIDE_ANNOTATORS)
     annotate = parser.parse_args(list(next(step for step in plan if step.name == "02-bgc-annotate").argv[1:]))
     assert annotate.annotators == ",".join(campaign.ANNOTATORS) and annotate.no_deeptmhmm2 is True and annotate.reference_search_depth == 25
     holdout = parser.parse_args(list(next(step for step in plan if step.name == "06-bgc-annotate-species").argv[1:]))
@@ -337,6 +350,24 @@ def test_the_annotators_and_preflight_cover_what_the_commands_need(campaign):
     assert {"busco_lineages", "taxdump"} <= needed  # what self_resistance needs, and the pre-flight audits it
 
 
+def test_the_genome_wide_annotators_and_preflight_cover_what_the_commands_need(campaign):
+    from funsuite_bgc_np import setup_tools
+    from funsuite_bgc_np.bgc_annotate import runner  # noqa: F401 (registers the annotators)
+    from funsuite_bgc_np.bgc_annotate.annotator import ANNOTATORS as REGISTRY
+    from funsuite_bgc_np.bgc_annotate.annotator import resolve_annotators
+
+    resolved = resolve_annotators(list(campaign.GENOME_WIDE_ANNOTATORS))  # an annotator that reads another's run or rows is listed with its maker
+    assert {annotator.name for annotator in resolved} == set(campaign.GENOME_WIDE_ANNOTATORS) <= set(REGISTRY)
+    for context in campaign.GENOME_WIDE_HOST_CONTEXTS:
+        needed = set(setup_tools.required_tools_for_step("bgc_annotate", annotators=list(campaign.GENOME_WIDE_ANNOTATORS), host_context=context))
+        assert needed <= set(campaign.PREFLIGHT_TOOLS) | set(campaign.GENOME_WIDE_PREFLIGHT_TOOLS), (context, needed)
+    assert "host_localization" not in campaign.GENOME_WIDE_ANNOTATORS  # no association, level or secretion class reads its rows
+    # the annotators the two measurements read: PHI-base's rows and the classifiers' (the association), the secretion class's sources (the topology and the signal peptide) and the family rows
+    assert {"phibase", "virulence_families", "effector_predict", "funvfpred", "localization", "interproscan_ingest", "merops"} == set(campaign.GENOME_WIDE_ANNOTATORS)
+    assert set(campaign.GENOME_WIDE_HOST_CONTEXTS) == {"both", "plant", "animal", "unknown"}
+    assert set(campaign.GENOME_WIDE_ANNOTATORS) - set(campaign.ANNOTATORS) == {"merops", "localization", "phibase", "virulence_families", "effector_predict", "funvfpred"}
+
+
 def test_the_guide_quotes_what_the_runner_runs(campaign):
     text = GUIDE.read_text(encoding="utf-8")
     assert ",".join(campaign.ANNOTATORS) in text and ",".join(campaign.MINING_TOOLS) in text
@@ -347,6 +378,129 @@ def test_the_guide_quotes_what_the_runner_runs(campaign):
     assert "GCF_028828025.1" not in text  # a different strain (IBT 27055): not one of the six
     for option in ("--skip-bigscape", "--skip-bgc-map", "--skip-reassembly", "--holdout species", "--holdout genus", "--no-deeptmhmm2", "--antismash-profile", "--reference-search-depth all"):
         assert option in text
+    assert ",".join(campaign.GENOME_WIDE_ANNOTATORS) in text and "--genome-wide" in text and "--every-gene" in text and "--genome-wide-no-deeptmhmm2" in text
+
+
+# --------------------------------------------------------------------------- the genome-wide tree (virulence measurements 4 and 5)
+
+
+def genome_wide_plan(campaign, tmp_path, **options):
+    return campaign.build_plan(tmp_path / SAMPLE, tmp_path / "root", 6, campaign.Options(tax_id="227321", genome_wide=True, **options))
+
+
+def test_the_genome_wide_tree_is_optional_and_the_plan_without_it_is_what_it_was(campaign, tmp_path):
+    without = campaign.build_plan(tmp_path / SAMPLE, tmp_path / "root", 6, campaign.Options(tax_id="227321"))
+    assert [step.name for step in without][-1] == "10-curated-join-genus" and len(without) == 12 and not any("genome-wide" in step.name for step in without)
+    preflight = next(step for step in without if step.name == "00-preflight").argv
+    assert preflight[preflight.index("--tools") + 1] == ",".join(campaign.PREFLIGHT_TOOLS)  # the pre-flight of the other trees lists nothing of the genome-wide set
+    with_ = genome_wide_plan(campaign, tmp_path)
+    assert [step.name for step in with_][:12] == [step.name for step in without] and [step.argv for step in with_][:12][3] == [step.argv for step in without][3]  # the first twelve steps are the same
+
+
+def test_the_genome_wide_steps_copy_consolidate_annotate_and_keep_each_host_context(campaign, tmp_path):
+    plan = genome_wide_plan(campaign, tmp_path)
+    names = [step.name for step in plan if int(step.name[:2]) >= 11]
+    assert names == [
+        "11-copy-genome-wide", "12-consolidate-genome-wide",
+        "13-bgc-annotate-genome-wide-both", "14-keep-readings-both",
+        "15-bgc-annotate-genome-wide-animal", "16-keep-readings-animal",
+        "17-bgc-annotate-genome-wide-plant", "18-keep-readings-plant",
+        "19-bgc-annotate-genome-wide-unknown", "20-keep-readings-unknown",
+    ]  # fmt: skip
+    by_name = {step.name: step for step in plan}
+    production, tree = tmp_path / "root" / "production" / SAMPLE, tmp_path / "root" / "genome-wide" / SAMPLE
+    assert (by_name["11-copy-genome-wide"].kind, by_name["11-copy-genome-wide"].src, by_name["11-copy-genome-wide"].dst) == ("copy", production, tree)  # no detector runs again
+    consolidate = list(by_name["12-consolidate-genome-wide"].argv)
+    assert consolidate[:3] == ["funsuite", "consolidate", str(tree)] and consolidate[consolidate.index("--assembly") + 1] == str(tmp_path / SAMPLE)
+    assert "--every-gene" in consolidate and "--skip-bigscape" in consolidate and consolidate[consolidate.index("--asked-tools") + 1] == "antismash,fbgm,funbgcex"
+    assert consolidate[consolidate.index("--tax-id") + 1] == "227321" and not {"bgc-mining", "--tools", "--run-corefinder"} & set(consolidate)  # the report is written again; no tool runs
+    for context in campaign.GENOME_WIDE_HOST_CONTEXTS:
+        annotate = next(list(step.argv) for step in plan if step.name.endswith(f"genome-wide-{context}"))
+        assert annotate[:3] == ["funsuite", "bgc-annotate", str(tree)] and annotate[annotate.index("--host-context") + 1] == context
+        assert annotate[annotate.index("--annotators") + 1] == ",".join(campaign.GENOME_WIDE_ANNOTATORS)
+        assert int(annotate[annotate.index("--timeout-min") + 1]) == campaign.GENOME_WIDE_TIMEOUT_MIN and "--no-deeptmhmm2" not in annotate
+        keep = by_name[f"{int(next(s.name for s in plan if s.name.endswith(f'genome-wide-{context}'))[:2]) + 1:02d}-keep-readings-{context}"]
+        assert (keep.kind, keep.src, keep.dst) == ("keep", tree, tmp_path / "root" / "readings" / context / SAMPLE)
+    assert list(campaign.GENOME_WIDE_HOST_CONTEXTS) == ["both", "animal", "plant", "unknown"]  # the long run first (every track's evidence); animal before plant, so that FunVFPred runs once (the cache is one manifest an annotator that a context gates off loses)
+
+
+def test_the_genome_wide_run_never_leaves_deeptmhmm2_out_unless_asked_and_audits_what_it_needs(campaign, tmp_path):
+    plan = genome_wide_plan(campaign, tmp_path, no_deeptmhmm2=True)  # the other trees' switch
+    annotate = {step.name: step.argv for step in plan if "annotate" in step.name}
+    assert "--no-deeptmhmm2" in annotate["02-bgc-annotate"] and "--no-deeptmhmm2" not in annotate["13-bgc-annotate-genome-wide-both"]  # measurement 4 needs a transmembrane source
+    left_out = genome_wide_plan(campaign, tmp_path, genome_wide_no_deeptmhmm2=True, genome_wide_timeout_min=20000)
+    both = next(step.argv for step in left_out if step.name == "13-bgc-annotate-genome-wide-both")
+    assert "--no-deeptmhmm2" in both and both[both.index("--timeout-min") + 1] == "20000"
+    preflight = next(step.argv for step in plan if step.name == "00-preflight")
+    tools = preflight[preflight.index("--tools") + 1].split(",")
+    assert set(campaign.GENOME_WIDE_PREFLIGHT_TOOLS) <= set(tools) and {"signalp6", "deeploc2"} <= set(tools) and len(tools) == len(set(tools))
+
+
+def test_a_genome_wide_time_limit_that_bgc_annotate_would_refuse_is_refused_before_anything_runs(campaign, setup, capsys):
+    from funsuite_bgc_np.defaults import TOOL_TIMEOUTS_MIN
+
+    assert campaign.PRODUCTION_ANNOTATE_TIMEOUT_MIN == TOOL_TIMEOUTS_MIN["bgc_annotate"] < campaign.GENOME_WIDE_TIMEOUT_MIN == TOOL_TIMEOUTS_MIN["interproscan"]
+    for limit in ("1440", "60"):
+        with pytest.raises(SystemExit):
+            setup.run("--genome-wide", "--genome-wide-timeout-min", limit)
+        assert "stop the run after the hours" in capsys.readouterr().err
+    assert setup.calls() == [] and not setup.root.exists()
+    assert setup.run("--dry-run", "--genome-wide", "--genome-wide-timeout-min", "1441") == 0  # the command refuses nothing above its production limit
+    assert setup.run("--dry-run", "--no-holdout") == 0  # without --genome-wide the limit is no concern of the runner's
+
+
+def test_the_genome_wide_options_belong_to_genome_wide(campaign, setup, capsys):
+    for option in (["--genome-wide-no-deeptmhmm2"], ["--genome-wide-timeout-min", "20000"]):
+        with pytest.raises(SystemExit):
+            setup.run("--dry-run", *option)
+        assert "belong to --genome-wide" in capsys.readouterr().err
+    assert setup.run("--dry-run") == 0 and "genome-wide" not in capsys.readouterr().out
+    assert setup.run("--dry-run", "--genome-wide") == 0
+    out = capsys.readouterr().out
+    assert "12-consolidate-genome-wide: " in out and "--every-gene" in out and "20-keep-readings-unknown" in out and setup.calls() == []
+
+
+def test_a_genome_wide_run_keeps_the_readings_of_each_host_context_apart(setup):
+    assert setup.run("--genome-wide") == 0
+    root = setup.root
+    assert [call[0] for call in setup.calls()][9:] == ["consolidate", "bgc-annotate", "bgc-annotate", "bgc-annotate", "bgc-annotate"]
+    for context in ("both", "animal", "plant", "unknown"):  # the tree was annotated four times, each time over the last; the readings of each are kept
+        kept = root / "readings" / context / SAMPLE / "d_step2_bgc_annotate"
+        assert json.loads((kept / "bgc_annotate.json").read_text())["metadata"]["host_context"] == context
+        assert (kept / "exports" / "fungi_bgc_annotated_genes.tsv").is_file() and (kept / "evidence" / "phibase.tsv").is_file()
+        assert sorted(path.name for path in kept.rglob("*") if path.is_file()) == ["bgc_annotate.json", "fungi_bgc_annotated_genes.tsv", "phibase.tsv"]  # three files, nothing else
+    assert json.loads((root / "genome-wide" / SAMPLE / "d_step2_bgc_annotate" / "bgc_annotate.json").read_text())["metadata"]["host_context"] == "unknown"  # the tree is the last run's
+    rows = setup.record()
+    assert len(rows) == 22 and rows[-1]["step"] == "20-keep-readings-unknown" and rows[-1]["status"] == "ok" and {row["status"] for row in rows} <= {"ok", "skipped"}
+    assert setup.run("--genome-wide") == 0  # a second run: the tree is kept, every command runs again, the readings are written again
+    assert [row["status"] for row in setup.record() if row["step"] == "11-copy-genome-wide"] == ["ok", "skipped"]
+
+
+def test_a_keep_step_names_the_file_the_annotation_did_not_write(setup, capsys):
+    from_stand_in = setup.stand_in.read_text()
+    setup.stand_in.write_text(from_stand_in.replace('("", "bgc_annotate.json", ', '("", "not_the_report.json", '))
+    assert setup.run("--genome-wide") == 1
+    out = capsys.readouterr().out
+    failed = [line for line in out.splitlines() if line.startswith("FAILED")]
+    assert len(failed) == 1 and "14-keep-readings-both" in failed[0] and "bgc_annotate.json" in out and "did not write it" in out
+    assert not list((setup.root / "readings").rglob("*.partial"))  # never a half-written copy
+
+
+@pytest.mark.layout2  # a fresh tree is layout 2 (the suite makes it layout 1 unless a test says so)
+def test_the_files_the_runner_keeps_are_the_files_the_harness_reads(campaign):
+    from funsuite_bgc_np.bgc_annotate.export import ANNOTATED_GENES_TSV
+    from funsuite_bgc_np.results_layout import ResultsLayout
+    from funsuite_bgc_np.step_reports import BGC_ANNOTATE_EXPORTS_DIR, BGC_ANNOTATE_REPORT, bgc_annotate_evidence_table
+
+    logical = (BGC_ANNOTATE_EXPORTS_DIR / ANNOTATED_GENES_TSV, bgc_annotate_evidence_table("phibase"), BGC_ANNOTATE_REPORT)
+    fresh = ResultsLayout(Path("/nowhere"))  # a tree with nothing in it is a fresh one: layout 2
+    for (v2, v1), path in zip(campaign.READING_FILES, logical, strict=True):
+        assert v1 == path.as_posix() and v2 == str(fresh.write_path(path).relative_to("/nowhere"))
+    harness = importlib.util.spec_from_file_location("virulence_calibration_script_for_names", SCRIPT.with_name("virulence_calibration.py"))
+    module = importlib.util.module_from_spec(harness)
+    sys.modules[harness.name] = module  # a dataclass of the script finds its module here
+    harness.loader.exec_module(module)
+    assert {Path(spellings[0]).name for spellings in campaign.READING_FILES} == set(module.TREE_FILES)
 
 
 def test_nothing_internal_is_written_in_the_runner_or_the_guide():
