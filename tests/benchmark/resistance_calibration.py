@@ -32,7 +32,7 @@ import sys
 import tempfile
 import time
 from collections import Counter, defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -1154,14 +1154,11 @@ def cmd_m6(args: argparse.Namespace) -> int:
 # --------------------------------------------------------------------------- the reference survey: which reference can say a flag is wrong or right
 
 
-def need_directory(value: Path | str | None, variable: str, what: str, hint: str) -> Path:
-    """An installed reference directory: the option, else the environment variable, else a loud stop that says what to set."""
-    raw = value or os.environ.get(variable)
-    if not raw:
-        raise SystemExit(f"{what} is not given: pass its option or set {variable} ({hint})")
-    path = Path(raw)
+def need_directory(value: Path | str | None, default: Callable[[], Path], what: str, hint: str) -> Path:
+    """An installed reference directory: the option, else the package's own asset root (``FUNSUITE_<TOOL>_DIR``, else ``third_party/<tool>`` of the checkout), which must exist."""
+    path = Path(value) if value else default()
     if not path.is_dir():
-        raise SystemExit(f"{what} is missing: {path} is not a directory ({hint})")
+        raise SystemExit(f"{what} is missing: {path} is not a directory ({hint}; or pass the directory)")
     return path
 
 
@@ -1173,8 +1170,10 @@ def survey_reference_entry(kind: str, entry: Mapping[str, Any]) -> tuple[list[An
 
 
 def survey_print(table: Mapping[str, Mapping[str, Any]], flagged_total: int, candidates_total: int) -> None:
+    """The survey table: ``err`` and ``conf`` are the verdicts of the stated grade; ``+hyp`` and ``+mem`` the undetermined genes that lean to an error because the only step sentence is hedged or because
+    the entry only says the enzyme is part of the cluster."""
     say(
-        f"{'reference':46s} {'can return':20s} | all {candidates_total:<3d} {'entry':>5s} {'err':>4s} {'conf':>4s} {'undet':>5s} {'homol':>5s} | flagged {flagged_total:<3d} {'entry':>5s} {'err':>4s} {'conf':>4s} {'undet':>5s}"
+        f"{'reference':46s} {'can return':20s} | all {candidates_total:<3d} {'entry':>5s} {'err':>4s} {'+hyp':>4s} {'+mem':>4s} {'conf':>4s} {'undet':>5s} {'homol':>5s} | flagged {flagged_total:<3d} {'entry':>5s} {'err':>4s} {'+hyp':>4s} {'+mem':>4s} {'conf':>4s} {'undet':>5s}"
     )
     for row in table.values():
         c, f = row["candidates"], row["flagged"]
@@ -1183,8 +1182,8 @@ def survey_print(table: Mapping[str, Mapping[str, Any]], flagged_total: int, can
             say(f"{row['title'][:46]:46s} {can:20s} | not computed: it returns no verdict (agreement of two of the pipeline's own rules)")
             continue
         say(
-            f"{row['title'][:46]:46s} {can:20s} | {'':7s} {c['entries']:5d} {c['error']:4d} {c['confirmation']:4d} {c['undetermined']:5d} {c['homologue_only']:5d} | "
-            f"{'':11s} {f['entries']:5d} {f['error']:4d} {f['confirmation']:4d} {f['undetermined']:5d}"
+            f"{row['title'][:46]:46s} {can:20s} | {'':7s} {c['entries']:5d} {c['error']:4d} {c['hedged_error']:4d} {c['membership_only_error']:4d} {c['confirmation']:4d} {c['undetermined']:5d} {c['homologue_only']:5d} | "
+            f"{'':11s} {f['entries']:5d} {f['error']:4d} {f['hedged_error']:4d} {f['membership_only_error']:4d} {f['confirmation']:4d} {f['undetermined']:5d}"
         )
 
 
@@ -1200,9 +1199,13 @@ def cmd_survey(args: argparse.Namespace) -> int:
     binary = diamond_binary()
     if binary is None:
         raise SystemExit("FUNSUITE_MIBIG_BLAST_ENV is not set (or has no bin/diamond): the DIAMOND of the funsuite-mibig-blast environment is the survey's only tool")
-    refhits = need_directory(args.refhits_dir, "FUNSUITE_REFHITS_DIR", "the installed refhits databases", "run `funsuite setup --tools refhits`")
-    phibase = need_directory(args.phibase_dir, "FUNSUITE_PHIBASE_DIR", "the installed PHI-base database", "run `funsuite setup --tools phibase`")
-    tcdb = need_directory(args.tcdb_dir, "FUNSUITE_TCDB_DIR", "the installed TCDB database", "run `funsuite setup --tools tcdb`")
+    from funsuite_bgc_np.phibase_db import phibase_root
+    from funsuite_bgc_np.refhits_db import refhits_root as installed_refhits_root
+    from funsuite_bgc_np.tcdb_db import tcdb_root
+
+    refhits = need_directory(args.refhits_dir, installed_refhits_root, "the installed refhits databases", "run `funsuite setup --tools refhits`")
+    phibase = need_directory(args.phibase_dir, phibase_root, "the installed PHI-base database", "run `funsuite setup --tools phibase`")
+    tcdb = need_directory(args.tcdb_dir, tcdb_root, "the installed TCDB database", "run `funsuite setup --tools tcdb`")
     externals: dict[str, Path] = {}
     for item in args.external or []:
         name, _, location = item.partition("=")
@@ -1275,12 +1278,11 @@ def cmd_survey(args: argparse.Namespace) -> int:
         for accession, sequences in proteomes.items():
             tags = [g["locus_tag"] for g in genes.values() if g["genome"] == accession]
             fasta = write_fasta(sequences, scratch / f"proteome_{accession}.faa")
-            database = sv.makedb(binary, fasta, scratch / f"proteome_{accession}.dmnd")
-            hits = sv.search(binary, database, write_fasta({t: sequences[t] for t in tags}, scratch / f"candidates_{accession}.faa"), scratch / f"paralogues_{accession}.tsv", scratch, args.threads, sv.PARALOGUE_OPTIONS)
+            hits = sv.group_by_query(blastp(fasta, write_fasta({t: sequences[t] for t in tags}, scratch / f"candidates_{accession}.faa"), scratch, args.threads, sv.PARALOGUE_OPTIONS))
             for tag in tags:
                 genes[f"{accession}|{tag}"]["paralogue"] = sorted({r["sseqid"] for r in hits.get(tag, []) if r["sseqid"] != tag})
-            for leftover in (fasta, database):
-                leftover.unlink(missing_ok=True)
+            for leftover in scratch.glob(f"proteome_{accession}.*"):
+                leftover.unlink()
         say(f"candidates with a paralogue at >= {sv.SAME_GENE_IDENTITY:g} % identity and {sv.SAME_GENE_COVERAGE:g} % coverage: {sum(1 for g in genes.values() if g['paralogue'])}")
 
         queries = write_fasta({key: proteomes[g["genome"]][g["locus_tag"]] for key, g in genes.items()}, scratch / "candidates.faa")
@@ -1288,12 +1290,12 @@ def cmd_survey(args: argparse.Namespace) -> int:
         releases: dict[str, Any] = {}
         installed = {"mibig": refhits, "swissprot_fungi": refhits, "mite": refhits, "funbgcs": refhits, "phibase": phibase, "tcdb": tcdb}
         for name, directory in installed.items():
-            database, refs_path = directory / f"{name}.dmnd", directory / f"{name}.refs.tsv"
-            if not database.is_file():
-                raise SystemExit(f"{database} is missing: run `funsuite setup --tools {'refhits' if directory == refhits else name}`")
+            fasta, refs_path = directory / f"{name}.faa", directory / f"{name}.refs.tsv"
+            if not fasta.is_file():
+                raise SystemExit(f"{fasta} is missing: run `funsuite setup --tools {'refhits' if directory == refhits else name}`")
             refs = sv.read_refs_table(refs_path)
             started = time.monotonic()
-            hits = sv.search(binary, database, queries, scratch / f"{name}.tsv", scratch, args.threads, sv.SEARCH_OPTIONS)
+            hits = sv.group_by_query(blastp(fasta, queries, scratch, args.threads, sv.SEARCH_OPTIONS))
             say(f"  {name}: {sum(len(v) for v in hits.values())} hits for {len(hits)} candidates ({time.monotonic() - started:.1f} s)")
             if directory == refhits:
                 releases[name] = (manifest.get("databases", {}).get(name, {}) or {}).get("release")
@@ -1315,7 +1317,7 @@ def cmd_survey(args: argparse.Namespace) -> int:
                         verdict = sv.mibig_verdict(c for e in entry_rows for c in e.get("mibig_category") or [])
                         state["compounds"] = sorted({c for e in entry_rows for c in (e.get("source_details") or {}).get("compounds", [])})
                     elif name == "swissprot_fungi":
-                        verdict = sv.merge_verdicts([sv.swissprot_verdict(e) for e in entry_rows])
+                        verdict = sv.merge_verdicts([sv.swissprot_verdict(e, [gene["locus_tag"]]) for e in entry_rows])
                         state["names"] = [e.get("name") for e in entry_rows]
                         state["function"] = (entry_rows[0].get("function") or "")[:400]
                     elif name == "mite":
@@ -1347,8 +1349,7 @@ def cmd_survey(args: argparse.Namespace) -> int:
         # the bacterial resistance databases (given by path): no sequence of another kingdom is the entry of a fungal gene, so they only show homologues
         names = [*installed, "documented_pairs"]
         for label, fasta_path in externals.items():
-            database = sv.makedb(binary, fasta_path, scratch / f"external_{label}.dmnd")
-            hits = sv.search(binary, database, queries, scratch / f"external_{label}.tsv", scratch, args.threads, sv.SEARCH_OPTIONS)
+            hits = sv.group_by_query(blastp(fasta_path, queries, scratch, args.threads, sv.SEARCH_OPTIONS))
             for key, gene in genes.items():
                 state = sv.entries_of(hits.get(key, []), lambda _s: False, has_paralogue=False)
                 state["best_hit"] = None if not hits.get(key) else max(hits[key], key=lambda r: r["bitscore"])["sseqid"]
@@ -1417,9 +1418,9 @@ def main(argv: list[str] | None = None) -> int:
         p.set_defaults(func=func)
     survey = sub.add_parser("survey", parents=[common], help=cmd_survey.__doc__.splitlines()[0])
     survey.add_argument("--json", type=Path, help="write the survey (the table and one row per gene) to this file; never under the package's resources or the work directory")
-    survey.add_argument("--refhits-dir", type=Path, help="the installed refhits databases (default $FUNSUITE_REFHITS_DIR)")
-    survey.add_argument("--phibase-dir", type=Path, help="the installed PHI-base database (default $FUNSUITE_PHIBASE_DIR)")
-    survey.add_argument("--tcdb-dir", type=Path, help="the installed TCDB database (default $FUNSUITE_TCDB_DIR)")
+    survey.add_argument("--refhits-dir", type=Path, help="the installed refhits databases (default: the package's asset root, $FUNSUITE_REFHITS_DIR else third_party/refhits)")
+    survey.add_argument("--phibase-dir", type=Path, help="the installed PHI-base database (default: $FUNSUITE_PHIBASE_DIR else third_party/phibase)")
+    survey.add_argument("--tcdb-dir", type=Path, help="the installed TCDB database (default: $FUNSUITE_TCDB_DIR else third_party/tcdb)")
     survey.add_argument("--external", action="append", metavar="NAME=FASTA", help="a protein FASTA from outside the installation (a resistance database), searched for homologues only; repeatable")
     survey.add_argument("--scratch", type=Path, help="where the searches' files go (a temporary directory by default, removed at the end; never inside the work directory)")
     survey.set_defaults(func=cmd_survey)

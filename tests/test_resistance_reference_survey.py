@@ -121,46 +121,89 @@ class TestVerdicts:
         assert sv.documented_pair_verdict(None).kind == sv.UNDETERMINED
 
     CLUSTER = "part of the gene cluster that mediates the biosynthesis of fellutamide B, a mycotoxin that acts as a proteasome inhibitor (PubMed:1)."
+    #: A cluster's narrative as every entry of the cluster repeats it: it names the genes that do each step.
+    NARRATIVE = (
+        " The first step is the generation of the fatty acid precursors by the FAS subunits atnF and atnM (PubMed:2)."
+        " The precursors are converted to the alpha-amino fatty acids by the aminotransferases atnH or atnJ (PubMed:2)."
+        " AtnB might be involved in the selectivity for Ile versus Val (PubMed:3)."
+    )
 
     def entry(self, text, *, name="Esterase inpF", genes=("inpF",), ec=("3.1.2.-",), claims=("pathway_membership",)):
         return {"name": name, "function": text, "ec": list(ec), "experimental_claims": list(claims), "source_details": {"gene_names": list(genes)}}
 
-    def test_swissprot_says_error_for_an_enzyme_of_a_biosynthetic_gene_cluster(self, sv):
-        verdict = sv.swissprot_verdict(self.entry("Esterase; " + self.CLUSTER))
-        assert (verdict.kind, verdict.subkind, verdict.experimental) == (sv.ERROR, sv.PATHWAY, True)
-        assert sv.swissprot_verdict(self.entry("Esterase; " + self.CLUSTER, claims=())).experimental is False  # no experiment on the statement
+    def test_membership_and_an_ec_number_alone_are_not_an_error(self, sv):
+        """Swiss-Prot prints the membership sentence for every gene of a cluster, the resistance gene included, and a cluster enzyme's EC number is an inference: neither says what the gene does."""
+        verdict = sv.swissprot_verdict(self.entry("Probable thioesterase; " + self.CLUSTER + self.NARRATIVE, name="Probable thioesterase atnL", genes=("atnL",), ec=("2.3.1.-",)))
+        assert verdict.kind == sv.UNDETERMINED
+        assert (verdict.grade, verdict.leans) == (sv.MEMBERSHIP_ONLY, sv.ERROR)
 
-    def test_swissprot_does_not_call_a_member_that_is_no_enzyme_a_pathway_step(self, sv):
-        assert sv.swissprot_verdict(self.entry("ABC-type transporter; " + self.CLUSTER, ec=())).kind == sv.UNDETERMINED
-        regulator = self.entry("Transcription factor that may participate in the regulation of the gene cluster that mediates the biosynthesis of aurofusarin.", ec=())
-        assert sv.swissprot_verdict(regulator).kind == sv.UNDETERMINED
-        denied = self.entry("Ankyrin repeat protein; " + self.CLUSTER + " FtmI is unlikely to be involved in the biosynthesis of the pathway intermediates.", ec=())
-        assert sv.swissprot_verdict(denied).kind == sv.UNDETERMINED
+    def test_a_stated_step_that_names_the_gene_is_an_error(self, sv):
+        entry = self.entry("Fatty acid synthase beta subunit; " + self.CLUSTER + self.NARRATIVE, name="Fatty acid synthase beta subunit", genes=("atnM",), ec=("2.3.1.86",))
+        verdict = sv.swissprot_verdict(entry)
+        assert (verdict.kind, verdict.subkind, verdict.grade) == (sv.ERROR, sv.PATHWAY, sv.STATED)
+        assert verdict.experimental is False  # the cluster's literature is filed as pathway membership: no experimentally evidenced activity of the protein
+        assert sv.swissprot_verdict({**entry, "experimental_claims": ["activity"]}).experimental is True
+        either = sv.swissprot_verdict(self.entry("Aminotransferase; " + self.CLUSTER + self.NARRATIVE, name="Aminotransferase atnH", genes=("atnH",), ec=("2.6.1.-",)))
+        assert either.kind == sv.ERROR  # "converted ... by the aminotransferases atnH or atnJ" names it
 
-    def test_swissprot_confirms_a_sentence_that_is_about_this_gene(self, sv):
+    def test_a_step_that_is_only_a_hypothesis_is_not_an_error(self, sv):
+        might = self.entry("Esterase; " + self.CLUSTER + " InpF might be involved in the release and transfer of the lipodipeptide from inpB to inpA (PubMed:3).")
+        verdict = sv.swissprot_verdict(might)
+        assert (verdict.kind, verdict.grade, verdict.leans) == (sv.UNDETERMINED, sv.HEDGED, sv.ERROR)
+        probable = self.entry("Esterase; " + self.CLUSTER + " The biosynthesis of the precursor is initiated by the esterase inpF (Probable).")
+        assert sv.swissprot_verdict(probable).grade == sv.HEDGED  # Swiss-Prot's own qualifier is a hedge
+        potential = self.entry("Esterase; " + self.CLUSTER + " The precursor is hydroxylated by inpF (Potential).")
+        assert sv.swissprot_verdict(potential).kind == sv.UNDETERMINED
+
+    def test_a_step_named_by_the_locus_tag_is_recognised(self, sv):
+        text = "Fatty acid synthase subunit alpha; " + self.CLUSTER + " The biosynthesis of the 2-amino decanoic acid is initiated by a fatty acid synthase composed of the subunits FGSG_00036 and FGSG_11656 (PubMed:4)."
+        entry = self.entry(text, name="Fatty acid synthase subunit alpha", genes=(), ec=("2.3.1.86",))
+        assert sv.swissprot_verdict(entry).grade == sv.MEMBERSHIP_ONLY  # the table carries no locus tag: the sentence names nobody the entry calls itself
+        stated = sv.swissprot_verdict(entry, ["FGSG_00036"])
+        assert (stated.kind, stated.grade) == (sv.ERROR, sv.STATED)
+        assert sv.swissprot_verdict(entry, ["FGSG_99999"]).grade == sv.MEMBERSHIP_ONLY  # another gene's tag is no name of this one
+        hedged = self.entry(text.replace("is initiated", "could be initiated"), name="Fatty acid synthase subunit alpha", genes=(), ec=("2.3.1.86",))
+        assert sv.swissprot_verdict(hedged, ["FGSG_11656"]).grade == sv.HEDGED
+
+    def test_a_sentence_about_another_gene_gives_this_one_no_step(self, sv):
+        text = "Esterase; " + self.CLUSTER + " The cytochrome P450 monooxygenase atnE hydroxylates the fatty acid precursors (PubMed:2)."
+        assert sv.swissprot_verdict(self.entry(text)).grade == sv.MEMBERSHIP_ONLY
+
+    def test_the_resistance_gene_of_a_cluster_that_carries_the_membership_sentence_stays_a_confirmation(self, sv):
+        own = self.entry("Proteasome subunit; " + self.CLUSTER + " The inp cluster-encoded proteasome subunit inpE confers resistance to internally produced fellutamides (PubMed:3).", name="Proteasome subunit beta inpE", genes=("inpE",), ec=("3.4.25.1",))
+        verdict = sv.swissprot_verdict(own)
+        assert (verdict.kind, verdict.grade) == (sv.CONFIRMATION, sv.STATED)
         mpaf = self.entry(
             "Catalyzes the conversion of IMP to XMP. Part of the gene cluster that mediates the biosynthesis of mycophenolic acid. Does not play a role in the biosynthesis of MPA, but is involved in self resistance to MPA (PubMed:2).",
             name="Inosine-5'-monophosphate dehydrogenase", genes=("mpaF",), ec=("1.1.1.205",),
         )
-        assert sv.swissprot_verdict(mpaf).kind == sv.CONFIRMATION
-        own = self.entry("Proteasome subunit; " + self.CLUSTER + " The inp cluster-encoded proteasome subunit inpE confers resistance to internally produced fellutamides (PubMed:3).", name="Proteasome subunit beta inpE", genes=("inpE",), ec=("3.4.25.1",))
-        assert sv.swissprot_verdict(own).kind == sv.CONFIRMATION
+        assert (sv.swissprot_verdict(mpaf).kind, sv.swissprot_verdict(mpaf).grade) == (sv.CONFIRMATION, sv.STATED)  # a sentence that names no other gene is about the entry's own
 
     def test_a_cluster_narrative_does_not_give_every_member_the_resistance_of_one(self, sv):
         """Every entry of a cluster repeats the narrative: the sentence about inpE is no statement about inpF."""
         text = "Esterase; " + self.CLUSTER + " The inp cluster-encoded proteasome subunit inpE confers resistance to internally produced fellutamides (PubMed:3)."
         verdict = sv.swissprot_verdict(self.entry(text))
-        assert verdict.kind == sv.ERROR
+        assert verdict.kind == sv.UNDETERMINED
+        assert verdict.grade == sv.MEMBERSHIP_ONLY
 
-    def test_a_hedged_sentence_is_a_hypothesis_not_a_confirmation(self, sv):
-        text = "ABC-type transporter; " + self.CLUSTER + " FsqE possibly plays a role of self- protection (Probable)."
-        assert sv.swissprot_verdict(self.entry(text, name="ABC-type transporter fsqE", genes=("fsqE",), ec=())).kind == sv.UNDETERMINED
+    def test_a_hedged_protection_is_a_hypothesis_not_a_confirmation(self, sv):
+        for wording in ("FsqE possibly plays a role of self-protection (Probable).", "FsqE possibly plays a role of self- protection (Probable)."):  # Swiss-Prot's line wrap leaves a space after the hyphen
+            entry = self.entry("ABC-type transporter; " + self.CLUSTER + " " + wording, name="ABC-type transporter fsqE", genes=("fsqE",), ec=())
+            verdict = sv.swissprot_verdict(entry)
+            assert (verdict.kind, verdict.grade, verdict.leans) == (sv.UNDETERMINED, sv.HEDGED, sv.CONFIRMATION)
+
+    def test_swissprot_does_not_call_a_member_that_is_no_enzyme_a_pathway_step(self, sv):
+        assert sv.swissprot_verdict(self.entry("ABC-type transporter; " + self.CLUSTER, ec=())).grade is None
+        regulator = self.entry("Transcription factor that may participate in the regulation of the gene cluster that mediates the biosynthesis of aurofusarin.", ec=())
+        assert sv.swissprot_verdict(regulator).kind == sv.UNDETERMINED
+        denied = self.entry("Ankyrin repeat protein; " + self.CLUSTER + " FtmI is unlikely to be involved in the biosynthesis of the pathway intermediates.", ec=())
+        assert sv.swissprot_verdict(denied).kind == sv.UNDETERMINED
 
     def test_a_generic_function_returns_nothing_because_a_target_copy_and_a_bystander_share_it(self, sv):
         generic = sv.swissprot_verdict(self.entry("Tubulin is the major constituent of microtubules.", name="Tubulin beta chain", genes=(), ec=()))
         assert generic.kind == sv.UNDETERMINED
         assert "bystander" in generic.reason
-        primary = sv.swissprot_verdict(self.entry("HMG-CoA reductase; part of the first module of ergosterol biosynthesis pathway.", name="HMG-CoA reductase", genes=(), ec=("1.1.1.34",)))
+        primary = sv.swissprot_verdict(self.entry("HMG-CoA reductase; part of the first module of ergosterol biosynthesis pathway. The rate-limiting step is the reduction to mevalonate by the HMG-CoA reductase (By similarity).", name="HMG-CoA reductase", genes=(), ec=("1.1.1.34",)))
         assert primary.kind == sv.UNDETERMINED  # a pathway of primary metabolism is not the cluster's pathway
         assert sv.swissprot_verdict(self.entry("")).kind == sv.UNDETERMINED
         assert sv.swissprot_verdict(self.entry("Multidrug efflux pump that confers resistance to azoles.", ec=())).kind == sv.UNDETERMINED  # resistance to what is not the cluster's compound
@@ -172,6 +215,9 @@ class TestVerdicts:
         assert sv.merge_verdicts([sv.Verdict(sv.UNDETERMINED, "u"), confirmation]).kind == sv.CONFIRMATION
         assert sv.merge_verdicts([sv.Verdict(sv.UNDETERMINED, "u"), sv.Verdict(sv.ERROR, "e", sv.PATHWAY, False), error]).experimental is True
         assert sv.merge_verdicts([]).kind == sv.UNDETERMINED
+        bare = sv.Verdict(sv.UNDETERMINED, "m", None, None, sv.MEMBERSHIP_ONLY, sv.ERROR)
+        hedge = sv.Verdict(sv.UNDETERMINED, "h", None, None, sv.HEDGED, sv.ERROR)
+        assert sv.merge_verdicts([sv.Verdict(sv.UNDETERMINED, "u"), bare, hedge]).grade == sv.HEDGED  # the entry that leans furthest is kept
 
     def test_phibase_chemistry_phenotypes_are_listed_but_name_no_chemical(self, sv):
         entry = {"interactions": [{"phenotype": "chemistry target: resistance to chemical"}, {"phenotype": "reduced virulence"}, {"phenotype": "chemistry target: sensitivity to chemical"}]}
@@ -217,6 +263,25 @@ class TestCounts:
         assert counts["determined_experimental"] == 1
         assert counts["error_rate_among_determined"]["n"] == 2
 
+    def test_only_a_stated_verdict_is_counted_and_the_looser_readings_are_counted_beside_it(self, sv):
+        def row(verdict):
+            return {"state": sv.ENTRY, "verdict": verdict.as_dict()}
+
+        rows = [
+            row(sv.Verdict(sv.ERROR, "e", sv.PATHWAY, True, sv.STATED)),
+            row(sv.Verdict(sv.CONFIRMATION, "c", None, True, sv.STATED)),
+            row(sv.Verdict(sv.UNDETERMINED, "h", None, None, sv.HEDGED, sv.ERROR)),
+            row(sv.Verdict(sv.UNDETERMINED, "h", None, None, sv.HEDGED, sv.ERROR)),
+            row(sv.Verdict(sv.UNDETERMINED, "m", None, None, sv.MEMBERSHIP_ONLY, sv.ERROR)),
+            row(sv.Verdict(sv.UNDETERMINED, "p", None, None, sv.HEDGED, sv.CONFIRMATION)),
+            row(sv.Verdict(sv.UNDETERMINED, "g")),
+        ]
+        counts = sv.tally(rows)
+        assert (counts["error"], counts["confirmation"], counts["undetermined"], counts["determined"]) == (1, 1, 5, 2)
+        assert (counts["hedged_error"], counts["membership_only_error"], counts["hedged_confirmation"]) == (2, 1, 1)
+        assert counts["error_if_looser"] == 4  # "1 stated, up to 4 if hypotheses and bare membership were counted"
+        assert counts["error_rate_among_determined"]["n"] == 2  # a hypothesis and bare membership are in no denominator
+
     def test_the_table_counts_the_candidates_and_the_flagged_genes_apart(self, sv):
         def gene(state, kind=None, candidate=True):
             verdict = None if kind is None else sv.Verdict(kind, "r", sv.PATHWAY if kind == sv.ERROR else None, True).as_dict()
@@ -234,6 +299,7 @@ class TestCounts:
         assert table["flagged"]["genes"] == 2
         assert (table["flagged"]["error"], table["flagged"]["confirmation"]) == (2, 0)
         assert table["can_return"] == [sv.ERROR, sv.CONFIRMATION]
+        assert "error_if_looser" in table["candidates"]
 
 
 # --------------------------------------------------------------------------- the command stops loudly
@@ -259,14 +325,31 @@ class TestCommand:
         (env / "bin").mkdir(parents=True)
         (env / "bin" / "diamond").write_text("", encoding="utf-8")
         monkeypatch.setenv("FUNSUITE_MIBIG_BLAST_ENV", str(env))
-        monkeypatch.delenv("FUNSUITE_REFHITS_DIR", raising=False)
-        with pytest.raises(SystemExit, match=r"refhits.*FUNSUITE_REFHITS_DIR"):
+        monkeypatch.setenv("FUNSUITE_REFHITS_DIR", str(tmp_path / "absent"))  # the package's own asset root (a variable, else third_party/refhits of the checkout)
+        with pytest.raises(SystemExit, match=r"funsuite setup --tools refhits"):
             script.cmd_survey(self.arguments(tmp_path))
         refhits = tmp_path / "refhits"
         refhits.mkdir()
-        monkeypatch.delenv("FUNSUITE_PHIBASE_DIR", raising=False)
+        monkeypatch.setenv("FUNSUITE_PHIBASE_DIR", str(tmp_path / "absent"))
         with pytest.raises(SystemExit, match=r"funsuite setup --tools phibase"):
-            script.cmd_survey(self.arguments(tmp_path, refhits_dir=refhits, tcdb_dir=refhits, phibase_dir=tmp_path / "absent"))
+            script.cmd_survey(self.arguments(tmp_path, refhits_dir=refhits, tcdb_dir=refhits))
+
+    def test_the_asset_roots_resolve_the_way_the_package_does(self, script, tmp_path, monkeypatch):
+        """No path to give for an installed reference: ``FUNSUITE_<TOOL>_DIR``, else ``third_party/<tool>`` of the checkout, which is what every pre-flight reads."""
+        from funsuite_bgc_np.refhits_db import refhits_root
+
+        monkeypatch.setenv("FUNSUITE_REFHITS_DIR", str(tmp_path))
+        assert script.need_directory(None, refhits_root, "the installed refhits databases", "hint") == tmp_path
+        given = tmp_path / "given"
+        given.mkdir()
+        assert script.need_directory(given, lambda: tmp_path, "x", "hint") == given  # an option beats the default
+
+    def test_the_survey_runs_diamond_through_the_scripts_own_blastp(self, sv, script):
+        """One route for every DIAMOND call of the script: the survey starts no process of its own."""
+        assert not hasattr(sv, "subprocess")
+        assert callable(script.blastp)
+        rows = [{"qseqid": "a", "sseqid": "x"}, {"qseqid": "b", "sseqid": "y"}, {"qseqid": "a", "sseqid": "z"}]
+        assert {k: [r["sseqid"] for r in v] for k, v in sv.group_by_query(rows).items()} == {"a": ["x", "z"], "b": ["y"]}
 
     def test_an_output_inside_the_package_resources_or_the_work_directory_is_refused(self, script, tmp_path, monkeypatch):
         (tmp_path / "work" / "runs").mkdir(parents=True)

@@ -148,12 +148,18 @@ the producer (a resistant copy of the product's target, or a protective enzyme o
 bystander of the span. The claim is wrong in the last two cases. Every candidate is a conserved essential gene by construction, so a generic housekeeping function ("phosphofructokinase", "tubulin") says nothing:
 a resistant target copy and a bystander have exactly that function. What decides is what a reference says about the relation between the gene and the compound. A reference returns one of three verdicts for one gene:
 
-* **Error:** it states, for this very gene, that the gene is a step of the compound's biosynthesis (MIBiG's Scaffold biosynthesis, Tailoring or Precursor biosynthesis; a MITE entry; a Swiss-Prot entry that says the gene is
-  an enzyme of a biosynthetic gene cluster), or that the gene lies outside the extent of the cluster the reference curates (MIBiG only: not measured here, see 7.3).
+* **Error:** it states, for this very gene, that the gene is a step of the compound's biosynthesis (MIBiG's Scaffold biosynthesis, Tailoring or Precursor biosynthesis; a MITE entry; a Swiss-Prot sentence that names the
+  gene and gives it a step of the cluster's pathway), or that the gene lies outside the extent of the cluster the reference curates (MIBiG only: not measured here, see 7.3).
 * **Confirmation:** it states, for this very gene, that it protects the producer from the cluster's compound or is that compound's target (MIBiG's Resistance/immunity; a Swiss-Prot sentence about the gene that names
   self-resistance or immunity, or resistance in the context of a gene cluster; an experiment of the primary literature of a documented pair).
-* **Undetermined:** everything else: a generic function; a regulation, transport or other function (neither a pathway step nor protection); a hedged sentence ("possibly plays a role of self-protection"); a pathway of
-  primary metabolism (a "part of the ergosterol biosynthesis pathway" cannot be told from the cluster's own); a reference that contradicts itself; a homologue. An undetermined gene is in no denominator.
+* **Undetermined:** everything else: a generic function; a regulation, transport or other function (neither a pathway step nor protection); a pathway of primary metabolism (a "part of the ergosterol biosynthesis
+  pathway" cannot be told from the cluster's own); a reference that contradicts itself; a homologue; and the two weaker readings of a Swiss-Prot entry below. An undetermined gene is in no denominator.
+
+**Three grades of a Swiss-Prot statement.** `stated`: an unhedged sentence that names the gene (its own symbol or locus tag; a sentence of resistance may also name no gene at all) and gives it a step or protection. Only a
+`stated` sentence is a verdict. `hedged`: such a sentence exists only with a hedge word of the claim reader's list ("might", "could", "possibly") or with Swiss-Prot's "(Probable)" or "(Potential)" qualifier. `membership_only`:
+an enzyme that is part of the cluster, with no sentence that gives the gene a step. Swiss-Prot prints the membership sentence ("part of the gene cluster that mediates the biosynthesis of X") for every gene of a cluster, the resistance gene
+included, and the EC number of a cluster enzyme is a curator's inference or a transfer by similarity (ECO:0000305, 0000250 or 0000255 on every one of them), so neither says what the gene does. A `hedged` or `membership_only` gene
+is undetermined and counted apart (`+hyp`, `+mem` below), so the table can say "3 stated, up to 7 if hypotheses and bare membership were counted".
 
 The rate a reference can bound is `errors / (errors + confirmations)` over the genes it returns a verdict for (Wilson 95 % interval), and it describes those genes only: a gene has a verdict because someone studied it, and
 only a documented positive can be confirmed, so the genes with a verdict are not a sample of the flagged ones.
@@ -162,67 +168,83 @@ only a documented positive can be confirmed, so the genes with a verdict are not
 
 A reference sequence is the entry of a candidate when it belongs to the same species as the genome (NCBI species; the binomial of the organism name when an entry carries no taxon id), the DIAMOND alignment has at least
 95 % identity and 90 % coverage of both sequences (the thresholds measurement 1 uses to say a curated protein is present in an assembly), and no other protein of the genome's proteome matches the candidate at those thresholds
-(no candidate has one here). A hit below those thresholds, an E-value of 1e-5 and 50 % coverage of both, is a homologue and returns no verdict; a near-identical hit of another species (four gene and reference pairs) is reported apart and never counted.
-A Swiss-Prot entry is read from what the installed table carries: the FUNCTION text, the EC numbers, the gene names and the claim categories with experimental evidence (no keywords, no PATHWAY or MISCELLANEOUS comment, no
-locus tag). A cluster entry repeats the cluster's narrative, so a sentence counts for a gene only when it names the gene's own symbol or no gene symbol; an error needs the gene to be an enzyme (an EC number) of a biosynthetic gene
-cluster. All 16 same-gene Swiss-Prot entries were read by hand and the rule gives the verdict of the reading in every case.
+(no candidate has one here). A hit below those thresholds, an E-value of 1e-5 and 50 % coverage of both, is a homologue and returns no verdict; a near-identical hit of another species (four gene and reference pairs) is reported
+apart and never counted. A Swiss-Prot entry is read from what the installed table carries: the FUNCTION text, the EC numbers, the gene names and the claim categories with experimental evidence (no keywords, no PATHWAY or
+MISCELLANEOUS comment, no locus tag: the candidate's own locus tag is added to the names a sentence may call the gene by). The sentences, the hedge words and the negations are those of the claim reader that built the table
+(`refhits_claims`, `function_sentence_patterns.yaml`); a step is a sentence that names the gene and says something is made or transformed (the reader's catalysis verbs and transformation nouns, or "biosynthesis", "generation",
+"synthesis", "production", "formation", "assembly"), and it is no denial and no statement of resistance. A cluster entry repeats the cluster's narrative, so a sentence counts for a gene only when it is about that gene.
+
+**How the rule was made, and by whom.** The text rule was fixed after the sixteen same-gene Swiss-Prot entries had been read, and the sixteen were read by one reader; the grade of each entry was checked against a reading of the
+full text made before the rule was written, and agrees with it. An enzyme that is part of a cluster is not called an error for that alone (it is the `membership_only` grade): an error is a sentence that gives the gene a step.
 
 ### 7.3 The table
 
-Entries are the genes with an entry of this very gene; the verdicts are counted over those entries. The 16 flagged genes of measurement 1 include two (`ATEG_07332`, `Pc16g10690`) that lie outside every antiSMASH region
-(measurement 1 counts a curated cluster as a BGC), so they are searched too and are not among the 220.
+Entries are the genes with an entry of this very gene; `err` and `conf` are the verdicts (stated) counted over those entries; `+hyp` and `+mem` are the undetermined genes that lean to an error. The 16 flagged genes of measurement 1
+include two (`ATEG_07332`, `Pc16g10690`) that lie outside every antiSMASH region (measurement 1 counts a curated cluster as a BGC), so they are searched too and are not among the 220.
 
-| Reference | Verdicts it can return at all | 220: entries | error | confirmation | undetermined | 16: entries | error | confirmation | undetermined |
-|---|---|---|---|---|---|---|---|---|---|
-| MIBiG (installed, 5.0rc1) | error, confirmation | 15 | 0 | 0 | 15 | 16 | 0 | 0 | 16 |
-| **Swiss-Prot Fungi (installed, 2026_03)** | error, confirmation | **16** | **7** | **2** | 7 | **10** | **7** | **1** | 2 |
-| MITE (installed, 1.32) | error | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| FunBGCs (installed) | none: membership of a characterised cluster and a curated name, and no name of its 6,425 proteins mentions resistance | 15 | 0 | 0 | 15 | 11 | 0 | 0 | 11 |
-| PHI-base (installed, 4.19) | none: its chemistry-target phenotypes name no chemical (none of the 3 entries carries one) | 3 | 0 | 0 | 3 | 1 | 0 | 0 | 1 |
-| TCDB (installed) | none: a family and its substrates | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| Primary literature of the 14 documented pairs | confirmation only (a list of positives) | 3 | 0 | 2 | 1 | 2 | 0 | 1 | 1 |
-| Bacterial resistance proteins (NCBI AMRFinderPlus 2026-10-29.1, 10,160 proteins, by path) | none: no sequence of another kingdom is the entry of a fungal gene | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| Orthogonal in-silico test (the gene's family and its paralogue outside the cluster) | none: it measures agreement of two rules of this pipeline, not truth | not computed | | | | | | | |
-| CARD, ResFinder, MEGARes | none for the same reason | not measured: CARD's terms prohibit use by commercial organisations without written permission (read 2026-12-04), so nothing was downloaded; ResFinder and MEGARes were not fetched | | | | | | | |
-| FungAMR (fungal resistance mutations, hosted by CARD) | none for most of the 220: it lists drug-target mutations of pathogens (the candidates hold no CYP51 or SDH gene, one HMG-CoA reductase and three tubulins) | not measured: no protein FASTA was found, and it is hosted under CARD's terms | | | | | | | |
-| MIBiG, outside the curated extent | error | not measured: it needs the curated entries' proteins searched against every proteome, and the kept mapping of the record was overwritten by a later run | | | | | | | |
+| Reference | Verdicts it can return at all | 220: entries | err | +hyp | +mem | conf | undet | 16: entries | err | +hyp | +mem | conf | undet |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| MIBiG (installed, 5.0rc1) | error, confirmation | 15 | 0 | 0 | 0 | 0 | 15 | 16 | 0 | 0 | 0 | 0 | 16 |
+| **Swiss-Prot Fungi (installed, 2026_03)** | error, confirmation | **16** | **3** | 3 | 1 | **2** | 11 | **10** | **3** | 3 | 1 | **1** | 6 |
+| MITE (installed, 1.32) | error | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| FunBGCs (installed) | none: membership of a characterised cluster and a curated name, and no name of its 6,425 proteins mentions resistance | 15 | 0 | 0 | 0 | 0 | 15 | 11 | 0 | 0 | 0 | 0 | 11 |
+| PHI-base (installed, 4.19) | none: its chemistry-target phenotypes name no chemical (none of the 3 entries carries one) | 3 | 0 | 0 | 0 | 0 | 3 | 1 | 0 | 0 | 0 | 0 | 1 |
+| TCDB (installed) | none: a family and its substrates | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Primary literature of the 14 documented pairs | confirmation only (a list of positives) | 3 | 0 | 0 | 0 | 2 | 1 | 2 | 0 | 0 | 0 | 1 | 1 |
+| Bacterial resistance proteins (NCBI AMRFinderPlus 2026-10-29.1, 10,160 proteins, by path) | none: no sequence of another kingdom is the entry of a fungal gene | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Orthogonal in-silico test (the gene's family and its paralogue outside the cluster) | none: it measures agreement of two rules of this pipeline, not truth | not computed | | | | | | | | | | | |
+| CARD, ResFinder, MEGARes | none for the same reason | not measured: CARD's terms prohibit use by commercial organisations without written permission (read 2026-12-04), so nothing was downloaded; ResFinder and MEGARes were not fetched | | | | | | | | | | | |
+| FungAMR (fungal resistance mutations, hosted by CARD) | none for most of the 220: it lists drug-target mutations of pathogens (the candidates hold no CYP51 or SDH gene, one HMG-CoA reductase and three tubulins) | not measured: no protein FASTA was found, and it is hosted under CARD's terms | | | | | | | | | | | |
+| MIBiG, outside the curated extent | error | not measured: it needs the curated entries' proteins searched against every proteome, and the kept mapping of the record was overwritten by a later run | | | | | | | | | | | |
 
 Other counts: 157 of the 220 have a Swiss-Prot homologue only, 47 none; MIBiG lists 16 of 16 flagged genes in a curated cluster, so measurement 1's mapping and this one agree; the AMRFinderPlus proteins align to 30 of the 220
 candidates as homologues (22 of them to one ABC-transporter family) and to 1 of the 16.
 
-**What Swiss-Prot Fungi says about the 16 flagged genes.** Seven are enzymes of the cluster's own pathway: the esterase `inpF` of fellutamide B (`ANIA_03494`), the fatty acid synthase beta subunit, the thioesterase and the
-branched-chain aminotransferase of the aspercryptin cluster (`ANIA_07873`, `ANIA_07874`, `ANIA_07878`), the two fatty acid synthase subunits of the gramillin cluster (`FGSG_00036`, `FGSG_11656`) and the gamma-glutamyl
-cyclotransferase `gliK` of gliotoxin (`AFUB_075750`). One is the documented resistance gene, the proteasome subunit `inpE` (`ANIA_03493`; the entry says it confers resistance to the fellutamides). Two have an entry that settles
-nothing (HMG-CoA reductase `ATEG_09965`, whose entry describes the primary ergosterol pathway; the aurofusarin cluster transcription factor `FGSG_02323`). Six have no entry of their own (`ATEG_03562`, `FGSG_02400`,
-`FGSG_03966`, `AFUB_086070`, `ATEG_07332`, `Pc16g10690`: homologues only). So over the 16 the error rate is at least 7 of 16 (43.8 %, Wilson 95 % interval 23.1 to 66.8 %), and 7 of the 8 genes with a verdict (87.5 %, 52.9 to
-97.8 %); over the 220, 7 of the 9 genes with a verdict. **The genes are not independent:** the seven errors lie in four clusters, and the 206 candidates outside the flagged set have one verdict between them (the mycophenolic acid
-IMP dehydrogenase `mpaF`, a confirmation): the genes any reference can judge are the genes of well-studied clusters.
+**What Swiss-Prot Fungi says about each of the 16 same-gene entries** (a gene with two entries is read from both). Stated errors, three: the fatty acid synthase beta subunit `atnM` (`ANIA_07873`: "The first step of aspercryptin
+biosynthesis is the generation of the fatty acid precursors ... by the FAS subunits atnF and atnM"), the aminotransferase `atnH` (`ANIA_07878`: "converted to the alpha-amino fatty acids by the PLP-dependent aminotransferases atnH or
+atnJ"; the sentence before it says the precursors are "likely transformed ... in three steps") and the gamma-glutamyl cyclotransferase `gliK` (`AFUB_075750`: "processed by the gamma-glutamyl cyclotransferase gliK to remove both
+gamma-glutamyl moieties"). Hypotheses, three: the esterase `inpF` (`ANIA_03494`: "InpF might be involved in the release and transfer ...") and the two fatty acid synthase subunits of the gramillin cluster, which the entry names by
+their locus tags (`FGSG_00036`, `FGSG_11656`: "could be initiated by a fatty acid synthase composed of the alpha and beta subunits ... (Probable)"). Bare membership, one: the thioesterase `atnL` (`ANIA_07874`: the membership sentence and the
+protein name "Probable thioesterase" only). Confirmations, two, both stated: the proteasome subunit `inpE` (`ANIA_03493`: "The inp cluster-encoded proteasome subunit inpE confers resistance to internally produced fellutamides") and the
+mycophenolic acid IMP dehydrogenase `mpaF` (`N7506_004685`, not among the 16: "Does not play a role in the biosynthesis of MPA, but is involved in self resistance to MPA", a sentence that names no symbol and no other gene). Nothing
+settled: `ATEG_09965` (HMG-CoA reductase: the entry describes the ergosterol pathway), `FGSG_02323` (a cluster transcription factor), `AFUB_016580` (sidI: "part of the siderophore biosynthetic pathway", no gene-cluster wording, so
+its stated step is not read as the cluster's), `AFUB_086280` (ftmI: denied a biosynthetic role), `AFUB_086810` (tubulin), `AFUB_094720` (a beta-glucosidase), `AFUB_094820` (fsqE, an ABC transporter whose self-protection is hedged).
+Six flagged genes have no entry of their own (homologues only): `ATEG_03562`, `FGSG_02400`, `FGSG_03966`, `AFUB_086070`, `ATEG_07332`, `Pc16g10690`. The table's claim reader finds no experimentally evidenced activity
+claim for any of the three stated errors (their literature is filed as pathway membership).
+
+**What this gives, called what it is.** Over the 16 flagged genes of curated clusters the survey gives a floor on the error: at least 3 of 16 (18.8 %, Wilson 95 % interval 6.6 to 43.0 %) are enzymes the entry says do a step of
+the cluster's own pathway, and 1 is the documented resistance gene; up to 7 of 16 (43.8 %, 23.1 to 66.8 %) if the three hypotheses and the bare membership were counted. Among the 4 flagged genes with a verdict, 3 are errors (75 %, 30.1 to 95.4 %);
+over the 220 candidates, 3 of the 5 genes with a verdict (60 %, 23.1 to 88.2 %). **This is not an error rate of the candidates:** 215 of the 220 candidates have no verdict from any installed reference, the one verdict
+outside the flagged set is the mycophenolic acid gene, and the genes any reference can judge are the genes of a few well-studied clusters. **The intervals overstate the precision:** they treat genes as independent, and the three stated
+errors lie in two clusters (aspercryptin, gliotoxin), the five genes with a verdict in four (adding fellutamide B and mycophenolic acid), the seven of the looser count in four (adding gramillin and fellutamide B).
 
 ### 7.4 What it would cost to reach more genes
 
-The 220 candidates come from 371.8 Mb of eleven genomes; one genome costs on average 9.1 minutes at 3 CPUs (mining 4.5, annotation 4.6), 20 MB to download and 203 MB of results. Swiss-Prot Fungi returned 9 verdicts in
-11 genomes (0.8 a genome; none in 7 of them; 5 in *A. nidulans* FGSC A4, the best-curated species of the panel). A genome of a species already run adds none (the same entries). An interval of plus or minus 10 points
-around a rate near 0.8 needs about 60 genes with a verdict: about 75 new species at the mean yield (11 hours, 15 GB of results), or 12 at the best yield measured (under 2 hours), and the unit that matters is the cluster (seven errors, four
-clusters), so these are minima. What a species yields is not known before it is run.
+The 220 candidates come from 371.8 Mb of eleven genomes; one genome costs on average 9.1 minutes at 3 CPUs (mining 4.5, annotation 4.6), 20 MB to download and 203 MB of results. Swiss-Prot Fungi returned 5 stated
+verdicts in 11 genomes (0.45 a genome; any in 3 of them: 3 in *A. nidulans* FGSC A4, 1 in *A. fumigatus* A1163, 1 in *P. brevicompactum*). A genome of a species already run adds none (the same entries). An interval of plus or
+minus 10 points around the rates seen (0.6 to 0.75) needs 72 to 92 genes with a verdict: 158 to 202 new species at the mean yield (24 to 31 hours, 32 to 41 GB of results), or 24 to 31 at the best yield measured (3 a genome;
+3.6 to 4.7 hours, 5 to 6 GB). The unit that matters is the cluster (the stated errors lie in two), so these are minima, and what a species yields is not known before it is run.
 
 ### 7.5 What would open the gate and what would not
 
 The gate asks for an error rate that the project will state in print. Swiss-Prot Fungi is the only installed reference that returns verdicts for the flagged genes, and it gives a floor over the genes of characterised
-clusters (above), not a rate over the 220 candidates, 211 of which no installed reference can judge. **Would not open it:** more panel genomes of species MIBiG and Swiss-Prot do not curate; MIBiG alone (its function categories are empty for the
+clusters (above), not a rate over the 220 candidates, 215 of which no installed reference can judge. **Would not open it:** more panel genomes of species MIBiG and Swiss-Prot do not curate; MIBiG alone (its function categories are empty for the
 flagged genes); MITE, FunBGCs, PHI-base and TCDB (no entry, or no verdict to return); the literature of the documented pairs (a confirmation for 2 of the 220 and no negative); the bacterial resistance databases; the
 orthogonal in-silico test, which agrees with the criterion by construction. A new record, if one is warranted, needs its own measurement and a new answer for the gate (a re-measurement makes the answer on record stale).
 
 ### 7.6 The command
 
-Read-only on the kept work directory (the `--work` of the eleven-genome measurement) and on the installed references; it needs DIAMOND from the `funsuite-mibig-blast` environment, at most 2 CPUs, a few MB of scratch:
+Read-only on the kept work directory (the `--work` of the eleven-genome measurement) and on the installed references; it needs DIAMOND from the `funsuite-mibig-blast` environment, at most 2 CPUs, a few MB of scratch.
+The installed references (refhits, PHI-base, TCDB), the BUSCO sets and the taxonomy are found the way the package finds them (`FUNSUITE_<TOOL>_DIR`, else `third_party/<tool>` of the checkout), so in a checkout with an
+installed `third_party/` the one variable to name is the aligner's environment:
 
 ```
-FUNSUITE_BUSCO_LINEAGES_DIR=<busco_lineages> FUNSUITE_TAXDUMP_DIR=<taxdump> FUNSUITE_CURATED_BGC_DIR=<curated_bgc> FUNSUITE_REFHITS_DIR=<refhits> \
-FUNSUITE_PHIBASE_DIR=<phibase> FUNSUITE_TCDB_DIR=<tcdb> FUNSUITE_MIBIG_BLAST_ENV=<funsuite-mibig-blast env> \
+FUNSUITE_MIBIG_BLAST_ENV=<funsuite-mibig-blast env> \
     python tests/benchmark/resistance_calibration.py survey --work <work> --threads 2 --json <survey.json> [--external amrfinderplus=<AMRProt.fa>]
 ```
 
-It prints the table above and writes it, with one row per gene and reference, to `--json` (never under the package's resources or the work directory). It stops with the command to run when the work directory, a kept
-run, an installed reference or the aligner is missing. `--external NAME=FASTA` (repeatable) searches a protein FASTA from outside the installation for homologues; the AMRFinderPlus file is
-`https://ftp.ncbi.nlm.nih.gov/pathogen/Antimicrobial_resistance/AMRFinderPlus/database/latest/AMRProt.fa` (NCBI places no restriction on the use of its data), and it is not kept. The rules are in
-`tests/benchmark/resistance_reference_survey.py`; the test is `tests/test_resistance_reference_survey.py`.
+It prints the table above and writes it, with one row per gene and reference (the grade and the sentence's reason on every Swiss-Prot verdict), to `--json` (never under the package's resources or the work directory). It stops
+with the command to run when the work directory, a kept run, an installed reference or the aligner is missing. `--refhits-dir`, `--phibase-dir` and `--tcdb-dir` name another installation. `--external NAME=FASTA` (repeatable)
+searches a protein FASTA from outside the installation for homologues; the AMRFinderPlus file is
+`https://ftp.ncbi.nlm.nih.gov/pathogen/Antimicrobial_resistance/AMRFinderPlus/database/latest/AMRProt.fa` (NCBI places no restriction on the use of its data), and it is not kept. DIAMOND runs through the script's own `blastp`,
+as in every other command of the script. The rules are in `tests/benchmark/resistance_reference_survey.py`; the test is `tests/test_resistance_reference_survey.py`.

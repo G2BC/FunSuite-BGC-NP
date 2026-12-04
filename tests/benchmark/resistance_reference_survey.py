@@ -11,17 +11,21 @@ There are three explanations of why a flagged gene sits in a cluster: protection
 or neither. Every candidate is a conserved essential gene by construction, so a generic housekeeping function says nothing: a resistant target copy and a bystander have exactly that
 function. What decides is what a reference says about the relation between the gene and the compound.
 
-**The three verdicts** a reference can return for one gene (:data:`ERROR`, :data:`CONFIRMATION`, :data:`UNDETERMINED`):
+**The three verdicts** a reference can return for one gene (:data:`ERROR`, :data:`CONFIRMATION`, :data:`UNDETERMINED`), and the grade of the statement behind a Swiss-Prot verdict:
 
 * ERROR: the reference states, for this very gene, that its role in the cluster is not protection: a step of the compound's biosynthesis (:data:`PATHWAY`: MIBiG's curated
-  function Scaffold biosynthesis, Tailoring or Precursor biosynthesis; a MITE entry; a Swiss-Prot entry that says the gene is part of a biosynthetic gene cluster and gives it a
-  biosynthetic role), or a gene outside the extent of the cluster the reference curates (:data:`BYSTANDER`; only MIBiG could say it, and it needs the curated proteins searched against
-  every proteome, which this survey does not do: it is "not measured", never zero).
+  function Scaffold biosynthesis, Tailoring or Precursor biosynthesis; a MITE entry; a Swiss-Prot sentence that names the gene and gives it a step), or a gene outside the extent of the cluster
+  the reference curates (:data:`BYSTANDER`; only MIBiG could say it, and it needs the curated proteins searched against every proteome, which this survey does not do: it is "not measured", never zero).
 * CONFIRMATION: the reference states, for this very gene, that it protects the producer from the cluster's compound or is that compound's target (MIBiG's Resistance/immunity; a
-  Swiss-Prot entry whose function names self-resistance, immunity, or resistance in the context of a gene cluster; the primary literature of a documented pair that shows it by an
+  Swiss-Prot sentence about the gene that names self-resistance, immunity, or resistance in the context of a gene cluster; the primary literature of a documented pair that shows it by an
   experiment).
-* UNDETERMINED: everything else. A generic function, a regulation or transport function, a cluster membership that gives no role, a reference that contradicts itself, an entry that is only
-  a homologue. An undetermined gene is in no denominator.
+* UNDETERMINED: everything else. A generic function, a regulation or transport function, a cluster membership that gives no role, a hedged sentence, a reference that contradicts itself, an entry that is
+  only a homologue. An undetermined gene is in no denominator.
+* **Grade** (Swiss-Prot): ``stated`` is an unhedged sentence that names the gene (its own symbol or locus tag; a resistance sentence may also name no gene at all) and gives it a step of the cluster's pathway
+  or protection from its compound: only ``stated`` is a verdict. ``hedged`` is such a sentence with a hedge ("might", "could", "possibly") or with Swiss-Prot's "(Probable)" qualifier; ``membership_only`` is
+  an enzyme that is part of the cluster with no sentence that gives the gene a step (the entry prints the membership sentence for every gene of the cluster, the resistance gene included, and the EC number of
+  a cluster enzyme is a curator's inference or a transfer by similarity). Both are UNDETERMINED, with the grade kept on the verdict (``leans`` says which verdict a stated sentence would have given) and
+  counted apart, so a table can say "3 stated, up to 7 if hypotheses and bare membership were counted".
 
 **The entry of this very gene (a homologue never counts).** A reference sequence is the entry of a candidate when it belongs to the same species as the genome, the alignment has at least
 :data:`SAME_GENE_IDENTITY` % identity and :data:`SAME_GENE_COVERAGE` % coverage of both sequences (the thresholds with which measurement 1 says a curated protein is present in an
@@ -36,7 +40,6 @@ ones.
 from __future__ import annotations
 
 import re
-import subprocess
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
@@ -59,21 +62,25 @@ HOMOLOGUE_COVERAGE = 50.0
 #: The states of one gene in one reference.
 ENTRY, AMBIGUOUS, HOMOLOGUE_ONLY, NONE = "entry", "ambiguous", "homologue_only", "none"
 
-COLUMNS = "qseqid sseqid pident length qlen slen qstart qend sstart send evalue bitscore qcovhsp scovhsp".split()
 SEARCH_OPTIONS: tuple[str, ...] = ("--sensitive", "--evalue", "1e-5", "--max-target-seqs", "25", "--max-hsps", "1", "--query-cover", "50", "--subject-cover", "50")
 PARALOGUE_OPTIONS: tuple[str, ...] = ("--sensitive", "--id", str(SAME_GENE_IDENTITY), "--query-cover", str(SAME_GENE_COVERAGE), "--subject-cover", str(SAME_GENE_COVERAGE), "--max-target-seqs", "5", "--max-hsps", "1")
-#: A DIAMOND call of 220 proteins against a database of a few tens of thousands lasts seconds; this is the limit a hang is cut at.
-DIAMOND_TIMEOUT_S = 1800
+
+
+STATED, HEDGED, MEMBERSHIP_ONLY = "stated", "hedged", "membership_only"
+GRADES: tuple[str, ...] = (STATED, HEDGED, MEMBERSHIP_ONLY)
 
 
 @dataclass(frozen=True)
 class Verdict:
-    """What one reference says about one gene. ``subkind`` tells the kind of an error; ``experimental`` whether the evidence behind the verdict is experimental (``None``: the reference does not say)."""
+    """What one reference says about one gene. ``subkind`` tells the kind of an error; ``experimental`` whether the evidence behind the verdict is experimental (``None``: the reference does not say);
+    ``grade`` how strong the statement is (``stated`` for a verdict; ``hedged`` or ``membership_only`` for an undetermined gene that leans one way: ``leans`` says which verdict a stated sentence would give)."""
 
     kind: str
     reason: str
     subkind: str | None = None
     experimental: bool | None = None
+    grade: str | None = None
+    leans: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -146,56 +153,107 @@ def entries_of(rows: Iterable[Mapping[str, Any]], species_ok: Callable[[str], bo
 # --------------------------------------------------------------------------- the verdicts of each reference
 
 #: Swiss-Prot's FUNCTION text, read as a statement about the relation between the gene and a compound (the installed table carries the text, the EC numbers, the gene names and the claim categories with
-#: experimental evidence; it carries no keywords, no PATHWAY or MISCELLANEOUS comment and no locus tag). Every entry of a cluster repeats the cluster's narrative, so a sentence counts for a gene only when
-#: it is about that gene: it names the entry's own gene symbol or names no gene symbol at all ("Does not play a role in the biosynthesis of MPA, but is involved in self resistance to MPA").
-RESISTANCE_WORDS = re.compile(r"resistan|immunity|self[- ]protect", re.IGNORECASE)
-SELF_PROTECTION = re.compile(r"self[- ]resistan|self[- ]protect|\bimmunity\b", re.IGNORECASE)
+#: experimental evidence; it carries no keywords, no PATHWAY or MISCELLANEOUS comment and no locus tag: the candidate's own locus tag is given by the caller). Every entry of a cluster repeats the cluster's
+#: narrative, so a sentence counts for a gene only when it is about that gene. The hedge words, the negations and the sentence splitting are the claim reader's own
+#: (``refhits_claims``, ``resources/refhits/function_sentence_patterns.yaml``).
+#: Swiss-Prot's line wrapping can leave a space after the hyphen ("self- protection"), so the hyphen may be followed by spaces.
+RESISTANCE_WORDS = re.compile(r"resistan|immunity|self[- ]+protect", re.IGNORECASE)
+SELF_PROTECTION = re.compile(r"self[- ]+resistan|self[- ]+protect|\bimmunity\b", re.IGNORECASE)
 CLUSTER_WORDS = re.compile(r"gene cluster|biosynthetic cluster|\bBGC\b", re.IGNORECASE)
 BIOSYNTHESIS_WORDS = re.compile(r"biosynthe", re.IGNORECASE)
 #: A sentence that denies the gene a biosynthetic role ("unlikely to be involved in the biosynthesis", "does not play a role in the biosynthesis").
 NOT_INVOLVED = re.compile(r"(?:\bnot\b|unlikely|neither)[^.;]{0,40}involved in[^.;]{0,40}biosynthe|does not (?:seem to be involved in|play a role in)", re.IGNORECASE)
 REGULATOR_WORDS = re.compile(r"transcription(?:al)? (?:factor|regulator|activator|repressor)|pathway-specific (?:regulator|transcription)", re.IGNORECASE)
-#: A hedge makes a sentence a hypothesis, not a statement.
-HEDGE_WORDS = re.compile(r"possibl|probabl|\bmay\b|\bmight\b|\bcould\b|putative|potential|likely|suggest|hypothes", re.IGNORECASE)
-#: A gene symbol as the cluster narratives write it (``inpE``, ``mpaF``, ``gliK``): three or four lower-case letters and a capital.
-GENE_SYMBOL = re.compile(r"\b[a-z]{2,5}[A-Z][0-9]?\b")
-SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+(?=[A-Z(])")
-#: The claim categories of the installed table (``experimental_claims``) that stand for an experiment on the statement behind an error.
-EXPERIMENTAL_FOR_ERROR = frozenset({"pathway_membership", "activity"})
+#: What a sentence says when it gives a gene a step: a transformation (the claim reader's own catalysis verbs and transformation nouns) or the making of the compound's parts.
+STEP_EXTRA = re.compile(r"\bbiosynthe\w*|\bgeneration\b|\bsynthesis\b|\bproduction\b|\bformation\b|\bassembly\b", re.IGNORECASE)
+#: A gene symbol as the cluster narratives write it (``inpE``, ``mpaF``, ``gliK``; a capital first letter at the start of a sentence) or a locus tag (``FGSG_00036``).
+GENE_SYMBOL = re.compile(r"(?:\b[a-z]{2,5}[A-Z][0-9]?\b)|(?:^[A-Z][a-z]{1,4}[A-Z][0-9]?\b)")
+LOCUS_TAG = re.compile(r"\b[A-Z][A-Za-z0-9]{1,8}_[0-9]{3,7}[A-Za-z]?\b")
+#: The claim categories of the installed table (``experimental_claims``) that stand for an experiment on the step behind an error: an experimentally evidenced ACTIVITY of the protein. A cluster
+#: narrative's literature is filed by the claim reader as pathway membership, which shows that the protein belongs to the cluster and not what it does.
+EXPERIMENTAL_FOR_ERROR = frozenset({"activity"})
 
 
-def own_symbols(entry: Mapping[str, Any]) -> set[str]:
-    """The gene symbols of an entry (lower case): its gene names and the last word of its protein name when that is a symbol (``Esterase inpF``)."""
-    symbols = {str(n).strip("'").lower() for n in (entry.get("source_details") or {}).get("gene_names") or []}
+def own_names(entry: Mapping[str, Any], extra: Iterable[str] = ()) -> set[str]:
+    """The names a sentence of an entry may call its gene by (lower case): its gene names, the last word of its protein name when that is a symbol (``Esterase inpF``) and ``extra`` (the locus
+    tag of the candidate, which the installed table does not carry: ``FGSG_00036`` for the gramillin enzymes)."""
+    names = {str(n).strip("'").lower() for n in (entry.get("source_details") or {}).get("gene_names") or []}
     last = (entry.get("name") or "").split()[-1:] or [""]
-    if GENE_SYMBOL.fullmatch(last[0]):
-        symbols.add(last[0].lower())
-    return symbols
+    if GENE_SYMBOL.search(last[0]) or LOCUS_TAG.fullmatch(last[0]):
+        names.add(last[0].lower())
+    names.update(str(e).lower() for e in extra if e)
+    return {n for n in names if n}
 
 
-def statements_about_the_gene(text: str, symbols: set[str], pattern: re.Pattern[str]) -> list[str]:
-    """The sentences of ``text`` that match ``pattern``, are not hedged and are about this gene (name its own symbol, or name no gene symbol)."""
-    found = []
-    for sentence in SENTENCE_BREAK.split(text):
-        if not pattern.search(sentence) or HEDGE_WORDS.search(sentence):
+def names_in(sentence: str, names: set[str]) -> bool:
+    """Whether the sentence names the gene itself (a whole word, any case)."""
+    return any(re.search(rf"(?<![A-Za-z0-9_]){re.escape(name)}(?![A-Za-z0-9_])", sentence, re.IGNORECASE) for name in names)
+
+
+def other_genes_named(sentence: str, names: set[str]) -> bool:
+    """Whether the sentence names a gene symbol or locus tag that is not this gene's."""
+    mentioned = {m.lower() for m in GENE_SYMBOL.findall(sentence) if isinstance(m, str)} | {m.lower() for m in LOCUS_TAG.findall(sentence)}
+    return bool(mentioned - names)
+
+
+def read_sentences(text: str) -> list[tuple[str, bool]]:
+    """The sentences of a FUNCTION text with their attribution removed, each with whether it is hedged: a hedge word of the claim reader's list in the sentence, or Swiss-Prot's "(Probable)" qualifier."""
+    from funsuite_bgc_np import refhits_claims as claims
+
+    patterns = claims.load_patterns()
+    out = []
+    for sentence in claims.split_sentences(text, patterns):
+        bare, attribution = claims.read_attribution(sentence, patterns)
+        out.append((bare, bool(attribution.probable or patterns.hedges.search(bare))))
+    return out
+
+
+def gives_a_step(sentence: str) -> bool:
+    """Whether a sentence says something is made or transformed: the claim reader's catalysis verbs and transformation nouns, or the making of the compound."""
+    from funsuite_bgc_np import refhits_claims as claims
+
+    patterns = claims.load_patterns()
+    words = re.findall(r"[A-Za-z0-9\-]+", sentence.lower())
+    return any(w in patterns.forms and patterns.forms[w][1] == "catalysis" for w in words) or bool(re.search(patterns.nouns, sentence, re.IGNORECASE)) or bool(STEP_EXTRA.search(sentence))
+
+
+def protective_sentences(text: str, names: set[str]) -> tuple[list[str], list[str]]:
+    """The sentences that give THIS gene protection (resistance, immunity, self-protection), unhedged and hedged. A sentence is about this gene when it names it, or names no gene at all."""
+    stated, hedged = [], []
+    for sentence, hedge in read_sentences(text):
+        if not RESISTANCE_WORDS.search(sentence):
             continue
-        mentioned = {m.lower() for m in GENE_SYMBOL.findall(sentence)}
-        if mentioned & symbols or not mentioned:
-            found.append(sentence)
-    return found
+        if names_in(sentence, names) or not other_genes_named(sentence, names):
+            (hedged if hedge else stated).append(sentence)
+    return stated, hedged
+
+
+def step_sentences(text: str, names: set[str]) -> tuple[list[str], list[str]]:
+    """The sentences that give THIS gene a step of the pathway, unhedged and hedged: the sentence names the gene itself (its symbol or locus tag), says something is made or transformed, is no denial and no
+    statement of resistance. The membership sentence ("Part of the gene cluster that mediates ...") names no gene, so it is never one."""
+    from funsuite_bgc_np import refhits_claims as claims
+
+    negations = claims.load_patterns().negations
+    stated, hedged = [], []
+    for sentence, hedge in read_sentences(text):
+        if not names_in(sentence, names) or RESISTANCE_WORDS.search(sentence) or negations.search(sentence) or NOT_INVOLVED.search(sentence) or not gives_a_step(sentence):
+            continue
+        (hedged if hedge else stated).append(sentence)
+    return stated, hedged
 
 
 def merge_verdicts(verdicts: Sequence[Verdict]) -> Verdict:
-    """The verdict of a gene that has several entries in one reference: a conflict (an error and a confirmation) is undetermined, and so is an empty list."""
+    """The verdict of a gene that has several entries in one reference: a conflict (an error and a confirmation) is undetermined, so is an empty list; of several undetermined entries the one that leans
+    furthest (``stated`` > ``hedged`` > ``membership_only`` > none) is kept."""
     kinds = {v.kind for v in verdicts}
     if ERROR in kinds and CONFIRMATION in kinds:
         return Verdict(UNDETERMINED, "the entries contradict each other (one says pathway, one says protection)")
     for kind in (CONFIRMATION, ERROR):
         found = [v for v in verdicts if v.kind == kind]
         if found:
-            best = next((v for v in found if v.experimental), found[0])
-            return best
-    return verdicts[0] if verdicts else Verdict(UNDETERMINED, "no entry")
+            return next((v for v in found if v.experimental), found[0])
+    ranked = sorted(verdicts, key=lambda v: (GRADES.index(v.grade) if v.grade in GRADES else len(GRADES)))
+    return ranked[0] if ranked else Verdict(UNDETERMINED, "no entry")
 
 
 def mibig_verdict(categories: Iterable[str]) -> Verdict:
@@ -218,29 +276,42 @@ def mite_verdict(entry: Mapping[str, Any]) -> Verdict:
     return Verdict(ERROR, "MITE tailoring reaction" + (f" ({', '.join(tailoring)})" if tailoring else ""), PATHWAY, bool(entry.get("experimental")))
 
 
-def swissprot_verdict(entry: Mapping[str, Any]) -> Verdict:
-    """A Swiss-Prot entry of this very gene, read from its FUNCTION text, its EC numbers and the claim categories that carry experimental evidence (see the module's definitions).
+def swissprot_verdict(entry: Mapping[str, Any], locus_tags: Iterable[str] = ()) -> Verdict:
+    """A Swiss-Prot entry of this very gene, read from its FUNCTION text and graded (see the module's definitions); ``locus_tags`` are the names of the candidate the entry's sentences may use.
 
-    CONFIRMATION: an unhedged sentence about this gene names self-resistance, self-protection or immunity, or names resistance when the entry says the gene belongs to a gene cluster.
-    ERROR (pathway): the entry says the gene is part of a biosynthetic gene cluster, the gene is an enzyme (it has an EC number), and no sentence denies it a biosynthetic role or makes it a
-    regulator. Everything else is UNDETERMINED, with the reason."""
+    CONFIRMATION (``stated``): an unhedged sentence about this gene names self-resistance, self-protection or immunity, or names resistance when the entry says the gene belongs to a gene cluster.
+    ERROR (``stated``): the entry says the gene belongs to a biosynthetic gene cluster AND an unhedged sentence that names the gene gives it a step. A step stated only with a hedge is UNDETERMINED
+    (``hedged``); an enzyme of the cluster with no sentence that gives it a step is UNDETERMINED (``membership_only``): the membership sentence is printed for every gene of the cluster, the resistance gene
+    included. Everything else is UNDETERMINED, with the reason."""
     text = entry.get("function") or ""
     experimental_claims = set(entry.get("experimental_claims") or [])
     if not text:
         return Verdict(UNDETERMINED, "no function text")
-    symbols = own_symbols(entry)
+    names = own_names(entry, locus_tags)
     cluster = bool(CLUSTER_WORDS.search(text))
-    protective = statements_about_the_gene(text, symbols, RESISTANCE_WORDS)
+    protective, protective_hedged = protective_sentences(text, names)
     if protective and (cluster or any(SELF_PROTECTION.search(sentence) for sentence in protective)):
-        return Verdict(CONFIRMATION, "a sentence about this gene names resistance or immunity to the cluster's compound or self-protection", None, bool(experimental_claims))
+        return Verdict(CONFIRMATION, "a sentence about this gene names resistance or immunity to the cluster's compound or self-protection", None, bool(experimental_claims), STATED)
+    hedged_protection = Verdict(
+        UNDETERMINED, "the only sentence that gives the gene protection is hedged", None, None, HEDGED, CONFIRMATION
+    ) if protective_hedged and (cluster or any(SELF_PROTECTION.search(sentence) for sentence in protective_hedged)) else None
     if cluster and BIOSYNTHESIS_WORDS.search(text):
         if NOT_INVOLVED.search(text):
             return Verdict(UNDETERMINED, "the function denies the gene a biosynthetic role")
         if REGULATOR_WORDS.search(text):
             return Verdict(UNDETERMINED, "the gene regulates the cluster (neither a pathway step nor protection)")
-        if not entry.get("ec"):
-            return Verdict(UNDETERMINED, "a member of a biosynthetic gene cluster that is no enzyme (a transporter or a protein of unknown role)")
-        return Verdict(ERROR, "the function says the gene is an enzyme of a biosynthetic gene cluster", PATHWAY, bool(experimental_claims & EXPERIMENTAL_FOR_ERROR))
+        stated, hedged = step_sentences(text, names)
+        if stated:
+            return Verdict(ERROR, "an unhedged sentence about this gene gives it a step of the cluster's pathway", PATHWAY, bool(experimental_claims & EXPERIMENTAL_FOR_ERROR), STATED)
+        if hedged:
+            return Verdict(UNDETERMINED, "the only sentence that gives the gene a step is hedged", None, None, HEDGED, ERROR)
+        if hedged_protection is not None:
+            return hedged_protection
+        if entry.get("ec"):
+            return Verdict(UNDETERMINED, "an enzyme that is part of the cluster, with no sentence that gives it a step", None, None, MEMBERSHIP_ONLY, ERROR)
+        return Verdict(UNDETERMINED, "a member of a biosynthetic gene cluster that is no enzyme (a transporter or a protein of unknown role)")
+    if hedged_protection is not None:
+        return hedged_protection
     if RESISTANCE_WORDS.search(text):
         return Verdict(UNDETERMINED, "the function names resistance, not about this gene or without a gene cluster (resistance to what is not the cluster's compound)")
     if BIOSYNTHESIS_WORDS.search(text) and not cluster:
@@ -272,10 +343,12 @@ def rate_among_determined(errors: int, confirmations: int) -> dict[str, Any]:
 
 
 def tally(per_gene: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
-    """The counts of one reference over a set of genes: ``per_gene`` rows are ``{"state": ..., "verdict": Verdict-as-dict | None}``."""
+    """The counts of one reference over a set of genes: ``per_gene`` rows are ``{"state": ..., "verdict": Verdict-as-dict | None}``. ``error`` and ``confirmation`` are verdicts (``stated``);
+    ``hedged_*`` and ``membership_only_*`` count the undetermined genes that lean one way, and ``error_if_looser`` is what the error count would be if hypotheses and bare membership counted."""
     states: Counter[str] = Counter()
     kinds: Counter[str] = Counter()
     subkinds: Counter[str] = Counter()
+    leaning: Counter[str] = Counter()
     experimental = 0
     genes = 0
     for row in per_gene:
@@ -288,6 +361,8 @@ def tally(per_gene: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
                 subkinds[verdict.get("subkind") or "unspecified"] += 1
             if verdict["kind"] in (ERROR, CONFIRMATION) and verdict.get("experimental"):
                 experimental += 1
+            if verdict["kind"] == UNDETERMINED and verdict.get("grade") in (HEDGED, MEMBERSHIP_ONLY):
+                leaning[f"{verdict['grade']}_{verdict['leans']}"] += 1
     return {
         "genes": genes,
         "entries": states[ENTRY],
@@ -301,6 +376,10 @@ def tally(per_gene: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
         "undetermined": kinds[UNDETERMINED],
         "determined": kinds[ERROR] + kinds[CONFIRMATION],
         "determined_experimental": experimental,
+        "hedged_error": leaning[f"{HEDGED}_{ERROR}"],
+        "membership_only_error": leaning[f"{MEMBERSHIP_ONLY}_{ERROR}"],
+        "hedged_confirmation": leaning[f"{HEDGED}_{CONFIRMATION}"],
+        "error_if_looser": kinds[ERROR] + leaning[f"{HEDGED}_{ERROR}"] + leaning[f"{MEMBERSHIP_ONLY}_{ERROR}"],
         "error_rate_among_determined": rate_among_determined(kinds[ERROR], kinds[CONFIRMATION]),
     }
 
@@ -344,32 +423,14 @@ def survey_table(genes: Mapping[str, Mapping[str, Any]], flagged: Iterable[str],
     return table
 
 
-# --------------------------------------------------------------------------- DIAMOND (the only tool the survey runs)
+# --------------------------------------------------------------------------- DIAMOND (the only tool the survey runs: the script's own ``blastp`` makes and runs it)
 
 
-def _run(command: Sequence[str]) -> None:
-    result = subprocess.run(list(command), capture_output=True, text=True, check=False, timeout=DIAMOND_TIMEOUT_S)
-    if result.returncode != 0:
-        raise SystemExit(f"{command[0]} {command[1]} failed: {result.stderr.strip()[-400:]}")
-
-
-def makedb(binary: str, fasta: Path, db: Path) -> Path:
-    _run([binary, "makedb", "--in", str(fasta), "--db", str(db), "--quiet"])
-    return db
-
-
-def search(binary: str, db: Path, query: Path, out: Path, scratch: Path, threads: int, options: Sequence[str]) -> dict[str, list[dict[str, Any]]]:
-    """DIAMOND ``blastp`` of ``query`` against ``db`` (an installed ``.dmnd`` or one made in the scratch directory): the hit rows by query."""
-    out.parent.mkdir(parents=True, exist_ok=True)
-    temp = scratch / "diamond_tmp"
-    temp.mkdir(parents=True, exist_ok=True)
-    _run([binary, "blastp", "--db", str(db), "--query", str(query), "--out", str(out), "--outfmt", "6", *COLUMNS, *options, "--threads", str(threads), "--tmpdir", str(temp), "--quiet"])
+def group_by_query(rows: Iterable[Mapping[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """The rows of a DIAMOND search (``blastp`` of the script) by query."""
     by_query: dict[str, list[dict[str, Any]]] = {}
-    for line in out.read_text(encoding="utf-8").splitlines():
-        row: dict[str, Any] = dict(zip(COLUMNS, line.split("\t"), strict=True))
-        for key in ("pident", "evalue", "bitscore", "qcovhsp", "scovhsp"):
-            row[key] = float(row[key])
-        by_query.setdefault(row["qseqid"], []).append(row)
+    for row in rows:
+        by_query.setdefault(str(row["qseqid"]), []).append(dict(row))
     return by_query
 
 
