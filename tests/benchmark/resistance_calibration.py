@@ -16,7 +16,8 @@ CASSIS, ICSBGC or CoreFinder): another detector set gives other BGC spans and ot
 
 ``m1`` precision on the fungal decoy set: A, the marker-match half over the 427 Ascomycota MIBiG entries (no genome); B, the whole criterion on the entries whose strain is in the panel,
 with the curated cluster as the BGC. ``m2`` recall on T693's documented pairs, with the stage at which the criterion fired. ``m3`` background yield per genome, by gene family, and the
-rule variants. ``m4`` boundary sensitivity (from M3's rows). ``m5`` separation from the clinical markers of *A. fumigatus* A1163. ``m6`` the lineage-set choice.
+rule variants. ``m4`` boundary sensitivity (from M3's rows). ``m5`` separation from the clinical markers of *A. fumigatus* A1163. ``m6`` the lineage-set choice. ``survey`` (read-only, writes no record) counts, for each candidate reference, the
+candidate genes it has an entry for and the verdicts it can return (``resistance_reference_survey.py`` holds the rules; the report's last section the table).
 """
 
 from __future__ import annotations
@@ -1150,6 +1151,251 @@ def cmd_m6(args: argparse.Namespace) -> int:
     return 0
 
 
+# --------------------------------------------------------------------------- the reference survey: which reference can say a flag is wrong or right
+
+
+def need_directory(value: Path | str | None, variable: str, what: str, hint: str) -> Path:
+    """An installed reference directory: the option, else the environment variable, else a loud stop that says what to set."""
+    raw = value or os.environ.get(variable)
+    if not raw:
+        raise SystemExit(f"{what} is not given: pass its option or set {variable} ({hint})")
+    path = Path(raw)
+    if not path.is_dir():
+        raise SystemExit(f"{what} is missing: {path} is not a directory ({hint})")
+    return path
+
+
+def survey_reference_entry(kind: str, entry: Mapping[str, Any]) -> tuple[list[Any], str | None]:
+    """The taxon ids and the organism name an installed reference entry carries, to tell its species."""
+    if kind == "phibase":
+        return list(entry.get("pathogen_taxids") or []), next(iter(entry.get("pathogen_species") or []), None)
+    return [entry.get("taxon_id")], entry.get("organism")
+
+
+def survey_print(table: Mapping[str, Mapping[str, Any]], flagged_total: int, candidates_total: int) -> None:
+    say(
+        f"{'reference':46s} {'can return':20s} | all {candidates_total:<3d} {'entry':>5s} {'err':>4s} {'conf':>4s} {'undet':>5s} {'homol':>5s} | flagged {flagged_total:<3d} {'entry':>5s} {'err':>4s} {'conf':>4s} {'undet':>5s}"
+    )
+    for row in table.values():
+        c, f = row["candidates"], row["flagged"]
+        can = "+".join(v[:5] for v in row["can_return"]) or "none"
+        if c is None:
+            say(f"{row['title'][:46]:46s} {can:20s} | not computed: it returns no verdict (agreement of two of the pipeline's own rules)")
+            continue
+        say(
+            f"{row['title'][:46]:46s} {can:20s} | {'':7s} {c['entries']:5d} {c['error']:4d} {c['confirmation']:4d} {c['undetermined']:5d} {c['homologue_only']:5d} | "
+            f"{'':11s} {f['entries']:5d} {f['error']:4d} {f['confirmation']:4d} {f['undetermined']:5d}"
+        )
+
+
+def cmd_survey(args: argparse.Namespace) -> int:
+    """``survey --work W [--json PATH]``: for each reference, how many candidate genes it has an entry for and which verdicts (error, confirmation, undetermined) it returns for them, over the 220 candidates and the 16 genes of measurement 1 (read-only; writes no record)."""
+    import resistance_reference_survey as sv
+
+    pkg = package()
+    cal, Taxonomy = pkg["cal"], pkg["Taxonomy"]
+    work = args.work.resolve()
+    if not (work / "runs").is_dir():
+        raise SystemExit(f"{work} holds no runs/: --work is the directory of the eleven-genome measurement (runs/<accession>/, genomes/, cache/); make it as the report's last section says")
+    binary = diamond_binary()
+    if binary is None:
+        raise SystemExit("FUNSUITE_MIBIG_BLAST_ENV is not set (or has no bin/diamond): the DIAMOND of the funsuite-mibig-blast environment is the survey's only tool")
+    refhits = need_directory(args.refhits_dir, "FUNSUITE_REFHITS_DIR", "the installed refhits databases", "run `funsuite setup --tools refhits`")
+    phibase = need_directory(args.phibase_dir, "FUNSUITE_PHIBASE_DIR", "the installed PHI-base database", "run `funsuite setup --tools phibase`")
+    tcdb = need_directory(args.tcdb_dir, "FUNSUITE_TCDB_DIR", "the installed TCDB database", "run `funsuite setup --tools tcdb`")
+    externals: dict[str, Path] = {}
+    for item in args.external or []:
+        name, _, location = item.partition("=")
+        if not name or not location or not Path(location).is_file():
+            raise SystemExit(f"--external NAME=PATH needs an existing FASTA file, got {item!r}")
+        externals[name] = Path(location)
+    if args.json is not None:
+        target = args.json.resolve()
+        if RESOURCES.resolve() in target.parents or work in target.parents:
+            raise SystemExit(f"--json {target} is inside the package's resources or the kept work directory: the survey writes no record there")
+    if args.scratch is not None and work in args.scratch.resolve().parents:
+        raise SystemExit("--scratch is inside the kept work directory, which the survey only reads")
+
+    panel = {entry["accession"]: entry for entry in load_panel()}
+    found = trees(work, pkg, "m3")
+    missing = sorted(a for a, e in panel.items() if "m3" in e["roles"] and a not in found)
+    if missing:
+        raise SystemExit(f"no annotated tree under {work}/runs for {', '.join(missing)}: the survey reads the kept eleven-genome runs and never starts one")
+    record = cal.load_record(cal.M1)
+    positives = cal.load_record(cal.M2)
+    if record is None or positives is None:
+        raise SystemExit("the records of measurements 1 and 2 are missing from the package: the survey needs the flagged genes and the documented pairs")
+
+    taxonomy = Taxonomy.open_installed()
+
+    def species_of(taxid: int) -> int | None:
+        node = taxonomy.species(int(taxid))
+        return None if node is None else int(node.taxid)
+
+    if args.scratch is not None:
+        args.scratch.mkdir(parents=True, exist_ok=True)
+    scratch_context = tempfile.TemporaryDirectory(prefix="resistance_survey_", dir=args.scratch)
+    try:
+        scratch = Path(scratch_context.name)
+        genes: dict[str, dict[str, Any]] = {}
+        proteomes: dict[str, dict[str, str]] = {}
+        context: dict[str, dict[str, Any]] = {}
+        for accession, tree in found.items():
+            proteomes[accession] = tree.sequences()
+            species_taxid = species_of(panel[accession]["taxid"])
+            context[accession] = {"species_taxid": species_taxid, "binomial": sv.binomial(panel[accession]["species"])}
+            for row in candidate_rows(tree, pkg):
+                tag = row["locus_tag"]
+                if tag not in proteomes[accession]:
+                    raise SystemExit(f"{accession}: the candidate {tag} has no protein in the proteome the annotator read")
+                genes[f"{accession}|{tag}"] = {
+                    "genome": accession, "locus_tag": tag, "marker": row["marker"], "marker_description": row["marker_description"], "product_label": row["product_label"],
+                    "family": row["family"], "in_core_extent": row["in_core_extent"], "paralogue": [], "references": {},
+                }
+        flagged = [f"{g['genome']}|{g['locus_tag']}" for g in record["b_whole_criterion"]["flagged_genes"]]
+        for key in genes:
+            genes[key]["candidate"] = True
+        # measurement 1 counts a curated cluster as a BGC, so a gene of a curated cluster outside every antiSMASH region can be flagged without being one of the 220 candidates: it is searched too
+        outside = []
+        for flagged_gene in record["b_whole_criterion"]["flagged_genes"]:
+            key = f"{flagged_gene['genome']}|{flagged_gene['locus_tag']}"
+            if key in genes:
+                continue
+            if flagged_gene["genome"] not in proteomes or flagged_gene["locus_tag"] not in proteomes[flagged_gene["genome"]]:
+                raise SystemExit(f"the flagged gene {key} of measurement 1 has no protein in the kept run: the record and the work directory disagree")
+            outside.append(key)
+            genes[key] = {
+                "genome": flagged_gene["genome"], "locus_tag": flagged_gene["locus_tag"], "marker": flagged_gene["marker"], "marker_description": flagged_gene["marker_description"],
+                "product_label": flagged_gene["product_label"], "family": cal.family_of(flagged_gene["marker_description"], flagged_gene["product_label"]), "in_core_extent": None,
+                "paralogue": [], "references": {}, "candidate": False,
+            }
+        say(f"{sum(1 for g in genes.values() if g['candidate'])} candidates in {len(found)} genomes; {len(flagged)} flagged genes of measurement 1, of which {len(outside)} are not candidates of the antiSMASH-only runs ({', '.join(outside) or 'none'})")
+
+        # a candidate with a paralogue as close as an entry could not be told from it: the genome's own proteome is searched with the candidates only
+        for accession, sequences in proteomes.items():
+            tags = [g["locus_tag"] for g in genes.values() if g["genome"] == accession]
+            fasta = write_fasta(sequences, scratch / f"proteome_{accession}.faa")
+            database = sv.makedb(binary, fasta, scratch / f"proteome_{accession}.dmnd")
+            hits = sv.search(binary, database, write_fasta({t: sequences[t] for t in tags}, scratch / f"candidates_{accession}.faa"), scratch / f"paralogues_{accession}.tsv", scratch, args.threads, sv.PARALOGUE_OPTIONS)
+            for tag in tags:
+                genes[f"{accession}|{tag}"]["paralogue"] = sorted({r["sseqid"] for r in hits.get(tag, []) if r["sseqid"] != tag})
+            for leftover in (fasta, database):
+                leftover.unlink(missing_ok=True)
+        say(f"candidates with a paralogue at >= {sv.SAME_GENE_IDENTITY:g} % identity and {sv.SAME_GENE_COVERAGE:g} % coverage: {sum(1 for g in genes.values() if g['paralogue'])}")
+
+        queries = write_fasta({key: proteomes[g["genome"]][g["locus_tag"]] for key, g in genes.items()}, scratch / "candidates.faa")
+        manifest = json.loads((refhits / "manifest.json").read_text(encoding="utf-8")) if (refhits / "manifest.json").is_file() else {}
+        releases: dict[str, Any] = {}
+        installed = {"mibig": refhits, "swissprot_fungi": refhits, "mite": refhits, "funbgcs": refhits, "phibase": phibase, "tcdb": tcdb}
+        for name, directory in installed.items():
+            database, refs_path = directory / f"{name}.dmnd", directory / f"{name}.refs.tsv"
+            if not database.is_file():
+                raise SystemExit(f"{database} is missing: run `funsuite setup --tools {'refhits' if directory == refhits else name}`")
+            refs = sv.read_refs_table(refs_path)
+            started = time.monotonic()
+            hits = sv.search(binary, database, queries, scratch / f"{name}.tsv", scratch, args.threads, sv.SEARCH_OPTIONS)
+            say(f"  {name}: {sum(len(v) for v in hits.values())} hits for {len(hits)} candidates ({time.monotonic() - started:.1f} s)")
+            if directory == refhits:
+                releases[name] = (manifest.get("databases", {}).get(name, {}) or {}).get("release")
+            else:
+                own = json.loads((directory / "manifest.json").read_text(encoding="utf-8")) if (directory / "manifest.json").is_file() else {}
+                releases[name] = own.get("release") or own.get("snapshot_date")
+            for key, gene in genes.items():
+                where = context[gene["genome"]]
+
+                def species_ok(sseqid: str, _where: Mapping[str, Any] = where, _name: str = name, _refs: Mapping[str, Any] = refs) -> bool:
+                    taxids, organism = survey_reference_entry(_name, _refs[sseqid])
+                    return sv.same_species(taxids, organism, _where["species_taxid"], _where["binomial"], species_of)
+
+                state = sv.entries_of(hits.get(key, []), species_ok, has_paralogue=bool(gene["paralogue"]))
+                verdict = None
+                if state["state"] == sv.ENTRY:
+                    entry_rows = [refs[e] for e in state["entries"]]
+                    if name == "mibig":
+                        verdict = sv.mibig_verdict(c for e in entry_rows for c in e.get("mibig_category") or [])
+                        state["compounds"] = sorted({c for e in entry_rows for c in (e.get("source_details") or {}).get("compounds", [])})
+                    elif name == "swissprot_fungi":
+                        verdict = sv.merge_verdicts([sv.swissprot_verdict(e) for e in entry_rows])
+                        state["names"] = [e.get("name") for e in entry_rows]
+                        state["function"] = (entry_rows[0].get("function") or "")[:400]
+                    elif name == "mite":
+                        verdict = sv.merge_verdicts([sv.mite_verdict(e) for e in entry_rows])
+                    else:
+                        verdict = sv.Verdict(sv.UNDETERMINED, REFERENCE_NO_VERDICT[name])
+                        if name == "phibase":
+                            state["chemistry_phenotypes"] = sorted({p for e in entry_rows for p in sv.chemistry_phenotypes(e)})
+                        elif name == "tcdb":
+                            state["families"] = sorted({e.get("tc_family") or "" for e in entry_rows})
+                        elif name == "funbgcs":
+                            state["metabolites"] = sorted({(e.get("source_details") or {}).get("metabolite") or "" for e in entry_rows})
+                state["verdict"] = None if verdict is None else verdict.as_dict()
+                gene["references"][name] = state
+
+        # the documented pairs: genes the literature shows (or only infers) to protect the producer, found among the candidates by locus tag
+        pair_cases: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for case in positives["cases"]:
+            for tag in sorted(set(case.get("target_tags") or [])):
+                pair_cases[f"{case['genome']}|{tag}"].append(case)
+        for key, gene in genes.items():
+            cases = pair_cases.get(key)
+            if cases:
+                verdict = sv.merge_verdicts([sv.documented_pair_verdict(c["evidence_type"]) for c in cases])
+                gene["references"]["documented_pairs"] = {"state": sv.ENTRY, "entries": [c["case"] for c in cases], "verdict": verdict.as_dict()}
+            else:
+                gene["references"]["documented_pairs"] = {"state": sv.NONE, "entries": [], "verdict": None}
+
+        # the bacterial resistance databases (given by path): no sequence of another kingdom is the entry of a fungal gene, so they only show homologues
+        names = [*installed, "documented_pairs"]
+        for label, fasta_path in externals.items():
+            database = sv.makedb(binary, fasta_path, scratch / f"external_{label}.dmnd")
+            hits = sv.search(binary, database, queries, scratch / f"external_{label}.tsv", scratch, args.threads, sv.SEARCH_OPTIONS)
+            for key, gene in genes.items():
+                state = sv.entries_of(hits.get(key, []), lambda _s: False, has_paralogue=False)
+                state["best_hit"] = None if not hits.get(key) else max(hits[key], key=lambda r: r["bitscore"])["sseqid"]
+                state["verdict"] = None
+                gene["references"][f"external:{label}"] = state
+            names.append(f"external:{label}")
+            say(f"  external {label}: {sum(len(v) for v in hits.values())} hits for {len(hits)} candidates")
+
+        table = sv.survey_table(genes, flagged, names)
+        table["orthogonal"] = {**sv.reference_meta("orthogonal"), "can_return": [], "candidates": None, "flagged": None}
+        survey_print(table, len(flagged), sum(1 for g in genes.values() if g["candidate"]))
+        report = {
+            "format": "1",
+            "measured_on": today(),
+            "script": SCRIPT + " survey",
+            "tools": versions(),
+            "definitions": {
+                "verdicts": list(sv.VERDICTS),
+                "same_gene": {"identity_percent": sv.SAME_GENE_IDENTITY, "coverage_percent": sv.SAME_GENE_COVERAGE, "species": "same NCBI species (or the binomial of the organism name when the entry has no taxon id)", "no_paralogue_in_the_proteome": True},
+                "homologue": {"evalue": sv.HOMOLOGUE_EVALUE, "coverage_percent": sv.HOMOLOGUE_COVERAGE},
+            },
+            "candidates": sum(1 for g in genes.values() if g["candidate"]),
+            "flagged": len(flagged),
+            "flagged_that_are_not_candidates": outside,
+            "candidates_with_a_paralogue": sum(1 for g in genes.values() if g["paralogue"]),
+            "reference_releases": releases,
+            "references": table,
+            "genes": [{k: v for k, v in {**g, "flagged": key in flagged}.items()} for key, g in genes.items()],
+        }
+        if args.json is not None:
+            args.json.parent.mkdir(parents=True, exist_ok=True)
+            args.json.write_text(json.dumps(report, indent=1, sort_keys=False, ensure_ascii=False) + "\n", encoding="utf-8")
+            say(f"survey written: {args.json} ({args.json.stat().st_size} bytes)")
+    finally:
+        taxonomy.close()
+        scratch_context.cleanup()
+    return 0
+
+
+#: What the references that cannot return a verdict say about an entry they hold for a gene.
+REFERENCE_NO_VERDICT = {
+    "funbgcs": "the entry states membership of a characterised cluster and a curated name, no role",
+    "phibase": "the installed table gives a chemistry-target phenotype without naming the chemical",
+    "tcdb": "the entry is a transporter family and its substrates, not a statement about this gene and a compound",
+}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -1169,6 +1415,14 @@ def main(argv: list[str] | None = None) -> int:
     for name, func in (("m1", cmd_m1), ("m2", cmd_m2), ("m3", cmd_m3), ("m4", cmd_m4), ("m5", cmd_m5)):
         p = sub.add_parser(name, parents=[common], help=func.__doc__.splitlines()[0])
         p.set_defaults(func=func)
+    survey = sub.add_parser("survey", parents=[common], help=cmd_survey.__doc__.splitlines()[0])
+    survey.add_argument("--json", type=Path, help="write the survey (the table and one row per gene) to this file; never under the package's resources or the work directory")
+    survey.add_argument("--refhits-dir", type=Path, help="the installed refhits databases (default $FUNSUITE_REFHITS_DIR)")
+    survey.add_argument("--phibase-dir", type=Path, help="the installed PHI-base database (default $FUNSUITE_PHIBASE_DIR)")
+    survey.add_argument("--tcdb-dir", type=Path, help="the installed TCDB database (default $FUNSUITE_TCDB_DIR)")
+    survey.add_argument("--external", action="append", metavar="NAME=FASTA", help="a protein FASTA from outside the installation (a resistance database), searched for homologues only; repeatable")
+    survey.add_argument("--scratch", type=Path, help="where the searches' files go (a temporary directory by default, removed at the end; never inside the work directory)")
+    survey.set_defaults(func=cmd_survey)
 
     args = parser.parse_args(argv)
     return int(args.func(args) or 0)

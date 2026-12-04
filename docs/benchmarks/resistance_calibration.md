@@ -3,7 +3,7 @@
 The six measurements a resistance call needs before it counts, made on **the eleven genomes of the proposed panel (four fungal classes), antiSMASH as the only detector**. They were first made on 2026-11-05 on
 three of the eleven genomes (all Eurotiomycetes) and made again on 2026-12-02 on the whole panel; this report gives both, side by side. The records are
 `src/funsuite_bgc_np/resources/resistance/*.json`; the statistics, rules and layout are `src/funsuite_bgc_np/bgc_annotate/resistance_calibration.py` (the statistics of the virulence calibration
-reused); the script is `tests/benchmark/resistance_calibration.py`; the test is `tests/test_resistance_calibration.py`; the specification is `docs/bgc_annotate.md` §33.12.
+reused); the script is `tests/benchmark/resistance_calibration.py`; the test is `tests/test_resistance_calibration.py`; the specification is `docs/bgc_annotate.md` §33.12. Section 7 is not a measurement and writes no record: it counts which references could bound the error rate of measurement 1.
 
 ## 1. What was run, and what was not
 
@@ -114,7 +114,7 @@ keeps it equal to the records and refuses a policies file that weakens it.
   rate in neither direction.** All 16 flagged genes are uncurated, so none can be shown to be an error and none can be shown to be right: over the flagged genes the rate is a floor of 0 of 16
   (interval to 19.4 %), and over the genes that carry a curated function it is 0 of 0, undefined. The limit is the reference, not the number of genomes — MIBiG curates a function for 152 of 3,934
   Ascomycota proteins, about 4 %, and 212 of the 220 candidates lie outside the core extent, where curation is sparsest — so more panel genomes would not open this gate. A printed "0 %" would be
-  read as a measured accuracy. What would open it is a reference that can bound the rate.
+  read as a measured accuracy. What would open it is a reference that can bound the rate: section 7 lists the references, what each can return and how many of the 220 candidates and the 16 flagged genes each reaches (the record above is unchanged by it: it rests on MIBiG alone).
 * **Where a candidate lies.** Measurement 4's 212 of 220 flank candidates include the documented positives (fellutamide `inpE` 26.4 kb, lovastatin's HMG-CoA reductase 44.5 kb and the mycophenolic
   acid IMP dehydrogenase 21.6 kb from the nearer boundary of the region), so the two-allele test is NOT restricted to the core extent (no rule change, `rule_version` unchanged) and the position is written
   instead: `in_core_extent` on the cluster's candidate and on the gene's `self_resistance` block, worded in the web as "Inside / Outside the core extent"; a gene outside the core is the same candidate at E3.
@@ -127,9 +127,102 @@ keeps it equal to the records and refuses a policies file that weakens it.
 * Five documented pairs wait for annotated assemblies of their producers (a Gene Prediction run, or a new assembly); *B. cinerea* and *P. rubens* wait for an input antiSMASH accepts as it stands.
 * The documented-target panel needs InterProScan's rows (the default run of BGC Annotate): no gene was given the role `resistance_immunity` here, and the role is not measured.
 * Detectors other than antiSMASH give other BGC spans and other yields.
+* Section 7's counts are not measured for what its table marks "not measured" (MIBiG's outside-the-cluster verdict, CARD, FungAMR, the primary literature beyond the documented pairs).
 
 To make the records again, per genome:
 `funsuite bgc-mining <dir> --tools antismash --antismash-annotation-profile minimal --skip-bigscape --skip-mibig-blast --skip-corefinder --cpus 3 --output-dir <work>/runs` then
 `funsuite bgc-annotate <work>/runs/<acc> --annotators self_resistance --cpus 3`; then `python tests/benchmark/resistance_calibration.py panel|m1|m2|m3|m4|m5|m6 --work <work> --write-record`
 (`--genome <acc>` restricts measurement 6; `<work>/genomes/<acc>/<acc>.gbff` is the pinned download, unpacked). A new record changes its sha256 in `policies.P6.release_gate` and closes the gate until the
 error rate is approved again.
+
+## 7. Which reference can bound the error rate
+
+Measurement 1 asks whether the genes the two-allele criterion flags are wrong, and MIBiG, its only reference, curates a function for none of the 16 flagged genes. This section asks which other reference could
+say. It counts; it does not measure an error rate, writes no record under `resources/` and changes no rule, constant or gate. Counted on 2026-12-04 over the 220 candidates of the eleven-genome runs and the 16 genes of
+measurement 1, with the installed Swiss-Prot Fungi 2026_03, MIBiG 5.0rc1, MITE 1.32, FunBGCs 2026-10-02, PHI-base 4.19 and TCDB (snapshot 2026-11-04).
+
+### 7.1 The claim and the three verdicts
+
+A flagged gene is a conserved single-copy gene with a second copy outside every BGC, and the output says it may protect the producer from the cluster's product. A gene can sit in a cluster for three reasons: it protects
+the producer (a resistant copy of the product's target, or a protective enzyme or pump), the product's own pathway uses it (scaffold, tailoring or precursor supply: a recruited copy of a primary-metabolism enzyme), or it is a
+bystander of the span. The claim is wrong in the last two cases. Every candidate is a conserved essential gene by construction, so a generic housekeeping function ("phosphofructokinase", "tubulin") says nothing:
+a resistant target copy and a bystander have exactly that function. What decides is what a reference says about the relation between the gene and the compound. A reference returns one of three verdicts for one gene:
+
+* **Error:** it states, for this very gene, that the gene is a step of the compound's biosynthesis (MIBiG's Scaffold biosynthesis, Tailoring or Precursor biosynthesis; a MITE entry; a Swiss-Prot entry that says the gene is
+  an enzyme of a biosynthetic gene cluster), or that the gene lies outside the extent of the cluster the reference curates (MIBiG only: not measured here, see 7.3).
+* **Confirmation:** it states, for this very gene, that it protects the producer from the cluster's compound or is that compound's target (MIBiG's Resistance/immunity; a Swiss-Prot sentence about the gene that names
+  self-resistance or immunity, or resistance in the context of a gene cluster; an experiment of the primary literature of a documented pair).
+* **Undetermined:** everything else: a generic function; a regulation, transport or other function (neither a pathway step nor protection); a hedged sentence ("possibly plays a role of self-protection"); a pathway of
+  primary metabolism (a "part of the ergosterol biosynthesis pathway" cannot be told from the cluster's own); a reference that contradicts itself; a homologue. An undetermined gene is in no denominator.
+
+The rate a reference can bound is `errors / (errors + confirmations)` over the genes it returns a verdict for (Wilson 95 % interval), and it describes those genes only: a gene has a verdict because someone studied it, and
+only a documented positive can be confirmed, so the genes with a verdict are not a sample of the flagged ones.
+
+### 7.2 The entry of this very gene
+
+A reference sequence is the entry of a candidate when it belongs to the same species as the genome (NCBI species; the binomial of the organism name when an entry carries no taxon id), the DIAMOND alignment has at least
+95 % identity and 90 % coverage of both sequences (the thresholds measurement 1 uses to say a curated protein is present in an assembly), and no other protein of the genome's proteome matches the candidate at those thresholds
+(no candidate has one here). A hit below those thresholds, an E-value of 1e-5 and 50 % coverage of both, is a homologue and returns no verdict; a near-identical hit of another species (four gene and reference pairs) is reported apart and never counted.
+A Swiss-Prot entry is read from what the installed table carries: the FUNCTION text, the EC numbers, the gene names and the claim categories with experimental evidence (no keywords, no PATHWAY or MISCELLANEOUS comment, no
+locus tag). A cluster entry repeats the cluster's narrative, so a sentence counts for a gene only when it names the gene's own symbol or no gene symbol; an error needs the gene to be an enzyme (an EC number) of a biosynthetic gene
+cluster. All 16 same-gene Swiss-Prot entries were read by hand and the rule gives the verdict of the reading in every case.
+
+### 7.3 The table
+
+Entries are the genes with an entry of this very gene; the verdicts are counted over those entries. The 16 flagged genes of measurement 1 include two (`ATEG_07332`, `Pc16g10690`) that lie outside every antiSMASH region
+(measurement 1 counts a curated cluster as a BGC), so they are searched too and are not among the 220.
+
+| Reference | Verdicts it can return at all | 220: entries | error | confirmation | undetermined | 16: entries | error | confirmation | undetermined |
+|---|---|---|---|---|---|---|---|---|---|
+| MIBiG (installed, 5.0rc1) | error, confirmation | 15 | 0 | 0 | 15 | 16 | 0 | 0 | 16 |
+| **Swiss-Prot Fungi (installed, 2026_03)** | error, confirmation | **16** | **7** | **2** | 7 | **10** | **7** | **1** | 2 |
+| MITE (installed, 1.32) | error | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| FunBGCs (installed) | none: membership of a characterised cluster and a curated name, and no name of its 6,425 proteins mentions resistance | 15 | 0 | 0 | 15 | 11 | 0 | 0 | 11 |
+| PHI-base (installed, 4.19) | none: its chemistry-target phenotypes name no chemical (none of the 3 entries carries one) | 3 | 0 | 0 | 3 | 1 | 0 | 0 | 1 |
+| TCDB (installed) | none: a family and its substrates | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Primary literature of the 14 documented pairs | confirmation only (a list of positives) | 3 | 0 | 2 | 1 | 2 | 0 | 1 | 1 |
+| Bacterial resistance proteins (NCBI AMRFinderPlus 2026-10-29.1, 10,160 proteins, by path) | none: no sequence of another kingdom is the entry of a fungal gene | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Orthogonal in-silico test (the gene's family and its paralogue outside the cluster) | none: it measures agreement of two rules of this pipeline, not truth | not computed | | | | | | | |
+| CARD, ResFinder, MEGARes | none for the same reason | not measured: CARD's terms prohibit use by commercial organisations without written permission (read 2026-12-04), so nothing was downloaded; ResFinder and MEGARes were not fetched | | | | | | | |
+| FungAMR (fungal resistance mutations, hosted by CARD) | none for most of the 220: it lists drug-target mutations of pathogens (the candidates hold no CYP51 or SDH gene, one HMG-CoA reductase and three tubulins) | not measured: no protein FASTA was found, and it is hosted under CARD's terms | | | | | | | |
+| MIBiG, outside the curated extent | error | not measured: it needs the curated entries' proteins searched against every proteome, and the kept mapping of the record was overwritten by a later run | | | | | | | |
+
+Other counts: 157 of the 220 have a Swiss-Prot homologue only, 47 none; MIBiG lists 16 of 16 flagged genes in a curated cluster, so measurement 1's mapping and this one agree; the AMRFinderPlus proteins align to 30 of the 220
+candidates as homologues (22 of them to one ABC-transporter family) and to 1 of the 16.
+
+**What Swiss-Prot Fungi says about the 16 flagged genes.** Seven are enzymes of the cluster's own pathway: the esterase `inpF` of fellutamide B (`ANIA_03494`), the fatty acid synthase beta subunit, the thioesterase and the
+branched-chain aminotransferase of the aspercryptin cluster (`ANIA_07873`, `ANIA_07874`, `ANIA_07878`), the two fatty acid synthase subunits of the gramillin cluster (`FGSG_00036`, `FGSG_11656`) and the gamma-glutamyl
+cyclotransferase `gliK` of gliotoxin (`AFUB_075750`). One is the documented resistance gene, the proteasome subunit `inpE` (`ANIA_03493`; the entry says it confers resistance to the fellutamides). Two have an entry that settles
+nothing (HMG-CoA reductase `ATEG_09965`, whose entry describes the primary ergosterol pathway; the aurofusarin cluster transcription factor `FGSG_02323`). Six have no entry of their own (`ATEG_03562`, `FGSG_02400`,
+`FGSG_03966`, `AFUB_086070`, `ATEG_07332`, `Pc16g10690`: homologues only). So over the 16 the error rate is at least 7 of 16 (43.8 %, Wilson 95 % interval 23.1 to 66.8 %), and 7 of the 8 genes with a verdict (87.5 %, 52.9 to
+97.8 %); over the 220, 7 of the 9 genes with a verdict. **The genes are not independent:** the seven errors lie in four clusters, and the 206 candidates outside the flagged set have one verdict between them (the mycophenolic acid
+IMP dehydrogenase `mpaF`, a confirmation): the genes any reference can judge are the genes of well-studied clusters.
+
+### 7.4 What it would cost to reach more genes
+
+The 220 candidates come from 371.8 Mb of eleven genomes; one genome costs on average 9.1 minutes at 3 CPUs (mining 4.5, annotation 4.6), 20 MB to download and 203 MB of results. Swiss-Prot Fungi returned 9 verdicts in
+11 genomes (0.8 a genome; none in 7 of them; 5 in *A. nidulans* FGSC A4, the best-curated species of the panel). A genome of a species already run adds none (the same entries). An interval of plus or minus 10 points
+around a rate near 0.8 needs about 60 genes with a verdict: about 75 new species at the mean yield (11 hours, 15 GB of results), or 12 at the best yield measured (under 2 hours), and the unit that matters is the cluster (seven errors, four
+clusters), so these are minima. What a species yields is not known before it is run.
+
+### 7.5 What would open the gate and what would not
+
+The gate asks for an error rate that the project will state in print. Swiss-Prot Fungi is the only installed reference that returns verdicts for the flagged genes, and it gives a floor over the genes of characterised
+clusters (above), not a rate over the 220 candidates, 211 of which no installed reference can judge. **Would not open it:** more panel genomes of species MIBiG and Swiss-Prot do not curate; MIBiG alone (its function categories are empty for the
+flagged genes); MITE, FunBGCs, PHI-base and TCDB (no entry, or no verdict to return); the literature of the documented pairs (a confirmation for 2 of the 220 and no negative); the bacterial resistance databases; the
+orthogonal in-silico test, which agrees with the criterion by construction. A new record, if one is warranted, needs its own measurement and a new answer for the gate (a re-measurement makes the answer on record stale).
+
+### 7.6 The command
+
+Read-only on the kept work directory (the `--work` of the eleven-genome measurement) and on the installed references; it needs DIAMOND from the `funsuite-mibig-blast` environment, at most 2 CPUs, a few MB of scratch:
+
+```
+FUNSUITE_BUSCO_LINEAGES_DIR=<busco_lineages> FUNSUITE_TAXDUMP_DIR=<taxdump> FUNSUITE_CURATED_BGC_DIR=<curated_bgc> FUNSUITE_REFHITS_DIR=<refhits> \
+FUNSUITE_PHIBASE_DIR=<phibase> FUNSUITE_TCDB_DIR=<tcdb> FUNSUITE_MIBIG_BLAST_ENV=<funsuite-mibig-blast env> \
+    python tests/benchmark/resistance_calibration.py survey --work <work> --threads 2 --json <survey.json> [--external amrfinderplus=<AMRProt.fa>]
+```
+
+It prints the table above and writes it, with one row per gene and reference, to `--json` (never under the package's resources or the work directory). It stops with the command to run when the work directory, a kept
+run, an installed reference or the aligner is missing. `--external NAME=FASTA` (repeatable) searches a protein FASTA from outside the installation for homologues; the AMRFinderPlus file is
+`https://ftp.ncbi.nlm.nih.gov/pathogen/Antimicrobial_resistance/AMRFinderPlus/database/latest/AMRProt.fa` (NCBI places no restriction on the use of its data), and it is not kept. The rules are in
+`tests/benchmark/resistance_reference_survey.py`; the test is `tests/test_resistance_reference_survey.py`.
