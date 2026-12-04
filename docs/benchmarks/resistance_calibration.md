@@ -300,7 +300,7 @@ less and removes nothing section 7 grades: six of its 8 genes are HMG-CoA lyase,
 ### 8.3 Tier B: the final role, on the smallest real input
 
 **What was looked for first.** A kept tree that already holds a default-annotator run of one of these strains or species: none was found. The kept eleven-genome runs hold `self_resistance` rows alone; the 368 kept Starship runs and the kept
-*F. avenaceum* replays hold no gene of these genomes (the locus tags that matched a search are names of reference hits); the demonstration tree no longer exists; the results folder of a run in progress was not read. An *A. fumigatus* Af293 tree would not have replaced the A1163
+*F. avenaceum* replays hold no gene of these genomes (the locus tags that matched a search are names of reference hits). An *A. fumigatus* Af293 tree would not have replaced the A1163
 assembly unless the gene were shown to be the same protein.
 
 **What was run.** BGC Annotate (`funsuite bgc-annotate`, the step's own code) on `reduce`'s copy of the kept BGC Mining reports, which holds only the clusters of the graded and documented genes and nothing else of the genome: aspercryptin and
@@ -406,7 +406,7 @@ What the numbers can show is a variant's cost and whether a signal exists at all
 | `E` (control) | 7 of 12: the 3 errors, 2 hypotheses, one with no entry | `inpE` and lovastatin's gene (documented 1 of 3) | no | **Do not adopt**, as expected: "an enzyme in a cluster" is not the criterion (a proteasome subunit and HMG-CoA reductase are enzymes) |
 | `+P` | nothing alone | nothing | the panel is a list of documented configurations, so it keeps them by construction | **No decision**: its effect cannot be measured except where InterProScan has run (here only `inpE` matched); it is neutral and cannot be validated by the genes it protects |
 
-**No variant is worth adopting, and the card's second end state holds: there is no independent signal in what the pipeline holds that separates the cluster's own enzymes from the documented resistance genes.** The independent roles of the three stated errors are `unknown_conserved` or `other_enzymatic`
+**No variant is worth adopting: there is no independent signal in what the pipeline holds that separates the cluster's own enzymes from the documented resistance genes.** The independent roles of the three stated errors are `unknown_conserved` or `other_enzymatic`
 (the class map has no class for a fatty acid synthase beta subunit, a branched-chain aminotransferase or a gamma-glutamyl cyclotransferase), except `atnM` once InterProScan's SMIPS call is read; the roles that remove them come from their own Swiss-Prot entries. A different signal (a curated list of the pathway
 enzymes of known clusters, or an annotation of the candidate with what its own reference says) is a separate question.
 
@@ -419,13 +419,13 @@ was added after the labels of the eight genes were known, and the score-fraction
 
 ### 8.7 The commands
 
-Read-only on the kept eleven-genome work directory (`<work>`) and on the installed references; no variant writes a record or changes a rule. Tier A is the second and third commands (about a minute); Tier B is `reduce`, `funsuite bgc-annotate` and `roles`:
+Read-only on the kept eleven-genome work directory (`<work>`) and on the installed references; no variant writes a record or changes a rule. Tier A is the first two commands (about a minute); Tier B is `reduce`, `funsuite bgc-annotate` and `roles`. The first `funsuite bgc-annotate` line is run once for each assembly other than `GCF_000011425.1`, which the second line annotates with InterProScan:
 
 ```
 FUNSUITE_MIBIG_BLAST_ENV=<funsuite-mibig-blast env> python tests/benchmark/resistance_calibration.py survey --work <work> --threads 2 --json <survey.json>
 python tests/benchmark/resistance_calibration.py variants --work <work> --survey <survey.json> --json <variants.json>
 python tests/benchmark/resistance_calibration.py reduce --work <work> --out <annotated>
-funsuite bgc-annotate <annotated>/<assembly> --annotators antismash_harvest,context_ingest,reference_homology,eggnog_mapper,dbcan,merops,tcdb,phibase,curated_match --cpus 1       # each assembly but the next one
+funsuite bgc-annotate <annotated>/<assembly> --annotators antismash_harvest,context_ingest,reference_homology,eggnog_mapper,dbcan,merops,tcdb,phibase,curated_match --cpus 1
 funsuite bgc-annotate <annotated>/GCF_000011425.1 --annotators antismash_harvest,interproscan_ingest,context_ingest,reference_homology,eggnog_mapper,dbcan,merops,tcdb,transcription_factors,catalytic_integrity,p450,phibase,curated_match --no-deeptmhmm2 --cpus 2
 python tests/benchmark/resistance_calibration.py roles --reduced <annotated> --json <roles.json>
 python tests/benchmark/resistance_calibration.py variants --work <work> --survey <survey.json> --roles <roles.json> --json <variants.json>
