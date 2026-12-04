@@ -3,7 +3,7 @@
 The six measurements a resistance call needs before it counts, made on **the eleven genomes of the proposed panel (four fungal classes), antiSMASH as the only detector**. They were first made on 2026-11-05 on
 three of the eleven genomes (all Eurotiomycetes) and made again on 2026-12-02 on the whole panel; this report gives both, side by side. The records are
 `src/funsuite_bgc_np/resources/resistance/*.json`; the statistics, rules and layout are `src/funsuite_bgc_np/bgc_annotate/resistance_calibration.py` (the statistics of the virulence calibration
-reused); the script is `tests/benchmark/resistance_calibration.py`; the test is `tests/test_resistance_calibration.py`; the specification is `docs/bgc_annotate.md` §33.12. Section 7 is not a measurement and writes no record: it counts which references could bound the error rate of measurement 1.
+reused); the script is `tests/benchmark/resistance_calibration.py`; the test is `tests/test_resistance_calibration.py`; the specification is `docs/bgc_annotate.md` §33.12. Sections 7 and 8 are not measurements of the six and write no record: section 7 counts which references could bound the error rate of measurement 1, and section 8 measures whether excluding the cluster's own enzymes would improve the candidates, without changing any rule.
 
 ## 1. What was run, and what was not
 
@@ -70,6 +70,8 @@ Three genomes (2026-11-05) against eleven (2026-12-02):
 | two further copies required | 30 | 94 | 0 of 5 | 0 of 6 |
 | fragmented matches counted | 75 | 243 | 3 of 5 | 3 of 6 |
 | BUSCO's 85 % filter applied | 10 | 31 | 0 of 5 | 0 of 6 |
+
+These four vary the two-allele test itself. A different kind of variant, one that leaves the test alone and excludes a candidate that is the cluster's own enzyme (by a detector's label, by the final role, by an enzyme class), is measured in section 8: none is worth adopting.
 
 ## 3. The documented pairs (measurement 2)
 
@@ -248,3 +250,186 @@ with the command to run when the work directory, a kept run, an installed refere
 searches a protein FASTA from outside the installation for homologues; the AMRFinderPlus file is
 `https://ftp.ncbi.nlm.nih.gov/pathogen/Antimicrobial_resistance/AMRFinderPlus/database/latest/AMRProt.fa` (NCBI places no restriction on the use of its data), and it is not kept. DIAMOND runs through the script's own `blastp`,
 as in every other command of the script. The rules are in `tests/benchmark/resistance_reference_survey.py`; the test is `tests/test_resistance_reference_survey.py`.
+
+## 8. Would excluding the cluster's own enzymes improve the candidates?
+
+Section 7 found that some genes the two-allele criterion flags in curated clusters are enzymes the cluster's own pathway uses (3 stated by Swiss-Prot Fungi among the 16 flagged genes). This section measures whether a signal the pipeline
+already holds would remove such genes without removing the documented resistance genes. **It is a measurement and a prepared decision: it changes no rule, threshold, policy, gate or record, and adopting a variant is a separate
+change.** Every variant below was conceived after the three errors were known, so "removes 3 of 3" would describe a fit and never a validation, and five verdicts cannot validate a rule. What the counts can show is a variant's
+cost (documented genes lost, candidates removed) and whether an independent signal exists at all.
+
+### 8.1 The variants
+
+Each is one sentence a policy could carry, with the fields it reads. The population is the 220 candidates of the kept eleven-genome runs (the candidate calls are those of the full runs; no variant changes which genes the
+two-allele test calls). A biosynthetic role is `scaffold_biosynthesis`, `tailoring` or `precursor_biosynthesis`.
+
+| Variant | A candidate is excluded when | Fields read |
+|---|---|---|
+| `D`, detector label | a BGC Mining detector labels its gene biosynthetic | `bgc_mining.json` `bgcs[].genes[]`: `function` is `biosynthetic` or `biosynthetic-additional`, or `is_core`, or `is_tailoring` |
+| `D-core`, core call only (*added after the labels of the eight known genes were read*) | its gene carries a core call | `function == "biosynthetic"` or `is_core` |
+| `R-independent`, final role without the genome's own references | its final role is biosynthetic when every reference hit of the genome's own strain or species is left out | `GeneAnnotation.role` of a reconciliation that leaves out the resistance track's rows and the `ref_hit` rows with `qualifiers.non_independent` (taxon relations R0 to R2: the rule that gives `level_independent`) |
+| `R-reference`, the role that exists only through such a reference | its role is biosynthetic and stops being so once those rows are left out | the same two reconciliations; it also says whether `characterized_references` lists a same-gene entry |
+| `E`, control | its protein class is an enzyme class, or its accepted EC is not empty | `GeneAnnotation.protein_class` (class map `enzyme: true`), `GeneAnnotation.ec` |
+| `+P`, panel guard (each variant again) | (it stays a candidate when) its documented-target panel matched | `target_panel_status == "matched"` of the candidate's row |
+
+`R-independent` and `R-reference` are two parts of one question and are **never added together**. `R-reference` is circular against section 7's verdicts (the same entries decide both) and does nothing in a genome nobody has studied:
+it may be a sound production rule, but these numbers cannot validate it. A variant is decided for a gene only when the fields it reads were recorded; a gene it cannot decide is counted apart (`undec.`), never as kept or removed. The
+kept runs hold detector labels and nothing else: no role, class, EC or InterProScan row, and every kept panel status is `not_read` (the run annotated with `self_resistance` alone). So the kept runs decide `D` and `D-core` and cannot decide `+P`,
+`R`, or `E`; the clusters annotated for this section (8.3) decide those on a few clusters.
+
+### 8.2 Tier A: the kept trees, all 220 candidates (no new run)
+
+`left` is what the variant keeps; `flagged left` counts the 14 of the 16 flagged genes of measurement 1 that are candidates (the other two lie outside every antiSMASH region, are no candidate of these runs, and no
+variant touches them); `strict kept` is the strict recalls of measurement 2 that stay (of 2) and `documented kept` the documented pairs the pipeline flags that stay (of 3: `inpE`, lovastatin's HMG-CoA reductase `ATEG_09965`,
+the mycophenolic acid IMP dehydrogenase `mpaF`); the last columns are the genes the variant removes, by what section 7 says of them (`err` stated errors, of 3; `hyp` hypotheses, of 3; `mem` bare membership, of 1; `conf`
+confirmations, of 2; `other` a Swiss-Prot entry no sentence grades; `none` no entry of the gene).
+
+| Variant | Candidates left (of 220) | Flagged left (of 14) | Strict kept (of 2) | Documented kept (of 3) | Removes: err | hyp | mem | conf | other | none |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `D` | 176 (44 removed, 20 %) | 10 | 1 | 2 | **0** | 1 | 1 | 0 | 2 | 40 |
+| `D-core` (added) | 212 (8 removed, 3.6 %) | 14 | 2 | 3 | **0** | 0 | 0 | 0 | 0 | 8 |
+| `D` + `+P`, `D-core` + `+P` | cannot be decided: every kept panel status is `not_read` (44 and 8 genes would be removed) | | | | | | | | | |
+
+What the rows behind the numbers say. `D` removes 36 genes labelled `biosynthetic-additional` and 8 with a core call, none by the tailoring label (no candidate carries it), across the eleven genomes (1 to 8 a genome). **It removes none of the three
+stated errors:** `atnM`, `atnH` and `gliK` are labelled `other` (`atnM` is listed by no detector at all: it lies inside the BGC's envelope without being in any detector's prediction). The two flagged genes it removes with a graded entry are `atnL`
+(bare membership) and `FGSG_11656` (a hypothesis), and a third flagged gene, `AFUB_086070` (an acyl-CoA synthetase with no entry). **It removes a documented positive:** lovastatin's HMG-CoA reductase is labelled `biosynthetic-additional`
+(strict recall 1 of 2, documented 2 of 3), and the other `other`-entry gene is `AFUB_016580` (sidI, a siderophore step the entry does not tie to a cluster). `inpE` and `mpaF` are labelled `other` and stay. The 40 genes with no entry
+are mostly a few families: HMG-CoA lyase (7), a thioesterase-like superfamily protein (5), AMP-binding enzymes (3), fatty acid synthase beta subunits (4), glutamyl-tRNA amidotransferase, urease and acyl-CoA synthetase (2 each). `D-core` costs
+less and removes nothing section 7 grades: six of its 8 genes are HMG-CoA lyase, whose conserved copy antiSMASH's rule calls a core gene, one an ABC transporter and one a gluconokinase. Neither variant uses a role.
+
+### 8.3 Tier B: the final role, on the smallest real input
+
+**What was looked for first.** A kept tree that already holds a default-annotator run of one of these strains or species: none was found. The kept eleven-genome runs hold `self_resistance` rows alone; the 368 kept Starship runs and the kept
+*F. avenaceum* replays hold no gene of these genomes (the locus tags that matched a search are names of reference hits); the demonstration tree no longer exists; the results folder of a run in progress was not read. An *A. fumigatus* Af293 tree would not have replaced the A1163
+assembly unless the gene were shown to be the same protein.
+
+**What was run.** BGC Annotate (`funsuite bgc-annotate`, the step's own code) on `reduce`'s copy of the kept BGC Mining reports, which holds only the clusters of the graded and documented genes and nothing else of the genome: aspercryptin and
+fellutamide B (*A. nidulans* FGSC A4, 47 proteins), gliotoxin (*A. fumigatus* A1163, 26), lovastatin (*A. terreus* NIH2624, 33), mycophenolic acid (*P. brevicompactum*, 24) and gramillin (*F. graminearum* PH-1, 24): 154 proteins. The candidate calls are
+the kept full runs' (cutting the BGC set changes what "outside every BGC" means, so `self_resistance` was not run); only the roles, with the evidence behind each, come from this run. Replaying reconciliation on the kept rows
+(`roles`) reproduces the run's role for every gene before any variant is read from it. Limits: 3 CPUs and 60 minutes of wall time in all, on a machine whose load average was 25 to 50 (another run was using it); an Apple-silicon laptop under emulation.
+
+| Annotator | *A. nidulans* | the four other assemblies | Why it was left out where it was |
+|---|---|---|---|
+| `antismash_harvest`, `context_ingest`, `reference_homology` (DIAMOND against MIBiG 5.0rc1, MITE, Swiss-Prot Fungi, FunBGCs), `eggnog_mapper`, `dbcan`, `merops`, `tcdb`, `phibase`, `curated_match` | ran | ran | |
+| `interproscan_ingest` (InterProScan 6.0.3.0, 20 members with SignalP-Euk and Phobius, SMIPS), `transcription_factors`, `catalytic_integrity`, `p450` | **ran** (InterProScan 1,816 s at 2 CPUs for 47 proteins) | **not run** | InterProScan has a start-up of 20 to 25 minutes a genome that does not shrink with the protein count: it fitted once. Its rows are read here only for *A. nidulans*, and **they change roles** (below), so the other four assemblies' roles are provisional |
+| `kofamscan` | not run | ran for *A. fumigatus* only (914 s for 26 proteins on one CPU), not run for the other four | 35 s a protein on one CPU. A KO can lower a biosynthetic role only through the eight KOs of the arsenic, chromate and formaldehyde classes of the class map (they rank above the tailoring enzyme classes); none of the graded genes is an enzyme of those classes |
+| `virulence_families` | not run | not run | needs `merops` and `interproscan_ingest` in one run; it gives the role `virulence` only |
+| `localization` (DeepLoc), `ec_predictor_hitec`, `contp`, `effector_predict`, `host_localization`, `funvfpred` | not run | not run | localization rows never set a role; HIT-EC and ConTP are machine-learning rows that never set a role alone (policy P3); the last three are host-gated and ask for a declared host, so they record themselves `not_requested` |
+| DeepTMHMM2 (an InterProScan member) | left out (`--no-deeptmhmm2`) | | its topology reaches the transport reading only |
+| `self_resistance` | not run | not run | see above |
+
+`R-independent` and `R-reference` need the pipeline's own taxon relations (the genome's NCBI taxon is recorded for all five assemblies; no reference hit had an unassessed relation). The `E` control reads the accepted ECs, which
+the missing `hitec` and `kofamscan` voters could have raised (fewer ECs are accepted here than in a full run); its class arm is not affected.
+
+**What InterProScan adds, measured on *A. nidulans* (the same 47 proteins with and without its rows, reconciliation replayed).** It changes the role of 15 of the 47 genes and the biosynthetic status of 5 (four non-candidates take a class role;
+the candidate `inpF` takes `tailoring` through its own entry once it counts as an enzyme), and it gives `atnM` an independent biosynthetic role (below). So the roles measured without it are lower bounds on the biosynthetic share.
+
+**The final role of the genes section 7 graded or a documented pair names, and of the other candidates of these clusters** (`variants`, the second table of each arm; "detector" is `bgc_mining.json`'s label of the gene; "basis" is what gave the role;
+"independent" is the role once every reference hit of the genome's own strain or species is left out; the *A. nidulans* rows are the run with InterProScan, the others without it):
+
+| Gene (section 7's class) | Detector label | Final role, and what gave it | Independent role | Panel |
+|---|---|---|---|---|
+| `gliK` `AFUB_075750` (stated error) | other | `tailoring`: its own Swiss-Prot entry (E9R9Y3, "part of the gene cluster that mediates the biosynthesis") on an enzyme with no class | `other_enzymatic` (EC 4.3.2.- accepted) | not read |
+| `atnM` `ANIA_07873` (stated error) | other | `scaffold_biosynthesis`: SMIPS's core call `trans-AT` (without InterProScan: `tailoring` from its own entry Q5AV07) | `scaffold_biosynthesis`: the SMIPS call needs no reference | no match |
+| `atnH` `ANIA_07878` (stated error) | other | `tailoring`: its own entry (Q5AV02) | `other_enzymatic` (EC 2.6.1.-) | no match |
+| `FGSG_00036`, `FGSG_11656` (hypotheses) | other, biosynthetic-additional | `tailoring`: their own entries | `unknown_conserved` | not read |
+| `inpF` `ANIA_03494` (hypothesis) | other | `tailoring`: its own entry (Q5B7I6) once InterProScan has run (`other_cellular` without) | `other_enzymatic` | no match |
+| `atnL` `ANIA_07874` (bare membership) | biosynthetic-additional | `other_cellular`: its own entry, an enzyme with no sign of being one | `unknown_conserved` | no match |
+| `inpE` `ANIA_03493` (**documented**, confirmation) | other | `other_enzymatic`: the class `peptidase` (EC 3.4.25.1) | `other_enzymatic` | **matched** |
+| lovastatin's `ATEG_09965` (**documented**) | biosynthetic-additional | `other_enzymatic`: enzyme evidence with no role-giving class (EC 1.1.1.34) | `other_enzymatic` | not read |
+| `mpaF` `N7506_004685` (**documented**, confirmation) | other | `tailoring`: its own entry (F1DBB2) | **`tailoring`**: the entry of the *P. roqueforti* ortholog `W6QIT2` (92 % identity, a congeneric species, no donor) says the same | not read |
+| `ATEG_09957`, `N7506_004692` (no entry) | other | `unknown_conserved`: family or orthology evidence only | `unknown_conserved` | not read |
+
+**Two things in this table were read in the rows before they were written.** (1) `mpaF` keeps a biosynthetic role without any reference of the genome's own species: Swiss-Prot's *P. roqueforti* entry `W6QIT2` is a confirmed reference at 92 % identity (taxon relation R3, not a donor),
+and reconciliation's cluster-membership route gives `tailoring` to a gene with no class whose confirmed reference says it is "part of the gene cluster that mediates the biosynthesis". **Both entries (`F1DBB2` and `W6QIT2`) also say "Does not play a role in the biosynthesis of MPA, but is involved in self resistance to MPA":**
+the route reads the membership sentence and not the denial that the survey's rule reads (section 7.2), so a documented resistance gene is given the biosynthetic role. That is a role-rule matter, outside this section and unchanged here. (2) `atnM`'s independent role is a
+SMIPS call, which a rule-based miner makes from the protein's domains; it is independent of the genome's references and of any entry of the gene, and it exists only once InterProScan has run. No other graded gene has an independent biosynthetic role in either arm.
+
+### 8.4 The variants on the annotated clusters
+
+`variants --roles` decides `R` and `E` on the 12 candidates of the five clusters (9 of the 14 flagged genes that are candidates, 3 documented genes, 3 stated errors). Each variant is shown for the arm without InterProScan (the same annotators for every assembly) and, where it differs, for the arm that adds InterProScan's rows for *A. nidulans* (`roles --interproscan-from`; `atnM` and `inpF` change). `Excludes` is what the variant removes from the 12.
+
+| Variant | Arm | Excludes (of 12) | Stated errors removed (of 3) | Hypotheses (of 3) | Bare membership (of 1) | Documented kept (of 3) | Strict kept (of 2) |
+|---|---|---|---|---|---|---|---|
+| `D` | either | 3 (`atnL`, `FGSG_11656`, lovastatin's `ATEG_09965`) | 0 | 1 | 1 | 2 | 1 |
+| `D-core` | either | 0 | 0 | 0 | 0 | 3 | 2 |
+| `R-independent` | without InterProScan | 1 (`mpaF`) | **0** | 0 | 0 | 2 (loses `mpaF`) | 2 |
+| `R-independent` | with InterProScan for *A. nidulans* | 2 (`atnM`, `mpaF`) | 1 (`atnM`) | 0 | 0 | 2 (loses `mpaF`) | 2 |
+| `R-reference` (circular) | without | 5 (`gliK`, `atnM`, `atnH`, `FGSG_00036`, `FGSG_11656`) | 3 | 2 | 0 | 3 | 2 |
+| `R-reference` (circular) | with | 5 (`gliK`, `atnH`, `inpF`, `FGSG_00036`, `FGSG_11656`) | 2 | 3 | 0 | 3 | 2 |
+| `E` (control) | without | 7 | 3 | 2 | 0 | **1** (loses `inpE` and lovastatin's) | 0 |
+| `E` (control) | with | 7 | 3 | 2 | 0 | 1 | 0 |
+| `+P` on any of them | with | see below | | | | | |
+
+Every row is `variants`' own count (the tables are in its output); `D` and `D-core` remove the same genes in both arms. **`+P`** changes a count only for a gene whose panel was read: with InterProScan for *A. nidulans* the panel matched `inpE` alone (the family of the proteasome subunit), so `E +P` keeps it (documented 2 of 3) and `R-independent +P` still removes `atnM`; for the four other assemblies the panel was not read, so a gene a variant would exclude is *undecided* under `+P` (1 to 7 genes a variant, the `undec.` column), never kept and never removed. The guard keeps the documented genes by construction (the panel lists the documented configurations), so it cannot be validated by them.
+**These are 12 candidates in five clusters chosen because they hold the graded genes: the counts show what each variant does to those genes, never a rate over the 220.** `R-reference` removes the three stated errors without InterProScan and two with it, and none of the three documented genes, but
+by construction (the entries that grade a gene as an error are the entries that give it the role): it is the survey's verdict read a second time, not a second source. One more fact the rows show: the in-BGC copy of each flagged gene scores 37 % (`gliK`) to 89 % (`inpF`) of its marker's best copy (`atnM` 55 %, `atnH` 71 %, `inpE` 64 %, lovastatin's 65 %, `mpaF` 96 %), so the
+copy's score fraction does not separate errors from documented genes either (measurement 3's 85 % filter already costs all of them; this reading was made after the outcomes were seen).
+
+**Timings (this laptop, under load).** `reference_homology` 36 to 41 s a tree (the databases load), `eggnog_mapper` 69 to 100 s (601 s once, under memory pressure), `dbcan` 94 to 126 s, `merops`, `tcdb`, `phibase` and `curated_match` seconds, `kofamscan` 914 s for 26 proteins,
+InterProScan 1,816 s for 47 proteins, `transcription_factors`, `catalytic_integrity` and `p450` 10 s together on the cached run, reconciliation under a second.
+
+### 8.5 Tier C: what the whole panel would cost (not run)
+
+Deciding `R` and `E` for every candidate needs the default annotators on the BGC genes of the eleven genomes: 12,655 genes in 719 BGCs (947 *A. fumigatus* A1163, 626 *C. cladosporioides*, 1,310 *A. nidulans*, 867 *B. cinerea*, 1,707
+*A. terreus*, 704 *Z. tritici*, 1,308 *P. rubens*, 1,078 *F. graminearum*, 1,525 *A. nomiae*, 1,603 *P. brevicompactum*, 980 *P. paradoxum*). The candidate calls are not remade (they come from the kept runs), so the
+`self_resistance` annotator is not run. `funsuite bgc-annotate` writes into the sample directory it is given, so the run is made on the copy `reduce --all-bgcs` writes (a clone of the kept BGC Mining reports, no new
+disk until a file is rewritten); the kept runs are never written.
+
+```
+python tests/benchmark/resistance_calibration.py reduce --work <work> --out <annotated> --all-bgcs
+for a in $(ls <annotated>); do
+  funsuite bgc-annotate <annotated>/$a --annotators antismash_harvest,interproscan_ingest,context_ingest,reference_homology,eggnog_mapper,dbcan,merops,tcdb,transcription_factors,catalytic_integrity,p450,phibase,curated_match \
+      --no-deeptmhmm2 --cpus <n> --timeout-min 10080 --log-dir <logs>
+done
+python tests/benchmark/resistance_calibration.py roles --reduced <annotated> --json <roles.json>
+python tests/benchmark/resistance_calibration.py variants --work <work> --survey <survey.json> --roles <roles.json> --json <variants.json>
+```
+
+(`<survey.json>` is section 7's `--json`; the annotator list is the one run here for *A. nidulans* (without `localization`, `ec_predictor_hitec`, `contp`, `virulence_families`, `kofamscan` and the host-gated annotators, and with DeepTMHMM2 left out of the InterProScan run, as it ran here; drop `--no-deeptmhmm2` and add the others for the full default set). `--timeout-min`
+stops a step at that many minutes. A step that is stopped caches what finished, so the same command resumes.) **Cost.** InterProScan is the part that matters. Measured here: 1,816 s for 47 proteins at 2 CPUs under load (the 37-protein gliotoxin slice of an earlier measurement took 27 minutes without the deep-learning
+members), and, from the earlier genome-wide measurement (1,248 proteins, 8.0 hours with all members of which TMbed 181 and DeepTMHMM2 132 minutes; the executor runs one task at a time in 8 GB), about 8 s a protein for the other members plus a start-up of 20 to 25 minutes a genome that does not shrink with the protein count:
+about 28 hours for 12,655 proteins and 4 hours of start-up for 11 genomes on that laptop, DeepTMHMM2 left out. The annotators that need no InterProScan are cheap beside it: `reference_homology` (36 to 41 s a tree), `eggnog_mapper` (69 to 100 s for 24 to 47 proteins), `dbcan`
+(94 to 126 s), `merops`, `tcdb`, `phibase` (seconds). `kofamscan` (35 s a protein on one CPU, 123 CPU-hours for the panel) is the one left out for cost. The Linux host runs it natively and with more CPUs; no timing of it is claimed here. The disk need is small (a tree's evidence tables and InterProScan's JSON, about 380 MB for 1,248 proteins).
+
+### 8.6 The decision, prepared and not taken
+
+What each variant removes, what it costs, whether its signal is independent of the reference, and a recommendation. **The variants were conceived after the three stated errors were known, so "removes 3 of 3" is a fit and never a validation; five verdicts (three errors, two confirmations) cannot validate a rule, and no variant is called validated here.**
+What the numbers can show is a variant's cost and whether a signal exists at all. The costs are over the 220 candidates for `D` and `D-core` (Tier A) and over 12 candidates of five clusters for the rest (Tier B): the whole-panel cost of `R` and `E` is Tier C and was not measured.
+
+| Variant | Removes | Costs | Independent of the references? | Recommendation |
+|---|---|---|---|---|
+| `D` | 44 of 220 (20 %): none of the 3 stated errors, 1 of 3 hypotheses, the bare membership | lovastatin's HMG-CoA reductase, a documented gene (strict recall 1 of 2, documented 2 of 3), and 40 genes nobody graded | yes (the detectors read the genome) | **Do not adopt.** It misses what it is meant for (the three errors are labelled `other`) and removes a documented gene |
+| `D-core` (added) | 8 of 220 (3.6 %): nothing section 7 grades; six are a conserved HMG-CoA lyase that antiSMASH's rule calls a core gene | none among the documented genes | yes | **Do not adopt for this purpose** (it removes no cluster enzyme anyone graded); the HMG-CoA lyase calls are a detector matter of their own |
+| `R-independent` | without InterProScan: nothing graded wrong (0 of 3 errors); with it, `atnM` (1 of 3), through a SMIPS call | **`mpaF`, a documented gene** (documented 2 of 3; strict 2 of 2 stay), because the cluster-membership route gives it `tailoring` from a congeneric ortholog's entry; and an unknown number of the 220 | yes (no reference of the genome's own species) | **Do not adopt.** It removes one of three errors and a documented gene, on 12 candidates; a rule that costs a documented resistance gene needs the Tier C count and the role route fixed first (8.3) |
+| `R-reference` | the other stated errors and the hypotheses whose own entries say pathway member: 3 of 3 errors without InterProScan, 2 with it, and 2 to 3 hypotheses | none of the documented genes here, **by coincidence of their entries** (`inpE` has a class, lovastatin's gene has no cluster wording in its entry, and `mpaF`'s role also comes from a congeneric ortholog's entry, which is what `R-independent` removes it for) | **no: it reads the entry of the gene itself, the same entry that grades it in section 7** | **Do not adopt as an exclusion.** It repeats the survey's verdict, works only where someone has curated the gene, and does nothing in a genome nobody has studied. As a note on a candidate ("the genome's own reference lists this gene as a pathway step") it would be honest and informative: a separate decision |
+| `E` (control) | 7 of 12: the 3 errors, 2 hypotheses, one with no entry | `inpE` and lovastatin's gene (documented 1 of 3) | no | **Do not adopt**, as expected: "an enzyme in a cluster" is not the criterion (a proteasome subunit and HMG-CoA reductase are enzymes) |
+| `+P` | nothing alone | nothing | the panel is a list of documented configurations, so it keeps them by construction | **No decision**: its effect cannot be measured except where InterProScan has run (here only `inpE` matched); it is neutral and cannot be validated by the genes it protects |
+
+**No variant is worth adopting, and the card's second end state holds: there is no independent signal in what the pipeline holds that separates the cluster's own enzymes from the documented resistance genes.** The independent roles of the three stated errors are `unknown_conserved` or `other_enzymatic`
+(the class map has no class for a fatty acid synthase beta subunit, a branched-chain aminotransferase or a gamma-glutamyl cyclotransferase), except `atnM` once InterProScan's SMIPS call is read; the roles that remove them come from their own Swiss-Prot entries. A different signal (a curated list of the pathway
+enzymes of known clusters, or an annotation of the candidate with what its own reference says) is a separate question.
+
+**What adopting would change, and nothing of it is built.** A role-based exclusion belongs with the candidate block, not with the annotator: `self_resistance` runs before reconciliation and the role exists only after it, so the block (`bgc_annotate/resistance_block.py`, policy P6's `candidate_block`) would carry the rule and `policies.P6`'s version and the
+resistance rule's version would move. The six calibration records would be measured again from the kept hits (the candidate set would change, so measurements 1 to 3 and the background yield); the answer on record for the gate (a decline of the error rate) would be stale by design and a fresh answer asked; the web's "Resistance candidates" block and the documentation
+(section 33 of `docs/bgc_annotate.md`, the data dictionary) would follow. Nothing here has changed any of them.
+
+**Limits stated plainly.** Twelve candidates in five clusters chosen for the graded genes; four of the five assemblies annotated without InterProScan, whose rows change the roles of 15 of 47 genes in the one assembly where both were run; `kofamscan`, `hitec` and `contp` not run; one reader of the rows; no variant tuned after the rows were read, but `D-core`
+was added after the labels of the eight genes were known, and the score-fraction remark in 8.4 after the outcomes. A re-run of Tier C with the full annotator set may move the `R` counts.
+
+### 8.7 The commands
+
+Read-only on the kept eleven-genome work directory (`<work>`) and on the installed references; no variant writes a record or changes a rule. Tier A is the second and third commands (about a minute); Tier B is `reduce`, `funsuite bgc-annotate` and `roles`:
+
+```
+FUNSUITE_MIBIG_BLAST_ENV=<funsuite-mibig-blast env> python tests/benchmark/resistance_calibration.py survey --work <work> --threads 2 --json <survey.json>
+python tests/benchmark/resistance_calibration.py variants --work <work> --survey <survey.json> --json <variants.json>
+python tests/benchmark/resistance_calibration.py reduce --work <work> --out <annotated>
+funsuite bgc-annotate <annotated>/<assembly> --annotators antismash_harvest,context_ingest,reference_homology,eggnog_mapper,dbcan,merops,tcdb,phibase,curated_match --cpus 1       # each assembly but the next one
+funsuite bgc-annotate <annotated>/GCF_000011425.1 --annotators antismash_harvest,interproscan_ingest,context_ingest,reference_homology,eggnog_mapper,dbcan,merops,tcdb,transcription_factors,catalytic_integrity,p450,phibase,curated_match --no-deeptmhmm2 --cpus 2
+python tests/benchmark/resistance_calibration.py roles --reduced <annotated> --json <roles.json>
+python tests/benchmark/resistance_calibration.py variants --work <work> --survey <survey.json> --roles <roles.json> --json <variants.json>
+```
+
+The `funsuite-bgc-np` environment's stored tool variables (`FUNSUITE_<TOOL>_ENV`) must be set (a fresh activation sets them). `reduce` needs the kept BGC Mining reports and makes clones (no disk until a file is rewritten); it refuses an output that overlaps `<work>`. `roles` refuses to
+continue when its replay of reconciliation does not reproduce the run's role for every gene. To read InterProScan's rows from a second run of the same proteins, `roles --interproscan-from <folder>`. `--json` is refused under the package's resources or the kept work directory. The rules are in `tests/benchmark/resistance_candidate_variants.py`; the test is `tests/test_resistance_candidate_variants.py`.
