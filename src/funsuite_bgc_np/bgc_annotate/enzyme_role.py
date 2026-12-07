@@ -33,7 +33,10 @@ above (``other_enzymatic``, and P1's cluster membership); **4d** a gene with no 
 **Cluster membership (P1)** reads, for a gene the enzyme rule moves, whether a confirmed E1 reference of Swiss-Prot Fungi states
 *experimentally* that the protein is part of a biosynthetic gene cluster (its ``experimental_claims`` hold ``pathway_membership`` and its
 ``function`` text matches one of the policy's patterns); reconciliation then gives the gene ``tailoring`` when it lies inside a detected
-cluster. The rows already say it: no database or rows version moves.
+cluster. The rows already say it: no database or rows version moves. **A reference that denies it does not give it**: an entry that states membership and also says, of its own protein, that
+it plays no role in the biosynthesis ("Does not play a role in the biosynthesis of MPA, but is involved in self resistance to MPA") gives rule B nothing (``P1.cluster_membership.denial``,
+:func:`read_membership`). The entry's protein is told by the sentence's subject: none (Swiss-Prot's own-protein sentence) or one of the entry's gene symbols or its protein name; another
+protein's name, a subject nobody can tell and a wording that is no plain denial (not essential, not required, does not seem to be involved) leave the membership as it was.
 """
 
 from __future__ import annotations
@@ -72,6 +75,23 @@ class GoReaders:
 
 
 @dataclass(frozen=True)
+class Denial:
+    """P1's reading of a denial in the entry that states membership (``P1.cluster_membership.denial``): the entry says, of its own protein, that it plays no role in the biosynthesis."""
+
+    patterns: tuple[re.Pattern[str], ...]
+    pattern_sources: tuple[str, ...]
+    #: Where the entry's own names are: the qualifier that holds the entry's details, the key of its gene names, the key of its entry name (the part before the underscore is a symbol) and the
+    #: qualifier of its protein name.
+    details_qualifier: str
+    symbol_key: str
+    entry_name_key: str
+    name_qualifier: str
+    #: The words that may open the clause of a sentence with no subject ("However, ...", "..., but does not ...").
+    connectives: frozenset[str]
+    status: str
+
+
+@dataclass(frozen=True)
 class Membership:
     """P1's cluster-membership reading of a Swiss-Prot Fungi reference (``P1.cluster_membership``)."""
 
@@ -87,6 +107,8 @@ class Membership:
     #: ``housekeeping_likely`` (P4 takes the role). A gene P4 does not move keeps ``role`` whatever this says.
     p4_collision_role: str
     p4_collision_status: str
+    #: What an entry's denial of its own protein's role does to the membership it states.
+    denial: Denial
 
 
 @dataclass(frozen=True)
@@ -153,6 +175,15 @@ class MembershipHit:
 
 
 @dataclass(frozen=True)
+class MembershipDenied:
+    """The reference that states a cluster membership and also says, of its own protein, that it plays no role in the biosynthesis: the words of each (the membership pattern's match, the denial's)."""
+
+    row: Any
+    matched: str
+    denial: str
+
+
+@dataclass(frozen=True)
 class EnzymeCall:
     """What the fallbacks found on one gene that would otherwise be ``unknown_conserved``: the role they give (``None``: none applies), the step (``4a``..``4d``), the rows and the words."""
 
@@ -170,6 +201,8 @@ class EnzymeCall:
     go_assessed: bool = False
     #: P1's cluster-membership reference (set only for a gene step 4c moves).
     membership: MembershipHit | None = None
+    #: The reference that states a cluster membership and denies, of its own protein, a role in the biosynthesis (set only for a gene step 4c moves, and then ``membership`` is ``None``).
+    denied: MembershipDenied | None = None
 
     @property
     def moves(self) -> bool:
@@ -196,6 +229,36 @@ def _patterns(entry: Any, where: str) -> tuple[re.Pattern[str], ...]:
         return tuple(re.compile(text, re.IGNORECASE) for text in entry)
     except re.error as exc:
         raise EnzymeRoleError(f"{where}: {exc}") from exc
+
+
+def _parse_denial(entry: Any) -> Denial:
+    """``P1.cluster_membership.denial``, checked: a malformed block is refused with a message that names it."""
+    if not isinstance(entry, Mapping):
+        raise EnzymeRoleError("P1 cluster_membership denial is a table (patterns, the names that tell the entry's own protein, connectives, curation_status)")
+    for key in ("details_qualifier", "symbol_key", "entry_name_key", "name_qualifier"):
+        if not isinstance(entry.get(key), str) or not entry[key]:
+            raise EnzymeRoleError(f"P1 cluster_membership denial {key} is a non-empty string")
+    if entry.get("curation_status") not in ("proposed", "decided"):
+        raise EnzymeRoleError("P1 cluster_membership denial states its curation_status (proposed or decided)")
+    connectives = entry.get("connectives")
+    if not isinstance(connectives, list) or not all(isinstance(word, str) and word.strip() and word == word.strip() for word in connectives):
+        raise EnzymeRoleError("P1 cluster_membership denial connectives is a list of words")
+    sources = entry.get("patterns")
+    patterns = _patterns(sources, "P1 cluster_membership denial patterns")
+    if not patterns:
+        raise EnzymeRoleError("P1 cluster_membership denial patterns lists at least one regular expression")
+    if any(pattern.search("") or pattern.search(" ") for pattern in patterns):
+        raise EnzymeRoleError("P1 cluster_membership denial patterns: a pattern that matches an empty text denies every entry")
+    return Denial(
+        patterns=patterns,
+        pattern_sources=tuple(str(text) for text in sources),
+        details_qualifier=str(entry["details_qualifier"]),
+        symbol_key=str(entry["symbol_key"]),
+        entry_name_key=str(entry["entry_name_key"]),
+        name_qualifier=str(entry["name_qualifier"]),
+        connectives=frozenset(word.lower() for word in connectives),
+        status=str(entry["curation_status"]),
+    )
 
 
 def parse_rule(
@@ -299,6 +362,7 @@ def parse_rule(
         patterns = tuple(re.compile(text, re.IGNORECASE) for text in sources)
     except re.error as exc:
         raise EnzymeRoleError(f"P1 cluster_membership pattern: {exc}") from exc
+    denial = _parse_denial(p1_membership.get("denial"))
     readers = GoReaders(
         feature_type=str(go_hygiene["feature_type"]),
         status_qualifier=str(go_hygiene["status_qualifier"]),
@@ -329,6 +393,7 @@ def parse_rule(
             role=str(p1_membership["role"]),
             p4_collision_role=str(collision["role"]),
             p4_collision_status=str(collision["curation_status"]),
+            denial=denial,
         ),
         tf_role=str(tf["role"]),
         tf_name=tf_rule,
@@ -480,7 +545,7 @@ def assess(
             )
         )
     if signs:
-        hit = membership_hit(rule, e1_rows)
+        hit, denied = read_membership(rule, e1_rows)
         return EnzymeCall(
             rule.role,
             "4c",
@@ -489,6 +554,7 @@ def assess(
             signs=tuple(signs),
             go_assessed=assessed,
             membership=hit,
+            denied=denied,
         )
 
     # 4d: a known function that is not an enzyme's
@@ -520,9 +586,64 @@ def _ec_list(value: Any) -> list[str]:
     return []
 
 
-def membership_hit(rule: EnzymeRule, e1_rows: Sequence[Any]) -> MembershipHit | None:
-    """The first confirmed E1 reference (best identity first) of the policy's database whose experimentally evidenced claims hold the membership
-    claim and whose function text matches a pattern of P1's ``cluster_membership``; ``None`` when no reference does."""
+#: Swiss-Prot's sentences end with a full stop and the next one starts with a capital ("... (PubMed:21923907). Pks5 is ..."); an abbreviation with no space after its stop ("B.napus") does not end one.
+_SENTENCE_END = re.compile(r"(?<=\.)\s+(?=[A-Z])")
+#: The words before a denial's verb that can be its subject: what follows the last comma, semicolon or colon of the sentence.
+_CLAUSE_BREAK = re.compile(r"[,;:]")
+_WORD = re.compile(r"[\w'-]+")
+
+
+def _own_names(denial: Denial, qualifiers: Mapping[str, Any]) -> tuple[frozenset[str], str]:
+    """The symbols of the entry's own protein (its gene names and the part of its entry name before the underscore, lower case) and its protein name (lower case; empty when it has none)."""
+    symbols: set[str] = set()
+    details = qualifiers.get(denial.details_qualifier)
+    if isinstance(details, Mapping):
+        names = details.get(denial.symbol_key)
+        for name in [names] if isinstance(names, str) else names if isinstance(names, (list, tuple)) else ():
+            if isinstance(name, str) and name.strip():
+                symbols.add(name.strip().lower())
+        entry = details.get(denial.entry_name_key)
+        if isinstance(entry, str) and entry.split("_", 1)[0].strip():
+            symbols.add(entry.split("_", 1)[0].strip().lower())
+    name = qualifiers.get(denial.name_qualifier)
+    return frozenset(symbols), " ".join(name.lower().split()) if isinstance(name, str) else ""
+
+
+def _subject_is_own(subject: str, denial: Denial, symbols: frozenset[str], protein_name: str) -> bool:
+    """Whether the words before a denial's verb say that the sentence is about the entry's own protein: there are none (Swiss-Prot's sentence with no subject), or they hold one of its symbols as a
+    word or its whole protein name. A subject that names other proteins only, or that cannot be told ("These monooxygenases"), is not. A sentence with nothing but connectives between its last comma and the
+    verb is read as the entry's own; an entry of another protein that wrote "The protein RDO1, however, is not involved ..." would be read wrongly, which is why the entries a release excludes
+    are read one by one and an integration test fails when that set changes."""
+    clause = _CLAUSE_BREAK.split(subject)[-1]
+    words = [word.lower() for word in _WORD.findall(clause)]
+    while words and words[0] in denial.connectives:
+        words.pop(0)
+    if not words:
+        return True
+    return any(word in symbols for word in words) or bool(protein_name and protein_name in " ".join(words))
+
+
+def own_denial(rule: EnzymeRule, row: Any) -> str | None:
+    """The words of a denial about the entry's OWN protein in a reference's function text: a sentence that says, in one of the policy's patterns, that the protein plays no role in the
+    biosynthesis, whose subject is none or the entry's own symbol or protein name. ``None`` when there is none (a denial about another protein of the pathway, a subject nobody can tell and a
+    wording that is no plain denial -- not essential, not required, does not seem to be involved -- are not one)."""
+    member = rule.membership
+    text = row.qualifiers.get(member.text_qualifier)
+    if not isinstance(text, str):
+        return None
+    symbols, protein_name = _own_names(member.denial, row.qualifiers)
+    for sentence in _SENTENCE_END.split(text):
+        for pattern in member.denial.patterns:
+            for found in pattern.finditer(sentence):
+                if _subject_is_own(sentence[: found.start()], member.denial, symbols, protein_name):
+                    return " ".join(found.group(0).split())
+    return None
+
+
+def read_membership(rule: EnzymeRule, e1_rows: Sequence[Any]) -> tuple[MembershipHit | None, MembershipDenied | None]:
+    """The reference that decides P1's cluster membership: the first confirmed E1 reference (best identity first) of the policy's database whose experimentally evidenced claims hold the
+    membership claim and whose function text matches a pattern of P1's ``cluster_membership``. It gives the membership (a :class:`MembershipHit`) unless its own text also denies, of its own
+    protein, a role in the biosynthesis (a :class:`MembershipDenied`): then rule B does not apply, and no weaker reference is turned to. ``(None, None)`` when no reference states membership."""
     member = rule.membership
     for row in sorted(e1_rows, key=lambda r: (-(r.identity or 0.0), r.evidence_id)):
         if row.qualifiers.get("database") != member.database:
@@ -536,8 +657,12 @@ def membership_hit(rule: EnzymeRule, e1_rows: Sequence[Any]) -> MembershipHit | 
         for pattern in member.patterns:
             found = pattern.search(text)
             if found:
-                return MembershipHit(row, " ".join(found.group(0).split()))
-    return None
+                matched = " ".join(found.group(0).split())
+                denial = own_denial(rule, row)
+                if denial is not None:
+                    return None, MembershipDenied(row, matched, denial)
+                return MembershipHit(row, matched), None
+    return None, None
 
 
 @dataclass

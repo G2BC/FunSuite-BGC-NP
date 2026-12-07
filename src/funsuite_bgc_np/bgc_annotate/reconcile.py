@@ -4082,7 +4082,8 @@ def _edge(tag: str, bgc: BgcContext, anchored: set[str]) -> bool:
 class _Placed:
     """The role a gene takes in its place (card T825): the call's own, or the one that where the gene lies decides. ``rule`` is ``"B"`` (P1's cluster membership: a gene the enzyme rule moves, inside a
     BGC, whose confirmed E1 Swiss-Prot Fungi reference states the membership experimentally, is ``tailoring``) or ``"C"`` (P20's ``outside_cluster``: ``tailoring`` on a gene that lies in no
-    BGC is ``other_enzymatic``); ``None``: the call's role stands. ``source`` is the words of the role's source and ``rows`` the reference that gave it."""
+    BGC is ``other_enzymatic``); ``None``: the call's role stands (a gene inside a BGC whose reference states the membership and denies a role of its own protein in the biosynthesis keeps the
+    enzyme rule's role, and ``source`` says why the membership was not read). ``source`` is the words of the role's source and ``rows`` the reference that gave it."""
 
     role: str
     source: str | None = None
@@ -4104,6 +4105,16 @@ def _placed_role(call: ProteinCall, in_bgc: bool, res: Resources) -> _Placed:
             f"(\"{hit.matched}\"), on an enzyme with no role-giving class (P1, P20)",
             "B",
             (hit.row,),
+        )
+    if enzyme is not None and enzyme.moves and enzyme.denied is not None and in_bgc and call.role == rule.role:
+        # P1: the reference states the membership and, of its own protein, no role in the biosynthesis: rule B does not apply, the role stays the enzyme rule's and the summary says why
+        denied = enzyme.denied
+        return _Placed(
+            call.role,
+            f"{call.role_source}; the characterized reference {_row_name(denied.row)} states that the protein is part of a biosynthetic gene cluster "
+            f"(\"{denied.matched}\") and also, of the protein itself, that it plays no role in the biosynthesis (\"{denied.denial}\"), so its cluster membership is not read (P1)",
+            None,
+            (denied.row,),
         )
     if call.role == rule.outside_from_role and not in_bgc:
         return _Placed(
