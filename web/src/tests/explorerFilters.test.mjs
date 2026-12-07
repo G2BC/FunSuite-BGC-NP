@@ -141,17 +141,14 @@ describe('The battery can fail: mutated copies of utils/explorerFilters.ts disag
   const source = read('utils', 'explorerFilters.ts');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-explorerfilters-'));
   after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  // the module imports the real helpers by relative path: the copies sit beside them
+  // the copies sit in this directory, never in the source tree (the tests that walk it run in parallel with this one), and reach the real helpers by file URL
+  const real = (relative) => pathToFileURL(path.resolve(src, 'utils', relative)).href;
   let n = 0;
   const load = async (from, to) => {
     assert.ok(source.includes(from), `mutation anchor missing: ${from} (utils/explorerFilters.ts no longer has this shape)`);
-    const file = path.join(src, 'utils', `.mutant-explorerFilters-${process.pid}-${n++}.ts`);
-    fs.writeFileSync(file, source.replace(from, to));
-    try {
-      return await import(pathToFileURL(file).href);
-    } finally {
-      fs.rmSync(file, { force: true });
-    }
+    const file = path.join(dir, `mutant-${n++}.ts`);
+    fs.writeFileSync(file, source.replace(from, to).replace(/from '(\.{1,2}\/[^']+)'/g, (_, relative) => `from '${real(relative)}'`));
+    return import(pathToFileURL(file).href);
   };
   const MUTANTS = [
     ['a value the dataset does not have is a filter', "return wanted !== '' && values.includes(wanted) ? wanted : NO_FILTER;", "return wanted !== '' ? wanted : NO_FILTER;"],
