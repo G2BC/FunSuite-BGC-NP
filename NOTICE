@@ -658,6 +658,17 @@ licences. FunSuite's licence does not change any of these terms.
   et al., "The Natural Products Atlas: An Open Access Knowledge Base for Microbial Natural Products Discovery", ACS Central Science
   2019, 5(11): 1824-1833, DOI 10.1021/acscentsci.9b00806.
 
+- M-CSA, the Mechanism and Catalytic Site Atlas (EMBL-EBI; https://www.ebi.ac.uk/thornton-srv/m-csa/): "It is
+  distributed under a Creative Commons Attribution 4.0 International (CC BY 4.0) License." (its home, About and
+  Download pages, read 2026-12-07; https://creativecommons.org/licenses/by/4.0/).
+  src/funsuite_bgc_np/resources/catalytic_rules.yaml records, as sources of 20 of the 32 residue rules of the
+  integrity check, the identifier and address of 58 M-CSA entries, each with a one-line summary of the catalytic
+  residues the entry lists (for some, the residue's role, and the enzyme's name), as the entries read on the day the
+  file records for each (2026-10-20 to 2026-12-02); its notes name further entries by identifier. No other part of
+  M-CSA is copied, and FunSuite queries M-CSA neither at setup nor at run time. Attribution (the paper M-CSA asks to
+  cite): Ribeiro, A. J. M. et al., "Mechanism and Catalytic Site Atlas (M-CSA): a database of enzyme reaction
+  mechanisms and active sites", Nucleic Acids Research 2018, 46(D1): D618-D623, DOI 10.1093/nar/gkx1012.
+
 - KEGG (Kanehisa Laboratories; https://www.kegg.jp/). Four package files copy KEGG identifiers or names, as
   KEGG's REST API answered the queries each file lists on 2026-10-21, 2026-10-28 and 2026-11-11; nothing else of KEGG is copied.
   src/funsuite_bgc_np/resources/p450/housekeeping.yaml records six KEGG Orthology identifiers
