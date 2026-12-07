@@ -496,7 +496,8 @@ licences. FunSuite's licence does not change any of these terms.
   bioinf.uni-greifswald.de; weights.h5 sha256 b8be8c45...) carries no licence file, and neither its
   model_cfg/fungi.yaml, nor model_cfg/README.md, nor the repository README names one. The weights are
   downloaded at setup into third_party/tiberius, never redistributed by FunSuite, and the repository
-  licence is not assumed to cover them. The authors state no licence for them; asking the authors is the open step (section 7 of docs/third_party_licenses.md).
+  licence is not assumed to cover them. The authors state no licence for them and FunSuite asks for none: whoever lets setup download them uses them under
+  whatever terms their authors state (section 7 of docs/third_party_licenses.md).
   Flagged for the AGPL-3.0
   public-release review (still open). Every run names the local weights, so Tiberius
   never downloads at run time.
@@ -510,7 +511,8 @@ licences. FunSuite's licence does not change any of these terms.
   latest_checkpoint.weights.h5 sha256 c317ee1b..., and config.json, served by bioinf.uni-greifswald.de) carries
   no licence file, and neither the README, the docs, nor the model server's directory names one. The files are
   downloaded at setup into third_party/vipsania, never redistributed by FunSuite, and the repository licence
-  is not assumed to cover them. The authors state no licence for them; asking the authors is the open step (section 7 of docs/third_party_licenses.md).
+  is not assumed to cover them. The authors state no licence for them and FunSuite asks for none: whoever lets setup download them uses them under
+  whatever terms their authors state (section 7 of docs/third_party_licenses.md).
   Flagged for the AGPL-3.0 public-release
   review (still open). Every run names the local model (--model_dir), so Vipsania never
   downloads at run time.
@@ -735,31 +737,28 @@ authors' public repository, at the pinned commit, for the user.
   downloaded by `funsuite setup` (sha256-checked) and read as data by the ICS-BGC tool.
 - The Tiberius `fungi` weight file (fungi.tar.gz of bioinf.uni-greifswald.de): the tag's code is MIT,
   but no licence is stated for the weights (see section 3); it is downloaded by `funsuite setup` (size and
-  sha256 pinned) and loaded by Tiberius in its own process. The authors state no licence for them; asking the authors is the open step (section
+  sha256 pinned) and loaded by Tiberius in its own process. The authors state no licence for them (section
   7 of docs/third_party_licenses.md).
 - The Vipsania `fh1kg88z` model files (latest_checkpoint.weights.h5 and config.json of bioinf.uni-greifswald.de):
   the code is MIT, but no licence is stated for the model (see section 3); the files are downloaded by
-  `funsuite setup` (size and sha256 pinned) and loaded by Vipsania in its own process. A question to the
-  authors is the open step (section 7 of docs/third_party_licenses.md).
+  `funsuite setup` (size and sha256 pinned) and loaded by Vipsania in its own process. The authors state no
+  licence for them (section 7 of docs/third_party_licenses.md).
 - tomasbruna/orthodb-clades (selectClade.py, commit 3163c23f98417e20cddc5da42ce6e92ba0d18dc3): the
   repository states no licence (no LICENSE file at the commit, GitHub API `license: null`, checked
   2026-10-29). FunSuite copies and ships none of it: the partition's selection RULE (keep a record when the
   second whitespace-separated field of its header is in the organism list; copy the lines verbatim) is
   implemented in gene_prediction/evidence_sets.py and tested against the script's logic.
 
-Choosing AGPL-3.0-or-later for FunSuite gives none of them a licence. Open follow-up:
-a licence request to the maintainers of each of the four repositories
-is the open step (section 7 of docs/third_party_licenses.md).
-NONE HAS BEEN SENT: nothing was
-sent, posted or e-mailed on anyone's behalf. The maintainer sends them and records here, for each
-repository, the date it was sent and the answer with its date (the table in section 7 of that
-file holds the same record). Until an answer grants a licence or a written permission, the
-in-process imports listed above stay as they are.
-
-  EvoCatalysis/BGC_annotation   sent: not yet   answer: none
-  abhinadduri/MASPR             sent: not yet   answer: none
-  HUST-NingKang-Lab/BGC-Finder  sent: not yet   answer: none
-  gnick18/Fungal_ICSBGCs        sent: not yet   answer: none
+Choosing AGPL-3.0-or-later for FunSuite gives none of them a licence, and FunSuite requests none
+from their authors. The terms are these (section 7 of docs/third_party_licenses.md):
+- FunSuite ships none of these components: `funsuite setup` downloads each from its authors' public
+  repository or server, for the user.
+- FunSuite's licence covers FunSuite's own code and data and gives nobody a right on these components.
+  Where their authors state no licence, all rights stay with the authors.
+- Whoever installs them uses them under whatever terms their authors state. A user who needs a right the
+  authors have not stated (to redistribute a component, or to use it commercially, for example) asks
+  its authors.
+The in-process imports listed above stay as they are.
 
 
 5. Everything else

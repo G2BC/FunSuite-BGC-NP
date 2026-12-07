@@ -242,7 +242,7 @@ A Gene Prediction that kept **no gene** is a result, not a refusal (`no_gene_pre
 | geneML | 1.3.2 | predictor | GPL-3.0 |
 | Tiberius | v2.0.9, model `fungi` | predictor | MIT (weights: licence not stated upstream) |
 | ANNEVO | v2.3.2 | predictor; installed by default with the licence notice; `--skip annevo` opts out | ANNEVO Non-Commercial License v1.0 |
-| Vipsania | 1.1.0, model `fh1kg88z` | predictor, run last (peak RSS 13.9 GB at `-B 4` in benchmark v1; 3.6 GB at the `-B 1` FunSuite uses, §4.6) | MIT (weights: licence not stated; asking the authors is the open step, `docs/third_party_licenses.md` §7) |
+| Vipsania | 1.1.0, model `fh1kg88z` | predictor, run last (peak RSS 13.9 GB at `-B 4` in benchmark v1; 3.6 GB at the `-B 1` FunSuite uses, §4.6) | MIT (weights: licence not stated; downloaded at setup, never shipped, used under whatever terms the authors state, `docs/third_party_licenses.md` §7) |
 | Helixer + HelixerPost | v0.3.7 + v0.3.0, model `fungi_v0.3_a_0100` | predictor (low EVM weight; the quickest: ~30 s for 60 kb, 1.6 GB) | GPL-3.0 (model CC-BY-4.0) |
 | MetaEuk | 7-bba0d80 | protein search over all evidence; pre-selection for miniprot; EVM protein track; never a lesion caller or a gene source | GPL-3.0 |
 | miniprot | 0.18-r281 | protein alignment (permissive): intact evidence, and lesion loci | MIT |
@@ -278,7 +278,7 @@ A Gene Prediction that kept **no gene** is a result, not a refusal (`no_gene_pre
 | Installed by the post-deploy script (hash-checked, `--no-deps`) | the wheel `geneml-1.3.2-py3-none-any.whl` (2,684,228 bytes) | the tag's source archive (86,013,179 bytes), bricks2marble 0.1.3, hidten 1.0.0 |
 | Weights | `geneml/models/geneML_default.keras`, a file of the wheel (3,146,286 bytes, sha256 `a9d45118…`; identical in 1.3.1 and 1.3.2) | `third_party/tiberius/fungi/` (`FUNSUITE_TIBERIUS_DIR`): `weights.h5` 32,204,736 bytes, sha256 `b8be8c45…`, from `fungi.tar.gz` (29,803,826 bytes, sha256 `4a309a63…`) |
 | Platforms | osx-arm64 (built and run), linux-64 (solved); no Intel macOS (no TensorFlow build) | the same |
-| Licence | GPL-3.0-only, run only as its own process | code MIT; **the weight file's licence is not stated** (`docs/third_party_licenses.md` §7; asking the authors is the open step) |
+| Licence | GPL-3.0-only, run only as its own process | code MIT; **the weight file's licence is not stated** (`docs/third_party_licenses.md` §7: downloaded at setup, never shipped, used under whatever terms the authors state) |
 
 - **Why TensorFlow 2.19.1 for Tiberius.** The tag declares `tensorflow >= 2.17, < 2.21`; conda-forge builds no 2.20 and 2.19.1 is its newest in
   range. On a 60 kb fragment of NC_007194.1 (14 genes) PyPI's 2.20.0 and conda-forge's 2.19.1 wrote byte-identical GFF3, GTF, protein and coding
@@ -577,8 +577,8 @@ its GFF3, protein file and log have Tiberius' formats (`bricks2marble_log.py` re
   `fh1kg88z` (the clade Fungi of the authors' `versions.json`) in `third_party/vipsania/fh1kg88z/` (`FUNSUITE_VIPSANIA_DIR`): `latest_checkpoint.weights.h5` (100,848,920 bytes, sha256 `c317ee1b...a51c`) and
   `config.json` (8,199 bytes, sha256 `aea10aa2...8b48e6`), pinned by size and sha256 (the authors publish no checksum). Native on osx-arm64 (built and run), solved for linux-64; no Intel macOS (no TensorFlow build).
   `wandb` is installed because Vipsania declares it (its training code logs to Weights & Biases); an annotation run never imports it (`vipsania/train/` only), and the runner sets `WANDB_MODE=disabled` besides.
-- **Licence.** The code is MIT; **the weights' licence is not stated** (no licence file in the model folder, nothing in the README or docs). Setup prints the notice; asking the authors is the open step, described in
-  `docs/third_party_licenses.md` §7.
+- **Licence.** The code is MIT; **the weights' licence is not stated** (no licence file in the model folder, nothing in the README or docs). Setup prints the notice; the weights are never shipped and are used under whatever terms the authors state
+  (`docs/third_party_licenses.md` §7).
 - **No download at run time.** Read at the tag (`vipsania/hub.py`, `cli/annotate.py`): without `--model_dir` the command looks in `~/.cache/vipsania/models` and downloads the model on a miss; with
   `--model_dir <directory>` it looks only there (`model_id_for(..., download=False)`). Every run therefore passes `--model_dir <root>` (`vipsania_model_arguments()`), and the pre-flight
   (`check_tool_health("vipsania")`) checks the packages at their pinned versions, Vipsania's declared requirements and the model's sizes (a run) and sha256 (`funsuite setup`, `--check-only`).
