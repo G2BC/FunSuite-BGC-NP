@@ -16,22 +16,25 @@ CASSIS, ICSBGC or CoreFinder): another detector set gives other BGC spans and ot
 
 ``m1`` precision on the fungal decoy set: A, the marker-match half over the 427 Ascomycota MIBiG entries (no genome); B, the whole criterion on the entries whose strain is in the panel,
 with the curated cluster as the BGC. ``m2`` recall on T693's documented pairs, with the stage at which the criterion fired. ``m3`` background yield per genome, by gene family, and the
-rule variants. ``m4`` boundary sensitivity (from M3's rows). ``m5`` separation from the clinical markers of *A. fumigatus* A1163. ``m6`` the lineage-set choice.
+rule variants. ``m4`` boundary sensitivity (from M3's rows). ``m5`` separation from the clinical markers of *A. fumigatus* A1163. ``m6`` the lineage-set choice. ``survey`` (read-only, writes no record) counts, for each candidate reference, the
+candidate genes it has an entry for and the verdicts it can return (``resistance_reference_survey.py`` holds the rules; the report's section 7 the table). ``variants``, ``reduce`` and ``roles`` (read-only too) measure whether excluding a candidate that is the cluster's own enzyme would improve the candidates: ``variants`` counts four rule variants over the candidates and crosses them with the survey's verdicts, ``reduce`` cuts the kept BGC Mining reports to named clusters so BGC Annotate can be run on them, ``roles`` replays reconciliation on such a run with and without the reference hits of the genome's own strain or species (``resistance_candidate_variants.py`` holds the rules; the report's section 8 the tables).
 """
 
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import time
 from collections import Counter, defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -1150,6 +1153,597 @@ def cmd_m6(args: argparse.Namespace) -> int:
     return 0
 
 
+# --------------------------------------------------------------------------- the reference survey: which reference can say a flag is wrong or right
+
+
+def need_directory(value: Path | str | None, default: Callable[[], Path], what: str, hint: str) -> Path:
+    """An installed reference directory: the option, else the package's own asset root (``FUNSUITE_<TOOL>_DIR``, else ``third_party/<tool>`` of the checkout), which must exist."""
+    path = Path(value) if value else default()
+    if not path.is_dir():
+        raise SystemExit(f"{what} is missing: {path} is not a directory ({hint}; or pass the directory)")
+    return path
+
+
+def survey_reference_entry(kind: str, entry: Mapping[str, Any]) -> tuple[list[Any], str | None]:
+    """The taxon ids and the organism name an installed reference entry carries, to tell its species."""
+    if kind == "phibase":
+        return list(entry.get("pathogen_taxids") or []), next(iter(entry.get("pathogen_species") or []), None)
+    return [entry.get("taxon_id")], entry.get("organism")
+
+
+def survey_print(table: Mapping[str, Mapping[str, Any]], flagged_total: int, candidates_total: int) -> None:
+    """The survey table: ``err`` and ``conf`` are the verdicts of the stated grade; ``+hyp`` and ``+mem`` the undetermined genes that lean to an error because the only step sentence is hedged or because
+    the entry only says the enzyme is part of the cluster."""
+    say(
+        f"{'reference':46s} {'can return':20s} | all {candidates_total:<3d} {'entry':>5s} {'err':>4s} {'+hyp':>4s} {'+mem':>4s} {'conf':>4s} {'undet':>5s} {'homol':>5s} | flagged {flagged_total:<3d} {'entry':>5s} {'err':>4s} {'+hyp':>4s} {'+mem':>4s} {'conf':>4s} {'undet':>5s}"
+    )
+    for row in table.values():
+        c, f = row["candidates"], row["flagged"]
+        can = "+".join(v[:5] for v in row["can_return"]) or "none"
+        if c is None:
+            say(f"{row['title'][:46]:46s} {can:20s} | not computed: it returns no verdict (agreement of two of the pipeline's own rules)")
+            continue
+        say(
+            f"{row['title'][:46]:46s} {can:20s} | {'':7s} {c['entries']:5d} {c['error']:4d} {c['hedged_error']:4d} {c['membership_only_error']:4d} {c['confirmation']:4d} {c['undetermined']:5d} {c['homologue_only']:5d} | "
+            f"{'':11s} {f['entries']:5d} {f['error']:4d} {f['hedged_error']:4d} {f['membership_only_error']:4d} {f['confirmation']:4d} {f['undetermined']:5d}"
+        )
+
+
+def cmd_survey(args: argparse.Namespace) -> int:
+    """``survey --work W [--json PATH]``: for each reference, how many candidate genes it has an entry for and which verdicts (error, confirmation, undetermined) it returns for them, over the 220 candidates and the 16 genes of measurement 1 (read-only; writes no record)."""
+    import resistance_reference_survey as sv
+
+    pkg = package()
+    cal, Taxonomy = pkg["cal"], pkg["Taxonomy"]
+    work = args.work.resolve()
+    if not (work / "runs").is_dir():
+        raise SystemExit(f"{work} holds no runs/: --work is the directory of the eleven-genome measurement (runs/<accession>/, genomes/, cache/); make it as the report's last section says")
+    binary = diamond_binary()
+    if binary is None:
+        raise SystemExit("FUNSUITE_MIBIG_BLAST_ENV is not set (or has no bin/diamond): the DIAMOND of the funsuite-mibig-blast environment is the survey's only tool")
+    from funsuite_bgc_np.phibase_db import phibase_root
+    from funsuite_bgc_np.refhits_db import refhits_root as installed_refhits_root
+    from funsuite_bgc_np.tcdb_db import tcdb_root
+
+    refhits = need_directory(args.refhits_dir, installed_refhits_root, "the installed refhits databases", "run `funsuite setup --tools refhits`")
+    phibase = need_directory(args.phibase_dir, phibase_root, "the installed PHI-base database", "run `funsuite setup --tools phibase`")
+    tcdb = need_directory(args.tcdb_dir, tcdb_root, "the installed TCDB database", "run `funsuite setup --tools tcdb`")
+    externals: dict[str, Path] = {}
+    for item in args.external or []:
+        name, _, location = item.partition("=")
+        if not name or not location or not Path(location).is_file():
+            raise SystemExit(f"--external NAME=PATH needs an existing FASTA file, got {item!r}")
+        externals[name] = Path(location)
+    if args.json is not None:
+        target = args.json.resolve()
+        if RESOURCES.resolve() in target.parents or work in target.parents:
+            raise SystemExit(f"--json {target} is inside the package's resources or the kept work directory: the survey writes no record there")
+    if args.scratch is not None and work in args.scratch.resolve().parents:
+        raise SystemExit("--scratch is inside the kept work directory, which the survey only reads")
+
+    panel = {entry["accession"]: entry for entry in load_panel()}
+    found = trees(work, pkg, "m3")
+    missing = sorted(a for a, e in panel.items() if "m3" in e["roles"] and a not in found)
+    if missing:
+        raise SystemExit(f"no annotated tree under {work}/runs for {', '.join(missing)}: the survey reads the kept eleven-genome runs and never starts one")
+    record = cal.load_record(cal.M1)
+    positives = cal.load_record(cal.M2)
+    if record is None or positives is None:
+        raise SystemExit("the records of measurements 1 and 2 are missing from the package: the survey needs the flagged genes and the documented pairs")
+
+    taxonomy = Taxonomy.open_installed()
+
+    def species_of(taxid: int) -> int | None:
+        node = taxonomy.species(int(taxid))
+        return None if node is None else int(node.taxid)
+
+    if args.scratch is not None:
+        args.scratch.mkdir(parents=True, exist_ok=True)
+    scratch_context = tempfile.TemporaryDirectory(prefix="resistance_survey_", dir=args.scratch)
+    try:
+        scratch = Path(scratch_context.name)
+        genes: dict[str, dict[str, Any]] = {}
+        proteomes: dict[str, dict[str, str]] = {}
+        context: dict[str, dict[str, Any]] = {}
+        for accession, tree in found.items():
+            proteomes[accession] = tree.sequences()
+            species_taxid = species_of(panel[accession]["taxid"])
+            context[accession] = {"species_taxid": species_taxid, "binomial": sv.binomial(panel[accession]["species"])}
+            for row in candidate_rows(tree, pkg):
+                tag = row["locus_tag"]
+                if tag not in proteomes[accession]:
+                    raise SystemExit(f"{accession}: the candidate {tag} has no protein in the proteome the annotator read")
+                genes[f"{accession}|{tag}"] = {
+                    "genome": accession, "locus_tag": tag, "marker": row["marker"], "marker_description": row["marker_description"], "product_label": row["product_label"],
+                    "family": row["family"], "in_core_extent": row["in_core_extent"], "paralogue": [], "references": {},
+                }
+        flagged = [f"{g['genome']}|{g['locus_tag']}" for g in record["b_whole_criterion"]["flagged_genes"]]
+        for key in genes:
+            genes[key]["candidate"] = True
+        # measurement 1 counts a curated cluster as a BGC, so a gene of a curated cluster outside every antiSMASH region can be flagged without being one of the 220 candidates: it is searched too
+        outside = []
+        for flagged_gene in record["b_whole_criterion"]["flagged_genes"]:
+            key = f"{flagged_gene['genome']}|{flagged_gene['locus_tag']}"
+            if key in genes:
+                continue
+            if flagged_gene["genome"] not in proteomes or flagged_gene["locus_tag"] not in proteomes[flagged_gene["genome"]]:
+                raise SystemExit(f"the flagged gene {key} of measurement 1 has no protein in the kept run: the record and the work directory disagree")
+            outside.append(key)
+            genes[key] = {
+                "genome": flagged_gene["genome"], "locus_tag": flagged_gene["locus_tag"], "marker": flagged_gene["marker"], "marker_description": flagged_gene["marker_description"],
+                "product_label": flagged_gene["product_label"], "family": cal.family_of(flagged_gene["marker_description"], flagged_gene["product_label"]), "in_core_extent": None,
+                "paralogue": [], "references": {}, "candidate": False,
+            }
+        say(f"{sum(1 for g in genes.values() if g['candidate'])} candidates in {len(found)} genomes; {len(flagged)} flagged genes of measurement 1, of which {len(outside)} are not candidates of the antiSMASH-only runs ({', '.join(outside) or 'none'})")
+
+        # a candidate with a paralogue as close as an entry could not be told from it: the genome's own proteome is searched with the candidates only
+        for accession, sequences in proteomes.items():
+            tags = [g["locus_tag"] for g in genes.values() if g["genome"] == accession]
+            fasta = write_fasta(sequences, scratch / f"proteome_{accession}.faa")
+            hits = sv.group_by_query(blastp(fasta, write_fasta({t: sequences[t] for t in tags}, scratch / f"candidates_{accession}.faa"), scratch, args.threads, sv.PARALOGUE_OPTIONS))
+            for tag in tags:
+                genes[f"{accession}|{tag}"]["paralogue"] = sorted({r["sseqid"] for r in hits.get(tag, []) if r["sseqid"] != tag})
+            for leftover in scratch.glob(f"proteome_{accession}.*"):
+                leftover.unlink()
+        say(f"candidates with a paralogue at >= {sv.SAME_GENE_IDENTITY:g} % identity and {sv.SAME_GENE_COVERAGE:g} % coverage: {sum(1 for g in genes.values() if g['paralogue'])}")
+
+        queries = write_fasta({key: proteomes[g["genome"]][g["locus_tag"]] for key, g in genes.items()}, scratch / "candidates.faa")
+        manifest = json.loads((refhits / "manifest.json").read_text(encoding="utf-8")) if (refhits / "manifest.json").is_file() else {}
+        releases: dict[str, Any] = {}
+        installed = {"mibig": refhits, "swissprot_fungi": refhits, "mite": refhits, "funbgcs": refhits, "phibase": phibase, "tcdb": tcdb}
+        for name, directory in installed.items():
+            fasta, refs_path = directory / f"{name}.faa", directory / f"{name}.refs.tsv"
+            if not fasta.is_file():
+                raise SystemExit(f"{fasta} is missing: run `funsuite setup --tools {'refhits' if directory == refhits else name}`")
+            refs = sv.read_refs_table(refs_path)
+            started = time.monotonic()
+            hits = sv.group_by_query(blastp(fasta, queries, scratch, args.threads, sv.SEARCH_OPTIONS))
+            say(f"  {name}: {sum(len(v) for v in hits.values())} hits for {len(hits)} candidates ({time.monotonic() - started:.1f} s)")
+            if directory == refhits:
+                releases[name] = (manifest.get("databases", {}).get(name, {}) or {}).get("release")
+            else:
+                own = json.loads((directory / "manifest.json").read_text(encoding="utf-8")) if (directory / "manifest.json").is_file() else {}
+                releases[name] = own.get("release") or own.get("snapshot_date")
+            for key, gene in genes.items():
+                where = context[gene["genome"]]
+
+                def species_ok(sseqid: str, _where: Mapping[str, Any] = where, _name: str = name, _refs: Mapping[str, Any] = refs) -> bool:
+                    taxids, organism = survey_reference_entry(_name, _refs[sseqid])
+                    return sv.same_species(taxids, organism, _where["species_taxid"], _where["binomial"], species_of)
+
+                state = sv.entries_of(hits.get(key, []), species_ok, has_paralogue=bool(gene["paralogue"]))
+                verdict = None
+                if state["state"] == sv.ENTRY:
+                    entry_rows = [refs[e] for e in state["entries"]]
+                    if name == "mibig":
+                        verdict = sv.mibig_verdict(c for e in entry_rows for c in e.get("mibig_category") or [])
+                        state["compounds"] = sorted({c for e in entry_rows for c in (e.get("source_details") or {}).get("compounds", [])})
+                    elif name == "swissprot_fungi":
+                        verdict = sv.merge_verdicts([sv.swissprot_verdict(e, [gene["locus_tag"]]) for e in entry_rows])
+                        state["names"] = [e.get("name") for e in entry_rows]
+                        state["function"] = (entry_rows[0].get("function") or "")[:400]
+                    elif name == "mite":
+                        verdict = sv.merge_verdicts([sv.mite_verdict(e) for e in entry_rows])
+                    else:
+                        verdict = sv.Verdict(sv.UNDETERMINED, REFERENCE_NO_VERDICT[name])
+                        if name == "phibase":
+                            state["chemistry_phenotypes"] = sorted({p for e in entry_rows for p in sv.chemistry_phenotypes(e)})
+                        elif name == "tcdb":
+                            state["families"] = sorted({e.get("tc_family") or "" for e in entry_rows})
+                        elif name == "funbgcs":
+                            state["metabolites"] = sorted({(e.get("source_details") or {}).get("metabolite") or "" for e in entry_rows})
+                state["verdict"] = None if verdict is None else verdict.as_dict()
+                gene["references"][name] = state
+
+        # the documented pairs: genes the literature shows (or only infers) to protect the producer, found among the candidates by locus tag
+        pair_cases: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for case in positives["cases"]:
+            for tag in sorted(set(case.get("target_tags") or [])):
+                pair_cases[f"{case['genome']}|{tag}"].append(case)
+        for key, gene in genes.items():
+            cases = pair_cases.get(key)
+            if cases:
+                verdict = sv.merge_verdicts([sv.documented_pair_verdict(c["evidence_type"]) for c in cases])
+                gene["references"]["documented_pairs"] = {"state": sv.ENTRY, "entries": [c["case"] for c in cases], "verdict": verdict.as_dict()}
+            else:
+                gene["references"]["documented_pairs"] = {"state": sv.NONE, "entries": [], "verdict": None}
+
+        # the bacterial resistance databases (given by path): no sequence of another kingdom is the entry of a fungal gene, so they only show homologues
+        names = [*installed, "documented_pairs"]
+        for label, fasta_path in externals.items():
+            hits = sv.group_by_query(blastp(fasta_path, queries, scratch, args.threads, sv.SEARCH_OPTIONS))
+            for key, gene in genes.items():
+                state = sv.entries_of(hits.get(key, []), lambda _s: False, has_paralogue=False)
+                state["best_hit"] = None if not hits.get(key) else max(hits[key], key=lambda r: r["bitscore"])["sseqid"]
+                state["verdict"] = None
+                gene["references"][f"external:{label}"] = state
+            names.append(f"external:{label}")
+            say(f"  external {label}: {sum(len(v) for v in hits.values())} hits for {len(hits)} candidates")
+
+        table = sv.survey_table(genes, flagged, names)
+        table["orthogonal"] = {**sv.reference_meta("orthogonal"), "can_return": [], "candidates": None, "flagged": None}
+        survey_print(table, len(flagged), sum(1 for g in genes.values() if g["candidate"]))
+        report = {
+            "format": "1",
+            "measured_on": today(),
+            "script": SCRIPT + " survey",
+            "tools": versions(),
+            "definitions": {
+                "verdicts": list(sv.VERDICTS),
+                "same_gene": {"identity_percent": sv.SAME_GENE_IDENTITY, "coverage_percent": sv.SAME_GENE_COVERAGE, "species": "same NCBI species (or the binomial of the organism name when the entry has no taxon id)", "no_paralogue_in_the_proteome": True},
+                "homologue": {"evalue": sv.HOMOLOGUE_EVALUE, "coverage_percent": sv.HOMOLOGUE_COVERAGE},
+            },
+            "candidates": sum(1 for g in genes.values() if g["candidate"]),
+            "flagged": len(flagged),
+            "flagged_that_are_not_candidates": outside,
+            "candidates_with_a_paralogue": sum(1 for g in genes.values() if g["paralogue"]),
+            "reference_releases": releases,
+            "references": table,
+            "genes": [{k: v for k, v in {**g, "flagged": key in flagged}.items()} for key, g in genes.items()],
+        }
+        if args.json is not None:
+            args.json.parent.mkdir(parents=True, exist_ok=True)
+            args.json.write_text(json.dumps(report, indent=1, sort_keys=False, ensure_ascii=False) + "\n", encoding="utf-8")
+            say(f"survey written: {args.json} ({args.json.stat().st_size} bytes)")
+    finally:
+        taxonomy.close()
+        scratch_context.cleanup()
+    return 0
+
+
+
+# --------------------------------------------------------------------------- the rule variants: would excluding a cluster's own enzymes improve the candidates
+
+
+def variant_print(title: str, tallies: Sequence[Mapping[str, Any]], flagged_candidates: int) -> None:
+    """One table of variants: the genes each can decide, those it leaves, the flagged genes and the documented positives that stay, and the survey's classes it removes."""
+    say(title)
+    say(f"{'variant':20s} {'decided':>7s} {'undec.':>6s} {'excl.':>5s} {'left':>5s} {'flagged left':>12s} {'strict kept':>11s} {'documented kept':>15s} | removed: {'err':>4s} {'hyp':>4s} {'mem':>4s} {'conf':>4s} {'other':>5s} {'none':>5s}")
+    for t in tallies:
+        removed = t["removed_by_survey_class"]
+        documented = t["documented"]
+        strict = [k for k, v in documented.items() if v["strict"]]
+        strict_kept = sum(1 for k in strict if k in t["documented_kept"])
+        kept = len(t["documented_kept"])
+        name = t["variant"] + (" +P" if t["plus_panel"] else "")
+        say(
+            f"{name:20s} {t['decided']:7d} {t['undecided']:6d} {t['excluded']:5d} {t['left']:5d} {len(t['flagged_left']):>6d}/{flagged_candidates:<5d} {strict_kept:>5d}/{len(strict):<5d} {kept:>9d}/{len(documented):<5d} | "
+            f"{len(removed['stated_error']):>13d} {len(removed['hedged_error']) + len(removed['hedged_confirmation']):>4d} {len(removed['membership_only_error']):>4d} {len(removed['confirmation']):>4d} "
+            f"{len(removed['other_entry']):>5d} {len(removed['no_entry']):>5d}"
+        )
+
+
+def cmd_variants(args: argparse.Namespace) -> int:
+    """``variants --work W --survey S.json [--roles R.json] [--json PATH]``: what each rule variant that would exclude a cluster's own enzymes does to the 220 candidates, crossed with the survey's verdicts (read-only; writes no record and changes no rule)."""
+    import resistance_candidate_variants as cv
+
+    pkg = package()
+    cal = pkg["cal"]
+    work = args.work.resolve()
+    if not (work / "runs").is_dir():
+        raise SystemExit(f"{work} holds no runs/: --work is the directory of the eleven-genome measurement (runs/<accession>/, genomes/, cache/)")
+    if not args.survey.is_file():
+        raise SystemExit(f"{args.survey} is missing: make it with `{SCRIPT} survey --work {work} --json {args.survey}` (the variants cross the survey's verdicts)")
+    if args.json is not None:
+        target = args.json.resolve()
+        if RESOURCES.resolve() in target.parents or work in target.parents:
+            raise SystemExit(f"--json {target} is inside the package's resources or the kept work directory: the variants write no record there")
+    survey = json.loads(args.survey.read_text(encoding="utf-8"))
+    positives = cal.load_record(cal.M2)
+    if positives is None:
+        raise SystemExit("the record of measurement 2 is missing from the package: the variants need the documented pairs")
+    candidates = [g for g in survey["genes"] if g.get("candidate", True)]
+    keys = {f"{g['genome']}|{g['locus_tag']}" for g in candidates}
+    documented = cv.documented_genes(positives, keys)
+
+    detector: dict[str, dict[str, Any]] = {}
+    panel: dict[str, str] = {}
+    score_fraction: dict[str, float | None] = {}
+    for genome in sorted({g["genome"] for g in candidates}):
+        report = work / "runs" / genome / "c_step1_bgc_mining" / "bgc_mining.json"
+        evidence = work / "runs" / genome / "d_step2_bgc_annotate" / "evidence" / "self_resistance.tsv"
+        if not report.is_file() or not evidence.is_file():
+            raise SystemExit(f"{genome}: the kept tree has no BGC Mining report or no self_resistance rows under {work}/runs/{genome}: the variants read the kept eleven-genome runs and never start one")
+        for tag, labels in cv.detector_label_rows(json.loads(report.read_text(encoding="utf-8"))["bgcs"]).items():
+            detector[f"{genome}|{tag}"] = labels
+        with evidence.open(encoding="utf-8", newline="") as handle:
+            for row in csv.DictReader(handle, delimiter="\t"):
+                if row["feature_type"] == pkg["sr"].CANDIDATE:
+                    qualifiers = json.loads(row["qualifiers"])
+                    panel[f"{genome}|{row['locus_tag']}"] = qualifiers.get("target_panel_status")
+                    own = [c.get("score_fraction_of_top") for c in qualifiers["copies"] if c.get("identical_to_row_gene")]
+                    score_fraction[f"{genome}|{row['locus_tag']}"] = own[0] if own else None
+    if set(panel) != keys:
+        raise SystemExit(f"the survey and the kept rows disagree on the candidates ({len(set(panel) ^ keys)} genes differ): make the survey from the same --work")
+
+    roles: dict[str, Any] = {}
+    if args.roles is not None:
+        roles_doc = json.loads(args.roles.read_text(encoding="utf-8"))
+        roles = roles_doc["genes"]
+    genes = []
+    for g in candidates:
+        key = f"{g['genome']}|{g['locus_tag']}"
+        genes.append(
+            {
+                "genome": g["genome"], "locus_tag": g["locus_tag"], "flagged": bool(g.get("flagged")), "family": g.get("family"), "marker_description": g.get("marker_description"),
+                "product_label": g.get("product_label"), "survey": cv.survey_class(g["references"].get("swissprot_fungi")),
+                "documented": (documented.get(key) or {}).get("case"), "strict": bool((documented.get(key) or {}).get("strict")),
+                "detector": detector.get(key), "in_bgc_score_fraction": score_fraction.get(key), "panel_status": (roles.get(key) or {}).get("panel_status", panel[key]), "annotation": roles.get(key),
+            }
+        )
+    flagged_candidates = sum(1 for g in genes if g["flagged"])
+    say(f"{len(genes)} candidates in {len({g['genome'] for g in genes})} genomes; {flagged_candidates} of the {survey['flagged']} flagged genes are candidates; {len(documented)} documented genes among them ({sum(1 for v in documented.values() if v['strict'])} strict recalls)")
+    say(f"panel status of the kept rows: {dict(Counter(panel.values()))}")
+
+    tier_a = [cv.tally(genes, v, plus_panel=p) for v in ("D", "D-core") for p in (False, True)]
+    variant_print("Tier A: the kept trees, all candidates (D, D-core; +P is undecided where the panel was not read)", tier_a, flagged_candidates)
+    tier_b: list[dict[str, Any]] = []
+    scope = [g for g in genes if g["annotation"]]
+    if scope:
+        say(f"Tier B: {len(scope)} candidates of the annotated clusters ({', '.join(sorted({g['genome'] for g in scope}))})")
+        tier_b = [cv.tally(scope, v, plus_panel=p) for v in cv.VARIANTS for p in (False, True)]
+        variant_print("Tier B: the candidates of the annotated clusters (variants decided there)", tier_b, sum(1 for g in scope if g["flagged"]))
+        say("Tier B: every candidate of the annotated clusters (graded as = section 7's class or the documented pair; role = final role; independent = the role without the genome's own references; basis = what gave the role)")
+        say(f"{'gene':28s} {'graded as':22s} {'detector':26s} {'role':22s} {'basis':24s} {'independent':22s} {'class / EC':40s} panel")
+        for g in sorted(scope, key=lambda g: (g["genome"], g["locus_tag"])):
+            a = g["annotation"]
+            labels = g["detector"]
+            detector_text = "-" if labels is None else ("core" if labels["is_core"] else "/".join(labels["functions"]))
+            say(
+                f"{g['genome'] + '|' + g['locus_tag']:28s} {(g['documented'] and 'documented') or g['survey']:22s} {detector_text:26s} {a['role']:22s} {a.get('role_basis', ''):24s} "
+                f"{str(a['role_independent']):22s} {(a['protein_class'] or '-') + ' ' + ','.join(a['ec']):40s} {g['panel_status']}"
+            )
+    report = {
+        "format": "1",
+        "measured_on": today(),
+        "script": SCRIPT + " variants",
+        "tools": versions() if diamond_binary() else {},
+        "variants": {name: dict(spec) for name, spec in cv.VARIANTS.items()},
+        "candidates": len(genes),
+        "flagged_candidates": flagged_candidates,
+        "documented": documented,
+        "panel_status": dict(Counter(panel.values())),
+        "tier_a": tier_a,
+        "tier_b": tier_b,
+        "genes": genes,
+    }
+    if args.json is not None:
+        args.json.parent.mkdir(parents=True, exist_ok=True)
+        args.json.write_text(json.dumps(report, indent=1, sort_keys=False, ensure_ascii=False) + "\n", encoding="utf-8")
+        say(f"variants written: {args.json} ({args.json.stat().st_size} bytes)")
+    return 0
+
+
+#: The clusters of the genes the reference survey graded or a documented pair names, by assembly (the BGC ids of the kept BGC Mining reports): what ``reduce`` keeps by default.
+KNOWN_CLUSTERS: Mapping[str, Mapping[str, str]] = {
+    "GCF_000011425.1": {"BGC_006_NC_066258.1": "aspercryptin", "BGC_016_NC_066258.1": "fellutamide B"},
+    "GCA_000150145.1": {"BGC_012a_DS499599.1": "gliotoxin"},
+    "GCF_000149615.1": {"BGC_002_NT_165939.1": "lovastatin"},
+    "GCF_028827555.1": {"BGC_030_NW_026623206.1": "mycophenolic acid"},
+    "GCF_000240135.3": {"BGC_001_NC_026474.1": "gramillin"},
+}
+
+
+def clone_tree(source: Path, target: Path) -> None:
+    """Copy a directory tree; on a file system that clones (APFS) the copy shares the blocks and costs no space until a file is rewritten."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if sys.platform == "darwin":
+        done = subprocess.run(["cp", "-c", "-R", str(source), str(target)], capture_output=True, text=True, check=False)
+        if done.returncode == 0:
+            return
+    shutil.copytree(source, target, symlinks=True)
+
+
+def cmd_reduce(args: argparse.Namespace) -> int:
+    """``reduce --work W --out OUT [--cluster ASSEMBLY=BGC[,BGC...] | --all-bgcs]``: a copy of the kept BGC Mining reports that holds only the named clusters (default: the clusters of the genes the survey graded) or every BGC, so BGC Annotate can be run on a few dozen proteins (read-only on the kept runs)."""
+    work = args.work.resolve()
+    out = args.out.resolve()
+    if out == work or work in out.parents or out in work.parents:
+        raise SystemExit(f"--out {out} and the kept work directory {work} overlap: the cut-down copy is written elsewhere")
+    if out.exists() and any(out.iterdir()):
+        raise SystemExit(f"--out {out} is not empty: the cut-down copy is made in a new directory")
+    wanted: dict[str, list[str]] = {}
+    if args.all_bgcs:
+        if args.cluster:
+            raise SystemExit("--all-bgcs and --cluster exclude each other")
+        for report_path in sorted((work / "runs").glob("*/c_step1_bgc_mining/bgc_mining.json")):
+            wanted[report_path.parts[-3]] = [b["consolidated_id"] for b in json.loads(report_path.read_text(encoding="utf-8"))["bgcs"]]
+        if not wanted:
+            raise SystemExit(f"{work}/runs holds no BGC Mining report: --work is the directory of the eleven-genome measurement")
+    for item in args.cluster or []:
+        accession, _, bgcs = item.partition("=")
+        if not accession or not bgcs:
+            raise SystemExit(f"--cluster ASSEMBLY=BGC[,BGC...] needs both parts, got {item!r}")
+        wanted[accession] = [b for b in bgcs.split(",") if b]
+    if not wanted:
+        wanted = {accession: list(bgcs) for accession, bgcs in KNOWN_CLUSTERS.items()}
+    for accession, ids in wanted.items():
+        run = work / "runs" / accession
+        report_path = run / "c_step1_bgc_mining" / "bgc_mining.json"
+        if not report_path.is_file():
+            raise SystemExit(f"{report_path} is missing: the kept run of {accession} is not under {work}")
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        present = {b["consolidated_id"] for b in report["bgcs"]}
+        absent = sorted(set(ids) - present)
+        if absent:
+            raise SystemExit(f"{accession}: {', '.join(absent)} is not a BGC of the kept report")
+        target = out / accession
+        for part in ("a_input", "c_step1_bgc_mining"):
+            if (run / part).is_dir():
+                clone_tree(run / part, target / part)
+        if (run / "results_manifest.json").is_file():
+            shutil.copy2(run / "results_manifest.json", target / "results_manifest.json")
+        kept = [b for b in report["bgcs"] if b["consolidated_id"] in set(ids)]
+        report["bgcs"] = kept
+        report["total_consolidated_bgcs"] = len(kept)
+        written = target / "c_step1_bgc_mining" / "bgc_mining.json"
+        written.unlink()
+        written.write_text(json.dumps(report, ensure_ascii=False) + "\n", encoding="utf-8")
+        genes = sum(len(b["genes"]) for b in kept)
+        say(f"{accession}: {len(kept)} BGC(s) kept ({', '.join(ids)}), {genes} genes -> {target}")
+    return 0
+
+
+#: The annotators that read InterProScan's rows (or its run): left out of a replay, they show what the InterProScan run adds to a gene's role.
+INTERPROSCAN_DEPENDENT: tuple[str, ...] = ("interproscan_ingest", "localization", "transcription_factors", "catalytic_integrity", "p450", "virulence_families", "self_resistance")
+
+
+def tree_rows(tree: Path) -> tuple[Any, dict[str, Any], list[Any], dict[str, dict[str, Any]], dict[str, list[Any]]]:
+    """A BGC Annotate tree as the runner left it (read-only): the scope, the report, the tool runs but reconciliation's, the gene rows by sequence key and the BGC rows by annotator."""
+    from funsuite_bgc_np.bgc_annotate import runner
+    from funsuite_bgc_np.consolidation.models import AnnotationEvidence, AnnotationToolRun
+
+    csv.field_size_limit(1 << 30)
+    scope = runner.load_scope(tree / "c_step1_bgc_mining" / "bgc_mining.json")
+    report = json.loads((tree / "d_step2_bgc_annotate" / "bgc_annotate.json").read_text(encoding="utf-8"))
+    runs = [AnnotationToolRun.model_validate(run) for run in report["tool_runs"] if run["annotator"] != "annotation_reconcile"]
+    rows_by_key: dict[str, dict[str, Any]] = {}
+    bgc_rows: dict[str, list[Any]] = {}
+    for table in sorted((tree / "d_step2_bgc_annotate" / "evidence").glob("*.tsv")):
+        is_bgc = table.name.endswith(".bgc.tsv")
+        annotator = table.name.removesuffix(".bgc.tsv" if is_bgc else ".tsv")
+        with table.open(encoding="utf-8", newline="") as handle:
+            reader = csv.reader(handle, delimiter="\t")
+            next(reader)
+            parsed = [AnnotationEvidence.from_tsv_values(cells, bgc=is_bgc) for cells in reader]
+        if is_bgc:
+            bgc_rows[annotator] = parsed
+        else:
+            for row in parsed:
+                rows_by_key.setdefault(str(row.seq_key), {}).setdefault(row.evidence_id, row)
+    return scope, report, runs, rows_by_key, bgc_rows
+
+
+def replay_genes(scope: Any, report: Mapping[str, Any], runs: Sequence[Any], rows_by_key: Mapping[str, Mapping[str, Any]], bgc_rows: Mapping[str, Sequence[Any]], *, drop_donor_hits: bool = False, drop_annotators: Sequence[str] = ()) -> dict[str, Any]:
+    """The gene annotations (``{locus tag: GeneAnnotation}``) reconciliation gives the kept rows, with the rows it is told to leave out left out: the ``ref_hit`` rows flagged ``non_independent`` (a reference of the
+    genome's own strain or species) and every row and tool run of the annotators in ``drop_annotators``. Nothing is written and no annotator runs."""
+    from funsuite_bgc_np.bgc_annotate import runner
+    from funsuite_bgc_np.bgc_annotate.funbgcs_entry_similarity import summary_derived, summary_floor_by_bgc
+    from funsuite_bgc_np.bgc_annotate.mibig_entry_similarity import below_floor_by_bgc
+
+    dropped = set(drop_annotators)
+    kept_rows = {
+        key: {i: r for i, r in rows.items() if r.annotator not in dropped and not (drop_donor_hits and r.feature_type == "ref_hit" and r.qualifiers.get("non_independent") is True)}
+        for key, rows in rows_by_key.items()
+    }
+    kept_bgc = {annotator: rows for annotator, rows in bgc_rows.items() if annotator not in dropped}
+    kept_runs = [run for run in runs if run.annotator not in dropped]
+    reference = report["metadata"]["annotator_summaries"].get("reference_homology", {})
+    funbgcs = reference.get("funbgcs_entry_similarity")
+    reconciled = runner._reconcile(
+        scope, kept_runs, kept_rows, kept_bgc, set(kept_bgc), lambda _message: None,
+        below_floor_by_bgc(reference.get("mibig_entry_similarity")), summary_floor_by_bgc(funbgcs), summary_derived(funbgcs), report["metadata"].get("host_context", "unknown"),
+    )
+    if reconciled.result is None:
+        raise SystemExit(f"reconciliation failed on the kept rows: {reconciled.warning}")
+    return {gene.locus_tag: gene for gene in reconciled.result.genes}
+
+
+def independence_not_assessed(rows: Mapping[str, Any]) -> bool:
+    """The rule of ``level_independent``: a reference hit that can inform a level and has no recorded taxon relation may be a donor of the genome's own species, so the gene is not called independent."""
+    from funsuite_bgc_np import taxon_relation as taxrel
+
+    return any(r.feature_type == "ref_hit" and r.level_hint != "E4" and r.qualifiers.get("taxon_relation") not in taxrel.RELATIONS for r in rows.values())
+
+
+def cmd_roles(args: argparse.Namespace) -> int:
+    """``roles --reduced DIR [--interproscan-from DIR] [--json PATH]``: the final role of every gene of the annotated clusters, and the role it keeps without the reference hits of the genome's own strain or species and (where InterProScan ran) without InterProScan's rows (read-only: reconciliation is replayed on the kept rows; no annotator runs)."""
+    import resistance_candidate_variants as cv
+
+    pkg = package()
+    from funsuite_bgc_np.bgc_annotate import runner
+
+    reduced = args.reduced.resolve()
+    if args.json is not None and (RESOURCES.resolve() in args.json.resolve().parents or reduced in args.json.resolve().parents):
+        raise SystemExit(f"--json {args.json.resolve()} is inside the package's resources or the annotated trees: the roles write no record there")
+    trees_found = sorted(p for p in reduced.iterdir() if (p / "d_step2_bgc_annotate" / "bgc_annotate.json").is_file()) if reduced.is_dir() else []
+    if not trees_found:
+        raise SystemExit(f"{reduced} holds no annotated tree (<assembly>/d_step2_bgc_annotate/bgc_annotate.json): make one with `{SCRIPT} reduce` and run `funsuite bgc-annotate` on each folder")
+    classes = {c.id: c for c in runner.load_reconcile_resources().classes}
+    from funsuite_bgc_np.bgc_annotate import self_resistance_panel as target_panel
+
+    panel_index = target_panel.PanelIndex.of(target_panel.load_panel())
+    out: dict[str, Any] = {}
+    trees: dict[str, Any] = {}
+    for tree in trees_found:
+        genome = tree.name
+        scope, report, runs, rows_by_key, bgc_rows = tree_rows(tree)
+        status = {run.annotator: run.status for run in runs}
+        say(f"{genome}: {len(scope.genes)} genes; annotators {', '.join(f'{a}={s}' for a, s in sorted(status.items()))}")
+        everything = replay_genes(scope, report, runs, rows_by_key, bgc_rows)
+        mismatched = sorted(g["locus_tag"] for g in report["genes"] if g["role"] != everything[g["locus_tag"]].role)
+        if mismatched:
+            raise SystemExit(f"{genome}: the replay differs from the report's role for {len(mismatched)} genes ({', '.join(mismatched[:5])}): the replay is not the run's reconciliation")
+        without_ips = None
+        companion = None if args.interproscan_from is None else args.interproscan_from.resolve() / genome
+        if status.get("interproscan_ingest") != "done" and companion is not None and (companion / "d_step2_bgc_annotate" / "bgc_annotate.json").is_file():
+            # the same proteins annotated with InterProScan in another run: its rows and tool runs join this tree's (reconciliation reads rows and tool runs only, so the union is what one run of both would give)
+            _scope, _report, companion_runs, companion_rows, _bgc = tree_rows(companion)
+            companion_status = {run.annotator: run.status for run in companion_runs}
+            if companion_status.get("interproscan_ingest") == "done":
+                added = [a for a in INTERPROSCAN_DEPENDENT if companion_status.get(a) == "done"]
+                without_ips = everything
+                rows_by_key = {key: dict(rows) for key, rows in rows_by_key.items()}
+                for key, rows in companion_rows.items():
+                    for evidence_id, row in rows.items():
+                        if row.annotator in added:
+                            rows_by_key.setdefault(key, {})[evidence_id] = row
+                runs = [*runs, *[run for run in companion_runs if run.annotator in added]]
+                status = {**status, **{a: companion_status[a] for a in added}}
+                say(f"{genome}: the rows of {', '.join(added)} from {companion.parent.name}/{genome} are added (InterProScan ran there)")
+                everything = replay_genes(scope, report, runs, rows_by_key, bgc_rows)
+        independent = replay_genes(scope, report, runs, rows_by_key, bgc_rows, drop_donor_hits=True)
+        ran_interproscan = status.get("interproscan_ingest") == "done"
+        if ran_interproscan and without_ips is None:
+            without_ips = replay_genes(scope, report, runs, rows_by_key, bgc_rows, drop_annotators=INTERPROSCAN_DEPENDENT)
+        trees[genome] = {"annotators": status, "reconciliation_version": report.get("reconciliation_version"), "genes": len(scope.genes), "interproscan": ran_interproscan, "host_context": report["metadata"].get("host_context")}
+        for tag, annotation in everything.items():
+            rows = rows_by_key.get(str(scope.genes[tag].seq_key), {})
+            donors = [r for r in rows.values() if r.feature_type == "ref_hit" and r.qualifiers.get("non_independent") is True]
+            not_assessed = independence_not_assessed(rows) or "reference_homology" not in status
+            protein_class = classes.get(annotation.protein_class or "")
+            if ran_interproscan:
+                domain_rows = [r.model_dump(mode="json") for r in rows.values() if r.annotator == target_panel.SOURCE_ANNOTATOR]
+                matches = target_panel.protein_matches(panel_index, {target_panel.SOURCE_ANNOTATOR: {str(scope.genes[tag].seq_key): domain_rows}}, str(scope.genes[tag].seq_key))
+                panel_status, panel_families = (target_panel.MATCHED if matches else target_panel.NO_MATCH), [m.family.id for m in matches]
+            else:
+                panel_status, panel_families = target_panel.NOT_READ, []
+            out[f"{genome}|{tag}"] = {
+                "panel_status": panel_status,
+                "panel_families": panel_families,
+                "role": annotation.role,
+                "role_independent": None if not_assessed else independent[tag].role,
+                "role_without_interproscan": None if without_ips is None else without_ips[tag].role,
+                "level": annotation.level,
+                "level_independent": annotation.level_independent,
+                "protein_class": annotation.protein_class,
+                "enzyme_class": None if protein_class is None else bool(protein_class.enzyme),
+                "ec": list(annotation.ec),
+                "characterized_references": [{"source": c.source, "accession": c.accession, "symbol": c.symbol, "identity": c.identity, "taxon_relation": c.taxon_relation} for c in annotation.characterized_references],
+                "donor_hits": [{"annotator": r.annotator, "feature_id": r.feature_id, "label": r.feature_label, "identity": r.identity, "relation": r.qualifiers.get("taxon_relation"), "level_hint": r.level_hint} for r in donors],
+                "conflicts": [c.policy for c in annotation.conflicts],
+                "flags": [str(f.flag) if hasattr(f, "flag") else str(f) for f in annotation.flags],
+                "tools_run": list(annotation.tools_run),
+                "role_basis": cv.role_basis(annotation.summary),
+                "summary": annotation.summary,
+            }
+    document = {"format": "1", "measured_on": today(), "script": SCRIPT + " roles", "funsuite_bgc_np": str(pkg["where"]), "trees": trees, "genes": out}
+    counts = Counter(g["role"] for g in out.values())
+    say(f"{len(out)} genes; roles {dict(counts.most_common())}")
+    if args.json is not None:
+        args.json.parent.mkdir(parents=True, exist_ok=True)
+        args.json.write_text(json.dumps(document, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+        say(f"roles written: {args.json} ({args.json.stat().st_size} bytes)")
+    return 0
+
+#: What the references that cannot return a verdict say about an entry they hold for a gene.
+REFERENCE_NO_VERDICT = {
+    "funbgcs": "the entry states membership of a characterised cluster and a curated name, no role",
+    "phibase": "the installed table gives a chemistry-target phenotype without naming the chemical",
+    "tcdb": "the entry is a transporter family and its substrates, not a statement about this gene and a compound",
+}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -1169,6 +1763,29 @@ def main(argv: list[str] | None = None) -> int:
     for name, func in (("m1", cmd_m1), ("m2", cmd_m2), ("m3", cmd_m3), ("m4", cmd_m4), ("m5", cmd_m5)):
         p = sub.add_parser(name, parents=[common], help=func.__doc__.splitlines()[0])
         p.set_defaults(func=func)
+    survey = sub.add_parser("survey", parents=[common], help=cmd_survey.__doc__.splitlines()[0])
+    survey.add_argument("--json", type=Path, help="write the survey (the table and one row per gene) to this file; never under the package's resources or the work directory")
+    survey.add_argument("--refhits-dir", type=Path, help="the installed refhits databases (default: the package's asset root, $FUNSUITE_REFHITS_DIR else third_party/refhits)")
+    survey.add_argument("--phibase-dir", type=Path, help="the installed PHI-base database (default: $FUNSUITE_PHIBASE_DIR else third_party/phibase)")
+    survey.add_argument("--tcdb-dir", type=Path, help="the installed TCDB database (default: $FUNSUITE_TCDB_DIR else third_party/tcdb)")
+    survey.add_argument("--external", action="append", metavar="NAME=FASTA", help="a protein FASTA from outside the installation (a resistance database), searched for homologues only; repeatable")
+    survey.add_argument("--scratch", type=Path, help="where the searches' files go (a temporary directory by default, removed at the end; never inside the work directory)")
+    survey.set_defaults(func=cmd_survey)
+    variants = sub.add_parser("variants", parents=[common], help=cmd_variants.__doc__.splitlines()[0])
+    variants.add_argument("--survey", required=True, type=Path, help="the survey's --json (the verdicts the variants are crossed with)")
+    variants.add_argument("--roles", type=Path, help="the roles of an annotated subset of the clusters, from `roles --json` (Tier B); without it only the variants the kept trees decide are counted")
+    variants.add_argument("--json", type=Path, help="write the tables and one row per candidate to this file; never under the package's resources or the work directory")
+    variants.set_defaults(func=cmd_variants)
+    reduce = sub.add_parser("reduce", parents=[common], help=cmd_reduce.__doc__.splitlines()[0])
+    reduce.add_argument("--out", required=True, type=Path, help="a new directory for the cut-down copy (one folder per assembly, each a BGC Annotate input); never inside the work directory")
+    reduce.add_argument("--cluster", action="append", metavar="ASSEMBLY=BGC[,BGC...]", help="the BGCs of an assembly to keep (repeatable); default: the clusters of KNOWN_CLUSTERS")
+    reduce.add_argument("--all-bgcs", action="store_true", help="keep every BGC of every kept run (the copy of the whole panel: what annotating every BGC gene would take)")
+    reduce.set_defaults(func=cmd_reduce)
+    roles = sub.add_parser("roles", help=cmd_roles.__doc__.splitlines()[0])
+    roles.add_argument("--reduced", required=True, type=Path, help="the folder `reduce --out` made, after `funsuite bgc-annotate` ran on each assembly folder in it")
+    roles.add_argument("--interproscan-from", type=Path, help="a folder of annotated trees (<assembly>/...) of the same proteins where InterProScan ran: its rows and those of the annotators that read them join the matching tree here")
+    roles.add_argument("--json", type=Path, help="write the roles (one row per gene) to this file; never under the package's resources or the annotated trees")
+    roles.set_defaults(func=cmd_roles)
 
     args = parser.parse_args(argv)
     return int(args.func(args) or 0)

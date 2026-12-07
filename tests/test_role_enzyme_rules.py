@@ -103,22 +103,26 @@ def swiss(
     e1: bool = True,
     ec: tuple[str, ...] = (),
     activity: bool = False,
+    identity: float = 0.95,
+    name: str | None = None,
+    details: dict[str, Any] | None = None,
 ) -> AnnotationEvidence:
-    """A ``ref_hit`` row of Swiss-Prot Fungi as T445 writes it: the claims its entry has experimental evidence for and the entry's function text."""
+    """A ``ref_hit`` row of Swiss-Prot Fungi as T445 writes it: the claims its entry has experimental evidence for and the entry's function text. ``name`` is the entry's protein name and
+    ``details`` its ``source_details`` (gene names, entry name), as the reference table carries them."""
     return ev(
         "reference_homology",
         "ref_hit",
         f"{database}:{accession}",
         gene,
         level_hint="E1" if e1 else "E3",
-        identity=0.95,
+        identity=identity,
         q_coverage=0.95,
         t_coverage=0.95,
         db_name=database,
         db_version="1",
         qualifiers={
             "database": database,
-            "name": f"reference {accession}",
+            "name": name or f"reference {accession}",
             "e1_candidate": e1,
             "experimental": True,
             "experimental_activity": activity,
@@ -128,6 +132,7 @@ def swiss(
             "mite_reaction": [],
             "experimental_claims": list(claims),
             "function": text,
+            **({"source_details": details} if details is not None else {}),
         },
     )
 
@@ -406,6 +411,250 @@ class TestClusterMembership:
             resources_with(policies=POLICIES.replace("      p4_collision:\n        role: other_enzymatic\n", "      p4_collision:\n        role: transport\n"))
 
 
+# --------------------------------------------------------------------------- B: a reference that denies a role of its own protein
+
+
+#: Excerpts of entries of the Swiss-Prot Fungi table that the reference assets install (release 2026_03): the entry's protein name, the gene names and the entry name of its
+#: ``source_details``, the sentence that states the cluster membership and the sentence a denial reading looks at (the rest of each entry's function text is left out; a stop followed
+#: by a capital ends a sentence, as in the table). The accession is the entry's.
+CLUSTER = "; part of the gene cluster that mediates the biosynthesis of"
+ENTRIES: dict[str, dict[str, Any]] = {
+    "F1DBB2": {
+        "name": "Inosine-5'-monophosphate dehydrogenase",
+        "details": {"gene_names": ["mpaF"], "entry_name": "MPAF_PENBR"},
+        "text": "Catalyzes the conversion of inosine 5'-phosphate (IMP) to xanthosine 5'-phosphate (XMP) (By similarity). Part of the gene cluster that mediates the biosynthesis of mycophenolic acid (MPA)"
+        " (PubMed:21398490). Does not play a role in the biosynthesis of MPA, but is involved in self resistance to MPA, since MPA acts as an inhibitor of IMP dehydrogenases (PubMed:21923907)..",
+    },
+    # the glyoxalase RDO1 of the itaconate cluster says of itself what the entries of the cluster's other proteins repeat
+    "A0A0U2WCB2": {
+        "name": "Glyoxalase domain-containing protein RDO1",
+        "details": {"gene_names": ["RDO1"], "entry_name": "RDO1_MYCMD"},
+        "text": "Glyoxalase domain-containing protein" + CLUSTER + " itaconic acid and 2- hydroxyparaconate (PubMed:26639528, PubMed:27750034). The glyoxalase domain-containing protein RDO1 is not involved"
+        " in the biosynthesis of itaconate and 2-hydroxyparaconate, however, it might play a role in the further conversion of 2- hydroxyparaconate to itatartarate (PubMed:27750034)..",
+    },
+    "A0A0U2IR85": {
+        "name": "Mitochondrial tricarboxylate transporter 1",
+        "details": {"gene_names": ["MTT1"], "entry_name": "MTT1_MYCMD"},
+        "text": "Mitochondrial tricarboxylate transporter" + CLUSTER + " itaconic acid and 2- hydroxyparaconate (PubMed:26639528, PubMed:27750034). The glyoxalase domain-containing protein RDO1 is not"
+        " involved in the biosynthesis of itaconate and 2-hydroxyparaconate, however, it might play a role in the further conversion of 2- hydroxyparaconate to itatartarate (PubMed:27750034)..",
+    },
+    "A0A443HK66": {
+        "name": "Highly reducing polyketide synthase VdtX",
+        "details": {"gene_names": ["VdtX"], "entry_name": "VDTX1_PAEVA"},
+        "text": "Highly reducing polyketide synthase" + CLUSTER + " viriditoxin, one of the 'classical' secondary metabolites produced by fungi and that has antibacterial activity (PubMed:31304040). The highly"
+        " reducing polyketide synthase VdtX is not involved in viriditoxin synthesis, but might possibly play a role in the production of additional metabolites not identified yet (PubMed:31304040)..",
+    },
+    "A0A443HJY8": {
+        "name": "O-methyltransferase VdtC",
+        "details": {"gene_names": ["VdtC"], "entry_name": "VDTC1_PAEVA"},
+        "text": "O-methyltransferase" + CLUSTER + " viriditoxin, one of the 'classical' secondary metabolites produced by fungi and that has antibacterial activity (PubMed:31045362, PubMed:31304040). The highly"
+        " reducing polyketide synthase VdtX is not involved in viriditoxin synthesis, but might possibly play a role in the production of additional metabolites not identified yet (PubMed:31045362)..",
+    },
+    "A0A443HJZ5": {
+        "name": "MFS-type transporter VdtG",
+        "details": {"gene_names": ["VdtG"], "entry_name": "VDTG1_PAEVA"},
+        "text": "MFS-type transporter" + CLUSTER + " viriditoxin, one of the 'classical' secondary metabolites produced by fungi and that has antibacterial activity (PubMed:31304040). Is not essential for"
+        " viriditoxin production (PubMed:31304040)..",
+    },
+    "A0A348AXY2": {
+        "name": "Probable thioesterase KK1J",
+        "details": {"gene_names": ["kk1J"], "entry_name": "KK1J_CURCL"},
+        "text": "Probable thioesterase" + CLUSTER + " KK-1, a novel cyclic depsipeptide with 10 residues (PubMed:29686660). Within the pathway, kk1J is not essential for the biosynthesis of KK-1, but plays a role"
+        " for efficient production via correction of peptide chain synthesis by kk1B (Probable).",
+    },
+    "E5A7D9": {
+        "name": "Highly reducing polyketide synthase pks5",
+        "details": {"gene_names": ["pks5"], "entry_name": "PKS5_LEPMJ"},
+        "text": "Highly reducing polyketide synthase" + CLUSTER + " abscisic acid (ABA), a phytohormone that acts antagonistically toward salicylic acid (SA) (PubMed:31034868). Pks5 is clearly not involved in the"
+        " production of ABA. Nonetheless, the possibility cannot be excluded that pks5 may modify ABA into another compound.",
+    },
+    # no gene name in this entry: its symbol is the part of the entry name before the underscore
+    "P9WEF3": {
+        "name": "Short chain dehydrogenase vniD",
+        "details": {"gene_names": [], "entry_name": "VNID_VIRNI"},
+        "text": "Short chain dehydrogenase" + CLUSTER + " the oxidized diterpene (-)-vinigrol (PubMed:39489701). VniD is not involved in the biosynthesis of that of (-)-vinigrol that requires only two"
+        " enzymes, the diterpene cyclase vniA and the cytochrome P450 monooxygensase vniB (PubMed:39489701)..",
+    },
+    "Q4WYN5": {
+        "name": "Probable alcohol acetyltransferase crmB",
+        "details": {"gene_names": ["crmB"], "entry_name": "CRMB_ASPFU"},
+        "text": "Probable alcohol acetyltransferase; part of the crm gene cluster that mediates the biosynthesis of a yet unidentified copper-responsive metabolite (PubMed:29844112). In contrast to crmA, is not"
+        " involved in the biosynthesis of fumivalines or fumicicolins (PubMed:35973982)..",
+    },
+    "P9WEI2": {
+        "name": "Cytochrome P450 monooxygenase claW",
+        "details": {"gene_names": ["claW"], "entry_name": "CLAW_AMPCV"},
+        "text": "Cytochrome P450 monooxygenase" + CLUSTER + " clavilactone A, a meroterpenoid (PubMed:38602511). Cytochrome P450 monooxygenases claO, claP, claQ, claU, and claW are close orthologs. These"
+        " monooxygenases are not involved in clavilactone A biosynthesis nor its modification (PubMed:38602511).",
+    },
+    "A0A2I2F2I5": {
+        "name": "Acetolactate synthase catalytic subunit, mitochondrial",
+        "details": {"gene_names": ["cfoL"], "entry_name": "CFOL_ASPCN"},
+        "text": "Acetolactate synthase catalytic subunit, mitochondrial" + CLUSTER + " chlorflavonin, a fungal flavonoid with acetolactate synthase inhibitory activity (PubMed:36704842). Is not direcly"
+        " involved in chlorflavonin biosynthesis but acts as a self-resistant protein that effectively confers chlorflavonin resistance to the native host (PubMed:36704842).",
+    },
+    "S7Z6X4": {
+        "name": "Cytochrome P450 monooxygenase opdE",
+        "details": {"gene_names": ["opdE"], "entry_name": "OPDE_PENO1"},
+        "text": "Cytochrome P450 monooxygenase" + CLUSTER + " oxopyrrolidines, polyketide-amino acid hybrid compounds (PubMed:36005526). Does not seem to play a role in oxopyrrolidines A and B biosynthesis"
+        " (PubMed:36005526).",
+    },
+}
+#: The entries whose own protein the text denies a role in the biosynthesis, and those whose text leaves the membership as it was (the same reasons, in the order of ``ENTRIES``).
+DENIED = ("F1DBB2", "A0A0U2WCB2", "A0A443HK66", "E5A7D9", "P9WEF3", "Q4WYN5", "A0A2I2F2I5")
+KEPT = {
+    "A0A0U2IR85": "the denial is about RDO1, another protein of the itaconate cluster",
+    "A0A443HJY8": "the denial is about VdtX, another protein of the viriditoxin cluster",
+    "A0A443HJZ5": "is not essential is no denial",
+    "A0A348AXY2": "is not essential is no denial",
+    "P9WEI2": "These monooxygenases: the subject cannot be told",
+    "S7Z6X4": "does not seem to play a role is hedged",
+}
+
+
+def entry(accession: str, *, gene: str = "G1", **fields: Any) -> AnnotationEvidence:
+    """The ``ref_hit`` row of an entry of ``ENTRIES`` (a confirmed E1 reference with the experimentally evidenced membership claim)."""
+    data = ENTRIES[accession]
+    return swiss(gene, text=data["text"], accession=accession, name=data["name"], details=data["details"], **fields)
+
+
+class TestClusterMembershipDenial:
+    """P1's ``cluster_membership.denial``: a reference that states membership and says, of its own protein, that it plays no role in the biosynthesis gives rule B nothing."""
+
+    ENZYME = [pfam("PF99999"), kofam_ec(ecs=["2.5.1.49"])]
+
+    def test_a_self_resistance_gene_whose_entry_denies_a_biosynthetic_role_is_no_tailoring_gene(self):
+        member = entry("F1DBB2")
+        gene = one([*self.ENZYME, member])
+        assert (gene.role, gene.level, gene.protein_class) == ("other_enzymatic", "E1", None)
+        assert member.evidence_id in gene.evidence_ids and not gene.conflicts
+        assert "Role from enzyme evidence with no role-giving class (P20): KofamScan K09999 (EC 2.5.1.49); the characterized reference Swiss-Prot Fungi:F1DBB2" in gene.summary
+        assert 'states that the protein is part of a biosynthetic gene cluster ("Part of the gene cluster that mediates the biosynthesis") and also, of the protein itself, ' in gene.summary
+        assert 'that it plays no role in the biosynthesis ("Does not play a role in the biosynthesis"), so its cluster membership is not read (P1)' in gene.summary
+        assert "tailoring" not in gene.summary.lower()
+
+    def test_the_same_entry_with_no_denial_still_gives_tailoring(self):
+        """The control: the entry's membership sentence alone is what rule B has always read."""
+        text = ENTRIES["F1DBB2"]["text"].split(" Does not play")[0]
+        gene = one([*self.ENZYME, swiss(text=text, accession="F1DBB2", name="Inosine-5'-monophosphate dehydrogenase", details=ENTRIES["F1DBB2"]["details"])])
+        assert gene.role == "tailoring" and "so its cluster membership is not read" not in gene.summary
+
+    def test_outside_a_cluster_the_summary_does_not_speak_of_a_membership_no_rule_would_have_applied(self):
+        gene = one([*self.ENZYME, entry("F1DBB2")], bgcs={})
+        assert gene.role == "other_enzymatic" and "membership is not read" not in gene.summary
+
+    @pytest.mark.parametrize("accession", sorted(ENTRIES))
+    def test_each_excerpt_of_an_entry_is_read_as_the_entry_says(self, accession):
+        gene = one([*self.ENZYME, entry(accession)])
+        if accession in DENIED:
+            assert gene.role == "other_enzymatic" and "so its cluster membership is not read (P1)" in gene.summary, accession
+        else:
+            assert gene.role == "tailoring" and "membership is not read" not in gene.summary, f"{accession}: {KEPT[accession]}"
+
+    def test_every_excerpt_is_in_one_of_the_two_lists(self):
+        assert set(ENTRIES) == set(DENIED) | set(KEPT) and not set(DENIED) & set(KEPT)
+
+    @staticmethod
+    def denial_of(text: str, *, gene_names: tuple[str, ...] = ("abcA",), entry_name: str = "ABCA_ASPNI", name: str = "Putative enzyme abcA") -> str | None:
+        rule = rc.load_resources().enzyme_role
+        row = swiss(text=text, name=name, details={"gene_names": list(gene_names), "entry_name": entry_name})
+        return enz.own_denial(rule, row)
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "Does not play a role in the biosynthesis of X.",
+            "Does not play any role in the synthesis of X (PubMed:1).",
+            "Plays no role in the production of X (PubMed:1).",
+            "Does not participate in the biosynthesis of X.",
+            "Is not involved in X biosynthesis.",
+            "Is not directly involved in the biosynthesis of X.",
+            "Is not direcly involved in X biosynthesis but acts as a self-resistant protein (Swiss-Prot's spelling).",
+            "Abca is clearly not directly involved in the production of X.",
+            "However, does not play a role in the biosynthesis of X.",
+            "Catalyzes the first step, but does not play a role in the biosynthesis of X.",
+            "In contrast to abcB, is not involved in the biosynthesis of X.",
+            "AbcA is not involved in the biosynthesis of X.",
+            "However, abcA is clearly not involved in the production of X.",
+            "The putative enzyme abcA does not play a role in the biosynthesis of X.",
+            "Putative enzyme abcA is not involved in the biosynthesis of X.",
+            "ABCA and abcB are not involved in the biosynthesis of X.",
+            "Part of the cluster; does not participate in the biosynthesis of X.",
+        ],
+    )
+    def test_the_wordings_of_a_denial_of_the_entrys_own_protein(self, text):
+        assert self.denial_of(text) is not None, text
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "AbcB is not involved in the biosynthesis of X.",
+            "The enzyme abcB is not involved in the biosynthesis of X.",
+            "Catalyzes the first step, but abcB is not involved in the biosynthesis of X.",
+            "These enzymes are not involved in the biosynthesis of X.",
+            "The other members of the cluster do not play a role in the biosynthesis of X.",
+            "A cluster that is not involved in the biosynthesis of X.",
+            "Is not essential for the biosynthesis of X.",
+            "Is not required for the production of X.",
+            "Is dispensable for the production of X.",
+            "Does not seem to be involved in the biosynthesis of X.",
+            "Does not seem to be involved directly in the biosynthesis of X.",
+            "Is not involved in the transport of X, directly or in the biosynthesis of Y.",
+            "Seems not to play a role in the biosynthesis of X.",
+            "May not play a role in the biosynthesis of X.",
+            "Does not play a major role in the biosynthesis of X.",
+            "Does not play a role in the secretion of X.",
+            "Does not play a role in the regulation of the biosynthesis of X.",
+            "Is not involved in the transport of X, and in the biosynthesis of Y.",
+            "Plays a role in the biosynthesis of X.",
+            "",
+        ],
+    )
+    def test_what_leaves_the_membership_as_it_was(self, text):
+        assert self.denial_of(text) is None, text
+
+    def test_a_protein_name_is_a_subject_too(self):
+        bare = {"gene_names": (), "entry_name": ""}  # no symbol: only the protein name can tell
+        assert self.denial_of("The enzyme abcA is not involved in the biosynthesis of X.", **bare) is None  # the name is not repeated in full
+        assert self.denial_of("The putative enzyme abcA is not involved in the biosynthesis of X.", **bare) is not None
+
+    def test_the_entry_name_gives_the_symbol_when_the_entry_has_no_gene_name(self):
+        text = "AbcA is not involved in the biosynthesis of X."
+        assert self.denial_of(text, gene_names=(), entry_name="ABCA_ASPNI", name="Enzyme") is not None
+        assert self.denial_of(text, gene_names=(), entry_name="", name="Enzyme") is None
+
+    def test_an_entry_without_details_is_read_by_what_it_says_of_no_subject(self):
+        rule = rc.load_resources().enzyme_role
+        bare = swiss(text="Does not play a role in the biosynthesis of X.")
+        assert enz.own_denial(rule, bare) is not None
+        assert enz.own_denial(rule, swiss(text="AbcA is not involved in the biosynthesis of X.")) is None
+
+    def test_the_best_reference_that_states_the_membership_decides(self):
+        """A weaker reference is never turned to: the nearest entry's own words count, whichever way they go."""
+        denied, plain = entry("F1DBB2", identity=0.98), entry("A0A443HJZ5", identity=0.90)
+        assert one([*self.ENZYME, denied, plain]).role == "other_enzymatic"
+        assert one([*self.ENZYME, entry("F1DBB2", identity=0.90), entry("A0A443HJZ5", identity=0.98)]).role == "tailoring"
+
+    def test_an_entry_that_states_no_membership_has_nothing_to_deny(self):
+        by_similarity = swiss(text=ENTRIES["F1DBB2"]["text"], claims=(), details=ENTRIES["F1DBB2"]["details"])  # the claim is a transfer by similarity, no experiment
+        gene = one([*self.ENZYME, by_similarity])
+        assert gene.role == "other_enzymatic" and "membership is not read" not in gene.summary
+
+    def test_the_denial_is_data(self):
+        """Without the predicates the entry's membership is read as before."""
+        old = "        patterns:\n          - '\\b(?:does|do|did)\\s+not\\s+play\\s+(?:a|any)\\s+role\\s+in\\b"
+        assert old in POLICIES
+        start = POLICIES.index(old)
+        end = POLICIES.index("  P2:\n", start)
+        res = resources_with(policies=POLICIES[:start] + "        patterns:\n          - '\\bnever matches anything here\\b'\n" + POLICIES[end:])
+        assert one([*self.ENZYME, entry("F1DBB2")], res=res).role == "tailoring"
+
+    def test_the_reconciliation_version_moves_with_the_denial(self):
+        res = rc.load_resources()
+        changed = resources_with(policies=POLICIES.replace("        curation_status: proposed\n        details_qualifier:", "        curation_status: decided\n        details_qualifier:"))
+        assert rc.reconciliation_version(res, rc.thresholds()) != rc.reconciliation_version(changed, rc.thresholds())
+
+
 # --------------------------------------------------------------------------- C: tailoring needs a cluster
 
 
@@ -553,6 +802,54 @@ class TestThePolicyData:
         with pytest.raises(rc.ReconciliationResourceError, match=says):
             resources_with(policies=POLICIES.replace(old, new, 1))
 
+    DENIAL = "      denial:\n"
+
+    @pytest.mark.parametrize(
+        ("old", "new", "says"),
+        [
+            ("        curation_status: proposed\n        details_qualifier:", "        curation_status: maybe\n        details_qualifier:", "denial states its curation_status"),
+            ("        details_qualifier: source_details\n", "        details_qualifier: ''\n", "denial details_qualifier is a non-empty string"),
+            ("        symbol_key: gene_names\n", "        symbol_key: 3\n", "denial symbol_key is a non-empty string"),
+            ("        entry_name_key: entry_name\n", "        entry_name_key: ''\n", "denial entry_name_key is a non-empty string"),
+            ("        name_qualifier: name\n", "        name_qualifier: ''\n", "denial name_qualifier is a non-empty string"),
+            ("        connectives: [also,", "        connectives: not-a-list\n        was: [also,", "denial connectives is a list of words"),
+            ("        connectives: [also,", "        connectives: [' also',", "denial connectives is a list of words"),
+        ],
+    )
+    def test_a_malformed_denial_block_is_refused_and_named(self, old, new, says):
+        assert old in POLICIES, old
+        with pytest.raises(rc.ReconciliationResourceError, match=says):
+            resources_with(policies=POLICIES.replace(old, new, 1))
+
+    def test_a_policy_without_the_denial_block_is_refused(self):
+        start = POLICIES.index(self.DENIAL)
+        end = POLICIES.index("  P2:\n", start)
+        with pytest.raises(rc.ReconciliationResourceError, match="P1 cluster_membership denial is a table"):
+            resources_with(policies=POLICIES[:start] + POLICIES[end:])
+
+    @pytest.mark.parametrize(
+        ("pattern", "says"),
+        [
+            ("(unclosed", "denial patterns"),
+            (".*", "matches an empty text"),
+            ("\\bnever\\b|", "matches an empty text"),
+        ],
+    )
+    def test_a_denial_pattern_that_cannot_compile_or_matches_everything_is_refused(self, pattern, says):
+        start = POLICIES.index(self.DENIAL)
+        marker = "        patterns:\n"
+        at = POLICIES.index(marker, start) + len(marker)
+        with pytest.raises(rc.ReconciliationResourceError, match=says):
+            resources_with(policies=POLICIES[:at] + f"          - '{pattern}'\n" + POLICIES[at:])
+
+    def test_a_denial_with_no_pattern_is_refused(self):
+        start = POLICIES.index(self.DENIAL)
+        marker = "        patterns:\n"
+        at = POLICIES.index(marker, start)
+        end = POLICIES.index("  P2:\n", at)
+        with pytest.raises(rc.ReconciliationResourceError, match="denial patterns"):
+            resources_with(policies=POLICIES[:at] + "        patterns: []\n" + POLICIES[end:])
+
     def test_a_pattern_that_is_no_regular_expression_is_refused(self):
         text = POLICIES.replace("        - '\\bpart of\\b[^.;()]{0,60}?\\bclusters?\\b[^.;()]{0,30}?\\bthat produces?\\b'\n", "        - '(unclosed'\n")
         assert text != POLICIES
@@ -631,3 +928,55 @@ def test_the_policy_s_go_ids_are_the_terms_of_the_installed_release():
     assert rule is not None and enz.ontology_problems(rule, installed) == []
     assert installed.terms["GO:0003824"].name == "catalytic activity" and installed.terms["GO:0004672"].name == "protein kinase activity"
     assert "GO:0003824" in installed.ancestors("GO:0016491") and "GO:0004672" in installed.ancestors("GO:0004674")
+
+
+#: The Swiss-Prot Fungi release on which every entry that states a cluster membership was read for a denial of its own protein, and the entries that reading excludes (each read one by one in the
+#: installed table: the entry's own sentence says that the protein plays no role in the biosynthesis, or is not directly involved in it).
+REVIEWED_RELEASE = "2026_03"
+REVIEWED_DENIED = {
+    "A0A0U2WCB2": "M. maydis RDO1, the glyoxalase of the itaconate cluster",
+    "A0A2I2F2I5": "A. candidus cfoL, an acetolactate synthase subunit of the chlorflavonin cluster that is a self-resistant protein",
+    "A0A443HK66": "P. variotii VdtX, the polyketide synthase of the viriditoxin cluster that is not involved in viriditoxin synthesis",
+    "E5A7D9": "L. maculans pks5, the polyketide synthase of the abscisic acid cluster that is not involved in the production of ABA",
+    "F1DBB2": "P. brevicompactum mpaF, the IMP dehydrogenase of the mycophenolic acid cluster that is a self-resistance gene",
+    "P9WEF3": "V. nigra vniD, a short chain dehydrogenase of the vinigrol cluster",
+    "P9WEF4": "V. nigra vniE, a FAD-containing monooxygenase of the vinigrol cluster",
+    "Q4WYN3": "A. fumigatus crmD, a putative copper transporter of the crm cluster",
+    "Q4WYN4": "A. fumigatus crmC, a copper-regulated major facilitator transporter of the crm cluster",
+    "Q4WYN5": "A. fumigatus crmB, a probable alcohol acetyltransferase of the crm cluster",
+    "W6QIT2": "P. roqueforti mpaF, the IMP dehydrogenase of the mycophenolic acid cluster that is a self-resistance gene",
+}
+
+
+@pytest.mark.integration
+def test_the_entries_the_denial_excludes_are_the_reviewed_ones():
+    """Needs ``funsuite setup --tools refhits``. The denial reads a sentence's subject, and a subject of nothing but connectives is read as the entry's own protein; that is right for "In contrast to
+    crmA, is not involved ..." and would be wrong for "The protein RDO1, however, is not involved ..." in the entry of another protein. No entry of the reviewed release is read wrongly (each excluded
+    entry was read), so a changed set must be read again.
+
+    The table is the installed ``swissprot_fungi.refs.tsv`` (the package's asset root, ``refhits_db.refhits_root``), read by the package's ``read_references``. Each entry is given to
+    ``enzyme_role.read_membership`` as the only confirmed reference of one gene, with the qualifiers ``reference_homology`` copies from the entry's metadata into a ``ref_hit`` row (the
+    ``METADATA_KEYS``: the claims, the function text, ``source_details`` and the name); the identity and the evidence id are placeholders, as one reference needs no ranking. The entries that state
+    membership AND are denied must be the reviewed set; with another release installed the test fails (the reading is needed exactly then) and says which entries joined and left."""
+    from types import SimpleNamespace
+
+    from funsuite_bgc_np import refhits_db
+
+    table = refhits_db.refhits_root() / refhits_db.database_files("swissprot_fungi")["refs"]
+    if not table.is_file():
+        pytest.skip(f"the Swiss-Prot Fungi reference table is not installed ({table}): funsuite setup --tools refhits")
+    rule = rc.load_resources().enzyme_role
+    assert rule is not None
+    references = refhits_db.read_references(table)
+    denied = set()
+    for accession, meta in references.items():
+        row = SimpleNamespace(qualifiers={key: meta.get(key) for key in refhits_db.METADATA_KEYS}, identity=1.0, evidence_id=accession)
+        _, excluded = enz.read_membership(rule, [row])
+        if excluded is not None:
+            denied.add(accession)
+    releases = sorted({str(meta.get("release")) for meta in references.values()})
+    joined, left = sorted(denied - set(REVIEWED_DENIED)), sorted(set(REVIEWED_DENIED) - denied)
+    assert releases == [REVIEWED_RELEASE] and not joined and not left, (
+        f"the installed Swiss-Prot Fungi release is {releases} and the denial's excluded entries were read on {REVIEWED_RELEASE}: read the excluded entries again "
+        f"(joined: {joined}; left: {left}), then update REVIEWED_RELEASE and REVIEWED_DENIED"
+    )
