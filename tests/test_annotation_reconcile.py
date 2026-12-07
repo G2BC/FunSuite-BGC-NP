@@ -25,6 +25,7 @@ import yaml
 
 from funsuite_bgc_np.annotation_contract import vocabulary
 from funsuite_bgc_np.bgc_annotate import context_ingest as ci
+from funsuite_bgc_np.bgc_annotate import enzyme_role as enz
 from funsuite_bgc_np.bgc_annotate import reconcile as rc
 from funsuite_bgc_np.bgc_annotate.reconcile import BgcContext, GeneInput, Row, reconcile
 from funsuite_bgc_np.consolidation import models
@@ -386,6 +387,14 @@ def mibig_ref(entry: str, protein: str, category: list[str], **kw: Any) -> Annot
     """A MIBiG ``ref_hit`` row that names its entry and protein as ``reference_homology`` writes them (``mibig_accession``, ``accession``)."""
     row = ref(database="MIBiG", accession=f"{entry}:{protein}", category=category, **kw)
     return row.model_copy(update={"qualifiers": {**row.qualifiers, "mibig_accession": entry, "accession": protein}})
+
+
+def swissprot_ref(accession: str, *, entry_version: str | None = None, **kw: Any) -> AnnotationEvidence:
+    """A Swiss-Prot Fungi ``ref_hit`` row that names its entry as ``reference_homology`` writes it: the ``accession`` qualifier and,
+    when one is given, the entry version the row recorded (``source_details.entry_version``, a string in the rows)."""
+    row = ref(accession=accession, **kw)
+    details = {"source_details": {"entry_version": entry_version}} if entry_version else {}
+    return row.model_copy(update={"qualifiers": {**row.qualifiers, "accession": accession, **details}})
 
 
 def resources_with(
@@ -1798,6 +1807,64 @@ class TestP6Resistance:
         assert confirmed.role == "resistance_immunity" and confirmed.level == "E1"
 
 
+class TestP1CuratedReferenceRoles:
+    """A reviewed Swiss-Prot entry states its function in words and records no category, so two documented functions had no route to a role:
+    self-protection (the gene that modifies or degrades its cluster's own product leaves no target copy for P6's panel) and heterokaryon
+    incompatibility (three of the six characterised proteins carry no protein signature at all). ``P1.reference_roles`` reads them from a
+    curated table of accessions, each with the sentence the entry states and the entry version it was read at."""
+
+    def test_a_curated_self_protection_reference_gives_resistance_immunity_and_the_summary_names_the_route(self):
+        gene = gene_of(run([swissprot_ref("E9RAH5")]))  # gliT: the gliotoxin oxidoreductase that protects its producer
+        assert gene.role == "resistance_immunity" and gene.level == "E1"
+        assert "Swiss-Prot Fungi gliT of Aspergillus fumigatus, uniprot:self-protection (P1 curated_roles)" in gene.summary
+
+    def test_a_curated_heterokaryon_incompatibility_reference_gives_nonself_recognition(self):
+        for accession, gene_name in (("P0DW09", "het-Q2"), ("B2AXJ5", "het-Q1"), ("Q7SBA0", "rcd-1-1"), ("B2ACC7", "het-S")):
+            gene = gene_of(run([swissprot_ref(accession)]))
+            assert (gene.role, gene.level) == ("nonself_recognition", "E1"), accession
+            assert f"Swiss-Prot Fungi {gene_name} of " in gene.summary, accession
+        # without the table such a gene takes the fallback for a non-enzyme of known function (P20 step 4d)
+        assert gene_of(run([swissprot_ref("P00001")])).role == "other_cellular"
+
+    def test_the_accession_is_compared_without_its_version_and_an_entry_that_moved_says_so(self):
+        assert gene_of(run([swissprot_ref("E9RAH5.2")])).role == "resistance_immunity"
+        moved = gene_of(run([swissprot_ref("E9RAH5", entry_version="99")]))
+        assert moved.role == "resistance_immunity" and "read at entry version 72, the reference records 99" in moved.summary
+        read = gene_of(run([swissprot_ref("E9RAH5", entry_version="72")]))
+        assert read.role == "resistance_immunity" and "entry version" not in read.summary
+
+    def test_the_role_needs_a_confirmed_e1_reference_with_experimental_evidence(self):
+        # an E1 candidate the integrity check does not confirm (a destroyed catalytic site) gives no role, and the gene's summary says why
+        not_confirmed = gene_of(run([pfam("PF00891"), integrity("PF00891", "degraded"), swissprot_ref("P0DW09")]))
+        assert not_confirmed.role == "tailoring" and "is a curated reference of nonself_recognition, which only a confirmed E1 reference gives (P1 curated_roles)" in not_confirmed.summary
+        resistance = gene_of(run([pfam("PF00891"), integrity("PF00891", "degraded"), swissprot_ref("E9RAH5")]))
+        assert resistance.role == "tailoring" and "which only a confirmed E1 reference gives (P6)" in resistance.summary
+        # no experimental evidence of the function, and a hit below the E1 candidate bar, give no role either (as for a MIBiG category)
+        assert gene_of(run([swissprot_ref("E9RAH5", experimental=False)])).role == "other_cellular"
+        assert gene_of(run([swissprot_ref("E9RAH5", e1=False, identity=0.5)])).role == "unknown_conserved"
+
+    def test_a_class_that_disagrees_with_the_curated_role_is_a_recorded_conflict(self):
+        gene = gene_of(run([pfam("PF00067"), swissprot_ref("E9RAH5")]))  # a P450 class (tailoring) against the curated reference
+        assert gene.role == "resistance_immunity" and [c.policy for c in gene.conflicts] == ["P1"]
+        assert gene.protein_class == "cytochrome_p450"
+
+    def test_the_table_is_checked_when_the_policies_load(self):
+        text = (RESOURCES / rc.POLICIES_FILE).read_text()
+        bases = '        bases:\n          "uniprot:self-protection": resistance_immunity\n          "uniprot:heterokaryon-incompatibility": nonself_recognition\n'
+        assert bases in text and "        from_accession: accession\n" in text
+        for broken, message in (
+            (text.replace(bases, ""), "curated_roles and bases come together"),
+            (text.replace(bases, bases.replace("resistance_immunity", "self resistance")), "is no role of the vocabulary"),
+            (text.replace("        from_accession: accession\n", ""), "needs from_accession"),
+            (text.replace("        from_accession: accession\n", "        from_accession: accession\n        from_qualifier: mibig_category\n"), "reads accessions, not a category"),
+            (text.replace("accession: Q4X158, entry_version: 75", "accession: E9RAH5, entry_version: 75"), "curated_roles lists E9RAH5 twice"),
+            (text.replace("accession: E9RAH5, entry_version: 72", 'accession: E9RAH5, entry_version: "72"'), "accession, entry_version, gene, organism, basis, sentence"),
+            (text.replace('basis: "uniprot:self-protection", sentence: "GliT', 'basis: "uniprot:resistance", sentence: "GliT'), "is no basis of bases"),
+        ):
+            with pytest.raises(ValueError, match=message):
+                resources_with(policies=broken)
+
+
 class TestP7Transporters:
     def test_a_tc_subfamily_on_a_protein_with_no_transmembrane_segment_is_a_conflict(self):
         gene = gene_of(run([tc("2.A.1.3", level="subfamily", family="2.A.1"), pfam("PF07690")]))
@@ -2542,10 +2609,10 @@ class TestTransportRoleVotes:
             with pytest.raises(rc.ReconciliationResourceError, match=says):
                 resources_with(policies=text.replace(old, new))
 
-    def test_the_pfam_vote_list_stays_inside_the_class_map_s_transport_classes_and_is_proposed(self):
+    def test_the_pfam_vote_list_stays_inside_the_class_map_s_transport_classes_and_is_reviewed(self):
         res = rc.load_resources()
         vote = next(v for v in res.policy("P7")["transport_role"]["votes"] if v["id"] == "pfam_family")
-        assert vote["curation_status"] == "proposed"
+        assert vote["curation_status"] == "reviewed"  # the maintainers read the 13 families and kept them (it equals the four transport classes' Pfam lists plus the ABC-2 domain)
         class_map = (RESOURCES / rc.CLASS_MAP_FILE).read_text()
         named = set()
         for klass in ("mfs_transporter", "abc_transporter", "secondary_transporter", "p_type_atpase"):
@@ -3322,8 +3389,9 @@ class TestP10CoreCalls:
             with pytest.raises(ValueError, match=f"P10 {key} is true or false"):
                 resources_with(policies=text.replace(f"    {key}: true\n", f"    {key}: yes please\n"))
         on, _ = P10_PARTS["outranking_reference"]
-        with pytest.raises(ValueError, match="names a database P1 reads no role from: Swiss-Prot Fungi"):
-            resources_with(policies=text.replace(on, on.replace("[MIBiG]", "[MIBiG, Swiss-Prot Fungi]")))
+        # FunBGCs is a reference database of the same searches, and P1 reads no role from it (MIBiG's categories, MITE's reactions and the curated Swiss-Prot entries are the three it reads)
+        with pytest.raises(ValueError, match="names a database P1 reads no role from: FunBGCs"):
+            resources_with(policies=text.replace(on, on.replace("[MIBiG]", "[MIBiG, FunBGCs]")))
         with pytest.raises(ValueError, match="P10 outranking_reference level is an evidence level"):
             resources_with(policies=text.replace(on, on.replace("level: E1", "level: confirmed")))
         with pytest.raises(ValueError, match="P10 outranking_reference is a table with databases"):
@@ -5537,3 +5605,37 @@ class TestProperties:
             assert gene.summary and gene.method == ANNOTATION_RECONCILE_METHOD
             assert (gene.level == "E5") == (gene.role == "unknown")
             assert gene.role != "starship_machinery" or "captain:YR1" in str([r.feature_id for r in rows if r.locus_tag == gene.locus_tag])
+
+
+class TestTheReviewStatusOfTheRulesOwnLists:
+    """Each list of names or accessions a policy block holds carries its own review status, and so does the class map (`proposed`, `reviewed`
+    or, for the whole class map, `confirmed`). A status changes nothing a run computes: it is recorded in every report and is part of the
+    reconciliation version, so a reader of a result knows which lists a person had gone through when it was written."""
+
+    def test_the_lists_that_were_reviewed_say_so_and_the_rest_stay_proposed(self):
+        res = rc.load_resources()
+        membership = res.policy("P1")["cluster_membership"]
+        assert membership["curation_status"] == "reviewed" and membership["p4_collision"]["curation_status"] == "reviewed"
+        assert membership["denial"]["curation_status"] == "proposed"  # the denial patterns came after that review
+        assert res.policy("P5")["expected_class_overrides"]["curation_status"] == "reviewed"
+        fallbacks = res.policy("P20")["fallbacks"]
+        assert fallbacks["curation_status"] == "reviewed" and fallbacks["ko_rank"]["curation_status"] == "reviewed"
+        votes = res.policy("P7")["transport_role"]["votes"]
+        assert next(vote for vote in votes if vote["id"] == "pfam_family")["curation_status"] == "reviewed"
+        assert "curation_status" not in res.policy("P16")["asf"]  # the integrity domains are reviewed with the integrity rules themselves
+        assert (res.class_map_status, res.class_product_name_status) == ("confirmed", "reviewed")
+
+    def test_a_status_the_vocabulary_does_not_hold_is_refused_and_an_absent_one_reads_as_proposed(self):
+        text = (RESOURCES / rc.CLASS_MAP_FILE).read_text(encoding="utf-8")
+        key = "curation_status: confirmed\n"
+        assert text.count(key) == 1
+        assert resources_with(class_map=text.replace(key, "", 1)).class_map_status == "proposed"
+        with pytest.raises(rc.ReconciliationResourceError, match="curation_status is one of proposed, reviewed, confirmed"):
+            resources_with(class_map=text.replace(key, "curation_status: signed\n", 1))
+        assert enz.POLICY_BLOCK_STATUSES == ("proposed", "reviewed", "decided")
+
+    def test_the_reconciliation_version_moves_when_a_list_is_reviewed(self):
+        text = (RESOURCES / rc.POLICIES_FILE).read_text(encoding="utf-8")
+        thresholds = rc.thresholds()
+        before = resources_with(policies=text.replace("      ko_rank: {qualifier: rank_by_score, max: 1, curation_status: reviewed}", "      ko_rank: {qualifier: rank_by_score, max: 1, curation_status: proposed}"))
+        assert rc.reconciliation_version(before, thresholds) != rc.reconciliation_version(rc.load_resources(), thresholds)

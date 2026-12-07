@@ -84,9 +84,12 @@
 # 1.29.0 (T831): the annotator `host_localization` (LOCALIZER, host-gated to host_context plant or both) and its feature type `host_localization_prediction`, where a secreted protein would go
 # once it is inside the HOST PLANT cell (a chloroplast or mitochondrial transit peptide, or an NLS). It is NOT the `localization` annotator's question, which is the fungal cell's: fungi have
 # no chloroplast, and a row of this type says so. An ml_prediction, so P3 holds it at E4; it is in `never_informs_level`, informs no level, sets no role and no policy reads it.
+# 1.31.0: the meanings of two roles are widened, and no term is added or removed. stress_resistance is a protein that detoxifies OR SEQUESTERS a toxic compound (a metallothionein binds
+# the metal instead of transforming it, and is no enzyme), and the compound may be a heavy metal. nonself_recognition is also given by a curated reference that documents heterokaryon
+# incompatibility, because three of the six characterised proteins of that system carry no protein signature at all and a fourth carries only the subtilisin families.
 # 1.30.0: the meaning of the role other_cellular is widened: besides a non-enzyme with a characterized reference or an assigned KEGG ortholog (P20 step 4d), a protein of a family the class map names gives it
 # (a chaperone, a dynamin-like GTPase, a cyclin, an endosulfine). No term is added or removed.
-version: "1.30.0"
+version: "1.31.0"
 
 # §5. Only reconciliation (T279) assigns a gene's level; an annotator writes `level_hint`.
 levels:
@@ -718,7 +721,7 @@ roles:
     meaning: a protein kinase (serine/threonine, tyrosine or histidine kinase)
   nonself_recognition:
     mibig: []
-    meaning: an NLR-like, heterokaryon-incompatibility (HET) or HeLo / prion-forming-domain protein
+    meaning: an NLR-like, heterokaryon-incompatibility (HET) or HeLo / prion-forming-domain protein, or a gene whose curated reference documents heterokaryon incompatibility
   meiotic_drive:
     mibig: []
     meaning: a spore-killer (SPOK) protein
@@ -727,7 +730,7 @@ roles:
     meaning: a gene whose virulence association is supported by a curated virulence family or a near-identical PHI-base reference (P19)
   stress_resistance:
     mibig: []
-    meaning: an enzyme that detoxifies a toxic compound (arsenic, formaldehyde), not self-resistance to the cluster's own product; a pump that exports one is a transporter (transport)
+    meaning: a protein that detoxifies or sequesters a toxic compound (arsenic, formaldehyde, a heavy metal), not self-resistance to the cluster's own product; a pump that exports one is a transporter (transport)
   dna_chromatin:
     mibig: []
     meaning: a chromatin or DNA-maintenance protein (histone modification and reading, DNA repair and replication)

@@ -143,6 +143,9 @@ TC_CALLS_NAME = "/".join(tcdb_tr.RULES_FILE)
 CLASS_MAP_FILE = "annotation_class_map.yaml"
 #: The review status of the class map's generic class names (``product_name_curation_status``); absent means ``auto``.
 CLASS_NAME_STATUSES = ("auto", "reviewed")
+#: The review status of the class map itself (its ``curation_status``: the classes, their identifiers and their default roles). ``confirmed``
+#: reads as ``reviewed`` does and means that the maintainers went through the whole table; absent means ``proposed``.
+CLASS_MAP_STATUSES = ("proposed", "reviewed", "confirmed")
 #: The two package tables the transposable-element classes read, under ``resources/tf/`` (a class map names them by these paths): the TF
 #: annotator's Pfam families (T276) and the signatures the user signed afterwards (T776), kept apart so the TF annotator's discount is unchanged.
 TE_DOMAINS_TABLE = "tf/te_domains.tsv"
@@ -480,8 +483,10 @@ class Resources:
     #: (:meth:`for_input`); the one place the reconciliation's sentences take that word from (``captain_words.captain_words`` decides which).
     captain_words: CaptainWords = CANDIDATE_CAPTAIN
     #: The review status of the classes' generic names (the class map's ``product_name_curation_status``: ``auto`` or ``reviewed``). The names are reviewed with the naming
-    #: tables; the classes, their identifiers and their default roles keep the class map's own ``curation_status``.
+    #: tables; the classes, their identifiers and their default roles carry the class map's own ``curation_status``, the field below.
     class_product_name_status: str = "auto"
+    #: The review status of the class map itself (``curation_status``: ``proposed``, ``reviewed`` or ``confirmed``), recorded in every report.
+    class_map_status: str = "proposed"
 
     def for_input(self, step_0: bool) -> Resources:
         """These resources spoken in the words of the run's input (T634, board decision 74): for a Starship sequence (``step_0``, the report's
@@ -920,6 +925,8 @@ def parse_resources(
     _require(isinstance(class_map, Mapping) and class_map.get("classes"), f"{CLASS_MAP_FILE}: no class")
     class_product_name_status = str(class_map.get("product_name_curation_status") or "auto")
     _require(class_product_name_status in CLASS_NAME_STATUSES, f"{CLASS_MAP_FILE}: product_name_curation_status is one of {', '.join(CLASS_NAME_STATUSES)}")
+    class_map_status = str(class_map.get("curation_status") or "proposed")
+    _require(class_map_status in CLASS_MAP_STATUSES, f"{CLASS_MAP_FILE}: curation_status is one of {', '.join(CLASS_MAP_STATUSES)}")
     roles = set(vocab.roles)
     classes: list[ProteinClass] = []
     for index, raw in enumerate(class_map["classes"]):
@@ -1078,7 +1085,7 @@ def parse_resources(
     p5_expected = policies["policies"]["P5"].get("expected_class_overrides")
     _require(
         isinstance(p5_expected, Mapping)
-        and p5_expected.get("curation_status") in ("proposed", "decided")
+        and p5_expected.get("curation_status") in enz.POLICY_BLOCK_STATUSES
         and isinstance(p5_expected.get("classes"), list)
         and len(set(p5_expected["classes"])) == len(p5_expected["classes"])
         and all(isinstance(name, str) and name in ids for name in p5_expected["classes"])
@@ -1163,6 +1170,49 @@ def parse_resources(
             key = (correction["entry"], _bare_accession(correction["protein"]))
             _require(key not in seen_corrections, f"P1 reference_roles {database} role_corrections lists {key[0]}:{key[1]} twice")
             seen_corrections.add(key)
+        # P1's curated reference roles: a reviewed entry whose FUNCTION statement documents a role the source records in no category.
+        curated = rule.get("curated_roles")
+        bases = rule.get("bases")
+        _require(
+            (curated is None) == (bases is None),
+            f"P1 reference_roles {database}: curated_roles and bases come together ({curated!r}, {bases!r})",
+        )
+        if curated is None:
+            continue
+        _require(isinstance(curated, list) and bool(curated), f"P1 reference_roles {database} curated_roles is a non-empty list ({curated!r})")
+        _require(
+            isinstance(rule.get("from_accession"), str) and bool(rule["from_accession"]),
+            f"P1 reference_roles {database} curated_roles needs from_accession: the qualifier that carries the reference's accession",
+        )
+        _require(
+            not rule.get("from_qualifier") and not rule.get("when_qualifier"),
+            f"P1 reference_roles {database}: curated_roles reads accessions, not a category or a reaction qualifier",
+        )
+        _require(isinstance(bases, Mapping) and bool(bases), f"P1 reference_roles {database} bases is a non-empty table of basis to role ({bases!r})")
+        for basis, role in bases.items():
+            _require(
+                isinstance(basis, str) and bool(basis) and isinstance(role, str) and role in roles_known,
+                f"P1 reference_roles {database} bases {basis!r}: {role!r} is no role of the vocabulary",
+            )
+        seen_curated: set[str] = set()
+        for entry in curated:
+            fields = ("accession", "gene", "organism", "basis", "sentence")
+            ok = (
+                isinstance(entry, Mapping)
+                and {*fields, "entry_version"} <= set(entry)
+                and all(isinstance(entry[field], str) and entry[field] for field in fields)
+                and isinstance(entry["entry_version"], int)
+                and not isinstance(entry["entry_version"], bool)
+                and entry["entry_version"] > 0
+            )
+            _require(ok, f"P1 reference_roles {database} curated_roles: {entry!r} (accession, entry_version, gene, organism, basis, sentence)")
+            _require(
+                entry["basis"] in bases,
+                f"P1 reference_roles {database} curated_roles {entry['accession']}: {entry['basis']!r} is no basis of bases ({_and(sorted(bases))})",
+            )
+            accession = _bare_accession(str(entry["accession"]))
+            _require(accession not in seen_curated, f"P1 reference_roles {database} curated_roles lists {accession} twice")
+            seen_curated.add(accession)
 
     # P4 (decision 44, card T392): a gene whose class gives a role at role_giving_max_level or stronger keeps it, and P4
     # only flags it; the switch is data so a reader of the policies sees the rule, and a test flips it (T346's rule).
@@ -1339,6 +1389,7 @@ def parse_resources(
         structure_te=structure_te,
         enzyme_role=enzyme_rule,
         class_product_name_status=class_product_name_status,
+        class_map_status=class_map_status,
     )
 
 
@@ -2228,9 +2279,27 @@ def _corrected_reference_role(row: Row, categories: Sequence[str], rule: Mapping
     return None
 
 
+def _curated_reference_role(row: Row, rule: Mapping[str, Any]) -> Mapping[str, Any] | None:
+    """The row of P1's ``curated_roles`` that documents this reference, compared by accession without its version, or ``None``."""
+    accession = _bare_accession(str(row.qualifiers.get(rule["from_accession"]) or ""))
+    if not accession:
+        return None
+    for entry in rule.get("curated_roles") or ():
+        if accession == _bare_accession(str(entry["accession"])):
+            return entry
+    return None
+
+
+def _is_curated_reference_role(row: Row, res: Resources) -> bool:
+    """True when the role of this reference comes from P1's ``curated_roles``: it needs a confirmed E1 reference, like a role of P6."""
+    rule = (res.policy("P1").get("reference_roles") or {}).get(str(row.qualifiers.get("database") or ""))
+    return bool(rule and rule.get("curated_roles") and _curated_reference_role(row, rule))
+
+
 def _reference_role(row: Row, res: Resources) -> tuple[str | None, str | None]:
     """The role a reference states of itself (P1): a MIBiG entry's gene-function category through the vocabulary's role
-    table (§4.3; MIBiG ``Other`` gives none, several roles give none), a MITE entry's tailoring reaction."""
+    table (§4.3; MIBiG ``Other`` gives none, several roles give none), a MITE entry's tailoring reaction, or the role
+    ``curated_roles`` reads from the FUNCTION statement of a reviewed entry that records no category at all (Swiss-Prot)."""
     policy = res.policy("P1")
     database = str(row.qualifiers.get("database") or "")
     rule = (policy.get("reference_roles") or {}).get(database)
@@ -2238,6 +2307,15 @@ def _reference_role(row: Row, res: Resources) -> tuple[str | None, str | None]:
         return None, None
     if policy.get("require_experimental_for_role") and row.qualifiers.get("experimental") is not True:
         return None, None
+    if rule.get("curated_roles"):
+        entry = _curated_reference_role(row, rule)
+        if entry is None:
+            return None, None
+        role = str(rule["bases"][entry["basis"]])
+        details = row.qualifiers.get("source_details")
+        read = str((details.get("entry_version") if isinstance(details, Mapping) else None) or "")
+        moved = f", read at entry version {entry['entry_version']}, the reference records {read}" if read and read != str(entry["entry_version"]) else ""
+        return role, f"{database} {entry['gene']} of {entry['organism']}, {entry['basis']} (P1 curated_roles{moved})"
     if rule.get("from_qualifier"):
         categories = [str(value) for value in row.qualifiers.get(rule["from_qualifier"]) or ()]
         corrected = _corrected_reference_role(row, categories, rule)
@@ -2945,6 +3023,9 @@ def call_protein(
             continue
         if role == res.policy("P12")["role"] and not any(m.klass.id == res.policy("P12")["class"] for m in matches):
             notes.append(f"Reference {_row_name(row)} names regulation, which only a transcription-factor call gives (P12).")
+            continue
+        if _is_curated_reference_role(row, res) and row not in e1_rows:
+            notes.append(f"Reference {_row_name(row)} is a curated reference of {role}, which only a confirmed E1 reference gives (P1 curated_roles).")
             continue
         vote = Vote("reference", role, levels[row.evidence_id], [row], f"the characterized reference {_row_name(row)} ({what})")
         if role == gate.role and gate.withholds:
@@ -5533,7 +5614,7 @@ def _run_summary(
             CLASS_MAP_FILE: {
                 "version": res.versions["class_map"],
                 "sha256": res.class_map_sha256,
-                "curation_status": "proposed",
+                "curation_status": res.class_map_status,
                 "product_name_curation_status": res.class_product_name_status,
             },
             KO_FILE: {"version": res.versions["primary_metabolism_kos"], "sha256": res.ko_sha256},

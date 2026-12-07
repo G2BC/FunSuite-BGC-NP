@@ -57,6 +57,10 @@ _CURRENT = "current"
 _EC_IN_DEFINITION = re.compile(r"\s*\[EC:[^\]]*\]")
 #: The roles a fallback may give: a gene with no role vote never takes a cluster role, transport, resistance, a Starship or a transposon role from a fallback.
 FALLBACK_ROLES = frozenset({"regulation", "signaling", "other_enzymatic", "other_cellular"})
+#: The review status a policy block of its own may carry: ``proposed`` (the default, unreviewed), ``reviewed`` (the maintainers went through the
+#: list) or ``decided`` (a choice made for it). A status changes nothing a run computes, and every block's status is part of the reconciliation
+#: version, so a report says which lists were reviewed when it was written.
+POLICY_BLOCK_STATUSES = ("proposed", "reviewed", "decided")
 
 
 class EnzymeRoleError(ValueError):
@@ -238,8 +242,8 @@ def _parse_denial(entry: Any) -> Denial:
     for key in ("details_qualifier", "symbol_key", "entry_name_key", "name_qualifier"):
         if not isinstance(entry.get(key), str) or not entry[key]:
             raise EnzymeRoleError(f"P1 cluster_membership denial {key} is a non-empty string")
-    if entry.get("curation_status") not in ("proposed", "decided"):
-        raise EnzymeRoleError("P1 cluster_membership denial states its curation_status (proposed or decided)")
+    if entry.get("curation_status") not in POLICY_BLOCK_STATUSES:
+        raise EnzymeRoleError(f"P1 cluster_membership denial states its curation_status ({', '.join(POLICY_BLOCK_STATUSES)})")
     connectives = entry.get("connectives")
     if not isinstance(connectives, list) or not all(isinstance(word, str) and word.strip() and word == word.strip() for word in connectives):
         raise EnzymeRoleError("P1 cluster_membership denial connectives is a list of words")
@@ -313,6 +317,8 @@ def parse_rule(
     fallbacks = p20.get("fallbacks")
     if not isinstance(fallbacks, Mapping) or list(fallbacks.get("order") or ()) != list(STEP_IDS):
         raise EnzymeRoleError(f"P20 fallbacks.order is {list(STEP_IDS)}: a transcription-factor name, a protein-kinase GO term, the enzyme signs, a cellular function")
+    if fallbacks.get("curation_status") not in POLICY_BLOCK_STATUSES:
+        raise EnzymeRoleError(f"P20 fallbacks states its curation_status ({', '.join(POLICY_BLOCK_STATUSES)}): the name patterns of steps 4a and 4d are a curated list")
     tf = fallbacks.get("transcription_factor_name")
     kinase = fallbacks.get("protein_kinase_go")
     cellular = fallbacks.get("cellular_function")
@@ -337,9 +343,12 @@ def parse_rule(
         or not isinstance(ko_rank.get("max"), int)
         or isinstance(ko_rank.get("max"), bool)
         or ko_rank["max"] < 1
-        or ko_rank.get("curation_status") not in ("proposed", "decided")
+        or ko_rank.get("curation_status") not in POLICY_BLOCK_STATUSES
     ):
-        raise EnzymeRoleError("P20 fallbacks.ko_rank is {qualifier, max, curation_status}: the qualifier that holds the rank of a KofamScan hit, the highest rank at which an assigned KO gives a role (steps 4a and 4d), proposed or decided")
+        raise EnzymeRoleError(
+            "P20 fallbacks.ko_rank is {qualifier, max, curation_status}: the qualifier that holds the rank of a KofamScan hit, the highest rank at which an assigned KO gives a role "
+            f"(steps 4a and 4d), {', '.join(POLICY_BLOCK_STATUSES)}"
+        )
 
     if not isinstance(p1_membership, Mapping):
         raise EnzymeRoleError("P1 cluster_membership is a table")
@@ -353,8 +362,10 @@ def parse_rule(
         raise EnzymeRoleError(
             f"P1 cluster_membership p4_collision.role is {role} (neither claim is right), {p1_membership['role']} (P4 keeps the cluster-membership role) or housekeeping_likely (P4 takes the role)"
         )
-    if collision.get("curation_status") not in ("proposed", "decided"):
-        raise EnzymeRoleError("P1 cluster_membership p4_collision states its curation_status (proposed or decided)")
+    if collision.get("curation_status") not in POLICY_BLOCK_STATUSES:
+        raise EnzymeRoleError(f"P1 cluster_membership p4_collision states its curation_status ({', '.join(POLICY_BLOCK_STATUSES)})")
+    if p1_membership.get("curation_status") not in POLICY_BLOCK_STATUSES:
+        raise EnzymeRoleError(f"P1 cluster_membership states its curation_status ({', '.join(POLICY_BLOCK_STATUSES)})")
     sources = p1_membership.get("patterns")
     if not isinstance(sources, list) or not sources or not all(isinstance(text, str) and text for text in sources):
         raise EnzymeRoleError("P1 cluster_membership patterns is a list of regular expressions")

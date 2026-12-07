@@ -152,13 +152,16 @@ class TestThePoliciesKeepBothAxesBesideTheRole:
         p6 = policies["policies"]["P6"]
         text = " ".join(p6["rule"].split())
         assert p6["role"] == "resistance_immunity"
-        assert text.startswith("resistance_immunity needs a confirmed E1 reference whose own role is resistance.")
+        # The role still comes from a reference alone; since policies 1.67.0 the rule names the two references that carry it.
+        assert text.startswith("resistance_immunity needs a confirmed E1 reference whose own role is resistance: a MIBiG gene function filed under Resistance/immunity")
+        assert "a reviewed Swiss-Prot entry whose FUNCTION statement documents self-protection" in text and "uniprot:self-protection" in text
         assert "or FunARTS support" not in text and "T288" not in text
         assert "No computational duplication, proximity or AMR-model signal sets this role" in text
         assert "never the role" in text
         assert tuple(int(part) for part in rc.load_resources().versions["policies"].split(".")) >= (1, 34, 0)
         spec = " ".join(SPEC.split())
-        assert "resistance_immunity` needs a confirmed E1 reference whose own role is resistance. **No computational duplication, proximity or AMR-model signal sets this role**" in spec
+        assert "`resistance_immunity` needs a confirmed E1 reference whose own role is" in spec
+        assert "**No computational duplication, proximity or AMR-model signal sets this role**" in spec
 
     def test_every_new_gene_type_never_informs_a_level_and_no_class_names_one(self):
         res = rc.load_resources()

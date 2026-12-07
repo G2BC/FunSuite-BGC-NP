@@ -96,12 +96,12 @@ def families(entries: list[str]):
 class TestTheClasses:
     def test_the_new_classes_follow_every_class_before_them_and_the_naming_classes_come_last(self):
         new = [*ROLE_CLASSES, *NAMING_CLASSES]
-        assert len(ORDER) == 77
+        assert len(ORDER) == 80  # three stress-resistance classes were added above (the formaldehyde-activating enzyme, metallothionein, phytochelatin synthase)
         old = [klass_id for klass_id in ORDER if klass_id not in new]
-        assert len(old) == 58
+        assert len(old) == 61
         # the nine classes that give a role sit just before the TCDB classes (a TCDB family alone ranks below the domain and family classes), the ten that give none after every class
         tcdb = ["tcdb_transport_system", "tcdb_putative_transport_system", "tcdb_accessory_factor"]
-        assert ORDER[:55] + tcdb == old and ORDER[55 : 55 + len(ROLE_CLASSES)] == list(ROLE_CLASSES)
+        assert ORDER[:58] + tcdb == old and ORDER[58 : 58 + len(ROLE_CLASSES)] == list(ROLE_CLASSES)
         assert ORDER[-len(NAMING_CLASSES) :] == list(NAMING_CLASSES)
         assert ORDER.index("cazy_auxiliary_activity") < ORDER.index("bcs1_mitochondrial_chaperone") < ORDER.index("tcdb_transport_system")
         # the classes that matter to a gene's role come first: scaffold, transposable element, kinase, transcription factor
@@ -369,10 +369,10 @@ class TestTheTexts:
         names_start = CLASS_MAP_TEXT.index("# ---------------------------------------------------------------- protein families that name a class")
         added = CLASS_MAP_TEXT[roles_start:tcdb_start] + CLASS_MAP_TEXT[names_start:]
         assert not re.search(r"\bT\d{3}\b|\bdecision \d+|the user|\bPI\b", added)
-        version = CLASS_MAP_TEXT[CLASS_MAP_TEXT.index('version: "1.19.2"') : CLASS_MAP_TEXT.index("1.17.0 (T826,")]
+        version = CLASS_MAP_TEXT[CLASS_MAP_TEXT.index('version: "1.21.0"') : CLASS_MAP_TEXT.index("1.17.0 (T826,")]
         assert not re.search(r"\bT\d{3}\b|the user", version)
 
     def test_the_meaning_of_other_cellular_names_the_family_route(self):
         meaning = yaml.safe_load((RESOURCES.parent / "annotation_vocab.yaml").read_text(encoding="utf-8"))["roles"]["other_cellular"]["meaning"]
         assert "a protein of a family the class map names" in meaning
-        assert rc.vocabulary().version == "1.30.0" and SHIPPED.versions["class_map"] == "1.19.2"
+        assert rc.vocabulary().version == "1.31.0" and SHIPPED.versions["class_map"] == "1.21.0"

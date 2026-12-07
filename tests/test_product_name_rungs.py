@@ -199,7 +199,7 @@ class TestTheTables:
         # the report records the status beside the class map's own, and the note of the product names says both
         result = run([ipr("IPR000719", "Protein kinase domain", "Domain", 10, 200, pfam_id="PF00069")], length=300)
         entry = result.summary["resources"][rc.CLASS_MAP_FILE]
-        assert (entry["curation_status"], entry["product_name_curation_status"]) == ("proposed", "reviewed")
+        assert (entry["curation_status"], entry["product_name_curation_status"]) == ("confirmed", "reviewed")  # the class map is signed off; the names were reviewed with the naming tables
         unreviewed = run([ipr("IPR000719", "Protein kinase domain", "Domain", 10, 200, pfam_id="PF00069")], length=300, res=resources_with(class_map=text.replace(key, "", 1)))
         assert unreviewed.summary["resources"][rc.CLASS_MAP_FILE]["product_name_curation_status"] == "auto"
         assert "the classes' generic names (the class map's product_name) are auto" in unreviewed.summary["product_names"]["note"]

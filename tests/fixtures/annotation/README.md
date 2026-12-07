@@ -262,9 +262,11 @@ until then):
      copy of a target. The self-resistance pumps are left out (a pump that exports the product is `transport`).
    - `virulence` (10) and `signaling` (10): effectors and kinases chosen so that a label is not also the other role: a
      kinase whose statement is about infection (PMK1, MPS1, MST7, SNF1 of *F. virguliforme*) is not a `signaling` label.
-   - `other_cellular` (10): non-enzymes (Woronin body, peroxisome import, nuclear migration, hydrophobin proteins);
-     whether a hydrophobin or a peroxin is "a non-enzyme with a characterized reference" in the role's sense is the
-     reviewer's. `dna_chromatin` (10): histone modifiers and DNA-repair proteins.
+   - `other_cellular` (10): non-enzymes (Woronin body, peroxisome import, nuclear migration, hydrophobin proteins). A
+     hydrophobin and a peroxin are `other_cellular`: each is a protein of known cellular function (the cell-surface coat;
+     the peroxisomal import machinery) that no biosynthetic, transport or regulatory role covers, and neither is read as a
+     virulence family any more (the two hydrophobin families are `context_only`, so such a gene keeps this role).
+     `dna_chromatin` (10): histone modifiers and DNA-repair proteins.
 4. **The 13 compounds of the card tier** (of them lovastatin, compactin, mycophenolic acid, aspterric acid, fellutamide B): MIBiG records no
    gene function for them (see *Counts*); Swiss-Prot gives the self-resistance genes mlcD (compactin), the mpaF pair
    (mycophenolic acid) and astD (aspterric acid) as `resistance_immunity` labels, and no label for the others.

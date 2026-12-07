@@ -441,6 +441,29 @@ def _labels() -> list[dict[str, str]]:
     return [row for row in rows if row["label_source"] == "uniprot"]
 
 
+def test_the_policies_read_every_label_whose_basis_is_a_curated_reference_role() -> None:
+    """P1's ``curated_roles`` and the label pins are one reading of the same entries: every pin whose basis the policies read is a
+    curated row with the same accession, entry version, sentence and role. The policies may name a reference the benchmark has no
+    label for (the gliotoxin S-methyltransferase tmtA), never a label the policies read with another sentence or version."""
+    from funsuite_bgc_np.bgc_annotate import reconcile as rc  # noqa: PLC0415 (the fixture tests read the shipped policies only here)
+
+    rule = rc.load_resources().policy("P1")["reference_roles"]["Swiss-Prot Fungi"]
+    curated = {row["accession"]: row for row in rule["curated_roles"]}
+    assert rule["from_accession"] == "accession" and rule["bases"] == {
+        "uniprot:self-protection": "resistance_immunity",
+        "uniprot:heterokaryon-incompatibility": "nonself_recognition",
+    }
+    pinned = [pin for pin in builder.read_uniprot_labels() if pin.basis in rule["bases"]]
+    assert {pin.accession for pin in pinned} == {"E9RAH5", "O94197", "B2ACC7", "Q03689", "B2AXJ5", "P0DW09", "Q7SBA0", "P0DW10"}
+    for pin in pinned:
+        row = curated[pin.accession]
+        assert (row["entry_version"], row["sentence"], rule["bases"][row["basis"]]) == (pin.entry_version, pin.sentence, pin.role), pin.accession
+    assert set(curated) - {pin.accession for pin in pinned} == {"Q4X158"}
+    # every label the policies read is in the leakage list, so a measurement never scores a gene against its own reference
+    _, leakage = _tsv("leakage.tsv")
+    assert {pin.accession for pin in pinned} <= {row["uniprot_accession"] for row in leakage}
+
+
 def test_swiss_prot_labels_follow_their_pins_and_cover_the_roles_mibig_does_not() -> None:
     labels = _labels()
     pins = builder.read_uniprot_labels()
