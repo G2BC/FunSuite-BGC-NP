@@ -312,8 +312,8 @@ licences. FunSuite's licence does not change any of these terms.
   and CATH's CC BY 4.0; the member tools in its images are GPL-2.0 (pftools, idrpred), GPL-3.0
   (cath-tools, TreeGrafter) or BSD (HMMER) (TMbed, Apache-2.0, is not installed or run);
   the terms of the AntiFam, CDD, HAMAP, NCBIfam, PANTHER, PIRSF and PIRSR data and of five
-  images were not found and are flagged, with the licensed members, for the AGPL-3.0 public-release
-  review.
+  images were not found and are flagged for the AGPL-3.0 public-release review (the licensed members
+  are not: FunSuite requires the user's own licensed copy of each).
   docs/third_party_licenses.md, section 3.4.1, lists each one.
 - InterProScan 6.0.3.0 without containers (Linux x86_64, the default there): the same member
   tools at the same versions are installed in the conda environments funsuite-interproscan-native and
@@ -351,8 +351,7 @@ licences. FunSuite's licence does not change any of these terms.
   says that academic and non-academic use of KEGG data is subject to the applicable KEGG licensing terms
   and that commercial users are required to obtain appropriate authorization from KEGG
   (https://www.kegg.jp/kegg/legal.html, checked 2026-10-28); `funsuite setup` prints that notice before it
-  downloads. FunSuite never redistributes them; they are flagged for the AGPL-3.0 public-release review
-  (still open). The
+  downloads. FunSuite never redistributes them: whoever downloads them follows KEGG's terms. The
   download stays a default of `funsuite setup`, with that notice. KofamScan 1.3.0 itself (https://github.com/takaram/kofam_scan, Copyright (c)
   2019 Takuya Aramaki) is MIT-licensed and runs as a subprocess from its own conda environment. Please
   cite Aramaki T, et al. KofamKOALA: KEGG Ortholog assignment based on profile HMM and adaptive score
@@ -394,8 +393,8 @@ licences. FunSuite's licence does not change any of these terms.
   and with a copy of the licence. It covers the checkpoints and class prototypes, which are files of the
   repository. `funsuite setup` prints that notice before it downloads; FunSuite never redistributes the
   files. ConTP is a default annotator (the KOfam precedent): `--no-contp`, `bgc_annotate.contp.enabled:
-  false` or a web job's JSON boolean `contp: false` leave it out. Flagged for the AGPL-3.0 public-release
-  review (still open). ESM-2 650M (MIT, facebookresearch/esm) is the language model
+  false` or a web job's JSON boolean `contp: false` leave it out: a commercial user leaves it out or asks
+  the copyright holder. ESM-2 650M (MIT, facebookresearch/esm) is the language model
   its embedding comes from.
 - EffectorP 3.0, the apoplastic and cytoplasmic effector classifier for fungi and oomycetes
   (https://github.com/JanaSperschneider/EffectorP-3.0, commit 157a99d54c9ee02101c6b7a4ed5fb55d69193f18;
@@ -440,7 +439,8 @@ licences. FunSuite's licence does not change any of these terms.
   BSD-3-Clause, Rao et al., NeurIPS 2019) serves from s3.amazonaws.com/songlabdata, with no licence file of their own
   (the original UniRep repository, churchlab/UniRep, declares none; Alley et al., Nature Methods 16:1315-1322, 2019). All are
   downloaded at setup into third_party/funvfpred, pinned by size and sha256, after a printed notice, and never redistributed with
-  FunSuite. Flagged for the AGPL-3.0 public-release review (still open). FunVFPred was trained on Candida
+  FunSuite. FunSuite's licence gives no right on the authors' forest and the UniRep weights, no licence is requested from their
+  authors, and whoever installs them uses them under whatever terms the authors state. FunVFPred was trained on Candida
   virulence factors and evaluated outside that genus on one species; its output is a prediction at E5 until it is measured on
   the Pezizomycotina, and never a role.
 
@@ -456,15 +456,14 @@ licences. FunSuite's licence does not change any of these terms.
   Jumper et al., Nature 596:583, 2021; Varadi et al., Nucleic Acids Research 52:D368, 2024), the Protein Data Bank (CC0 1.0), CATH
   (CC BY 4.0) and the UniProt names of Swiss-Prot (CC BY 4.0); the record does not state the origin of the other tables of baktfold.db.
   `funsuite setup --tools baktfold` streams the database tarball (8.7 GB, never stored) and downloads the ProstT5 weights into
-  third_party/baktfold, each file pinned by size and sha256, and never redistributes them with FunSuite. Flagged for the AGPL-3.0
-  public-release review (still open).
+  third_party/baktfold, each file pinned by size and sha256, and never redistributes them with FunSuite.
 - InterPro 110.0 and Pfam 38.2 label tables for Baktfold's hits: `funsuite setup --tools baktfold_labels` streams InterPro's protein2ipr.dat.gz of
   release 110.0 (https://ftp.ebi.ac.uk/pub/databases/interpro/releases/110.0/, 13.3 GB, md5 pinned, never stored) and keeps, for the UniProt accessions the
   Baktfold database names, the Pfam, InterPro, CATH-Gene3D and SUPERFAMILY identifiers InterPro integrated for them, with InterPro's entry.list and Pfam 38.2's
   Pfam-A.clans.tsv.gz. InterPro and Pfam data are dedicated to the public domain under CC0 1.0 (InterPro documentation, "License": "All of the InterPro, Pfam, PRINTS and SFLD
   downloadable data provided on the InterPro website is freely available"; "The included scanning tools and signature collections may be under different license terms").
-  The table holds identifiers only (no sequence, model or match position); the SUPERFAMILY and CATH-Gene3D identifiers in it are flagged for the AGPL-3.0
-  public-release review (still open). Cite: Paysan-Lafosse et al., Nucleic Acids Research 51:D418, 2023 (InterPro); Mistry et al., Nucleic Acids
+  The table holds identifiers only (no sequence, model or match position); it is built on the user's machine and never shipped, and the SUPERFAMILY and
+  CATH-Gene3D identifiers in it stay under those resources' own terms. Cite: Paysan-Lafosse et al., Nucleic Acids Research 51:D418, 2023 (InterPro); Mistry et al., Nucleic Acids
   Research 49:D412, 2021 (Pfam).
 
 - HIT-EC 2.0.0, the hierarchical interpretable transformer for Enzyme Commission number prediction
@@ -498,8 +497,7 @@ licences. FunSuite's licence does not change any of these terms.
   downloaded at setup into third_party/tiberius, never redistributed by FunSuite, and the repository
   licence is not assumed to cover them. The authors state no licence for them and FunSuite asks for none: whoever lets setup download them uses them under
   whatever terms their authors state (section 7 of docs/third_party_licenses.md).
-  Flagged for the AGPL-3.0
-  public-release review (still open). Every run names the local weights, so Tiberius
+  Every run names the local weights, so Tiberius
   never downloads at run time.
 - Vipsania 1.1.0, an unsupervised deep-learning gene finder (Gene Prediction; https://github.com/gaius-augustus/vipsania,
   tag v1.1.0 = 62a49aa1e2aa139ed09f2bfecd890720682bd0cd; Krieg and Stanke. Vipsania: an unsupervised deep
@@ -513,8 +511,7 @@ licences. FunSuite's licence does not change any of these terms.
   downloaded at setup into third_party/vipsania, never redistributed by FunSuite, and the repository licence
   is not assumed to cover them. The authors state no licence for them and FunSuite asks for none: whoever lets setup download them uses them under
   whatever terms their authors state (section 7 of docs/third_party_licenses.md).
-  Flagged for the AGPL-3.0 public-release
-  review (still open). Every run names the local model (--model_dir), so Vipsania never
+  Every run names the local model (--model_dir), so Vipsania never
   downloads at run time.
 - Helixer v0.3.7 and HelixerPost v0.3.0, a deep-learning gene finder (Gene Prediction; https://github.com/weberlab-hhu/Helixer, tag v0.3.7 =
   d17bb496b8842542590644b2437798711c0125d5, and https://github.com/usadellab/HelixerPost, tag v0.3.0 =
@@ -540,7 +537,7 @@ licences. FunSuite's licence does not change any of these terms.
   commercial use of this suite. FunSuite never redistributes ANNEVO and imports none of it (it runs as its own process); it is installed by default
   after a notice that `funsuite setup` and `funsuite bootstrap-annevo` print, quoting the grant, the limit and the definition of a commercial use,
   before any download (the KOfam precedent), and `funsuite setup --skip annevo` opts out: Gene Prediction then runs without it
-  and `funsuite annevo` refuses to run. Flagged for the AGPL-3.0 public-release review (still open): a build or image that
+  and `funsuite annevo` refuses to run. A commercial user skips it or asks the copyright holder; a build or image that
   bundled ANNEVO would carry the licence's terms, and the LICENSE must be kept with any redistribution.
 - The runtime of the five predictors above (conda-forge and bioconda builds, read from the environments'
   conda-meta on 2026-10-29): TensorFlow 2.21.0 and 2.19.1 and Keras 3.15.1 (CPU only) Apache-2.0; numba
