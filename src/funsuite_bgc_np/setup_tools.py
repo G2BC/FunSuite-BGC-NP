@@ -424,7 +424,7 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # helper environment funsuite-kofamscan (FUNSUITE_KOFAMSCAN_ENV), and the KOfam profile HMMs and ko_list of the pinned
     # release 2026-09-01 (1.5 GB downloaded, 7.2 GB unpacked) into third_party/kofamscan (FUNSUITE_KOFAMSCAN_DIR), each archive
     # checked against its pinned size and sha256. The bgc_annotate rule runs in the root environment and reaches it through
-    # the variable. KEGG data: commercial users need KEGG's authorization (docs/third_party_licenses.md, decision 13).
+    # the variable. KEGG data: commercial users need KEGG's authorization (docs/third_party_licenses.md).
     SetupStep("kofamscan", helpers=("kofamscan",)),
     # BGC Annotate's dbCAN annotator (T272): run_dbcan 5.2.9 in its helper environment funsuite-dbcan
     # (FUNSUITE_DBCAN_ENV), and the four CAZyme databases of its pinned release db_v5-2-9_5-5-2026 (about 7.4 GB) its own

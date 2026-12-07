@@ -24,7 +24,7 @@ nothing, and a run never lets fair-esm download a weight.
 is not** without written authorisation, and the software may be distributed to third parties only for non-commercial research
 and with a copy of the licence. Nothing of ConTP is shipped with FunSuite; each user downloads it under that licence and setup
 prints the notice (:data:`LICENCE_NOTICE`). The default download follows the KOfam precedent (T492, T500); ``--no-contp`` leaves
-it out. Flagged for decision 13's review of the public release (``NOTICE``, ``docs/third_party_licenses.md``). ESM-2 is MIT.
+it out. A commercial user leaves it out or asks the copyright holder (``NOTICE``, ``docs/third_party_licenses.md``). ESM-2 is MIT.
 """
 
 from __future__ import annotations

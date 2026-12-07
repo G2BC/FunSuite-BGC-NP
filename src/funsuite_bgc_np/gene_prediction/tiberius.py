@@ -21,8 +21,8 @@ and ``load_model`` takes the architecture and ``softmasking`` from ``model_confi
 
 **Licence.** The code is MIT (the ``LICENSE`` of the tag, kept in the asset root). The weight file's licence is **not stated** by
 Tiberius: neither ``model_cfg/fungi.yaml``, the model README nor the repository's README says one. Nothing of Tiberius is shipped with
-FunSuite; the weights are downloaded for the user from the authors' server. A question to the authors is drafted in
-``docs/third_party_licenses.md`` (section 7.5) for the maintainer to send, and the file is flagged for decision 13's review.
+FunSuite; the weights are downloaded for the user from the authors' server. FunSuite's licence gives no right on them and no licence is
+requested: the user uses them under whatever terms the authors state (``docs/third_party_licenses.md``, section 7).
 
 **The runner** (T550, :func:`run_tiberius`) follows the shape T549 set for geneML (``runner.py``): one process in the helper environment under the
 step's time limit, Tiberius' own files kept unchanged under ``raw/tiberius/``, a normalised GFF3, one candidate per transcript, a run record. What is
@@ -435,7 +435,7 @@ def bootstrap_tiberius(reporter: Any = None, target_dir: Path | None = None) -> 
     say(f"Bootstrapping Tiberius {TIBERIUS_VERSION} (tag {TIBERIUS_TAG}, commit {TIBERIUS_COMMIT[:10]}), model {TIBERIUS_MODEL}...", reporter)
     say(
         "NOTICE: Tiberius' code is MIT; its weight file's licence is not stated by the authors (docs/third_party_licenses.md, "
-        "section 7.5). The weights are downloaded for you, never redistributed by FunSuite.",
+        "section 7). The weights are downloaded for you, never redistributed by FunSuite.",
         reporter,
     )
     by_key = tiberius_asset_problems_by_key(root, deep=True)

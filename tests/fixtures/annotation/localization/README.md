@@ -58,5 +58,5 @@ above.
 ## Licences
 
 Small analysis results of InterProScan (Apache-2.0) and its DeepTMHMM2 and TMbed members: DeepTMHMM2's downloadable
-version is free for academic use (its README; flagged for the AGPL review, decision 13) and TMbed is as
+version is free for academic use (its README; a commercial user asks its authors) and TMbed is as
 `docs/third_party_licenses.md` section 3.4.1 records. No member database, no model and no prediction of a licensed tool.

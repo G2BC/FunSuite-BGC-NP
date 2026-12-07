@@ -67,8 +67,8 @@ General Public License, as section 13 of the AGPL-3.0 provides.
   tests/fixtures/annotation/, copies MIBiG 4.0 accessions, compound and gene names, products and
   gene-function categories of 32 entries, and 11 of its protein translations in tiny.faa
   (selected, mapped to FunSuite roles and keyed by sequence). `funsuite setup --tools refhits`
-  downloads the MIBiG 5.0rc1 JSON archive (a pre-release; its licence statement is to be
-  confirmed when 5.0 final is published, CC BY 4.0 being MIBiG's licence for 4.0) and the MIBiG 4.0
+  downloads the MIBiG 5.0rc1 JSON archive (a pre-release that states no licence of its own: FunSuite uses it
+  under MIBiG's CC BY 4.0 with attribution, as for 4.0, and re-checks when 5.0 final is published) and the MIBiG 4.0
   JSON and protein FASTA files of that Zenodo record, fetches from NCBI's E-utilities the nuccore
   records of the entries 4.0 does not cover (NCBI places no restriction on its data; the submitters
   of the original data may claim rights) and builds a DIAMOND database of the active fungal entries'
@@ -312,8 +312,9 @@ licences. FunSuite's licence does not change any of these terms.
   and CATH's CC BY 4.0; the member tools in its images are GPL-2.0 (pftools, idrpred), GPL-3.0
   (cath-tools, TreeGrafter) or BSD (HMMER) (TMbed, Apache-2.0, is not installed or run);
   the terms of the AntiFam, CDD, HAMAP, NCBIfam, PANTHER, PIRSF and PIRSR data and of five
-  images were not found and are flagged for the AGPL-3.0 public-release review (the licensed members
-  are not: FunSuite requires the user's own licensed copy of each).
+  images were not found: FunSuite's licence gives no right on them, no licence is requested, and whoever
+  installs them follows whatever terms their providers state (the licensed members run only from the
+  user's own licensed copy, which FunSuite requires).
   docs/third_party_licenses.md, section 3.4.1, lists each one.
 - InterProScan 6.0.3.0 without containers (Linux x86_64, the default there): the same member
   tools at the same versions are installed in the conda environments funsuite-interproscan-native and
@@ -323,7 +324,7 @@ licences. FunSuite's licence does not change any of these terms.
   (AGPL-3.0), fingerPRINTScan (GPL-2.0-or-later), ncoils (GPL-2.0), Apache Groovy (Apache-2.0) and
   the programs bundled in idrpred, among them IUPred, whose licence limits it to academic users at
   academic institutions (as in the idrpred image of the container route); the terms of RpsbProc and
-  sfld_postprocess were not found and are flagged for the same review. See
+  sfld_postprocess were not found, and the same holds for them. See
   docs/third_party_licenses.md, section 3.4.2.
 - InterProScan 6.0.3.0's bin/treegrafter.py (the script of PANTHER's TreeGrafter step) is replaced
   at setup by upstream's fix of it, the file of commit 3c7942bd927886987d52f1dec06bf46a03521366 of
@@ -332,16 +333,24 @@ licences. FunSuite's licence does not change any of these terms.
   sha256 660ae901220d8430deec3830175960af2743276f88344bc2ccf5ab6a06fb2e1a. Apache-2.0 like the
   whole pipeline (the repository's LICENSE; the file carries no header of its own); the
   repository ships no copy of it. See docs/third_party_licenses.md, section 3.4.1.
+- Resfams, the antibiotic-resistance profile HMMs of the Dantas Lab (http://www.dantaslab.org/resfams;
+  Gibson et al., ISME Journal 2015, 9: 207-216, DOI 10.1038/ismej.2014.106): antiSMASH installs its 123
+  core profiles with its own databases and runs them; FunSuite downloads and ships none of them.
+  BGC Annotate's antismash_harvest reads, from the user's installed copy, the name, accession,
+  description and cut-offs of a profile that matched and writes them into the result's evidence rows.
+  Their licence terms could not be read from a primary source: FunSuite's licence gives no right on
+  them, no licence is requested, and whoever installs them follows whatever terms their authors state.
 - eggNOG 7 data, which `funsuite setup --tools eggnog` downloads into third_party/eggnog with
   eggNOG-mapper's own download_eggnog_data.py (release emapper-3.0, data.cgmlab.org): no licence is
   stated for them (eggnogdb.org, the data server and the eggNOG 7 paper, Hernandez-Plaza et al.,
   Nucleic Acids Research 2026, 54(D1): D402-D408, DOI 10.1093/nar/gkaf1249, checked 2026-10-20);
   the eggNOG 5 data were CC BY-NC 4.0, and eggNOG 7 integrates KEGG, UniProt, COG and BiGG
   cross-references, KEGG's terms restricting the redistribution of KEGG data. FunSuite never
-  redistributes them; they are flagged for the AGPL-3.0 public-release review.
+  redistributes them, its licence gives no right on them and no licence is requested from their authors:
+  whoever downloads them uses them under whatever terms the authors state.
   Setup also derives from them, on the user's machine and with no download, the Fungi-only
   DIAMOND database eggnog_proteins.fungi.dmnd (the proteins eggNOG 7 places under Fungi): a subset of
-  the same data, under the same open question, never shipped or redistributed either.
+  the same data, on the same terms, never shipped or redistributed either.
   tests/fixtures/annotation/eggnog_mapper/ holds eggNOG-mapper's output rows for a few A. fumigatus
   proteins (orthologous group names, KEGG, COG, GO, EC and pathway identifiers the data transfer)
   and the Gene Ontology terms they name (go-basic.obo, CC BY 4.0, geneontology.org).
@@ -366,8 +375,9 @@ licences. FunSuite's licence does not change any of these terms.
   the data are freely available online, checked 2026-10-21). They are built from the CAZy database
   (www.cazy.org; Drula et al., Nucleic Acids Research 2022, 50(D1): D571-D577, DOI
   10.1093/nar/gkab1045), (c) 1998-2026 AFMB, CNRS, Aix-Marseille Universite, INRAE, which states no
-  licence either. FunSuite never redistributes them; they are flagged for the AGPL-3.0 public-release
-  review. tests/fixtures/annotation/dbcan/ holds run_dbcan's output rows for a few
+  licence either. FunSuite never redistributes them, its licence gives no right on them, and no licence or
+  confirmation is requested from their authors: whoever downloads them uses them under whatever terms the authors state.
+  tests/fixtures/annotation/dbcan/ holds run_dbcan's output rows for a few
   A. fumigatus proteins (CAZy family and dbCAN-sub names, positions and E-values), not the databases.
 - CUPP, Conserved Unique Peptide Patterns, Technical University of Denmark: the CUPP 2023
   release (Zenodo record 23248714, DOI 10.5281/zenodo.23248714, Kristian Barrett, 2026-10-08), whose
@@ -608,9 +618,9 @@ licences. FunSuite's licence does not change any of these terms.
   third_party/merops: "The MEROPS database is is [sic] provided under the terms of the GNU Library
   General Public License and the complete content of the database is referred to as the 'Library'"
   (the MEROPS site's Availability page, read 2026-10-21; no version is stated, the page links
-  https://www.gnu.org/copyleft/lgpl.html). tests/fixtures/annotation/merops/ holds 37 peptidase and
-  inhibitor units of meropsscan.lib and 13 statements of family.sql under that licence; flagged for
-  the AGPL-3.0 public-release review.
+  https://www.gnu.org/copyleft/lgpl.html). tests/fixtures/annotation/merops/ holds 44 peptidase and
+  inhibitor units of meropsscan.lib and 15 statements of family.sql under that licence, with its text
+  (COPYING.LIB); the MEROPS data stay under that licence, which FunSuite's own does not replace.
 - TCDB, the Transporter Classification Database (https://www.tcdb.org/, the Saier Lab, UCSD;
   Saier et al., Nucleic Acids Research 2021, 49(D1): D461-D467, DOI 10.1093/nar/gkaa1004), whose
   FASTA of every protein and family, substrate and TC-System tables, as served on 2026-11-04,
@@ -621,7 +631,8 @@ licences. FunSuite's licence does not change any of these terms.
   the GNU Free Documentation License" (read 2026-10-21 and 2026-11-04; the downloads carry no header of their own).
   tests/fixtures/annotation/tcdb/ holds 91 records of the FASTA and 149 lines of the three tables,
   unchanged, reused under CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/) with this
-  attribution; flagged for the AGPL-3.0 public-release review.
+  attribution. That the footer's licence covers the files as well as the text is FunSuite's reading of what
+  tcdb.org states; no confirmation is requested from TCDB.
 
 - PHI-base, the pathogen-host interaction database (https://www.phi-base.org/; Urban, M., Cuzick, A.,
   Seager, J., et al., Nucleic Acids Research 2025, 53(D1): D826-D838, DOI 10.1093/nar/gkae1084; earlier

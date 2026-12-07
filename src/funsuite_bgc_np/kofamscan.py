@@ -17,7 +17,7 @@ compound-specific KOs that only eggNOG gave had no support). The conda env ``fun
   ``funsuite_kofamscan_manifest.json`` last. An interrupted download resumes (``.part`` file, ``Range``). **Licence:** the
   KofamScan code is MIT; the KOfam files are KEGG data, copyrighted by Kanehisa Laboratories, and GenomeNet states that
   commercial users must obtain authorization from KEGG (its KOfam ``README``, https://www.kegg.jp/kegg/legal.html): setup says so
-  before it downloads, ``docs/third_party_licenses.md`` and ``NOTICE`` record it, and it is flagged for decision 13's review.
+  before it downloads, ``docs/third_party_licenses.md`` and ``NOTICE`` record it, and whoever downloads them follows KEGG's terms.
   FunSuite never redistributes the files.
 * **Pre-flight** (:func:`check_kofamscan_health`): the env's ``exec_annotation``, ``hmmsearch``, ``ruby`` and ``parallel``
   (KofamScan :data:`KOFAMSCAN_VERSION`, HMMER :data:`HMMER_VERSION`, Ruby :data:`RUBY_VERSION` and GNU parallel

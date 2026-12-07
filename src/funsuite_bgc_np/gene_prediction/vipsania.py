@@ -16,8 +16,8 @@ the local directory with :func:`vipsania_model_arguments` and never relies on th
 
 **Licence.** The code is MIT (the ``LICENSE`` of the tag and the wheel). The weights' licence is **not stated** by Vipsania: neither the README,
 the docs, the model server nor the repository says one. Nothing of Vipsania is shipped with FunSuite; the weights are downloaded for the user
-from the authors' server. A question to the authors is drafted in ``docs/third_party_licenses.md`` (section 7.6) for the maintainer to send, and
-the files are flagged for decision 13's review.
+from the authors' server. FunSuite's licence gives no right on them and no licence is requested: the user uses them under whatever terms the authors
+state (``docs/third_party_licenses.md``, section 7).
 
 **The runner** (T555, :func:`run_vipsania`) follows the shape T549 set for geneML (``runner.py``): one process in the helper environment under the
 step's time limit, Vipsania's own files kept unchanged under ``raw/vipsania/``, a normalised GFF3, one candidate per transcript, a run record. What is
@@ -350,7 +350,7 @@ def bootstrap_vipsania(reporter: Any = None, target_dir: Path | None = None) -> 
     root.mkdir(parents=True, exist_ok=True)
     say(f"Bootstrapping Vipsania {VIPSANIA_VERSION} (tag {VIPSANIA_TAG}, commit {VIPSANIA_COMMIT[:10]}), model {VIPSANIA_MODEL} ({VIPSANIA_CLADE})...", reporter)
     say(
-        "NOTICE: Vipsania's code is MIT; its weights' licence is not stated by the authors (docs/third_party_licenses.md, section 7.6). "
+        "NOTICE: Vipsania's code is MIT; its weights' licence is not stated by the authors (docs/third_party_licenses.md, section 7). "
         "The weights are downloaded for you, never redistributed by FunSuite.",
         reporter,
     )

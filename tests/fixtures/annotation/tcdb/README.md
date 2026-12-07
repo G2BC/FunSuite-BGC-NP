@@ -56,5 +56,5 @@ CC BY-SA 3.0 with this attribution: Saier M.H. Jr *et al.* (2021) The Transporte
 update. *Nucleic Acids Res.* 49:D461-D467, doi:10.1093/nar/gkaa1004; TCDB, https://www.tcdb.org/ (downloaded
 2026-10-21). The sequences TCDB holds are UniProtKB's (CC BY 4.0), NCBI's (no restriction) and the PDB's (CC0); the
 Af293 proteins are RefSeq's. The DIAMOND table is DIAMOND's output (Buchfink et al. 2021, *Nat. Methods* 18:366,
-doi:10.1038/s41592-021-01101-x). Recorded in `NOTICE` and `docs/third_party_licenses.md`, and flagged for decision 13's
-review.
+doi:10.1038/s41592-021-01101-x). Recorded in `NOTICE` and `docs/third_party_licenses.md`; that the footer's licence covers the files is
+FunSuite's reading, and no confirmation is requested from TCDB.

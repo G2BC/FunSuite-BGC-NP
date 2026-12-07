@@ -22,7 +22,7 @@ Licence: "The MEROPS database is is [sic] provided under the terms of the GNU Li
 content of the database is referred to as the 'Library'" (the site's *Availability* page, linked as its "Terms of use";
 no version is stated and the link goes to https://www.gnu.org/copyleft/lgpl.html); EMBL-EBI's own terms place "no
 additional restrictions on the use or redistribution of the data ... other than those provided by the original data
-owners" and expect attribution. Flagged for decision 13's review (``docs/third_party_licenses.md``).
+owners" and expect attribution. The data stay under that licence (``docs/third_party_licenses.md``).
 
 Setup parses the library's FASTA headers (:func:`parse_header`: ``>MER0000002 - chymotrypsin A (cattle-type) (Bos taurus)
 [S01.001]#S01A#{peptidase unit: 34-263}~source XP_608091~``), joins each unit to its family's row of the family table and

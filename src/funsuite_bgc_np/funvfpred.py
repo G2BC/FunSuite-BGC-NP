@@ -35,8 +35,8 @@ forest is FunSuite's own artefact, built from MIT-licensed files with MIT-licens
 ``funsuite-heuristic:funvfpred-retrain``. The authors' forest is published in their ``FunVFPred-GUI`` repository, which states **no licence**; it was trained by the same
 authors (that repository's README credits "Model development and core script creation" to Ekjot Kaur) with the MIT repository's training script on its data, and is
 downloaded for each user at setup, never redistributed. The UniRep files are the converted weights that TAPE (BSD-3-Clause, "Data, weights, and code for running the TAPE
-benchmark") hosts; they carry no licence file of their own and the original UniRep repository declares none. The authors' file and the UniRep files are flagged for decision
-13's review in ``docs/third_party_licenses.md`` and ``NOTICE``, and setup prints the notice before it downloads.
+benchmark") hosts; they carry no licence file of their own and the original UniRep repository declares none. FunSuite's licence gives no right on the authors' file and the UniRep files, which the
+user uses under whatever terms their authors state (``docs/third_party_licenses.md``, ``NOTICE``); setup prints the notice before it downloads.
 """
 
 from __future__ import annotations

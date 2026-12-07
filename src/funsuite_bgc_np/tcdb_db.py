@@ -32,8 +32,8 @@ Licence: tcdb.org states one, in the footer of every page: "The text of this web
 reuse under the terms of the Creative Commons Attribution-Sharealike 3.0 Unported License and the GNU Free Documentation
 License". The downloads carry no header of their own, and the TCDB 2021 update (Nucleic Acids Res. 49:D461, an open-access
 article under CC BY 4.0) calls TCDB "a freely accessible reference resource". Nothing forbids downloading and using the
-files; read as the site's terms, CC BY-SA 3.0 lets them be reused with attribution under the same licence. Flagged for
-decision 13's review (``docs/third_party_licenses.md``).
+files; read as the site's terms, CC BY-SA 3.0 lets them be reused with attribution under the same licence. That is
+FunSuite's reading; no confirmation is requested from TCDB (``docs/third_party_licenses.md``).
 
 Setup parses the FASTA headers (:func:`parse_header`: ``>gnl|TC-DB|P0A334|1.A.1.1.1 Voltage-gated potassium channel KcsA
 OS=Streptomyces lividans ...``), joins each protein to its class, subclass and family names and its system's substrates,
