@@ -65,7 +65,7 @@ from typing import Any
 
 import yaml
 
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 #: Words that are compound names in the tables and ordinary vocabulary of protein names ("choline kinase", "biotin carboxylase",
 #: "antibiotic biosynthesis monooxygenase": MIBiG's "Antibiotic C" is a designation, not a compound's name). T735 added the four words
 #: KEGG's secondary-metabolite maps bring that are ordinary vocabulary too: "amino" (the compound "Amino acid": "aromatic-L-amino-acid
@@ -436,10 +436,10 @@ def render(names: dict[str, set[str]], root: Path, manifest: dict, release: str,
         f"# CC BY 4.0, attribution in NOTICE; FunBGCs' data repository ({funbgcs.get('repository', 'ydmatsd/funbgcex-data')}): {funbgcs.get('licence', 'MIT')}.",
         *KEGG_TERMS,
         *NPATLAS_TERMS,
-        "# curation_status: auto. The principal investigator reviews the list with the other naming tables.",
+        "# curation_status: reviewed (2026-12-07): the rule that builds the list was reviewed with the other naming tables; the stems are not read one by one.",
         f"version: {json.dumps(VERSION)}",
         "method: funsuite-heuristic:compound-stems",
-        "curation_status: auto",
+        "curation_status: reviewed",
         "source:",
         f"  database: {json.dumps(database)}",
         f"  tables: {json.dumps(tables, sort_keys=True)}",

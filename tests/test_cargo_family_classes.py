@@ -22,6 +22,7 @@ from test_annotation_reconcile import ALL_DONE, RESOURCES, done, pfam, resources
 from test_ec_consensus import NOM, egg_ec, hitec_ec
 from test_new_roles import SHIPPED, assigned, dom, role_class
 from test_product_name_rungs import ipr, named
+from test_product_name_rungs import resources_with as resources_with_tables
 from test_role_enzyme_rules import one
 
 from funsuite_bgc_np.bgc_annotate import reconcile as rc
@@ -192,9 +193,17 @@ class TestAClassNameNeverReplacesAnotherName:
     """The name of a class that says ``product_name_last`` is read after every other rung of the naming ladder: it names a gene nothing else names and never replaces an informative name."""
 
     def test_a_gene_nothing_else_names_takes_the_class_name_at_rung_n4(self):
-        # a superfamily nobody has signed (the table's row is proposed) names no gene: the class's name does
+        # the class's signature with no entry name beside it: no other rung names the gene, the class's name does
+        assert named([pfam("PF99999", interpro="IPR036770")], length=300) == ("ankyrin repeat-containing protein", "N4_family_name")
+        # the superfamily entry has a signed row of its own in the superfamily table: that rung is read before the class's name (here it says the same words)
         sf = ipr("IPR036770", "Ankyrin repeat-containing domain superfamily", "Homologous_superfamily", 10, 290)
-        assert named([sf], length=300) == ("ankyrin repeat-containing protein", "N4_family_name")
+        assert named([sf], length=300) == ("ankyrin repeat-containing protein", "N6b_superfamily_name")
+        # with the row not signed (what a row added later is) the superfamily names no gene, and the class's name does
+        text = (RESOURCES / "naming" / "superfamily_names.tsv").read_text(encoding="utf-8")
+        row = "IPR036770\tAnkyrin repeat-containing domain superfamily\tankyrin repeat-containing protein\tsigned\tmaintainers\t2026-12-07"
+        assert row in text
+        unsigned = text.replace(row, row.replace("signed\tmaintainers\t2026-12-07", "proposed\t\t"), 1).replace("# curation_status: reviewed", "# curation_status: proposed", 1)
+        assert named([sf], length=300, res=resources_with_tables(tables={"naming/superfamily_names.tsv": unsigned})) == ("ankyrin repeat-containing protein", "N4_family_name")
         gene = one([pfam("PF99999", interpro="IPR036770")])
         assert (gene.protein_class, gene.role) == ("ankyrin_repeat_protein", "unknown_conserved")
 
@@ -360,10 +369,10 @@ class TestTheTexts:
         names_start = CLASS_MAP_TEXT.index("# ---------------------------------------------------------------- protein families that name a class")
         added = CLASS_MAP_TEXT[roles_start:tcdb_start] + CLASS_MAP_TEXT[names_start:]
         assert not re.search(r"\bT\d{3}\b|\bdecision \d+|the user|\bPI\b", added)
-        version = CLASS_MAP_TEXT[CLASS_MAP_TEXT.index('version: "1.19.0"') : CLASS_MAP_TEXT.index("1.17.0 (T826,")]
+        version = CLASS_MAP_TEXT[CLASS_MAP_TEXT.index('version: "1.19.1"') : CLASS_MAP_TEXT.index("1.17.0 (T826,")]
         assert not re.search(r"\bT\d{3}\b|the user", version)
 
     def test_the_meaning_of_other_cellular_names_the_family_route(self):
         meaning = yaml.safe_load((RESOURCES.parent / "annotation_vocab.yaml").read_text(encoding="utf-8"))["roles"]["other_cellular"]["meaning"]
         assert "a protein of a family the class map names" in meaning
-        assert rc.vocabulary().version == "1.30.0" and SHIPPED.versions["class_map"] == "1.19.0"
+        assert rc.vocabulary().version == "1.30.0" and SHIPPED.versions["class_map"] == "1.19.1"

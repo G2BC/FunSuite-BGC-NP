@@ -171,7 +171,7 @@ def swissprot(
 
 
 class TestTheTables:
-    def test_the_four_tables_are_data_and_unreviewed(self):
+    def test_the_four_tables_are_data_and_reviewed(self):
         assert [t[0] for t in RULES.tables()] == [
             "naming/name_rules.yaml",
             "naming/core_architecture_names.yaml",
@@ -181,10 +181,28 @@ class TestTheTables:
             "naming/superfamily_names.tsv",
             "naming/cdd_panther_names.tsv",
         ]
-        # the four tables are unreviewed (the PI reviews them); the fifth is the user's decision (T628, D4 to D6); the two signed tables (T778) are proposed until the PI signs their rows
-        assert {t[3] for t in RULES.tables()[:4]} == {"auto"} and RULES.tables()[4][3] == "decided"
-        assert {t[3] for t in RULES.tables()[5:]} == {"proposed"}
-        assert CLEAN.curation_status == "auto" and RULES.compounds.database.startswith("MIBiG ")
+        # the four tables are reviewed; the Starship component names are decided; the two signed tables say reviewed because every row of theirs is signed
+        assert {t[3] for t in RULES.tables()[:4]} == {"reviewed"} and RULES.tables()[4][3] == "decided"
+        assert {t[3] for t in RULES.tables()[5:]} == {"reviewed"}
+        assert CLEAN.curation_status == "reviewed" and RULES.compounds.database.startswith("MIBiG ")
+        # the generic names of the classes are reviewed with them; the class map's own status (classes, identifiers, roles) is another key
+        assert rc.load_resources().class_product_name_status == "reviewed"
+
+    def test_the_class_map_says_whether_its_generic_names_are_reviewed(self):
+        text = (RESOURCES / rc.CLASS_MAP_FILE).read_text(encoding="utf-8")
+        key = "product_name_curation_status: reviewed\n"
+        assert text.count(key) == 1
+        # a class map without the key says nothing of a review: the names read as not reviewed
+        assert resources_with(class_map=text.replace(key, "", 1)).class_product_name_status == "auto"
+        with pytest.raises(rc.ReconciliationResourceError, match="product_name_curation_status is one of auto, reviewed"):
+            resources_with(class_map=text.replace(key, "product_name_curation_status: signed\n", 1))
+        # the report records the status beside the class map's own, and the note of the product names says both
+        result = run([ipr("IPR000719", "Protein kinase domain", "Domain", 10, 200, pfam_id="PF00069")], length=300)
+        entry = result.summary["resources"][rc.CLASS_MAP_FILE]
+        assert (entry["curation_status"], entry["product_name_curation_status"]) == ("proposed", "reviewed")
+        unreviewed = run([ipr("IPR000719", "Protein kinase domain", "Domain", 10, 200, pfam_id="PF00069")], length=300, res=resources_with(class_map=text.replace(key, "", 1)))
+        assert unreviewed.summary["resources"][rc.CLASS_MAP_FILE]["product_name_curation_status"] == "auto"
+        assert "the classes' generic names (the class map's product_name) are auto" in unreviewed.summary["product_names"]["note"]
 
     def test_the_policy_and_the_class_map_are_at_the_versions_that_carry_the_card(self):
         res = rc.load_resources()
@@ -292,7 +310,7 @@ class TestTheTables:
         stems = RULES.compounds.stems
         assert {"gliotoxin", "lovastatin", "aflatoxin", "xanthocillin", "fumagillin", "abscisic", "emodin"} <= stems  # the 404 of version 1.0.0
         assert {"fumitremorgin", "chanoclavine", "atrochrysone", "trichothecene", "echinulin", "aculeatusquinone"} <= stems  # FunBGCs, a pending entry, a pathway product
-        assert len(stems) > 6000 and RULES.compounds.version == "1.3.0" and RULES.compounds.curation_status == "auto"
+        assert len(stems) > 6000 and RULES.compounds.version == "1.3.1" and RULES.compounds.curation_status == "reviewed"  # 1.3.1: the status alone, the stems are those of 1.3.0
         assert "FunBGCs" in RULES.compounds.database and RULES.compounds.database.startswith("MIBiG ") and "KEGG COMPOUND (KEGG Release 120.0" in RULES.compounds.database
         assert RULES.compounds.database.endswith("and NPAtlas v2024_03 (Zenodo 10.5281/zenodo.8144459, CC BY 4.0)")
         for name in ("chanoclavine-I dehydrogenase", "fumitremorgin C synthase", "atrochrysone 6-O-methyltransferase"):
@@ -532,7 +550,7 @@ class TestTheTables:
 
         assert build.main(args) == 0
         written = yaml.safe_load(target.read_text())
-        assert sorted(written["stems"]) == ["amichalasine", "chanoclavine", "fumagillol", "fumitremorgin", "gliotoxin", "tryprostatin", "versiconal"] and written["version"] == build.VERSION == "1.3.0"
+        assert sorted(written["stems"]) == ["amichalasine", "chanoclavine", "fumagillol", "fumitremorgin", "gliotoxin", "tryprostatin", "versiconal"] and written["version"] == build.VERSION == "1.3.1"
         assert written["stems"]["tryprostatin"] == ["Tryprostatin B"]  # KEGG and NPAtlas both name it: one name, two sources
         assert written["source"]["by_source"][build.SOURCE_NPATLAS] == {"names": 9, "stems": 2, "stems_only_here": 1} and written["source"]["compound_names"] == 15
         assert written["source"]["npatlas"]["sha256"] == build.NPATLAS_SHA256 and written["source"]["npatlas"]["counts"]["names"] == 9
@@ -883,9 +901,15 @@ class TestN2TheCoreArchitectureName:
         [
             ([pfam("PF00109")] + [antismash(d) for d in ("PKS_KS", "PKS_AT", "SAT", "PT")], "non-reducing polyketide synthase"),
             (
-                [pfam("PF00109")] + [antismash(d) for d in ("PKS_KS", "PKS_AT", "PKS_DH", "PKS_KR", "kr_activity:active")],
+                [pfam("PF00109")] + [antismash(d) for d in ("PKS_KS", "PKS_AT", "PKS_DH", "PKS_KR", "PKS_ER", "kr_activity:active")],
                 "highly reducing polyketide synthase",
             ),
+            # no enoyl reductase domain: the reduction is partial as far as the protein's own domains show
+            (
+                [pfam("PF00109")] + [antismash(d) for d in ("PKS_KS", "PKS_AT", "PKS_DH", "PKS_KR", "kr_activity:active")],
+                "partially reducing polyketide synthase",
+            ),
+            ([pfam("PF00109")] + [antismash(d) for d in ("PKS_KS", "PKS_AT", "PKS_DH", "PKS_KR", "MT", "kr_activity:active")], "partially reducing polyketide synthase"),
             ([pfam("PF00109"), pfam("PF00668")], "polyketide synthase-nonribosomal peptide synthetase"),
             ([pfam("PF00668")], "nonribosomal peptide synthetase"),
             ([pfam("PF00501"), pfam("PF00550", start=300, end=380)], "NRPS-like protein"),
@@ -902,6 +926,18 @@ class TestN2TheCoreArchitectureName:
     def test_a_ketoreductase_antismash_reads_as_inactive_does_not_make_a_pks_highly_reducing(self):
         rows = [pfam("PF00109")] + [antismash(d) for d in ("PKS_KS", "PKS_AT", "PKS_DH", "PKS_KR", "kr_activity:inactive")]
         assert named(rows) == ("polyketide synthase", "N4_family_name")
+        # ... nor partially reducing, and an enoyl reductase domain does not make up for it
+        assert named([*rows, antismash("PKS_ER")]) == ("polyketide synthase", "N4_family_name")
+
+    def test_a_reducing_pks_with_a_product_template_or_a_starter_unit_domain_is_not_named_by_its_reduction(self):
+        reducing = [pfam("PF00109")] + [antismash(d) for d in ("PKS_KS", "PKS_AT", "PKS_DH", "PKS_KR", "kr_activity:active")]
+        assert named([*reducing, antismash("PT")]) == ("non-reducing polyketide synthase", "N2_core_architecture_name")  # the rule of the PT domain comes first
+        assert named([*reducing, antismash("SAT")]) == ("polyketide synthase", "N4_family_name")
+        assert named([*reducing, antismash("PKS_ER"), antismash("SAT")]) == ("polyketide synthase", "N4_family_name")
+
+    def test_a_hybrid_keeps_its_name_whatever_its_reducing_domains(self):
+        reducing = [pfam("PF00109"), pfam("PF00668")] + [antismash(d) for d in ("PKS_KS", "PKS_AT", "PKS_DH", "PKS_KR", "kr_activity:active")]
+        assert named(reducing) == ("polyketide synthase-nonribosomal peptide synthetase", "N2_core_architecture_name")
 
     def test_a_pks_with_no_called_architecture_gets_the_generic_class_name(self):
         assert named([pfam("PF00109")]) == ("polyketide synthase", "N4_family_name")
@@ -1129,11 +1165,12 @@ class TestN6TheInterproName:
             assert named(rows[:1], length=300) == ("PF90001 family protein", "N6c_signature_identifier"), family
 
     def test_a_homologous_superfamily_names_a_gene_only_through_a_signed_row(self):
-        # T778: the PI's table names a superfamily; a row nobody has signed (every row of the package's table) gives no name, and an entry the table does not list none
+        # the signed table names a superfamily: an entry the table does not list gives no name, a signed row gives its name, a signed `none` gives none
         assert named([ipr("IPR900001", "Armadillo-like helical", "Homologous_superfamily", 10, 290)], length=300) == (None, None)
-        assert named([ipr("IPR001920", "Asp/Glu racemase", "Homologous_superfamily", 10, 290)], length=300) == (None, None)
-        # a superfamily the class map names is named by its class (rung N4), signed row or not
-        assert named([ipr("IPR011009", "Protein kinase-like domain superfamily", "Homologous_superfamily", 10, 290)], length=300) == ("protein kinase-like domain-containing protein", "N4_family_name")
+        assert named([ipr("IPR001920", "Asp/Glu racemase", "Homologous_superfamily", 10, 290)], length=300) == ("Asp/Glu racemase family protein", "N6b_superfamily_name")
+        assert named([ipr("IPR008964", "Invasin/intimin cell-adhesion fragments", "Homologous_superfamily", 10, 290)], length=300) == (None, None)
+        # a superfamily the class map also names: the signed row names it (the class's name is read after every other rung, and says the same here)
+        assert named([ipr("IPR011009", "Protein kinase-like domain superfamily", "Homologous_superfamily", 10, 290)], length=300) == ("protein kinase-like domain-containing protein", "N6b_superfamily_name")
 
     def test_without_the_protein_length_a_family_names_the_part_it_matches_and_never_the_whole(self):
         # T780: no length, no coverage: "family protein" (the whole protein) cannot be shown, "domain-containing protein" (the part) needs no length

@@ -139,6 +139,8 @@ GPI_CALIBRATION_NAME = "localization/gpi_proxy_calibration.json"
 #: Which TCDB calls count as transport (card T539): its name in the tool run's databases.
 TC_CALLS_NAME = "/".join(tcdb_tr.RULES_FILE)
 CLASS_MAP_FILE = "annotation_class_map.yaml"
+#: The review status of the class map's generic class names (``product_name_curation_status``); absent means ``auto``.
+CLASS_NAME_STATUSES = ("auto", "reviewed")
 #: The two package tables the transposable-element classes read, under ``resources/tf/`` (a class map names them by these paths): the TF
 #: annotator's Pfam families (T276) and the signatures the user signed afterwards (T776), kept apart so the TF annotator's discount is unchanged.
 TE_DOMAINS_TABLE = "tf/te_domains.tsv"
@@ -475,6 +477,9 @@ class Resources:
     #: How the run's input words a starfish YR call (T634): ``candidate captain`` for a whole genome, ``captain`` for a Starship sequence
     #: (:meth:`for_input`); the one place the reconciliation's sentences take that word from (``captain_words.captain_words`` decides which).
     captain_words: CaptainWords = CANDIDATE_CAPTAIN
+    #: The review status of the classes' generic names (the class map's ``product_name_curation_status``: ``auto`` or ``reviewed``). The names are reviewed with the naming
+    #: tables; the classes, their identifiers and their default roles keep the class map's own ``curation_status``.
+    class_product_name_status: str = "auto"
 
     def for_input(self, step_0: bool) -> Resources:
         """These resources spoken in the words of the run's input (T634, board decision 74): for a Starship sequence (``step_0``, the report's
@@ -911,6 +916,8 @@ def parse_resources(
     )
 
     _require(isinstance(class_map, Mapping) and class_map.get("classes"), f"{CLASS_MAP_FILE}: no class")
+    class_product_name_status = str(class_map.get("product_name_curation_status") or "auto")
+    _require(class_product_name_status in CLASS_NAME_STATUSES, f"{CLASS_MAP_FILE}: product_name_curation_status is one of {', '.join(CLASS_NAME_STATUSES)}")
     roles = set(vocab.roles)
     classes: list[ProteinClass] = []
     for index, raw in enumerate(class_map["classes"]):
@@ -1287,6 +1294,7 @@ def parse_resources(
         resistance=resistance,
         structure_te=structure_te,
         enzyme_role=enzyme_rule,
+        class_product_name_status=class_product_name_status,
     )
 
 
@@ -5295,7 +5303,7 @@ def _product_summary(
             "that yields a name that passes the cleaning rules (ENZYME names first), else 'hypothetical protein'. The predicted name "
             "is computed for every gene and never replaces an input product. The naming tables are curation_status "
             + "/".join(sorted({status for _n, _v, _d, status in res.product_names.tables()}))
-            + " until the principal investigator reviews them."
+            + f" and the classes' generic names (the class map's product_name) are {res.class_product_name_status}: a table that says auto or proposed has not been reviewed."
         ),
     }
 
@@ -5383,7 +5391,12 @@ def _run_summary(
         "method": ANNOTATION_RECONCILE_METHOD,
         "resources": {
             POLICIES_FILE: {"version": res.versions["policies"], "sha256": res.policies_sha256},
-            CLASS_MAP_FILE: {"version": res.versions["class_map"], "sha256": res.class_map_sha256, "curation_status": "proposed"},
+            CLASS_MAP_FILE: {
+                "version": res.versions["class_map"],
+                "sha256": res.class_map_sha256,
+                "curation_status": "proposed",
+                "product_name_curation_status": res.class_product_name_status,
+            },
             KO_FILE: {"version": res.versions["primary_metabolism_kos"], "sha256": res.ko_sha256},
             KO_SPECIFICITY_FILE: {
                 "version": res.ko_specificity.version if res.ko_specificity is not None else None,

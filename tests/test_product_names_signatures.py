@@ -38,6 +38,16 @@ VALUES = TOOL_DEFAULTS["bgc_annotate"]
 SIGNED = dataclasses.replace(RULES, superfamilies=RULES.superfamilies.all_proposals_signed(), members=RULES.members.all_proposals_signed())
 
 
+def as_proposed(table: sig.SignatureTable) -> sig.SignatureTable:
+    """The table with no row signed: what it was before the review, and what a row added later is until it is signed."""
+    rows = tuple(dataclasses.replace(row, status="proposed", signed_by=None, signed_on=None) for row in table.rows)
+    return dataclasses.replace(table, curation_status="proposed", rows=rows, by_key={row.key: row for row in rows})
+
+
+#: Every row of the package's two tables is signed (RULES); UNSIGNED reads the same rows as proposals, to show that a name comes only from a signed row.
+UNSIGNED = dataclasses.replace(RULES, superfamilies=as_proposed(RULES.superfamilies), members=as_proposed(RULES.members))
+
+
 def rows_of(case: str) -> tuple[list[rc.Row], int]:
     gene = FIXTURE[case]
     return [
@@ -61,7 +71,7 @@ def name_of(case: str, rules: pn.ProductNameRules = RULES) -> tuple[str | None, 
 
 # --------------------------------------------------------------------------------------- the real records, one for each cause
 
-#: case -> (name and rung as built (unsigned tables give nothing), name and rung if the PI signed every proposed row)
+#: case -> (name and rung if no row of the two tables were signed, name and rung as built: every row is signed)
 REAL = {
     "no_rows": ((None, None), (None, None)),
     "no_signature_that_names": ((None, None), (None, None)),
@@ -107,16 +117,16 @@ class TestTheRealRecords:
         assert set(FIXTURE) == set(REAL)
 
     @pytest.mark.parametrize("case", sorted(REAL))
-    def test_the_name_as_built_and_if_the_pi_signed_every_proposed_row(self, case):
-        built, signed = REAL[case]
-        assert name_of(case) == built, case
-        assert name_of(case, SIGNED) == signed, case
+    def test_the_name_with_no_row_signed_and_as_built_with_every_row_signed(self, case):
+        unsigned, signed = REAL[case]
+        assert name_of(case, UNSIGNED) == unsigned, case
+        assert name_of(case) == name_of(case, SIGNED) == signed, case
 
     def test_a_gene_the_batch_kept_unnamed_is_named_by_the_signature_it_carries(self):
         # 15 of the 20 genes were 'hypothetical protein' in the kept trees (the others are the Domain / Family cases, named by N6 before the rules changed)
         unnamed = [case for case, gene in FIXTURE.items() if gene["kept_source"] == "none"]
         assert len(unnamed) >= 15
-        assert {c for c in unnamed if name_of(c)[0] is None and name_of(c, SIGNED)[0] is not None} >= {"superfamily_kinase_like", "panther_signed_name", "cdd_signed_name"}
+        assert {c for c in unnamed if name_of(c, UNSIGNED)[0] is None and name_of(c)[0] is not None} >= {"superfamily_kinase_like", "panther_signed_name", "cdd_signed_name"}
 
     def test_a_gene_that_carries_a_signature_and_stays_unnamed_says_which_rule_refused_it(self):
         # T780: 2 genes of the 368-Starship batch (SSB0005214.1_g01320, SSB0005275.1_g01220) and no other carry a signature and stay unnamed: a PRINTS fingerprint of a Geminivirus
@@ -127,11 +137,13 @@ class TestTheRealRecords:
         for case in ("no_rows", "no_signature_that_names", "superfamily_p_loop_broad_fold", "panther_signed_none"):
             assert not outcome(case, SIGNED).carries, case
 
-    def test_a_signature_that_waits_for_the_pi_is_listed_and_a_signed_none_is_the_pis_decision(self):
-        waiting = {(a.table, a.key, a.state) for a in outcome("superfamily_kinase_like").awaiting}
+    def test_a_signature_that_waits_for_a_signature_is_listed_and_a_signed_none_is_listed_as_the_decision_it_is(self):
+        waiting = {(a.table, a.key, a.state) for a in outcome("superfamily_kinase_like", UNSIGNED).awaiting}
         assert waiting == {(pn.SUPERFAMILY_FILE, "IPR011009", pn.AWAIT_PROPOSED_NAME)}
-        assert {(a.key, a.state) for a in outcome("superfamily_p_loop_broad_fold").awaiting} == {("IPR027417", pn.AWAIT_PROPOSED_NONE)}
-        assert {(a.key, a.state) for a in outcome("superfamily_p_loop_broad_fold", SIGNED).awaiting} == {("IPR027417", pn.AWAIT_SIGNED_NONE)}
+        assert {(a.key, a.state) for a in outcome("superfamily_p_loop_broad_fold", UNSIGNED).awaiting} == {("IPR027417", pn.AWAIT_PROPOSED_NONE)}
+        # as built every row is signed: nothing waits for a signature, and a signed `none` is listed as the decision it is
+        assert not [a for a in outcome("superfamily_kinase_like").awaiting if a.state in (pn.AWAIT_PROPOSED_NAME, pn.AWAIT_PROPOSED_NONE)]
+        assert {(a.key, a.state) for a in outcome("superfamily_p_loop_broad_fold").awaiting} == {("IPR027417", pn.AWAIT_SIGNED_NONE)}
         assert {(a.key, a.state) for a in outcome("panther_signed_none", SIGNED).awaiting} == {("PANTHER PTHR10039", pn.AWAIT_SIGNED_NONE)}
 
     def test_the_identifier_name_records_the_signature_and_its_release(self):
@@ -172,12 +184,22 @@ def with_superfamilies(text: str) -> pn.ProductNameRules:
 
 
 class TestTheSignedTables:
-    def test_both_tables_are_data_proposed_and_list_what_the_batch_showed(self):
-        assert RULES.superfamilies.curation_status == RULES.members.curation_status == "proposed"
+    def test_both_tables_are_data_reviewed_and_list_what_the_batch_showed(self):
+        assert RULES.superfamilies.curation_status == RULES.members.curation_status == "reviewed"
+        assert (RULES.superfamilies.version, RULES.members.version) == ("1.1.0", "1.1.0")
         assert (RULES.superfamilies.counts()["rows"], RULES.members.counts()["rows"]) == (139, 162)
-        # nothing is signed: the PI signs; a name comes only from a signed row
-        assert RULES.superfamilies.counts()["signed"] == RULES.members.counts()["signed"] == 0
-        assert RULES.superfamilies.counts()["proposed_with_a_name"] == 93 and RULES.members.counts()["proposed_with_a_name"] == 84
+        # every row is signed, the names and the `none` rows alike; a name comes only from a signed row
+        assert (RULES.superfamilies.counts()["signed"], RULES.members.counts()["signed"]) == (139, 162)
+        assert RULES.superfamilies.counts()["signed_with_a_name"] == 93 and RULES.members.counts()["signed_with_a_name"] == 84
+        assert RULES.superfamilies.counts()["signed_none"] == 46 and RULES.members.counts()["signed_none"] == 78
+        assert {(row.signed_by, row.signed_on) for row in (*RULES.superfamilies.rows, *RULES.members.rows)} == {("maintainers", "2026-12-07")}
+
+    def test_a_table_says_reviewed_only_when_every_row_is_signed(self):
+        assert sig.parse_superfamilies(table(HEADER_SF, sf_row(), status="reviewed"), RULES.name_rules.qc).curation_status == "reviewed"
+        # a row added later is proposed, gives no name, and the table says proposed with it
+        later = table(HEADER_SF, sf_row(), sf_row(state="proposed", accession="IPR036879"), status="proposed")
+        assert sig.parse_superfamilies(later, RULES.name_rules.qc).counts()["proposed"] == 1
+        assert as_proposed(RULES.superfamilies).counts()["signed"] == 0 and UNSIGNED.superfamilies.curation_status == "proposed"
 
     def test_a_proposed_row_gives_no_name_a_signed_row_does_and_a_signed_none_gives_none(self):
         case = "superfamily_kinase_like"
@@ -205,6 +227,8 @@ class TestTheSignedTables:
             (table(HEADER_SF, sf_row(name="protein kinase-like protein kinase")), "forms"),
             (table(HEADER_SF, sf_row(name="Uncharacterized kinase domain-containing protein")), "QC"),
             (table(HEADER_SF, sf_row(), sf_row()), "twice"),
+            (table(HEADER_SF, sf_row(), status="approved"), "curation_status must be"),
+            (table(HEADER_SF, sf_row(), sf_row(state="proposed", accession="IPR036879"), status="reviewed"), "only when every row is signed"),
             (table(HEADER_SF, sf_row().replace("\tbasis\t", "\t\t")), "basis"),
         ],
     )
@@ -230,10 +254,9 @@ class TestTheSignedTables:
 
     def test_the_tables_are_part_of_the_reconciliation_version(self):
         res, values = rc.load_resources(), rc.thresholds()
-        text = (NAMING / "superfamily_names.tsv").read_text().replace("\tprotein kinase-like domain-containing protein\tproposed", "\tprotein kinase-like domain-containing protein\tproposed", 1)
-        signed = text.replace(
-            "IPR011009\tProtein kinase-like domain superfamily\tprotein kinase-like domain-containing protein\tproposed\t\t", "IPR011009\tProtein kinase-like domain superfamily\tprotein kinase-like domain-containing protein\tsigned\tpi\t2026-11-12", 1
-        )
+        text = (NAMING / "superfamily_names.tsv").read_text()
+        row = "IPR011009\tProtein kinase-like domain superfamily\tprotein kinase-like domain-containing protein\tsigned\tmaintainers\t2026-12-07"
+        signed = text.replace(row, row.replace("2026-12-07", "2026-12-08"), 1)  # one signature of one row
         assert signed != text
         other = resources_with(tables={pn.SUPERFAMILY_FILE: signed})
         assert rc.reconciliation_version(other, values).split("-")[0] != rc.reconciliation_version(res, values).split("-")[0]
@@ -255,10 +278,10 @@ class TestTheSignedTables:
             if row.name is None:
                 assert row.note, row
 
-    def test_a_broad_fold_is_proposed_none(self):
+    def test_a_broad_fold_is_a_signed_none(self):
         for accession in ("IPR027417", "IPR036397", "IPR012337", "IPR043502", "IPR036691", "IPR009057"):  # P-loop NTPase, RNase H (2), DNA/RNA polymerase, EEP, homeodomain-like
             row = RULES.superfamilies.get(accession)
-            assert row is not None and row.name is None and row.status == "proposed", accession
+            assert row is not None and row.name is None and row.signed and row.note, accession
 
     def test_a_row_is_listed_for_every_signature_the_batch_leaves_to_the_tables(self):
         """The rows are the keys the audit of the 368-Starship batch showed: the six kinds of case above have a row."""
@@ -480,7 +503,7 @@ class TestAFamilyEntryUnderTheCoverageFloor:
     def test_a_panther_family_of_the_signed_table_follows_the_floor_and_a_proposed_row_still_gives_no_name(self):
         assert name_of("panther_family_covering_the_protein", SIGNED) == ("reverse transcriptase family protein", "N6a_signed_member_name")
         assert name_of("panther_family_under_the_floor", SIGNED) == ("reverse transcriptase domain-containing protein", "N6a_signed_member_name")
-        assert name_of("panther_family_under_the_floor") == (None, None)  # the PI has signed no row
+        assert name_of("panther_family_under_the_floor", UNSIGNED) == (None, None)  # a row nobody has signed
         assert pn._family_name_as_part("reverse transcriptase family protein") == "reverse transcriptase domain-containing protein"
         for not_a_family_name in (None, "BTB domain-containing protein", "kinase-like protein", " family protein"):
             assert pn._family_name_as_part(not_a_family_name) is None
@@ -532,8 +555,8 @@ class TestTheIdentifierRung:
     def test_a_name_from_a_table_or_from_n6_outranks_an_identifier(self):
         refused = entry("IPR900001", "Aflatoxin biosynthesis regulator", "Family", 10, 290, feature_id="PF90001")
         superfamily = entry("IPR011009", "Protein kinase-like domain superfamily", "Homologous_superfamily", 20, 250, member="SUPERFAMILY", feature_id="SSF56112")
-        assert best([refused, superfamily]) == ("PF90001 family protein", "N6c_signature_identifier")
-        assert best([refused, superfamily], rules=SIGNED) == ("protein kinase-like domain-containing protein", "N6b_superfamily_name")
+        assert best([refused, superfamily], rules=UNSIGNED) == ("PF90001 family protein", "N6c_signature_identifier")
+        assert best([refused, superfamily]) == best([refused, superfamily], rules=SIGNED) == ("protein kinase-like domain-containing protein", "N6b_superfamily_name")
         assert best([refused, entry("IPR000719", "Protein kinase domain", "Domain", 20, 250, feature_id="PF00069")], rules=SIGNED) == ("protein kinase domain-containing protein", "N6_interpro_name")
 
     def test_the_longer_superfamily_names_the_gene_and_a_signed_member_outranks_a_superfamily(self):
@@ -568,7 +591,7 @@ class TestTheLadderAndTheGuarantee:
         assert [rung for rung, _label in POLICY.rungs] == list(pn.RUNGS)
         assert POLICY.rule_version == "7" and POLICY.signatures.identifier_entry_types == ("Family", "Domain", "Repeat")
         assert POLICY.signatures.identifier_members == ("Pfam", "NCBIFAM", "SMART", "PIRSF", "HAMAP", "PANTHER")
-        assert RULES.name_rules.version == "1.1.0"
+        assert RULES.name_rules.version == "1.1.1"  # 1.1.1: the review status alone
 
     def test_a_policy_without_its_signatures_section_or_with_an_unknown_pattern_is_refused(self):
         text = (RESOURCES / rc.POLICIES_FILE).read_text()
@@ -608,16 +631,26 @@ class TestTheLadderAndTheGuarantee:
             "interproscan_ingest", "domain", "PR00228", "G4", q_start=44, q_end=58,
             qualifiers={"member": "PRINTS", "interpro": "IPR001301", "interpro_type": "Family", "interpro_description": "Geminivirus AL1 replication-associated protein, CLV type"},
         )
-        # (a superfamily no class of the class map names: the protein-kinase-like fold has a class, whose name is rung N4's)
+        # (a superfamily no class of the class map names)
         superfamily = ev(
             "interproscan_ingest", "domain", "SSF53681", "G3", q_start=20, q_end=250,
             qualifiers={"member": "SUPERFAMILY", "interpro": "IPR001920", "interpro_type": "Homologous_superfamily", "interpro_description": "Asp/Glu racemase"},
         )
-        result = run(
-            [ipr("IPR000719", "Protein kinase domain", "Domain", 10, 200, gene="G1", pfam_id="PF00069"), under, superfamily, fingerprint],
-            length=300,
-            genes=["G1", "G2", "G3", "G4"],
-        )
+        rows = [ipr("IPR000719", "Protein kinase domain", "Domain", 10, 200, gene="G1", pfam_id="PF00069"), under, superfamily, fingerprint]
+        # as built the superfamily's row is signed and names the gene
+        built = run(rows, length=300, genes=["G1", "G2", "G3", "G4"])
+        g3 = gene_of(built, "G3")
+        assert (g3.product, g3.product_source) == ("Asp/Glu racemase family protein", "funsuite:N6b_superfamily_name")
+        assert g3.predicted_product_inferences == ["protein motif:InterPro:IPR001920"]
+        assert built.summary["product_names"]["signatures"]["genes_awaiting_signature"] == 0 and built.summary["product_names"]["signatures"]["awaiting"] == []
+        assert built.summary["product_names"]["signatures"]["tables"][pn.SUPERFAMILY_FILE]["curation_status"] == "reviewed"
+        assert built.summary["product_names"]["predicted_product_by_rung"] == {"N6_interpro_name": 2, "N6b_superfamily_name": 1}
+        # the same row before anybody signed it (what a row added later is): no name, and the summary lists the signature as waiting
+        text = (NAMING / "superfamily_names.tsv").read_text()
+        row = "IPR001920\tAsp/Glu racemase\tAsp/Glu racemase family protein\tsigned\tmaintainers\t2026-12-07"
+        assert row in text
+        unsigned = text.replace(row, "IPR001920\tAsp/Glu racemase\tAsp/Glu racemase family protein\tproposed\t\t", 1).replace("# curation_status: reviewed", "# curation_status: proposed", 1)
+        result = run(rows, length=300, genes=["G1", "G2", "G3", "G4"], res=resources_with(tables={pn.SUPERFAMILY_FILE: unsigned}))
         g1, g2, g3, g4 = (gene_of(result, tag) for tag in ("G1", "G2", "G3", "G4"))
         assert (g1.product, g1.product_source) == ("protein kinase domain-containing protein", "funsuite:N6_interpro_name")
         assert g1.predicted_product_inferences == ["protein motif:Pfam:PF00069"]
@@ -693,14 +726,30 @@ class TestTheAuditScript:
         report = capsys.readouterr().out
         assert all(FIXTURE[c]["kept_source"] == "none" for c in cases)  # the kept trees named all seven 'hypothetical protein'
         assert "kept 'hypothetical protein': 7" in report
-        # as built: the inverted Integrase entry (N6) and the locus-tag family (N6c) are named; the signed tables name three more once the PI signs
-        assert "as built (unsigned tables give no name): still unnamed 5 (71.4 % of them); named 2: N6_interpro_name 1, N6c_signature_identifier 1" in report
-        assert "if every proposed row were signed: still unnamed 3 (42.9 % of them); named 4:" in report
-        assert "N6a_signed_member_name 1, N6b_superfamily_name 1" in report
+        # as built every row of the two tables is signed: the inverted Integrase entry (N6), the locus-tag family (N6c) and the two signed rows (N6a, N6b) name four
+        named_four = "still unnamed 3 (42.9 % of them); named 4: N6_interpro_name 1, N6a_signed_member_name 1, N6b_superfamily_name 1, N6c_signature_identifier 1"
+        assert f"as built (a row that is not signed gives no name): {named_four}" in report
+        assert f"if every proposed row were signed: {named_four}" in report
         assert "unnamed although the gene carries a signature that could name it (every proposed row signed): 1" in report and "family_named_after_toxin_cluster_organism" in report
         assert "because a signed 'none' decides the signature gives no name (every proposed 'none' read as signed): 1" in report
-        wait = report.split("wait for the PI")[1]
-        assert "IPR011009" in wait and "PTHR35205" in wait and "PTHR10039" in wait
+        wait = report.split("signatures the two tables give no name for")[1]
+        assert "PTHR10039" in wait and "IPR027417" in wait and "IPR011009" not in wait and "PTHR35205" not in wait  # the two signed `none` rows; no row waits for a signature
+        assert "unlisted 0, proposed 0, signed none 2)" in wait
+
+    def test_it_separates_what_the_tables_give_from_what_signing_the_proposed_rows_would_give(self, tmp_path, capsys, monkeypatch):
+        cases = ["no_rows", "superfamily_kinase_like", "panther_signed_name", "family_names_a_locus_tag", "family_fingerprint_named_after_a_virus_protein", "panther_signed_none", "domain_inverted_integrase"]
+        tree = write_tree(tmp_path, cases)
+        module = audit_module()
+        # the tables read with no row signed: what they were before the review, and what any row added later is
+        unsigned = dataclasses.replace(rc.load_resources(), product_names=UNSIGNED)
+        monkeypatch.setattr(module.rc, "load_resources", lambda: unsigned)
+        assert module.main([str(tree)]) == 0
+        report = capsys.readouterr().out
+        assert "as built (a row that is not signed gives no name): still unnamed 5 (71.4 % of them); named 2: N6_interpro_name 1, N6c_signature_identifier 1" in report
+        assert "if every proposed row were signed: still unnamed 3 (42.9 % of them); named 4:" in report
+        assert "N6a_signed_member_name 1, N6b_superfamily_name 1" in report
+        wait = report.split("signatures the two tables give no name for")[1]
+        assert "IPR011009" in wait and "PTHR35205" in wait and "PTHR10039" in wait and "signed none 0)" in wait
 
     def test_it_reads_a_batch_of_trees_and_writes_one_line_for_each_unnamed_gene(self, tmp_path, capsys):
         batch = tmp_path / "batch"

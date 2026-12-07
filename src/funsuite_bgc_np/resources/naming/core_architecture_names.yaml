@@ -10,19 +10,20 @@
 # Conditions: `classes_all` (every class reached), `classes_none` (none of these reached), `domains_all`, `domains_any` (at least
 # one of) and `domains_none`.
 #
-# The principal investigator reviews every name and every condition below (curation_status: auto until then). Points to look at:
-#   - hr_pks is the card's KS-AT-DH-KR without SAT or PT, with one addition from the Af293 measurement: the KR domain must be
-#     ACTIVE (antiSMASH's kr_activity:active row). Af293's pyr2 (AFUA_6G13930, a KS-AT-DH-KR protein whose KR antiSMASH reads as
-#     inactive) is a non-reducing PKS in the literature and was named "highly reducing" without it. An ER domain is not required;
-#     in the fungal PKS literature a reducing PKS without an ER domain is "partially reducing": add a rule here if the PI wants
-#     that distinction.
+# Every name and every condition below was reviewed (curation_status: reviewed, 2026-12-07). What the conditions rest on:
+#   - hr_pks is KS-AT-DH-KR-ER without SAT or PT: in the fungal PKS literature "highly reducing" means the full KR-DH-ER set.
+#     The KR domain must be ACTIVE (antiSMASH's kr_activity:active row): Af293's pyr2 (AFUA_6G13930, a KS-AT-DH-KR protein whose
+#     KR antiSMASH reads as inactive) is a non-reducing PKS in the literature and was named "highly reducing" without that check.
+#   - pr_pks is the same protein with no ER domain: "partially reducing polyketide synthase" (since 1.1.0; such a protein was
+#     named "highly reducing" before). The name states the domains the protein has: a domain search cannot tell whether a
+#     separate enoyl reductase acts with it, as in lovastatin biosynthesis.
 #   - nr_pks asks for the PT (product template) domain, the non-reducing hallmark; a SAT domain is not required (a PT-less
 #     SAT-KS-AT-DH protein is not named non-reducing).
-#   - the hybrid rule names a PKS-NRPS from its two classes; T284 may refine the NR-PKS groups.
+#   - the hybrid rule names a PKS-NRPS from its two classes, whatever its reducing domains.
 
-version: "1.0.0"
+version: "1.1.0"  # 1.1.0: hr_pks requires the ER domain (PKS_ER) and the new rule pr_pks names a KS-AT-DH-KR protein without one; the table is reviewed
 method: funsuite-heuristic:core-architecture-name
-curation_status: auto
+curation_status: reviewed
 domain_feature_type: antismash_nrps_pks_domain
 
 rules:
@@ -36,8 +37,13 @@ rules:
   - id: hr_pks
     name: highly reducing polyketide synthase
     classes_all: [polyketide_synthase]
-    domains_all: [PKS_KS, PKS_AT, PKS_DH, PKS_KR, "kr_activity:active"]
+    domains_all: [PKS_KS, PKS_AT, PKS_DH, PKS_KR, PKS_ER, "kr_activity:active"]
     domains_none: [SAT, PT]
+  - id: pr_pks
+    name: partially reducing polyketide synthase
+    classes_all: [polyketide_synthase]
+    domains_all: [PKS_KS, PKS_AT, PKS_DH, PKS_KR, "kr_activity:active"]
+    domains_none: [SAT, PT, PKS_ER]
   - id: type_iii_pks
     name: type III polyketide synthase
     classes_all: [type_iii_polyketide_synthase]
