@@ -5,10 +5,10 @@ BGC0000037,active,Aspergillus nidulans FGSC A4,227321,strain,cichorine,1,1,0,0,c
 BGC0000057,active,Aspergillus nidulans FGSC A4,227321,strain,F9775A; F9775B; orsellinic acid,10,8,0,2,orsellinic_acid_F9775
 BGC0000101,active,Aspergillus nidulans FGSC A4,227321,strain,emodin; monodictyphenone; shamixanthone,12,12,0,0,monodictyphenone
 BGC0000107,active,Aspergillus nidulans FGSC A4,227321,strain,naphthopyrone,1,1,0,0,naphthopyrone_wA
-BGC0000152,active,Aspergillus nidulans,162425,species_level_strain_not_stated,sterigmatocystin,17,4,0,13,not included
+BGC0000152,active,Aspergillus nidulans,162425,species_level_strain_not_stated,sterigmatocystin,17,4,0,13,sterigmatocystin
 BGC0000442,active,Aspergillus nidulans FGSC A4,227321,strain,terrequinone A,5,5,0,0,terrequinone_A
 BGC0000673,active,Aspergillus nidulans FGSC A4,227321,strain,"pimara-8(14),15-diene",3,3,0,0,pimara_8_14_15_diene
-BGC0000680,retired,Aspergillus nidulans FGSC A4,227321,strain,austinol; dehydroaustinol,0,0,0,0,not included
+BGC0000680,retired,Aspergillus nidulans FGSC A4,227321,strain,austinol; dehydroaustinol,0,0,0,0,austinol_cluster_A
 BGC0000684,active,Aspergillus nidulans FGSC A4,227321,strain,asperthecin,7,7,0,0,asperthecin
 BGC0000959,active,Aspergillus nidulans FGSC A4,227321,strain,aspyridone A; aspyridone B,9,9,0,0,aspyridone
 BGC0001121,retired,Aspergillus nidulans FGSC A4,227321,strain,orsellinic acid,0,0,0,0,not included

@@ -1,6 +1,4 @@
 candidate,kind,mibig_accession,mibig_status,mibig_organism,organism_match,n_proteins,n_exact,reason,detail
-sterigmatocystin,mibig_entry,BGC0000152,active,Aspergillus nidulans,species_level_strain_not_stated,17,4,sterigmatocystin: only 4 of 17 MIBiG proteins are identical to proteins of the pinned annotation (the entry holds proteins of older gene models); the cluster is not mapped,
-austinol; dehydroaustinol,mibig_entry,BGC0000680,retired,Aspergillus nidulans FGSC A4,strain,0,0,"MIBiG status retired; the entry has no protein table in the installed tables, so no locus tag can be mapped",
 orsellinic acid,mibig_entry,BGC0001121,retired,Aspergillus nidulans FGSC A4,strain,0,0,"MIBiG status retired; the entry has no protein table in the installed tables, so no locus tag can be mapped",
 biotin,mibig_entry,BGC0001238,active,Aspergillus nidulans,species_level_strain_not_stated,3,2,"biotin biosynthesis (primary metabolism: a vitamin, not a specialised-metabolite cluster)",
 biotin,mibig_entry,BGC0001239,active,Aspergillus nidulans,species_level_strain_not_stated,3,3,"biotin biosynthesis (primary metabolism: a vitamin, not a specialised-metabolite cluster); second MIBiG entry of the same locus",

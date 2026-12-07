@@ -21,6 +21,9 @@ FGSG_02327	NC_026474.1	+	7529060	7530852			hypothetical protein
 FGSG_02328	NC_026474.1	-	7531227	7533451			hypothetical protein
 FGSG_02329	NC_026474.1	+	7533805	7535085			hypothetical protein
 FGSG_02330	NC_026474.1	-	7535340	7537245			hypothetical protein
+FGSG_02395	NC_026474.1	-	7714027	7720348			hypothetical protein
+FGSG_02397	NC_026474.1	+	7730412	7731306			hypothetical protein
+FGSG_02398	NC_026474.1	-	7731510	7732557			hypothetical protein
 FGSG_03340	NC_026475.1	-	7172433	7180957			hypothetical protein
 FGSG_03529	NC_026475.1	+	6669088	6670047			hypothetical protein
 FGSG_03530	NC_026475.1	-	6666895	6667669			hypothetical protein
@@ -73,6 +76,8 @@ FGSG_11657	NC_026474.1	-	167833	170927			hypothetical protein
 FGSG_11658	NC_026474.1	-	171412	172428			hypothetical protein
 FGSG_11659	NC_026474.1	-	177410	190857			hypothetical protein
 FGSG_11660	NC_026474.1	-	195086	197940			hypothetical protein
+FGSG_12126	NC_026474.1	+	7721881	7728756			hypothetical protein
+FGSG_12127	NC_026474.1	+	7729334	7730203			hypothetical protein
 FGSG_12341	NC_026475.1	+	5543546	5545547			hypothetical protein
 FGSG_12342	NC_026475.1	+	5545692	5547629			hypothetical protein
 FGSG_13878	NC_026476.1	+	6044155	6078232			hypothetical protein

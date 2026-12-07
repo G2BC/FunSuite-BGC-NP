@@ -16,3 +16,6 @@ Pc21g15450	NW_003020110.1	+	3644030	3645882			hypothetical protein
 Pc21g15460	NW_003020110.1	-	3646230	3647739			hypothetical protein
 Pc21g15470	NW_003020110.1	-	3649100	3650745			hypothetical protein
 Pc21g15480	NW_003020110.1	+	3651282	3658739			hypothetical protein
+Pc21g21370	NW_003020110.1	-	5029232	5030506	AAT		acyl-coenzyme A:isopenicillin N acyltransferase (acyltransferase) AAT/PenDE-Penicillium chrysogenum
+Pc21g21380	NW_003020110.1	-	5032005	5033000	ips		isopenicillin N synthase ips/PcbC-Penicillium chrysogenum
+Pc21g21390	NW_003020110.1	+	5034016	5045386	pcbAB		alpha-aminoadipyl-cysteinyl-valine synthetase pcbAB/acvA-Penicillium chrysogenum [putative sequencing error]

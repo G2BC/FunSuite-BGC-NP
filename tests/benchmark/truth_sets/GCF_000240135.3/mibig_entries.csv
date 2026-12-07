@@ -1,7 +1,7 @@
 mibig_accession,status,organism,taxid,organism_match,compounds,n_proteins,n_exact,n_ambiguous,n_unmapped,disposition
 BGC0000930,active,Fusarium graminearum,5518,species_level_strain_not_stated,nivalenol; 4-acetylnivalenol,9,0,0,9,not included
 BGC0000931,retired,Fusarium graminearum,5518,species_level_strain_not_stated,trichothecene,0,0,0,0,not included
-BGC0001057,active,Fusarium graminearum,5518,species_level_strain_not_stated,zearalenone,11,4,0,7,not included
+BGC0001057,active,Fusarium graminearum,5518,species_level_strain_not_stated,zearalenone,11,4,0,7,zearalenone
 BGC0001277,active,Fusarium graminearum,5518,species_level_strain_not_stated,15-acetyldeoxynivalenol; 3-decalonectrin,22,14,0,8,trichothecene_15ADON
 BGC0001545,active,Fusarium graminearum PH-1,229533,strain,chrysogine,6,6,0,0,chrysogine
 BGC0001600,active,Fusarium graminearum,5518,species_level_strain_not_stated,fusarielin H,8,5,0,3,fusarielin_H

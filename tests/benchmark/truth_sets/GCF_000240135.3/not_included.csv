@@ -1,7 +1,6 @@
 candidate,kind,mibig_accession,mibig_status,mibig_organism,organism_match,n_proteins,n_exact,reason,detail
 nivalenol; 4-acetylnivalenol,mibig_entry,BGC0000930,active,Fusarium graminearum,species_level_strain_not_stated,9,0,nivalenol and 4-acetylnivalenol: species-level entry of a nivalenol-chemotype strain; none of its 9 proteins is identical in PH-1 (a deoxynivalenol chemotype),
 trichothecene,mibig_entry,BGC0000931,retired,Fusarium graminearum,species_level_strain_not_stated,0,0,"MIBiG status retired; the entry has no protein table in the installed tables, so no locus tag can be mapped",
-zearalenone,mibig_entry,BGC0001057,active,Fusarium graminearum,species_level_strain_not_stated,11,4,"zearalenone: species-level entry; 4 of 11 proteins are identical in PH-1 and the two PKS genes (PKS4, PKS13) are not among them, so no backbone locus tag is mapped",
 gramillin A; gramillin B,mibig_entry,BGC0002178,retired,Fusarium graminearum PH-1,strain,0,0,"MIBiG status retired; the entry has no protein table in the installed tables, so no locus tag can be mapped",
 FDDP-D; FDDP-E; BR-051; Higginsianin B; FDDP-B,mibig_entry,BGC0002428,retired,Fusarium graminearum PH-1,strain,0,0,"MIBiG status retired; the entry has no protein table in the installed tables, so no locus tag can be mapped",
 BGC0002938,mibig_entry,BGC0002938,retired,Fusarium graminearum F15,species_level_strain_not_stated,0,0,"MIBiG status retired; the entry has no protein table in the installed tables, so no locus tag can be mapped",

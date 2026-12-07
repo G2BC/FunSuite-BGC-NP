@@ -5,11 +5,12 @@ ASM265v1) that the 2026-10-23 audit curated, versioned here so that a regression
 and every later benchmark measure against one fixed, cited set. The audit's file
 (`docs/remediation/audit_2026-10-23/af293_ground_truth.csv`, sha256
 `254a579e9814c30b75fa4e35a5b8e952e8648996bb78ca60880bc69b46cf5834`) is copied cell for cell; T459 appended columns and checked
-what the file states. Nothing in the audit's 19 columns was changed.
+what the file states. Nothing in the audit's 19 columns was changed. The last column, `curation_status`, says `reviewed` for all 21
+rows: they were accepted as they stand in the review of the truth sets (2026-12-07).
 
 | file | what it holds |
 | --- | --- |
-| `af293_ground_truth.csv` | the audit's 19 columns, unchanged and in order, then the 8 T459 columns below; one row per cluster |
+| `af293_ground_truth.csv` | the audit's 19 columns, unchanged and in order, then the 8 appended columns below and `curation_status`; one row per cluster |
 | `af293_locus_tags.tsv` | the RefSeq coordinates of the 158 locus tags of the clusters: contig, strand, gene and CDS extents (1-based inclusive, as the GFF3 gives them), RefSeq gene symbol, cluster; written by `build_locus_tags.py` |
 | `build_locus_tags.py` | rebuilds the table from the RefSeq GFF3 (`python build_locus_tags.py <gff3> [--check]`); standard library only, downloads nothing |
 
@@ -103,7 +104,7 @@ backbone gene counts for recall (a backbone gene inside a consensus BGC) and no 
    *Aspergillus fumigatus* Af293 (entry versions 3 and 5) with 5 to 15 gene rows (`mibig_check` has each count); the four
    accessions the audit calls retired or pending (BGC0000361, BGC0002980, BGC0003024, BGC0002845) have no active entry, which is
    consistent with the audit and is not proof of retirement (MIBiG's own retirement reasons are the audit's text).
-4. **Symbol gaps (not a correction; the PI's sign-off is needed)**: for four clusters the audit's `boundary_basis` says "RefSeq
+4. **Symbol gaps (not a correction; accepted as they stand in the review of the set)**: for four clusters the audit's `boundary_basis` says "RefSeq
    gene names" but the RefSeq file checked gives gene symbols to fewer locus tags than the basis implies: `sphingofungin` 0 of 8
    (the basis says `sphA..sphH`), `fumivaline_crm` 2 of 4, `xanthocillin` 6 of 7, `sartorypyrone` 1 of 9. The locus-tag mapping of
    those clusters rests on the cited paper and the MIBiG entry (an A1163 ortholog for sphingofungin), not on RefSeq symbols.
@@ -124,6 +125,7 @@ paper's DOI and title, and for a boundary class the experiment that delimits it.
   pins the counts of the classes, so the PR changes that line in the test as well, visibly.
 - A new cluster needs a primary DOI with its title, its RefSeq locus tags (rebuild `af293_locus_tags.tsv` with
   `build_locus_tags.py` and the GFF3), its evidence class and its checks.
+- A new or changed row says `curation_status: auto` until it has been read, and no metric is published on an `auto` row.
 - The files are ignored by `.gitignore` (`*.csv`, `*.tsv`): add them with `git add -f`.
 
 ## Regression test (T449 part (b))
@@ -178,8 +180,8 @@ reuses (the real tree has no top-level `corefinder/` or `bigscape/`).
 
 ## Not done here
 
-- The set is the audit's 21 clusters. It has not been signed off by the PI cluster by cluster (the plan marks that for every
-  genome's set), and nothing here makes the 8 `mibig_locus` boundaries experimental.
-- The five held-out genomes have draft, unsigned truth sets in `tests/benchmark/truth_sets/` (the same evidence classes and the same columns the benchmark script reads);
-  Af293 is the project's regression fixture and is not a held-out genome.
+- The set is the audit's 21 clusters. The review accepted the rows as they stand; it did not derive them again, and nothing here
+  makes the 8 `mibig_locus` boundaries experimental.
+- The five held-out genomes have their truth sets in `tests/benchmark/truth_sets/` (the same evidence classes and the same columns the benchmark script reads; that folder's
+  README says which rows are reviewed); Af293 is the project's regression fixture and is not a held-out genome.
 - The MIBiG and FunBGCs entries are pinned only as far as `mibig_check` records (MIBiG 4.0 entry versions); FunBGCs is not used.

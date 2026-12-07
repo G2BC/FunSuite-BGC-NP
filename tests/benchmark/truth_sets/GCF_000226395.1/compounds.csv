@@ -18,3 +18,7 @@ roquefortine_meleagrin,roquefortine C,SPWSUFUPTSJWNG-JJUKSXGLSA-N,MIBiG,BGC00004
 roquefortine_meleagrin,roquefortine D,IQVNREJWRXOHEO-UHFFFAOYSA-N,MIBiG,BGC0000420,
 sorbicillin,sorbicillin,RKKPUBAAIGFXOG-YTXTXJHMSA-N,MIBiG,BGC0001404,
 conidiogenone,conidiogenone,VXPSMCORCRBNAO-TYVLEIALSA-N,MIBiG,BGC0002320,
+penicillin,benzylpenicillin,JGSARLDLIJGVTE-MBNYWOFBSA-N,PubChem (exact name),,"penicillin G. MIBiG (BGC0000405) draws the sodium salt, whose key FCPVYOBCFFNJFS-LQDWTQKMSA-M has another first block"
+penicillin,phenoxymethylpenicillin,BPLBGHOLXOTWMN-MBNYWOFBSA-N,PubChem (exact name),,penicillin V; MIBiG (BGC0000405) has no structure for it
+penicillin,isopenicillin N,MIFYHUACUWQUKT-GTQWGBSQSA-N,MIBiG,BGC0000405,PubChem gives the same key for the exact name
+penicillin,δ-(L-α-aminoadipyl)-L-cysteine-D-valine,BYEIJZFKOAXBBV-ATZCPNFKSA-M,MIBiG,BGC0000405,the tripeptide intermediate; MIBiG draws the anion (the key ends in M)

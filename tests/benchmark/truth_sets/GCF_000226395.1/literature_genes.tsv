@@ -1,0 +1,4 @@
+cluster	gene	locus_tag	annotation_protein	uniprot_accession	uniprot_locus_names	uniprot_refseq	row_references_cited	sequence_check
+penicillin	penDE	Pc21g21370	XP_002569112.1	B6HLT9	PCH_Pc21g21370	XP_002569112.2	https://doi.org/10.1038/nbt0190-39;https://doi.org/10.1038/nbt.1498	identical
+penicillin	pcbC	Pc21g21380	XP_002569113.1	B6HLU0	PCH_Pc21g21380	XP_002569113.2	https://doi.org/10.1038/nbt0190-39;https://doi.org/10.1038/nbt.1498	identical
+penicillin	pcbAB	Pc21g21390	XP_002569114.1	B6HLU1	PCH_Pc21g21390	XP_002569114.2	https://doi.org/10.1038/nbt0190-39;https://doi.org/10.1038/nbt.1498	3737 of 3745 aligned residues identical (99.8 %), residues 2 to 3746 of the entry's 3746; the annotation's model has 3790 residues
