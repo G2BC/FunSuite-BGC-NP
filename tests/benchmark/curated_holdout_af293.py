@@ -1,8 +1,8 @@
 """T607 maintainer script (not a test): leave-own-strain / -species / -genus-out evaluation of curated matching on Af293, from KEPT DIAMOND tables. No tool, no search, no download.
 
 AF293-ONLY, RETRIEVAL-HEAVY: Af293 is the source organism of its own references, so the mode ``none`` measures retrieval and the three hold-out modes (T607 task 1,
-``bgc_annotate/curated_holdout.py``) remove the entries the genome could have contributed. This is NOT the PI's held-out set (decision 56): the held-out genomes and their truth sets do
-not exist in the repository.
+``bgc_annotate/curated_holdout.py``) remove the entries the genome could have contributed. This is NOT a measurement on the held-out genomes: their truth sets are in
+``tests/benchmark/truth_sets/`` and are read with the optional arguments below.
 
 Truth (a stated PROXY, no PI truth set): the compounds of the cluster's own MIBiG accession in ``tests/fixtures/af293/af293_ground_truth.csv`` (T459) as T597's compound table holds them
 (active or retired entry), by InChIKey skeleton (first block). A cluster with no accession or no structured compound has no truth compound. A congener (S2 only): the best record has a
@@ -12,9 +12,9 @@ Writes <out dir>/holdout.json (every number, with the run id and input hashes) a
 report because no join report exists for that older tree: the same RDKit comparisons as ``curated_join.benchmark_rows``).
 
 usage: python tests/benchmark/curated_holdout_af293.py <expected code root (the src dir)> <tree (sample dir)> tests/fixtures/af293/af293_ground_truth.csv <out dir> [<genome taxid> [<genome label>]]
-The two optional arguments (default 330879 and af293) read another genome's truth file, for example a draft of ``tests/benchmark/truth_sets/<assembly>/clusters.csv`` once the principal
-investigator has signed it (``curation_status`` is ``auto`` until then; the file's ``cluster``, ``contig``, ``start``, ``end``, ``locus_tags``, ``backbone_genes`` and ``mibig_accession``
-columns are the ones read here); the tree must be that genome's.
+The two optional arguments (default 330879 and af293) read another genome's truth file, for example ``tests/benchmark/truth_sets/<assembly>/clusters.csv`` (the file's ``cluster``,
+``contig``, ``start``, ``end``, ``locus_tags``, ``backbone_genes`` and ``mibig_accession`` columns are the ones read here); the tree must be that genome's. A row whose
+``curation_status`` is ``auto`` has not been read in the review of the sets: it is left out of every number, and the count of such rows is printed and written to holdout.json.
 environment: FUNSUITE_REFHITS_DIR FUNSUITE_TAXDUMP_DIR FUNSUITE_CURATED_BGC_DIR FUNSUITE_MIBIG_BLAST_ENV (the installed assets, as for curated_match_af293_labels.py)
 """
 import csv, hashlib, json, re, sys, datetime
@@ -97,7 +97,11 @@ def outcome(cluster, best, truth_skeletons, truth_classes):
     return ho.ClusterOutcome(cluster, best.label, attached, truth_skeletons, congener)
 
 per_mode, per_cluster, records_none = {m: [] for m in ho.HOLDOUT_MODES}, {m: {} for m in ho.HOLDOUT_MODES}, {}
-rows_truth = list(csv.DictReader(open(truth)))
+rows_read = list(csv.DictReader(open(truth)))
+rows_truth = [r for r in rows_read if r.get("curation_status") != "auto"]  # a row not yet read in the review gives no number
+not_reviewed = sorted(r["cluster"] for r in rows_read if r.get("curation_status") == "auto")
+if not_reviewed:
+    print(f"left out, curation_status auto ({len(not_reviewed)}): {', '.join(not_reviewed)}")
 for r in rows_truth:
     tags = tuple(r["locus_tags"].split(";"))
     backbone = tuple(t for t in tags if t in r["backbone_genes"])
@@ -161,6 +165,7 @@ with open(out / "curated_vs_predicted.tsv", "w", newline="") as fh:
 def plain(v): return {"k": v.k, "n": v.n, "rate": v.rate, "low": v.low, "high": v.high, "text": v.text()} if isinstance(v, ho.Interval) else v
 result = {"run_id": run_id, "scope": ("Af293 only; retrieval-heavy; not the PI's held-out set" if GENOME_LABEL == "af293" else f"{GENOME_LABEL}; retrieval-heavy unless the genome is held out of the references"), "tree": str(sample), "diamond_tables": len(tables), "diamond_sha256": digest.hexdigest(),
           "curated_provenance": catalog.provenance, "match_rule_version": rule.rule_version, "genome_taxid": GENOME_TAXID,
+          "truth_rows": len(rows_truth), "truth_rows_left_out_not_reviewed": not_reviewed,
           "holdouts": {m: ho.holdout_record(m, run_id=run_id) for m in ho.HOLDOUT_MODES},
           "scores": {m: {k: plain(v) for k, v in s.items()} for m, s in scores.items()}, "d_c2": check, "per_cluster": per_cluster, "curated_vs_predicted": dict(vs_summary)}
 (out / "holdout.json").write_text(json.dumps(result, indent=1, default=str))

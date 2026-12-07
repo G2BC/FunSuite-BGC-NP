@@ -27,3 +27,8 @@ aspernidgulene,aspernidgulene A2,FTWALXVHOVPIMY-ODGBNMGXSA-N,PubChem (exact name
 aspernidgulene,aspernidgulene B1,QRNBVOYUUUAEPL-YVCRGICASA-N,PubChem (exact name),BGC0001998,
 asperlin,(+)-asperlin,SPKNARKFCOPTSY-XWPZMVOTSA-N,MIBiG,BGC0002180,
 asperlin,"(2Z,4Z,6E)-octa-2,4,6-trienoic acid",IAAPVNQZSBLWKH-BFLHYJCASA-N,MIBiG,BGC0002180,
+sterigmatocystin,sterigmatocystin,UTSVPXMQSFGQTM-DCXZOGHSSA-N,MIBiG,BGC0000152,PubChem gives the same key for the exact name
+austinol_cluster_A,austinol,DNKFADXVMUNRRM-NYCRJNSTSA-N,MIBiG (retired entry),BGC0000680,PubChem gives the same key for the exact name
+austinol_cluster_A,dehydroaustinol,IQBUQLYYAHHCGX-GETWQMLSSA-N,MIBiG (retired entry),BGC0000680,PubChem gives IQBUQLYYAHHCGX-LRSNFHFMSA-N for the exact name: the same first block and another stereo block
+austinol_cluster_B,austinol,DNKFADXVMUNRRM-NYCRJNSTSA-N,MIBiG (retired entry),BGC0000680,PubChem gives the same key for the exact name
+austinol_cluster_B,dehydroaustinol,IQBUQLYYAHHCGX-GETWQMLSSA-N,MIBiG (retired entry),BGC0000680,PubChem gives IQBUQLYYAHHCGX-LRSNFHFMSA-N for the exact name: the same first block and another stereo block

@@ -1,8 +1,9 @@
-"""Reader of the draft truth sets of the held-out genomes (``tests/benchmark/truth_sets/<assembly>/``).
+"""Reader of the truth sets of the held-out genomes (``tests/benchmark/truth_sets/<assembly>/``).
 
 One folder per assembly. ``clusters.csv`` has the columns that ``tests/benchmark/curated_holdout_af293.py`` reads (``cluster``, ``contig``, ``start``,
 ``end``, ``locus_tags`` separated by ``;``, ``backbone_genes``, ``mibig_accession``) plus the columns of the README, so the benchmark script reads it
-unchanged. Every row is a draft: ``curation_status`` is ``auto`` until the principal investigator signs the set.
+unchanged. ``curation_status`` is ``reviewed`` for a row that was accepted in the review of the sets and ``auto`` for a row that was drafted and
+not yet read: a metric is published on reviewed rows only (``load_clusters(assembly, reviewed_only=True)``).
 
 Coordinates are 1-based inclusive CDS extents of the RefSeq annotation of the assembly, as in ``tests/fixtures/af293/``.
 """
@@ -29,9 +30,14 @@ ASSEMBLIES: dict[str, str] = {
 }
 
 EVIDENCE_CLASSES = ("experimentally_bounded", "literature_gene_set")
-#: What the entry's organism says about the assembly's strain. ``not_assessed``: a row that comes from the literature and not from a MIBiG entry.
-ORGANISM_MATCHES = ("strain", "species_level_strain_not_stated", "not_assessed")
-LOCUS_TAG_BASES = ("exact_protein_sequence", "annotation_gene_symbol")
+#: ``reviewed``: the row was accepted in the review of the sets. ``auto``: drafted, not yet read.
+CURATION_STATUSES = ("auto", "reviewed")
+#: What the entry's organism says about the assembly's strain. ``strain_by_sequence_record``: the entry is filed under the species or under another
+#: species name, and the sequence record of its locus names the strain. ``not_assessed``: a row with no MIBiG entry.
+ORGANISM_MATCHES = ("strain", "species_level_strain_not_stated", "strain_by_sequence_record", "not_assessed")
+#: How a row's locus tags were found. ``literature_gene_names``: the genes a primary paper names, each placed through the reviewed UniProtKB entry of the
+#: gene (``literature_genes.tsv`` has one line per locus tag); the row's MIBiG entry, if any, is named for its compounds and its gene set is not used.
+LOCUS_TAG_BASES = ("exact_protein_sequence", "annotation_gene_symbol", "literature_gene_names")
 KEY_SOURCES = ("MIBiG", "MIBiG (retired entry)", "PubChem (exact name)", "PubChem (CID)")
 
 CLUSTER_COLUMNS = (
@@ -48,15 +54,21 @@ ENTRY_COLUMNS = (
     "mibig_accession", "status", "organism", "taxid", "organism_match", "compounds", "n_proteins", "n_exact", "n_ambiguous", "n_unmapped", "disposition",
 )
 COORDINATE_COLUMNS = ("locus_tag", "contig", "strand", "cds_start", "cds_end", "gene_symbol", "old_locus_tag", "product")
+#: ``literature_genes.tsv``: one line per locus tag of a ``literature_gene_names`` row (a folder without such a row has no file).
+LITERATURE_GENE_COLUMNS = (
+    "cluster", "gene", "locus_tag", "annotation_protein", "uniprot_accession", "uniprot_locus_names", "uniprot_refseq", "row_references_cited",
+    "sequence_check",
+)
 
 DOI_URL = re.compile(r"https://doi\.org/10\.\d{4,9}/\S+")
 INCHIKEY = re.compile(r"[A-Z]{14}-[A-Z]{10}-[A-Z]")
 MIBIG_ACCESSION = re.compile(r"BGC\d{7}")
+UNIPROT_ACCESSION = re.compile(r"[OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9](?:[A-Z][A-Z0-9]{2}[0-9]){1,2}")
 
 
 @dataclass(frozen=True)
 class TruthCluster:
-    """One drafted cluster: what a benchmark needs of a row."""
+    """One cluster: what a benchmark needs of a row."""
 
     name: str
     contig: str
@@ -74,6 +86,11 @@ class TruthCluster:
     def scores_boundary(self) -> bool:
         """A backbone-only cluster counts for recall only; its boundary is never scored."""
         return not self.backbone_only
+
+    @property
+    def reviewed(self) -> bool:
+        """The row was accepted in the review of the sets; a row that is still ``auto`` supports no published metric."""
+        return self.curation_status == "reviewed"
 
 
 def read_table(assembly: str, name: str, delimiter: str = ",") -> list[dict[str, str]]:
@@ -97,6 +114,16 @@ def coordinates(assembly: str) -> dict[str, dict[str, str]]:
     return {row["locus_tag"]: row for row in read_table(assembly, "locus_tag_coordinates.tsv", "\t")}
 
 
+def literature_genes(assembly: str) -> list[dict[str, str]]:
+    """The gene, reviewed UniProtKB entry and sequence check behind each locus tag of the ``literature_gene_names`` rows (``literature_genes.tsv``).
+
+    Empty for an assembly that has no such row: the file is then absent.
+    """
+    if not (FOLDER / assembly / "literature_genes.tsv").is_file():
+        return []
+    return read_table(assembly, "literature_genes.tsv", "\t")
+
+
 def cluster_of(row: dict[str, str]) -> TruthCluster:
     tags = tuple(row["locus_tags"].split(";")) if row["locus_tags"] else ()
     backbone = tuple(row["backbone_genes"].split(";")) if row["backbone_genes"] else ()
@@ -115,5 +142,7 @@ def cluster_of(row: dict[str, str]) -> TruthCluster:
     )
 
 
-def load_clusters(assembly: str) -> list[TruthCluster]:
-    return [cluster_of(row) for row in read_table(assembly, "clusters.csv")]
+def load_clusters(assembly: str, reviewed_only: bool = False) -> list[TruthCluster]:
+    """The clusters of an assembly; with ``reviewed_only`` the rows a metric may be published on."""
+    clusters = [cluster_of(row) for row in read_table(assembly, "clusters.csv")]
+    return [c for c in clusters if c.reviewed] if reviewed_only else clusters

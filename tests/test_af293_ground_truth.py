@@ -24,10 +24,12 @@ from af293_ground_truth import (
     AUDIT_CSV,
     BOUNDARY_SOURCES,
     CONTIG_OF_CHROMOSOME,
+    CURATION_STATUSES,
     DOI_URL,
     EVIDENCE_CLASSES,
     FIXTURE_DIR,
     LOCUS_TAG,
+    REVIEW_COLUMNS,
     SCORING_USES,
     T459_COLUMNS,
     load_ground_truth,
@@ -50,7 +52,7 @@ class TestTheFile:
         assert len(ROWS) == 21
         assert len(set(NAMES)) == 21
         with (FIXTURE_DIR / "af293_ground_truth.csv").open(newline="", encoding="utf-8") as handle:
-            assert tuple(next(csv.reader(handle))) == AUDIT_COLUMNS + T459_COLUMNS
+            assert tuple(next(csv.reader(handle))) == AUDIT_COLUMNS + T459_COLUMNS + REVIEW_COLUMNS
 
     def test_audit_cells_are_copied_unchanged(self):
         # A correction to a number of the audit goes in a T459 column or note, never in these cells (README.md).
@@ -64,9 +66,14 @@ class TestTheFile:
     def test_no_cell_is_empty_but_the_ones_that_may_be(self):
         may_be_empty = {"notes", "t459_note", "mibig_evidence"}
         for row in ROWS:
-            for column in AUDIT_COLUMNS + T459_COLUMNS:
+            for column in AUDIT_COLUMNS + T459_COLUMNS + REVIEW_COLUMNS:
                 if column not in may_be_empty:
                     assert row[column].strip(), f"{row['cluster']}: {column} is empty"
+
+    def test_every_row_was_accepted_in_the_review(self):
+        # The 21 rows were reviewed as they stand; a row added or changed later is ``auto`` until it is read (README.md).
+        assert all(row["curation_status"] in CURATION_STATUSES for row in ROWS)
+        assert [row["cluster"] for row in ROWS if row["curation_status"] != "reviewed"] == []
 
     def test_readme_states_how_a_change_is_made(self):
         text = (FIXTURE_DIR / "README.md").read_text(encoding="utf-8").lower()

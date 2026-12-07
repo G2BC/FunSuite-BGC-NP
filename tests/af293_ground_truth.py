@@ -34,6 +34,9 @@ T459_COLUMNS = (
     "evidence_class", "boundary_source", "scoring_use", "refseq_check", "refseq_symbols", "doi_check", "mibig_check",
     "t459_note",
 )
+#: The review column, last in the file: ``reviewed`` once the row was accepted in the review of the truth sets, ``auto`` before.
+REVIEW_COLUMNS = ("curation_status",)
+CURATION_STATUSES = ("auto", "reviewed")
 
 #: The evidence class of a cluster's boundary. The two named classes are never pooled unnamed (plan section 7, Q8);
 #: ``not_stated`` is what the audit's file leaves open (a backbone-only cluster has no boundary).
