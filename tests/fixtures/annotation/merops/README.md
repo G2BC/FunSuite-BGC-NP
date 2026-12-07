@@ -56,4 +56,4 @@ https://www.gnu.org/copyleft/lgpl.html, which serves the GNU Lesser General Publ
 files are part of that Library and are conveyed under the same licence, unchanged but for their line ends, with its text
 (`COPYING.LIB`, version 2); EMBL-EBI's terms of use add no restriction. Cite
 Rawlings et al. 2018, *Nucleic Acids Res.* 46:D624-D632, doi:10.1093/nar/gkx1134. The proteins are RefSeq's (NCBI, no
-restriction). Recorded in `NOTICE` and `docs/third_party_licenses.md` §3.1, flagged for decision 13's review.
+restriction). Recorded in `NOTICE` and `docs/third_party_licenses.md` §3.1.

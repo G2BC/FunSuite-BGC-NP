@@ -642,8 +642,8 @@ Specification: [`bioactivity_properties.md`](bioactivity_properties.md). Command
 | MEME Suite 4.11.2 (CASSIS) | Educational, research and non-profit use without fee. |
 | Members of InterProScan's data and tools | DeepTMHMM2 is free for academic use; PROSITE is CC BY-NC-ND 4.0; SMART is free to academics, not to commercial users; IUPred (in the idrpred member) is limited to academic users. |
 | ClassyFire | Commercial use of its data needs the authors' permission. |
-| eggNOG 7, dbCAN and CAZy data, some InterProScan member data | No licence found; flagged for the public-release review; never redistributed. |
-| TCDB / MEROPS | TCDB's text is under CC BY-SA 3.0 and the GNU FDL; MEROPS is under the GNU Library General Public License. Both are flagged for the public-release review. |
+| eggNOG 7, dbCAN and CAZy data, some InterProScan member data | No licence found; never redistributed. FunSuite's licence gives no right on them: the user follows whatever terms their authors state. |
+| TCDB / MEROPS | TCDB's text is under CC BY-SA 3.0 and the GNU FDL; MEROPS is under the GNU Library General Public License. Both are downloaded at setup and stay under those licences. |
 | Baktfold database, ProstT5 weights, Foldseek | The Baktfold database 0.2.0 is CC BY 4.0 (its parts: AlphaFold DB CC BY 4.0, PDB CC0, CATH CC BY 4.0, UniProt names CC BY 4.0; credited in `NOTICE`); Baktfold and the ProstT5 code are MIT and the ProstT5 weights state only `license: mit` on their Hugging Face page; Foldseek is GPL-3.0 and runs only as a separate process. |
 
 Everything non-commercial or academic is installed for the user and run under the user's own acceptance; FunSuite redistributes none of it. Cite the tools you use (the README lists the reference of each).

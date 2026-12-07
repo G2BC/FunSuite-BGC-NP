@@ -37,7 +37,7 @@ AlphaFold release are absent from the file and stay unlabelled (counted in the m
 
 **Licences.** InterPro and Pfam: CC0 1.0 (InterPro documentation, "License": "All of the InterPro, Pfam, PRINTS and SFLD downloadable data provided on the InterPro website is freely
 available" under CC0; "The included scanning tools and signature collections may be under different license terms"). The table keeps identifiers only, no sequence, model or match
-position; the SUPERFAMILY and CATH-Gene3D identifiers in it are reported in ``docs/third_party_licenses.md`` for the public-release review.
+position; the SUPERFAMILY and CATH-Gene3D identifiers in it are recorded in ``docs/third_party_licenses.md``.
 """
 
 from __future__ import annotations

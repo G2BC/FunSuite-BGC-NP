@@ -207,7 +207,7 @@ member (`fast` mode) from this copy (it writes the install's `licensed.conf` and
 the copy first, or rerun that step after installing it, which the pre-flight asks for), and BGC Annotate's InterProScan run of
 the BGC proteins uses it; BGC Annotate's `localization` annotator runs DeepLoc 2.1. DeepTMHMM2, which InterProScan 6.0.3.0 runs from its own
 image, needs no licensed archive (free for academic use per its README). The licences are summarised in
-`docs/third_party_licenses.md` (section 3.8) and flagged for the AGPL review.
+`docs/third_party_licenses.md` (section 3.8): FunSuite requires your own licensed copy of each of these tools.
 
 ## Readiness gates (what "ready" means)
 

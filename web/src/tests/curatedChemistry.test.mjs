@@ -5,9 +5,10 @@
  * tool; cut down: no genes, cores, domains or drawings), against records DERIVED from them (an S2 record, a retired-entry structure, a lookup that did not happen, a report written
  * before the cards), against the producer's words and against mutants of the module.
  */
-import { describe, it } from 'node:test';
+import { describe, it, after } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -176,6 +177,10 @@ describe('references and words (T606)', () => {
 describe('mutants of the module are caught (T606)', () => {
   const utils = path.join(here, '..', 'utils');
   const source = fs.readFileSync(path.join(utils, 'curatedChemistry.ts'), 'utf-8');
+  // a mutant is written in a directory of its own, never in the source tree (the tests that walk it run in parallel with this one), and reaches the real modules by file URL
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-curatedchemistry-'));
+  after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const real = (relative) => pathToFileURL(path.resolve(utils, relative)).href;
   const retired = () => {
     const b = bgc(GLIOTOXIN);
     b.structure_prediction.curated_structures[0].structure_source = 'mibig_retired';
@@ -212,16 +217,11 @@ describe('mutants of the module are caught (T606)', () => {
   MUTANTS.forEach(([name, from, to, check], index) => {
     it(name, async () => {
       assert.ok(source.includes(from), `the mutation site exists: ${from}`);
-      // the mutant sits beside the real module so that its imports resolve; it is removed whatever happens
-      const file = path.join(utils, `curatedChemistry.mutant${index}.ts`);
-      fs.writeFileSync(file, source.replace(from, to));
-      try {
-        const mutated = await import(pathToFileURL(file).href);
-        assert.doesNotThrow(() => check({ curatedChemistryView, curatedFacets, curatedFacetOptions, passesCuratedFacets, referenceLink }), 'the real module passes');
-        assert.throws(() => check(mutated), 'the mutant is caught');
-      } finally {
-        fs.rmSync(file, { force: true });
-      }
+      const file = path.join(dir, `curatedChemistry.mutant${index}.ts`);
+      fs.writeFileSync(file, source.replace(from, to).replace(/from '(\.{1,2}\/[^']+)'/g, (_, relative) => `from '${real(relative)}'`));
+      const mutated = await import(pathToFileURL(file).href);
+      assert.doesNotThrow(() => check({ curatedChemistryView, curatedFacets, curatedFacetOptions, passesCuratedFacets, referenceLink }), 'the real module passes');
+      assert.throws(() => check(mutated), 'the mutant is caught');
     });
   });
 });

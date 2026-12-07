@@ -751,7 +751,7 @@ export const AboutPage: React.FC<{ navigate?: (route: string) => void }> = () =>
       citation: 'Rawlings et al. (2018) Nucleic Acids Res.',
       doi: '10.1093/nar/gkx1134',
       version: '12.5',
-      limit: 'GNU Library General Public License; flagged for the public-release licence review.',
+      limit: 'The MEROPS data are under the GNU Library General Public License.',
     },
     {
       name: 'TCDB (annotator tcdb)',
@@ -764,7 +764,7 @@ export const AboutPage: React.FC<{ navigate?: (route: string) => void }> = () =>
       citation: 'Saier et al. (2021) Nucleic Acids Res.',
       doi: '10.1093/nar/gkaa1004',
       version: 'as of 2026-11-04',
-      limit: 'The text of TCDB is under CC BY-SA 3.0 and the GNU FDL; flagged for the public-release licence review.',
+      limit: 'The text of TCDB is under CC BY-SA 3.0 and the GNU FDL, which FunSuite reads as the terms of its files too.',
     },
     {
       name: 'ConTP 1.0.0 (annotator contp)',

@@ -35,8 +35,8 @@ forest is FunSuite's own artefact, built from MIT-licensed files with MIT-licens
 ``funsuite-heuristic:funvfpred-retrain``. The authors' forest is published in their ``FunVFPred-GUI`` repository, which states **no licence**; it was trained by the same
 authors (that repository's README credits "Model development and core script creation" to Ekjot Kaur) with the MIT repository's training script on its data, and is
 downloaded for each user at setup, never redistributed. The UniRep files are the converted weights that TAPE (BSD-3-Clause, "Data, weights, and code for running the TAPE
-benchmark") hosts; they carry no licence file of their own and the original UniRep repository declares none. The authors' file and the UniRep files are flagged for decision
-13's review in ``docs/third_party_licenses.md`` and ``NOTICE``, and setup prints the notice before it downloads.
+benchmark") hosts; they carry no licence file of their own and the original UniRep repository declares none. FunSuite's licence gives no right on the authors' file and the UniRep files, which the
+user uses under whatever terms their authors state (``docs/third_party_licenses.md``, ``NOTICE``); setup prints the notice before it downloads.
 """
 
 from __future__ import annotations
@@ -213,8 +213,8 @@ LICENCE_NOTICE = (
     "FunVFPred's code is MIT-licensed (code/LICENSE), and so are the feature matrix, the split and the training script of its repository: a run uses a forest FunSuite "
     "retrains from them at setup. The forest the authors publish (rf_model.joblib, in their FunVFPred-GUI repository) states no licence and is kept for comparison only; "
     "the UniRep weights are the converted files that TAPE (BSD-3-Clause) hosts and carry no licence file of their own. All are downloaded for you, run only as "
-    "FunSuite's own process of the helper environment and never redistributed; the authors' file and the UniRep weights are flagged for the maintainers' licence review "
-    "(docs/third_party_licenses.md)."
+    "FunSuite's own process of the helper environment and never redistributed; FunSuite's licence gives no right on the authors' file and the UniRep weights, which you use under whatever terms "
+    "their authors state (docs/third_party_licenses.md)."
 )
 
 
