@@ -17,7 +17,11 @@ Every value written comes from pinned sources, never from memory:
 
 Rules (spec §4.3): a gene's expected role is the role ``annotation_vocab.yaml`` maps its MIBiG function category to;
 ``Other`` maps to ``other_enzymatic`` only when its ``details`` name an enzymatic activity (a word in ``-ase``), else the
-gene is left out; a gene whose categories map to two roles is left out as a conflict. A negative control has no
+gene is left out; a gene whose categories map to two roles is left out as a conflict. A gene named in
+``label_corrections.tsv`` takes the role written there in place of the one its category maps to: the category MIBiG
+records stays in ``mibig_functions``, the row's ``role_rule`` names the correction, and ``gold/review.tsv`` holds the
+reason (kind ``label_corrected``). A correction is written against the categories MIBiG records and stops the build
+when they differ or when it matches no labelled gene. A negative control has no
 expected role, and any biosynthetic role given to it is a false positive (``biosynthetic_roles``). Every label is
 ``curation_status=auto`` until a reviewer confirms or rejects it; the benchmark publishes no metric on an ``auto`` label.
 
@@ -25,7 +29,8 @@ Run from the repository root, with the package importable (nothing here is a pip
 
     PYTHONPATH=src python tests/fixtures/annotation/make_gold_set.py --download-dir <a scratch directory>
 
-It reads ``uniprot_labels.tsv`` next to this file and writes ``tiny.faa`` and ``gold/`` there (``--out`` elsewhere);
+It reads ``uniprot_labels.tsv`` and ``label_corrections.tsv`` next to this file and writes ``tiny.faa`` and ``gold/``
+there (``--out`` elsewhere);
 ``gold/leakage.tsv`` is also kept, byte for byte, as ``src/funsuite_bgc_np/resources/refhits/leakage.tsv`` (copy it
 after a run). The outputs are sorted and carry no date,
 so a second run gives the same bytes. ``tests/test_annotation_fixtures.py`` checks them without the network.
@@ -434,6 +439,9 @@ TIER_EXTENSION = "extension"
 #: The disposition of a review note and of a label whose MIBiG function records no evidence: the label stays as MIBiG
 #: records it (it is neither changed nor dropped), and it stays ``auto`` until a reviewer confirms or rejects it.
 DISPOSITION_LABEL_KEPT = "label_kept"
+#: The disposition of a label that ``label_corrections.tsv`` changes: the expected role is the corrected one, the category
+#: MIBiG records stays in ``mibig_functions``, and the label stays ``auto`` like every other.
+DISPOSITION_LABEL_CORRECTED = "label_corrected"
 #: The ``role_rule`` of a negative control: it has no expected role, and any biosynthetic role given to it is a false positive.
 NEGATIVE_CONTROL_RULE = "control:no-biosynthetic-role"
 #: Where a label comes from (``label_source``): MIBiG's gene functions, or a Swiss-Prot function statement.
@@ -511,6 +519,12 @@ LABEL_QUERIES: dict[str, tuple[str, ...]] = {
     ),
 }
 
+#: The MIBiG labels whose expected role is not the one their category maps to, each with its reason (read by the builder).
+CORRECTIONS_FILE = HERE / "label_corrections.tsv"
+CORRECTION_COLUMNS: tuple[str, ...] = (
+    "mibig_accession", "mibig_gene_id", "gene", "mibig_functions", "expected_role", "basis", "reason",
+)
+
 #: The ``Other`` rule of spec §4.3: its details must name an enzymatic activity (a word ending in -ase).
 ENZYME_WORD = re.compile(r"\b[a-z]{3,}ases?\b", re.IGNORECASE)
 NOT_ENZYME_WORDS = frozenset({"base", "bases", "case", "cases", "database", "databases", "decrease", "disease",
@@ -580,6 +594,64 @@ def role_for_functions(functions: Sequence[tuple[str, str]]) -> tuple[str | None
     if len(roles) > 1:
         return None, "", "MIBiG categories map to more than one role: " + ", ".join(sorted(roles))
     return roles.pop(), ";".join(sorted(rules)), ""
+
+
+@dataclass(frozen=True)
+class LabelCorrection:
+    """One MIBiG label whose expected role is not the one its category maps to: the gene, the categories MIBiG records
+    for it (the correction holds only while they are exactly these), the role given instead, a short ``basis`` and the
+    reason in words."""
+
+    accession: str
+    gene_id: str
+    gene: str
+    functions: tuple[str, ...]
+    role: str
+    basis: str
+    reason: str
+
+
+def read_label_corrections(path: Path = CORRECTIONS_FILE) -> dict[tuple[str, str], LabelCorrection]:
+    """The rows of ``label_corrections.tsv`` by ``(MIBiG accession, gene id)``, checked for shape and against the
+    vocabulary (the build checks each against the gene MIBiG records)."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    if tuple(lines[0].split("\t")) != CORRECTION_COLUMNS:
+        raise SystemExit(f"{path} does not have the columns {', '.join(CORRECTION_COLUMNS)}")
+    mapping = category_role_map()
+    corrections: dict[tuple[str, str], LabelCorrection] = {}
+    for number, line in enumerate(lines[1:], start=2):
+        fields = line.split("\t")
+        if len(fields) != len(CORRECTION_COLUMNS):
+            raise SystemExit(f"{path}:{number}: {len(fields)} fields, expected {len(CORRECTION_COLUMNS)}")
+        accession, gene_id, gene, functions, role, basis, reason = fields
+        categories = tuple(sorted(functions.split(";")))
+        if not re.fullmatch(r"BGC\d{7}", accession) or not gene_id or not gene:
+            raise SystemExit(f"{path}:{number}: a malformed MIBiG accession, gene id or gene")
+        if not re.fullmatch(r"correction:[a-z0-9-]+", basis) or not reason.strip():
+            raise SystemExit(f"{path}:{number}: a correction needs a basis (correction:<words-with-hyphens>) and a reason")
+        unknown = [category for category in categories if category not in mapping]
+        if unknown:
+            raise SystemExit(f"{path}:{number}: {', '.join(unknown)!r} is no MIBiG category of the pinned schema")
+        if role not in vocabulary().roles:
+            raise SystemExit(f"{path}:{number}: {role!r} is no role of the vocabulary")
+        if {mapping[category] for category in categories} == {role}:
+            raise SystemExit(f"{path}:{number}: the categories already give {role}: the correction changes nothing")
+        if (accession, gene_id) in corrections:
+            raise SystemExit(f"{path}:{number}: {accession} {gene_id} is corrected twice")
+        corrections[(accession, gene_id)] = LabelCorrection(accession, gene_id, gene, categories, role, basis, reason.strip())
+    return corrections
+
+
+def corrected_label(correction: LabelCorrection, gene: str, categories: Sequence[str], rule: str) -> tuple[str, str]:
+    """The expected role and the ``role_rule`` of a corrected label. It stops when the gene name or the categories MIBiG
+    records are not the ones the correction was written against: a record that changed is read again by a person."""
+    where = f"label_corrections.tsv: {correction.accession} {correction.gene_id}"
+    if gene != correction.gene:
+        raise SystemExit(f"{where}: MIBiG names the gene {gene!r}, the correction {correction.gene!r}")
+    if tuple(sorted(categories)) != correction.functions:
+        raise SystemExit(f"{where}: MIBiG records {'; '.join(sorted(categories))}, the correction was written against "
+                         f"{'; '.join(correction.functions)}")
+    return correction.role, f"{rule};{correction.basis}"
 
 
 def review_hint(product: str, role: str) -> str:
@@ -1095,8 +1167,14 @@ def label_genes(
     entries: dict[str, dict],
     summaries: dict[str, dict],
     proteins: dict[str, list[MibigProtein]],
+    corrections: dict[tuple[str, str], LabelCorrection] | None = None,
 ) -> tuple[list[dict], list[dict]]:
-    """The positive rows of the gold table (one per labelled gene of the chosen entries) and their review rows."""
+    """The positive rows of the gold table (one per labelled gene of the chosen entries) and their review rows.
+
+    ``corrections`` (``read_label_corrections``) replace the role of the genes they name; one that matches no labelled
+    gene stops the build."""
+    corrections = corrections or {}
+    applied: set[tuple[str, str]] = set()
     gold_rows: list[dict] = []
     review_rows: list[dict] = []
     for accession in sorted(chosen):
@@ -1131,6 +1209,11 @@ def label_genes(
                                     "detail": f"{reason} (categories: {', '.join(categories)})"})
                 continue
             assert protein is not None and role is not None
+            correction = corrections.get((accession, gene_id))
+            mibig_role = role
+            if correction is not None:
+                role, rule = corrected_label(correction, gene, categories, rule)
+                applied.add((accession, gene_id))
             product = annotation.get("product") or protein.product
             gold_rows.append({
                 **identity,
@@ -1151,15 +1234,24 @@ def label_genes(
                 "product": product,
                 "_sequence": normalize_translation(protein.translation),
             })
+            if correction is not None:
+                review_rows.append({**identity, "kind": "label_corrected",
+                                    "detail": f"MIBiG's category {'; '.join(categories)} gives {mibig_role}; the label is "
+                                              f"{role} ({correction.basis}): {correction.reason}",
+                                    "disposition": DISPOSITION_LABEL_CORRECTED})
             if not evidence:
                 review_rows.append({**identity, "kind": "no_evidence_recorded",
                                     "detail": "MIBiG records the function with an empty evidence list",
-                                    "disposition": DISPOSITION_LABEL_KEPT})
+                                    "disposition": DISPOSITION_LABEL_CORRECTED if correction else DISPOSITION_LABEL_KEPT})
             hint = review_hint(product, role)
             if hint:
                 review_rows.append({**identity, "kind": "review_note",
                                     "detail": f"funsuite-heuristic:gold-review-note: {hint} (product: {product})",
-                                    "disposition": DISPOSITION_LABEL_KEPT})
+                                    "disposition": DISPOSITION_LABEL_CORRECTED if correction else DISPOSITION_LABEL_KEPT})
+    unused = sorted(set(corrections) - applied)
+    if unused:
+        raise SystemExit("label_corrections.tsv names no labelled gene of the chosen entries: "
+                         + ", ".join(f"{accession} {gene_id}" for accession, gene_id in unused))
     return gold_rows, review_rows
 
 
@@ -1296,7 +1388,7 @@ def build(download_dir: Path, out_dir: Path) -> dict:
     summaries = {accession: entry_summary(entry, lineages, proteins) for accession, entry in entries.items()}
 
     chosen, card_choice, selection = select_entries(summaries)
-    positives, review = label_genes(chosen, entries, summaries, proteins)
+    positives, review = label_genes(chosen, entries, summaries, proteins, read_label_corrections())
     positives.sort(key=lambda row: (row["mibig_accession"], row["mibig_gene_id"]))
     others = uniprot_rows(download_dir)
     labels = uniprot_label_rows(download_dir)

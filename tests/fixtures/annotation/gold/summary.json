@@ -46,10 +46,10 @@
     "nonself_recognition": 6,
     "other_cellular": 10,
     "other_enzymatic": 10,
-    "precursor_biosynthesis": 13,
+    "precursor_biosynthesis": 8,
     "regulation": 12,
     "resistance_immunity": 12,
-    "scaffold_biosynthesis": 39,
+    "scaffold_biosynthesis": 44,
     "signaling": 10,
     "stress_resistance": 8,
     "tailoring": 78,
@@ -66,8 +66,9 @@
     "uniprot_label": 80
   },
   "review": {
+    "label_corrected": 5,
     "no_evidence_recorded": 25,
-    "review_note": 10
+    "review_note": 5
   },
   "rows": 247,
   "tiny_proteins": 21,

@@ -9,17 +9,18 @@ an `auto` label. The review changes `curation_status` (to `confirmed`, or `rejec
 `gold/gold_expected.tsv`; what is still open for it is listed under *Review*, and the rules already applied to the tables
 under *Rules applied to the tables*.
 
-Everything here was written by `make_gold_set.py` from the pinned sources below (last run 2026-12-02) and nothing was
+Everything here was written by `make_gold_set.py` from the pinned sources below (last run 2026-12-07) and nothing was
 typed by hand: re-running it gives the same bytes.
 
 | file | what it holds |
 | --- | --- |
 | `make_gold_set.py` | the builder: downloads and checks the pinned files, applies the rules below, writes the rest |
 | `uniprot_labels.tsv` | the pins of the Swiss-Prot labels: role, accession, entry version, sequence key, basis and the sentence the role rests on (80 rows, read by the builder) |
+| `label_corrections.tsv` | the MIBiG labels whose expected role is not the one their category maps to: the gene, the category MIBiG records, the role given instead, a basis and the reason (5 rows, read by the builder) |
 | `gold/gold_expected.tsv` | 247 proteins: 151 MIBiG-labelled genes and 80 Swiss-Prot-labelled proteins (`control=positive`, `label_source` `mibig` or `uniprot`), 8 negative controls, 8 class exemplars |
 | `gold/leakage.tsv` | every protein of the gold table (sequence key and accessions, 247 rows): the reference databases built in benchmark mode leave them and their ≥ 95 % identity neighbours out; a byte copy is the package's `resources/refhits/leakage.tsv` |
 | `gold/selection.tsv` | every MIBiG entry considered: each candidate of the card's 13 compounds with why it was or was not chosen, and the 31 entries of the extension |
-| `gold/review.tsv` | genes left out, conflicts, genes whose MIBiG function has no evidence recorded, and review notes, each with its `disposition` |
+| `gold/review.tsv` | genes left out, conflicts, corrected labels with their reason, genes whose MIBiG function has no evidence recorded, and review notes, each with its `disposition` |
 | `gold/summary.json` | the counts below (the test recomputes them from the tables) |
 | `tiny.faa` | 21 proteins, one per class, each named by its sequence key (spec §1.5) exactly as the BGC Annotate runner writes an annotator's input (`proteins_fasta`) |
 
@@ -143,7 +144,8 @@ whose genes carry a MIBiG function.
 `annotation_vocab.yaml` maps the category to (spec §4.3: the builder reads the vocabulary, it does not copy the table).
 `Other` gives `other_enzymatic` only when its `details` name an enzymatic activity (a word in *-ase*), else the gene is
 left out; a gene whose categories map to two roles is left out as a conflict; a gene with no FASTA record or no usable
-translation (spec §1.5) is left out. A negative control and a class exemplar have no expected role. Any biosynthetic
+translation (spec §1.5) is left out. A gene named in `label_corrections.tsv` takes the role written there (see *Label
+corrections*). A negative control and a class exemplar have no expected role. Any biosynthetic
 role given to a negative control is a false positive: the biosynthetic roles are the ones that map a MIBiG category
 other than `Other` (`biosynthetic_roles()` of the builder, read from `annotation_vocab.yaml`): `scaffold_biosynthesis`,
 `tailoring`, `precursor_biosynthesis`, `activation_processing`, `transport`, `regulation` and `resistance_immunity`.
@@ -154,6 +156,24 @@ other than `Other` (`biosynthetic_roles()` of the builder, read from `annotation
 names a PKS or NRPS, a transporter or a regulator under another MIBiG category, and a `Transport` or `Regulation` gene
 whose product name names neither. A review note, and a label whose MIBiG function records no evidence, are accepted as
 MIBiG records them: the label is neither changed nor dropped (`disposition=label_kept`), and it stays `auto`.
+
+**Label corrections** (`label_corrections.tsv`). A MIBiG label is the role its category maps to, with one exception: a
+gene named in this table takes the role written there. The category MIBiG records stays in `mibig_functions`, the
+row's `role_rule` ends with the correction's basis (`mibig:Precursor biosynthesis;correction:megasynthase-builds-the-scaffold`),
+and `gold/review.tsv` holds the reason (kind `label_corrected`, `disposition=label_corrected`). The label stays `auto`
+like every other. A correction is written against the categories MIBiG records for the gene: the builder stops when
+they differ, when the gene name differs, or when a correction names no labelled gene, so a later MIBiG release is read
+again by a person and never corrected blindly. The table holds five genes, all megasynthases that MIBiG files under
+`Precursor biosynthesis`: the non-reducing polyketide synthases encA (endocrocin, BGC0001118), elcA (elsinochrome C,
+BGC0001865) and vdtA (viriditoxin, BGC0001866), and the PKS–NRPS hybrids KKP04599.1 (harzianopyridone, BGC0002066) and
+EPS34234.1 (atpenin B, BGC0002067). Each assembles the chain its compound is built from, which `annotation_vocab.yaml`
+calls `scaffold_biosynthesis` ("builds the core scaffold"); `precursor_biosynthesis` is "a building block the scaffold
+enzyme uses". MIBiG itself files the same enzyme types under `Scaffold biosynthesis` in most entries: of the 435
+antiSMASH core genes with a ketosynthase or condensation domain whose function MIBiG 5.0rc1 curates, 414 are filed
+under `Scaffold biosynthesis` and 14 under `Precursor biosynthesis`. The trans-acting enoyl reductases of the two
+PKS–NRPS clusters (KKP04596.1, EPS34237.1) are no megasynthases and keep MIBiG's `Precursor biosynthesis`. The same
+five genes are references of the MIBiG database, and reconciliation reads them the same way (policy P1,
+`reference_roles.MIBiG.role_corrections` of `annotation_policies.yaml`; a test keeps the two lists equal).
 
 **Swiss-Prot labels** follow the rules of *Swiss-Prot labels* above. A label is never a protein another row already is:
 the builder stops when the sequence key or the accession of a label is one of a MIBiG gene, a control or an exemplar.
@@ -166,7 +186,7 @@ the builder stops when the sequence key or the accession of a label is one of a 
 | negative controls | 8 |
 | class exemplars | 8 |
 
-By expected role (MIBiG positives): `tailoring` 78 (card 4), `scaffold_biosynthesis` 39, `precursor_biosynthesis` 13 (card 1),
+By expected role (MIBiG positives): `tailoring` 78 (card 4), `scaffold_biosynthesis` 44 (card 1; 5 by a label correction), `precursor_biosynthesis` 8,
 `regulation` 12, `transport` 7, `activation_processing` 2. No fungal gene of MIBiG 4.0 carries `Resistance/immunity`,
 `Maturation`, `Precursor` or `Other`, so the two FunSuite mappings of §4.3 (`Maturation` → `activation_processing`,
 `Precursor` → `scaffold_biosynthesis`) touch no gene, and `resistance_immunity`, `other_enzymatic` and the seven roles
@@ -183,7 +203,7 @@ Card compounds:
 | compound | entry chosen | genes labelled | note |
 | --- | --- | --- | --- |
 | gliotoxin | none | – | its only entry, BGC0000361, is retired in 4.0 ("Entry is spread over multiple contigs"; 14 gene annotations, none with a function); 5.0rc1 adds an active BGC0003307 with no gene annotation |
-| viriditoxin | BGC0001866 | 5 | 4 `tailoring`, vdtA (NR-PKS) `precursor_biosynthesis` as MIBiG records it |
+| viriditoxin | BGC0001866 | 5 | 4 `tailoring`, vdtA (NR-PKS) `scaffold_biosynthesis` by a label correction (MIBiG files it under `Precursor biosynthesis`) |
 | lovastatin | BGC0000088 | 0 | no gene annotation (BGC0000098, monacolin K, also none) |
 | compactin (ML-236B) | BGC0000039 | 0 | no gene annotation |
 | paxilline | BGC0001082 | 0 | 8 gene annotations, none with a function |
@@ -200,7 +220,7 @@ Left out: 0 labelled genes (every function-carrying gene matched one FASTA recor
 
 ## Rules applied to the tables
 
-Applied on 2026-12-02; every label stays `curation_status=auto`:
+Every label stays `curation_status=auto`:
 
 1. **The extension tier is kept.** The 146 labels of the 31 extension entries stay in the gold table (`selection=extension`)
    beside the 5 labels of the card's compounds.
@@ -209,20 +229,23 @@ Applied on 2026-12-02; every label stays `curation_status=auto`:
    `role_rule=control:no-biosynthetic-role` (8 rows).
 3. **The two FunSuite mappings of §4.3 are approved**: `Maturation` → `activation_processing` and `Precursor` →
    `scaffold_biosynthesis` (read from `annotation_vocab.yaml`; no gene of the MIBiG part uses either).
-4. **The 10 review notes and the 25 labels whose MIBiG function records no evidence are accepted as they are**: no label
-   changes for them, and each of their 35 rows of `gold/review.tsv` carries `disposition=label_kept`.
+4. **The 5 review notes and the 25 labels whose MIBiG function records no evidence are accepted as they are**: no label
+   changes for them, and each of their 30 rows of `gold/review.tsv` carries `disposition=label_kept`.
+5. **Five megasynthases that MIBiG files under `Precursor biosynthesis` are labelled `scaffold_biosynthesis`**
+   (`label_corrections.tsv`; *Label corrections* above): encA, elcA, vdtA, KKP04599.1 and EPS34234.1. Each has a
+   `label_corrected` row in `gold/review.tsv` with the reason, and the product-name review note it carried is gone.
 
 ## Review
 
 What a reviewer still decides before the benchmark may use the labels (each row of `gold/gold_expected.tsv` stays `auto`
 until then):
 
-1. **Each label**: confirm it, or reject it with the reason. The 10 review notes of `gold/review.tsv` (three PKS and two
-   PKS–NRPS genes that MIBiG files under `Precursor biosynthesis`: vdtA, encA, elcA and the harzianopyridone and atpenin
-   PKS–NRPS; the fumiquinazoline NRPS fmqC under `Tailoring`; the pneumocandin acyl-AMP ligase and tricholignan tlnJ
+1. **Each label**: confirm it, or reject it with the reason. The 5 review notes of `gold/review.tsv` (the
+   fumiquinazoline NRPS fmqC under `Tailoring`; the pneumocandin acyl-AMP ligase and tricholignan tlnJ
    under `Transport`; the leporin and asparasone regulators named "(conserved) hypothetical protein") and the 25 labels
    with no evidence recorded (malbrancheamide, pneumocandin, byssochlamic acid, aphidicolin, ...) are accepted as they
-   stand, and stay worth a second look.
+   stand, and stay worth a second look. The 5 corrected labels (`label_corrections.tsv`) are confirmed or rejected like
+   the others: the reviewer reads the reason in `gold/review.tsv`.
 2. **Whether a role that maps no MIBiG category counts as a false positive for a negative control** (for example
    `other_enzymatic` for CYP51 or `other_cellular` for a tubulin). The rule above counts only the seven biosynthetic
    roles; the vocabulary now has twenty.
@@ -300,8 +323,8 @@ cp tests/fixtures/annotation/gold/leakage.tsv src/funsuite_bgc_np/resources/refh
 python -m pytest tests/test_annotation_fixtures.py -q
 ```
 
-The first command downloads about 125 MB (the three MIBiG files and 96 UniSave entries: 16 controls and exemplars and
-80 labels) into the directory named, reuses what is already there when its checksum matches, and refuses a file whose
+The first command reads `uniprot_labels.tsv` and `label_corrections.tsv` and downloads about 125 MB (the three MIBiG
+files and 96 UniSave entries: 16 controls and exemplars and 80 labels) into the directory named, reuses what is already there when its checksum matches, and refuses a file whose
 checksum differs or whose entry is not the version pinned. A run with the pins unchanged rewrites the same bytes. This is test-fixture tooling: the pipeline never runs it and downloads nothing.
 
 ## `characterized_gene/rows.json`

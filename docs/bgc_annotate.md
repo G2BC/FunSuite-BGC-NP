@@ -719,7 +719,8 @@ Rules:
    P19's `role_move` (a supported virulence association gives `virulence`) and P6's `candidate_role` (a self-resistance candidate whose documented-target panel matched
    gives `resistance_immunity`); the rows behind those two inform no level, so the gene keeps the level its other evidence reaches, which may be E5. The role votes are,
    strongest level first and at one level in this order, a characterized reference's own role (P1), a rule-based miner's
-   core call (P10) and the class's role, after the captain's (P5), which takes precedence over all. The class order keeps
+   core call (P10) and the class's role, after the captain's (P5), which takes precedence over all; a core call decides
+   over the class at any level, and P10 lists the four cases in which it gives way. The class order keeps
    one class for a protein that two classes describe; where those classes are two enzyme or transport classes on domains that
    do not overlap, the gene carries the review flag `possible_fused_gene_model` (§23 item 16), which changes nothing
    above.
@@ -1082,17 +1083,65 @@ ingested at all).
   "contradicts" is a reference vote or the gene's class giving another role at the same or a stronger level, unless the
   class is one a miner may call a core gene (`core_compatible`: a UbiA prenyltransferase SMIPS anchors as `DMATS`, a
   polyprenyl diphosphate synthase); a contradicted call sets no role and is a P10 conflict.
-  **Since the rule that original BGC roles prevail always over downstream annotation (policies
-  1.59.0) a core call is never contradicted:** `core_call_prevails` makes a rule-based call give `scaffold_biosynthesis`
-  at any level and over every class or reference of another role, and `ml_core_vote_prevails` does the same for an ML core
-  vote (f-BGM, CoreFinder `biosynthetic`, FunBGCeX `RiPP PP`) with no rule-based call; the class or reference that would
-  have decided is a P10 conflict ("... which prevails over ..."), the protein class, integrity, EC and name are unchanged,
-  P4 flags a primary-metabolism ortholog of such a gene at an edge and keeps the role, an ML-only core gene stays at most
-  E4 with `core_ml_only`, and only P5 (Starship machinery) still precedes it. With a switch off the rule above applies.
-  Measured by a read-only replay of reconciliation on the kept trees: the role of 11 of 515 genes of *R. edulis* NMJ514
-  and 21 of 1,685 of *F. avenaceum* KA13 moves to `scaffold_biosynthesis` (adenylate-forming enzymes, UstYa oxidases,
-  polyprenyl diphosphate synthases, DMATS and UbiA prenyltransferases, a terpene cyclase, ML-only core genes), every one
-  a gene BGC Mining called a core gene; nothing else but their summaries and conflicts changes.
+  **A core call decides over the gene's class, and gives way in four cases (policies 1.66.0).** `core_call_prevails`
+  makes a rule-based call give `scaffold_biosynthesis` at any level and over a class or a reference of another role: an
+  NRPS-like enzyme that two detectors call is a scaffold gene whatever the general class "adenylate-forming enzyme" says.
+  `ml_core_vote_prevails` lets an ML core vote (f-BGM, CoreFinder `biosynthetic`, FunBGCeX `RiPP PP`) with no rule-based
+  call give the role too. What a detector reports is that it took the gene as an **anchor** of a cluster; that the gene
+  builds the scaffold follows for a megasynthase and not for every anchor (of the antiSMASH core genes whose function
+  MIBiG 5.0rc1 curates, 414 of the 435 with a ketosynthase or condensation domain are filed under `Scaffold
+  biosynthesis`, and 128 of the 228 without one). So the role gives way in four cases, each a key of P10, read in this
+  order (the first that applies):
+  1. **A class the detectors anchor on keeps its own role** (`core_compatible_class_keeps_role`). A class marked
+     `core_compatible` in the class map (polyprenyl diphosphate synthase, UbiA prenyltransferase, NLR-like) is one a
+     detector's rule takes as an anchor although it names no scaffold enzyme: antiSMASH's own `terpene-precursor` rule
+     says "Compound likely used as a terpene precursor". The gene keeps the class's role (`precursor_biosynthesis`,
+     `tailoring`, `nonself_recognition`), its summary says that the call names it an anchor, and no conflict is recorded.
+  2. **A gene function recorded with evidence decides** (`outranking_reference: {databases: [MIBiG], level: E1}`). A
+     reference vote of a listed database, at the listed level or stronger (P1: a characterized reference confirmed at
+     E1), gives its role, and the core call is a P10 conflict ("... would make the gene scaffold_biosynthesis; ... a
+     function recorded with evidence for a reference confirmed at E1 decides over a core call"). The hasE-type
+     dimethylallyltryptophan synthase that MIBiG files under `Tailoring` on an experiment is `tailoring` although three
+     detectors anchor on it. MITE is not listed: a MITE entry states a reaction, and the role `tailoring` is this
+     pipeline's reading of it (a Pyr4-type terpene cyclase matched by a MITE cyclization entry stays a scaffold gene).
+  3. **An ML vote alone gives way** (`ml_vote_yields`). With no rule-based call, an ML vote gives the role only when no
+     class and no reference gives another one: a UstYa-family oxidase stays `tailoring` and a transcription factor
+     `regulation`, each with a P10 conflict that names the vote ("an ML vote with no rule-based call gives way to a class
+     or a reference"). Nor does the vote hold the role against P4: a gene that CoreFinder alone calls and that carries a
+     primary-metabolism ortholog at a cluster edge is `housekeeping_likely`. A gene with an ML vote and nothing that says
+     otherwise (a RiPP precursor peptide, a protein of unknown function) is a scaffold gene at E4 at most.
+  4. **A label that asks for no domain of a scaffold enzyme gives no role** (`no_role_labels: {SMIPS: [trans-AT,
+     "PKS-like*"]}`). SMIPS gives `trans-AT` to a protein with exactly one acyltransferase-type domain, a list that
+     holds the acyl transferase / acyl hydrolase / lysophospholipase superfamily (IPR016035) of the patatin-like
+     phospholipases, and `PKS-like*` to a protein with two PKS-type domains; neither asks for a ketosynthase. Such a call
+     casts no role vote: the gene keeps the role its class or its other evidence gives, the summary says "The core call
+     SMIPS:trans-AT casts no role vote ...", and the gene stays the detector's anchor for the level, P4 and P13. An ML
+     vote on a gene with such a call is not "alone" and gives no role. A label of an ML vote cannot be listed.
+
+  In every case the protein class, the integrity label, the EC and the name are unchanged. P4 flags a
+  primary-metabolism ortholog at a cluster edge of a gene whose rule-based call gives the role, and keeps the role; an
+  ML-only core gene stays at most E4 with `core_ml_only`; P5 (Starship machinery) precedes every core call. With a key
+  off its case does not apply, and with `core_call_prevails` or `ml_core_vote_prevails` off the rule above ("unless
+  other evidence contradicts it") applies to that kind of call. A malformed key is refused when the resources are read.
+  The reference that decides in case 2 is read through P1's `role_corrections`: five megasynthases that MIBiG files
+  under `Precursor biosynthesis` (encA, elcA, vdtA and the PKS–NRPS hybrids of harzianopyridone and atpenin B) are read
+  as `scaffold_biosynthesis` references, so they never turn a homologous megasynthase into a precursor gene (§10 item 2
+  has the same five as gold labels).
+  *Measured* by a read-only replay of reconciliation on kept trees (2026-12-07; no tool ran), against the rule "a core
+  call always gives `scaffold_biosynthesis`" of policies 1.59.0 to 1.65.0. *R. edulis* NMJ514 and *F. avenaceum* KA13
+  (2,200 annotated genes): 174 scaffold genes become 139. Of the 35 genes that change, case 1 takes 14 (8 polyprenyl
+  diphosphate synthases to `precursor_biosynthesis`, 6 UbiA prenyltransferases to `tailoring`), case 2 takes 1 (the
+  DMATS above), case 3 takes 13 (8 UstYa oxidases to `tailoring`, 3 adenylate-forming enzymes to `other_enzymatic`, a
+  transcription factor to `regulation`, a 3-dehydroquinate synthase at a cluster edge to `housekeeping_likely`) and
+  case 4 takes 7 (5 to `other_enzymatic`, 2 medium-chain dehydrogenases to `tailoring`). The 368 kept Starships (25,294
+  genes): 48 scaffold genes become 37 (case 4: 8 `trans-AT` and 2 `PKS-like*` genes, none with a ketosynthase domain;
+  case 3: one adenylate-forming enzyme). No level, class, EC or flag changes in either set, and the NRPS-like and
+  megasynthase genes keep `scaffold_biosynthesis`. **Not solved by these cases:** an enzyme of primary metabolism that
+  carries a scaffold-type label (squalene synthase and lanosterol synthase under antiSMASH's `terpene`, the
+  α-aminoadipate reductase LYS2 under SMIPS's `NRPS` and FunBGCeX's `NRPS-like`, a protein geranylgeranyltransferase β
+  subunit under FunBGCeX's `TC (SHC/OSC)`) is still a scaffold gene; P4's ortholog
+  list cannot tell them apart (23 of the 31 rule-based core genes of the two genomes that carry a listed ortholog carry
+  the ketosynthase ortholog K09458, and 21 of those are polyketide synthases).
 - **P11 Unconfirmed sources.** A gene whose only family evidence is the unconfirmed fungal SM library, or a gene from
   ORF rescue, stays ≤ E4 unless the BGC holds a DUF3328 protein and the ORF has a signal peptide.
   **Whose signal peptide (policies 1.16.0; specified before the exception is built, so
@@ -1705,8 +1754,13 @@ nothing in the pipeline reads them or downloads anything for them.
    role is the one §4.3 maps the category to (read from `annotation_vocab.yaml`, never copied). The 13 compounds
    give 5 labels: of their entries only viriditoxin's (BGC0001866) records gene functions; gliotoxin's only entry is
    retired in MIBiG 4.0, and fumigermin and xanthocillin have none. The other 31 active fungal entries that record gene
-   functions give 146 labels, the extension tier, which is kept. The ten review notes and the 25 labels whose MIBiG function
-   records no evidence are accepted as MIBiG records them (`gold/review.tsv`, `disposition=label_kept`). Every label is
+   functions give 146 labels, the extension tier, which is kept. The five review notes and the 25 labels whose MIBiG function
+   records no evidence are accepted as MIBiG records them (`gold/review.tsv`, `disposition=label_kept`). Five labels are
+   not the role their category maps to (`label_corrections.tsv`, each with its reason in `gold/review.tsv`,
+   `disposition=label_corrected`): the megasynthases encA, elcA, vdtA, KKP04599.1 and EPS34234.1, which MIBiG files under
+   `Precursor biosynthesis`, are labelled `scaffold_biosynthesis`, because each assembles the chain its compound is built
+   from (§4.3: the scaffold enzyme; `precursor_biosynthesis` is a building block that enzyme uses). Reconciliation reads
+   the same five as references in the same way (P1 `role_corrections`, §6.2). Every label is
    `curation_status=auto` until a reviewer confirms or rejects it, and the benchmark publishes no metric on an `auto` label.
    **Swiss-Prot labels.** MIBiG labels no gene of nine roles, so 80 reviewed fungal Swiss-Prot proteins carry their
    role (`label_source=uniprot`; `uniprot_labels.tsv` pins each by accession and entry version): `resistance_immunity` 12,

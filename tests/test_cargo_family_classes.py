@@ -369,10 +369,10 @@ class TestTheTexts:
         names_start = CLASS_MAP_TEXT.index("# ---------------------------------------------------------------- protein families that name a class")
         added = CLASS_MAP_TEXT[roles_start:tcdb_start] + CLASS_MAP_TEXT[names_start:]
         assert not re.search(r"\bT\d{3}\b|\bdecision \d+|the user|\bPI\b", added)
-        version = CLASS_MAP_TEXT[CLASS_MAP_TEXT.index('version: "1.19.1"') : CLASS_MAP_TEXT.index("1.17.0 (T826,")]
+        version = CLASS_MAP_TEXT[CLASS_MAP_TEXT.index('version: "1.19.2"') : CLASS_MAP_TEXT.index("1.17.0 (T826,")]
         assert not re.search(r"\bT\d{3}\b|the user", version)
 
     def test_the_meaning_of_other_cellular_names_the_family_route(self):
         meaning = yaml.safe_load((RESOURCES.parent / "annotation_vocab.yaml").read_text(encoding="utf-8"))["roles"]["other_cellular"]["meaning"]
         assert "a protein of a family the class map names" in meaning
-        assert rc.vocabulary().version == "1.30.0" and SHIPPED.versions["class_map"] == "1.19.1"
+        assert rc.vocabulary().version == "1.30.0" and SHIPPED.versions["class_map"] == "1.19.2"

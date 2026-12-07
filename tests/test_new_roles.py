@@ -284,10 +284,11 @@ class TestTheClassesAndTheirPrecedence:
         assert role_class([pfam("PF00078"), dom("PF00385", "IPR023780")]) == ("te_derived", "transposable_element")
         assert role_class([dom("PF00385", "IPR023780")]) == ("dna_chromatin", "chromatin_reader")
 
-    def test_a_miner_s_core_call_is_never_contradicted_by_the_nlr_like_class_a_broad_family(self):
+    def test_the_nlr_like_class_keeps_its_role_under_a_miner_s_core_call_and_another_class_does_not(self):
+        # a class the class map marks core_compatible keeps its own role against a core call, and no conflict is recorded (P10 core_compatible_class_keeps_role)
         gene = one([core("antiSMASH"), pfam("PF99999", interpro="IPR053137")])
-        assert gene.role == "scaffold_biosynthesis" and not [c for c in gene.conflicts if c.policy == "P10"]
-        # ... but another new class, a specific one, is a P10 conflict as every class is; the core call prevails (T830)
+        assert gene.role == "nonself_recognition" and gene.protein_class == "nlr_like" and not [c for c in gene.conflicts if c.policy == "P10"]
+        # ... another new class, a specific one, loses the role to the core call, which is a P10 conflict as for every class
         other = one([core("antiSMASH"), dom("PF00069", "IPR000719")])
         assert other.role == "scaffold_biosynthesis" and other.protein_class == "protein_kinase" and [c.policy for c in other.conflicts] == ["P10"]
 
