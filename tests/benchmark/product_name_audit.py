@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Which genes named "hypothetical protein" carry a protein signature that could name them? (T778; docs/bgc_annotate.md section 29.) A maintainer script.
+"""Which genes named "hypothetical protein" carry a protein signature that could name them? (docs/bgc_annotate.md section 29.) A maintainer script.
 
     python tests/benchmark/product_name_audit.py <results tree or a directory of them>... [--tsv OUT] [--limit N]
 
@@ -13,12 +13,12 @@ checkout whose code you want to measure; the same trees under the base commit an
 It prints three numbers for the genes the kept tree names "hypothetical protein":
 
 * **kept**: the genes the tree itself names so (what the run that wrote it produced);
-* **as built**: the genes still unnamed under this checkout's rules and tables (a table row gives a name only once the PI has signed it);
-* **if every proposed row were signed**: the same with every ``proposed`` row of the two signed tables read as signed (a measurement of what the PI's signature would
-  give; no run does it).
+* **as built**: the genes still unnamed under this checkout's rules and tables (a table row gives a name only once it is signed);
+* **if every proposed row were signed**: the same with every ``proposed`` row of the two signed tables read as signed (a measurement of what signing them would
+  give; no run does it). The two numbers are equal when every row of the tables is signed.
 
-Then the genes the rungs leave unnamed although they carry a signature, by the rule that refused each; the signatures that wait for the PI (the rows of the two
-tables, and the signatures the tables do not list, by gene count); the genes a signed ``none`` leaves unnamed (the PI's decision); and the genes whose kept name came from
+Then the genes the rungs leave unnamed although they carry a signature, by the rule that refused each; the signatures the two tables give no name for (the proposed rows, the signed ``none``
+rows and the signatures the tables do not list, by gene count); the genes a signed ``none`` leaves unnamed (the decision of the table's review); and the genes whose kept name came from
 rung N6 and changes under these rules (old and new name). With ``--tsv`` it writes one line per kept ``hypothetical protein`` gene.
 The database a gene's other signatures come from (PIRSR, PROSITE profiles, numeric CATH-Gene3D, SUPERFAMILY ...: no name, decided with the tables) is counted too.
 """
@@ -178,7 +178,7 @@ def main(argv: list[str] | None = None) -> int:
     kept = totals["kept_hypothetical"]
     print(f"\ngenes: {totals['genes']}; named by rung in the kept trees: " + ", ".join(f"{k.removeprefix('funsuite:')} {v}" for k, v in kept_rung.most_common()))
     print(f"\nkept 'hypothetical protein': {kept}")
-    for label, key in (("as built (unsigned tables give no name)", "built"), ("if every proposed row were signed", "signed")):
+    for label, key in (("as built (a row that is not signed gives no name)", "built"), ("if every proposed row were signed", "signed")):
         counts = by_rung[key]
         unnamed = counts.get("unnamed", 0)
         print(f"  {label}: still unnamed {unnamed} ({100 * unnamed / kept:.1f} % of them); named {kept - unnamed}: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items()) if k != "unnamed"))
@@ -190,7 +190,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"\nunnamed because a signed 'none' decides the signature gives no name (every proposed 'none' read as signed): {len(decided_none)}")
     print("other signature databases on the remaining genes (no name by design: PIRSR, PROSITE profiles, numeric CATH-Gene3D, SUPERFAMILY ... ; genes per database):")
     print("  " + ", ".join(f"{db} {n}" for db, n in other_databases.most_common()))
-    print("\nsignatures that wait for the PI (state, table, key; genes the signature is on among the kept 'hypothetical protein' genes):")
+    print("\nsignatures the two tables give no name for: not listed, a proposed row, or a signed 'none' (state, table, key; genes the signature is on among the kept 'hypothetical protein' genes):")
     ranked = sorted(waiting.items(), key=lambda item: (-len(item[1]), item[0]))
     for (table, key, state), genes in ranked[: args.limit]:
         print(f"  {len(genes):5d}  {state:14s} {table.split('/')[-1]:24s} {key}")

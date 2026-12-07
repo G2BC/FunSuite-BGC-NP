@@ -11,12 +11,12 @@
 # abbreviation: ABC, MFS, ...; 3.B "XXXX family protein" for a family whose function is not asserted). They are checked by the
 # same QC as the cleaning rules (tests/test_product_names.py).
 #
-# The principal investigator reviews every name (curation_status: auto until then). The tables are deliberately short: they cover
+# Every name was reviewed (curation_status: reviewed, 2026-12-07) and kept as written. The tables are deliberately short: they cover
 # the families that occur in fungal biosynthetic gene clusters, and a missing family costs a name, never a wrong one.
 
-version: "1.0.1"  # 1.0.1 (T816): the C2H2 key is the valid entry IPR013087, not the deleted IPR007087
+version: "1.0.2"  # 1.0.2: the table is reviewed, no name changed; 1.0.1: the C2H2 key is the valid entry IPR013087, not the deleted IPR007087
 method: funsuite-heuristic:family-name-template
-curation_status: auto
+curation_status: reviewed
 
 # TCDB (T274): the TC family of the best hit (a family or subfamily row, E3). Keys are TC family identifiers. A family of TC class 8
 # (accessory factors) or 9 (incompletely characterised) has no entry on purpose: the card gives a class 9 family no name without a

@@ -11,12 +11,11 @@
 # location suffixes (232 removed) and invented _N symbols (1,158). Each rule says the section it implements; a rule the Guidelines
 # state and this file does not enforce is listed under `not_enforced`, so the principal investigator sees what is left to a person.
 #
-# curation_status: auto. The principal investigator reviews this file with the other two naming tables and the class map's
-# `product_name` before card T476 is marked done.
+# curation_status: reviewed (2026-12-07), with the other naming tables and the class map's `product_name`; no rule changed in the review.
 
-version: "1.1.0"  # 1.1.0 (T778): `interpro_entries`, the rules that make an InterPro entry's name a stem (rung N6 and below only); nothing else in this file changed
+version: "1.1.1"  # 1.1.1: the file is reviewed, no rule changed; 1.1.0: `interpro_entries`, the rules that make an InterPro entry's name a stem (rung N6 and below only); nothing else in this file changed
 method: funsuite-heuristic:product-name-cleaning
-curation_status: auto
+curation_status: reviewed
 guidelines:
   repository: https://github.com/ncbi/International-Protein-Nomenclature-Guidelines
   file: internatprot_nomenguide.md

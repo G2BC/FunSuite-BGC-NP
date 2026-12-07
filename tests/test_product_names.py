@@ -479,7 +479,7 @@ class TestReconciliation:
             "naming/starship_component_names.yaml", "naming/superfamily_names.tsv", "naming/cdd_panther_names.tsv",
         }
         assert summary["list_version"] == TABLE.version and summary["list_curation_status"] == "decided"
-        assert "policy P18" in summary["note"] and "curation_status auto" in summary["note"]
+        assert "policy P18" in summary["note"] and "curation_status decided/reviewed and the classes' generic names (the class map's product_name) are reviewed" in summary["note"]
         resources = self.reconcile().summary["resources"]
         assert resources[rc.NAMING_FILE]["sha256"] == TABLE.sha256
 

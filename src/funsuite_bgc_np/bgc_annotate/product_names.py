@@ -53,7 +53,7 @@ The cleaning rules (``name_rules.yaml``) apply the International Protein Nomencl
 recommends them since 2018): American spelling, no diacritics, lower case except acronyms, no gene symbols, locus tags, organism
 names, EC numbers or database identifiers, no location suffix, no hedging word (the confidence is the gene's ``level`` and the name's
 ``source``), a hard QC (no colon, balanced brackets, not a bare symbol, not "Uncharacterized X"). Every table name is held to the same QC
-by ``tests/test_product_names.py``. All four tables are ``curation_status: auto`` until the principal investigator reviews them.
+by ``tests/test_product_names.py``. The four tables are ``curation_status: reviewed``; the two signed tables say ``reviewed`` when every row of theirs is signed.
 """
 
 from __future__ import annotations
@@ -761,7 +761,7 @@ def parse_starship_names(text: str) -> StarshipNames:
 
 @dataclass(frozen=True)
 class ProductNameRules:
-    """The naming tables of ``resources/naming/`` (four ``curation_status: auto`` until the PI reviews them; the Starship component names are the user's decision of 2026-10-31)."""
+    """The naming tables of ``resources/naming/`` (four reviewed tables, the decided Starship component names and the two signed tables)."""
 
     name_rules: NameRules
     architecture: ArchitectureTable

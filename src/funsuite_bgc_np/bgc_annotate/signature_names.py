@@ -10,10 +10,11 @@ Three kinds of protein signature give a protein no name by InterPro's own entry 
   written by hand from the model, or ``none``. PANTHER's own family names are never copied (they are the name of the founding member, end in "-RELATED", carry
   locus tags and include wrong transfers). Rung ``N6a_signed_member_name``.
 
-A row is ``proposed`` (a name or a ``none`` the card suggests, with its basis) until the PI signs it (``status`` ``signed``, with ``signed_by`` and
+A row is ``proposed`` (a name or a ``none`` with its basis) until it is signed (``status`` ``signed``, with ``signed_by`` and
 ``signed_on``): **a name comes only from a signed row**, as no class comes from an unsigned row of ``reference_name_to_class.tsv``. A signed ``none`` is the
-PI's decision that the signature gives no name; the report lists it as such. Both files carry ``# version`` and ``# curation_status`` lines before the header and
-are part of ``reconciliation_version`` and of the reconciliation tool run's databases.
+decision that the signature gives no name; the report lists it as such. Both files carry ``# version`` and ``# curation_status`` lines before the header and
+are part of ``reconciliation_version`` and of the reconciliation tool run's databases. The whole table says ``reviewed`` only when every row is signed, as both
+do since their version 1.1.0; a row added later is ``proposed`` and the table says ``proposed`` again until it is signed.
 """
 
 from __future__ import annotations
@@ -31,6 +32,8 @@ MEMBER_FILE = "naming/cdd_panther_names.tsv"
 SUPERFAMILY_COLUMNS = ("accession", "entry_name", "name", "status", "signed_by", "signed_on", "basis", "note")
 MEMBER_COLUMNS = ("database", "accession", "signature_name", "kind", "name", "status", "signed_by", "signed_on", "basis", "note")
 STATUSES = ("proposed", "signed")
+#: The status of a whole table: ``reviewed`` only when every row is signed (a row added later is ``proposed`` and the table with it).
+TABLE_STATUSES = ("proposed", "reviewed")
 KINDS = ("domain", "family")
 #: The value of ``name`` for a signature that gives no name.
 NO_NAME = "none"
@@ -176,6 +179,10 @@ def _parse(
         row = SignatureRow(key, label_of(cell), name, cell["status"], signed_by, signed_on, cell["basis"], cell["note"], cell.get("kind") or None)
         rows.append(row)
         by_key[key] = row
+    if meta["curation_status"] not in TABLE_STATUSES:
+        raise SignatureTableError(f"{file}: curation_status must be one of {TABLE_STATUSES}")
+    if meta["curation_status"] == "reviewed" and not all(row.signed for row in rows):
+        raise SignatureTableError(f"{file}: curation_status is 'reviewed' only when every row is signed ({sum(1 for row in rows if not row.signed)} proposed)")
     return SignatureTable(file, meta["version"], meta["curation_status"], _sha256(text), tuple(rows), by_key)
 
 
