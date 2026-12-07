@@ -846,8 +846,9 @@ ingested at all).
   the legal page (https://www.kegg.jp/kegg/legal.html) calls KEGG "an original database product, copyright Kanehisa
   Laboratories", requires a commercial licence for non-academic use and says nothing about copying or redistributing its
   data or identifiers; its API is "made available only for academic use by academic users" (https://www.kegg.jp/kegg/rest/).
-  The list is committed all the same, accepting the terms' silence, and the file is flagged for the
-  review (`NOTICE`, `docs/third_party_licenses.md`). `primary_metabolism_kos.yaml` holds the **2,900 KEGG orthologs of 49
+  The list is committed on the terms' silence, without a permission of Kanehisa Laboratories, and its KEGG content stays
+  under KEGG's terms: FunSuite's licence covers the selection rules, not KEGG's identifiers and map titles
+  (`NOTICE`, `docs/third_party_licenses.md` section 4). `primary_metabolism_kos.yaml` holds the **2,900 KEGG orthologs of 49
   KEGG maps** (KEGG Release 120.0, October 1, 2026, as served on 2026-10-21; `status: listed`, `version` 1), written once
   by the maintainer script beside it, `resources/build_primary_metabolism_kos.py`, which records the release (`/info/kegg`
   states no release number: the script reads KEGG's release notes page and records `/info/kegg`'s entry counts and last
@@ -7009,8 +7010,8 @@ scope). It writes evidence, never a role or a level (§3.3).
      biosynthesis"). 1,770 of the 28,558 KOs are flagged (R1 1,524, R2 541, R3 145, R4 695). The script stops when KEGG places a map,
      a module or a category it does not, or no longer gives a fact it cites (LovB K20981 is R1, R2 and R4; ACE1 K15394, PsoA
      K15390 and K15391 are R2; the four helvolic-acid P450 KOs are R3; K00002, K01593, K01113 and K01915 carry no flag).
-     **The table is flagged for the AGPL-3.0 public-release review (KEGG data) and
-     `curation_status: proposed`: the R3 pattern list and the choice of secondary-metabolite classes await the principal
+     **The table's KEGG identifiers and definitions stay under KEGG's terms (`NOTICE`, `docs/third_party_licenses.md`
+     section 4), and the table is `curation_status: proposed`: the R3 pattern list and the choice of secondary-metabolite classes await the principal
      investigator's review.**
    - *Support* (S1; **there is no S2**, UniProt writes no KO cross-references since release 2020_06, so a Swiss-Prot
      reference corroborates no KO): a KofamScan row of the same KO on the same protein that is an assigned `kegg_ko` row or a
@@ -7216,7 +7217,7 @@ uninformative input that no rung names stays `hypothetical protein`.
    map 00900; 2,328 of KEGG's 19,689 compounds), and stops if KEGG no longer gives `tryprostatin`, `versiconal` and `fumagillol` as stems. KEGG has no release to pin: the list records the KEGG
    release line (Release 120.0), the day (2026-11-11) and the sha256, size and lines of each answer in its `source.kegg`, as `ko_specificity.tsv` does, and a build weeks later reads other
    bytes (the script reads its answers from `--kegg-cache`, so a re-run is offline and byte for byte the same). The names are KEGG's (Kanehisa Laboratories), committed on the terms of
-   `primary_metabolism_kos.yaml` and flagged for the AGPL-3.0 review (`NOTICE`, `docs/third_party_licenses.md`). **NPAtlas v2024_03** (every
+   `primary_metabolism_kos.yaml`: they stay under KEGG's terms (`NOTICE`, `docs/third_party_licenses.md` section 4). **NPAtlas v2024_03** (every
    name (`compound_names`, split at `; `) of every compound whose `origin_type` is `Fungus` (22,308 names of 22,942 fungal compounds) of the Natural Products Atlas data download, Zenodo
    10.5281/zenodo.8144459, `np_atlas_2024_03.tsv`: pinned by file name, size (33,253,716 bytes), sha256 and Zenodo's md5, given to the script with `--npatlas-tsv` (the script stops on any other file; nothing
    downloads it at setup or at run time) and recorded under `source.npatlas` with the licence and the two papers the Zenodo record asks to cite. **Licence:** the maintainers state that this
@@ -7454,7 +7455,7 @@ uninformative input that no rung names stays `hypothetical protein`.
     versiconal, fumagillol, fumitremorgin or chanoclavine, and one gene is named at N3, so the batch can show no gain: the acceptance of item 14 ("no predicted name carries an intermediate outside
     N1's scaffold rule and N3 at R0") holds there before and after. **Not verified:** the same acceptance on *A. fumigatus* Af293, which has the fumagillin and fumitremorgin clusters (the hold-out
     evaluation; no Af293 tree with BGC Annotate's evidence is kept on the maintainer's Mac). *Limits.* A stem refuses a whole-word match only, so `5-dehydro-6-demethoxyfumagillol dioxygenase`
-    stays refused by `n1_specific_ecs` alone. KEGG is not pinnable by release (the list pins the KEGG release line, the day and each answer's sha256), the names are KEGG's and flagged for the public-release licence review.
+    stays refused by `n1_specific_ecs` alone. KEGG is not pinnable by release (the list pins the KEGG release line, the day and each answer's sha256), the names are KEGG's and stay under KEGG's terms (`NOTICE`, `docs/third_party_licenses.md` section 4).
     NPAtlas is item 19. `reconciliation_version`: the first part moves (the naming tables' sha256); the class map, the vocabulary and every cache key do not.
 
 18. **A structural neighbour can name a gene the sequence rungs left unnamed (policy P18 rule version 7, policies 1.48.0; `bgc_annotate/product_names.py` `_structure_label_name`, §34).** *Where.* Rung `N6d_structure_label_name` is the **bottom** rung, below every sequence rung (N0 to N6c) and above `hypothetical protein`: a gene any sequence evidence can name is never renamed by a structural neighbour. *What.* The gene's `structure_hit` rows (the opt-in `structure_search` annotator) give the label's units with their names; the form is `<name> domain-containing protein` for a family unit (`<name> repeat-containing protein` for an InterPro Repeat entry) and `<name> superfamily protein` for a superfamily unit; the order of the candidates, the tests and the cleaning are the P18 table's. *Measured* (the real Baktfold run of §34 on SSB000530.1, reconciled with the kept evidence): three genes with no name take one, `C2H2-type zinc finger domain-containing protein`, `BTB/POZ domain-containing protein` and `protein kinase domain-containing protein`; the three others labelled already had a sequence-derived name; no role, level, class, EC, flag or reaction class of any of the 23 genes changes. On the 834 dark representatives of the study that the rule labels at either level, the names were tried with the strict Family test alone and with the kind-aware test (a Domain or Repeat entry only the pathway test): 764 against 812 names, so the kind-aware test is the rule (`Zinc finger C2H2-type`, an InterPro Domain entry, carries the founding-member token "C2H2" the Family test refuses). `reconciliation_version`: the first part moves (the policies' sha256).

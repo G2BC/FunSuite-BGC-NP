@@ -679,10 +679,16 @@ licences. FunSuite's licence does not change any of these terms.
   academic service providers are asked for an academic service provider licence, and "Non-academic
   use of KEGG requires a commercial license"; the page says nothing about copying or redistributing
   KEGG data or identifiers; and "KEGG API at rest.kegg.jp is made available only for academic use by
-  academic users" (https://www.kegg.jp/kegg/rest/). The KO list is committed all the same
-  (accepting the terms' silence), the specificity table and the compound-name list on the same terms
-  (KEGG's terms read again on 2026-11-11, unchanged); FunSuite queries KEGG neither at setup nor at run time. All four files are
-  flagged for the AGPL-3.0 public-release review.
+  academic users" (https://www.kegg.jp/kegg/rest/). The four files are committed on the terms'
+  silence about copying, without a permission of Kanehisa Laboratories (the terms were read again on
+  2026-11-11 and on 2026-12-07, unchanged: the legal page says "Last updated: October 1, 2024");
+  FunSuite queries KEGG neither at setup nor at run time.
+  The KEGG content of these four files stays under KEGG's terms. FunSuite's AGPL-3.0-or-later licence
+  covers FunSuite's own part of them (the selection rules, the flags and the reasons) and grants no
+  right on the KEGG Orthology identifiers and definitions, the pathway map identifiers and titles and
+  the compound names they copy, which remain KEGG data, copyright Kanehisa Laboratories. Whoever uses
+  or redistributes these files follows KEGG's terms for that content: a non-academic user needs KEGG's
+  commercial licence.
 
 The programs `funsuite setup` installs in their own environments keep their own licences; several
 are copyleft (antiSMASH, BiG-SCAPE, starfish, PARAS/PARASECT and eggNOG-mapper AGPL; DIAMOND, run_dbcan, CASSIS, SMIPS,
