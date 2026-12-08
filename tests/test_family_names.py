@@ -280,7 +280,7 @@ class TestAGlycosyltransferaseTakesItsGtFamily:
     def test_nothing_but_the_subclass_of_a_glycosyltransferase_and_the_words_that_quote_it_changes(self):
         """The class map with the two lines (T791) taken out against the shipped one, over genes of several classes: role, class, level, EC, flags, conflicts and the product are the same."""
         shipped = (RESOURCES / rc.CLASS_MAP_FILE).read_text(encoding="utf-8")
-        old = shipped.replace("    subclass_from: cazy_family  # T791: the GT family dbCAN recorded (a gene whose class comes from PF00201 alone has none)\n    subclass_prefixes: [GT]\n", "")
+        old = shipped.replace("    subclass_from: cazy_family  # the GT family dbCAN recorded (a gene whose class comes from PF00201 alone has none)\n    subclass_prefixes: [GT]\n", "")
         assert old != shipped
         rows = [
             dbcan_family("GT2", "G1"), dbcan_family("GH5", "G1"),
@@ -307,7 +307,7 @@ class TestAGlycosyltransferaseTakesItsGtFamily:
     @pytest.mark.parametrize(
         "old, new",
         [
-            ("    subclass_from: cazy_family  # T791: the GT family dbCAN recorded (a gene whose class comes from PF00201 alone has none)\n    subclass_prefixes: [GT]\n", "    subclass_prefixes: [GT]\n"),
+            ("    subclass_from: cazy_family  # the GT family dbCAN recorded (a gene whose class comes from PF00201 alone has none)\n    subclass_prefixes: [GT]\n", "    subclass_prefixes: [GT]\n"),
             ("    subclass_prefixes: [GT]\n", "    subclass_prefixes: GT\n"),
             ("    subclass_prefixes: [GT]\n", "    subclass_prefixes: [GT, '']\n"),
         ],

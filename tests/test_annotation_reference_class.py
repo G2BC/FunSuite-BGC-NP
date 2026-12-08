@@ -316,7 +316,7 @@ class TestTheClassMap:
 
     def test_the_class_map_documents_the_key_and_the_version_moved(self):
         text = (RESOURCES / rc.CLASS_MAP_FILE).read_text()
-        assert "ec_defines:   (T534)" in text
+        assert "#   ec_defines:   the EC groups whose IUBMB name is this protein class itself" in text
         major, minor, *_ = (int(part) for part in rc.load_resources().versions["class_map"].split("."))
         assert (major, minor) >= (1, 8)  # T534 moved it to 1.8.0; a later card (T634: label_step_0) moves it again
 

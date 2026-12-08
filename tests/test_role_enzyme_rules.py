@@ -651,7 +651,7 @@ class TestClusterMembershipDenial:
 
     def test_the_reconciliation_version_moves_with_the_denial(self):
         res = rc.load_resources()
-        changed = resources_with(policies=POLICIES.replace("        curation_status: proposed\n        details_qualifier:", "        curation_status: decided\n        details_qualifier:"))
+        changed = resources_with(policies=POLICIES.replace("        curation_status: reviewed\n        details_qualifier:", "        curation_status: decided\n        details_qualifier:"))
         assert rc.reconciliation_version(res, rc.thresholds()) != rc.reconciliation_version(changed, rc.thresholds())
 
 
@@ -809,7 +809,7 @@ class TestThePolicyData:
     @pytest.mark.parametrize(
         ("old", "new", "says"),
         [
-            ("        curation_status: proposed\n        details_qualifier:", "        curation_status: maybe\n        details_qualifier:", "denial states its curation_status"),
+            ("        curation_status: reviewed\n        details_qualifier:", "        curation_status: maybe\n        details_qualifier:", "denial states its curation_status"),
             ("        details_qualifier: source_details\n", "        details_qualifier: ''\n", "denial details_qualifier is a non-empty string"),
             ("        symbol_key: gene_names\n", "        symbol_key: 3\n", "denial symbol_key is a non-empty string"),
             ("        entry_name_key: entry_name\n", "        entry_name_key: ''\n", "denial entry_name_key is a non-empty string"),

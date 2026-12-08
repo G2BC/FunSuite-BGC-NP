@@ -33,7 +33,9 @@ into the asset root ``FUNSUITE_REFHITS_DIR`` (default ``third_party/refhits``):
   file gives every entry an empty list; the manifest counts them). The division file is replaced
   at every UniProt release, so when the current release is no longer 2026_03 the same entries are read from that release's
   archive (``previous_releases``), and the database built from them is checked against the sha256 of the one built from
-  the division file.
+  the division file. Every row of the table records the version of the claim patterns it was read with, so that sha256 holds
+  for one builder version and one patterns version: the pin says which (``ReferenceSource.built_with``), a test fails when
+  either moves without it, and setup then stops before it streams the archive.
 * **FunBGCs** (the Matsuda group's manually curated fungal BGCs), the protein table ``funbgcex/data/proteins.csv`` of
   the FunBGCeX repository at a pinned commit, under that repository's MIT licence (``LICENSE``, Yudai Matsuda): each
   protein with its curated name, organism, FBGC/FPROT entry and metabolite. FunBGCs records no per-protein evidence, so
@@ -222,6 +224,11 @@ class ReferenceSource:
     #: The sha256 of the ``<db>.faa`` and ``<db>.refs.tsv`` this builder makes from the files: checked when the files
     #: come from another route (Swiss-Prot's release archive).
     built_sha256: Mapping[str, str] = field(default_factory=dict)
+    #: What ``built_sha256`` was computed with (``builder_version``, ``claim_patterns_version``). A row of the table
+    #: records the version of the claim patterns it was read with, so the checksum holds for one builder version and one
+    #: patterns version: when either moves, the checksum is computed again (:func:`built_pin_staleness`; a test fails
+    #: until it is).
+    built_with: Mapping[str, str] = field(default_factory=dict)
 
 
 _MIBIG_ZENODO = "https://zenodo.org/records/14835872/files"
@@ -288,6 +295,8 @@ SWISSPROT_ARCHIVE_URL = (
     "uniprot_sprot-only{release}.tar.gz"
 )
 SWISSPROT_ARCHIVE_MEMBER = "uniprot_sprot.dat.gz"
+#: What is streamed from the release archive before its first member has been read (release 2026_03, measured 2026-12-08).
+SWISSPROT_ARCHIVE_STREAMED_MB = 700
 SWISSPROT_FUNGI = ReferenceSource(
     key="swissprot_fungi",
     title="Swiss-Prot Fungi",
@@ -305,8 +314,9 @@ SWISSPROT_FUNGI = ReferenceSource(
     ),
     built_sha256={
         "faa": "6f19c51b44a7d1fd9d34d4bc578c0bd2cf2ec744c2064bb30722408d9eadbf03",
-        "refs": "234e9de469221fb89e9fe71a813a8d949ffda4b7417740c0d0e2484da910c9f1",  # T490 (builder version 3): per-EC evidence, KO ids; the pin of builder version 2 (T445) was d7dd5cbd..., of version 1 d8554a5b...
+        "refs": "67ba1f715dd791a5c99118cf215502d9265a6f0100f18e1f95177ccb81edc7b7",  # built from the release archive on 2026-12-08; with claim patterns 1.0.0 the same builder gave 234e9de4...
     },
+    built_with={"builder_version": "4", "claim_patterns_version": "1.1.0"},
 )
 FUNBGCS_COMMIT = "654b43f3058b0a260edbc4f9ec5766bc11d1a531"
 FUNBGCS = ReferenceSource(
@@ -1520,7 +1530,18 @@ def _swissprot_files(
     try:
         return fetch_pinned(pinned, staging, fetch), "division"
     except PinMismatch as exc:
-        _say(f"{TOOL}: {exc}; reading release {source.release} from its archive instead", reporter)
+        stale = built_pin_staleness(source)
+        if stale:
+            raise RuntimeError(
+                f"{exc}, and the entries of release {source.release} cannot be taken from its archive: {stale}, so a database built "
+                f"from the archive cannot be checked. Nothing was read from the archive and nothing was installed. This is a defect of "
+                f"this version of FunSuite, not of your installation: no setup option repairs it; use a version whose pin was computed again."
+            ) from exc
+        _say(
+            f"{TOOL}: {exc}; reading release {source.release} from its archive instead (about {SWISSPROT_ARCHIVE_STREAMED_MB} MB are "
+            f"streamed, which takes ten to twenty minutes; nothing of the archive is kept)",
+            reporter,
+        )
     url = SWISSPROT_ARCHIVE_URL.format(release=source.release)
     out = staging / pinned.name
     with opener(url) as stream:
@@ -1701,6 +1722,21 @@ def ec_and_ko_record(references: Sequence[Reference]) -> dict[str, Any]:
     }
 
 
+def built_pin_staleness(source: ReferenceSource) -> str | None:
+    """Why the pinned checksum of the database ``source`` gives cannot be compared with one built here, or ``None`` when it
+    can: the pin says what it was computed with (``built_with``), and a builder or a claim-patterns file of another version
+    writes another table from the same entries."""
+    if not source.built_sha256 or not source.built_with:
+        return None
+    here = {"builder_version": BUILDER_VERSION, "claim_patterns_version": claim_patterns_record()["version"]}
+    moved = [key for key, value in source.built_with.items() if here.get(key) != value]
+    if not moved:
+        return None
+    pinned = ", ".join(f"{key} {source.built_with[key]}" for key in moved)
+    found = ", ".join(f"{key} {here.get(key)}" for key in moved)
+    return f"the pinned checksum of the {source.title} {source.release} database was computed with {pinned} and this version has {found}"
+
+
 def claim_patterns_record() -> dict[str, str]:
     """The patterns file the Swiss-Prot claims were read with (T445), as the manifest records it."""
     patterns = claims_mod.load_patterns()
@@ -1816,7 +1852,8 @@ def bootstrap_refhits(reporter: PipelineReporter | None = None) -> Path:
         f"{TOOL}: building the characterized-reference databases in {root}: "
         + ", ".join(f"{s.title} {s.release}" for s in SOURCES)
         + f" (about {sum(f.size for s in SOURCES for f in s.files) // 1_000_000} MB to download, and the NCBI nuccore records of "
-        f"the MIBiG entries MIBiG 4.0's FASTA does not cover)",
+        f"the MIBiG entries MIBiG 4.0's FASTA does not cover; when UniProt's current release is no longer {SWISSPROT_RELEASE}, about "
+        f"{SWISSPROT_ARCHIVE_STREAMED_MB} MB more are streamed from that release's archive, ten to twenty minutes)",
         reporter,
     )
     manifest = build_databases(root, reporter)

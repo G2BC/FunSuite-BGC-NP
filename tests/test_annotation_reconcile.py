@@ -1625,7 +1625,7 @@ class TestKoWithheldFromTheLevel:
     def test_ko_support_the_ratio_is_a_setting_the_version_follows(self, monkeypatch):
         res = rc.load_resources()
         before = rc.reconciliation_version(res, rc.thresholds())
-        assert "ko_support_min_score_ratio" in rc.THRESHOLD_KEYS and rc.SWITCH_CARDS["ko_support_min_score_ratio"] == "T493"
+        assert "ko_support_min_score_ratio" in rc.THRESHOLD_KEYS and "ko_support_min_score_ratio" in rc.SWITCHES
         monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "ko_support_min_score_ratio", 0.9)
         assert rc.reconciliation_version(res, rc.thresholds()) != before
         # and reconciliation reads it: a hit at 0.6 is no longer support
@@ -2217,7 +2217,7 @@ class TestP7TransporterCaps:
         # T539: both classes need the transport vote the data gives, so with no putative class in the data the class matches nothing
         assert all(("tcdb_transport_vote", (True,)) in f.qualifier for k in (putative, res.klass("tcdb_transport_system")) for f in k.any.features)
         result = run([tc("9.A.48", tc_class="9"), *tm(n=6)])
-        assert result.summary["switches"]["reconcile_p7_require_tm_source"] == {"value": True, "card": "T485"}
+        assert result.summary["switches"]["reconcile_p7_require_tm_source"] == {"value": True}
 
     def test_the_policies_are_checked_at_load(self):
         text = (RESOURCES / rc.POLICIES_FILE).read_text()
@@ -2591,7 +2591,7 @@ class TestTransportRoleVotes:
         }
         assert vocabulary().flags[self.FLAG] == "P7" and self.FLAG in res.policies["flags"]
         assert TOOL_DEFAULTS["bgc_annotate"]["reconcile_transport_requires_tcdb_and_tm"] is True
-        assert run([self.transport_reference()]).summary["switches"]["reconcile_transport_requires_tcdb_and_tm"] == {"value": True, "card": "T522"}
+        assert run([self.transport_reference()]).summary["switches"]["reconcile_transport_requires_tcdb_and_tm"] == {"value": True}
         text = (RESOURCES / rc.POLICIES_FILE).read_text()
         for old, new, says in (
             ("      flag: transport_role_withheld\n", "      flag: no_such_flag\n", "transport_role flag is no flag"),
@@ -3418,6 +3418,31 @@ class TestP10CoreCalls:
         # a class that is not core_compatible gives way to the call (an NRPS-like enzyme against the adenylate-forming class)
         assert gene_of(run([core("antiSMASH"), pfam("PF00501")])).role == "scaffold_biosynthesis"
 
+    def test_a_fatty_acid_synthase_subunit_is_no_polyketide_synthase(self):
+        """The alpha subunit of the fungal type I fatty acid synthase carries a ketosynthase domain, which the polyketide-synthase class matches and the detectors anchor on. The class
+        listed before it reads the domains only the two subunits carry: the gene is an enzyme of no stated pathway role, whatever calls it a core gene."""
+        fatty = rc.load_resources().klass("fatty_acid_synthase")
+        ids = [k.id for k in rc.load_resources().classes]
+        assert ids.index("fatty_acid_synthase") + 1 == ids.index("polyketide_synthase")
+        assert (fatty.role, fatty.product_name, fatty.core_compatible, fatty.enzyme) == ("other_enzymatic", None, True, True)
+        ketosynthase = [pfam("PF00109"), pfam("PF02801", start=210, end=330)]
+        alpha = [*ketosynthase, pfam("PF18325", start=340, end=400), pfam("PF18314", start=410, end=480)]
+        beta = [pfam("PF08354"), pfam("PF17828", start=210, end=300), pfam("PF17951", start=310, end=400), pfam("PF22235", start=410, end=500)]
+        for rows in (alpha, beta):
+            gene = gene_of(run(rows))
+            assert (gene.role, gene.protein_class, gene.level) == ("other_enzymatic", "fatty_acid_synthase", "E3") and not gene.conflicts
+        assert "Other classes in its evidence: type I polyketide synthase." in gene_of(run(alpha)).summary
+        # a detector's core call, rule-based or ML, leaves the role and records no conflict (P10 core_compatible_class_keeps_role)
+        for call in (core("SMIPS"), core("antiSMASH"), corefinder("biosynthetic")):
+            gene = gene_of(run([call, *alpha]))
+            assert (gene.role, gene.protein_class) == ("other_enzymatic", "fatty_acid_synthase") and not gene.conflicts
+            assert "the class fungal type I fatty acid synthase subunit keeps its role other_enzymatic (P10)" in gene.summary
+        # each of the six domains is enough, and without one a ketosynthase is the polyketide synthase it was
+        for domain in ("PF18325", "PF18314", "PF08354", "PF17828", "PF17951", "PF22235"):
+            assert gene_of(run([*ketosynthase, pfam(domain, start=340, end=400)])).protein_class == "fatty_acid_synthase", domain
+        plain = gene_of(run([core("SMIPS"), *ketosynthase]))
+        assert (plain.role, plain.protein_class) == ("scaffold_biosynthesis", "polyketide_synthase")
+
     def test_a_label_that_asks_for_no_scaffold_domain_casts_no_role_vote(self):
         """SMIPS's trans-AT (one acyltransferase-superfamily domain, which the patatin-like phospholipases carry) and PKS-like* (two
         PKS-type domains, no ketosynthase asked)."""
@@ -3645,7 +3670,7 @@ class TestP12TranscriptionFactors:
         assert gene_of(run([candidate, superfamily])).subclass == "IPR046347"  # a preference, not a filter
         assert gene_of(run([candidate, domain, longer_domain, superfamily])).subclass == "IPR001138"  # the longest id within the kind
         text = (RESOURCES / rc.CLASS_MAP_FILE).read_text()
-        line = "    subclass_prefer: {homologous_superfamily_only: [null]}  # T779: a domain or family entry of the list before a homologous superfamily\n"
+        line = "    subclass_prefer: {homologous_superfamily_only: [null]}  # a domain or family entry of the list before a homologous superfamily\n"
         assert line in text
         without = resources_with(class_map=text.replace(line, ""))  # the mutant: the old rule
         assert gene_of(run([candidate, domain, superfamily], res=without)).subclass == "IPR046347"
@@ -4762,7 +4787,7 @@ def without_fallback(class_map_text: str) -> str:
     """The class map without T788's ``fallback`` block of ``transposable_element`` (the four signatures give no class)."""
     block = "      fallback:\n        signature_table: {file: tf/te_signatures_added.tsv, kind: te_fallback}\n"
     assert class_map_text.count(block) == 1
-    comment = next(line for line in class_map_text.splitlines(keepends=True) if line.lstrip().startswith("# T788 (the user, 2026-11-12, \"Rank below functional\""))
+    comment = next(line for line in class_map_text.splitlines(keepends=True) if line.lstrip().startswith("# Ranked below every functional class and every confirmed E1 reference: the CCHC zinc knuckle"))
     return class_map_text.replace(comment, "").replace(block, "")
 
 
@@ -5326,12 +5351,12 @@ class TestSwitches:
         assert gene_of(run([partial, pfam("PF00450")])).subclass == "S33"
 
     def test_t477_the_switch_enters_the_reconciliation_version_and_the_report(self, monkeypatch):
-        assert rc.SWITCH_CARDS["reconcile_class_from_capped_rows"] == "T477"
+        assert "reconcile_class_from_capped_rows" in rc.SWITCHES
         assert TOOL_DEFAULTS["bgc_annotate"]["reconcile_class_from_capped_rows"] is False
         res = rc.load_resources()
         decided = rc.reconciliation_version(res, rc.thresholds())
         result = run([merops_row("S10")])
-        assert result.summary["switches"]["reconcile_class_from_capped_rows"] == {"value": False, "card": "T477"}
+        assert result.summary["switches"]["reconcile_class_from_capped_rows"] == {"value": False}
         monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_class_from_capped_rows", True)
         assert rc.reconciliation_version(res, rc.thresholds()) != decided
 
@@ -5345,14 +5370,14 @@ class TestSwitches:
         assert gene_of(run(rows)).level == "E2"
 
     def test_t340_the_floor_enters_the_reconciliation_version(self, monkeypatch):
-        assert rc.SWITCH_CARDS["reconcile_merops_min_unit_coverage"] == "T340"
+        assert "reconcile_merops_min_unit_coverage" in rc.SWITCHES
         res = rc.load_resources()
         decided = rc.reconciliation_version(res, rc.thresholds())
         monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_merops_min_unit_coverage", None)
         assert rc.reconciliation_version(res, rc.thresholds()) != decided
 
     def test_t342_the_family_level_enters_the_reconciliation_version(self, monkeypatch):
-        assert rc.SWITCH_CARDS["reconcile_p7_family_level"] == "T342"
+        assert "reconcile_p7_family_level" in rc.SWITCHES
         assert TOOL_DEFAULTS["bgc_annotate"]["reconcile_p7_family_level"] is True
         res = rc.load_resources()
         decided = rc.reconciliation_version(res, rc.thresholds())
@@ -5742,11 +5767,11 @@ class TestTheReviewStatusOfTheRulesOwnLists:
     or, for the whole class map, `confirmed`). A status changes nothing a run computes: it is recorded in every report and is part of the
     reconciliation version, so a reader of a result knows which lists a person had gone through when it was written."""
 
-    def test_the_lists_that_were_reviewed_say_so_and_the_rest_stay_proposed(self):
+    def test_every_list_a_policy_block_holds_says_it_was_reviewed(self):
         res = rc.load_resources()
         membership = res.policy("P1")["cluster_membership"]
         assert membership["curation_status"] == "reviewed" and membership["p4_collision"]["curation_status"] == "reviewed"
-        assert membership["denial"]["curation_status"] == "proposed"  # the denial patterns came after that review
+        assert membership["denial"]["curation_status"] == "reviewed"  # read after the others: the entries it excludes, one by one
         assert res.policy("P5")["expected_class_overrides"]["curation_status"] == "reviewed"
         fallbacks = res.policy("P20")["fallbacks"]
         assert fallbacks["curation_status"] == "reviewed" and fallbacks["ko_rank"]["curation_status"] == "reviewed"

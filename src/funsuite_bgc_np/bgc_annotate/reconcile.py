@@ -201,19 +201,22 @@ THRESHOLD_KEYS = (
 #: never a role or a level.
 SECRETION_METHOD = "funsuite-heuristic:classical-secretion"
 SECRETION_LEVEL_HINT = "E4"
-#: The decision card behind each switch (the report's summary names them, so a reader knows what flips each one).
-SWITCH_CARDS = {
-    "reconcile_merops_min_unit_coverage": "T340",
-    "reconcile_class_from_capped_rows": "T477",
-    "reconcile_p7_family_level": "T342",
-    "reconcile_p7_require_tm_source": "T485",
-    "reconcile_transport_requires_tcdb_and_tm": "T522",
-    "reconcile_ignored_reference_databases": "T336",
-    "reconcile_ignored_annotators": "T338",
-    "reconcile_ignored_interproscan_members": "T332",
-    "ko_support_min_score_ratio": "T493",
-    "ec_ref_require_shown_activity": "T468",
-}
+#: The switches of ``TOOL_DEFAULTS["bgc_annotate"]`` whose value the report states on its own (``metadata.reconciliation.switches``): each one turns a rule on or off, or sets
+#: the floor a rule reads. The specification says what each one does (``docs/bgc_annotate.md`` §6.2, "The switches").
+SWITCHES = (
+    "reconcile_merops_min_unit_coverage",
+    "reconcile_class_from_capped_rows",
+    "reconcile_p7_family_level",
+    "reconcile_p7_require_tm_source",
+    "reconcile_transport_requires_tcdb_and_tm",
+    "reconcile_ignored_reference_databases",
+    "reconcile_ignored_annotators",
+    "reconcile_ignored_interproscan_members",
+    "ko_support_min_score_ratio",
+    "ec_ref_require_shown_activity",
+)
+#: What :func:`row_level` records, beside the policies that capped a row, when the MEROPS unit-coverage floor did (``reconcile_merops_min_unit_coverage``). Compared in code, never written.
+MEROPS_FLOOR_CAP = "merops_unit_coverage_floor"
 #: P7's two ABC domain orders: the protein's first NBD before its first TMD, or after it (``abc_domain_order``, T347).
 ABC_DOMAIN_ORDERS = ("NBD-TMD", "TMD-NBD")
 #: antiSMASH's feature types whose feature id is a profile or domain name (the class map's ``antismash`` identifiers).
@@ -1641,7 +1644,7 @@ def row_level(row: Row, res: Resources, values: Mapping[str, Any]) -> tuple[str,
         and _rank(level) < _rank("E4")
     ):
         level = "E4"
-        capped.append("T340")
+        capped.append(MEROPS_FLOOR_CAP)
     return level, capped
 
 
@@ -2639,7 +2642,7 @@ def call_protein(
 
     # T340 (decision 42): the summary says why a MEROPS family counts at most E4 (its row keeps its E3 hint).
     for row, _level, capped in leveled:
-        if "T340" in capped:
+        if MEROPS_FLOOR_CAP in capped:
             notes.append(
                 f"MEROPS family {row.feature_id} counts at most E4: its best hit covers {100 * (row.t_coverage or 0.0):.1f} % "
                 f"of its MEROPS unit, under the floor of {float(values['reconcile_merops_min_unit_coverage']):g}."
@@ -2684,7 +2687,7 @@ def call_protein(
     # T477 (annotation pack, comparison row B11): a MEROPS family that T340's floor capped at E4 names no class when the
     # switch is off (decision of the pack's board 58): it stays a row of the level, and the gene's class comes from the others.
     class_from_capped = bool(values.get("reconcile_class_from_capped_rows"))
-    capped_ids = {row.evidence_id for row, _level, capped in leveled if "T340" in capped} if not class_from_capped else set()
+    capped_ids = {row.evidence_id for row, _level, capped in leveled if MEROPS_FLOOR_CAP in capped} if not class_from_capped else set()
     # T477: a MEROPS non-peptidase homologue (a protein of a peptidase family that lacks catalytic residues) is family
     # evidence at E4; the class map gives it no peptidase class, and the summary says so.
     for row in rows:
@@ -5685,7 +5688,7 @@ def _run_summary(
             },
         },
         "thresholds": dict(values),
-        "switches": {key: {"value": values[key], "card": card} for key, card in SWITCH_CARDS.items()},
+        "switches": {key: {"value": values[key]} for key in SWITCHES},
         "genes": len(genes),
         "by_role": {role: sum(1 for gene in genes if gene.role == role) for role in vocab.roles},
         "by_level": {level: sum(1 for gene in genes if gene.level == level) for level in vocab.levels},

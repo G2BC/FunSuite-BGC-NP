@@ -9,16 +9,17 @@ an `auto` label. The review changes `curation_status` (to `confirmed`, or `rejec
 `gold/gold_expected.tsv`; what is still open for it is listed under *Review*, and the rules already applied to the tables
 under *Rules applied to the tables*.
 
-Everything here was written by `make_gold_set.py` from the pinned sources below (last run 2026-12-07) and nothing was
+Everything here was written by `make_gold_set.py` from the pinned sources below (last run 2026-12-08) and nothing was
 typed by hand: re-running it gives the same bytes.
 
 | file | what it holds |
 | --- | --- |
 | `make_gold_set.py` | the builder: downloads and checks the pinned files, applies the rules below, writes the rest |
-| `uniprot_labels.tsv` | the pins of the Swiss-Prot labels: role, accession, entry version, sequence key, basis and the sentence the role rests on (80 rows, read by the builder) |
+| `uniprot_labels.tsv` | the pins of the Swiss-Prot labels: role, accession, entry version, sequence key, basis and the sentence the role rests on (81 rows, read by the builder) |
+| `literature_labels.tsv` | the pins of the labels read from a paper: role, GenBank protein accession (with its version), sequence key, basis, gene, organism, nucleotide record, PubMed id, DOI and the paper's sentence the role rests on (2 rows, read by the builder) |
 | `label_corrections.tsv` | the MIBiG labels whose expected role is not the one their category maps to: the gene, the category MIBiG records, the role given instead, a basis and the reason (5 rows, read by the builder) |
-| `gold/gold_expected.tsv` | 247 proteins: 151 MIBiG-labelled genes and 80 Swiss-Prot-labelled proteins (`control=positive`, `label_source` `mibig` or `uniprot`), 8 negative controls, 8 class exemplars |
-| `gold/leakage.tsv` | every protein of the gold table (sequence key and accessions, 247 rows): the reference databases built in benchmark mode leave them and their ≥ 95 % identity neighbours out; a byte copy is the package's `resources/refhits/leakage.tsv` |
+| `gold/gold_expected.tsv` | 250 proteins: 151 MIBiG-labelled genes, 81 Swiss-Prot-labelled proteins and 2 proteins labelled from a paper (`control=positive`, `label_source` `mibig`, `uniprot` or `literature`), 8 negative controls, 8 class exemplars |
+| `gold/leakage.tsv` | every protein of the gold table (sequence key and accessions, 250 rows): the reference databases built in benchmark mode leave them and their ≥ 95 % identity neighbours out; a byte copy is the package's `resources/refhits/leakage.tsv` |
 | `gold/selection.tsv` | every MIBiG entry considered: each candidate of the card's 13 compounds with why it was or was not chosen, and the 31 entries of the extension |
 | `gold/review.tsv` | genes left out, conflicts, corrected labels with their reason, genes whose MIBiG function has no evidence recorded, and review notes, each with its `disposition` |
 | `gold/summary.json` | the counts below (the test recomputes them from the tables) |
@@ -114,7 +115,9 @@ Pezizomycotina first); each protein was then picked by reading its entry, so the
 regenerate the pins (`--requery` prints how many pinned proteins each still returns). Pezizomycotina proteins fill every
 role but `stress_resistance`, where Swiss-Prot has no experimentally evidenced arsenic or formaldehyde detoxification
 enzyme of that subphylum and four *Saccharomyces* and *Schizosaccharomyces* proteins stand beside four *Fusarium* enzymes of
-the benzoxazolinone-detoxification clusters.
+the benzoxazolinone-detoxification clusters and the copper metallothionein cmtA of *Aspergillus fumigatus* (a protein
+that sequesters a toxic metal: "Copper-binding metallothionein that has a minor role in copper resistance", four
+papers tagged ECO:0000269).
 
 | role | labels | taxa | proteins (gene, accession and entry version) |
 | --- | --- | --- | --- |
@@ -122,7 +125,7 @@ the benzoxazolinone-detoxification clusters.
 | `nonself_recognition` | 6 | *Podospora* 4, *Neurospora* 2 | het-S B2ACC7 v55, het-Q1 B2AXJ5 v45, het-Q2 P0DW09 v12, rcd-1-2 P0DW10 v9, het-s Q03689 v85, rcd-1-1 Q7SBA0 v67 |
 | `meiotic_drive` | 4 | *Podospora* 4 | SPOK1 A0A447CCJ8 v22, SPOK3 A0A516F180 v18, SPOK4 A0A516F183 v16, SPOK2 B2AFA8 v60 |
 | `virulence` | 10 | *Pyricularia* 2, *Ustilaginoidea* 2, *Aspergillus* 1, *Beauveria* 1, *Fulvia* 1, *Parastagonospora* 1, *Verticillium* 1, *Zymoseptoria* 1 | SCRE2 A0A063CBJ7 v29, SCRE7 A0A8E5HUI0 v10, Tox1 A9JX75 v53, ECP6 B3VBK9 v66, Mg1LysM F9XHX3 v48, SSR1 G2X321 v59, BAS1 G5EHI7 v41, PWL2 G5EI71 v48, Blys2 J4URT3 v47, cipC Q4WUQ8 v81 |
-| `stress_resistance` | 8 | *Gibberella* 3, *Saccharomyces* 3, *Fusarium* 1, *Schizosaccharomyces* 1 | FDB1 K3VFR8 v44, SFA1 P32771 v202, YJL068C P40363 v181, AMD1 P9WEP6 v13, ARR2 Q06597 v164, SPAC3H1.10 Q10075 v134, MBL1 W7MLD5 v43, FDB2 W7NDP8 v31 |
+| `stress_resistance` | 9 | *Gibberella* 3, *Saccharomyces* 3, *Aspergillus* 1, *Fusarium* 1, *Schizosaccharomyces* 1 | cmtA A4DA78 v51, FDB1 K3VFR8 v44, SFA1 P32771 v202, YJL068C P40363 v181, AMD1 P9WEP6 v13, ARR2 Q06597 v164, SPAC3H1.10 Q10075 v134, MBL1 W7MLD5 v43, FDB2 W7NDP8 v31 |
 | `dna_chromatin` | 10 | *Thermochaetoides* 3, *Metarhizium* 2, *Neurospora* 2, *Aspergillus* 1, *Fusarium* 1, *Verticillium* 1 | KMT1 A0A1L7TZE5 v32, rtt109 A0A364LXP7 v32, RAD10 E9ENZ6 v59, RAD1 E9EV02 v57, SUZ12 G0RYC6 v52, EZH2 G0SDW4 v64, RAD50 G0SHW7 v72, BRE1 G2XHL4 v70, mus-53 Q7SB49 v145, dim-5 Q8X225 v139 |
 | `other_cellular` | 10 | *Neurospora* 6, *Aspergillus* 2, *Pyricularia* 2 | PEX5 G4MYV5 v71, PEX19 G4ND53 v55, ro-11 O13335 v111, nudE O74689 v113, dewA P52750 v107, hex-1 P87252 v148, eas Q04571 v132, PEX14 Q1K602 v70, PEX7 Q1K8F8 v70, wsc U9W802 v46 |
 | `other_enzymatic` | 10 | *Aspergillus* 8, *Sodiomyces* 1, *Trichoderma* 1 | chiA G5EB30 v72, faeA O42807 v130, lipA P0CT91 v18, gox P13006 v149, phyA P34752 v127, cbh1 P62694 v119, xlnC Q00177 v146, pepA Q06902 v151, pel1 Q2TWM1 v88, pgaA Q9P4W4 v108 |
@@ -130,6 +133,38 @@ the benzoxazolinone-detoxification clusters.
 
 What was not checked: the sentence is Swiss-Prot's, and no label was checked against its paper. The role of each
 label rests on a reading of one entry; the points a reviewer should look at first are under *Review*.
+
+### Literature labels
+
+A protein whose function a paper shows by experiment, and that Swiss-Prot does not hold, is labelled from the paper.
+Each is pinned in `literature_labels.tsv` by the GenBank protein accession its authors deposited, with its version (a
+record at a version never changes), and by its sequence key, with `basis` (why that role and what kind of experiment,
+`literature:<basis>`, written to `role_rule`), the gene name the paper gives, the organism, the nucleotide record, the
+PubMed id, the DOI and the sentence of the paper the role rests on, quoted verbatim (`evidence_sentence`). The builder
+fetches the protein from NCBI
+(`https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=protein&id=<accession>&rettype=fasta&retmode=text`)
+and refuses the pin unless the record is that accession and version, of that organism, with the pinned sequence key.
+The row's `label_source` is `literature`, its `selection` `literature_label:<role>`, its `evidence_references`
+`PubMed:<id>;doi:<doi>;GenBank:<nucleotide record>`, and its `evidence_code` is empty: no curator tagged the
+sentence with an evidence code. `curation_status` is `auto`. No sequence is committed.
+
+| role | labels | protein | pinned | paper | what the paper shows |
+| --- | --- | --- | --- | --- | --- |
+| `meiotic_drive` | 2 | FuSpok1 (FPOAC1_003985, chromosome 2) and FuSpok2 (FPOAC1_012971, an accessory contig) of *Fusarium poae* DAOMC 252244 | XKR89370.1 (823 aa, GenBank PQ540985.1, sequence key `15c52007c284a0c46fdcc7b62dc8a8f07fa8f59cd7fa4681f034d50d34470221`); XKR89369.1 (851 aa, GenBank PQ540984.1, sequence key `c9c58f01a9a1b836370eddc65631482198801f9aca4577641746353e7a5bfa61`) | Sandell, Forsythe, Mirandola, Jorayev, Urquhart, Granger Farbos, Saupe and Vogan, "The role of toxin/antidote genes in the maintenance and evolution of accessory chromosomes in *Fusarium*", *Genetics* 2025, 231(4): iyaf197, doi:10.1093/genetics/iyaf197, PubMed 40973630 | each gene with a point mutation in its resistance domain (the change that corresponds to D667A of *Podospora* SPOK3) strongly inhibits the growth of *Saccharomyces cerevisiae*: a toxin that its own antidote function holds in check |
+
+They are the first labels of the role outside *Podospora*, so the benchmark's `meiotic_drive` labels are no longer only
+the four proteins the family was defined on: each is 29 to 31 % identical to the four *Podospora* SPOK labels over 80 %
+or more of its length (DIAMOND 2.2.8 `--very-sensitive` against the installed Swiss-Prot Fungi references, 2026-12-08),
+and no reference of the four reference databases or of TCDB is 80 % identical to either. No annotator has run on them:
+whether the pipeline's spore-killer class reads them is what the benchmark measures. **What the paper does not show:**
+drive in a cross. The experiment is a
+toxicity assay in yeast, and the authors propose that the genes maintain accessory chromosomes during vegetative
+growth; the label says that the protein is a spore-killer toxin and antidote, which is what the role's class reads, not
+that the gene distorts the transmission of alleles in *F. poae*. Four other genes the paper tested had no effect in
+yeast (NECHADRAFT_82228 of *F. vanettenii*, FOXG_14281, FOXG_14774 and FOXG_07107 of *F. oxysporum* f. sp.
+*lycopersici*) and are not labelled, in either direction. The deposited FuSpok1 differs from the RefSeq model of the
+same locus (XP_044707250.1, 805 aa): the authors found one more G at positions 1,848 to 1,851 than the reference
+assembly has, so the pin is their record and not the RefSeq protein. FuSpok2 is identical to RefSeq XP_044701496.1.
 
 ## Rules
 
@@ -177,12 +212,14 @@ five genes are references of the MIBiG database, and reconciliation reads them t
 
 **Swiss-Prot labels** follow the rules of *Swiss-Prot labels* above. A label is never a protein another row already is:
 the builder stops when the sequence key or the accession of a label is one of a MIBiG gene, a control or an exemplar.
+**Literature labels** follow the rules of *Literature labels* above, and the same check: a literature label is no
+protein another row, a Swiss-Prot label included, already is.
 
 ## Counts
 
 | | genes |
 | --- | --- |
-| labelled (positive) | 231: 151 from MIBiG in 32 entries (5 in the card tier, viriditoxin, and 146 in the extension, 31 entries) and 80 from Swiss-Prot |
+| labelled (positive) | 234: 151 from MIBiG in 32 entries (5 in the card tier, viriditoxin, and 146 in the extension, 31 entries), 81 from Swiss-Prot and 2 from a paper |
 | negative controls | 8 |
 | class exemplars | 8 |
 
@@ -190,9 +227,9 @@ By expected role (MIBiG positives): `tailoring` 78 (card 4), `scaffold_biosynthe
 `regulation` 12, `transport` 7, `activation_processing` 2. No fungal gene of MIBiG 4.0 carries `Resistance/immunity`,
 `Maturation`, `Precursor` or `Other`, so the two FunSuite mappings of §4.3 (`Maturation` → `activation_processing`,
 `Precursor` → `scaffold_biosynthesis`) touch no gene, and `resistance_immunity`, `other_enzymatic` and the seven roles
-that map no category are labelled from Swiss-Prot (80 labels, the table above): `resistance_immunity` 12, `signaling`
-10, `virulence` 10, `dna_chromatin` 10, `other_cellular` 10, `other_enzymatic` 10, `stress_resistance` 8,
-`nonself_recognition` 6, `meiotic_drive` 4.
+that map no category are labelled from Swiss-Prot (81 labels, the table above): `resistance_immunity` 12, `signaling`
+10, `virulence` 10, `dna_chromatin` 10, `other_cellular` 10, `other_enzymatic` 10, `stress_resistance` 9,
+`nonself_recognition` 6, `meiotic_drive` 4; and 2 more `meiotic_drive` labels come from a paper (*Literature labels*).
 
 By MIBiG evidence method (a gene with two methods counts under each): Knock-out 56, Other in vivo study 52, Activity
 assay 26, Heterologous expression 8, none recorded 25 (the function is recorded with an empty evidence list, in 8 entries:
@@ -226,7 +263,16 @@ Every label stays `curation_status=auto`:
    beside the 5 labels of the card's compounds.
 2. **A negative control has no expected role**, and any biosynthetic role given to one is a false positive
    (`housekeeping_likely` is not expected). The eight controls are the ones chosen; each carries
-   `role_rule=control:no-biosynthetic-role` (8 rows).
+   `role_rule=control:no-biosynthetic-role` (8 rows). **Only the seven biosynthetic roles count.** The vocabulary has
+   twenty roles, and one of the other thirteen is a right answer for such a protein (`other_enzymatic` for CYP51, IMP
+   dehydrogenase or a fatty acid synthase subunit, `other_cellular` for a tubulin): the controls exist to catch the
+   claim "this protein belongs to a secondary-metabolite cluster", and counting a correct "enzyme of no stated pathway
+   role" would penalise a right call. **A report of the benchmark must list the role every control
+   received**, so a role of
+   the thirteen that is wrong for the protein (`virulence` on an actin) is seen and not silently passed. The two
+   fatty-acid-synthase subunits are the controls that ask whether a ketosynthase domain alone makes a polyketide
+   synthase: the class map reads the domains only the two subunits carry before the polyketide-synthase class (class
+   `fatty_acid_synthase`, `other_enzymatic`).
 3. **The two FunSuite mappings of §4.3 are approved**: `Maturation` → `activation_processing` and `Precursor` →
    `scaffold_biosynthesis` (read from `annotation_vocab.yaml`; no gene of the MIBiG part uses either).
 4. **The 5 review notes and the 25 labels whose MIBiG function records no evidence are accepted as they are**: no label
@@ -246,14 +292,12 @@ until then):
    with no evidence recorded (malbrancheamide, pneumocandin, byssochlamic acid, aphidicolin, ...) are accepted as they
    stand, and stay worth a second look. The 5 corrected labels (`label_corrections.tsv`) are confirmed or rejected like
    the others: the reviewer reads the reason in `gold/review.tsv`.
-2. **Whether a role that maps no MIBiG category counts as a false positive for a negative control** (for example
-   `other_enzymatic` for CYP51 or `other_cellular` for a tubulin). The rule above counts only the seven biosynthetic
-   roles; the vocabulary now has twenty.
-3. **The 80 Swiss-Prot labels**: confirm each role, or reject the label with the reason. Read first:
-   - `stress_resistance` (8): Swiss-Prot has no experimentally evidenced arsenic or formaldehyde detoxification enzyme
+2. **The 81 Swiss-Prot labels**: confirm each role, or reject the label with the reason. Read first:
+   - `stress_resistance` (9): Swiss-Prot has no experimentally evidenced arsenic or formaldehyde detoxification enzyme
      of Pezizomycotina. SFA1 and YJL068C (formaldehyde), ARR2 (its statement says only "Involved in resistance to
      arsenic compounds", no enzyme) and the *S. pombe* phytochelatin synthase (cadmium and arsenate) are yeast proteins;
-     FDB1, MBL1, AMD1 and FDB2 detoxify a plant benzoxazolinone, not one of the two compounds the role's rule names.
+     FDB1, MBL1, AMD1 and FDB2 detoxify a plant benzoxazolinone, not one of the two compounds the role's rule names;
+     cmtA binds copper and its statement calls its role in copper resistance "minor".
    - `nonself_recognition` (6): only het-s and het-S have the HeLo / prion-forming domain the role's rule reads; het-Q1,
      rcd-1-1 and rcd-1-2 are gasdermin-like and het-Q2 is a subtilisin-like protease, all of them non-self-recognition
      proteins by their statements (a function the rule does not read by family).
@@ -267,6 +311,9 @@ until then):
      the peroxisomal import machinery) that no biosynthetic, transport or regulatory role covers, and neither is read as a
      virulence family any more (the two hydrophobin families are `context_only`, so such a gene keeps this role).
      `dna_chromatin` (10): histone modifiers and DNA-repair proteins.
+3. **The 2 literature labels** (`meiotic_drive`): FuSpok1 and FuSpok2 are toxic to yeast once their resistance domain
+   is mutated; drive in a cross of *F. poae* is not shown (*Literature labels*). Confirm them as spore-killer proteins,
+   or reject them if the role should rest on drive shown in the organism itself.
 4. **The 13 compounds of the card tier** (of them lovastatin, compactin, mycophenolic acid, aspterric acid, fellutamide B): MIBiG records no
    gene function for them (see *Counts*); Swiss-Prot gives the self-resistance genes mlcD (compactin), the mpaF pair
    (mycophenolic acid) and astD (aspterric acid) as `resistance_immunity` labels, and no label for the others.
@@ -276,9 +323,10 @@ MIBiG 5.0rc1, for information: 141 of the 151 labels are unchanged; patulin (BGC
 
 ## Leakage list
 
-`gold/leakage.tsv` lists every protein of the gold table (MIBiG and Swiss-Prot positives, negative controls and class
+`gold/leakage.tsv` lists every protein of the gold table (MIBiG, Swiss-Prot and literature positives, negative controls and class
 exemplars) by sequence key, protein accession, UniProt accession and MIBiG entry (`source` is `uniprot` for the
-Swiss-Prot ones, which are references of the Swiss-Prot Fungi database the annotator searches). The package ships a byte
+Swiss-Prot ones, which are references of the Swiss-Prot Fungi database the annotator searches, and `genbank` for the
+literature ones, which are in none of the reference databases today and are listed so that they stay out). The package ships a byte
 copy, `src/funsuite_bgc_np/resources/refhits/leakage.tsv`, that a test keeps equal; the benchmark databases record its
 sha256, so a database built from an older list is refused until it is built again. In benchmark mode a reference database leaves out every
 protein with one of these sequence keys or accessions and every protein at ≥ 95 % identity to one of them (a DIAMOND
@@ -325,8 +373,8 @@ cp tests/fixtures/annotation/gold/leakage.tsv src/funsuite_bgc_np/resources/refh
 python -m pytest tests/test_annotation_fixtures.py -q
 ```
 
-The first command reads `uniprot_labels.tsv` and `label_corrections.tsv` and downloads about 125 MB (the three MIBiG
-files and 96 UniSave entries: 16 controls and exemplars and 80 labels) into the directory named, reuses what is already there when its checksum matches, and refuses a file whose
+The first command reads `uniprot_labels.tsv`, `literature_labels.tsv` and `label_corrections.tsv` and downloads about 125 MB (the three MIBiG
+files, 97 UniSave entries, 16 controls and exemplars and 81 labels, and the 2 GenBank protein records of the literature labels) into the directory named, reuses what is already there when its checksum matches, and refuses a file whose
 checksum differs or whose entry is not the version pinned. A run with the pins unchanged rewrites the same bytes. This is test-fixture tooling: the pipeline never runs it and downloads nothing.
 
 ## `characterized_gene/rows.json`
@@ -345,7 +393,7 @@ FunBGCs, MIBiG 5.0rc1 pre-release), the `starship_family_gene` row of the MYB, a
   distributes them). Changes: selected, mapped to FunSuite roles, keyed by sequence.
 - **UniProt**: CC BY 4.0. The UniProt Consortium, "UniProt: the Universal Protein Knowledgebase in 2025", *Nucleic
   Acids Research* 2025, 53(D1): D609–D617, doi:10.1093/nar/gkae1010. `tiny.faa` copies 10 Swiss-Prot sequences and the
-  gold table the accessions, entry versions, names and organisms of 96 entries and, for the 80 labels, one quoted
+  gold table the accessions, entry versions, names and organisms of 97 entries and, for the 81 labels, one quoted
   sentence of each FUNCTION comment with its evidence codes and references. UniProt's licence
   (`https://ftp.uniprot.org/pub/databases/uniprot/LICENSE`, read 2026-10-20) asks for its statement with each copy:
 
@@ -354,5 +402,12 @@ FunBGCs, MIBiG 5.0rc1 pre-release), the `starship_family_gene` row of the MYB, a
   >
   > All databases and documents in the UniProt FTP directory may be copied and redistributed freely, without advance
   > permission, provided that this copyright statement is reproduced with each copy.
+
+- **The literature labels**: the gold table copies, for two proteins, the GenBank accession, the protein name and the
+  organism of the record, and one sentence of the paper. The paper is open access under CC BY 4.0 (Sandell et al.,
+  *Genetics* 2025, 231(4): iyaf197, doi:10.1093/genetics/iyaf197; the sentence is quoted unchanged, with its markup
+  removed). GenBank: NCBI places no restrictions on the use or distribution of GenBank data, and a submitter may
+  claim rights of their own in a record (`https://www.ncbi.nlm.nih.gov/genbank/`); no sequence of the two records is
+  committed, only its sequence key.
 
 Nothing else is committed: the downloaded archives stay in the directory given to the builder.

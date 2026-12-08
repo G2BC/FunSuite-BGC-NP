@@ -1108,7 +1108,7 @@ ingested at all).
   counted by P10 or not, informs the level and anchors its BGC (P4, P13);
   "contradicts" is a reference vote or the gene's class giving another role at the same or a stronger level, unless the
   class is one a miner may call a core gene (`core_compatible`: a UbiA prenyltransferase SMIPS anchors as `DMATS`, a
-  polyprenyl diphosphate synthase); a contradicted call sets no role and is a P10 conflict.
+  polyprenyl diphosphate synthase, a fatty acid synthase subunit SMIPS anchors as `PKS`); a contradicted call sets no role and is a P10 conflict.
   **A core call decides over the gene's class, and gives way in four cases (policies 1.66.0).** `core_call_prevails`
   makes a rule-based call give `scaffold_biosynthesis` at any level and over a class or a reference of another role: an
   NRPS-like enzyme that two detectors call is a scaffold gene whatever the general class "adenylate-forming enzyme" says.
@@ -1119,10 +1119,23 @@ ingested at all).
   biosynthesis`, and 128 of the 228 without one). So the role gives way in four cases, each a key of P10, read in this
   order (the first that applies):
   1. **A class the detectors anchor on keeps its own role** (`core_compatible_class_keeps_role`). A class marked
-     `core_compatible` in the class map (polyprenyl diphosphate synthase, UbiA prenyltransferase, NLR-like) is one a
+     `core_compatible` in the class map (polyprenyl diphosphate synthase, UbiA prenyltransferase, NLR-like, the fungal
+     fatty acid synthase) is one a
      detector's rule takes as an anchor although it names no scaffold enzyme: antiSMASH's own `terpene-precursor` rule
      says "Compound likely used as a terpene precursor". The gene keeps the class's role (`precursor_biosynthesis`,
-     `tailoring`, `nonself_recognition`), its summary says that the call names it an anchor, and no conflict is recorded.
+     `tailoring`, `nonself_recognition`, `other_enzymatic`), its summary says that the call names it an anchor, and no conflict is recorded.
+     **A subunit of the fungal type I fatty acid synthase is no polyketide synthase (class map 1.22.0).** The
+     polyketide-synthase class matches any ketosynthase domain, and the alpha subunit of the fatty acid synthase has one,
+     so by its domains alone such a gene read "polyketide synthase", `scaffold_biosynthesis`, inside a cluster or
+     outside one. The class `fatty_acid_synthase`, listed before the polyketide-synthase class, reads six Pfam domains
+     that only the two subunits carry (PF18325, PF18314, PF08354, PF17828, PF17951, PF22235) and gives
+     `other_enzymatic`: the family does not tell the synthase of primary metabolism from the one a cluster carries for
+     its own starter unit (the aflatoxin and sterigmatocystin clusters each hold a pair of subunits), and a
+     characterized reference confirmed at E1 still decides for such a gene (case 2). SMIPS anchors on the ketosynthase
+     domain and calls the gene `PKS`; the class is `core_compatible`, so that call leaves the role. The class proposes
+     no generic name: the KEGG and InterPro rungs name the subunit. On the two kept genomes two alpha subunits read
+     `other_enzymatic` where they read `scaffold_biosynthesis`, both at E1 as before, and one beta subunit gains the
+     class; no gene of the 368 kept Starships carries one of the six domains (§23 item 27).
   2. **A gene function recorded with evidence decides** (`outranking_reference: {databases: [MIBiG], level: E1}`). A
      reference vote of a listed database, at the listed level or stronger (P1: a characterized reference confirmed at
      E1), gives its role, and the core call is a P10 conflict ("... would make the gene scaffold_biosynthesis; ... a
@@ -1416,7 +1429,7 @@ ingested at all).
   (`enzyme_role.ontology_problems`). **P1 `cluster_membership`:** a gene the rule moves, inside a **detected cluster**, whose confirmed E1 `ref_hit` of Swiss-Prot Fungi has `pathway_membership` among its experimentally
   evidenced `experimental_claims` and whose `function` text matches a pattern of `policies.P1.cluster_membership.patterns` (`curation_status: reviewed`: "part of the gene cluster that mediates the biosynthesis of ...",
   "part of the <name> cluster involved in the biosynthesis of ...", "part of the gene cluster that produces ..."; read from the 3,404 references of the kept runs that carry the claim) takes `tailoring`; it never applies to a gene
-  that has a class, reference or core-call role vote and never outside a cluster, and no database or rows version moves. **A reference that denies it gives no membership (`policies.P1.cluster_membership.denial`, `curation_status: proposed`).** The reference that decides is, as before, the best-matching confirmed E1 one that states the membership; when its `function` text also says, of its own protein, that it plays no role in the biosynthesis, rule B does not apply and no weaker reference is turned to: the gene keeps the role the enzyme rule gives (`other_enzymatic`), its summary names the reference and quotes both statements ("... so its cluster membership is not read (P1)"), and the reference joins the gene's evidence. The entry of the mycophenolic-acid cluster's IMP dehydrogenase says "Part of the gene cluster that mediates the biosynthesis of mycophenolic acid ... Does not play a role in the biosynthesis of MPA, but is involved in self resistance to MPA", and the gene is a documented self-resistance gene, not a biosynthetic step. **What a denial is:** one of four predicates (`does not play a role in`, `is not involved in`, which may carry "clearly" before the negation and "directly" after it (`is not directly involved in`; Swiss-Prot once writes "direcly"), `plays no role in`, `does not participate in`), each ending at the biosynthesis, synthesis or production it denies in one clause with no "of" between ("in the regulation of the biosynthesis" is no denial of a role in the biosynthesis). **Whose denial it is:** the entry's own when the sentence has no subject (Swiss-Prot's convention, also after an introductory clause or a connective: "In contrast to crmA, is not involved ...", "..., but does not play ...") or when its subject names the entry's own protein: one of its gene symbols (`source_details.gene_names`), the mnemonic of its entry name (`source_details.entry_name`, the part before the underscore: the only symbol of the vinigrol entries) or its whole protein name. A denial whose subject is another protein of the pathway ("The glyoxalase domain-containing protein RDO1 is not involved ...", repeated in the entries of the itaconate cluster's other proteins; "The highly reducing polyketide synthase VdtX is not involved ...", in the viriditoxin cluster's), a subject nobody can tell ("These monooxygenases are not involved ...") and every wording that is no plain denial (`is not essential for`, `is not required for`, dispensable, `does not seem to be involved in`, `may not play a role in`: a gene can be inessential and still a step of the pathway) leave the membership as it was. "Not directly involved" is a denial: the role `tailoring` claims a direct step of the pathway. Of the 3,472 entries of the Swiss-Prot Fungi table of release 2026_03 that state membership, 11 deny a role of their own protein: the IMP dehydrogenases of the mycophenolic-acid clusters (`F1DBB2`, `W6QIT2`), RDO1 (`A0A0U2WCB2`), VdtX (`A0A443HK66`), pks5 (`E5A7D9`), vniD and vniE (`P9WEF3`, `P9WEF4`), the acetolactate synthase subunit cfoL of the chlorflavonin cluster (`A0A2I2F2I5`: "Is not direcly involved in chlorflavonin biosynthesis but acts as a self-resistant protein") and crmB, crmC and crmD (`Q4WYN5`, `Q4WYN4`, `Q4WYN3`). Each was read one by one, and an integration test (`tests/test_role_enzyme_rules.py`, needs `funsuite setup --tools refhits`) fails when the set of excluded entries of the installed release is not this one, naming the entries that joined or left: a sentence whose subject is another protein, written between commas, would be read as the entry's own, and a later release could hold one. The three crm entries say it of the copper-responsive cluster's known products, which the entry's first sentence calls "a yet unidentified copper-responsive metabolite". Where P4 would otherwise make such a gene `housekeeping_likely` (an edge gene of every cluster that lists it, with a supported primary-metabolism KO) neither claim is right and the gene takes `other_enzymatic` with a P1 conflict that records both (`policies.P1.cluster_membership.p4_collision`; below). **`outside_cluster`:** a `tailoring`
+  that has a class, reference or core-call role vote and never outside a cluster, and no database or rows version moves. **A reference that denies it gives no membership (`policies.P1.cluster_membership.denial`, `curation_status: reviewed`).** The reference that decides is, as before, the best-matching confirmed E1 one that states the membership; when its `function` text also says, of its own protein, that it plays no role in the biosynthesis, rule B does not apply and no weaker reference is turned to: the gene keeps the role the enzyme rule gives (`other_enzymatic`), its summary names the reference and quotes both statements ("... so its cluster membership is not read (P1)"), and the reference joins the gene's evidence. The entry of the mycophenolic-acid cluster's IMP dehydrogenase says "Part of the gene cluster that mediates the biosynthesis of mycophenolic acid ... Does not play a role in the biosynthesis of MPA, but is involved in self resistance to MPA", and the gene is a documented self-resistance gene, not a biosynthetic step. **What a denial is:** one of four predicates (`does not play a role in`, `is not involved in`, which may carry "clearly" before the negation and "directly" after it (`is not directly involved in`; Swiss-Prot once writes "direcly"), `plays no role in`, `does not participate in`), each ending at the biosynthesis, synthesis or production it denies in one clause with no "of" between ("in the regulation of the biosynthesis" is no denial of a role in the biosynthesis). **Whose denial it is:** the entry's own when the sentence has no subject (Swiss-Prot's convention, also after an introductory clause or a connective: "In contrast to crmA, is not involved ...", "..., but does not play ...") or when its subject names the entry's own protein: one of its gene symbols (`source_details.gene_names`), the mnemonic of its entry name (`source_details.entry_name`, the part before the underscore: the only symbol of the vinigrol entries) or its whole protein name. A denial whose subject is another protein of the pathway ("The glyoxalase domain-containing protein RDO1 is not involved ...", repeated in the entries of the itaconate cluster's other proteins; "The highly reducing polyketide synthase VdtX is not involved ...", in the viriditoxin cluster's), a subject nobody can tell ("These monooxygenases are not involved ...") and every wording that is no plain denial (`is not essential for`, `is not required for`, dispensable, `does not seem to be involved in`, `may not play a role in`: a gene can be inessential and still a step of the pathway) leave the membership as it was. "Not directly involved" is a denial: the role `tailoring` claims a direct step of the pathway. Of the 3,472 entries of the Swiss-Prot Fungi table of release 2026_03 that state membership, 11 deny a role of their own protein: the IMP dehydrogenases of the mycophenolic-acid clusters (`F1DBB2`, `W6QIT2`), RDO1 (`A0A0U2WCB2`), VdtX (`A0A443HK66`), pks5 (`E5A7D9`), vniD and vniE (`P9WEF3`, `P9WEF4`), the acetolactate synthase subunit cfoL of the chlorflavonin cluster (`A0A2I2F2I5`: "Is not direcly involved in chlorflavonin biosynthesis but acts as a self-resistant protein") and crmB, crmC and crmD (`Q4WYN5`, `Q4WYN4`, `Q4WYN3`). Each was read one by one, and an integration test (`tests/test_role_enzyme_rules.py`, needs `funsuite setup --tools refhits`) fails when the set of excluded entries of the installed release is not this one, naming the entries that joined or left: a sentence whose subject is another protein, written between commas, would be read as the entry's own, and a later release could hold one. The three crm entries say it of the copper-responsive cluster's known products, which the entry's first sentence calls "a yet unidentified copper-responsive metabolite". Where P4 would otherwise make such a gene `housekeeping_likely` (an edge gene of every cluster that lists it, with a supported primary-metabolism KO) neither claim is right and the gene takes `other_enzymatic` with a P1 conflict that records both (`policies.P1.cluster_membership.p4_collision`; below). **`outside_cluster`:** a `tailoring`
   role (a class, a MIBiG or MITE reference, a syntenic vote, or the rule above) on a gene that lies in no cluster becomes `other_enzymatic`, the class, level, reaction class and EC unchanged. A gene is
   **in a cluster** when a BGC lists it (always a BGC a detector called), and a gene no BGC lists is in none: every annotated gene of a genome is in one. A gene's anchoring of its BGC for P4 and P13 is what its own rows give (a core call or an E1-E3 biosynthetic role the call decides), not the role its place gives it afterwards.
 
@@ -1434,7 +1447,7 @@ ingested at all).
   Nine give a role by the ordinary class vote, without a characterized reference or an assigned KO: `other_enzymatic` for a phosphotransferase of the aminoglycoside-phosphotransferase family (`aph_like_phosphotransferase`; the name never claims a resistance), an OTU deubiquitinase and a phosphoribosyltransferase;
   `other_cellular` for the BCS1 mitochondrial chaperone, a dynamin-like GTPase, a cyclin, an Hsp70 chaperone, a DnaJ co-chaperone and an endosulfine. They come after every class that gives a role and before the TCDB classes, so a kinase, a transcription factor, a spore killer or a transposable element keeps its role, and a TCDB family alone ranks below them.
   Three kinase families (IPR050235, IPR051931, IPR050117) join `protein_kinase` and the BAH domain (IPR001025) joins `chromatin_reader`. Ten give no role and name the protein: ankyrin repeat, F-box, BTB/POZ, leucine-rich repeat, tetratricopeptide repeat, WD40 repeat, kelch repeat, RING finger, the protein-kinase-like fold (not called a kinase)
-  and the PTH11-like fungal rhodopsin-domain proteins; they are the last classes of the map and say `product_name_last`: their name is read after every other naming rung, so a gene any other rung names keeps that name and the class names only a gene that would read "hypothetical protein". The phosphotransferase and cyclin classes say it too (the InterPro names of the hygromycin-B kinase family and of the cyclin subtypes are more specific than the class's); the seven other classes of a role replace an InterPro or identifier name only by one that says the same more cleanly ("OTU deubiquitinase" for "OTU deubiquitinase A20 cezanne and trabid family protein", "mitochondrial chaperone" for "PTHR23070 family protein").
+  and the PTH11-like fungal rhodopsin-domain proteins; they are the last classes of the map and say `product_name_last`: their name is read after every other naming rung, so a gene any other rung names keeps that name and the class names only a gene that would read "hypothetical protein". **The PTH11-like class is the exception (class map 1.22.0):** its name, "PTH11-like integral membrane protein", is read at rung N4, ahead of the InterPro rung, because the entry's own name ("Rhodopsin domain, fungi") named every carrier "rhodopsin domain-containing protein", a fold these seven-helix membrane proteins are not known by. The phosphotransferase and cyclin classes say `product_name_last` too (the InterPro names of the hygromycin-B kinase family and of the cyclin subtypes are more specific than the class's); the seven other classes of a role replace an InterPro or identifier name only by one that says the same more cleanly ("OTU deubiquitinase" for "OTU deubiquitinase A20 cezanne and trabid family protein", "mitochondrial chaperone" for "PTHR23070 family protein").
   A class matches its own repeat and domain entries, never a broad homologous superfamily whose fold other proteins share: the SKP1/BTB/POZ superfamily (SKP1, the HAC6 family), the RING/FYVE/PHD superfamily (the PHD fingers), the WD40/YVTN and WD40-repeat superfamilies (the 7-bladed lactonases and cycloisomerases), the galactose oxidase/kelch and Kelch-type superfamilies (galactose oxidase, CAZy AA5) and the TPR-like helical superfamily (Est1, the NLR-like proteins, the kinesin light chains) give no class. No role is added and none is `protein_turnover`.
   **The BCS1 fix.** TCDB lists the BCS1 AAA ATPases as a transport system (3.A.28), so a gene of the family read "transport system (TCDB family)" with the name "mitochondrial chaperone" (from its KofamScan ortholog K08900) and the role `other_cellular` (P20 step 4d); the class `bcs1_mitochondrial_chaperone`
   (InterPro IPR050747, or K08900 when it is the best KofamScan hit) comes before the TCDB classes, so the class, the name and the role say one thing. **Left out after the check** (the tests list each with its reason): the Est1/Ebs1-like family (telomerase subunit, nonsense-mediated-decay factor and a protein that is neither), the thioesterase domain (a fungal member is a MIOREX component),
@@ -1805,13 +1818,21 @@ nothing in the pipeline reads them or downloads anything for them.
    from (§4.3: the scaffold enzyme; `precursor_biosynthesis` is a building block that enzyme uses). Reconciliation reads
    the same five as references in the same way (P1 `role_corrections`, §6.2). Every label is
    `curation_status=auto` until a reviewer confirms or rejects it, and the benchmark publishes no metric on an `auto` label.
-   **Swiss-Prot labels.** MIBiG labels no gene of nine roles, so 80 reviewed fungal Swiss-Prot proteins carry their
+   **Swiss-Prot labels.** MIBiG labels no gene of nine roles, so 81 reviewed fungal Swiss-Prot proteins carry their
    role (`label_source=uniprot`; `uniprot_labels.tsv` pins each by accession and entry version): `resistance_immunity` 12,
-   `signaling` 10, `virulence` 10, `dna_chromatin` 10, `other_cellular` 10, `other_enzymatic` 10, `stress_resistance` 8,
+   `signaling` 10, `virulence` 10, `dna_chromatin` 10, `other_cellular` 10, `other_enzymatic` 10, `stress_resistance` 9,
    `nonself_recognition` 6 and `meiotic_drive` 4. A protein is labelled when a statement of its FUNCTION comment tagged
    ECO:0000269 (experimental evidence in a publication) says what the role says; the row quotes the sentence the role rests
    on and records the statement's evidence codes and experimental references. Pezizomycotina proteins fill every role but
-   `stress_resistance` (four yeast proteins and four *Fusarium* enzymes). Nothing was checked against the papers.
+   `stress_resistance` (four yeast proteins, four *Fusarium* enzymes that detoxify a plant benzoxazolinone, and the copper
+   metallothionein cmtA of *Aspergillus fumigatus*, which sequesters the metal). Nothing was checked against the papers.
+   **Literature labels.** A protein whose function a paper shows by experiment, and that Swiss-Prot does not hold, is labelled from the paper
+   (`label_source=literature`; `literature_labels.tsv` pins each by the GenBank protein accession its authors deposited, with its version,
+   and by its sequence key, with the PubMed id, the DOI, the nucleotide record and the paper's own sentence). Two proteins carry
+   `meiotic_drive` that way: FuSpok1 (XKR89370.1) and FuSpok2 (XKR89369.1) of *Fusarium poae* DAOMC 252244, each of which strongly inhibits
+   the growth of *Saccharomyces cerevisiae* once its resistance domain is mutated (Sandell et al., *Genetics* 2025, 231(4): iyaf197,
+   doi:10.1093/genetics/iyaf197). They are the first labels of the role outside *Podospora* (29 to 31 % identical to the four SPOK labels).
+   The experiment is a toxicity assay in yeast: drive in a cross of *F. poae* is not shown, and the fixture's README says so beside the rows.
    **Eight of these labels are also rules.** The entries behind `resistance_immunity` (gliT, TRI101) and `nonself_recognition`
    (het-S, het-s, het-Q1, het-Q2, rcd-1-1, rcd-1-2) are eight of P1's nine curated reference roles (§6.2; the ninth, tmtA, is a rule
    and no label), and a test keeps the accession, entry version, documented sentence and role of each row equal in the two files.
@@ -1819,11 +1840,20 @@ nothing in the pipeline reads them or downloads anything for them.
 3. **Controls.** Eight negative controls from Swiss-Prot (CYP51, CYP61, β-tubulin, actin, the primary HMG-CoA reductase
    and IMP dehydrogenase, both fatty acid synthase subunits) carry no expected role: a biosynthetic role given to one is a
    false positive (the biosynthetic roles are the seven that map a MIBiG category other than `Other`; `housekeeping_likely`
-   is not expected). Eight class exemplars stand for tiny-set classes no labelled gene names; they carry no role either.
-4. **Leakage list** (`gold/leakage.tsv`, 247 proteins): every protein of the gold table by sequence key and accession. §5 rule 5
+   is not expected). **Only those seven count.** One of the other thirteen roles of the vocabulary is a right answer for such a
+   protein (`other_enzymatic` for CYP51, IMP dehydrogenase or a fatty acid synthase subunit, `other_cellular` for a tubulin): the
+   controls exist to catch the claim that a protein belongs to a secondary-metabolite cluster, and counting a correct "enzyme of no
+   stated pathway role" would penalise a right call. **A report of the benchmark must list the role every control received**, so a role of
+   the thirteen that is wrong for the protein (`virulence` on an actin) is seen and not silently passed. The two fatty acid synthase
+   subunits ask whether a ketosynthase domain alone makes a polyketide synthase (§6.2 P10: the class `fatty_acid_synthase`).
+   Eight class exemplars stand for tiny-set classes no labelled gene names; they carry no role either.
+4. **Leakage list** (`gold/leakage.tsv`, 250 proteins): every protein of the gold table by sequence key and accession. §5 rule 5
    removes them, and their ≥ 95 % identity neighbours, from every reference database searched in benchmark mode (`reference_homology`,
-   `tcdb`). The Swiss-Prot labels are references of the Swiss-Prot Fungi database, so they are on the list too; the benchmark
-   databases record the list's sha256, and a host built from an older list rebuilds them with `funsuite setup`.
+   `tcdb`). The Swiss-Prot labels are references of the Swiss-Prot Fungi database, so they are on the list too, and so are the
+   literature labels, which no reference database holds today; the benchmark
+   databases record the list's sha256, and a host built from an older list rebuilds them with `funsuite setup --tools refhits` and
+   `funsuite setup --tools tcdb` (the pre-flight of each names the command; an ordinary run reads the full databases, whose content
+   the list does not change).
 5. **Tiny protein set** (`tiny.faa`): 21 proteins, one per class the annotators need (P450, Zn2Cys6 and C2H2 TFs,
    MFS, ABC-G, GST, S8 and S9 peptidases, DUF3328, Pyr4-family cyclase, NR-PKS, HR-PKS, NRPS, α/β-hydrolase, SDR,
    O-methyltransferase, FAD monooxygenase, multicopper oxidase, PLP enzyme, CYP51, actin), named by sequence key (§1.5)
@@ -3960,8 +3990,19 @@ reconciliation (class consistency, P1's P450 identity) and integrity confirm or 
    reads the same release from `previous_releases/release-2026_03/knowledgebase/uniprot_sprot-only2026_03.tar.gz`,
    streamed (only its first member, `uniprot_sprot.dat.gz`, is read; checked on release 2026_02's archive), keeps the
    entries whose lineage holds Fungi, and refuses the result unless the database it gives has the sha256 the division
-   file's gives (`ReferenceSource.built_sha256`). Measured on the current release's full `uniprot_sprot.dat.gz`: 38,451
-   fungal entries, the same two sha256 as the division file (the 2026_03 archive itself is not published yet).
+   file's gives (`ReferenceSource.built_sha256`). UniProt's current release is no longer 2026_03 (the division URL served a
+   file of 62,454,136 bytes on 2026-12-08, not the pinned one of 62,662,468), so this is the route setup takes now. Measured on
+   the 2026_03 archive on 2026-12-08: about 700 MB streamed in ten to sixteen minutes, 38,451 fungal entries, the pinned sequences
+   (`faa`), and the step takes fifteen to twenty-five minutes in all where it took three.
+   **The table's pinned sha256 holds for one builder version and one version of the claim patterns.** Every row of
+   `swissprot_fungi.refs.tsv` records the version of the claim patterns it was read with (`patterns_version`), so a new version of
+   `function_sentence_patterns.yaml` writes another table from the same entries, even when no pattern changed. The pin therefore
+   says what it was computed with (`ReferenceSource.built_with`: `builder_version` 4, `claim_patterns_version` 1.1.0); a unit
+   test fails when either moves without the pin, and a setup that meets such a pin stops before it streams the archive and says
+   that the fault is the version's, not the installation's. The patterns went from 1.0.0 to 1.1.0 at their approval (§23 item
+   25) without the pin: on the archive route setup then refused every build with "from the release archive is not the
+   database the pinned division file gives", and `curated_bgc` and `gene_evidence`, which need the databases, were blocked.
+   The pin was computed again from the archive (`refs` `67ba1f71…`; with patterns 1.0.0 the same builder gave `234e9de4…`).
 2. **The build** (`bootstrap_refhits`, the setup tool `refhits`, `KNOWN_TOOLS`, helper `mibig_blast`). Each source becomes
    `<db>.faa` (normalized sequences named by reference id), `<db>.refs.tsv` (`<ref id>\t<json>`, the keys below) and
    `<db>.dmnd` (`diamond makedb`, the DIAMOND of `funsuite-mibig-blast`), in `third_party/refhits`
@@ -3984,7 +4025,7 @@ reconciliation (class consistency, P1's P450 identity) and integrity confirm or 
    still search the same references with different releases. The same check guards the other DIAMOND databases of the same env, which record the
    same field: MEROPS (§20), TCDB (§21) and the known regulators (§15.4). The env file pins `diamond==2.2.8` exactly
    (`workflow/envs/mibig_blast.yaml`; it said `diamond>=2.1.21` before, with 2.2.8 installed here): `funsuite setup` rebuilds an environment created from the older
-   spec, and a host whose env was built with another DIAMOND fails this check until `funsuite setup` rebuilds its four databases (about 112 MB downloaded for `refhits`).
+   spec, and a host whose env was built with another DIAMOND fails this check until `funsuite setup` rebuilds its four databases (about 112 MB downloaded for `refhits`, and about 700 MB more streamed from UniProt's release archive now that its current release is no longer 2026_03).
 3. **Benchmark mode** (§5 rule 5, §10). Setup also builds `<db>_benchmark.faa` / `.dmnd` for each source without the
    leakage proteins (`src/funsuite_bgc_np/resources/refhits/leakage.tsv`, package data, a copy of
    `tests/fixtures/annotation/gold/leakage.tsv` that a test keeps equal; the benchmark databases are rebuilt when it
@@ -5442,6 +5483,8 @@ a transporter's consistency with its topology is reconciliation's (P7).
    *Podospora anserina* (`1.C.104.1.1`, Q03689), which the benchmark copy leaves out (24,278 of the 24,279 proteins stay;
    the manifest names the other 246 as `leakage_not_found`); searched against TCDB with DIAMOND 2.2.8 (default sensitivity,
    identity 80 % or more, 2026-12-02), the 80 give two hits, HET-s itself and HET-S (B2ACC7, not a TCDB protein) on it at 95.2 %, so no other neighbour is left out either.
+   The three proteins the list gained on 2026-12-08 (cmtA and the two *Fusarium poae* spore-killer proteins) are no TCDB proteins by sequence key, and the same search at
+   80 % identity or more gives no hit for any of them.
 7. **Licence.** tcdb.org states one licence, in the footer of every page (the home, download, FAQ, About and help pages,
    read 2026-10-21): "The text of this website is available for modification and reuse under the terms of the Creative
    Commons Attribution-Sharealike 3.0 Unported License and the GNU Free Documentation License". The downloads carry no
@@ -6610,7 +6653,7 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     *What.* A list of names or accessions that a policy block holds carries `curation_status` of its own: `proposed` (unreviewed), `reviewed` (the maintainers
     went through it) or `decided`. Six say `reviewed`: `P1.cluster_membership`'s patterns and its `p4_collision`, `P5.expected_class_overrides`,
     `P7.transport_role`'s `pfam_family` vote and, in P20's enzyme rule, `fallbacks` (the transcription-factor and cellular-function name patterns of steps 4a
-    and 4d) with its `ko_rank`. Two stayed `proposed`: `cluster_membership.denial`, which was written after that reading and is still `proposed`, and
+    and 4d) with its `ko_rank`. Two stayed `proposed` then: `cluster_membership.denial`, which was written after that reading and reviewed since (item 27), and
     `P16.asf.integrity_domains`, reviewed since (item 23). The class map states **`curation_status: confirmed`** for the file: its classes, identifiers, default roles and generic
     names were read against the installed InterProScan release and the naming tables. *As built.* `curation_status` of the class map is one of `proposed`,
     `reviewed`, `confirmed` (a file that states none reads as `proposed`, and a word outside the three stops the run, naming the file); a policy block that
@@ -6685,7 +6728,8 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     applied. A replay of the reconciliation on the kept results with these statuses and the reviewed virulence table and resistance panel (two
     genomes, 2,200 annotated genes; 368 Starships, 25,294 genes; no tool ran) changes **no field of any gene**: not a role, level, class, subclass,
     EC number, flag, conflict, product or summary. Three of the sign-offs change the checksum of a committed resource that setup installs an asset from, so a host that annotates with
-    them re-runs that one setup tool once: `funsuite setup --tools refhits` (the claim patterns, about 112 MB and five minutes),
+    them re-runs that one setup tool once: `funsuite setup --tools refhits` (the claim patterns; about 112 MB, and about 700 MB more streamed from
+    UniProt's release archive, fifteen to twenty-five minutes in all; §17 item 1 for the pinned checksum this needed),
     `funsuite setup --tools tf_known_regulators` (the known-regulator database, seconds) and `funsuite setup --tools curated_bgc` (the compound
     name rules). The pre-flight names the command itself when the sha256 it recorded is not the one the package holds.
 
@@ -6720,9 +6764,9 @@ is a `failed` tool run with the reason and a warning, and the report then has no
       of the Pezizomycotina and the entries' own rhodopsin-domain name says nothing of the function. *Measured* (the replay below): **no gene's
       name changes**, because a class that says `product_name_last` is read after every other naming rung and the InterPro entry IPR049326 names
       those genes itself. Of the 78 Starship genes with the class, 73 are named "rhodopsin domain-containing protein" from that entry's own name
-      and 5 from a PANTHER identifier; the 29 carriers of the two genomes are all named from the entry. So the new name reaches a gene only where
-      nothing else names it. Making those genes read a PTH11-like name would need a signed row for the entry or for the PANTHER signature
-      (`resources/naming/`), which is **not built**.
+      and 5 from a PANTHER identifier; the 29 carriers of the two genomes are all named from the entry. So under `product_name_last` the new
+      name reached a gene only where nothing else named it. Class map 1.22.0 reads this class's name at rung N4 instead, and the carriers
+      take it (item 27).
     - **The families left out after the literature check stay out** (the Est1/Ebs1-like family, the BED zinc-finger family, the hotdog-fold
       thioesterases, asparaginase II, the Ras-cAMP regulator family, the kinesin light chain family and the viral polyprotein family), each with
       the reason in `docs/features_and_rules.md` BA-58, and the two held PANTHER signatures stay held (no table holds a signature InterPro has not
@@ -6744,6 +6788,47 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     summary, in either set. The signed rows change what the structural-neighbour flag reads, and no kept run holds a row of that opt-in annotator.
     The reasons of the signed table were rewritten to state the rule rather than who asked for it: a unit's reason is printed in a flag's own
     reason, so a reader sees it.
+
+27. **A fatty acid synthase subunit is no polyketide synthase, the genes of the PTH11-like family take the family's name, the denial predicates are
+    reviewed, and a report names its switches by their setting alone (class map 1.22.0, policies 1.71.0).** *What.*
+    - **The class `fatty_acid_synthase`** (§6.2 P10, case 1) is read before the polyketide-synthase class, from six Pfam domains that only the two
+      subunits of the fungal type I fatty acid synthase carry (names and types read from the installed InterProScan 6.0.3.0: PF18325
+      Fas_alpha_ACP, PF18314 FAS_I_H, PF08354 Fas1-AflB-like_hel, PF17828 FAS_N, PF17951 FAS_meander, PF22235 FAS1_thioest_ins). It gives
+      `other_enzymatic`, is `core_compatible`, and proposes no generic name. The class map is `confirmed`, and a new class is a change to a
+      confirmed file: its version note says what was added and why. The role is not `precursor_biosynthesis`: with that role the two
+      negative controls of the role benchmark (§10 item 3) would still take a biosynthetic role, in a cluster or outside one.
+    - **The PTH11-like class names its genes at rung N4.** Item 26 renamed the class and found that the name reached no gene, because a class
+      that says `product_name_last` is read after the InterPro rung and the entry IPR049326 names every carrier "rhodopsin domain-containing
+      protein". The class no longer says `product_name_last`: its name is read like the name of any class that proposes one, so the carriers
+      read **"PTH11-like integral membrane protein"**. The nine other naming classes keep `product_name_last`: their entries' own names
+      ("ankyrin repeat", "F-box domain") say the same as the class, or more.
+    - **`policies.P1.cluster_membership.denial` says `curation_status: reviewed`** (§6.2 P20). The eleven entries of the pinned reference
+      release whose own protein is plainly denied a role in the biosynthesis were read one by one, with the wordings the four predicates leave
+      alone, and each exclusion is kept. Two limits are stated and left as built: a hedged denial about the entry's own protein ("does not seem
+      to be involved", "is not essential for"; 46 entries of the release say one) keeps the membership, and the three crm entries of
+      *Aspergillus fumigatus* (crmB, crmC, crmD: "In contrast to crmA, is not involved in the biosynthesis of fumivalines or fumicicolins") are
+      excluded. Every list a policy block holds is now `reviewed`.
+    - **The transcription-factor name rule's exclusions lose no regulator family** (`policies.P20.fallbacks.transcription_factor_name`, step 4a).
+      Measured on the installed KofamScan KO list (release 2026-09-01, 28,453 orthologs): 747 definitions match a pattern, 18 are excluded and
+      729 can give `regulation`. The 18 are the RNA polymerase III factors TFIIIA (K09191), TFIIIB (K15196 to K15198) and TFIIIC (K11310,
+      K15199 to K15207), the TTD-A subunit of TFIIH (K10845), the two subunits of the poxvirus early transcription factor (K25989, K25990) and
+      K27274, a vertebrate protein (the general transcription factor II-I repeat domain-containing protein 1). The reference names the rule also
+      reads were not counted.
+    - **`metadata.reconciliation.switches` holds each switch with its value, `{value}`.** It held a second key naming a project-internal
+      identifier, which says nothing to a reader of a report. A report written before keeps the key it was written with and loads unchanged;
+      nothing reads it.
+    - **The comments of the class map and the sentences of the policies state the rule**: the class map names no project-internal identifier
+      and nobody who asked for a rule (a test reads the whole file), and the class map and the rule sentences of the policies name opt-in
+      Gene Prediction by its function.
+    *Measured.* A replay of the reconciliation on the kept results (two genomes, 2,200 annotated genes; 368 Starships, 25,294 genes; no tool
+    ran). **Two genomes:** three genes take the class `fatty_acid_synthase`; the two alpha subunits (HG530_015706 of *Fusarium avenaceum* and
+    REDULIS_093950 of *Rickiella edulis* NMJ514) move `scaffold_biosynthesis` to `other_enzymatic` and their predicted name "polyketide synthase" to
+    "fungal fatty acid synthase family protein", both at E1 as before; the beta subunit HG530_015711 keeps `other_enzymatic` and gains the
+    class. 29 genes take the PTH11-like name as their predicted name, and it is the final product of 16 of them (the other 13 keep the name
+    their genome was submitted with). **368 Starships:** 78 genes take the PTH11-like name (73 read "rhodopsin domain-containing protein", 3
+    "PTHR33048 domain-containing protein" and 2 "PTHR33048 family protein"); no gene carries a fatty-acid-synthase domain. In both sets **no
+    level, EC number, flag or conflict changes**, and no role or class but the three genes above. `reconciliation_version` moves, as with every
+    change of the two files.
 
 ## 24. The CUPP annotator (`cupp`)
 

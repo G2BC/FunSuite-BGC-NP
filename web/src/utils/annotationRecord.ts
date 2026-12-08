@@ -362,6 +362,7 @@ export const ecFamilyWord = (family: string): string => EC_FAMILY_WORDS[family] 
 export const CLASS_LABELS: Readonly<Record<string, string>> = {
   starship_captain: 'candidate Starship captain (tyrosine recombinase)',
   starship_family_component: 'Starship component (starfish gene family)',
+  fatty_acid_synthase: 'fungal type I fatty acid synthase subunit',
   polyketide_synthase: 'type I polyketide synthase',
   type_iii_polyketide_synthase: 'type III polyketide synthase',
   nonribosomal_peptide_synthetase: 'nonribosomal peptide synthetase',
