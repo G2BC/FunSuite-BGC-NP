@@ -1090,6 +1090,7 @@ class CatalyticIntegrity(Annotator):
                 "file": f"resources/{cr.RULES_FILE}",
                 "sha256": cr.rules_sha256(),
                 "version": rule_set.version,
+                "curation_status": rule_set.curation_status,
                 "pfam_release": rule_set.pfam_release,
                 "active": [rule.id for rule in rule_set.active_rules()],
                 "by_integrity_kind": {kind: [rule.id for rule in rule_set.active_rules() if rule.integrity_kind == kind] for kind in cr.INTEGRITY_KINDS},

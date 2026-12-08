@@ -222,7 +222,7 @@ class TestTheKey:
         assert sel.substrate_key("aIle", stand_in) == sel.substrate_key("allo-isoleucine", stand_in) == "alloile"
 
     def test_an_unknown_spelling_is_its_own_key_as_before(self) -> None:
-        assert sel.substrate_key("anthanillic acid", to_raichu) == "anthanillic acid"  # MIBiG's own typo: nothing is guessed by edit distance (the PI's list)
+        assert sel.substrate_key("anthranillic acid", to_raichu) == "anthranillic acid"  # a misspelling that no table lists: nothing is guessed by edit distance
 
 
 class TestTheReferences:

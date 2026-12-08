@@ -594,7 +594,8 @@ reading departs from the wording first specified; confirming it is still open (o
 ### 4.5 Flags and conflicts
 
 Flags set by reconciliation (each policy of §6 names the ones it sets): `no_usable_translation` (§1.5), `housekeeping_candidate`
-(P4), `dirigent_like_candidate` (P9), `core_ml_only` and `core_disagreement` (P10), `membership_support_weak` (P13),
+(P4), `dirigent_like_candidate` (P9), `core_ml_only`, `core_disagreement` and `core_or_tailoring_ambiguous` (P10: a gene of a scaffold class whose enzyme is a tailoring enzyme in
+other clusters, beside a scaffold gene of another class), `membership_support_weak` (P13),
 `tm_unchecked` (P7), `tf_without_dbd_check_gene_model`, `possible_split_tf` and `dbd_motif_noncanonical` (P12),
 `possible_fused_gene_model` (§6.1 rule 3), `tm_topology_not_assessed` (P7: DeepTMHMM2 gave the protein no
 full-length topology and no other transmembrane source answered, so its transmembrane count is not assessed) and
@@ -603,7 +604,7 @@ it needs is missing; the class stays, the reason names the missing half), `e1_wi
 and `e1_truncated_integrity` (P16: an E1 gene no residue rule read, and one whose truncated catalytic domain still reaches its essential sites),
 `e1_degraded_as_reference` (P16: an E1 gene with a degraded domain whose characterized reference is a protein the domain's rule lists as lacking the same residue) and
 `structure_te_like` (P2: a dark gene, one whose final role is unknown or unknown_conserved, whose structural neighbour is a listed transposon unit or a target named as a transposon protein, §34); the
-four TF and fused-gene-model flags, the two E1 integrity flags, `e1_degraded_as_reference` and `structure_te_like` are review flags that change no role, level or class (this last changes no name either). A
+four TF and fused-gene-model flags, the two E1 integrity flags, `e1_degraded_as_reference`, `structure_te_like` and `core_or_tailoring_ambiguous` are review flags that change no role, level or class (the last two change no name either). A
 conflict is recorded as `{policy, evidence_ids, note}` and never resolved by overriding a source silently.
 
 ## 5. Evidence levels
@@ -676,7 +677,8 @@ Rules:
    table) and the transposable-element-specific signatures of the project's table `resources/tf/te_signatures_added.tsv` (`signature_table`
    of the class map, kind `te_specific`: Pfam PF03184, PF13358, PF05699, PF14214, PF25597, PF22936, PF30863, PF30901 and PF16297 and InterPro
    IPR038717, IPR047655 and IPR001584, and two families added after a check of the literature, IPR045249 (the Harbinger transposase-derived nucleases, HARBI1-like) and IPR053134
-   (the RNA-directed DNA polymerase homologs, the reverse transcriptase of the Ty3 and other retroelements), `curation_status: proposed`, each row naming its reference, an InterPro entry matching a domain row of ANY member integrated in it, so the integrase catalytic core
+   (the RNA-directed DNA polymerase homologs, the reverse transcriptase of the Ty3 and other retroelements), signed with the other rows
+   (`curation_status: confirmed`), each row naming its reference, an InterPro entry matching a domain row of ANY member integrated in it, so the integrase catalytic core
    is reached through a PROSITE profile as well as through Pfam `rve`; and
    the CCHC zinc knuckle PF00098 / IPR001878 and the RNase H domain PF00075 / IPR002156,
    rows of kind `te_fallback`, which the class map lists under `match.fallback`: they give the class only to a gene with NO other class and no confirmed E1 reference, see below); `domesticated_transposase` (listed first, so it names the gene's
@@ -775,20 +777,23 @@ ingested at all).
   to the class whose `ec_defines` group is the longest to open them; the reference gives a class when every EC that some class defines names
   the same one. `ec_defines` is a key of the class map (`curation_status: confirmed`, with the rest of the file), the EC
   groups whose IUBMB name *is* the protein class: `2.1.1.` methyltransferase, `2.4.` glycosyltransferase, `2.5.1.18` glutathione
-  S-transferase, `2.7.8.7` phosphopantetheinyl transferase, `3.4.` peptidase. It is not `ec_prefixes`, which is the allow-list of the
+  S-transferase, `2.7.8.7` phosphopantetheinyl transferase, `3.4.` peptidase. The five were reviewed and kept (§23 item 23): `2.1.1.` and
+  `2.4.` are broad, and a histone methyltransferase or a glycogen synthase is still a methyltransferase or a glycosyltransferase. It is not `ec_prefixes`, which is the allow-list of the
   consistency check and lists `3.` for the alpha/beta-hydrolase class and `4.2.3.` for the terpene cyclase (every hydrolase and every C-O lyase
   would be named so); each group must lie inside its class's `ec_prefixes` and be claimed by one class (`reference_class.defining_prefixes`).
   **(2) A signed row of the project's table** `resources/refhits/reference_name_to_class.tsv` (header, `version` and `curation_status` in `#` lines;
   columns `database accession entry_name reference_name ec protein_class status signed_by signed_on basis note`): the entry's UniProt accession,
-  a class of the class map and a `status`, `proposed` (a seed for the maintainers) or `signed` (with who and when). **No class comes from an unsigned
+  a class of the class map and a `status`, `proposed` (a seed) or `signed` (with who and when). **No class comes from an unsigned
   row.** The class must be consistent with the reference's EC numbers, as any class is (a signed row that is not is said in the summary and
   skipped), and the entry need not show an activity (`name_table_needs_shown_activity: false`: the maintainers' signature on the entry is the evidence for the
   class, not Swiss-Prot's claim category). The class gives its role through the class map like any class, at E1 (`Role from the class X (named by
-  the characterized reference ...)`), and its sha256 is in the reconciliation version. The seeds are the entries named here (gliK, gliT, ayg1,
-  arp1, tpcI, tpcK, tpcL, helE), all `proposed`: ayg1's Swiss-Prot SIMILARITY line ("AB hydrolase superfamily") proposes `alpha_beta_hydrolase`, the
-  others have no class in the class map that fits (or, for gliK, a family line that contradicts the EC) and an empty `protein_class`. The entries
-  that got no class are the report's **unmapped list** (`metadata.reconciliation.reference_class.unmapped`: by entry, with the genes it leaves
-  classless, whether it shows an activity, and the table's row for it), so the maintainers see what is left to sign (§23 item 20).
+  the characterized reference ...)`), and its sha256 is in the reconciliation version. The seeds are eight entries of *A. fumigatus* Af293 (gliK, gliT, ayg1,
+  arp1, tpcI, tpcK, tpcL, helE). **The table is `curation_status: reviewed` (1.1.0) and one row is signed**: ayg1 as `alpha_beta_hydrolase`, which is
+  Swiss-Prot's own SIMILARITY line for the entry ("AB hydrolase superfamily"). The seven others stay `proposed` with an empty `protein_class`: no class of
+  the class map fits their family (or, for gliK, the family line contradicts the EC), and no class is added for a family known from one cluster of one
+  species. The table's status is `proposed` or `reviewed`; a `reviewed` table holds no proposed row that names a class (the loader refuses one), so nothing
+  in it waits for a signature. The entries that got no class are the report's **unmapped list** (`metadata.reconciliation.reference_class.unmapped`: by entry,
+  with the genes it leaves classless, whether it shows an activity, and the table's row for it), so a reader sees what is left to sign (§23 items 20 and 23).
   A gene the enzyme rule (P20) moves, inside a detected cluster, takes `tailoring` from a confirmed E1 Swiss-Prot Fungi reference that states experimentally that the protein is part of a biosynthetic gene cluster (`cluster_membership`),
   unless the same entry says, of its own protein, that it plays no role in the biosynthesis (`cluster_membership.denial`, policies 1.65.0; §6.2 P20).
   *Policies 1.67.0: curated reference roles (`policies.P1.reference_roles."Swiss-Prot Fungi"`).* Two experimentally documented functions had no route to a role at
@@ -979,8 +984,8 @@ ingested at all).
   transport through the same data as a TCDB row (a prototype of the solute subclasses 1.A, 1.B, 2.A or 3.A that is not in a family on the list; a
   prototype of 4.C, 1.I, 3.D, class 5, 8 or 9 casts no vote)**); (3) **a Pfam transporter family** (a Pfam match of InterProScan's run that is one of the listed
   accessions: PF07690 MFS_1, PF00083 Sugar_tr, PF00664 ABC_membrane, PF01061 ABC2_membrane, PF12698, PF13520 and PF00324 amino acid permeases, PF02535
-  Zip, PF00230 MIP, PF01545 Cation_efflux, PF00122 E1-E2_ATPase, PF00689 and PF00690 (the C- and N-terminal domains of the P-type cation ATPases); `curation_status: proposed`, the
-  principal investigator reviews the list; every accession is a family the class map's transport classes already name, a test keeps the two inside
+  Zip, PF00230 MIP, PF01545 Cation_efflux, PF00122 E1-E2_ATPase, PF00689 and PF00690 (the C- and N-terminal domains of the P-type cation ATPases); `curation_status: reviewed`, the
+  list was read family by family against those classes; every accession is a family the class map's transport classes already name, a test keeps the two inside
   each other). ConTP cannot create the role: it has no output for a protein that is not a transporter (it was trained on transporters only), so a
   vote is only unlocked for a protein a class or a reference already calls a transporter (the gate decides *whether the role may be given*, never
   *which class a protein has*), and an annotator that did not run or did not assess the protein (ConTP's `not_assessed` row, over 2,000 residues)
@@ -999,8 +1004,8 @@ ingested at all).
   falls from 8 to 0. Each gene was compared field by field: only `role` of those eight changes (and the summaries' lists of the annotators that ran).
   **Policies 1.29.0 and class map 1.6.0 decide which TCDB rows are a "TCDB call" at all (§21 item 12).** A
   `transporter_tc` row counts as a transport vote (**`tcdb_transport_vote`**) only when its TC number is in the solute-transport subclasses **1.A, 1.B, 2.A or 3.A**
-  and not on a list of families and TCDB entries that hold enzymes or protein and RNA machinery (`resources/tcdb/transport_calls.yaml`, `curation_status: proposed`:
-  the principal investigator reviews it; `bgc_annotate/tcdb_transport.py`, `TransportRules.verdict`). Reconciliation writes the vote, its basis (`solute_subclass`,
+  and not on a list of families and TCDB entries that hold enzymes or protein and RNA machinery (`resources/tcdb/transport_calls.yaml`, `curation_status: reviewed`:
+  every exclusion was read with the measurement that listed it; `bgc_annotate/tcdb_transport.py`, `TransportRules.verdict`). Reconciliation writes the vote, its basis (`solute_subclass`,
   `putative_class`, `excluded_entry`, `excluded_family`, `subclass_not_solute`, `class_not_transport`) and, for a row that does not vote, the reason on its own view of
   each row, once per protein; the evidence rows are unchanged. Everything that said "a TC row of a membrane transport class" reads that vote: the class map's
   `tcdb_transport_system` (and `mfs_transporter`, `abc_transporter`, `p_type_atpase`, which also take their subclass from a voting row only), the mismatch above, the
@@ -1163,6 +1168,21 @@ ingested at all).
   subunit under FunBGCeX's `TC (SHC/OSC)`) is still a scaffold gene; P4's ortholog
   list cannot tell them apart (23 of the 31 rule-based core genes of the two genomes that carry a listed ortholog carry
   the ketosynthase ortholog K09458, and 21 of those are polyketide synthases).
+  **A scaffold class that is a tailoring enzyme in another kind of cluster (`core_or_tailoring`, policies 1.70.0).** A
+  prenyltransferase of the DMATS family (class `dmats_prenyltransferase`, Pfam PF11991) makes the first committed
+  intermediate of an ergot-alkaloid cluster and, in a cluster with a peptide synthetase, a polyketide synthase or a
+  terpene cyclase, commonly prenylates that enzyme's product; the family does not tell which, and the detectors name it
+  a core enzyme in both. Such a gene keeps `scaffold_biosynthesis` and carries the review flag `core_or_tailoring_ambiguous` when a BGC that
+  lists it also lists a gene of **another class whose role in the class map is `scaffold_biosynthesis`** (a polyketide
+  synthase of either type, a peptide synthetase, an NRPS-like enzyme, a terpene cyclase, an isocyanide synthase) that
+  has the role by its own rows. The flag's reason names every such gene with its class. **No flag** where a
+  characterized reference gives the gene the role it has (a MIBiG function category recorded with evidence, a curated
+  Swiss-Prot role or a syntenic ortholog of a curated cluster: the function was shown for a homolog), where the
+  reference of case 2 decides (the gene is then `tailoring`, with the call as its P10 conflict), where the other
+  scaffold gene is a second gene of the same class, has no class (a detector's anchor alone) or is of a
+  `core_compatible` class that keeps another role, and for a gene in no BGC. The flag changes no role, class, level,
+  EC number or name; `classes: []` turns it off, and a class of another role is refused when the resources are read.
+  §23 item 24 has what it marks on the kept results.
 - **P11 Unconfirmed sources.** A gene whose only family evidence is the unconfirmed fungal SM library, or a gene from
   ORF rescue, stays ≤ E4 unless the BGC holds a DUF3328 protein and the ORF has a signal peptide.
   **Whose signal peptide (policies 1.16.0; specified before the exception is built, so
@@ -1277,7 +1297,9 @@ ingested at all).
   evidence and the gene's summary says "antiSMASH's active-site finder reads the PKS_DH domain(s) of the gene as degraded (DH catalytic triad
   not found); P16 counts only PKS_KS, PKS_AT, ACP and Thioesterase toward the gene's integrity and E1". `GeneAnnotation.integrity` is also
   set when only `antismash_harvest` ran on the gene (the model refuses it when neither it nor `catalytic_integrity` did); with `catalytic_integrity`
-  run and no counted row, the label is `not_assessed`, as before.
+  run and no counted row, the label is `not_assessed`, as before. The list states `curation_status: reviewed` (policies 1.69.0): it was read against
+  these measurements and kept, because a synthase whose KR or DH lost its residues is still the synthase of its cluster; counting the two would take E1
+  from three polyketide synthases of a kept *Fusarium avenaceum* genome (§23 item 23).
 - **P17 EC numbers need independent agreement.**
   *(policies 1.15.0, rule version 1, `method` `funsuite-heuristic:ec-consensus`; `bgc_annotate/ec_consensus.py`, §23
   item 13.)* `GeneAnnotation.ec` holds an EC only when at least `ec_consensus_min_families` (2) independent **method families**
@@ -1399,7 +1421,7 @@ ingested at all).
   **in a cluster** when a BGC lists it (always a BGC a detector called), and a gene no BGC lists is in none: every annotated gene of a genome is in one. A gene's anchoring of its BGC for P4 and P13 is what its own rows give (a core call or an E1-E3 biosynthetic role the call decides), not the role its place gives it afterwards.
 
   **The four steps (policies 1.56.0, P20 rule version 2).** The rule is one of four that decide what a gene with NO role vote is; the first step that applies gives the role.
-  **4a** `regulation`: a confirmed E1 reference (its name) or a KofamScan-assigned KO (its definition) that is the protein's best-scoring KofamScan hit (`rank_by_score` 1: `policies.P20.fallbacks.ko_rank`, `curation_status: proposed`; the class map states the same gate in each KO identifier of these classes, and a row that records no rank is not at rank 1; step 4c's enzyme signs, P4, P14, P17 and the names read every assigned KO as before) whose name is a transcription factor's (`policies.P20.fallbacks.transcription_factor_name`: patterns
+  **4a** `regulation`: a confirmed E1 reference (its name) or a KofamScan-assigned KO (its definition) that is the protein's best-scoring KofamScan hit (`rank_by_score` 1: `policies.P20.fallbacks.ko_rank`, `curation_status: reviewed`; the class map states the same gate in each KO identifier of these classes, and a row that records no rank is not at rank 1; step 4c's enzyme signs, P4, P14, P17 and the names read every assigned KO as before) whose name is a transcription factor's (`policies.P20.fallbacks.transcription_factor_name`: patterns
   `\btranscription factor\b` and `\btranscription(al)? (regulator|regulatory protein|activator|repressor)\b`; excluded: general transcription factors, TFII-family names and anything with "subunit", so "transcription
   initiation factor TFIID subunit 5" is no match); it reads the name of a reference and the definition of a KO, evidence the gene carries, and never the gene's own product or symbol (§29: no role reads those); it extends P12 and a transcription-factor call still decides when there is one. **4b** `signaling`: a gene with an InterProScan GO term at or under
   `kinase_roots`, whatever its other signs (this REPLACES the kinase exclusion above; a sugar kinase, `GO:0016301`, is not a protein kinase and stays an enzyme). **4c** the signs and P1's cluster membership, as above.
@@ -1599,7 +1621,7 @@ search deeper (`--reference-search-depth {N,all}`, `bgc_annotate.reference_searc
 | `ec_predictor_hitec` | EC numbers predicted by HIT-EC 2.0.0 (Dumontet et al. 2026), the ML voter of the EC consensus, on the BGC proteins: a complete EC for each level-4 class above the threshold (0.4), else a partial EC from the deepest level above it; `ec_prediction` rows, E4, never informing a level (§26; setup tool `hitec`; `--no-hitec`, `bgc_annotate.hitec.enabled: false` turn it off) |
 | `contp` | ConTP 1.0.0 (Feng et al., *Commun. Biol.* 2026, doi:10.1038/s42003-026-11044-8), a second transporter vote on the BGC proteins: the nearest TC prototype of ConTP's TC head (ESM-2 650M, a small MLP, 1,064 prototypes) and its substrate head; a `transporter_contp` row for a protein within the distance cut-off (0.55) and for a protein it could not assess, E4, never informing a level; one of the votes of P7's transport rule next to a TCDB call and a Pfam transporter family (§30; setup tool `contp`; **default**, `--no-contp`, `bgc_annotate.contp.enabled: false`; the licence is ConTP's research and non-commercial licence: a commercial user leaves it out) |
 | `phibase` | DIAMOND against the host-track partitions (plant-host, animal-host) of PHI-base 4.19 (setup tool `phibase`; `host_context` chooses the partition, `both` and `unknown` search both) on the scope's proteins: one `phi_hit` row per claim of each hit, transferring a virulence phenotype of a mutant, never a function; informs no role, class, EC or level (§32.9) |
-| `virulence_families` | curated effector- and virulence-associated Pfam / InterPro / MEROPS families (`resources/virulence/virulence_families.yaml`, 23 entries, `curation_status: proposed`) read from the `domain` and `peptidase_family` rows of `interproscan_ingest` and `merops` of the same step run: a `virulence_family` row for each family a protein carries, E3 (`effector_specific` E2 when the gene is classically secreted, applied by P19 from the row's `level_if_classically_secreted`) or E5 (`context_only`); plant-track families only under `host_context` plant or both; runs no tool, downloads nothing, informs no level (§32.7) |
+| `virulence_families` | curated effector- and virulence-associated Pfam / InterPro / MEROPS families (`resources/virulence/virulence_families.yaml`, 35 entries, `curation_status: reviewed`) read from the `domain` and `peptidase_family` rows of `interproscan_ingest` and `merops` of the same step run: a `virulence_family` row for each family a protein carries, E3 (`effector_specific` E2 when the gene is classically secreted, applied by P19 from the row's `level_if_classically_secreted`) or E5 (`context_only`); plant-track families only under `host_context` plant or both; runs no tool, downloads nothing, informs no level (§32.7) |
 | `effector_predict` | EffectorP 3.0 (Sperschneider & Dodds 2022) with WEKA 3.8.4, run as its own process (`python EffectorP.py`, setup tool `effectorp`, helper env `funsuite-effectorp`) on every protein in scope, default but host-gated: only under `host_context` plant or both; one `effector_prediction` row per protein, E4 at most, with the probabilities EffectorP printed, the authors' stated false-positive rate of the class called, `correlated_with: [sscp_features]` and `training_overlap_unmeasured`; under any other host context it records itself `not_requested` with the reason and writes no row; never a role (§32.12) |
 | `host_localization` | LOCALIZER (Sperschneider et al. 2017, *Sci. Rep.* 7:44598) with WEKA 3.6.12 and NLStradamus, run as its own process (`python Scripts/LOCALIZER.py -e -M`, setup tool `localizer`, helper env `funsuite-localizer`: python, OpenJDK, perl and EMBOSS) on the proteins of the scope **for which `localization` recorded a signal peptide**, the mature sequence cut at that cleavage site, default but host-gated: only under `host_context` plant or both; one `host_localization_prediction` row per compartment of the **plant** cell called (a chloroplast or mitochondrial transit peptide with its probability and its window in the full protein, or an NLS with its motifs and no probability), else the stated negative, else `not_assessed` with the reason (no signal peptide recorded, or an ambiguous residue upstream would draw at random); E4, in `never_informs_level`, read by no policy; **not the fungal cell's localization** (§14) and no virulence claim; under any other host context it records itself `not_requested` with the reason and writes no row (§32.16) |
 | `funvfpred` | FunVFPred (Kaur & Acharya 2026; a random forest on the composition and the UniRep embedding of a protein, trained on *Candida* virulence factors) run by FunSuite's own batch driver (`funvfpred_driver.py`, setup tool `funvfpred`, helper env `funsuite-funvfpred`) on every protein in scope, default but host-gated: only under `host_context` animal or both; one `virulence_prediction` row per protein, **E5 until locally calibrated**, with the forest's probabilities, `correlated_with: [phibase, sscp_features]`, `training_clade`, `evaluated_on` and `locally_calibrated: false`; under any other host context it records itself `not_requested` with the reason and writes no row; never a role (§32.15) |
@@ -1911,7 +1933,7 @@ predictions) and has one reader per module for the rest.
    `modules["antismash.modules.active_site_finder"]` (`--asf`; in the default profile `full`) holds, for each domain it checked, the
    sentences of its twelve analyses (`antismash/modules/active_site_finder/analysis.py`, 8.0.4): `pairings` is `[domain_id, [sentence, ...]]`.
    Every sentence stays whole in the domain's `antismash_active_site` row. The harvest also reads each through
-   `bgc_annotate/antismash_asf_messages.yaml` (package data, `curation_status: proposed`, written from that source file: one entry per format string with
+   `bgc_annotate/antismash_asf_messages.yaml` (package data, `curation_status: reviewed`, written from that source file: one entry per format string with
    the domain it is written on, `bgc_annotate/antismash_asf.py`), which says what it means:
 
    | domain | sentence (`{x}` is `True` or `False`) | meaning | state |
@@ -3275,8 +3297,10 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
    carry no experimental evidence (UniProt's FUNCTION comment is a curator's inference, ECO:0000305), so the rule keeps
    neither, and the decision keeps Q9Y7D3 with the citation PMID:10334994 (Kennedy et al. 1999, the lovastatin cluster
    paper) and PMID:19781329 (Huang and Li 2009, the cloning of the regulatory gene lovE); its row is `confirmed`, the
-   other 59 stay `auto` (the maintainers have not reviewed the rule's choice of every
-   characterized ortholog, and it is kept as built without confirming it). The rest
+   other 92 (the 60 kept and the 33 left out, LovE's row aside) are `reviewed`: the table was read seed by seed and
+   gene by gene and kept as the rule built it. Six kept rows are global regulators that act without a DNA-binding
+   domain (laeA and the velvet-complex proteins veA, velB and VEL2): a match gives the role `regulation` at E3 and no
+   DNA-binding claim. The rest
    (one organism per seed, the optional `funregulation` lists) stays as built (every
    ortholog the rule keeps; no other list). `funsuite setup --tools tf_known_regulators` downloads
    those sequences from UniSave, refuses any whose sequence key is not the pinned one, and builds the DIAMOND database
@@ -3360,7 +3384,8 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
    known-regulator database, InterProScan and SMIPS replayed from a real chunk, the TF annotator and DIAMOND run for real):
    the three resource files were rebuilt by `build_tf_resources.py` with the same inputs offline (the earlier cache): only
    `te_domains.tsv` changed, its 147 rows' `curation_status` `proposed` to `confirmed` and nothing else in a row;
-   `tf_domains.tsv`, `known_regulators.tsv` (the 59 rule rows stay `auto`, LovE's `confirmed`) and the database
+   `tf_domains.tsv`, `known_regulators.tsv` (its rule rows were `auto` when this was measured, LovE's `confirmed`; they say `reviewed`
+   now) and the database
    `funsuite setup --tools tf_known_regulators` builds are untouched, so no setup is rerun. Of the 89 files of the
    tree's `bgc_annotate/` that both runs hold, 87 are byte-identical (the evidence tables of every annotator, the
    exports, the counts table `bgc_genes.tsv`, every gene's role, level, class, flags, conflicts and summary: 177 genes,
@@ -3581,7 +3606,9 @@ residues a cited source makes essential for a family and labels each domain's in
 role or a level (§3.3): reconciliation reads the labels (P9, P16; E2 needs integrity `competent` for the family, §5).
 
 1. **The rules** (`src/funsuite_bgc_np/resources/catalytic_rules.yaml`, package data, written by
-   `resources/build_catalytic_rules.py`: edit the script's curation, never the file). One rule per family, each with its
+   `resources/build_catalytic_rules.py`: edit the script's curation, never the file). The file says
+   **`curation_status: reviewed`** (`catalytic_rules.RULES_STATUSES`, `proposed` or `reviewed`; another word stops the run, naming
+   the file), and the report records it in the `rules` block beside the file's version. One rule per family, each with its
    Pfam models (pinned by accession version, HMMER `CKSUM`, length and the sha256 of the model's text), its sites on each
    model (a **match state** and the residues allowed there; `essential` or supporting), its cited reference proteins
    (UniProtKB, pinned by entry and sequence version and sequence key) with the residue each cites at each site and the
@@ -4078,21 +4105,27 @@ reconciliation (class consistency, P1's P450 identity) and integrity confirm or 
       `reference_homology` write `e1_withheld` on a hit that the entry-level reading would have made an E1 candidate (E3 with the reason);
       it was removed (that hit is E1 again, with `function_withheld`). **Users re-run `funsuite setup --tools refhits`** (the
       pre-flight refuses databases of an earlier builder version and names the command).
-    - **The patterns are data and await the maintainers' review** (`resources/refhits/function_sentence_patterns.yaml`, `version` 1.0.0,
-      `curation_status: proposed`): the verbs (3rd person, base, participle, -ing, by kind), the nouns of a transformation,
-      the membership, phenotype and localisation patterns, the hedges and negations, the clause boundaries. The verb and pattern lists are
-      left to the maintainers: **approval is pending**. `tests/test_refhits_claims.py` pins what they decide on
-      real sentences.
-    - **Validation (provisional).** `tests/fixtures/annotation/claims/validation_sample.tsv` holds 275 sentences drawn by a
+    - **The patterns are data and the lists are approved** (`resources/refhits/function_sentence_patterns.yaml`, `version` 1.1.0,
+      `curation_status: approved`): the verbs (3rd person, base, participle, -ing, by kind), the nouns of a transformation,
+      the membership, phenotype and localisation patterns, the hedges and negations, the clause boundaries. 1.1.0 changes no pattern:
+      it records that the lists were read on the samples below. `tests/test_refhits_claims.py` pins them on real sentences, and a
+      change to the file asks for `funsuite setup --tools refhits` once (the manifest holds the file's sha256).
+    - **Validation.** `tests/fixtures/annotation/claims/validation_sample.tsv` holds 275 sentences drawn by a
       seeded hash from the 39,555 experimentally evidenced `FUNCTION` sentences of the pinned file (150 of the category
       `activity`, 125 of the others, for the maintainers and a second annotator: `validation_sample.blind.tsv` has no category).
       One annotator, the one who wrote the patterns, read them blind (the sentence, the entry and its own names; 5 of the
       275 not blind): 149 of the 150 sentences called `activity` are activities (0.993; the miss is ice nucleation, a
       phase transition); of the 160 sentences that annotator called activity, the patterns call 149 (0.93; the others are
-      compound sentences where a membership pattern wins, a plural subject, "mediates the transport of"). A fresh draw of 60
-      `activity` sentences with another seed (`heldout_activity_check.tsv`), read after the patterns were final, gave 57
-      (0.95); two of its three misses were then fixed, the third is the complex as the agent. The pass criterion (two
-      annotators, `activity` precision of 0.90 or more) is **not yet met**: the second annotator and the maintainers have not read it.
+      compound sentences where a membership pattern wins, a plural subject, "mediates the transport of"). Because the patterns were
+      tuned on earlier draws of that sample, **the approval rests on a held-out draw**: 60 further `activity` sentences with another
+      seed (`heldout_activity_check.tsv`), read after the patterns were final and read **twice, by two annotators independently**
+      (the fixture holds both labels, the second reading's note on every sentence it refuses, and the sentences' own entries). Two of
+      the draw's three misses were fixed after the first reading, so the patterns call **58 of the 60** `activity` today; of those 58
+      both readings find **57 to be activities (0.983)**, above the pass criterion (two annotators, an `activity` precision of 0.90 or
+      more). Both refuse the same sentence, `RAD10_YEAST` ("Along with RAD1 forms an endonuclease ...": the agent is the two-protein
+      complex, not the entry's protein, and the patterns still read it as an activity). The two readings differ on one sentence of the
+      60, `PENE_PENTH`, where a by-phrase names the entry's own protein inside a clause about another gene's reaction; the patterns no
+      longer call it an activity, so it is not among the 58.
     - **Known limits of the rule as decided**: a membership pattern wins over an activity in the same sentence unless the
       verb is "catalyzes" (432 experimentally evidenced sentences of the 2026_03 file have both, 428 of them with another verb; "Binds X and is required for
       Y" is membership); a regulator or a transporter whose text says no assay is E3 (gliZ, gliA, atrC); "involved in" is
@@ -4376,8 +4409,9 @@ reconciliation (class consistency, P1's P450 identity) and integrity confirm or 
     it: `required_tools` of `reference_homology` is `refhits`, `enzyme`, `taxdump`). The reference's taxid is the one its source records (Swiss-Prot's
     `OX NCBI_TaxID`, MIBiG's `taxonomy.ncbiTaxId`: `ref_taxid_source` `reference_record`); MITE and FunBGCs record an organism name only, which is resolved against
     `names.dmp` (the scientific name or a synonym; a name with a strain label is cut back to its species or genus and is then never a strain) and the
-    reviewed `resources/refhits/taxon_synonyms.tsv` (a reason and a source for every row, `curation_status: proposed`: a name the taxdump does not
-    resolve, and species taxids that are one species after a revision, the *P. chrysogenum* / *P. rubens* pair of Houbraken et al. 2011 among them). A name that
+    reviewed `resources/refhits/taxon_synonyms.tsv` (a reason and a source for every row, `curation_status: reviewed`, four rows: the species taxids that are one
+    species after a revision, the *P. chrysogenum* / *P. rubens* pair of Houbraken et al. 2011, and three names of FunBGCs the taxdump does not resolve, *Aspergillus nomius*,
+    *Penicillium soppi* and *Penicillium purpurogenum*, the last read as *Talaromyces purpureogenus*, of which the taxdump holds *Penicillium purpureogenum* as a synonym). A name that
     resolves to nothing or to several taxa leaves the relation `not_assessed`. The genome's own taxon is the consolidated report's `tax_id`, else its
     `organism` with its `strain` (the sample sheet, the GenBank `/db_xref="taxon:..."` or `--tax-id`); a genome that records neither gives every row
     `not_assessed` and the summary and the CLI say so. No same-assembly or BioSample test: the references record none.
@@ -5565,7 +5599,7 @@ a transporter's consistency with its topology is reconciliation's (P7).
     a TCDB snapshot change or another rule the record and `TOOL_DEFAULTS` are changed together (the test fails until they agree).
 
 12. **Which TCDB calls count as transport, and the identity waiver of the coverage floors**
-    (`bgc_annotate/tcdb_transport.py`, `resources/tcdb/transport_calls.yaml` (the data, `curation_status: proposed`),
+    (`bgc_annotate/tcdb_transport.py`, `resources/tcdb/transport_calls.yaml` (the data, `curation_status: reviewed`),
     `resources/tcdb/transport_call_calibration.json` (the record), `tests/benchmark/tcdb_transport_calls.py`, `tests/test_tcdb_transport_calls.py`; policies 1.29.0,
     class map 1.6.0, no vocabulary change; the rows' rules are those of `ROWS_VERSION` 3). **Why.** The calibrated floors left two kinds of error that no floor separates
     (item 11): TCDB families and entries that hold enzymes or machinery (540 of the 5,290 gold negatives get a TC family of a transport class, 199 of the 689 with a
@@ -5576,7 +5610,7 @@ a transporter's consistency with its topology is reconciliation's (P7).
     (it was the putative class `tcdb_putative_transport_system`; the measurement below puts its calls at 2 true to 57 false with a helix, so the package's data lists no
     putative class: `putative_classes: []`, and `["9"]` restores that behaviour exactly) and class 8 (accessory factors, which never voted). **The list** (the families and
     TCDB entries, the protein DIAMOND's best hit names, `ref_id` `<TC number>|<accession>`, of the solute subclasses that hold enzymes or machinery; each with
-    its `reason` and `measured` block in the data, `curation_status: proposed`: the principal investigator reviews it) has three bases and a stated rule for each
+    its `reason` and `measured` block in the data, `curation_status: reviewed`: every exclusion was read with its measurement) has three bases and a stated rule for each
     (`tcdb_transport.py`): (1) **`machinery_name`**: the 20 families whose TCDB name says they move, insert or sort proteins or RNA, or build the complexes that do
     (the calibration's machinery stratum: Sec, Tim/Tom, the peroxisomal importer, ESCRT-III, TREX, the ER insertion and retrotranslocation complexes, the i-AAA protease, `1.A.101` Pex11
     ...), solutes they are not; (2) **`enzyme_named_entries`**: the families at least half of whose TCDB entries have a name that ends an enzyme name (`-ase`,
@@ -5938,7 +5972,7 @@ BGC Annotate run, on the rows of the annotators that finished in that run (never
 tool and reads three package resources: `resources/annotation_policies.yaml` (P1-P19 as data), `annotation_class_map.yaml`
 (42 protein classes in precedence order, each with its default role, the Pfam, InterPro, antiSMASH and feature identifiers
 that name it, whether it is an enzyme family, the EC numbers a characterized reference of it may state and, for five classes, the EC groups
-that define it (`ec_defines`); `curation_status: confirmed` since the twelve choices it embodies were reviewed, §23 item 22) and
+that define it (`ec_defines`, reviewed and kept, §23 item 23); `curation_status: confirmed` since the twelve choices it embodies were reviewed, §23 item 22) and
 `primary_metabolism_kos.yaml` (P4's KEGG orthologs: the 2,900 orthologs of 49 named KEGG maps,
 §6.2 P4). It is not an annotator a run lists (`--annotators`,
 `tools.bgc_annotate`): it always runs, and records its own tool run (`annotator` `annotation_reconcile`, `tool`
@@ -5998,7 +6032,7 @@ is a `failed` tool run with the reason and a warning, and the report then has no
    applied: the file, the values it reads from `TOOL_DEFAULTS["bgc_annotate"]` and the KO list; the second the sha256 of
    the class map with the TE table it names) and `metadata.reconciliation` (the version, the resources, the thresholds and
    switches in force, the genes per role, level and class, the flags, the conflicts per policy, the
-   genes with a reaction class, P4's KO list (`p4`: `kos`, `maps`, `kegg_release`, `status`, `decision_card` and a
+   genes with a reaction class, P4's KO list (`p4`: `kos`, `maps`, `kegg_release`, `status`, `curation_status` and a
    `note`, which says plainly when the list is empty) and P7's ABC order table
    (`p7_abc_domain_order`: `subfamilies_recorded`, `orders`, the TC subfamily to its order, and a `note`; 11 subfamilies
   , §6.2 P7).
@@ -6532,13 +6566,13 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     by a residue check). **No level, role, class, EC or conflict changes** (E1 244, E2 10, E3 775, E5 37 before and after); five genes carry the note that a
     domain the policy does not count is degraded: `AFUA_8G00540` (the pseurotin PKS-NRPS, E1), `AFUA_8G00370` (the fumagillin PKS, E1), `AFUA_6G13930` (E1)
     and `AFUA_1G17740`, `AFUA_3G01410` (E3), the reason for P16's list: counted as degraded, a DH in which the bacterial profiles find no triad (3 of 3 judged)
-    would have taken E1 from three E1 PKS genes. Not done: the finder checks no A, C or T domain (an NRPS stays `not_assessed`), and the
-    list of counted domains is for the maintainers to review.
+    would have taken E1 from three E1 PKS genes. Not done: the finder checks no A, C or T domain (an NRPS stays `not_assessed`). The
+    list of counted domains was reviewed afterwards and kept (item 23).
 20. **A class for an E1 reference the class map has none for (policies 1.30.0, class map 1.7.0).** P1 (§6.2) names a class for a gene
     with none from its confirmed E1 Swiss-Prot Fungi reference: by the reference's transferable EC numbers lying in an EC group a class `ec_defines`, then by a
     **signed** row of `resources/refhits/reference_name_to_class.tsv` (`reference_class.py`). `ec_defines` is a key of the class map, five groups (`2.1.1.`,
-    `2.4.`, `2.5.1.18`, `2.7.8.7`, `3.4.`); the table has the eight seeds, all `proposed`, so **no class comes from the table until the maintainers
-    sign a row**. The unmapped entries are in `metadata.reconciliation.reference_class` (data dictionary §8). **Measured** (same trees): 244 genes are E1;
+    `2.4.`, `2.5.1.18`, `2.7.8.7`, `3.4.`); the table had the eight seeds, all `proposed` when this was measured, so **no class came from the table**
+    (one row is signed since, item 23). The unmapped entries are in `metadata.reconciliation.reference_class` (data dictionary §8). **Measured** (same trees): 244 genes are E1;
     **72 have no protein class** (79 of 181 on the earlier tree), of which 61 have the role `unknown_conserved`. **2 gain a class by the EC route**,
     both at E1 with a shown activity and the role their class gives: `AFUA_5G00130` (afumC, Swiss-Prot B0Y567, EC 2.4.1.-) `glycosyltransferase`, role
     `unknown_conserved` to `tailoring`, and `AFUA_8G00360` (cwhA, Q4WAY2, EC 3.4.-.-) `peptidase`, role `unknown_conserved` to `other_enzymatic`; the other 70
@@ -6548,7 +6582,7 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     line contradicts the EC; ayg1 proposes `alpha_beta_hydrolase` (Swiss-Prot: "AB hydrolase superfamily"), which the report counts as the 1 gene the table
     would name once signed (`proposed_would_give`). The classes the table can name are the class map's: a family it has no class for needs the class first.
     The EC route reaches few genes because the EC groups that *define* a protein class are few (most oxidoreductase ECs, 1.-, belong to many classes
-    and to none); a larger list is for the maintainers to decide.
+    and to none); the five groups were reviewed and kept as they are (item 23).
 
 21. **A curated reference gives the two roles no reference could give, and three role rules are narrowed or widened (policies 1.67.0, class map 1.20.0,
     vocabulary 1.31.0, virulence families 1.2.0).** *Why.* The role benchmark's own labels showed four gaps that no rule could close: `resistance_immunity`
@@ -6576,13 +6610,140 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     *What.* A list of names or accessions that a policy block holds carries `curation_status` of its own: `proposed` (unreviewed), `reviewed` (the maintainers
     went through it) or `decided`. Six say `reviewed`: `P1.cluster_membership`'s patterns and its `p4_collision`, `P5.expected_class_overrides`,
     `P7.transport_role`'s `pfam_family` vote and, in P20's enzyme rule, `fallbacks` (the transcription-factor and cellular-function name patterns of steps 4a
-    and 4d) with its `ko_rank`. Two stay `proposed` and say why: `cluster_membership.denial` and `P16.asf.integrity_domains`, each read with the rules it
-    belongs to rather than as a list. The class map states **`curation_status: confirmed`** for the file: its classes, identifiers, default roles and generic
+    and 4d) with its `ko_rank`. Two stayed `proposed`: `cluster_membership.denial`, which was written after that reading and is still `proposed`, and
+    `P16.asf.integrity_domains`, reviewed since (item 23). The class map states **`curation_status: confirmed`** for the file: its classes, identifiers, default roles and generic
     names were read against the installed InterProScan release and the naming tables. *As built.* `curation_status` of the class map is one of `proposed`,
     `reviewed`, `confirmed` (a file that states none reads as `proposed`, and a word outside the three stops the run, naming the file); a policy block that
     states none, or one outside `proposed`, `reviewed`, `decided`, stops the run too. The status is in the report beside the file's version
     (`metadata.reconciliation.resources["annotation_class_map.yaml"].curation_status`, data dictionary §8.R) and in the reconciliation version, so a result says which lists had been reviewed when it was
     written. **No role, level, class, EC number, flag, conflict or name of any gene changes with a status**; only `reconciliation_version` moves.
+
+23. **The three data files that name a class from a reference, or count a domain toward integrity, are reviewed (policies 1.69.0, class map 1.21.1,
+    name-to-class table 1.1.0).** *What.* P1 names a class for a gene with none from its confirmed E1 reference by two routes (§6.2 P1, item 20), and P16
+    reads four domains of antiSMASH's active-site finder toward a gene's integrity (item 19). The three lists behind them were proposals; each was read
+    and decided. **(1) The name-to-class table** (`resources/refhits/reference_name_to_class.tsv`) says `curation_status: reviewed`, and **the ayg1 row is
+    signed** (`alpha_beta_hydrolase`, Swiss-Prot's own family line for Q4WZB3): a gene whose confirmed E1 reference is that entry, and that has no class of
+    its own, now takes the class, at E1, with the role the class gives (`tailoring` in a detected cluster, `other_enzymatic` outside one). The seven other
+    seeds stay `proposed` with no class: no class of the class map fits an NTF2-like polyketide dehydratase, a pyridine nucleotide-disulfide oxidoreductase,
+    a FAD-dependent 3-oxosteroid dehydrogenase, the questin oxidase family, an EthD-domain barrel or the anthrone oxygenase family, gliK's family line
+    contradicts its EC, and no class is added for a family known from one cluster of one species (gliT gives its gene a role without a class, through P1's
+    curated reference roles). **(2) The five EC groups of `ec_defines`** are kept: the IUBMB name of each group is the class, also where the group is broad.
+    **(3) `P16.asf.integrity_domains`** says `curation_status: reviewed` and keeps `PKS_KS`, `PKS_AT`, `ACP` and `Thioesterase`. *As built.* The table's
+    status is `proposed` or `reviewed` (`reference_class.TABLE_STATUSES`; another word stops the run), and a `reviewed` table with a proposed row that names a
+    class is refused, so a new seed that proposes one returns the file to `proposed` until it is signed. `asf` states its status as a key the loader checks
+    (`proposed`, `reviewed`, `decided`), like the lists of item 22. **Measured** (replay of the reconciliation on the kept results, no tool run: two genomes,
+    2,200 annotated genes, and 368 Starships, 25,294 genes). As built, **no gene changes** role, level, class, EC number, flag, conflict or name in either set:
+    no gene of them has the ayg1 entry as a confirmed E1 reference (the gene the signed row names on *A. fumigatus* Af293 is the entry's own,
+    `AFUA_2G17550`, the one gene item 20 counts as `proposed_would_give`; that tree is not kept, so its class is the rule's and not a new measurement). The
+    choice the review made for the finder's list was measured too: **with `PKS_KR` and `PKS_DH` counted, three polyketide synthases of the *Fusarium avenaceum*
+    genome fall from E1 to E3** (`HG530_007886` on a DH, `HG530_008055` and `HG530_012564` on a KR; with `PKS_KR` alone, the last two), and no gene of the
+    Starships changes. `HG530_008055` is 87.5 % identical to the characterised *F. graminearum* synthase PKS6 (Swiss-Prot I1RVD8), which is the case the
+    list is kept for: the finder's profiles are those of bacterial type I synthases (they find no DH triad in 3 of 3 judged *A. fumigatus* domains, item 19),
+    and a reducing domain without its residues changes the product, not whether the gene is the synthase its reference shows.
+24. **A DMATS-type prenyltransferase beside a scaffold gene of another class carries `core_or_tailoring_ambiguous` (policies 1.70.0, vocabulary 1.32.0).** *What.*
+    The class `dmats_prenyltransferase` gives `scaffold_biosynthesis`, and antiSMASH (`indole`), SMIPS (`DMATS`) and FunBGCeX (`PT (DMATS)`) name the
+    family among their core enzymes. That is right for the dimethylallyltryptophan synthase of an ergot-alkaloid cluster and wrong for a prenyltransferase
+    that decorates the product of a peptide synthetase, a polyketide synthase or a terpene cyclase of its own cluster. The family and the detectors cannot
+    tell the two apart, and a rule that read the cluster's content as the answer would be a rule about one family that overrides the detectors' call. So the
+    role stays, and the gene says that it is open: §6.2 P10 states the rule. *As built.* `P10.core_or_tailoring` is `{flag, classes}`; the flag is the
+    eighteenth of the vocabulary and is listed beside P10's two others; it is set after the role the gene ends with is known (its place, P4, the
+    resistance and the virulence moves) and reads the other gene's own call, as P9's flag does; the gene's own family and core-call rows and the other
+    gene's family rows are its `evidence_ids`. *Measured* (replay of the reconciliation on the kept results, no tool run). The two genomes hold four genes
+    of the class, all in *F. avenaceum* KA13, and **none carries the flag**: `HG530_008366` and `HG530_013175` are the only scaffold gene of their cluster;
+    `HG530_010550` lies beside `HG530_010553`, a UbiA-like prenyltransferase that one detector anchors on and that has no class; `HG530_007955`, beside the
+    peptide synthetase `HG530_007956` in a cluster that matches the hexadehydroastechrome cluster (MIBiG BGC0000372), is `tailoring` at E1 by the MIBiG
+    function of its reference since policies 1.66.0, with the detectors' call and the class as recorded conflicts. The 368 Starships hold one gene of the
+    class, and **it carries the flag**: `SSB0005217.1_g00250`, `scaffold_biosynthesis` at E3 with no characterized reference, in a cluster whose other
+    scaffold gene is the NRPS-like enzyme `SSB0005217.1_g00160` (E1; 57 % identical to the didemethylasterriquinone D synthetase TdiA). No other field of
+    any gene changes in either set.
+
+25. **Every other list a rule reads says it was reviewed, the integrity rules say so too, and no project-internal identifier reaches a run
+    summary (no policy, class-map or vocabulary change).** *What.* The tables that were still proposals when item 22 was written were read and
+    signed off, each in its own file and with what the reading found in its header: `resources/tcdb/transport_calls.yaml` (the 28 TCDB exclusions,
+    `reviewed`), `resources/curated_match/reference_gene_roles.yaml` (the role of a reference cluster's gene, `reviewed`),
+    `resources/curated_bgc/compound_name_rules.yaml` (the compound names PubChem is not asked for, `reviewed`),
+    `resources/kegg/ko_specificity_patterns.yaml` with the table it writes and `resources/primary_metabolism_kos.yaml` (the KEGG-derived lists,
+    `reviewed`), `resources/gene_prediction/pfam_starfish_families.tsv` and `pfam_mobile_element_families.tsv` (Gene Prediction's two Pfam lists,
+    `reviewed`), `resources/structure_search/te_like_units.tsv` (84 rows, every one `confirmed`), `resources/tf/known_regulators.tsv` (its 92
+    `auto` rows become `reviewed`; LovE's row was already `confirmed`), `bgc_annotate/antismash_asf_messages.yaml` (`reviewed`),
+    `resources/catalytic_rules.yaml` (`reviewed`) and `resources/refhits/function_sentence_patterns.yaml` (1.1.0, `approved`). The nine
+    proposals of `resources/tf/tf_candidates_proposed.tsv` stay `deferred` and nothing reads them; `resources/curated_bgc/synonyms.tsv` keeps its
+    one `proposed` row (the structure PubChem holds for it is the iron complex, §29). **No pattern, rule, row, threshold or gate changes with a
+    status.** *What the readings record.* The claim patterns rest on a held-out draw of 60 `activity` sentences
+    (`tests/fixtures/annotation/claims/heldout_activity_check.tsv`) read twice, independently: the patterns call 58 of the 60 `activity` today,
+    and both readings find 57 of those 58 to be activities (**0.983**, above the pass mark of 0.90 for two annotators). Both readings refuse the
+    same sentence, where the agent is a two-protein complex and not the entry's own protein; they differ on one sentence of the 60, which the
+    patterns no longer call an activity. The KEGG review keeps the 49 maps and states two reservations in the file: no map of secondary
+    metabolism is kept, and three kept maps (linoleic, alpha-linolenic and arachidonic acid metabolism) hold the oxylipin enzymes of fungi, whose
+    genes are therefore `housekeeping_candidate`. The regulator review keeps the six global regulators of the list (laeA, veA, velB, VEL2) that
+    have no DNA-binding domain: the role they give is `regulation` at E3, which makes no DNA-binding claim. The integrity rules keep the reading
+    the project chose: a site no alignment reads is `not_assessed`, never a loss (§4.4). *As built.* `catalytic_rules.yaml` carries
+    `curation_status` (`catalytic_rules.RULES_STATUSES`: `proposed` or `reviewed`; another word stops the run, naming the file), and the report
+    records it in the integrity `rules` block beside the file's version. The reconciliation summary states the review status of the KEGG lists
+    (`ko_evidence.specificity_table.curation_status`, `p4.curation_status`) and **no longer holds a project-internal identifier**, which the
+    public-repository rule keeps out of anything a reader sees. *Measured.* Nothing a run computes moves: a status is read, recorded and never
+    applied. A replay of the reconciliation on the kept results with these statuses and the reviewed virulence table and resistance panel (two
+    genomes, 2,200 annotated genes; 368 Starships, 25,294 genes; no tool ran) changes **no field of any gene**: not a role, level, class, subclass,
+    EC number, flag, conflict, product or summary. Three of the sign-offs change the checksum of a committed resource that setup installs an asset from, so a host that annotates with
+    them re-runs that one setup tool once: `funsuite setup --tools refhits` (the claim patterns, about 112 MB and five minutes),
+    `funsuite setup --tools tf_known_regulators` (the known-regulator database, seconds) and `funsuite setup --tools curated_bgc` (the compound
+    name rules). The pre-flight names the command itself when the sha256 it recorded is not the one the package holds.
+
+26. **The seven roles for genes whose function is known and is not biosynthetic are reviewed, the nineteen family classes and their names are
+    kept, and the PTH11-like class says the family and not the fold (class map 1.21.2; no policy, vocabulary or identifier change).** *What.* The
+    roles added for the cargo of a Starship (`signaling`, `nonself_recognition`, `meiotic_drive`, `virulence`, `stress_resistance`,
+    `dna_chromatin`, `other_cellular`) and the classes that give them were read gene by gene on the kept results and kept, with the reservations
+    below stated rather than removed. On the 368 Starships: `signaling` 552 genes (the protein-kinase class 535, an InterProScan kinase GO term
+    17), `nonself_recognition` 327 (NLR-like 282, HET 34, HeLo 11), `meiotic_drive` 134, `stress_resistance` 86 (arsenic 66, formaldehyde 20),
+    `dna_chromatin` 325 (histone modifiers 127, DNA repair and replication 99, chromatin readers 99), `other_cellular` 500 (a family class 247, an
+    assigned KO or a characterized non-enzyme reference 253), `virulence` 0.
+    - **`meiotic_drive` keeps both of its entries**: the SPOK N-terminal domain (99 genes) and the PANTHER family named for the group (all 134).
+      **35 of the 134 rest on the family alone**: a truncated or divergent copy on a Starship may lose either part, and the family entry is named
+      for this group.
+    - **`virulence` stays a derived role, and a count of it is a count under a declared host.** It needs an association the virulence table or
+      PHI-base supports *and* a host the run was told about (§32); the kept batch declares none and holds no rows of the virulence annotators, so
+      it shows 0. From the InterProScan rows the batch does hold, the reviewed table would support an association for **51 genes in 42 Starships
+      under an undeclared host** (the entries of the `both` track) and for more under a declared animal or plant host. A paper that reports the
+      role says which host the run declared.
+    - **`other_cellular` keeps its widened meaning**: a family class may give it (and `dna_chromatin`) with no characterized reference and no
+      assigned KO. Without that route the 247 genes of the family classes would read `unknown_conserved`.
+    - **`stress_resistance` keeps the arsenate-reductase calls** whose fold (the low-molecular-weight phosphotyrosine phosphatase) is shared with
+      ordinary phosphatases: the assigned KofamScan ortholog is what separates them, and it is the evidence the role rests on (20 genes).
+    - **The nine classes that give a role and the four additions are kept** (`docs/features_and_rules.md` BA-58; `aph_like_phosphotransferase`
+      never a resistance, the phosphotransferase and cyclin names read last). **The two transposable-element families are signed**
+      (`resources/tf/te_signatures_added.tsv`, IPR045249 the Harbinger-derived nucleases and IPR053134 the RNA-directed DNA polymerase homologs,
+      `curation_status: confirmed`): they already gave their class, and signing them also puts their units on the structural-neighbour review list
+      (§34), where an unsigned row is not read. The two regulator families of the transcription-factor list (IPR053157, IPR052635) were already
+      `confirmed`, with the review's references in the row, and are kept.
+    - **The ten classes that name a family and give no role are kept, and the PTH11-like class is renamed.** Its generic name is **"PTH11-like
+      integral membrane protein"** where it read "rhodopsin domain-containing protein": the family is the PTH11-like seven-transmembrane proteins
+      of the Pezizomycotina and the entries' own rhodopsin-domain name says nothing of the function. *Measured* (the replay below): **no gene's
+      name changes**, because a class that says `product_name_last` is read after every other naming rung and the InterPro entry IPR049326 names
+      those genes itself. Of the 78 Starship genes with the class, 73 are named "rhodopsin domain-containing protein" from that entry's own name
+      and 5 from a PANTHER identifier; the 29 carriers of the two genomes are all named from the entry. So the new name reaches a gene only where
+      nothing else names it. Making those genes read a PTH11-like name would need a signed row for the entry or for the PANTHER signature
+      (`resources/naming/`), which is **not built**.
+    - **The families left out after the literature check stay out** (the Est1/Ebs1-like family, the BED zinc-finger family, the hotdog-fold
+      thioesterases, asparaginase II, the Ras-cAMP regulator family, the kinesin light chain family and the viral polyprotein family), each with
+      the reason in `docs/features_and_rules.md` BA-58, and the two held PANTHER signatures stay held (no table holds a signature InterPro has not
+      integrated).
+    - **The order stays**: a family class decides a gene's role over an inference from a sign (an accepted EC number, an enzyme KO, a GO term), as
+      it does for every other class of the map. Five genes of the kept Starships take their role that way (three dynamin-like GTPases with an
+      accepted EC number, two Harbinger-derived genes with an enzyme KO).
+    - **The ten classes that keep the catalytic reading keep it** (the NLR-like, spore-killer, RING-finger, Hsp70, BCS1, dynamin-like,
+      transposable-element, domesticated-transposase, Starship-captain and TCDB accessory-factor classes): each holds an activity a residue rule
+      could read, and saying "nothing to read" for it would hide a loss. The fifteen classes that say `no_catalytic_residue` keep it.
+    - **The 175 genes that read `nonself_recognition` from one broad family stay, and the fact is stated**: of the 327, 175 carry no NACHT, NB-ARC
+      or NPHP3-like domain and take the role from the PANTHER family IPR053137 alone (median length 236 residues; the class never takes a
+      detector's core call away). A report that gives the role names the identifier it came from, and a paper that counts the role says how many
+      rest on a family name alone.
+    - **The MADS-box superfamily stays off the transcription-factor list**: the list holds the MADS-box domain and the SRF-type family, and the
+      113 Starship genes that carry the superfamily alone (89 to 237 residues) keep no role.
+    *Measured.* A replay of the reconciliation on the kept results with the renamed class and the two signed rows (two genomes, 2,200 annotated
+    genes; 368 Starships, 25,294 genes; no tool ran): **no gene changes** role, level, class, subclass, EC number, flag, conflict, product or
+    summary, in either set. The signed rows change what the structural-neighbour flag reads, and no kept run holds a row of that opt-in annotator.
+    The reasons of the signed table were rewritten to state the rule rather than who asked for it: a unit's reason is printed in a flag's own
+    reason, so a reader sees it.
 
 ## 24. The CUPP annotator (`cupp`)
 
@@ -7125,8 +7286,8 @@ scope). It writes evidence, never a role or a level (§3.3).
      a module or a category it does not, or no longer gives a fact it cites (LovB K20981 is R1, R2 and R4; ACE1 K15394, PsoA
      K15390 and K15391 are R2; the four helvolic-acid P450 KOs are R3; K00002, K01593, K01113 and K01915 carry no flag).
      **The table's KEGG identifiers and definitions stay under KEGG's terms (`NOTICE`, `docs/third_party_licenses.md`
-     section 4), and the table is `curation_status: proposed`: the R3 pattern list and the choice of secondary-metabolite classes await the principal
-     investigator's review.**
+     section 4), and the table is `curation_status: reviewed`: the R3 pattern list and the choice of secondary-metabolite classes were read
+     against KEGG's own definitions.**
    - *Support* (S1; **there is no S2**, UniProt writes no KO cross-references since release 2020_06, so a Swiss-Prot
      reference corroborates no KO): a KofamScan row of the same KO on the same protein that is an assigned `kegg_ko` row or a
      `kegg_ko_candidate` with `score_ratio` at least `ko_support_min_score_ratio` (`TOOL_DEFAULTS["bgc_annotate"]`, 0.5, inclusive:
@@ -7711,7 +7872,7 @@ can only *unlock* a role that a class of the class map or a characterized refere
    blocks the launch of a ticked box that would fail it (naming `funsuite setup --tools contp` and the box to untick) and sends `contp: false` only when unticked.
 8. **P7 and the Af293 measurement** (§6.2 P7). The role `transport` needs a transmembrane segment that a TM source assessed **and one of three
    votes**: a TCDB call, a ConTP call (a `called` row whose nearest prototype is of a solute-transport subclass not on the list of excluded entries) or a Pfam transporter family (data in `annotation_policies.yaml`,
-   `curation_status: proposed`); with no TM source that assessed the protein a TC subfamily, or a ConTP call and a TCDB call together, keep the
+   `curation_status: reviewed`); with no TM source that assessed the protein a TC subfamily, or a ConTP call and a TCDB call together, keep the
    role flagged `tm_unchecked`; a protein a TM tool found soluble stays withheld. On the cached Af293 tree (1,066 genes, 53 BGCs; DeepTMHMM2 and
    InterProScan from the earlier run, TCDB, MEROPS, localization and the other annotators from the cache), `funsuite bgc-annotate` with
    `contp` on the 1,065 distinct proteins: **154 called, 25 not assessed (every one over 2,000 residues: 2,019 to 8,515), 886 beyond the
@@ -7782,7 +7943,7 @@ never a novelty claim.
      is true, `backbone.hit` stays false, no backbone gene counts as missing and the other checks stand. Without a backbone identity S2 is out of reach, so the label is S3 (or S1
      for a same-species match that pairs every gene), never S4 for the backbone alone. The rule is the same one, so the same six entries; a row with no `entry_class` (an older
      report, a FunBGCs entry) gets no exemption.
-2. **Gene roles of the reference** (`funsuite-heuristic:reference-gene-role`, `curation_status: proposed`, until the maintainers review it): a missing reference gene costs what its role says.
+2. **Gene roles of the reference** (`funsuite-heuristic:reference-gene-role`, `curation_status: reviewed`): a missing reference gene costs what its role says.
    The role is MIBiG's own function category where the entry has one (`Scaffold biosynthesis` backbone; `Tailoring`, `Precursor biosynthesis`, `Activation / processing`
    tailoring; `Regulation`; `Transport`; 66 of the 452 active fungal entries), else the genes MIBiG names in the biosynthesis section (a gene of a module, a synthase of a
    terpene class: backbone), else a keyword rule on the curated protein name (FunBGCs' protein names are descriptive, "nonribosomal peptide synthetase GliP"; MIBiG's are
@@ -7937,27 +8098,35 @@ the same reference strain), never a virulence claim. The wording of an absence (
 reconciliation and the web read without importing an annotator). On the human and animal track, where no validated effector predictor exists,
 family evidence plus curated homology is the only defensible machinery (`effector_review.md` §5.7), and this is its family half.
 
-**The table** `resources/virulence/virulence_families.yaml` (`curation_status: proposed`: the maintainers have not reviewed the classes and tracks) has 24
-entries: the 21 Pfam entries of the table (`effector_pfam_entries.tsv`, protein-match counts read from the InterPro API on 2026-11-04,
-Pfam 38.2, InterPro 110.0) the MEROPS families `S08` and `M36` by id and, the animal track's `gpi_anchored_cell_wall` (below). Each entry has its Pfam and InterPro accessions, a display name, the host
-`track` (`plant`, `animal`, `both`), the `class`, the protein-match count with the date it was read (none for a MEROPS family), a `caveat` where the
-review asks for one (`effector_review.md` §8.1: CFEM's matches include membrane proteins, LysM, NUDIX and chitin-binding domains are mostly in
+**The table** `resources/virulence/virulence_families.yaml` (`curation_status: reviewed`: the class and the track of every entry were read against the entry's references, and an entry added
+later makes the table `proposed` again until it is read) has 35 entries: 32 Pfam entries (protein-match counts read from the InterPro API on 2026-11-04 and 2026-11-20,
+Pfam 38.2, InterPro 110.0), the MEROPS entries `S08` (restricted to subfamily `S08A`) and `M36` by id and the animal track's `gpi_anchored_cell_wall` (below). Each entry has its Pfam and InterPro accessions, a display name, the host
+`track` (`plant`, `animal`, `both`), the `class`, the protein-match count with the date it was read (none for a MEROPS family), an optional `subfamily` (a MEROPS entry only), a `caveat` where the
+reading asks for one (`effector_review.md` §8.1: CFEM's matches include membrane proteins, LysM, NUDIX and chitin-binding domains are mostly in
 non-effector proteins, Pfam has five matches for MAX) and at least one primary reference with a DOI and the statement it supports. No entry
 without a reference (`parse_table` refuses it). The classes:
 
 | Class | Meaning | Entries |
 |---|---|---|
-| `effector_specific` | specific to effector or toxin proteins | PF11584 ToxA, PF18224 ToxB, PF18661 AvrLm4-7, PF11529 AvrL567-A, PF23364 MAX, PF08995 NIP1, PF14856 Hce2 (plant track); PF09044 KP4, PF30480 and PF25139 secreted LysM effector (both) |
-| `virulence_associated` | a documented association with virulence or host interaction, also present in other proteins | PF05730 CFEM, PF07249 cerato-platanin, PF11327 Egh16-like, PF08881 CVNH, PF12296 HsbA, MEROPS S08 and M36 (both); PF05630 NPP1 (plant) |
-| `context_only` | overwhelmingly in non-effector proteins | PF00293 NUDIX, PF01476 LysM, PF00187 chitin recognition, PF01185 and PF06766 hydrophobins (both) |
+| `effector_specific` (9) | specific to effector or toxin proteins | PF11584 ToxA, PF18224 ToxB, PF18661 AvrLm4-7, PF11529 AvrL567-A, PF23364 MAX, PF08995 NIP1, PF14856 Hce2 (plant track); PF30480 and PF25139 secreted LysM effector (both) |
+| `virulence_associated` (15) | a documented association with virulence or host interaction, also present in other proteins | PF05730 CFEM, PF07249 cerato-platanin, PF11327 Egh16-like, PF09044 KP4, MEROPS S08A and M36 (both); PF05630 NPP1, PF22347 AvrPiz-t (plant); the six hrmA-associated cluster families and `gpi_anchored_cell_wall` (animal) |
+| `context_only` (11) | a family whose published evidence does not support an association of the family, or that overwhelmingly sits in non-effector proteins | PF00293 NUDIX, PF01476 LysM, PF00187 chitin recognition, PF01185 and PF06766 hydrophobins, PF08881 CVNH, PF12296 HsbA, PF09729 Gti1/Pac2 (both); PF06687 SUR7/PalI, PF30910 and PF05792 agglutinin-like (animal) |
 
 `PF11917` (DUF3435, the Starship captain's domain) is read by the same InterProScan scan but is no virulence family: it keeps its
 `starship_machinery` role and has no entry. The two fungal hydrophobin families (PF01185, PF06766) are `context_only`: a hydrophobin is the general
 cell-surface coat of a filamentous fungus, pathogen or not, and the cited studies document single genes of single pathogens (MPG1, RodA,
 cerato-ulmin), so a family match is context and a hydrophobin gene keeps the `other_cellular` role of its class instead of taking `virulence`
-(BA-52). The classes of PF12296 (HsbA), PF09044 (KP4) and PF08881 (CVNH) are the weakest: the cited studies report
-developmental and surface roles (HsbA, where a deletion raised virulence in *Mucor lusitanicus*), growth inhibition of other fungi and no necrosis (KP4), and
-expression and localisation without a deletion phenotype (CVNH); the entry's `caveat` says so and the maintainers may demote them. **Every DOI was resolved against
+(BA-52). **What the review of the table changed (1.3.0).** The MEROPS entry `S08` is restricted to subfamily `S08A`, the secreted subtilisins its references are about: a hit MEROPS
+places in another subfamily (a kexin is `S08B`, a housekeeping peptidase of the secretory pathway) or gives no subfamily has no row, and the rule version is `2`. KP4 (PF09044) is
+`virulence_associated` and no longer `effector_specific`, because the documented activity is antifungal: the Zymoseptoria KP4-like proteins inhibit fungal growth and do not induce
+necrosis, and the *Ustilago maydis* toxin blocks calcium uptake in the target fungus, so the documented target is another fungus and not a host. Six entries are `context_only`:
+HsbA (PF12296), where both cited phenotypes move the wrong way (a deletion raised virulence in *Mucor lusitanicus*, overexpression lowered it in *Beauveria bassiana*), CVNH
+(PF08881), with expression, localisation and glycan binding but no deletion phenotype, and the four families whose evidence is a phenotype of one member of one species
+(SUR7/PalI PF06687, the two agglutinin-like entries PF30910 and PF05792, Gti1/Pac2 PF09729). The six hrmA-associated cluster families keep `virulence_associated` with the caveat
+that they mark membership of the cluster and not a function of each gene, and AvrPiz-t (PF22347) keeps it as well. No entry and no reference was added or removed.
+**Measured on the kept 368-Starship batch** (the family rows made again from the kept InterProScan and MEROPS rows, the GPI proxy left out): the genes with a row that supports an
+association (a class above `context_only`, at E3 or better) fall from 53 in 43 records to 25 in 23 under the default `unknown` host context, from 68 to 40 under `plant` and from
+267 in 143 records to 197 in 126 under `animal`; every gene that loses its supporting row keeps a `context_only` row, and no gene gains one. **Every DOI was resolved against
 Crossref on 2026-11-04** by the maintainer script `resources/virulence/check_virulence_families.py` (46 references with the two of `gpi_anchored_cell_wall`; title and year compared, 0
 problems; `--counts` re-reads the InterPro counts, none had moved). The unit tests check each DOI's shape and never use the network.
 
@@ -8732,7 +8901,7 @@ the lineage choice and its fallbacks (a phylum match, the kingdom set for a fung
 
 ### 33.8 The curated target panel: interpretation, not detection
 
-`resources/resistance/self_resistance_targets.yaml` (`curation_status: proposed`, version `1.0.0`), read by `bgc_annotate/self_resistance_panel.py` (pure: the table, its checks, the matching, the qualifiers and the sentence) and applied by `self_resistance` (§33.7). It exists because **no released model set covers the fungal self-resistance target families** (resistance review §9.4: the one component of FunARTS that could not be sourced) and because a candidate such as "duplicated BUSCO `315514at147545` inside BGC_047" is not readable by a mycologist. **Its purpose is interpretation**: BUSCO already detects most of these proteins. Four rules bind it:
+`resources/resistance/self_resistance_targets.yaml` (`curation_status: reviewed`, version `1.1.0`), read by `bgc_annotate/self_resistance_panel.py` (pure: the table, its checks, the matching, the qualifiers and the sentence) and applied by `self_resistance` (§33.7). It exists because **no released model set covers the fungal self-resistance target families** (resistance review §9.4: the one component of FunARTS that could not be sourced) and because a candidate such as "duplicated BUSCO `315514at147545` inside BGC_047" is not readable by a mycologist. **Its purpose is interpretation**: BUSCO already detects most of these proteins. Four rules bind it:
 
 1. **It never creates a candidate.** A panel match on a gene that is not a `self_resistance_candidate` (a conserved single-copy gene with no second allele, or a protein that is no BUSCO marker at all) produces nothing, not even a qualifier on a `bgc_colocation` row: it is an ordinary gene of that family. A test builds exactly that; on Af293 the fumagillin cluster's MetAP-2 (`AFUA_8G00410`) belongs to a panel family and gets no row, because the class-level BUSCO dataset has no marker for it (the same miss the review records for FunARTS).
 2. **It never changes a level.** The row stays E3, `self_resistance_candidate` stays in `never_informs_level`, and a test compares every gene's role, level, class, integrity, flags, conflicts and summary with and without the panel's qualifiers.
@@ -8745,7 +8914,7 @@ the lineage choice and its fallbacks (a phylum match, the kingdom set for a fung
 | :--- | :--- |
 | `experimental_self_resistance` | the cluster's copy was shown to confer resistance or to be insensitive to the compound (a deletion, a heterologous or transgenic expression, a transformed host) |
 | `inferred_from_cluster_content` | the reference reports the copy in the cluster and the compound's target and argues resistance from sequence, position or expression; the copy was not tested |
-| `target_only` | the compound's target is documented and no cluster-encoded copy is (no case of version 1.0.0 has it; HDAC / depudecin is the example the panel declines, below) |
+| `target_only` | the compound's target is documented and no cluster-encoded copy is (no case of version 1.1.0 has it; HDAC / depudecin and complex II / harzianopyridone are the examples the panel declines, below) |
 
 **The CYP51 cases are referenced, not copied.** The restricticin and lanomycin CYP51 copies are the `bgc_self_resistance` entries of `resources/p450/housekeeping.yaml`, and the `p450` annotator is unchanged (a test shows `p450.py` and the housekeeping table do not know the panel). A case names a `housekeeping_accession` and **no organism and no gene**: the loader reads them from that table, and refuses an accession the table does not hold with the role `bgc_self_resistance`, a case whose references do not include every PubMed id the table cites for the entry, and a case that names an organism of its own.
 
@@ -8760,7 +8929,7 @@ python src/funsuite_bgc_np/resources/resistance/build_self_resistance_targets.py
 
 **What a candidate row gains** (qualifiers only; `docs/data_dictionary.md` §8.J5): `target_panel_status`, `target_panel_version`, `target_panel_sha256`, `target_panel_rule_version`; when matched `target_family` (the first family in the panel's order; `target_family_matches` counts them), `target_family_id`, `target_enzyme`, `target_ec`, `documented_compounds`, `documented_species`, `evidence_type` (the strongest among its cases) and `evidence_types`, `documented_cases` (each with compound, species, gene, evidence type and references), `references` (DOI, PubMed id, first author, year), `match_basis` (the accession that matched and the signatures that carried it), `documented_words`, `target_panel_claim`, `target_note` and `caveats` where the entry has them, and `target_matches` (the same, one record per matched family). A `bgc_colocation` row gets none. The annotator's summary (`metadata.annotator_summaries.self_resistance.target_panel`) has the panel's version, sha256 and curation status, `status` (`applied` or `not_read`), the number of candidates, the number that gained a family and the count by family.
 
-**The panel, version 1.0.0** (12 families, 14 cases; the review's "fifteen to twenty" is its own generous count and the panel does not assert one: every case below was read in its reference's text, the others are in `not_in_panel` with the reason):
+**The panel, version 1.1.0** (12 families, 15 cases; the panel asserts no total: every case below was read in its reference's text, the others are in `not_in_panel` with the reason):
 
 | Family (`target_family`) | InterPro family entry | Compound (species) | Evidence |
 | :--- | :--- | :--- | :--- |
@@ -8770,14 +8939,14 @@ python src/funsuite_bgc_np/resources/resistance/build_self_resistance_targets.py
 | proteasome beta subunit | IPR023333 | fellutamide B (*Aspergillus nidulans*, inpE) | experimental (Yeh 2016); the family covers the beta subunits as a group |
 | CYP51/ERG11 | IPR050529 | restricticin (*Aspergillus nomiae*; *A. sclerotiorum*), lanomycin (*Pyrenophora dematioidea*) | experimental for the first and the last (Liu 2021, UniProt `ECO:0000269`), inferred for *A. sclerotiorum* (Lu 2024; resistance by similarity) |
 | RPL10 (ribosomal protein uL16) | IPR001197 | ligustrone A (*Penicillium paradoxum*, ligH) | inferred (Yee 2025: a predicted resistance gene; target engagement shown, the copy not tested) |
-| ALS (acetolactate synthase) | IPR012846 | pterrespiramide A (*Aspergillus pseudoterreus*, ptsB) | experimental (Chan 2025: a yeast transformant expressing ptsB resists it) |
+| ALS (acetolactate synthase) | IPR012846 | pterrespiramide A (*Aspergillus pseudoterreus*, ptsB); chlorflavonin (*Aspergillus candidus*, cfoL) | experimental for the first (Chan 2025: a yeast transformant expressing ptsB resists it), inferred for chlorflavonin (Zhang 2023: the cluster was found by a self-resistance-gene-directed strategy and the compound inhibits acetolactate synthase, the copy was not tested; the target itself is characterised by Rehberg 2017); caveat: the harzianic acid clusters carry a copy that WAS tested and is inhibited by the compound (Xie 2021), so they are no case of this panel |
 | MetAP2 | IPR002468 | fumagillin (*Aspergillus fumigatus*, AFUA_8G00410) | inferred (Lin 2013) |
 | F1-ATPase beta subunit | IPR005722 | citreoviridin (*Aspergillus terreus*, ATEG_09616) | inferred (Lin 2016) |
 | HMG-CoA reductase | IPR004554 | lovastatin (*Aspergillus terreus*, lvrA) | inferred (Jenkinson 2023, who cite an earlier paper for the resistance) |
 | lysyl-tRNA synthetase | IPR002313 | cladosporin (*Cladosporium cladosporioides*) | inferred (Cochrane 2015) |
 | cyclophilin | IPR024936 | cyclosporin A (*Tolypocladium inflatum*) | inferred (Bushley 2013; the cyclosporin-binding protein, not an essential enzyme the compound inhibits) |
 
-**Not in the panel, and why** (`not_in_panel` in the file, with the reason for each): **beta-tubulin** (no documented fungal BGC encodes a resistant copy; the fungal case is a substitution at position 100 of the single beta-tubulin gene of *Rhizopus microsporus* against rhizoxin, with no duplication and no cluster, Schmitt 2008, so a duplicated beta-tubulin in a BGC, `AFUA_7G00250` on Af293, gets no target family), acetyl-CoA carboxylase (the documented copy is bacterial) and prolyl-tRNA synthetase (no fungal pair); **succinate dehydrogenase** (harzianopyridone and atpenin B are named in the review, but neither the PubMed abstract nor the accessible text of Bat-Erdene 2020 states a cluster-encoded subunit and Kong 2026 has no abstract: no reference text supports the case); **histone deacetylase** (depudecin: the six genes of the cluster the paper lists hold no HDAC, so the target is documented and a cluster copy is not, the `target_only` type); **squalene synthase** (squalestatin S1: the abstract does not mention a target copy); the ALS homologues of the harzianic acid and chlorflavonin clusters (named in Chan 2025, the primary papers not read); and the mechanisms that leave no duplicated target (detoxification by GliT, TRI101; export by CFP, SirA), which a TARGET panel does not describe.
+**Not in the panel, and why** (`not_in_panel` in the file, with the reason for each): **beta-tubulin** (no documented fungal BGC encodes a resistant copy; the fungal case is a substitution at position 100 of the single beta-tubulin gene of *Rhizopus microsporus* against rhizoxin, with no duplication and no cluster, Schmitt 2008, so a duplicated beta-tubulin in a BGC, `AFUA_7G00250` on Af293, gets no target family), acetyl-CoA carboxylase (the documented copy is bacterial) and prolyl-tRNA synthetase (no fungal pair); **succinate dehydrogenase** (harzianopyridone and atpenin B inhibit mitochondrial complex II and their clusters are published, but the full text, read for the review of the panel, encodes no complex II subunit: the `har` cluster holds a PKS-NRPS, an enoylreductase, two flavin-dependent monooxygenases, a second P450, a ring-expansion P450, an O-methyltransferase, a transcription factor and a transporter, and the atpenin cluster adds chlorination genes, so the target is documented and a cluster copy is not); **histone deacetylase** (depudecin: the six genes of the cluster the paper lists hold no HDAC, so the target is documented and a cluster copy is not, the `target_only` type); **squalene synthase** (squalestatin S1: the abstract does not mention a target copy); the ALS homologues of the harzianic acid and chlorflavonin clusters (named in Chan 2025, the primary papers not read); and the mechanisms that leave no duplicated target (detoxification by GliT, TRI101; export by CFP, SirA), which a TARGET panel does not describe.
 
 **Cache and cost.** The panel changes the rows, not the search. The cache key (the BUSCO dataset, pyhmmer, the proteome) is **unchanged**; the **reading key** gains the panel's version and sha256, whether the InterProScan rows were read and a digest of the matched rows (the family and the evidence ids of the rows that assign a protein to a family, over the whole scope), so a new panel, a new InterProScan run that moves a match, or a run without InterProScan **re-reads the kept hits and runs no search** (`SelfResistance.reread`). A tree annotated before the panel existed is re-read once (its reading key gained the panel part): measured on an earlier Af293 tree, 2.0 s for 1,065 proteins and 145 rows, no search, no tool. An unrelated InterProScan change (a row that assigns no family) leaves the key alone and the chunk is reused.
 
@@ -8876,7 +9045,7 @@ The state is read from the annotator's tool run (`resistance_block.run_state`): 
 | Gene table | a **Resistance** column, drawn only when some gene is a candidate or has a bacterial AMR profile | the words; "Matches bacterial AMR profile <name> (Resfams; bacterial model set)" for an R1 row (a resemblance that informs no level, E5), a documented configuration under a matched candidate |
 | Evidence drawer | a **Resistance** term for a gene with a candidate, a co-location or an AMR profile (not for a gene whose only block is the run's "not assessable"), with the marker, the copies, the position, the documented family and the producer's own sentence, and the rows behind it in the same evidence-rows table as the other rows; the marker's OrthoDB description stays in the row's own label ("OrthoDB group: ...") and is never printed as the gene's function | "Conserved single-copy gene in this cluster" for a co-location |
 | Step page | the run's **value**: `Resistance candidates: 17 candidate genes in 14 clusters`, `0` for a run that was assessed and found none, `not assessable` for a Gene Prediction single sequence (**undefined is never `0`**); the overview table gets a "Resistance candidates" column (the candidate genes of each cluster) only when some cluster has one | the tooltip of the value (and the same words in an `sr-only` description) holds the state in the words used for the block, the producer's recorded reason, the count of clusters with no candidate, how many candidates the panel could not read ("not read" is not a finding of no match) and the standing sentence; an annotator that failed draws no value |
-| About page | HMMER 3.4 via pyhmmer (`wrapped`), the BUSCO odb12.2 datasets (`heuristic`: BUSCO's own program is not run), the self-resistance rule (`heuristic`, constants measured and kept, the cluster-level block behind the release gate of §33.12, the panel `proposed` for the maintainers to review), Resfams (`wrapped`, run by antiSMASH), **FunARTS `not integrated`** with one sentence of reason, and a card "Resistance: Self-Resistance Is Not Antifungal Susceptibility" | the standing sentence; FunSuite does not annotate how a strain responds to antifungal drugs (clinical resistance is a separate annotation, not built yet; the page says only that FunSuite does not annotate it). `README.md` carries the same rows |
+| About page | HMMER 3.4 via pyhmmer (`wrapped`), the BUSCO odb12.2 datasets (`heuristic`: BUSCO's own program is not run), the self-resistance rule (`heuristic`, constants measured and kept, the cluster-level block behind the release gate of §33.12, the panel `reviewed`), Resfams (`wrapped`, run by antiSMASH), **FunARTS `not integrated`** with one sentence of reason, and a card "Resistance: Self-Resistance Is Not Antifungal Susceptibility" | the standing sentence; FunSuite does not annotate how a strain responds to antifungal drugs (clinical resistance is a separate annotation, not built yet; the page says only that FunSuite does not annotate it). `README.md` carries the same rows |
 
 The standing sentence is a tested string: "Self-resistance candidates concern a cluster's own product. They are not antifungal-susceptibility predictions and say nothing about clinical resistance." (`annotationRecord.test.mjs` parses it, the wording table and the two states). No source file of the web and no record it holds contains "resistant to", "antifungal resistance", "confers resistance", "mechanism of action" or "resistance gene" (`frontendGuidelines.test.mjs` scans every source; `annotationRecord.test.mjs` every string of every view). Tests: `resistance.records.json` (real Af293 datasets of live runs, and three cases DERIVED from them by the producer's own code: a matched candidate, a bacterial AMR profile and a Gene Prediction single sequence), `annotationRecord.test.mjs` (14 checks, 41 mutants), `resistanceRender.test.mjs` (12 renders), the resistance block of `frontendGuidelines.test.mjs`.
 
@@ -8960,7 +9129,7 @@ proteins, 13.8 %. It is shown as a **flag and nothing else**:
 - **Nothing else moves.** No role, class, level, reaction class, EC, conflict or name changes, and **the flag changes no name**: a transposon protein keeps the product name its structural label gives it (rung `N6d`, for example
   "reverse transcriptase domain-containing protein"), exactly as without the flag. The naming code (`product_names.py`, `naming.py`, `signature_names.py`) does not read the flag or the list (a test scans their source), and the gene's product is
   decided before the flag is (a flagged gene keeps its name, transposon proteins included).
-- **The list** is `resources/structure_search/te_like_units.tsv` (`curation_status: proposed`: the principal investigator signs it) plus the transposon Pfam families (`tf/te_domains.tsv`) and InterPro entries
+- **The list** is `resources/structure_search/te_like_units.tsv` (every row `confirmed`: the list is signed) plus the transposon Pfam families (`tf/te_domains.tsv`) and InterPro entries
   (`tf/te_signatures_added.tsv`) already signed as transposon-specific for the transposable-element classes. A row is a unit (`pf:`, `ipf:`, `isf:`, `clan:`, `cath:`, `ssf:`) or a case-insensitive pattern on the target's name, of kind
   `te_specific` (fires), `excluded` (judged and left out, matches nothing, and removes an imported unit) or `veto` (a host gene: telomerase). **Unlike a naming table, an unsigned row of this list is not inert**: it fires the flag,
   because the flag is a review aid that changes nothing; the table's header says so. **The tyrosine-recombinase units are not on the list** (InterPro IPR013762, IPR011010 and IPR002104, CATH 1.10.443.10, SCOP SSF56349 and the 18 phage-integrase

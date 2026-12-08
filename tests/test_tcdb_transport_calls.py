@@ -412,7 +412,7 @@ class TestTheCommittedRecord:
         assert cv["without_the_list"]["fp_tm"] > 5 * cv["with_the_list"]["fp_tm"] and cv["with_the_list"]["ppv_with_tm"] > 0.95
 
     def test_every_entry_of_the_data_has_its_reason_and_its_measurement(self, data):
-        assert data.curation_status == "proposed" and data.exclusions
+        assert data.curation_status == "reviewed" and data.exclusions  # every unit was read against its measurement
         for entry in data.exclusions:
             assert entry.reason and entry.measured and entry.basis in tt.BASES_LISTED
         bases = {entry.basis for entry in data.exclusions}

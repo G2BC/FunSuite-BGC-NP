@@ -58,7 +58,7 @@ NAMING_CLASSES = {
     "kelch_repeat_protein": (["IPR006652", "IPR011498"], "kelch-type beta-propeller domain-containing protein"),
     "ring_finger_protein": (["IPR001841", "IPR017907", "IPR047134"], "RING-type zinc finger domain-containing protein"),
     "kinase_like_fold_protein": (["IPR011009"], "protein kinase-like domain-containing protein"),
-    "pth11_like_rhodopsin_protein": (["IPR049326", "IPR052337"], "rhodopsin domain-containing protein"),
+    "pth11_like_rhodopsin_protein": (["IPR049326", "IPR052337"], "PTH11-like integral membrane protein"),
 }
 #: The two classes that give a role and whose name is read last too: the family's InterPro names are more specific than the generic one.
 NAME_LAST_ROLE_CLASSES = ("aph_like_phosphotransferase", "cyclin")
@@ -320,7 +320,7 @@ class TestTheTables:
     def test_a_transposable_element_family_gives_te_derived_and_names_its_reference(self, accession):
         assert role_class([pfam("PF99999", interpro=accession)]) == ("te_derived", "transposable_element")
         row = self.te_row(accession)
-        assert row["kind"] == "te_specific" and row["curation_status"] == "proposed" and re.search(r"doi:10\.\d{4}/\S+", row["reason"])
+        assert row["kind"] == "te_specific" and row["curation_status"] == "confirmed" and re.search(r"doi:10\.\d{4}/\S+", row["reason"])
 
     def test_the_bed_zinc_finger_family_is_left_out_so_a_bed_transcription_factor_stays_one(self):
         assert self.te_row("IPR052035") is None
@@ -369,10 +369,10 @@ class TestTheTexts:
         names_start = CLASS_MAP_TEXT.index("# ---------------------------------------------------------------- protein families that name a class")
         added = CLASS_MAP_TEXT[roles_start:tcdb_start] + CLASS_MAP_TEXT[names_start:]
         assert not re.search(r"\bT\d{3}\b|\bdecision \d+|the user|\bPI\b", added)
-        version = CLASS_MAP_TEXT[CLASS_MAP_TEXT.index('version: "1.21.0"') : CLASS_MAP_TEXT.index("1.17.0 (T826,")]
-        assert not re.search(r"\bT\d{3}\b|the user", version)
+        version = CLASS_MAP_TEXT[CLASS_MAP_TEXT.index('version: "1.21.2"') : CLASS_MAP_TEXT.index("\n# curation_status: confirmed.")]
+        assert not re.search(r"\bT\d{3}\b|\bdecision \d+|the user|\bPI\b", version)  # the whole version history states what changed, not who asked
 
     def test_the_meaning_of_other_cellular_names_the_family_route(self):
         meaning = yaml.safe_load((RESOURCES.parent / "annotation_vocab.yaml").read_text(encoding="utf-8"))["roles"]["other_cellular"]["meaning"]
         assert "a protein of a family the class map names" in meaning
-        assert rc.vocabulary().version == "1.31.0" and SHIPPED.versions["class_map"] == "1.21.0"
+        assert rc.vocabulary().version == "1.32.0" and SHIPPED.versions["class_map"] == "1.21.2"

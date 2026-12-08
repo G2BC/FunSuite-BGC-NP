@@ -428,7 +428,7 @@ def putative_class_9() -> rc.Resources:
 
 def ko_document(kos: list[str]) -> str:
     """A KO list file of P4 holding ``kos`` (a test of P4 that needs a list of its own, not the package's)."""
-    return yaml.safe_dump({"version": "test", "status": "listed" if kos else "empty", "decision_card": "T346", "maps": [], "kos": kos})
+    return yaml.safe_dump({"version": "test", "status": "listed" if kos else "empty", "curation_status": "reviewed", "maps": [], "kos": kos})
 
 
 @pytest.fixture(autouse=True)
@@ -482,11 +482,11 @@ class TestTheResources:
                 assert all(i.startswith("IPR") for i in matcher.interpro), klass.id
 
     def test_the_primary_metabolism_list_is_drawn_from_named_kegg_maps_with_their_release_and_queries(self):
-        """Decision 42 (card T346, option A): the orthologs of named KEGG Metabolism maps, 01110 and the secondary-metabolite
-        maps left out, with the maps, the KEGG release and every query recorded, and the terms quoted."""
+        """The orthologs of named KEGG Metabolism maps, 01110 and the secondary-metabolite maps left out, with the maps, the
+        KEGG release and every query recorded, and the terms quoted."""
         res = rc.load_resources()
         doc = res.ko_document
-        assert doc["status"] == "listed" and doc["decision_card"] == "T346" and doc["version"] == "1"
+        assert doc["status"] == "listed" and doc["curation_status"] == "reviewed" and doc["version"] == "1"
         named = set(doc["categories_named"])
         assert named == {
             "Carbohydrate metabolism",
@@ -527,7 +527,8 @@ class TestTheResources:
         assert all(len(query["sha256"]) == 64 and query["lines"] > 0 for query in doc["queries"])
         text = (RESOURCES / rc.KO_FILE).read_text()
         assert "https://www.kegg.jp/kegg/legal.html" in text and "Non-academic use of KEGG requires a commercial license" in text
-        assert "made available only for academic use by academic" in text and "board decision 13" in text
+        assert "made available only for academic use by academic" in text and "committed on the terms' silence about copying" in text
+        assert "CURATION STATUS: REVIEWED" in text  # the maps kept and the maps left out were read
 
     def test_the_orthologs_of_the_left_out_secondary_metabolite_steps_are_not_listed(self):
         """The glutathione S-transferase and gamma-glutamyl cyclotransferase (00480: gliotoxin's GliG and GliK), the UbiA
@@ -1079,7 +1080,7 @@ class TestP4Housekeeping:
         res = resources_with(kos=ko_document([]))
         result = run([ev("eggnog_mapper", "kegg_ko", "K00001", "G1"), pfam("PF00891", "G2")], res=res)
         assert not gene_of(result).flags and result.summary["p4"]["kos"] == 0
-        assert "flags no gene" in result.summary["p4"]["note"] and result.summary["p4"]["decision_card"] == "T346"
+        assert "flags no gene" in result.summary["p4"]["note"] and result.summary["p4"]["curation_status"] == "reviewed"
         line = rc.reconciliation_line(report_of(result))
         assert "P4: the primary-metabolism KO list is empty: P4 flags no gene" in line
 
@@ -1400,10 +1401,10 @@ class TestKoSpecificityTable:
         for ko in ("K00002", "K01593", "K01113", "K01915", "K01638"):
             assert table.flags_of(ko) == (), ko
 
-    def test_ko_specificity_header_records_every_query_the_release_and_the_decision_13_flag(self):
+    def test_ko_specificity_header_records_every_query_the_release_and_the_terms_of_the_kegg_content(self):
         table = self.table()
         header = table.header
-        assert header["curation_status"] == "proposed" and header["decision_card"] == "T493"
+        assert header["curation_status"] == "reviewed" and "decision_card" not in header
         assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", header["read_on"]) and header["release"]["kegg"].startswith("KEGG Release")
         assert [query["url"] for query in header["queries"]] == [
             "https://rest.kegg.jp/info/kegg",
@@ -1417,7 +1418,7 @@ class TestKoSpecificityTable:
         ]
         assert all(re.fullmatch(r"[0-9a-f]{64}", query["sha256"]) and query["lines"] > 0 for query in header["queries"])
         text = (RESOURCES / "kegg" / "ko_specificity.tsv").read_text(encoding="utf-8")
-        assert "FLAGGED FOR THE AGPL-3.0 PUBLIC-RELEASE REVIEW (board decision 13" in text and "CURATION STATUS: PROPOSED" in text
+        assert "committed on the terms' silence about copying" in text and "CURATION STATUS:\n# REVIEWED" in text
         assert "https://www.kegg.jp/kegg/legal.html" in text and "made available only for academic use by academic users" in text
         # the counts of the header are the table's
         assert header["counts"]["kos_flagged"] == len(table.flags)
@@ -1429,7 +1430,7 @@ class TestKoSpecificityTable:
         patterns = (RESOURCES / "kegg" / "ko_specificity_patterns.yaml").read_text(encoding="utf-8")
         assert header["r3_patterns"]["sha256"] == hashlib.sha256(patterns.encode("utf-8")).hexdigest()
         document = yaml.safe_load(patterns)
-        assert document["curation_status"] == "proposed" and header["r3_patterns"]["version"] == str(document["version"])
+        assert document["curation_status"] == "reviewed" and header["r3_patterns"]["version"] == str(document["version"])
 
     @pytest.mark.parametrize(
         ("edit", "says"),
@@ -1584,7 +1585,7 @@ class TestKoWithheldFromTheLevel:
         assert summary["ko_rows_checked"] == 3 and summary["ko_rows_flagged"] == 3 and summary["ko_rows_withheld"] == 1
         assert summary["ko_rows_by_support"] == {"kofamscan_assigned": 1, "kofamscan_score_ratio": 0, "none": 2}
         assert summary["withheld_kos"] == {LOVB: 1} and summary["genes_with_withheld_ko"] == 1
-        assert summary["specificity_table"]["curation_status"] == "proposed" and summary["support"]["min_score_ratio"] == 0.5
+        assert summary["specificity_table"]["curation_status"] == "reviewed" and summary["support"]["min_score_ratio"] == 0.5
         assert "KO evidence: 1 unsupported pathway-specific eggNOG KO row(s) withheld from the level" in rc.reconciliation_line(report_of(result))
         assert "KO evidence" not in rc.reconciliation_line(report_of(run([egg_ko("K00001")])))  # nothing to say: nothing said
 
@@ -2365,9 +2366,9 @@ class TestTcdbRowsThatAreNoTransportVote:
         assert rc.reconciliation_version(other, rc.thresholds()).split("-")[0] != rc.reconciliation_version(res, rc.thresholds()).split("-")[0]
         database = next(d for d in rc.resource_databases(res) if d.name == rc.TC_CALLS_NAME)
         assert (database.sha256, database.version) == (res.tc_calls.sha256, res.tc_calls.version)
-        assert res.tc_calls.curation_status == "proposed"
+        assert res.tc_calls.curation_status == "reviewed"
         resources = run([tc("2.A.1"), *tm(n=6)]).summary["resources"]
-        assert resources[rc.TC_CALLS_NAME] == {"version": res.tc_calls.version, "sha256": res.tc_calls.sha256, "curation_status": "proposed"}
+        assert resources[rc.TC_CALLS_NAME] == {"version": res.tc_calls.version, "sha256": res.tc_calls.sha256, "curation_status": "reviewed"}
 
     def test_the_class_map_asks_for_the_vote_wherever_it_matches_a_tcdb_family(self):
         res = rc.load_resources()
@@ -3657,6 +3658,135 @@ class TestP12TranscriptionFactors:
         assert gene.role == "other_cellular" and "(P12)" in gene.summary  # T826 step 4d: the reference is E1 and the protein is no enzyme; still no regulation
 
 
+# --------------------------------------------------------------------------- P10: a scaffold class that is a tailoring enzyme in another kind of cluster
+
+AMBIGUOUS = "core_or_tailoring_ambiguous"
+DMATS = "PF11991"
+
+
+def dmats(gene: str = "G1", *, called: bool = True) -> list[AnnotationEvidence]:
+    """A prenyltransferase of the DMATS family, with or without the detectors' core call."""
+    return [pfam(DMATS, gene), *([core("antiSMASH", gene), core("SMIPS", gene)] if called else [])]
+
+
+def nrps(gene: str = "G2") -> list[AnnotationEvidence]:
+    return [pfam("PF00668", gene), pfam("PF00501", gene, start=300, end=700), core("antiSMASH", gene)]
+
+
+def flag_names(gene) -> list[str]:
+    return [flag.flag for flag in gene.flags]
+
+
+def core_or_tailoring_off() -> rc.Resources:
+    text = (RESOURCES / rc.POLICIES_FILE).read_text()
+    assert text.count("      classes: [dmats_prenyltransferase]\n") == 1
+    return resources_with(policies=text.replace("      classes: [dmats_prenyltransferase]\n", "      classes: []\n"))
+
+
+class TestP10CoreOrTailoring:
+    """A DMATS-type prenyltransferase is the scaffold enzyme of an ergot-alkaloid cluster and a tailoring enzyme where it prenylates the product of another scaffold enzyme.
+    The family does not tell which: the gene keeps the role and carries a review flag where its cluster holds a scaffold gene of another scaffold class."""
+
+    def test_beside_a_scaffold_gene_of_another_class_the_gene_keeps_its_role_and_carries_the_flag(self):
+        rows = [*dmats(), *nrps()]
+        result = run(rows)
+        gene, partner = gene_of(result), gene_of(result, "G2")
+        assert (gene.role, gene.protein_class, gene.level) == ("scaffold_biosynthesis", "dmats_prenyltransferase", "E3")
+        (flag,) = [flag for flag in gene.flags if flag.flag == AMBIGUOUS]
+        assert flag.reason == (
+            "a dimethylallyl tryptophan synthase-type prenyltransferase is the scaffold enzyme of some clusters and a tailoring enzyme of others: "
+            "its BGC also holds the scaffold gene G2 (nonribosomal peptide synthetase), and no characterized reference gives this gene its role (P10)"
+        )
+        # the rows behind it: the gene's own family and core call, and the partner's family
+        ids = {row.locus_tag: row.evidence_id for row in rows if row.feature_type == "domain" and row.feature_id in (DMATS, "PF00668")}
+        assert {ids["G1"], ids["G2"]} <= set(flag.evidence_ids) <= set(gene.evidence_ids)
+        assert f"Flags: {AMBIGUOUS}." in gene.summary
+        # the partner is no gene of a listed class: it carries no flag
+        assert partner.role == "scaffold_biosynthesis" and AMBIGUOUS not in flag_names(partner)
+
+    @pytest.mark.parametrize(
+        ("partner", "label"),
+        [
+            ([pfam("PF00109", "G2"), core("antiSMASH", "G2")], "type I polyketide synthase"),
+            ([pfam("PF03936", "G2")], "terpene cyclase"),  # the partner's class alone gives it the role: no detector need call it
+        ],
+    )
+    def test_a_polyketide_synthase_or_a_terpene_cyclase_is_a_partner_too(self, partner, label):
+        gene = gene_of(run([*dmats(), *partner]))
+        (flag,) = [flag for flag in gene.flags if flag.flag == AMBIGUOUS]
+        assert f"the scaffold gene G2 ({label})" in flag.reason
+
+    def test_the_class_alone_is_enough_and_every_partner_is_named_once(self):
+        """No detector called the prenyltransferase: its class gives the role, and the question is the same. A gene two BGCs list with one partner names it once."""
+        rows = [*dmats(called=False), *nrps(), pfam("PF00109", "G3"), core("antiSMASH", "G3")]
+        gene = gene_of(run(rows, ["G1", "G2", "G3"], bgcs={"BGC_A": ["G1", "G2"], "BGC_B": ["G2", "G1", "G3"]}))
+        (flag,) = [flag for flag in gene.flags if flag.flag == AMBIGUOUS]
+        assert gene.role == "scaffold_biosynthesis"
+        assert "the scaffold gene G2 (nonribosomal peptide synthetase), G3 (type I polyketide synthase), and" in flag.reason
+
+    @pytest.mark.parametrize(
+        "others",
+        [
+            [pfam("PF00067", "G2")],  # a P450: a tailoring gene is no partner
+            [pfam(DMATS, "G2"), core("antiSMASH", "G2")],  # a second DMATS gene: the same class asks the same question, it does not answer it
+            [core("antiSMASH", "G2"), pfam("PF00498", "G2")],  # a detector's anchor with no class: nothing says which enzyme it is
+            [core("SMIPS", "G2"), pfam("PF01040", "G2")],  # a UbiA prenyltransferase a detector anchors on keeps its tailoring role (core_compatible)
+        ],
+    )
+    def test_no_scaffold_gene_of_another_scaffold_class_no_flag(self, others):
+        result = run([*dmats(), *others])
+        assert gene_of(result).role == "scaffold_biosynthesis" and AMBIGUOUS not in flag_names(gene_of(result))
+        assert AMBIGUOUS not in flag_names(gene_of(result, "G2"))
+
+    def test_the_partner_must_share_a_cluster_with_the_gene(self):
+        rows = [*dmats(), *nrps()]
+        apart = run(rows, ["G1", "G2"], bgcs={"BGC_A": ["G1"], "BGC_B": ["G2"]})
+        assert AMBIGUOUS not in flag_names(gene_of(apart))
+        outside = run(rows, ["G1", "G2"], bgcs={"BGC_B": ["G2"]})  # the prenyltransferase lies in no cluster
+        assert gene_of(outside).bgc_ids == [] and AMBIGUOUS not in flag_names(gene_of(outside))
+
+    def test_a_characterized_reference_that_gives_the_gene_its_role_settles_it(self):
+        # the hexadehydroastechrome case: MIBiG files the prenyltransferase as Tailoring with evidence, the reference decides over the call, and nothing is left to ask
+        tailoring = gene_of(run([*dmats(), *nrps(), ref(database="MIBiG", accession="BGC0000372:E", category=["Tailoring"])]))
+        assert tailoring.role == "tailoring" and [c.policy for c in tailoring.conflicts] == ["P1", "P10"] and AMBIGUOUS not in flag_names(tailoring)
+        # a reference that MIBiG files as a scaffold gene agrees with the call: the role was shown for a homolog
+        scaffold = gene_of(run([*dmats(), *nrps(), ref(database="MIBiG", accession="BGC0000001:D", category=["Scaffold biosynthesis"])]))
+        assert scaffold.role == "scaffold_biosynthesis" and scaffold.level == "E1" and AMBIGUOUS not in flag_names(scaffold)
+        # a characterized reference that states no function in a pathway gives the level and no role: the question stays
+        plain = gene_of(run([*dmats(), *nrps(), ref()]))
+        assert plain.role == "scaffold_biosynthesis" and plain.level == "E1" and AMBIGUOUS in flag_names(plain)
+        # a reference whose role does not decide (MITE's reading of a reaction never outranks a call) leaves the role the detectors gave, and the flag
+        mite = [{"reaction_class": "Prenylation", "tailoring": ["Prenylation"]}]
+        outvoted = gene_of(run([*dmats(), *nrps(), ref(database="MITE", accession="MITE0000001", mite_reaction=mite)]))
+        assert outvoted.role == "scaffold_biosynthesis" and AMBIGUOUS in flag_names(outvoted)
+
+    def test_the_flag_changes_no_role_class_level_or_name(self):
+        rows = [*dmats(), *nrps(), pfam("PF00067", "G3")]
+        on, off = run(rows), run(rows, res=core_or_tailoring_off())
+        for tag in ("G1", "G2", "G3"):
+            a, b = gene_of(on, tag).model_dump(), gene_of(off, tag).model_dump()
+            changed = sorted(key for key in a if a[key] != b[key])
+            assert changed == (["evidence_ids", "flags", "summary"] if tag == "G1" else []), (tag, changed)
+        assert AMBIGUOUS not in flag_names(gene_of(off))
+        assert gene_of(on).summary.replace(f", {AMBIGUOUS}", "").replace(f" Flags: {AMBIGUOUS}.", "") == gene_of(off).summary
+
+    def test_the_block_is_checked_when_the_policies_load(self):
+        text = (RESOURCES / rc.POLICIES_FILE).read_text()
+        block = "    core_or_tailoring:\n      flag: core_or_tailoring_ambiguous\n      classes: [dmats_prenyltransferase]\n"
+        assert text.count(block) == 1
+        with pytest.raises(ValueError, match="P10 core_or_tailoring is a table with flag and classes"):
+            resources_with(policies=text.replace(block, ""))
+        with pytest.raises(ValueError, match="P10 core_or_tailoring is a table with flag and classes"):
+            resources_with(policies=text.replace(block, block.replace("[dmats_prenyltransferase]", "dmats_prenyltransferase")))
+        with pytest.raises(ValueError, match="P10 core_or_tailoring flag is no flag of the vocabulary"):
+            resources_with(policies=text.replace(block, block.replace("flag: core_or_tailoring_ambiguous", "flag: ambiguous")))
+        # the flag is for a gene that keeps the scaffold role: a class of another role, or no class of the map, is refused
+        for wrong in ("ubia_prenyltransferase", "no_such_class"):
+            with pytest.raises(ValueError, match=f"P10 core_or_tailoring '{wrong}': a class of the class map whose role is scaffold_biosynthesis"):
+                resources_with(policies=text.replace(block, block.replace("[dmats_prenyltransferase]", f"[{wrong}]")))
+        assert rc.load_resources().policy("P10")["core_or_tailoring"] == {"flag": AMBIGUOUS, "classes": ["dmats_prenyltransferase"]}
+
+
 # --------------------------------------------------------------------------- T484: review flags, no level change
 
 ZN2CYS6_PATTERN = "C-X2-C-X6-C-X5-12-C-X2-C-X6-8-C"
@@ -4652,13 +4782,13 @@ class TestTransposableElementSignatures:
     PFAM = ("PF03184", "PF13358", "PF05699", "PF14214", "PF25597", "PF22936", "PF30863", "PF30901", "PF16297")
     INTERPRO = ("IPR038717", "IPR047655", "IPR001584")
     DOMESTICATED = ("IPR050863",)
-    #: Two families added later, kind te_specific and curation_status proposed, each with the reference that was checked through doi.org in its reason (the BED zinc-finger family IPR052035 was
-    #: checked and left out: the list of transcription factors holds the BED domain, so five genes it calls regulators would flip).
+    #: Two families added after a check of the literature, kind te_specific, each with the reference that was checked through doi.org in its reason, signed by the review of the family classes
+    #: (the BED zinc-finger family IPR052035 was checked and left out: the list of transcription factors holds the BED domain, so five genes it calls regulators would flip).
     LATER = ("IPR045249", "IPR053134")
-    #: T788: the four signatures the user moved from ``excluded`` to ``te_fallback`` on 2026-11-12 (CCHC zinc knuckle, RNase H domain).
+    #: The four signatures moved from ``excluded`` to ``te_fallback`` (CCHC zinc knuckle, RNase H domain).
     MOVED = ("PF00098", "IPR001878", "PF00075", "IPR002156")
     MOVED_PFAM, MOVED_INTERPRO = ("PF00098", "PF00075"), ("IPR001878", "IPR002156")
-    #: The eight that stay out (T776's twelve less the four above).
+    #: The eight that stay out (the twelve judged ambiguous less the four above).
     EXCLUDED = ("IPR000953", "IPR023780", "PF00385", "PF00533", "PF27041", "PF27039", "PF05970", "PF02171")
     #: The broad structural superfamilies of the same folds: in no table, so they match no class.
     BROAD_FOLDS = ("IPR012337", "IPR036397", "IPR036875", "IPR043502")
@@ -4680,21 +4810,21 @@ class TestTransposableElementSignatures:
         )
 
     # ------------------------------------------------------------------------------------------------ the signed table
-    def test_the_table_holds_the_decisions_of_q1_and_q2_and_t788_and_nothing_else(self):
+    def test_the_table_holds_the_signed_signatures_and_nothing_else(self):
         rows = self.table()
         by_kind = {kind: sorted(r["accession"] for r in rows if r["kind"] == kind) for kind in rc.TE_SIGNATURE_KINDS}
         assert by_kind["te_specific"] == sorted((*self.PFAM, *self.INTERPRO, *self.LATER))
         assert by_kind["te_fallback"] == sorted(self.MOVED)
         assert by_kind["domesticated"] == sorted(self.DOMESTICATED)
         assert by_kind["excluded"] == sorted(self.EXCLUDED)
-        assert {r["curation_status"] for r in rows if r["accession"] not in self.LATER} == {"confirmed"}
-        assert all("2026-11-11" in r["reason"] and "T776" in r["reason"] for r in rows if r["accession"] not in self.LATER)  # the history of a moved row stays in its reason
+        assert {r["curation_status"] for r in rows} == {"confirmed"}  # every row is signed
+        assert all(r["reason"] and not re.search(r"\bT\d{2,4}\b", r["reason"]) for r in rows)  # the reason states the rule, and a flag prints it
         later = [r for r in rows if r["accession"] in self.LATER]
-        assert {r["curation_status"] for r in later} == {"proposed"} and [r["db"] for r in later] == ["InterPro"] * 2
+        assert len(later) == 2 and [r["db"] for r in later] == ["InterPro"] * 2
         assert all("doi:10." in r["reason"] and "checked through doi.org" in r["reason"] for r in later)
         moved = [r for r in rows if r["accession"] in self.MOVED]
-        assert len(moved) == 4 and all("2026-11-12" in r["reason"] and "T788" in r["reason"] and r["kind"] == "te_fallback" and "Rank below functional" in r["reason"] for r in moved)
-        assert not any("T788" in r["reason"] for r in rows if r["accession"] not in self.MOVED)
+        assert len(moved) == 4 and all(r["kind"] == "te_fallback" and "ranked below every functional class" in r["reason"] for r in moved)
+        assert not any("ranked below every functional class" in r["reason"] for r in rows if r["accession"] not in self.MOVED)
         assert {r["accession"] for r in rows if r["kind"] == "excluded"} == set(self.EXCLUDED) and len(self.EXCLUDED) == 8
         assert [r["db"] for r in rows if r["accession"] in self.INTERPRO or r["accession"] in self.DOMESTICATED] == ["InterPro"] * 4
         assert {r["interpro_release"] for r in rows} == {"110.0"} and {r["pfam_release"] for r in rows if r["db"] == "Pfam"} == {"38.2"}
@@ -5622,7 +5752,9 @@ class TestTheReviewStatusOfTheRulesOwnLists:
         assert fallbacks["curation_status"] == "reviewed" and fallbacks["ko_rank"]["curation_status"] == "reviewed"
         votes = res.policy("P7")["transport_role"]["votes"]
         assert next(vote for vote in votes if vote["id"] == "pfam_family")["curation_status"] == "reviewed"
-        assert "curation_status" not in res.policy("P16")["asf"]  # the integrity domains are reviewed with the integrity rules themselves
+        asf = res.policy("P16")["asf"]  # the active-site finder's domains that count toward a gene's integrity: read against the measurements and kept
+        assert asf["curation_status"] == "reviewed" and asf["integrity_domains"] == ["PKS_KS", "PKS_AT", "ACP", "Thioesterase"]
+        assert res.reference_names.curation_status == "reviewed"  # the name-to-class table of P1, with its one signed row
         assert (res.class_map_status, res.class_product_name_status) == ("confirmed", "reviewed")
 
     def test_a_status_the_vocabulary_does_not_hold_is_refused_and_an_absent_one_reads_as_proposed(self):
@@ -5633,6 +5765,12 @@ class TestTheReviewStatusOfTheRulesOwnLists:
         with pytest.raises(rc.ReconciliationResourceError, match="curation_status is one of proposed, reviewed, confirmed"):
             resources_with(class_map=text.replace(key, "curation_status: signed\n", 1))
         assert enz.POLICY_BLOCK_STATUSES == ("proposed", "reviewed", "decided")
+        policies = (RESOURCES / rc.POLICIES_FILE).read_text(encoding="utf-8")
+        stated = "    asf:\n      curation_status: reviewed\n      annotator: antismash_harvest\n"
+        assert policies.count(stated) == 1
+        for broken in ("    asf:\n      annotator: antismash_harvest\n", stated.replace("reviewed", "signed")):
+            with pytest.raises(rc.ReconciliationResourceError, match="P16 asf states its curation_status"):
+                resources_with(policies=policies.replace(stated, broken, 1))
 
     def test_the_reconciliation_version_moves_when_a_list_is_reviewed(self):
         text = (RESOURCES / rc.POLICIES_FILE).read_text(encoding="utf-8")

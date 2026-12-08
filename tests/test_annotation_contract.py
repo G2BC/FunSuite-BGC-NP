@@ -186,6 +186,7 @@ class TestTheVocabularyIsTheSpec:
             "dirigent_like_candidate": "P9",
             "core_ml_only": "P10",
             "core_disagreement": "P10",
+            "core_or_tailoring_ambiguous": "P10",
             "membership_support_weak": "P13",
             "tm_unchecked": "P7",
             "tf_without_dbd_check_gene_model": "P12",  # T484

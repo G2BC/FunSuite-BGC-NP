@@ -580,6 +580,19 @@ const EDGES = [
     assert.ok(m.FLAG_NAMES.includes('e1_without_integrity_check') && m.FLAG_NAMES.includes('e1_truncated_integrity'));
     assert.strictEqual(m.LEVEL_NAMES.E1, 'Characterized reference, no catalytic site lost');
   }],
+  ['a prenyltransferase that may be a tailoring enzyme carries its flag with the recorded reason, set by P10', (m) => {
+    // BGC_002's first gene, DERIVED: of the kept results one Starship gene carries the flag, and no gene of this tree does
+    const bgc = bgcOf('BGC_002_NC_007199.1');
+    const gene = bgc.genes[0];
+    const reason =
+      'a dimethylallyl tryptophan synthase-type prenyltransferase is the scaffold enzyme of some clusters and a tailoring enzyme of others: its BGC also holds the scaffold gene G2 (NRPS-like enzyme (adenylation and thiolation domains)), and no characterized reference gives this gene its role (P10)';
+    gene.annotation.flags = [{ flag: 'core_or_tailoring_ambiguous', reason, evidence_ids: [] }];
+    const view = m.geneAnnotation(gene, bgc).gene;
+    assert.deepStrictEqual(view.flags.map((f) => [f.flag, f.setBy, f.reason]), [['core_or_tailoring_ambiguous', 'P10', reason]]);
+    // the vocabulary lists it beside P10's two other flags
+    assert.deepStrictEqual(m.FLAG_NAMES.slice(m.FLAG_NAMES.indexOf('core_ml_only'), m.FLAG_NAMES.indexOf('membership_support_weak')), ['core_ml_only', 'core_disagreement', 'core_or_tailoring_ambiguous']);
+    assert.strictEqual(m.FLAG_NAMES.length, 18);
+  }],
   ['a gene with no usable translation says why no annotator searched it', (m) => {
     const bgc = bgcOf('BGC_002_NC_007199.1');
     const gene = bgc.genes[0];

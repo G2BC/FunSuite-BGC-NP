@@ -89,7 +89,10 @@
 # incompatibility, because three of the six characterised proteins of that system carry no protein signature at all and a fourth carries only the subtilisin families.
 # 1.30.0: the meaning of the role other_cellular is widened: besides a non-enzyme with a characterized reference or an assigned KEGG ortholog (P20 step 4d), a protein of a family the class map names gives it
 # (a chaperone, a dynamin-like GTPase, a cyclin, an endosulfine). No term is added or removed.
-version: "1.31.0"
+# 1.32.0: the flag `core_or_tailoring_ambiguous` (P10): a gene of a scaffold class whose enzyme is the scaffold enzyme of some clusters and a tailoring enzyme of others (a prenyltransferase
+# of the DMATS family) keeps the role scaffold_biosynthesis and carries the flag when its cluster also holds a scaffold gene of another scaffold class and no characterized reference gives the
+# gene its role. The flag changes no role, class, level or name.
+version: "1.32.0"
 
 # §5. Only reconciliation (T279) assigns a gene's level; an annotator writes `level_hint`.
 levels:
@@ -790,6 +793,8 @@ flags:
   core_ml_only:
     set_by: P10
   core_disagreement:
+    set_by: P10
+  core_or_tailoring_ambiguous:
     set_by: P10
   membership_support_weak:
     set_by: P13

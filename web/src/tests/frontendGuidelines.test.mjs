@@ -23775,3 +23775,40 @@ describe('Where a secreted protein would go inside a PLANT cell is drawn as data
     }
   });
 });
+
+// A review flag of BGC Annotate reaches a reader only when four places agree: the type, the reader's list (in the vocabulary's order), the rule that sets the flag and its short words.
+describe('The review flag of a scaffold class that may be a tailoring enzyme (core_or_tailoring_ambiguous)', () => {
+  const TYPES = 'types/bgc.ts';
+  const HELPER = 'utils/annotationRecord.ts';
+  const WORDS = 'utils/dashboardGenes.ts';
+  const sources = () => Object.fromEntries([TYPES, HELPER, WORDS].map((rel) => [rel, fs.readFileSync(path.join(webSrcDir, rel), 'utf-8')]));
+
+  function findings(all) {
+    const found = [];
+    const must = (rel, pattern, why) => {
+      if (!pattern.test(all[rel])) found.push(`${rel}: ${why}`);
+    };
+    must(TYPES, /\| 'core_disagreement'\n {2}\| 'core_or_tailoring_ambiguous'\n {2}\| 'membership_support_weak'/, 'the flag is a flag name of the type, beside the other flags of P10');
+    must(HELPER, /'core_disagreement',\n {2}'core_or_tailoring_ambiguous',\n {2}'membership_support_weak',/, 'the flag is one of the flags, in the order of the vocabulary');
+    must(HELPER, /\n {2}core_or_tailoring_ambiguous: 'P10',\n/, 'the flag is set by P10');
+    must(WORDS, /\n {2}core_or_tailoring_ambiguous: 'Scaffold enzyme here, possibly a tailoring enzyme',\n/, 'the flag has its short words');
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(findings(sources()), []);
+  });
+
+  it('is not defeated: mutated sources are caught (the scan itself)', () => {
+    const base = sources();
+    const caught = (rel, from, to, text) => {
+      assert.ok(base[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      const found = findings({ ...base, [rel]: base[rel].replace(from, to) });
+      assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    caught(TYPES, "  | 'core_or_tailoring_ambiguous'\n", '', 'a flag name of the type');
+    caught(HELPER, "  'core_disagreement',\n  'core_or_tailoring_ambiguous',\n", "  'core_disagreement',\n", 'one of the flags');
+    caught(HELPER, "  core_or_tailoring_ambiguous: 'P10',\n", "  core_or_tailoring_ambiguous: 'P13',\n", 'set by P10');
+    caught(WORDS, "'Scaffold enzyme here, possibly a tailoring enzyme'", "'Tailoring enzyme'", 'its short words');
+  });
+});

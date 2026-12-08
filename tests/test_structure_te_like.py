@@ -71,10 +71,10 @@ def flags_of(gene: Any) -> list[str]:
 
 
 class TestTheList:
-    def test_it_is_a_proposed_list_that_says_an_unsigned_row_fires(self):
-        assert RULES.version == "1.1.0" and RULES.curation_status == "proposed"
+    def test_it_is_a_signed_list_and_says_that_an_unsigned_row_would_fire_too(self):
+        assert RULES.version == "1.1.0" and RULES.curation_status == "confirmed"  # every row of the table is signed
         header = "\n".join(line for line in (RESOURCES / "structure_search" / "te_like_units.tsv").read_text(encoding="utf-8").splitlines() if line.startswith("#"))
-        assert "curation_status: proposed" in header and "NOT inert" in header and "THE FLAG CHANGES NOTHING" in header
+        assert "curation_status: confirmed" in header and "NOT be inert" in header and "THE FLAG CHANGES NOTHING" in header
 
     def test_only_te_specific_rows_fire_and_an_excluded_or_vetoed_row_never_does(self):
         fired = set(RULES.units)
@@ -108,25 +108,25 @@ class TestTheList:
     def test_the_broad_folds_are_judged_and_left_off_the_list(self, unit: str):
         assert unit not in RULES.units and unit in RULES.excluded_units
 
-    def test_the_rows_already_signed_for_the_te_classes_are_read_and_the_ambiguous_ones_stay_out(self):
+    def test_the_rows_signed_for_the_te_classes_are_read_and_the_ambiguous_ones_stay_out(self):
         signed = [line.split("\t") for line in (RESOURCES / "tf" / "te_signatures_added.tsv").read_text(encoding="utf-8").splitlines()[1:]]
-        specific = {(cells[0], cells[1]) for cells in signed if cells[6] in ("te_specific", "te_fallback") and cells[10] == "confirmed"}  # a fallback signature (T788) is a transposon signature all the same
+        specific = {(cells[0], cells[1]) for cells in signed if cells[6] in ("te_specific", "te_fallback") and cells[10] == "confirmed"}  # a fallback signature is a transposon signature all the same
         assert specific and all((f"pf:{acc}" if db == "Pfam" else f"ipf:{acc}") in RULES.units for acc, db in specific)
-        # a row that is only proposed (a family added after a check of the literature, waiting for the principal investigator) is not signed yet: the list does not read it
-        proposed = {cells[0] for cells in signed if cells[10] == "proposed"}
-        assert proposed == {"IPR045249", "IPR053134"} and not {f"ipf:{acc}" for acc in proposed} & set(RULES.units)
+        # every row of the table is signed now, the two families added after a check of the literature included, so the list reads them all
+        assert not any(cells[10] == "proposed" for cells in signed)
+        assert {"ipf:IPR045249", "ipf:IPR053134"} <= set(RULES.units)
         ambiguous = {cells[0] for cells in signed if cells[6] == "excluded"}
-        assert ambiguous == {"IPR000953", "IPR023780", "PF00385", "PF00533", "PF27041", "PF27039", "PF05970", "PF02171"}  # eight since T788 moved the CCHC knuckle and the RNase H domain
+        assert ambiguous == {"IPR000953", "IPR023780", "PF00385", "PF00533", "PF27041", "PF27039", "PF05970", "PF02171"}  # eight: the CCHC knuckle and the RNase H domain were moved to te_fallback
         assert ambiguous and not any(unit.split(":")[1] in ambiguous for unit in RULES.units)
         assert "pf:PF00078" in RULES.units and "ipf:IPR000477" in RULES.units and "pf:PF14529" in RULES.units
 
     @pytest.mark.parametrize("unit", ["pf:PF00098", "ipf:IPR001878", "pf:PF00075", "ipf:IPR002156"])
-    def test_t788_the_cchc_knuckle_and_the_rnase_h_domain_are_on_the_list_through_the_te_signatures_table(self, unit: str):
-        """The user (2026-11-12): "include these two CCHC knuckle and RNase H signatures in TE classes". The four rows of ``te_signatures_added.tsv`` are ``te_fallback`` now (they rank below a functional class
-        in the TE class, the user's answer "Rank below functional"), and the list reads them as units that fire: the ranking is the class map's and means nothing to a flag on a dark gene; no row of
-        ``te_like_units.tsv`` names them (one table signs a signature, and a second row would be a second decision)."""
+    def test_the_cchc_knuckle_and_the_rnase_h_domain_are_on_the_list_through_the_te_signatures_table(self, unit: str):
+        """The four rows of ``te_signatures_added.tsv`` are ``te_fallback`` (they rank below a functional class in the TE class), and the list reads them as units that fire: the ranking is the
+        class map's and means nothing to a flag on a dark gene; no row of ``te_like_units.tsv`` names them (one table signs a signature, and a second row would be a second decision)."""
         assert unit in RULES.units and unit not in RULES.excluded_units
-        assert RULES.units[unit].basis == ste.BASIS_TE_SIGNATURES and RULES.units[unit].kind == "te_specific" and "T788" in RULES.units[unit].reason
+        assert RULES.units[unit].basis == ste.BASIS_TE_SIGNATURES and RULES.units[unit].kind == "te_specific"
+        assert "ranked below every functional class" in RULES.units[unit].reason
         assert not any(entry.key == unit for entry in RULES.entries)
 
     @pytest.mark.parametrize(
@@ -358,7 +358,7 @@ class TestReconciliation:
         (flag,) = [f for f in gene.flags if f.flag == "structure_te_like"]
         assert "the structural neighbour afdbclusters:" in flag.reason and "ipf:IPR000477 (Reverse transcriptase domain)" in flag.reason
         assert "Reverse transcriptase domain-containing protein" in flag.reason and "'reverse transcriptase'" in flag.reason
-        assert "funsuite-heuristic:structure-te-like, list 1.1.0, proposed" in flag.reason and "unchanged" in flag.reason
+        assert "funsuite-heuristic:structure-te-like, list 1.1.0, confirmed" in flag.reason and "unchanged" in flag.reason
         assert set(flag.evidence_ids) <= {row.evidence_id for row in hit_rows("transposon_fold_unit_and_name")} and flag.evidence_ids
         assert "structure_te_like" in gene.summary
 
@@ -414,7 +414,7 @@ class TestReconciliation:
         result = run([*hit_rows("transposon_fold_unit_and_name", "G1"), *hit_rows("kinase_with_rnase_h_like_fold", "G2")], tool_runs=RUNS)
         assert result.summary["flags"]["structure_te_like"] == 1
         resource = result.summary["resources"][ste.TABLE_NAME]
-        assert resource["version"] == "1.1.0" and resource["curation_status"] == "proposed" and len(resource["sha256"]) == 64
+        assert resource["version"] == "1.1.0" and resource["curation_status"] == "confirmed" and len(resource["sha256"]) == 64
 
     def test_an_old_row_without_the_target_name_still_flags_by_its_units(self):
         rows = hit_rows("transposon_fold_unit_and_name")

@@ -15,7 +15,7 @@ leave-own-species-out) and every record carries ``TOOL_DEFAULTS["curated_match"]
 * **S3 ``related_partial``**: the backbone is matched and its identity or the coverage reaches 0.50; name, class and ``analog_of`` only.
 * **S4 ``weak``**: listed, nothing propagated.
 
-**Gene roles** (``funsuite-heuristic:reference-gene-role``, ``resources/curated_match/reference_gene_roles.yaml``, ``curation_status: proposed``): a missing reference gene costs
+**Gene roles** (``funsuite-heuristic:reference-gene-role``, ``resources/curated_match/reference_gene_roles.yaml``, ``curation_status: reviewed``): a missing reference gene costs
 what its role says. MIBiG's own function category where the entry has one, else the genes the biosynthesis section names (modules, terpene synthases), else a keyword rule on
 the curated protein name; unknown counts as tailoring. Every missing gene is listed with its role and the basis of the role.
 

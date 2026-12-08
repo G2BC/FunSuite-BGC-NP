@@ -77,9 +77,9 @@ class TestNames:
 
 
 class TestNameRules:
-    def test_the_file_is_versioned_and_proposed_until_the_pi_reviews_it(self):
+    def test_the_file_is_versioned_and_reviewed(self):
         rules = cm.NameRules.load()
-        assert rules.version == "1" and rules.curation_status == "proposed" and len(rules.sha256) == 64
+        assert rules.version == "1" and rules.curation_status == "reviewed" and len(rules.sha256) == 64
         assert [rule.id for rule in rules.rules] == [
             "sequence_record_title", "placeholder_name", "slash_separated", "several_compounds", "polymer", "class_description", "family_plural", "family_name",
         ]

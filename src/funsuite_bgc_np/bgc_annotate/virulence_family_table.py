@@ -45,8 +45,9 @@ FEATURE_TYPE = "virulence_family"
 TOOL = "funsuite"
 METHOD_NAME = "virulence-families"
 METHOD = heuristic_method(METHOD_NAME)
-#: The rule's version: it moves with the level rule or the row layout, never with the table (the table has its own ``version``).
-RULE_VERSION = "1"
+#: The rule's version: it moves with the level rule, the matching or the row layout, never with the table (the table has its own ``version``).
+#: 2: a ``peptidase_family`` entry may be restricted to one MEROPS subfamily (``subfamily``), and its row names it (``merops_subfamily``).
+RULE_VERSION = "2"
 TABLE_FILE = "virulence_families.yaml"
 RESOURCE_PACKAGE = "funsuite_bgc_np.resources"
 RESOURCE_DIR = "virulence"
@@ -76,6 +77,8 @@ INTERPRO_PATTERN = re.compile(r"^IPR\d{6}$")
 #: Crossref's own shape of a DOI (``10.<registrant>/<suffix>``); whether it resolves is checked by the maintainer script, never at run time.
 DOI_PATTERN = re.compile(r"^10\.\d{4,9}/\S+$")
 MEROPS_PATTERN = re.compile(r"^[A-Z]\d{2,3}$")
+#: A MEROPS subfamily: its family and one letter (``S08A`` the subtilisins, ``S08B`` the kexins).
+MEROPS_SUBFAMILY_PATTERN = re.compile(r"^[A-Z]\d{2,3}[A-Z]$")
 CAZY_PATTERN = re.compile(r"^(GH|GT|PL|CE|AA|CBM)\d+$")
 
 LEVEL_RULE = (
@@ -88,7 +91,7 @@ SECRETION_NOT_READ_NOTE = (
 )
 
 _ENTRY_KEYS = {
-    "id", "source", "name", "pfam", "interpro", "track", "class", "protein_matches", "protein_matches_read", "caveat", "references",
+    "id", "source", "subfamily", "name", "pfam", "interpro", "track", "class", "protein_matches", "protein_matches_read", "caveat", "references",
 }
 _REFERENCE_KEYS = {"doi", "first_author", "year", "title", "journal", "supports"}
 _TOP_KEYS = {"resource", "version", "curation_status", "measured", "references_checked", "classes", "families"}
@@ -167,6 +170,8 @@ class Family:
     protein_matches_read: str | None
     caveat: str | None
     references: tuple[Reference, ...]
+    #: A ``peptidase_family`` entry only: the one MEROPS subfamily the entry is read from (``None``: every hit of the family).
+    subfamily: str | None = None
 
     @property
     def annotator(self) -> str:
@@ -182,6 +187,7 @@ class Family:
         found = {"pfam": self.pfam, "interpro": self.interpro}
         if self.source == "peptidase_family":
             found["merops"] = self.id
+            found["merops_subfamily"] = self.subfamily
         if self.source == "cazy_family":
             found["cazy"] = self.id
         if self.source == "gpi_proxy":
@@ -233,7 +239,8 @@ def _check(condition: bool, where: str, message: str) -> None:
 
 def parse_table(raw: Mapping[str, Any], sha256: str = "") -> FamilyTable:
     """The table of a parsed YAML document, every entry checked: no unknown key, a known source, class and track, accessions of their shapes, a
-    Pfam or InterPro accession on a ``domain`` entry, a count and its date together, no duplicate id, and at least one reference with a well-formed
+    Pfam or InterPro accession on a ``domain`` entry, a subfamily only on a ``peptidase_family`` entry and of its own family, a count and its date
+    together, no duplicate id, and at least one reference with a well-formed
     DOI and a statement of what it supports on every entry. A DOI that resolves is the maintainer script's check (``check_virulence_families.py``)."""
     _check(set(raw) <= _TOP_KEYS and {"resource", "version", "curation_status", "families"} <= set(raw), "table", f"keys {sorted(raw)}")
     _check(raw["resource"] == "virulence_families", "table", "resource is not virulence_families")
@@ -261,6 +268,13 @@ def parse_table(raw: Mapping[str, Any], sha256: str = "") -> FamilyTable:
             else:
                 pattern = MEROPS_PATTERN if source == "peptidase_family" else CAZY_PATTERN
                 _check(pattern.match(str(item["id"])) is not None, where, f"id {item['id']!r} is not a {source} id")
+        subfamily = item.get("subfamily")
+        _check(subfamily is None or source == "peptidase_family", where, "only a peptidase_family entry is restricted to a subfamily")
+        _check(
+            subfamily is None or (MEROPS_SUBFAMILY_PATTERN.match(str(subfamily)) is not None and str(subfamily)[:-1] == str(item["id"])),
+            where,
+            f"subfamily {subfamily!r} is not a subfamily of {item['id']} (the family id and one letter)",
+        )
         count, read = item.get("protein_matches"), item.get("protein_matches_read")
         _check((count is None) == (read is None), where, "protein_matches and protein_matches_read are given together")
         _check(count is None or (isinstance(count, int) and not isinstance(count, bool) and count >= 0), where, "protein_matches is a count")
@@ -276,6 +290,7 @@ def parse_table(raw: Mapping[str, Any], sha256: str = "") -> FamilyTable:
             Family(
                 id=str(item["id"]), source=source, name=str(item["name"]), pfam=pfam, interpro=interpro, track=track, klass=klass,
                 protein_matches=count, protein_matches_read=read, caveat=item.get("caveat"), references=tuple(refs),
+                subfamily=str(subfamily) if subfamily is not None else None,
             )
         )
     return FamilyTable(str(raw["version"]), str(raw["curation_status"]), sha256, tuple(families))
@@ -358,7 +373,8 @@ def protein_hits(
     """The families the rows of one protein (``seq_key``) carry, from the rows of the annotators read (``AnnotatorContext.rows``: annotator ->
     sequence key -> rows). A ``domain`` row matches an entry by its Pfam accession (a Pfam row) or by the InterPro entry its ``interpro`` qualifier
     names (any member: PROSITE's CFEM profile is the CFEM entry too); a ``peptidase_family`` row by its family id unless it is a non-peptidase
-    homologue (MEROPS ``X.9nn``, T477) or an inhibitor; a ``cazy_family`` row by its family id. The ``gpi_proxy`` entry (T681) matches when the protein's
+    homologue (MEROPS ``X.9nn``) or an inhibitor, and, where the entry names a subfamily, only when the row's hit belongs to it (the row's
+    ``subfamily`` qualifier: a hit of another subfamily, or one MEROPS gives no subfamily, is no hit of the entry); a ``cazy_family`` row by its family id. The ``gpi_proxy`` entry matches when the protein's
     ``localization`` rows give a positive GPI proxy (a SignalP Sec/SPI signal peptide and DeepLoc's Lipid anchor) that is usable (the calibration of the
     proxy was made under the model and release of the rows and its PPV reaches the floor: the gate of the secretion class, unchanged), its two rows as the evidence. The hits are in the table's order."""
     found: dict[tuple[str, str], list[Mapping[str, Any]]] = {}
@@ -380,6 +396,8 @@ def protein_hits(
             if source == "peptidase_family" and (qualifiers.get("non_peptidase_homologue") or qualifiers.get("inhibitor")):
                 continue
             family = index.by_id[source].get(str(row.get("feature_id")))
+            if family is not None and family.subfamily is not None and qualifiers.get("subfamily") != family.subfamily:
+                continue
             if family is not None:
                 found.setdefault((family.source, family.id), []).append(row)
                 entries[(family.source, family.id)] = family

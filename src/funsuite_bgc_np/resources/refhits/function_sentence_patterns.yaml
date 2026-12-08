@@ -1,4 +1,4 @@
-# The reviewed patterns that read a UniProtKB/Swiss-Prot FUNCTION sentence as a claim (T445, plan section 7 "Q3", board decision 56).
+# The reviewed patterns that read a UniProtKB/Swiss-Prot FUNCTION sentence as a claim.
 #
 # Read by src/funsuite_bgc_np/refhits_claims.py when `funsuite setup --tools refhits` builds the Swiss-Prot Fungi reference
 # table: each sentence of an entry's FUNCTION comment becomes one claim with ONE category, and only an experimentally
@@ -6,11 +6,16 @@
 # reference `experimental`, the E1 path of reference_homology (spec docs/bgc_annotate.md section 5, P1). Everything else an
 # experiment says about an entry stays on the reference as a qualifier (`experimental_claims`) and is E3 at most.
 #
-# CURATION STATUS: `proposed`. Decision 56 leaves the verb and pattern lists to the PI ("the PI approves the verb and pattern
-# lists"); until the PI approves them they are the implementing agent's reading of the Swiss-Prot corpus, checked on the
-# sample of tests/fixtures/annotation/claims/validation_sample.tsv (a single annotator's reading so far: see the T445 card).
-# `version` is in the reference table's manifest and its sha256 is in the annotator's cache key, so a change here rebuilds
-# the databases (BUILDER_VERSION) and annotates every protein again. Change the file only together with its version.
+# CURATION STATUS: `approved`. The verb and pattern lists are approved. The bar they had to meet is a precision of 0.90 or
+# better for the label `activity`, read by two annotators: on the 275-sentence sample of
+# tests/fixtures/annotation/claims/validation_sample.tsv the first reading finds 149 of the 150 `activity` sentences to be
+# activities (0.993), and on the held-out draw of heldout_activity_check.tsv, read after the patterns were last fixed, the
+# first reading finds 57 of 60 and the second 58 of 60 (they differ on one sentence); of the 58 sentences of that draw the
+# patterns call `activity` today, both readings call 57 activities (0.983).
+# `version` and this file's sha256 are recorded in the reference table's manifest, and the pre-flight refuses a Swiss-Prot
+# database whose manifest records another checksum: a change here means `funsuite setup --tools refhits` once, even when the
+# reading does not move (the annotator's cache key is the builder version, which this approval does not change). Change the
+# file only together with its version.
 #
 # Reading rules, in order (the code in refhits_claims.py is the one place they are applied):
 #   1. The attribution: UniProt writes the evidence of a FUNCTION comment once, as a trailing group {ECO:0000269|PubMed:1, ...},
@@ -28,9 +33,9 @@
 #   5. A verb of kind `regulation` (and `transport` verbs need no more) is an `activity` only with a direct-control or
 #      DNA-binding statement in the sentence (`regulation_direct_terms`): a regulator's knockout phenotype is not an assay.
 
-version: "1.0.0"
-curation_status: proposed
-curated_by: "implementing agent (T445); the verb and pattern lists wait for the PI's approval (decision 56)"
+version: "1.1.0"
+curation_status: approved
+curated_by: "maintainers; 1.1.0 is 1.0.0 approved, no pattern changed: the lists were read on the two samples the header names"
 
 # The category names a claim can have (`activity_hedged` is an activity with a hedge inside its clause).
 categories: [activity, activity_hedged, pathway_membership, phenotype, localisation, other]

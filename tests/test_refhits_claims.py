@@ -1,10 +1,10 @@
-"""T445 (board decision 56, plan section 7 "Q3"): Swiss-Prot experimental evidence is read per claim; T468 (board decision 61) then
-splits E1 into the level (any experimentally evidenced claim) and the function that transfers (only a shown activity).
+"""Swiss-Prot experimental evidence is read per claim, and E1 is split into the level (any experimentally evidenced claim) and
+the function that transfers (only a shown activity).
 
 Real data throughout: the sentences are UniProt's own (release 2026_03, CC BY 4.0), the entries of ``tests/fixtures/annotation/
 claims/entries.dat.gz`` are whole, and the validation sample was drawn from the pinned fungal division file by
-``tests/fixtures/annotation/claims/build_validation_sample.py``. The verb and pattern lists wait for the PI's approval, so a
-test that pins what they decide says so (``curation_status`` is ``proposed``).
+``tests/fixtures/annotation/claims/build_validation_sample.py``. The verb and pattern lists are approved
+(``curation_status`` is ``approved``), on the two readings of the held-out draw that ``TestTheValidationSample`` pins.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ from __future__ import annotations
 import csv
 import gzip
 import hashlib
+import re
 from collections import Counter
 from pathlib import Path
 
@@ -43,11 +44,12 @@ def _tsv(path: Path) -> list[dict[str, str]]:
 
 
 class TestThePatternsFile:
-    def test_it_is_a_proposed_versioned_file_the_build_records(self):
+    def test_it_is_an_approved_versioned_file_the_build_records(self):
         text = rc.patterns_path().read_text(encoding="utf-8")
-        assert PATTERNS.version == "1.0.0" and PATTERNS.sha256 == hashlib.sha256(text.encode("utf-8")).hexdigest()
-        assert PATTERNS.curation_status == "proposed"  # decision 56: the PI approves the verb and pattern lists
-        assert "the PI approves" in text and "CURATION STATUS: `proposed`" in text
+        assert PATTERNS.version == "1.1.0" and PATTERNS.sha256 == hashlib.sha256(text.encode("utf-8")).hexdigest()
+        assert PATTERNS.curation_status == "approved"  # the verb and pattern lists were read on the two samples the header names
+        assert "CURATION STATUS: `approved`" in text and "funsuite setup --tools refhits" in text
+        assert not re.search(r"\bT\d{2,4}\b", text) and "the PI" not in text  # no project-internal reference in a shipped file
         assert refdb.claim_patterns_record()["sha256"] == PATTERNS.sha256
 
     def test_it_holds_the_five_categories_and_every_verb_with_its_four_forms(self):
@@ -61,7 +63,7 @@ class TestThePatternsFile:
         "old,new,says",
         [
             ("own_name_min_length: 3\n", "", "missing key"),
-            ("curation_status: proposed", "curation_status: maybe", "curation_status"),
+            ("curation_status: approved", "curation_status: maybe", "curation_status"),
             ("categories: [activity, activity_hedged,", "categories: [activity_hedged, activity,", "categories"),
             ("    catalyze: [catalyzes, catalyze, catalyzed, catalyzing]", "    catalyze: [catalyzes, catalyze, catalyzed]", "four lower-case forms"),
             ("membership_exception_verbs: [catalyzes,", "membership_exception_verbs: [catalyzess,", "no listed verb form"),
@@ -138,8 +140,8 @@ class TestTheEvidenceOfASentence:
         assert sentences == ["Acts e.g. on X.", "In A. nidulans, afoF is the ortholog.", "It is 3.5 times faster."]
 
 
-#: Real UniProt sentences with the names of their entry and the category the patterns give (the PI's lists are proposed: this
-#: is the table to read when approving them). Each comment says why.
+#: Real UniProt sentences with the names of their entry and the category the patterns give: the table to read when the lists
+#: are reviewed. Each comment says why.
 CLASSIFIED = [
     # activity: the protein is the agent of a chemical transformation, binding or transport
     ("Catalyzes the third reaction in the inducible quinic acid catabolic pathway by converting dehydroshikimate to protocatechuate.", (), "activity", "implicit:catalysis"),
@@ -269,7 +271,7 @@ class TestTheReferenceTable:
         assert meta["experimental_claims"] is None and meta["activity_claims"] is None
 
     def test_the_builder_version_is_not_older_than_the_one_that_reads_claims(self):
-        assert int(refdb.BUILDER_VERSION) >= 2 and int(refhits.ROWS_VERSION) >= 2  # T445's; T490 moved both to 3
+        assert int(refdb.BUILDER_VERSION) >= 2 and int(refhits.ROWS_VERSION) >= 2  # both are at 3 since the rows were split
 
 
 class TestTheE1Candidate:
@@ -315,7 +317,7 @@ class TestTheE1Candidate:
         evidence = refhits.reference_evidence(alone, self.RULES)
         assert alone["ec_experimental"] and evidence.experimental and not evidence.experimental_activity
         assert evidence.ec_transferable == () and evidence.function_withheld == "its Swiss-Prot entry has experimental evidence of an EC number of its name, not of an activity"
-        # ... unless the PI turns ref_hit_ec_own_evidence_transfers on (T468's first reading)
+        # ... unless ref_hit_ec_own_evidence_transfers is turned on
         kept = refhits.EvidenceRules(self.RULES.e1_claim_categories, self.RULES.activity_claim_categories, self.RULES.activity_methods, True)
         evidence = refhits.reference_evidence(alone, kept)
         assert evidence.ec_transferable == tuple(alone["ec_experimental"]) and evidence.function_withheld is None
@@ -378,7 +380,7 @@ class TestTheE1Candidate:
         monkeypatch.setitem(refhits.TOOL_DEFAULTS, "bgc_annotate", {**original, "ref_hit_ec_own_evidence_transfers": "yes"})
         with pytest.raises(ValueError, match="true or false"):
             refhits.EvidenceRules.from_defaults()
-        # narrowing the level (the PI's lever) takes the category out of the E1 candidates, and needs no rebuild
+        # narrowing the level (the maintainers' lever) takes the category out of the E1 candidates, and needs no rebuild
         monkeypatch.setitem(refhits.TOOL_DEFAULTS, "bgc_annotate", original)
         monkeypatch.setitem(refhits.TOOL_DEFAULTS, "bgc_annotate", {**original, "ref_hit_e1_claim_categories": ["activity", "activity_hedged", "other"]})
         narrow = refhits.EvidenceRules.from_defaults()
@@ -400,9 +402,9 @@ class TestTheE1Candidate:
 
 
 class TestTheValidationSample:
-    """The sample for the PI and a second annotator (decision 56: 150 or more sentences, two annotators, activity precision of
-    0.90 or more). The second annotator's column is empty: what is recorded is one annotator's provisional reading, the one who wrote
-    the patterns."""
+    """The samples the lists were read on (the bar: an activity precision of 0.90 or more, read by two annotators). The
+    275-sentence sample keeps one reading, the provisional one of whoever wrote the patterns; the held-out draw of 60 has
+    both, and both pass the bar, which is what the approval of the patterns rests on."""
 
     SAMPLE = _tsv(FIXTURE / "validation_sample.tsv")
     BLIND = _tsv(FIXTURE / "validation_sample.blind.tsv")
@@ -439,6 +441,20 @@ class TestTheValidationSample:
         # complex as the agent
         assert sum(1 for r in rows if r["category_now"] == "activity" and r["annotator1_label"] == "activity") == 57
         assert [r["heldout_id"] for r in rows if r["annotator1_label"] == "other" and r["category_now"] == "activity"] == ["H08"]
+
+    def test_the_second_reading_of_the_held_out_draw_passes_the_bar_the_approval_rests_on(self):
+        rows = self.HELD_OUT
+        assert all(r["annotator2_label"] in rc.CATEGORIES for r in rows)
+        # the sign-off asked for 54 or more of the 60 drawn sentences to be activities: the second reading finds 58
+        assert Counter(r["annotator2_label"] for r in rows) == {"activity": 58, "other": 2}
+        called = [r for r in rows if r["category_now"] == "activity"]
+        for column in ("annotator1_label", "annotator2_label"):
+            right = [r for r in called if r[column] == "activity"]
+            assert len(called) == 58 and len(right) / len(called) >= 0.90, column  # 57 of 58 (0.983) on both readings
+        # where the readings differ, and the two sentences both call no activity, each with the reader's note
+        assert [r["heldout_id"] for r in rows if r["annotator1_label"] != r["annotator2_label"]] == ["H49"]
+        assert [r["heldout_id"] for r in rows if r["annotator2_label"] == "other"] == ["H04", "H08"]
+        assert all(r["annotator2_note"] for r in rows if r["annotator2_label"] == "other")
 
 
 def test_a_new_card_of_the_decision_names_its_sources():

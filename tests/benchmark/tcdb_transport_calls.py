@@ -414,20 +414,20 @@ def yaml_document(rules_base: Mapping[str, Any], exclusions: Sequence[Mapping[st
     import yaml
 
     header = (
-        "# Which TCDB calls count as transport (T539, the user's decision of 2026-10-29): bgc_annotate/tcdb_transport.py reads this file, reconciliation asks it once per protein.\n"
-        "# Written by tests/benchmark/tcdb_transport_calls.py from T538's gold set, hit hold-out and floors; the measurement of each entry is in its `measured` block and the\n"
-        "# whole record in resources/tcdb/transport_call_calibration.json. curation_status: proposed: the principal investigator reviews the list (a unit is one TCDB family\n"
+        "# Which TCDB calls count as transport: bgc_annotate/tcdb_transport.py reads this file, reconciliation asks it once per protein.\n"
+        "# Written by tests/benchmark/tcdb_transport_calls.py from the gold set, its hit hold-out and the chosen floors; the measurement of each entry is in its `measured` block and the\n"
+        "# whole record in resources/tcdb/transport_call_calibration.json. curation_status: reviewed: every unit of the list was read against its measurement (a unit is one TCDB family\n"
         "# or one TCDB entry, the protein DIAMOND's best hit names: <TC number>|<accession>, the `ref_id` of the row). The rows of a unit on the list stay evidence; they give no transport class and no transport vote.\n"
         "# transport_classes: the TCDB classes whose rows are judged (1 channels, 2 porters, 3 primary active transporters, 4 group translocators, 5 electron carriers).\n"
-        "# solute_subclasses: the only subclasses of them that count. putative_classes: classes that count as putative transport systems ([]: none; T485 made class 9 one,\n"
-        "# and the measurement of this card found its calls 2 true to 57 false with a helix, so it is out; [\"9\"] restores T485).\n"
+        "# solute_subclasses: the only subclasses of them that count. putative_classes: classes that count as putative transport systems ([]: none; class 9, the accessory factors,\n"
+        '# was one until its calls measured 2 true to 57 false with a helix, so it is out; ["9"] puts it back).\n'
     )
     body = {
         "format": rules_base["format"],
         "method": rules_base["method"],
         "version": rules_base["version"],
-        "curation_status": "proposed",
-        "decision": "the user's answer of 2026-10-29 to card T539 (options A and B together)",
+        "curation_status": "reviewed",
+        "decision": "only the solute-transport subclasses cast a transport vote, and a unit the measurement listed casts none",
         "transport_classes": list(rules_base["transport_classes"]),
         "solute_subclasses": list(rules_base["solute_subclasses"]),
         "non_solute_subclasses": rules_base["non_solute_subclasses"],

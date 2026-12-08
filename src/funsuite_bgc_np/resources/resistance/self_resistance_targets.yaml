@@ -3,7 +3,8 @@
 # configuration(s) documented elsewhere for the protein family the gene belongs to. It never creates a candidate, never changes a level (E3 stays E3), never sets a role
 # and never says that THIS cluster's product acts on the family (R3 is not computable, decision 79 / T689 D1).
 #
-# curation_status: proposed. The PI has not reviewed the entries. Every case below was read in the cited paper's PubMed record (title and abstract) or, where its
+# curation_status: reviewed. Every case and every exclusion was read against the cited text and kept, added or left out (the version note below says what changed); a case added
+# later makes the panel `proposed` again until it is read. Every case below was read in the cited paper's PubMed record (title and abstract) or, where its
 # `check.text_source` is `full_text`, in the paper's PubMed Central full text, by the maintainer script build_self_resistance_targets.py, which also resolves every DOI
 # against Crossref and every PubMed id against PubMed and every InterPro accession against InterPro, and writes the record self_resistance_targets.verification.json
 # (the unit tests read that record and the sha256 of this file in it; they never touch the network). A case without a verified reference is not here.
@@ -25,8 +26,11 @@
 #
 # not_in_panel lists what was looked for and is NOT here, and why. The panel is closed to a case that no reference text supports.
 resource: self_resistance_targets
-version: "1.0.0"
-curation_status: proposed
+version: "1.1.0"  # 1.1.0: the panel is reviewed. The chlorflavonin case joins the ALS family (its cluster was found by a self-resistance-gene-directed strategy and the compound's
+# acetolactate synthase inhibition is documented; the cluster copy was not tested, so the case is inferred_from_cluster_content), and the ALS family gained a caveat for harzianic acid,
+# whose clustered copy WAS tested and is inhibited by the compound. Three exclusions were read in their primary texts and stay out, each with what the text says: succinate dehydrogenase
+# (the clusters of harzianopyridone and atpenin B encode no complex II subunit), squalene synthase (no readable primary text names the cluster copy) and harzianic acid (a caveat, not a case).
+curation_status: reviewed
 claim: "A configuration documented elsewhere: a copy of this protein family lies in a biosynthetic gene cluster whose product is a documented inhibitor of the family. It says nothing about the product of THIS cluster."
 evidence_types:
   experimental_self_resistance: "The cluster's copy was shown to confer resistance to the compound or to be insensitive to it (a deletion, a heterologous or transgenic expression, an enzyme assay)."
@@ -224,6 +228,7 @@ families:
     ec: ["2.2.1.6"]
     interpro: [IPR012846]
     pfam: []
+    target_note: "Acetolactate synthase (AHAS, acetohydroxyacid synthase) is the first enzyme of branched-chain amino-acid biosynthesis and the most targeted enzyme of commercial herbicides. Three kinds of fungal cluster are documented to carry a copy of it: the pts cluster (a case below), the chlorflavonin cluster (a case below) and the harzianic acid clusters (a caveat below, where the copy was tested and is inhibited). The strain and the cluster gene of the chlorflavonin case are read from the cluster record deposited with its paper, not from the paper's abstract."
     cases:
       - compound: "pterrespiramide A"
         species: "Aspergillus pseudoterreus"
@@ -240,6 +245,44 @@ families:
             check:
               text_source: full_text
               must_mention: ["pts cluster", "ptsB", "self-resistance gene", "Aspergillus pseudoterreus"]
+      - compound: "chlorflavonin"
+        species: "Aspergillus candidus"
+        gene: "cfoL"
+        evidence_type: inferred_from_cluster_content
+        references:
+          - doi: "10.1002/anie.202215529"
+            pmid: "36704842"
+            first_author: "Zhang"
+            year: 2023
+            title: "Discovery of a Unique Flavonoid Biosynthesis Mechanism in Fungi by Genome Mining"
+            journal: "Angewandte Chemie International Edition"
+            supports: "The biosynthetic gene cluster of chlorflavonin, a fungal flavonoid with acetolactate synthase inhibitory activity, was discovered using a self-resistance-gene-directed strategy: the cluster carries an acetolactate synthase copy. The copy was not reported to have been tested for resistance (the full text is not in the open-access subset; the cluster record deposited with the paper names the copy cfoL in Aspergillus candidus)."
+            check:
+              text_source: abstract
+              must_mention: ["chlorflavonin", "acetolactate synthase", "self-resistance-gene-directed", "biosynthetic gene cluster"]
+          - doi: "10.1021/acsinfecdis.7b00055"
+            pmid: "29108416"
+            first_author: "Rehberg"
+            year: 2017  # Crossref issued 2017-11-16; PubMed prints the 2018 issue
+            title: "Chlorflavonin Targets Acetohydroxyacid Synthase Catalytic Subunit IlvB1 for Synergistic Killing of Mycobacterium tuberculosis"
+            journal: "ACS Infectious Diseases"
+            supports: "The compound's target: chlorflavonin specifically inhibits the acetohydroxyacid synthase catalytic subunit IlvB1, shown by resistance-mediating mutations, chemical supplementation and enzymatic characterisation (in Mycobacterium tuberculosis; the enzyme family is the one the fungal cluster copies)."
+            check:
+              text_source: abstract
+              must_mention: ["chlorflavonin", "acetohydroxyacid synthase", "IlvB1", "enzymatic characterization"]
+    caveats:
+      - text: "A second ALS copy in a cluster is not by itself evidence of resistance. The harzianic acid clusters of Aspergillus ibericus and Penicillium digitatum carry a full-length ALS copy beside a housekeeping copy elsewhere in the genome (the copy in the cluster of Trichoderma afroharzianum t-22, hacH, is truncated and has no active site), and the duplicate that was tested, which is insensitive to the commercial herbicide sulfometuron methyl, is nevertheless inhibited by harzianic acid (IC50 20 uM, Ki 3.39 uM): the authors conclude that resistance to harzianic acid is not by an insensitive copy and propose a higher ALS level and export by the cluster's transporter instead. The harzianic acid clusters are therefore not a case of this panel."
+        references:
+          - doi: "10.1021/jacs.1c03988"
+            pmid: "34132537"
+            first_author: "Xie"
+            year: 2021
+            title: "Harzianic Acid from Trichoderma afroharzianum Is a Natural Product Inhibitor of Acetohydroxyacid Synthase"
+            journal: "Journal of the American Chemical Society"
+            supports: "Harzianic acid is a selective inhibitor of fungal acetohydroxyacid synthase (a competitive inhibitor, with a co-crystal structure); the hac cluster's own ALS gene hacH is truncated, the homologous clusters carry a full-length copy, and the proposed self-resistance enzyme is itself inhibited by harzianic acid, so resistance is not by an insensitive copy."
+            check:
+              text_source: full_text
+              must_mention: ["harzianic acid", "hac cluster", "self-resistance enzyme", "insensitive SRE", "full length AHAS"]
   - id: METAP2
     family: "MetAP2 (methionine aminopeptidase 2)"
     enzyme: "methionyl aminopeptidase (type 2)"
@@ -352,25 +395,25 @@ families:
 not_in_panel:
   - target: "succinate dehydrogenase (mitochondrial complex II)"
     compounds: ["harzianopyridone", "atpenin B"]
-    reason: "Named as a pair in the resistance review (resistance_review.md 3.3: Bat-Erdene 2020, PubMed 32365298; Kong 2026, DOI 10.1016/j.lwt.2026.120031). Neither the PubMed abstract nor the accessible text of Bat-Erdene 2020 states a cluster-encoded complex II subunit, and Kong 2026 has no abstract in PubMed or Crossref: no reference text supports the case, so it is not here. Add it when a reference text is read."
+    reason: "The compounds are potent inhibitors of mitochondrial complex II, and their clusters are published (PubMed 32365298, DOI 10.1021/jacs.0c03438), but the full text, read for this review, encodes no complex II subunit: the har cluster of Trichoderma harzianum holds a PKS-NRPS, an enoylreductase, two flavin-dependent monooxygenases, a second P450, a ring-expansion P450, an O-methyltransferase, a transcription factor and a transporter, and the atpenin cluster of Penicillium oxalicum adds chlorination genes. The compound's target is documented and a cluster-encoded copy is not, so there is no case (the target_only type). Add it if a cluster-encoded subunit is published."
   - target: "beta-tubulin"
     compounds: ["rhizoxin"]
-    reason: "No documented fungal BGC encodes a resistant beta-tubulin copy (resistance_review.md 3.3). The fungal case runs the other way: Rhizopus microsporus tolerates the rhizoxin made by its bacterial endosymbiont through a substitution at position 100 of its beta-tubulin (Schmitt 2008, PubMed 18309361), with no duplication and no cluster. A duplicated beta-tubulin in a BGC therefore gets no target family from this panel."
+    reason: "No documented fungal BGC encodes a resistant beta-tubulin copy. The fungal case runs the other way: Rhizopus microsporus tolerates the rhizoxin made by its bacterial endosymbiont through a substitution at position 100 of its beta-tubulin (Schmitt 2008, PubMed 18309361), with no duplication and no cluster. A duplicated beta-tubulin in a BGC therefore gets no target family from this panel."
   - target: "acetyl-CoA carboxylase"
     compounds: ["andrimid"]
     reason: "The documented cluster-encoded copy is bacterial (andrimid, Jin 2006); no fungal pair is documented."
   - target: "prolyl-tRNA synthetase"
     compounds: []
-    reason: "A standard example of the general self-resistance literature, but no fungal self-resistance pair is documented (resistance_review.md 3.3)."
+    reason: "A standard example of the general self-resistance literature, but no fungal self-resistance pair is documented."
   - target: "histone deacetylase"
     compounds: ["depudecin"]
     reason: "Depudecin inhibits HDAC (Wight 2009, PubMed 19737099), but the six genes of the depudecin cluster the paper lists contain no HDAC: the compound's target is documented and a cluster-encoded copy is not (the target_only type)."
   - target: "squalene synthase"
     compounds: ["squalestatin S1"]
-    reason: "The squalestatin S1 cluster paper (Bonsch 2016, PubMed 27056201) does not mention a target copy in its abstract and its full text was not accessible."
-  - target: "acetolactate synthase (further clusters)"
-    compounds: ["harzianic acid", "chlorflavonin"]
-    reason: "Chan 2025 (PubMed 41148120) names ALS homologues in the clusters of these two compounds; the primary papers were not read for this version."
+    reason: "The abstract of the cluster paper (PubMed 27056201, DOI 10.1039/c6cc02130a) reports the cluster, a PKS knockout and the acyltransferase of the last step, and names no target copy; the full text is not in the open-access subset, so no readable primary text states one. The cluster record deposited with that paper does annotate a squalene synthase among the cluster's genes, so the case is a candidate: it joins the panel when a primary text that states the copy can be read."
+  - target: "acetolactate synthase (harzianic acid)"
+    compounds: ["harzianic acid"]
+    reason: "The primary paper (PubMed 34132537, DOI 10.1021/jacs.1c03988) was read for this review: the clustered copy it tested is inhibited by harzianic acid, so the configuration is a caveat of the ALS family and not a case. The chlorflavonin cluster, read in the same review, IS a case of that family."
   - target: "(resistance by detoxification or export)"
     compounds: ["gliotoxin", "trichothecenes", "cercosporin", "sirodesmin"]
-    reason: "Self-protection by an oxidoreductase (GliT), an acetyltransferase (TRI101) or an exporter (CFP, SirA) leaves no duplicated target copy and is out of the scope of a TARGET panel (resistance_review.md 3.4)."
+    reason: "Self-protection by an oxidoreductase (GliT), an acetyltransferase (TRI101) or an exporter (CFP, SirA) leaves no duplicated target copy and is out of the scope of a TARGET panel."

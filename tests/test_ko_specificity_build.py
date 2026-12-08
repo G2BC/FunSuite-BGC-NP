@@ -232,11 +232,18 @@ class TestR3:
     def test_the_cells_own_structures_cofactors_regulators_and_other_definitions_are_not_compounds(self, patterns, definition):
         assert patterns.compound(definition) is None
 
-    def test_the_pattern_list_is_proposed_and_every_exclusion_says_why(self, patterns):
+    def test_the_pattern_list_is_reviewed_and_every_exclusion_says_why(self, patterns):
         document = yaml.safe_load((KEGG / "ko_specificity_patterns.yaml").read_text(encoding="utf-8"))
-        assert document["curation_status"] == "proposed" and document["decision_card"] == "T493"
+        assert document["curation_status"] == "reviewed" and "decision_card" not in document
         assert document["not_compound_specific"] and all(entry["why"] and entry["regex"] for entry in document["not_compound_specific"])
         assert len(patterns.sha256) == 64
+
+    def test_the_committed_table_records_the_pattern_list_it_was_built_from(self, patterns):
+        # the table's header carries the patterns' version, status and checksum: a change to the list that is not written
+        # into the table would leave the table claiming a provenance it does not have
+        recorded = ko_evidence.load_specificity().header["r3_patterns"]
+        assert recorded["file"] == "ko_specificity_patterns.yaml"
+        assert (recorded["version"], recorded["curation_status"], recorded["sha256"]) == ("1", "reviewed", patterns.sha256)
 
 
 class TestTheFlags:
@@ -302,7 +309,7 @@ class TestTheBuild:
         assert "K00002" not in table.flags
         assert header["read_on"] == "2026-10-28" and header["release"]["kegg"] == "KEGG Release 120.0, October 1, 2026"
         assert header["counts"]["kos_in_kegg"] == 17 and header["counts"]["kos_flagged"] == len(rows)
-        assert header["curation_status"] == "proposed"
+        assert header["curation_status"] == "reviewed"
         urls = [query["url"] for query in header["queries"]]
         assert urls[0] == "https://rest.kegg.jp/info/kegg" and len(urls) == 8
         for query in header["queries"]:
@@ -323,9 +330,9 @@ class TestTheBuild:
         assert build.main(["--cache", str(cache), "--check"]) == 1
         assert "differs from today's answers" in capsys.readouterr().out
 
-    def test_the_script_stops_when_kegg_no_longer_says_what_the_card_cites(self, build, tmp_path):
+    def test_the_script_stops_when_kegg_no_longer_says_what_is_cited(self, build, tmp_path):
         weaker = LINK_KO_PATHWAY.replace("path:map00997\tko:K20981", "path:map00010\tko:K20981")  # LovB on a primary map: no R1
-        with pytest.raises(SystemExit, match="K20981: the card cites the flags"):
+        with pytest.raises(SystemExit, match="K20981: the cited flags are"):
             build.build(write_cache(build, tmp_path / "a", **{"link/ko/pathway": weaker}))
         flagged = LINK_KO_PATHWAY + "\npath:map00997\tko:K01915"  # glutamine synthetase only in a secondary map and map00250: still primary
         build.build(write_cache(build, tmp_path / "b", **{"link/ko/pathway": flagged}))

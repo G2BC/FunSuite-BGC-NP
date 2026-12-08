@@ -1,4 +1,4 @@
-"""BGC Annotate: the review flag ``structure_te_like`` of a dark gene whose structural neighbour is a transposon protein (T785, the user's decision of 2026-11-12, option A; spec ``docs/bgc_annotate.md`` §34, policy P2).
+"""BGC Annotate: the review flag ``structure_te_like`` of a dark gene whose structural neighbour is a transposon protein (spec ``docs/bgc_annotate.md`` §34, policy P2).
 
 The opt-in annotator ``structure_search`` (:mod:`.structure_search`) gives a protein with no named family the label of its nearest *structural* neighbour: the units (Pfam family or clan, InterPro entry,
 CATH or SCOP superfamily) of the winning hit's target and, since this card, the target's own name. Many of the labelled dark proteins of a Starship are retroelement proteins whose sequence carries no
@@ -6,9 +6,9 @@ transposon signature (reverse transcriptase, integrase catalytic core, Gag, Heli
 user decided that this is shown, and shown as **a flag and nothing else**: a gene that has a structural neighbour listed here AND whose final role is ``unknown`` or ``unknown_conserved``
 carries ``structure_te_like``. **The flag changes no role, class, level, reaction class, EC, conflict or name**: reconciliation sets it after the role and the name are decided, the naming code
 (:mod:`.product_names`, :mod:`.naming`) never reads this module or its list, and the name a structural label gives a transposon protein (rung ``N6d``, "reverse transcriptase domain-containing
-protein") is the name it would have without the flag (the user, 2026-11-12: "names are important even for transposon proteins").
+protein") is the name it would have without the flag: a name matters for a transposon protein too.
 
-**The list** is ``resources/structure_search/te_like_units.tsv`` (``curation_status: proposed``, the principal investigator signs it) plus the transposon Pfam families and InterPro entries
+**The list** is ``resources/structure_search/te_like_units.tsv`` (``curation_status: confirmed``, every row signed) plus the transposon Pfam families and InterPro entries
 that were already signed for the TE classes (``resources/tf/te_domains.tsv``, ``te_signatures_added.tsv``, kind ``te_specific`` or ``te_fallback``), read through :func:`parse_rules`. Three kinds of row:
 
 * ``te_specific``: the unit (``pf:``, ``ipf:``, ``isf:``, ``clan:``, ``cath:``, ``ssf:``) or the target-name pattern (a regular expression, case-insensitive) is specific to transposons and retroelements.
@@ -19,7 +19,7 @@ that were already signed for the TE classes (``resources/tf/te_domains.tsv``, ``
 * ``veto``: a unit or a target name that is a *host* gene (telomerase reverse transcriptase): a hit whose target carries a vetoed unit or name fires nothing, by unit or by name.
 
 A unit is read from the winning hit's whole target, not from the aligned region, so a unit is listed only when the whole protein that carries it is a transposon protein; a broad fold is not listed.
-Since T788 (the user, 2026-11-12: "include these two CCHC knuckle and RNase H signatures in TE classes") the CCHC zinc knuckle (``pf:PF00098``, ``ipf:IPR001878``) and the RNase H domain (``pf:PF00075``, ``ipf:IPR002156``)
+Since the two CCHC knuckle and RNase H signatures joined the TE classes, the CCHC zinc knuckle (``pf:PF00098``, ``ipf:IPR001878``) and the RNase H domain (``pf:PF00075``, ``ipf:IPR002156``)
 are ``te_fallback`` rows of ``te_signatures_added.tsv`` (they give the TE class only to a gene with no other class, a ranking that does not matter to a flag on a dark gene) and so units that fire here, with no row of the package table naming them; the broad superfamilies of the same folds and the bare words 'CCHC' and 'RNase H' in a
 target's name stay ``excluded``. When two sources disagree about a unit the rule is one: an own ``excluded`` row removes a unit that a signed TE table lists (:attr:`TeLikeRules.overridden`), and an own ``te_specific`` row of
 a unit that a TE table excludes is refused (:class:`TeLikeError`).
@@ -97,7 +97,7 @@ class TeLikeRules:
 
     @property
     def curation_status(self) -> str:
-        """``proposed`` while any row of the package table is not signed."""
+        """``proposed`` while any row of the package table is not signed; ``confirmed`` once every row is."""
         return "proposed" if any(entry.curation_status == "proposed" for entry in self.entries) else "confirmed"
 
 
@@ -169,7 +169,7 @@ def _imported_units(te_domains_text: str, te_signatures_text: str) -> dict[str, 
             unit = f"pf:{row['accession']}"
             found[unit] = Entry("unit", unit, row.get("description", ""), "te_specific", BASIS_TE_DOMAINS, "confirmed", "a Pfam family signed as a transposon, integrase or reverse-transcriptase family")
     for row in csv.DictReader(io.StringIO(te_signatures_text), delimiter="\t"):
-        if row.get("kind") not in ("te_specific", "te_fallback") or row.get("curation_status") != "confirmed":  # te_fallback (T788): ranks below a functional class, a transposon signature all the same
+        if row.get("kind") not in ("te_specific", "te_fallback") or row.get("curation_status") != "confirmed":  # te_fallback: ranks below a functional class, a transposon signature all the same
             continue
         accession = row["accession"]
         if row.get("db") == "Pfam":
@@ -182,7 +182,7 @@ def _imported_units(te_domains_text: str, te_signatures_text: str) -> dict[str, 
 
 
 def imported_excluded(te_signatures_text: str) -> dict[str, Entry]:
-    """The ``excluded`` rows of ``te_signatures_added.tsv`` (ambiguous signatures the user kept out of the TE class), as units."""
+    """The ``excluded`` rows of ``te_signatures_added.tsv`` (ambiguous signatures kept out of the TE class), as units."""
     found: dict[str, Entry] = {}
     for row in csv.DictReader(io.StringIO(te_signatures_text), delimiter="\t"):
         if row.get("kind") != "excluded":

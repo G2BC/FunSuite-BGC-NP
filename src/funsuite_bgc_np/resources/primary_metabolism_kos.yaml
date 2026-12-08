@@ -1,9 +1,9 @@
-# The primary-metabolism KEGG orthologs of BGC Annotate's rule P4 (docs/bgc_annotate.md §6.2 P4, §23; card T346).
+# The primary-metabolism KEGG orthologs of BGC Annotate's rule P4 (docs/bgc_annotate.md §6.2 P4, §23).
 # Written by src/funsuite_bgc_np/resources/build_primary_metabolism_kos.py from KEGG's REST API and release notes:
 # edit the script, not this file. Reconciliation (bgc_annotate/reconcile.py) reads `kos`: a gene whose eggNOG KEGG
 # ortholog (eggnog_mapper's kegg_ko rows) is listed, and that no miner calls a core gene, is a housekeeping_candidate,
-# and housekeeping_likely at a BGC edge unless its own class gives it a role or it is the candidate captain (card
-# T392). The sha256 of this file is part of the reconciliation version (§6.1 rule 2).
+# and housekeeping_likely at a BGC edge unless its own class gives it a role or it is the candidate captain.
+# The sha256 of this file is part of the reconciliation version (§6.1 rule 2).
 #
 # The map ids, titles and KEGG Orthology identifiers below are KEGG's (Kanehisa Laboratories), copied as KEGG's REST
 # API answered the queries listed under `queries`; nothing else of KEGG is copied. KEGG's terms, read 2026-10-21:
@@ -12,13 +12,20 @@
 #   page says nothing about copying, committing or redistributing KEGG data or identifiers.
 #   https://www.kegg.jp/kegg/rest/: "KEGG API at rest.kegg.jp is made available only for academic use by academic
 #   users."
-# The user chose to commit the list anyway (board decision 42, card T346 option A), accepting the terms' silence:
-# FLAGGED FOR THE AGPL-3.0 PUBLIC-RELEASE REVIEW (board decision 13; NOTICE, docs/third_party_licenses.md). The
-# script queried KEGG once, run by the maintainer; nothing queries KEGG at setup or at run time.
+# The list is committed on the terms' silence about copying, without a permission of Kanehisa Laboratories
+# (NOTICE, docs/third_party_licenses.md section 4). The script queried KEGG once, run by the maintainer; nothing
+# queries KEGG at setup or at run time.
+#
+# CURATION STATUS: REVIEWED. The 49 maps kept and the 26 maps and 6 categories left out were read: no
+# secondary-metabolite map is on the list, and several primary categories are not (glycan biosynthesis, the
+# carbohydrate maps outside central carbon), so the list under-flags rather than over-flags. Three kept maps hold
+# enzymes whose fungal products are signalling oxylipins (linoleic and alpha-linolenic acid metabolism, and
+# arachidonic acid metabolism): a gene whose only KEGG ortholog is one of them is a housekeeping_candidate, and
+# housekeeping_likely only at a cluster edge where its own class gives it no role.
 version: '1'
 status: listed
-decision: 'board decision 42 (the user, 2026-10-21): card T346, option A'
-decision_card: T346
+curation_status: reviewed
+decision: the KEGG orthologs of the named primary-metabolism maps flag a gene as a housekeeping candidate
 read_on: '2026-10-21'
 release:
   kegg: KEGG Release 120.0, October 1, 2026

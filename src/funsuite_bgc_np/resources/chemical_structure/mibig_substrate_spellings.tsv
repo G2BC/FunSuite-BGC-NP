@@ -1,0 +1,33 @@
+# Spellings of an adenylation-domain substrate in MIBiG that stand for a substrate antiSMASH names in other words (read by src/funsuite_bgc_np/substrate_selection.py).
+# version: 1.0.0
+# curation_status: reviewed
+# MIBiG writes a substrate name as free text. The marker implausible_for_taxon compares substrates by one key per substrate, and a spelling that no key unifies is
+# a different substrate for it. Each row says that the spelling in the first column, as fungal_a_domain_substrates.tsv holds it, is the substrate in the second,
+# which is a long name of antismash_substrate_names.tsv. The third column is the kind of the variant, one of four words, typo, descriptor, d_form and l_form, and the
+# fourth says why the two are one substrate. Nothing is matched by edit distance, and a spelling that is not listed here stays a substrate of its own.
+# The rows were made on 2026-12-02 by comparing every substrate name of the MIBiG table, case-folded, with the long names, short codes and unambiguous NORINE
+# abbreviations of antiSMASH 8.0.4 and with the names RAIChU draws, and every row was then read and kept.
+mibig_spelling	substrate	kind	reason
+anthanillic acid	anthranilic acid	typo	a misspelling of anthranilic acid, in fungal entries and in entries of other taxa
+2S-amino-octanoic-acid	2S-aminooctanoic acid	descriptor	the same name written with hyphens between its parts
+3-methylleucine	3S-methylleucine	descriptor	written without a stereo-descriptor; 3S-methylleucine is the one methylleucine antiSMASH names
+3R-aminoisobutyric acid	3-aminoisobutyric acid	descriptor	written with a stereo-descriptor that antiSMASH's name of the substrate leaves out
+4-hydroxyproline	4R-hydroxyproline	descriptor	written without a stereo-descriptor; 4R-hydroxyproline is the one 4-hydroxyproline antiSMASH names
+D-2-aminobutyric acid	2-aminobutyric acid	d_form	the D-form of 2-aminobutyric acid: the marker asks about the substrate whatever its configuration (an adenylation domain commonly activates the L-amino acid and an epimerisation domain makes the D-form)
+D-allo-threonine	allo-threonine	d_form	the D-form of allo-threonine: the marker asks about the substrate whatever its configuration (an adenylation domain commonly activates the L-amino acid and an epimerisation domain makes the D-form)
+D-2,3-diaminopropionic acid	2,3-diaminopropionic acid	d_form	the D-form of 2,3-diaminopropionic acid: the marker asks about the substrate whatever its configuration (an adenylation domain commonly activates the L-amino acid and an epimerisation domain makes the D-form)
+D-arginine	arginine	d_form	the D-form of arginine: the marker asks about the substrate whatever its configuration (an adenylation domain commonly activates the L-amino acid and an epimerisation domain makes the D-form)
+D-glutamine	glutamine	d_form	the D-form of glutamine: the marker asks about the substrate whatever its configuration (an adenylation domain commonly activates the L-amino acid and an epimerisation domain makes the D-form)
+D-tyrosine	tyrosine	d_form	the D-form of tyrosine: the marker asks about the substrate whatever its configuration (an adenylation domain commonly activates the L-amino acid and an epimerisation domain makes the D-form)
+L-Ala	alanine	l_form	the three-letter code with the prefix L-
+L-Leu	leucine	l_form	the three-letter code with the prefix L-
+L-Pro	proline	l_form	the three-letter code with the prefix L-
+L-Thr	threonine	l_form	the three-letter code with the prefix L-
+L-Trp	tryptophan	l_form	the three-letter code with the prefix L-
+L-Tyr	tyrosine	l_form	the three-letter code with the prefix L-
+L-Leucine	leucine	l_form	the name with the prefix L-
+L-isoleucine	isoleucine	l_form	the name with the prefix L-
+L-phenylalanine	phenylalanine	l_form	the name with the prefix L-
+L-Serine	serine	l_form	the name with the prefix L-
+L-Threonine	threonine	l_form	the name with the prefix L-
+L-valine	valine	l_form	the name with the prefix L-

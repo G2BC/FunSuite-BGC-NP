@@ -183,16 +183,22 @@ class Rule:
         return self.status == ACTIVE
 
 
+#: The ``curation_status`` a rule file may carry: ``reviewed`` (every rule was read, with the references it cites) or
+#: ``proposed``. A file that names none reads ``proposed``.
+RULES_STATUSES = ("proposed", "reviewed")
+
+
 @dataclass(frozen=True)
 class RuleSet:
-    """The whole file: its version, the Pfam and InterProScan releases the models were pinned on, the rules and the
-    rules the build left out (with the reason)."""
+    """The whole file: its version, its review status, the Pfam and InterProScan releases the models were pinned on, the
+    rules and the rules the build left out (with the reason)."""
 
     version: str
     pfam_release: str
     interproscan: str
     aligner: str
     rules: tuple[Rule, ...]
+    curation_status: str = "proposed"
     left_out: tuple[Mapping[str, Any], ...] = ()
     sha256: str = ""
     by_model: Mapping[str, tuple[Rule, ModelRule]] = field(default_factory=dict)
@@ -326,12 +332,16 @@ def parse_rules(data: Mapping[str, Any], sha256: str = "") -> RuleSet:
                 raise CatalyticRulesError(f"{RULES_FILE}: the model {model.accession} belongs to two rules")
             by_model[model.accession] = (rule, model)
         rules.append(rule)
+    status = str(data.get("curation_status") or "proposed")
+    if status not in RULES_STATUSES:
+        raise CatalyticRulesError(f"{RULES_FILE}: curation_status is one of {', '.join(RULES_STATUSES)}, not {status!r}")
     return RuleSet(
         version=str(_need(data, "version", "the file")),
         pfam_release=str(_need(data, "pfam_release", "the file")),
         interproscan=str(_need(data, "interproscan", "the file")),
         aligner=str(data.get("aligner") or ""),
         rules=tuple(rules),
+        curation_status=status,
         left_out=tuple(dict(entry) for entry in data.get("left_out") or ()),
         sha256=sha256,
         by_model=by_model,

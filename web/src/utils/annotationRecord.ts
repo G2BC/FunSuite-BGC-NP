@@ -227,13 +227,14 @@ export const INTEGRITY_SOURCE_WORDS: Readonly<Record<IntegrityVerdictSource, str
 };
 const isIntegritySource = (value: unknown): value is IntegrityVerdictSource => typeof value === 'string' && (INTEGRITY_SOURCES as readonly string[]).includes(value);
 
-/** The seventeen flags of `annotation_vocab.yaml`, in its order (spec §4.5). */
+/** The eighteen flags of `annotation_vocab.yaml`, in its order (spec §4.5). */
 export const FLAG_NAMES: readonly AnnotationFlagName[] = [
   'no_usable_translation',
   'housekeeping_candidate',
   'dirigent_like_candidate',
   'core_ml_only',
   'core_disagreement',
+  'core_or_tailoring_ambiguous',
   'membership_support_weak',
   'tm_unchecked',
   'tf_without_dbd_check_gene_model',
@@ -255,6 +256,7 @@ export const FLAG_SET_BY: Readonly<Record<AnnotationFlagName, string>> = {
   dirigent_like_candidate: 'P9',
   core_ml_only: 'P10',
   core_disagreement: 'P10',
+  core_or_tailoring_ambiguous: 'P10',
   membership_support_weak: 'P13',
   tm_unchecked: 'P7',
   tf_without_dbd_check_gene_model: 'P12',

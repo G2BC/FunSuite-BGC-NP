@@ -1,4 +1,4 @@
-# T437: the reviewed synonyms of the taxon relation (src/funsuite_bgc_np/taxon_relation.py). curation_status: proposed (the principal investigator reviews every row).
+# The reviewed synonyms of the taxon relation (src/funsuite_bgc_np/taxon_relation.py). curation_status: reviewed (every row was read against its source and kept).
 # kind=name: an organism name the pinned NCBI taxdump does not resolve (or resolves to several taxa) stands for the taxid. kind=species_taxid: the species taxid in value and the one in taxid are ONE species for the relation (a revision NCBI has not merged).
 # Every row has a reason and a source. Nothing here is guessed; a row the taxdump already answers is not needed.
 kind	value	taxid	reason	source

@@ -763,7 +763,7 @@ class TestTheAnnotator:
         assert summary["genome_taxon"]["taxid"] == 330879 and summary["genome_taxon"]["source"] == "sample_tax_id"
         assert summary["gene_rows_by_relation"]["R0"] >= 1 and summary["gene_rows_by_relation"]["not_assessed"] >= 1
         assert summary["e1_candidate_genes"] == summary["e1_candidate_genes_with_independent_donor"] + summary["e1_candidate_genes_only_non_independent_donors"] + summary["e1_candidate_genes_relation_not_assessed"]
-        assert summary["synonym_table"]["curation_status"] == "proposed" and summary["rules"]["non_independent_relations"] == ["R0", "R1", "R2"]
+        assert summary["synonym_table"]["curation_status"] == "reviewed" and summary["rules"]["non_independent_relations"] == ["R0", "R1", "R2"]
 
     def test_a_genome_that_records_no_taxon_gives_every_row_not_assessed_and_the_summary_says_why(self, tmp_path, fixture_search, monkeypatch):
         taxon_testkit.install_for_unit_tests(monkeypatch, tmp_path / "taxonomy", self.AF293)

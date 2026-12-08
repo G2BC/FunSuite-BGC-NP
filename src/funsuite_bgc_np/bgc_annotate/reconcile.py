@@ -9,7 +9,7 @@ a gene's ``role``, ``level``, ``integrity``, ``flags``, ``conflicts`` and ``summ
   from ``TOOL_DEFAULTS["bgc_annotate"]``;
 - ``resources/annotation_class_map.yaml``: a domain or family of the rows -> a protein class -> its default role, in
   precedence order (``curation_status: proposed``, T282 calibrates); the transposable-element classes also read two package
-  tables, ``resources/tf/te_domains.tsv`` and the signed additions ``resources/tf/te_signatures_added.tsv`` (card T776);
+  tables, ``resources/tf/te_domains.tsv`` and the signed additions ``resources/tf/te_signatures_added.tsv``;
 - ``resources/primary_metabolism_kos.yaml``: P4's KEGG orthologs, the orthologs of named KEGG primary-metabolism maps
   (board decision 42, card T346: written once by ``resources/build_primary_metabolism_kos.py``, which records the maps,
   their KEGG release and every query; nothing queries KEGG at setup or at run time). An empty list makes P4 flag no gene,
@@ -599,7 +599,7 @@ TE_SIGNATURE_COLUMNS = (
 
 
 def _te_signatures(text: str, te_pfam: frozenset[str]) -> dict[str, tuple[frozenset[str], frozenset[str]]]:
-    """``tf/te_signatures_added.tsv`` (card T776): the signed signatures a transposable-element class matches beside ``te_domains.tsv``, by
+    """``tf/te_signatures_added.tsv``: the signed signatures a transposable-element class matches beside ``te_domains.tsv``, by
     kind, as ``(Pfam accessions, InterPro accessions)``. The table is read strictly: its columns, one row for each accession, an accession
     of its ``db`` (``Pfam`` ``PF`` + 5 digits, ``InterPro`` ``IPR`` + 6), a known ``kind`` and ``curation_status``, a ``domesticated`` row that says why
     (``kind_basis``) and no Pfam family that ``te_domains.tsv`` already holds (the two tables are kept apart, so one signature has one table)."""
@@ -824,6 +824,10 @@ def parse_resources(
     _require(
         isinstance(asf_rule, Mapping) and asf_rule.get("annotator") in vocab.annotators and bool(asf_rule.get("integrity_domains")),
         "P16 asf names the annotator of antiSMASH's active-site finder rows and the domains whose state counts toward the gene's integrity",
+    )
+    _require(
+        asf_rule.get("curation_status") in enz.POLICY_BLOCK_STATUSES,
+        f"P16 asf states its curation_status ({', '.join(enz.POLICY_BLOCK_STATUSES)}): the domains that count toward a gene's integrity are a curated list",
     )
     _require(
         set(asf_rule["integrity_domains"]) <= set(asf_messages.load_table().domains),
@@ -1149,6 +1153,19 @@ def parse_resources(
         )
         twice = sorted(set(labels) & set(ml_labels.get(miner) or ()))
         _require(not twice, f"P10: a label of {miner} is an ML vote or casts no role vote, not both ({', '.join(twice)})")
+    # The scaffold classes whose enzyme is a scaffold enzyme in one kind of cluster and a tailoring enzyme in another, and the flag such a gene carries beside another scaffold gene.
+    ambiguous = p10.get("core_or_tailoring")
+    _require(
+        isinstance(ambiguous, Mapping) and set(ambiguous) == {"flag", "classes"} and names(ambiguous.get("classes")),
+        f"P10 core_or_tailoring is a table with flag and classes (class ids, each once; empty: no gene carries the flag) ({ambiguous!r})",
+    )
+    _require(ambiguous["flag"] in vocab.flags, "P10 core_or_tailoring flag is no flag of the vocabulary")
+    role_of_class = {entry.id: entry.role for entry in classes}
+    for class_id in ambiguous["classes"]:
+        _require(
+            role_of_class.get(class_id) == p10["role"],
+            f"P10 core_or_tailoring {class_id!r}: a class of the class map whose role is {p10['role']} (the flag is for a gene that keeps that role)",
+        )
     # P1's role corrections: a reference whose recorded categories are read as another role.
     roles_known = set(vocabulary().roles)
     for database, rule in (policies["policies"]["P1"].get("reference_roles") or {}).items():
@@ -1760,6 +1777,9 @@ class ProteinCall:
     #: unless the vote is an ML vote with no rule-based call and P10's ml_vote_yields is on (``core_ml_alone``).
     core_prevailed: bool = False
     core_ml_alone: bool = False
+    #: A characterized reference gives the role the call has (a reference vote of P1, or the vote of a syntenic ortholog of a curated cluster), whether or not that vote decided: the function
+    #: was shown for a homolog, so P10's ``core_or_tailoring`` flag has nothing to ask.
+    role_referenced: bool = False
     #: The role the gene's own class gives at role_giving_max_level (E3) or stronger, as the class votes it (§6.1 rule 3),
     #: or None when its class gives no role at that level: P4 keeps such a role and only flags (decision 44, card T392).
     class_vote: Vote | None = None
@@ -3492,6 +3512,7 @@ def call_protein(
         core_rows=core_rows,
         core_prevailed=forced is not None,
         core_ml_alone=forced is not None and ml_alone,
+        role_referenced=any(vote.role == role for vote in (*reference_votes, *((syntenic_vote,) if syntenic_vote is not None else ()))),
         class_matches=matches,
         e1_reference=e1_reference,
         biosynthetic=biosynthetic,
@@ -4804,6 +4825,34 @@ def reconcile(
                     [*hydrolase_rows, *partners[0][1].rows],
                     f"a degraded alpha/beta-hydrolase in a BGC with the multicopper oxidase {partners[0][0]} (P9)",
                 )
+        # P10 core_or_tailoring: a gene of a scaffold class whose enzyme is the scaffold enzyme of some clusters and a tailoring enzyme of others (a DMATS-type prenyltransferase) keeps the role and is
+        # flagged when a BGC that lists it also lists a scaffold gene of another scaffold class, unless a characterized reference gives the gene the role it has. It reads the role the gene ends with and
+        # the partner's own call (as P9 does), and changes nothing but the flag.
+        ambiguous = res.policy("P10")["core_or_tailoring"]
+        scaffold_role = res.policy("P10")["role"]
+        if call.klass is not None and call.klass.id in ambiguous["classes"] and role == scaffold_role and not call.role_referenced:
+            scaffold_partners: dict[str, ProteinCall] = {}
+            for bgc in gene_bgcs:
+                for other in bgc.locus_tags:
+                    other_call = call_of(other) if other != gene.locus_tag else None
+                    if (
+                        other_call is not None
+                        and other_call.role == scaffold_role
+                        and other_call.klass is not None
+                        and other_call.klass.role == scaffold_role
+                        and other_call.klass.id != call.klass.id
+                    ):
+                        scaffold_partners.setdefault(other, other_call)
+            if scaffold_partners:
+                own_rows = [row for match in call.class_matches if match.klass.id == call.klass.id for row in match.rows]
+                partner_rows = [row for other_call in scaffold_partners.values() for match in other_call.class_matches if match.klass.id == other_call.klass.id for row in match.rows]  # type: ignore[union-attr]
+                named = ", ".join(f"{other} ({other_call.klass.label})" for other, other_call in sorted(scaffold_partners.items()))  # type: ignore[union-attr]
+                flags[ambiguous["flag"]] = _flag(
+                    ambiguous["flag"],
+                    [*own_rows, *call.core_rows, *partner_rows],
+                    f"a {call.klass.label} is the scaffold enzyme of some clusters and a tailoring enzyme of others: its BGC also holds the scaffold gene {named}, "
+                    "and no characterized reference gives this gene its role (P10)",
+                )
         # P2 (T785, option A): a dark gene (its FINAL role is unknown or unknown_conserved) whose structural neighbour is a listed transposon unit or target name carries a review flag. It is set here, after the
         # role and the product name are decided, and changes neither: no role, class, level, reaction class, EC or name reads it (the user, 2026-11-12: names are important even for transposon proteins).
         te_like = res.policy("P2")["te_like"]
@@ -5254,7 +5303,6 @@ def _ko_summary(
             "curation_status": header.get("curation_status"),
             "kegg_release": release.get("kegg") if isinstance(release, Mapping) else None,
             "kos_flagged": len(table.flags),
-            "decision_card": header.get("decision_card"),
         },
         "support": {
             "annotator": rule.support_annotator,
@@ -5652,7 +5700,7 @@ def _run_summary(
             "maps": len(ko_maps),
             "kegg_release": kegg_release,
             "status": res.ko_document.get("status") or ("listed" if res.kos else "empty"),
-            "decision_card": res.ko_document.get("decision_card"),
+            "curation_status": res.ko_document.get("curation_status"),
             "note": (
                 "the primary-metabolism KO list is empty: P4 flags no gene"
                 if not res.kos

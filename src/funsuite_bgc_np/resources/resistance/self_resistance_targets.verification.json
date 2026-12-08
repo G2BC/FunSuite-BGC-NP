@@ -1,5 +1,5 @@
 {
- "checked_on": "2026-11-05",
+ "checked_on": "2026-12-08",
  "ec": {
   "1.1.1.205": {
    "accepted_name": "IMP dehydrogenase",
@@ -49,73 +49,73 @@
  "interpro": {
   "IPR001197": {
    "name": "Large ribosomal subunit protein uL16, eukaryota/archaea",
-   "protein_matches": 6370,
+   "protein_matches": 6640,
    "type": "family"
   },
   "IPR002313": {
    "name": "Lysine-tRNA ligase, class II",
-   "protein_matches": 21789,
+   "protein_matches": 22294,
    "type": "family"
   },
   "IPR002468": {
    "name": "Peptidase M24A, methionine aminopeptidase, subfamily 2",
-   "protein_matches": 6427,
+   "protein_matches": 6665,
    "type": "family"
   },
   "IPR003440": {
    "name": "Glycosyl transferase 48 domain",
-   "protein_matches": 13326,
+   "protein_matches": 16178,
    "type": "domain"
   },
   "IPR004404": {
    "name": "Dihydroxy-acid dehydratase",
-   "protein_matches": 22430,
+   "protein_matches": 22879,
    "type": "family"
   },
   "IPR004554": {
    "name": "Hydroxymethylglutaryl-CoA reductase, eukaryotic/archaeal type",
-   "protein_matches": 7299,
+   "protein_matches": 7557,
    "type": "family"
   },
   "IPR005722": {
    "name": "ATP synthase, F1 complex, beta subunit",
-   "protein_matches": 25849,
+   "protein_matches": 26397,
    "type": "family"
   },
   "IPR005990": {
    "name": "Inosine-5'-monophosphate dehydrogenase",
-   "protein_matches": 33283,
+   "protein_matches": 33998,
    "type": "family"
   },
   "IPR012846": {
    "name": "Acetolactate synthase, large subunit, biosynthetic",
-   "protein_matches": 21925,
+   "protein_matches": 22392,
    "type": "family"
   },
   "IPR023333": {
    "name": "Proteasome B-type subunit",
-   "protein_matches": 48253,
+   "protein_matches": 49835,
    "type": "family"
   },
   "IPR024936": {
    "name": "Cyclophilin-type peptidyl-prolyl cis-trans isomerase",
-   "protein_matches": 37516,
+   "protein_matches": 38485,
    "type": "family"
   },
   "IPR026899": {
    "name": "1,3-beta-glucan synthase component FKS1-like, domain-1",
-   "protein_matches": 8695,
+   "protein_matches": 9272,
    "type": "domain"
   },
   "IPR050529": {
    "name": "Lanosterol 14-alpha demethylase-like",
-   "protein_matches": 12904,
+   "protein_matches": 13272,
    "type": "family"
   },
   "PF02364": {
    "integrated": "IPR003440",
    "name": "1,3-beta-glucan synthase component",
-   "type": "family"
+   "type": "domain"
   },
   "PF14288": {
    "integrated": "IPR026899",
@@ -123,8 +123,8 @@
    "type": "family"
   }
  },
- "panel_sha256": "abf8aa4e30c105035be92c4af697a4b172b5184f8512ad9e3d6a707962aeacf3",
- "panel_version": "1.0.0",
+ "panel_sha256": "f51c6cbacf30cee36238111654c8a9bc6f72713b1ef37b774b99431d88642e4d",
+ "panel_version": "1.1.0",
  "references": {
   "10.1002/aic.16324": {
    "crossref": {
@@ -171,6 +171,30 @@
     "lysyl-tRNA synthetase resistance gene": true
    },
    "text_characters": 1202,
+   "text_source": "abstract"
+  },
+  "10.1002/anie.202215529": {
+   "crossref": {
+    "title": "Discovery of a Unique Flavonoid Biosynthesis Mechanism in Fungi by Genome Mining",
+    "year": 2023
+   },
+   "doi": "10.1002/anie.202215529",
+   "pmid": "36704842",
+   "pubmed": {
+    "doi": "10.1002/anie.202215529",
+    "journal": "Angew Chem Int Ed Engl",
+    "pmcid": null,
+    "title": "Discovery of a Unique Flavonoid Biosynthesis Mechanism in Fungi by Genome Mining.",
+    "year": 2023
+   },
+   "searched": "PubMed title and abstract",
+   "terms": {
+    "acetolactate synthase": true,
+    "biosynthetic gene cluster": true,
+    "chlorflavonin": true,
+    "self-resistance-gene-directed": true
+   },
+   "text_characters": 1010,
    "text_source": "abstract"
   },
   "10.1021/acs.jafc.4c04244": {
@@ -245,6 +269,30 @@
    "text_characters": 1455,
    "text_source": "abstract"
   },
+  "10.1021/acsinfecdis.7b00055": {
+   "crossref": {
+    "title": "Chlorflavonin Targets Acetohydroxyacid Synthase Catalytic Subunit IlvB1 for Synergistic Killing of Mycobacterium tuberculosis",
+    "year": 2017
+   },
+   "doi": "10.1021/acsinfecdis.7b00055",
+   "pmid": "29108416",
+   "pubmed": {
+    "doi": "10.1021/acsinfecdis.7b00055",
+    "journal": "ACS Infect Dis",
+    "pmcid": null,
+    "title": "Chlorflavonin Targets Acetohydroxyacid Synthase Catalytic Subunit IlvB1 for Synergistic Killing of Mycobacterium tuberculosis.",
+    "year": 2018
+   },
+   "searched": "PubMed title and abstract",
+   "terms": {
+    "IlvB1": true,
+    "acetohydroxyacid synthase": true,
+    "chlorflavonin": true,
+    "enzymatic characterization": true
+   },
+   "text_characters": 1362,
+   "text_source": "abstract"
+  },
   "10.1021/ja312503y": {
    "crossref": {
     "title": "The Fumagillin Biosynthetic Gene Cluster in Aspergillus fumigatus Encodes a Cryptic Terpene Cyclase Involved in the Formation of β-trans-Bergamotene",
@@ -292,6 +340,31 @@
    },
    "text_characters": 785,
    "text_source": "abstract"
+  },
+  "10.1021/jacs.1c03988": {
+   "crossref": {
+    "title": "Harzianic Acid from Trichoderma afroharzianum Is a Natural Product Inhibitor of Acetohydroxyacid Synthase",
+    "year": 2021
+   },
+   "doi": "10.1021/jacs.1c03988",
+   "pmid": "34132537",
+   "pubmed": {
+    "doi": "10.1021/jacs.1c03988",
+    "journal": "J Am Chem Soc",
+    "pmcid": "PMC8674378",
+    "title": "Harzianic Acid from Trichoderma afroharzianum Is a Natural Product Inhibitor of Acetohydroxyacid Synthase.",
+    "year": 2021
+   },
+   "searched": "PubMed Central PMC8674378 (abstract and body)",
+   "terms": {
+    "full length AHAS": true,
+    "hac cluster": true,
+    "harzianic acid": true,
+    "insensitive SRE": true,
+    "self-resistance enzyme": true
+   },
+   "text_characters": 35931,
+   "text_source": "full_text"
   },
   "10.1021/jacs.5c03802": {
    "crossref": {

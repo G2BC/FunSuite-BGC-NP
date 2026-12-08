@@ -125,8 +125,17 @@ def words_of(text: str) -> str:
 class TestThePanel:
     def test_every_case_has_a_doi_a_pubmed_id_an_evidence_type_and_no_family_is_without_a_case(self):
         panel = sp.load_panel()
-        assert panel.curation_status == "proposed" and panel.version == "1.0.0" and len(panel.families) == 12
-        assert sum(len(f.cases) for f in panel.families) == 14
+        assert panel.curation_status == "reviewed" and panel.version == "1.1.0" and len(panel.families) == 12
+        assert sum(len(f.cases) for f in panel.families) == 15
+        # the chlorflavonin case, read for the review: the cluster was found by a self-resistance-gene-directed strategy and the copy was not tested
+        als = next(f for f in panel.families if f.id == "ALS")
+        chlorflavonin = next(c for c in als.cases if c.compound == "chlorflavonin")
+        assert (chlorflavonin.evidence_type, chlorflavonin.species, chlorflavonin.gene) == ("inferred_from_cluster_content", "Aspergillus candidus", "cfoL")
+        assert {r.pmid for r in chlorflavonin.references} == {"36704842", "29108416"}
+        # harzianic acid is a caveat of the same family and no case: the clustered copy the paper tested is inhibited by the compound
+        (caveat,) = als.caveats
+        assert "not by an insensitive copy" in caveat.text and [r.pmid for r in caveat.references] == ["34132537"]
+        assert "harzianic acid" not in {c.compound for f in panel.families for c in f.cases}
         for family in panel.families:
             assert family.cases and family.interpro and all(sp.INTERPRO_PATTERN.match(a) for a in family.interpro)
             for case in family.cases:
@@ -386,7 +395,7 @@ class TestTheAnnotator:
         assert cases == {("restricticin", "experimental_self_resistance"), ("lanomycin", "experimental_self_resistance"), ("restricticin", "inferred_from_cluster_content")}
         assert [b["accession"] for b in new["match_basis"]] == ["IPR050529"] and new["match_basis"][0]["kind"] == "interpro_family" and new["match_basis"][0]["signatures"] == ["PTHR24304"]
         assert new["documented_words"].startswith("A configuration documented elsewhere") and new["target_panel_claim"] == sp.PANEL_CLAIM
-        assert new["target_panel_version"] == "1.0.0" and new["target_panel_sha256"] == sp.table_sha256()
+        assert new["target_panel_version"] == "1.1.0" and new["target_panel_sha256"] == sp.table_sha256()
 
     def test_a_panel_match_without_a_second_allele_produces_nothing(self, tmp_path: Path, world, registry):
         sample = _tree(tmp_path)
@@ -445,7 +454,7 @@ class TestTheAnnotator:
     def test_the_summary_counts_the_candidates_that_gained_a_family(self, tmp_path: Path, world, registry):
         sample = _tree(tmp_path)
         summary = panel_run(sample, registry).metadata["annotator_summaries"]["self_resistance"]["target_panel"]
-        assert summary["status"] == "applied" and summary["version"] == "1.0.0" and summary["families"] == 12 and summary["curation_status"] == "proposed"
+        assert summary["status"] == "applied" and summary["version"] == "1.1.0" and summary["families"] == 12 and summary["curation_status"] == "reviewed"
         assert (summary["candidates"], summary["candidates_with_a_family"], summary["by_family"]) == (1, 1, {"CYP51/ERG11": 1}) and summary["claim"] == sp.PANEL_CLAIM
 
     def test_the_annotator_reads_interproscans_rows_optionally(self):

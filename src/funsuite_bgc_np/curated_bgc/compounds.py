@@ -18,8 +18,8 @@ compound and gives it the best structure the sources hold, with the source state
 same skeleton (the first block of the InChIKey); a name that lists several skeletons is ``ambiguous_skeleton``, one it does not know
 is ``not_found``, and a name the versioned list ``resources/curated_bgc/compound_name_rules.yaml`` marks as no single compound (a
 family or class, a polymer, several compounds joined in one cell, a sequence record's title) is not asked at all
-(:class:`NameRules`). The PI-maintained ``resources/curated_bgc/synonyms.tsv`` (:class:`SynonymTable`) says which name or CID to ask
-PubChem for a name it misses. ``curation_status`` of both files is ``proposed`` until the PI reviews them.
+(:class:`NameRules`). The maintainers' ``resources/curated_bgc/synonyms.tsv`` (:class:`SynonymTable`) says which name or CID to ask
+PubChem for a name it misses. The name rules are ``reviewed``; a synonym row carries its own status and is applied whatever it is.
 
 **Every disagreement is shown.** Where two sources give a structure for the same compound (MIBiG's SMILES and its own PubChem CID,
 MIBiG and PubChem by name, an active and a retired MIBiG entry, two active entries) and they differ, the compound carries
@@ -109,7 +109,7 @@ def resource_path(name: str) -> Path:
 
 
 # --------------------------------------------------------------------------------------------------------------------
-# The versioned lists: name rules and the PI's synonyms
+# The versioned lists: name rules and the maintainers' synonyms
 
 
 @dataclass(frozen=True)
@@ -164,7 +164,7 @@ class NameRules:
 
 @dataclass(frozen=True)
 class Synonym:
-    """One row of the PI's synonym table: for the compound named ``name``, ask PubChem for ``pubchem_name`` (a name it knows) or fetch
+    """One row of the maintainers' synonym table: for the compound named ``name``, ask PubChem for ``pubchem_name`` (a name it knows) or fetch
     ``pubchem_cid``, instead of searching the name as written, and say why (``note``)."""
 
     name: str
@@ -177,7 +177,7 @@ class Synonym:
 @dataclass(frozen=True)
 class SynonymTable:
     """``resources/curated_bgc/synonyms.tsv``: names PubChem does not know under the name the sources use. A row is applied BEFORE the
-    name rules (it is the PI's explicit answer for that exact name). Columns :data:`SYNONYM_COLUMNS`; a ``#`` line is a comment."""
+    name rules (it is the maintainers' explicit answer for that exact name). Columns :data:`SYNONYM_COLUMNS`; a ``#`` line is a comment."""
 
     rows: Mapping[str, Synonym]
     sha256: str
@@ -297,8 +297,8 @@ class NameInfo:
 def compound_key(name: str, accession: str | None = None, rules: NameRules | None = None, synonyms: SynonymTable | None = None) -> str:
     """The ``compound_key`` of a name: :func:`name_key`; **but a name that a name rule stops is no identity**, so a MIBiG compound of such a
     name (``compound 3``, ``sartorypyrones``, ``enniatin``: each entry's own, a different compound each time) is keyed per entry,
-    ``<name key> [<accession>]``, and never merged with another entry's (given ``accession`` and the rules). A name the PI's synonym table
-    covers is an identity (the PI said what it is). FunBGCs names are keyed by the name alone (a rule-stopped name has no structure there)."""
+    ``<name key> [<accession>]``, and never merged with another entry's (given ``accession`` and the rules). A name the maintainers' synonym table
+    covers is an identity (the synonym table says what it is). FunBGCs names are keyed by the name alone (a rule-stopped name has no structure there)."""
     key = name_key(name)
     if accession is not None and rules is not None and (synonyms is None or synonyms.get(name) is None) and rules.match(name) is not None:
         return f"{key} [{accession}]"
@@ -354,7 +354,7 @@ class NamePlan:
 
 
 def plan_name(info: NameInfo, rules: NameRules, synonyms: SynonymTable) -> NamePlan:
-    """The synonym table is the PI's explicit answer for an exact name and is applied first; then the name rules; else the name is searched as written."""
+    """The synonym table is the maintainers' explicit answer for an exact name and is applied first; then the name rules; else the name is searched as written."""
     synonym = synonyms.get(info.name)
     if synonym is not None:
         if synonym.pubchem_cid:
@@ -552,7 +552,7 @@ def build_compounds(
                 notes.extend(note for note in resolved.notes if note not in notes)
                 if resolved.claim is not None:
                     claims.append(resolved.claim)
-        # the name (or the PI's synonym) asked of PubChem
+        # the name (or its synonym) asked of PubChem
         resolution: NameResolution | None = None
         if plan.via == "rule":
             assert plan.rule is not None

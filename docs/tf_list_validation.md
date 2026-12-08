@@ -28,7 +28,7 @@ answered it, and the table says so where it applies.
 | 2 | IPR012340 (in the workbook's Shelest sheet, not in Shelest 2017's Table 1) | the maintainers' own addition: keep it, source `PI` | its `source` is `PI` (it was `Shelest2017`) |
 | 3 | the 14 homologous superfamilies, seven of them not `conditional` | keep the confirmed roles | none |
 | 4 | `te_domains.tsv` | stays as its recorded query built it; that answer stands for the maintainers' confirmation | the 147 rows' `curation_status` is `confirmed` (it was `proposed`) |
-| 5 | LovE has no known-regulator entry | add Q9Y7D3 (*Aspergillus terreus*) with a citation; the rest of the question (every characterized ortholog or one organism per seed; the optional `funregulation` lists) has no recommendation written and stays as built | one entry added to `known_regulators.tsv` (60 kept, 33 left out); every other row is unchanged and stays `auto`: the maintainers never reviewed the rule's choices |
+| 5 | LovE has no known-regulator entry | add Q9Y7D3 (*Aspergillus terreus*) with a citation; the rest of the question (every characterized ortholog or one organism per seed; the optional `funregulation` lists) has no recommendation written and stays as built | one entry added to `known_regulators.tsv` (60 kept, 33 left out); every other row is unchanged. The rows were `auto` then; they say `reviewed` since the list was read (`docs/bgc_annotate.md` §23 item 25) |
 | 6 | genome-wide family counts once InterProScan runs on BGC proteins only | the BGC-gene counts are enough | none to the resources: no genome-wide domain source is added. The annotator's `interproscan_run` counts table, byte for byte the `bgc_genes` one, is dropped |
 
 ## Roles
