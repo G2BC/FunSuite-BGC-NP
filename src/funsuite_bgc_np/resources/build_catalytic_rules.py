@@ -65,6 +65,9 @@ OUTPUT = HERE / cr.RULES_FILE
 FIXTURE = REPOSITORY / "tests" / "fixtures" / "annotation" / "catalytic_integrity"
 PFAM_RELEASE = "38.2"
 RULES_VERSION = "7"
+#: The ``curation_status`` of the rule file: every rule was read with the references it cites, so ``reviewed``
+#: (:data:`funsuite_bgc_np.catalytic_rules.RULES_STATUSES`).
+RULES_STATUS = "reviewed"
 #: When a source was read: T277's on 2026-10-20, T334's (the items T277 left out, and three new families) on 2026-10-21,
 #: T365's (the Walker B aspartate, Tgs1, the thioester reductase domain of decision 43, CPY) on 2026-10-21 too, and T388's
 #: (carboxypeptidase Y as a reference of the serine carboxypeptidase rule, the user's decision 44) the same day, and T486's
@@ -2679,6 +2682,7 @@ def build(install: Path, cache: Path, fixture: Path) -> None:
         )
     document = {
         "version": RULES_VERSION,
+        "curation_status": RULES_STATUS,
         "pfam_release": PFAM_RELEASE,
         "interproscan": INTERPROSCAN_VERSION,
         "aligner": f"hmmalign ({aligner_version()})",
@@ -2707,12 +2711,15 @@ def build(install: Path, cache: Path, fixture: Path) -> None:
                 if result.status != expected and not at_the_edge:
                     raise SystemExit(f"{rule.id}: {ref.uniprot} with {site.id} mutated reads {result.status}, not {expected}: {result.reason}")
     header = (
-        "# The residue rules of BGC Annotate's integrity check (T277, T334, T365, T388, T486, T820; docs/bgc_annotate.md §4.4 and §16). Written by\n"
+        "# The residue rules of BGC Annotate's integrity check (docs/bgc_annotate.md §4.4 and §16). Written by\n"
         "# src/funsuite_bgc_np/resources/build_catalytic_rules.py from its cited curation: edit the script, not this file.\n"
         "# A site's match_state was not typed: the build aligned each reference (UniProtKB, pinned by entry and sequence\n"
         "# version and sequence key) to the pinned Pfam model with hmmalign and took the state the cited residue lands on;\n"
         "# every reference reads competent and, with any essential residue mutated, degraded. A rule's integrity_kind says\n"
         "# which check it is: catalytic (an enzyme's residues) or domain (a non-enzyme domain's). Pfam data: CC0 1.0.\n"
+        "# curation_status: reviewed. Every rule was read with the references it cites, the two DNA-binding rules\n"
+        "# (Zn(II)2Cys6 and C2H2, whose last ligand often lies past the end of the alignment) among them. A site that no\n"
+        "# alignment reads is not_assessed, never a loss: the check never states a loss it cannot show.\n"
     )
     text = header + yaml.safe_dump(document, sort_keys=False, allow_unicode=True, width=110, default_flow_style=False)
     OUTPUT.write_text(text, encoding="utf-8")

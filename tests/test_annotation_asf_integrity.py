@@ -72,7 +72,7 @@ class TestTheMessageTable:
         assert {message.analysis for message in table.messages()} == ANALYSES
         assert set(table.domains) == {"PKS_KS", "PKS_AT", "PKS_DH", "PKS_KR", "PKS_ER", "ACP", "Thioesterase", "p450"}
         assert table.antismash_version == "8.0.4" and table.method_name == "antismash-asf"
-        assert yaml.safe_load(TABLE_FILE.read_text(encoding="utf-8"))["curation_status"] == "proposed"
+        assert yaml.safe_load(TABLE_FILE.read_text(encoding="utf-8"))["curation_status"] == "reviewed"  # read sentence by sentence against the module
         # four meanings: a residue check gives a state; the others give none
         kinds = {message.kind for message in table.messages()}
         assert kinds == set(asf.KINDS)

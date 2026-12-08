@@ -589,21 +589,21 @@ class TestTheList:
             rows = list(csv.DictReader(handle, delimiter="\t"))
         assert tuple(rows[0]) == known.KNOWN_REGULATOR_COLUMNS
         included = [row for row in rows if row["selection"] == "included"]
-        assert len(included) == len(known.load_known_regulators()) == 60  # 59 by the rule, LovE added by decision 42 (T331)
+        assert len(included) == len(known.load_known_regulators()) == 60  # 59 by the rule, LovE added by a decision
         for row in included:
             assert re.fullmatch(r"[0-9a-f]{64}", row["seq_key"]) and row["citation"].startswith("PMID:"), row["uniprot_acc"]
             assert row["entry_version"].isdigit() and row["sequence_version"].isdigit()
         seeds = {row["seed"] for row in included}
         assert seeds == {"AflR", "AflS/AflJ", "GliZ", "LovE", "Tri6", "Tri10", "Fum21", "LaeA", "VeA", "VelB", "CreA", "PacC", "AreA"}
-        # LovE: no entry carries experimental FUNCTION evidence, so the rule keeps none; decision 42 adds Q9Y7D3 with a citation
+        # LovE: no entry carries experimental FUNCTION evidence, so the rule keeps none; a decision adds Q9Y7D3 with a citation
         (love,) = [row for row in included if row["seed"] == "LovE"]
         assert love["uniprot_acc"] == "Q9Y7D3" and love["organism"] == "Aspergillus terreus" and love["curation_status"] == "confirmed"
         assert love["citation"] == "PMID:10334994;PMID:19781329" and "board decision 42" in love["reason"]
         assert (love["entry_version"], love["sequence_version"], love["length"]) == ("78", "1", "503")
         assert next(row for row in rows if row["uniprot_acc"] == "Q0C8L8")["selection"] == "excluded"  # the other Swiss-Prot entry
-        # the rule's own rows stay `auto` (decision 48, T401: the PI never reviewed them); only LovE's row, added by a decision, is confirmed
-        assert {row["curation_status"] for row in rows if row is not love} == {"auto"}
-        assert sum(row["curation_status"] == "auto" for row in included) == 59
+        # the rule's own rows are `reviewed` (the table was read seed by seed); only LovE's row, added by a decision, is confirmed
+        assert {row["curation_status"] for row in rows if row is not love} == {"reviewed"}
+        assert sum(row["curation_status"] == "reviewed" for row in included) == 59
         gliz = next(row for row in included if row["seed"] == "GliZ")
         assert gliz["uniprot_acc"] == "Q4WMK0" and gliz["seq_key"] == _key("AFUA_6G09630")  # Af293's own GliZ
         # an esterase also named aflJ is not the coactivator
@@ -1732,7 +1732,7 @@ class TestTheBuilder:
     def test_the_decision_adds_love_with_its_citation_and_the_rule_leaves_the_other_entry_out(self, love_builder):
         module, _, cache = love_builder
         rows = {row["uniprot_acc"]: row for row in module.known_regulator_rows(cache)}
-        assert rows["Q0C8L8"]["selection"] == "excluded" and rows["Q0C8L8"]["curation_status"] == "auto"
+        assert rows["Q0C8L8"]["selection"] == "excluded" and rows["Q0C8L8"]["curation_status"] == "reviewed"
         love = rows["Q9Y7D3"]
         assert love["selection"] == "included" and love["curation_status"] == "confirmed"
         assert love["citation"] == "PMID:10334994;PMID:19781329" and "board decision 42" in love["reason"]
@@ -1743,7 +1743,7 @@ class TestTheBuilder:
         module, state, cache = love_builder
         state["entries"] = [_uniprot_love("Q9Y7D3", evidence="ECO:0000269")]
         (row,) = module.known_regulator_rows(cache)
-        assert row["selection"] == "included" and row["curation_status"] == "auto"
+        assert row["selection"] == "included" and row["curation_status"] == "reviewed"
         assert row["citation"] == "PMID:18414850" and row["reason"].startswith("the rule")
         assert "no longer adds it" in capsys.readouterr().err
 
@@ -1753,7 +1753,7 @@ class TestTheBuilder:
         with pytest.raises(SystemExit, match=r"Q9Y7D3"):
             module.known_regulator_rows(cache)
 
-    def test_the_te_families_are_confirmed_and_the_rules_regulators_stay_auto(self, love_builder):
+    def test_the_te_families_are_confirmed_and_the_rules_regulators_are_reviewed(self, love_builder):
         module, _, cache = love_builder
         pfam = {
             "PF00665": {"ID": "rve", "DE": "Integrase core domain", "TP": "Domain", "CL": "CL0219"},
@@ -1764,10 +1764,10 @@ class TestTheBuilder:
         kept, excluded = module.te_rows(pfam)
         assert [row["accession"] for row in kept] == ["PF00665", "PF03221"] and [a for a, _, _ in excluded] == ["PF11474"]
         assert {row["curation_status"] for row in kept} == {"confirmed"} == {module.TE_STATUS}
-        assert module.RULE_REGULATOR_STATUS == "auto"
-        # a row the rule judged is `auto` (kept or left out); only the row a decision added is confirmed
+        assert module.RULE_REGULATOR_STATUS == "reviewed"
+        # a row the rule judged is `reviewed` (kept or left out); only the row a decision added is confirmed
         regulators = module.known_regulator_rows(cache)
-        assert {row["curation_status"] for row in regulators} == {"auto", "confirmed"}
+        assert {row["curation_status"] for row in regulators} == {"reviewed", "confirmed"}
         assert [row["uniprot_acc"] for row in regulators if row["curation_status"] == "confirmed"] == ["Q9Y7D3"]
 
     def test_ipr012340_is_the_pis_own_addition_and_only_it(self):

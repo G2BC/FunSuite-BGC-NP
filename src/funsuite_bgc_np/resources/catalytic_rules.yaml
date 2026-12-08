@@ -1,10 +1,14 @@
-# The residue rules of BGC Annotate's integrity check (T277, T334, T365, T388, T486, T820; docs/bgc_annotate.md §4.4 and §16). Written by
+# The residue rules of BGC Annotate's integrity check (docs/bgc_annotate.md §4.4 and §16). Written by
 # src/funsuite_bgc_np/resources/build_catalytic_rules.py from its cited curation: edit the script, not this file.
 # A site's match_state was not typed: the build aligned each reference (UniProtKB, pinned by entry and sequence
 # version and sequence key) to the pinned Pfam model with hmmalign and took the state the cited residue lands on;
 # every reference reads competent and, with any essential residue mutated, degraded. A rule's integrity_kind says
 # which check it is: catalytic (an enzyme's residues) or domain (a non-enzyme domain's). Pfam data: CC0 1.0.
+# curation_status: reviewed. Every rule was read with the references it cites, the two DNA-binding rules
+# (Zn(II)2Cys6 and C2H2, whose last ligand often lies past the end of the alignment) among them. A site that no
+# alignment reads is not_assessed, never a loss: the check never states a loss it cannot show.
 version: '7'
+curation_status: reviewed
 pfam_release: '38.2'
 interproscan: 6.0.3.0
 aligner: hmmalign (pyhmmer 0.12.3)

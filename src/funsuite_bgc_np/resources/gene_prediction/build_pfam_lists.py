@@ -9,12 +9,12 @@ Not run at setup or run time: the lists are committed and the scan reads them (`
 ``pfam_a.dat`` is Pfam's stockholm-format metadata of Pfam-A (InterProScan 6.0.3.0 ships it beside ``pfam_a.hmm``:
 ``data/pfam/38.2/pfam_a.dat``; the release's own is ``Pfam-A.hmm.dat.gz``). The input is read, never downloaded.
 
-**What ``mobile_element_like`` means** (T567): the *family* belongs to a transposase, integrase, reverse transcriptase, or the gag / protease /
+**What ``mobile_element_like`` means**: the *family* belongs to a transposase, integrase, reverse transcriptase, or the gag / protease /
 RNase H of a retroelement, or is an accessory domain of one (a transposase's DNA-binding HTH, dimerisation or zinc-binding region). It is a
 property of the family, decided here once from the family's own Pfam name (``ID``) and description (``DE``), never by matching text at run
 time. A family that is a host gene derived from a transposable element (CENP-B, RAG1, THAP9, telomerase reverse transcriptase) or that only
 contains the word (HAT repeats, thyroid cancer protein 1) is left out, each with the reason in ``EXCLUDED``. The result is
-``curation_status: proposed``: the PI reviews the list (a change is a decision of the project and a new Gene Prediction policy version).
+``curation_status: reviewed`` (a change is a decision of the project and a new Gene Prediction policy version).
 
 **The rule** is the union of ``INCLUDE`` (whole-word, case-insensitive, over ``ID`` and ``DE``) and ``ADDED`` (named by accession, with the reason),
 minus ``EXCLUDED``. ``starfish``'s own families (``pfam_starfish_families.tsv``) are never in it: DUF3435 is the Starship captain's domain and has
@@ -136,11 +136,13 @@ def build(entries: list[dict[str, str]]) -> list[dict[str, str]]:
     return sorted(rows, key=lambda row: row["accession"])
 
 
-HEADER = """# Pfam-A {release} families of mobile elements (T567; Step 0's Pfam domain scan class `mobile_element_like`).
+HEADER = """# Pfam-A {release} families of mobile elements (Step 0's Pfam domain scan class `mobile_element_like`).
 # Made by build_pfam_lists.py from the NAME (ID) and DESCRIPTION (DE) of each family in pfam_a.dat of Pfam {release}: transposases, integrases, reverse transcriptases,
 # the gag / protease / RNase H of retroelements and the accessory domains of a transposase (the rule, the families it leaves out and the ones it adds by name are in the script).
 # A property of the family, decided here once: the scan reads this file and never matches text at run time. Accessions are written without their version.
-# curation_status: proposed. The PI reviews the list; a change is a decision of the project and a new Step 0 policy version.
+# curation_status: reviewed. The 188 families were read; a change is a decision of the project and a new Step 0 policy version.
+# PF00075 (RNase H) is on the list in the category `rnase_h`: in Step 0 the class labels a domain locus, and in BGC Annotate the
+# transposable-element classes rank an RNase H domain below any functional class, so a host RNase H keeps its own class there.
 """
 
 

@@ -1,8 +1,8 @@
-# The role of a gene of a CURATED REFERENCE cluster (T600, board decisions 56 and 68; method `funsuite-heuristic:reference-gene-role`).
+# The role of a gene of a CURATED REFERENCE cluster (method `funsuite-heuristic:reference-gene-role`).
 #
 # BGC Annotate's curated-match decision (`bgc_annotate/curated_match.py`, spec docs/bgc_annotate.md section 31) judges what a missing reference gene
 # costs by its ROLE: a missing backbone gene (the scaffold-forming PKS, NRPS, terpene synthase ...) and a missing transporter do not mean the same
-# (board decision 68; on Af293 the near-complete matches miss only tailoring genes: neosartoricin's acetyltransferase NscF, sphingofungin's two SDRs).
+# (on Af293 the near-complete matches miss only tailoring genes: neosartoricin's acetyltransferase NscF, sphingofungin's two SDRs).
 # This file says how a reference gene gets its role. Nothing in it is an upstream tool's output: every role is FunSuite's reading of the curated record,
 # in this order (the first source that says something decides, and the record says which one):
 #
@@ -17,12 +17,12 @@
 # `missing_counts_as_tailoring` (TOOL_DEFAULTS["curated_match"]) says that an `unknown` gene missing from a match counts as a missing tailoring gene (the
 # card's "unknown counts as tailoring"): not knowing what a gene does is never a reason to let its absence pass.
 #
-# `curation_status: proposed`: written by the code's author from the names the two curated tables hold; the principal investigator reviews it. A change to
+# `curation_status: reviewed`: the rules were read one by one, each with the examples and counter-examples a test runs. A change to
 # this file changes `reference_gene_roles.version` (the records carry it) and the rule version of every record made with it.
 #
 # Every keyword rule lists `examples` (names it must match) and `counter_examples` (names it must not match): `tests/test_curated_match.py` runs them.
 version: "1"
-curation_status: proposed
+curation_status: reviewed
 method: funsuite-heuristic:reference-gene-role
 roles:
   - backbone

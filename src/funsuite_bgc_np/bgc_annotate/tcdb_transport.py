@@ -1,13 +1,13 @@
-"""Which TCDB calls count as transport (T539, the user's decision of 2026-10-29; spec ``docs/bgc_annotate.md`` §21 items 10 and 11, §6.2 P7).
+"""Which TCDB calls count as transport (spec ``docs/bgc_annotate.md`` §21 items 10 and 11, §6.2 P7).
 
 The ``tcdb`` annotator (:mod:`.tcdb`) writes a ``transporter_tc`` row for the TC family of DIAMOND's best hit, whatever the family
 does. TCDB lists much that is no solute transport system: toxins, the nuclear pore, the respiratory complexes, group translocators,
 electron carriers, the machinery that moves or inserts proteins and RNA, and entries that fuse a transport module to an enzyme (a
-cytochrome P450 in the entry 2.A.57.3.3|OXN28687, short-chain dehydrogenases in the Ayr1 family 1.A.115). T538 measured it: at the calibrated floors 540
+cytochrome P450 in the entry 2.A.57.3.3|OXN28687, short-chain dehydrogenases in the Ayr1 family 1.A.115). The gold set measured it: at the calibrated floors 540
 of 5,290 reviewed fungal proteins with an experimentally evidenced non-transport function get a TC family of a transport class, and
 no floor removes them.
 
-**The decision** (A): *a TCDB call counts as transport only for the solute-transport subclasses 1.A, 1.B, 2.A and 3.A*, minus a named
+**The decision**: *a TCDB call counts as transport only for the solute-transport subclasses 1.A, 1.B, 2.A and 3.A*, minus a named
 list of families and TCDB entries (proteins) that hold enzymes or machinery. The rows of everything else stay evidence (they remain
 ``transporter_tc`` rows, with their level), and give no transport class and no transport vote. This module is the ONE place that
 answers "does this TCDB row count as a transport vote": :meth:`TransportRules.verdict`. Reconciliation
@@ -16,8 +16,8 @@ answers "does this TCDB row count as a transport vote": :meth:`TransportRules.ve
 map's transport classes, P7's mismatch check, caps and transport gate and the BGC summary's TC families read those, never a TC class
 of their own. The evidence rows themselves are unchanged, so the list changes with no new search.
 
-**The data** is ``resources/tcdb/transport_calls.yaml`` (``curation_status: proposed``: the principal investigator reviews it), written
-by ``tests/benchmark/tcdb_transport_calls.py`` from T538's gold set and hold-out, with the measurement of each entry. Its sha256 is part
+**The data** is ``resources/tcdb/transport_calls.yaml`` (``curation_status: reviewed``: every unit was read against its
+measurement), written by ``tests/benchmark/tcdb_transport_calls.py`` from the gold set and its hold-out, with the measurement of each entry. Its sha256 is part
 of the reconciliation version. ``resources/tcdb/transport_call_calibration.json`` is the record of the measurement (the gold set's
 numbers before and after, the units the rule looked at, the cross-validation, the identity waiver's grid, the Af293 effect); a unit
 test keeps the data equal to what :func:`choose_exclusions` chooses on the record, and the waiver's constants in
@@ -31,14 +31,14 @@ evidenced non-transport function) and ``real`` the transporters (the gold positi
 A unit is listed when ``false >= LIST_MIN_FALSE_CALLS`` and ``false / (false + real) >= LIST_MIN_FALSE_SHARE``; a *family* only when
 its false calls come from at least ``LIST_FAMILY_MIN_SYSTEMS`` of its TCDB systems (the family itself holds the enzymes), else the
 entries alone (one fusion entry of a family of real transporters: the family of ENT nucleoside transporters stays). Families whose TCDB
-name says they move, insert or sort proteins or RNA (the machinery of T538's gold set) are listed by that name, and so are the
+name says they move, insert or sort proteins or RNA (the machinery the gold set holds) are listed by that name, and so are the
 families whose TCDB entries are named as enzymes (:func:`enzyme_named_family`: at least ``ENZYME_NAMED_MIN_SHARE`` of the entries' names
 end an enzyme name and at most ``ENZYME_NAMED_MAX_TRANSPORT_SHARE`` say transport; TCDB's own tables, independent of the gold set: it
 lists a family such as 2.A.127, the "Enterobacterial Cardiolipin Transporter" family of phosphatases and LTA synthases, that no gold
 protein happens to call). The record keeps the rule's cross-validation (the list derived without a fold and applied to it) and the effect
 of other thresholds.
 
-**ConTP** (the user's decision of 2026-10-29, after T540): a ConTP call votes through the same data, by its nearest TC prototype
+**ConTP**: a ConTP call votes through the same data, by its nearest TC prototype
 (:meth:`TransportRules.prototype_verdict`): only a prototype of the solute subclasses that is not on the list, so a prototype of 4.C, 1.I or 3.D casts no vote
 and one data source serves both votes.
 
@@ -66,7 +66,7 @@ RECORD_FILE = ("tcdb", "transport_call_calibration.json")
 RULES_FORMAT = "1"
 RECORD_FORMAT = "1"
 
-#: The feature type of ConTP's rows (T540); a ``called`` row is judged by its nearest TC prototype (:meth:`TransportRules.prototype_verdict`).
+#: The feature type of ConTP's rows; a ``called`` row is judged by its nearest TC prototype (:meth:`TransportRules.prototype_verdict`).
 CONTP_FEATURE_TYPE = "transporter_contp"
 #: The qualifiers reconciliation writes on its view of a ``transporter_tc`` row, and of a called ``transporter_contp`` row (the evidence row is unchanged).
 #: The qualifier of the row's own, written by the ``tcdb`` annotator when the identity waiver of the coverage floors gave it its TC family.
@@ -106,7 +106,7 @@ TRANSPORT_WORDS = re.compile(
 )
 ENZYME_WORDS = re.compile(r"ase\b|synthase|synthetase", re.IGNORECASE)
 #: The identity waiver's rule: a point is eligible when its end-to-end precision is within this of the precision without the waiver
-#: (T538's ``PRECISION_TIE``), and the waiver is on only when an eligible point calls more transporters than no waiver.
+#: (the gold set's ``PRECISION_TIE``), and the waiver is on only when an eligible point calls more transporters than no waiver.
 WAIVER_PRECISION_TIE = 0.005
 WAIVER_IDENTITY_GRID = (0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50, 0.55, 0.60, 0.70, 0.80)
 

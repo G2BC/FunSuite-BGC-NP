@@ -1,5 +1,5 @@
 """Write ``ko_specificity.tsv``, the KEGG orthologs whose eggNOG-mapper transfer BGC Annotate does not trust alone (spec
-``docs/bgc_annotate.md`` §6.2 P4, §18.8 and §23; card T493, board decisions 58 and 59). A maintainer script: it needs the
+``docs/bgc_annotate.md`` §6.2 P4, §18.8 and §23). A maintainer script: it needs the
 network, and nothing else reads what it reads. ``funsuite`` never queries KEGG: not at setup, not at run time; reconciliation
 reads the committed table only.
 
@@ -19,7 +19,7 @@ The table follows the *R. edulis* annotation's four rules (Methods Report v2 §1
 Only the KOs with at least one flag are written (a KO the table lacks has none). The script reads KEGG's REST API ("made
 available only for academic use by academic users", https://www.kegg.jp/kegg/rest/) and KEGG's release notes page, once
 each, sending no identifier of the person who runs it (no e-mail, a User-Agent naming the project only), with the same
-helpers as ``build_primary_metabolism_kos.py`` (card T346), whose recording it keeps: every query and the sha256 of its
+helpers as ``build_primary_metabolism_kos.py``, whose recording it keeps: every query and the sha256 of its
 answer, the KEGG release and the date, in the table's header:
 
 * ``https://rest.kegg.jp/info/kegg``: each KEGG database's entry count and last update (it states no release number);
@@ -31,12 +31,11 @@ answer, the KEGG release and the date, in the table's header:
 * ``https://rest.kegg.jp/link/module/ko``: every KO's modules;
 * ``https://rest.kegg.jp/get/br:ko01008``: the members of BRITE ``ko01008``.
 
-FLAGGED FOR THE AGPL-3.0 PUBLIC-RELEASE REVIEW (board decision 13; ``NOTICE``, ``docs/third_party_licenses.md``): the KO
-identifiers, definitions and the flags KEGG's classification gives are KEGG data (Kanehisa Laboratories), committed on the
-terms of card T346 (the user's decision 42, option A, for ``primary_metabolism_kos.yaml``), whose silence about
-redistribution this table accepts too.
+The KO identifiers, definitions and the flags KEGG's classification gives are KEGG data (Kanehisa Laboratories), committed
+on the terms' silence about copying, as ``primary_metabolism_kos.yaml`` is (``NOTICE``, ``docs/third_party_licenses.md``
+section 4).
 
-The script stops when KEGG places a map, a module or a category the curation does not, when a fact the card cites does not
+The script stops when KEGG places a map, a module or a category the curation does not, when a cited fact does not
 hold (:data:`CITED_FLAGS`: LovB is R1, R2 and R4, the helvolic acid P450s R3, ACE1 R2), and when the same answers give other
 bytes. The same answers give the same bytes. Run from the repository root::
 
@@ -64,7 +63,6 @@ OUTPUT = HERE / "ko_specificity.tsv"
 PATTERNS = HERE / "ko_specificity_patterns.yaml"
 PRIMARY_SCRIPT = HERE.parent / "build_primary_metabolism_kos.py"
 VERSION = "1"
-DECISION_CARD = "T493"
 FLAGS = ("R1", "R2", "R3", "R4")
 USER_AGENT = "FunSuite-BGC-NP (build_ko_specificity.py)"
 BRITE_PKS = "ko01008"
@@ -87,7 +85,7 @@ SECONDARY_MODULE_CATEGORIES = ("Biosynthesis of terpenoids and polyketides", "Bi
 SHARED_MODULE_CLASSES: dict[str, str] = {
     "Terpenoid backbone biosynthesis": "the mevalonate and non-mevalonate isoprenoid precursor modules every cell with isoprenoids has",
 }
-#: Facts the card cites (the *R. edulis* audit's examples and spec §23): a KO and the flags it must carry in KEGG's answers.
+#: The cited facts (spec §23): a KO and the flags it must carry in KEGG's answers.
 CITED_FLAGS: dict[str, frozenset[str]] = {
     "K20981": frozenset({"R1", "R2", "R4"}),  # LovB, lovastatin nonaketide synthase
     "K15394": frozenset({"R2"}),  # ACE1, hybrid PKS-NRPS
@@ -98,7 +96,7 @@ CITED_FLAGS: dict[str, frozenset[str]] = {
     "K22727": frozenset({"R3"}),  # HelB4
     "K22728": frozenset({"R3"}),  # HelB3
 }
-#: KOs the card says KEGG treats as primary metabolism (spec §23 item 10): none may be flagged.
+#: KOs KEGG treats as primary metabolism (spec §23 item 10): none may be flagged.
 CITED_UNFLAGGED: tuple[str, ...] = ("K00002", "K01593", "K01113", "K01915")
 
 
@@ -326,7 +324,7 @@ def build(cache: Path) -> tuple[dict[str, Any], list[tuple[str, str, tuple[str, 
         if ko not in definitions:
             raise SystemExit(f"{ko} is no longer a KEGG ortholog")
         if by_ko.get(ko, set()) != expected:
-            raise SystemExit(f"{ko}: the card cites the flags {sorted(expected)}, the table has {sorted(by_ko.get(ko, set()))}")
+            raise SystemExit(f"{ko}: the cited flags are {sorted(expected)}, the table has {sorted(by_ko.get(ko, set()))}")
     for ko in CITED_UNFLAGGED:
         if ko in by_ko:
             raise SystemExit(f"{ko} is primary metabolism (spec §23 item 10) and carries the flags {sorted(by_ko[ko])}")
@@ -334,9 +332,8 @@ def build(cache: Path) -> tuple[dict[str, Any], list[tuple[str, str, tuple[str, 
     header = {
         "version": VERSION,
         "status": "listed",
-        "curation_status": "proposed",
-        "decision": "board decision 58 (the annotation pack of 2026-10-28), card T493",
-        "decision_card": DECISION_CARD,
+        "curation_status": "reviewed",
+        "decision": "a KO of secondary-metabolite maps, modules or definitions alone never informs a gene's level or name",
         "read_on": read_on,
         "release": {"kegg": base.release_line(notes), "info_kegg": base.info_lines(info, ("pathway", "brite", "module", "ko"))},
         "queries": queries,
@@ -369,23 +366,23 @@ def build(cache: Path) -> tuple[dict[str, Any], list[tuple[str, str, tuple[str, 
 COLUMNS = ("ko", "definition", *FLAGS)
 
 HEADER_TEXT = (
-    "The KEGG orthologs of BGC Annotate's KO specificity (docs/bgc_annotate.md §6.2 P4, §18.8; card T493, board decision 58).\n"
+    "The KEGG orthologs of BGC Annotate's KO specificity (docs/bgc_annotate.md §6.2 P4, §18.8).\n"
     "Written by src/funsuite_bgc_np/resources/kegg/build_ko_specificity.py from KEGG's REST API and release notes: edit the\n"
     "script and ko_specificity_patterns.yaml, not this file. Reconciliation (bgc_annotate/reconcile.py) reads it: an eggNOG-mapper\n"
-    "kegg_ko row whose KO carries a flag and that KofamScan does not support never informs a gene's level (card T493). The\n"
+    "kegg_ko row whose KO carries a flag and that KofamScan does not support never informs a gene's level. The\n"
     "sha256 of this file is part of the reconciliation version (§6.1 rule 2). The lines after the line '#---' are YAML.\n"
     "\n"
     "The KO identifiers, definitions and the flags KEGG's classification gives are KEGG's (Kanehisa Laboratories), copied as\n"
     "KEGG's REST API answered the queries listed under `queries`; nothing else of KEGG is copied. KEGG's terms, read 2026-10-21\n"
-    "for card T346 and unchanged for this table:\n"
+    "for the primary-metabolism list and unchanged for this table:\n"
     '  https://www.kegg.jp/kegg/legal.html: "KEGG is an original database product, copyright Kanehisa Laboratories."\n'
     '  "Academic users may freely use the KEGG website"; "Non-academic use of KEGG requires a commercial license." The page\n'
     "  says nothing about copying, committing or redistributing KEGG data or identifiers.\n"
     '  https://www.kegg.jp/kegg/rest/: "KEGG API at rest.kegg.jp is made available only for academic use by academic users."\n'
-    "As for primary_metabolism_kos.yaml (board decision 42, card T346 option A), the table is committed on the terms' silence:\n"
-    "FLAGGED FOR THE AGPL-3.0 PUBLIC-RELEASE REVIEW (board decision 13; NOTICE, docs/third_party_licenses.md). The script queried\n"
-    "KEGG once, run by the maintainer; nothing queries KEGG at setup or at run time. CURATION STATUS: PROPOSED (the R3 patterns\n"
-    "and the secondary-metabolite classes await the principal investigator's review).\n"
+    "As for primary_metabolism_kos.yaml, the table is committed on the terms' silence about copying, without a permission\n"
+    "of Kanehisa Laboratories (docs/third_party_licenses.md section 4).\n"
+    "The script queried KEGG once, run by the maintainer; nothing queries KEGG at setup or at run time. CURATION STATUS:\n"
+    "REVIEWED (the R3 patterns and the secondary-metabolite classes were read).\n"
 )
 #: The line that ends the prose of the header and opens its YAML (ko_evidence.parse_specificity reads what follows).
 HEADER_YAML_MARKER = "#---"

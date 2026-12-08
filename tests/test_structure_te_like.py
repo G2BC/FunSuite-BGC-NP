@@ -71,10 +71,10 @@ def flags_of(gene: Any) -> list[str]:
 
 
 class TestTheList:
-    def test_it_is_a_proposed_list_that_says_an_unsigned_row_fires(self):
-        assert RULES.version == "1.1.0" and RULES.curation_status == "proposed"
+    def test_it_is_a_signed_list_and_says_that_an_unsigned_row_would_fire_too(self):
+        assert RULES.version == "1.1.0" and RULES.curation_status == "confirmed"  # every row of the table is signed
         header = "\n".join(line for line in (RESOURCES / "structure_search" / "te_like_units.tsv").read_text(encoding="utf-8").splitlines() if line.startswith("#"))
-        assert "curation_status: proposed" in header and "NOT inert" in header and "THE FLAG CHANGES NOTHING" in header
+        assert "curation_status: confirmed" in header and "NOT be inert" in header and "THE FLAG CHANGES NOTHING" in header
 
     def test_only_te_specific_rows_fire_and_an_excluded_or_vetoed_row_never_does(self):
         fired = set(RULES.units)
@@ -358,7 +358,7 @@ class TestReconciliation:
         (flag,) = [f for f in gene.flags if f.flag == "structure_te_like"]
         assert "the structural neighbour afdbclusters:" in flag.reason and "ipf:IPR000477 (Reverse transcriptase domain)" in flag.reason
         assert "Reverse transcriptase domain-containing protein" in flag.reason and "'reverse transcriptase'" in flag.reason
-        assert "funsuite-heuristic:structure-te-like, list 1.1.0, proposed" in flag.reason and "unchanged" in flag.reason
+        assert "funsuite-heuristic:structure-te-like, list 1.1.0, confirmed" in flag.reason and "unchanged" in flag.reason
         assert set(flag.evidence_ids) <= {row.evidence_id for row in hit_rows("transposon_fold_unit_and_name")} and flag.evidence_ids
         assert "structure_te_like" in gene.summary
 
@@ -414,7 +414,7 @@ class TestReconciliation:
         result = run([*hit_rows("transposon_fold_unit_and_name", "G1"), *hit_rows("kinase_with_rnase_h_like_fold", "G2")], tool_runs=RUNS)
         assert result.summary["flags"]["structure_te_like"] == 1
         resource = result.summary["resources"][ste.TABLE_NAME]
-        assert resource["version"] == "1.1.0" and resource["curation_status"] == "proposed" and len(resource["sha256"]) == 64
+        assert resource["version"] == "1.1.0" and resource["curation_status"] == "confirmed" and len(resource["sha256"]) == 64
 
     def test_an_old_row_without_the_target_name_still_flags_by_its_units(self):
         rows = hit_rows("transposon_fold_unit_and_name")

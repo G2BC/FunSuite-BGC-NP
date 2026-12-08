@@ -5303,7 +5303,6 @@ def _ko_summary(
             "curation_status": header.get("curation_status"),
             "kegg_release": release.get("kegg") if isinstance(release, Mapping) else None,
             "kos_flagged": len(table.flags),
-            "decision_card": header.get("decision_card"),
         },
         "support": {
             "annotator": rule.support_annotator,
@@ -5701,7 +5700,7 @@ def _run_summary(
             "maps": len(ko_maps),
             "kegg_release": kegg_release,
             "status": res.ko_document.get("status") or ("listed" if res.kos else "empty"),
-            "decision_card": res.ko_document.get("decision_card"),
+            "curation_status": res.ko_document.get("curation_status"),
             "note": (
                 "the primary-metabolism KO list is empty: P4 flags no gene"
                 if not res.kos

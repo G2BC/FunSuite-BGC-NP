@@ -354,8 +354,8 @@ def build(cache: Path) -> dict[str, Any]:
     return {
         "version": VERSION,
         "status": "listed",
-        "decision": "board decision 42 (the user, 2026-10-21): card T346, option A",
-        "decision_card": "T346",
+        "curation_status": "reviewed",
+        "decision": "the KEGG orthologs of the named primary-metabolism maps flag a gene as a housekeeping candidate",
         "read_on": read_on,
         "release": {
             "kegg": release_line(notes),
@@ -379,12 +379,12 @@ def build(cache: Path) -> dict[str, Any]:
 
 
 HEADER = (
-    "# The primary-metabolism KEGG orthologs of BGC Annotate's rule P4 (docs/bgc_annotate.md §6.2 P4, §23; card T346).\n"
+    "# The primary-metabolism KEGG orthologs of BGC Annotate's rule P4 (docs/bgc_annotate.md §6.2 P4, §23).\n"
     "# Written by src/funsuite_bgc_np/resources/build_primary_metabolism_kos.py from KEGG's REST API and release notes:\n"
     "# edit the script, not this file. Reconciliation (bgc_annotate/reconcile.py) reads `kos`: a gene whose eggNOG KEGG\n"
     "# ortholog (eggnog_mapper's kegg_ko rows) is listed, and that no miner calls a core gene, is a housekeeping_candidate,\n"
-    "# and housekeeping_likely at a BGC edge unless its own class gives it a role or it is the candidate captain (card\n"
-    "# T392). The sha256 of this file is part of the reconciliation version (§6.1 rule 2).\n"
+    "# and housekeeping_likely at a BGC edge unless its own class gives it a role or it is the candidate captain.\n"
+    "# The sha256 of this file is part of the reconciliation version (§6.1 rule 2).\n"
     "#\n"
     "# The map ids, titles and KEGG Orthology identifiers below are KEGG's (Kanehisa Laboratories), copied as KEGG's REST\n"
     "# API answered the queries listed under `queries`; nothing else of KEGG is copied. KEGG's terms, read 2026-10-21:\n"
@@ -393,9 +393,16 @@ HEADER = (
     "#   page says nothing about copying, committing or redistributing KEGG data or identifiers.\n"
     '#   https://www.kegg.jp/kegg/rest/: "KEGG API at rest.kegg.jp is made available only for academic use by academic\n'
     '#   users."\n'
-    "# The user chose to commit the list anyway (board decision 42, card T346 option A), accepting the terms' silence:\n"
-    "# FLAGGED FOR THE AGPL-3.0 PUBLIC-RELEASE REVIEW (board decision 13; NOTICE, docs/third_party_licenses.md). The\n"
-    "# script queried KEGG once, run by the maintainer; nothing queries KEGG at setup or at run time.\n"
+    "# The list is committed on the terms' silence about copying, without a permission of Kanehisa Laboratories\n"
+    "# (NOTICE, docs/third_party_licenses.md section 4). The script queried KEGG once, run by the maintainer; nothing\n"
+    "# queries KEGG at setup or at run time.\n"
+    "#\n"
+    "# CURATION STATUS: REVIEWED. The 49 maps kept and the 26 maps and 6 categories left out were read: no\n"
+    "# secondary-metabolite map is on the list, and several primary categories are not (glycan biosynthesis, the\n"
+    "# carbohydrate maps outside central carbon), so the list under-flags rather than over-flags. Three kept maps hold\n"
+    "# enzymes whose fungal products are signalling oxylipins (linoleic and alpha-linolenic acid metabolism, and\n"
+    "# arachidonic acid metabolism): a gene whose only KEGG ortholog is one of them is a housekeeping_candidate, and\n"
+    "# housekeeping_likely only at a cluster edge where its own class gives it no role.\n"
 )
 
 

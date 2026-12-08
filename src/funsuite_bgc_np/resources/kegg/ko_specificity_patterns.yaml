@@ -1,14 +1,15 @@
 # R3 of BGC Annotate's KO specificity table: the KEGG orthologs whose KEGG definition names the compound one pathway makes
-# (docs/bgc_annotate.md §18.8 and §6.2 P4; card T493, board decision 58). Read by build_ko_specificity.py, which writes the
+# (docs/bgc_annotate.md §18.8 and §6.2 P4). Read by build_ko_specificity.py, which writes the
 # table (ko_specificity.tsv) from KEGG's answers and this file; nothing reads this file at setup or at run time (the table
 # records its sha256).
 #
-# CURATION STATUS: PROPOSED. The template below and the list of products it leaves out are a first reading of KEGG's own
-# definitions, made for the principal investigator to review (the card: "versioned pattern list, PI-reviewed"). A change here
-# is a new `version` and a rebuilt table, and the table's header says which version it was built from.
+# CURATION STATUS: REVIEWED. The template below and the list of products it leaves out were read against KEGG's own
+# definitions: the template reads a product only where the definition says "<product> biosynthesis", and the two exclusion
+# patterns keep the cell's own structures (wall, capsule, O-antigen, flagellum, pilus) and its cofactors and primary
+# products out of the flag. A change here is a new `version` and a rebuilt table, and the table's header says which version
+# it was built from.
 version: '1'
-curation_status: proposed
-decision_card: T493
+curation_status: reviewed
 description: >-
   A KO is R3 when the part of its KEGG definition after the gene symbols reads "<product> biosynthesis ..." and the product is
   not one of the cells' own structures or cofactors below: "helvolic acid biosynthesis cytochrome P450 monooxygenase" (K21445),

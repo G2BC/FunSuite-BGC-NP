@@ -1,4 +1,4 @@
-# The messages of antiSMASH's active-site finder and the integrity state each one gives (T534; docs/bgc_annotate.md §7.1 "The active-site finder
+# The messages of antiSMASH's active-site finder and the integrity state each one gives (docs/bgc_annotate.md §7.1 "The active-site finder
 # as integrity evidence", §16.9).
 #
 # antiSMASH 8.0.4 `--asf` (`antismash.modules.active_site_finder`) writes, for each domain it checked, a list of sentences into the JSON
@@ -23,15 +23,15 @@
 # per checked domain. The `scaffold matched <motif>` half of a KS or AT sentence is not part of the state: it is the qualifier
 # `scaffold_matched` (with `scaffold_motif`) of the row, evidence beside the label.
 #
-# `curation_status: proposed`. The state of each sentence is FunSuite's reading of antiSMASH's own words (a catalytic residue found or not
-# found); which domains' loss blocks E1 is policy P16's `asf_blocking_domains`, decided there and reviewed by the PI with the rest of
-# the policies.
+# `curation_status: reviewed`. The state of each sentence is FunSuite's reading of antiSMASH's own words (a catalytic residue found or not
+# found), read sentence by sentence against the module's own source; which domains' loss blocks E1 is policy P16's
+# `asf_blocking_domains`, decided and reviewed there with the rest of the policies.
 #
 # Placeholders: `{name}` is `True` or `False`, as Python wrote the bool.
 
 version: "1.0.0"
 antismash_version: "8.0.4"
-curation_status: proposed
+curation_status: reviewed
 source: "antiSMASH 8.0.4, antismash/modules/active_site_finder/analysis.py (the funsuite-antismash env), read 2026-10-29"
 method_name: antismash-asf  # the method of the rows: upstream:antismash-asf@<antiSMASH version>
 

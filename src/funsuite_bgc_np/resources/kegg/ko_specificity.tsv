@@ -1,26 +1,25 @@
-# The KEGG orthologs of BGC Annotate's KO specificity (docs/bgc_annotate.md §6.2 P4, §18.8; card T493, board decision 58).
+# The KEGG orthologs of BGC Annotate's KO specificity (docs/bgc_annotate.md §6.2 P4, §18.8).
 # Written by src/funsuite_bgc_np/resources/kegg/build_ko_specificity.py from KEGG's REST API and release notes: edit the
 # script and ko_specificity_patterns.yaml, not this file. Reconciliation (bgc_annotate/reconcile.py) reads it: an eggNOG-mapper
-# kegg_ko row whose KO carries a flag and that KofamScan does not support never informs a gene's level (card T493). The
+# kegg_ko row whose KO carries a flag and that KofamScan does not support never informs a gene's level. The
 # sha256 of this file is part of the reconciliation version (§6.1 rule 2). The lines after the line '#---' are YAML.
 #
 # The KO identifiers, definitions and the flags KEGG's classification gives are KEGG's (Kanehisa Laboratories), copied as
 # KEGG's REST API answered the queries listed under `queries`; nothing else of KEGG is copied. KEGG's terms, read 2026-10-21
-# for card T346 and unchanged for this table:
+# for the primary-metabolism list and unchanged for this table:
 #   https://www.kegg.jp/kegg/legal.html: "KEGG is an original database product, copyright Kanehisa Laboratories."
 #   "Academic users may freely use the KEGG website"; "Non-academic use of KEGG requires a commercial license." The page
 #   says nothing about copying, committing or redistributing KEGG data or identifiers.
 #   https://www.kegg.jp/kegg/rest/: "KEGG API at rest.kegg.jp is made available only for academic use by academic users."
-# As for primary_metabolism_kos.yaml (board decision 42, card T346 option A), the table is committed on the terms' silence:
-# FLAGGED FOR THE AGPL-3.0 PUBLIC-RELEASE REVIEW (board decision 13; NOTICE, docs/third_party_licenses.md). The script queried
-# KEGG once, run by the maintainer; nothing queries KEGG at setup or at run time. CURATION STATUS: PROPOSED (the R3 patterns
-# and the secondary-metabolite classes await the principal investigator's review).
+# As for primary_metabolism_kos.yaml, the table is committed on the terms' silence about copying, without a permission
+# of Kanehisa Laboratories (docs/third_party_licenses.md section 4).
+# The script queried KEGG once, run by the maintainer; nothing queries KEGG at setup or at run time. CURATION STATUS:
+# REVIEWED (the R3 patterns and the secondary-metabolite classes were read).
 #---
 # version: '1'
 # status: listed
-# curation_status: proposed
-# decision: board decision 58 (the annotation pack of 2026-10-28), card T493
-# decision_card: T493
+# curation_status: reviewed
+# decision: a KO of secondary-metabolite maps, modules or definitions alone never informs a gene's level or name
 # read_on: '2026-10-28'
 # release:
 #   kegg: KEGG Release 120.0, October 1, 2026
@@ -78,8 +77,8 @@
 # r3_patterns:
 #   file: ko_specificity_patterns.yaml
 #   version: '1'
-#   curation_status: proposed
-#   sha256: a7ac043615de660be9b9f9376754eec1381664e9a23799e2ee390e8d69a55135
+#   curation_status: reviewed
+#   sha256: a241611013655df5bf76541bd9d3b67a2d9b5d415122b3583b0799c97fee7e3c
 # counts:
 #   kos_in_kegg: 28558
 #   kos_flagged: 1770

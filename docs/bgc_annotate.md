@@ -983,8 +983,8 @@ ingested at all).
   transport through the same data as a TCDB row (a prototype of the solute subclasses 1.A, 1.B, 2.A or 3.A that is not in a family on the list; a
   prototype of 4.C, 1.I, 3.D, class 5, 8 or 9 casts no vote)**); (3) **a Pfam transporter family** (a Pfam match of InterProScan's run that is one of the listed
   accessions: PF07690 MFS_1, PF00083 Sugar_tr, PF00664 ABC_membrane, PF01061 ABC2_membrane, PF12698, PF13520 and PF00324 amino acid permeases, PF02535
-  Zip, PF00230 MIP, PF01545 Cation_efflux, PF00122 E1-E2_ATPase, PF00689 and PF00690 (the C- and N-terminal domains of the P-type cation ATPases); `curation_status: proposed`, the
-  principal investigator reviews the list; every accession is a family the class map's transport classes already name, a test keeps the two inside
+  Zip, PF00230 MIP, PF01545 Cation_efflux, PF00122 E1-E2_ATPase, PF00689 and PF00690 (the C- and N-terminal domains of the P-type cation ATPases); `curation_status: reviewed`, the
+  list was read family by family against those classes; every accession is a family the class map's transport classes already name, a test keeps the two inside
   each other). ConTP cannot create the role: it has no output for a protein that is not a transporter (it was trained on transporters only), so a
   vote is only unlocked for a protein a class or a reference already calls a transporter (the gate decides *whether the role may be given*, never
   *which class a protein has*), and an annotator that did not run or did not assess the protein (ConTP's `not_assessed` row, over 2,000 residues)
@@ -1003,8 +1003,8 @@ ingested at all).
   falls from 8 to 0. Each gene was compared field by field: only `role` of those eight changes (and the summaries' lists of the annotators that ran).
   **Policies 1.29.0 and class map 1.6.0 decide which TCDB rows are a "TCDB call" at all (§21 item 12).** A
   `transporter_tc` row counts as a transport vote (**`tcdb_transport_vote`**) only when its TC number is in the solute-transport subclasses **1.A, 1.B, 2.A or 3.A**
-  and not on a list of families and TCDB entries that hold enzymes or protein and RNA machinery (`resources/tcdb/transport_calls.yaml`, `curation_status: proposed`:
-  the principal investigator reviews it; `bgc_annotate/tcdb_transport.py`, `TransportRules.verdict`). Reconciliation writes the vote, its basis (`solute_subclass`,
+  and not on a list of families and TCDB entries that hold enzymes or protein and RNA machinery (`resources/tcdb/transport_calls.yaml`, `curation_status: reviewed`:
+  every exclusion was read with the measurement that listed it; `bgc_annotate/tcdb_transport.py`, `TransportRules.verdict`). Reconciliation writes the vote, its basis (`solute_subclass`,
   `putative_class`, `excluded_entry`, `excluded_family`, `subclass_not_solute`, `class_not_transport`) and, for a row that does not vote, the reason on its own view of
   each row, once per protein; the evidence rows are unchanged. Everything that said "a TC row of a membrane transport class" reads that vote: the class map's
   `tcdb_transport_system` (and `mfs_transporter`, `abc_transporter`, `p_type_atpase`, which also take their subclass from a voting row only), the mismatch above, the
@@ -1420,7 +1420,7 @@ ingested at all).
   **in a cluster** when a BGC lists it (always a BGC a detector called), and a gene no BGC lists is in none: every annotated gene of a genome is in one. A gene's anchoring of its BGC for P4 and P13 is what its own rows give (a core call or an E1-E3 biosynthetic role the call decides), not the role its place gives it afterwards.
 
   **The four steps (policies 1.56.0, P20 rule version 2).** The rule is one of four that decide what a gene with NO role vote is; the first step that applies gives the role.
-  **4a** `regulation`: a confirmed E1 reference (its name) or a KofamScan-assigned KO (its definition) that is the protein's best-scoring KofamScan hit (`rank_by_score` 1: `policies.P20.fallbacks.ko_rank`, `curation_status: proposed`; the class map states the same gate in each KO identifier of these classes, and a row that records no rank is not at rank 1; step 4c's enzyme signs, P4, P14, P17 and the names read every assigned KO as before) whose name is a transcription factor's (`policies.P20.fallbacks.transcription_factor_name`: patterns
+  **4a** `regulation`: a confirmed E1 reference (its name) or a KofamScan-assigned KO (its definition) that is the protein's best-scoring KofamScan hit (`rank_by_score` 1: `policies.P20.fallbacks.ko_rank`, `curation_status: reviewed`; the class map states the same gate in each KO identifier of these classes, and a row that records no rank is not at rank 1; step 4c's enzyme signs, P4, P14, P17 and the names read every assigned KO as before) whose name is a transcription factor's (`policies.P20.fallbacks.transcription_factor_name`: patterns
   `\btranscription factor\b` and `\btranscription(al)? (regulator|regulatory protein|activator|repressor)\b`; excluded: general transcription factors, TFII-family names and anything with "subunit", so "transcription
   initiation factor TFIID subunit 5" is no match); it reads the name of a reference and the definition of a KO, evidence the gene carries, and never the gene's own product or symbol (§29: no role reads those); it extends P12 and a transcription-factor call still decides when there is one. **4b** `signaling`: a gene with an InterProScan GO term at or under
   `kinase_roots`, whatever its other signs (this REPLACES the kinase exclusion above; a sugar kinase, `GO:0016301`, is not a protein kinase and stays an enzyme). **4c** the signs and P1's cluster membership, as above.
@@ -1932,7 +1932,7 @@ predictions) and has one reader per module for the rest.
    `modules["antismash.modules.active_site_finder"]` (`--asf`; in the default profile `full`) holds, for each domain it checked, the
    sentences of its twelve analyses (`antismash/modules/active_site_finder/analysis.py`, 8.0.4): `pairings` is `[domain_id, [sentence, ...]]`.
    Every sentence stays whole in the domain's `antismash_active_site` row. The harvest also reads each through
-   `bgc_annotate/antismash_asf_messages.yaml` (package data, `curation_status: proposed`, written from that source file: one entry per format string with
+   `bgc_annotate/antismash_asf_messages.yaml` (package data, `curation_status: reviewed`, written from that source file: one entry per format string with
    the domain it is written on, `bgc_annotate/antismash_asf.py`), which says what it means:
 
    | domain | sentence (`{x}` is `True` or `False`) | meaning | state |
@@ -3296,8 +3296,10 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
    carry no experimental evidence (UniProt's FUNCTION comment is a curator's inference, ECO:0000305), so the rule keeps
    neither, and the decision keeps Q9Y7D3 with the citation PMID:10334994 (Kennedy et al. 1999, the lovastatin cluster
    paper) and PMID:19781329 (Huang and Li 2009, the cloning of the regulatory gene lovE); its row is `confirmed`, the
-   other 59 stay `auto` (the maintainers have not reviewed the rule's choice of every
-   characterized ortholog, and it is kept as built without confirming it). The rest
+   other 92 (the 60 kept and the 33 left out, LovE's row aside) are `reviewed`: the table was read seed by seed and
+   gene by gene and kept as the rule built it. Six kept rows are global regulators that act without a DNA-binding
+   domain (laeA and the velvet-complex proteins veA, velB and VEL2): a match gives the role `regulation` at E3 and no
+   DNA-binding claim. The rest
    (one organism per seed, the optional `funregulation` lists) stays as built (every
    ortholog the rule keeps; no other list). `funsuite setup --tools tf_known_regulators` downloads
    those sequences from UniSave, refuses any whose sequence key is not the pinned one, and builds the DIAMOND database
@@ -3381,7 +3383,8 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
    known-regulator database, InterProScan and SMIPS replayed from a real chunk, the TF annotator and DIAMOND run for real):
    the three resource files were rebuilt by `build_tf_resources.py` with the same inputs offline (the earlier cache): only
    `te_domains.tsv` changed, its 147 rows' `curation_status` `proposed` to `confirmed` and nothing else in a row;
-   `tf_domains.tsv`, `known_regulators.tsv` (the 59 rule rows stay `auto`, LovE's `confirmed`) and the database
+   `tf_domains.tsv`, `known_regulators.tsv` (its rule rows were `auto` when this was measured, LovE's `confirmed`; they say `reviewed`
+   now) and the database
    `funsuite setup --tools tf_known_regulators` builds are untouched, so no setup is rerun. Of the 89 files of the
    tree's `bgc_annotate/` that both runs hold, 87 are byte-identical (the evidence tables of every annotator, the
    exports, the counts table `bgc_genes.tsv`, every gene's role, level, class, flags, conflicts and summary: 177 genes,
@@ -3602,7 +3605,9 @@ residues a cited source makes essential for a family and labels each domain's in
 role or a level (§3.3): reconciliation reads the labels (P9, P16; E2 needs integrity `competent` for the family, §5).
 
 1. **The rules** (`src/funsuite_bgc_np/resources/catalytic_rules.yaml`, package data, written by
-   `resources/build_catalytic_rules.py`: edit the script's curation, never the file). One rule per family, each with its
+   `resources/build_catalytic_rules.py`: edit the script's curation, never the file). The file says
+   **`curation_status: reviewed`** (`catalytic_rules.RULES_STATUSES`, `proposed` or `reviewed`; another word stops the run, naming
+   the file), and the report records it in the `rules` block beside the file's version. One rule per family, each with its
    Pfam models (pinned by accession version, HMMER `CKSUM`, length and the sha256 of the model's text), its sites on each
    model (a **match state** and the residues allowed there; `essential` or supporting), its cited reference proteins
    (UniProtKB, pinned by entry and sequence version and sequence key) with the residue each cites at each site and the
@@ -4099,21 +4104,27 @@ reconciliation (class consistency, P1's P450 identity) and integrity confirm or 
       `reference_homology` write `e1_withheld` on a hit that the entry-level reading would have made an E1 candidate (E3 with the reason);
       it was removed (that hit is E1 again, with `function_withheld`). **Users re-run `funsuite setup --tools refhits`** (the
       pre-flight refuses databases of an earlier builder version and names the command).
-    - **The patterns are data and await the maintainers' review** (`resources/refhits/function_sentence_patterns.yaml`, `version` 1.0.0,
-      `curation_status: proposed`): the verbs (3rd person, base, participle, -ing, by kind), the nouns of a transformation,
-      the membership, phenotype and localisation patterns, the hedges and negations, the clause boundaries. The verb and pattern lists are
-      left to the maintainers: **approval is pending**. `tests/test_refhits_claims.py` pins what they decide on
-      real sentences.
-    - **Validation (provisional).** `tests/fixtures/annotation/claims/validation_sample.tsv` holds 275 sentences drawn by a
+    - **The patterns are data and the lists are approved** (`resources/refhits/function_sentence_patterns.yaml`, `version` 1.1.0,
+      `curation_status: approved`): the verbs (3rd person, base, participle, -ing, by kind), the nouns of a transformation,
+      the membership, phenotype and localisation patterns, the hedges and negations, the clause boundaries. 1.1.0 changes no pattern:
+      it records that the lists were read on the samples below. `tests/test_refhits_claims.py` pins them on real sentences, and a
+      change to the file asks for `funsuite setup --tools refhits` once (the manifest holds the file's sha256).
+    - **Validation.** `tests/fixtures/annotation/claims/validation_sample.tsv` holds 275 sentences drawn by a
       seeded hash from the 39,555 experimentally evidenced `FUNCTION` sentences of the pinned file (150 of the category
       `activity`, 125 of the others, for the maintainers and a second annotator: `validation_sample.blind.tsv` has no category).
       One annotator, the one who wrote the patterns, read them blind (the sentence, the entry and its own names; 5 of the
       275 not blind): 149 of the 150 sentences called `activity` are activities (0.993; the miss is ice nucleation, a
       phase transition); of the 160 sentences that annotator called activity, the patterns call 149 (0.93; the others are
-      compound sentences where a membership pattern wins, a plural subject, "mediates the transport of"). A fresh draw of 60
-      `activity` sentences with another seed (`heldout_activity_check.tsv`), read after the patterns were final, gave 57
-      (0.95); two of its three misses were then fixed, the third is the complex as the agent. The pass criterion (two
-      annotators, `activity` precision of 0.90 or more) is **not yet met**: the second annotator and the maintainers have not read it.
+      compound sentences where a membership pattern wins, a plural subject, "mediates the transport of"). Because the patterns were
+      tuned on earlier draws of that sample, **the approval rests on a held-out draw**: 60 further `activity` sentences with another
+      seed (`heldout_activity_check.tsv`), read after the patterns were final and read **twice, by two annotators independently**
+      (the fixture holds both labels, the second reading's note on every sentence it refuses, and the sentences' own entries). Two of
+      the draw's three misses were fixed after the first reading, so the patterns call **58 of the 60** `activity` today; of those 58
+      both readings find **57 to be activities (0.983)**, above the pass criterion (two annotators, an `activity` precision of 0.90 or
+      more). Both refuse the same sentence, `RAD10_YEAST` ("Along with RAD1 forms an endonuclease ...": the agent is the two-protein
+      complex, not the entry's protein, and the patterns still read it as an activity). The two readings differ on one sentence of the
+      60, `PENE_PENTH`, where a by-phrase names the entry's own protein inside a clause about another gene's reaction; the patterns no
+      longer call it an activity, so it is not among the 58.
     - **Known limits of the rule as decided**: a membership pattern wins over an activity in the same sentence unless the
       verb is "catalyzes" (432 experimentally evidenced sentences of the 2026_03 file have both, 428 of them with another verb; "Binds X and is required for
       Y" is membership); a regulator or a transporter whose text says no assay is E3 (gliZ, gliA, atrC); "involved in" is
@@ -5587,7 +5598,7 @@ a transporter's consistency with its topology is reconciliation's (P7).
     a TCDB snapshot change or another rule the record and `TOOL_DEFAULTS` are changed together (the test fails until they agree).
 
 12. **Which TCDB calls count as transport, and the identity waiver of the coverage floors**
-    (`bgc_annotate/tcdb_transport.py`, `resources/tcdb/transport_calls.yaml` (the data, `curation_status: proposed`),
+    (`bgc_annotate/tcdb_transport.py`, `resources/tcdb/transport_calls.yaml` (the data, `curation_status: reviewed`),
     `resources/tcdb/transport_call_calibration.json` (the record), `tests/benchmark/tcdb_transport_calls.py`, `tests/test_tcdb_transport_calls.py`; policies 1.29.0,
     class map 1.6.0, no vocabulary change; the rows' rules are those of `ROWS_VERSION` 3). **Why.** The calibrated floors left two kinds of error that no floor separates
     (item 11): TCDB families and entries that hold enzymes or machinery (540 of the 5,290 gold negatives get a TC family of a transport class, 199 of the 689 with a
@@ -5598,7 +5609,7 @@ a transporter's consistency with its topology is reconciliation's (P7).
     (it was the putative class `tcdb_putative_transport_system`; the measurement below puts its calls at 2 true to 57 false with a helix, so the package's data lists no
     putative class: `putative_classes: []`, and `["9"]` restores that behaviour exactly) and class 8 (accessory factors, which never voted). **The list** (the families and
     TCDB entries, the protein DIAMOND's best hit names, `ref_id` `<TC number>|<accession>`, of the solute subclasses that hold enzymes or machinery; each with
-    its `reason` and `measured` block in the data, `curation_status: proposed`: the principal investigator reviews it) has three bases and a stated rule for each
+    its `reason` and `measured` block in the data, `curation_status: reviewed`: every exclusion was read with its measurement) has three bases and a stated rule for each
     (`tcdb_transport.py`): (1) **`machinery_name`**: the 20 families whose TCDB name says they move, insert or sort proteins or RNA, or build the complexes that do
     (the calibration's machinery stratum: Sec, Tim/Tom, the peroxisomal importer, ESCRT-III, TREX, the ER insertion and retrotranslocation complexes, the i-AAA protease, `1.A.101` Pex11
     ...), solutes they are not; (2) **`enzyme_named_entries`**: the families at least half of whose TCDB entries have a name that ends an enzyme name (`-ase`,
@@ -6020,7 +6031,7 @@ is a `failed` tool run with the reason and a warning, and the report then has no
    applied: the file, the values it reads from `TOOL_DEFAULTS["bgc_annotate"]` and the KO list; the second the sha256 of
    the class map with the TE table it names) and `metadata.reconciliation` (the version, the resources, the thresholds and
    switches in force, the genes per role, level and class, the flags, the conflicts per policy, the
-   genes with a reaction class, P4's KO list (`p4`: `kos`, `maps`, `kegg_release`, `status`, `decision_card` and a
+   genes with a reaction class, P4's KO list (`p4`: `kos`, `maps`, `kegg_release`, `status`, `curation_status` and a
    `note`, which says plainly when the list is empty) and P7's ABC order table
    (`p7_abc_domain_order`: `subfamilies_recorded`, `orders`, the TC subfamily to its order, and a `note`; 11 subfamilies
   , §6.2 P7).
@@ -6645,6 +6656,36 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     scaffold gene is the NRPS-like enzyme `SSB0005217.1_g00160` (E1; 57 % identical to the didemethylasterriquinone D synthetase TdiA). No other field of
     any gene changes in either set.
 
+25. **Every other list a rule reads says it was reviewed, the integrity rules say so too, and no project-internal identifier reaches a run
+    summary (no policy, class-map or vocabulary change).** *What.* The tables that were still proposals when item 22 was written were read and
+    signed off, each in its own file and with what the reading found in its header: `resources/tcdb/transport_calls.yaml` (the 28 TCDB exclusions,
+    `reviewed`), `resources/curated_match/reference_gene_roles.yaml` (the role of a reference cluster's gene, `reviewed`),
+    `resources/curated_bgc/compound_name_rules.yaml` (the compound names PubChem is not asked for, `reviewed`),
+    `resources/kegg/ko_specificity_patterns.yaml` with the table it writes and `resources/primary_metabolism_kos.yaml` (the KEGG-derived lists,
+    `reviewed`), `resources/gene_prediction/pfam_starfish_families.tsv` and `pfam_mobile_element_families.tsv` (Step 0's two Pfam lists,
+    `reviewed`), `resources/structure_search/te_like_units.tsv` (84 rows, every one `confirmed`), `resources/tf/known_regulators.tsv` (its 92
+    `auto` rows become `reviewed`; LovE's row was already `confirmed`), `bgc_annotate/antismash_asf_messages.yaml` (`reviewed`),
+    `resources/catalytic_rules.yaml` (`reviewed`) and `resources/refhits/function_sentence_patterns.yaml` (1.1.0, `approved`). The nine
+    proposals of `resources/tf/tf_candidates_proposed.tsv` stay `deferred` and nothing reads them; `resources/curated_bgc/synonyms.tsv` keeps its
+    one `proposed` row (the structure PubChem holds for it is the iron complex, §29). **No pattern, rule, row, threshold or gate changes with a
+    status.** *What the readings record.* The claim patterns rest on a held-out draw of 60 `activity` sentences
+    (`tests/fixtures/annotation/claims/heldout_activity_check.tsv`) read twice, independently: the patterns call 58 of the 60 `activity` today,
+    and both readings find 57 of those 58 to be activities (**0.983**, above the pass mark of 0.90 for two annotators). Both readings refuse the
+    same sentence, where the agent is a two-protein complex and not the entry's own protein; they differ on one sentence of the 60, which the
+    patterns no longer call an activity. The KEGG review keeps the 49 maps and states two reservations in the file: no map of secondary
+    metabolism is kept, and three kept maps (linoleic, alpha-linolenic and arachidonic acid metabolism) hold the oxylipin enzymes of fungi, whose
+    genes are therefore `housekeeping_candidate`. The regulator review keeps the six global regulators of the list (laeA, veA, velB, VEL2) that
+    have no DNA-binding domain: the role they give is `regulation` at E3, which makes no DNA-binding claim. The integrity rules keep the reading
+    the project chose: a site no alignment reads is `not_assessed`, never a loss (§4.4). *As built.* `catalytic_rules.yaml` carries
+    `curation_status` (`catalytic_rules.RULES_STATUSES`: `proposed` or `reviewed`; another word stops the run, naming the file), and the report
+    records it in the integrity `rules` block beside the file's version. The reconciliation summary states the review status of the KEGG lists
+    (`ko_evidence.specificity_table.curation_status`, `p4.curation_status`) and **no longer holds a project-internal identifier**, which the
+    public-repository rule keeps out of anything a reader sees. *Measured.* Nothing a run computes moves: a status is read, recorded and never
+    applied. Three of the sign-offs change the checksum of a committed resource that setup installs an asset from, so a host that annotates with
+    them re-runs that one setup tool once: `funsuite setup --tools refhits` (the claim patterns, about 112 MB and five minutes),
+    `funsuite setup --tools tf_known_regulators` (the known-regulator database, seconds) and `funsuite setup --tools curated_bgc` (the compound
+    name rules). The pre-flight names the command itself when the sha256 it recorded is not the one the package holds.
+
 ## 24. The CUPP annotator (`cupp`)
 
 The annotator `cupp` (`src/funsuite_bgc_np/bgc_annotate/cupp_groups.py`; the release, setup, pre-flight and run in
@@ -7186,8 +7227,8 @@ scope). It writes evidence, never a role or a level (§3.3).
      a module or a category it does not, or no longer gives a fact it cites (LovB K20981 is R1, R2 and R4; ACE1 K15394, PsoA
      K15390 and K15391 are R2; the four helvolic-acid P450 KOs are R3; K00002, K01593, K01113 and K01915 carry no flag).
      **The table's KEGG identifiers and definitions stay under KEGG's terms (`NOTICE`, `docs/third_party_licenses.md`
-     section 4), and the table is `curation_status: proposed`: the R3 pattern list and the choice of secondary-metabolite classes await the principal
-     investigator's review.**
+     section 4), and the table is `curation_status: reviewed`: the R3 pattern list and the choice of secondary-metabolite classes were read
+     against KEGG's own definitions.**
    - *Support* (S1; **there is no S2**, UniProt writes no KO cross-references since release 2020_06, so a Swiss-Prot
      reference corroborates no KO): a KofamScan row of the same KO on the same protein that is an assigned `kegg_ko` row or a
      `kegg_ko_candidate` with `score_ratio` at least `ko_support_min_score_ratio` (`TOOL_DEFAULTS["bgc_annotate"]`, 0.5, inclusive:
@@ -7772,7 +7813,7 @@ can only *unlock* a role that a class of the class map or a characterized refere
    blocks the launch of a ticked box that would fail it (naming `funsuite setup --tools contp` and the box to untick) and sends `contp: false` only when unticked.
 8. **P7 and the Af293 measurement** (§6.2 P7). The role `transport` needs a transmembrane segment that a TM source assessed **and one of three
    votes**: a TCDB call, a ConTP call (a `called` row whose nearest prototype is of a solute-transport subclass not on the list of excluded entries) or a Pfam transporter family (data in `annotation_policies.yaml`,
-   `curation_status: proposed`); with no TM source that assessed the protein a TC subfamily, or a ConTP call and a TCDB call together, keep the
+   `curation_status: reviewed`); with no TM source that assessed the protein a TC subfamily, or a ConTP call and a TCDB call together, keep the
    role flagged `tm_unchecked`; a protein a TM tool found soluble stays withheld. On the cached Af293 tree (1,066 genes, 53 BGCs; DeepTMHMM2 and
    InterProScan from the earlier run, TCDB, MEROPS, localization and the other annotators from the cache), `funsuite bgc-annotate` with
    `contp` on the 1,065 distinct proteins: **154 called, 25 not assessed (every one over 2,000 residues: 2,019 to 8,515), 886 beyond the
@@ -7843,7 +7884,7 @@ never a novelty claim.
      is true, `backbone.hit` stays false, no backbone gene counts as missing and the other checks stand. Without a backbone identity S2 is out of reach, so the label is S3 (or S1
      for a same-species match that pairs every gene), never S4 for the backbone alone. The rule is the same one, so the same six entries; a row with no `entry_class` (an older
      report, a FunBGCs entry) gets no exemption.
-2. **Gene roles of the reference** (`funsuite-heuristic:reference-gene-role`, `curation_status: proposed`, until the maintainers review it): a missing reference gene costs what its role says.
+2. **Gene roles of the reference** (`funsuite-heuristic:reference-gene-role`, `curation_status: reviewed`): a missing reference gene costs what its role says.
    The role is MIBiG's own function category where the entry has one (`Scaffold biosynthesis` backbone; `Tailoring`, `Precursor biosynthesis`, `Activation / processing`
    tailoring; `Regulation`; `Transport`; 66 of the 452 active fungal entries), else the genes MIBiG names in the biosynthesis section (a gene of a module, a synthase of a
    terpene class: backbone), else a keyword rule on the curated protein name (FunBGCs' protein names are descriptive, "nonribosomal peptide synthetase GliP"; MIBiG's are
@@ -8945,7 +8986,7 @@ The state is read from the annotator's tool run (`resistance_block.run_state`): 
 | Gene table | a **Resistance** column, drawn only when some gene is a candidate or has a bacterial AMR profile | the words; "Matches bacterial AMR profile <name> (Resfams; bacterial model set)" for an R1 row (a resemblance that informs no level, E5), a documented configuration under a matched candidate |
 | Evidence drawer | a **Resistance** term for a gene with a candidate, a co-location or an AMR profile (not for a gene whose only block is the run's "not assessable"), with the marker, the copies, the position, the documented family and the producer's own sentence, and the rows behind it in the same evidence-rows table as the other rows; the marker's OrthoDB description stays in the row's own label ("OrthoDB group: ...") and is never printed as the gene's function | "Conserved single-copy gene in this cluster" for a co-location |
 | Step page | the run's **value**: `Resistance candidates: 17 candidate genes in 14 clusters`, `0` for a run that was assessed and found none, `not assessable` for a Gene Prediction single sequence (**undefined is never `0`**); the overview table gets a "Resistance candidates" column (the candidate genes of each cluster) only when some cluster has one | the tooltip of the value (and the same words in an `sr-only` description) holds the state in the words used for the block, the producer's recorded reason, the count of clusters with no candidate, how many candidates the panel could not read ("not read" is not a finding of no match) and the standing sentence; an annotator that failed draws no value |
-| About page | HMMER 3.4 via pyhmmer (`wrapped`), the BUSCO odb12.2 datasets (`heuristic`: BUSCO's own program is not run), the self-resistance rule (`heuristic`, constants measured and kept, the cluster-level block behind the release gate of §33.12, the panel `proposed` for the maintainers to review), Resfams (`wrapped`, run by antiSMASH), **FunARTS `not integrated`** with one sentence of reason, and a card "Resistance: Self-Resistance Is Not Antifungal Susceptibility" | the standing sentence; FunSuite does not annotate how a strain responds to antifungal drugs (clinical resistance is a separate annotation, not built yet; the page says only that FunSuite does not annotate it). `README.md` carries the same rows |
+| About page | HMMER 3.4 via pyhmmer (`wrapped`), the BUSCO odb12.2 datasets (`heuristic`: BUSCO's own program is not run), the self-resistance rule (`heuristic`, constants measured and kept, the cluster-level block behind the release gate of §33.12, the panel `reviewed`), Resfams (`wrapped`, run by antiSMASH), **FunARTS `not integrated`** with one sentence of reason, and a card "Resistance: Self-Resistance Is Not Antifungal Susceptibility" | the standing sentence; FunSuite does not annotate how a strain responds to antifungal drugs (clinical resistance is a separate annotation, not built yet; the page says only that FunSuite does not annotate it). `README.md` carries the same rows |
 
 The standing sentence is a tested string: "Self-resistance candidates concern a cluster's own product. They are not antifungal-susceptibility predictions and say nothing about clinical resistance." (`annotationRecord.test.mjs` parses it, the wording table and the two states). No source file of the web and no record it holds contains "resistant to", "antifungal resistance", "confers resistance", "mechanism of action" or "resistance gene" (`frontendGuidelines.test.mjs` scans every source; `annotationRecord.test.mjs` every string of every view). Tests: `resistance.records.json` (real Af293 datasets of live runs, and three cases DERIVED from them by the producer's own code: a matched candidate, a bacterial AMR profile and a Gene Prediction single sequence), `annotationRecord.test.mjs` (14 checks, 41 mutants), `resistanceRender.test.mjs` (12 renders), the resistance block of `frontendGuidelines.test.mjs`.
 
@@ -9029,7 +9070,7 @@ proteins, 13.8 %. It is shown as a **flag and nothing else**:
 - **Nothing else moves.** No role, class, level, reaction class, EC, conflict or name changes, and **the flag changes no name**: a transposon protein keeps the product name its structural label gives it (rung `N6d`, for example
   "reverse transcriptase domain-containing protein"), exactly as without the flag. The naming code (`product_names.py`, `naming.py`, `signature_names.py`) does not read the flag or the list (a test scans their source), and the gene's product is
   decided before the flag is (a flagged gene keeps its name, transposon proteins included).
-- **The list** is `resources/structure_search/te_like_units.tsv` (`curation_status: proposed`: the principal investigator signs it) plus the transposon Pfam families (`tf/te_domains.tsv`) and InterPro entries
+- **The list** is `resources/structure_search/te_like_units.tsv` (every row `confirmed`: the list is signed) plus the transposon Pfam families (`tf/te_domains.tsv`) and InterPro entries
   (`tf/te_signatures_added.tsv`) already signed as transposon-specific for the transposable-element classes. A row is a unit (`pf:`, `ipf:`, `isf:`, `clan:`, `cath:`, `ssf:`) or a case-insensitive pattern on the target's name, of kind
   `te_specific` (fires), `excluded` (judged and left out, matches nothing, and removes an imported unit) or `veto` (a host gene: telomerase). **Unlike a naming table, an unsigned row of this list is not inert**: it fires the flag,
   because the flag is a review aid that changes nothing; the table's header says so. **The tyrosine-recombinase units are not on the list** (InterPro IPR013762, IPR011010 and IPR002104, CATH 1.10.443.10, SCOP SSF56349 and the 18 phage-integrase

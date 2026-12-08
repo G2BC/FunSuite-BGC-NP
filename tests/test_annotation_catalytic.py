@@ -346,6 +346,7 @@ class TestTheRules:
             "protein_kinase_catalytic_triad",
         ]
         assert RULE_SET.pfam_release == "38.2" and RULE_SET.interproscan == "6.0.3.0" and RULE_SET.version == "7"
+        assert RULE_SET.curation_status == "reviewed"  # every rule was read with the references it cites
         assert len(RULE_SET.by_model) == 44
         data = yaml.safe_load(RULES.read_text(encoding="utf-8"))
         resolved = data["pubmed_ids_resolved"]
@@ -370,6 +371,15 @@ class TestTheRules:
         named |= {n for group in re.findall(r"PubMed:([\d, ]+)", RULES.read_text(encoding="utf-8")) for n in re.findall(r"\d+", group)}
         assert named <= set(resolved)
         assert all(entry["title"] and entry["year"].isdigit() for entry in resolved.values())
+
+    def test_the_file_says_it_was_reviewed_and_another_status_is_refused(self):
+        document = yaml.safe_load(RULES.read_text(encoding="utf-8"))
+        assert document["curation_status"] == "reviewed" and cr.RULES_STATUSES == ("proposed", "reviewed")
+        header = "\n".join(line for line in RULES.read_text(encoding="utf-8").splitlines() if line.startswith("#"))
+        assert "curation_status: reviewed" in header and "never a loss" in header
+        assert cr.parse_rules({**document, "curation_status": None}).curation_status == "proposed"  # a file that names none
+        with pytest.raises(cr.CatalyticRulesError, match="curation_status is one of"):
+            cr.parse_rules({**document, "curation_status": "signed"})
 
     def test_the_rules_left_out_are_listed_with_why(self):
         left = {entry["what"]: entry["why"] for entry in RULE_SET.left_out}

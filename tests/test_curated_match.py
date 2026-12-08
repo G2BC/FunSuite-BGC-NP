@@ -133,7 +133,7 @@ class TestGeneRoles:
         assert [g.searchable for g in genes] == [True, True, False]
 
     def test_the_resource_is_what_the_records_say_it_is(self) -> None:
-        assert ROLES.curation_status == "proposed" and ROLES.version == "1"
+        assert ROLES.curation_status == "reviewed" and ROLES.version == "1"
         assert ROLES.record()["method"] == "funsuite-heuristic:reference-gene-role"
 
 

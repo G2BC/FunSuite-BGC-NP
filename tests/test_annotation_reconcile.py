@@ -428,7 +428,7 @@ def putative_class_9() -> rc.Resources:
 
 def ko_document(kos: list[str]) -> str:
     """A KO list file of P4 holding ``kos`` (a test of P4 that needs a list of its own, not the package's)."""
-    return yaml.safe_dump({"version": "test", "status": "listed" if kos else "empty", "decision_card": "T346", "maps": [], "kos": kos})
+    return yaml.safe_dump({"version": "test", "status": "listed" if kos else "empty", "curation_status": "reviewed", "maps": [], "kos": kos})
 
 
 @pytest.fixture(autouse=True)
@@ -482,11 +482,11 @@ class TestTheResources:
                 assert all(i.startswith("IPR") for i in matcher.interpro), klass.id
 
     def test_the_primary_metabolism_list_is_drawn_from_named_kegg_maps_with_their_release_and_queries(self):
-        """Decision 42 (card T346, option A): the orthologs of named KEGG Metabolism maps, 01110 and the secondary-metabolite
-        maps left out, with the maps, the KEGG release and every query recorded, and the terms quoted."""
+        """The orthologs of named KEGG Metabolism maps, 01110 and the secondary-metabolite maps left out, with the maps, the
+        KEGG release and every query recorded, and the terms quoted."""
         res = rc.load_resources()
         doc = res.ko_document
-        assert doc["status"] == "listed" and doc["decision_card"] == "T346" and doc["version"] == "1"
+        assert doc["status"] == "listed" and doc["curation_status"] == "reviewed" and doc["version"] == "1"
         named = set(doc["categories_named"])
         assert named == {
             "Carbohydrate metabolism",
@@ -527,7 +527,8 @@ class TestTheResources:
         assert all(len(query["sha256"]) == 64 and query["lines"] > 0 for query in doc["queries"])
         text = (RESOURCES / rc.KO_FILE).read_text()
         assert "https://www.kegg.jp/kegg/legal.html" in text and "Non-academic use of KEGG requires a commercial license" in text
-        assert "made available only for academic use by academic" in text and "board decision 13" in text
+        assert "made available only for academic use by academic" in text and "committed on the terms' silence about copying" in text
+        assert "CURATION STATUS: REVIEWED" in text  # the maps kept and the maps left out were read
 
     def test_the_orthologs_of_the_left_out_secondary_metabolite_steps_are_not_listed(self):
         """The glutathione S-transferase and gamma-glutamyl cyclotransferase (00480: gliotoxin's GliG and GliK), the UbiA
@@ -1079,7 +1080,7 @@ class TestP4Housekeeping:
         res = resources_with(kos=ko_document([]))
         result = run([ev("eggnog_mapper", "kegg_ko", "K00001", "G1"), pfam("PF00891", "G2")], res=res)
         assert not gene_of(result).flags and result.summary["p4"]["kos"] == 0
-        assert "flags no gene" in result.summary["p4"]["note"] and result.summary["p4"]["decision_card"] == "T346"
+        assert "flags no gene" in result.summary["p4"]["note"] and result.summary["p4"]["curation_status"] == "reviewed"
         line = rc.reconciliation_line(report_of(result))
         assert "P4: the primary-metabolism KO list is empty: P4 flags no gene" in line
 
@@ -1400,10 +1401,10 @@ class TestKoSpecificityTable:
         for ko in ("K00002", "K01593", "K01113", "K01915", "K01638"):
             assert table.flags_of(ko) == (), ko
 
-    def test_ko_specificity_header_records_every_query_the_release_and_the_decision_13_flag(self):
+    def test_ko_specificity_header_records_every_query_the_release_and_the_terms_of_the_kegg_content(self):
         table = self.table()
         header = table.header
-        assert header["curation_status"] == "proposed" and header["decision_card"] == "T493"
+        assert header["curation_status"] == "reviewed" and "decision_card" not in header
         assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", header["read_on"]) and header["release"]["kegg"].startswith("KEGG Release")
         assert [query["url"] for query in header["queries"]] == [
             "https://rest.kegg.jp/info/kegg",
@@ -1417,7 +1418,7 @@ class TestKoSpecificityTable:
         ]
         assert all(re.fullmatch(r"[0-9a-f]{64}", query["sha256"]) and query["lines"] > 0 for query in header["queries"])
         text = (RESOURCES / "kegg" / "ko_specificity.tsv").read_text(encoding="utf-8")
-        assert "FLAGGED FOR THE AGPL-3.0 PUBLIC-RELEASE REVIEW (board decision 13" in text and "CURATION STATUS: PROPOSED" in text
+        assert "committed on the terms' silence about copying" in text and "CURATION STATUS:\n# REVIEWED" in text
         assert "https://www.kegg.jp/kegg/legal.html" in text and "made available only for academic use by academic users" in text
         # the counts of the header are the table's
         assert header["counts"]["kos_flagged"] == len(table.flags)
@@ -1429,7 +1430,7 @@ class TestKoSpecificityTable:
         patterns = (RESOURCES / "kegg" / "ko_specificity_patterns.yaml").read_text(encoding="utf-8")
         assert header["r3_patterns"]["sha256"] == hashlib.sha256(patterns.encode("utf-8")).hexdigest()
         document = yaml.safe_load(patterns)
-        assert document["curation_status"] == "proposed" and header["r3_patterns"]["version"] == str(document["version"])
+        assert document["curation_status"] == "reviewed" and header["r3_patterns"]["version"] == str(document["version"])
 
     @pytest.mark.parametrize(
         ("edit", "says"),
@@ -1584,7 +1585,7 @@ class TestKoWithheldFromTheLevel:
         assert summary["ko_rows_checked"] == 3 and summary["ko_rows_flagged"] == 3 and summary["ko_rows_withheld"] == 1
         assert summary["ko_rows_by_support"] == {"kofamscan_assigned": 1, "kofamscan_score_ratio": 0, "none": 2}
         assert summary["withheld_kos"] == {LOVB: 1} and summary["genes_with_withheld_ko"] == 1
-        assert summary["specificity_table"]["curation_status"] == "proposed" and summary["support"]["min_score_ratio"] == 0.5
+        assert summary["specificity_table"]["curation_status"] == "reviewed" and summary["support"]["min_score_ratio"] == 0.5
         assert "KO evidence: 1 unsupported pathway-specific eggNOG KO row(s) withheld from the level" in rc.reconciliation_line(report_of(result))
         assert "KO evidence" not in rc.reconciliation_line(report_of(run([egg_ko("K00001")])))  # nothing to say: nothing said
 
@@ -2365,9 +2366,9 @@ class TestTcdbRowsThatAreNoTransportVote:
         assert rc.reconciliation_version(other, rc.thresholds()).split("-")[0] != rc.reconciliation_version(res, rc.thresholds()).split("-")[0]
         database = next(d for d in rc.resource_databases(res) if d.name == rc.TC_CALLS_NAME)
         assert (database.sha256, database.version) == (res.tc_calls.sha256, res.tc_calls.version)
-        assert res.tc_calls.curation_status == "proposed"
+        assert res.tc_calls.curation_status == "reviewed"
         resources = run([tc("2.A.1"), *tm(n=6)]).summary["resources"]
-        assert resources[rc.TC_CALLS_NAME] == {"version": res.tc_calls.version, "sha256": res.tc_calls.sha256, "curation_status": "proposed"}
+        assert resources[rc.TC_CALLS_NAME] == {"version": res.tc_calls.version, "sha256": res.tc_calls.sha256, "curation_status": "reviewed"}
 
     def test_the_class_map_asks_for_the_vote_wherever_it_matches_a_tcdb_family(self):
         res = rc.load_resources()

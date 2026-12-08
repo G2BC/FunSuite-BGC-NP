@@ -387,7 +387,7 @@ policies:
       a protein class ONLY through the class map's own identifiers (the Pfam and InterPro accessions of the class lists) applied to the FAMILY units of its label, and ONLY for a gene that has no sequence class (none from a domain, a family, a reference or the class of an E1
       reference); the superfamily units name no class. It never gives a role (a role needs a class at E3 or better, and the row counts at E4), a reaction class or an EC number, and no mechanism that would raise it above E4 is built. A gene that rests on structural evidence alone
       is unknown_conserved at E4 with a class, and its summary says so. The row carries the gene's Gene Prediction flag weak_gene_model, which reconciliation reads to nothing.
-      Review flag (T785): a gene whose FINAL role is unknown or unknown_conserved and that has a structure_hit row whose label carries a transposon-specific unit of resources/structure_search/te_like_units.tsv (or one of the signed Pfam families
+      Review flag: a gene whose FINAL role is unknown or unknown_conserved and that has a structure_hit row whose label carries a transposon-specific unit of resources/structure_search/te_like_units.tsv (curation_status confirmed; or one of the signed Pfam families
       and InterPro entries of the TE tables), or whose target's name matches a transposon-specific pattern of it, carries structure_te_like, the reason naming the units or the pattern and the target. The flag changes no role, class, level,
       reaction class, EC, conflict or name (a transposon protein keeps the name its structural label gives it, rung N6d); the naming code never reads the list.
     feature_type: structure_hit

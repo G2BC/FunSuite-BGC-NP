@@ -1,10 +1,10 @@
-# Names that are not ONE compound (T597, board decision 68, D-C4: "families and polymers get no structure").
+# Names that are not ONE compound ("families and polymers get no structure").
 #
 # `funsuite setup --tools curated_bgc` asks PubChem for the structure of a compound NAME only if the name is one compound. A name that
 # one of the rules below matches is not asked: its compound has `structure_source: none` and the rule's id as the `reason`. The first rule
 # that matches decides, in the order of this file. A rule is a Python regular expression searched, case-insensitively, in the name as
 # the table shows it (whitespace and dashes normalised), or `names`: a list of exact names. MIBiG's own structure of a compound is never
-# suppressed by a rule: the rules only stop a name from being SEARCHED. The PI's synonym table (`synonyms.tsv`) is applied before them.
+# suppressed by a rule: the rules only stop a name from being SEARCHED. The maintainers' synonym table (`synonyms.tsv`) is applied before them.
 #
 # Every rule lists `examples` (names it must match) and `counter_examples` (names it must not match): `tests/test_curated_bgc_compounds.py`
 # runs them. A rule exists because a PubChem search by that kind of name finds nothing, or something that is not the compound: of the
@@ -12,11 +12,11 @@
 # `compound 8`, `compound 9`, `compound 11`, `aflatoxins`, `sesquiterpenes`, `verticillins`, `emerimicins` and `enniatin` (one congener of the
 # family, C33H57N3O9) each to a compound, and none of these is one.
 #
-# `curation_status: proposed`: written by the code's author from that list; the PI reviews it. A change to the rules or to this status makes
+# `curation_status: reviewed`: the eight rules were read one by one against that list, each with the examples and counter-examples a test runs. A change to the rules or to this status makes
 # the pre-flight of `curated_bgc` ask for `funsuite setup --tools curated_bgc` again (the file's sha256 is in the manifest) and moves no
 # structure unless a name starts or stops being searched (the cache of PubChem answers is kept).
 version: "1"
-curation_status: proposed
+curation_status: reviewed
 rules:
   - id: sequence_record_title
     description: >-
@@ -113,7 +113,7 @@ rules:
 
   - id: family_name
     description: >-
-      The singular name of a family that PubChem resolves to one congener. Exact names, added by the PI as they are found.
+      The singular name of a family that PubChem resolves to one congener. Exact names, added as they are found.
     names:
       - "enniatin"
     examples:

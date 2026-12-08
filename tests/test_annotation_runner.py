@@ -726,7 +726,7 @@ class TestReconciliationInTheRunner:
         ]
         assert report.reconciliation_version == report.metadata["reconciliation"]["version"]
         p4 = report.metadata["reconciliation"]["p4"]
-        assert p4["status"] == "listed" and p4["kos"] > 0 and p4["decision_card"] == "T346"  # decision 42: the KEGG map list
+        assert p4["status"] == "listed" and p4["kos"] > 0 and p4["curation_status"] == "reviewed"  # the KEGG map list
         again = _run(sample, [search, context()])
         assert [g.model_dump() for g in again.genes] == [g.model_dump() for g in report.genes]
         assert [b.model_dump() for b in again.bgcs] == [b.model_dump() for b in report.bgcs]
