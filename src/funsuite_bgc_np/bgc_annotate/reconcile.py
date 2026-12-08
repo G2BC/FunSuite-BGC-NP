@@ -9,7 +9,7 @@ a gene's ``role``, ``level``, ``integrity``, ``flags``, ``conflicts`` and ``summ
   from ``TOOL_DEFAULTS["bgc_annotate"]``;
 - ``resources/annotation_class_map.yaml``: a domain or family of the rows -> a protein class -> its default role, in
   precedence order (``curation_status: proposed``, T282 calibrates); the transposable-element classes also read two package
-  tables, ``resources/tf/te_domains.tsv`` and the signed additions ``resources/tf/te_signatures_added.tsv`` (card T776);
+  tables, ``resources/tf/te_domains.tsv`` and the signed additions ``resources/tf/te_signatures_added.tsv``;
 - ``resources/primary_metabolism_kos.yaml``: P4's KEGG orthologs, the orthologs of named KEGG primary-metabolism maps
   (board decision 42, card T346: written once by ``resources/build_primary_metabolism_kos.py``, which records the maps,
   their KEGG release and every query; nothing queries KEGG at setup or at run time). An empty list makes P4 flag no gene,
@@ -599,7 +599,7 @@ TE_SIGNATURE_COLUMNS = (
 
 
 def _te_signatures(text: str, te_pfam: frozenset[str]) -> dict[str, tuple[frozenset[str], frozenset[str]]]:
-    """``tf/te_signatures_added.tsv`` (card T776): the signed signatures a transposable-element class matches beside ``te_domains.tsv``, by
+    """``tf/te_signatures_added.tsv``: the signed signatures a transposable-element class matches beside ``te_domains.tsv``, by
     kind, as ``(Pfam accessions, InterPro accessions)``. The table is read strictly: its columns, one row for each accession, an accession
     of its ``db`` (``Pfam`` ``PF`` + 5 digits, ``InterPro`` ``IPR`` + 6), a known ``kind`` and ``curation_status``, a ``domesticated`` row that says why
     (``kind_basis``) and no Pfam family that ``te_domains.tsv`` already holds (the two tables are kept apart, so one signature has one table)."""

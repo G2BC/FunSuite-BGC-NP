@@ -677,7 +677,8 @@ Rules:
    table) and the transposable-element-specific signatures of the project's table `resources/tf/te_signatures_added.tsv` (`signature_table`
    of the class map, kind `te_specific`: Pfam PF03184, PF13358, PF05699, PF14214, PF25597, PF22936, PF30863, PF30901 and PF16297 and InterPro
    IPR038717, IPR047655 and IPR001584, and two families added after a check of the literature, IPR045249 (the Harbinger transposase-derived nucleases, HARBI1-like) and IPR053134
-   (the RNA-directed DNA polymerase homologs, the reverse transcriptase of the Ty3 and other retroelements), `curation_status: proposed`, each row naming its reference, an InterPro entry matching a domain row of ANY member integrated in it, so the integrase catalytic core
+   (the RNA-directed DNA polymerase homologs, the reverse transcriptase of the Ty3 and other retroelements), signed with the other rows
+   (`curation_status: confirmed`), each row naming its reference, an InterPro entry matching a domain row of ANY member integrated in it, so the integrase catalytic core
    is reached through a PROSITE profile as well as through Pfam `rve`; and
    the CCHC zinc knuckle PF00098 / IPR001878 and the RNase H domain PF00075 / IPR002156,
    rows of kind `te_fallback`, which the class map lists under `match.fallback`: they give the class only to a gene with NO other class and no confirmed E1 reference, see below); `domesticated_transposase` (listed first, so it names the gene's
@@ -6685,6 +6686,62 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     them re-runs that one setup tool once: `funsuite setup --tools refhits` (the claim patterns, about 112 MB and five minutes),
     `funsuite setup --tools tf_known_regulators` (the known-regulator database, seconds) and `funsuite setup --tools curated_bgc` (the compound
     name rules). The pre-flight names the command itself when the sha256 it recorded is not the one the package holds.
+
+26. **The seven roles for genes whose function is known and is not biosynthetic are reviewed, the nineteen family classes and their names are
+    kept, and the PTH11-like class says the family and not the fold (class map 1.21.2; no policy, vocabulary or identifier change).** *What.* The
+    roles added for the cargo of a Starship (`signaling`, `nonself_recognition`, `meiotic_drive`, `virulence`, `stress_resistance`,
+    `dna_chromatin`, `other_cellular`) and the classes that give them were read gene by gene on the kept results and kept, with the reservations
+    below stated rather than removed. On the 368 Starships: `signaling` 552 genes (the protein-kinase class 535, an InterProScan kinase GO term
+    17), `nonself_recognition` 327 (NLR-like 282, HET 34, HeLo 11), `meiotic_drive` 134, `stress_resistance` 86 (arsenic 66, formaldehyde 20),
+    `dna_chromatin` 325 (histone modifiers 127, DNA repair and replication 99, chromatin readers 99), `other_cellular` 500 (a family class 247, an
+    assigned KO or a characterized non-enzyme reference 253), `virulence` 0.
+    - **`meiotic_drive` keeps both of its entries**: the SPOK N-terminal domain (99 genes) and the PANTHER family named for the group (all 134).
+      **35 of the 134 rest on the family alone**: a truncated or divergent copy on a Starship may lose either part, and the family entry is named
+      for this group.
+    - **`virulence` stays a derived role, and a count of it is a count under a declared host.** It needs an association the virulence table or
+      PHI-base supports *and* a host the run was told about (§32); the kept batch declares none and holds no rows of the virulence annotators, so
+      it shows 0. From the InterProScan rows the batch does hold, the reviewed table would support an association for **51 genes in 42 Starships
+      under an undeclared host** (the entries of the `both` track) and for more under a declared animal or plant host. A paper that reports the
+      role says which host the run declared.
+    - **`other_cellular` keeps its widened meaning**: a family class may give it (and `dna_chromatin`) with no characterized reference and no
+      assigned KO. Without that route the 247 genes of the family classes would read `unknown_conserved`.
+    - **`stress_resistance` keeps the arsenate-reductase calls** whose fold (the low-molecular-weight phosphotyrosine phosphatase) is shared with
+      ordinary phosphatases: the assigned KofamScan ortholog is what separates them, and it is the evidence the role rests on (20 genes).
+    - **The nine classes that give a role and the four additions are kept** (`docs/features_and_rules.md` BA-58; `aph_like_phosphotransferase`
+      never a resistance, the phosphotransferase and cyclin names read last). **The two transposable-element families are signed**
+      (`resources/tf/te_signatures_added.tsv`, IPR045249 the Harbinger-derived nucleases and IPR053134 the RNA-directed DNA polymerase homologs,
+      `curation_status: confirmed`): they already gave their class, and signing them also puts their units on the structural-neighbour review list
+      (§34), where an unsigned row is not read. The two regulator families of the transcription-factor list (IPR053157, IPR052635) were already
+      `confirmed`, with the review's references in the row, and are kept.
+    - **The ten classes that name a family and give no role are kept, and the PTH11-like class is renamed.** Its generic name is **"PTH11-like
+      integral membrane protein"** where it read "rhodopsin domain-containing protein": the family is the PTH11-like seven-transmembrane proteins
+      of the Pezizomycotina and the entries' own rhodopsin-domain name says nothing of the function. *Measured* (the replay below): **no gene's
+      name changes**, because a class that says `product_name_last` is read after every other naming rung and the InterPro entry IPR049326 names
+      those genes itself. Of the 78 Starship genes with the class, 73 are named "rhodopsin domain-containing protein" from that entry's own name
+      and 5 from a PANTHER identifier; the 29 carriers of the two genomes are all named from the entry. So the new name reaches a gene only where
+      nothing else names it. Making those genes read a PTH11-like name would need a signed row for the entry or for the PANTHER signature
+      (`resources/naming/`), which is **not built**.
+    - **The families left out after the literature check stay out** (the Est1/Ebs1-like family, the BED zinc-finger family, the hotdog-fold
+      thioesterases, asparaginase II, the Ras-cAMP regulator family, the kinesin light chain family and the viral polyprotein family), each with
+      the reason in `docs/features_and_rules.md` BA-58, and the two held PANTHER signatures stay held (no table holds a signature InterPro has not
+      integrated).
+    - **The order stays**: a family class decides a gene's role over an inference from a sign (an accepted EC number, an enzyme KO, a GO term), as
+      it does for every other class of the map. Five genes of the kept Starships take their role that way (three dynamin-like GTPases with an
+      accepted EC number, two Harbinger-derived genes with an enzyme KO).
+    - **The ten classes that keep the catalytic reading keep it** (the NLR-like, spore-killer, RING-finger, Hsp70, BCS1, dynamin-like,
+      transposable-element, domesticated-transposase, Starship-captain and TCDB accessory-factor classes): each holds an activity a residue rule
+      could read, and saying "nothing to read" for it would hide a loss. The fifteen classes that say `no_catalytic_residue` keep it.
+    - **The 175 genes that read `nonself_recognition` from one broad family stay, and the fact is stated**: of the 327, 175 carry no NACHT, NB-ARC
+      or NPHP3-like domain and take the role from the PANTHER family IPR053137 alone (median length 236 residues; the class never takes a
+      detector's core call away). A report that gives the role names the identifier it came from, and a paper that counts the role says how many
+      rest on a family name alone.
+    - **The MADS-box superfamily stays off the transcription-factor list**: the list holds the MADS-box domain and the SRF-type family, and the
+      113 Starship genes that carry the superfamily alone (89 to 237 residues) keep no role.
+    *Measured.* A replay of the reconciliation on the kept results with the renamed class and the two signed rows (two genomes, 2,200 annotated
+    genes; 368 Starships, 25,294 genes; no tool ran): **no gene changes** role, level, class, subclass, EC number, flag, conflict, product or
+    summary, in either set. The signed rows change what the structural-neighbour flag reads, and no kept run holds a row of that opt-in annotator.
+    The reasons of the signed table were rewritten to state the rule rather than who asked for it: a unit's reason is printed in a flag's own
+    reason, so a reader sees it.
 
 ## 24. The CUPP annotator (`cupp`)
 

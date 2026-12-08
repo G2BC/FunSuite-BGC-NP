@@ -108,25 +108,25 @@ class TestTheList:
     def test_the_broad_folds_are_judged_and_left_off_the_list(self, unit: str):
         assert unit not in RULES.units and unit in RULES.excluded_units
 
-    def test_the_rows_already_signed_for_the_te_classes_are_read_and_the_ambiguous_ones_stay_out(self):
+    def test_the_rows_signed_for_the_te_classes_are_read_and_the_ambiguous_ones_stay_out(self):
         signed = [line.split("\t") for line in (RESOURCES / "tf" / "te_signatures_added.tsv").read_text(encoding="utf-8").splitlines()[1:]]
-        specific = {(cells[0], cells[1]) for cells in signed if cells[6] in ("te_specific", "te_fallback") and cells[10] == "confirmed"}  # a fallback signature (T788) is a transposon signature all the same
+        specific = {(cells[0], cells[1]) for cells in signed if cells[6] in ("te_specific", "te_fallback") and cells[10] == "confirmed"}  # a fallback signature is a transposon signature all the same
         assert specific and all((f"pf:{acc}" if db == "Pfam" else f"ipf:{acc}") in RULES.units for acc, db in specific)
-        # a row that is only proposed (a family added after a check of the literature, waiting for the principal investigator) is not signed yet: the list does not read it
-        proposed = {cells[0] for cells in signed if cells[10] == "proposed"}
-        assert proposed == {"IPR045249", "IPR053134"} and not {f"ipf:{acc}" for acc in proposed} & set(RULES.units)
+        # every row of the table is signed now, the two families added after a check of the literature included, so the list reads them all
+        assert not any(cells[10] == "proposed" for cells in signed)
+        assert {"ipf:IPR045249", "ipf:IPR053134"} <= set(RULES.units)
         ambiguous = {cells[0] for cells in signed if cells[6] == "excluded"}
-        assert ambiguous == {"IPR000953", "IPR023780", "PF00385", "PF00533", "PF27041", "PF27039", "PF05970", "PF02171"}  # eight since T788 moved the CCHC knuckle and the RNase H domain
+        assert ambiguous == {"IPR000953", "IPR023780", "PF00385", "PF00533", "PF27041", "PF27039", "PF05970", "PF02171"}  # eight: the CCHC knuckle and the RNase H domain were moved to te_fallback
         assert ambiguous and not any(unit.split(":")[1] in ambiguous for unit in RULES.units)
         assert "pf:PF00078" in RULES.units and "ipf:IPR000477" in RULES.units and "pf:PF14529" in RULES.units
 
     @pytest.mark.parametrize("unit", ["pf:PF00098", "ipf:IPR001878", "pf:PF00075", "ipf:IPR002156"])
-    def test_t788_the_cchc_knuckle_and_the_rnase_h_domain_are_on_the_list_through_the_te_signatures_table(self, unit: str):
-        """The user (2026-11-12): "include these two CCHC knuckle and RNase H signatures in TE classes". The four rows of ``te_signatures_added.tsv`` are ``te_fallback`` now (they rank below a functional class
-        in the TE class, the user's answer "Rank below functional"), and the list reads them as units that fire: the ranking is the class map's and means nothing to a flag on a dark gene; no row of
-        ``te_like_units.tsv`` names them (one table signs a signature, and a second row would be a second decision)."""
+    def test_the_cchc_knuckle_and_the_rnase_h_domain_are_on_the_list_through_the_te_signatures_table(self, unit: str):
+        """The four rows of ``te_signatures_added.tsv`` are ``te_fallback`` (they rank below a functional class in the TE class), and the list reads them as units that fire: the ranking is the
+        class map's and means nothing to a flag on a dark gene; no row of ``te_like_units.tsv`` names them (one table signs a signature, and a second row would be a second decision)."""
         assert unit in RULES.units and unit not in RULES.excluded_units
-        assert RULES.units[unit].basis == ste.BASIS_TE_SIGNATURES and RULES.units[unit].kind == "te_specific" and "T788" in RULES.units[unit].reason
+        assert RULES.units[unit].basis == ste.BASIS_TE_SIGNATURES and RULES.units[unit].kind == "te_specific"
+        assert "ranked below every functional class" in RULES.units[unit].reason
         assert not any(entry.key == unit for entry in RULES.entries)
 
     @pytest.mark.parametrize(

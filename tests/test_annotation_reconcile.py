@@ -4782,13 +4782,13 @@ class TestTransposableElementSignatures:
     PFAM = ("PF03184", "PF13358", "PF05699", "PF14214", "PF25597", "PF22936", "PF30863", "PF30901", "PF16297")
     INTERPRO = ("IPR038717", "IPR047655", "IPR001584")
     DOMESTICATED = ("IPR050863",)
-    #: Two families added later, kind te_specific and curation_status proposed, each with the reference that was checked through doi.org in its reason (the BED zinc-finger family IPR052035 was
-    #: checked and left out: the list of transcription factors holds the BED domain, so five genes it calls regulators would flip).
+    #: Two families added after a check of the literature, kind te_specific, each with the reference that was checked through doi.org in its reason, signed by the review of the family classes
+    #: (the BED zinc-finger family IPR052035 was checked and left out: the list of transcription factors holds the BED domain, so five genes it calls regulators would flip).
     LATER = ("IPR045249", "IPR053134")
-    #: T788: the four signatures the user moved from ``excluded`` to ``te_fallback`` on 2026-11-12 (CCHC zinc knuckle, RNase H domain).
+    #: The four signatures moved from ``excluded`` to ``te_fallback`` (CCHC zinc knuckle, RNase H domain).
     MOVED = ("PF00098", "IPR001878", "PF00075", "IPR002156")
     MOVED_PFAM, MOVED_INTERPRO = ("PF00098", "PF00075"), ("IPR001878", "IPR002156")
-    #: The eight that stay out (T776's twelve less the four above).
+    #: The eight that stay out (the twelve judged ambiguous less the four above).
     EXCLUDED = ("IPR000953", "IPR023780", "PF00385", "PF00533", "PF27041", "PF27039", "PF05970", "PF02171")
     #: The broad structural superfamilies of the same folds: in no table, so they match no class.
     BROAD_FOLDS = ("IPR012337", "IPR036397", "IPR036875", "IPR043502")
@@ -4810,21 +4810,21 @@ class TestTransposableElementSignatures:
         )
 
     # ------------------------------------------------------------------------------------------------ the signed table
-    def test_the_table_holds_the_decisions_of_q1_and_q2_and_t788_and_nothing_else(self):
+    def test_the_table_holds_the_signed_signatures_and_nothing_else(self):
         rows = self.table()
         by_kind = {kind: sorted(r["accession"] for r in rows if r["kind"] == kind) for kind in rc.TE_SIGNATURE_KINDS}
         assert by_kind["te_specific"] == sorted((*self.PFAM, *self.INTERPRO, *self.LATER))
         assert by_kind["te_fallback"] == sorted(self.MOVED)
         assert by_kind["domesticated"] == sorted(self.DOMESTICATED)
         assert by_kind["excluded"] == sorted(self.EXCLUDED)
-        assert {r["curation_status"] for r in rows if r["accession"] not in self.LATER} == {"confirmed"}
-        assert all("2026-11-11" in r["reason"] and "T776" in r["reason"] for r in rows if r["accession"] not in self.LATER)  # the history of a moved row stays in its reason
+        assert {r["curation_status"] for r in rows} == {"confirmed"}  # every row is signed
+        assert all(r["reason"] and not re.search(r"\bT\d{2,4}\b", r["reason"]) for r in rows)  # the reason states the rule, and a flag prints it
         later = [r for r in rows if r["accession"] in self.LATER]
-        assert {r["curation_status"] for r in later} == {"proposed"} and [r["db"] for r in later] == ["InterPro"] * 2
+        assert len(later) == 2 and [r["db"] for r in later] == ["InterPro"] * 2
         assert all("doi:10." in r["reason"] and "checked through doi.org" in r["reason"] for r in later)
         moved = [r for r in rows if r["accession"] in self.MOVED]
-        assert len(moved) == 4 and all("2026-11-12" in r["reason"] and "T788" in r["reason"] and r["kind"] == "te_fallback" and "Rank below functional" in r["reason"] for r in moved)
-        assert not any("T788" in r["reason"] for r in rows if r["accession"] not in self.MOVED)
+        assert len(moved) == 4 and all(r["kind"] == "te_fallback" and "ranked below every functional class" in r["reason"] for r in moved)
+        assert not any("ranked below every functional class" in r["reason"] for r in rows if r["accession"] not in self.MOVED)
         assert {r["accession"] for r in rows if r["kind"] == "excluded"} == set(self.EXCLUDED) and len(self.EXCLUDED) == 8
         assert [r["db"] for r in rows if r["accession"] in self.INTERPRO or r["accession"] in self.DOMESTICATED] == ["InterPro"] * 4
         assert {r["interpro_release"] for r in rows} == {"110.0"} and {r["pfam_release"] for r in rows if r["db"] == "Pfam"} == {"38.2"}
