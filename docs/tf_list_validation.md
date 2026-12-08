@@ -10,8 +10,8 @@ the project's list (`TFs_user_list_20260928.xlsx`, 189 accessions with the propo
 holds under the valid accession that stands for each (`replaces` names the workbook's; see *Obsolete accessions of the
 workbook*). The transcription-factor annotator and `docs/bgc_annotate.md` §15 say how the list is used.
 
-40 entries and signatures of InterPro, CDD and PANTHER that are not in the workbook were added to the list after it
-(see *The signatures added after the workbook*), so the list holds 229 accessions; every other
+46 entries and signatures of InterPro, CDD and PANTHER that are not in the workbook were added to the list after it
+(see *The signatures added after the workbook*), so the list holds 235 accessions; every other
 table and count below is of the workbook's own 189.
 
 ## The six questions and what was decided
@@ -100,10 +100,10 @@ Every `conditional` entry (it never makes a protein a transcription factor on it
 
 ## The signatures added after the workbook
 
-The list holds 40 entries and signatures that are not in the workbook: `source` `PI`, role `dbd`,
+The list holds 46 entries and signatures that are not in the workbook: `source` `PI`, role `dbd`,
 `curation_status` `confirmed`, appended after the workbook's rows (the workbook is not changed and `check_workbook` still
 compares the workbook's two sheets). A protein that carries one gets the TF call and the role `regulation` through P12, as one that
-carries a Pfam or InterPro entry of the workbook does. Six decisions apply:
+carries a Pfam or InterPro entry of the workbook does. Seven decisions apply:
 
 1. **The signatures InterPro has not integrated** (4 signatures of CDD and PANTHER):
    the bZIP domains cd14688 and cd14686, the fungal TF middle homology region cd12148 and the Zn(II)2Cys6 transcription factor
@@ -151,9 +151,16 @@ carries a Pfam or InterPro entry of the workbook does. Six decisions apply:
    review flag `tf_without_dbd_check_gene_model`. They are not rows of `tf_candidate_decisions.tsv` (that table records the mined
    proposals; the mining leaves out what the list already matches).
 
+7. **Group D of the mined candidates** (2026-12-08; 6 rows): the nine proposals that had been deferred because they
+   move no gene of the 368-Starship batch, decided on what they are: each is mapped by InterPro2GO to DNA-binding transcription factor
+   activity, and every batch gene that carries one also carries the DNA-binding domain the list holds. Three whole-protein families with
+   their PANTHER member families, `dbd` with `tf_specific_non_dbd` (the treatment of group A): IPR050815 (Transcription factor, fungi) with
+   PTHR47338, IPR000837 (AP-1) with PTHR23351 (Fos-related) and IPR002112 (Jun), whose PRINTS member PR00043 is carried by the entry. The
+   copper-fist DNA-binding superfamily IPR036395, `dbd` with `superfamily_suspected` (the treatment of group B), whose members
+   G3DSA:3.90.430.10 and SSF57879 are carried by the entry. Each is a row `accepted` (group `D`) of `tf_candidate_decisions.tsv`.
+
 The other proposals are recorded in `src/funsuite_bgc_np/resources/tf/tf_candidate_decisions.tsv` (`rejected`: the PROSITE
-conserved sites and the protein-interaction, RNA-binding and keyword-only domains; `deferred`: every row that moves no gene of the
-368-Starship batch, which waits for the whole-Starbase annotation).
+conserved sites and the protein-interaction, RNA-binding and keyword-only domains); no proposal is left undecided.
 
 The F-box signature (CDD cd09917, "F-box domain superfamily") is **not** added: it was named with the others and then
 removed. The F-box is the substrate-recognition motif of SCF E3 ubiquitin ligases and binds no DNA; it is in neither
@@ -206,6 +213,12 @@ hold it. The match is on the signature's accession: InterProScan 6 writes a PANT
 | IPR036236 | InterPro (110.0) | Zinc finger C2H2 superfamily | Homologous_superfamily | dbd | superfamily_suspected | review, superfamily | InterPro 110.0 `entries.json` (database InterPro, Homologous_superfamily; member signatures: SSF57667) |
 | IPR037141 | InterPro (110.0) | NDT80, DNA-binding domain superfamily | Homologous_superfamily | dbd | superfamily_suspected | review, superfamily | InterPro 110.0 `entries.json` (database InterPro, Homologous_superfamily; member signatures: G3DSA:2.60.40.1390) |
 | IPR038491 | InterPro (110.0) | Velvet domain superfamily | Homologous_superfamily | dbd | superfamily_suspected | review, superfamily | InterPro 110.0 `entries.json` (database InterPro, Homologous_superfamily; member signatures: G3DSA:2.60.40.3960) |
+| IPR050815 | InterPro (110.0) | Transcription factor, fungi | Family | dbd | tf_specific_non_dbd | mined, group D | InterPro 110.0 `entries.json` (database InterPro, Family; member signatures: PTHR47338) |
+| PTHR47338 | PANTHER (19.0) | ZN(II)2CYS6 TRANSCRIPTION FACTOR (EUROFUNG)-RELATED | Family | dbd | tf_specific_non_dbd | mined, group D | InterPro 110.0 `entries.json` (database PANTHER, integrated in IPR050815, 17 subfamily models); PANTHER 19.0 `PAINT_Annotations/PTHR47338.json` and `Tree_MSF/PTHR47338.tree` |
+| IPR000837 | InterPro (110.0) | AP-1 transcription factor | Family | dbd | tf_specific_non_dbd | mined, group D | InterPro 110.0 `entries.json` (database InterPro, Family; member signatures: PR00042, PTHR23351) |
+| PTHR23351 | PANTHER (19.0) | FOS TRANSCRIPTION FACTOR-RELATED | Family | dbd | tf_specific_non_dbd | mined, group D | InterPro 110.0 `entries.json` (database PANTHER, integrated in IPR000837, 16 subfamily models); PANTHER 19.0 `PAINT_Annotations/PTHR23351.json` and `Tree_MSF/PTHR23351.tree` |
+| IPR002112 | InterPro (110.0) | Transcription factor Jun | Family | dbd | tf_specific_non_dbd | mined, group D | InterPro 110.0 `entries.json` (database InterPro, Family; member signatures: PR00043) |
+| IPR036395 | InterPro (110.0) | Copper fist DNA-binding domain superfamily | Homologous_superfamily | dbd | superfamily_suspected | mined, group D | InterPro 110.0 `entries.json` (database InterPro, Homologous_superfamily; member signatures: G3DSA:3.90.430.10, SSF57879) |
 
 ## Obsolete accessions of the workbook, resolved to InterPro 110.0 (6)
 

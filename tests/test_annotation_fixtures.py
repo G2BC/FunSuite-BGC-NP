@@ -120,7 +120,7 @@ def test_gold_table_columns_and_values() -> None:
     seen = set()
     for row in rows:
         assert SEQUENCE_KEY_PATTERN.match(row["seq_key"]), row
-        assert row["curation_status"] == "auto"  # only a reviewer sets anything else
+        assert row["curation_status"] in ("auto", builder.CURATION_READ, builder.CURATION_DOUBTFUL)
         assert row["control"] in builder.CONTROLS
         if row["control"] == "positive" and row["label_source"] == "uniprot":
             assert row["expected_role"] in builder.LABEL_ROLES and row["expected_role"] in roles
@@ -268,7 +268,8 @@ def test_review_rows_point_at_gold_rows_or_left_out_genes() -> None:
     _, rows = _tsv("gold_expected.tsv")
     gold = {(r["mibig_accession"], r["gene"]) for r in rows}
     for row in review:
-        assert row["kind"] in ("left_out_gene", "conflict", "review_note", "no_evidence_recorded", "label_corrected")
+        assert row["kind"] in ("left_out_gene", "conflict", "review_note", "no_evidence_recorded", "label_corrected",
+                               "label_read", "label_doubtful")
         if row["kind"] in ("review_note", "no_evidence_recorded", "label_corrected"):
             assert (row["mibig_accession"], row["gene"]) in gold
         if row["kind"] == "left_out_gene":
@@ -321,18 +322,76 @@ def test_review_notes_and_labels_without_evidence_are_accepted_as_they_stand() -
     assert all(row["disposition"] == builder.DISPOSITION_LABEL_KEPT for row in accepted)
     corrected = [row for row in review if row["kind"] == "label_corrected"]
     assert all(row["disposition"] == builder.DISPOSITION_LABEL_CORRECTED for row in corrected)
-    assert all(row["disposition"] == "" for row in review if row not in accepted and row not in corrected)
-    # Accepted as they are: the labelled genes are all still in the table, and still `auto`.
+    was_read = [row for row in review if row["kind"] in ("label_read", "label_doubtful")]
+    assert all(row["disposition"] in (builder.DISPOSITION_LABEL_READ, builder.DISPOSITION_LABEL_DOUBTFUL) for row in was_read)
+    assert all(row["disposition"] == "" for row in review
+               if row not in accepted and row not in corrected and row not in was_read)
+    # Accepted as they are: the labelled genes are all still in the table, and each was read (`read`, or `doubtful` where the source does not support it).
     gold = {(row["mibig_accession"], row["gene"]): row for row in rows}
     for row in accepted:
-        assert gold[(row["mibig_accession"], row["gene"])]["curation_status"] == "auto"
+        assert gold[(row["mibig_accession"], row["gene"])]["curation_status"] in (builder.CURATION_READ, builder.CURATION_DOUBTFUL)
+
+
+def test_the_two_trans_enoyl_reductases_are_labelled_scaffold_genes_with_the_reason() -> None:
+    """The reading of the labels corrected the two trans-acting enoyl reductases MIBiG files under Precursor
+    biosynthesis: such an enzyme reduces the growing chain on its megasynthase and makes no building block, and MIBiG
+    files the same enzyme of the aspyridone cluster under Scaffold biosynthesis."""
+    corrections = builder.read_label_corrections()
+    trans_er = {key: c for key, c in corrections.items() if c.basis == "correction:trans-enoyl-reductase-of-the-megasynthase"}
+    assert sorted((c.accession, c.gene) for c in trans_er.values()) == [("BGC0002066", "KKP04596.1"), ("BGC0002067", "EPS34237.1")]
+    _, rows = _tsv("gold_expected.tsv")
+    gold = {(row["mibig_accession"], row["mibig_gene_id"]): row for row in rows if row["label_source"] == "mibig"}
+    for key in trans_er:
+        row = gold[key]
+        assert (row["expected_role"], row["mibig_functions"]) == ("scaffold_biosynthesis", "Precursor biosynthesis")
+        assert row["role_rule"] == "mibig:Precursor biosynthesis;correction:trans-enoyl-reductase-of-the-megasynthase"
+        assert re.search(r"enoyl.?reductase", row["product"], re.IGNORECASE), row["product"]
+    # The enzyme of the aspyridone cluster the correction reads: MIBiG files it under Scaffold biosynthesis itself, so it needs no correction.
+    aspyridone = [row for row in rows if row["mibig_accession"] == "BGC0000959" and row["gene"] == "apdC"]
+    assert [(row["expected_role"], row["mibig_functions"]) for row in aspyridone] == [("scaffold_biosynthesis", "Scaffold biosynthesis")]
+
+
+def test_every_label_the_reading_names_carries_its_verdict_and_nothing_else_moved() -> None:
+    """``label_reading.tsv`` holds one row a label that was read against its own pinned source. A label it names carries
+    that verdict in ``curation_status`` and a review row with what was read; a label it does not name stays ``auto``."""
+    readings = builder.read_label_reading()
+    _, rows = _tsv("gold_expected.tsv")
+    _, review = _tsv("review.tsv")
+    assert len(readings) == 130
+    assert Counter(reading.verdict for reading in readings) == {builder.CURATION_READ: 125, builder.CURATION_DOUBTFUL: 5}
+    assert Counter(reading.source for reading in readings) == {"mibig": 78, "uniprot": 42, "control": 8, "literature": 2}
+    assert Counter(row["curation_status"] for row in rows) == {builder.CURATION_READ: 125, builder.CURATION_DOUBTFUL: 5, "auto": 120}
+    # Every reading names exactly one label of the table, on the label it was read against.
+    read_rows = builder.apply_reading(rows, readings)
+    assert len(read_rows) == len(readings)
+    by_kind = Counter(row["kind"] for row in review)
+    assert by_kind["label_read"] == 125 and by_kind["label_doubtful"] == 5
+    dispositions = {row["disposition"] for row in review if row["kind"] in ("label_read", "label_doubtful")}
+    assert dispositions == {builder.DISPOSITION_LABEL_READ, builder.DISPOSITION_LABEL_DOUBTFUL}
+    # The five labels the reading does not support keep the role their source gives them: a reading changes no label.
+    doubtful = {reading.gene for reading in readings if reading.verdict == builder.CURATION_DOUBTFUL}
+    assert doubtful == {"GLligase", "EED49868.1", "EED57517.1", "tlnJ", "bfR2"}
+    gold = {row["gene"]: row for row in rows}
+    assert {gold[gene]["expected_role"] for gene in doubtful} == {"transport", "regulation"}
+    assert all(gold[gene]["role_rule"].startswith("mibig:") and ";" not in gold[gene]["role_rule"] for gene in doubtful)
+
+
+def test_the_reading_table_says_who_read_it_and_carries_no_signature_yet() -> None:
+    """The reading was made by an AI assistant from the pinned sources: the table says so, and its ``signed_by`` is
+    empty until a maintainer signs it. A test reads the header so the statement cannot quietly disappear."""
+    header = [line for line in (FIXTURE_DIR / "label_reading.tsv").read_text(encoding="utf-8").splitlines() if line.startswith("#")]
+    text = " ".join(header)
+    assert "read_by: assistant" in text and "# signed_by:" in text and "# signed_on:" in text
+    assert "made by an AI assistant from the pinned sources" in text and "no curator's signature" in text
+    assert not any(line.startswith("# signed_by:") and line.strip() != "# signed_by:" for line in header)
 
 
 def test_the_five_megasynthases_mibig_files_as_precursor_genes_are_labelled_scaffold_with_the_reason() -> None:
     """A label differs from the role its MIBiG category maps to only through ``label_corrections.tsv``: the category MIBiG
     records stays in the row, the rule names the correction and the review table holds the reason."""
     corrections = builder.read_label_corrections()
-    assert sorted((c.accession, c.gene) for c in corrections.values()) == [
+    megasynthases = {key: c for key, c in corrections.items() if c.basis == "correction:megasynthase-builds-the-scaffold"}
+    assert sorted((c.accession, c.gene) for c in megasynthases.values()) == [
         ("BGC0001118", "encA"), ("BGC0001865", "elcA"), ("BGC0001866", "vdtA"),
         ("BGC0002066", "KKP04599.1"), ("BGC0002067", "EPS34234.1"),
     ]
@@ -340,12 +399,12 @@ def test_the_five_megasynthases_mibig_files_as_precursor_genes_are_labelled_scaf
     _, review = _tsv("review.tsv")
     gold = {(row["mibig_accession"], row["mibig_gene_id"]): row for row in rows if row["label_source"] == "mibig"}
     notes = {(row["mibig_accession"], row["gene"]): row for row in review if row["kind"] == "label_corrected"}
-    assert len(notes) == len(corrections) == 5
-    for key, correction in corrections.items():
+    assert len(notes) == len(corrections) == 7 and len(megasynthases) == 5
+    for key, correction in megasynthases.items():
         row = gold[key]
         assert (row["expected_role"], row["mibig_functions"]) == ("scaffold_biosynthesis", "Precursor biosynthesis")
         assert row["role_rule"] == "mibig:Precursor biosynthesis;correction:megasynthase-builds-the-scaffold"
-        assert row["curation_status"] == "auto"  # a corrected label waits for the reviewer like every other
+        assert row["curation_status"] == builder.CURATION_READ  # each of the five was read with the correction
         assert re.search(r"polyketide synthase", row["product"], re.IGNORECASE), row["product"]
         note = notes[(correction.accession, correction.gene)]
         assert note["protein_accession"] == row["protein_accession"] and note["seq_key"] == row["seq_key"]
@@ -356,9 +415,10 @@ def test_the_five_megasynthases_mibig_files_as_precursor_genes_are_labelled_scaf
         # The product-name note said the same thing as a doubt; the correction answers it.
         assert not [r for r in review if r["kind"] == "review_note" and r["seq_key"] == row["seq_key"]]
     summary = json.loads((GOLD_DIR / "summary.json").read_text(encoding="utf-8"))
-    assert summary["positives_by_role"]["scaffold_biosynthesis"] == 44
-    assert summary["positives_by_role"]["precursor_biosynthesis"] == 8
-    assert summary["review"]["label_corrected"] == 5
+    # 44 scaffold labels before the reading, and the two trans-acting enoyl reductases it corrected as well.
+    assert summary["positives_by_role"]["scaffold_biosynthesis"] == 46
+    assert summary["positives_by_role"]["precursor_biosynthesis"] == 6
+    assert summary["review"]["label_corrected"] == 7
 
 
 def test_the_reference_corrections_of_the_policies_are_the_gold_corrections() -> None:
@@ -546,7 +606,7 @@ def test_literature_labels_follow_their_pins_and_name_the_paper_and_the_deposite
     assert [int(row["length"]) for row in labels] == [851, 823]
     for row, pin in zip(labels, pins, strict=True):
         assert row["evidence_references"] == f"PubMed:{pin.pmid};doi:{pin.doi};GenBank:{pin.nucleotide}"
-        assert "\t" not in row["evidence_sentence"] and row["curation_status"] == "auto"
+        assert "\t" not in row["evidence_sentence"] and row["curation_status"] == builder.CURATION_READ
     # no other row is the same protein, and both are in the leakage list (so benchmark mode leaves their sequences and near neighbours out)
     _, rows = _tsv("gold_expected.tsv")
     keys = Counter(row["seq_key"] for row in rows)
@@ -730,7 +790,9 @@ def test_readme_records_every_pin_and_the_licences() -> None:
     assert builder.MIBIG_DOI in text and "CC BY 4.0" in text
     # UniProt's licence asks for its statement with each copy.
     assert "provided that this copyright statement is reproduced with each copy" in " ".join(text.split())
-    assert "curation_status" in text and "awaiting the maintainers' review" in text
+    # The README says what the labels' status is and that the reading behind it carries no maintainer's signature yet.
+    assert "curation_status" in text and "no maintainer has signed yet" in text
+    assert "label_reading.tsv" in text and "`read`" in text and "`doubtful`" in text
     assert "label_corrections.tsv" in text
     for correction in builder.read_label_corrections().values():
         assert correction.gene in text, correction.gene

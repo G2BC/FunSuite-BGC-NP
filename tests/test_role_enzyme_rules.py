@@ -501,14 +501,13 @@ ENTRIES: dict[str, dict[str, Any]] = {
     },
 }
 #: The entries whose own protein the text denies a role in the biosynthesis, and those whose text leaves the membership as it was (the same reasons, in the order of ``ENTRIES``).
-DENIED = ("F1DBB2", "A0A0U2WCB2", "A0A443HK66", "E5A7D9", "P9WEF3", "Q4WYN5", "A0A2I2F2I5")
+DENIED = ("F1DBB2", "A0A0U2WCB2", "A0A443HK66", "E5A7D9", "P9WEF3", "Q4WYN5", "A0A2I2F2I5", "S7Z6X4")
 KEPT = {
     "A0A0U2IR85": "the denial is about RDO1, another protein of the itaconate cluster",
     "A0A443HJY8": "the denial is about VdtX, another protein of the viriditoxin cluster",
     "A0A443HJZ5": "is not essential is no denial",
     "A0A348AXY2": "is not essential is no denial",
     "P9WEI2": "These monooxygenases: the subject cannot be told",
-    "S7Z6X4": "does not seem to play a role is hedged",
 }
 
 
@@ -580,6 +579,19 @@ class TestClusterMembershipDenial:
             "Putative enzyme abcA is not involved in the biosynthesis of X.",
             "ABCA and abcB are not involved in the biosynthesis of X.",
             "Part of the cluster; does not participate in the biosynthesis of X.",
+            # the hedged denials Swiss-Prot writes where a deletion left the product unchanged
+            "Does not seem to be involved in the biosynthesis of X.",
+            "Does not seem to be involved directly in the biosynthesis of X.",
+            "Does not seem to play a direct role in the biosynthesis but might have a regulatory function.",
+            "Does not seem to play a role within the pathway.",
+            "Does not seem to contribute to the final X product.",
+            "AbcA does not seem to play any role in X and Y biosynthesis.",
+            "Seems not to play a role in the biosynthesis of X.",
+            # a plural verb reads its whole subject, the list
+            "The other enzymes from the cluster, abcB, ABCA, abcC and abcD seem not to be involved in the biosynthesis of X.",
+            "The remaining enzymes of the cluster, abcA, abcB and abcC, seem not to be involved in X biosynthesis.",
+            "The dioxygenases abcA and abcB, as well as the acetyltransferase abcC, do not seem to be involved in the biosynthesis of X.",
+            "Four enzymes are sufficient: abcB and abcC; the oxidase abcD and the putative enzyme abcA do not seem to play a role in biosynthesis of X.",
         ],
     )
     def test_the_wordings_of_a_denial_of_the_entrys_own_protein(self, text):
@@ -597,11 +609,16 @@ class TestClusterMembershipDenial:
             "Is not essential for the biosynthesis of X.",
             "Is not required for the production of X.",
             "Is dispensable for the production of X.",
-            "Does not seem to be involved in the biosynthesis of X.",
-            "Does not seem to be involved directly in the biosynthesis of X.",
             "Is not involved in the transport of X, directly or in the biosynthesis of Y.",
-            "Seems not to play a role in the biosynthesis of X.",
             "May not play a role in the biosynthesis of X.",
+            # a hedged denial of one step, of the transport, or one that names another role inside the pathway, leaves the membership
+            "Does not seem to be involved in this step.",
+            "Does not seem to be involved in X translocation.",
+            "Does not seem to be directly involved in X biogenesis and, like abcB, might be involved in modifications within the X biosynthetic pathway.",
+            # a list that does not name the entry's protein, with a plural verb, after a comma or a semicolon
+            "The remaining enzymes of the cluster, abcB, abcC and abcD, seem not to be involved in X biosynthesis.",
+            "The other enzymes from the cluster, abcB, abcC and abcD seem not to be involved in the biosynthesis of X.",
+            "Four enzymes are sufficient: abcA and abcB; the oxidase abcC and the putative enzyme abcD do not seem to play a role in biosynthesis of X.",
             "Does not play a major role in the biosynthesis of X.",
             "Does not play a role in the secretion of X.",
             "Does not play a role in the regulation of the biosynthesis of X.",
@@ -933,9 +950,11 @@ def test_the_policy_s_go_ids_are_the_terms_of_the_installed_release():
 
 
 #: The Swiss-Prot Fungi release on which every entry that states a cluster membership was read for a denial of its own protein, and the entries that reading excludes (each read one by one in the
-#: installed table: the entry's own sentence says that the protein plays no role in the biosynthesis, or is not directly involved in it).
+#: installed table: the entry's own sentence says that the protein plays no role in the biosynthesis, is not directly involved in it, or does not seem to be
+#: involved in it; a plural verb's subject is its whole list).
 REVIEWED_RELEASE = "2026_03"
 REVIEWED_DENIED = {
+    # a plain denial of the entry's own protein
     "A0A0U2WCB2": "M. maydis RDO1, the glyoxalase of the itaconate cluster",
     "A0A2I2F2I5": "A. candidus cfoL, an acetolactate synthase subunit of the chlorflavonin cluster that is a self-resistant protein",
     "A0A443HK66": "P. variotii VdtX, the polyketide synthase of the viriditoxin cluster that is not involved in viriditoxin synthesis",
@@ -943,10 +962,47 @@ REVIEWED_DENIED = {
     "F1DBB2": "P. brevicompactum mpaF, the IMP dehydrogenase of the mycophenolic acid cluster that is a self-resistance gene",
     "P9WEF3": "V. nigra vniD, a short chain dehydrogenase of the vinigrol cluster",
     "P9WEF4": "V. nigra vniE, a FAD-containing monooxygenase of the vinigrol cluster",
-    "Q4WYN3": "A. fumigatus crmD, a putative copper transporter of the crm cluster",
-    "Q4WYN4": "A. fumigatus crmC, a copper-regulated major facilitator transporter of the crm cluster",
-    "Q4WYN5": "A. fumigatus crmB, a probable alcohol acetyltransferase of the crm cluster",
+    "Q4WYN3": "A. fumigatus crmD, a putative copper transporter of the crm cluster: not involved in the fumivalines or fumicicolins crmA makes",
+    "Q4WYN4": "A. fumigatus crmC, a copper-regulated major facilitator transporter of the crm cluster: the same",
+    "Q4WYN5": "A. fumigatus crmB, a probable alcohol acetyltransferase of the crm cluster: the same",
     "W6QIT2": "P. roqueforti mpaF, the IMP dehydrogenase of the mycophenolic acid cluster that is a self-resistance gene",
+    # a hedged denial of the entry's own protein (policies 1.72.0): "does not seem to be involved in / play a role in", "seem not to be involved in"
+    "A0A017SEY2": "A. ruber fogG, a short-chain dehydrogenase of the flavoglaucin cluster",
+    "A0A1B1JE71": "Penicillium pigL of the azaphilone pigment cluster: no direct role, perhaps a regulatory one",
+    "A0A1C3YKE0": "F. graminearum FGM3 of the fusaoctaxin A cluster (FGM1, FGM2, FGM3 and FGM9, one sentence)",
+    "I1S2J3": "F. graminearum FGM9 of the fusaoctaxin A cluster",
+    "I1S2J5": "F. graminearum FGM1 of the fusaoctaxin A cluster (the list subject)",
+    "I1S2J6": "F. graminearum FGM2 of the fusaoctaxin A cluster (the list subject)",
+    "A0A1W5SKT4": "pgmF, a trans-enoyl reductase of the pigment cluster (PgmF and pgmG)",
+    "A0A1W5SP56": "pgmG, an MFS transporter of the pigment cluster",
+    "Q0CJC4": "A. terreus pgmG, an MFS transporter of the pigment cluster",
+    "Q0CJC5": "A. terreus pgmF, a trans-enoyl reductase of the pigment cluster",
+    "A0A481WP37": "traE of the terrestric acid cluster, in the conditions the paper used",
+    "A0A516F401": "peniD, a dioxygenase of the penifulvin A cluster (peniD, peniF and peniE, one sentence)",
+    "A0A516F409": "peniE, an acetyltransferase of the penifulvin A cluster",
+    "A0A516F413": "peniF, a dioxygenase of the penifulvin A cluster",
+    "A0A8D5RZ52": "esdpJ, an alpha-ketoglutarate-dependent dioxygenase not involved in its pathway",
+    "B0XZU9": "A. fumigatus sphI, a ketoreductase of the sphingofungin cluster: perhaps regulation or resistance",
+    "C9K203": "A. flavus cpaM, a putative methyltransferase of the cyclopiazonic acid cluster",
+    "G9N4A3": "T. virens virJ, a glutamine-tRNA ligase of the virensol cluster",
+    "P0DY22": "mfmG, a GMC oxidoreductase not directly involved in 11'-O-desmethylfendlerol biosynthesis",
+    "P9WEF8": "mfmJ, a short chain dehydrogenase not directly involved in 11'-O-desmethylfendlerol biosynthesis",
+    "P54006": "C. carbonum TOXD, a trans-enoyl reductase of the HC-toxin cluster",
+    "P9WEH2": "fsoC, a glucose oxidase-like protein of the fuscoatroside cluster (four other enzymes suffice)",
+    "P9WEH3": "fsoB, a cytochrome P450 of the fuscoatroside cluster",
+    "Q2TXQ1": "A. oryzae aoiO, an O-methyltransferase of its cluster",
+    "S0EG57": "F. fujikuroi FFUJ_09178, a methyltransferase of the DMATS1 cluster",
+    "S0ENB0": "F. fujikuroi FFUJ_09176, a cytochrome P450 of the DMATS1 cluster",
+    "S7Z6X4": "P. oxalicum opdE, a cytochrome P450 of the oxopyrrolidine cluster",
+    "S7ZC62": "P. oxalicum opdI of the oxopyrrolidine cluster",
+    "S7ZC70": "P. oxalicum opdB, a cytochrome P450 of the oxopyrrolidine cluster",
+    "S7ZC75": "P. oxalicum opdN, a short chain dehydrogenase of the oxopyrrolidine cluster",
+    "S8AWN1": "P. oxalicum opdG of the oxopyrrolidine cluster",
+    "S8AWN7": "P. oxalicum opdD, a FAD-dependent monooxygenase of the oxopyrrolidine cluster",
+    "S8AWQ1": "P. oxalicum opdO of the oxopyrrolidine cluster",
+    "W6QCM8": "P. roqueforti anuD, a short-chain dehydrogenase of the annullatin cluster (anuD, anuI and anuJ; not the polyketide synthase anuA)",
+    "W6QCN3": "P. roqueforti anuI, a short-chain dehydrogenase of the annullatin cluster",
+    "W6QJR3": "P. roqueforti anuJ, a FAD-dependent monooxygenase of the annullatin cluster",
 }
 
 

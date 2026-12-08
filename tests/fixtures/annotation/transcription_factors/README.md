@@ -134,7 +134,8 @@ The cd12148 subtype case uses `SSB000331.1_g00070` and `SSB000322.1_g00320` of t
 Starbase batch> tests/fixtures/annotation/transcription_factors/mining` (the same input gives the same bytes): `entries.json` and
 `goterms.ipr.json`, verbatim records of InterPro 110.0 for eight entries (a listed one, IPR001138; unlisted tier 1 and 2 ones; a GntR
 regulator; a homologous superfamily; a protein kinase; the CenpB-type HTH domain that InterPro2GO does not map), their member signatures
-(PANTHER subfamilies left out) and every accession six batch genes match; `go-basic.obo`, the header and the stanzas of the GO terms
+(PANTHER subfamilies left out), every accession six batch genes match and the three member signatures that the decisions of
+group D accept through their entries (G3DSA:3.90.430.10, SSF57879, PR00043); `go-basic.obo`, the header and the stanzas of the GO terms
 they name with their ancestors; and `batch/<sample>/d_step2_bgc_annotate/{interproscan/interproscan.json,bgc_annotate.json}` for six
 genes of the batch (their InterProScan result as the kept run holds it, GO and pathway cross-references dropped; of `bgc_annotate.json`
 only each gene's `locus_tag` and `role`, the two keys the script reads): `SSB000034.1_g00030` (IPR001138, `regulation`),

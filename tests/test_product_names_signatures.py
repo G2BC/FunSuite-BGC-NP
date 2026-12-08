@@ -186,13 +186,13 @@ def with_superfamilies(text: str) -> pn.ProductNameRules:
 class TestTheSignedTables:
     def test_both_tables_are_data_reviewed_and_list_what_the_batch_showed(self):
         assert RULES.superfamilies.curation_status == RULES.members.curation_status == "reviewed"
-        assert (RULES.superfamilies.version, RULES.members.version) == ("1.1.0", "1.1.0")
+        assert (RULES.superfamilies.version, RULES.members.version) == ("1.1.1", "1.1.1")
         assert (RULES.superfamilies.counts()["rows"], RULES.members.counts()["rows"]) == (139, 162)
         # every row is signed, the names and the `none` rows alike; a name comes only from a signed row
         assert (RULES.superfamilies.counts()["signed"], RULES.members.counts()["signed"]) == (139, 162)
         assert RULES.superfamilies.counts()["signed_with_a_name"] == 93 and RULES.members.counts()["signed_with_a_name"] == 84
         assert RULES.superfamilies.counts()["signed_none"] == 46 and RULES.members.counts()["signed_none"] == 78
-        assert {(row.signed_by, row.signed_on) for row in (*RULES.superfamilies.rows, *RULES.members.rows)} == {("maintainers", "2026-12-07")}
+        assert {(row.signed_by, row.signed_on) for row in (*RULES.superfamilies.rows, *RULES.members.rows)} == {("Alexandre Rafael Lenz", "2026-12-07")}
 
     def test_a_table_says_reviewed_only_when_every_row_is_signed(self):
         assert sig.parse_superfamilies(table(HEADER_SF, sf_row(), status="reviewed"), RULES.name_rules.qc).curation_status == "reviewed"
@@ -255,7 +255,7 @@ class TestTheSignedTables:
     def test_the_tables_are_part_of_the_reconciliation_version(self):
         res, values = rc.load_resources(), rc.thresholds()
         text = (NAMING / "superfamily_names.tsv").read_text()
-        row = "IPR011009\tProtein kinase-like domain superfamily\tprotein kinase-like domain-containing protein\tsigned\tmaintainers\t2026-12-07"
+        row = "IPR011009\tProtein kinase-like domain superfamily\tprotein kinase-like domain-containing protein\tsigned\tAlexandre Rafael Lenz\t2026-12-07"
         signed = text.replace(row, row.replace("2026-12-07", "2026-12-08"), 1)  # one signature of one row
         assert signed != text
         other = resources_with(tables={pn.SUPERFAMILY_FILE: signed})
@@ -647,7 +647,7 @@ class TestTheLadderAndTheGuarantee:
         assert built.summary["product_names"]["predicted_product_by_rung"] == {"N6_interpro_name": 2, "N6b_superfamily_name": 1}
         # the same row before anybody signed it (what a row added later is): no name, and the summary lists the signature as waiting
         text = (NAMING / "superfamily_names.tsv").read_text()
-        row = "IPR001920\tAsp/Glu racemase\tAsp/Glu racemase family protein\tsigned\tmaintainers\t2026-12-07"
+        row = "IPR001920\tAsp/Glu racemase\tAsp/Glu racemase family protein\tsigned\tAlexandre Rafael Lenz\t2026-12-07"
         assert row in text
         unsigned = text.replace(row, "IPR001920\tAsp/Glu racemase\tAsp/Glu racemase family protein\tproposed\t\t", 1).replace("# curation_status: reviewed", "# curation_status: proposed", 1)
         result = run(rows, length=300, genes=["G1", "G2", "G3", "G4"], res=resources_with(tables={pn.SUPERFAMILY_FILE: unsigned}))

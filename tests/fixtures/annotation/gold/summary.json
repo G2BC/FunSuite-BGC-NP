@@ -4,6 +4,11 @@
     "negative": 8,
     "positive": 234
   },
+  "by_curation_status": {
+    "auto": 120,
+    "doubtful": 5,
+    "read": 125
+  },
   "card_compounds": {
     "a trichothecene": "BGC0001278",
     "aflatoxin or sterigmatocystin": "BGC0000011",
@@ -50,10 +55,10 @@
     "nonself_recognition": 6,
     "other_cellular": 10,
     "other_enzymatic": 10,
-    "precursor_biosynthesis": 8,
+    "precursor_biosynthesis": 6,
     "regulation": 12,
     "resistance_immunity": 12,
-    "scaffold_biosynthesis": 44,
+    "scaffold_biosynthesis": 46,
     "signaling": 10,
     "stress_resistance": 9,
     "tailoring": 78,
@@ -72,7 +77,9 @@
     "uniprot_label": 81
   },
   "review": {
-    "label_corrected": 5,
+    "label_corrected": 7,
+    "label_doubtful": 5,
+    "label_read": 125,
     "no_evidence_recorded": 25,
     "review_note": 5
   },

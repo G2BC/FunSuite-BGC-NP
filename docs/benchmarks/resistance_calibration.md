@@ -1,13 +1,16 @@
 # Resistance calibration
 
-The six measurements a resistance call needs before it counts, made on **the eleven genomes of the proposed panel (four fungal classes), antiSMASH as the only detector**. They were first made on 2026-11-05 on
+The six measurements a resistance call needs before it counts, made on **the eleven genomes of the panel (four fungal classes, reviewed), antiSMASH as the only detector**. They were first made on 2026-11-05 on
 three of the eleven genomes (all Eurotiomycetes) and made again on 2026-12-02 on the whole panel; this report gives both, side by side. The records are
 `src/funsuite_bgc_np/resources/resistance/*.json`; the statistics, rules and layout are `src/funsuite_bgc_np/bgc_annotate/resistance_calibration.py` (the statistics of the virulence calibration
 reused); the script is `tests/benchmark/resistance_calibration.py`; the test is `tests/test_resistance_calibration.py`; the specification is `docs/bgc_annotate.md` §33.12. Sections 7 and 8 are not measurements of the six and write no record: section 7 counts which references could bound the error rate of measurement 1, and section 8 measures whether excluding the cluster's own enzymes would improve the candidates, without changing any rule.
 
 ## 1. What was run, and what was not
 
-* **Panel (proposed, `resources/resistance/calibration_panel.yaml`).** The maintainers owe the held-out list that the held-out benchmarks share and may replace it. Eleven genomes were chosen by the rules in
+* **Panel (reviewed, `resources/resistance/calibration_panel.yaml`, with `calibration_panel_review.yaml`).** The panel file is kept byte for byte, because the six measurement records name its sha256 and the
+  release gate's approval names those records: its own header still reads as it did when the panel was proposed, and the review file, bound to the same sha256, holds the current status. The review (2026-12-08)
+  keeps the panel: the held-out list the benchmarks share now exists, and all five of its used genomes are genomes of this panel, so it replaces nothing; the panel's six other genomes bring the Dothideomycetes
+  and the documented producers of the target panel. A genome shared with the held-out truth sets leaks nothing into them: no resistance rule or constant was set from a truth-set row. Eleven genomes were chosen by the rules in
   the file (never Af293; each Pezizomycotina class of the lean BUSCO install; the documented producers of the target panel where an annotated assembly exists; reference-quality assemblies with gene models;
   28 to 43 Mb), all downloaded by pinned accession and checked against NCBI's md5 and the pinned sha256 (sizes, md5 and sha256 in the file). **All eleven were mined and annotated** (the file marks each
   genome as run): Eurotiomycetes *A. nidulans* FGSC A4, *A. terreus* NIH2624, *A. fumigatus* A1163 (not Af293), *P. rubens*, *P. brevicompactum*, *P. paradoxum*, *A. nomiae*; Sordariomycetes
@@ -128,7 +131,6 @@ keeps it equal to the records and refuses a policies file that weakens it.
 
 ## 6. Unverified and waiting
 
-* The panel is the proposal's: it is not the held-out list. A held-out panel replaces it by making the records again (`tests/benchmark/resistance_calibration.py`).
 * Five documented pairs wait for annotated assemblies of their producers (a Gene Prediction run, or a new assembly); *B. cinerea* and *P. rubens* wait for an input antiSMASH accepts as it stands.
 * The documented-target panel needs InterProScan's rows (the default run of BGC Annotate): no gene was given the role `resistance_immunity` here, and the role is not measured.
 * Detectors other than antiSMASH give other BGC spans and other yields.

@@ -1,7 +1,7 @@
 """T696 (board decision 79; the T282 pattern): the calibration of the resistance submodule, its records and the release gate.
 
 ``tests/benchmark/resistance_calibration.py`` (a maintainer script) measures; ``bgc_annotate/resistance_calibration.py`` holds the statistics, the rules and the layout of the records;
-``resources/resistance/*.json`` are the records and ``calibration_panel.yaml`` the proposed genome panel. What is tested here, with SYNTHETIC data only (no search is repeated):
+``resources/resistance/*.json`` are the records, ``calibration_panel.yaml`` the genome panel and ``calibration_panel_review.yaml`` its review, bound to the panel's sha256. What is tested here, with SYNTHETIC data only (no search is repeated):
 
 * the statistics and rules (the decoy counts, the stages of a documented pair, the recall, the family assignment and the dominance rule, the boundary grid, the statement);
 * the records as records: their layout, that every one names the panel it rests on (by sha256), that the numbers the constants and the statement quote are the records' own, and that the
@@ -134,9 +134,15 @@ class TestTheRecords:
         with pytest.raises(cal.CalibrationError):
             cal.parse_record(json.dumps(without), cal.M3)
 
-    def test_the_panel_is_proposed_never_af293_and_covers_the_classes(self):
+    def test_the_panel_is_reviewed_never_af293_and_covers_the_classes(self):
         panel = yaml.safe_load(cal.panel_bytes())
-        assert panel["curation_status"] == "proposed" and "PI owes" in panel["note"]
+        # the panel file keeps the bytes the six records name (its own status still reads as proposed); the review is bound to those bytes
+        assert panel["curation_status"] == "proposed"
+        review = cal.panel_review()
+        assert review["curation_status"] == "reviewed" and review["panel_sha256"] == cal.panel_sha256(), "the panel changed after its review: review it again"
+        assert review["panel_file"] == cal.PANEL_FILE and review["reviewed_on"] and review["finding"]
+        held_out = {"GCF_000011425.1", "GCF_000149615.1", "GCF_000226395.1", "GCF_000240135.3", "GCF_000143535.2"}  # the five used held-out genomes
+        assert held_out <= {g["accession"] for g in panel["genomes"]} and set(review["held_out_genomes_in_panel"]) == held_out
         accessions = [g["accession"] for g in panel["genomes"]]
         assert "GCF_000002655.1" not in accessions and "Af293" not in json.dumps(panel["genomes"]).replace("NOT Af293", "")
         assert {g["class"] for g in panel["genomes"]} == {"Eurotiomycetes", "Sordariomycetes", "Dothideomycetes", "Leotiomycetes"}
@@ -241,7 +247,7 @@ class TestTheRecords:
 
     def test_the_report_exists_and_says_what_it_rests_on(self):
         text = REPORT.read_text()
-        for needle in ("proposed", "antiSMASH", "Eurotiomycetes", "A1163", "floor", "gate"):
+        for needle in ("reviewed", "antiSMASH", "Eurotiomycetes", "A1163", "floor", "gate", "calibration_panel_review.yaml"):
             assert needle in text
 
 

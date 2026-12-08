@@ -204,9 +204,9 @@ class TestAClassNameNeverReplacesAnotherName:
         assert named([sf], length=300) == ("ankyrin repeat-containing protein", "N6b_superfamily_name")
         # with the row not signed (what a row added later is) the superfamily names no gene, and the class's name does
         text = (RESOURCES / "naming" / "superfamily_names.tsv").read_text(encoding="utf-8")
-        row = "IPR036770\tAnkyrin repeat-containing domain superfamily\tankyrin repeat-containing protein\tsigned\tmaintainers\t2026-12-07"
+        row = "IPR036770\tAnkyrin repeat-containing domain superfamily\tankyrin repeat-containing protein\tsigned\tAlexandre Rafael Lenz\t2026-12-07"
         assert row in text
-        unsigned = text.replace(row, row.replace("signed\tmaintainers\t2026-12-07", "proposed\t\t"), 1).replace("# curation_status: reviewed", "# curation_status: proposed", 1)
+        unsigned = text.replace(row, row.replace("signed\tAlexandre Rafael Lenz\t2026-12-07", "proposed\t\t"), 1).replace("# curation_status: reviewed", "# curation_status: proposed", 1)
         assert named([sf], length=300, res=resources_with_tables(tables={"naming/superfamily_names.tsv": unsigned})) == ("ankyrin repeat-containing protein", "N4_family_name")
         gene = one([pfam("PF99999", interpro="IPR036770")])
         assert (gene.protein_class, gene.role) == ("ankyrin_repeat_protein", "unknown_conserved")

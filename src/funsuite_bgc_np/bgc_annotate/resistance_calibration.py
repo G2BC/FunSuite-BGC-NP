@@ -36,6 +36,8 @@ from collections.abc import Iterable, Mapping, Sequence
 from importlib import resources
 from typing import Any
 
+import yaml
+
 from ..consolidation.models import heuristic_method
 from .virulence_calibration import CalibrationError, wilson_interval
 
@@ -55,6 +57,8 @@ RECORD_FILES: Mapping[str, str] = {
 }
 RECORD_DIR = ("resistance",)
 PANEL_FILE = "calibration_panel.yaml"
+#: The review of the panel: it names the panel file by sha256 (the panel keeps the bytes the records name, so its own status is the proposal's).
+PANEL_REVIEW_FILE = "calibration_panel_review.yaml"
 #: The measurements that must be recorded before the BGC-level block may be surfaced as a prioritisation signal (the card's release gate), and the one whose error rate must be approved.
 SURFACE_REQUIRES: tuple[str, ...] = (M1, M2, M3)
 ERROR_RATE_MEASUREMENT = M1
@@ -290,6 +294,17 @@ def panel_bytes() -> bytes:
 
 def panel_sha256() -> str:
     return hashlib.sha256(panel_bytes()).hexdigest()
+
+
+def panel_review() -> dict[str, Any]:
+    """The review of the panel (``calibration_panel_review.yaml``): its status, the sha256 of the panel it reviewed and what the reading found."""
+    node = resources.files("funsuite_bgc_np").joinpath("resources")
+    for part in (*RECORD_DIR, PANEL_REVIEW_FILE):
+        node = node.joinpath(part)
+    data = yaml.safe_load(node.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or data.get("resource") != "resistance_calibration_panel_review":
+        raise CalibrationError(f"{PANEL_REVIEW_FILE} is not the review of the calibration panel")
+    return data
 
 
 def recorded_measurements() -> dict[str, dict[str, Any]]:

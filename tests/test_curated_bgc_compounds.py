@@ -143,7 +143,8 @@ class TestSynonyms:
     def test_the_file_starts_with_tafc_and_is_proposed(self):
         table = cm.SynonymTable.load()
         row = table.get("Triacetylfusarinine  C")  # matched by key: case and spaces do not matter
-        assert row is not None and row.pubchem_name == "TAFC" and row.pubchem_cid is None and row.curation_status == "proposed"
+        assert row is not None and row.pubchem_name == "TAFC" and row.pubchem_cid is None and row.curation_status == "approved"
+        assert "C39H60N6O15" in row.note and "ferri-TAFC" in row.note  # the metal-free formula was asked for too, and the row says what its structure is
         assert "iron(III) complex" in row.note and len(table.sha256) == 64 and len(table.rows) == 1
 
     def write(self, tmp_path, *lines):

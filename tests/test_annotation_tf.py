@@ -259,7 +259,7 @@ class TestTheList:
         assert {e.replaces: e.accession for e in all_entries if e.replaces} == RESOLVED
         assert all(e.workbook_accession == e.accession for e in all_entries if not e.replaces)
         assert [w.sheet for w in workbook] == [tf.SHEETS[e.source] for e in entries] == [tf.sheet_of(e) for e in entries]
-        assert len(entries) == 189 and len(all_entries) == 229 and sum(e.source == "Shelest2017" for e in entries) == 79
+        assert len(entries) == 189 and len(all_entries) == 235 and sum(e.source == "Shelest2017" for e in entries) == 79
         # decision 42 (T331, question 2): IPR012340 is the PI's own addition to the Shelest sheet, not Shelest 2017's
         assert [e.accession for e in entries if e.source == "PI"] == ["IPR012340"] and tf.SHEETS["PI"] == "(Shelest, 2017)"
         assert [e.accession for e in all_entries[189:]] == list(ADDED)
@@ -272,7 +272,7 @@ class TestTheList:
         assert all(row["tf_role"] == row["tf_role_proposed"] and row["curation_status"] == "confirmed" for row in rows)
         roles = lambda subset: {role: sum(row["tf_role"] == role for row in subset) for role in tf.ROLES}  # noqa: E731
         assert roles(rows[:189]) == {"dbd": 86, "coregulator": 55, "conditional": 48}
-        assert roles(rows) == {"dbd": 126, "coregulator": 55, "conditional": 48}
+        assert roles(rows) == {"dbd": 132, "coregulator": 55, "conditional": 48}
 
     def test_every_accession_was_validated_and_nothing_was_dropped(self):
         with open(RESOURCES / tf.TF_DOMAINS_FILE, encoding="utf-8", newline="") as handle:
@@ -320,8 +320,8 @@ class TestTheList:
             if not row["replaces"]:
                 assert row["match_accessions"].split(";") == [accession, *filter(None, row["subfamilies"].split(";"))], accession
         superfamilies = {a for a, row in rows.items() if row["entry_type"] == "Homologous_superfamily"}
-        # 14 of the workbook, IPR012295 that stands for its IPR012294, IPR036864, IPR046347 and the seven of T817
-        assert len(superfamilies) == 24 and all("homologous_superfamily" in rows[a]["issues"] for a in superfamilies)
+        # 14 of the workbook, IPR012295 that stands for its IPR012294, IPR036864, IPR046347, the seven of T817 and the copper fist of group D
+        assert len(superfamilies) == 25 and all("homologous_superfamily" in rows[a]["issues"] for a in superfamilies)
         assert rows["PF00172"]["integrated_in"] == "IPR001138" and rows["PF00172"]["pfam_release"] == "38.2"
 
     def test_every_entry_below_an_entry_of_the_list_is_matched_or_left_out_with_a_reason(self):
@@ -563,16 +563,19 @@ class TestTheList:
         assert families["IPR001356"] == ["IPR001356", "PF00046", "PF05920"]
         assert families["IPR018501"] == ["IPR018501", "PF02791"] and families["IPR046757"] == ["IPR046757", "PF05764"]
         assert all(families[a] == [a] for a in ("IPR018060", "IPR012318", "IPR012295"))
-        assert sum(len(f) for f in families.values()) == 229
+        assert sum(len(f) for f in families.values()) == 235
         # T817: the HMG box entry joins the family of the two Pfam rows it integrates (one family, keyed PF00505 until then); the other 18 are families of their own
         assert families["IPR009071"] == ["IPR009071", "PF00505", "PF09011"] and "PF00505" not in families
         assert all(families[a] == [a] for a in REVIEW if a != "IPR009071")
         # 148 families of the workbook (149 until PF05920 joined the homeodomain family), the four signatures of T778 (one each), group A
-        # (four InterPro entries with their PANTHER families, four PANTHER families alone), the two superfamilies and the AflR region
-        assert len(families) == 148 - 1 + 4 + 8 + 2 + 1 + 19 + 2 == 183 and all(families[a] == [a] for a in (*SIGNATURES_OF_T778, "IPR036864", "IPR046347"))
+        # (four InterPro entries with their PANTHER families, four PANTHER families alone), the two superfamilies, the AflR region, the review, the
+        # literature check and group D (two InterPro entries with their PANTHER families, one entry alone and the copper-fist superfamily)
+        assert len(families) == 148 - 1 + 4 + 8 + 2 + 1 + 19 + 2 + 4 == 187 and all(families[a] == [a] for a in (*SIGNATURES_OF_T778, "IPR036864", "IPR046347"))
         assert all(families[a] == [a] for a in FAMILY_REVIEW)  # the two regulator families of the literature check are families of their own
         assert families["IPR051059"] == ["IPR051059", "PTHR40626"] and families["IPR039355"] == ["IPR039355", "PTHR10071"]
         assert all(families[a] == [a] for a in ("PTHR37012", "PTHR40618", "PTHR37540", "PTHR23235"))
+        assert families["IPR050815"] == ["IPR050815", "PTHR47338"] and families["IPR000837"] == ["IPR000837", "PTHR23351"]
+        assert families["IPR002112"] == ["IPR002112"] and families["IPR036395"] == ["IPR036395"]
 
     def test_the_transposable_element_families_come_from_the_recorded_query(self):
         with open(RESOURCES / tf.TE_DOMAINS_FILE, encoding="utf-8", newline="") as handle:
@@ -900,12 +903,14 @@ class TestWhatATfCallRestsOn:
         superfamilies = sorted(
             entry.accession for entry in entries.values() if entry.tf_role == "dbd" and entry.entry_type == tf.HOMOLOGOUS_SUPERFAMILY
         )
-        assert superfamilies == sorted(["IPR008917", "IPR008967", "IPR010919", "IPR016032", "IPR025659", "IPR036864", "IPR046347", *REVIEW_SUPERFAMILIES])
+        assert superfamilies == sorted(
+            ["IPR008917", "IPR008967", "IPR010919", "IPR016032", "IPR025659", "IPR036864", "IPR046347", *REVIEW_SUPERFAMILIES, *GROUP_D_SUPERFAMILY]
+        )
         assert entries["IPR001138"].entry_type == "Domain" and entries["PF00172"].entry_type == "Domain"
         assert tf.TF_SPECIFIC_NON_DBD in entries["PF04082"].flags and tf.TF_SPECIFIC_NON_DBD in entries["PF11951"].flags
         # the two fungal-specific TF domains of Pfam and, since T779, the CDD middle homology region and the PANTHER family
         assert [e.accession for e in entries.values() if tf.TF_SPECIFIC_NON_DBD in e.flags] == [
-            "PF04082", "PF11951", *SIGNATURES_OF_T778[2:], *GROUP_A, *AFLR, *REVIEW_FAMILIES, *FAMILY_REVIEW
+            "PF04082", "PF11951", *SIGNATURES_OF_T778[2:], *GROUP_A, *AFLR, *REVIEW_FAMILIES, *FAMILY_REVIEW, *GROUP_D_FAMILIES
         ]
 
     @pytest.mark.parametrize("fungal_specific", ["PF04082", "PF11951"])
@@ -1050,7 +1055,13 @@ REVIEW_DOMAINS = ("IPR009071", "IPR037525", "IPR057962")
 REVIEW_FAMILIES = ("IPR021740", "IPR018608", "IPR014842", "IPR007147", "IPR052973", "IPR060413", "IPR053175", "IPR053261", "PTHR45093")
 REVIEW_SUPERFAMILIES = ("IPR036887", "IPR013088", "IPR036910", "IPR036638", "IPR036236", "IPR037141", "IPR038491")
 REVIEW = (*REVIEW_DOMAINS, *REVIEW_FAMILIES, *REVIEW_SUPERFAMILIES)
-ADDED = (*SIGNATURES_OF_T778, *GROUP_A, *GROUP_B, *AFLR, *REVIEW_DOMAINS, *REVIEW_FAMILIES, *FAMILY_REVIEW, *REVIEW_SUPERFAMILIES)
+#: Group D (2026-12-08): the nine mined candidates that were deferred because they moved no gene of the batch, decided on what they are. Three whole-protein
+#: families with their PANTHER member families (the treatment of group A; IPR002112's PRINTS member is carried by the entry) and the copper-fist DNA-binding
+#: superfamily (the treatment of group B; its two members are carried by the entry).
+GROUP_D_FAMILIES = ("IPR050815", "PTHR47338", "IPR000837", "PTHR23351", "IPR002112")
+GROUP_D_SUPERFAMILY = ("IPR036395",)
+GROUP_D = (*GROUP_D_FAMILIES, *GROUP_D_SUPERFAMILY)
+ADDED = (*SIGNATURES_OF_T778, *GROUP_A, *GROUP_B, *AFLR, *REVIEW_DOMAINS, *REVIEW_FAMILIES, *FAMILY_REVIEW, *REVIEW_SUPERFAMILIES, *GROUP_D)
 #: The eight proteins of ``signatures/interproscan.json`` (real results of the curated-Starship batch; README.md says what each shows).
 BZIP_YAP, BZIP, BZIP_BESIDE_PFAM, MHR, PANTHER, PANTHER_AND_MHR, ZN2CYS6_AND_MHR, F_BOX = (
     "SSB000034.1_g00060",
@@ -1179,7 +1190,7 @@ class TestTheCddAndPantherSignatures:
         summary = _summary(report)
         assert summary["candidates"] == {"tf": 7}
         assert summary["tf_basis"] == {"dbd": sorted([BZIP_YAP, BZIP, BZIP_BESIDE_PFAM, ZN2CYS6_AND_MHR]), "tf_specific_non_dbd": sorted(flagged)}
-        assert summary["tf_list"]["entries"] == 229 and summary["tf_list"]["roles"]["dbd"] == 126
+        assert summary["tf_list"]["entries"] == 235 and summary["tf_list"]["roles"]["dbd"] == 132
 
     def test_the_counts_table_lists_the_signatures_on_a_sheet_of_their_own(self, tmp_path, fixture_search):
         sample, _ = _signature_run(tmp_path)
@@ -1622,7 +1633,8 @@ class TestTheSignatureCheck:
         assert {a.db for a in module.SIGNATURE_ADDITIONS if a.accession in GROUP_B} == {"InterPro"}
         # a PANTHER family an InterPro entry integrates names that entry, so the two are one family on a protein
         assert {a.accession: a.integrated_in for a in module.SIGNATURE_ADDITIONS if a.integrated_in} == {
-            "PTHR40626": "IPR051059", "PTHR11037": "IPR040167", "PTHR10071": "IPR039355", "PTHR46910": "IPR050987"
+            "PTHR40626": "IPR051059", "PTHR11037": "IPR040167", "PTHR10071": "IPR039355", "PTHR46910": "IPR050987",
+            "PTHR47338": "IPR050815", "PTHR23351": "IPR000837",
         }
         assert all(a.decision == module.MINED_DECISION for a in module.SIGNATURE_ADDITIONS if a.accession in (*GROUP_A, *GROUP_B))
         # the AflR region: the treatment of the middle homology region; PF08493 is integrated in the entry, so only the entry has a row
@@ -1640,6 +1652,11 @@ class TestTheSignatureCheck:
         assert all(flags[a] == ("superfamily_suspected",) for a in REVIEW_SUPERFAMILIES)
         assert {a.db for a in review} == {"InterPro", "PANTHER"} and [a.accession for a in review if a.db == "PANTHER"] == ["PTHR45093"]
         assert module.MEMBER_RELEASES == {"CDD": "3.21", "PANTHER": "19.0"}
+        # group D: the treatments of groups A and B, one decision; no member that an entry carries has a row of its own
+        group_d = [a for a in module.SIGNATURE_ADDITIONS if a.decision == module.DEFERRED_DECISION]
+        assert [a.accession for a in group_d] == list(GROUP_D) and {a.origin for a in group_d} == {module.ORIGIN_GROUP_D} == {"mined, group D"}
+        assert all(flags[a] == ("tf_specific_non_dbd",) for a in GROUP_D_FAMILIES) and flags["IPR036395"] == ("superfamily_suspected",)
+        assert not {"PR00043", "PR00042", "G3DSA:3.90.430.10", "SSF57879"} & {a.accession for a in module.SIGNATURE_ADDITIONS}
 
     def test_an_interpro_entry_is_checked_against_the_catalogue_and_a_member_against_the_entry_it_names(self, tmp_path):
         module = _builder()
