@@ -6682,7 +6682,9 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     records it in the integrity `rules` block beside the file's version. The reconciliation summary states the review status of the KEGG lists
     (`ko_evidence.specificity_table.curation_status`, `p4.curation_status`) and **no longer holds a project-internal identifier**, which the
     public-repository rule keeps out of anything a reader sees. *Measured.* Nothing a run computes moves: a status is read, recorded and never
-    applied. Three of the sign-offs change the checksum of a committed resource that setup installs an asset from, so a host that annotates with
+    applied. A replay of the reconciliation on the kept results with these statuses and the reviewed virulence table and resistance panel (two
+    genomes, 2,200 annotated genes; 368 Starships, 25,294 genes; no tool ran) changes **no field of any gene**: not a role, level, class, subclass,
+    EC number, flag, conflict, product or summary. Three of the sign-offs change the checksum of a committed resource that setup installs an asset from, so a host that annotates with
     them re-runs that one setup tool once: `funsuite setup --tools refhits` (the claim patterns, about 112 MB and five minutes),
     `funsuite setup --tools tf_known_regulators` (the known-regulator database, seconds) and `funsuite setup --tools curated_bgc` (the compound
     name rules). The pre-flight names the command itself when the sha256 it recorded is not the one the package holds.
