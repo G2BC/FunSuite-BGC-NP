@@ -398,7 +398,7 @@ class TestTheRows:
             annotator="merops", subject="P1", feature_type="peptidase_family", feature_id="S08", q_start=20, q_end=300, tool_version="2.1.9", db_version="12.5"
         )
         assert [h.family.id for h in hits_of(rows_read(merops=[peptidase("M36")]))] == ["M36"]
-        assert hits_of(rows_read(merops=[peptidase("S08", subfamily="S08A", homologue=True)])) == []  # the X.9nn defect the review names (T477)
+        assert hits_of(rows_read(merops=[peptidase("S08", subfamily="S08A", homologue=True)])) == []  # the X.9nn defect the review names
         assert hits_of(rows_read(merops=[peptidase("S08", subfamily="S08A", inhibitor=True)])) == []
         assert hits_of(rows_read(merops=[peptidase("S01")])) == []  # a family the table does not list
 

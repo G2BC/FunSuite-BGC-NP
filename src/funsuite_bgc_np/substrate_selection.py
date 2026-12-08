@@ -644,7 +644,7 @@ class FungalSubstrateReference:
 
     Substrates are compared by spelling through :func:`substrate_key`: a code a table writes, PARAS's word and RAIChU's name of one
     substrate are one key, antiSMASH's short codes and unambiguous NORINE abbreviations meet the long names MIBiG writes through the
-    committed table of antiSMASH's own pairs (T733: ``4clBza`` and ``4-chlorobenzoic acid`` are one key), and a spelling of MIBiG that
+    committed table of antiSMASH's own pairs (``4clBza`` and ``4-chlorobenzoic acid`` are one key), and a spelling of MIBiG that
     the reviewed table of its variants lists meets the substrate it stands for (``anthanillic acid`` and ``anthranilic acid`` are one
     key, and so are ``D-allo-threonine`` and ``allo-threonine``). Two spellings no key unifies (MIBiG's ``2S-amino-decanoic acid`` beside
     antiSMASH's ``2S-aminodecanoic acid``) are two substrates, the second of which is then named nowhere: the marker stays silent

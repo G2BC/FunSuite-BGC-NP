@@ -373,8 +373,8 @@ def protein_hits(
     """The families the rows of one protein (``seq_key``) carry, from the rows of the annotators read (``AnnotatorContext.rows``: annotator ->
     sequence key -> rows). A ``domain`` row matches an entry by its Pfam accession (a Pfam row) or by the InterPro entry its ``interpro`` qualifier
     names (any member: PROSITE's CFEM profile is the CFEM entry too); a ``peptidase_family`` row by its family id unless it is a non-peptidase
-    homologue (MEROPS ``X.9nn``, T477) or an inhibitor, and, where the entry names a subfamily, only when the row's hit belongs to it (the row's
-    ``subfamily`` qualifier: a hit of another subfamily, or one MEROPS gives no subfamily, is no hit of the entry); a ``cazy_family`` row by its family id. The ``gpi_proxy`` entry (T681) matches when the protein's
+    homologue (MEROPS ``X.9nn``) or an inhibitor, and, where the entry names a subfamily, only when the row's hit belongs to it (the row's
+    ``subfamily`` qualifier: a hit of another subfamily, or one MEROPS gives no subfamily, is no hit of the entry); a ``cazy_family`` row by its family id. The ``gpi_proxy`` entry matches when the protein's
     ``localization`` rows give a positive GPI proxy (a SignalP Sec/SPI signal peptide and DeepLoc's Lipid anchor) that is usable (the calibration of the
     proxy was made under the model and release of the rows and its PPV reaches the floor: the gate of the secretion class, unchanged), its two rows as the evidence. The hits are in the table's order."""
     found: dict[tuple[str, str], list[Mapping[str, Any]]] = {}
