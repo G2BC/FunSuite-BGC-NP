@@ -141,7 +141,7 @@ HEADER = """# Pfam-A {release} families of mobile elements (Step 0's Pfam domain
 # the gag / protease / RNase H of retroelements and the accessory domains of a transposase (the rule, the families it leaves out and the ones it adds by name are in the script).
 # A property of the family, decided here once: the scan reads this file and never matches text at run time. Accessions are written without their version.
 # curation_status: reviewed. The 188 families were read; a change is a decision of the project and a new Step 0 policy version.
-# PF00075 (RNase H) is on the list in the category `rnase_h`: in Step 0 the class labels a domain locus, and in BGC Annotate the
+# PF00075 (RNase H) is on the list in the category `rnase_h`: in Gene Prediction the class labels a domain locus, and in BGC Annotate the
 # transposable-element classes rank an RNase H domain below any functional class, so a host RNase H keeps its own class there.
 """
 

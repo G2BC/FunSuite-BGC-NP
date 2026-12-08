@@ -6663,7 +6663,7 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     `reviewed`), `resources/curated_match/reference_gene_roles.yaml` (the role of a reference cluster's gene, `reviewed`),
     `resources/curated_bgc/compound_name_rules.yaml` (the compound names PubChem is not asked for, `reviewed`),
     `resources/kegg/ko_specificity_patterns.yaml` with the table it writes and `resources/primary_metabolism_kos.yaml` (the KEGG-derived lists,
-    `reviewed`), `resources/gene_prediction/pfam_starfish_families.tsv` and `pfam_mobile_element_families.tsv` (Step 0's two Pfam lists,
+    `reviewed`), `resources/gene_prediction/pfam_starfish_families.tsv` and `pfam_mobile_element_families.tsv` (Gene Prediction's two Pfam lists,
     `reviewed`), `resources/structure_search/te_like_units.tsv` (84 rows, every one `confirmed`), `resources/tf/known_regulators.tsv` (its 92
     `auto` rows become `reviewed`; LovE's row was already `confirmed`), `bgc_annotate/antismash_asf_messages.yaml` (`reviewed`),
     `resources/catalytic_rules.yaml` (`reviewed`) and `resources/refhits/function_sentence_patterns.yaml` (1.1.0, `approved`). The nine
