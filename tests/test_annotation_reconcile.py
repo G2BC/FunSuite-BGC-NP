@@ -25,6 +25,7 @@ import yaml
 
 from funsuite_bgc_np.annotation_contract import vocabulary
 from funsuite_bgc_np.bgc_annotate import context_ingest as ci
+from funsuite_bgc_np.bgc_annotate import enzyme_role as enz
 from funsuite_bgc_np.bgc_annotate import reconcile as rc
 from funsuite_bgc_np.bgc_annotate.reconcile import BgcContext, GeneInput, Row, reconcile
 from funsuite_bgc_np.consolidation import models
@@ -352,6 +353,48 @@ def before_t830() -> rc.Resources:
         assert text.count(f"    {key}: true\n") == 1, key
         text = text.replace(f"    {key}: true\n", f"    {key}: false\n")
     return resources_with(policies=text)
+
+
+#: P10's four cases in which a core call that prevails gives way, each as the policy text that turns it off.
+P10_PARTS = {
+    "outranking_reference": ("      databases: [MIBiG]\n      level: E1\n", "      databases: []\n      level: E1\n"),
+    "core_compatible_class_keeps_role": ("    core_compatible_class_keeps_role: true\n", "    core_compatible_class_keeps_role: false\n"),
+    "ml_vote_yields": ("    ml_vote_yields: true\n", "    ml_vote_yields: false\n"),
+    "no_role_labels": ('    no_role_labels:\n      SMIPS: [trans-AT, "PKS-like*"]\n', "    no_role_labels: {}\n"),
+}
+
+
+def p10_without_text(*parts: str) -> str:
+    text = (RESOURCES / rc.POLICIES_FILE).read_text()
+    for part in parts:
+        on, off = P10_PARTS[part]
+        assert text.count(on) == 1, part
+        text = text.replace(on, off)
+    return text
+
+
+def p10_without(*parts: str) -> rc.Resources:
+    """The package's resources with the named cases of P10 turned off (a core call then prevails there, as it did before the case existed)."""
+    return resources_with(policies=p10_without_text(*parts))
+
+
+def smips_call(label: str, gene: str = "G1") -> AnnotationEvidence:
+    """A SMIPS anchor call with its own label (``SMIPS:<label>``), as ``interproscan_ingest`` writes it."""
+    return ev("interproscan_ingest", "miner_core_call", f"SMIPS:{label}", gene, level_hint="E3")
+
+
+def mibig_ref(entry: str, protein: str, category: list[str], **kw: Any) -> AnnotationEvidence:
+    """A MIBiG ``ref_hit`` row that names its entry and protein as ``reference_homology`` writes them (``mibig_accession``, ``accession``)."""
+    row = ref(database="MIBiG", accession=f"{entry}:{protein}", category=category, **kw)
+    return row.model_copy(update={"qualifiers": {**row.qualifiers, "mibig_accession": entry, "accession": protein}})
+
+
+def swissprot_ref(accession: str, *, entry_version: str | None = None, **kw: Any) -> AnnotationEvidence:
+    """A Swiss-Prot Fungi ``ref_hit`` row that names its entry as ``reference_homology`` writes it: the ``accession`` qualifier and,
+    when one is given, the entry version the row recorded (``source_details.entry_version``, a string in the rows)."""
+    row = ref(accession=accession, **kw)
+    details = {"source_details": {"entry_version": entry_version}} if entry_version else {}
+    return row.model_copy(update={"qualifiers": {**row.qualifiers, "accession": accession, **details}})
 
 
 def resources_with(
@@ -914,14 +957,73 @@ class TestP1References:
     def test_a_characterized_mibig_gene_s_own_category_decides_over_a_core_call_and_its_class(self):
         # fmqC (MIBiG BGC0000355): an NRPS MIBiG curates as Tailoring; antiSMASH and SMIPS call it a core gene
         rows = [pfam("PF00668"), pfam("PF00501", start=300, end=700), core("antiSMASH"), core("SMIPS"), ref(database="MIBiG", accession="BGC0000355:X", category=["Tailoring"])]
-        # T830: the BGC Mining core call prevails; the reference's role is a P10 conflict
+        # the function MIBiG records with evidence for a reference confirmed at E1 decides over the core call (P10 outranking_reference)
         gene = gene_of(run(rows))
-        assert gene.role == "scaffold_biosynthesis" and gene.level == "E1" and gene.protein_class == "nonribosomal_peptide_synthetase"  # T438: no residue rule, still E1
+        assert gene.role == "tailoring" and gene.level == "E1" and gene.protein_class == "nonribosomal_peptide_synthetase"  # no residue rule, still E1
+        assert [c.policy for c in gene.conflicts] == ["P1", "P10"]
+        p10_note = next(c.note for c in gene.conflicts if c.policy == "P10")
+        assert "would make the gene scaffold_biosynthesis" in p10_note and "(MIBiG category Tailoring) gives tailoring" in p10_note
+        assert "Role from the characterized reference MIBiG:BGC0000355:X" in gene.summary
+        # with the case off the core call prevails and the reference's role is the P10 conflict
+        gene = gene_of(run(rows, res=p10_without("outranking_reference")))
+        assert gene.role == "scaffold_biosynthesis" and gene.level == "E1"
         assert [c.policy for c in gene.conflicts] == ["P10"] and "tailoring from the characterized reference" in gene.conflicts[0].note
-        # before T830 the characterized reference decided
+        # with the two switches off (a contradicted call sets no role) the reference decides too
         gene = gene_of(run(rows, res=before_t830()))
         assert gene.role == "tailoring" and gene.level == "E1"
         assert [c.policy for c in gene.conflicts] == ["P1", "P10"]
+
+    def test_only_a_listed_database_and_a_confirmed_reference_decide_over_a_core_call(self):
+        nrps = [pfam("PF00668"), pfam("PF00501", start=300, end=700), core("antiSMASH")]
+        reaction = [{"description": "x", "evidence": ["Knock-out studies"], "tailoring": ["Cyclization"]}]
+        # a MITE entry says which reaction an enzyme catalyses: it does not outrank a detector's call
+        mite = gene_of(run([*nrps, ref(database="MITE", accession="MITE0000200", mite_reaction=reaction)]))
+        assert mite.role == "scaffold_biosynthesis" and [c.policy for c in mite.conflicts] == ["P10"]
+        assert "prevails over tailoring from the characterized reference MITE:MITE0000200" in mite.conflicts[0].note
+        # a MIBiG reference that is no E1 candidate casts no role vote at all, so nothing outranks the call
+        weak = gene_of(run([*nrps, ref(database="MIBiG", accession="BGC1:X", identity=0.4, e1=False, category=["Tailoring"])]))
+        assert weak.role == "scaffold_biosynthesis" and not weak.conflicts
+        # the best MIBiG reference decides, whatever a MITE entry of higher identity says
+        both = [*nrps, ref(database="MITE", accession="MITE0000200", mite_reaction=reaction, identity=0.99), ref(database="MIBiG", accession="BGC1:Y", identity=0.8, category=["Precursor biosynthesis"])]
+        assert gene_of(run(both)).role == "precursor_biosynthesis"
+        # a MIBiG reference that says scaffold agrees with the call: the MITE entry stays the recorded conflict
+        agree = gene_of(run([*nrps, ref(database="MITE", accession="MITE0000200", mite_reaction=reaction, identity=0.99), ref(database="MIBiG", accession="BGC1:Z", identity=0.8, category=["Scaffold biosynthesis"])]))
+        assert agree.role == "scaffold_biosynthesis" and [c.policy for c in agree.conflicts] == ["P10"]
+
+    def test_a_megasynthase_mibig_files_under_precursor_biosynthesis_is_read_as_a_scaffold_gene(self):
+        """The five role corrections of P1 (endocrocin's encA and four more): the reference's role is the corrected one, only while
+        MIBiG records the category the correction answers, and whatever the protein's version."""
+        corrections = rc.load_resources().policy("P1")["reference_roles"]["MIBiG"]["role_corrections"]
+        assert [(c["entry"], c["protein"], c["recorded"], c["role"]) for c in corrections] == [
+            ("BGC0001118", "EAL84397.1", ["Precursor biosynthesis"], "scaffold_biosynthesis"),
+            ("BGC0001865", "XP_001798923.1", ["Precursor biosynthesis"], "scaffold_biosynthesis"),
+            ("BGC0001866", "XP_028481820.1", ["Precursor biosynthesis"], "scaffold_biosynthesis"),
+            ("BGC0002066", "KKP04599.1", ["Precursor biosynthesis"], "scaffold_biosynthesis"),
+            ("BGC0002067", "EPS34234.1", ["Precursor biosynthesis"], "scaffold_biosynthesis"),
+        ]
+        pks = [pfam("PF00109"), pfam("PF02801", start=300, end=420), core("antiSMASH")]
+        for protein in ("EAL84397.1", "EAL84397.2"):
+            gene = gene_of(run([*pks, mibig_ref("BGC0001118", protein, ["Precursor biosynthesis"])]))
+            assert gene.role == "scaffold_biosynthesis" and not gene.conflicts, protein
+        # without a core call the corrected role is the reference's vote, and the summary says how the category was read
+        alone = gene_of(run([pfam("PF00109"), mibig_ref("BGC0001118", "EAL84397.1", ["Precursor biosynthesis"])]))
+        assert alone.role == "scaffold_biosynthesis" and "MIBiG category Precursor biosynthesis, read as scaffold_biosynthesis (P1 role_corrections)" in alone.summary
+        # another protein of the entry, and the same protein once MIBiG records another category, are read as MIBiG says
+        other = gene_of(run([*pks, mibig_ref("BGC0001118", "EAL84398.1", ["Precursor biosynthesis"])]))
+        assert other.role == "precursor_biosynthesis"
+        changed = gene_of(run([*pks, mibig_ref("BGC0001118", "EAL84397.1", ["Tailoring"])]))
+        assert changed.role == "tailoring"
+
+    def test_a_malformed_role_correction_is_refused_when_the_policies_load(self):
+        text = (RESOURCES / rc.POLICIES_FILE).read_text()
+        row = "          - {entry: BGC0001118, protein: EAL84397.1, gene: encA, compound: endocrocin, recorded: [Precursor biosynthesis], role: scaffold_biosynthesis}\n"
+        assert text.count(row) == 1
+        with pytest.raises(ValueError, match="is no role of the vocabulary"):
+            resources_with(policies=text.replace(row, row.replace("role: scaffold_biosynthesis", "role: backbone")))
+        with pytest.raises(ValueError, match="role_corrections lists BGC0001118:EAL84397 twice"):
+            resources_with(policies=text.replace(row, row + row.replace("EAL84397.1", "EAL84397.2")))
+        with pytest.raises(ValueError, match="the categories the reference records"):
+            resources_with(policies=text.replace(row, row.replace("recorded: [Precursor biosynthesis], ", "")))
 
     def test_a_weaker_reference_or_one_without_experiment_gives_no_role(self):
         weak = ref(database="MIBiG", accession="BGC1:X", identity=0.4, e1=False, category=["Tailoring"])
@@ -947,7 +1049,7 @@ class TestP2StructuralHits:
 
 class TestP3MachineLearning:
     def test_a_corefinder_label_alone_is_e4_and_never_a_role(self):
-        # T830: an ML core vote is still capped at E4 and flagged, but it gives the core role (ml_core_vote_prevails)
+        # an ML core vote is still capped at E4 and flagged, but with nothing against it it gives the core role (ml_core_vote_prevails)
         gene = gene_of(run([corefinder("biosynthetic")]))
         assert (gene.role, gene.level) == ("scaffold_biosynthesis", "E4")
         assert [flag.flag for flag in gene.flags] == ["core_ml_only"]
@@ -1705,6 +1807,64 @@ class TestP6Resistance:
         assert confirmed.role == "resistance_immunity" and confirmed.level == "E1"
 
 
+class TestP1CuratedReferenceRoles:
+    """A reviewed Swiss-Prot entry states its function in words and records no category, so two documented functions had no route to a role:
+    self-protection (the gene that modifies or degrades its cluster's own product leaves no target copy for P6's panel) and heterokaryon
+    incompatibility (three of the six characterised proteins carry no protein signature at all). ``P1.reference_roles`` reads them from a
+    curated table of accessions, each with the sentence the entry states and the entry version it was read at."""
+
+    def test_a_curated_self_protection_reference_gives_resistance_immunity_and_the_summary_names_the_route(self):
+        gene = gene_of(run([swissprot_ref("E9RAH5")]))  # gliT: the gliotoxin oxidoreductase that protects its producer
+        assert gene.role == "resistance_immunity" and gene.level == "E1"
+        assert "Swiss-Prot Fungi gliT of Aspergillus fumigatus, uniprot:self-protection (P1 curated_roles)" in gene.summary
+
+    def test_a_curated_heterokaryon_incompatibility_reference_gives_nonself_recognition(self):
+        for accession, gene_name in (("P0DW09", "het-Q2"), ("B2AXJ5", "het-Q1"), ("Q7SBA0", "rcd-1-1"), ("B2ACC7", "het-S")):
+            gene = gene_of(run([swissprot_ref(accession)]))
+            assert (gene.role, gene.level) == ("nonself_recognition", "E1"), accession
+            assert f"Swiss-Prot Fungi {gene_name} of " in gene.summary, accession
+        # without the table such a gene takes the fallback for a non-enzyme of known function (P20 step 4d)
+        assert gene_of(run([swissprot_ref("P00001")])).role == "other_cellular"
+
+    def test_the_accession_is_compared_without_its_version_and_an_entry_that_moved_says_so(self):
+        assert gene_of(run([swissprot_ref("E9RAH5.2")])).role == "resistance_immunity"
+        moved = gene_of(run([swissprot_ref("E9RAH5", entry_version="99")]))
+        assert moved.role == "resistance_immunity" and "read at entry version 72, the reference records 99" in moved.summary
+        read = gene_of(run([swissprot_ref("E9RAH5", entry_version="72")]))
+        assert read.role == "resistance_immunity" and "entry version" not in read.summary
+
+    def test_the_role_needs_a_confirmed_e1_reference_with_experimental_evidence(self):
+        # an E1 candidate the integrity check does not confirm (a destroyed catalytic site) gives no role, and the gene's summary says why
+        not_confirmed = gene_of(run([pfam("PF00891"), integrity("PF00891", "degraded"), swissprot_ref("P0DW09")]))
+        assert not_confirmed.role == "tailoring" and "is a curated reference of nonself_recognition, which only a confirmed E1 reference gives (P1 curated_roles)" in not_confirmed.summary
+        resistance = gene_of(run([pfam("PF00891"), integrity("PF00891", "degraded"), swissprot_ref("E9RAH5")]))
+        assert resistance.role == "tailoring" and "which only a confirmed E1 reference gives (P6)" in resistance.summary
+        # no experimental evidence of the function, and a hit below the E1 candidate bar, give no role either (as for a MIBiG category)
+        assert gene_of(run([swissprot_ref("E9RAH5", experimental=False)])).role == "other_cellular"
+        assert gene_of(run([swissprot_ref("E9RAH5", e1=False, identity=0.5)])).role == "unknown_conserved"
+
+    def test_a_class_that_disagrees_with_the_curated_role_is_a_recorded_conflict(self):
+        gene = gene_of(run([pfam("PF00067"), swissprot_ref("E9RAH5")]))  # a P450 class (tailoring) against the curated reference
+        assert gene.role == "resistance_immunity" and [c.policy for c in gene.conflicts] == ["P1"]
+        assert gene.protein_class == "cytochrome_p450"
+
+    def test_the_table_is_checked_when_the_policies_load(self):
+        text = (RESOURCES / rc.POLICIES_FILE).read_text()
+        bases = '        bases:\n          "uniprot:self-protection": resistance_immunity\n          "uniprot:heterokaryon-incompatibility": nonself_recognition\n'
+        assert bases in text and "        from_accession: accession\n" in text
+        for broken, message in (
+            (text.replace(bases, ""), "curated_roles and bases come together"),
+            (text.replace(bases, bases.replace("resistance_immunity", "self resistance")), "is no role of the vocabulary"),
+            (text.replace("        from_accession: accession\n", ""), "needs from_accession"),
+            (text.replace("        from_accession: accession\n", "        from_accession: accession\n        from_qualifier: mibig_category\n"), "reads accessions, not a category"),
+            (text.replace("accession: Q4X158, entry_version: 75", "accession: E9RAH5, entry_version: 75"), "curated_roles lists E9RAH5 twice"),
+            (text.replace("accession: E9RAH5, entry_version: 72", 'accession: E9RAH5, entry_version: "72"'), "accession, entry_version, gene, organism, basis, sentence"),
+            (text.replace('basis: "uniprot:self-protection", sentence: "GliT', 'basis: "uniprot:resistance", sentence: "GliT'), "is no basis of bases"),
+        ):
+            with pytest.raises(ValueError, match=message):
+                resources_with(policies=broken)
+
+
 class TestP7Transporters:
     def test_a_tc_subfamily_on_a_protein_with_no_transmembrane_segment_is_a_conflict(self):
         gene = gene_of(run([tc("2.A.1.3", level="subfamily", family="2.A.1"), pfam("PF07690")]))
@@ -2449,10 +2609,10 @@ class TestTransportRoleVotes:
             with pytest.raises(rc.ReconciliationResourceError, match=says):
                 resources_with(policies=text.replace(old, new))
 
-    def test_the_pfam_vote_list_stays_inside_the_class_map_s_transport_classes_and_is_proposed(self):
+    def test_the_pfam_vote_list_stays_inside_the_class_map_s_transport_classes_and_is_reviewed(self):
         res = rc.load_resources()
         vote = next(v for v in res.policy("P7")["transport_role"]["votes"] if v["id"] == "pfam_family")
-        assert vote["curation_status"] == "proposed"
+        assert vote["curation_status"] == "reviewed"  # the maintainers read the 13 families and kept them (it equals the four transport classes' Pfam lists plus the ABC-2 domain)
         class_map = (RESOURCES / rc.CLASS_MAP_FILE).read_text()
         named = set()
         for klass in ("mfs_transporter", "abc_transporter", "secondary_transporter", "p_type_atpase"):
@@ -3168,7 +3328,7 @@ class TestP10CoreCalls:
             assert gene.role == "scaffold_biosynthesis" and not gene.flags and not gene.conflicts
 
     def test_a_class_of_another_role_contradicts_it_and_nothing_is_overridden_silently(self):
-        # T830 (the user, 2026-11-27: "Original BGC roles prevail always over downstream annotation"): the core call decides
+        # a rule-based core call decides over the gene's class
         gene = gene_of(run([core("SMIPS"), pfam("PF00067")]))
         assert gene.role == "scaffold_biosynthesis" and gene.protein_class == "cytochrome_p450"
         assert [c.policy for c in gene.conflicts] == ["P10"] and "which prevails over tailoring from the class" in gene.conflicts[0].note
@@ -3178,32 +3338,112 @@ class TestP10CoreCalls:
 
     def test_an_adenylate_forming_core_gene_stays_a_scaffold_gene(self):
         """REDULIS_017590 (R. edulis NMJ514, BGC_009): antiSMASH and FunBGCeX call it NRPS-like; its class (AMP-binding, no
-        thiolation domain) gives other_enzymatic, which before T830 took the role."""
+        thiolation domain) is the general family and gives other_enzymatic, which took the role while a contradicted call set none."""
         rows = [core("antiSMASH"), self.funbgcex("NRPS-like"), pfam("PF00501")]
         gene = gene_of(run(rows))
         assert (gene.role, gene.protein_class) == ("scaffold_biosynthesis", "adenylate_forming_enzyme")
         assert [c.policy for c in gene.conflicts] == ["P10"]
         assert gene_of(run(rows, res=before_t830())).role == "other_enzymatic"
+        # none of the four cases in which a call gives way touches it
+        assert gene_of(run(rows, res=p10_without(*P10_PARTS))).role == "scaffold_biosynthesis"
 
-    def test_an_ml_core_vote_prevails_over_p4_at_an_edge_and_p5_still_over_it(self):
-        res = resources_with(kos=ko_document(["K00001"]))
+    def test_an_ml_vote_alone_does_not_keep_the_role_against_p4_and_p5_still_precedes_a_core_call(self):
+        kos = ko_document(["K00001"])
         rows = [*assigned_ko("K00001"), corefinder("biosynthetic"), pfam("PF00668", "G2")]
-        gene = gene_of(run(rows, ["G1", "G2"], res=res))
-        assert gene.role == "scaffold_biosynthesis" and {"housekeeping_candidate", "core_ml_only"} <= gene.flag_names
-        assert "P4 keeps the role: a BGC Mining core vote gives scaffold_biosynthesis (P10)" in gene.summary
-        assert gene_of(run(rows, ["G1", "G2"], res=resources_with(policies=before_t830_text(), kos=ko_document(["K00001"])))).role == "housekeeping_likely"
+        gene = gene_of(run(rows, ["G1", "G2"], res=resources_with(kos=kos)))
+        assert gene.role == "housekeeping_likely" and {"housekeeping_candidate", "core_ml_only"} <= gene.flag_names
+        assert "Role from P4: a primary-metabolism KEGG ortholog at a BGC edge" in gene.summary
+        # with the case off the ML vote keeps the role, and P4 says so
+        kept = gene_of(run(rows, ["G1", "G2"], res=resources_with(policies=p10_without_text("ml_vote_yields"), kos=kos)))
+        assert kept.role == "scaffold_biosynthesis" and {"housekeeping_candidate", "core_ml_only"} <= kept.flag_names
+        assert "P4 keeps the role: a BGC Mining core vote gives scaffold_biosynthesis (P10)" in kept.summary
+        assert gene_of(run(rows, ["G1", "G2"], res=resources_with(policies=before_t830_text(), kos=kos))).role == "housekeeping_likely"
         captain = gene_of(run([ev("context_ingest", "starship_captain", "captain:YR1"), core("antiSMASH")]))
         assert captain.role == "starship_machinery"
 
-    def test_the_two_switches_are_checked_when_the_policies_load(self):
+    def test_an_ml_vote_alone_gives_way_to_a_class_or_a_reference_and_decides_when_nothing_says_otherwise(self):
+        """What the two kept genomes showed: CoreFinder's biosynthetic label on a UstYa oxidase, a Zn(II)2Cys6 transcription
+        factor and an AMP ligase, each with a class at E3 that names another role."""
+        for vote in (corefinder("biosynthetic"), core("f-BGM")):
+            gene = gene_of(run([vote, pfam("PF00067")]))
+            assert (gene.role, gene.protein_class, gene.level) == ("tailoring", "cytochrome_p450", "E3")
+            assert gene.flag_names == {"core_ml_only"} and [c.policy for c in gene.conflicts] == ["P10"]
+            assert "would make the gene scaffold_biosynthesis" in gene.conflicts[0].note and "an ML vote with no rule-based call gives way" in gene.conflicts[0].note
+            assert "Role from the class" in gene.summary
+        # a class of the same role, and no class at all: the vote decides
+        assert gene_of(run([core("f-BGM"), pfam("PF00668")])).role == "scaffold_biosynthesis"
+        assert gene_of(run([corefinder("biosynthetic")])).role == "scaffold_biosynthesis"
+        # a reference confirmed at E1 of another role decides too, whatever its database
+        reaction = [{"description": "x", "evidence": ["Knock-out studies"], "tailoring": ["Methylation"]}]
+        referenced = gene_of(run([corefinder("biosynthetic"), ref(database="MITE", accession="MITE0000001", mite_reaction=reaction)]))
+        assert referenced.role == "tailoring" and [c.policy for c in referenced.conflicts] == ["P10"]
+        # with the case off an ML vote prevails over the class, as a rule-based call does
+        prevails = gene_of(run([corefinder("biosynthetic"), pfam("PF00067")], res=p10_without("ml_vote_yields")))
+        assert prevails.role == "scaffold_biosynthesis" and "which prevails over tailoring from the class" in prevails.conflicts[0].note
+        # a rule-based call beside the ML vote is no ML vote alone: it prevails over the class
+        assert gene_of(run([core("antiSMASH"), corefinder("biosynthetic"), pfam("PF00067")])).role == "scaffold_biosynthesis"
+
+    def test_the_switches_are_checked_when_the_policies_load(self):
         text = (RESOURCES / rc.POLICIES_FILE).read_text()
-        for key in ("core_call_prevails", "ml_core_vote_prevails"):
+        for key in ("core_call_prevails", "ml_core_vote_prevails", "core_compatible_class_keeps_role", "ml_vote_yields"):
             with pytest.raises(ValueError, match=f"P10 {key} is true or false"):
                 resources_with(policies=text.replace(f"    {key}: true\n", f"    {key}: yes please\n"))
+        on, _ = P10_PARTS["outranking_reference"]
+        # FunBGCs is a reference database of the same searches, and P1 reads no role from it (MIBiG's categories, MITE's reactions and the curated Swiss-Prot entries are the three it reads)
+        with pytest.raises(ValueError, match="names a database P1 reads no role from: FunBGCs"):
+            resources_with(policies=text.replace(on, on.replace("[MIBiG]", "[MIBiG, FunBGCs]")))
+        with pytest.raises(ValueError, match="P10 outranking_reference level is an evidence level"):
+            resources_with(policies=text.replace(on, on.replace("level: E1", "level: confirmed")))
+        with pytest.raises(ValueError, match="P10 outranking_reference is a table with databases"):
+            resources_with(policies=text.replace(on, "      databases: MIBiG\n      level: E1\n"))
+        labels, _ = P10_PARTS["no_role_labels"]
+        with pytest.raises(ValueError, match="P10 no_role_labels 'CASSIS'"):
+            resources_with(policies=text.replace(labels, labels.replace("SMIPS:", "CASSIS:")))
+        with pytest.raises(ValueError, match="an ML vote or casts no role vote, not both \\(RiPP PP\\)"):
+            resources_with(policies=text.replace(labels, labels + "      FunBGCeX: [RiPP PP]\n"))
 
-    def test_a_core_compatible_class_does_not(self):
-        gene = gene_of(run([core("SMIPS"), pfam("PF01040")]))  # a UbiA prenyltransferase SMIPS anchors as DMATS
+    def test_a_core_compatible_class_keeps_its_own_role(self):
+        """A family the detectors anchor on that is no scaffold enzyme: a UbiA prenyltransferase SMIPS anchors as DMATS, a polyprenyl
+        diphosphate synthase FunBGCeX names PPPS and antiSMASH terpene-precursor ("Compound likely used as a terpene precursor")."""
+        ubia = gene_of(run([core("SMIPS"), pfam("PF01040")]))
+        assert (ubia.role, ubia.protein_class) == ("tailoring", "ubia_prenyltransferase") and not ubia.conflicts
+        assert "names the gene an anchor of its cluster; the class UbiA-family prenyltransferase keeps its role tailoring (P10)" in ubia.summary
+        for call in (self.funbgcex("PPPS"), ev("antismash_harvest", "miner_core_call", "antiSMASH:terpene-precursor", "G1", level_hint="E3"), corefinder("biosynthetic")):
+            synthase = gene_of(run([call, pfam("PF00348")]))
+            assert (synthase.role, synthase.protein_class) == ("precursor_biosynthesis", "polyprenyl_diphosphate_synthase") and not synthase.conflicts
+        # with the case off the call gives the role, with no conflict
+        gene = gene_of(run([core("SMIPS"), pfam("PF01040")], res=p10_without("core_compatible_class_keeps_role")))
         assert gene.role == "scaffold_biosynthesis" and gene.protein_class == "ubia_prenyltransferase" and not gene.conflicts
+        # a class that is not core_compatible gives way to the call (an NRPS-like enzyme against the adenylate-forming class)
+        assert gene_of(run([core("antiSMASH"), pfam("PF00501")])).role == "scaffold_biosynthesis"
+
+    def test_a_label_that_asks_for_no_scaffold_domain_casts_no_role_vote(self):
+        """SMIPS's trans-AT (one acyltransferase-superfamily domain, which the patatin-like phospholipases carry) and PKS-like* (two
+        PKS-type domains, no ketosynthase asked)."""
+        p10 = rc.load_resources().policy("P10")
+        assert p10["no_role_labels"] == {"SMIPS": ["trans-AT", "PKS-like*"]}
+        assert [rc.core_call_gives_no_role(i, p10) for i in ("SMIPS:trans-AT", "SMIPS:PKS-like*", "SMIPS:PKS-like", "SMIPS:PKS", "antiSMASH:trans-AT")] == [True, True, False, False, False]
+        assert rc.core_call_kind("SMIPS:trans-AT", p10) == "rule_based"  # still a rule-based miner's call: the gene is its anchor
+        for label in ("trans-AT", "PKS-like*"):
+            alone = gene_of(run([smips_call(label)]))
+            assert alone.role == "unknown_conserved" and not alone.conflicts and not alone.flags
+            assert f"The core call SMIPS:{label} casts no role vote" in alone.summary
+            classed = gene_of(run([smips_call(label), pfam("PF00067")]))
+            assert classed.role == "tailoring" and not classed.conflicts
+        # the label beside a label that names a scaffold enzyme: that one decides, and the vote names it alone
+        both = gene_of(run([smips_call("trans-AT"), smips_call("PKS")]))
+        assert both.role == "scaffold_biosynthesis" and "Role from the core call SMIPS:PKS." in both.summary
+        # an ML vote on the gene is not an ML vote alone (a rule-based detector called the gene), and CoreFinder's other label still flags
+        assert gene_of(run([smips_call("trans-AT"), corefinder("biosynthetic")])).role == "unknown_conserved"
+        assert gene_of(run([smips_call("trans-AT"), corefinder("other")])).flag_names == {"core_disagreement"}
+        # with the case off the call makes a scaffold gene, as every rule-based call
+        assert gene_of(run([smips_call("trans-AT")], res=p10_without("no_role_labels"))).role == "scaffold_biosynthesis"
+
+    def test_a_gene_whose_call_casts_no_role_vote_stays_the_detector_s_anchor(self):
+        """P4 reads no KO of a gene a miner calls a core gene, and such a gene is no edge gene: a no-role label changes neither."""
+        res = resources_with(kos=ko_document(["K00001"]))
+        gene = gene_of(run([*assigned_ko("K00001"), smips_call("trans-AT"), pfam("PF00668", "G2")], ["G1", "G2"], res=res))
+        assert gene.role != "housekeeping_likely" and "housekeeping_candidate" not in gene.flag_names
 
     def test_corefinder_and_f_bgm_are_votes(self):
         assert gene_of(run([core("antiSMASH"), corefinder("other")])).flag_names == {"core_disagreement"}
@@ -5365,3 +5605,37 @@ class TestProperties:
             assert gene.summary and gene.method == ANNOTATION_RECONCILE_METHOD
             assert (gene.level == "E5") == (gene.role == "unknown")
             assert gene.role != "starship_machinery" or "captain:YR1" in str([r.feature_id for r in rows if r.locus_tag == gene.locus_tag])
+
+
+class TestTheReviewStatusOfTheRulesOwnLists:
+    """Each list of names or accessions a policy block holds carries its own review status, and so does the class map (`proposed`, `reviewed`
+    or, for the whole class map, `confirmed`). A status changes nothing a run computes: it is recorded in every report and is part of the
+    reconciliation version, so a reader of a result knows which lists a person had gone through when it was written."""
+
+    def test_the_lists_that_were_reviewed_say_so_and_the_rest_stay_proposed(self):
+        res = rc.load_resources()
+        membership = res.policy("P1")["cluster_membership"]
+        assert membership["curation_status"] == "reviewed" and membership["p4_collision"]["curation_status"] == "reviewed"
+        assert membership["denial"]["curation_status"] == "proposed"  # the denial patterns came after that review
+        assert res.policy("P5")["expected_class_overrides"]["curation_status"] == "reviewed"
+        fallbacks = res.policy("P20")["fallbacks"]
+        assert fallbacks["curation_status"] == "reviewed" and fallbacks["ko_rank"]["curation_status"] == "reviewed"
+        votes = res.policy("P7")["transport_role"]["votes"]
+        assert next(vote for vote in votes if vote["id"] == "pfam_family")["curation_status"] == "reviewed"
+        assert "curation_status" not in res.policy("P16")["asf"]  # the integrity domains are reviewed with the integrity rules themselves
+        assert (res.class_map_status, res.class_product_name_status) == ("confirmed", "reviewed")
+
+    def test_a_status_the_vocabulary_does_not_hold_is_refused_and_an_absent_one_reads_as_proposed(self):
+        text = (RESOURCES / rc.CLASS_MAP_FILE).read_text(encoding="utf-8")
+        key = "curation_status: confirmed\n"
+        assert text.count(key) == 1
+        assert resources_with(class_map=text.replace(key, "", 1)).class_map_status == "proposed"
+        with pytest.raises(rc.ReconciliationResourceError, match="curation_status is one of proposed, reviewed, confirmed"):
+            resources_with(class_map=text.replace(key, "curation_status: signed\n", 1))
+        assert enz.POLICY_BLOCK_STATUSES == ("proposed", "reviewed", "decided")
+
+    def test_the_reconciliation_version_moves_when_a_list_is_reviewed(self):
+        text = (RESOURCES / rc.POLICIES_FILE).read_text(encoding="utf-8")
+        thresholds = rc.thresholds()
+        before = resources_with(policies=text.replace("      ko_rank: {qualifier: rank_by_score, max: 1, curation_status: reviewed}", "      ko_rank: {qualifier: rank_by_score, max: 1, curation_status: proposed}"))
+        assert rc.reconciliation_version(before, thresholds) != rc.reconciliation_version(rc.load_resources(), thresholds)

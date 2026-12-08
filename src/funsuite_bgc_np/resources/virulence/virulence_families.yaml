@@ -22,7 +22,7 @@
 # `PF11917` (DUF3435, the Starship captain's tyrosine recombinase) is read by the same InterProScan scan but is not a virulence family: it keeps its
 # `starship_machinery` role (T621) and has no entry here.
 resource: virulence_families
-version: "1.1.0"  # 1.1.0 (T826, 2026-11-20): eleven virulence_associated domain entries: the six hrmA-associated cluster families of Aspergillus fumigatus (animal), SUR7/PalI, AvrPiz-t, the two agglutinin-like (ALS) families and Gti1/Pac2; each read from the installed InterProScan 6.0.3.0 and its references checked against Crossref on 2026-11-20
+version: "1.2.0"  # 1.2.0: the two fungal hydrophobin entries (PF01185, PF06766) are context_only, not virulence_associated: the family is the general cell-surface coat of filamentous fungi and the cited studies document single genes of single pathogens, so a hydrophobin gene no longer takes the role virulence from a family match and keeps the other_cellular role of its class (the rows and their references are unchanged, and no DOI is added). 1.1.0 (T826, 2026-11-20): eleven virulence_associated domain entries: the six hrmA-associated cluster families of Aspergillus fumigatus (animal), SUR7/PalI, AvrPiz-t, the two agglutinin-like (ALS) families and Gti1/Pac2; each read from the installed InterProScan 6.0.3.0 and its references checked against Crossref on 2026-11-20
 curation_status: proposed
 measured:
   date: "2026-11-04"
@@ -336,10 +336,15 @@ families:
     pfam: PF01185
     interpro: IPR001338
     track: both
-    class: virulence_associated
+    class: context_only
     protein_matches: 5464
     protein_matches_read: "2026-11-04"
-    caveat: "Hydrophobins are widespread cell-surface proteins; the virulence association is documented for specific pathogens (MPG1, RodA), not for every member."
+    caveat: >-
+      Context, not support. Hydrophobins are the general cell-surface coat of filamentous fungi, pathogens and non-pathogens alike (5,464 matches): the family's
+      documented function is surface hydrophobicity, aerial hyphae and spore dispersal. Both references below document ONE gene of ONE pathogen (MPG1 of
+      Magnaporthe grisea, RodA of Aspergillus fumigatus, whose reported effect is that the rodlet surface of a conidium is not recognised by the immune system),
+      so a match on the family says that the protein is a hydrophobin, not that the gene contributes to virulence. The gene keeps the role its class gives it
+      (other_cellular, the hydrophobin class) and no gene takes virulence from this row.
     references:
       - doi: "10.1105/tpc.5.11.1575"
         first_author: "Talbot"
@@ -359,10 +364,13 @@ families:
     pfam: PF06766
     interpro: IPR010636
     track: both
-    class: virulence_associated
+    class: context_only
     protein_matches: 1671
     protein_matches_read: "2026-11-04"
-    caveat: "Hydrophobins are widespread cell-surface proteins; the virulence association is documented for specific pathogens (cerato-ulmin), not for every member."
+    caveat: >-
+      Context, not support, for the same reason as PF01185: the class II hydrophobins are a general cell-surface family (1,671 matches) and both references
+      below document ONE protein of ONE disease (cerato-ulmin of the Dutch elm disease agents, a parasitic fitness factor). A match says that the protein is a
+      hydrophobin; the gene keeps the role its class gives it (other_cellular) and no gene takes virulence from this row.
     references:
       - doi: "10.1006/fgbi.1997.0991"
         first_author: "Temple"

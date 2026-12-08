@@ -31,7 +31,10 @@ WEB_UTILS = REPO_ROOT / "web" / "src" / "utils"
 #: The rule-id families, one per step (and the cross-cutting and web families).
 RULE_ID = r"(?:GP|BM|BA|VX|RS|CS|CJ|CC|BP|X|N|WB)-\d+"
 #: A constant written in the document: ``<section>.<key> = <value>``, or ``web:<module>.<NAME> = <value>`` for a number of the web app.
-CONSTANT = re.compile(r"`((?:policies:)?[a-z_][a-z_0-9]*(?:\.[A-Za-z_0-9]+)+|web:[A-Za-z0-9]+\.[A-Z][A-Z0-9_]*) = ([^`]+)`")
+#: A policy is named by its id (``policies:P10.core_call_prevails``), which starts with a capital letter.
+CONSTANT = re.compile(
+    r"`((?:policies:[A-Za-z_][A-Za-z_0-9]*|[a-z_][a-z_0-9]*)(?:\.[A-Za-z_0-9]+)+|web:[A-Za-z0-9]+\.[A-Z][A-Z0-9_]*) = ([^`]+)`"
+)
 #: Nothing in a user-facing document names a task, a card or a board decision.
 FORBIDDEN = re.compile(r"\bT\d{2,4}\b|\b[Cc]ards?\b|\b[Tt]asks?\b|[Bb]oard decision|\b[Dd]ecision \d+")
 
@@ -84,6 +87,9 @@ def _same(a, b) -> bool:
 def test_the_document_states_its_constants():
     tokens = CONSTANT.findall(_text())
     assert len(tokens) >= 150, f"the scan found only {len(tokens)} constants: has the token format changed?"
+    # The constants of the annotation policies are read too (a policy id starts with a capital letter).
+    stated = {path for path, _ in tokens if path.startswith("policies:")}
+    assert len(stated) >= 25 and {"policies:P10.core_call_prevails", "policies:P10.no_role_labels", "policies:P6.release_gate.surface_requires"} <= stated
 
 
 def test_the_web_numbers_of_the_dashboards_are_stated_and_read_from_their_modules():

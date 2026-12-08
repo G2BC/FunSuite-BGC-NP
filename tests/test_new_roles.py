@@ -144,7 +144,7 @@ class TestTheRoles:
 class TestTheClassesAndTheirPrecedence:
     ORDER = [klass.id for klass in SHIPPED.classes]
 
-    def test_the_thirteen_classes_give_their_roles(self):
+    def test_the_sixteen_classes_give_their_roles(self):
         expected = {
             "spore_killer": "meiotic_drive",
             "arsenic_resistance_enzyme": "stress_resistance",
@@ -152,6 +152,9 @@ class TestTheClassesAndTheirPrecedence:
             "heavy_metal_atpase": "transport",
             "chromate_transporter": "transport",
             "formaldehyde_detoxification_enzyme": "stress_resistance",
+            "formaldehyde_activating_enzyme": "stress_resistance",
+            "metallothionein": "stress_resistance",  # a non-enzyme: it binds the metal instead of turning it over
+            "phytochelatin_synthase": "stress_resistance",
             "nlr_like": "nonself_recognition",
             "het_domain": "nonself_recognition",
             "helo_domain": "nonself_recognition",
@@ -161,7 +164,9 @@ class TestTheClassesAndTheirPrecedence:
             "dna_repair_replication_protein": "dna_chromatin",
         }
         assert {k.id: k.role for k in SHIPPED.classes if k.id in expected} == expected
-        assert all(k.product_name is None for k in SHIPPED.classes if k.id in expected)  # named by the rungs below N4, as before
+        # one narrow family names its gene at rung N4 (its Pfam member is a DUF and its InterPro name an identifier); every other class leaves the name to the rungs below N4, as before
+        named_by_the_class = {"phytochelatin_synthase": "phytochelatin synthase"}
+        assert {k.id: k.product_name for k in SHIPPED.classes if k.id in expected and k.product_name is not None} == named_by_the_class
         # the classes of protein families that give other_cellular (a later class map) come on top of these thirteen
         family_classes = {"bcs1_mitochondrial_chaperone", "dynamin_like_gtpase", "cyclin", "hsp70_chaperone", "dnaj_co_chaperone", "endosulfine"}
         assert {k.id for k in SHIPPED.classes if k.role in NEW_ROLES} - family_classes == set(expected) - {"arsenite_efflux_transporter", "heavy_metal_atpase", "chromate_transporter"}
@@ -172,7 +177,8 @@ class TestTheClassesAndTheirPrecedence:
         first = ["starship_captain", "starship_family_component", "polyketide_synthase", "type_iii_polyketide_synthase", "nonribosomal_peptide_synthetase", "nrps_like", "terpene_cyclase", "dmats_prenyltransferase",
                  "isocyanide_synthase", "domesticated_transposase", "transposable_element"]
         assert self.ORDER[: len(first)] == first
-        stress = ["arsenic_resistance_enzyme", "arsenite_efflux_transporter", "heavy_metal_atpase", "chromate_transporter", "formaldehyde_detoxification_enzyme"]
+        stress = ["arsenic_resistance_enzyme", "arsenite_efflux_transporter", "heavy_metal_atpase", "chromate_transporter", "formaldehyde_detoxification_enzyme",
+                  "formaldehyde_activating_enzyme", "metallothionein", "phytochelatin_synthase"]
         # a spore killer outranks the kinase class, then the stress classes, and all of them come before the tailoring and the transport classes
         assert at("transposable_element") < at("spore_killer") < min(at(c) for c in stress)
         assert max(at(c) for c in stress) < at("cytochrome_p450") < at("methyltransferase") < at("transcription_factor")
@@ -188,7 +194,10 @@ class TestTheClassesAndTheirPrecedence:
         assert role_class(spok) == ("meiotic_drive", "spore_killer")
         assert role_class([dom("PF00069", "IPR000719")]) == ("signaling", "protein_kinase")
         assert role_class([signature("PTHR37171")]) == ("unknown_conserved", None)  # a PANTHER family is the entry's member: InterPro's entry names it, the row's `interpro` qualifier is what matches
-        assert role_class([pfam("PF99999", interpro="IPR052396")]) == ("meiotic_drive", "spore_killer")  # the family entry alone
+        # the class is the SPOK_N domain alone: the family entry over the same drivers (IPR052396) also matches proteins of a third of a
+        # driver's length, so it gives no class of its own and such a gene keeps the role its other evidence gives it
+        assert role_class([pfam("PF99999", interpro="IPR052396")]) == ("unknown_conserved", None)
+        assert role_class([dom("PF27653", "IPR060487")]) == ("meiotic_drive", "spore_killer")  # the domain alone
 
     @pytest.mark.parametrize(
         ("rows", "klass"),
@@ -284,10 +293,11 @@ class TestTheClassesAndTheirPrecedence:
         assert role_class([pfam("PF00078"), dom("PF00385", "IPR023780")]) == ("te_derived", "transposable_element")
         assert role_class([dom("PF00385", "IPR023780")]) == ("dna_chromatin", "chromatin_reader")
 
-    def test_a_miner_s_core_call_is_never_contradicted_by_the_nlr_like_class_a_broad_family(self):
+    def test_the_nlr_like_class_keeps_its_role_under_a_miner_s_core_call_and_another_class_does_not(self):
+        # a class the class map marks core_compatible keeps its own role against a core call, and no conflict is recorded (P10 core_compatible_class_keeps_role)
         gene = one([core("antiSMASH"), pfam("PF99999", interpro="IPR053137")])
-        assert gene.role == "scaffold_biosynthesis" and not [c for c in gene.conflicts if c.policy == "P10"]
-        # ... but another new class, a specific one, is a P10 conflict as every class is; the core call prevails (T830)
+        assert gene.role == "nonself_recognition" and gene.protein_class == "nlr_like" and not [c for c in gene.conflicts if c.policy == "P10"]
+        # ... another new class, a specific one, loses the role to the core call, which is a P10 conflict as for every class
         other = one([core("antiSMASH"), dom("PF00069", "IPR000719")])
         assert other.role == "scaffold_biosynthesis" and other.protein_class == "protein_kinase" and [c.policy for c in other.conflicts] == ["P10"]
 
@@ -317,6 +327,28 @@ class TestTheClassesAndTheirPrecedence:
     )
     def test_an_enzyme_that_detoxifies_reads_stress_resistance(self, rows, klass):
         assert role_class(rows) == ("stress_resistance", klass)
+
+    @pytest.mark.parametrize(
+        ("rows", "klass"),
+        [
+            ([pfam("PF99999", interpro="IPR014185")], "formaldehyde_activating_enzyme"),  # the narrow family (HAMAP, PIRSF, NCBIFAM), EC 4.4.1.22
+            ([pfam("PF99999", interpro="IPR057193")], "metallothionein"),  # a non-enzyme: it binds the metal with its cysteines
+            ([pfam("PF99999", interpro="IPR007719")], "phytochelatin_synthase"),
+        ],
+    )
+    def test_a_protein_that_detoxifies_or_sequesters_a_toxic_compound_reads_stress_resistance(self, rows, klass):
+        """The third enzyme of the glutathione-dependent formaldehyde pathway and the two metal-sequestration families: the role is what the
+        protein does to the toxic compound, so a protein that binds the metal instead of turning it over takes it too."""
+        assert role_class(rows) == ("stress_resistance", klass)
+        by_id = {k.id: k for k in SHIPPED.classes}
+        assert by_id["metallothionein"].enzyme is False and by_id["metallothionein"].ec_prefixes == () and by_id["metallothionein"].product_name is None
+        assert by_id["formaldehyde_activating_enzyme"].ec_prefixes == ("4.",) and by_id["phytochelatin_synthase"].ec_prefixes == ("2.",)
+
+    def test_the_broad_entry_beside_a_narrow_stress_family_gives_no_class(self):
+        # the CENP-V/GFA domain also names centromere protein V (39,117 proteins), and the metallothionein domain is a homologous
+        # superfamily: neither says which protein this is, so a gene that carries one keeps the role its other evidence gives it
+        for left_out in (pfam("PF99999", interpro="IPR006913"), pfam("PF99999", interpro="IPR017854")):
+            assert role_class([left_out]) == ("unknown_conserved", None), left_out.feature_id
 
     @pytest.mark.parametrize(
         ("rows", "klass", "tc_row"),
@@ -520,18 +552,18 @@ class TestAKoGivesARoleOnlyAtRank1:
         assert gene.role == "other_enzymatic" and "KofamScan K99997" in gene.summary
 
     def test_the_loader_refuses_a_policy_with_no_rank_rule_or_a_bad_one(self):
-        old = "      ko_rank: {qualifier: rank_by_score, max: 1, curation_status: proposed}\n"
+        old = "      ko_rank: {qualifier: rank_by_score, max: 1, curation_status: reviewed}\n"
         assert old in POLICIES
         for new in (
             "",
-            "      ko_rank: {qualifier: rank_by_score, max: 0, curation_status: proposed}\n",
+            "      ko_rank: {qualifier: rank_by_score, max: 0, curation_status: reviewed}\n",
             "      ko_rank: {qualifier: rank_by_score, max: 1}\n",
-            "      ko_rank: {max: 1, curation_status: proposed}\n",
+            "      ko_rank: {max: 1, curation_status: reviewed}\n",
         ):
             with pytest.raises(rc.ReconciliationResourceError, match="fallbacks.ko_rank"):
                 resources_with(policies=POLICIES.replace(old, new, 1))
         # a policy that raises the rank to 2 is the user's to decide: it is data and the rule follows it
-        wider = resources_with(policies=POLICIES.replace(old, "      ko_rank: {qualifier: rank_by_score, max: 2, curation_status: proposed}\n", 1))
+        wider = resources_with(policies=POLICIES.replace(old, "      ko_rank: {qualifier: rank_by_score, max: 2, curation_status: reviewed}\n", 1))
         assert one([pfam("PF99999"), assigned("K11593", "eukaryotic translation initiation factor 2C", rank=2)], res=wider).role == "other_cellular"
 
     def test_every_ko_identifier_of_the_new_classes_states_the_rank_gate(self):
@@ -797,7 +829,8 @@ def test_every_identifier_of_the_new_classes_is_in_the_installed_interproscan_wi
     entries = json.loads(entries_file.read_text(encoding="utf-8"))
     document = yaml.safe_load(CLASS_MAP_TEXT)
     new_ids = {"spore_killer", "arsenic_resistance_enzyme", "arsenite_efflux_transporter", "heavy_metal_atpase", "chromate_transporter", "formaldehyde_detoxification_enzyme", "nlr_like", "het_domain",
-               "helo_domain", "protein_kinase", "histone_modifying_protein", "chromatin_reader", "dna_repair_replication_protein"}
+               "helo_domain", "protein_kinase", "histone_modifying_protein", "chromatin_reader", "dna_repair_replication_protein",
+               "formaldehyde_activating_enzyme", "metallothionein", "phytochelatin_synthase"}
     checked = 0
     for klass in document["classes"]:
         if klass["id"] not in new_ids:
@@ -815,6 +848,16 @@ def test_every_identifier_of_the_new_classes_is_in_the_installed_interproscan_wi
     # the names the card relies on
     assert entries["IPR060487"]["name"] == "SPOK_N" and entries["IPR053137"]["name"] == "NLR-like" and entries["IPR010730"]["name"] == "HET"
     assert entries["IPR000719"]["name"] == "Prot_kinase_dom" and entries["IPR014063"]["name"] == "Arsenate-R_ArsH" and entries["IPR027256"]["name"] == "P-typ_ATPase_IB"
+    # the entries of the three stress classes, their types, and the two entries the narrowing turns on: the family over the drivers is a KINASE family
+    for accession, name, kind in (("IPR014185", "Formald_GSH", "Family"), ("IPR057193", "CmtA", "Family"), ("IPR007719", "PCS_N", "Domain"),
+                                  ("IPR060487", "SPOK_N", "Domain"), ("IPR052396", "Meiotic_Drive_Suppr_Kinase", "Family")):
+        assert (entries[accession]["name"], entries[accession]["type"]) == (name, kind), accession
+    for signature, entry in (("PF27653", "IPR060487"), ("PF25277", "IPR057193"), ("PF05023", "IPR007719"), ("MF_00723", "IPR014185"), ("TIGR02820", "IPR014185")):
+        assert entries[signature]["integrated"] == entry, signature
+    # the broad entries the three stress classes leave out: the CENP-V/GFA domain and the metallothionein homologous superfamily
+    assert entries["IPR006913"]["name"] == "CENP-V/GFA" and entries["IPR017854"]["type"] == "Homologous_superfamily"
+    matched = {entry for klass in document["classes"] for entry in (klass["match"].get("any") or {}).get("interpro", [])}
+    assert not matched & {"IPR006913", "IPR017854", "IPR052396"}  # named in the comments as read and refused, matched by no class
     # the families of rule 5
     for accession, entry in (("PF28515", "IPR059509"), ("PF28646", "IPR062105"), ("PF28647", "IPR062022"), ("PF30957", "IPR063679"), ("PF28613", "IPR063397"), ("PF11001", "IPR047092"),
                              ("PF06687", "IPR009571"), ("PF22347", "IPR055020"), ("PF30910", "IPR063815"), ("PF05792", "IPR008440"), ("PF09729", "IPR018608")):

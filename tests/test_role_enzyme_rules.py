@@ -793,7 +793,9 @@ class TestThePolicyData:
             ("    method: funsuite-heuristic:enzyme-role\n", "    method: other\n", "P20 method"),
             ("      from_role: tailoring\n      to_role: other_enzymatic\n", "      from_role: tailoring\n      to_role: transport\n", "outside_cluster"),
             ("      claim: pathway_membership\n", "      claim: ''\n", "cluster_membership claim"),
-            ("      p4_collision:\n        role: other_enzymatic\n        curation_status: proposed\n", "      p4_collision:\n        role: other_enzymatic\n        curation_status: maybe\n", "p4_collision"),
+            ("      p4_collision:\n        role: other_enzymatic\n        curation_status: reviewed\n", "      p4_collision:\n        role: other_enzymatic\n        curation_status: maybe\n", "p4_collision"),
+            ("      curation_status: reviewed\n      database: Swiss-Prot Fungi\n", "      curation_status: maybe\n      database: Swiss-Prot Fungi\n", "cluster_membership states its curation_status"),
+            ("      curation_status: reviewed\n      order: [\"4a\", \"4b\", \"4c\", \"4d\"]\n", "      order: [\"4a\", \"4b\", \"4c\", \"4d\"]\n", "P20 fallbacks states its curation_status"),
             ("    yield_to_enzyme_class: true\n", "    yield_to_enzyme_class: maybe\n", "yield_to_enzyme_class"),
         ],
     )

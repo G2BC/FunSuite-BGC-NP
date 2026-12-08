@@ -130,7 +130,7 @@ class TestTheTable:
         # T681 item 4: the one entry read from localization's rows (the GPI proxy), on the animal track
         [gpi] = [f for f in table.families if f.source == "gpi_proxy"]
         assert (gpi.id, gpi.klass, gpi.track, gpi.pfam, gpi.interpro, gpi.annotator) == ("gpi_anchored_cell_wall", "virulence_associated", "animal", None, None, "localization")
-        assert len(table.families) == len(CARD_TABLE) + len(T826_TABLE) + 3 and table.curation_status == "proposed" and table.version == "1.1.0"
+        assert len(table.families) == len(CARD_TABLE) + len(T826_TABLE) + 3 and table.curation_status == "proposed" and table.version == "1.2.0"
         assert all(f.protein_matches is None for f in table.families if f.source == "peptidase_family")  # not InterPro entries
 
     def test_the_pack_s_measured_table_is_the_table_s_counts(self):
@@ -147,10 +147,14 @@ class TestTheTable:
         by_id = {f.id: f for f in vt.load_table().families}
         for accession in ("PF11584", "PF14856", "PF09044", "PF18661", "PF11529", "PF23364", "PF18224", "PF08995", "PF30480", "PF25139"):
             assert by_id[accession].klass == "effector_specific", accession  # review 11.2: ToxA, Hce2, KP4; Pfam's own effector entries
-        for accession in ("PF05730", "PF07249", "PF11327", "PF05630", "PF01185", "PF06766", "PF08881", "PF12296", "S08", "M36"):
+        for accession in ("PF05730", "PF07249", "PF11327", "PF05630", "PF08881", "PF12296", "S08", "M36"):
             assert by_id[accession].klass == "virulence_associated", accession
-        for accession in ("PF00293", "PF01476", "PF00187"):  # NUDIX, bare LysM, bare chitin-binding
+        # NUDIX, bare LysM, bare chitin-binding and the two hydrophobin families: the general cell-surface coat of filamentous fungi, whose cited
+        # studies document single genes of single pathogens, so a family match is context and the gene keeps the other_cellular role of its class.
+        for accession in ("PF00293", "PF01476", "PF00187", "PF01185", "PF06766"):
             assert by_id[accession].klass == "context_only", accession
+        for accession in ("PF01185", "PF06766"):
+            assert by_id[accession].caveat.startswith("Context, not support") and "other_cellular" in by_id[accession].caveat, accession
         assert by_id["S08"].track == by_id["M36"].track == "both" and by_id["PF11584"].track == "plant"
 
     def test_no_entry_without_a_reference_and_every_doi_is_well_formed_and_says_what_it_supports(self):

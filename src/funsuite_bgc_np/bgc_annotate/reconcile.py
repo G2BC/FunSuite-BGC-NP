@@ -58,8 +58,10 @@ How one gene is decided (§6.1):
    family (``cyp_clade``, a MEROPS S08/S09/S10 family that is no non-peptidase homologue, an ABC TC subfamily) is E2 only with its
    domain and the gene competent.
 5. **Role**: a captain row first (P5); else the strongest of the role votes at E3 or better (a reference's own role, P1,
-   with P6 and P12 applied; a rule-based miner's core call, P10, unless contradicted; the class's role), a reference
-   before a core call before a class at the same level; else ``unknown_conserved`` (family or orthology evidence, no
+   with P6 and P12 applied; a BGC Mining detector's core call, P10, which decides over the class at any level and gives way
+   in P10's four cases: a class the detectors anchor on, a MIBiG gene function recorded with evidence on a confirmed reference,
+   an ML vote alone against a class or a reference, a label that asks for no scaffold-enzyme domain; the class's role), a
+   reference before a core call before a class at the same level; else ``unknown_conserved`` (family or orthology evidence, no
    role-giving class) or ``unknown`` (E5); a gene that would be ``unknown_conserved`` and has evidence that it is an enzyme takes ``other_enzymatic`` (P20, card T825: an accepted EC, a
    reference that shows an activity, a KofamScan KO whose definition names an EC, an InterPro2GO catalytic-activity term; a protein kinase is left out), and where the gene lies decides two roles
    (P1's ``cluster_membership`` gives ``tailoring`` inside a BGC, P20's ``outside_cluster`` takes it away outside one). Then, with the BGCs that list the gene, P4 (it keeps a role the gene's own
@@ -141,6 +143,9 @@ TC_CALLS_NAME = "/".join(tcdb_tr.RULES_FILE)
 CLASS_MAP_FILE = "annotation_class_map.yaml"
 #: The review status of the class map's generic class names (``product_name_curation_status``); absent means ``auto``.
 CLASS_NAME_STATUSES = ("auto", "reviewed")
+#: The review status of the class map itself (its ``curation_status``: the classes, their identifiers and their default roles). ``confirmed``
+#: reads as ``reviewed`` does and means that the maintainers went through the whole table; absent means ``proposed``.
+CLASS_MAP_STATUSES = ("proposed", "reviewed", "confirmed")
 #: The two package tables the transposable-element classes read, under ``resources/tf/`` (a class map names them by these paths): the TF
 #: annotator's Pfam families (T276) and the signatures the user signed afterwards (T776), kept apart so the TF annotator's discount is unchanged.
 TE_DOMAINS_TABLE = "tf/te_domains.tsv"
@@ -478,8 +483,10 @@ class Resources:
     #: (:meth:`for_input`); the one place the reconciliation's sentences take that word from (``captain_words.captain_words`` decides which).
     captain_words: CaptainWords = CANDIDATE_CAPTAIN
     #: The review status of the classes' generic names (the class map's ``product_name_curation_status``: ``auto`` or ``reviewed``). The names are reviewed with the naming
-    #: tables; the classes, their identifiers and their default roles keep the class map's own ``curation_status``.
+    #: tables; the classes, their identifiers and their default roles carry the class map's own ``curation_status``, the field below.
     class_product_name_status: str = "auto"
+    #: The review status of the class map itself (``curation_status``: ``proposed``, ``reviewed`` or ``confirmed``), recorded in every report.
+    class_map_status: str = "proposed"
 
     def for_input(self, step_0: bool) -> Resources:
         """These resources spoken in the words of the run's input (T634, board decision 74): for a Starship sequence (``step_0``, the report's
@@ -918,6 +925,8 @@ def parse_resources(
     _require(isinstance(class_map, Mapping) and class_map.get("classes"), f"{CLASS_MAP_FILE}: no class")
     class_product_name_status = str(class_map.get("product_name_curation_status") or "auto")
     _require(class_product_name_status in CLASS_NAME_STATUSES, f"{CLASS_MAP_FILE}: product_name_curation_status is one of {', '.join(CLASS_NAME_STATUSES)}")
+    class_map_status = str(class_map.get("curation_status") or "proposed")
+    _require(class_map_status in CLASS_MAP_STATUSES, f"{CLASS_MAP_FILE}: curation_status is one of {', '.join(CLASS_MAP_STATUSES)}")
     roles = set(vocab.roles)
     classes: list[ProteinClass] = []
     for index, raw in enumerate(class_map["classes"]):
@@ -1076,7 +1085,7 @@ def parse_resources(
     p5_expected = policies["policies"]["P5"].get("expected_class_overrides")
     _require(
         isinstance(p5_expected, Mapping)
-        and p5_expected.get("curation_status") in ("proposed", "decided")
+        and p5_expected.get("curation_status") in enz.POLICY_BLOCK_STATUSES
         and isinstance(p5_expected.get("classes"), list)
         and len(set(p5_expected["classes"])) == len(p5_expected["classes"])
         and all(isinstance(name, str) and name in ids for name in p5_expected["classes"])
@@ -1113,12 +1122,97 @@ def parse_resources(
             miner in p10["rule_based_miners"] and bool(labels) and names(labels, colon=True),
             f"P10 ml_labels {miner!r}: {labels!r} (a miner of rule_based_miners, then the labels of its calls that are ML votes)",
         )
-    # T830 (the user's rule of 2026-11-27, "Original BGC roles prevail always over downstream annotation"): whether a core call
-    # of the BGC Mining detectors gives the gene its role whatever a class or a reference says (true), or only when none of
-    # another role contradicts it at the same or a stronger level (false, the rule before T830); the second switch does the
-    # same for an ML core vote with no rule-based call (f-BGM, CoreFinder's biosynthetic label, FunBGCeX's RiPP PP).
-    for key in ("core_call_prevails", "ml_core_vote_prevails"):
+    # Whether a core call of the BGC Mining detectors gives the gene its role over the gene's class (true), or only when no
+    # class or reference of another role contradicts it at the same or a stronger level (false); the second switch does the
+    # same for an ML core vote with no rule-based call (f-BGM, CoreFinder's biosynthetic label, FunBGCeX's RiPP PP). The
+    # next two say when a call that prevails still gives way: to a core_compatible class, and (an ML vote alone) to any
+    # class or reference vote and to P4.
+    for key in ("core_call_prevails", "ml_core_vote_prevails", "core_compatible_class_keeps_role", "ml_vote_yields"):
         _require(isinstance(p10.get(key), bool), f"P10 {key} is true or false ({p10.get(key)!r})")
+    # The reference that decides over a core call: databases P1 reads a role from, at one evidence level.
+    outranking = p10.get("outranking_reference")
+    _require(
+        isinstance(outranking, Mapping) and set(outranking) == {"databases", "level"} and names(outranking.get("databases")),
+        f"P10 outranking_reference is a table with databases (a list of names, each once; empty: no reference outranks a call) and level ({outranking!r})",
+    )
+    known_databases = set(policies["policies"]["P1"].get("reference_roles") or {})
+    unknown = sorted(set(outranking["databases"]) - known_databases)
+    _require(not unknown, f"P10 outranking_reference names a database P1 reads no role from: {', '.join(unknown)} (P1 reference_roles: {', '.join(sorted(known_databases))})")
+    _require(outranking["level"] in vocabulary().levels, f"P10 outranking_reference level is an evidence level ({outranking['level']!r})")
+    # The labels of a rule-based miner that cast no role vote.
+    no_role = p10.get("no_role_labels")
+    _require(isinstance(no_role, Mapping), f"P10 no_role_labels is a table (rule-based miner -> labels; empty: every label casts a vote), not {no_role!r}")
+    for miner, labels in no_role.items():
+        _require(
+            miner in p10["rule_based_miners"] and bool(labels) and names(labels, colon=True),
+            f"P10 no_role_labels {miner!r}: {labels!r} (a miner of rule_based_miners, then the labels of its calls that cast no role vote)",
+        )
+        twice = sorted(set(labels) & set(ml_labels.get(miner) or ()))
+        _require(not twice, f"P10: a label of {miner} is an ML vote or casts no role vote, not both ({', '.join(twice)})")
+    # P1's role corrections: a reference whose recorded categories are read as another role.
+    roles_known = set(vocabulary().roles)
+    for database, rule in (policies["policies"]["P1"].get("reference_roles") or {}).items():
+        corrections = rule.get("role_corrections") or []
+        _require(isinstance(corrections, list), f"P1 reference_roles {database} role_corrections is a list ({corrections!r})")
+        seen_corrections: set[tuple[str, str]] = set()
+        for correction in corrections:
+            ok = (
+                isinstance(correction, Mapping)
+                and {"entry", "protein", "recorded", "role"} <= set(correction)
+                and all(isinstance(correction[key], str) and correction[key] for key in ("entry", "protein", "role"))
+                and isinstance(correction["recorded"], list)
+                and bool(correction["recorded"])
+                and all(isinstance(category, str) and category for category in correction["recorded"])
+            )
+            _require(ok, f"P1 reference_roles {database} role_corrections: {correction!r} (entry, protein, recorded: the categories the reference records, role)")
+            _require(bool(rule.get("from_qualifier")), f"P1 reference_roles {database} role_corrections needs from_qualifier: a correction answers recorded categories")
+            _require(correction["role"] in roles_known, f"P1 reference_roles {database} role_corrections {correction['entry']}:{correction['protein']}: {correction['role']!r} is no role of the vocabulary")
+            key = (correction["entry"], _bare_accession(correction["protein"]))
+            _require(key not in seen_corrections, f"P1 reference_roles {database} role_corrections lists {key[0]}:{key[1]} twice")
+            seen_corrections.add(key)
+        # P1's curated reference roles: a reviewed entry whose FUNCTION statement documents a role the source records in no category.
+        curated = rule.get("curated_roles")
+        bases = rule.get("bases")
+        _require(
+            (curated is None) == (bases is None),
+            f"P1 reference_roles {database}: curated_roles and bases come together ({curated!r}, {bases!r})",
+        )
+        if curated is None:
+            continue
+        _require(isinstance(curated, list) and bool(curated), f"P1 reference_roles {database} curated_roles is a non-empty list ({curated!r})")
+        _require(
+            isinstance(rule.get("from_accession"), str) and bool(rule["from_accession"]),
+            f"P1 reference_roles {database} curated_roles needs from_accession: the qualifier that carries the reference's accession",
+        )
+        _require(
+            not rule.get("from_qualifier") and not rule.get("when_qualifier"),
+            f"P1 reference_roles {database}: curated_roles reads accessions, not a category or a reaction qualifier",
+        )
+        _require(isinstance(bases, Mapping) and bool(bases), f"P1 reference_roles {database} bases is a non-empty table of basis to role ({bases!r})")
+        for basis, role in bases.items():
+            _require(
+                isinstance(basis, str) and bool(basis) and isinstance(role, str) and role in roles_known,
+                f"P1 reference_roles {database} bases {basis!r}: {role!r} is no role of the vocabulary",
+            )
+        seen_curated: set[str] = set()
+        for entry in curated:
+            fields = ("accession", "gene", "organism", "basis", "sentence")
+            ok = (
+                isinstance(entry, Mapping)
+                and {*fields, "entry_version"} <= set(entry)
+                and all(isinstance(entry[field], str) and entry[field] for field in fields)
+                and isinstance(entry["entry_version"], int)
+                and not isinstance(entry["entry_version"], bool)
+                and entry["entry_version"] > 0
+            )
+            _require(ok, f"P1 reference_roles {database} curated_roles: {entry!r} (accession, entry_version, gene, organism, basis, sentence)")
+            _require(
+                entry["basis"] in bases,
+                f"P1 reference_roles {database} curated_roles {entry['accession']}: {entry['basis']!r} is no basis of bases ({_and(sorted(bases))})",
+            )
+            accession = _bare_accession(str(entry["accession"]))
+            _require(accession not in seen_curated, f"P1 reference_roles {database} curated_roles lists {accession} twice")
+            seen_curated.add(accession)
 
     # P4 (decision 44, card T392): a gene whose class gives a role at role_giving_max_level or stronger keeps it, and P4
     # only flags it; the switch is data so a reader of the policies sees the rule, and a test flips it (T346's rule).
@@ -1295,6 +1389,7 @@ def parse_resources(
         structure_te=structure_te,
         enzyme_role=enzyme_rule,
         class_product_name_status=class_product_name_status,
+        class_map_status=class_map_status,
     )
 
 
@@ -1588,10 +1683,23 @@ def _core_vote_name(row: Row, p10: Mapping[str, Any]) -> str:
     return f"CoreFinder:{row.feature_id}" if row.feature_type == p10["corefinder_feature_type"] else row.feature_id
 
 
+def _bare_accession(accession: str) -> str:
+    """A protein accession without its entry prefix and its version (``BGC0001118:EAL84397.1`` and ``EAL84397.2`` are ``EAL84397``)."""
+    return accession.rsplit(":", 1)[-1].split(".", 1)[0]
+
+
+def core_call_gives_no_role(feature_id: str, p10: Mapping[str, Any]) -> bool:
+    """True for a rule-based core call whose label P10 lists in ``no_role_labels``: the label asks for no domain of a scaffold
+    enzyme (SMIPS's ``trans-AT`` is one acyltransferase-superfamily domain), so the call casts no role vote. The gene stays the
+    detector's anchor: the row is still one of its core rows."""
+    miner, _, label = feature_id.partition(":")
+    return label in ((p10.get("no_role_labels") or {}).get(miner) or ())
+
+
 def core_call_kind(feature_id: str, p10: Mapping[str, Any]) -> str | None:
     """How P10 counts a ``miner_core_call`` row, read from its feature id ``<miner>:<label>``: ``"rule_based"`` (a call
     of ``rule_based_miners``), ``"ml"`` (a vote of ``ml_miners``, or a label ``ml_labels`` names for a rule-based miner:
-    decision 42, card T354, FunBGCeX's ``RiPP PP``) or ``None`` (a miner P10 does not list: no vote, no flag)."""
+    FunBGCeX's ``RiPP PP``) or ``None`` (a miner P10 does not list: no vote, no flag)."""
     miner, _, label = feature_id.partition(":")
     if miner in p10["ml_miners"]:
         return "ml"
@@ -1648,8 +1756,10 @@ class ProteinCall:
     class_matches: list[ClassMatch]
     e1_reference: Row | None
     biosynthetic: bool = False
-    #: T830: the role is a BGC Mining core vote's that prevails (P10 core_call_prevails / ml_core_vote_prevails): P4 then flags and keeps it.
+    #: The role is a BGC Mining core vote's that prevails (P10 core_call_prevails / ml_core_vote_prevails): P4 then flags and keeps it,
+    #: unless the vote is an ML vote with no rule-based call and P10's ml_vote_yields is on (``core_ml_alone``).
     core_prevailed: bool = False
+    core_ml_alone: bool = False
     #: The role the gene's own class gives at role_giving_max_level (E3) or stronger, as the class votes it (§6.1 rule 3),
     #: or None when its class gives no role at that level: P4 keeps such a role and only flags (decision 44, card T392).
     class_vote: Vote | None = None
@@ -2153,9 +2263,43 @@ def _bare_reference(reference: str) -> str:
     return reference.partition(":")[2] or reference
 
 
+def _corrected_reference_role(row: Row, categories: Sequence[str], rule: Mapping[str, Any]) -> str | None:
+    """The role P1's ``role_corrections`` give a reference in place of its recorded categories, or ``None``. A correction names the
+    reference by its entry and protein (compared without the version) and applies only while the reference records exactly the
+    categories the correction answers."""
+    entry = str(row.qualifiers.get("mibig_accession") or "")
+    protein = _bare_accession(str(row.qualifiers.get("accession") or ""))
+    for correction in rule.get("role_corrections") or ():
+        if (
+            entry == correction["entry"]
+            and protein == _bare_accession(correction["protein"])
+            and sorted(categories) == sorted(correction["recorded"])
+        ):
+            return str(correction["role"])
+    return None
+
+
+def _curated_reference_role(row: Row, rule: Mapping[str, Any]) -> Mapping[str, Any] | None:
+    """The row of P1's ``curated_roles`` that documents this reference, compared by accession without its version, or ``None``."""
+    accession = _bare_accession(str(row.qualifiers.get(rule["from_accession"]) or ""))
+    if not accession:
+        return None
+    for entry in rule.get("curated_roles") or ():
+        if accession == _bare_accession(str(entry["accession"])):
+            return entry
+    return None
+
+
+def _is_curated_reference_role(row: Row, res: Resources) -> bool:
+    """True when the role of this reference comes from P1's ``curated_roles``: it needs a confirmed E1 reference, like a role of P6."""
+    rule = (res.policy("P1").get("reference_roles") or {}).get(str(row.qualifiers.get("database") or ""))
+    return bool(rule and rule.get("curated_roles") and _curated_reference_role(row, rule))
+
+
 def _reference_role(row: Row, res: Resources) -> tuple[str | None, str | None]:
     """The role a reference states of itself (P1): a MIBiG entry's gene-function category through the vocabulary's role
-    table (§4.3; MIBiG ``Other`` gives none, several roles give none), a MITE entry's tailoring reaction."""
+    table (§4.3; MIBiG ``Other`` gives none, several roles give none), a MITE entry's tailoring reaction, or the role
+    ``curated_roles`` reads from the FUNCTION statement of a reviewed entry that records no category at all (Swiss-Prot)."""
     policy = res.policy("P1")
     database = str(row.qualifiers.get("database") or "")
     rule = (policy.get("reference_roles") or {}).get(database)
@@ -2163,8 +2307,20 @@ def _reference_role(row: Row, res: Resources) -> tuple[str | None, str | None]:
         return None, None
     if policy.get("require_experimental_for_role") and row.qualifiers.get("experimental") is not True:
         return None, None
+    if rule.get("curated_roles"):
+        entry = _curated_reference_role(row, rule)
+        if entry is None:
+            return None, None
+        role = str(rule["bases"][entry["basis"]])
+        details = row.qualifiers.get("source_details")
+        read = str((details.get("entry_version") if isinstance(details, Mapping) else None) or "")
+        moved = f", read at entry version {entry['entry_version']}, the reference records {read}" if read and read != str(entry["entry_version"]) else ""
+        return role, f"{database} {entry['gene']} of {entry['organism']}, {entry['basis']} (P1 curated_roles{moved})"
     if rule.get("from_qualifier"):
         categories = [str(value) for value in row.qualifiers.get(rule["from_qualifier"]) or ()]
+        corrected = _corrected_reference_role(row, categories, rule)
+        if corrected is not None:
+            return corrected, f"{database} category {', '.join(sorted(categories))}, read as {corrected} (P1 role_corrections)"
         role = _role_of_categories(categories)
         return (role, f"{database} category {', '.join(sorted(categories))}") if role is not None else (None, None)
     reactions = row.qualifiers.get(rule.get("when_qualifier")) or []
@@ -2868,6 +3024,9 @@ def call_protein(
         if role == res.policy("P12")["role"] and not any(m.klass.id == res.policy("P12")["class"] for m in matches):
             notes.append(f"Reference {_row_name(row)} names regulation, which only a transcription-factor call gives (P12).")
             continue
+        if _is_curated_reference_role(row, res) and row not in e1_rows:
+            notes.append(f"Reference {_row_name(row)} is a curated reference of {role}, which only a confirmed E1 reference gives (P1 curated_roles).")
+            continue
         vote = Vote("reference", role, levels[row.evidence_id], [row], f"the characterized reference {_row_name(row)} ({what})")
         if role == gate.role and gate.withholds:
             withheld_votes.append(vote)
@@ -2893,13 +3052,18 @@ def call_protein(
     corefinder = [row for row in rows if row.feature_type == p10["corefinder_feature_type"]]
     corefinder_core = [row for row in corefinder if row.feature_id == p10["corefinder_core_label"]]
     corefinder_other = [row for row in corefinder if row.feature_id != p10["corefinder_core_label"]]
-    core_level = _stronger(*(levels[row.evidence_id] for row in rule_core)) if rule_core else "E5"
-    # T830: a core call that prevails gives the role at any level (the role of the gene the BGC Mining detectors named its
+    # A rule-based call whose label asks for no domain of a scaffold enzyme (no_role_labels) casts no role vote; the gene
+    # stays the detector's anchor (core_rows), so it is no edge gene and an ML vote on it is not "alone".
+    role_core = [row for row in rule_core if not core_call_gives_no_role(row.feature_id, p10)]
+    no_role_core = [row for row in rule_core if core_call_gives_no_role(row.feature_id, p10)]
+    core_level = _stronger(*(levels[row.evidence_id] for row in role_core)) if role_core else "E5"
+    # A core call that prevails gives the role at any level (the role of the gene the BGC Mining detectors named its
     # core); one that does not prevails only from role_giving_max_level (E3), as every vote.
     core_prevails = False
+    ml_alone = False
     informing_ids = frozenset(row.evidence_id for row in informing)
-    if rule_core and (p10["core_call_prevails"] or _rank(core_level) <= _rank(role_max)):
-        votes.append(Vote("core_call", p10["role"], core_level, rule_core, f"the core call {', '.join(sorted(r.feature_id for r in rule_core))}"))
+    if role_core and (p10["core_call_prevails"] or _rank(core_level) <= _rank(role_max)):
+        votes.append(Vote("core_call", p10["role"], core_level, role_core, f"the core call {', '.join(sorted(r.feature_id for r in role_core))}"))
         core_prevails = bool(p10["core_call_prevails"])
     elif not rule_core and p10["ml_core_vote_prevails"] and (
         ml_rows := [row for row in (*ml_core, *corefinder_core) if row.evidence_id in informing_ids]
@@ -2915,6 +3079,10 @@ def call_protein(
             )
         )
         core_prevails = True
+        ml_alone = True
+    if no_role_core:
+        named = ", ".join(sorted({row.feature_id for row in no_role_core}))
+        notes.append(f"The core call {named} casts no role vote: its label asks for no domain of a scaffold enzyme (P10 no_role_labels).")
     class_vote = None
     if chosen and chosen.klass.role and _rank(chosen.level) <= _rank(role_max):
         what = f"the class {chosen.klass.label}"
@@ -2929,7 +3097,7 @@ def call_protein(
     kind_order = {"reference": 0, "core_call": 1, "class": 2, "syntenic": 3}
 
     role_source: str
-    forced: Vote | None = None  # T830: the core vote that prevails (P10), which decides the role
+    forced: Vote | None = None  # the core vote that prevails (P10), which decides the role
     if captain_rows:
         role = str(p5["role"])
         first = captain_rows[0]
@@ -2961,11 +3129,61 @@ def call_protein(
                 )
             )
     else:
-        # P10: a rule-based core call is contradicted by a reference or a class (not core_compatible) of another role
-        # at the same or a stronger level; then it does not set the role, and the conflict is recorded.
+        # P10: a core call that prevails decides over the gene's class; it gives way to a core_compatible class, to the
+        # reference P10 lets outrank it, and (an ML vote alone) to any class or reference vote. One that does not prevail is
+        # contradicted by a reference or a class (not core_compatible) of another role at the same or a stronger level.
         core_vote = next((vote for vote in votes if vote.kind == "core_call"), None)
+        gave_way = False
         if core_vote is not None and core_prevails:
-            # T830: the core call of the BGC Mining detectors decides; every vote of another role is kept as a P10 conflict
+            cast_class = next((vote for vote in votes if vote.kind == "class"), None)
+            outranking_rule = p10["outranking_reference"]
+            outranking = [
+                vote
+                for vote in reference_votes
+                if _rank(vote.level) <= _rank(outranking_rule["level"]) and str(vote.rows[0].qualifiers.get("database") or "") in outranking_rule["databases"]
+            ]
+            decides = min(outranking, key=lambda v: (_rank(v.level), -(v.rows[0].identity or 0.0), -(v.rows[0].score or 0.0), v.rows[0].evidence_id)) if outranking else None
+            if (
+                p10["core_compatible_class_keeps_role"]
+                and cast_class is not None
+                and chosen is not None
+                and chosen.klass.core_compatible
+                and cast_class.role != core_vote.role
+            ):
+                # a family the detectors anchor on that is no scaffold enzyme: the class keeps its role, and the call is no contradiction
+                votes = [vote for vote in votes if vote is not core_vote]
+                notes.append(f"{core_vote.what[0].upper()}{core_vote.what[1:]} names the gene an anchor of its cluster; {cast_class.what} keeps its role {cast_class.role} (P10).")
+                gave_way = True
+            elif decides is not None and decides.role != core_vote.role:
+                # the function a curated database records with evidence for a confirmed reference outranks a detector's call
+                votes = [vote for vote in votes if vote is not core_vote and vote.kind != "reference"] + [decides]
+                conflicts.append(
+                    _conflict(
+                        "P10",
+                        [*core_vote.rows, *decides.rows],
+                        f"{core_vote.what} would make the gene scaffold_biosynthesis; {decides.what} gives {decides.role} "
+                        f"(a function recorded with evidence for a reference confirmed at {outranking_rule['level']} decides over a core call)",
+                    )
+                )
+                gave_way = True
+            elif ml_alone and p10["ml_vote_yields"]:
+                stronger = [vote for vote in votes if vote.kind in ("reference", "class") and vote.role != core_vote.role]
+                if stronger:
+                    votes = [vote for vote in votes if vote is not core_vote]
+                    conflicts.append(
+                        _conflict(
+                            "P10",
+                            [*core_vote.rows, *(r for vote in stronger for r in vote.rows)],
+                            f"{core_vote.what} would make the gene scaffold_biosynthesis; "
+                            + ", ".join(f"{vote.what} gives {vote.role}" for vote in stronger)
+                            + " (an ML vote with no rule-based call gives way to a class or a reference)",
+                        )
+                    )
+                    gave_way = True
+        if gave_way:
+            pass
+        elif core_vote is not None and core_prevails:
+            # the core call of the BGC Mining detectors decides; every vote of another role is kept as a P10 conflict
             others = [
                 vote
                 for vote in votes
@@ -3273,6 +3491,7 @@ def call_protein(
         informing_rows=len(informing),
         core_rows=core_rows,
         core_prevailed=forced is not None,
+        core_ml_alone=forced is not None and ml_alone,
         class_matches=matches,
         e1_reference=e1_reference,
         biosynthetic=biosynthetic,
@@ -4456,8 +4675,9 @@ def reconcile(
                         "the role stays the captain's (P5)",
                     )
                 )
-            if is_edge and call.core_prevailed and role == res.policy("P10")["role"]:
-                # T830: a BGC Mining core vote prevails over P4 too (a core call of a miner never reaches here: its KO rows are not read)
+            if is_edge and call.core_prevailed and role == res.policy("P10")["role"] and not (call.core_ml_alone and res.policy("P10")["ml_vote_yields"]):
+                # a BGC Mining core vote prevails over P4 too (a core call of a miner never reaches here: its KO rows are not read), unless it is an ML
+                # vote alone and P10's ml_vote_yields is on: P4 then reads the gene as any other edge gene
                 p4_words = f"P4 keeps the role: a BGC Mining core vote gives {role} (P10), at a BGC edge with the primary-metabolism KEGG ortholog {orthologs}."
             elif is_edge and role == res.policy("P5")["role"]:
                 p4_words = f"P4 keeps the {res.captain_words.possessive} role (P5) at a BGC edge with the primary-metabolism KEGG ortholog {orthologs}."
@@ -5394,7 +5614,7 @@ def _run_summary(
             CLASS_MAP_FILE: {
                 "version": res.versions["class_map"],
                 "sha256": res.class_map_sha256,
-                "curation_status": "proposed",
+                "curation_status": res.class_map_status,
                 "product_name_curation_status": res.class_product_name_status,
             },
             KO_FILE: {"version": res.versions["primary_metabolism_kos"], "sha256": res.ko_sha256},

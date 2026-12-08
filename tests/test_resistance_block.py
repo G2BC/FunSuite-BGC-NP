@@ -214,7 +214,9 @@ class TestThePolicy:
         assert rule is not None and rule.rule_version == "1" and rule.method == "funsuite-heuristic:resistance-candidates" and rule.annotator == "self_resistance"
         assert dict(rule.max_levels) == {"bacterial_amr_model_hit": "E5", "self_resistance_candidate": "E3", "bgc_colocation": "E4"}
         assert (rule.candidate_type, rule.colocation_type, rule.amr_type, rule.role) == ("self_resistance_candidate", "bgc_colocation", "bacterial_amr_model_hit", "resistance_immunity")
-        assert res.policy("P6")["rule"].startswith("resistance_immunity needs a confirmed E1 reference whose own role is resistance.")
+        # the rule names the two sources of such a reference (a MIBiG Resistance/immunity function, a curated Swiss-Prot entry that documents self-protection)
+        assert res.policy("P6")["rule"].startswith("resistance_immunity needs a confirmed E1 reference whose own role is resistance: ")
+        assert "uniprot:self-protection" in res.policy("P6")["rule"] and "No computational duplication, proximity or AMR-model signal sets this role" in res.policy("P6")["rule"]
         assert tuple(int(part) for part in res.versions["policies"].split(".")) >= (1, 37, 0)  # T694 took 1.37.0
         assert set(res.policies["policies"]) == {f"P{n}" for n in range(1, 21)}
 
