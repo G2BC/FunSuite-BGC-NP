@@ -420,8 +420,8 @@ def cmd_panel(args: argparse.Namespace) -> int:
         # the day the panel was proposed: kept when the file exists (regenerating it to mark which genomes were run does not propose it again)
         "proposed_on": (yaml.safe_load(PANEL_PATH.read_text(encoding="utf-8")) or {}).get("proposed_on", today()) if PANEL_PATH.is_file() else today(),
         "note": (
-            "PROPOSED by the T696 card agent (the user asked the card to choose the genomes, 2026-11-05). The PI owes the held-out list that T441 and T619 share and may replace this panel; a record that rests on it "
-            "names its sha256. Rules of the choice: never Af293 (the project's regression fixture); at least one genome of each Pezizomycotina class whose BUSCO set the lean install carries; the documented producers of "
+            "PROPOSED: a panel is reviewed before a record that rests on it counts, and calibration_panel_review.yaml names the panel it reviewed by sha256 (a new panel "
+            "needs a new review); a record that rests on it names its sha256. Rules of the choice: never Af293 (the project's regression fixture); at least one genome of each Pezizomycotina class whose BUSCO set the lean install carries; the documented producers of "
             "T693's panel where an annotated assembly exists; reference-quality assemblies with the assembly's own gene models (no Gene Prediction run); medium genomes."
         ),
         "not_annotated_producers": list(g.NOT_ANNOTATED),
@@ -430,7 +430,8 @@ def cmd_panel(args: argparse.Namespace) -> int:
     text = yaml.safe_dump(document, sort_keys=False, width=200, allow_unicode=True)
     if args.write_record:
         PANEL_PATH.parent.mkdir(parents=True, exist_ok=True)
-        PANEL_PATH.write_text("# The genome panel of T696's resistance calibration (PROPOSED; see `note`). Made by tests/benchmark/resistance_calibration.py panel; never edited by hand.\n" + text, encoding="utf-8")
+        PANEL_PATH.write_text("# The genome panel of the resistance calibration (PROPOSED until calibration_panel_review.yaml names its sha256; see `note`). Made by "
+                              "tests/benchmark/resistance_calibration.py panel; never edited by hand.\n" + text, encoding="utf-8")
         say(f"panel written: {PANEL_PATH} (sha256 {sha256_file(PANEL_PATH)})")
     else:
         print(text)

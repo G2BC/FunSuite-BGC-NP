@@ -168,10 +168,14 @@ The user decided on the first table on 2026-11-11 ("follow all recommendations")
 (the Zn(2)-C6 and bZIP superfamilies) joined the list; **group C** was rejected (the PROSITE conserved sites, and every protein-interaction,
 RNA-binding or keyword-only domain, among them the BTB, CCHC, homeodomain-like, FHA, HIT/MYND and RING rows and the other tier 3 keyword rows);
 **group D**, every row that moves no gene of the batch, was deferred to the whole-Starbase annotation; **group E**, the AflR region (IPR013700 and
-its Pfam member PF08493), joined the list ("follow recommendations"). These are the 79 rows of
+its Pfam member PF08493), joined the list. Group D was then decided on what its rows are rather than on what they move (2026-12-08): each is mapped
+by InterPro2GO to DNA-binding transcription factor activity, and on every batch gene that carries one the DNA-binding domain the list already holds
+is there too, so the nine rows are `accepted` and join the list with the treatments of groups A and B (IPR050815 with PTHR47338, IPR000837 with
+PTHR23351 and IPR002112 as `dbd` with `tf_specific_non_dbd`; the copper-fist superfamily IPR036395 as `dbd` with `superfamily_suspected`; the
+PRINTS, Gene3D and SUPERFAMILY members are integrated in their entries and need no row). These are the 79 rows of
 `tf_candidate_decisions.tsv`. A new run reads them: an `accepted` candidate is in the list (the script stops if it is not), a `rejected` one is
 not in the table, a `deferred` one stays in it with `decision` `deferred` and its reason, and a candidate with no decision (a new one)
-has `decision` empty: a proposal. The table now holds the nine deferred rows and no undecided one.
+has `decision` empty: a proposal. No proposal is left undecided, so the table holds its header alone.
 
 With `--batch` the table keeps the candidates carried by at least one batch gene (without it, every tier 1 and 2 candidate and no
 tier 3 one). Columns: `accession`, `db`, `kind` (`interpro_entry` or `member_signature`), `name`, `entry_type`, `tier`,

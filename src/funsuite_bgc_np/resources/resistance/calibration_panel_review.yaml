@@ -1,0 +1,30 @@
+# The review of the genome panel of the resistance calibration (calibration_panel.yaml). The panel file is kept byte for byte: the six measurement
+# records name its sha256, and the release gate's approval names those records, so its own header, status and note still read as they were written
+# when the panel was proposed. This file replaces that status and that note. It names the panel by sha256: tests/test_resistance_calibration.py fails
+# when the panel changes without a new review.
+resource: resistance_calibration_panel_review
+version: 1.0.0
+panel_file: calibration_panel.yaml
+panel_sha256: ba8976dff7eb84ca8074fbe544ad2c3ec79b92867c6741111635f5736c4a8b8b
+curation_status: reviewed
+reviewed_on: '2026-12-08'
+held_out_genomes_in_panel:
+- GCF_000011425.1
+- GCF_000149615.1
+- GCF_000226395.1
+- GCF_000240135.3
+- GCF_000143535.2
+finding: >-
+  The panel is kept as the calibration's panel. The note of the panel file said that the held-out list the benchmarks share was still owed and might
+  replace the panel. That list now exists and is reviewed (tests/benchmark/truth_sets/): six assembly folders, of which five are used, and all five are
+  genomes of this panel (Aspergillus nidulans FGSC A4, Aspergillus terreus NIH2624, Penicillium rubens Wisconsin 54-1255, Fusarium graminearum PH-1,
+  Botrytis cinerea B05.10). The sixth folder, Penicillium rubens IBT 27055, is kept empty as the record of why it is not used. The sixth genome of
+  those benchmarks, Aspergillus fumigatus Af293, is the project's regression fixture, which the panel's first rule leaves out; the panel holds
+  A. fumigatus A1163 instead. The held-out list is therefore contained in the panel and replaces nothing. The panel's six other genomes (A. fumigatus
+  A1163, Zymoseptoria tritici IPO323, Penicillium brevicompactum, Penicillium paradoxum, Aspergillus nomiae NRRL 13137, Cladosporium
+  cladosporioides) bring the Dothideomycetes and the documented producers of the target panel, which the held-out list does not hold. The rules of
+  the choice hold for all eleven: no Af293 (GCF_000002655.1 is absent), four classes (Eurotiomycetes 7, Sordariomycetes 1, Dothideomycetes 2,
+  Leotiomycetes 1), each genome with the BUSCO dataset of its class, each assembly pinned by NCBI's md5 and a sha256 and read with its own gene
+  models; the four documented producers with no annotated assembly are listed in not_annotated_producers. A genome shared with the held-out truth
+  sets leaks nothing into them: the truth sets are rows of characterised clusters for the cluster benchmarks, and no resistance rule or constant
+  was set from a truth-set row.

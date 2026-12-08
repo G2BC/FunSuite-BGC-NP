@@ -54,6 +54,17 @@
   },
   "type": "Homologous_superfamily"
  },
+ "G3DSA:3.90.430.10": {
+  "database": "CATH-Gene3D",
+  "description": "Copper fist DNA-binding domain",
+  "integrated": "IPR036395",
+  "name": null,
+  "representative": {
+   "index": 5,
+   "type": "domain"
+  },
+  "type": "Homologous_superfamily"
+ },
  "G3DSA:4.10.240.10": {
   "database": "CATH-Gene3D",
   "description": "Zn(2)-C6 fungal-type DNA-binding domain",
@@ -318,6 +329,17 @@
   },
   "type": "Domain"
  },
+ "PR00043": {
+  "database": "PRINTS",
+  "description": null,
+  "integrated": "IPR002112",
+  "name": "LEUZIPPRJUN",
+  "representative": {
+   "index": 0,
+   "type": null
+  },
+  "type": "Family"
+ },
  "PS00028": {
   "database": "PROSITE patterns",
   "description": "Zinc finger C2H2 type domain signature",
@@ -575,6 +597,17 @@
   "database": "SUPERFAMILY",
   "description": "Zn2/Cys6 DNA-binding domain",
   "integrated": "IPR036864",
+  "name": null,
+  "representative": {
+   "index": 6,
+   "type": "domain"
+  },
+  "type": "Homologous_superfamily"
+ },
+ "SSF57879": {
+  "database": "SUPERFAMILY",
+  "description": "Zinc domain conserved in yeast copper-regulated transcription factors",
+  "integrated": "IPR036395",
   "name": null,
   "representative": {
    "index": 6,

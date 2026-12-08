@@ -28,8 +28,9 @@ from funsuite_bgc_np.go_ontology import GoOntology
 #: the test gives it a mapping to exercise the rule) and one with no transcription-factor mapping at all (IPR000719).
 KEEP_ENTRIES = ("IPR000524", "IPR000719", "IPR001138", "IPR006600", "IPR013700", "IPR039355", "IPR046347", "IPR051059")
 #: Unintegrated signatures kept for tier 3: one that states a transcription factor (PTHR37012), one that does not (cd05251 is
-#: kept with a keyword in its name; cd18186 is a BTB domain) and a listed one's neighbours.
-KEEP_SIGNATURES = ("PTHR37012", "cd18186", "cd05251", "PTHR10015")
+#: kept with a keyword in its name; cd18186 is a BTB domain) and a listed one's neighbours; and the three member signatures that
+#: group D's decisions accept through the entry each is integrated in (G3DSA:3.90.430.10 and SSF57879 of IPR036395, PR00043 of IPR002112).
+KEEP_SIGNATURES = ("PTHR37012", "cd18186", "cd05251", "PTHR10015", "G3DSA:3.90.430.10", "SSF57879", "PR00043")
 #: (sample, locus tag): two genes of the list (IPR001138 beside IPR051059) and four whose role is unknown_conserved.
 KEEP_GENES = (
     ("SSB000034.1", "SSB000034.1_g00030"),

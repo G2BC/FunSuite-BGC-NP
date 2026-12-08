@@ -51,6 +51,9 @@ def _excerpt():
 ACCEPTED_FROM_THE_PROPOSALS = frozenset(
     "IPR051059 PTHR40626 IPR040167 PTHR11037 IPR039355 PTHR10071 IPR050987 PTHR46910 PTHR37012 PTHR40618 PTHR37540 PTHR23235 IPR036864 IPR046347 IPR013700".split()
 )
+#: Group D (2026-12-08): the nine proposals that had been deferred (they moved no gene of the 368-Starship batch), accepted with the treatments of groups A
+#: and B. Six join the list as rows; the PRINTS member of IPR002112 and the two members of IPR036395 are carried by their entries.
+GROUP_D_ACCEPTED = frozenset("IPR050815 PTHR47338 IPR000837 PTHR23351 IPR036395 G3DSA:3.90.430.10 SSF57879 IPR002112 PR00043".split())
 
 
 def _list_before_the_decision():
@@ -254,8 +257,9 @@ class TestTheProposalIsNotTheList:
     def test_every_candidate_is_proposed_and_none_is_already_in_the_list(self):
         rows = self.rows()
         module = _miner()
-        assert rows and tuple(rows[0]) == module.CANDIDATE_COLUMNS
-        assert {r["curation_status"] for r in rows} == {"proposed"} and {r["method"] for r in rows} == {module.METHOD}
+        with TABLE.open(encoding="utf-8", newline="") as handle:
+            assert tuple(csv.DictReader(handle, delimiter="\t").fieldnames or ()) == module.CANDIDATE_COLUMNS
+        assert {r["curation_status"] for r in rows} <= {"proposed"} and {r["method"] for r in rows} <= {module.METHOD}
         listed = module.already_matched(tf.load_tf_list())
         assert not {r["accession"] for r in rows} & listed
         entries = {e.accession for e in tf.load_tf_list()}
@@ -283,9 +287,8 @@ class TestTheProposalIsNotTheList:
         by = {r["accession"]: r for r in rows}
         assert not {a for a, d in decisions.items() if d["decision"] in ("accepted", "rejected")} & set(by)
         assert {a for a, r in by.items() if r["decision"] == "deferred"} == {a for a, d in decisions.items() if d["decision"] == "deferred"}
-        assert all(r["decision_reason"].startswith("group D: ") for r in rows if r["decision"] == "deferred")
-        # every row of the table has a decision (the AflR region, the last two undecided rows, joined the list)
-        assert all(r["decision"] == "deferred" for r in rows) and len(rows) == 9
+        # every proposal is decided and none is deferred (group D, the last nine, joined the list on 2026-12-08): the table holds its header alone
+        assert rows == [] and TABLE.read_text(encoding="utf-8").count("\n") == 1
 
 
 class TestTheUsersDecisions:
@@ -297,10 +300,12 @@ class TestTheUsersDecisions:
 
     def test_each_group_has_its_decision_date_words_and_reason(self):
         decisions = self.decisions()
-        assert {d["decided_on"] for d in decisions.values() if d["group"] != "T817"} == {"2026-11-11"}
+        assert {d["decided_on"] for d in decisions.values() if d["group"] not in ("T817", "D")} == {"2026-11-11"}
+        # group D was decided on what each candidate is, with no words of the user for it: the reason says why
+        assert {(d["decided_on"], d["user_words"], d["decision"]) for d in decisions.values() if d["group"] == "D"} == {("2026-12-08", "", "accepted")}
         # "follow all recommendations" for the groups, "follow recommendations" for the AflR region (group E), "add them to the list" for the
         # domains the review of card T817 suggested (2026-11-20)
-        assert {d["user_words"] for d in decisions.values() if d["group"] not in ("E", "T817")} == {"follow all recommendations (the user, 2026-11-11)"}
+        assert {d["user_words"] for d in decisions.values() if d["group"] not in ("E", "T817", "D")} == {"follow all recommendations (the user, 2026-11-11)"}
         assert {(d["decided_on"], d["user_words"], d["decision"]) for d in decisions.values() if d["group"] == "T817"} == {
             ("2026-11-20", "add them to the list (the user, 2026-11-20)", "accepted")
         }
@@ -308,16 +313,17 @@ class TestTheUsersDecisions:
         by_group = {}
         for d in decisions.values():
             by_group.setdefault((d["group"], d["decision"]), set()).add(d["reason"])
-        assert set(by_group) == {("A", "accepted"), ("B", "accepted"), ("C", "rejected"), ("D", "deferred"), ("E", "accepted"), ("T817", "accepted")}
-        assert all(len(reasons) == 1 for key, reasons in by_group.items() if key not in (("B", "accepted"), ("E", "accepted"), ("T817", "accepted")))
+        assert set(by_group) == {("A", "accepted"), ("B", "accepted"), ("C", "rejected"), ("D", "accepted"), ("E", "accepted"), ("T817", "accepted")}
+        assert all(len(reasons) == 1 for key, reasons in by_group.items() if key not in (("B", "accepted"), ("D", "accepted"), ("E", "accepted"), ("T817", "accepted")))
         assert len(by_group[("T817", "accepted")]) == 3  # a DNA-binding domain, a family or regulatory region, a superfamily
         assert len(by_group[("B", "accepted")]) == 3  # the two superfamilies' reason, and one for the members of each of them
         assert len(by_group[("E", "accepted")]) == 2  # the AflR region's reason and its Pfam member's
 
     def test_accepted_is_groups_a_b_and_e_and_the_list_carries_it(self):
         decisions = self.decisions()
-        accepted = {a for a, d in decisions.items() if d["decision"] == "accepted" and d["group"] != "T817"}
+        accepted = {a for a, d in decisions.items() if d["decision"] == "accepted" and d["group"] not in ("T817", "D")}
         assert accepted == ACCEPTED_FROM_THE_PROPOSALS | {"SSF57701", "G3DSA:4.10.240.10", "SSF57959", "PF08493"}
+        assert {a for a, d in decisions.items() if d["group"] == "D"} == GROUP_D_ACCEPTED
         # T817's are the list's own rows (the review, not the mined proposals)
         review = {a for a, d in decisions.items() if d["group"] == "T817"}
         assert len(review) == 19 and review <= {e.accession for e in tf.load_tf_list()}
@@ -331,11 +337,15 @@ class TestTheUsersDecisions:
         assert {"IPR030456", "PS00658", "IPR017970", "PS00027", "cd18186", "cd18322", "G3DSA:4.10.60.10", "G3DSA:1.10.10.60", "cd00060", "SSF144232", "PTHR47344", "cd05251", "PTHR10782", "SSF57716"} <= rejected
         assert len(rejected) == 51 and not rejected & ACCEPTED_FROM_THE_PROPOSALS
 
-    def test_deferred_are_the_rows_that_move_no_gene_of_the_batch(self):
-        with TABLE.open(encoding="utf-8", newline="") as handle:
-            rows = {r["accession"]: r for r in csv.DictReader(handle, delimiter="\t")}
-        deferred = {a for a, d in self.decisions().items() if d["decision"] == "deferred"}
-        assert len(deferred) == 9 and deferred <= set(rows) and all(rows[a]["genes_to_regulation_estimate"] == "0" for a in deferred)
+    def test_no_candidate_is_deferred_and_group_d_joined_the_list(self):
+        decisions = self.decisions()
+        assert not {a for a, d in decisions.items() if d["decision"] == "deferred"}
+        listed = {e.accession for e in tf.load_tf_list()}
+        assert {"IPR050815", "PTHR47338", "IPR000837", "PTHR23351", "IPR002112", "IPR036395"} <= listed
+        assert not {"G3DSA:3.90.430.10", "SSF57879", "PR00043"} & listed  # carried by their entries, as the members of group B are
+        # the entries were accepted on what they are: each says that the batch genes carrying it carry the DNA-binding domain the list holds
+        entries = [d for a, d in decisions.items() if a in ("IPR050815", "IPR000837", "IPR036395", "IPR002112")]
+        assert all("every batch gene that carries it also carries" in d["reason"] for d in entries)
 
     def test_a_rejected_candidate_is_not_proposed_again_and_a_deferred_one_is_marked(self):
         module = _miner()

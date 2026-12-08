@@ -992,8 +992,9 @@ class TestP1References:
         assert agree.role == "scaffold_biosynthesis" and [c.policy for c in agree.conflicts] == ["P10"]
 
     def test_a_megasynthase_mibig_files_under_precursor_biosynthesis_is_read_as_a_scaffold_gene(self):
-        """The five role corrections of P1 (endocrocin's encA and four more): the reference's role is the corrected one, only while
-        MIBiG records the category the correction answers, and whatever the protein's version."""
+        """The seven role corrections of P1 (five megasynthases, and the two trans-acting enoyl reductases of the same two PKS-NRPS
+        clusters): the reference's role is the corrected one, only while MIBiG records the category the correction answers, and
+        whatever the protein's version."""
         corrections = rc.load_resources().policy("P1")["reference_roles"]["MIBiG"]["role_corrections"]
         assert [(c["entry"], c["protein"], c["recorded"], c["role"]) for c in corrections] == [
             ("BGC0001118", "EAL84397.1", ["Precursor biosynthesis"], "scaffold_biosynthesis"),
@@ -1001,7 +1002,12 @@ class TestP1References:
             ("BGC0001866", "XP_028481820.1", ["Precursor biosynthesis"], "scaffold_biosynthesis"),
             ("BGC0002066", "KKP04599.1", ["Precursor biosynthesis"], "scaffold_biosynthesis"),
             ("BGC0002067", "EPS34234.1", ["Precursor biosynthesis"], "scaffold_biosynthesis"),
+            ("BGC0002066", "KKP04596.1", ["Precursor biosynthesis"], "scaffold_biosynthesis"),
+            ("BGC0002067", "EPS34237.1", ["Precursor biosynthesis"], "scaffold_biosynthesis"),
         ]
+        # A trans-acting enoyl reductase is no megasynthase and carries no core call: the corrected reference role is its vote.
+        trans_er = gene_of(run([pfam("PF00107"), mibig_ref("BGC0002066", "KKP04596.1", ["Precursor biosynthesis"])]))
+        assert trans_er.role == "scaffold_biosynthesis"
         pks = [pfam("PF00109"), pfam("PF02801", start=300, end=420), core("antiSMASH")]
         for protein in ("EAL84397.1", "EAL84397.2"):
             gene = gene_of(run([*pks, mibig_ref("BGC0001118", protein, ["Precursor biosynthesis"])]))

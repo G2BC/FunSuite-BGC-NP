@@ -783,13 +783,14 @@ ingested at all).
   would be named so); each group must lie inside its class's `ec_prefixes` and be claimed by one class (`reference_class.defining_prefixes`).
   **(2) A signed row of the project's table** `resources/refhits/reference_name_to_class.tsv` (header, `version` and `curation_status` in `#` lines;
   columns `database accession entry_name reference_name ec protein_class status signed_by signed_on basis note`): the entry's UniProt accession,
-  a class of the class map and a `status`, `proposed` (a seed) or `signed` (with who and when). **No class comes from an unsigned
+  a class of the class map and a `status`: `proposed` (a seed still to decide), `signed` (with who and when) or `no_class` (read and
+  decided: no class of the class map fits the entry, so the row names none). **No class comes from an unsigned
   row.** The class must be consistent with the reference's EC numbers, as any class is (a signed row that is not is said in the summary and
   skipped), and the entry need not show an activity (`name_table_needs_shown_activity: false`: the maintainers' signature on the entry is the evidence for the
   class, not Swiss-Prot's claim category). The class gives its role through the class map like any class, at E1 (`Role from the class X (named by
   the characterized reference ...)`), and its sha256 is in the reconciliation version. The seeds are eight entries of *A. fumigatus* Af293 (gliK, gliT, ayg1,
-  arp1, tpcI, tpcK, tpcL, helE). **The table is `curation_status: reviewed` (1.1.0) and one row is signed**: ayg1 as `alpha_beta_hydrolase`, which is
-  Swiss-Prot's own SIMILARITY line for the entry ("AB hydrolase superfamily"). The seven others stay `proposed` with an empty `protein_class`: no class of
+  arp1, tpcI, tpcK, tpcL, helE). **The table is `curation_status: reviewed` (1.2.0), one row is signed and no row is left to decide**: ayg1 is signed as
+  `alpha_beta_hydrolase`, which is Swiss-Prot's own SIMILARITY line for the entry ("AB hydrolase superfamily"), and the seven others are `no_class`: no class of
   the class map fits their family (or, for gliK, the family line contradicts the EC), and no class is added for a family known from one cluster of one
   species. The table's status is `proposed` or `reviewed`; a `reviewed` table holds no proposed row that names a class (the loader refuses one), so nothing
   in it waits for a signature. The entries that got no class are the report's **unmapped list** (`metadata.reconciliation.reference_class.unmapped`: by entry,
@@ -1164,8 +1165,11 @@ ingested at all).
   other evidence contradicts it") applies to that kind of call. A malformed key is refused when the resources are read.
   The reference that decides in case 2 is read through P1's `role_corrections`: five megasynthases that MIBiG files
   under `Precursor biosynthesis` (encA, elcA, vdtA and the PKS–NRPS hybrids of harzianopyridone and atpenin B) are read
-  as `scaffold_biosynthesis` references, so they never turn a homologous megasynthase into a precursor gene (§10 item 2
-  has the same five as gold labels).
+  as `scaffold_biosynthesis` references, so they never turn a homologous megasynthase into a precursor gene, and so are
+  the two trans-acting enoyl reductases of those two clusters (KKP04596.1, EPS34237.1), which MIBiG files under the same
+  category although it files the same enzyme of the aspyridone and burnettramic acid clusters under `Scaffold
+  biosynthesis` (§10 item 2 has the same seven as gold labels; adding the two moved no gene of the kept results in a
+  read-only replay, 2,200 genes of two genomes and 25,294 of 368 Starships).
   *Measured* by a read-only replay of reconciliation on kept trees (2026-12-07; no tool ran), against the rule "a core
   call always gives `scaffold_biosynthesis`" of policies 1.59.0 to 1.65.0. *R. edulis* NMJ514 and *F. avenaceum* KA13
   (2,200 annotated genes): 174 scaffold genes become 139. Of the 35 genes that change, case 1 takes 14 (8 polyprenyl
@@ -1815,9 +1819,21 @@ nothing in the pipeline reads them or downloads anything for them.
    not the role their category maps to (`label_corrections.tsv`, each with its reason in `gold/review.tsv`,
    `disposition=label_corrected`): the megasynthases encA, elcA, vdtA, KKP04599.1 and EPS34234.1, which MIBiG files under
    `Precursor biosynthesis`, are labelled `scaffold_biosynthesis`, because each assembles the chain its compound is built
-   from (§4.3: the scaffold enzyme; `precursor_biosynthesis` is a building block that enzyme uses). Reconciliation reads
-   the same five as references in the same way (P1 `role_corrections`, §6.2). Every label is
-   `curation_status=auto` until a reviewer confirms or rejects it, and the benchmark publishes no metric on an `auto` label.
+   from (§4.3: the scaffold enzyme; `precursor_biosynthesis` is a building block that enzyme uses), and the two
+   trans-acting enoyl reductases of those PKS–NRPS clusters (KKP04596.1, EPS34237.1), filed under the same category: such
+   an enzyme reduces the growing chain on its megasynthase and makes no building block, and MIBiG files the same enzyme of
+   the aspyridone and burnettramic acid clusters under `Scaffold biosynthesis`. Reconciliation reads the same seven as
+   references in the same way (P1 `role_corrections`, §6.2).
+   **The reading of the labels** (`label_reading.tsv`). 130 of the 250 labels were read against their own pinned source,
+   each with a verdict and what was read: the 8 negative controls, the 7 labels a core call would reverse, the 27 labels
+   with a review note or with no evidence method recorded, the 26 Swiss-Prot labels the fixture's README says to read
+   first, a random sample of 59 of the 171 left (seed 837) and the 3 labels added after that list was drawn. 125 are
+   `curation_status=read`, 5 are `doubtful` (a `Transport` or `Regulation` category the record does not support) and the
+   120 that were not read stay `auto`. The benchmark publishes a metric on a `read` label only. The reading corrected the
+   two trans-acting enoyl reductases above and changed no other label; of the 59 sampled labels those 2 are the only
+   ones, and every row of the table whose product names an enoyl reductase was read, so the labels that were not read
+   carry an error rate below about 5 % with 95 % confidence. The reading was made by an AI assistant from the pinned
+   sources and carries no maintainer's signature yet (`signed_by` of that table is empty).
    **Swiss-Prot labels.** MIBiG labels no gene of nine roles, so 81 reviewed fungal Swiss-Prot proteins carry their
    role (`label_source=uniprot`; `uniprot_labels.tsv` pins each by accession and entry version): `resistance_immunity` 12,
    `signaling` 10, `virulence` 10, `dna_chromatin` 10, `other_cellular` 10, `other_enzymatic` 10, `stress_resistance` 9,
@@ -1825,7 +1841,8 @@ nothing in the pipeline reads them or downloads anything for them.
    ECO:0000269 (experimental evidence in a publication) says what the role says; the row quotes the sentence the role rests
    on and records the statement's evidence codes and experimental references. Pezizomycotina proteins fill every role but
    `stress_resistance` (four yeast proteins, four *Fusarium* enzymes that detoxify a plant benzoxazolinone, and the copper
-   metallothionein cmtA of *Aspergillus fumigatus*, which sequesters the metal). Nothing was checked against the papers.
+   metallothionein cmtA of *Aspergillus fumigatus*, which sequesters the metal). The statements were read as the entries
+   write them; no paper was read behind a Swiss-Prot statement.
    **Literature labels.** A protein whose function a paper shows by experiment, and that Swiss-Prot does not hold, is labelled from the paper
    (`label_source=literature`; `literature_labels.tsv` pins each by the GenBank protein accession its authors deposited, with its version,
    and by its sequence key, with the PubMed id, the DOI, the nucleotide record and the paper's own sentence). Two proteins carry
@@ -3526,12 +3543,17 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
     or a descendant: tier 1) or to DNA binding and to regulation of transcription together (tier 2), and the unintegrated signatures seen in
     the batch whose name states a DNA-binding TF domain (tier 3, a keyword), each with the batch genes it would move to `regulation`, a
     transposable-element check and a proposed role and flags. Groups A and B were taken (item 13); the decisions
-    **rejected** the PROSITE conserved sites and the protein-interaction, RNA-binding and keyword-only domains (51 rows) and **deferred** the
-    nine rows that move no gene of the batch to the whole-Starbase annotation. Each decision is a row of `tf_candidate_decisions.tsv`
+    **rejected** the PROSITE conserved sites and the protein-interaction, RNA-binding and keyword-only domains (51 rows). The nine rows that move
+    no gene of the batch had been deferred to the whole-Starbase annotation; they are now **accepted** (group D), decided on what they are rather
+    than on what they move: InterPro2GO maps each to DNA-binding transcription factor activity, and every batch gene that carries one also carries
+    the DNA-binding domain the list already holds. Three whole-protein families with their PANTHER member families take the treatment of group A
+    (`dbd` with `tf_specific_non_dbd`): IPR050815 (Transcription factor, fungi) with PTHR47338, IPR000837 (AP-1) with PTHR23351 and IPR002112
+    (Jun), whose PRINTS member is carried by its entry; the copper-fist DNA-binding superfamily IPR036395 takes the treatment of group B
+    (`dbd` with `superfamily_suspected`), its Gene3D and SUPERFAMILY members being integrated in it. Each decision is a row of `tf_candidate_decisions.tsv`
     (the decision, the group and its reason), which the script reads: an `accepted` candidate must be in the list, a
     `rejected` one is not proposed again and a `deferred` one stays in the table marked. The last two rows no group covered, IPR013700 and
-    its Pfam member PF08493 (the aflatoxin regulatory domain, tier 2), taken (group E, item 13), so the table holds the
-    nine deferred rows and nothing undecided. The table and the decisions are read by nothing else: the list's loader opens `tf_domains.tsv`
+    its Pfam member PF08493 (the aflatoxin regulatory domain, tier 2), taken (group E, item 13), so no proposal is left undecided and
+    `tf_candidates_proposed.tsv` holds its header alone. The table and the decisions are read by nothing else: the list's loader opens `tf_domains.tsv`
     and `te_domains.tsv` alone.
 
 15. **The list names valid accessions only, and an entry matches through its subfamilies
@@ -6667,7 +6689,8 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     and decided. **(1) The name-to-class table** (`resources/refhits/reference_name_to_class.tsv`) says `curation_status: reviewed`, and **the ayg1 row is
     signed** (`alpha_beta_hydrolase`, Swiss-Prot's own family line for Q4WZB3): a gene whose confirmed E1 reference is that entry, and that has no class of
     its own, now takes the class, at E1, with the role the class gives (`tailoring` in a detected cluster, `other_enzymatic` outside one). The seven other
-    seeds stay `proposed` with no class: no class of the class map fits an NTF2-like polyketide dehydratase, a pyridine nucleotide-disulfide oxidoreductase,
+    seeds are `no_class` (table 1.2.0: read and decided, so the row names no class and its status says so, where it read `proposed`): no class of the class map
+    fits an NTF2-like polyketide dehydratase, a pyridine nucleotide-disulfide oxidoreductase,
     a FAD-dependent 3-oxosteroid dehydrogenase, the questin oxidase family, an EthD-domain barrel or the anthrone oxygenase family, gliK's family line
     contradicts its EC, and no class is added for a family known from one cluster of one species (gliT gives its gene a role without a class, through P1's
     curated reference roles). **(2) The five EC groups of `ec_defines`** are kept: the IUBMB name of each group is the class, also where the group is broad.
@@ -6710,9 +6733,9 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     `reviewed`), `resources/structure_search/te_like_units.tsv` (84 rows, every one `confirmed`), `resources/tf/known_regulators.tsv` (its 92
     `auto` rows become `reviewed`; LovE's row was already `confirmed`), `bgc_annotate/antismash_asf_messages.yaml` (`reviewed`),
     `resources/catalytic_rules.yaml` (`reviewed`) and `resources/refhits/function_sentence_patterns.yaml` (1.1.0, `approved`). The nine
-    proposals of `resources/tf/tf_candidates_proposed.tsv` stay `deferred` and nothing reads them; `resources/curated_bgc/synonyms.tsv` keeps its
-    one `proposed` row (the structure PubChem holds for it is the iron complex, §29). **No pattern, rule, row, threshold or gate changes with a
-    status.** *What the readings record.* The claim patterns rest on a held-out draw of 60 `activity` sentences
+    proposals of `resources/tf/tf_candidates_proposed.tsv` were deferred then and are decided now (item 14, group D); the one `proposed` row of
+    `resources/curated_bgc/synonyms.tsv` is `approved` now, on a fresh reading of what PubChem holds for the compound (§29). **No pattern, rule,
+    row, threshold or gate changes with a status.** *What the readings record.* The claim patterns rest on a held-out draw of 60 `activity` sentences
     (`tests/fixtures/annotation/claims/heldout_activity_check.tsv`) read twice, independently: the patterns call 58 of the 60 `activity` today,
     and both readings find 57 of those 58 to be activities (**0.983**, above the pass mark of 0.90 for two annotators). Both readings refuse the
     same sentence, where the agent is a two-protein complex and not the entry's own protein; they differ on one sentence of the 60, which the
@@ -6829,6 +6852,44 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     "PTHR33048 domain-containing protein" and 2 "PTHR33048 family protein"); no gene carries a fatty-acid-synthase domain. In both sets **no
     level, EC number, flag or conflict changes**, and no role or class but the three genes above. `reconciliation_version` moves, as with every
     change of the two files.
+
+28. **Every list and table a rule reads is decided: the hedged denials of an entry's own protein are read, the nine deferred
+    transcription-factor candidates and the seven class-less seeds are closed, and the calibration panel and the gold labels are read
+    (policies 1.73.0, name-to-class table 1.2.0).** *What.*
+    - **A hedged denial of an entry's own protein denies its cluster membership** (`policies.P1.cluster_membership.denial`, §6.2 P20). Swiss-Prot
+      writes "does not seem to be involved in", "does not seem to play a role in" or "seem not to be involved in" the biosynthesis where a deletion
+      left the product unchanged, and the role `tailoring` claims a step the paper did not find, so such a sentence is read like a plain denial. A
+      plural verb reads its whole subject, the list ("The remaining enzymes of the cluster, anuD, anuI and anuJ, seem not to be involved ..." denies
+      those three and not the polyketide synthase whose entry quotes the sentence). Left as before: a wording that says the protein is not **needed**
+      rather than not involved (not essential, not required, dispensable: a redundant gene may still act), a denial of one step, and a hedged denial
+      that names another role inside the pathway (copD and copF). The three crm entries of *Aspergillus fumigatus* stay excluded, because the paper
+      that identified the cluster's products denies each of them a role in making them. On the pinned reference release (2026_03) the denied set grows
+      from 11 entries to 47, and an integration test fails when it changes again.
+    - **The nine deferred transcription-factor candidates join the list** (§15 item 14, group D; the list holds 235 rows). They were deferred because
+      they move no gene of the 368-Starship batch; they are decided on what they are: InterPro2GO maps each to DNA-binding transcription factor
+      activity, and every batch gene that carries one also carries a DNA-binding domain the list already holds. `tf_candidates_proposed.tsv` now holds
+      its header alone.
+    - **The seven class-less seeds of the name-to-class table are closed** (table 1.2.0, §6.2 P1 item 20): the status `no_class` says that the entry
+      was read and that no class of the class map fits it, where the row read `proposed`. A `proposed` row is a seed still to decide, and the loader
+      refuses a `no_class` row that names a class or carries a signature, so a decision cannot be written half way.
+    - **The calibration panel of the resistance benchmark is reviewed** (`resources/resistance/calibration_panel_review.yaml`). The panel file is kept
+      byte for byte, because the six measurement records name its sha256 and the release gate's approval names those records; the review file is bound
+      to the same sha256 and holds the current status. The held-out list the benchmarks share now exists, and all five of its used genomes are genomes
+      of this panel, so it replaces nothing.
+    - **The one `proposed` compound synonym is `approved`** (`resources/curated_bgc/synonyms.tsv`, §29): PubChem holds no metal-free record of
+      the compound, so the row keeps the iron complex and says in its note what the record is.
+    - **The gold labels of the role benchmark are read** (§10 item 2): 130 of the 250 labels against their own pinned source, 125 `read` and 5
+      `doubtful`, with what was read in `label_reading.tsv`. The reading corrected two labels, the trans-acting enoyl reductases of the harzianopyridone
+      and atpenin clusters, and `P1`'s MIBiG `role_corrections` carry the same two rows.
+    *Measured.* A replay of the reconciliation on the kept results (two genomes, 2,200 annotated genes; 368 Starships, 25,294 genes; no tool ran).
+    **One gene changes role:** `HG530_011596` of *Fusarium avenaceum* moves `tailoring` to `other_enzymatic` at E1, because the hedged denial of its
+    characterised reference (the peptidoglycan deacetylase-like protein FGM2, Swiss-Prot I1S2J6, "seem not to be involved in the biosynthesis") now
+    denies that entry a cluster membership, and the gene's role comes from its enzyme evidence instead. **Thirteen genes take another family label**
+    (`subclass`): three of the genomes and one Starship gene read an entry of the list where they read a member signature of it (PF04082, cd12148 to
+    IPR050815), and nine Starship genes read one of the new entries (IPR004827 to IPR000837 or IPR002112); each keeps its role, its level and its name,
+    and its support count rises by one. The two rows added to `role_corrections` move no gene: no gene of either set has one of the two references.
+    **No level, EC number, flag, conflict, class or name changes** in either set, and `reconciliation_version` moves as with every change of the two
+    files.
 
 ## 24. The CUPP annotator (`cupp`)
 

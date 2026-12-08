@@ -134,6 +134,11 @@ ORIGIN_REVIEW_FAMILY, ORIGIN_REVIEW_SUPERFAMILY = "review, domain or family", "r
 #: on 2026-12-02): the Upc2/Ecm22 sterol regulatory family and the secondary-metabolite biosynthesis regulator family.
 FAMILY_REVIEW_DECISION = "a review of two regulator families against the literature (references checked through doi.org on 2026-12-02)"
 ORIGIN_FAMILY_REVIEW = "family review"
+#: The nine mined candidates that were deferred because they move no gene of the 368-Starship batch (group D) are decided on what they are, not on what they
+#: move: each is mapped by InterPro2GO to DNA-binding transcription factor activity, and on every batch gene that carries one the DNA-binding domain the list
+#: already holds is there too (the Zn(II)2Cys6, bZIP or copper-fist domain). They take the treatments of groups A and B.
+DEFERRED_DECISION = "the decision of 2026-12-08 on the nine deferred candidates (group D): accepted with the treatments of groups A and B"
+ORIGIN_GROUP_D = "mined, group D"
 
 
 @dataclass(frozen=True)
@@ -304,6 +309,39 @@ SIGNATURE_ADDITIONS: tuple[SignatureAddition, ...] = (
             ("IPR037141", "NDT80 DNA-binding domain superfamily: counts as TF evidence like the superfamily DNA-binding entries of the list"),
             ("IPR038491", "Velvet domain superfamily: counts as TF evidence like the superfamily DNA-binding entries of the list"),
         )
+    ),
+    # Group D (2026-12-08): three whole-protein transcription-factor families with their PANTHER member families, the treatment of group A (a PRINTS member,
+    # PR00043 of IPR002112, is carried by its entry and has no row: the builder checks CDD and PANTHER members only), and the copper-fist DNA-binding
+    # superfamily, the treatment of group B (its members G3DSA:3.90.430.10 and SSF57879 are integrated in it, so a match carries the entry).
+    *(
+        SignatureAddition(
+            accession,
+            db,
+            DBD,
+            (NON_DBD_FLAG,),
+            f"{what}, a whole-protein family assignment that finds no DNA-binding domain: TF-specific, not DNA-binding; "
+            "counts as TF evidence like PTHR47785",
+            DEFERRED_DECISION,
+            ORIGIN_GROUP_D,
+            integrated_in,
+        )
+        for accession, db, integrated_in, what in (
+            ("IPR050815", "InterPro", "", "Transcription factor, fungi family (Zn(II)2Cys6-type)"),
+            ("PTHR47338", "PANTHER", "IPR050815", "Zn(II)2Cys6 transcription factor (EUROFUNG)-related PANTHER family"),
+            ("IPR000837", "InterPro", "", "AP-1 transcription factor family (bZIP)"),
+            ("PTHR23351", "PANTHER", "IPR000837", "Fos transcription factor-related PANTHER family (bZIP)"),
+            ("IPR002112", "InterPro", "", "Transcription factor Jun family (bZIP; PRINTS PR00043)"),
+        )
+    ),
+    SignatureAddition(
+        "IPR036395",
+        "InterPro",
+        DBD,
+        (SUPERFAMILY_FLAG,),
+        "Copper fist DNA-binding domain superfamily (Gene3D G3DSA:3.90.430.10, SUPERFAMILY SSF57879): the DNA-binding fold of the copper-regulated "
+        "transcription factors (Ace1, Amt1, Mac1); counts as TF evidence like the superfamily DNA-binding entries of the list",
+        DEFERRED_DECISION,
+        ORIGIN_GROUP_D,
     ),
 )
 
@@ -1132,7 +1170,7 @@ def signature_section(signatures: Sequence[Mapping[str, str]], checks: Sequence[
         f"The list holds {len(signatures)} entries and signatures that are not in the workbook: `source` `{PI_SOURCE}`, role `dbd`,",
         f"`curation_status` `{CONFIRMED}`, appended after the workbook's rows (the workbook is not changed and `check_workbook` still",
         "compares the PI's two sheets). A protein that carries one gets the TF call and the role `regulation` through P12, as one that",
-        "carries a Pfam or InterPro entry of the workbook does. Four decisions of the user of 2026-11-11, and one of 2026-11-20:",
+        "carries a Pfam or InterPro entry of the workbook does. Seven decisions apply:",
         "",
         f"1. **The signatures InterPro has not integrated** (card T778, question 4; {by_origin[ORIGIN_DECIDED]} signatures of CDD and PANTHER):",
         "   the bZIP domains cd14688 and cd14686, the fungal TF middle homology region cd12148 and the Zn(II)2Cys6 transcription factor",
@@ -1181,9 +1219,16 @@ def signature_section(signatures: Sequence[Mapping[str, str]], checks: Sequence[
         "   review flag `tf_without_dbd_check_gene_model`. They are not rows of `tf_candidate_decisions.tsv` (that table records the mined",
         "   proposals; the mining leaves out what the list already matches).",
         "",
+        f"7. **Group D of the mined candidates** (2026-12-08; {by_origin[ORIGIN_GROUP_D]} rows): the nine proposals that had been deferred because they",
+        "   move no gene of the 368-Starship batch, decided on what they are: each is mapped by InterPro2GO to DNA-binding transcription factor",
+        "   activity, and every batch gene that carries one also carries the DNA-binding domain the list holds. Three whole-protein families with",
+        f"   their PANTHER member families, `dbd` with `{NON_DBD_FLAG}` (the treatment of group A): IPR050815 (Transcription factor, fungi) with",
+        "   PTHR47338, IPR000837 (AP-1) with PTHR23351 (Fos-related) and IPR002112 (Jun), whose PRINTS member PR00043 is carried by the entry. The",
+        f"   copper-fist DNA-binding superfamily IPR036395, `dbd` with `{SUPERFAMILY_FLAG}` (the treatment of group B), whose members",
+        "   G3DSA:3.90.430.10 and SSF57879 are carried by the entry. Each is a row `accepted` (group `D`) of `tf_candidate_decisions.tsv`.",
+        "",
         "The other proposals are recorded in `src/funsuite_bgc_np/resources/tf/tf_candidate_decisions.tsv` (`rejected`: the PROSITE",
-        "conserved sites and the protein-interaction, RNA-binding and keyword-only domains; `deferred`: every row that moves no gene of the",
-        "368-Starship batch, which waits for the whole-Starbase annotation).",
+        "conserved sites and the protein-interaction, RNA-binding and keyword-only domains); no proposal is left undecided.",
         "",
         "The F-box signature (CDD cd09917, \"F-box domain superfamily\") is **not** added: the user named it with the others and then",
         "removed it. The F-box is the substrate-recognition motif of SCF E3 ubiquitin ligases and binds no DNA; it is in neither",

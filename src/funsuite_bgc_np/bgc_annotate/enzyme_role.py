@@ -34,9 +34,11 @@ above (``other_enzymatic``, and P1's cluster membership); **4d** a gene with no 
 *experimentally* that the protein is part of a biosynthetic gene cluster (its ``experimental_claims`` hold ``pathway_membership`` and its
 ``function`` text matches one of the policy's patterns); reconciliation then gives the gene ``tailoring`` when it lies inside a detected
 cluster. The rows already say it: no database or rows version moves. **A reference that denies it does not give it**: an entry that states membership and also says, of its own protein, that
-it plays no role in the biosynthesis ("Does not play a role in the biosynthesis of MPA, but is involved in self resistance to MPA") gives rule B nothing (``P1.cluster_membership.denial``,
-:func:`read_membership`). The entry's protein is told by the sentence's subject: none (Swiss-Prot's own-protein sentence) or one of the entry's gene symbols or its protein name; another
-protein's name, a subject nobody can tell and a wording that is no plain denial (not essential, not required, does not seem to be involved) leave the membership as it was.
+it plays no role in the biosynthesis ("Does not play a role in the biosynthesis of MPA, but is involved in self resistance to MPA"), or that it does not seem to be involved in it
+("Does not seem to play a role in oxopyrrolidines A and B biosynthesis"), gives rule B nothing (``P1.cluster_membership.denial``, :func:`read_membership`). The entry's protein is told
+by the sentence's subject: none (Swiss-Prot's own-protein sentence) or one of the entry's gene symbols or its protein name; a plural verb ("anuD, anuI and anuJ seem not to be involved")
+reads its whole subject, the list. Another protein's name, a subject nobody can tell and a wording that says the protein is not needed rather than not involved (not essential, not
+required, dispensable) leave the membership as it was.
 """
 
 from __future__ import annotations
@@ -601,6 +603,10 @@ def _ec_list(value: Any) -> list[str]:
 _SENTENCE_END = re.compile(r"(?<=\.)\s+(?=[A-Z])")
 #: The words before a denial's verb that can be its subject: what follows the last comma, semicolon or colon of the sentence.
 _CLAUSE_BREAK = re.compile(r"[,;:]")
+#: The subject of a plural verb is a list ("The remaining enzymes of the cluster, anuD, anuI and anuJ, seem not ..."): it runs from the last semicolon or colon of the sentence.
+_LIST_BREAK = re.compile(r"[;:]")
+#: The verbs a denial's pattern starts with that are plural: their subject is read whole, list and all.
+_PLURAL_VERBS = frozenset({"do", "are", "were", "play", "seem"})
 _WORD = re.compile(r"[\w'-]+")
 
 
@@ -620,11 +626,15 @@ def _own_names(denial: Denial, qualifiers: Mapping[str, Any]) -> tuple[frozenset
     return frozenset(symbols), " ".join(name.lower().split()) if isinstance(name, str) else ""
 
 
-def _subject_is_own(subject: str, denial: Denial, symbols: frozenset[str], protein_name: str) -> bool:
+def _subject_is_own(subject: str, denial: Denial, symbols: frozenset[str], protein_name: str, *, plural: bool = False) -> bool:
     """Whether the words before a denial's verb say that the sentence is about the entry's own protein: there are none (Swiss-Prot's sentence with no subject), or they hold one of its symbols as a
     word or its whole protein name. A subject that names other proteins only, or that cannot be told ("These monooxygenases"), is not. A sentence with nothing but connectives between its last comma and the
     verb is read as the entry's own; an entry of another protein that wrote "The protein RDO1, however, is not involved ..." would be read wrongly, which is why the entries a release excludes
-    are read one by one and an integration test fails when that set changes."""
+    are read one by one and an integration test fails when that set changes. The subject of a plural verb (``plural``) is a list whose items commas separate ("FGM1, FGM2, FGM3 and FGM9
+    seem not ..."; "anuD, anuI and anuJ, seem not ..."): it is read from the last semicolon or colon, and it is the entry's own when it names the entry's protein; it is never empty."""
+    if plural:
+        words = [word.lower() for word in _WORD.findall(_LIST_BREAK.split(subject)[-1])]
+        return any(word in symbols for word in words) or bool(protein_name and protein_name in " ".join(words))
     clause = _CLAUSE_BREAK.split(subject)[-1]
     words = [word.lower() for word in _WORD.findall(clause)]
     while words and words[0] in denial.connectives:
@@ -636,8 +646,8 @@ def _subject_is_own(subject: str, denial: Denial, symbols: frozenset[str], prote
 
 def own_denial(rule: EnzymeRule, row: Any) -> str | None:
     """The words of a denial about the entry's OWN protein in a reference's function text: a sentence that says, in one of the policy's patterns, that the protein plays no role in the
-    biosynthesis, whose subject is none or the entry's own symbol or protein name. ``None`` when there is none (a denial about another protein of the pathway, a subject nobody can tell and a
-    wording that is no plain denial -- not essential, not required, does not seem to be involved -- are not one)."""
+    biosynthesis (or does not seem to be involved in it), whose subject is none or the entry's own symbol or protein name. ``None`` when there is none (a denial about another protein of the
+    pathway, a subject nobody can tell and a wording that says the protein is not needed -- not essential, not required, dispensable -- are not one)."""
     member = rule.membership
     text = row.qualifiers.get(member.text_qualifier)
     if not isinstance(text, str):
@@ -646,7 +656,8 @@ def own_denial(rule: EnzymeRule, row: Any) -> str | None:
     for sentence in _SENTENCE_END.split(text):
         for pattern in member.denial.patterns:
             for found in pattern.finditer(sentence):
-                if _subject_is_own(sentence[: found.start()], member.denial, symbols, protein_name):
+                verb = found.group(0).split(maxsplit=1)[0].lower()
+                if _subject_is_own(sentence[: found.start()], member.denial, symbols, protein_name, plural=verb in _PLURAL_VERBS):
                     return " ".join(found.group(0).split())
     return None
 

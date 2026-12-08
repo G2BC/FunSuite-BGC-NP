@@ -27,7 +27,10 @@ records stays in ``mibig_functions``, the row's ``role_rule`` names the correcti
 reason (kind ``label_corrected``). A correction is written against the categories MIBiG records and stops the build
 when they differ or when it matches no labelled gene. A negative control has no
 expected role, and any biosynthetic role given to it is a false positive (``biosynthetic_roles``). Every label is
-``curation_status=auto`` until a reviewer confirms or rejects it; the benchmark publishes no metric on an ``auto`` label.
+``curation_status=auto`` until it is read against its own source. ``label_reading.tsv`` holds that reading, one row a label, with the
+verdict and what was read: a label the reading supports is ``read`` here, a label its source does not support is ``doubtful`` and is left exactly
+as it is, and a label the reading does not name stays ``auto``. The benchmark publishes a metric on a ``read`` label only, and the reading says
+who made it: it was made by an AI assistant from the pinned sources, and its ``signed_by`` is empty until a maintainer signs it.
 
 Run from the repository root, with the package importable (nothing here is a pipeline step; it downloads):
 
@@ -533,6 +536,16 @@ LABEL_QUERIES: dict[str, tuple[str, ...]] = {
     ),
 }
 
+#: The reading of the labels: one row a label that was read against its own pinned source (``curation_status`` ``read`` or ``doubtful``).
+READING_FILE = HERE / "label_reading.tsv"
+READING_COLUMNS: tuple[str, ...] = ("source", "accession", "gene", "label", "verdict", "basis", "note")
+#: The verdicts of ``label_reading.tsv``, which are the two ``curation_status`` values a read label takes.
+CURATION_READ = "read"
+CURATION_DOUBTFUL = "doubtful"
+#: The disposition of a label the reading read: the label is untouched either way, and the note says what was read.
+DISPOSITION_LABEL_READ = "label_read"
+DISPOSITION_LABEL_DOUBTFUL = "label_doubtful"
+
 #: The MIBiG labels whose expected role is not the one their category maps to, each with its reason (read by the builder).
 CORRECTIONS_FILE = HERE / "label_corrections.tsv"
 CORRECTION_COLUMNS: tuple[str, ...] = (
@@ -611,6 +624,21 @@ def role_for_functions(functions: Sequence[tuple[str, str]]) -> tuple[str | None
 
 
 @dataclass(frozen=True)
+class LabelReading:
+    """One label that was read against its own pinned source: where the label comes from, the entry or accession, the
+    gene, the label it was read on (a label that moves forces a new reading), the verdict, a short ``basis`` and what was
+    read, in words."""
+
+    source: str
+    accession: str
+    gene: str
+    label: str
+    verdict: str
+    basis: str
+    note: str
+
+
+@dataclass(frozen=True)
 class LabelCorrection:
     """One MIBiG label whose expected role is not the one its category maps to: the gene, the categories MIBiG records
     for it (the correction holds only while they are exactly these), the role given instead, a short ``basis`` and the
@@ -623,6 +651,70 @@ class LabelCorrection:
     role: str
     basis: str
     reason: str
+
+
+def read_label_reading(path: Path = READING_FILE) -> list[LabelReading]:
+    """The rows of ``label_reading.tsv``, checked for shape. The build stops on a malformed row, an unknown verdict, a
+    role that is no role of the vocabulary and a row that names the same label twice."""
+    lines = [line for line in path.read_text(encoding="utf-8").splitlines() if not line.startswith("#")]
+    if tuple(lines[0].split("\t")) != READING_COLUMNS:
+        raise SystemExit(f"{path} does not have the columns {', '.join(READING_COLUMNS)}")
+    readings: list[LabelReading] = []
+    seen: set[tuple[str, str, str]] = set()
+    for number, line in enumerate(lines[1:], start=2):
+        fields = line.split("\t")
+        if len(fields) != len(READING_COLUMNS):
+            raise SystemExit(f"{path}:{number}: {len(fields)} fields, expected {len(READING_COLUMNS)}")
+        source, accession, gene, label, verdict, basis, note = fields
+        if source not in (SOURCE_MIBIG, SOURCE_UNIPROT, SOURCE_LITERATURE, "control"):
+            raise SystemExit(f"{path}:{number}: {source!r} is no source of a label")
+        if verdict not in (CURATION_READ, CURATION_DOUBTFUL):
+            raise SystemExit(f"{path}:{number}: {verdict!r} is no verdict ({CURATION_READ}, {CURATION_DOUBTFUL})")
+        if not re.fullmatch(r"reading:[a-z0-9-]+", basis) or not note.strip():
+            raise SystemExit(f"{path}:{number}: a reading needs a basis (reading:<words-with-hyphens>) and a note")
+        if label and label not in vocabulary().roles:
+            raise SystemExit(f"{path}:{number}: {label!r} is no role of the vocabulary")
+        if (source, accession, gene) in seen:
+            raise SystemExit(f"{path}:{number}: {source} {accession} {gene} is read twice")
+        seen.add((source, accession, gene))
+        readings.append(LabelReading(source, accession, gene, label, verdict, basis, note.strip()))
+    return readings
+
+
+def apply_reading(rows: Sequence[dict], readings: Sequence[LabelReading]) -> list[dict]:
+    """Write the verdict of every reading into the row it names (``curation_status``) and give back one review row each.
+    The build stops when a reading names no label or more than one, and when the label it was read against has changed:
+    a label that moved is read again by a person."""
+    review_rows: list[dict] = []
+    for reading in readings:
+        matches = [
+            row
+            for row in rows
+            if row["gene"] == reading.gene
+            and (
+                (reading.source == SOURCE_MIBIG and row["label_source"] == SOURCE_MIBIG and row["mibig_accession"] == reading.accession)
+                or (reading.source == SOURCE_UNIPROT and row["label_source"] == SOURCE_UNIPROT and row["uniprot_accession"] == reading.accession)
+                or (reading.source == SOURCE_LITERATURE and row["label_source"] == SOURCE_LITERATURE and row["protein_accession"] == reading.accession)
+                or (reading.source == "control" and row["control"] == "negative" and row["uniprot_accession"] == reading.accession)
+            )
+        ]
+        where = f"label_reading.tsv: {reading.source} {reading.accession} {reading.gene}"
+        if len(matches) != 1:
+            raise SystemExit(f"{where}: {len(matches)} labels of the table, expected one")
+        row = matches[0]
+        if row["expected_role"] != reading.label:
+            raise SystemExit(f"{where}: the label is {row['expected_role']!r}, the reading was made on {reading.label!r}: read the row again")
+        row["curation_status"] = reading.verdict
+        review_rows.append({
+            "kind": "label_read" if reading.verdict == CURATION_READ else "label_doubtful",
+            "mibig_accession": row.get("mibig_accession", ""),
+            "gene": row["gene"],
+            "protein_accession": row["protein_accession"],
+            "seq_key": row["seq_key"],
+            "detail": f"{reading.basis}: {reading.note}",
+            "disposition": DISPOSITION_LABEL_READ if reading.verdict == CURATION_READ else DISPOSITION_LABEL_DOUBTFUL,
+        })
+    return review_rows
 
 
 def read_label_corrections(path: Path = CORRECTIONS_FILE) -> dict[tuple[str, str], LabelCorrection]:
@@ -1512,6 +1604,7 @@ def build(download_dir: Path, out_dir: Path) -> dict:
     labels = [*uniprot_label_rows(download_dir), *literature_label_rows(download_dir)]
     check_label_collisions(labels, [*positives, *others])
     review += conflicts(positives, others)
+    review += apply_reading([*positives, *labels, *others], read_label_reading())
     tiny = tiny_set(positives, others)
     rows = [*positives, *labels, *others]
 
@@ -1567,6 +1660,7 @@ def summarize(rows: Sequence[dict], card_choice: dict, review_rows: Sequence[dic
         "card_compounds": card_choice,
         "rows": len(rows),
         "by_control": dict(sorted(Counter(row["control"] for row in rows).items())),
+        "by_curation_status": dict(sorted(Counter(row["curation_status"] for row in rows).items())),
         "positives_by_role": dict(sorted(Counter(row["expected_role"] for row in positives).items())),
         "positives_by_source": dict(sorted(Counter(row["label_source"] for row in positives).items())),
         "positives_by_evidence": dict(sorted(evidence.items())),

@@ -14,9 +14,11 @@ of its own:
    the longest defining prefix that opens it, and the reference gives a class only when all its ECs that map at all agree.
 2. **A signed row of** ``resources/refhits/reference_name_to_class.tsv``, the project's table of Swiss-Prot Fungi entries
    and their protein class. A row is ``proposed`` (a seed, from the entry's own SIMILARITY line) until it is signed
-   (``status`` ``signed`` with ``signed_by`` and ``signed_on``); **no class comes from an unsigned row**. The table states its own
-   review status (``curation_status``: ``proposed`` or ``reviewed``); in a ``reviewed`` table no proposed row names a class, so nothing
-   in it waits for a signature, and a seed that no class of the class map fits stays ``proposed`` with an empty class.
+   (``status`` ``signed`` with ``signed_by`` and ``signed_on``); **no class comes from an unsigned row**. A seed that was read and that no
+   class of the class map fits is ``no_class``: it names no class and carries no signature, and the report shows it beside the entry it
+   leaves classless, so a reader sees that the entry was read and why it gives none. The table states its own review status
+   (``curation_status``: ``proposed`` or ``reviewed``); in a ``reviewed`` table no proposed row names a class, so nothing in it waits for
+   a signature.
 
 Neither route gives a role: the class does, through the class map, as it does for a class the rows match (and T348's review of the class
 map applies). The pipeline lists the E1 references that got no class, and the proposed rows that would have given one, in the report's
@@ -44,7 +46,9 @@ TABLE_NAME = "refhits/reference_name_to_class.tsv"
 #: The reference database the routes read (the other databases carry their own roles: MIBiG's gene-function category, MITE's reactions).
 DATABASE = "Swiss-Prot Fungi"
 COLUMNS = ("database", "accession", "entry_name", "reference_name", "ec", "protein_class", "status", "signed_by", "signed_on", "basis", "note")
-STATUSES = ("proposed", "signed")
+#: The status of a row: ``proposed`` (a seed, not yet decided), ``signed`` (it names its class, who signed it and when) or ``no_class`` (read: no class of the
+#: class map fits the entry's family; it names no class and carries no signature).
+STATUSES = ("proposed", "signed", "no_class")
 #: The review status of the table itself (its ``# curation_status:`` line). ``reviewed``: every row was read, and no proposed row names a class.
 TABLE_STATUSES = ("proposed", "reviewed")
 #: How a class was given.
@@ -186,13 +190,14 @@ class NameTable:
             "signed": sum(1 for row in self.rows if row.signed),
             "proposed": sum(1 for row in self.rows if row.status == "proposed"),
             "proposed_with_a_class": sum(1 for row in self.rows if row.status == "proposed" and row.protein_class),
+            "no_class": sum(1 for row in self.rows if row.status == "no_class"),
         }
 
 
 def parse_table(text: str, class_ids: Iterable[str]) -> NameTable:
     """The table, checked against the class map's class ids (``ReferenceClassError``). The ``#`` lines before the header carry ``version`` and
     ``curation_status`` (``proposed`` or ``reviewed``); a ``signed`` row names its class and who signed it and when; a ``proposed`` row has no
-    signature, and names no class in a ``reviewed`` table."""
+    signature, and names no class in a ``reviewed`` table; a ``no_class`` row names no class and has no signature."""
     known = set(class_ids)
     meta: dict[str, str] = {}
     body: list[str] = []
@@ -235,7 +240,9 @@ def parse_table(text: str, class_ids: Iterable[str]) -> NameTable:
             except ValueError as exc:
                 raise ReferenceClassError(f"{where}: signed_on is an ISO date ({signed_on!r})") from exc
         elif signed_by is not None or signed_on is not None:
-            raise ReferenceClassError(f"{where}: a proposed row carries no signature")
+            raise ReferenceClassError(f"{where}: a {cell['status']} row carries no signature")
+        if cell["status"] == "no_class" and protein_class is not None:
+            raise ReferenceClassError(f"{where}: a no_class row names no class ({protein_class!r}): sign it, or empty the class")
         if not cell["basis"]:
             raise ReferenceClassError(f"{where}: every row states its basis")
         key = (cell["database"], cell["accession"])
@@ -340,6 +347,7 @@ def reference_summary(
         "proposed_would_give": sum(len(entry["genes"]) for entry in entries if (entry["table_row"] or {}).get("would_give")),
         "note": (
             "the E1 references whose gene has no protein class and that the two routes (the EC group that defines a class, and a signed row "
-            f"of {TABLE_NAME}) left without one; sign a row (status signed, signed_by, signed_on) to give the gene its class"
+            f"of {TABLE_NAME}) left without one; sign a row (status signed, signed_by, signed_on) to give the gene its class (a row no_class was read: no class "
+            "of the class map fits the entry's family, and a class for it is a change of the class map)"
         ),
     }
