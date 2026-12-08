@@ -7839,8 +7839,8 @@ uninformative input that no rung names stays `hypothetical protein`.
     architecture names 1.1.0, both signed tables 1.1.0, class map 1.19.1).** *What.* (a) `core_architecture_names.yaml` asks for the ER domain (`PKS_ER`) in the highly-reducing rule and gains the
     rule `pr_pks`: KS, AT, DH and an active KR without SAT, PT or ER is `partially reducing polyketide synthase`. The other nine architecture names, the twelve transcription-factor names, the 15
     TCDB family names, the CAZy and MEROPS templates, the classes' generic names, the cleaning rules, the rule that builds the compound list and the Starship component names were read and kept
-    as written. (b) All 301 rows of `superfamily_names.tsv` (139) and `cdd_panther_names.tsv` (162) are signed as they were proposed, the 124 `none` rows included (`signed_by` `maintainers`,
-    `signed_on` `2026-12-07`): rungs N6a and N6b give names. (c) Each table says so: `curation_status: reviewed` in the two name tables, the cleaning rules, the compound list (its 6,703 stems are
+    as written. (b) All 301 rows of `superfamily_names.tsv` (139) and `cdd_panther_names.tsv` (162) are signed as they were proposed, the 124 `none` rows included (`signed_by` `Alexandre Rafael Lenz`,
+    `signed_on` `2026-12-07`; tables 1.1.1 name the signer where 1.1.0 wrote `maintainers`): rungs N6a and N6b give names. (c) Each table says so: `curation_status: reviewed` in the two name tables, the cleaning rules, the compound list (its 6,703 stems are
     built by a rule; the rule was reviewed, the stems were not read one by one) and the two signed tables, and the new key `product_name_curation_status: reviewed` of the class map for the classes'
     generic names. The class map's own `curation_status` was `proposed` then: the classes, their identifiers and their default roles were not part of that review and were reviewed after it (§23 item 22). `signature_names.py` refuses a signed
     table that says `reviewed` while one of its rows is `proposed`, and a status that is neither word; `metadata.reconciliation.resources["annotation_class_map.yaml"]` records the new key and the

@@ -117,6 +117,7 @@ Whenever workflows, rules, tools, environments, or pipeline scripts are added, u
 **This repository is public: no internal material in any tracked file.**
 - Never write a task-card id, a decision number, a review or audit code, a branch or pull-request name, or a statement of who decided or asked for something and when, into documentation, configuration comments, messages a program prints, release notes or commit messages. State the rule or the behaviour itself; give a date only for a measurement or a data snapshot.
 - Never write a login, a host name, a private file-system path, an e-mail address of a person or a quote of a private conversation. Use placeholders (`<user>@<host>`, `/data/funsuite`).
+- One exception: the `signed_by` column of a signed table row names the person who signed it (Alexandre Rafael Lenz for the maintainers). It holds a name, never a login or an e-mail address.
 - Task tracking (cards, decisions, plans, design drafts) and the detailed assistant notes are kept outside the repository and are never added back: `docs/remediation/`, `docs/redesign/` and `CLAUDE.md` are ignored on purpose.
 - Documentation describes what the software does now. What changed between versions belongs in `CHANGELOG.md`, in the words of a release note.
 

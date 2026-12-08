@@ -244,14 +244,14 @@ class TestTheNameTable:
 class TestTheShippedTable:
     def test_it_is_the_eight_seeds_reviewed_with_the_one_row_that_names_a_class_signed(self):
         table = rc.load_resources().reference_names
-        assert table.curation_status == "reviewed" and table.version == "1.1.0"
+        assert table.curation_status == "reviewed" and table.version == "1.1.1"
         assert {row.entry_name for row in table.rows} == {
             "GLIK_ASPFU", "GLIT_ASPFU", "AYG1_ASPFU", "ARP1_ASPFU", "TPCI_ASPFU", "TPCK_ASPFU", "TPCL_ASPFU", "HELE_ASPFU"
         }  # gliK, gliT, ayg1, arp1, tpcI, tpcK, tpcL and helE
         assert table.counts() == {"rows": 8, "signed": 1, "proposed": 7, "proposed_with_a_class": 0}
         (the_signed,) = [row for row in table.rows if row.signed]
         assert (the_signed.accession, the_signed.protein_class, the_signed.reference_name) == (SEED, "alpha_beta_hydrolase", "Heptaketide hydrolyase ayg1")
-        assert (the_signed.signed_by, the_signed.signed_on) == ("maintainers", "2026-12-08") and "AB hydrolase superfamily" in the_signed.basis
+        assert (the_signed.signed_by, the_signed.signed_on) == ("Alexandre Rafael Lenz", "2026-12-08") and "AB hydrolase superfamily" in the_signed.basis
         others = [row for row in table.rows if row.accession != SEED]
         assert all(row.status == "proposed" and row.protein_class is None and row.signed_by is None and row.signed_on is None for row in others)
         assert all("left the row unsigned" in row.note for row in others) and all(row.basis and row.note for row in table.rows)
@@ -259,7 +259,7 @@ class TestTheShippedTable:
     def test_the_signed_seed_names_its_class_and_a_seed_no_class_fits_names_none(self):
         gene, result = the_gene([pfam(OTHER), reference(["3.7.1.-"], accession=SEED, activity=False)])
         assert (gene.protein_class, gene.role, gene.level) == ("alpha_beta_hydrolase", "tailoring", "E1")
-        assert f"lists the entry {SEED} as that class, signed by maintainers on 2026-12-08 (P1)" in gene.summary
+        assert f"lists the entry {SEED} as that class, signed by Alexandre Rafael Lenz on 2026-12-08 (P1)" in gene.summary
         facts = result.summary["reference_class"]
         assert facts["given_by_route"] == {"ec": 0, "name_table": 1} and facts["unmapped_entries"] == 0 and facts["proposed_would_give"] == 0
         assert facts["routes"][1]["curation_status"] == "reviewed" and facts["routes"][1]["proposed_with_a_class"] == 0
@@ -364,4 +364,4 @@ class TestTheReport:
     def test_the_resource_is_listed_with_its_curation_status(self):
         _gene, result = the_gene([pfam(OTHER), reference(["2.4.1.-"])])
         entry = result.summary["resources"][refclass.TABLE_NAME]
-        assert entry["curation_status"] == "reviewed" and entry["version"] == "1.1.0"
+        assert entry["curation_status"] == "reviewed" and entry["version"] == "1.1.1"
