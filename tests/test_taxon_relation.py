@@ -219,7 +219,7 @@ class TestTheContext:
         assert other_table != base  # another synonym table
         monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "taxon_own_record_min_identity", 0.9)
         assert self.context(taxonomy, {"tax_id": "20"}).record() != base  # another rule
-        assert base["rules"]["rule_version"] == tr.RULE_VERSION and base["synonym_table"]["curation_status"] == "proposed"
+        assert base["rules"]["rule_version"] == tr.RULE_VERSION and base["synonym_table"]["curation_status"] == "reviewed"
 
 
 class TestTheSynonymTable:
@@ -227,7 +227,17 @@ class TestTheSynonymTable:
         table = tr.load_synonyms()
         assert table.rows >= 1 and table.same_species(5076, 1108849)  # P. chrysogenum and P. rubens (Houbraken 2011)
         text = (REPO / "src" / "funsuite_bgc_np" / "resources" / "refhits" / "taxon_synonyms.tsv").read_text(encoding="utf-8")
-        assert "Houbraken" in text and "curation_status: proposed" in text
+        assert "Houbraken" in text and tr.SYNONYM_CURATION == "reviewed" and f"curation_status: {tr.SYNONYM_CURATION} " in text.splitlines()[0]
+
+    def test_the_four_reviewed_rows_are_the_species_pair_and_the_three_spellings_of_funbgcs(self):
+        """The table as it was reviewed: one pair of species taxa that are one species for the relation, and three names of FunBGCs the taxdump does not resolve."""
+        table = tr.load_synonyms()
+        assert table.rows == 4 and table.species == frozenset({frozenset((5076, 1108849))})
+        assert {name: taxid for name, (taxid, _reason) in table.names.items()} == {
+            "aspergillus nomius": 41061,
+            "penicillium soppi": 69789,
+            "penicillium purpurogenum": 1266744,
+        }
 
     @pytest.mark.parametrize(
         ("text", "says"),

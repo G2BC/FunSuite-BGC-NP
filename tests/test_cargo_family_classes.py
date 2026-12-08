@@ -375,4 +375,4 @@ class TestTheTexts:
     def test_the_meaning_of_other_cellular_names_the_family_route(self):
         meaning = yaml.safe_load((RESOURCES.parent / "annotation_vocab.yaml").read_text(encoding="utf-8"))["roles"]["other_cellular"]["meaning"]
         assert "a protein of a family the class map names" in meaning
-        assert rc.vocabulary().version == "1.31.0" and SHIPPED.versions["class_map"] == "1.21.1"
+        assert rc.vocabulary().version == "1.32.0" and SHIPPED.versions["class_map"] == "1.21.1"

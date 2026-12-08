@@ -208,13 +208,14 @@ export const NAMING_WORDS: Readonly<Record<string, string>> = {
   none: 'No name found',
 };
 
-/** The review flags, in short words (the 17 flags of `annotation_vocab.yaml`); `dashboardGenes.test.mjs` keeps the keys equal to `FLAG_NAMES`. */
+/** The review flags, in short words (the 18 flags of `annotation_vocab.yaml`); `dashboardGenes.test.mjs` keeps the keys equal to `FLAG_NAMES`. */
 export const REVIEW_FLAG_WORDS: Readonly<Record<string, string>> = {
   no_usable_translation: 'No usable translation',
   housekeeping_candidate: 'Housekeeping candidate',
   dirigent_like_candidate: 'Dirigent-like candidate',
   core_ml_only: 'Core call from a learned model only',
   core_disagreement: 'Detectors disagree on the core',
+  core_or_tailoring_ambiguous: 'Scaffold enzyme here, possibly a tailoring enzyme',
   membership_support_weak: 'Weak support for cluster membership',
   tm_unchecked: 'Membrane topology unchecked',
   tf_without_dbd_check_gene_model: 'Regulator call without a DNA-binding check',

@@ -594,7 +594,8 @@ reading departs from the wording first specified; confirming it is still open (o
 ### 4.5 Flags and conflicts
 
 Flags set by reconciliation (each policy of §6 names the ones it sets): `no_usable_translation` (§1.5), `housekeeping_candidate`
-(P4), `dirigent_like_candidate` (P9), `core_ml_only` and `core_disagreement` (P10), `membership_support_weak` (P13),
+(P4), `dirigent_like_candidate` (P9), `core_ml_only`, `core_disagreement` and `core_or_tailoring_ambiguous` (P10: a gene of a scaffold class whose enzyme is a tailoring enzyme in
+other clusters, beside a scaffold gene of another class), `membership_support_weak` (P13),
 `tm_unchecked` (P7), `tf_without_dbd_check_gene_model`, `possible_split_tf` and `dbd_motif_noncanonical` (P12),
 `possible_fused_gene_model` (§6.1 rule 3), `tm_topology_not_assessed` (P7: DeepTMHMM2 gave the protein no
 full-length topology and no other transmembrane source answered, so its transmembrane count is not assessed) and
@@ -603,7 +604,7 @@ it needs is missing; the class stays, the reason names the missing half), `e1_wi
 and `e1_truncated_integrity` (P16: an E1 gene no residue rule read, and one whose truncated catalytic domain still reaches its essential sites),
 `e1_degraded_as_reference` (P16: an E1 gene with a degraded domain whose characterized reference is a protein the domain's rule lists as lacking the same residue) and
 `structure_te_like` (P2: a dark gene, one whose final role is unknown or unknown_conserved, whose structural neighbour is a listed transposon unit or a target named as a transposon protein, §34); the
-four TF and fused-gene-model flags, the two E1 integrity flags, `e1_degraded_as_reference` and `structure_te_like` are review flags that change no role, level or class (this last changes no name either). A
+four TF and fused-gene-model flags, the two E1 integrity flags, `e1_degraded_as_reference`, `structure_te_like` and `core_or_tailoring_ambiguous` are review flags that change no role, level or class (the last two change no name either). A
 conflict is recorded as `{policy, evidence_ids, note}` and never resolved by overriding a source silently.
 
 ## 5. Evidence levels
@@ -1166,6 +1167,21 @@ ingested at all).
   subunit under FunBGCeX's `TC (SHC/OSC)`) is still a scaffold gene; P4's ortholog
   list cannot tell them apart (23 of the 31 rule-based core genes of the two genomes that carry a listed ortholog carry
   the ketosynthase ortholog K09458, and 21 of those are polyketide synthases).
+  **A scaffold class that is a tailoring enzyme in another kind of cluster (`core_or_tailoring`, policies 1.70.0).** A
+  prenyltransferase of the DMATS family (class `dmats_prenyltransferase`, Pfam PF11991) makes the first committed
+  intermediate of an ergot-alkaloid cluster and, in a cluster with a peptide synthetase, a polyketide synthase or a
+  terpene cyclase, commonly prenylates that enzyme's product; the family does not tell which, and the detectors name it
+  a core enzyme in both. Such a gene keeps `scaffold_biosynthesis` and carries the review flag `core_or_tailoring_ambiguous` when a BGC that
+  lists it also lists a gene of **another class whose role in the class map is `scaffold_biosynthesis`** (a polyketide
+  synthase of either type, a peptide synthetase, an NRPS-like enzyme, a terpene cyclase, an isocyanide synthase) that
+  has the role by its own rows. The flag's reason names every such gene with its class. **No flag** where a
+  characterized reference gives the gene the role it has (a MIBiG function category recorded with evidence, a curated
+  Swiss-Prot role or a syntenic ortholog of a curated cluster: the function was shown for a homolog), where the
+  reference of case 2 decides (the gene is then `tailoring`, with the call as its P10 conflict), where the other
+  scaffold gene is a second gene of the same class, has no class (a detector's anchor alone) or is of a
+  `core_compatible` class that keeps another role, and for a gene in no BGC. The flag changes no role, class, level,
+  EC number or name; `classes: []` turns it off, and a class of another role is refused when the resources are read.
+  §23 item 24 has what it marks on the kept results.
 - **P11 Unconfirmed sources.** A gene whose only family evidence is the unconfirmed fungal SM library, or a gene from
   ORF rescue, stays ≤ E4 unless the BGC holds a DUF3328 protein and the ORF has a signal peptide.
   **Whose signal peptide (policies 1.16.0; specified before the exception is built, so
@@ -4381,8 +4397,9 @@ reconciliation (class consistency, P1's P450 identity) and integrity confirm or 
     it: `required_tools` of `reference_homology` is `refhits`, `enzyme`, `taxdump`). The reference's taxid is the one its source records (Swiss-Prot's
     `OX NCBI_TaxID`, MIBiG's `taxonomy.ncbiTaxId`: `ref_taxid_source` `reference_record`); MITE and FunBGCs record an organism name only, which is resolved against
     `names.dmp` (the scientific name or a synonym; a name with a strain label is cut back to its species or genus and is then never a strain) and the
-    reviewed `resources/refhits/taxon_synonyms.tsv` (a reason and a source for every row, `curation_status: proposed`: a name the taxdump does not
-    resolve, and species taxids that are one species after a revision, the *P. chrysogenum* / *P. rubens* pair of Houbraken et al. 2011 among them). A name that
+    reviewed `resources/refhits/taxon_synonyms.tsv` (a reason and a source for every row, `curation_status: reviewed`, four rows: the species taxids that are one
+    species after a revision, the *P. chrysogenum* / *P. rubens* pair of Houbraken et al. 2011, and three names of FunBGCs the taxdump does not resolve, *Aspergillus nomius*,
+    *Penicillium soppi* and *Penicillium purpurogenum*, the last read as *Talaromyces purpureogenus*, of which the taxdump holds *Penicillium purpureogenum* as a synonym). A name that
     resolves to nothing or to several taxa leaves the relation `not_assessed`. The genome's own taxon is the consolidated report's `tax_id`, else its
     `organism` with its `strain` (the sample sheet, the GenBank `/db_xref="taxon:..."` or `--tax-id`); a genome that records neither gives every row
     `not_assessed` and the summary and the CLI say so. No same-assembly or BioSample test: the references record none.
@@ -6611,6 +6628,22 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     Starships changes. `HG530_008055` is 87.5 % identical to the characterised *F. graminearum* synthase PKS6 (Swiss-Prot I1RVD8), which is the case the
     list is kept for: the finder's profiles are those of bacterial type I synthases (they find no DH triad in 3 of 3 judged *A. fumigatus* domains, item 19),
     and a reducing domain without its residues changes the product, not whether the gene is the synthase its reference shows.
+24. **A DMATS-type prenyltransferase beside a scaffold gene of another class carries `core_or_tailoring_ambiguous` (policies 1.70.0, vocabulary 1.32.0).** *What.*
+    The class `dmats_prenyltransferase` gives `scaffold_biosynthesis`, and antiSMASH (`indole`), SMIPS (`DMATS`) and FunBGCeX (`PT (DMATS)`) name the
+    family among their core enzymes. That is right for the dimethylallyltryptophan synthase of an ergot-alkaloid cluster and wrong for a prenyltransferase
+    that decorates the product of a peptide synthetase, a polyketide synthase or a terpene cyclase of its own cluster. The family and the detectors cannot
+    tell the two apart, and a rule that read the cluster's content as the answer would be a rule about one family that overrides the detectors' call. So the
+    role stays, and the gene says that it is open: §6.2 P10 states the rule. *As built.* `P10.core_or_tailoring` is `{flag, classes}`; the flag is the
+    eighteenth of the vocabulary and is listed beside P10's two others; it is set after the role the gene ends with is known (its place, P4, the
+    resistance and the virulence moves) and reads the other gene's own call, as P9's flag does; the gene's own family and core-call rows and the other
+    gene's family rows are its `evidence_ids`. *Measured* (replay of the reconciliation on the kept results, no tool run). The two genomes hold four genes
+    of the class, all in *F. avenaceum* KA13, and **none carries the flag**: `HG530_008366` and `HG530_013175` are the only scaffold gene of their cluster;
+    `HG530_010550` lies beside `HG530_010553`, a UbiA-like prenyltransferase that one detector anchors on and that has no class; `HG530_007955`, beside the
+    peptide synthetase `HG530_007956` in a cluster that matches the hexadehydroastechrome cluster (MIBiG BGC0000372), is `tailoring` at E1 by the MIBiG
+    function of its reference since policies 1.66.0, with the detectors' call and the class as recorded conflicts. The 368 Starships hold one gene of the
+    class, and **it carries the flag**: `SSB0005217.1_g00250`, `scaffold_biosynthesis` at E3 with no characterized reference, in a cluster whose other
+    scaffold gene is the NRPS-like enzyme `SSB0005217.1_g00160` (E1; 57 % identical to the didemethylasterriquinone D synthetase TdiA). No other field of
+    any gene changes in either set.
 
 ## 24. The CUPP annotator (`cupp`)
 

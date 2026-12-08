@@ -109,6 +109,7 @@ export type AnnotationFlagName =
   | 'dirigent_like_candidate'
   | 'core_ml_only'
   | 'core_disagreement'
+  | 'core_or_tailoring_ambiguous'
   | 'membership_support_weak'
   | 'tm_unchecked'
   | 'tf_without_dbd_check_gene_model'

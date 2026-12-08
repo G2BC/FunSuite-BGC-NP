@@ -91,8 +91,9 @@ SYNONYM_FILE = "taxon_synonyms.tsv"
 SYNONYM_COLUMNS: tuple[str, ...] = ("kind", "value", "taxid", "reason", "source")
 KIND_NAME = "name"
 KIND_SPECIES = "species_taxid"
-#: ``curation_status`` of the table (the principal investigator reviews it; nothing in it is silently final).
-SYNONYM_CURATION = "proposed"
+#: ``curation_status`` of the table, as its first line states it: ``reviewed`` (every row was read against its source and kept). A row added later makes the
+#: table ``proposed`` again until it is read.
+SYNONYM_CURATION = "reviewed"
 
 _STRAIN_LABEL = re.compile(r"\s*\((?:strain|substr|isolate|serotype|pv|var|f\. sp)\b", re.IGNORECASE)
 _UNSPECIFIED_EPITHET = re.compile(r"(?:sp|spp|cf|aff)\.?", re.IGNORECASE)

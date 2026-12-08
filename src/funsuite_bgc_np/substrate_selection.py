@@ -38,6 +38,7 @@ import functools
 import hashlib
 import io
 import json
+import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from importlib import resources
@@ -340,12 +341,13 @@ ABBREVIATIONS: Mapping[str, str] = {
 def substrate_key(substrate: str, to_raichu: RaichuName) -> str:
     """One key for the spellings of a substrate: its full name through :data:`ABBREVIATIONS`, else RAIChU's name for it, else (T733)
     the long name antiSMASH gives a short code or NORINE abbreviation it writes (:func:`antismash_aliases`; the long name's own RAIChU
-    name where RAIChU has one), else its own spelling, case-folded (``Ala``, ``alanine`` and ``L-alanine``'s RAIChU name are one key;
-    ``Aad`` and ``2-aminoadipic acid`` are one key; ``4clBza`` and ``4-chlorobenzoic acid`` are one key).
+    name where RAIChU has one), else the substrate a reviewed spelling of MIBiG stands for (:func:`mibig_spellings`), else its own
+    spelling, case-folded (``Ala``, ``alanine`` and ``L-alanine``'s RAIChU name are one key; ``Aad`` and ``2-aminoadipic acid`` are one
+    key; ``4clBza`` and ``4-chlorobenzoic acid`` are one key; MIBiG's ``anthanillic acid`` and ``anthranilic acid`` are one key).
 
-    The antiSMASH step comes last of the three on purpose: a spelling the older steps already resolved keeps the key it always had
-    (the Stachelhaus rows, PARAS's words and RAIChU's names), and only a spelling that would have been its own key, a code nobody
-    unified, now meets the long name that MIBiG writes."""
+    The antiSMASH step and the spelling step come after the two older ones on purpose: a spelling the older steps already resolved
+    keeps the key it always had (the Stachelhaus rows, PARAS's words and RAIChU's names), and only a spelling that would have been
+    its own key, a code or a variant nobody unified, now meets the name the other references write."""
     text = substrate.strip()
     folded = text.casefold()
     alias = ABBREVIATIONS.get(folded)
@@ -357,6 +359,9 @@ def substrate_key(substrate: str, to_raichu: RaichuName) -> str:
     long_name = antismash_aliases().get(folded)
     if long_name:
         return (to_raichu(long_name) or long_name).casefold()
+    spelled = mibig_spellings().get(folded)
+    if spelled:
+        return (to_raichu(spelled) or spelled).casefold()
     return folded
 
 
@@ -469,6 +474,105 @@ def antismash_alias_summary() -> dict[str, Any]:
     return dict(_committed_aliases()[1])
 
 
+# ---------------------------------------------------------------------------------------------
+# MIBiG's spelling variants of a substrate antiSMASH names in other words
+# ---------------------------------------------------------------------------------------------
+
+#: The reviewed table of the spellings MIBiG writes for a substrate antiSMASH names otherwise (a misspelling, a stereo-descriptor or a hyphen, a D-form, an
+#: ``L-`` prefix), beside the MIBiG substrate table. Curated by hand, so it has no builder and no record file: its two header lines state its version and its
+#: review status, and the checks of :func:`parse_mibig_spellings` are what a wrong row meets.
+MIBIG_SPELLINGS_TABLE = "mibig_substrate_spellings.tsv"
+MIBIG_SPELLINGS_COLUMNS = ("mibig_spelling", "substrate", "kind", "reason")
+#: What a variant is: a misspelling; a stereo-descriptor or a hyphen written or left out; the D-form of an amino acid; a name or code with the prefix ``L-``.
+MIBIG_SPELLING_KINDS = ("typo", "descriptor", "d_form", "l_form")
+#: ``reviewed``: every row was read and kept. ``proposed``: a row waits to be read. The rows are applied in both, and a report records which it was.
+MIBIG_SPELLINGS_STATUSES = ("proposed", "reviewed")
+_SPELLINGS_HEADER_LINE = re.compile(r"^#\s*(?P<key>version|curation_status)\s*:\s*(?P<value>\S.*?)\s*$")
+
+
+def parse_mibig_spellings(text: str, antismash_rows: Iterable[Mapping[str, str]]) -> tuple[dict[str, str], dict[str, Any]]:
+    """``(spellings, summary)`` of the table in ``text``: each case-folded spelling mapped to the long name antiSMASH gives the substrate, and the
+    table's version, review status and counts (pure; ``antismash_rows`` are the rows of :data:`ANTISMASH_NAMES_TABLE`).
+
+    A table that breaks one of its rules is a ``ValueError`` and is never half read:
+
+    * the header lines state ``version`` and ``curation_status`` (one of :data:`MIBIG_SPELLINGS_STATUSES`), and the columns are :data:`MIBIG_SPELLINGS_COLUMNS`;
+    * every row has its four fields, and its kind is one of :data:`MIBIG_SPELLING_KINDS`;
+    * a spelling is listed once, whatever its case;
+    * the substrate a spelling stands for is a long name of antiSMASH's table, so a mistyped target is refused and no spelling can lead to another;
+    * a spelling that an older step of :func:`substrate_key` already reads (an entry of :data:`ABBREVIATIONS`, a long name, a short code or an unambiguous
+      NORINE abbreviation of antiSMASH) is refused: its row would never be reached, or would rename a substrate antiSMASH tells apart."""
+    antismash_rows = list(antismash_rows)
+    long_names = {row["long"].strip().casefold(): row["long"].strip() for row in antismash_rows}
+    aliases, _details = antismash_alias_table(antismash_rows)
+    meta: dict[str, str] = {}
+    lines: list[str] = []
+    for line in text.splitlines():
+        if line.startswith("#"):
+            found = _SPELLINGS_HEADER_LINE.match(line)
+            if found:
+                meta[found["key"]] = found["value"]
+            continue
+        if line.strip():
+            lines.append(line)
+    for key in ("version", "curation_status"):
+        if key not in meta:
+            raise ValueError(f"{MIBIG_SPELLINGS_TABLE}: no '# {key}:' line in its header")
+    if meta["curation_status"] not in MIBIG_SPELLINGS_STATUSES:
+        raise ValueError(f"{MIBIG_SPELLINGS_TABLE}: curation_status is one of {', '.join(MIBIG_SPELLINGS_STATUSES)}, not {meta['curation_status']!r}")
+    if not lines or tuple(lines[0].split("\t")) != MIBIG_SPELLINGS_COLUMNS:
+        raise ValueError(f"{MIBIG_SPELLINGS_TABLE}: the columns are not {list(MIBIG_SPELLINGS_COLUMNS)}")
+    spellings: dict[str, str] = {}
+    by_kind = dict.fromkeys(MIBIG_SPELLING_KINDS, 0)
+    for number, line in enumerate(lines[1:], start=2):
+        fields = [field.strip() for field in line.split("\t")]
+        if len(fields) != len(MIBIG_SPELLINGS_COLUMNS) or not all(fields):
+            raise ValueError(f"{MIBIG_SPELLINGS_TABLE} row {number}: a row needs all of {', '.join(MIBIG_SPELLINGS_COLUMNS)} (a reason for every row)")
+        spelling, substrate, kind, _reason = fields
+        key = spelling.casefold()
+        if kind not in by_kind:
+            raise ValueError(f"{MIBIG_SPELLINGS_TABLE} row {number}: the kind {kind!r} is none of {', '.join(MIBIG_SPELLING_KINDS)}")
+        if key in spellings:
+            raise ValueError(f"{MIBIG_SPELLINGS_TABLE} row {number}: the spelling {spelling!r} is listed twice")
+        long_name = long_names.get(substrate.casefold())
+        if long_name is None:
+            raise ValueError(f"{MIBIG_SPELLINGS_TABLE} row {number}: {substrate!r} is no long name of {ANTISMASH_NAMES_TABLE}")
+        if key in ABBREVIATIONS or key in long_names or key in aliases:
+            raise ValueError(f"{MIBIG_SPELLINGS_TABLE} row {number}: the spelling {spelling!r} is already a name, a code or an abbreviation of a substrate")
+        spellings[key] = long_name
+        by_kind[kind] += 1
+    summary = {
+        "table": MIBIG_SPELLINGS_TABLE,
+        "table_sha256": sha256_of(text.encode("utf-8")),
+        "version": meta["version"],
+        "curation_status": meta["curation_status"],
+        "spellings": len(spellings),
+        "by_kind": by_kind,
+    }
+    return spellings, summary
+
+
+@functools.lru_cache(maxsize=1)
+def _committed_spellings() -> tuple[Mapping[str, str], Mapping[str, Any]]:
+    text = (fungal_substrate_directory() / MIBIG_SPELLINGS_TABLE).read_text(encoding="utf-8")
+    rows, _record = read_antismash_substrate_names()
+    return parse_mibig_spellings(text, rows)
+
+
+def mibig_spellings() -> Mapping[str, str]:
+    """Each case-folded spelling of the reviewed table, mapped to the long name antiSMASH gives the substrate: the committed table, read once and checked.
+    A damaged table is a ``ValueError`` (the orchestrator then says which reference could not be read; it never guesses)."""
+    return _committed_spellings()[0]
+
+
+def mibig_spelling_summary() -> dict[str, Any]:
+    """What a report records of the table (``metadata.substrate_selection.taxon_reference.spelling_variants``): the file, its sha256, its version, its
+    review status and how many spellings it unifies, by kind."""
+    summary = dict(_committed_spellings()[1])
+    summary["by_kind"] = dict(summary["by_kind"])
+    return summary
+
+
 #: The committed table of the A-domain substrates MIBiG 5.0rc1 records (T469), with its record, beside this package's other resources.
 FUNGAL_SUBSTRATE_TABLE = "fungal_a_domain_substrates.tsv"
 FUNGAL_SUBSTRATE_RECORD = "fungal_a_domain_substrates.record.json"
@@ -540,9 +644,11 @@ class FungalSubstrateReference:
 
     Substrates are compared by spelling through :func:`substrate_key`: a code a table writes, PARAS's word and RAIChU's name of one
     substrate are one key, antiSMASH's short codes and unambiguous NORINE abbreviations meet the long names MIBiG writes through the
-    committed table of antiSMASH's own pairs (T733: ``4clBza`` and ``4-chlorobenzoic acid`` are one key), and two spellings no key
-    unifies (MIBiG's ``anthanillic acid`` for ``anthranilic acid``) are two substrates, the second of which is then named nowhere: the
-    marker stays silent rather than guess.
+    committed table of antiSMASH's own pairs (T733: ``4clBza`` and ``4-chlorobenzoic acid`` are one key), and a spelling of MIBiG that
+    the reviewed table of its variants lists meets the substrate it stands for (``anthanillic acid`` and ``anthranilic acid`` are one
+    key, and so are ``D-allo-threonine`` and ``allo-threonine``). Two spellings no key unifies (MIBiG's ``2S-amino-decanoic acid`` beside
+    antiSMASH's ``2S-aminodecanoic acid``) are two substrates, the second of which is then named nowhere: the marker stays silent
+    rather than guess.
     """
 
     fungal: Mapping[str, int]
@@ -647,10 +753,12 @@ class FungalSubstrateReference:
                 "nowhere. A review marker, never a veto: it changes no call and no drawing."
             ),
             "matching": (
-                "by spelling, through one key per substrate (a table's code, PARAS's word, RAIChU's name and antiSMASH's short code "
-                "for its long name are one key); a spelling no key unifies is a different substrate and, if no reference writes it, null"
+                "by spelling, through one key per substrate (a table's code, PARAS's word, RAIChU's name, antiSMASH's short code "
+                "for its long name and a reviewed spelling variant of MIBiG are one key); a spelling no key unifies is a different "
+                "substrate and, if no reference writes it, null"
             ),
             "name_aliases": antismash_alias_summary(),
+            "spelling_variants": mibig_spelling_summary(),
             "method": SUBSTRATE_SELECTION_METHOD,
         }
         if self.parts:

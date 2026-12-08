@@ -3657,6 +3657,135 @@ class TestP12TranscriptionFactors:
         assert gene.role == "other_cellular" and "(P12)" in gene.summary  # T826 step 4d: the reference is E1 and the protein is no enzyme; still no regulation
 
 
+# --------------------------------------------------------------------------- P10: a scaffold class that is a tailoring enzyme in another kind of cluster
+
+AMBIGUOUS = "core_or_tailoring_ambiguous"
+DMATS = "PF11991"
+
+
+def dmats(gene: str = "G1", *, called: bool = True) -> list[AnnotationEvidence]:
+    """A prenyltransferase of the DMATS family, with or without the detectors' core call."""
+    return [pfam(DMATS, gene), *([core("antiSMASH", gene), core("SMIPS", gene)] if called else [])]
+
+
+def nrps(gene: str = "G2") -> list[AnnotationEvidence]:
+    return [pfam("PF00668", gene), pfam("PF00501", gene, start=300, end=700), core("antiSMASH", gene)]
+
+
+def flag_names(gene) -> list[str]:
+    return [flag.flag for flag in gene.flags]
+
+
+def core_or_tailoring_off() -> rc.Resources:
+    text = (RESOURCES / rc.POLICIES_FILE).read_text()
+    assert text.count("      classes: [dmats_prenyltransferase]\n") == 1
+    return resources_with(policies=text.replace("      classes: [dmats_prenyltransferase]\n", "      classes: []\n"))
+
+
+class TestP10CoreOrTailoring:
+    """A DMATS-type prenyltransferase is the scaffold enzyme of an ergot-alkaloid cluster and a tailoring enzyme where it prenylates the product of another scaffold enzyme.
+    The family does not tell which: the gene keeps the role and carries a review flag where its cluster holds a scaffold gene of another scaffold class."""
+
+    def test_beside_a_scaffold_gene_of_another_class_the_gene_keeps_its_role_and_carries_the_flag(self):
+        rows = [*dmats(), *nrps()]
+        result = run(rows)
+        gene, partner = gene_of(result), gene_of(result, "G2")
+        assert (gene.role, gene.protein_class, gene.level) == ("scaffold_biosynthesis", "dmats_prenyltransferase", "E3")
+        (flag,) = [flag for flag in gene.flags if flag.flag == AMBIGUOUS]
+        assert flag.reason == (
+            "a dimethylallyl tryptophan synthase-type prenyltransferase is the scaffold enzyme of some clusters and a tailoring enzyme of others: "
+            "its BGC also holds the scaffold gene G2 (nonribosomal peptide synthetase), and no characterized reference gives this gene its role (P10)"
+        )
+        # the rows behind it: the gene's own family and core call, and the partner's family
+        ids = {row.locus_tag: row.evidence_id for row in rows if row.feature_type == "domain" and row.feature_id in (DMATS, "PF00668")}
+        assert {ids["G1"], ids["G2"]} <= set(flag.evidence_ids) <= set(gene.evidence_ids)
+        assert f"Flags: {AMBIGUOUS}." in gene.summary
+        # the partner is no gene of a listed class: it carries no flag
+        assert partner.role == "scaffold_biosynthesis" and AMBIGUOUS not in flag_names(partner)
+
+    @pytest.mark.parametrize(
+        ("partner", "label"),
+        [
+            ([pfam("PF00109", "G2"), core("antiSMASH", "G2")], "type I polyketide synthase"),
+            ([pfam("PF03936", "G2")], "terpene cyclase"),  # the partner's class alone gives it the role: no detector need call it
+        ],
+    )
+    def test_a_polyketide_synthase_or_a_terpene_cyclase_is_a_partner_too(self, partner, label):
+        gene = gene_of(run([*dmats(), *partner]))
+        (flag,) = [flag for flag in gene.flags if flag.flag == AMBIGUOUS]
+        assert f"the scaffold gene G2 ({label})" in flag.reason
+
+    def test_the_class_alone_is_enough_and_every_partner_is_named_once(self):
+        """No detector called the prenyltransferase: its class gives the role, and the question is the same. A gene two BGCs list with one partner names it once."""
+        rows = [*dmats(called=False), *nrps(), pfam("PF00109", "G3"), core("antiSMASH", "G3")]
+        gene = gene_of(run(rows, ["G1", "G2", "G3"], bgcs={"BGC_A": ["G1", "G2"], "BGC_B": ["G2", "G1", "G3"]}))
+        (flag,) = [flag for flag in gene.flags if flag.flag == AMBIGUOUS]
+        assert gene.role == "scaffold_biosynthesis"
+        assert "the scaffold gene G2 (nonribosomal peptide synthetase), G3 (type I polyketide synthase), and" in flag.reason
+
+    @pytest.mark.parametrize(
+        "others",
+        [
+            [pfam("PF00067", "G2")],  # a P450: a tailoring gene is no partner
+            [pfam(DMATS, "G2"), core("antiSMASH", "G2")],  # a second DMATS gene: the same class asks the same question, it does not answer it
+            [core("antiSMASH", "G2"), pfam("PF00498", "G2")],  # a detector's anchor with no class: nothing says which enzyme it is
+            [core("SMIPS", "G2"), pfam("PF01040", "G2")],  # a UbiA prenyltransferase a detector anchors on keeps its tailoring role (core_compatible)
+        ],
+    )
+    def test_no_scaffold_gene_of_another_scaffold_class_no_flag(self, others):
+        result = run([*dmats(), *others])
+        assert gene_of(result).role == "scaffold_biosynthesis" and AMBIGUOUS not in flag_names(gene_of(result))
+        assert AMBIGUOUS not in flag_names(gene_of(result, "G2"))
+
+    def test_the_partner_must_share_a_cluster_with_the_gene(self):
+        rows = [*dmats(), *nrps()]
+        apart = run(rows, ["G1", "G2"], bgcs={"BGC_A": ["G1"], "BGC_B": ["G2"]})
+        assert AMBIGUOUS not in flag_names(gene_of(apart))
+        outside = run(rows, ["G1", "G2"], bgcs={"BGC_B": ["G2"]})  # the prenyltransferase lies in no cluster
+        assert gene_of(outside).bgc_ids == [] and AMBIGUOUS not in flag_names(gene_of(outside))
+
+    def test_a_characterized_reference_that_gives_the_gene_its_role_settles_it(self):
+        # the hexadehydroastechrome case: MIBiG files the prenyltransferase as Tailoring with evidence, the reference decides over the call, and nothing is left to ask
+        tailoring = gene_of(run([*dmats(), *nrps(), ref(database="MIBiG", accession="BGC0000372:E", category=["Tailoring"])]))
+        assert tailoring.role == "tailoring" and [c.policy for c in tailoring.conflicts] == ["P1", "P10"] and AMBIGUOUS not in flag_names(tailoring)
+        # a reference that MIBiG files as a scaffold gene agrees with the call: the role was shown for a homolog
+        scaffold = gene_of(run([*dmats(), *nrps(), ref(database="MIBiG", accession="BGC0000001:D", category=["Scaffold biosynthesis"])]))
+        assert scaffold.role == "scaffold_biosynthesis" and scaffold.level == "E1" and AMBIGUOUS not in flag_names(scaffold)
+        # a characterized reference that states no function in a pathway gives the level and no role: the question stays
+        plain = gene_of(run([*dmats(), *nrps(), ref()]))
+        assert plain.role == "scaffold_biosynthesis" and plain.level == "E1" and AMBIGUOUS in flag_names(plain)
+        # a reference whose role does not decide (MITE's reading of a reaction never outranks a call) leaves the role the detectors gave, and the flag
+        mite = [{"reaction_class": "Prenylation", "tailoring": ["Prenylation"]}]
+        outvoted = gene_of(run([*dmats(), *nrps(), ref(database="MITE", accession="MITE0000001", mite_reaction=mite)]))
+        assert outvoted.role == "scaffold_biosynthesis" and AMBIGUOUS in flag_names(outvoted)
+
+    def test_the_flag_changes_no_role_class_level_or_name(self):
+        rows = [*dmats(), *nrps(), pfam("PF00067", "G3")]
+        on, off = run(rows), run(rows, res=core_or_tailoring_off())
+        for tag in ("G1", "G2", "G3"):
+            a, b = gene_of(on, tag).model_dump(), gene_of(off, tag).model_dump()
+            changed = sorted(key for key in a if a[key] != b[key])
+            assert changed == (["evidence_ids", "flags", "summary"] if tag == "G1" else []), (tag, changed)
+        assert AMBIGUOUS not in flag_names(gene_of(off))
+        assert gene_of(on).summary.replace(f", {AMBIGUOUS}", "").replace(f" Flags: {AMBIGUOUS}.", "") == gene_of(off).summary
+
+    def test_the_block_is_checked_when_the_policies_load(self):
+        text = (RESOURCES / rc.POLICIES_FILE).read_text()
+        block = "    core_or_tailoring:\n      flag: core_or_tailoring_ambiguous\n      classes: [dmats_prenyltransferase]\n"
+        assert text.count(block) == 1
+        with pytest.raises(ValueError, match="P10 core_or_tailoring is a table with flag and classes"):
+            resources_with(policies=text.replace(block, ""))
+        with pytest.raises(ValueError, match="P10 core_or_tailoring is a table with flag and classes"):
+            resources_with(policies=text.replace(block, block.replace("[dmats_prenyltransferase]", "dmats_prenyltransferase")))
+        with pytest.raises(ValueError, match="P10 core_or_tailoring flag is no flag of the vocabulary"):
+            resources_with(policies=text.replace(block, block.replace("flag: core_or_tailoring_ambiguous", "flag: ambiguous")))
+        # the flag is for a gene that keeps the scaffold role: a class of another role, or no class of the map, is refused
+        for wrong in ("ubia_prenyltransferase", "no_such_class"):
+            with pytest.raises(ValueError, match=f"P10 core_or_tailoring '{wrong}': a class of the class map whose role is scaffold_biosynthesis"):
+                resources_with(policies=text.replace(block, block.replace("[dmats_prenyltransferase]", f"[{wrong}]")))
+        assert rc.load_resources().policy("P10")["core_or_tailoring"] == {"flag": AMBIGUOUS, "classes": ["dmats_prenyltransferase"]}
+
+
 # --------------------------------------------------------------------------- T484: review flags, no level change
 
 ZN2CYS6_PATTERN = "C-X2-C-X6-C-X5-12-C-X2-C-X6-8-C"

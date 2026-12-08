@@ -256,6 +256,8 @@ describe('The records of the integrity check are the contract of the new vocabul
 
   it('the short words of the review flags are the flags of the vocabulary, one for each', () => {
     assert.deepStrictEqual(Object.keys(dashboardGenes.REVIEW_FLAG_WORDS), [...record.FLAG_NAMES]);
+    assert.strictEqual(dashboardGenes.reviewFlagWords('core_or_tailoring_ambiguous'), 'Scaffold enzyme here, possibly a tailoring enzyme');
+    assert.strictEqual(dashboardGenes.reviewFlagWords('a_flag_of_a_later_version'), 'a flag of a later version');
   });
 
   it('the labels of the two kinds are the vocabulary\'s and the kinds are its keys, in its order', () => {
