@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import csv
+import dataclasses
 import json
 import re
 import sys
@@ -89,6 +90,10 @@ T826_TABLE = {
 }
 
 
+#: The four families whose evidence is a phenotype of one member of one species: context only since the review of the table (1.3.0).
+ONE_MEMBER_FAMILIES = {"PF06687", "PF30910", "PF05792", "PF09729"}
+
+
 @pytest.fixture
 def registry():
     """The annotator registry, emptied for the test and restored after it: the stand-ins and the annotator under test are the only annotators."""
@@ -120,8 +125,11 @@ class TestTheTable:
             family = pfam[accession]
             assert (family.pfam, family.interpro, family.protein_matches, family.track) == (accession, interpro, matches, track), accession
             assert family.protein_matches_read == ("2026-11-04" if accession in CARD_TABLE else "2026-11-20")
-        # T826: the eleven families added on 2026-11-20 are virulence_associated, each with a caveat and a Crossref-checked reference; the six hrmA-associated ones say what the family does not show
-        assert {pfam[a].klass for a in T826_TABLE} == {"virulence_associated"} and all(pfam[a].caveat for a in T826_TABLE)
+        # the eleven families added on 2026-11-20, each with a caveat and a Crossref-checked reference: the six hrmA-associated ones and AvrPiz-t are virulence_associated (the six say what the family
+        # does not show), and the four whose evidence is one member of one species are context_only since the review of the table (1.3.0)
+        assert all(pfam[a].caveat for a in T826_TABLE)
+        assert {a for a in T826_TABLE if pfam[a].klass == "virulence_associated"} == {"PF28515", "PF28646", "PF28647", "PF30957", "PF28613", "PF11001", "PF22347"}
+        assert {a for a in T826_TABLE if pfam[a].klass == "context_only"} == ONE_MEMBER_FAMILIES
         for accession in ("PF28515", "PF28646", "PF28647", "PF30957", "PF28613", "PF11001"):
             assert pfam[accession].track == "animal" and "not a demonstrated virulence function of the individual gene" in pfam[accession].caveat
             assert sorted(ref.doi for ref in pfam[accession].references) == ["10.1038/s41564-019-0558-7", "10.1128/mbio.03579-20"]
@@ -130,7 +138,9 @@ class TestTheTable:
         # T681 item 4: the one entry read from localization's rows (the GPI proxy), on the animal track
         [gpi] = [f for f in table.families if f.source == "gpi_proxy"]
         assert (gpi.id, gpi.klass, gpi.track, gpi.pfam, gpi.interpro, gpi.annotator) == ("gpi_anchored_cell_wall", "virulence_associated", "animal", None, None, "localization")
-        assert len(table.families) == len(CARD_TABLE) + len(T826_TABLE) + 3 and table.curation_status == "proposed" and table.version == "1.2.0"
+        assert len(table.families) == len(CARD_TABLE) + len(T826_TABLE) + 3 and table.curation_status == "reviewed" and table.version == "1.3.0"
+        counts = {klass: sum(1 for f in table.families if f.klass == klass) for klass in vt.FAMILY_CLASSES}
+        assert counts == {"effector_specific": 9, "virulence_associated": 15, "context_only": 11}
         assert all(f.protein_matches is None for f in table.families if f.source == "peptidase_family")  # not InterPro entries
 
     def test_the_pack_s_measured_table_is_the_table_s_counts(self):
@@ -145,10 +155,16 @@ class TestTheTable:
 
     def test_the_classes_the_card_and_the_review_name(self):
         by_id = {f.id: f for f in vt.load_table().families}
-        for accession in ("PF11584", "PF14856", "PF09044", "PF18661", "PF11529", "PF23364", "PF18224", "PF08995", "PF30480", "PF25139"):
-            assert by_id[accession].klass == "effector_specific", accession  # review 11.2: ToxA, Hce2, KP4; Pfam's own effector entries
-        for accession in ("PF05730", "PF07249", "PF11327", "PF05630", "PF08881", "PF12296", "S08", "M36"):
+        for accession in ("PF11584", "PF14856", "PF18661", "PF11529", "PF23364", "PF18224", "PF08995", "PF30480", "PF25139"):
+            assert by_id[accession].klass == "effector_specific", accession  # ToxA, Hce2; Pfam's own effector entries
+        # KP4: the documented activity is antifungal (the target is another fungus), so the family is virulence-associated at most and never E2
+        for accession in ("PF05730", "PF07249", "PF11327", "PF05630", "PF09044", "S08", "M36"):
             assert by_id[accession].klass == "virulence_associated", accession
+        assert "antifungal" in by_id["PF09044"].caveat and "not a host" in by_id["PF09044"].caveat
+        # HsbA (both cited phenotypes move the wrong way) and CVNH (no deletion phenotype) are context, as are the four families of one member of one species
+        for accession in ("PF12296", "PF08881", *sorted(ONE_MEMBER_FAMILIES)):
+            assert by_id[accession].klass == "context_only" and by_id[accession].caveat.startswith("Context only. "), accession
+        assert "raised virulence" in by_id["PF12296"].caveat and "no gene-deletion virulence phenotype" in by_id["PF08881"].caveat
         # NUDIX, bare LysM, bare chitin-binding and the two hydrophobin families: the general cell-surface coat of filamentous fungi, whose cited
         # studies document single genes of single pathogens, so a family match is context and the gene keeps the other_cellular role of its class.
         for accession in ("PF00293", "PF01476", "PF00187", "PF01185", "PF06766"):
@@ -169,7 +185,9 @@ class TestTheTable:
         by_id = {f.id: f for f in vt.load_table().families}
         assert "non-effector" in by_id["PF01476"].caveat and "252,948" in by_id["PF00293"].caveat and "membrane" in by_id["PF05730"].caveat
         assert "5 matches" in by_id["PF23364"].caveat and "kexin" in by_id["S08"].caveat
-        assert "context_only" in by_id["PF12296"].caveat  # the weakest association says so
+        # no caveat says who may decide what, and none names a file kept outside the repository
+        text = TABLE_YAML.read_text(encoding="utf-8")
+        assert "The PI" not in text and "effector_review" not in text and "docs/remediation" not in text
 
     def _raw(self) -> dict[str, Any]:
         return copy.deepcopy(yaml.safe_load(TABLE_YAML.read_text(encoding="utf-8")))
@@ -193,7 +211,11 @@ class TestTheTable:
             (lambda raw: raw["families"][0].update(protein_matches=None, protein_matches_read=None), "records its protein-match count"),
             (lambda raw: raw["families"][0].update(surprise=1), "keys"),
             (lambda raw: _entry(raw, "S08").update(pfam="PF05730"), "only a domain entry has Pfam"),
-            (lambda raw: _entry(raw, "S08").update(id="subtilisin"), "is not a peptidase_family id"),
+            (lambda raw: _entry(raw, "S08").update(id="subtilisin", subfamily=None), "is not a peptidase_family id"),
+            (lambda raw: _entry(raw, "S08").update(subfamily="S09A"), "is not a subfamily of S08"),
+            (lambda raw: _entry(raw, "S08").update(subfamily="S08"), "is not a subfamily of S08"),
+            (lambda raw: _entry(raw, "S08").update(subfamily="subtilisin"), "is not a subfamily of S08"),
+            (lambda raw: raw["families"][0].update(subfamily="S08A"), "only a peptidase_family entry is restricted to a subfamily"),
             (lambda raw: raw.update(curation_status="approved"), "curation_status"),
             (lambda raw: raw["classes"].pop("context_only"), "exactly the three classes"),
         ],
@@ -206,7 +228,7 @@ class TestTheTable:
 
     def test_the_table_is_package_data_read_without_the_network(self):
         text = vt.table_text()
-        assert text.startswith("# The curated effector- and virulence-associated families") and "curation_status: proposed" in text
+        assert text.startswith("# The curated effector- and virulence-associated families") and "curation_status: reviewed" in text
         assert vt.table_sha256() == vt.load_table().sha256 and len(vt.table_sha256()) == 64
 
 
@@ -369,22 +391,43 @@ class TestTheRows:
     def test_the_peptidase_families_by_id_but_not_a_non_peptidase_homologue_or_an_inhibitor(self):
         [s08] = hits_of(rows_read(merops=[peptidase("S08", subfamily="S08A")]))
         row = row_of(s08)
-        assert (row["feature_id"], row["level_hint"], row["qualifiers"]["family_class"]) == ("S08", "E3", "virulence_associated")
+        assert (row["feature_id"], row["feature_label"], row["level_hint"], row["qualifiers"]["family_class"]) == ("S08", "MEROPS subfamily S08A (subtilisins)", "E3", "virulence_associated")
         assert (row["qualifiers"]["source_annotator"], row["qualifiers"]["merops"], row["qualifiers"]["source_subfamily"]) == ("merops", "S08", "S08A")
+        assert row["qualifiers"]["merops_subfamily"] == "S08A" and row["qualifiers"]["rule_version"] == vt.RULE_VERSION == "2"
         assert row["qualifiers"]["source_evidence_ids"][0] == evidence_id_for(
             annotator="merops", subject="P1", feature_type="peptidase_family", feature_id="S08", q_start=20, q_end=300, tool_version="2.1.9", db_version="12.5"
         )
         assert [h.family.id for h in hits_of(rows_read(merops=[peptidase("M36")]))] == ["M36"]
-        assert hits_of(rows_read(merops=[peptidase("S08", homologue=True)])) == []  # the X.9nn defect the review names (T477)
-        assert hits_of(rows_read(merops=[peptidase("S08", inhibitor=True)])) == []
+        assert hits_of(rows_read(merops=[peptidase("S08", subfamily="S08A", homologue=True)])) == []  # the X.9nn defect the review names (T477)
+        assert hits_of(rows_read(merops=[peptidase("S08", subfamily="S08A", inhibitor=True)])) == []
         assert hits_of(rows_read(merops=[peptidase("S01")])) == []  # a family the table does not list
+
+    def test_the_s08_entry_is_the_subtilisin_subfamily_so_a_kexin_has_no_row(self):
+        """The cited studies are about the secreted subtilisins (MEROPS subfamily S08A). A kexin is S08B, a housekeeping peptidase of the secretory
+        pathway, and a hit to which MEROPS gives no subfamily cannot be shown to be a subtilisin: neither has a row, and an entry with no subfamily
+        (M36) is read from every hit of its family."""
+        table = vt.load_table()
+        by_id = {f.id: f for f in table.families}
+        assert (by_id["S08"].subfamily, by_id["M36"].subfamily) == ("S08A", None)
+        assert by_id["S08"].accessions() == {"merops": "S08", "merops_subfamily": "S08A"} and by_id["M36"].accessions() == {"merops": "M36"}
+        assert hits_of(rows_read(merops=[peptidase("S08", subfamily="S08B")])) == []  # the kexin KEX2
+        assert hits_of(rows_read(merops=[peptidase("S08")])) == []  # MEROPS gives the hit no subfamily
+        # a protein with a subtilisin hit and a kexin hit: the row rests on the subtilisin hit alone
+        subtilisin, kexin = peptidase("S08", subfamily="S08A"), {**peptidase("S08", subfamily="S08B"), "q_start": 400, "q_end": 700}
+        [hit] = hits_of(rows_read(merops=[kexin, subtilisin]))
+        row = row_of(hit)
+        assert hit.rows == (subtilisin,) and (row["q_start"], row["q_end"], row["qualifiers"]["source_row_count"]) == (20, 300, 1)
+        assert [h.family.id for h in hits_of(rows_read(merops=[peptidase("M36"), peptidase("M36", subfamily="M36A")]))] == ["M36"]
+        # the same rows against the same entry without its restriction: the kexin would have a row (what the restriction removes)
+        whole = vt.FamilyIndex.of([dataclasses.replace(f, subfamily=None) for f in table.families])
+        assert [h.family.id for h in vt.protein_hits(whole, rows_read(merops=[peptidase("S08", subfamily="S08B")]), "P1")] == ["S08"]
 
     def test_a_meops_hit_under_the_unit_coverage_floor_is_capped_at_e4_as_reconciliation_does(self):
         floor = TOOL_DEFAULTS["bgc_annotate"]["reconcile_merops_min_unit_coverage"]
-        [hit] = hits_of(rows_read(merops=[peptidase("S08", t_coverage=floor - 0.01)]))
+        [hit] = hits_of(rows_read(merops=[peptidase("S08", subfamily="S08A", t_coverage=floor - 0.01)]))
         row = row_of(hit)
         assert row["level_hint"] == "E4" and row["qualifiers"]["level_if_classically_secreted"] == "E4" and row["qualifiers"]["level_cap"][0].startswith("the MEROPS hit covers under")
-        [at] = hits_of(rows_read(merops=[peptidase("S08", t_coverage=floor)]))
+        [at] = hits_of(rows_read(merops=[peptidase("S08", subfamily="S08A", t_coverage=floor)]))
         assert row_of(at)["level_hint"] == "E3" and "level_cap" not in row_of(at)["qualifiers"]
 
     def test_a_source_hint_below_e3_caps_the_row(self):
@@ -429,7 +472,7 @@ def vt_axis_roles() -> frozenset[str]:
 
 
 class TestTheRowsChangeNoRoleOrLevel:
-    @pytest.mark.parametrize("source", [domain("PF05730"), domain("PF11584"), domain("PF00293"), peptidase("S08"), peptidase("M36")])
+    @pytest.mark.parametrize("source", [domain("PF05730"), domain("PF11584"), domain("PF00293"), peptidase("S08", subfamily="S08A"), peptidase("M36")])
     def test_a_gene_with_the_rows_has_the_role_level_flags_and_conflicts_of_a_gene_without_them(self, source):
         feature = source["feature_type"]
         annotator = "interproscan_ingest" if feature == "domain" else "merops"
@@ -561,7 +604,7 @@ class TestTheAnnotatorInAStepRun:
     def test_the_summary_counts_what_it_found_and_says_the_secretion_class_is_not_read(self, sample, registry):
         report = virulence_run(sample, registry, host="plant")
         summary = report.metadata["annotator_summaries"]["virulence_families"]
-        assert summary["table"]["version"] == vt.load_table().version and summary["table"]["curation_status"] == "proposed"
+        assert summary["table"]["version"] == vt.load_table().version and summary["table"]["curation_status"] == "reviewed"
         assert summary["families"] == {"PF00293": 1, "PF05730": 2, "PF11584": 1, "S08": 1}
         assert summary["by_class"] == {"context_only": 1, "effector_specific": 1, "virulence_associated": 3}
         assert summary["proteins_with_family"] == 3 and summary["genes_with_family"] == 4  # MKLP is two genes

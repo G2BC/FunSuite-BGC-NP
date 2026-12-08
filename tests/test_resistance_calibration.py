@@ -165,9 +165,15 @@ class TestTheRecords:
         assert record["a_marker_match_half"]["proteins_with_a_curated_function"] < 0.05 * record["a_marker_match_half"]["proteins"]
         assert record["headline"]["uncurated"] == record["headline"]["flagged"] and record["headline"]["curated"] == 0
 
-    def test_measurement_2_is_reproduced_and_the_number_to_beat_is_funarts_strict_recall(self, records):
+    def test_measurement_2_is_reproduced_and_the_number_to_beat_is_funarts_strict_recall(self, records, script):
         record = records[cal.M2]
+        # the record is the measurement of its own day: the panel gained the chlorflavonin case afterwards, and the six records are one dated measurement, so the record still holds 14
         assert len(record["cases"]) == 14
+        panel = yaml.safe_load((RESOURCES / "resistance" / "self_resistance_targets.yaml").read_text())
+        in_panel = {(f["id"], c["compound"]) for f in panel["families"] for c in f["cases"]}
+        measured = {(c["family"], c["compound"]) for c in record["cases"]}
+        assert measured <= in_panel and in_panel - measured == {("ALS", "chlorflavonin")}
+        assert next(c for c in script.CASES if c["compound"] == "chlorflavonin")["genome"] is None  # a re-run can only record it as not measurable
         assert cal.recall_summary([c["stage"] for c in record["cases"]]) == record["summary"]
         by_name = {c["case"]: c["stage"] for c in record["cases"]}
         assert by_name["PROTEASOME_BETA/fellutamide B"] == cal.CANDIDATE and by_name["HMGCR/lovastatin"] == cal.CANDIDATE
@@ -182,10 +188,10 @@ class TestTheRecords:
         impdh = next(c for c in record["cases"] if c["family"] == "IMPDH")
         assert impdh["stage"] == cal.LOCUS_NOT_FOUND and all("self_resistance_candidate" in p["annotator_rows"] for p in impdh["pipeline"])
 
-    def test_the_cases_are_t693s_fourteen(self, script):
+    def test_the_cases_are_the_panels_documented_pairs(self, script):
         panel = yaml.safe_load((RESOURCES / "resistance" / "self_resistance_targets.yaml").read_text())
         expected = sorted((f["id"], c["compound"]) for f in panel["families"] for c in f["cases"])
-        assert len(script.CASES) == 14
+        assert len(script.CASES) == 15
         assert sorted((c["family"], c["compound"]) for c in script.CASES) == expected
 
     def test_measurement_3_reproduces_its_dominance_and_the_variants_it_quotes(self, records):

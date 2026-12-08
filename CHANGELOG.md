@@ -6,6 +6,16 @@ All notable changes to FunSuite-BGC-NP are listed here. The format follows [Keep
 
 ### Changed
 
+- The curated virulence family table is reviewed (1.3.0): the class and the track of every entry were read against the entry's own references. The MEROPS entry `S08` is restricted to
+  subfamily `S08A`, the secreted subtilisins its references are about, so a kexin no longer carries a virulence row; KP4 is virulence-associated rather than effector-specific, because the
+  documented activity is antifungal; and six families whose published evidence does not support an association of the family are context only (HsbA, CVNH, SUR7/PalI, the two agglutinin-like
+  entries and Gti1/Pac2), so a gene of those families keeps the role of its class. On a batch of 368 Starships the genes with a row that supports an association fall from 53 to 25 with no host
+  declared, and from 267 to 197 with an animal host; every such gene keeps a context row.
+- The curated self-resistance target panel is reviewed (1.1.0) and holds one more documented configuration, the chlorflavonin cluster of *Aspergillus candidus*, whose acetolactate synthase
+  copy was found by a self-resistance-gene-directed search (the copy was not tested, so the case is recorded as inferred from the cluster's content). The harzianic acid clusters are recorded as
+  a caveat of the same family and not a case: the copy their primary paper tested is inhibited by the compound. Three families stay out of the panel with what their primary texts say, among them
+  succinate dehydrogenase, whose compounds' clusters encode no complex II subunit.
+
 - **A DMATS-type prenyltransferase that keeps the scaffold role beside a scaffold gene of another class carries a review flag (annotation policies 1.70.0, vocabulary 1.32.0).** A prenyltransferase of the DMATS family is the scaffold enzyme of an ergot-alkaloid cluster and a tailoring enzyme where it prenylates the product of a peptide synthetase, a polyketide synthase or a terpene cyclase. The family does not tell which, and the detectors name it a core enzyme in both cases.
   - **The role stays and the gene says that it is open.** A gene of the class that ends with `scaffold_biosynthesis` carries the new flag `core_or_tailoring_ambiguous` when a cluster that lists it also lists a scaffold gene of another scaffold class. The flag's reason names that gene and its class. It changes no role, class, level, EC number or name.
   - **No flag where the function was shown.** A characterized reference that gives the gene the role it has settles the question, and so does the MIBiG function that decides over a detector's call (the gene is then `tailoring`). A second gene of the same class, a detector's anchor with no class and a gene in no cluster raise no flag.

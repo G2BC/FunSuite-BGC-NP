@@ -2814,7 +2814,7 @@ they have none), `level_hint` the level without the secretion class. In `never_i
 | :--- | :--- | :--- |
 | `family_class` | string | `effector_specific`, `virulence_associated` or `context_only` |
 | `track` | string | `plant`, `animal` or `both` |
-| `pfam`, `interpro`, `merops`, `cazy` | string | the identifiers the entry matches by (only those it has) |
+| `pfam`, `interpro`, `merops`, `merops_subfamily`, `cazy` | string | the identifiers the entry matches by (only those it has); `merops_subfamily` is the one MEROPS subfamily a peptidase entry is restricted to (`S08A`), absent when it is read from every hit of its family |
 | `source_annotator`, `source_feature_type` | string | `interproscan_ingest` / `domain`, `merops` / `peptidase_family` or `dbcan` / `cazy_family` |
 | `source_evidence_ids` | list of string | the evidence ids of the source rows (the chain from the InterProScan or MEROPS row to this one); `source_feature_ids`, `source_row_count` say what they are |
 | `source_members`, `locations` | list | `domain` only: the InterProScan members that called it and the `[start, end]` of each source row |
@@ -2824,10 +2824,10 @@ they have none), `level_hint` the level without the secretion class. In `never_i
 | `references` | list of string | the DOIs of the entry's references |
 | `caveat` | string | what a reader must not conclude from the family (absent when the entry has none) |
 
-**The table** `resources/virulence/virulence_families.yaml` (package data, `curation_status: proposed`): `resource`, `version`, `measured` (the date and the Pfam and InterPro releases of the counts), `references_checked`
+**The table** `resources/virulence/virulence_families.yaml` (package data, `curation_status: reviewed`): `resource`, `version`, `measured` (the date and the Pfam and InterPro releases of the counts), `references_checked`
 (the date and service that resolved the DOIs), `classes` (what each class means) and `families`, each with `id`, `source`, `name`, `pfam`, `interpro`, `track`, `class`, `protein_matches`, `protein_matches_read`, an optional
-`caveat` and `references` (each `doi`, `first_author`, `year`, `title`, `journal`, `supports`). `parse_table` refuses an entry with no reference, a DOI of the wrong shape, an unknown class, track or source, a duplicate id or
-a domain entry without its Pfam accession.
+`subfamily` (a `peptidase_family` entry only: the MEROPS subfamily it is restricted to) and `caveat`, and `references` (each `doi`, `first_author`, `year`, `title`, `journal`, `supports`). `parse_table` refuses an entry with no reference, a DOI of the wrong shape, an unknown class, track or source, a duplicate id,
+a domain entry without its Pfam accession, or a subfamily that is not a subfamily of the entry's own family.
 
 ### J5. The qualifiers of a `self_resistance_candidate` and a `bgc_colocation` row
 
@@ -2858,7 +2858,7 @@ time and peak memory) and `counts` (candidate and co-location genes and markers,
 
 ### J5a. The curated target panel and the qualifiers it adds to a `self_resistance_candidate` row
 
-`src/funsuite_bgc_np/resources/resistance/self_resistance_targets.yaml` (`curation_status: proposed`) is the curated fungal self-resistance target panel (spec `docs/bgc_annotate.md` §33.8). It is read by `bgc_annotate/self_resistance_panel.py` and applied by `self_resistance` **to a `self_resistance_candidate` row only**: it never creates a candidate, never changes the row's level (E3) and never says what the product of the cluster acts on (R3 is not computable). Beside it, `self_resistance_targets.verification.json` is the record the maintainer script `build_self_resistance_targets.py --write` made of its check (per reference the Crossref and PubMed title and year, the PubMed Central id, the text searched and each term found; the InterPro names and types; the EC accepted names; the UniProt evidence codes; the panel's sha256).
+`src/funsuite_bgc_np/resources/resistance/self_resistance_targets.yaml` (`curation_status: reviewed`) is the curated fungal self-resistance target panel (spec `docs/bgc_annotate.md` §33.8). It is read by `bgc_annotate/self_resistance_panel.py` and applied by `self_resistance` **to a `self_resistance_candidate` row only**: it never creates a candidate, never changes the row's level (E3) and never says what the product of the cluster acts on (R3 is not computable). Beside it, `self_resistance_targets.verification.json` is the record the maintainer script `build_self_resistance_targets.py --write` made of its check (per reference the Crossref and PubMed title and year, the PubMed Central id, the text searched and each term found; the InterPro names and types; the EC accepted names; the UniProt evidence codes; the panel's sha256).
 
 **The file.** Top level: `resource` (`self_resistance_targets`), `version`, `curation_status` (`proposed` | `reviewed`), `claim`, `evidence_types` (the three below), `families` and `not_in_panel` (what was looked for and is not there, with the reason).
 

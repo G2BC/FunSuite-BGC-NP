@@ -1,34 +1,36 @@
-# The curated effector- and virulence-associated families that BGC Annotate's `virulence_families` annotator (T680, board decision 79) reads from rows
+# The curated effector- and virulence-associated families that BGC Annotate's `virulence_families` annotator reads from rows
 # the pipeline already holds: Pfam / InterPro `domain` rows of `interproscan_ingest`, `peptidase_family` rows of `merops` and `cazy_family` rows of `dbcan`.
 # No tool runs and nothing is downloaded: this file is the whole curated input (docs/bgc_annotate.md section 32.7).
 #
-# curation_status: proposed. The PI has not reviewed the classes and tracks yet. The first reading is the pack's (docs/remediation/claude_science_pack_2026-11-04/
-# evidence/effector_review.md sections 5.7, 8.1, 8.2 and 11.2, effector_pfam_entries.tsv); every reference below was resolved against Crossref on 2026-11-04.
+# curation_status: reviewed. The class and the track of every entry were read against the entry's references and kept or changed (the version note below says what
+# changed); an entry added later makes the table `proposed` again until it is read. Every reference was resolved against Crossref when its entry was written.
 #
 # Each entry:
 #   id             the row's `feature_id`: the Pfam accession of a `domain` entry, the MEROPS or CAZy family id of the others, `gpi_anchored_cell_wall` for the one
 #                  `gpi_proxy` entry.
-#   source         the feature type of the rows it is read from: domain | peptidase_family | cazy_family, or `gpi_proxy` (T681 item 4: not a feature type but a reading of
+#   subfamily      a `peptidase_family` entry only, optional: the MEROPS subfamily the entry is restricted to (`S08A`). A row of the family is read only when its hit
+#                  belongs to that subfamily (the row's `subfamily` qualifier); a hit of another subfamily, or one MEROPS gives no subfamily, has no row.
+#   source         the feature type of the rows it is read from: domain | peptidase_family | cazy_family, or `gpi_proxy` (not a feature type but a reading of
 #                  localization's rows, SignalP 6's signal peptide and DeepLoc 2.1's membrane type Lipid anchor, as reconciliation reads it for the GPI proxy of the secretion
 #                  class; written only while that proxy is usable, and only on the track the entry names).
 #   pfam, interpro the accessions a `domain` entry matches (a domain row of that Pfam accession, or of any member whose `interpro` qualifier is that InterPro entry).
 #   track          plant | animal | both: the host track the family belongs to. A plant (animal) entry is written only when host_context declares a plant (animal) host,
-#                  or both (T677 D2); a `both` entry is host-agnostic and is written under every host context, `unknown` included.
+#                  or both; a `both` entry is host-agnostic and is written under every host context, `unknown` included.
 #   class          effector_specific | virulence_associated | context_only (the level rule is in docs/bgc_annotate.md section 32.7).
 #   protein_matches, protein_matches_read   InterPro's `counters.matches` of the Pfam entry on the date it was read (null: not an InterPro entry).
-#   caveat         what a reader must not conclude from the family (encoded, not assumed: effector_review.md 8.1).
+#   caveat         what a reader must not conclude from the family (encoded, not assumed).
 #   references     at least one primary reference with a DOI for the association; `supports` says what the paper shows, in its own terms.
 #
 # `PF11917` (DUF3435, the Starship captain's tyrosine recombinase) is read by the same InterProScan scan but is not a virulence family: it keeps its
-# `starship_machinery` role (T621) and has no entry here.
+# `starship_machinery` role and has no entry here.
 resource: virulence_families
-version: "1.2.0"  # 1.2.0: the two fungal hydrophobin entries (PF01185, PF06766) are context_only, not virulence_associated: the family is the general cell-surface coat of filamentous fungi and the cited studies document single genes of single pathogens, so a hydrophobin gene no longer takes the role virulence from a family match and keeps the other_cellular role of its class (the rows and their references are unchanged, and no DOI is added). 1.1.0 (T826, 2026-11-20): eleven virulence_associated domain entries: the six hrmA-associated cluster families of Aspergillus fumigatus (animal), SUR7/PalI, AvrPiz-t, the two agglutinin-like (ALS) families and Gti1/Pac2; each read from the installed InterProScan 6.0.3.0 and its references checked against Crossref on 2026-11-20
-curation_status: proposed
+version: "1.3.0"  # 1.3.0: the table is reviewed. The MEROPS entry S08 is restricted to subfamily S08A (the subtilisins the cited studies are about), so a kexin (S08B) has no row; KP4 (PF09044) is virulence_associated, not effector_specific (its documented target is another fungus); HsbA (PF12296), CVNH (PF08881), SUR7/PalI (PF06687), the two agglutinin-like entries (PF30910, PF05792) and Gti1/Pac2 (PF09729) are context_only, not virulence_associated (no virulence phenotype of the family: the cited studies show none, or one member of one species); the six hrmA-associated cluster families and AvrPiz-t keep their class; no entry and no reference is added or removed. 1.2.0: the two fungal hydrophobin entries (PF01185, PF06766) are context_only, not virulence_associated: the family is the general cell-surface coat of filamentous fungi and the cited studies document single genes of single pathogens, so a hydrophobin gene no longer takes the role virulence from a family match and keeps the other_cellular role of its class (the rows and their references are unchanged, and no DOI is added). 1.1.0 (2026-11-20): eleven virulence_associated domain entries: the six hrmA-associated cluster families of Aspergillus fumigatus (animal), SUR7/PalI, AvrPiz-t, the two agglutinin-like (ALS) families and Gti1/Pac2; each read from the installed InterProScan 6.0.3.0 and its references checked against Crossref on 2026-11-20
+curation_status: reviewed
 measured:
   date: "2026-11-04"
   pfam_release: "38.2"
   interpro_release: "110.0"
-  source: "InterPro REST API, entry counters.matches (docs/remediation/claude_science_pack_2026-11-04/evidence/effector_pfam_entries.tsv)"
+  source: "InterPro REST API, entry counters.matches"
 references_checked:
   date: "2026-11-04"
   service: "Crossref REST API, works/<doi>"
@@ -68,7 +70,7 @@ families:
     class: effector_specific
     protein_matches: 5
     protein_matches_read: "2026-11-04"
-    caveat: "Pfam has 5 matches for MAX, whose validated orthogroups number 77 in Pyricularia oryzae alone (effector_review.md 8.1): this entry cannot assign MAX effectors, and the absence of a row says nothing about them (structural search is not part of this annotator)."
+    caveat: "Pfam has 5 matches for MAX, whose validated orthogroups number 77 in Pyricularia oryzae alone: this entry cannot assign MAX effectors, and the absence of a row says nothing about them (structural search is not part of this annotator)."
     references:
       - doi: "10.1371/journal.ppat.1005228"
         first_author: "de Guillen"
@@ -174,10 +176,10 @@ families:
     pfam: PF09044
     interpro: IPR015131
     track: both
-    class: effector_specific
+    class: virulence_associated
     protein_matches: 916
     protein_matches_read: "2026-11-04"
-    caveat: "The cited study reports that the Zymoseptoria KP4-like effectors inhibit fungal growth and do not induce wheat leaf necrosis: the family is effector-associated, not a measured virulence factor."
+    caveat: "Virulence-associated at most, not effector-specific. The cited studies document an antifungal activity: the Zymoseptoria KP4-like proteins inhibit fungal growth and do not induce wheat leaf necrosis, and the KP4 toxin of Ustilago maydis blocks calcium uptake in the target fungus, so the documented target is another fungus and not a host."
     references:
       - doi: "10.1111/mpp.70141"
         first_author: "de Guillen"
@@ -244,7 +246,7 @@ families:
     class: virulence_associated
     protein_matches: 14313
     protein_matches_read: "2026-11-04"
-    caveat: "The 14,313 matches include many membrane proteins with structural roles (effector_review.md 8.1): the domain is virulence-associated, not a virulence call, and is read with secretion and size."
+    caveat: "The 14,313 matches include many membrane proteins with structural roles: the domain is virulence-associated, not a virulence call, and is read with secretion and size."
     references:
       - doi: "10.1016/S0968-0004(03)00025-2"
         first_author: "Kulkarni"
@@ -390,10 +392,10 @@ families:
     pfam: PF08881
     interpro: IPR011058
     track: both
-    class: virulence_associated
+    class: context_only
     protein_matches: 4521
     protein_matches_read: "2026-11-04"
-    caveat: "The cited work associates the family with plant infection by expression, localisation and glycan binding; it reports no gene-deletion virulence phenotype."
+    caveat: "Context only. The cited work associates the family with plant infection by expression, localisation and glycan binding; it reports no gene-deletion virulence phenotype."
     references:
       - doi: "10.1016/j.str.2011.03.004"
         first_author: "Koharudin"
@@ -413,10 +415,10 @@ families:
     pfam: PF12296
     interpro: IPR021054
     track: both
-    class: virulence_associated
+    class: context_only
     protein_matches: 3919
     protein_matches_read: "2026-11-04"
-    caveat: "Weak association. Both cited studies conclude that HsbA proteins act mainly on development and surface properties rather than as classical virulence determinants (in Mucor, deletion increased virulence). The PI may demote this family to context_only."
+    caveat: "Context only. Both cited studies conclude that HsbA proteins act on development and surface properties and not as virulence determinants: in Mucor lusitanicus a deletion raised virulence in an insect model, and in Beauveria bassiana overexpression lowered it."
     references:
       - doi: "10.3389/fcimb.2026.1904531"
         first_author: "Molnár"
@@ -574,10 +576,10 @@ families:
     pfam: PF06687
     interpro: IPR009571
     track: animal
-    class: virulence_associated
+    class: context_only
     protein_matches: 8784
     protein_matches_read: "2026-11-20"
-    caveat: "SUR7/PalI proteins are membrane proteins of fungi in general; the paper shows a virulence phenotype of one member, Sur7 of Candida albicans, and not of every protein of the family."
+    caveat: "Context only. SUR7/PalI proteins are membrane proteins of fungi in general; the paper shows a virulence phenotype of one member, Sur7 of Candida albicans, and a phenotype of one member of one species does not carry to every protein of the family."
     references:
       - doi: "10.1128/mbio.00254-11"
         first_author: "Douglas"
@@ -608,10 +610,10 @@ families:
     pfam: PF30910
     interpro: IPR063815
     track: animal
-    class: virulence_associated
+    class: context_only
     protein_matches: 944
     protein_matches_read: "2026-11-20"
-    caveat: "The domain is found in the agglutinin-like (ALS) cell-surface proteins; the paper shows that Als3 of Candida albicans is an invasin, not that every ALS-like gene of another fungus is one."
+    caveat: "Context only. The domain is found in the agglutinin-like (ALS) cell-surface proteins; the paper shows that Als3 of Candida albicans is an invasin, and a phenotype of one member of one species does not carry to every ALS-like gene of another fungus."
     references:
       - doi: "10.1371/journal.pbio.0050064"
         first_author: "Phan"
@@ -625,10 +627,10 @@ families:
     pfam: PF05792
     interpro: IPR008440
     track: animal
-    class: virulence_associated
+    class: context_only
     protein_matches: 9128
     protein_matches_read: "2026-11-20"
-    caveat: "The repeat is found in the agglutinin-like (ALS) cell-surface proteins; the paper shows that Als3 of Candida albicans is an invasin, not that every ALS-like gene of another fungus is one."
+    caveat: "Context only. The repeat is found in the agglutinin-like (ALS) cell-surface proteins; the paper shows that Als3 of Candida albicans is an invasin, and a phenotype of one member of one species does not carry to every ALS-like gene of another fungus."
     references:
       - doi: "10.1371/journal.pbio.0050064"
         first_author: "Phan"
@@ -642,10 +644,10 @@ families:
     pfam: PF09729
     interpro: IPR018608
     track: both
-    class: virulence_associated
+    class: context_only
     protein_matches: 5402
     protein_matches_read: "2026-11-20"
-    caveat: "Gti1/Pac2 is a widespread family of fungal transcription regulators, present in fungi that are not pathogens; the papers show a virulence phenotype of individual members (SGE1 of Fusarium verticillioides on plants, Ryp1 of Histoplasma capsulatum on animals), not of the family."
+    caveat: "Context only. Gti1/Pac2 is a widespread family of fungal transcription regulators, present in fungi that are not pathogens; the papers show a virulence phenotype of individual members (SGE1 of Fusarium verticillioides on plants, Ryp1 of Histoplasma capsulatum on animals), which does not carry to the family."
     references:
       - doi: "10.1094/mpmi-09-13-0281-r"
         first_author: "Brown"
@@ -661,14 +663,15 @@ families:
         supports: "Ryp1, a conserved transcriptional regulator, is required for the temperature-induced switch of Histoplasma capsulatum to its pathogenic yeast form."
   - id: S08
     source: peptidase_family
-    name: "MEROPS family S08 (subtilisin-like serine peptidases)"
+    subfamily: S08A
+    name: "MEROPS subfamily S08A (subtilisins)"
     pfam: null
     interpro: null
     track: both
     class: virulence_associated
     protein_matches: null
     protein_matches_read: null
-    caveat: "The family id does not say the protein is secreted, and S08 holds housekeeping subtilases (for example the kexins): the row carries the MEROPS subfamily and identifier of the hit, and secretion decides how it is read."
+    caveat: "The subfamily does not say the protein is secreted: secretion decides how the row is read. The entry is read from the rows of family S08 whose hit belongs to subfamily S08A, which the cited studies are about: a kexin (subfamily S08B, a housekeeping peptidase of the secretory pathway) and a hit to which MEROPS gives no subfamily have no row."
     references:
       - doi: "10.1016/j.gene.2004.06.024"
         first_author: "Jousson"
@@ -687,7 +690,7 @@ families:
         year: 2019
         title: "Aspergillus fumigatus and Aspergillosis in 2019"
         journal: "Clinical Microbiology Reviews"
-        supports: "Review of Aspergillus fumigatus and aspergillosis; effector_review.md 5.5 cites it for secreted proteases as the largest class of virulence determinants."
+        supports: "Review of Aspergillus fumigatus and aspergillosis, cited for secreted proteases among the virulence determinants of the fungus."
   - id: M36
     source: peptidase_family
     name: "MEROPS family M36 (fungalysins)"
@@ -716,7 +719,7 @@ families:
         year: 2019
         title: "Aspergillus fumigatus and Aspergillosis in 2019"
         journal: "Clinical Microbiology Reviews"
-        supports: "Review of Aspergillus fumigatus and aspergillosis; effector_review.md 5.5 cites it for secreted proteases as the largest class of virulence determinants."
+        supports: "Review of Aspergillus fumigatus and aspergillosis, cited for secreted proteases among the virulence determinants of the fungus."
   - id: PF01476
     source: domain
     name: "LysM domain"

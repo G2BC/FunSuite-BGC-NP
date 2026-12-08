@@ -801,7 +801,7 @@ def cmd_m1(args: argparse.Namespace) -> int:
 
 # --------------------------------------------------------------------------- measurement 2: recall on the documented pairs
 
-#: T693's panel cases (14) as the card names them. ``genome``: the panel accession of the producer (None: no annotated assembly, see ``resistance_genomes.NOT_ANNOTATED``); ``entries``: the curated MIBiG
+#: The panel's documented cases (15) as the panel records them. ``genome``: the panel accession of the producer (None: no annotated assembly, see ``resistance_genomes.NOT_ANNOTATED``); ``entries``: the curated MIBiG
 #: entries that give the cluster's extent; ``target``: how the documented gene is told (``entry_protein``: a protein of the entry, mapped into the assembly; ``locus_tag``: the assembly's own tag;
 #: ``reference``: a Swiss-Prot Fungi protein; ``family``: only the family is known, so the gene's identity is unverified); ``protein``: where a protein of the target can be had for the protein-level check.
 CASES: tuple[dict[str, Any], ...] = (
@@ -823,6 +823,8 @@ CASES: tuple[dict[str, Any], ...] = (
      "entries": [], "target": {"family_regex": r"ribosomal protein L10|uL10|\bL10\b"}, "evidence_type": "inferred_from_cluster_content"},
     {"id": "ALS/pterrespiramide A", "family": "ALS", "compound": "pterrespiramide A", "gene": "ptsB", "species": "Aspergillus pseudoterreus", "genome": None,
      "entries": [], "target": {}, "taxon": "Aspergillus pseudoterreus", "evidence_type": "experimental_self_resistance"},
+    {"id": "ALS/chlorflavonin", "family": "ALS", "compound": "chlorflavonin", "gene": "cfoL", "species": "Aspergillus candidus", "genome": None,
+     "entries": [], "target": {}, "taxon": "Aspergillus candidus", "evidence_type": "inferred_from_cluster_content"},
     {"id": "METAP2/fumagillin", "family": "METAP2", "compound": "fumagillin", "gene": "fpaII (MetAP-2)", "species": "Aspergillus fumigatus", "genome": "GCA_000150145.1",
      "entries": ["BGC0001067"], "target": {"entry_protein": ["BGC0001067:EAL85125.1"]}, "evidence_type": "inferred_from_cluster_content"},
     {"id": "F1_ATPASE_BETA/citreoviridin", "family": "F1_ATPASE_BETA", "compound": "citreoviridin", "gene": "ATEG_09616", "species": "Aspergillus terreus", "genome": "GCF_000149615.1",
@@ -841,6 +843,7 @@ NO_GENOME_REASONS = {
     "Aspergillus sclerotiorum": "the assemblies of the species have no gene annotation at NCBI (GCA_025592505.1, GCA_000530345.1)",
     "Aspergillus pseudoterreus": "the only assembly of the species has no gene annotation at NCBI (GCA_002927005.1)",
     "Tolypocladium inflatum": "NRRL 8044's assembly (GCA_000421905.1) has no gene annotation at NCBI, so the cluster's cyclophilin copies cannot be counted",
+    "Aspergillus candidus": "the chlorflavonin producer is not among the eleven genomes of the panel (the panel was chosen before this case was read)",
 }
 
 
@@ -978,7 +981,7 @@ def cmd_m2(args: argparse.Namespace) -> int:
             pkg,
             cal.M2,
             {
-                "cases": "the 14 documented cases of resources/resistance/self_resistance_targets.yaml (T693)",
+                "cases": "the documented cases of resources/resistance/self_resistance_targets.yaml",
                 "extent": "the curated MIBiG entry mapped into the producer's assembly (>= 95 % identity, both coverages >= 90 %) merged with the antiSMASH regions; NO BGC prediction is needed for a case with an entry, so this measures the criterion and not the detectors",
                 "stages": dict(cal.STAGES),
                 "recall": "candidates over the cases the criterion was run on (stage not_a_marker_match, colocation_only or candidate); a case that could not be measured is no miss",

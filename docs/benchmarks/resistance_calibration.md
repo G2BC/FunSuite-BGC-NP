@@ -13,9 +13,12 @@ reused); the script is `tests/benchmark/resistance_calibration.py`; the test is 
   genome as run): Eurotiomycetes *A. nidulans* FGSC A4, *A. terreus* NIH2624, *A. fumigatus* A1163 (not Af293), *P. rubens*, *P. brevicompactum*, *P. paradoxum*, *A. nomiae*; Sordariomycetes
   *F. graminearum* PH-1; Dothideomycetes *Z. tritici* IPO323 and *C. cladosporioides*; Leotiomycetes *B. cinerea* B05.10. The first three are the genomes of the 2026-11-05 measurement; they were run again
   with the same two commands and give the **same 66 candidate genes, field for field**.
-* **Documented pairs not measurable.** Five of the fourteen documented pairs have no annotated assembly in the panel, so none can be measured (and none is counted as a miss): four producers have no gene
+* **Documented pairs not measurable.** Five of the fourteen documented pairs of the day have no annotated assembly in the panel, so none can be measured (and none is counted as a miss): four producers have no gene
   annotation at NCBI (*P. radicicola*, *A. pseudoterreus*, *T. inflatum*, *A. sclerotiorum*: they would need a Gene Prediction run first, which is a different measurement), and the lanomycin producer
   (*P. dematioidea*) has no assembly in the panel (its CYP51 is checked at the protein level only).
+* **A case the record does not hold.** The panel gained the chlorflavonin case (acetolactate synthase, *Aspergillus candidus*) after this measurement, and the six records are one dated
+  measurement that is made together, so the record still holds the fourteen pairs of its own day. The producer is not among the eleven genomes, so a re-run can only record the case as not
+  measurable and the recall is unchanged (checked by replaying measurement 2 on the kept trees: 2 of 6, the same stages).
 * **Tool set.** `funsuite bgc-mining <genome> --tools antismash --antismash-annotation-profile minimal --skip-bigscape --skip-mibig-blast --skip-corefinder --cpus 3`, then `funsuite bgc-annotate
   --annotators self_resistance --cpus 3`. **Every yield below is for that tool set**: antiSMASH 8.0.4 regions at `--hmmdetection-strictness relaxed` are wide (a region around a 7.8 kb PKS core is 41 kb), so
   the spans are the envelope, not the core, and a BGC the antiSMASH region splits into several cores is several BGCs. Another detector set gives other yields. With `self_resistance` as the only annotator the

@@ -485,7 +485,7 @@ policies:
     release_gate:
       recorded:
         "1": {date: "2026-12-02", source: "resources/resistance/decoy_precision.json", record_sha256: "fa9bf1a01cd60aa28420bb952b7e96eec2b3dfbdeb106e37768dcf63e7980494"}
-        "2": {date: "2026-12-02", source: "resources/resistance/positive_recall.json", record_sha256: "9e8e1cd717b66014632739ce9ed84cc1fd8e5412bbd67fd3e1c418a43ab435d3"}
+        "2": {date: "2026-12-02", source: "resources/resistance/positive_recall.json", record_sha256: "9e8e1cd717b66014632739ce9ed84cc1fd8e5412bbd67fd3e1c418a43ab435d3"}  # the 14 cases the panel held that day; the chlorflavonin case joined it later and has no assembly in the panel, so a re-run can only record it as not measurable (the six records are one dated measurement and are made together)
         "3": {date: "2026-12-02", source: "resources/resistance/background_yield.json", record_sha256: "7c8e363f07bc6f6a9d0befa909e3f6fecece083887452e94da3285e2fd3ac3b1"}
         "4": {date: "2026-12-02", source: "resources/resistance/boundary_sensitivity.json", record_sha256: "9ee8e3ef3a8d55e23de046ba2a5dba55ed7d05f4ca37a96dec641e92efb5fda4"}
         "5": {date: "2026-12-02", source: "resources/resistance/clinical_marker_separation.json", record_sha256: "2feb1dbe7f03a16a0c0cff06e2098b38867c628e9639a75a316b1c226ea9bcad"}
