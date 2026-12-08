@@ -3990,8 +3990,19 @@ reconciliation (class consistency, P1's P450 identity) and integrity confirm or 
    reads the same release from `previous_releases/release-2026_03/knowledgebase/uniprot_sprot-only2026_03.tar.gz`,
    streamed (only its first member, `uniprot_sprot.dat.gz`, is read; checked on release 2026_02's archive), keeps the
    entries whose lineage holds Fungi, and refuses the result unless the database it gives has the sha256 the division
-   file's gives (`ReferenceSource.built_sha256`). Measured on the current release's full `uniprot_sprot.dat.gz`: 38,451
-   fungal entries, the same two sha256 as the division file (the 2026_03 archive itself is not published yet).
+   file's gives (`ReferenceSource.built_sha256`). UniProt's current release is no longer 2026_03 (the division URL served a
+   file of 62,454,136 bytes on 2026-12-08, not the pinned one of 62,662,468), so this is the route setup takes now. Measured on
+   the 2026_03 archive on 2026-12-08: about 700 MB streamed in ten to sixteen minutes, 38,451 fungal entries, the pinned sequences
+   (`faa`), and the step takes fifteen to twenty-five minutes in all where it took three.
+   **The table's pinned sha256 holds for one builder version and one version of the claim patterns.** Every row of
+   `swissprot_fungi.refs.tsv` records the version of the claim patterns it was read with (`patterns_version`), so a new version of
+   `function_sentence_patterns.yaml` writes another table from the same entries, even when no pattern changed. The pin therefore
+   says what it was computed with (`ReferenceSource.built_with`: `builder_version` 4, `claim_patterns_version` 1.1.0); a unit
+   test fails when either moves without the pin, and a setup that meets such a pin stops before it streams the archive and says
+   that the fault is the version's, not the installation's. The patterns went from 1.0.0 to 1.1.0 at their approval (§23 item
+   25) without the pin: on the archive route setup then refused every build with "from the release archive is not the
+   database the pinned division file gives", and `curated_bgc` and `gene_evidence`, which need the databases, were blocked.
+   The pin was computed again from the archive (`refs` `67ba1f71…`; with patterns 1.0.0 the same builder gave `234e9de4…`).
 2. **The build** (`bootstrap_refhits`, the setup tool `refhits`, `KNOWN_TOOLS`, helper `mibig_blast`). Each source becomes
    `<db>.faa` (normalized sequences named by reference id), `<db>.refs.tsv` (`<ref id>\t<json>`, the keys below) and
    `<db>.dmnd` (`diamond makedb`, the DIAMOND of `funsuite-mibig-blast`), in `third_party/refhits`
@@ -4014,7 +4025,7 @@ reconciliation (class consistency, P1's P450 identity) and integrity confirm or 
    still search the same references with different releases. The same check guards the other DIAMOND databases of the same env, which record the
    same field: MEROPS (§20), TCDB (§21) and the known regulators (§15.4). The env file pins `diamond==2.2.8` exactly
    (`workflow/envs/mibig_blast.yaml`; it said `diamond>=2.1.21` before, with 2.2.8 installed here): `funsuite setup` rebuilds an environment created from the older
-   spec, and a host whose env was built with another DIAMOND fails this check until `funsuite setup` rebuilds its four databases (about 112 MB downloaded for `refhits`).
+   spec, and a host whose env was built with another DIAMOND fails this check until `funsuite setup` rebuilds its four databases (about 112 MB downloaded for `refhits`, and about 700 MB more streamed from UniProt's release archive now that its current release is no longer 2026_03).
 3. **Benchmark mode** (§5 rule 5, §10). Setup also builds `<db>_benchmark.faa` / `.dmnd` for each source without the
    leakage proteins (`src/funsuite_bgc_np/resources/refhits/leakage.tsv`, package data, a copy of
    `tests/fixtures/annotation/gold/leakage.tsv` that a test keeps equal; the benchmark databases are rebuilt when it
@@ -6717,7 +6728,8 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     applied. A replay of the reconciliation on the kept results with these statuses and the reviewed virulence table and resistance panel (two
     genomes, 2,200 annotated genes; 368 Starships, 25,294 genes; no tool ran) changes **no field of any gene**: not a role, level, class, subclass,
     EC number, flag, conflict, product or summary. Three of the sign-offs change the checksum of a committed resource that setup installs an asset from, so a host that annotates with
-    them re-runs that one setup tool once: `funsuite setup --tools refhits` (the claim patterns, about 112 MB and five minutes),
+    them re-runs that one setup tool once: `funsuite setup --tools refhits` (the claim patterns; about 112 MB, and about 700 MB more streamed from
+    UniProt's release archive, fifteen to twenty-five minutes in all; §17 item 1 for the pinned checksum this needed),
     `funsuite setup --tools tf_known_regulators` (the known-regulator database, seconds) and `funsuite setup --tools curated_bgc` (the compound
     name rules). The pre-flight names the command itself when the sha256 it recorded is not the one the package holds.
 

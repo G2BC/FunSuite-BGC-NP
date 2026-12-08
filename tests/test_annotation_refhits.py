@@ -361,6 +361,38 @@ def test_a_moved_division_file_is_read_from_the_release_archive(tmp_path: Path, 
     assert gzip.decompress(path.read_bytes()) == gzip.decompress((SOURCES / "uniprot_sprot_fungi.dat.gz").read_bytes())
 
 
+def test_the_pinned_checksum_of_the_swissprot_table_was_computed_with_this_builder_and_these_patterns():
+    """Every row of the Swiss-Prot Fungi table records the version of the claim patterns it was read with, so the pinned checksum
+    of the table holds for one builder version and one patterns version. Setup compares a table built from the release archive
+    with that checksum, and a checksum computed with other patterns refuses every such build: when this test fails, build the
+    table again from the pinned release and record the new checksum and what it was computed with (``built_sha256``,
+    ``built_with`` of ``SWISSPROT_FUNGI``)."""
+    here = {"builder_version": refdb.BUILDER_VERSION, "claim_patterns_version": refdb.claim_patterns_record()["version"]}
+    assert dict(refdb.SWISSPROT_FUNGI.built_with) == here
+    assert set(refdb.SWISSPROT_FUNGI.built_sha256) == {"faa", "refs"}
+    assert refdb.built_pin_staleness(refdb.SWISSPROT_FUNGI) is None
+    for source in refdb.SOURCES:
+        assert bool(source.built_sha256) == bool(source.built_with), f"{source.key}: a pinned checksum says what it was computed with"
+
+
+def test_a_checksum_computed_with_other_patterns_stops_setup_before_the_archive_is_read(tmp_path: Path):
+    other = dataclasses.replace(refdb.SWISSPROT_FUNGI, built_with={"builder_version": refdb.BUILDER_VERSION, "claim_patterns_version": "0.9.0"})
+    stale = refdb.built_pin_staleness(other)
+    assert stale is not None and "was computed with claim_patterns_version 0.9.0 and this version has claim_patterns_version" in stale
+    assert "builder_version" not in stale, "only what moved is named"
+    staging = tmp_path / "staging"
+    staging.mkdir()
+    moved = lambda url, target: (1, "0" * 64)  # noqa: E731 - the division file of another release
+
+    def never(url: str):
+        raise AssertionError("the archive is not opened when the database it gives cannot be checked")
+
+    with pytest.raises(RuntimeError, match="cannot be taken from its archive.*claim_patterns_version 0.9.0.*Nothing was read from the archive"):
+        refdb._swissprot_files(other, staging, moved, never, None)
+    assert list(staging.iterdir()) == []
+    assert refdb.built_pin_staleness(dataclasses.replace(other, built_sha256={})) is None, "a source with no pinned checksum has nothing to compare"
+
+
 # --------------------------------------------------------------------------------------------------------------------
 # The leakage list of the benchmark
 
