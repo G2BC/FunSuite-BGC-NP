@@ -4,6 +4,7 @@
   deubiquitinase and a phosphoribosyltransferase (``other_enzymatic``, ``other_cellular`` for the chaperone), a dynamin-like GTPase, a cyclin, an Hsp70 chaperone, a DnaJ co-chaperone and an endosulfine
   (``other_cellular``); three kinase families join the protein-kinase class and the BAH domain the chromatin-reader class.
 * **Ten classes name a protein family and give no role** (ankyrin, F-box, BTB/POZ, leucine-rich, TPR, WD40 and kelch repeats, RING finger, the kinase-like fold, the PTH11-like rhodopsin domain).
+  Nine of their names are read after every other naming rung; the PTH11-like one is read at rung N4, because the entry's own name says a fold and not the family.
 * **The BCS1 fault:** TCDB lists the family as a transport system, so a gene of it read "transport system" with the name "mitochondrial chaperone" and the role ``other_cellular``.
 * **The tables:** two transposable-element families and two regulator families join the signed tables, each with the reference checked through doi.org; the families whose check failed are left out and
   the tests say which.
@@ -62,6 +63,8 @@ NAMING_CLASSES = {
 }
 #: The two classes that give a role and whose name is read last too: the family's InterPro names are more specific than the generic one.
 NAME_LAST_ROLE_CLASSES = ("aph_like_phosphotransferase", "cyclin")
+#: The naming class whose name is read at rung N4, ahead of the InterPro entry's own name (which names a fold these proteins are not known by).
+NAME_FIRST_NAMING_CLASSES = ("pth11_like_rhodopsin_protein",)
 #: Homologous superfamilies that match proteins of other kinds, so no class names them: the fold is shared (SKP1 and the HAC6 family, the PHD fingers, the 7-bladed lactonases and cycloisomerases, Est1).
 BROAD_SUPERFAMILIES = {
     "IPR011333": "SKP1/BTB/POZ",
@@ -96,12 +99,13 @@ def families(entries: list[str]):
 class TestTheClasses:
     def test_the_new_classes_follow_every_class_before_them_and_the_naming_classes_come_last(self):
         new = [*ROLE_CLASSES, *NAMING_CLASSES]
-        assert len(ORDER) == 80  # three stress-resistance classes were added above (the formaldehyde-activating enzyme, metallothionein, phytochelatin synthase)
+        # three stress-resistance classes were added above (the formaldehyde-activating enzyme, metallothionein, phytochelatin synthase), then the fatty-acid-synthase class
+        assert len(ORDER) == 81
         old = [klass_id for klass_id in ORDER if klass_id not in new]
-        assert len(old) == 61
+        assert len(old) == 62
         # the nine classes that give a role sit just before the TCDB classes (a TCDB family alone ranks below the domain and family classes), the ten that give none after every class
         tcdb = ["tcdb_transport_system", "tcdb_putative_transport_system", "tcdb_accessory_factor"]
-        assert ORDER[:58] + tcdb == old and ORDER[58 : 58 + len(ROLE_CLASSES)] == list(ROLE_CLASSES)
+        assert ORDER[:59] + tcdb == old and ORDER[59 : 59 + len(ROLE_CLASSES)] == list(ROLE_CLASSES)
         assert ORDER[-len(NAMING_CLASSES) :] == list(NAMING_CLASSES)
         assert ORDER.index("cazy_auxiliary_activity") < ORDER.index("bcs1_mitochondrial_chaperone") < ORDER.index("tcdb_transport_system")
         # the classes that matter to a gene's role come first: scaffold, transposable element, kinase, transcription factor
@@ -114,8 +118,8 @@ class TestTheClasses:
             assert (klass.role, klass.product_name) == (role, name), klass_id
         for klass_id, (_entries, name) in NAMING_CLASSES.items():
             klass = SHIPPED.klass(klass_id)
-            assert (klass.role, klass.product_name, klass.product_name_last) == (None, name, True), klass_id
-        assert {k.id for k in SHIPPED.classes if k.product_name_last} == {*NAMING_CLASSES, *NAME_LAST_ROLE_CLASSES}
+            assert (klass.role, klass.product_name, klass.product_name_last) == (None, name, klass_id not in NAME_FIRST_NAMING_CLASSES), klass_id
+        assert {k.id for k in SHIPPED.classes if k.product_name_last} == {*NAMING_CLASSES, *NAME_LAST_ROLE_CLASSES} - set(NAME_FIRST_NAMING_CLASSES)
         # `enzyme: true` and no `ec_prefixes`: a class of a family says nothing of a gene's reaction, so an accepted EC stays what it was (the integrity label of the classes that
         # have no catalytic residue is the next test's)
         assert all(SHIPPED.klass(k).enzyme and not SHIPPED.klass(k).ec_prefixes for k in (*ROLE_CLASSES, *NAMING_CLASSES))
@@ -206,6 +210,19 @@ class TestAClassNameNeverReplacesAnotherName:
         assert named([sf], length=300, res=resources_with_tables(tables={"naming/superfamily_names.tsv": unsigned})) == ("ankyrin repeat-containing protein", "N4_family_name")
         gene = one([pfam("PF99999", interpro="IPR036770")])
         assert (gene.protein_class, gene.role) == ("ankyrin_repeat_protein", "unknown_conserved")
+
+    def test_the_pth11_like_class_names_its_genes_at_rung_n4(self):
+        """The one naming class whose name comes first: the entry's own name says a fold ("Rhodopsin domain, fungi"), the family entry is named after one toxin-cluster protein, and
+        neither is what these seven-helix membrane proteins are known by."""
+        domain = ipr("IPR049326", "Rhodopsin domain, fungi", "Domain", 10, 250, pfam_id="PF20684")
+        family = ipr("IPR052337", "Satratoxin biosynthesis SC1 cluster protein 4-like", "Family", 10, 290)
+        for rows in ([domain], [family], [domain, family]):
+            assert named(rows, length=300) == ("PTH11-like integral membrane protein", "N4_family_name")
+        gene = one([pfam("PF99999", interpro="IPR049326")])
+        assert (gene.protein_class, gene.role) == ("pth11_like_rhodopsin_protein", "unknown_conserved")
+        # the nine other naming classes keep the entry's name: an ankyrin repeat protein is named by its InterPro entries
+        ankyrin = ipr("IPR002110", "Ankyrin repeat", "Repeat", 10, 200)
+        assert named([ankyrin], length=300)[1] == "N6_interpro_name"
 
     def test_a_name_another_rung_gives_stays(self):
         ankyrin, f_box = ipr("IPR002110", "Ankyrin repeat", "Repeat", 10, 200), ipr("IPR001810", "F-box domain", "Domain", 220, 290, pfam_id="PF00646")
@@ -369,10 +386,12 @@ class TestTheTexts:
         names_start = CLASS_MAP_TEXT.index("# ---------------------------------------------------------------- protein families that name a class")
         added = CLASS_MAP_TEXT[roles_start:tcdb_start] + CLASS_MAP_TEXT[names_start:]
         assert not re.search(r"\bT\d{3}\b|\bdecision \d+|the user|\bPI\b", added)
-        version = CLASS_MAP_TEXT[CLASS_MAP_TEXT.index('version: "1.21.2"') : CLASS_MAP_TEXT.index("\n# curation_status: confirmed.")]
-        assert not re.search(r"\bT\d{3}\b|\bdecision \d+|the user|\bPI\b", version)  # the whole version history states what changed, not who asked
+        # and so does the whole file: its comments state the rule and its version history what changed, never a task, a decision number or who asked
+        assert CLASS_MAP_TEXT.index('version: "1.22.0"') < CLASS_MAP_TEXT.index("\n# curation_status: confirmed.")
+        found = re.findall(r"\bT\d{2,4}[a-z]?\b|\b[Dd]ecision \d+|\bthe user\b|\bthe PI\b|\bboard\b|\bcard\b", CLASS_MAP_TEXT)
+        assert found == [], found
 
     def test_the_meaning_of_other_cellular_names_the_family_route(self):
         meaning = yaml.safe_load((RESOURCES.parent / "annotation_vocab.yaml").read_text(encoding="utf-8"))["roles"]["other_cellular"]["meaning"]
         assert "a protein of a family the class map names" in meaning
-        assert rc.vocabulary().version == "1.32.0" and SHIPPED.versions["class_map"] == "1.21.2"
+        assert rc.vocabulary().version == "1.32.0" and SHIPPED.versions["class_map"] == "1.22.0"

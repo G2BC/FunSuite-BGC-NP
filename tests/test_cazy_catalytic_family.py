@@ -26,8 +26,8 @@ WITHOUT_DBCAN = [tool_run for tool_run in ALL_DONE if tool_run.annotator != "dbc
 CLASS_MAP = (RESOURCES / rc.CLASS_MAP_FILE).read_text(encoding="utf-8")
 #: The class map as it was before T810 (class map 1.15.0: no prefixes on the two CAZyme classes).
 OLD_CLASS_MAP = (
-    CLASS_MAP.replace("    subclass_prefixes: [GH, CE, PL]  # T810: the catalytic family; a gene with a carbohydrate-binding module and no catalytic family takes the module\n    subclass_fallback_prefixes: [CBM]\n", "")
-    .replace("    subclass_prefixes: [AA]  # T810: the auxiliary-activity family; a module-only gene takes the module\n    subclass_fallback_prefixes: [CBM]\n", "")
+    CLASS_MAP.replace("    subclass_prefixes: [GH, CE, PL]  # the catalytic family; a gene with a carbohydrate-binding module and no catalytic family takes the module\n    subclass_fallback_prefixes: [CBM]\n", "")
+    .replace("    subclass_prefixes: [AA]  # the auxiliary-activity family; a module-only gene takes the module\n    subclass_fallback_prefixes: [CBM]\n", "")
 )
 
 
@@ -63,7 +63,7 @@ class TestTheClassMapSaysIt:
             resources_with(class_map=text)
 
     def test_the_fallback_key_is_refused_without_prefixes_to_fall_back_from(self):
-        text = CLASS_MAP.replace("    subclass_prefixes: [AA]  # T810: the auxiliary-activity family; a module-only gene takes the module\n", "", 1)
+        text = CLASS_MAP.replace("    subclass_prefixes: [AA]  # the auxiliary-activity family; a module-only gene takes the module\n", "", 1)
         assert text != CLASS_MAP
         with pytest.raises(rc.ReconciliationResourceError, match="subclass_fallback_prefixes"):
             resources_with(class_map=text)

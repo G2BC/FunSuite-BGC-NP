@@ -368,7 +368,7 @@ def test_a_moved_division_file_is_read_from_the_release_archive(tmp_path: Path, 
 def test_the_leakage_list_is_the_gold_sets():
     assert refdb.leakage_path().read_bytes() == (REPO_ROOT / "tests" / "fixtures" / "annotation" / "gold" / "leakage.tsv").read_bytes()
     entries = refdb.load_leakage()
-    assert len(entries) == 247 and {e.control for e in entries} == {"positive", "negative", "class_exemplar"}
+    assert len(entries) == 250 and {e.control for e in entries} == {"positive", "negative", "class_exemplar"}
 
 
 def test_a_reference_is_leakage_by_its_sequence_or_one_of_its_accessions():

@@ -1,12 +1,12 @@
-# The class map of BGC Annotate's reconciliation (docs/bgc_annotate.md §6.1; T279): a domain or family of the evidence
+# The class map of BGC Annotate's reconciliation (docs/bgc_annotate.md §6.1): a domain or family of the evidence
 # rows -> a protein class -> the class's default role (§4.3). Read by src/funsuite_bgc_np/bgc_annotate/reconcile.py.
 #
 # Data, not code (§6.1 rule 2). The sha256 of this file (with the sha256 of the two TE tables it names) is the second part of
 # the reconciliation version, so any edit gives a new version and reruns with it are told apart.
 #
-# curation_status: proposed. The classes, their accessions and their default roles are FunSuite's proposal (T279),
+# curation_status: confirmed (the key below). The classes, their accessions and their default roles are FunSuite's own table,
 # not a measured mapping: which MIBiG gene-function category each family most often carries in fungal BGCs is not
-# measured here. T282 calibrates them on the reviewed gold set (T264); until then every gene summary names the rows
+# measured here. The role benchmark measures them on the reviewed gold set; every gene summary names the rows
 # behind its class, so a reader can check it.
 #
 # Sources of the identifiers (nothing typed from memory):
@@ -14,25 +14,24 @@
 #     2026-10-21), the same names InterProScan 6.0.3.0 (Pfam 38.2) wrote on the 177 BGC proteins of NC_007199.1.
 #   - antiSMASH profile names: antiSMASH 8.0.4's own profile list,
 #     antismash/detection/hmm_detection/data/hmmdetails.txt (name, description), and the NRPS/PKS domain names its
-#     `nrps_pks_domains` module writes (T267's harvest).
-#   - The transposable-element families: resources/tf/te_domains.tsv (T276; Pfam 38.2 families whose description names a
-#     transposon, an integrase or a reverse transcriptase; `curation_status` proposed there too) and the signatures the user
-#     signed afterwards, resources/tf/te_signatures_added.tsv (T776, 2026-11-11: nine Pfam families and three InterPro entries that
-#     are transposable-element-specific, one domesticated-transposase family, and twelve ambiguous signatures recorded as
-#     `excluded`; T788, 2026-11-12: the user moved four of the twelve, the CCHC zinc knuckle PF00098 / IPR001878 and the RNase H domain
-#     PF00075 / IPR002156, to `te_fallback` (they give the class only for a gene with no other class), so 12 are te_specific, 4 te_fallback, 1 domesticated and 8 stay `excluded`; every name, type and integrated
-#     entry read from the installed InterProScan 6.0.3.0, InterPro 110.0 / Pfam 38.2).
-#   - TC classes: TCDB's own class names (class 8 "Accessory Factors Involved in Transport"), as T274's rows give them.
-#   - PF00135 (COesterase, "Carboxylesterase family") in the alpha_beta_hydrolase class (T486): Pfam places it in the clan
+#     `nrps_pks_domains` module writes (the antiSMASH harvest).
+#   - The transposable-element families: resources/tf/te_domains.tsv (Pfam 38.2 families whose description names a
+#     transposon, an integrase or a reverse transcriptase) and the signatures signed after a literature check,
+#     resources/tf/te_signatures_added.tsv: 14 transposable-element-specific signatures (`te_specific`), 4 that give the class only for a
+#     gene with no other class (`te_fallback`: the CCHC zinc knuckle PF00098 / IPR001878 and the RNase H domain PF00075 / IPR002156),
+#     1 domesticated-transposase family and 8 ambiguous signatures recorded as `excluded`; every name, type and integrated
+#     entry read from the installed InterProScan 6.0.3.0, InterPro 110.0 / Pfam 38.2.
+#   - TC classes: TCDB's own class names (class 8 "Accessory Factors Involved in Transport"), as the rows of the tcdb annotator give them.
+#   - PF00135 (COesterase, "Carboxylesterase family") in the alpha_beta_hydrolase class: Pfam places it in the clan
 #     CL0028 (AB_hydrolase), as it does PF00561, PF07859, PF12697 and PF00975 (InterPro API, entry/pfam/PF00135 `set_info`
 #     and set/pfam/CL0028, read 2026-10-28). The Ser-Glu-His triad of its members is the catalytic_integrity rule
-#     carboxylesterase_triad's, cited there (PMIDs 12022871 and 1517212; M-CSA M0922, M0401, M0520, M0900); the PI's
-#     sign-off of its residues is pending, like the classes' (curation_status below).
+#     carboxylesterase_triad's, cited there (PMIDs 12022871 and 1517212; M-CSA M0922, M0401, M0520, M0900), one of
+#     the reviewed catalytic rules (resources/catalytic_rules.yaml).
 #
 # A class:
 #   id:           the protein class a gene summary names (protein_class).
 #   label:        its words in a summary.
-#   product_name: the generic name of a gene of this class (policy P18, rung N4, T476; docs/bgc_annotate.md section 29), in the style
+#   product_name: the generic name of a gene of this class (policy P18, rung N4; docs/bgc_annotate.md section 29), in the style
 #                 of the International Protein Nomenclature Guidelines and of NCBI's PGAP names ("SDR family oxidoreductase"), or
 #                 null when the class names no protein by itself (a transcription factor is named from its DNA-binding domain, a CAZy
 #                 family from its number). Required on every class. A reviewed name (curation_status below), read by no role, level or
@@ -59,7 +58,7 @@
 #                 (core_compatible_class_keeps_role); with that key off the call gives scaffold_biosynthesis and the class is no
 #                 contradiction of it.
 #   sm_oxidoreductase: true for the SM oxidoreductase classes P8 protects from CAZy AA1/AA3/AA4/AA7 labels (P8's cazy_families).
-#   ec_defines:   (T534) the EC groups whose IUBMB name is this protein class itself (`2.1.1.` methyltransferases, `2.4.` glycosyltransferases, `3.4.` peptidases,
+#   ec_defines:   the EC groups whose IUBMB name is this protein class itself (`2.1.1.` methyltransferases, `2.4.` glycosyltransferases, `3.4.` peptidases,
 #                 a complete `2.7.8.7`): a gene with NO class whose confirmed E1 characterized reference has EC numbers that all lie in the groups of one class takes that class
 #                 (P1, bgc_annotate/reference_class.py: the longest group wins, ECs in groups of two classes give none). It is not `ec_prefixes`: that is the allow-list of
 #                 the consistency check above and lists `3.` for the alpha/beta-hydrolase class and `4.2.3.` for the terpene cyclase, which would give every hydrolase and every
@@ -69,20 +68,20 @@
 #                 what follows from the same class named by a domain (its role inside and outside a cluster, its generic name).
 #   subclass_from: the feature type whose feature_id is the gene's subclass (the first such row, sorted).
 #   subclass_qualifier: the qualifiers (qualifier -> accepted values) a row of `subclass_from` must carry to give the subclass
-#                 (T477: a MEROPS non-peptidase homologue is not a peptidase's family); absent: every row of the type.
-#   subclass_prefer: (T779) the qualifiers (qualifier -> values, null for absent) a row of `subclass_from` should carry to give the subclass; a
+#                 (a MEROPS non-peptidase homologue is not a peptidase's family); absent: every row of the type.
+#   subclass_prefer: the qualifiers (qualifier -> values, null for absent) a row of `subclass_from` should carry to give the subclass; a
 #                 row that does not gives it only when no row of the type does. The transcription factor prefers a `tf_dbd_family` row that
 #                 is not `homologous_superfamily_only` (a domain or family entry of the list) to a homologous-superfamily one; within each
 #                 kind the longest feature id wins, then the first in order.
-#   subclass_prefixes: (T791) prefixes of the feature ids a row of `subclass_from` may carry to give the subclass: the glycosyltransferase reads the `cazy_family` rows of dbCAN whose
+#   subclass_prefixes: prefixes of the feature ids a row of `subclass_from` may carry to give the subclass: the glycosyltransferase reads the `cazy_family` rows of dbCAN whose
 #                 id starts with GT, so its subclass is its GT family (GT2) and never a GH or AA family the same gene also carries; absent: every row of the type.
-#   subclass_fallback_prefixes: (T810) prefixes the subclass takes ONLY when no row of `subclass_from` (and no family of the CAZy consensus) has one of `subclass_prefixes`: the two CAZyme
+#   subclass_fallback_prefixes: prefixes the subclass takes ONLY when no row of `subclass_from` (and no family of the CAZy consensus) has one of `subclass_prefixes`: the two CAZyme
 #                 classes take their catalytic family (GH, CE or PL; AA) and, for a gene that carries a carbohydrate-binding module and no catalytic family, the CBM family. It needs
 #                 `subclass_prefixes`; absent: the subclass is empty when no row has a prefix. The families the gene carries are all in GeneAnnotation.cazy_families, whichever is the subclass.
 #   match:        any: a gene matches when one of its rows carries one of these identifiers;
 #                 all: a list of groups, each must be matched (a multi-domain class);
 #                 none: identifiers the gene must not carry.
-#   fallback:     (T788) identifiers that give the class only for a gene that has NO other class (a class from a domain, a family, a TF call, a reference, at any level) AND no confirmed E1
+#   fallback:     identifiers that give the class only for a gene that has NO other class (a class from a domain, a family, a TF call, a reference, at any level) AND no confirmed E1
 #                 reference (any function, whether or not it maps to a class): they are matched last, so the class ranks below every other class and every characterized reference for them;
 #                 the same class name and role come out. When a gene has another class or an E1 reference the summary says the signature was outranked.
 #                 Identifier kinds: pfam (an InterProScan Pfam match or antiSMASH's Pfam hit of that accession),
@@ -90,14 +89,14 @@
 #                 antiSMASH hmm_detection profile, NRPS/PKS domain or terpene domain name), feature (an evidence row of
 #                 that feature type: `ids` its feature ids, `prefixes` their prefixes, `qualifier` a qualifier and its
 #                 allowed values; neither: any row of the type), pfam_table (the Pfam accessions of a package table),
-#                 signature_table (T776: `{file: <package table>, kind: <kind>}`, the Pfam families AND the InterPro entries of the rows of that
+#                 signature_table (`{file: <package table>, kind: <kind>}`, the Pfam families AND the InterPro entries of the rows of that
 #                 kind in the package table `tf/te_signatures_added.tsv`; `te_specific`, `te_fallback` and `domesticated` are matched, `excluded` rows match
 #                 nothing; an InterPro entry matches a domain row of ANY member integrated in it, as `interpro` does),
-#                 cazy_consensus (T395, decision 45: prefixes of CAZy families; a gene matches when a family with such a
+#                 cazy_consensus (prefixes of CAZy families; a gene matches when a family with such a
 #                 prefix is named by at least P8's `consensus.min_annotators` of the annotators P8 lists, dbCAN, CUPP and
 #                 eggNOG-mapper; the matching rows are those annotators' rows of the family, so a class names the tools
 #                 that agreed. It is the only way a `cupp_group`, an `orthology_cazy` or a `cazy_family_candidate` row
-#                 (dbCAN's vote where its own rule kept no family row, T399) reaches a class: no `feature` identifier
+#                 (dbCAN's vote where its own rule kept no family row) reaches a class: no `feature` identifier
 #                 names any of the three, so none gives a class alone. dbCAN's own `cazy_family` row keeps its `feature`
 #                 identifier, so dbCAN alone still gives the class, as before the consensus).
 #
@@ -105,7 +104,7 @@
 # listed is its class (§6.1 rule 3); the others are named in its summary. Scaffold classes come first, so a polyketide
 # synthase's ketoreductase or methyltransferase domain never makes it a tailoring enzyme.
 
-version: "1.21.2"  # 1.21.2: the generic name of the PTH11-like class says the family and not the fold: "PTH11-like integral membrane protein" where it read "rhodopsin domain-containing protein". The family is the PTH11-like seven-transmembrane proteins of the Pezizomycotina, and the InterPro entries' own rhodopsin-domain name says nothing of the function; the class claims none either (it gives no role) and the name is read after every other naming rung, so only a gene nothing else names takes it. No class, identifier, role, default role or match changes. 1.21.1: the note on ec_defines says that the five EC groups were reviewed and kept; no class, identifier, role, name or match changes. 1.21.0: the file states curation_status: confirmed. Every class, every identifier and every generic name of this file was read from the installed InterProScan release and reviewed, the generic names with the naming tables (1.19.1), and the classes that give the roles meiotic_drive, stress_resistance and nonself_recognition with the papers those classes cite; the status records that reading, and no class, identifier, role, name or match changes with it. 1.20.0: the spore-killer class is the SPOK_N domain alone. The second identifier it read is a FAMILY entry over the same drivers whose own name is "Meiotic_Drive_Suppr_Kinase" (a kinase family; the drivers carry a kinase-like domain), and it also matches proteins far below a driver's length: replaying the reconciliation on the kept results, 37 proteins of 103 to 767 aa with no SPOK_N domain lose the role (24 become unknown_conserved, 8 signaling, 5 other_enzymatic) and 99 keep it, among them every shown driver length (SPOK1 734 aa, SPOK2 775, SPOK3 745, SPOK4 758, the two Fusarium poae drivers 805 and 851). The cost is the one 767 aa protein that carries the family and no domain. Three classes then read stress_resistance for a protein that detoxifies or sequesters a toxic compound and is neither an arsenic nor a formaldehyde enzyme of the two routes already read: the glutathione-dependent formaldehyde-activating enzyme family (the third enzyme of that pathway, which a Starship formaldehyde cluster carries beside the other two; 7 genes of the kept Starships move from other_enzymatic), the metallothionein family named after cmtA (1 gene of the kept genomes moves from unknown_conserved and keeps its InterPro name) and the phytochelatin synthase catalytic domain (no gene of the kept results). Measured by replay, no tool ran: 3 genes of the two genomes (2,200) and 42 of the 368 Starships (25,294) change role and class, and no level, EC number, flag, conflict or name changes in either set. 1.19.2: the comments on core_compatible say what the key means since annotation policies 1.66.0 (the class keeps its own role against a core call), and the comment on nlr_like no longer calls two SMIPS trans-AT genes polyketide synthase core genes (neither has a ketosynthase domain); no class, identifier, role, name or match changes; 1.19.1: the key product_name_curation_status (reviewed): the generic names of the classes were reviewed with the naming tables and kept as written; no class, identifier, role, name or match changes; 1.19.0: the key no_catalytic_residue, on the 15 classes that have no catalytic residue for the integrity check to read although `enzyme` is true (het_domain, helo_domain, chromatin_reader, cyclin, dnaj_co_chaperone, endosulfine, the ankyrin, F-box, BTB/POZ, leucine-rich-repeat, TPR, WD40 and kelch repeat classes, the kinase-like fold and the PTH11-like rhodopsin classes): such a gene is `not_applicable` where it was `not_assessed`, and the class alone no longer makes it an enzyme for e1_without_integrity_check; no role, level, class or EC changes. 1.18.0: classes for protein families that gave no role: the BCS1 mitochondrial chaperone class (ahead of the TCDB classes, so the class, the name and the role of the 3.A.28 family agree), eight family classes that give a role (an aminoglycoside phosphotransferase-like phosphotransferase, an OTU deubiquitinase, a phosphoribosyltransferase: other_enzymatic; a dynamin-like GTPase, a cyclin, an Hsp70 chaperone, a DnaJ co-chaperone, an endosulfine: other_cellular), ten classes that name a protein family and give no role (ankyrin repeat, F-box, BTB/POZ, leucine-rich repeat, TPR, WD40 repeat, kelch repeat, RING finger, protein-kinase-like fold, PTH11-like rhodopsin-domain proteins, after every other class), three kinase families added to protein_kinase and the BAH domain to chromatin_reader; every class `enzyme: true` with no `ec_prefixes`, so the EC check and the integrity label of a gene that gains one stay what they were; the key `product_name_last` (a class name read after every other naming rung), set on the ten classes that name a family and on the phosphotransferase and cyclin classes, so they name only a gene nothing else names; the BTB, RING, WD40, kelch and TPR classes match their own domain and repeat entries and no broad homologous superfamily (SKP1/BTB/POZ, RING/FYVE/PHD, WD40/YVTN, galactose oxidase/kelch, beta-propeller and TPR-like helical superfamilies); 1.17.0 (a KofamScan-assigned KO of these classes counts only when it is the protein's best-scoring KofamScan hit, `rank_by_score: [1]` in each KO identifier; the three pump classes give `transport`, the two enzyme classes `stress_resistance`; `nlr_like` states no ec_prefixes): thirteen classes for the seven new roles: spore_killer (meiotic_drive, after the transposable-element classes); arsenic_resistance_enzyme and formaldehyde_detoxification_enzyme (stress_resistance) and arsenite_efflux_transporter, heavy_metal_atpase and chromate_transporter (transport, ahead of the generic transport classes), all before the tailoring classes; nlr_like, het_domain and helo_domain (nonself_recognition), protein_kinase (signaling), histone_modifying_protein, chromatin_reader and dna_repair_replication_protein (dna_chromatin) (after the transcription_factor class, before the transport classes); no existing class changes; 1.16.0 (the web redesign shows both the catalytic family (GH, CE, PL or AA) and the CBM): the key `subclass_fallback_prefixes`; carbohydrate_active_enzyme takes `subclass_prefixes: [GH, CE, PL]` and cazy_auxiliary_activity `[AA]`, each with `subclass_fallback_prefixes: [CBM]`, so a CAZyme's subclass is its catalytic family and no longer the longest family id (4 genes of Fusarium avenaceum had a CBM); no class, role or match changes; 1.15.0 (the web redesign): the key `subclass_prefixes`, set for glycosyltransferase together with `subclass_from: cazy_family`: a glycosyltransferase's subclass is the GT family dbCAN recorded for the gene (13 of 13 on Fusarium avenaceum had none, although its class comes from a Pfam identifier); no class, role or match changes; 1.14.0 (a confirmed E1 reference yields too): the `match.fallback` identifiers also yield to a confirmed E1 reference (any function; reconciliation's own e1_rows), no change to this file's classes; 1.13.0 (a fallback identifier ranks below a functional class): the key `match.fallback` (identifiers that give a class only for a gene with no other class), set for transposable_element: the signatures of kind te_fallback in resources/tf/te_signatures_added.tsv; 1.12.0 (the CCHC knuckle and the RNase H domain join the transposable-element classes): resources/tf/te_signatures_added.tsv moves the CCHC zinc knuckle (Pfam PF00098, InterPro IPR001878) and the RNase H domain (Pfam PF00075, InterPro IPR002156) from kind excluded into the class transposable_element (role te_derived); the broad structural superfamilies (the RNase H-like IPR012337, IPR036397, the CCHC IPR036875, the DNA/RNA polymerase superfamily) are not signatures of that table and match no class; 1.11.0: `subclass_prefer`, set for transcription_factor: the family label of a TF call is a domain or family row of the list before a homologous-superfamily one (13 Starship genes had taken IPR046347 and the like for their cd14688); 1.10.0: the class transposable_element also matches the signatures of resources/tf/te_signatures_added.tsv (`signature_table`, kind te_specific: Pfam PF03184, PF13358, PF05699, PF14214, PF25597, PF22936, PF30863, PF30901, PF16297 and InterPro IPR038717, IPR047655, IPR001584, the last so that a gene that reaches the integrase catalytic core through a member other than Pfam rve is covered), and the new class domesticated_transposase (role te_derived, before transposable_element) matches the kind domesticated (InterPro IPR050863, the CENP-B family), so a protein of a domesticated-transposase family is te_derived and its class label says so; 1.9.0: `label_step_0`, the label of a class on a Starship sequence (Step 0's output), set for starship_captain: "Starship captain (tyrosine recombinase)" against the genome's "candidate Starship captain ..."; 1.8.0: the class starship_family_component (the genes of starfish's other five families on a Starship sequence, role starship_machinery, matched by a starship_family_gene row) beside starship_captain; 1.7.0: ec_defines, the EC groups that define a class (P1 names a class for a gene with none from its E1 reference's EC numbers); 1.6.0: a TCDB row names a transport class only when it casts a transport vote (tcdb_transport_vote, written by reconciliation from resources/tcdb/transport_calls.yaml: the solute subclasses 1.A, 1.B, 2.A, 3.A minus a list of families and entries that hold enzymes or machinery), so tcdb_transport_system takes no class 4 or 5, 1.C, 1.I or 3.D family and tcdb_putative_transport_system (class 9) matches nothing while the data lists no putative class; 1.5.0: every class has a product_name (policy P18, rung N4); 1.4.0: TCDB class 9 is its own class, tcdb_putative_transport_system (the policies cap it at E4 unless a TC subfamily is reached); 1.3.0: PF00135 COesterase joins the alpha/beta-hydrolase class; 1.2.0: the peptidase class takes no MEROPS non-peptidase homologue; 1.1.0: the cazy_consensus identifier of the three CAZy classes
+version: "1.22.0"  # 1.22.0: the class fatty_acid_synthase, read before the polyketide synthase class: a subunit of the fungal type I fatty acid synthase is no polyketide synthase. The polyketide synthase class matches any ketosynthase domain and the alpha subunit of the synthase carries one, so such a gene read class polyketide synthase, role scaffold_biosynthesis and the name "polyketide synthase" from its domains alone, inside or outside a cluster. The new class matches the six Pfam domains that only the two subunits carry (Fas_alpha_ACP, FAS_I_H, Fas1-AflB-like_hel, FAS_N, FAS_meander, FAS1_thioest_ins; names and types read from the installed InterProScan 6.0.3.0, InterPro 110.0 / Pfam 38.2), gives other_enzymatic (the family does not tell the synthase of primary metabolism from a cluster's own, and a characterized reference still decides for such a gene) and is core_compatible, so a core call a detector makes on the ketosynthase domain does not make the gene a scaffold gene and records no conflict. It is a new class in a file that says confirmed: the class, its identifiers, its role and its place were reviewed with it. The name of the PTH11-like class is read at rung N4 like any class name (product_name_last removed): the InterPro entry's own name, "rhodopsin domain-containing protein", was read first and named every carrier, so the family name the class carries named no gene. Measured by a replay of the reconciliation on kept results (two genomes, 2,200 genes; 368 Starships, 25,294 genes; no tool ran): 3 genes of the two genomes take the fatty acid synthase class (the two alpha subunits go from scaffold_biosynthesis to other_enzymatic and from the name "polyketide synthase" to "fungal fatty acid synthase family protein"; the beta subunit keeps other_enzymatic and gains the class), none of the Starships; 29 genes of the genomes and 78 of the Starships read "PTH11-like integral membrane protein" (102 read "rhodopsin domain-containing protein" and 5 a name made of a PANTHER identifier); no level, EC number, flag or conflict changes. The comments of this file state each rule and no longer the task or the person behind it. 1.21.2: the generic name of the PTH11-like class says the family and not the fold: "PTH11-like integral membrane protein" where it read "rhodopsin domain-containing protein". The family is the PTH11-like seven-transmembrane proteins of the Pezizomycotina, and the InterPro entries' own rhodopsin-domain name says nothing of the function; the class claims none either (it gives no role) and the name is read after every other naming rung, so only a gene nothing else names takes it. No class, identifier, role, default role or match changes. 1.21.1: the note on ec_defines says that the five EC groups were reviewed and kept; no class, identifier, role, name or match changes. 1.21.0: the file states curation_status: confirmed. Every class, every identifier and every generic name of this file was read from the installed InterProScan release and reviewed, the generic names with the naming tables (1.19.1), and the classes that give the roles meiotic_drive, stress_resistance and nonself_recognition with the papers those classes cite; the status records that reading, and no class, identifier, role, name or match changes with it. 1.20.0: the spore-killer class is the SPOK_N domain alone. The second identifier it read is a FAMILY entry over the same drivers whose own name is "Meiotic_Drive_Suppr_Kinase" (a kinase family; the drivers carry a kinase-like domain), and it also matches proteins far below a driver's length: replaying the reconciliation on the kept results, 37 proteins of 103 to 767 aa with no SPOK_N domain lose the role (24 become unknown_conserved, 8 signaling, 5 other_enzymatic) and 99 keep it, among them every shown driver length (SPOK1 734 aa, SPOK2 775, SPOK3 745, SPOK4 758, the two Fusarium poae drivers 823 and 851). The cost is the one 767 aa protein that carries the family and no domain. Three classes then read stress_resistance for a protein that detoxifies or sequesters a toxic compound and is neither an arsenic nor a formaldehyde enzyme of the two routes already read: the glutathione-dependent formaldehyde-activating enzyme family (the third enzyme of that pathway, which a Starship formaldehyde cluster carries beside the other two; 7 genes of the kept Starships move from other_enzymatic), the metallothionein family named after cmtA (1 gene of the kept genomes moves from unknown_conserved and keeps its InterPro name) and the phytochelatin synthase catalytic domain (no gene of the kept results). Measured by replay, no tool ran: 3 genes of the two genomes (2,200) and 42 of the 368 Starships (25,294) change role and class, and no level, EC number, flag, conflict or name changes in either set. 1.19.2: the comments on core_compatible say what the key means since annotation policies 1.66.0 (the class keeps its own role against a core call), and the comment on nlr_like no longer calls two SMIPS trans-AT genes polyketide synthase core genes (neither has a ketosynthase domain); no class, identifier, role, name or match changes; 1.19.1: the key product_name_curation_status (reviewed): the generic names of the classes were reviewed with the naming tables and kept as written; no class, identifier, role, name or match changes; 1.19.0: the key no_catalytic_residue, on the 15 classes that have no catalytic residue for the integrity check to read although `enzyme` is true (het_domain, helo_domain, chromatin_reader, cyclin, dnaj_co_chaperone, endosulfine, the ankyrin, F-box, BTB/POZ, leucine-rich-repeat, TPR, WD40 and kelch repeat classes, the kinase-like fold and the PTH11-like rhodopsin classes): such a gene is `not_applicable` where it was `not_assessed`, and the class alone no longer makes it an enzyme for e1_without_integrity_check; no role, level, class or EC changes. 1.18.0: classes for protein families that gave no role: the BCS1 mitochondrial chaperone class (ahead of the TCDB classes, so the class, the name and the role of the 3.A.28 family agree), eight family classes that give a role (an aminoglycoside phosphotransferase-like phosphotransferase, an OTU deubiquitinase, a phosphoribosyltransferase: other_enzymatic; a dynamin-like GTPase, a cyclin, an Hsp70 chaperone, a DnaJ co-chaperone, an endosulfine: other_cellular), ten classes that name a protein family and give no role (ankyrin repeat, F-box, BTB/POZ, leucine-rich repeat, TPR, WD40 repeat, kelch repeat, RING finger, protein-kinase-like fold, PTH11-like rhodopsin-domain proteins, after every other class), three kinase families added to protein_kinase and the BAH domain to chromatin_reader; every class `enzyme: true` with no `ec_prefixes`, so the EC check and the integrity label of a gene that gains one stay what they were; the key `product_name_last` (a class name read after every other naming rung), set on the ten classes that name a family and on the phosphotransferase and cyclin classes, so they name only a gene nothing else names; the BTB, RING, WD40, kelch and TPR classes match their own domain and repeat entries and no broad homologous superfamily (SKP1/BTB/POZ, RING/FYVE/PHD, WD40/YVTN, galactose oxidase/kelch, beta-propeller and TPR-like helical superfamilies); 1.17.0 (a KofamScan-assigned KO of these classes counts only when it is the protein's best-scoring KofamScan hit, `rank_by_score: [1]` in each KO identifier; the three pump classes give `transport`, the two enzyme classes `stress_resistance`; `nlr_like` states no ec_prefixes): thirteen classes for the seven new roles: spore_killer (meiotic_drive, after the transposable-element classes); arsenic_resistance_enzyme and formaldehyde_detoxification_enzyme (stress_resistance) and arsenite_efflux_transporter, heavy_metal_atpase and chromate_transporter (transport, ahead of the generic transport classes), all before the tailoring classes; nlr_like, het_domain and helo_domain (nonself_recognition), protein_kinase (signaling), histone_modifying_protein, chromatin_reader and dna_repair_replication_protein (dna_chromatin) (after the transcription_factor class, before the transport classes); no existing class changes; 1.16.0 (the web redesign shows both the catalytic family (GH, CE, PL or AA) and the CBM): the key `subclass_fallback_prefixes`; carbohydrate_active_enzyme takes `subclass_prefixes: [GH, CE, PL]` and cazy_auxiliary_activity `[AA]`, each with `subclass_fallback_prefixes: [CBM]`, so a CAZyme's subclass is its catalytic family and no longer the longest family id (4 genes of Fusarium avenaceum had a CBM); no class, role or match changes; 1.15.0 (the web redesign): the key `subclass_prefixes`, set for glycosyltransferase together with `subclass_from: cazy_family`: a glycosyltransferase's subclass is the GT family dbCAN recorded for the gene (13 of 13 on Fusarium avenaceum had none, although its class comes from a Pfam identifier); no class, role or match changes; 1.14.0 (a confirmed E1 reference yields too): the `match.fallback` identifiers also yield to a confirmed E1 reference (any function; reconciliation's own e1_rows), no change to this file's classes; 1.13.0 (a fallback identifier ranks below a functional class): the key `match.fallback` (identifiers that give a class only for a gene with no other class), set for transposable_element: the signatures of kind te_fallback in resources/tf/te_signatures_added.tsv; 1.12.0 (the CCHC knuckle and the RNase H domain join the transposable-element classes): resources/tf/te_signatures_added.tsv moves the CCHC zinc knuckle (Pfam PF00098, InterPro IPR001878) and the RNase H domain (Pfam PF00075, InterPro IPR002156) from kind excluded into the class transposable_element (role te_derived); the broad structural superfamilies (the RNase H-like IPR012337, IPR036397, the CCHC IPR036875, the DNA/RNA polymerase superfamily) are not signatures of that table and match no class; 1.11.0: `subclass_prefer`, set for transcription_factor: the family label of a TF call is a domain or family row of the list before a homologous-superfamily one (13 Starship genes had taken IPR046347 and the like for their cd14688); 1.10.0: the class transposable_element also matches the signatures of resources/tf/te_signatures_added.tsv (`signature_table`, kind te_specific: Pfam PF03184, PF13358, PF05699, PF14214, PF25597, PF22936, PF30863, PF30901, PF16297 and InterPro IPR038717, IPR047655, IPR001584, the last so that a gene that reaches the integrase catalytic core through a member other than Pfam rve is covered), and the new class domesticated_transposase (role te_derived, before transposable_element) matches the kind domesticated (InterPro IPR050863, the CENP-B family), so a protein of a domesticated-transposase family is te_derived and its class label says so; 1.9.0: `label_step_0`, the label of a class on a Starship sequence (Gene Prediction's output), set for starship_captain: "Starship captain (tyrosine recombinase)" against the genome's "candidate Starship captain ..."; 1.8.0: the class starship_family_component (the genes of starfish's other five families on a Starship sequence, role starship_machinery, matched by a starship_family_gene row) beside starship_captain; 1.7.0: ec_defines, the EC groups that define a class (P1 names a class for a gene with none from its E1 reference's EC numbers); 1.6.0: a TCDB row names a transport class only when it casts a transport vote (tcdb_transport_vote, written by reconciliation from resources/tcdb/transport_calls.yaml: the solute subclasses 1.A, 1.B, 2.A, 3.A minus a list of families and entries that hold enzymes or machinery), so tcdb_transport_system takes no class 4 or 5, 1.C, 1.I or 3.D family and tcdb_putative_transport_system (class 9) matches nothing while the data lists no putative class; 1.5.0: every class has a product_name (policy P18, rung N4); 1.4.0: TCDB class 9 is its own class, tcdb_putative_transport_system (the policies cap it at E4 unless a TC subfamily is reached); 1.3.0: PF00135 COesterase joins the alpha/beta-hydrolase class; 1.2.0: the peptidase class takes no MEROPS non-peptidase homologue; 1.1.0: the cazy_consensus identifier of the three CAZy classes
 # curation_status: confirmed. The maintainers went through the whole table: every class, the identifiers it matches, its default role and the order of the classes,
 # with the twelve choices behind it stated one by one (docs/bgc_annotate.md section 6.2, docs/features_and_rules.md rules BA-51 and BA-58). `confirmed` reads as
 # `reviewed` does: nothing is computed differently, and every report records it (metadata.reconciliation.resources).
@@ -116,15 +115,15 @@ product_name_curation_status: reviewed
 sources:
   pfam: "InterPro API, entry/pfam, read 2026-10-21 (Pfam 38.2 names as InterProScan 6.0.3.0 wrote them)"
   antismash: "antiSMASH 8.0.4 hmm_detection/data/hmmdetails.txt and its nrps_pks_domains names"
-  te_domains: "resources/tf/te_domains.tsv (T276)"
-  te_signatures_added: "resources/tf/te_signatures_added.tsv (T776; InterPro 110.0 and Pfam 38.2 as installed with InterProScan 6.0.3.0)"
-  tcdb: "TCDB class names as T274's rows carry them (tc_class, tc_class_name)"
+  te_domains: "resources/tf/te_domains.tsv"
+  te_signatures_added: "resources/tf/te_signatures_added.tsv (InterPro 110.0 and Pfam 38.2 as installed with InterProScan 6.0.3.0)"
+  tcdb: "TCDB class names as the rows of the tcdb annotator carry them (tc_class, tc_class_name)"
 
 classes:
   # ---------------------------------------------------------------- scaffold_biosynthesis
   - id: starship_captain
     label: candidate Starship captain (tyrosine recombinase)
-    # T634 (board decision 74): on a Starship sequence (Step 0's output) a starfish YR call is a captain; on a whole genome it stays a candidate (one genome delimits no element)
+    # On a Starship sequence (Gene Prediction's output) a starfish YR call is a captain; on a whole genome it stays a candidate (one genome delimits no element)
     label_step_0: Starship captain (tyrosine recombinase)
     role: starship_machinery
     product_name: null  # a candidate, not a call: the name is left to rung N6
@@ -132,7 +131,7 @@ classes:
     match:
       any:
         feature: [{type: starship_captain}]
-  # T628 (board decision 72, D6, D7): the genes of starfish's other five families (DUF3723, FRE, MYB, NLR, PLP) on a Starship sequence; the name is rung N0's
+  # The genes of starfish's other five families (DUF3723, FRE, MYB, NLR, PLP) on a Starship sequence; the name is rung N0's
   - id: starship_family_component
     label: Starship component (starfish gene family)
     role: starship_machinery
@@ -141,6 +140,22 @@ classes:
     match:
       any:
         feature: [{type: starship_family_gene}]
+  # The two subunits of the fungal type I fatty acid synthase (FAS1, the beta subunit, and FAS2, the alpha subunit). The alpha subunit carries a ketosynthase domain, which the next class
+  # matches: listed first, this class keeps such a gene from reading "polyketide synthase". Six Pfam domains that only the two subunits carry (names and types read from the installed
+  # InterProScan 6.0.3.0, InterPro 110.0 / Pfam 38.2): PF18325 Fas_alpha_ACP, PF18314 FAS_I_H, PF08354 Fas1-AflB-like_hel, PF17828 FAS_N, PF17951 FAS_meander, PF22235 FAS1_thioest_ins.
+  # The role is other_enzymatic: the family does not tell the synthase of primary metabolism from the one a cluster carries for its own starter unit (the aflatoxin and
+  # sterigmatocystin clusters each hold a pair of subunits), and a characterized reference at E1 still decides for such a gene. `core_compatible`: a detector anchors on the
+  # ketosynthase domain (SMIPS calls it PKS), and that call does not make the gene a scaffold gene. No generic name: the InterPro and KEGG rungs name the subunit.
+  - id: fatty_acid_synthase
+    label: fungal type I fatty acid synthase subunit
+    role: other_enzymatic
+    product_name: null  # named by the KEGG and InterPro rungs (the subunit, alpha or beta)
+    enzyme: true
+    ec_prefixes: ["2.3.1.", "1.1.1.", "1.3.1.", "4.2.1.", "3.1.2.", "2.7.8."]  # the activities of the two subunits (EC 2.3.1.86 and its partial reactions)
+    core_compatible: true
+    match:
+      any:
+        pfam: [PF18325, PF18314, PF08354, PF17828, PF17951, PF22235]  # Fas_alpha_ACP, FAS_I_H, Fas1-AflB-like_hel, FAS_N, FAS_meander, FAS1_thioest_ins
   - id: polyketide_synthase
     label: type I polyketide synthase
     role: scaffold_biosynthesis
@@ -212,7 +227,7 @@ classes:
         pfam: [PF05141]  # DIT1_PvcA
         antismash: [DIT1_PvcA]
   # ---------------------------------------------------------------- te_derived (§6.1 rule 3)
-  # T776 (the user's Q2 of 2026-11-11): a domesticated-transposase family takes te_derived (the role names an origin) and its class label says so. It is
+  # A domesticated-transposase family takes te_derived (the role names an origin) and its class label says so. It is
   # listed first so a gene that carries such a family reads "domesticated"; the transposable-element-specific signatures are the next class's.
   - id: domesticated_transposase
     label: transposable-element-derived protein of a domesticated-transposase family (CENP-B-like)
@@ -231,18 +246,18 @@ classes:
       any:
         pfam_table: tf/te_domains.tsv
         signature_table: {file: tf/te_signatures_added.tsv, kind: te_specific}
-      # T788 (the user, 2026-11-12, "Rank below functional" and "Also an E1 reference"): the CCHC zinc knuckle (PF00098, IPR001878) and the RNase H domain (PF00075, IPR002156) give this class only for a gene that has no other class and no confirmed E1 reference
+      # Ranked below every functional class and every confirmed E1 reference: the CCHC zinc knuckle (PF00098, IPR001878) and the RNase H domain (PF00075, IPR002156) give this class only for a gene that has no other class and no confirmed E1 reference
       fallback:
         signature_table: {file: tf/te_signatures_added.tsv, kind: te_fallback}
-  # ---------------------------------------------------------------- meiotic_drive and stress_resistance (T826, the user's decisions of 2026-11-20)
+  # ---------------------------------------------------------------- meiotic_drive and stress_resistance
   # Seven roles for genes whose function is known and is not biosynthetic. Every identifier below was read from the installed InterProScan 6.0.3.0 (InterPro 110.0, `data/interpro/110.0/entries.json`: the name, the
-  # type and the entry a member signature is integrated in), and a KO from the kept KofamScan rows; every class is `curation_status: proposed` like the rest of this file. The two blocks of T826 differ in place:
+  # type and the entry a member signature is integrated in), and a KO from the kept KofamScan rows; every class carries this file's curation_status. The two blocks differ in place:
   # a spore killer outranks everything below it (a SPOK protein has a kinase domain), and the stress classes come BEFORE the tailoring and transport classes. The enzymes (arsenic, formaldehyde) read
-  # `stress_resistance`; a PUMP that exports a toxic compound (the arsenite, chromate and P1B-type heavy-metal classes) reads `transport` (the user's decision of 2026-11-20: its mechanism is transport and the
+  # `stress_resistance`; a PUMP that exports a toxic compound (the arsenite, chromate and P1B-type heavy-metal classes) reads `transport` (its mechanism is transport and the
   # resistance is the consequence), is listed ahead of the generic transport classes so its class, subclass and name are the specific ones, and is subject to P7's transport gate like any transport role. `enzyme: true`
-  # is set on every class of T826 but the two transporters: it keeps the integrity (`not_assessed` without a row) and the EC check of a gene that gains a class what they were (T826 changes the role of a gene and
+  # is set on every class of these blocks but the two transporters: it keeps the integrity (`not_assessed` without a row) and the EC check of a gene that gains a class what they were (these classes change the role of a gene and
   # its class, nothing else), and a class that is no enzyme family may say `false` later.
-  # The SPOK_N domain is required. The shown drivers are large proteins (SPOK1 734 aa, SPOK2 775, SPOK3 745, SPOK4 758, the Fusarium poae drivers 805 and 851, the
+  # The SPOK_N domain is required. The shown drivers are large proteins (SPOK1 734 aa, SPOK2 775, SPOK3 745, SPOK4 758, the Fusarium poae drivers 823 and 851, the
   # Fusarium vanettenii homolog 696) that carry the domain beside their kinase domain; the PANTHER family alone (6,546 fungal proteins against 2,158 for the domain)
   # also names small kinases of the same clade, and on the kept results it gave this role to 37 proteins of 103 to 498 aa with no SPOK_N domain, five of them with the
   # aminoglycoside-phosphotransferase family, three with the lipopolysaccharide-kinase family and one an ABC1 kinase. Such a gene now reads as the kinase it looks like
@@ -449,7 +464,7 @@ classes:
     enzyme: true
     ec_prefixes: ["2.4."]
     ec_defines: ["2.4."]  # ENZYME subclass 2.4: glycosyltransferases
-    subclass_from: cazy_family  # T791: the GT family dbCAN recorded (a gene whose class comes from PF00201 alone has none)
+    subclass_from: cazy_family  # the GT family dbCAN recorded (a gene whose class comes from PF00201 alone has none)
     subclass_prefixes: [GT]
     match:
       any:
@@ -560,13 +575,13 @@ classes:
     product_name: null  # named from its DNA-binding domain (family_name_templates.yaml tf), never from the class
     enzyme: false
     subclass_from: tf_dbd_family
-    subclass_prefer: {homologous_superfamily_only: [null]}  # T779: a domain or family entry of the list before a homologous superfamily
+    subclass_prefer: {homologous_superfamily_only: [null]}  # a domain or family entry of the list before a homologous superfamily
     match:
       any:
         feature:
           - {type: tf_candidate, ids: [tf]}
           - {type: tf_known_ortholog}
-  # ---------------------------------------------------------------- nonself_recognition, signaling and dna_chromatin (T826, the user's decisions of 2026-11-20)
+  # ---------------------------------------------------------------- nonself_recognition, signaling and dna_chromatin
   # After the transcription-factor class: a gene with a TF call keeps `regulation` (a kinase with a TF call, an NLR-like family hit on a C2H2 zinc-finger protein). Before the transport classes and the
   # other_enzymatic classes, so a kinase or a DNA-repair enzyme is not read as a transporter or an enzyme of no role. The transposable-element classes are listed earlier, so a chromodomain, a BRCT domain or an
   # RNase H on a retrotransposon protein stays te_derived, and starfish's genes keep starship_machinery by P5, whatever their domains.
@@ -662,7 +677,7 @@ classes:
     enzyme: false
     ec_prefixes: ["7."]
     subclass_from: transporter_tc
-    subclass_qualifier: {tcdb_transport_vote: [true]}  # T539: a TC family that is no transport call is no subclass of a transporter
+    subclass_qualifier: {tcdb_transport_vote: [true]}  # a TC family that is no transport call is no subclass of a transporter
     match:
       any:
         pfam: [PF07690, PF00083]  # MFS_1, Sugar_tr
@@ -745,7 +760,7 @@ classes:
     ec_prefixes: ["3.4."]
     ec_defines: ["3.4."]  # ENZYME subclass 3.4: peptidases
     subclass_from: peptidase_family
-    # T477: a MEROPS family row names the class only when its best hit is a peptidase unit (inhibitor false) and not a
+    # A MEROPS family row names the class only when its best hit is a peptidase unit (inhibitor false) and not a
     # non-peptidase homologue (identifier X.9nn: a protein of a peptidase family that lacks catalytic residues, e.g. S33.971
     # epoxide hydrolase, C56.972 FGAM synthase, S09.979 acetylcholinesterase); such a row is not the peptidase's family either.
     # There is no inhibitor class: an inhibitor unit's row (inhibitor true) names none.
@@ -761,7 +776,7 @@ classes:
     product_name: null  # named from its CAZy family (family_name_templates.yaml cazy)
     enzyme: true
     subclass_from: cazy_family
-    subclass_prefixes: [GH, CE, PL]  # T810: the catalytic family; a gene with a carbohydrate-binding module and no catalytic family takes the module
+    subclass_prefixes: [GH, CE, PL]  # the catalytic family; a gene with a carbohydrate-binding module and no catalytic family takes the module
     subclass_fallback_prefixes: [CBM]
     match:
       any:
@@ -774,7 +789,7 @@ classes:
     enzyme: true
     cazy_auxiliary_activity: true
     subclass_from: cazy_family
-    subclass_prefixes: [AA]  # T810: the auxiliary-activity family; a module-only gene takes the module
+    subclass_prefixes: [AA]  # the auxiliary-activity family; a module-only gene takes the module
     subclass_fallback_prefixes: [CBM]
     match:
       any:
@@ -782,7 +797,7 @@ classes:
         cazy_consensus: [AA]
   # ---------------------------------------------------------------- protein families that give a role (other_cellular, other_enzymatic)
   # Families whose function is known from the family alone and is no biosynthetic role. Every identifier is an InterPro entry (name, type and members read from the installed InterProScan 6.0.3.0, InterPro 110.0),
-  # matched through any member integrated in it; every class is `curation_status: proposed` (this file's). A class that rests on a paper cites it above the class (checked through doi.org: title, journal, year, first
+  # matched through any member integrated in it; every class carries this file's curation_status. A class that rests on a paper cites it above the class (checked through doi.org: title, journal, year, first
   # author; the abstract read for what it says of the family). `enzyme: true` with no `ec_prefixes` on every class: a class of a family says nothing of a gene's reaction, so the EC check and the integrity label of a
   # gene that gains the class stay what they were. The classes come after every class above and before the TCDB classes: a TCDB family alone ranks below the domain and family classes.
   #
@@ -902,11 +917,11 @@ classes:
     subclass_qualifier: {tcdb_transport_vote: [true]}
     match:
       any:
-        # T539 (the user's decision of 2026-10-29): a TC family of the solute-transport subclasses 1.A, 1.B, 2.A and 3.A that is not on the list of families and
+        # A TC family of the solute-transport subclasses 1.A, 1.B, 2.A and 3.A that is not on the list of families and
         # entries that hold enzymes or machinery (resources/tcdb/transport_calls.yaml). Reconciliation writes tcdb_transport_vote on its view of each TCDB row from
         # that data, so this class, P7 and the BGC summary share ONE answer; a row that does not vote stays evidence and names no class.
         feature: [{type: transporter_tc, qualifier: {tcdb_transport_vote: [true], tc_class: ["1", "2", "3", "4", "5"]}}]
-  # TCDB class 9, "Incompletely Characterized Transport Systems" (T485, comparison row B17): a family of it names a transport system
+  # TCDB class 9, "Incompletely Characterized Transport Systems": a family of it names a transport system
   # that TCDB itself does not characterize, so the policies cap its family rows at E4 (P7: a TC subfamily lifts the cap), and at E4
   # the class gives no role (role_giving_max_level); at E3, through a subfamily, it is a transport role as class 1-5 are.
   - id: tcdb_putative_transport_system
@@ -919,7 +934,7 @@ classes:
     subclass_qualifier: {tcdb_transport_vote: [true]}
     match:
       any:
-        # T539: only while the transport-call data lists class 9 among its putative_classes (it lists none: 2 true to 57 false calls with a helix), so this class matches nothing.
+        # Only while the transport-call data lists class 9 among its putative_classes (it lists none: 2 true to 57 false calls with a helix), so this class matches nothing.
         feature: [{type: transporter_tc, qualifier: {tcdb_transport_vote: [true], tc_class: ["9"]}}]
   - id: tcdb_accessory_factor
     label: accessory factor of a transport system (TCDB class 8)
@@ -934,7 +949,7 @@ classes:
   # Repeats, adaptor domains and folds that occur in every functional category, so the family alone says what kind of protein a gene is and not what it does: the class names the protein and gives no role (§6.1
   # rule 3: such a gene stays unknown_conserved). The F-box, RING and BTB proteins are adaptors and enzymes of the ubiquitin system, and no protein-turnover role exists to give them. The classes are the last of
   # the map, after the TCDB classes, so no class above, and no role a class above gives, ever yields to one of them. Each name is the one InterPro's repeat, domain or superfamily entry already gives most
-  # of these genes, and is read last (`product_name_last: true`): a gene that carried the signature and no name takes it, a gene any other rung names keeps that name. `enzyme: true` and no `ec_prefixes`, as above.
+  # of these genes, and is read last (`product_name_last: true`; the PTH11-like class excepted, see there): a gene that carried the signature and no name takes it, a gene any other rung names keeps that name. `enzyme: true` and no `ec_prefixes`, as above.
   # A class matches its own repeat or domain entries, never a broad homologous superfamily (SKP1/BTB/POZ, RING/FYVE/PHD, WD40/YVTN, galactose oxidase/kelch, the TPR-like helical fold): such a fold is shared
   # by proteins of other kinds (SKP1 and the HAC6 family, the PHD and FYVE fingers, the 7-bladed lactonases and cycloisomerases, Est1 and the kinesin light chains) and gives no class.
   - id: ankyrin_repeat_protein
@@ -1035,14 +1050,14 @@ classes:
       none:
         interpro: [IPR051035]  # the altered-inheritance-of-mitochondria family keeps the name its own entry gives
   # The fungal rhodopsin-domain membrane proteins of the PTH11 family (Pezizomycotina; seven transmembrane helices). The InterPro family IPR052337 is named after a toxin-cluster protein, which says nothing of the
-  # function: the class names the family and claims no function, so it gives no role.
+  # function: the class names the family and claims no function, so it gives no role. Its name is read at rung N4, ahead of the InterPro rung, unlike the nine classes above:
+  # the entry's own name ("Rhodopsin domain, fungi") names every carrier "rhodopsin domain-containing protein", which says a fold these proteins are not known by.
   # References (doi.org, 2026-12-02): Kulkarni et al., Genome Biology 2005, 10.1186/gb-2005-6-3-r24 (PTH11 and the 60 proteins related to it in Magnaporthe grisea form a family of GPCR-like proteins specific to the
   # Pezizomycotina); DeZwaan et al., The Plant Cell 1999, 10.1105/tpc.11.10.2013 (Pth11p is a plasma-membrane protein required for appressorium differentiation).
   - id: pth11_like_rhodopsin_protein
     label: PTH11-like fungal rhodopsin-domain protein
     role: null
     product_name: "PTH11-like integral membrane protein"  # the family, not the fold: the entries' rhodopsin-domain name says nothing of the function
-    product_name_last: true
     enzyme: true
     no_catalytic_residue: true
     match:

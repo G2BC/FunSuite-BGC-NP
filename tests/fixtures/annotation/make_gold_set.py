@@ -14,6 +14,10 @@ Every value written comes from pinned sources, never from memory:
   sentence of its FUNCTION comment the role rests on; the builder checks that the sentence is in that version of the
   entry, under the evidence code ECO:0000269 (experimental evidence in a publication), and records the code and its
   references.
+* **Literature labels** (``literature_labels.tsv``): proteins whose function a paper shows by experiment and that
+  Swiss-Prot does not hold. Each is pinned by the GenBank protein accession its authors deposited (with its version)
+  and by its sequence key, with the paper (PubMed id, DOI) and the sentence of the paper the role rests on; the
+  builder fetches the protein from NCBI and checks the accession, the organism and the sequence key.
 
 Rules (spec §4.3): a gene's expected role is the role ``annotation_vocab.yaml`` maps its MIBiG function category to;
 ``Other`` maps to ``other_enzymatic`` only when its ``details`` name an enzymatic activity (a word in ``-ase``), else the
@@ -29,7 +33,7 @@ Run from the repository root, with the package importable (nothing here is a pip
 
     PYTHONPATH=src python tests/fixtures/annotation/make_gold_set.py --download-dir <a scratch directory>
 
-It reads ``uniprot_labels.tsv`` and ``label_corrections.tsv`` next to this file and writes ``tiny.faa`` and ``gold/``
+It reads ``uniprot_labels.tsv``, ``literature_labels.tsv`` and ``label_corrections.tsv`` next to this file and writes ``tiny.faa`` and ``gold/``
 there (``--out`` elsewhere);
 ``gold/leakage.tsv`` is also kept, byte for byte, as ``src/funsuite_bgc_np/resources/refhits/leakage.tsv`` (copy it
 after a run). The outputs are sorted and carry no date,
@@ -105,6 +109,8 @@ MIBIG_FILES: tuple[PinnedFile, ...] = (
 UNISAVE_URL = "https://rest.uniprot.org/unisave/{accession}?format=txt&versions={version}"
 UNIPROT_SEARCH_URL = "https://rest.uniprot.org/uniprotkb/search"
 UNIPROT_LICENCE = "CC BY 4.0 (https://ftp.uniprot.org/pub/databases/uniprot/LICENSE)"
+#: One protein record of GenBank by its accession and version (a record at a version never changes).
+NCBI_PROTEIN_URL = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=protein&id={accession}&rettype=fasta&retmode=text"
 
 # --------------------------------------------------------------------------------------------------------------------
 # Selections
@@ -444,9 +450,10 @@ DISPOSITION_LABEL_KEPT = "label_kept"
 DISPOSITION_LABEL_CORRECTED = "label_corrected"
 #: The ``role_rule`` of a negative control: it has no expected role, and any biosynthetic role given to it is a false positive.
 NEGATIVE_CONTROL_RULE = "control:no-biosynthetic-role"
-#: Where a label comes from (``label_source``): MIBiG's gene functions, or a Swiss-Prot function statement.
+#: Where a label comes from (``label_source``): MIBiG's gene functions, a Swiss-Prot function statement, or a paper.
 SOURCE_MIBIG = "mibig"
 SOURCE_UNIPROT = "uniprot"
+SOURCE_LITERATURE = "literature"
 #: ECO:0000269, "experimental evidence used in manual assertion" (a result published in a paper): the evidence a
 #: Swiss-Prot statement must carry to give a label.
 EXPERIMENTAL_ECO = "ECO:0000269"
@@ -466,6 +473,13 @@ LABEL_ROLES: tuple[str, ...] = (
     "other_enzymatic",
     "resistance_immunity",
 )
+#: The labels read from a paper: proteins of the roles above that Swiss-Prot does not hold (``literature_labels.tsv``).
+LITERATURE_FILE = HERE / "literature_labels.tsv"
+LITERATURE_COLUMNS: tuple[str, ...] = (
+    "role", "protein_accession", "seq_key", "basis", "gene", "organism", "nucleotide_accession", "pmid", "doi", "evidence_sentence",
+)
+#: A GenBank protein accession with its version (three letters and five digits, or three letters and seven digits).
+_GENBANK_PROTEIN = re.compile(r"[A-Z]{3}\d{5}(?:\d{2})?\.\d+")
 _FUNGI = "(reviewed:true) AND (taxonomy_id:4751)"
 _PEZIZOMYCOTINA = "(reviewed:true) AND (taxonomy_id:147538)"
 #: The queries the candidates of each role came from (UniProt release 2026_04, 2026-11-04); each protein was then picked by reading
@@ -1075,6 +1089,82 @@ def fetch_label(label: UniProtLabel, download_dir: Path) -> tuple[UniProtEntry, 
     return entry, evidence[0], evidence[1]
 
 
+@dataclass(frozen=True)
+class LiteratureLabel:
+    """One protein whose function a paper shows by experiment and that Swiss-Prot does not hold: pinned by the GenBank
+    protein accession its authors deposited (with its version) and its sequence key, with the paper and the sentence of
+    the paper the role rests on. ``basis`` names why that role and what kind of experiment it is (``literature:<basis>``)."""
+
+    role: str
+    accession: str
+    seq_key: str
+    basis: str
+    gene: str
+    organism: str
+    nucleotide: str
+    pmid: str
+    doi: str
+    sentence: str
+
+
+def read_literature_labels(path: Path = LITERATURE_FILE) -> list[LiteratureLabel]:
+    """The pins of ``literature_labels.tsv``, checked for shape (the proteins are checked against NCBI by the build)."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    if tuple(lines[0].split("\t")) != LITERATURE_COLUMNS:
+        raise SystemExit(f"{path} does not have the columns {', '.join(LITERATURE_COLUMNS)}")
+    labels = []
+    for number, line in enumerate(lines[1:], start=2):
+        fields = line.split("\t")
+        if len(fields) != len(LITERATURE_COLUMNS):
+            raise SystemExit(f"{path}:{number}: {len(fields)} fields, expected {len(LITERATURE_COLUMNS)}")
+        label = LiteratureLabel(*fields)
+        if label.role not in LABEL_ROLES:
+            raise SystemExit(f"{path}:{number}: {label.role!r} is not one of the roles {', '.join(LABEL_ROLES)}")
+        if not re.fullmatch(r"[0-9a-f]{64}", label.seq_key) or not _GENBANK_PROTEIN.fullmatch(label.accession) or not label.basis.startswith("literature:"):
+            raise SystemExit(f"{path}:{number}: a malformed sequence key, protein accession (it carries its version) or basis")
+        if not label.pmid.isdigit() or not label.doi.startswith("10.") or not (label.gene and label.organism and label.nucleotide and label.sentence):
+            raise SystemExit(f"{path}:{number}: a label names its gene, organism, nucleotide record, PubMed id, DOI and sentence")
+        labels.append(label)
+    if len({label.accession for label in labels}) != len(labels) or len({label.seq_key for label in labels}) != len(labels):
+        raise SystemExit(f"{path}: a protein is pinned twice")
+    return labels
+
+
+def parse_ncbi_fasta(text: str) -> tuple[str, str, str, str]:
+    """``(accession, title, organism, sequence)`` of a one-record protein FASTA as NCBI writes it (``>ACC.V title [Organism]``)."""
+    lines = text.strip().splitlines()
+    match = re.fullmatch(r">(\S+) (.+) \[([^\[\]]+)\]", lines[0]) if lines else None
+    if match is None or sum(1 for line in lines if line.startswith(">")) != 1:
+        raise ValueError("not one protein record with a title and an organism")
+    return match.group(1), match.group(2), match.group(3), "".join(line.strip() for line in lines[1:])
+
+
+def fetch_literature_label(label: LiteratureLabel, download_dir: Path) -> tuple[str, str]:
+    """The title and the sequence of a literature label's protein, from NCBI (downloaded once into ``download_dir``),
+    checked: the pinned accession and version, the pinned organism and the pinned sequence key."""
+    cache = download_dir / "ncbi" / f"{label.accession}.fasta"
+    if not cache.exists():
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        url = NCBI_PROTEIN_URL.format(accession=urllib.parse.quote(label.accession))
+        print(f"downloading {url}", file=sys.stderr)
+        cache.write_bytes(_get(url))
+    try:
+        accession, title, organism, sequence = parse_ncbi_fasta(cache.read_text(encoding="utf-8"))
+    except ValueError as error:
+        raise SystemExit(f"GenBank {label.accession}: {cache} is {error}; delete it to download again") from error
+    problems = []
+    if accession != label.accession:
+        problems.append(f"the record is {accession}")
+    if organism != label.organism:
+        problems.append(f"organism {organism!r}, pinned {label.organism!r}")
+    key = sequence_key(sequence)
+    if key != label.seq_key:
+        problems.append(f"sequence key {key}, pinned {label.seq_key}")
+    if problems:
+        raise SystemExit(f"GenBank {label.accession} ({label.role}): " + "; ".join(problems))
+    return title, sequence
+
+
 def requery_labels(labels: Sequence[UniProtLabel]) -> None:
     """Re-run the candidate queries of each role today and print how many of the role's pinned proteins each returns."""
     for role, queries in LABEL_QUERIES.items():
@@ -1309,17 +1399,45 @@ def uniprot_label_rows(download_dir: Path) -> list[dict]:
     return rows
 
 
+def literature_label_rows(download_dir: Path) -> list[dict]:
+    """The positive rows of the literature labels, each fetched from NCBI by its pinned accession and checked."""
+    rows = []
+    for label in sorted(read_literature_labels(), key=lambda item: (item.role, item.accession)):
+        title, sequence = fetch_literature_label(label, download_dir)
+        rows.append({
+            "gene": label.gene,
+            "protein_accession": label.accession,
+            "seq_key": label.seq_key,
+            "expected_role": label.role,
+            "curation_status": CURATION_AUTO,
+            "control": "positive",
+            "selection": f"literature_label:{label.role}",
+            "role_rule": label.basis,
+            "organism": label.organism,
+            "length": len(sequence),
+            "product": title,
+            "label_source": SOURCE_LITERATURE,
+            "evidence_references": f"PubMed:{label.pmid};doi:{label.doi};GenBank:{label.nucleotide}",
+            "evidence_sentence": label.sentence,
+            "_sequence": sequence,
+        })
+    return rows
+
+
 def check_label_collisions(labels: Sequence[dict], others: Sequence[dict]) -> None:
-    """A Swiss-Prot label must be a protein no other row of the gold table already is (same sequence or accession)."""
+    """A Swiss-Prot or literature label must be a protein no other row of the gold table already is (same sequence or
+    accession), another label included."""
     seen: dict[str, str] = {}
     for row in others:
         seen[row["seq_key"]] = f"{row['control']} {row['gene']}"
         if row.get("uniprot_accession"):
             seen[row["uniprot_accession"]] = f"{row['control']} {row['gene']}"
     for row in labels:
-        for key in (row["seq_key"], row["uniprot_accession"]):
+        accession = row.get("uniprot_accession") or row["protein_accession"]
+        for key in (row["seq_key"], accession):
             if key in seen:
-                raise SystemExit(f"UniProt label {row['uniprot_accession']} ({row['expected_role']}) is already a row: {seen[key]}")
+                raise SystemExit(f"label {accession} ({row['expected_role']}) is already a row: {seen[key]}")
+        seen[row["seq_key"]] = seen[accession] = f"label {row['gene']}"
 
 
 def conflicts(positives: Sequence[dict], others: Sequence[dict]) -> list[dict]:
@@ -1375,7 +1493,7 @@ def leakage_rows(rows: Sequence[dict]) -> list[dict]:
             "uniprot_accession": row.get("uniprot_accession", ""),
             "mibig_accession": row.get("mibig_accession", ""),
             "control": row["control"],
-            "source": "uniprot" if row.get("uniprot_accession") else f"mibig-{MIBIG_RELEASE}",
+            "source": "uniprot" if row.get("uniprot_accession") else "genbank" if row.get("label_source") == SOURCE_LITERATURE else f"mibig-{MIBIG_RELEASE}",
         }
     return [leakage[key] for key in sorted(leakage)]
 
@@ -1391,7 +1509,7 @@ def build(download_dir: Path, out_dir: Path) -> dict:
     positives, review = label_genes(chosen, entries, summaries, proteins, read_label_corrections())
     positives.sort(key=lambda row: (row["mibig_accession"], row["mibig_gene_id"]))
     others = uniprot_rows(download_dir)
-    labels = uniprot_label_rows(download_dir)
+    labels = [*uniprot_label_rows(download_dir), *literature_label_rows(download_dir)]
     check_label_collisions(labels, [*positives, *others])
     review += conflicts(positives, others)
     tiny = tiny_set(positives, others)
@@ -1444,6 +1562,8 @@ def summarize(rows: Sequence[dict], card_choice: dict, review_rows: Sequence[dic
         },
         "uniprot_entries": {row["uniprot_accession"]: int(row["uniprot_entry_version"])
                             for row in rows if row.get("uniprot_accession")},
+        "literature_proteins": {row["protein_accession"]: row["evidence_references"]
+                                for row in rows if row.get("label_source") == SOURCE_LITERATURE},
         "card_compounds": card_choice,
         "rows": len(rows),
         "by_control": dict(sorted(Counter(row["control"] for row in rows).items())),
@@ -1471,7 +1591,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     args.download_dir.mkdir(parents=True, exist_ok=True)
     summary = build(args.download_dir, args.out)
-    print(json.dumps({k: v for k, v in summary.items() if k not in ("mibig", "uniprot_entries")}, indent=2))
+    print(json.dumps({k: v for k, v in summary.items() if k not in ("mibig", "uniprot_entries", "literature_proteins")}, indent=2))
     return 0
 
 

@@ -139,11 +139,12 @@ ZERO_ALLOWED: dict[str, list[tuple[str | None, str]]] = {
     "scripts/starbase_batch/README.md": [("| Step 0 \u00b7 Gene Prediction | Predicts the genes", "the table that numbers every step: the other rows read Step 1 to Step 5")],
     "web/src/tests/genePredictionPage.test.mjs": [("'Step 0: Gene Prediction',", "the heading the page renders: the web's step label is its badge and its title")],
     "web/src/tests/frontendGuidelines.test.mjs": [("'Not run with Step 0: BGC Mining always skips BiG-SCAPE'", "a planted mutant: the guard must catch a step number typed in the launcher's note")],
+    "src/funsuite_bgc_np/resources/annotation_policies.yaml": [
+        ("the Starship captain role also comes from a Step 0 Pfam captain-family call", "the file's history of its older versions, kept as it was written"),
+    ],
     "src/funsuite_bgc_np/cassis.py": [("(steps 0-3,", "the steps of the upstream cassis.pl program, not of ours")],
     "tests/test_cassis.py": [("steps 0-3", "the steps of the upstream cassis.pl program, not of ours")],
     "tests/test_annotation_antismash_harvest.py": [("(card step 0-2)", "the steps of one task card, not one of the five")],
-    "src/funsuite_bgc_np/resources/annotation_policies.yaml": [(None, "its sha256 is part of reconciliation_version: a prose edit moves every annotation's version (change it with the next real policies version)")],
-    "src/funsuite_bgc_np/resources/annotation_class_map.yaml": [(None, "its sha256 is part of reconciliation_version (change it with the next real class-map version)")],
     "src/funsuite_bgc_np/resources/naming/starship_component_names.yaml": [(None, "its sha256 is part of reconciliation_version (and it quotes the user)")],
     "src/funsuite_bgc_np/resources/gene_prediction/build_pfam_lists.py": [
         ("Step 0's Pfam domain scan class `mobile_element_like`", "the HEADER it writes is the committed list's first line, whose sha256 the Gene Prediction report records"),

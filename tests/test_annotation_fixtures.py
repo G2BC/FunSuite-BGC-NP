@@ -1,7 +1,7 @@
 """The BGC Annotate gold set and tiny protein set (``tests/fixtures/annotation/``).
 
-The fixtures were written by ``tests/fixtures/annotation/make_gold_set.py`` from pinned MIBiG 4.0 and UniProtKB files
-(its README records them). These tests read only the committed files and the builder's pure rules: no network.
+The fixtures were written by ``tests/fixtures/annotation/make_gold_set.py`` from pinned MIBiG 4.0 and UniProtKB files and
+from two GenBank protein records a paper deposited (its README records them). These tests read only the committed files and the builder's pure rules: no network.
 """
 
 from __future__ import annotations
@@ -51,7 +51,7 @@ AMINO_ACIDS = re.compile(r"^[ACDEFGHIKLMNPQRSTVWYBXZUO]+$")
 #: The columns that only a MIBiG label fills.
 MIBIG_COLUMNS = ("mibig_accession", "compound", "mibig_entry_version", "mibig_gene_id", "mibig_functions",
                  "mibig_function_details", "mibig_evidence")
-#: The columns that only a Swiss-Prot label fills.
+#: The columns that only a Swiss-Prot label fills (a literature label fills the last two: no curator tagged its sentence with a code).
 EVIDENCE_COLUMNS = ("evidence_code", "evidence_references", "evidence_sentence")
 
 
@@ -130,6 +130,14 @@ def test_gold_table_columns_and_values() -> None:
             assert row["role_rule"].startswith("uniprot:") and row["organism"] and row["product"]
             assert all(row[column] for column in EVIDENCE_COLUMNS), row
             identity = (row["uniprot_accession"],)
+        elif row["control"] == "positive" and row["label_source"] == "literature":
+            assert row["expected_role"] in builder.LABEL_ROLES and row["expected_role"] in roles
+            assert row["selection"] == f"literature_label:{row['expected_role']}"
+            assert not any(row[column] for column in MIBIG_COLUMNS), row
+            assert not row["uniprot_accession"] and not row["uniprot_entry_version"] and not row["evidence_code"], row
+            assert row["role_rule"].startswith("literature:") and row["organism"] and row["product"] and int(row["length"]) > 0
+            assert row["evidence_references"] and row["evidence_sentence"]
+            identity = (row["protein_accession"],)
         elif row["control"] == "positive":
             assert row["label_source"] == "mibig" and not any(row[column] for column in EVIDENCE_COLUMNS), row
             assert re.fullmatch(r"BGC\d{7}", row["mibig_accession"]), row
@@ -216,8 +224,9 @@ def test_leakage_lists_every_gold_protein() -> None:
     }
     assert len(leakage) == len({(r["seq_key"], r["protein_accession"]) for r in leakage})
     for row in leakage:
-        assert row["source"] in ("uniprot", f"mibig-{builder.MIBIG_RELEASE}")
-        assert bool(row["mibig_accession"]) == (row["source"] != "uniprot")
+        assert row["source"] in ("uniprot", "genbank", f"mibig-{builder.MIBIG_RELEASE}")
+        assert bool(row["mibig_accession"]) == (row["source"] not in ("uniprot", "genbank"))
+        assert bool(row["uniprot_accession"]) == (row["source"] == "uniprot")
 
 
 def test_summary_is_the_count_of_the_tables() -> None:
@@ -478,7 +487,7 @@ def test_swiss_prot_labels_follow_their_pins_and_cover_the_roles_mibig_does_not(
         "nonself_recognition": 6,
         "meiotic_drive": 4,
         "virulence": 10,
-        "stress_resistance": 8,
+        "stress_resistance": 9,  # with cmtA, the copper metallothionein of Aspergillus fumigatus: the one label of the role from a filamentous ascomycete that is no plant-toxin enzyme
         "dna_chromatin": 10,
         "other_cellular": 10,
         "other_enzymatic": 10,
@@ -516,7 +525,95 @@ def test_swiss_prot_labels_are_in_the_leakage_list_so_benchmark_mode_can_leave_t
         assert (entry["protein_accession"], entry["uniprot_accession"], entry["control"], entry["source"]) == (
             row["uniprot_accession"], row["uniprot_accession"], "positive", "uniprot")
         assert entry["mibig_accession"] == ""
-    assert len(leakage) == 247
+    assert len(leakage) == 250
+
+
+def _literature_labels() -> list[dict]:
+    _, rows = _tsv("gold_expected.tsv")
+    return [row for row in rows if row["label_source"] == "literature"]
+
+
+def test_literature_labels_follow_their_pins_and_name_the_paper_and_the_deposited_record() -> None:
+    """A protein Swiss-Prot does not hold is labelled from the paper that shows its function: pinned by the GenBank protein accession
+    its authors deposited and by its sequence key, with the PubMed id, the DOI, the nucleotide record and the paper's own sentence.
+    The two spore-killer homologues of *Fusarium poae* are the first drivers of the role outside *Podospora*."""
+    labels = _literature_labels()
+    pins = sorted(builder.read_literature_labels(), key=lambda pin: (pin.role, pin.accession))
+    assert [(row["expected_role"], row["protein_accession"], row["seq_key"], row["role_rule"], row["gene"], row["organism"], row["evidence_sentence"])
+            for row in labels] == [(pin.role, pin.accession, pin.seq_key, pin.basis, pin.gene, pin.organism, pin.sentence) for pin in pins]
+    assert [(pin.gene, pin.accession, pin.nucleotide) for pin in pins] == [("FuSpok2", "XKR89369.1", "PQ540984.1"), ("FuSpok1", "XKR89370.1", "PQ540985.1")]
+    assert {pin.role for pin in pins} == {"meiotic_drive"} and {pin.basis for pin in pins} == {"literature:toxin-antidote-in-yeast"}
+    assert [int(row["length"]) for row in labels] == [851, 823]
+    for row, pin in zip(labels, pins, strict=True):
+        assert row["evidence_references"] == f"PubMed:{pin.pmid};doi:{pin.doi};GenBank:{pin.nucleotide}"
+        assert "\t" not in row["evidence_sentence"] and row["curation_status"] == "auto"
+    # no other row is the same protein, and both are in the leakage list (so benchmark mode leaves their sequences and near neighbours out)
+    _, rows = _tsv("gold_expected.tsv")
+    keys = Counter(row["seq_key"] for row in rows)
+    assert all(keys[row["seq_key"]] == 1 for row in labels)
+    _, leakage = _tsv("leakage.tsv")
+    by_key = {row["seq_key"]: row for row in leakage}
+    for row in labels:
+        entry = by_key[row["seq_key"]]
+        assert (entry["protein_accession"], entry["uniprot_accession"], entry["mibig_accession"], entry["control"], entry["source"]) == (
+            row["protein_accession"], "", "", "positive", "genbank")
+    summary = json.loads((GOLD_DIR / "summary.json").read_text(encoding="utf-8"))
+    assert summary["positives_by_source"] == {"literature": 2, "mibig": 151, "uniprot": 81}
+    assert set(summary["literature_proteins"]) == {"XKR89369.1", "XKR89370.1"}
+    assert summary["positives_by_role"]["meiotic_drive"] == 6 and summary["rows"] == 250
+
+
+def test_a_malformed_literature_pin_is_refused(tmp_path) -> None:
+    good = ["meiotic_drive", "ABC12345.1", "a" * 64, "literature:toxin-antidote-in-yeast", "geneA", "Fusarium sp.", "PQ000001.1", "1", "10.1/x", "A sentence."]
+    header = "\t".join(builder.LITERATURE_COLUMNS)
+
+    def read(*rows: list[str], head: str = header):
+        path = tmp_path / "pins.tsv"
+        path.write_text("\n".join([head, *("\t".join(row) for row in rows)]) + "\n", encoding="utf-8")
+        return builder.read_literature_labels(path)
+
+    assert [(label.role, label.accession) for label in read(good)] == [("meiotic_drive", "ABC12345.1")]
+    for index, value, why in (
+        (0, "not_a_role", "roles"),
+        (1, "ABC12345", "malformed"),  # an accession without its version is not a pin
+        (2, "short", "malformed"),
+        (3, "uniprot:x", "malformed"),
+        (7, "PMID1", "names its gene"),
+        (8, "doi.org/x", "names its gene"),
+        (9, "", "names its gene"),
+    ):
+        with pytest.raises(SystemExit, match=why):
+            read([*good[:index], value, *good[index + 1 :]])
+    with pytest.raises(SystemExit, match="fields"):
+        read(good[:9])
+    with pytest.raises(SystemExit, match="pinned twice"):
+        read(good, [*good[:2], "b" * 64, *good[3:]])
+    with pytest.raises(SystemExit, match="columns"):
+        read(good, head="role\tprotein_accession")
+
+
+def test_a_literature_protein_is_refused_when_ncbi_sends_another_record(tmp_path) -> None:
+    """The builder reads one FASTA record as NCBI writes it and checks it against the pin: a synthetic record, no network."""
+    assert builder.parse_ncbi_fasta(">ABC12345.1 spore killer protein 1 [Fusarium sp.]\nMKT\nAYI\n") == ("ABC12345.1", "spore killer protein 1", "Fusarium sp.", "MKTAYI")
+    for text in ("", "MKTAYI\n", ">ABC12345.1 no organism\nMKT\n", ">A.1 x [Y]\nMK\n>B.1 x [Y]\nMK\n"):
+        with pytest.raises(ValueError):
+            builder.parse_ncbi_fasta(text)
+    cache = tmp_path / "ncbi"
+    cache.mkdir()
+    (cache / "ABC12345.1.fasta").write_text(">ABC12345.1 spore killer protein 1 [Fusarium sp.]\nMKTAYI\n", encoding="utf-8")
+    pin = builder.LiteratureLabel("meiotic_drive", "ABC12345.1", sequence_key("MKTAYI"), "literature:x", "geneA", "Fusarium sp.", "PQ000001.1", "1", "10.1/x", "A sentence.")
+    assert builder.fetch_literature_label(pin, tmp_path) == ("spore killer protein 1", "MKTAYI")
+    from dataclasses import replace  # noqa: PLC0415
+
+    for changed, why in (
+        (replace(pin, seq_key="b" * 64), "sequence key"),
+        (replace(pin, organism="Fusarium poae"), "organism"),
+    ):
+        with pytest.raises(SystemExit, match=why):
+            builder.fetch_literature_label(changed, tmp_path)
+    (cache / "ABC12345.1.fasta").write_text(">ABC12345.2 spore killer protein 1 [Fusarium sp.]\nMKTAYI\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="the record is ABC12345.2"):
+        builder.fetch_literature_label(pin, tmp_path)
 
 
 def test_the_package_leakage_list_is_the_gold_tables() -> None:
@@ -628,6 +725,8 @@ def test_readme_records_every_pin_and_the_licences() -> None:
         assert f"{pick.accession} v{pick.entry_version}" in text, pick.accession
     for label in builder.read_uniprot_labels():
         assert f"{label.accession} v{label.entry_version}" in text, label.accession
+    for pin in builder.read_literature_labels():
+        assert pin.accession in text and pin.nucleotide in text and pin.seq_key in text and pin.doi in text, pin.accession
     assert builder.MIBIG_DOI in text and "CC BY 4.0" in text
     # UniProt's licence asks for its statement with each copy.
     assert "provided that this copyright statement is reproduced with each copy" in " ".join(text.split())

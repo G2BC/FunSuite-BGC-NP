@@ -173,8 +173,8 @@ class TestTheClassesAndTheirPrecedence:
 
     def test_the_order_of_the_class_map(self):
         at = self.ORDER.index
-        # the starfish classes, the scaffold classes and the two transposable-element classes stay first
-        first = ["starship_captain", "starship_family_component", "polyketide_synthase", "type_iii_polyketide_synthase", "nonribosomal_peptide_synthetase", "nrps_like", "terpene_cyclase", "dmats_prenyltransferase",
+        # the starfish classes, the scaffold classes (the fatty acid synthase ahead of the polyketide synthase it would read as) and the two transposable-element classes stay first
+        first = ["starship_captain", "starship_family_component", "fatty_acid_synthase", "polyketide_synthase", "type_iii_polyketide_synthase", "nonribosomal_peptide_synthetase", "nrps_like", "terpene_cyclase", "dmats_prenyltransferase",
                  "isocyanide_synthase", "domesticated_transposase", "transposable_element"]
         assert self.ORDER[: len(first)] == first
         stress = ["arsenic_resistance_enzyme", "arsenite_efflux_transporter", "heavy_metal_atpase", "chromate_transporter", "formaldehyde_detoxification_enzyme",

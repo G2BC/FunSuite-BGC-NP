@@ -1,12 +1,13 @@
-"""No sentence BGC Annotate writes for a reader names a card (T828, the user's "correct them" of 2026-11-21; T827 did the same for ``reconcile.py`` and ``ec_consensus.py``).
+"""No sentence BGC Annotate writes for a reader, and no value it writes into a report, names a project task.
 
-A reader of a report, an evidence table, an export or the run log has no card: ``(card T493)`` and ``(T479's rule)`` mean nothing to them. Policy ids (P1 to P20), rule ids and decision numbers are
+A reader of a report, an evidence table, an export or the run log has no task board: ``(card T123)`` and ``(T123's rule)`` mean nothing to them. Policy ids (P1 to P20) and rule ids are
 meaningful and stay. What stays beside them is not written for a reader: an exception message, an assertion message and the loader checks of a resource (``_require``), which a developer reads when a
-resource is wrong; the ids of the switches (``SWITCH_CARDS``, a record of which decision flips each) and of a MEROPS cap (``"T340"``, compared in code, never printed); comments and docstrings.
+resource is wrong; comments and docstrings.
 
-The scan is structural, so a new sentence cannot slip in under a name: every string literal of ``bgc_annotate/*.py`` that is not a docstring and holds a card number must stand in a ``raise``, an
-``assert``, a ``_require(...)`` call or be exactly a card id, or be in the short list below with its reason. The sentences of the helpers that reach a BGC Annotate summary (``interproscan``,
-``eggnog_fungi``) and of the data file whose reasons reach a gene's summary (``resources/tcdb/transport_calls.yaml``) are checked by value.
+The scan is structural, so a new sentence cannot slip in under a name: every string literal of ``bgc_annotate/*.py`` that is not a docstring and holds a task number must stand in a ``raise``, an
+``assert`` or a ``_require(...)`` call, or be in the short list below with its reason. A literal that is nothing but a task number is caught like a sentence: a value of that kind was once
+written into every report's ``metadata.reconciliation.switches``. The sentences of the helpers that reach a BGC Annotate summary (``interproscan``, ``eggnog_fungi``) and of the data file whose
+reasons reach a gene's summary (``resources/tcdb/transport_calls.yaml``) are checked by value, and so is the switches block of a report.
 """
 
 from __future__ import annotations
@@ -18,17 +19,17 @@ from pathlib import Path
 import yaml
 
 from funsuite_bgc_np import eggnog_fungi, interproscan
+from funsuite_bgc_np.bgc_annotate import reconcile
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "funsuite_bgc_np"
 CARD = re.compile(r"\bT\d{2,4}[a-z]?\b")
-CARD_ID = re.compile(r"^T\d{3}$")
-#: The literals that hold a card number and are neither an exception, an assertion, a loader check nor a bare card id: (file, start of the literal) -> why it stays.
+#: The literals that hold a task number and are neither an exception, an assertion nor a loader check: (file, start of the literal) -> why it stays.
 ALLOWED: dict[tuple[str, str], str] = {}
 DEVELOPER_CALLS = {"_require"}
 
 
 def card_literals(source: str, module: str) -> list[tuple[int, str]]:
-    """The non-docstring string literals of a module that name a card and are written for a reader (not in a ``raise``, an ``assert`` or a ``_require`` call, not a bare card id, not allowed)."""
+    """The non-docstring string literals of a module that name a card and are written for a reader (not in a ``raise``, an ``assert`` or a ``_require`` call, not allowed)."""
     tree = ast.parse(source)
     parents = {child: node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
     docstrings = set()
@@ -41,7 +42,7 @@ def card_literals(source: str, module: str) -> list[tuple[int, str]]:
     for node in ast.walk(tree):
         if not (isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docstrings and CARD.search(node.value)):
             continue
-        if CARD_ID.match(node.value) or any(module == name and node.value.startswith(start) for (name, start) in ALLOWED):
+        if any(module == name and node.value.startswith(start) for (name, start) in ALLOWED):
             continue
         context, developer = node, False
         while context in parents:
@@ -75,7 +76,7 @@ def test_the_scan_catches_what_it_is_for_and_lets_a_developer_message_stay():
     assert card_literals('raise ValueError("the table is wrong (T123)")\n', "x.py") == []
     assert card_literals('assert ok, "the table is wrong (T123)"\n', "x.py") == []
     assert card_literals('_require(ok, "the table is wrong (T123)")\n', "x.py") == []
-    assert card_literals('SWITCH = {"a": "T340"}\n', "x.py") == []
+    assert card_literals('SWITCH = {"a": "T123"}\n', "x.py") == [(1, "T123")], "a value that is nothing but a task number is written into a report like any sentence"
     assert card_literals('"""A docstring may name T123."""\nx = 1\n', "x.py") == []
     assert card_literals('x = "a sentence with no card, P1 and BA-11 and decision 79"\n', "x.py") == []
 
@@ -101,3 +102,11 @@ def test_the_reasons_of_the_tcdb_transport_calls_name_no_card():
         assert CARD.search(reason) is None, reason[:140]
     generator = (Path(__file__).resolve().parent / "benchmark" / "tcdb_transport_calls.py").read_text(encoding="utf-8")
     assert "T538's machinery stratum), not solutes" not in generator, "the generator writes the sentence the file holds"
+
+
+def test_the_switches_a_report_states_are_named_by_their_setting_alone():
+    """``metadata.reconciliation.switches`` holds each switch with its value (``tests/test_annotation_reconcile.py`` reads the block of a run), and every switch is a setting reconciliation reads, so it is in the version."""
+    assert len(reconcile.SWITCHES) == len(set(reconcile.SWITCHES)) >= 10
+    assert set(reconcile.SWITCHES) <= set(reconcile.THRESHOLD_KEYS)
+    for name in reconcile.SWITCHES:
+        assert CARD.search(name) is None, name

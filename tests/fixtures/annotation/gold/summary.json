@@ -2,7 +2,7 @@
   "by_control": {
     "class_exemplar": 8,
     "negative": 8,
-    "positive": 231
+    "positive": 234
   },
   "card_compounds": {
     "a trichothecene": "BGC0001278",
@@ -18,6 +18,10 @@
     "ustiloxin B": "BGC0000627",
     "viriditoxin": "BGC0001866",
     "xanthocillin": null
+  },
+  "literature_proteins": {
+    "XKR89369.1": "PubMed:40973630;doi:10.1093/genetics/iyaf197;GenBank:PQ540984.1",
+    "XKR89370.1": "PubMed:40973630;doi:10.1093/genetics/iyaf197;GenBank:PQ540985.1"
   },
   "mibig": {
     "doi": "10.5281/zenodo.14835872",
@@ -42,7 +46,7 @@
   "positives_by_role": {
     "activation_processing": 2,
     "dna_chromatin": 10,
-    "meiotic_drive": 4,
+    "meiotic_drive": 6,
     "nonself_recognition": 6,
     "other_cellular": 10,
     "other_enzymatic": 10,
@@ -51,26 +55,28 @@
     "resistance_immunity": 12,
     "scaffold_biosynthesis": 44,
     "signaling": 10,
-    "stress_resistance": 8,
+    "stress_resistance": 9,
     "tailoring": 78,
     "transport": 7,
     "virulence": 10
   },
   "positives_by_source": {
+    "literature": 2,
     "mibig": 151,
-    "uniprot": 80
+    "uniprot": 81
   },
   "positives_by_tier": {
     "card": 5,
     "extension": 146,
-    "uniprot_label": 80
+    "literature_label": 2,
+    "uniprot_label": 81
   },
   "review": {
     "label_corrected": 5,
     "no_evidence_recorded": 25,
     "review_note": 5
   },
-  "rows": 247,
+  "rows": 250,
   "tiny_proteins": 21,
   "uniprot_entries": {
     "A0A063CBJ7": 29,
@@ -84,6 +90,7 @@
     "A0A516F180": 18,
     "A0A516F183": 16,
     "A0A8E5HUI0": 10,
+    "A4DA78": 51,
     "A4GYZ0": 92,
     "A9JX75": 53,
     "B0XPE4": 81,
