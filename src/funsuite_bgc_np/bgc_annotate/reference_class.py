@@ -12,13 +12,15 @@ of its own:
    ``4.2.3.`` for the terpene cyclase and would give every hydrolase and every C-O lyase those classes). The ECs are the reference's ECs
    that transfer (a shown activity, ``ec_transferable``), as the ENZYME release normalised them (T489); each EC maps to the class with
    the longest defining prefix that opens it, and the reference gives a class only when all its ECs that map at all agree.
-2. **A signed row of** ``resources/refhits/reference_name_to_class.tsv``, the principal investigator's table of Swiss-Prot Fungi entries
-   and their protein class. A row is ``proposed`` (a seed for the PI, from the entry's own SIMILARITY line) until the PI signs it
-   (``status`` ``signed`` with ``signed_by`` and ``signed_on``); **no class comes from an unsigned row**.
+2. **A signed row of** ``resources/refhits/reference_name_to_class.tsv``, the project's table of Swiss-Prot Fungi entries
+   and their protein class. A row is ``proposed`` (a seed, from the entry's own SIMILARITY line) until it is signed
+   (``status`` ``signed`` with ``signed_by`` and ``signed_on``); **no class comes from an unsigned row**. The table states its own
+   review status (``curation_status``: ``proposed`` or ``reviewed``); in a ``reviewed`` table no proposed row names a class, so nothing
+   in it waits for a signature, and a seed that no class of the class map fits stays ``proposed`` with an empty class.
 
 Neither route gives a role: the class does, through the class map, as it does for a class the rows match (and T348's review of the class
 map applies). The pipeline lists the E1 references that got no class, and the proposed rows that would have given one, in the report's
-``metadata.reconciliation.reference_class`` (the unmapped entries), so the PI sees what is left to sign.
+``metadata.reconciliation.reference_class`` (the unmapped entries), so a reader sees what is left to sign.
 """
 
 from __future__ import annotations
@@ -43,6 +45,8 @@ TABLE_NAME = "refhits/reference_name_to_class.tsv"
 DATABASE = "Swiss-Prot Fungi"
 COLUMNS = ("database", "accession", "entry_name", "reference_name", "ec", "protein_class", "status", "signed_by", "signed_on", "basis", "note")
 STATUSES = ("proposed", "signed")
+#: The review status of the table itself (its ``# curation_status:`` line). ``reviewed``: every row was read, and no proposed row names a class.
+TABLE_STATUSES = ("proposed", "reviewed")
 #: How a class was given.
 ROUTE_EC = "ec"
 ROUTE_NAME_TABLE = "name_table"
@@ -187,7 +191,8 @@ class NameTable:
 
 def parse_table(text: str, class_ids: Iterable[str]) -> NameTable:
     """The table, checked against the class map's class ids (``ReferenceClassError``). The ``#`` lines before the header carry ``version`` and
-    ``curation_status``; a ``signed`` row names its class and who signed it and when; a ``proposed`` row has no signature."""
+    ``curation_status`` (``proposed`` or ``reviewed``); a ``signed`` row names its class and who signed it and when; a ``proposed`` row has no
+    signature, and names no class in a ``reviewed`` table."""
     known = set(class_ids)
     meta: dict[str, str] = {}
     body: list[str] = []
@@ -201,6 +206,8 @@ def parse_table(text: str, class_ids: Iterable[str]) -> NameTable:
     for key in ("version", "curation_status"):
         if not meta.get(key):
             raise ReferenceClassError(f"{TABLE_NAME}: no '# {key}: ...' line before the header")
+    if meta["curation_status"] not in TABLE_STATUSES:
+        raise ReferenceClassError(f"{TABLE_NAME}: curation_status is one of {', '.join(TABLE_STATUSES)}, not {meta['curation_status']!r}")
     reader = csv.reader(io.StringIO("\n".join(body)), delimiter="\t")
     header = next(reader, None)
     if tuple(header or ()) != COLUMNS:
@@ -240,6 +247,12 @@ def parse_table(text: str, class_ids: Iterable[str]) -> NameTable:
         )
         rows.append(row)
         by_key[key] = row
+    waiting = [row.accession for row in rows if row.status == "proposed" and row.protein_class is not None]
+    if meta["curation_status"] == "reviewed" and waiting:
+        raise ReferenceClassError(
+            f"{TABLE_NAME}: a reviewed table has no proposed row that names a class ({', '.join(waiting)}): sign the row, empty its class, "
+            "or state curation_status: proposed"
+        )
     return NameTable(meta["version"], meta["curation_status"], _sha256(text), tuple(rows), by_key)
 
 

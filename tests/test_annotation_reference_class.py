@@ -20,9 +20,9 @@ OTHER = "PF99999"  # a Pfam domain no class of the class map names: the gene has
 HEADER = "\t".join(refclass.COLUMNS)
 
 
-def table_text(*rows: dict[str, str], version: str = "9.9.9") -> str:
+def table_text(*rows: dict[str, str], version: str = "9.9.9", status: str = "proposed") -> str:
     """A name-to-class table with ``rows`` (a dict of the columns that are not empty)."""
-    lines = [f"# version: {version}", "# curation_status: proposed", HEADER]
+    lines = [f"# version: {version}", f"# curation_status: {status}", HEADER]
     for row in rows:
         cells = {"database": "Swiss-Prot Fungi", "status": "proposed", "basis": "test", **row}
         lines.append("\t".join(cells.get(column, "") for column in refclass.COLUMNS))
@@ -135,7 +135,8 @@ class TestTheEcRoute:
 # --------------------------------------------------------------------------- the PI's table
 
 
-SEED = "Q4WZB3"  # ayg1, the one seed that proposes a class
+SEED = "Q4WZB3"  # ayg1, the one seed that names a class: its row is signed
+UNSIGNED_SEED = "O14434"  # arp1, a seed no class of the class map fits: its row stays proposed with no class
 
 
 class TestTheNameTable:
@@ -224,34 +225,61 @@ class TestTheNameTable:
         with pytest.raises(refclass.ReferenceClassError, match="columns, not"):
             refclass.parse_table(table_text().rstrip("\n") + "\nSwiss-Prot Fungi\tP00001\n", [])
 
+    def test_the_table_states_its_own_review_status_and_a_reviewed_one_holds_no_row_that_waits_for_a_signature(self):
+        classes = ["peptidase", "glycosyltransferase"]
+        assert refclass.TABLE_STATUSES == ("proposed", "reviewed")
+        with pytest.raises(refclass.ReferenceClassError, match="curation_status is one of proposed, reviewed, not 'signed'"):
+            refclass.parse_table(table_text(status="signed"), classes)
+        with pytest.raises(refclass.ReferenceClassError, match="no '# curation_status"):
+            refclass.parse_table(table_text().replace("# curation_status: proposed\n", ""), classes)
+        waiting = {"accession": "P00001", "protein_class": "peptidase"}
+        assert refclass.parse_table(table_text(waiting), classes).counts()["proposed_with_a_class"] == 1  # an unreviewed table may propose
+        with pytest.raises(refclass.ReferenceClassError, match=r"a reviewed table has no proposed row that names a class \(P00001\)"):
+            refclass.parse_table(table_text(waiting, status="reviewed"), classes)
+        # what a reviewed table holds: signed rows, and seeds no class fits (proposed, no class)
+        reviewed = refclass.parse_table(table_text(signed("P00001", "peptidase"), {"accession": "P00002"}, status="reviewed"), classes)
+        assert reviewed.curation_status == "reviewed" and reviewed.counts() == {"rows": 2, "signed": 1, "proposed": 1, "proposed_with_a_class": 0}
+
 
 class TestTheShippedTable:
-    def test_it_is_the_card_s_eight_seeds_all_proposed_and_signed_by_nobody(self):
+    def test_it_is_the_eight_seeds_reviewed_with_the_one_row_that_names_a_class_signed(self):
         table = rc.load_resources().reference_names
-        assert table.curation_status == "proposed" and table.version == "1.0.0"
+        assert table.curation_status == "reviewed" and table.version == "1.1.0"
         assert {row.entry_name for row in table.rows} == {
             "GLIK_ASPFU", "GLIT_ASPFU", "AYG1_ASPFU", "ARP1_ASPFU", "TPCI_ASPFU", "TPCK_ASPFU", "TPCL_ASPFU", "HELE_ASPFU"
-        }  # gliK, gliT, ayg1, arp1, tpcI, tpcK, tpcL and helE, the entries the card names
-        assert table.counts() == {"rows": 8, "signed": 0, "proposed": 8, "proposed_with_a_class": 1}
-        assert all(row.signed_by is None and row.signed_on is None and not row.signed for row in table.rows)
-        proposal = next(row for row in table.rows if row.accession == SEED)
-        assert (proposal.protein_class, proposal.reference_name) == ("alpha_beta_hydrolase", "Heptaketide hydrolyase ayg1")
-        assert "AB hydrolase superfamily" in proposal.basis and all(row.basis and row.note for row in table.rows)
+        }  # gliK, gliT, ayg1, arp1, tpcI, tpcK, tpcL and helE
+        assert table.counts() == {"rows": 8, "signed": 1, "proposed": 7, "proposed_with_a_class": 0}
+        (the_signed,) = [row for row in table.rows if row.signed]
+        assert (the_signed.accession, the_signed.protein_class, the_signed.reference_name) == (SEED, "alpha_beta_hydrolase", "Heptaketide hydrolyase ayg1")
+        assert (the_signed.signed_by, the_signed.signed_on) == ("maintainers", "2026-12-08") and "AB hydrolase superfamily" in the_signed.basis
+        others = [row for row in table.rows if row.accession != SEED]
+        assert all(row.status == "proposed" and row.protein_class is None and row.signed_by is None and row.signed_on is None for row in others)
+        assert all("left the row unsigned" in row.note for row in others) and all(row.basis and row.note for row in table.rows)
 
-    def test_no_class_comes_from_the_seeds_and_the_unmapped_report_says_what_the_pi_could_sign(self):
+    def test_the_signed_seed_names_its_class_and_a_seed_no_class_fits_names_none(self):
         gene, result = the_gene([pfam(OTHER), reference(["3.7.1.-"], accession=SEED, activity=False)])
-        assert gene.protein_class is None and gene.role == "other_cellular"  # T826 step 4d
-        (entry,) = result.summary["reference_class"]["unmapped"]
-        assert entry["table_row"] == {"status": "proposed", "protein_class": "alpha_beta_hydrolase", "would_give": "alpha_beta_hydrolase"}
-        assert result.summary["reference_class"]["routes"][1]["proposed_with_a_class"] == 1
-        # and the same gene once the PI signs the row
+        assert (gene.protein_class, gene.role, gene.level) == ("alpha_beta_hydrolase", "tailoring", "E1")
+        assert f"lists the entry {SEED} as that class, signed by maintainers on 2026-12-08 (P1)" in gene.summary
+        facts = result.summary["reference_class"]
+        assert facts["given_by_route"] == {"ec": 0, "name_table": 1} and facts["unmapped_entries"] == 0 and facts["proposed_would_give"] == 0
+        assert facts["routes"][1]["curation_status"] == "reviewed" and facts["routes"][1]["proposed_with_a_class"] == 0
+        # a seed left unsigned names nothing, and the report says so
+        unsigned_gene, unsigned = the_gene([pfam(OTHER), reference(["4.2.1.94"], accession=UNSIGNED_SEED, activity=False)])
+        assert unsigned_gene.protein_class is None and unsigned_gene.level == "E1"
+        (entry,) = unsigned.summary["reference_class"]["unmapped"]
+        assert entry["accession"] == UNSIGNED_SEED and entry["table_row"] == {"status": "proposed", "protein_class": None, "would_give": None}
+
+    def test_the_same_row_unsigned_gives_no_class_and_the_report_says_what_a_signature_would_give(self):
         text = (RESOURCES / "refhits" / "reference_name_to_class.tsv").read_text(encoding="utf-8")
         line = next(line for line in text.splitlines() if line.split("\t")[1:2] == [SEED])
         cells = line.split("\t")
-        cells[refclass.COLUMNS.index("status")], cells[refclass.COLUMNS.index("signed_by")], cells[refclass.COLUMNS.index("signed_on")] = "signed", "PI", "2026-10-30"
-        res = resources_with(reference_class=text.replace(line, "\t".join(cells)))
-        signed_gene = the_gene([pfam(OTHER), reference(["3.7.1.-"], accession=SEED, activity=False)], res=res)[0]
-        assert (signed_gene.protein_class, signed_gene.role) == ("alpha_beta_hydrolase", "tailoring")
+        cells[refclass.COLUMNS.index("status")], cells[refclass.COLUMNS.index("signed_by")], cells[refclass.COLUMNS.index("signed_on")] = "proposed", "", ""
+        unsigned = text.replace(line, "\t".join(cells)).replace("# curation_status: reviewed\n", "# curation_status: proposed\n", 1)
+        gene, result = the_gene([pfam(OTHER), reference(["3.7.1.-"], accession=SEED, activity=False)], res=resources_with(reference_class=unsigned))
+        assert gene.protein_class is None and gene.role == "other_cellular"  # P20 step 4d: an E1 reference that shows no activity, no enzyme sign
+        (entry,) = result.summary["reference_class"]["unmapped"]
+        assert entry["table_row"] == {"status": "proposed", "protein_class": "alpha_beta_hydrolase", "would_give": "alpha_beta_hydrolase"}
+        assert result.summary["reference_class"]["proposed_would_give"] == 1
 
 
 # --------------------------------------------------------------------------- the class map and the report
@@ -320,16 +348,20 @@ class TestTheReport:
     def test_the_entry_of_the_report_is_the_closest_reference_the_table_lists_else_the_closest_one(self):
         """A gene can have several E1 references (an ortholog at 0.99 beside the seed's own entry at 0.90): the PI signs the entry, so the report
         shows the table's when the table lists one of them, and the closest reference otherwise."""
-        listed = reference(["3.7.1.-"], accession=SEED, activity=False)
-        closer = reference(["3.7.1.-"], accession="P00009", activity=False)
+        listed = reference(["4.2.1.94"], accession=UNSIGNED_SEED, activity=False)
+        closer = reference(["4.2.1.94"], accession="P00009", activity=False)
         listed = listed.model_copy(update={"identity": 0.90})
         closer = closer.model_copy(update={"identity": 0.99})
         (entry,) = the_gene([pfam(OTHER), closer, listed])[1].summary["reference_class"]["unmapped"]
-        assert entry["accession"] == SEED and entry["table_row"]["would_give"] == "alpha_beta_hydrolase"
+        assert entry["accession"] == UNSIGNED_SEED and entry["table_row"] == {"status": "proposed", "protein_class": None, "would_give": None}
         (entry,) = the_gene([pfam(OTHER), closer])[1].summary["reference_class"]["unmapped"]
         assert entry["accession"] == "P00009" and entry["table_row"] is None
+        # and a signed row is read for its entry even beside a closer reference the table does not list
+        signed_entry = reference(["3.7.1.-"], accession=SEED, activity=False).model_copy(update={"identity": 0.90})
+        closer_hydrolase = reference(["3.7.1.-"], accession="P00009", activity=False).model_copy(update={"identity": 0.99})
+        assert the_gene([pfam(OTHER), closer_hydrolase, signed_entry])[0].protein_class == "alpha_beta_hydrolase"
 
     def test_the_resource_is_listed_with_its_curation_status(self):
         _gene, result = the_gene([pfam(OTHER), reference(["2.4.1.-"])])
         entry = result.summary["resources"][refclass.TABLE_NAME]
-        assert entry["curation_status"] == "proposed" and entry["version"] == "1.0.0"
+        assert entry["curation_status"] == "reviewed" and entry["version"] == "1.1.0"

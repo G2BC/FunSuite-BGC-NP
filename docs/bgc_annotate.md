@@ -775,20 +775,23 @@ ingested at all).
   to the class whose `ec_defines` group is the longest to open them; the reference gives a class when every EC that some class defines names
   the same one. `ec_defines` is a key of the class map (`curation_status: confirmed`, with the rest of the file), the EC
   groups whose IUBMB name *is* the protein class: `2.1.1.` methyltransferase, `2.4.` glycosyltransferase, `2.5.1.18` glutathione
-  S-transferase, `2.7.8.7` phosphopantetheinyl transferase, `3.4.` peptidase. It is not `ec_prefixes`, which is the allow-list of the
+  S-transferase, `2.7.8.7` phosphopantetheinyl transferase, `3.4.` peptidase. The five were reviewed and kept (§23 item 23): `2.1.1.` and
+  `2.4.` are broad, and a histone methyltransferase or a glycogen synthase is still a methyltransferase or a glycosyltransferase. It is not `ec_prefixes`, which is the allow-list of the
   consistency check and lists `3.` for the alpha/beta-hydrolase class and `4.2.3.` for the terpene cyclase (every hydrolase and every C-O lyase
   would be named so); each group must lie inside its class's `ec_prefixes` and be claimed by one class (`reference_class.defining_prefixes`).
   **(2) A signed row of the project's table** `resources/refhits/reference_name_to_class.tsv` (header, `version` and `curation_status` in `#` lines;
   columns `database accession entry_name reference_name ec protein_class status signed_by signed_on basis note`): the entry's UniProt accession,
-  a class of the class map and a `status`, `proposed` (a seed for the maintainers) or `signed` (with who and when). **No class comes from an unsigned
+  a class of the class map and a `status`, `proposed` (a seed) or `signed` (with who and when). **No class comes from an unsigned
   row.** The class must be consistent with the reference's EC numbers, as any class is (a signed row that is not is said in the summary and
   skipped), and the entry need not show an activity (`name_table_needs_shown_activity: false`: the maintainers' signature on the entry is the evidence for the
   class, not Swiss-Prot's claim category). The class gives its role through the class map like any class, at E1 (`Role from the class X (named by
-  the characterized reference ...)`), and its sha256 is in the reconciliation version. The seeds are the entries named here (gliK, gliT, ayg1,
-  arp1, tpcI, tpcK, tpcL, helE), all `proposed`: ayg1's Swiss-Prot SIMILARITY line ("AB hydrolase superfamily") proposes `alpha_beta_hydrolase`, the
-  others have no class in the class map that fits (or, for gliK, a family line that contradicts the EC) and an empty `protein_class`. The entries
-  that got no class are the report's **unmapped list** (`metadata.reconciliation.reference_class.unmapped`: by entry, with the genes it leaves
-  classless, whether it shows an activity, and the table's row for it), so the maintainers see what is left to sign (§23 item 20).
+  the characterized reference ...)`), and its sha256 is in the reconciliation version. The seeds are eight entries of *A. fumigatus* Af293 (gliK, gliT, ayg1,
+  arp1, tpcI, tpcK, tpcL, helE). **The table is `curation_status: reviewed` (1.1.0) and one row is signed**: ayg1 as `alpha_beta_hydrolase`, which is
+  Swiss-Prot's own SIMILARITY line for the entry ("AB hydrolase superfamily"). The seven others stay `proposed` with an empty `protein_class`: no class of
+  the class map fits their family (or, for gliK, the family line contradicts the EC), and no class is added for a family known from one cluster of one
+  species. The table's status is `proposed` or `reviewed`; a `reviewed` table holds no proposed row that names a class (the loader refuses one), so nothing
+  in it waits for a signature. The entries that got no class are the report's **unmapped list** (`metadata.reconciliation.reference_class.unmapped`: by entry,
+  with the genes it leaves classless, whether it shows an activity, and the table's row for it), so a reader sees what is left to sign (§23 items 20 and 23).
   A gene the enzyme rule (P20) moves, inside a detected cluster, takes `tailoring` from a confirmed E1 Swiss-Prot Fungi reference that states experimentally that the protein is part of a biosynthetic gene cluster (`cluster_membership`),
   unless the same entry says, of its own protein, that it plays no role in the biosynthesis (`cluster_membership.denial`, policies 1.65.0; §6.2 P20).
   *Policies 1.67.0: curated reference roles (`policies.P1.reference_roles."Swiss-Prot Fungi"`).* Two experimentally documented functions had no route to a role at
@@ -1277,7 +1280,9 @@ ingested at all).
   evidence and the gene's summary says "antiSMASH's active-site finder reads the PKS_DH domain(s) of the gene as degraded (DH catalytic triad
   not found); P16 counts only PKS_KS, PKS_AT, ACP and Thioesterase toward the gene's integrity and E1". `GeneAnnotation.integrity` is also
   set when only `antismash_harvest` ran on the gene (the model refuses it when neither it nor `catalytic_integrity` did); with `catalytic_integrity`
-  run and no counted row, the label is `not_assessed`, as before.
+  run and no counted row, the label is `not_assessed`, as before. The list states `curation_status: reviewed` (policies 1.69.0): it was read against
+  these measurements and kept, because a synthase whose KR or DH lost its residues is still the synthase of its cluster; counting the two would take E1
+  from three polyketide synthases of a kept *Fusarium avenaceum* genome (§23 item 23).
 - **P17 EC numbers need independent agreement.**
   *(policies 1.15.0, rule version 1, `method` `funsuite-heuristic:ec-consensus`; `bgc_annotate/ec_consensus.py`, §23
   item 13.)* `GeneAnnotation.ec` holds an EC only when at least `ec_consensus_min_families` (2) independent **method families**
@@ -5938,7 +5943,7 @@ BGC Annotate run, on the rows of the annotators that finished in that run (never
 tool and reads three package resources: `resources/annotation_policies.yaml` (P1-P19 as data), `annotation_class_map.yaml`
 (42 protein classes in precedence order, each with its default role, the Pfam, InterPro, antiSMASH and feature identifiers
 that name it, whether it is an enzyme family, the EC numbers a characterized reference of it may state and, for five classes, the EC groups
-that define it (`ec_defines`); `curation_status: confirmed` since the twelve choices it embodies were reviewed, §23 item 22) and
+that define it (`ec_defines`, reviewed and kept, §23 item 23); `curation_status: confirmed` since the twelve choices it embodies were reviewed, §23 item 22) and
 `primary_metabolism_kos.yaml` (P4's KEGG orthologs: the 2,900 orthologs of 49 named KEGG maps,
 §6.2 P4). It is not an annotator a run lists (`--annotators`,
 `tools.bgc_annotate`): it always runs, and records its own tool run (`annotator` `annotation_reconcile`, `tool`
@@ -6532,13 +6537,13 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     by a residue check). **No level, role, class, EC or conflict changes** (E1 244, E2 10, E3 775, E5 37 before and after); five genes carry the note that a
     domain the policy does not count is degraded: `AFUA_8G00540` (the pseurotin PKS-NRPS, E1), `AFUA_8G00370` (the fumagillin PKS, E1), `AFUA_6G13930` (E1)
     and `AFUA_1G17740`, `AFUA_3G01410` (E3), the reason for P16's list: counted as degraded, a DH in which the bacterial profiles find no triad (3 of 3 judged)
-    would have taken E1 from three E1 PKS genes. Not done: the finder checks no A, C or T domain (an NRPS stays `not_assessed`), and the
-    list of counted domains is for the maintainers to review.
+    would have taken E1 from three E1 PKS genes. Not done: the finder checks no A, C or T domain (an NRPS stays `not_assessed`). The
+    list of counted domains was reviewed afterwards and kept (item 23).
 20. **A class for an E1 reference the class map has none for (policies 1.30.0, class map 1.7.0).** P1 (§6.2) names a class for a gene
     with none from its confirmed E1 Swiss-Prot Fungi reference: by the reference's transferable EC numbers lying in an EC group a class `ec_defines`, then by a
     **signed** row of `resources/refhits/reference_name_to_class.tsv` (`reference_class.py`). `ec_defines` is a key of the class map, five groups (`2.1.1.`,
-    `2.4.`, `2.5.1.18`, `2.7.8.7`, `3.4.`); the table has the eight seeds, all `proposed`, so **no class comes from the table until the maintainers
-    sign a row**. The unmapped entries are in `metadata.reconciliation.reference_class` (data dictionary §8). **Measured** (same trees): 244 genes are E1;
+    `2.4.`, `2.5.1.18`, `2.7.8.7`, `3.4.`); the table had the eight seeds, all `proposed` when this was measured, so **no class came from the table**
+    (one row is signed since, item 23). The unmapped entries are in `metadata.reconciliation.reference_class` (data dictionary §8). **Measured** (same trees): 244 genes are E1;
     **72 have no protein class** (79 of 181 on the earlier tree), of which 61 have the role `unknown_conserved`. **2 gain a class by the EC route**,
     both at E1 with a shown activity and the role their class gives: `AFUA_5G00130` (afumC, Swiss-Prot B0Y567, EC 2.4.1.-) `glycosyltransferase`, role
     `unknown_conserved` to `tailoring`, and `AFUA_8G00360` (cwhA, Q4WAY2, EC 3.4.-.-) `peptidase`, role `unknown_conserved` to `other_enzymatic`; the other 70
@@ -6548,7 +6553,7 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     line contradicts the EC; ayg1 proposes `alpha_beta_hydrolase` (Swiss-Prot: "AB hydrolase superfamily"), which the report counts as the 1 gene the table
     would name once signed (`proposed_would_give`). The classes the table can name are the class map's: a family it has no class for needs the class first.
     The EC route reaches few genes because the EC groups that *define* a protein class are few (most oxidoreductase ECs, 1.-, belong to many classes
-    and to none); a larger list is for the maintainers to decide.
+    and to none); the five groups were reviewed and kept as they are (item 23).
 
 21. **A curated reference gives the two roles no reference could give, and three role rules are narrowed or widened (policies 1.67.0, class map 1.20.0,
     vocabulary 1.31.0, virulence families 1.2.0).** *Why.* The role benchmark's own labels showed four gaps that no rule could close: `resistance_immunity`
@@ -6576,13 +6581,36 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     *What.* A list of names or accessions that a policy block holds carries `curation_status` of its own: `proposed` (unreviewed), `reviewed` (the maintainers
     went through it) or `decided`. Six say `reviewed`: `P1.cluster_membership`'s patterns and its `p4_collision`, `P5.expected_class_overrides`,
     `P7.transport_role`'s `pfam_family` vote and, in P20's enzyme rule, `fallbacks` (the transcription-factor and cellular-function name patterns of steps 4a
-    and 4d) with its `ko_rank`. Two stay `proposed` and say why: `cluster_membership.denial` and `P16.asf.integrity_domains`, each read with the rules it
-    belongs to rather than as a list. The class map states **`curation_status: confirmed`** for the file: its classes, identifiers, default roles and generic
+    and 4d) with its `ko_rank`. Two stayed `proposed`: `cluster_membership.denial`, which was written after that reading and is still `proposed`, and
+    `P16.asf.integrity_domains`, reviewed since (item 23). The class map states **`curation_status: confirmed`** for the file: its classes, identifiers, default roles and generic
     names were read against the installed InterProScan release and the naming tables. *As built.* `curation_status` of the class map is one of `proposed`,
     `reviewed`, `confirmed` (a file that states none reads as `proposed`, and a word outside the three stops the run, naming the file); a policy block that
     states none, or one outside `proposed`, `reviewed`, `decided`, stops the run too. The status is in the report beside the file's version
     (`metadata.reconciliation.resources["annotation_class_map.yaml"].curation_status`, data dictionary §8.R) and in the reconciliation version, so a result says which lists had been reviewed when it was
     written. **No role, level, class, EC number, flag, conflict or name of any gene changes with a status**; only `reconciliation_version` moves.
+
+23. **The three data files that name a class from a reference, or count a domain toward integrity, are reviewed (policies 1.69.0, class map 1.21.1,
+    name-to-class table 1.1.0).** *What.* P1 names a class for a gene with none from its confirmed E1 reference by two routes (§6.2 P1, item 20), and P16
+    reads four domains of antiSMASH's active-site finder toward a gene's integrity (item 19). The three lists behind them were proposals; each was read
+    and decided. **(1) The name-to-class table** (`resources/refhits/reference_name_to_class.tsv`) says `curation_status: reviewed`, and **the ayg1 row is
+    signed** (`alpha_beta_hydrolase`, Swiss-Prot's own family line for Q4WZB3): a gene whose confirmed E1 reference is that entry, and that has no class of
+    its own, now takes the class, at E1, with the role the class gives (`tailoring` in a detected cluster, `other_enzymatic` outside one). The seven other
+    seeds stay `proposed` with no class: no class of the class map fits an NTF2-like polyketide dehydratase, a pyridine nucleotide-disulfide oxidoreductase,
+    a FAD-dependent 3-oxosteroid dehydrogenase, the questin oxidase family, an EthD-domain barrel or the anthrone oxygenase family, gliK's family line
+    contradicts its EC, and no class is added for a family known from one cluster of one species (gliT gives its gene a role without a class, through P1's
+    curated reference roles). **(2) The five EC groups of `ec_defines`** are kept: the IUBMB name of each group is the class, also where the group is broad.
+    **(3) `P16.asf.integrity_domains`** says `curation_status: reviewed` and keeps `PKS_KS`, `PKS_AT`, `ACP` and `Thioesterase`. *As built.* The table's
+    status is `proposed` or `reviewed` (`reference_class.TABLE_STATUSES`; another word stops the run), and a `reviewed` table with a proposed row that names a
+    class is refused, so a new seed that proposes one returns the file to `proposed` until it is signed. `asf` states its status as a key the loader checks
+    (`proposed`, `reviewed`, `decided`), like the lists of item 22. **Measured** (replay of the reconciliation on the kept results, no tool run: two genomes,
+    2,200 annotated genes, and 368 Starships, 25,294 genes). As built, **no gene changes** role, level, class, EC number, flag, conflict or name in either set:
+    no gene of them has the ayg1 entry as a confirmed E1 reference (the gene the signed row names on *A. fumigatus* Af293 is the entry's own,
+    `AFUA_2G17550`, the one gene item 20 counts as `proposed_would_give`; that tree is not kept, so its class is the rule's and not a new measurement). The
+    choice the review made for the finder's list was measured too: **with `PKS_KR` and `PKS_DH` counted, three polyketide synthases of the *Fusarium avenaceum*
+    genome fall from E1 to E3** (`HG530_007886` on a DH, `HG530_008055` and `HG530_012564` on a KR; with `PKS_KR` alone, the last two), and no gene of the
+    Starships changes. `HG530_008055` is 87.5 % identical to the characterised *F. graminearum* synthase PKS6 (Swiss-Prot I1RVD8), which is the case the
+    list is kept for: the finder's profiles are those of bacterial type I synthases (they find no DH triad in 3 of 3 judged *A. fumigatus* domains, item 19),
+    and a reducing domain without its residues changes the product, not whether the gene is the synthase its reference shows.
 
 ## 24. The CUPP annotator (`cupp`)
 

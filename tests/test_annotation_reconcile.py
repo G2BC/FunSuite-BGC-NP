@@ -5622,7 +5622,9 @@ class TestTheReviewStatusOfTheRulesOwnLists:
         assert fallbacks["curation_status"] == "reviewed" and fallbacks["ko_rank"]["curation_status"] == "reviewed"
         votes = res.policy("P7")["transport_role"]["votes"]
         assert next(vote for vote in votes if vote["id"] == "pfam_family")["curation_status"] == "reviewed"
-        assert "curation_status" not in res.policy("P16")["asf"]  # the integrity domains are reviewed with the integrity rules themselves
+        asf = res.policy("P16")["asf"]  # the active-site finder's domains that count toward a gene's integrity: read against the measurements and kept
+        assert asf["curation_status"] == "reviewed" and asf["integrity_domains"] == ["PKS_KS", "PKS_AT", "ACP", "Thioesterase"]
+        assert res.reference_names.curation_status == "reviewed"  # the name-to-class table of P1, with its one signed row
         assert (res.class_map_status, res.class_product_name_status) == ("confirmed", "reviewed")
 
     def test_a_status_the_vocabulary_does_not_hold_is_refused_and_an_absent_one_reads_as_proposed(self):
@@ -5633,6 +5635,12 @@ class TestTheReviewStatusOfTheRulesOwnLists:
         with pytest.raises(rc.ReconciliationResourceError, match="curation_status is one of proposed, reviewed, confirmed"):
             resources_with(class_map=text.replace(key, "curation_status: signed\n", 1))
         assert enz.POLICY_BLOCK_STATUSES == ("proposed", "reviewed", "decided")
+        policies = (RESOURCES / rc.POLICIES_FILE).read_text(encoding="utf-8")
+        stated = "    asf:\n      curation_status: reviewed\n      annotator: antismash_harvest\n"
+        assert policies.count(stated) == 1
+        for broken in ("    asf:\n      annotator: antismash_harvest\n", stated.replace("reviewed", "signed")):
+            with pytest.raises(rc.ReconciliationResourceError, match="P16 asf states its curation_status"):
+                resources_with(policies=policies.replace(stated, broken, 1))
 
     def test_the_reconciliation_version_moves_when_a_list_is_reviewed(self):
         text = (RESOURCES / rc.POLICIES_FILE).read_text(encoding="utf-8")

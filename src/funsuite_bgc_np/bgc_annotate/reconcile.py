@@ -826,6 +826,10 @@ def parse_resources(
         "P16 asf names the annotator of antiSMASH's active-site finder rows and the domains whose state counts toward the gene's integrity",
     )
     _require(
+        asf_rule.get("curation_status") in enz.POLICY_BLOCK_STATUSES,
+        f"P16 asf states its curation_status ({', '.join(enz.POLICY_BLOCK_STATUSES)}): the domains that count toward a gene's integrity are a curated list",
+    )
+    _require(
         set(asf_rule["integrity_domains"]) <= set(asf_messages.load_table().domains),
         "P16 asf integrity_domains lists a domain antismash_asf_messages.yaml does not know",
     )

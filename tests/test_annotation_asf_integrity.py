@@ -365,5 +365,6 @@ class TestReconciliation:
 
     def test_the_policies_list_the_chain_building_domains(self):
         policy = rc.load_resources().policy("P16")["asf"]
-        assert policy == {"annotator": "antismash_harvest", "integrity_domains": ["PKS_KS", "PKS_AT", "ACP", "Thioesterase"]}
+        assert policy == {"curation_status": "reviewed", "annotator": "antismash_harvest", "integrity_domains": ["PKS_KS", "PKS_AT", "ACP", "Thioesterase"]}
+        assert not {"PKS_KR", "PKS_DH"} & set(policy["integrity_domains"])  # reviewed and kept: a reducing domain without its residues changes the product, not the synthase
         assert tuple(int(part) for part in rc.load_resources().versions["policies"].split(".")) >= (1, 33, 0)  # a later card moves it on
