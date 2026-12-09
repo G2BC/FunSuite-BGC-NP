@@ -45,6 +45,11 @@ first 16 digits as ``db_version``, level hint E3, the card's):
   <label>`` (it ties to the ``domain`` row of the same model), ``q_start`` / ``q_end`` the residues aligned to the model;
   every site's call, the coverage, the lost and uncovered essential sites and the reason in the qualifiers.
 
+A site that two models of one rule place on the same residue is one ``catalytic_site`` row, the one of the model first
+in accession order; the other model's call of it is in the row's ``also_read_by`` (:func:`add_domain_rows`). A
+short-chain dehydrogenase whose N-terminal half matches PF00106 and whose C-terminal half matches PF13561 (two matches
+InterProScan keeps because they do not overlap) reads its triad through both models of ``sdr_tyr_lys``.
+
 antiSMASH ``--asf`` checks NRPS/PKS active sites (harvested as ``antismash_active_site`` by T267, §7): no rule here
 covers an NRPS or PKS domain but the thioester reductase (R) domain, PF07993, which ``--asf`` does not check and the
 user's decision 43 gave a rule (T365).
@@ -95,7 +100,14 @@ TOOL = "funsuite"
 #: The version of this module's reading, alignment and labels: it is in the cache key, so a change assesses every
 #: protein again (2: the ``motif_canonical`` qualifier of the heme-thiolate Cys row, T488; 3: the ``integrity_kind``
 #: qualifier of every row, T820; 4: the ``copies`` qualifier, T821; 5: the positive-only rows of InterProScan's PIRSR, T824; 6: the marker sites of a rule; 7: the flanks of an alignment are read, and a site no alignment reaches is unread, never lost).
+#: One ``catalytic_site`` row for a site two models of one rule place on one residue (``also_read_by``) kept 7: such a
+#: protein made two rows with one evidence id, which failed its chunk, so no cached chunk holds one and every cached
+#: chunk is what this module writes now.
 CATALYTIC_VERSION = "7"
+#: The qualifier of a ``catalytic_site`` row that lists the calls of the same site on the same residue by the rule's other models.
+ALSO_READ_BY = "also_read_by"
+#: The parts of such a call that ``also_read_by`` keeps: the model and what its alignment read there.
+_ALSO_READ_BY_FIELDS = ("model", "model_version", "model_name", "aligned_region", "match_state", "expected", "observed", "state", "posterior_probability", "read_by_flank_alignment")
 
 CATALYTIC_SITE = "catalytic_site"
 INTEGRITY_STATUS = "integrity_status"
@@ -848,6 +860,25 @@ def pirsr_rows(locations: Sequence[Mapping[str, Any]], interproscan_version: str
     return rows
 
 
+def add_domain_rows(rows: list[dict[str, Any]], domain: Sequence[Mapping[str, Any]]) -> None:
+    """Add the rows of one domain (:func:`domain_rows`) to ``rows``, the rows of its protein so far. A ``catalytic_site`` row
+    that one already holds (the same ``<rule>:<site>`` on the same residue, so the same evidence id: another model of the
+    rule placed the site there) is not added again: its model's call is appended to the held row's :data:`ALSO_READ_BY`.
+    The held row, its state and its label are the first model's."""
+    held = {
+        (row["feature_id"], row["q_start"], row["q_end"], row["db_version"]): row for row in rows if row["feature_type"] == CATALYTIC_SITE
+    }
+    for row in domain:
+        key = (row["feature_id"], row["q_start"], row["q_end"], row["db_version"])
+        if row["feature_type"] == CATALYTIC_SITE and key in held:
+            qualifiers = row["qualifiers"]
+            held[key]["qualifiers"].setdefault(ALSO_READ_BY, []).append({name: qualifiers.get(name) for name in _ALSO_READ_BY_FIELDS})
+            continue
+        rows.append(dict(row))
+        if row["feature_type"] == CATALYTIC_SITE:
+            held[key] = rows[-1]
+
+
 # --------------------------------------------------------------------------------------------------------------------
 # The annotator
 
@@ -969,7 +1000,8 @@ class CatalyticIntegrity(Annotator):
                         # makes no row and never lowers the label another domain of the gene gave; the alignment is kept and the summary counts it
                         outside += 1
                         continue
-                    rows[protein.seq_key].extend(
+                    add_domain_rows(
+                        rows[protein.seq_key],
                         domain_rows(
                             rule,
                             model,
@@ -980,7 +1012,7 @@ class CatalyticIntegrity(Annotator):
                             rule_set.pfam_release,
                             threshold,
                             protein.translation,
-                        )
+                        ),
                     )
             # T824: InterProScan's PIRSR as a positive-only source; reconciliation reads these rows only for a gene no rule of FunSuite's read
             rows[protein.seq_key].extend(pirsr_rows(protein_reading.pirsr, reading.version))
