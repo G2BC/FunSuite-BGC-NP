@@ -20,17 +20,20 @@
 # run the anchor scan alone (every locus then has boundary_method = not_computed).
 # The funsuite package (editable, from the repository root) and every PyPI package are installed by icsbgc.post-deploy.sh, pinned and
 # hash-checked, not by a `pip:` section: Snakemake builds an environment from a pin (an explicit conda package list, which carries no PyPI package) alone.
+# Where a platform has no pin of its own (Linux), the spec is the only lock, so it states what the post-deploy script's list takes from conda:
+# python 3.12 (the list's wheels are cp312) and numpy 2 (its scipy 1.18.1 requires it). A Linux solve that took biopython 1.78 from the
+# defaults channel gave numpy 1.26.4 there, and the script's `pip check` failed.
 name: funsuite-icsbgc
 channels:
   - conda-forge
   - bioconda
   - defaults
 dependencies:
-  - python>=3.10
+  - python>=3.12,<3.13
   - pyhmmer>=0.8.1
   - biopython>=1.78,<1.82
   - pandas>=2.0
-  - numpy>=1.26
+  - numpy>=2.0
   - hmmer>=3.4
   - perl>=5.30
   - perl-bioperl-core>=1.7.8

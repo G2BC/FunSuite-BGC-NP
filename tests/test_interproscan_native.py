@@ -242,6 +242,77 @@ def test_the_post_deploy_script_fetches_exactly_the_pinned_downloads() -> None:
     assert 'ln -sf hmmpfam2 "$prefix/bin/hmmpfam"' in script
 
 
+def _run_fetch(url: str, dest: Path, size: int, sha256: str, monkeypatch: pytest.MonkeyPatch) -> tuple[int | str | None, list[float]]:
+    """The script's own ``fetch`` program (the Python between ``<<'PY'`` and ``PY``) run in this process, its waits recorded instead of slept."""
+    program = re.search(r"<<'PY'\n(.*?)\nPY\n", POST_DEPLOY.read_text(encoding="utf-8"), re.S).group(1)
+    waits: list[float] = []
+    monkeypatch.setattr("time.sleep", waits.append)
+    monkeypatch.setattr("sys.argv", ["fetch", url, str(dest), str(size), sha256])
+    try:
+        exec(compile(program, str(POST_DEPLOY), "exec"), {"__name__": "__main__"})
+    except SystemExit as stop:
+        return stop.code, waits
+    return None, waits
+
+
+@pytest.fixture()
+def flaky_server():
+    """A local HTTP server answering each path with the statuses queued for it (the last one repeats), then the body."""
+    import http.server
+    import threading
+
+    from funsuite_bgc_np.server import FunSuiteHTTPServer
+
+    body = b"fingerPRINTScan stand-in\n"
+    plans: dict[str, list[int]] = {}
+    seen: list[str] = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802 (the name http.server calls)
+            seen.append(self.path)
+            queue = plans.setdefault(self.path, [200])
+            status = queue.pop(0) if len(queue) > 1 else queue[0]
+            self.send_response(status)
+            self.send_header("Content-Length", str(len(body) if status == 200 else 0))
+            self.end_headers()
+            if status == 200:
+                self.wfile.write(body)
+
+        def log_message(self, *args) -> None:
+            pass
+
+    server = FunSuiteHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
+    thread.start()
+    yield f"http://127.0.0.1:{server.server_address[1]}", body, plans, seen
+    server.shutdown()
+    server.server_close()
+
+
+def test_a_download_is_tried_again_after_a_network_error_and_the_pinned_file_installed(flaky_server, tmp_path, monkeypatch) -> None:
+    """The EBI FTP's HTTPS server refuses a connection or cuts a TLS handshake now and then: one such error no longer fails the environment."""
+    base, body, plans, seen = flaky_server
+    plans["/fingerPRINTScan"] = [503, 502, 200]
+    dest = tmp_path / "fingerPRINTScan"
+    code, waits = _run_fetch(f"{base}/fingerPRINTScan", dest, len(body), hashlib.sha256(body).hexdigest(), monkeypatch)
+    assert code is None and dest.read_bytes() == body and not (tmp_path / "fingerPRINTScan.part").exists()
+    assert seen == ["/fingerPRINTScan"] * 3 and waits == [15, 30]
+
+
+def test_a_download_stops_on_a_client_error_after_five_network_errors_and_on_another_file(flaky_server, tmp_path, monkeypatch) -> None:
+    base, body, plans, seen = flaky_server
+    sha = hashlib.sha256(body).hexdigest()
+    plans["/gone"] = [404]
+    code, waits = _run_fetch(f"{base}/gone", tmp_path / "gone", len(body), sha, monkeypatch)
+    assert "404" in code and "attempt 1 of 5" in code and waits == [] and seen == ["/gone"]
+    plans["/down"] = [503]
+    code, waits = _run_fetch(f"{base}/down", tmp_path / "down", len(body), sha, monkeypatch)
+    assert "503" in code and "attempt 5 of 5" in code and waits == [15, 30, 45, 60]
+    assert not (tmp_path / "down").exists() and not (tmp_path / "down.part").exists()
+    code, waits = _run_fetch(f"{base}/changed", tmp_path / "changed", len(body), "0" * 64, monkeypatch)
+    assert "the file changed upstream" in code and waits == [] and not (tmp_path / "changed").exists()
+
+
 def test_the_dockerfiles_are_named_where_upstream_keeps_them() -> None:
     paths = {tool.dockerfile for tool in native.NATIVE_TOOLS} | {native.SIGNALP_DOCKERFILE}
     assert paths <= {

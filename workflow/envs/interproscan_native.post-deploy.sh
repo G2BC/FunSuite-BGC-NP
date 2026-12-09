@@ -30,21 +30,35 @@ prefix="${CONDA_PREFIX:?CONDA_PREFIX is not set: run this script inside the acti
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-# fetch URL DESTINATION SIZE SHA256: download through a .part file and refuse any other size or sha256.
+# fetch URL DESTINATION SIZE SHA256: download through a .part file and refuse any other size or sha256. A network error (a refused
+# connection, a TLS handshake cut short, a server error, a body cut short: the EBI FTP's HTTPS server gives all of these now and then) is
+# tried again, five attempts in all, 15, 30, 45 and 60 s apart; a client error (4xx) or a file of another size or sha256 stops at once.
 fetch() {
     python - "$1" "$2" "$3" "$4" <<'PY'
-import hashlib, os, sys, urllib.request
+import hashlib, http.client, os, sys, time, urllib.error, urllib.request
 
 url, dest, size, sha256 = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
 part = dest + ".part"
-digest = hashlib.sha256()
-total = 0
-request = urllib.request.Request(url, headers={"User-Agent": "FunSuite-BGC-NP"})
-with urllib.request.urlopen(request, timeout=120) as response, open(part, "wb") as out:
-    for chunk in iter(lambda: response.read(1 << 20), b""):
-        digest.update(chunk)
-        total += len(chunk)
-        out.write(chunk)
+attempts = 5
+for attempt in range(1, attempts + 1):
+    digest = hashlib.sha256()
+    total = 0
+    request = urllib.request.Request(url, headers={"User-Agent": "FunSuite-BGC-NP"})
+    try:
+        with urllib.request.urlopen(request, timeout=120) as response, open(part, "wb") as out:
+            for chunk in iter(lambda: response.read(1 << 20), b""):
+                digest.update(chunk)
+                total += len(chunk)
+                out.write(chunk)
+        break
+    except (OSError, http.client.HTTPException) as exc:  # URLError and HTTPError are OSErrors
+        if os.path.exists(part):
+            os.unlink(part)
+        if isinstance(exc, urllib.error.HTTPError) and exc.code < 500 or attempt == attempts:
+            sys.exit(f"{url}: {exc} (attempt {attempt} of {attempts}): nothing was installed.")
+        wait = 15 * attempt
+        print(f"{url}: {exc}; trying again in {wait} s (attempt {attempt + 1} of {attempts})", file=sys.stderr, flush=True)
+        time.sleep(wait)
 if total != size or digest.hexdigest() != sha256:
     os.unlink(part)
     sys.exit(
