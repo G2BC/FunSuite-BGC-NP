@@ -1197,6 +1197,88 @@ class TestTheRows:
         lost = next(r for r in _rows(sample, "TEST_VDTD", "catalytic_site") if r["feature_id"].endswith(":nucleophile"))
         assert lost["qualifiers"]["state"] == SUBSTITUTED and lost["qualifiers"]["observed"] == "D" and lost["qualifiers"]["expected"] == ["S"]
 
+    def test_a_site_two_models_of_one_rule_place_on_one_residue_is_one_row(self, tmp_path, installed):
+        """A short-chain dehydrogenase whose N-terminal half matches PF00106 and whose C-terminal half matches PF13561 (both
+        models of ``sdr_tyr_lys``; InterProScan keeps the two matches because they do not overlap, as on a real fungal SDR
+        split by an insertion) is aligned to each model whole, and both read the triad on the same three residues. Those
+        are one feature each (one evidence id): one row per site, the first model's, with the other model's call in
+        ``also_read_by``. Before, the two rows of one id failed the chunk and no evidence table was written. The protein
+        is the rule's reference P00334 (S140, Y153, K157); the two locations are made here."""
+        sequence = REFERENCES["P00334"]
+        data = _json()
+        matches = []
+        for accession, name, (start, end), (hmm_start, hmm_end), length in (
+            ("PF00106", "adh_short", (7, 100), (2, 90), 195),
+            ("PF13561", "adh_short_C2", (130, 250), (122, 234), 236),
+        ):
+            location = {
+                "start": start,
+                "end": end,
+                "representative": False,
+                "hmmStart": hmm_start,
+                "hmmEnd": hmm_end,
+                "hmmLength": length,
+                "hmmBounds": "INCOMPLETE",
+                "evalue": 1.0e-30,
+                "score": 100.0,
+                "envelopeStart": start,
+                "envelopeEnd": end,
+                "location-fragments": [{"start": start, "end": end, "dc-status": "CONTINUOUS"}],
+            }
+            signature = {
+                "accession": accession,
+                "name": name,
+                "description": name,
+                "type": "Domain",
+                "signatureLibraryRelease": {"library": "Pfam", "version": "38.2"},
+                "entry": None,
+            }
+            matches.append({"signature": signature, "model-ac": accession, "evalue": 1.0e-30, "score": 100.0, "source": "Pfam", "locations": [location]})
+        data["results"].append({"sequence": sequence, "md5": sequence_key(sequence)[:32].upper(), "matches": matches, "xref": []})
+        proteins = {"TEST_SDR": sequence}
+        sample = _tree(tmp_path, bgcs={"BGC_001": ["TEST_SDR"]}, proteins=proteins)
+        report = _run(sample, fake=_fake(data=data))
+        (run,) = [r for r in report.tool_runs if r.annotator == ANNOTATOR]
+        assert run.status != "failed", run.reason
+        sites = _rows(sample, "TEST_SDR", "catalytic_site")
+        assert sorted((r["feature_id"], int(r["q_start"])) for r in sites) == [
+            ("sdr_tyr_lys:lysine", 157),
+            ("sdr_tyr_lys:serine", 140),
+            ("sdr_tyr_lys:tyrosine", 153),
+        ]
+        assert len({r["evidence_id"] for r in sites}) == 3
+        for row in sites:
+            q = row["qualifiers"]
+            assert q["model"] == "PF00106" and q["state"] == PRESENT
+            (other,) = q[catalytic.ALSO_READ_BY]
+            assert other["model"] == "PF13561" and other["model_version"] == "PF13561.13" and other["state"] == PRESENT
+            assert other["observed"] == q["observed"] and other["match_state"] != q["match_state"]
+        assert sorted(r["feature_id"] for r in _rows(sample, "TEST_SDR", "integrity_status")) == ["PF00106:competent", "PF13561:competent"]
+
+    def test_the_rows_of_one_protein_merge_only_a_site_on_the_same_residue(self):
+        """:func:`catalytic.add_domain_rows` on rows made here: the same site on another residue, another site on the same
+        residue and every ``integrity_status`` row are kept; only the same site on the same residue is folded."""
+
+        def site(feature_id: str, residue: int, model: str) -> dict[str, Any]:
+            return {"feature_type": "catalytic_site", "feature_id": feature_id, "q_start": residue, "q_end": residue, "db_version": "v",
+                    "qualifiers": {"model": model, "state": PRESENT, "observed": "Y"}}
+
+        def status(model: str) -> dict[str, Any]:
+            return {"feature_type": "integrity_status", "feature_id": f"{model}:competent", "q_start": 1, "q_end": 9, "db_version": "v", "qualifiers": {}}
+
+        rows: list[dict[str, Any]] = []
+        catalytic.add_domain_rows(rows, [site("r:tyrosine", 10, "PF1"), status("PF1")])
+        catalytic.add_domain_rows(rows, [site("r:tyrosine", 10, "PF2"), site("r:tyrosine", 11, "PF2"), site("r:lysine", 10, "PF2"), status("PF2")])
+        assert [(r["feature_id"], r["q_start"], r["qualifiers"]["model"] if r["feature_type"] == "catalytic_site" else None) for r in rows] == [
+            ("r:tyrosine", 10, "PF1"),
+            ("PF1:competent", 1, None),
+            ("r:tyrosine", 11, "PF2"),
+            ("r:lysine", 10, "PF2"),
+            ("PF2:competent", 1, None),
+        ]
+        assert [call["model"] for call in rows[0]["qualifiers"][catalytic.ALSO_READ_BY]] == ["PF2"]
+        assert all(catalytic.ALSO_READ_BY not in r["qualifiers"] for r in rows[1:])
+
     def test_two_copies_of_a_domain_are_two_labels(self, annotated):
         sample, _ = annotated
         statuses = _rows(sample, "AFUA_6G03470", "integrity_status")
