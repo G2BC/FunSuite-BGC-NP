@@ -162,7 +162,9 @@ whether the pipeline's spore-killer class reads them is what the benchmark measu
 drive in a cross. The experiment is a
 toxicity assay in yeast, and the authors propose that the genes maintain accessory chromosomes during vegetative
 growth; the label says that the protein is a spore-killer toxin and antidote, which is what the role's class reads, not
-that the gene distorts the transmission of alleles in *F. poae*. Four other genes the paper tested had no effect in
+that the gene distorts the transmission of alleles in *F. poae*. The role asks no more: `meiotic_drive` rests on the
+spore-killer's toxin and antidote, and drive shown in a cross of the protein's own organism is not required, so both
+labels stand. Four other genes the paper tested had no effect in
 yeast (NECHADRAFT_82228 of *F. vanettenii*, FOXG_14281, FOXG_14774 and FOXG_07107 of *F. oxysporum* f. sp.
 *lycopersici*) and are not labelled, in either direction. The deposited FuSpok1 differs from the RefSeq model of the
 same locus (XP_044707250.1, 805 aa): the authors found one more G at positions 1,848 to 1,851 than the reference
@@ -348,12 +350,7 @@ table is signed again. What a maintainer may still decide is in the rows below:
      the peroxisomal import machinery) that no biosynthetic, transport or regulatory role covers, and neither is read as a
      virulence family any more (the two hydrophobin families are `context_only`, so such a gene keeps this role).
      `dna_chromatin` (10): histone modifiers and DNA-repair proteins.
-2. **The 2 literature labels** (`meiotic_drive`): the reading keeps them. The paper shows that each protein kills
-   yeast once its resistance domain is mutated, which is the toxin and the antidote the role's class reads, and the
-   label claims that and nothing more: drive in a cross of *F. poae* is not shown, and *Literature labels* above says
-   so beside the rows. What a maintainer may still decide is whether the role should rest on drive shown in the
-   organism itself, which would drop both labels (and with them the only `meiotic_drive` labels outside *Podospora*).
-3. **The 13 compounds of the card tier** (of them lovastatin, compactin, mycophenolic acid, aspterric acid, fellutamide B): MIBiG records no
+2. **The 13 compounds of the card tier** (of them lovastatin, compactin, mycophenolic acid, aspterric acid, fellutamide B): MIBiG records no
    gene function for them (see *Counts*); Swiss-Prot gives the self-resistance genes mlcD (compactin), the mpaF pair
    (mycophenolic acid) and astD (aspterric acid) as `resistance_immunity` labels, and no label for the others.
 

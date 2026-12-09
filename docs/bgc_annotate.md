@@ -502,7 +502,7 @@ release tags; read on 2026-10-19).
 | `other_enzymatic` | Other | an enzyme with no biosynthetic role above: an enzymatic class that gives none, or enzyme evidence with no class (P20) |
 | `signaling` | — (FunSuite) | a protein kinase: serine/threonine, tyrosine or histidine kinase (the class `protein_kinase`, or an InterPro2GO protein-kinase term, P20 step 4b) |
 | `nonself_recognition` | — (FunSuite) | an NLR-like, heterokaryon-incompatibility (HET) or HeLo / prion-forming-domain protein (the classes `nlr_like`, `het_domain`, `helo_domain`), or a gene whose reviewed Swiss-Prot reference documents heterokaryon incompatibility (P1 `curated_roles`: three of the six characterised proteins of that system carry no protein signature at all, and a fourth only the subtilisin families) |
-| `meiotic_drive` | — (FunSuite) | a spore-killer (SPOK) protein: the class `spore_killer`, the SPOK N-terminal domain alone (a family entry over the same drivers whose own name is a kinase family's names proteins far below a driver's length and gives no role) |
+| `meiotic_drive` | — (FunSuite) | a spore-killer (SPOK) protein: the class `spore_killer`, the SPOK N-terminal domain alone (a family entry over the same drivers whose own name is a kinase family's names proteins far below a driver's length and gives no role). The role rests on the spore-killer's toxin and antidote; drive shown in a cross of the protein's own organism is not required |
 | `virulence` | — (FunSuite) | a gene whose virulence association is `supported` by a curated virulence family or a near-identical PHI-base reference (P19 `role_move`) |
 | `stress_resistance` | — (FunSuite) | a protein that detoxifies or **sequesters** a toxic compound (arsenic, formaldehyde, a heavy metal), not self-resistance to the cluster's own product; a pump that exports one is a transporter (five classes: the arsenic enzymes, the formaldehyde-detoxification and formaldehyde-activating enzymes, metallothionein and phytochelatin synthase; the three pump classes give `transport`) |
 | `dna_chromatin` | — (FunSuite) | a chromatin or DNA-maintenance protein: histone modification and reading, DNA repair and replication (three classes) |
@@ -1852,6 +1852,7 @@ nothing in the pipeline reads them or downloads anything for them.
    the growth of *Saccharomyces cerevisiae* once its resistance domain is mutated (Sandell et al., *Genetics* 2025, 231(4): iyaf197,
    doi:10.1093/genetics/iyaf197). They are the first labels of the role outside *Podospora* (29 to 31 % identical to the four SPOK labels).
    The experiment is a toxicity assay in yeast: drive in a cross of *F. poae* is not shown, and the fixture's README says so beside the rows.
+   The role does not ask for it (§4.3: `meiotic_drive` rests on the spore-killer's toxin and antidote), so both labels stand.
    **Eight of these labels are also rules.** The entries behind `resistance_immunity` (gliT, TRI101) and `nonself_recognition`
    (het-S, het-s, het-Q1, het-Q2, rcd-1-1, rcd-1-2) are eight of P1's nine curated reference roles (§6.2; the ninth, tmtA, is a rule
    and no label), and a test keeps the accession, entry version, documented sentence and role of each row equal in the two files.
