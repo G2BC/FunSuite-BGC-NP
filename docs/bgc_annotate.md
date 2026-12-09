@@ -1833,7 +1833,9 @@ nothing in the pipeline reads them or downloads anything for them.
    two trans-acting enoyl reductases above and changed no other label; of the 59 sampled labels those 2 are the only
    ones, and every row of the table whose product names an enoyl reductase was read, so the labels that were not read
    carry an error rate below about 5 % with 95 % confidence. The reading was made by an AI assistant from the pinned
-   sources and carries no maintainer's signature yet (`signed_by` of that table is empty).
+   sources, and a maintainer signed it as it stands (`signed_by`, `signed_on` in the table's header); the signature
+   covers the rows it was given on (`signed_rows_sha256`), so a row added or changed later stops the build until the
+   table is signed again.
    **Swiss-Prot labels.** MIBiG labels no gene of nine roles, so 81 reviewed fungal Swiss-Prot proteins carry their
    role (`label_source=uniprot`; `uniprot_labels.tsv` pins each by accession and entry version): `resistance_immunity` 12,
    `signaling` 10, `virulence` 10, `dna_chromatin` 10, `other_cellular` 10, `other_enzymatic` 10, `stress_resistance` 9,
@@ -6880,7 +6882,7 @@ is a `failed` tool run with the reason and a warning, and the report then has no
       the compound, so the row keeps the iron complex and says in its note what the record is.
     - **The gold labels of the role benchmark are read** (§10 item 2): 130 of the 250 labels against their own pinned source, 125 `read` and 5
       `doubtful`, with what was read in `label_reading.tsv`. The reading corrected two labels, the trans-acting enoyl reductases of the harzianopyridone
-      and atpenin clusters, and `P1`'s MIBiG `role_corrections` carry the same two rows.
+      and atpenin clusters, and `P1`'s MIBiG `role_corrections` carry the same two rows. A maintainer signed the reading as it stands.
     *Measured.* A replay of the reconciliation on the kept results (two genomes, 2,200 annotated genes; 368 Starships, 25,294 genes; no tool ran).
     **One gene changes role:** `HG530_011596` of *Fusarium avenaceum* moves `tailoring` to `other_enzymatic` at E1, because the hedged denial of its
     characterised reference (the peptidoglycan deacetylase-like protein FGM2, Swiss-Prot I1S2J6, "seem not to be involved in the biosynthesis") now
