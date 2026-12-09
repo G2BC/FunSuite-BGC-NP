@@ -6,9 +6,9 @@ databases leave out in benchmark mode, and a small protein set covering the clas
 
 **Status: 125 of the 250 labels are `curation_status=read`, 5 are `doubtful` and 120 are still `auto`.** The benchmark
 publishes a metric on a `read` label only. A label becomes `read` or `doubtful` through `label_reading.tsv`, the reading of
-the labels against their own pinned sources, which an AI assistant made and no maintainer has signed yet (*The reading of
-the labels*); what is still open is listed under *Review*, and the rules already applied to the tables under *Rules applied
-to the tables*.
+the labels against their own pinned sources, which an AI assistant made and a maintainer signed (*The reading of the
+labels*); what is still open is listed under *Review*, and the rules already applied to the tables under *Rules applied to
+the tables*.
 
 Everything here was written by `make_gold_set.py` from the pinned sources below (last run 2026-12-08) and nothing was
 typed by hand: re-running it gives the same bytes.
@@ -162,7 +162,9 @@ whether the pipeline's spore-killer class reads them is what the benchmark measu
 drive in a cross. The experiment is a
 toxicity assay in yeast, and the authors propose that the genes maintain accessory chromosomes during vegetative
 growth; the label says that the protein is a spore-killer toxin and antidote, which is what the role's class reads, not
-that the gene distorts the transmission of alleles in *F. poae*. Four other genes the paper tested had no effect in
+that the gene distorts the transmission of alleles in *F. poae*. The role asks no more: `meiotic_drive` rests on the
+spore-killer's toxin and antidote, and drive shown in a cross of the protein's own organism is not required, so both
+labels stand. Four other genes the paper tested had no effect in
 yeast (NECHADRAFT_82228 of *F. vanettenii*, FOXG_14281, FOXG_14774 and FOXG_07107 of *F. oxysporum* f. sp.
 *lycopersici*) and are not labelled, in either direction. The deposited FuSpok1 differs from the RefSeq model of the
 same locus (XP_044707250.1, 805 aa): the authors found one more G at positions 1,848 to 1,851 than the reference
@@ -293,7 +295,10 @@ These rules are applied to every label, before the reading:
 `label_reading.tsv` holds the reading of the labels: one row a label that was read against its own pinned source, with
 the verdict and what was read. The reading was made by an AI assistant from the pinned sources alone (the MIBiG gene
 annotations and their evidence methods, the Swiss-Prot function statements and evidence codes, the paper of a literature
-label); it is no curator's signature, and the table's `signed_by` is empty until a maintainer signs it.
+label), and a maintainer signed it as it stands, the 2 corrections and the 5 `doubtful` verdicts with it (`signed_by` and
+`signed_on` in the table's header). The signature covers the rows it was given on: the header records their sha256
+(`signed_rows_sha256`), and a row added or changed later stops the build until it is read again and the table signed
+again.
 
 **What was read, in this order**: the 8 negative controls; the 7 labels a core call would reverse; the 27 labels with a
 review note or with no evidence method recorded; the 26 Swiss-Prot labels this file says to read first (below); a random
@@ -323,12 +328,10 @@ about 5 % with 95 % confidence.
 
 ## Review
 
-What a maintainer still decides (signing the reading in `label_reading.tsv`, and the rows below):
+The reading in `label_reading.tsv` is signed. A verdict a maintainer corrects later is written with its reason, and the
+table is signed again. What a maintainer may still decide is in the rows below:
 
-1. **The reading itself**: sign it (`signed_by`, `signed_on` of `label_reading.tsv`), or correct a verdict with the
-   reason. Every row says what was read, so a verdict can be checked against the same source. The 7 corrected labels
-   (`label_corrections.tsv`) and the 5 `doubtful` ones are the rows to read first.
-2. **The 81 Swiss-Prot labels**, read as the reading records them (26 of them one by one). What to look at:
+1. **The 81 Swiss-Prot labels**, read as the reading records them (26 of them one by one). What to look at:
    - `stress_resistance` (9): Swiss-Prot has no experimentally evidenced arsenic or formaldehyde detoxification enzyme
      of Pezizomycotina. SFA1 and YJL068C (formaldehyde), ARR2 (its statement says only "Involved in resistance to
      arsenic compounds", no enzyme) and the *S. pombe* phytochelatin synthase (cadmium and arsenate) are yeast proteins;
@@ -347,12 +350,7 @@ What a maintainer still decides (signing the reading in `label_reading.tsv`, and
      the peroxisomal import machinery) that no biosynthetic, transport or regulatory role covers, and neither is read as a
      virulence family any more (the two hydrophobin families are `context_only`, so such a gene keeps this role).
      `dna_chromatin` (10): histone modifiers and DNA-repair proteins.
-3. **The 2 literature labels** (`meiotic_drive`): the reading keeps them. The paper shows that each protein kills
-   yeast once its resistance domain is mutated, which is the toxin and the antidote the role's class reads, and the
-   label claims that and nothing more: drive in a cross of *F. poae* is not shown, and *Literature labels* above says
-   so beside the rows. What a maintainer may still decide is whether the role should rest on drive shown in the
-   organism itself, which would drop both labels (and with them the only `meiotic_drive` labels outside *Podospora*).
-4. **The 13 compounds of the card tier** (of them lovastatin, compactin, mycophenolic acid, aspterric acid, fellutamide B): MIBiG records no
+2. **The 13 compounds of the card tier** (of them lovastatin, compactin, mycophenolic acid, aspterric acid, fellutamide B): MIBiG records no
    gene function for them (see *Counts*); Swiss-Prot gives the self-resistance genes mlcD (compactin), the mpaF pair
    (mycophenolic acid) and astD (aspterric acid) as `resistance_immunity` labels, and no label for the others.
 

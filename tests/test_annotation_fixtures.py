@@ -376,14 +376,36 @@ def test_every_label_the_reading_names_carries_its_verdict_and_nothing_else_move
     assert all(gold[gene]["role_rule"].startswith("mibig:") and ";" not in gold[gene]["role_rule"] for gene in doubtful)
 
 
-def test_the_reading_table_says_who_read_it_and_carries_no_signature_yet() -> None:
-    """The reading was made by an AI assistant from the pinned sources: the table says so, and its ``signed_by`` is
-    empty until a maintainer signs it. A test reads the header so the statement cannot quietly disappear."""
-    header = [line for line in (FIXTURE_DIR / "label_reading.tsv").read_text(encoding="utf-8").splitlines() if line.startswith("#")]
-    text = " ".join(header)
-    assert "read_by: assistant" in text and "# signed_by:" in text and "# signed_on:" in text
-    assert "made by an AI assistant from the pinned sources" in text and "no curator's signature" in text
-    assert not any(line.startswith("# signed_by:") and line.strip() != "# signed_by:" for line in header)
+def test_the_reading_table_says_who_read_it_and_who_signed_it() -> None:
+    """The reading was made by an AI assistant from the pinned sources and signed by a maintainer: the table says both, so
+    neither statement can quietly disappear, and the signature covers the 130 rows it was given on (their sha256 is the
+    one the header records)."""
+    lines = (FIXTURE_DIR / "label_reading.tsv").read_text(encoding="utf-8").splitlines()
+    text = " ".join(line for line in lines if line.startswith("#"))
+    assert "made by an AI assistant from the pinned sources" in text and "a maintainer signed the reading as it stands" in text
+    header = builder.read_reading_header()
+    assert header["read_by"] == "assistant" and header["read_on"] == "2026-12-08"
+    assert header["signed_by"] == "Alexandre Rafael Lenz" and header["signed_on"] == "2026-12-09"
+    assert header["signed_rows_sha256"] == builder.reading_rows_sha256() and len(builder.read_label_reading()) == 130
+
+
+def test_a_signature_of_the_reading_needs_a_name_its_date_and_the_rows_it_was_given_on(tmp_path: Path) -> None:
+    """A signature names a person, never an e-mail address, on a date no earlier than the reading, and it covers the rows
+    it was given on: a signature without its date, and a row changed after it, stop the build until the table is signed
+    again."""
+    text = (FIXTURE_DIR / "label_reading.tsv").read_text(encoding="utf-8")
+    broken = {
+        "together or not at all": text.replace("# signed_on: 2026-12-09", "# signed_on:"),
+        "no earlier than read_on": text.replace("# signed_on: 2026-12-09", "# signed_on: 2026-12-01"),
+        "holds a name": text.replace("# signed_by: Alexandre Rafael Lenz", "# signed_by: someone@example.org"),
+        "sign the table again": text.replace("Actin, a cytoskeletal protein in no cluster", "Actin, a cytoskeletal protein of no cluster"),
+    }
+    for message, changed in broken.items():
+        assert changed != text, message
+        path = tmp_path / "label_reading.tsv"
+        path.write_text(changed, encoding="utf-8")
+        with pytest.raises(SystemExit, match=message):
+            builder.read_label_reading(path)
 
 
 def test_the_five_megasynthases_mibig_files_as_precursor_genes_are_labelled_scaffold_with_the_reason() -> None:
@@ -790,8 +812,8 @@ def test_readme_records_every_pin_and_the_licences() -> None:
     assert builder.MIBIG_DOI in text and "CC BY 4.0" in text
     # UniProt's licence asks for its statement with each copy.
     assert "provided that this copyright statement is reproduced with each copy" in " ".join(text.split())
-    # The README says what the labels' status is and that the reading behind it carries no maintainer's signature yet.
-    assert "curation_status" in text and "no maintainer has signed yet" in text
+    # The README says what the labels' status is and that the reading behind it is an AI assistant's, signed by a maintainer.
+    assert "curation_status" in text and "which an AI assistant made and a maintainer signed" in text
     assert "label_reading.tsv" in text and "`read`" in text and "`doubtful`" in text
     assert "label_corrections.tsv" in text
     for correction in builder.read_label_corrections().values():

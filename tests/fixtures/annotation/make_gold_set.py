@@ -30,7 +30,8 @@ expected role, and any biosynthetic role given to it is a false positive (``bios
 ``curation_status=auto`` until it is read against its own source. ``label_reading.tsv`` holds that reading, one row a label, with the
 verdict and what was read: a label the reading supports is ``read`` here, a label its source does not support is ``doubtful`` and is left exactly
 as it is, and a label the reading does not name stays ``auto``. The benchmark publishes a metric on a ``read`` label only, and the reading says
-who made it: it was made by an AI assistant from the pinned sources, and its ``signed_by`` is empty until a maintainer signs it.
+who made it and who signed it: it was made by an AI assistant from the pinned sources and signed by a maintainer, and the signature covers the
+rows it was given on (``signed_rows_sha256``), so a row added or changed later stops the build until the table is signed again.
 
 Run from the repository root, with the package importable (nothing here is a pipeline step; it downloads):
 
@@ -539,6 +540,9 @@ LABEL_QUERIES: dict[str, tuple[str, ...]] = {
 #: The reading of the labels: one row a label that was read against its own pinned source (``curation_status`` ``read`` or ``doubtful``).
 READING_FILE = HERE / "label_reading.tsv"
 READING_COLUMNS: tuple[str, ...] = ("source", "accession", "gene", "label", "verdict", "basis", "note")
+#: The header of ``label_reading.tsv``: its version, who read the labels and when, who signed the reading and when, and the
+#: sha256 of the column line and the rows the signature covers. The three signature keys are empty together or set together.
+READING_HEADER_KEYS: tuple[str, ...] = ("version", "read_on", "read_by", "signed_by", "signed_on", "signed_rows_sha256")
 #: The verdicts of ``label_reading.tsv``, which are the two ``curation_status`` values a read label takes.
 CURATION_READ = "read"
 CURATION_DOUBTFUL = "doubtful"
@@ -653,9 +657,46 @@ class LabelCorrection:
     reason: str
 
 
+def reading_rows_sha256(path: Path = READING_FILE) -> str:
+    """The sha256 of the column line and the rows of ``label_reading.tsv`` (every line that is no ``#`` header line, each
+    ended by a newline): what a signature of the reading covers."""
+    rows = [line for line in path.read_text(encoding="utf-8").splitlines() if not line.startswith("#")]
+    return hashlib.sha256("".join(f"{line}\n" for line in rows).encode("utf-8")).hexdigest()
+
+
+def read_reading_header(path: Path = READING_FILE) -> dict[str, str]:
+    """The header of ``label_reading.tsv`` (:data:`READING_HEADER_KEYS`), checked. The build stops when a key is missing,
+    when the three signature keys are not given together, when ``signed_on`` is no date or is earlier than ``read_on``,
+    when ``signed_by`` holds an e-mail address rather than a name, and when the rows are not the rows the signature was
+    given on: a row added or changed after the signature is read again and the table signed again."""
+    header: dict[str, str] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        found = re.fullmatch(r"#\s*([a-z_0-9]+):\s*(.*?)\s*", line)
+        if found and found.group(1) in READING_HEADER_KEYS:
+            header[found.group(1)] = found.group(2)
+    missing = [key for key in READING_HEADER_KEYS if key not in header]
+    if missing:
+        raise SystemExit(f"{path}: the header states no {', '.join(missing)}")
+    signature = [bool(header[key]) for key in ("signed_by", "signed_on", "signed_rows_sha256")]
+    if any(signature) and not all(signature):
+        raise SystemExit(f"{path}: signed_by, signed_on and signed_rows_sha256 are given together or not at all")
+    if header["signed_by"]:
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", header["signed_on"]) or header["signed_on"] < header["read_on"]:
+            raise SystemExit(f"{path}: signed_on is a date (YYYY-MM-DD) no earlier than read_on ({header['read_on']})")
+        if "@" in header["signed_by"]:
+            raise SystemExit(f"{path}: signed_by holds a name, never a login or an e-mail address")
+        if header["signed_rows_sha256"] != reading_rows_sha256(path):
+            raise SystemExit(
+                f"{path}: the rows are not the rows the signature was given on; read the added or changed rows and sign the table again"
+            )
+    return header
+
+
 def read_label_reading(path: Path = READING_FILE) -> list[LabelReading]:
-    """The rows of ``label_reading.tsv``, checked for shape. The build stops on a malformed row, an unknown verdict, a
-    role that is no role of the vocabulary and a row that names the same label twice."""
+    """The rows of ``label_reading.tsv``, checked for shape after its header (:func:`read_reading_header`). The build stops
+    on a malformed row, an unknown verdict, a role that is no role of the vocabulary and a row that names the same label
+    twice."""
+    read_reading_header(path)
     lines = [line for line in path.read_text(encoding="utf-8").splitlines() if not line.startswith("#")]
     if tuple(lines[0].split("\t")) != READING_COLUMNS:
         raise SystemExit(f"{path} does not have the columns {', '.join(READING_COLUMNS)}")

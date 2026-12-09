@@ -502,7 +502,7 @@ release tags; read on 2026-10-19).
 | `other_enzymatic` | Other | an enzyme with no biosynthetic role above: an enzymatic class that gives none, or enzyme evidence with no class (P20) |
 | `signaling` | — (FunSuite) | a protein kinase: serine/threonine, tyrosine or histidine kinase (the class `protein_kinase`, or an InterPro2GO protein-kinase term, P20 step 4b) |
 | `nonself_recognition` | — (FunSuite) | an NLR-like, heterokaryon-incompatibility (HET) or HeLo / prion-forming-domain protein (the classes `nlr_like`, `het_domain`, `helo_domain`), or a gene whose reviewed Swiss-Prot reference documents heterokaryon incompatibility (P1 `curated_roles`: three of the six characterised proteins of that system carry no protein signature at all, and a fourth only the subtilisin families) |
-| `meiotic_drive` | — (FunSuite) | a spore-killer (SPOK) protein: the class `spore_killer`, the SPOK N-terminal domain alone (a family entry over the same drivers whose own name is a kinase family's names proteins far below a driver's length and gives no role) |
+| `meiotic_drive` | — (FunSuite) | a spore-killer (SPOK) protein: the class `spore_killer`, the SPOK N-terminal domain alone (a family entry over the same drivers whose own name is a kinase family's names proteins far below a driver's length and gives no role). The role rests on the spore-killer's toxin and antidote; drive shown in a cross of the protein's own organism is not required |
 | `virulence` | — (FunSuite) | a gene whose virulence association is `supported` by a curated virulence family or a near-identical PHI-base reference (P19 `role_move`) |
 | `stress_resistance` | — (FunSuite) | a protein that detoxifies or **sequesters** a toxic compound (arsenic, formaldehyde, a heavy metal), not self-resistance to the cluster's own product; a pump that exports one is a transporter (five classes: the arsenic enzymes, the formaldehyde-detoxification and formaldehyde-activating enzymes, metallothionein and phytochelatin synthase; the three pump classes give `transport`) |
 | `dna_chromatin` | — (FunSuite) | a chromatin or DNA-maintenance protein: histone modification and reading, DNA repair and replication (three classes) |
@@ -1833,7 +1833,9 @@ nothing in the pipeline reads them or downloads anything for them.
    two trans-acting enoyl reductases above and changed no other label; of the 59 sampled labels those 2 are the only
    ones, and every row of the table whose product names an enoyl reductase was read, so the labels that were not read
    carry an error rate below about 5 % with 95 % confidence. The reading was made by an AI assistant from the pinned
-   sources and carries no maintainer's signature yet (`signed_by` of that table is empty).
+   sources, and a maintainer signed it as it stands (`signed_by`, `signed_on` in the table's header); the signature
+   covers the rows it was given on (`signed_rows_sha256`), so a row added or changed later stops the build until the
+   table is signed again.
    **Swiss-Prot labels.** MIBiG labels no gene of nine roles, so 81 reviewed fungal Swiss-Prot proteins carry their
    role (`label_source=uniprot`; `uniprot_labels.tsv` pins each by accession and entry version): `resistance_immunity` 12,
    `signaling` 10, `virulence` 10, `dna_chromatin` 10, `other_cellular` 10, `other_enzymatic` 10, `stress_resistance` 9,
@@ -1850,6 +1852,7 @@ nothing in the pipeline reads them or downloads anything for them.
    the growth of *Saccharomyces cerevisiae* once its resistance domain is mutated (Sandell et al., *Genetics* 2025, 231(4): iyaf197,
    doi:10.1093/genetics/iyaf197). They are the first labels of the role outside *Podospora* (29 to 31 % identical to the four SPOK labels).
    The experiment is a toxicity assay in yeast: drive in a cross of *F. poae* is not shown, and the fixture's README says so beside the rows.
+   The role does not ask for it (§4.3: `meiotic_drive` rests on the spore-killer's toxin and antidote), so both labels stand.
    **Eight of these labels are also rules.** The entries behind `resistance_immunity` (gliT, TRI101) and `nonself_recognition`
    (het-S, het-s, het-Q1, het-Q2, rcd-1-1, rcd-1-2) are eight of P1's nine curated reference roles (§6.2; the ninth, tmtA, is a rule
    and no label), and a test keeps the accession, entry version, documented sentence and role of each row equal in the two files.
@@ -6880,7 +6883,7 @@ is a `failed` tool run with the reason and a warning, and the report then has no
       the compound, so the row keeps the iron complex and says in its note what the record is.
     - **The gold labels of the role benchmark are read** (§10 item 2): 130 of the 250 labels against their own pinned source, 125 `read` and 5
       `doubtful`, with what was read in `label_reading.tsv`. The reading corrected two labels, the trans-acting enoyl reductases of the harzianopyridone
-      and atpenin clusters, and `P1`'s MIBiG `role_corrections` carry the same two rows.
+      and atpenin clusters, and `P1`'s MIBiG `role_corrections` carry the same two rows. A maintainer signed the reading as it stands.
     *Measured.* A replay of the reconciliation on the kept results (two genomes, 2,200 annotated genes; 368 Starships, 25,294 genes; no tool ran).
     **One gene changes role:** `HG530_011596` of *Fusarium avenaceum* moves `tailoring` to `other_enzymatic` at E1, because the hedged denial of its
     characterised reference (the peptidoglycan deacetylase-like protein FGM2, Swiss-Prot I1S2J6, "seem not to be involved in the biosynthesis") now

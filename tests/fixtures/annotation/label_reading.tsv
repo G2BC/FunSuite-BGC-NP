@@ -1,14 +1,18 @@
 # The reading of the gold labels: one row per label that was read against its own pinned source, with the verdict and
 # what was read. A label the table does not name was not read and stays `auto` in gold/gold_expected.tsv.
-# version: 1.0.0
+# version: 1.1.0
 # read_on: 2026-12-08
 # read_by: assistant
-# signed_by:
-# signed_on:
+# signed_by: Alexandre Rafael Lenz
+# signed_on: 2026-12-09
+# signed_rows_sha256: 213291e438949c32e93c7218e9a57bccbee0d430391a08fda6527dd5886542c0
 # The readings were made by an AI assistant from the pinned sources alone (MIBiG 4.0 gene annotations and their evidence
 # methods, the pinned Swiss-Prot entries' function statements and evidence codes, the pinned paper of a literature label)
-# and are no curator's signature: `signed_by` and `signed_on` are empty until a maintainer signs this reading. Every row
-# states what was read, so a reader can check a verdict against the same source.
+# and a maintainer signed the reading as it stands, the 2 corrections and the 5 `doubtful` verdicts with it (`signed_by`,
+# `signed_on`; version 1.1.0 adds the signature and changes no row). The signature covers the rows it was given on
+# (`signed_rows_sha256`, over the column line and the rows): a row added or changed later stops the build until it is
+# read again and the table signed again. Every row states what was read, so a reader can check a verdict against the
+# same source.
 # Columns: source (mibig, uniprot, literature or control), accession (MIBiG entry, UniProt accession or protein
 # accession), gene, label (the row's expected_role, empty for a negative control; a label that changes forces the row to
 # be read again), verdict, basis, note.
