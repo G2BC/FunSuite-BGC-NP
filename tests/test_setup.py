@@ -810,6 +810,28 @@ def test_a_helper_variable_stored_by_an_earlier_setup_does_not_skip_its_env(phas
     assert [t for k, t in calls if k == "env"] == ["meme", "antismash", "cassis"]
 
 
+def test_a_helper_variable_naming_a_removed_managed_env_creates_it_again(phases, monkeypatch, tmp_path, capsys) -> None:
+    """A rebuild whose post-deploy script fails removes the env and keeps the variable an earlier run stored: the next run builds it again."""
+    calls, mocks = phases
+    envs = tmp_path / "miniforge3" / "envs"
+    monkeypatch.setenv("FUNSUITE_ANTISMASH_ENV", str(envs / "funsuite-antismash"))
+    monkeypatch.setenv("FUNSUITE_MEME_DIR", str(envs / "funsuite-meme" / "bin"))
+    (envs / "funsuite-meme").mkdir(parents=True)  # a directory left behind, with no conda-meta: no environment
+    assert setup_all_tools(tools=["antismash", "cassis"]).ok
+    assert [t for k, t in calls if k == "env"] == ["meme", "antismash", "cassis"]
+    assert "is set: used as" not in capsys.readouterr().out
+
+
+def test_a_helper_variable_naming_an_existing_env_of_the_users_own_is_still_used(phases, monkeypatch, tmp_path) -> None:
+    """Only a missing environment under the managed name is created again: an existing one elsewhere is the user's choice."""
+    calls, _ = phases
+    own = tmp_path / "miniforge3" / "envs" / "funsuite-meme"
+    (own / "conda-meta").mkdir(parents=True)
+    monkeypatch.setenv("FUNSUITE_MEME_DIR", str(own / "bin"))
+    assert setup_all_tools(tools=["cassis"]).ok
+    assert [t for k, t in calls if k == "env"] == ["cassis"]
+
+
 def test_a_failed_command_prints_the_end_of_its_output(phases, capsys) -> None:
     _, mocks = phases
 

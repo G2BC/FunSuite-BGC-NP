@@ -14,17 +14,21 @@
 # no wheel for python 3.12; python is kept below 3.13 for the same reason.
 # The funsuite package (editable, from the repository root) and every PyPI package are installed by admet_ai.post-deploy.sh, pinned and
 # hash-checked, not by a `pip:` section: Snakemake builds an environment from a pin (an explicit conda package list, which carries no PyPI package) alone.
+# Where a platform has no pin of its own (Linux), the spec is the only lock, so it also states what that script's list takes from conda: python 3.12
+# (the list's wheels are cp312), numpy 2 (contourpy 1.4.0 requires it) and six (mordredcommunity requires it; the macOS pin has it through
+# python-dateutil 2.9.0.post0, and a solve that takes python-dateutil 4.0.0 installs no six, so `pip check` failed there).
 name: funsuite-admet-ai
 channels:
   - conda-forge
   - bioconda
 dependencies:
-  - python>=3.11,<3.13
+  - python>=3.12,<3.13
   - pytorch>=2.8
   - biopython=1.81
-  - numpy>=1.26
+  - numpy>=2.0
   - pandas>=2.0
   - scipy>=1.11
   - scikit-learn>=1.4
   - tqdm>=4.66
+  - six
   - pip

@@ -2826,11 +2826,19 @@ def _store_helper_variables(variables: Mapping[str, str], reporter: PipelineRepo
 
 def _names_managed_env(spec: CondaEnvSpec, value: str) -> bool:
     """True when ``value`` (a helper variable) names the environment ``funsuite setup`` manages
-    for ``spec``: its prefix or its ``bin/``."""
+    for ``spec``: its prefix or its ``bin/``.
+
+    A value naming ``<...>/envs/<spec.name>`` (or its ``bin/``) where no environment exists is the managed environment too: an earlier
+    setup stored it, and the environment is gone since (a rebuild whose post-deploy script failed removes it). Read as an installation
+    of the user's own, it would make every later run skip the environment and leave its tools without it."""
+    path = Path(value).expanduser()
+    prefix = path.parent if path.name == "bin" else path
+    if prefix.name == spec.name and prefix.parent.name == "envs" and not (prefix / "conda-meta").is_dir():
+        return True
     managed = find_env_prefix(spec)
     if managed is None:
         return False
-    return Path(value).expanduser().resolve() in (managed.resolve(), (managed / "bin").resolve())
+    return path.resolve() in (managed.resolve(), (managed / "bin").resolve())
 
 
 def _setup_tool_envs(

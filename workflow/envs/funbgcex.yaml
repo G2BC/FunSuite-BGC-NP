@@ -10,16 +10,21 @@
 # never pip-installs them, and the root environment.yml does not include them.
 # The funsuite package (editable, from the repository root) and every other PyPI package are installed by that script too, not by a `pip:` section:
 # Snakemake builds an environment from a pin (an explicit conda package list, which carries no PyPI package) alone.
+# Where a platform has no pin of its own (Linux), the spec is the only lock, so it also states what that script's list takes from conda: python 3.12
+# (the list's wheels are cp312), numpy 2 (scipy 1.18.1 and ml-dtypes 0.6.0 require it) and six (TensorFlow, astunparse and google-pasta require it;
+# the macOS pin has it through python-dateutil 2.9.0.post0, and a solve that takes python-dateutil 4.0.0 installs no six, so `pip check` failed there).
 name: funsuite-funbgcex
 channels:
   - conda-forge
   - bioconda
   - defaults
 dependencies:
-  - python>=3.10,<3.13
+  - python>=3.12,<3.13
   - diamond>=2.1.13
   - hmmer>=3.4
   - biopython>=1.85,<2
   - pandas>=2.2.3,<3
   - natsort>=8.4,<9
+  - numpy>=2.0
+  - six
   - pip
