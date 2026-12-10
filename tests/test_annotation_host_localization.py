@@ -1,8 +1,8 @@
 """BGC Annotate: the ``host_localization`` annotator, LOCALIZER host-gated and capped at E4 (T831; ``docs/bgc_annotate.md`` §32.15).
 
 The annotator runs LOCALIZER as its own process (``python Scripts/LOCALIZER.py -e -M -i <fasta> -o <folder>``, with WEKA 3.6.12,
-``pepstats`` and ``perl`` behind it) on the proteins ``localization`` recorded a signal peptide for, cutting each at that cleavage
-site, and reads upstream's own ``Results.txt``. The unit tier runs a **stand-in ``LOCALIZER.py``** (a few lines of python that
+``pepstats`` and ``perl`` behind it) on the proteins ``localization`` recorded a signal peptide of SignalP 6 or of TargetP 2.0 for,
+cutting each at that cleavage site, and reads upstream's own ``Results.txt``. The unit tier runs a **stand-in ``LOCALIZER.py``** (a few lines of python that
 writes a table in the exact format of upstream's, with calls chosen by each sequence's length, and records what environment it was
 started in) through the real wrapper (:func:`funsuite_bgc_np.localizer.run_localizer`: the real process, environment, arguments and
 parser) and the real runner; the real program is the integration test at the end (it needs ``funsuite setup --tools localizer``).
@@ -66,6 +66,18 @@ def fresh_limit() -> TimeLimit:
 #: Six synthetic proteins of 60 to 65 residues in two BGCs; the stand-in's calls are chosen by ``len(sequence) % 4``.
 GENES = [f"SYN_{i:03d}" for i in range(1, 7)]
 BGCS = {"BGC_A": GENES[:3], "BGC_B": GENES[3:]}
+#: The feature id of the whole signal peptide in each tool's rows, as ``localization`` writes them.
+SIGNALP_ID = "SignalP:SignalP-Sec-SPI"
+SIGNAL_PEPTIDE_IDS = {"SignalP": SIGNALP_ID, "TargetP": "TargetP:SP", "Phobius": "Phobius:SIGNAL_PEPTIDE", "DeepTMHMM2": "DeepTMHMM2:SIGNAL_PEPTIDE"}
+#: The signal-peptide rows of one real protein, cut down to the fields the scope reads: a 142-residue hypothetical protein of the curated
+#: Starship CCHY01_s00026 (BGC Annotate run of 2026-12-04, ``evidence/localization.tsv``). Phobius alone called a signal peptide; SignalP 6,
+#: TargetP 2.0 and DeepTMHMM2 called none, so the gene's secretion class is ``not_secreted``.
+PHOBIUS_ONLY = [
+    {"feature_type": "signal_peptide", "feature_id": "Phobius:SIGNAL_PEPTIDE", "q_start": 1, "q_end": 41, "tool": "Phobius", "method": "upstream:phobius@1.01"},
+    {"feature_type": "signal_peptide", "feature_id": "Phobius:SIGNAL_PEPTIDE_C_REGION", "q_start": 34, "q_end": 41, "tool": "Phobius", "method": "upstream:phobius@1.01"},
+    {"feature_type": "signal_peptide", "feature_id": "Phobius:SIGNAL_PEPTIDE_H_REGION", "q_start": 14, "q_end": 33, "tool": "Phobius", "method": "upstream:phobius@1.01"},
+    {"feature_type": "signal_peptide", "feature_id": "Phobius:SIGNAL_PEPTIDE_N_REGION", "q_start": 1, "q_end": 13, "tool": "Phobius", "method": "upstream:phobius@1.01"},
+]
 #: The signal peptide each gene's protein is cut at in the tests that supply ``localization``'s rows; ``None``: no row, so not asked.
 SIGNAL_PEPTIDE_END = {GENES[0]: 20, GENES[1]: 18, GENES[2]: 22, GENES[3]: 20, GENES[4]: None, GENES[5]: 20}
 
@@ -215,9 +227,14 @@ def _signal_rows(ends: dict[str, int | None] | None = None) -> dict[str, dict[st
             rows[KEYS[tag]] = []
             continue
         rows[KEYS[tag]] = [
-            {"feature_type": "signal_peptide", "feature_id": "SignalP-Euk", "q_start": 1, "q_end": end, "tool": "SignalP", "method": "upstream:signalp@6.0", "qualifiers": {}}
+            {"feature_type": "signal_peptide", "feature_id": SIGNALP_ID, "q_start": 1, "q_end": end, "tool": "SignalP", "method": "upstream:signalp@6.0", "qualifiers": {}}
         ]
     return {"localization": rows}
+
+
+def _sp(tool: str, end: int | None) -> dict[str, Any]:
+    """One ``signal_peptide`` row as ``localization`` writes it for ``tool`` (``end`` ``None``: a call with no cleavage site)."""
+    return {"feature_type": "signal_peptide", "feature_id": SIGNAL_PEPTIDE_IDS[tool], "q_start": None if end is None else 1, "q_end": end, "tool": tool, "method": f"upstream:{tool.lower()}"}
 
 
 def _context(sample: Path, host: str = "plant", *, rows: dict[str, Any] | None = None, limit: TimeLimit | None = None) -> AnnotatorContext:
@@ -251,7 +268,7 @@ def _evidence(tag: str, **fields: Any) -> AnnotationEvidence:
 
 
 def _signal(end: int = 20) -> annotator.SignalPeptide:
-    return annotator.SignalPeptide(end, "SignalP", "upstream:signalp@6.0", "SignalP-Euk")
+    return annotator.SignalPeptide(end, "SignalP", "upstream:signalp@6.0", SIGNALP_ID)
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -331,24 +348,63 @@ class TestWhatMayBeAsked:
 
 
 # --------------------------------------------------------------------------------------------------------------------
-# The scope: a protein with a recorded signal peptide, cut at its cleavage site
+# The scope: a protein with a signal peptide of SignalP 6 or of TargetP 2.0, cut at its cleavage site
 
 
 class TestTheScope:
-    def test_the_cleavage_site_is_the_greatest_recorded_end(self):
-        """SignalP records the whole signal peptide and its N, H and C sub-regions; the whole one ends last."""
-        rows = [
-            {"feature_type": "signal_peptide", "feature_id": "SignalP-Euk", "q_start": 1, "q_end": 20, "tool": "SignalP", "method": "upstream:signalp@6.0"},
-            {"feature_type": "signal_peptide", "feature_id": "SignalP-Euk-N", "q_start": 1, "q_end": 7, "tool": "SignalP", "method": "upstream:signalp@6.0"},
-        ]
-        found = annotator.signal_peptide_of(rows)
-        assert found is not None and found.end == 20 and found.tool == "SignalP"
+    def test_the_rows_that_count_are_the_ones_the_secretion_class_is_made_from(self):
+        """SignalP 6's Sec/SPI row, then TargetP 2.0's SP row: the ``secretion`` section of the policies, which reconciliation applies."""
+        sources = annotator.signal_peptide_sources()
+        assert sources == {"SignalP": frozenset({SIGNALP_ID}), "TargetP": frozenset({"TargetP:SP"})}
+        assert list(sources) == ["SignalP", "TargetP"], "SignalP is the tool the class reads first"
+        secretion = yaml.safe_load((SRC / "resources" / "annotation_policies.yaml").read_text(encoding="utf-8"))["secretion"]
+        assert sources["SignalP"] == frozenset(secretion["signal_peptide"]["feature_ids"])
+        assert sources["TargetP"] == frozenset(secretion["targetp"]["signal_peptide"]["feature_ids"])
+
+    def test_the_cleavage_site_is_the_greatest_end_of_the_rows_that_count(self):
+        found = annotator.signal_peptide_of([_sp("SignalP", 30), _sp("TargetP", 31)])
+        assert found is not None and (found.end, found.tool, found.feature_id) == (31, "TargetP", "TargetP:SP")
+
+    def test_where_the_two_tools_end_at_the_same_residue_the_site_is_signalps_whatever_the_order_of_the_rows(self):
+        for rows in ([_sp("SignalP", 19), _sp("TargetP", 19)], [_sp("TargetP", 19), _sp("SignalP", 19)]):
+            found = annotator.signal_peptide_of(rows)
+            assert found is not None and (found.end, found.tool) == (19, "SignalP")
+
+    def test_a_signal_peptide_only_phobius_recorded_does_not_open_the_scope(self):
+        """The real rows of a protein whose secretion class is ``not_secreted``: a transit peptide called on it contradicts that class."""
+        assert annotator.signal_peptide_of(PHOBIUS_ONLY) is None
+        reason = annotator.not_asked_reason(PHOBIUS_ONLY)
+        assert "only by Phobius," in reason and "SignalP or TargetP" in reason and "secretion class" in reason
+
+    def test_the_reason_names_every_tool_whose_signal_peptide_does_not_count(self):
+        assert "only by DeepTMHMM2 and Phobius," in annotator.not_asked_reason([_sp("Phobius", 25), _sp("DeepTMHMM2", 27)])
+
+    def test_the_later_end_of_a_tool_that_does_not_count_does_not_move_the_cut(self):
+        found = annotator.signal_peptide_of([_sp("DeepTMHMM2", 30), _sp("Phobius", 33), _sp("SignalP", 27), _sp("TargetP", 17)])
+        assert found is not None and (found.end, found.tool) == (27, "SignalP")
 
     def test_a_row_of_another_feature_type_is_not_a_signal_peptide(self):
-        assert annotator.signal_peptide_of([{"feature_type": "tm_topology", "q_end": 30}]) is None
+        assert annotator.signal_peptide_of([{"feature_type": "tm_topology", "feature_id": SIGNALP_ID, "tool": "SignalP", "q_end": 30}]) is None
 
     def test_a_signal_peptide_row_with_no_position_gives_no_cut_so_the_protein_is_not_asked_about(self):
-        assert annotator.signal_peptide_of([{"feature_type": "signal_peptide", "q_end": None}]) is None
+        """TargetP calls some proteins SP and gives no cleavage site: never cut at a guess, and never at the site of a tool that does not count."""
+        rows = [_sp("TargetP", None), _sp("Phobius", 22)]
+        assert annotator.signal_peptide_of(rows) is None
+        assert annotator.not_asked_reason(rows).startswith("TargetP recorded a signal peptide with no cleavage site")
+
+    def test_a_protein_with_a_phobius_only_signal_peptide_is_skipped_and_its_row_says_why(self, tmp_path: Path):
+        proteins = _context(_tree(tmp_path)).proteins
+        key = KEYS[GENES[0]]
+        rows = _signal_rows()
+        rows["localization"][key] = PHOBIUS_ONLY
+        chosen = annotator.scope_of(proteins, rows)
+        signal, reason = chosen[key]
+        assert signal is None and reason == annotator.not_asked_reason(PHOBIUS_ONLY)
+        assert annotator.digests_of(chosen)[key] == "skip", "a protein asked about under the earlier rule is not served from the cache"
+        assert key not in dict(annotator.mature_proteins(proteins, chosen)), "LOCALIZER is not given its sequence"
+        (row,) = annotator.rows_from_results([], {key: chosen[key]}, "plant")[key]
+        assert row["feature_id"] == hlb.NOT_ASSESSED and row["tool"] == "funsuite"
+        assert row["qualifiers"]["not_assessed_reason"] == reason and row["qualifiers"]["signal_peptide"] is None
 
     def test_a_protein_with_no_signal_peptide_row_is_not_asked_about(self, tmp_path: Path):
         chosen = annotator.scope_of(_context(_tree(tmp_path)).proteins, _signal_rows())
@@ -678,7 +734,7 @@ class TestTheBlocks:
 
     def test_the_block_is_reconciliations_own_rule(self):
         block = hlb.gene_block(self._rows(GENES[0], ()))
-        assert block is not None and block.method == "funsuite-heuristic:host-localization-block" and block.rule_version == "1"
+        assert block is not None and block.method == "funsuite-heuristic:host-localization-block" and block.rule_version == "2"
 
     def test_the_bgc_block_counts_the_genes_per_compartment(self):
         first = hlb.gene_block(self._rows(GENES[0], (lz.LocalizerCall(lz.CHLOROPLAST, probability=0.9, start=1, end=9),)))
@@ -696,6 +752,13 @@ class TestTheBlocks:
         block = hlb.bgc_block([(GENES[0], hlb.gene_block(self._rows(GENES[0], ())))])
         assert block is not None and block.genes == [] and block.genes_assessed == 1
         assert "called no compartment" in block.summary
+
+    def test_a_bgc_none_of_whose_proteins_was_asked_about_names_the_signal_peptide_that_counts(self):
+        reason = annotator.not_asked_reason(PHOBIUS_ONLY)
+        refused = hlb.gene_block([_evidence(GENES[4], **annotator.not_assessed_row("plant", None, reason))])
+        block = hlb.bgc_block([(GENES[4], refused)])
+        assert block is not None and block.genes_assessed == 0 and block.not_assessed_reasons == {reason: 1}
+        assert "1 gene(s) have no signal peptide SignalP 6 or TargetP 2.0 recorded, or could not be assessed" in block.summary
 
     def test_a_bgc_with_no_gene_block_has_none_which_is_not_recorded(self):
         assert hlb.bgc_block([(GENES[0], None)]) is None

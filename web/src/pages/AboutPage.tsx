@@ -905,7 +905,7 @@ export const AboutPage: React.FC<{ navigate?: (route: string) => void }> = () =>
       methodology: "Weighted-ensemble classifier for chloroplast and mitochondrial transit peptides, with a motif search and NLStradamus for a nuclear localization signal, run in LOCALIZER's effector mode on the mature sequence of a protein a signal peptide was recorded for",
       role: 'Plant track only (host context plant or both), capped at E4. It says where a secreted protein would go once it is inside a plant cell, not where it goes in the fungus that secretes it: fungi have no chloroplast. It sets no role and no evidence level, and no policy reads it.',
       status: 'wrapped',
-      statusNote: "LOCALIZER and WEKA 3.6.12 in their own environment, run on the proteins the localization annotator recorded a signal peptide for and cut at that cleavage site; under an animal or undeclared host it is not requested. FunSuite reads upstream's own table and re-implements nothing.",
+      statusNote: "LOCALIZER and WEKA 3.6.12 in their own environment, run on the proteins SignalP 6 or TargetP 2.0 recorded a signal peptide for (a signal peptide only Phobius or DeepTMHMM2 recorded does not count) and cut at that cleavage site; under an animal or undeclared host it is not requested. FunSuite reads upstream's own table and re-implements nothing.",
       citation: 'Sperschneider et al. (2017) Sci. Rep.',
       doi: '10.1038/srep44598',
       version: '1.0.5 (commit f9ed4cb6) with WEKA 3.6.12',

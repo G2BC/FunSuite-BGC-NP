@@ -993,7 +993,7 @@ class SelfResistanceAnnotation(BaseModel):
 #: The compartments of the HOST PLANT cell LOCALIZER can name. ``mitochondrion`` here is the plant's, not the fungus's.
 HostCompartment = Literal["chloroplast", "mitochondrion", "nucleus"]
 #: Whether LOCALIZER was asked about the protein: ``assessed`` (it ran on the mature sequence) or ``not_assessed`` (it was not asked,
-#: and ``reason`` says why: no recorded signal peptide, or an ambiguous residue it would replace at random). A run the host gate
+#: and ``reason`` says why: no signal peptide of SignalP 6 or TargetP 2.0, or an ambiguous residue it would replace at random). A run the host gate
 #: stopped writes no row and so no block at all (``host_localization`` ``null``), and the annotator's summary records the gate.
 HostLocalizationStatus = Literal["assessed", "not_assessed"]
 

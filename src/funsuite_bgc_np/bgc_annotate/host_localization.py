@@ -17,11 +17,15 @@ nuclear localization signal, **in the host plant cell**. It is evidence of a can
   that declares no host, such as the curated-Starship batch, needs neither LOCALIZER nor its Java, perl and EMBOSS environment.
 * **Secreted proteins only, cut at the recorded site.** LOCALIZER's effector mode needs the secretion signal removed, because an
   effector's transit peptide lies downstream of it; upstream's own ``-S n`` cuts a fixed 20 residues. FunSuite instead asks only
-  about a protein for which ``localization`` recorded a signal peptide, cuts the mature sequence at that cleavage site and passes
-  ``-M`` (:func:`scope_of`, :data:`SIGNAL_PEPTIDE`). A protein with no signal-peptide row is **not asked** and gets a
-  ``not_assessed`` row saying so: effector mode on a protein that is not secreted would cut 20 real residues and score nonsense.
-  The reconciled secretion class (T481) is a reconciliation output no annotator can read, so the signal-peptide row is the
-  annotator-visible fact, and the row says which tool recorded it.
+  about a protein for which ``localization`` recorded a signal peptide **of SignalP 6 or of TargetP 2.0**, cuts the mature
+  sequence at that cleavage site and passes ``-M`` (:func:`scope_of`, :func:`signal_peptide_sources`). A protein with no such
+  row is **not asked** and gets a ``not_assessed`` row saying so: effector mode on a protein that is not secreted would cut 20
+  real residues and score nonsense. The reconciled secretion class is a reconciliation output no annotator can read, so
+  the annotator reads the rows that class is made from, by the same definition (the ``secretion`` section of the policies), and
+  the row says which tool recorded the site. **A signal peptide only Phobius or DeepTMHMM2 recorded does not count**: the
+  secretion class does not read it, so such a protein is "not secreted" in the same gene panel, and a transit peptide called on
+  it would contradict that (measured on one curated Starship: three of the five proteins LOCALIZER called a compartment for
+  rested on a signal peptide of Phobius alone, each with the class ``not_secreted``).
 * **Capped at E4.** ``level_hint`` is ``E4`` and the vocabulary's ``ml_prediction`` class cannot be higher (P3);
   ``host_localization_prediction`` is in the policies' ``never_informs_level``. It sets no role, no level, no protein class and
   no EC, and it is **not** a classifier of the virulence axis: nothing of P19 reads it, because no measurement calibrates it.
@@ -69,16 +73,19 @@ from .annotator import (
     ToolRunDescription,
     register_annotator,
 )
+from .gpi_proxy import secretion_policy
 from .host_localization_block import HOST_LOCALIZATION_PREDICTION, NO_CALL, NOT_ASSESSED
 
 #: The annotator's id (spec §8), the tool its rows carry and the feature type it writes.
 ANNOTATOR = "host_localization"
 TOOL = lz.LOCALIZER_TOOL
-#: The annotator whose ``signal_peptide`` rows decide the scope and the cut (SignalP 6 through the InterProScan run, or TargetP 2.0).
+#: The annotator whose ``signal_peptide`` rows decide the scope and the cut (SignalP 6 through the InterProScan run, or TargetP 2.0:
+#: :func:`signal_peptide_sources`; a row of Phobius or of DeepTMHMM2 is of the same feature type and does not count).
 SIGNAL_PEPTIDE_ANNOTATOR = "localization"
 SIGNAL_PEPTIDE = "signal_peptide"
 #: The version of the row rules below: in the reading key, so a change re-reads every cached chunk.
-ROWS_VERSION = "1"
+#: 2: only a signal peptide of SignalP 6 or of TargetP 2.0 opens the scope and gives the cut (1: any tool's signal-peptide row did).
+ROWS_VERSION = "2"
 LEVEL_HINT = "E4"
 LEVEL_RULE = (
     "E4: a localization classifier's call is an ML prediction (spec §5, P3), capped at E4; it informs no level and sets no role, and no policy reads it "
@@ -126,15 +133,32 @@ def gate_reason(host_context: str) -> str | None:
 
 
 # --------------------------------------------------------------------------------------------------------------------
-# The scope: a protein with a recorded signal peptide, cut at its cleavage site
+# The scope: a protein with a signal peptide of SignalP 6 or of TargetP 2.0, cut at its cleavage site
+
+
+def signal_peptide_sources() -> dict[str, frozenset[str]]:
+    """The signal-peptide rows that open the scope, tool to feature ids, the tool the secretion class reads first in front.
+
+    They are the rows reconciliation makes the classical-secretion class from, read from the same ``secretion`` section of the
+    policies (:func:`~funsuite_bgc_np.bgc_annotate.gpi_proxy.secretion_policy`): SignalP 6's Sec/SPI row, and TargetP 2.0's
+    ``SP`` row as the second opinion. So a protein LOCALIZER is asked about is never one that class calls ``not_secreted``.
+    """
+    policy = secretion_policy()["secretion"]
+    first, second = policy["signal_peptide"], policy["targetp"]
+    return {first["tool"]: frozenset(first["feature_ids"]), second["tool"]: frozenset(second["signal_peptide"]["feature_ids"])}
+
+
+def _counts(row: Mapping[str, Any], sources: Mapping[str, frozenset[str]]) -> bool:
+    return row.get("feature_type") == SIGNAL_PEPTIDE and row.get("feature_id") in sources.get(str(row.get("tool")), ())
 
 
 class SignalPeptide:
     """Where a protein's signal peptide ends, and which tool recorded it.
 
     ``end`` is the last residue of the signal peptide, 1-based in the full protein, so the mature sequence is
-    ``translation[end:]``. It is the greatest ``q_end`` of the protein's ``signal_peptide`` rows: the whole signal peptide spans
-    ``1..end`` and every sub-region a run records (SignalP's N, H and C regions) ends at or before it.
+    ``translation[end:]``. It is the greatest ``q_end`` of the protein's signal-peptide rows that count
+    (:func:`signal_peptide_sources`): where SignalP and TargetP put the cleavage site at different residues, nothing of
+    either's signal peptide is left on the mature sequence.
     """
 
     __slots__ = ("end", "tool", "method", "feature_id")
@@ -152,22 +176,49 @@ class SignalPeptide:
         return {"end": self.end, "tool": self.tool, "method": self.method, "feature_id": self.feature_id}
 
 
-def signal_peptide_of(rows: Sequence[Mapping[str, Any]]) -> SignalPeptide | None:
-    """The signal peptide of one protein from the ``signal_peptide`` rows ``localization`` wrote for it, or ``None`` when it has none.
+def _end(row: Mapping[str, Any]) -> int | None:
+    end = row.get("q_end")
+    return end if isinstance(end, int) and not isinstance(end, bool) and end >= 1 else None
 
-    The row with the greatest ``q_end`` wins (see :class:`SignalPeptide`); a row with no usable ``q_end`` is ignored, so a protein
-    whose only signal-peptide row records no position is read as having none and is recorded ``not_assessed``, never cut at a guess.
+
+def signal_peptide_of(rows: Sequence[Mapping[str, Any]]) -> SignalPeptide | None:
+    """The signal peptide of one protein from the rows ``localization`` wrote for it, or ``None`` when no row that counts gives a site.
+
+    Only a row of :func:`signal_peptide_sources` counts. The row with the greatest ``q_end`` wins (see :class:`SignalPeptide`),
+    and SignalP's where two end at the same residue; a row with no usable ``q_end`` is ignored, so a protein whose only such row
+    records no position is recorded ``not_assessed``, never cut at a guess.
     """
-    best: SignalPeptide | None = None
-    for row in rows:
-        if row.get("feature_type") != SIGNAL_PEPTIDE:
-            continue
-        end = row.get("q_end")
-        if not isinstance(end, int) or isinstance(end, bool) or end < 1:
-            continue
-        if best is None or end > best.end:
-            best = SignalPeptide(end, row.get("tool"), row.get("method"), row.get("feature_id"))
-    return best
+    sources = signal_peptide_sources()
+    first = next(iter(sources))
+    sited = [row for row in rows if _counts(row, sources) and _end(row) is not None]
+    if not sited:
+        return None
+    best = max(sited, key=lambda row: (_end(row), row.get("tool") == first))
+    return SignalPeptide(_end(best), best.get("tool"), best.get("method"), best.get("feature_id"))
+
+
+def _names(tools: Sequence[Any]) -> str:
+    return " and ".join(sorted({str(tool) for tool in tools if tool}))
+
+
+def not_asked_reason(rows: Sequence[Mapping[str, Any]]) -> str:
+    """Why LOCALIZER is not asked about a protein whose rows give no signal peptide to cut at (:func:`signal_peptide_of` is ``None``).
+
+    Three cases, each said as it is: a row that counts records no cleavage site; the only signal peptide is one of a tool that
+    does not count (Phobius, DeepTMHMM2), which the sentence names; or no signal peptide is recorded at all.
+    """
+    sources = signal_peptide_sources()
+    wanted = " or ".join(sources)
+    unsited = [row.get("tool") for row in rows if _counts(row, sources)]
+    if unsited:
+        return f"{_names(unsited)} recorded a signal peptide with no cleavage site for this protein, so there is no site to cut its mature sequence at"
+    others = [row.get("tool") for row in rows if row.get("feature_type") == SIGNAL_PEPTIDE]
+    if others:
+        return (
+            f"a signal peptide is recorded for this protein only by {_names(others)}, which the secretion class does not read: LOCALIZER is asked "
+            f"only about a signal peptide {wanted} recorded"
+        )
+    return "no signal peptide is recorded for this protein, so it is not secreted as far as this run knows"
 
 
 def scope_of(
@@ -186,7 +237,7 @@ def scope_of(
             continue
         signal = signal_peptide_of(recorded.get(key, ()))
         if signal is None:
-            chosen[key] = (None, "no signal peptide is recorded for this protein, so it is not secreted as far as this run knows")
+            chosen[key] = (None, not_asked_reason(recorded.get(key, ())))
             continue
         mature = protein.translation[signal.end :]
         reason = lz.assessable(mature)
@@ -461,7 +512,8 @@ class HostLocalization(Annotator):
         asked = sum(1 for signal, reason in chosen.values() if reason is None and signal is not None)
         context.log(
             f"{ANNOTATOR}: LOCALIZER {lz.LOCALIZER_VERSION} (commit {lz.LOCALIZER_COMMIT[:10]}, WEKA {lz.WEKA_VERSION}), effector mode on the mature "
-            f"sequence, host context {host}; {asked} of {len(chosen)} protein(s) have a recorded signal peptide and are asked about, E4 at most"
+            f"sequence, host context {host}; {asked} of {len(chosen)} protein(s) have a signal peptide {' or '.join(signal_peptide_sources())} recorded and "
+            f"are asked about, E4 at most"
         )
         return AnnotatorDescription(
             tool_version=lz.LOCALIZER_VERSION,
@@ -548,9 +600,10 @@ def base_summary(host_context: str, gate: str | None) -> dict[str, Any]:
         "compartment_of": "plant cell",
         "plant_cell_note": PLANT_CELL_NOTE,
         "scope_rule": (
-            "only a protein for which the localization annotator recorded a signal peptide, cut at that cleavage site and given to "
-            "LOCALIZER's effector mode as a mature sequence (-M); a protein with no signal-peptide row, or with an ambiguous residue in "
-            "its mature sequence, is recorded not_assessed with the reason"
+            "only a protein for which the localization annotator recorded a signal peptide of SignalP 6 or of TargetP 2.0 (the rows the "
+            "secretion class is made from), cut at that cleavage site and given to LOCALIZER's effector mode as a mature sequence (-M); a "
+            "protein with no such row (a signal peptide only Phobius or DeepTMHMM2 recorded does not count), or with an ambiguous residue "
+            "in its mature sequence, is recorded not_assessed with the reason"
         ),
         "window_probability_floor": lz.WINDOW_THRESHOLD,
         "nucleus_has_no_probability": True,
