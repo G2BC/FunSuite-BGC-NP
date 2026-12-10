@@ -405,7 +405,7 @@ export interface SelfResistanceAnnotation {
 export type HostCompartment = 'chloroplast' | 'mitochondrion' | 'nucleus';
 /**
  * Whether LOCALIZER was asked about the protein: `assessed` (it ran on the mature sequence; `compartments` `[]` is then a RESULT, not missing data) or `not_assessed` (it was not asked and
- * `reason` says why: no recorded signal peptide, or an ambiguous residue it would replace at random). A run the host gate stopped writes no row and so no block at all.
+ * `reason` says why: no signal peptide of SignalP 6 or TargetP 2.0, or an ambiguous residue it would replace at random). A run the host gate stopped writes no row and so no block at all.
  */
 export type HostLocalizationStatus = 'assessed' | 'not_assessed';
 

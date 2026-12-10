@@ -4005,7 +4005,7 @@ export function resistanceRun(metadata?: unknown): ResistanceRunView {
  * The states of the data, told apart and never read as one another:
  * - `not_recorded`: the summary carries no block. A dataset written before the card, or a run in which the annotator did not run (the host gate: the run declared no plant host). NOT "none".
  * - `assessed` with no call: LOCALIZER was asked and called no compartment. A RESULT.
- * - `not_assessed`: it was not asked, and `reason` is the producer's words for why (no recorded signal peptide, an ambiguous residue).
+ * - `not_assessed`: it was not asked, and `reason` is the producer's words for why (no signal peptide of SignalP 6 or TargetP 2.0, an ambiguous residue).
  *
  * The probability and the window are the transit-peptide classifier's: the NUCLEUS has neither (LOCALIZER prints no probability for an NLS and names its motifs instead), so its probability
  * is `null` and is never shown as `0`. It sets no role and no level, and no policy reads it.

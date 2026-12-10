@@ -32,7 +32,8 @@ from ..consolidation.models import (
 )
 
 #: The version of the rules below; it moves with any change to what a block says.
-RULE_VERSION = "1"
+#: 2: the cluster's sentence names the signal peptide LOCALIZER is asked about (one of SignalP 6 or of TargetP 2.0).
+RULE_VERSION = "2"
 #: The provenance label of the two blocks: they are reconciliation's reading of the rows, a FunSuite rule.
 BLOCK_METHOD = heuristic_method("host-localization-block")
 #: The feature type and the two feature ids that are not a compartment. **This module owns them**, and the annotator
@@ -143,7 +144,7 @@ def bgc_summary_text(assessed: int, not_assessed: int, by_compartment: Mapping[s
     """The BGC block's own sentence (spec §6.1)."""
     if not assessed:
         return (
-            f"No protein of this cluster was asked about: {not_assessed} gene(s) have no recorded signal peptide or could not be assessed. "
+            f"No protein of this cluster was asked about: {not_assessed} gene(s) have no signal peptide SignalP 6 or TargetP 2.0 recorded, or could not be assessed. "
             f"{LOCALIZERS_QUESTION}"
         )
     if not by_compartment:
